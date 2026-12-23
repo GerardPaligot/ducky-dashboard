@@ -11,12 +11,12 @@ Ducky is not hosted on the VPS. It stays on the Mac, beside the agents and crede
 
 `device → edge → relay → gateway (172.17.0.1:4181) → SSH tunnel (127.0.0.1:4180) → Mac`
 
-| What                     | Source                                                                  | Goes to                       |
-| ------------------------ | ----------------------------------------------------------------------- | ----------------------------- |
-| Page, server, services   | this workspace, `deploy/mac-services.mjs`                               | the Mac                       |
-| Gateway and offline page | `deploy/gateway/`                                                       | VPS, `~/ops/ducky`            |
-| Route and portal tile    | `ops/private-apps/`, branch `ducky-dashboard` of the `isaac` repository | VPS, relay and edge           |
-| Tunnel key line          | printed by `npm run remote:setup`                                       | VPS, `~/.ssh/authorized_keys` |
+| What                     | Source                                        | Goes to                       |
+| ------------------------ | --------------------------------------------- | ----------------------------- |
+| Page, server, services   | this workspace, `deploy/mac-services.mjs`     | the Mac                       |
+| Gateway and offline page | `deploy/gateway/`                             | VPS, `~/ops/ducky`            |
+| Route and portal tile    | `ops/private-apps/` in the `isaac` repository | VPS, relay and edge           |
+| Tunnel key line          | printed by `npm run remote:setup`             | VPS, `~/.ssh/authorized_keys` |
 
 Never copy the app, `.env`, `~/.ducky` or any Asana, GitHub or Google credential to the VPS.
 
@@ -35,7 +35,7 @@ Never copy the app, `.env`, `~/.ducky` or any Asana, GitHub or Google credential
 4. On the Mac, stop the running copy, then run the two printed `launchctl bootstrap` commands. macOS may ask to let `node` read Documents. If `~/.ducky/server.log` shows `Operation not permitted`, the owner must allow it in System Settings.
 5. On the VPS, `ss -ltn` must show `127.0.0.1:4180` and `172.17.0.1:4181`, and neither port on a public address.
 6. From the relay, `docker exec isaac-private-obsidian-relay wget -qO- http://172.17.0.1:4181/` returns the page. A timeout means the firewall rule is missing. From the host, `curl` to the same address returns 403.
-7. In the `isaac` checkout on branch `ducky-dashboard`, run `python3 generate.py --check` and `python3 -m unittest` in `ops/private-apps`. Apply the relay, then the edge, then the portal assets.
+7. In the `isaac` checkout, run `python3 generate.py --check` and `python3 -m unittest` in `ops/private-apps`. Apply the relay, then the edge, then the portal assets.
 8. Create the private DNS record with `ops/unifi_dns_record.py`. It is a dry run by default. If it says `Un site unique est requis`, UniFi may have refused the saved API key. The owner then adds the A record in the UniFi console, with the address and TTL from `ops/private-apps/dns-records.json`.
 9. Run `python3 ops/private-apps/verify-portal.py --app ducky`. Its `root` case fails with 503 while the Mac sleeps.
 10. The owner pairs each device: **Settings**, then **Pair a device**.
