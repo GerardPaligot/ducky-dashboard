@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowUpRight, ChevronRight, Square, Zap } from "lucide-react";
 import { demoMode } from "../lib/connection.ts";
 import { AgentActions } from "../components/AgentActions.tsx";
+import { Changes } from "../components/Changes.tsx";
 import { AgentLink } from "../components/AgentLink.tsx";
 import { Checks, Status } from "../components/ui.tsx";
 import { reviewLabel } from "../lib/labels.ts";
@@ -181,6 +182,9 @@ export function Details({
             <Status tone={check.status}>{check.status}</Status>
           </div>
         ))}
+      {entry.kind === "Agent" && (
+        <Changes agent={entry.value} data={data} open={open} />
+      )}
       {related.length > 0 && (
         <>
           <h2>Linked work</h2>

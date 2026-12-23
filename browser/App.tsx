@@ -29,14 +29,17 @@ import {
 import { type Launch } from "./components/AgentActions.tsx";
 import { OpenAgent } from "./components/AgentLink.tsx";
 import { Agents } from "./components/Agents.tsx";
+import { Away } from "./components/Away.tsx";
 import { LatestUpdates } from "./components/LatestUpdates.tsx";
 import { Sidebar } from "./components/Sidebar.tsx";
 import { Empty, Section, Status } from "./components/ui.tsx";
 import { useFilter } from "./components/useFilter.tsx";
+import { missed, useAway } from "./lib/away.ts";
 import { Unpaired, Unreachable, demoMode, remote } from "./lib/connection.ts";
 import { demo, demoSnapshot, simulate, simulateLaunch } from "./lib/demo.ts";
 import { sources } from "./lib/labels.ts";
 import {
+  openFromHash,
   pageFromHash,
   projectRoute,
   type Overlay,
@@ -88,11 +91,24 @@ export function App() {
       setProjectId(route?.[1]);
       setTaskId(route?.[2]);
       setOverlay(undefined);
+      setWanted(openFromHash());
       setQuery("");
     }
+    // The service worker cannot change the address of an open page.
+    const tapped = (event: MessageEvent) => {
+      if (typeof event.data?.hash === "string") location.hash = event.data.hash;
+    };
+    const worker = navigator.serviceWorker;
     window.addEventListener("hashchange", back);
-    return () => window.removeEventListener("hashchange", back);
+    worker?.addEventListener("message", tapped);
+    worker?.startMessages();
+    return () => {
+      window.removeEventListener("hashchange", back);
+      worker?.removeEventListener("message", tapped);
+    };
   }, []);
+  const [wanted, setWanted] = useState(openFromHash);
+  const { away, dismiss } = useAway(demoMode);
   const [collapsed, setCollapsed] = useState(false);
   const [rail, setRail] = useState(innerWidth >= 1220);
   const [overlay, setOverlay] = useState<Overlay>();
@@ -356,6 +372,26 @@ export function App() {
       viewTask(entry.value.id);
     } else show({ kind: "inspect", entry });
   }
+  const cards = [
+    ...agents.map(agentEntry),
+    ...tasks.map(taskEntry),
+    ...prs.map(prEntry),
+  ];
+  const card = (item: string) => cards.find((entry) => key(entry) === item);
+  useEffect(() => {
+    if (!wanted) return;
+    const entry = card(wanted.item);
+    // The page may still show what it knew before the notification.
+    if (!entry && !demoMode && live.dataUpdatedAt < wanted.at) {
+      live.refetch();
+      return;
+    }
+    setWanted(undefined);
+    history.replaceState(null, "", location.pathname + location.search);
+    if (entry) show({ kind: "inspect", entry });
+    else setNotice("This item is no longer open");
+  }, [wanted, live.dataUpdatedAt]);
+  const news = missed(data.activity ?? [], away);
   useEffect(() => {
     document.documentElement.dataset.theme = light ? "light" : "dark";
     localStorage.setItem("theme", light ? "light" : "dark");
@@ -632,6 +668,15 @@ export function App() {
                     />
                   </>
                 ))}
+              {overview && news.length > 0 && (
+                <Away
+                  list={news}
+                  since={away.from!}
+                  canOpen={(item) => !!card(item)}
+                  open={(item) => open(card(item)!)}
+                  dismiss={dismiss}
+                />
+              )}
               {overview && (
                 <div className="summaries">
                   {summaries.map(([p, label, count, tone]) => (

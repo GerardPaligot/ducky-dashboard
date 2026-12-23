@@ -14,6 +14,13 @@ page (browser/) ── GET /api/snapshot every 15 s ──▶ server (server/) �
 4. `snapshot` in `shared/schema.ts` validates the result. The page parses it with the same schema.
 5. `browser/lib/work.ts` decides what needs attention.
 
+## A change
+
+1. Every minute, `watch` in `server/server.ts` takes the same snapshot without a page.
+2. `server/activity.ts` compares it with what the previous one showed. A source that failed reports nothing.
+3. The changes and the new state are saved together in SQLite, so a restart repeats nothing.
+4. `server/push.ts` sends them to the devices that asked. The page shows them in **Since you left**, using times kept in the browser.
+
 ## A launch
 
 1. The page builds the prompt with `shared/launch.ts` and shows it.
@@ -23,7 +30,7 @@ page (browser/) ── GET /api/snapshot every 15 s ──▶ server (server/) �
 
 ## Decisions
 
-- **The tools own the data.** Ducky stores only the project selection, project links, launches and paired devices.
+- **The tools own the data.** Ducky stores only the project selection, project links, launches, paired devices and seven days of changes.
 - **`DUCKY_REPOSITORY` is the followed checkout**, not this one. It sets the GitHub repository and the project for global runs.
 - **Commands, not APIs.** The server runs CLIs that are already signed in, so it holds no credentials.
 - **Two listeners.** Port 4179 trusts this Mac. Port 4180 exists only with `DUCKY_PUBLIC_ORIGIN` and requires a paired device. The listener decides the rules, never a header.

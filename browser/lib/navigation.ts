@@ -32,6 +32,16 @@ export function projectRoute() {
   );
 }
 
+// A notification names its card here.
+export function openFromHash() {
+  const item = location.hash.match(/^#open\/(.+)$/)?.[1];
+  try {
+    return item && { item: decodeURIComponent(item), at: Date.now() };
+  } catch {
+    return;
+  }
+}
+
 export function pageFromHash(): Page {
   const name = location.hash.slice(1).split("/")[0];
   return pages.find((p) => p.toLowerCase() === name) ?? "Overview";

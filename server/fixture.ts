@@ -14,3 +14,9 @@ for (const args of [
 ])
   execFileSync("git", args, { cwd: checkout });
 process.env.DUCKY_REPOSITORY = checkout;
+
+// For servers whose test does not watch for changes.
+export const unwatched = {
+  readPRState: async () => "OPEN" as const,
+  sendPush: async () => true,
+};

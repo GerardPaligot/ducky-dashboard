@@ -102,7 +102,23 @@ Ducky stays on your Mac, next to your agents and credentials. A web server you c
 3. Follow the printed steps. Allow access if macOS asks whether `node` can read your folders.
 4. On the Mac, open [Settings](http://127.0.0.1:4179/#settings) and choose **Pair a device**. Enter the key on the other device. A key works once, for ten minutes. The device stays paired until you choose **Remove**.
 
-The local address keeps working without pairing. Keys and paired devices can only be managed there. Links that open Paseo or Orca are hidden on the public address. Logs are in `~/.ducky/server.log` and `~/.ducky/tunnel.log`.
+The local address keeps working without pairing. Keys and paired devices can only be managed there. **Open in Paseo** opens the agent in the Paseo app of the device, if the app is connected to your Mac. **Open in Orca** is hidden there, because Orca's phone app has no link that Ducky can build. Logs are in `~/.ducky/server.log` and `~/.ducky/tunnel.log`.
+
+### Turn on notifications
+
+1. On an iPhone or iPad, open Ducky in Safari and choose **Share**, then **Add to Home Screen**. Open Ducky from its icon and pair it again, because it does not share Safari's access. Other browsers can skip this step.
+2. On the device, open **Settings** and choose **Turn on notifications**. A first notification confirms that it works.
+3. Choose what to receive. **Agents** covers a run that finishes, fails or needs input. **Pull requests** covers failed CI, requested changes and requests for your review. If Paseo or Orca already notify you about agents, turn **Agents** off.
+
+Your Mac must be awake. It checks for changes every minute and sends each notification, encrypted, through Apple's, Google's, Mozilla's or Microsoft's service. Titles are left out unless you choose **Show titles**. Removing a device also stops its notifications.
+
+## See what changed while you were away
+
+After 15 minutes without using Ducky, **Overview** starts with **Since you left**. It lists the latest change of each agent, pull request and task: finished or failed runs, CI failures, reviews, merged pull requests and new tasks. Choose **Dismiss** to clear it. Each browser keeps its own list. Ducky keeps seven days of changes, and shows the latest 100.
+
+## Review an agent's changes
+
+Open an agent and read **Changes**. It lists the files that differ from the default branch in the agent's checkout, including work that is not committed. Select a file to read its changes. Files that Git ignores are never shown. Ducky says so when several agents share the checkout. CI results appear when a pull request is linked. Ducky only reads the checkout.
 
 ## Interpret live results
 

@@ -7,10 +7,12 @@ import {
 } from "node:http";
 import { extname } from "node:path";
 import { z } from "zod";
+import { visibleActivity } from "../shared/attention.ts";
 import { globalPrompt } from "../shared/launch.ts";
 import { repositoryOf } from "../shared/links.ts";
 import {
   action,
+  notificationChoices,
   orchestratorId,
   orchestratorNames,
   profiles,
@@ -24,7 +26,10 @@ import {
   type PR,
   type Snapshot,
 } from "../shared/schema.ts";
+import { compare } from "./activity.ts";
 import { bindProject, boundProjects } from "./bindings.ts";
+import { readChanges, readPatch } from "./changes.ts";
+import { expandHome } from "./config.ts";
 import { connect, localReferences } from "./connections.ts";
 import { context, launch, validateModel } from "./launch.ts";
 import { toolErrors, unknownProject } from "./messages.ts";
@@ -36,12 +41,19 @@ import {
   sourceRef,
   type Catalog,
 } from "./orchestrators/index.ts";
+import {
+  messageFor,
+  subscription,
+  type Message,
+  type Subscription,
+} from "./push.ts";
 import { type Services } from "./services.ts";
 import {
   InvalidAsanaQuery,
   RestrictedTask,
   UnknownAsanaSource,
 } from "./sources/asana.ts";
+import { openActivity } from "./storage/activity.ts";
 import { openDevices } from "./storage/devices.ts";
 import { openProjects } from "./storage/projects.ts";
 
@@ -52,6 +64,7 @@ const contentTypes = new Map([
   [".woff2", "font/woff2"],
   [".svg", "image/svg+xml"],
   [".png", "image/png"],
+  [".webmanifest", "application/manifest+json"],
 ]);
 
 // The __Host- prefix stops other sites on the same domain from setting it.
@@ -81,6 +94,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
   const csrf = randomBytes(32).toString("hex");
   const projects = openProjects(services.dbPath ?? ":memory:");
   const devices = openDevices(services.dbPath ?? ":memory:");
+  const activity = openActivity(services.dbPath ?? ":memory:");
   function assignedAgents(
     inventory: Agent[],
     assignments: Assignment[],
@@ -212,6 +226,92 @@ export function createDucky(services: Services, publicOrigin?: string) {
     };
     return snapshot.parse({ ...result, agents: connect(result, refs) });
   }
+  async function overview(catalog: Catalog): Promise<Snapshot> {
+    const sources = catalog.sources.map((d) => d.project);
+    const visible = projects.visible(sources);
+    const assignments = visible.flatMap((p) => projects.assignments(p.id));
+    const rows = assignedAgents(await describeAgents(catalog), assignments);
+    const refs = localReferences(rows.filter((a) => !a.launchId));
+    const references = [...refs.values()];
+    const priority: string[] = [];
+    const other: string[] = [];
+    for (const agent of rows) {
+      const ref = refs.get(agent.id);
+      const id =
+        agent.taskId ?? (ref && "taskId" in ref ? ref.taskId : undefined);
+      if (!id) continue;
+      if (agent.unread || agent.launchId) priority.push(id);
+      else other.push(id);
+    }
+    const data = await services.readSources([...priority, ...other], {
+      prNumbers: rows.flatMap((a) => (a.prNumber ? [a.prNumber] : [])),
+      prUrls: references.flatMap((r) => ("prUrl" in r ? [r.prUrl] : [])),
+      branches: rows.flatMap((a) =>
+        a.branch && !rows.some((b) => a.id !== b.id && b.branch === a.branch)
+          ? [a.branch]
+          : [],
+      ),
+    });
+    const wanted = new Map(
+      rows.flatMap((a) =>
+        a.prNumber && a.prRepository
+          ? [[a.prRepository + "#" + a.prNumber, a] as const]
+          : [],
+      ),
+    );
+    const have = new Set(
+      data.prs.map((p) => repositoryOf(p.url) + "#" + p.number),
+    );
+    const fetched = await Promise.all(
+      [...wanted.values()]
+        .filter(
+          (a) => !have.has(a.prRepository!.toLowerCase() + "#" + a.prNumber),
+        )
+        .map((a) =>
+          services.readOpenPR(a.prRepository!, a.prNumber!).catch(() => {
+            data.errors.github ??=
+              "Some pull requests assigned to agents could not be loaded.";
+          }),
+        ),
+    );
+    // The cache owns data.prs, so add to a copy.
+    const prs = [...fetched.filter((p): p is PR => !!p), ...data.prs];
+    const connected = connect({ ...data, prs, agents: rows, sources }, refs);
+    return snapshot.parse({
+      ...data,
+      prs,
+      assignments,
+      agents: connected,
+      sources,
+      projects: visible,
+      errors: { ...data.errors, ...toolErrors(catalog) },
+      csrf,
+      activity: visibleActivity(activity.list(), connected),
+    });
+  }
+  const notify = (to: Subscription, message: Message) =>
+    services.sendPush(to, message, devices.pushKeys(), publicOrigin!);
+  async function observe() {
+    const data = await overview(await directory());
+    const { seen, found } = await compare(
+      activity.seen(),
+      data,
+      services.readPRState,
+    );
+    activity.save(seen, found);
+    if (!publicOrigin) return;
+    await Promise.all(
+      devices.subscriptions().map(async ({ deviceId, to, choices }) => {
+        const message = messageFor(found, choices);
+        if (!message) return;
+        try {
+          if (!(await notify(to, message))) devices.unsubscribe(deviceId);
+        } catch {
+          process.stderr.write("A notification could not be sent.\n");
+        }
+      }),
+    );
+  }
   let writing = false;
   const directory = () =>
     discover(services.orchestrators, projects.enabled, projects.adoptPaths);
@@ -245,9 +345,11 @@ export function createDucky(services: Services, publicOrigin?: string) {
     try {
       const url = new URL(req.url ?? "/", origin);
       const pairing = !!remote && url.pathname === "/api/pair";
+      let deviceId: string | undefined;
       if (remote && url.pathname.startsWith("/api/") && !pairing) {
         const token = deviceToken(req);
-        if (!token || !devices.knows(token))
+        deviceId = token && devices.find(token);
+        if (!token || !deviceId)
           return json(401, { error: "Pair this device first." });
         if (url.pathname.startsWith("/api/devices"))
           return json(403, { error: "Manage devices on your Mac." });
@@ -257,7 +359,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
         req.method === "POST" &&
         [
           ...(remote
-            ? ["/api/pair"]
+            ? ["/api/pair", "/api/notifications"]
             : ["/api/devices/key", "/api/devices/remove"]),
           "/api/action",
           "/api/selection",
@@ -299,6 +401,38 @@ export function createDucky(services: Services, publicOrigin?: string) {
                 "This key is wrong or expired. Create a new one on your Mac.",
             });
           rememberDevice(res, token);
+          return json(200, { ok: true });
+        }
+        if (url.pathname === "/api/notifications" && deviceId) {
+          const parsed = z
+            .strictObject({ subscription, choices: notificationChoices })
+            .nullable()
+            .safeParse(value);
+          if (!parsed.success)
+            return json(400, {
+              error: "This browser's notifications are not supported.",
+            });
+          if (!parsed.data) {
+            devices.unsubscribe(deviceId);
+            return json(200, { ok: true });
+          }
+          const { subscription: to, choices } = parsed.data;
+          const known = devices
+            .subscriptions()
+            .some((s) => s.deviceId === deviceId);
+          if (
+            !known &&
+            !(await notify(to, {
+              title: "Notifications are on",
+              body: "Ducky will tell you here when something needs you.",
+              path: "/#settings",
+            }).catch(() => false))
+          )
+            return json(502, {
+              error:
+                "The notification service did not accept this device. Try again.",
+            });
+          devices.subscribe(deviceId, to, choices);
           return json(200, { ok: true });
         }
         if (url.pathname === "/api/devices/key") {
@@ -488,6 +622,32 @@ export function createDucky(services: Services, publicOrigin?: string) {
         return json(405, { error: "Method not allowed." });
       if (url.pathname === "/api/devices")
         return json(200, { origin: publicOrigin, devices: devices.list() });
+      if (url.pathname === "/api/notifications" && deviceId)
+        return json(200, {
+          key: devices.pushKeys().publicKey,
+          choices: devices.subscriptions().find((s) => s.deviceId === deviceId)
+            ?.choices,
+        });
+      if (url.pathname === "/api/changes") {
+        const id = url.searchParams.get("id");
+        const file = url.searchParams.get("file");
+        const agent = (await describeAgents(await directory())).find(
+          (a) => a.id === id,
+        );
+        if (!agent?.cwd)
+          return json(404, { error: "This agent is no longer available." });
+        const cwd = expandHome(agent.cwd);
+        const changes = await (
+          file ? readPatch(cwd, file) : readChanges(cwd)
+        ).catch(() => null);
+        if (changes === null)
+          return json(502, {
+            error: "Git could not read this agent's checkout.",
+          });
+        return changes
+          ? json(200, changes)
+          : json(404, { error: "This file has no changes any more." });
+      }
       if (url.pathname === "/api/models") {
         const choice = provider.safeParse(url.searchParams.get("provider"));
         if (!choice.success)
@@ -513,9 +673,10 @@ export function createDucky(services: Services, publicOrigin?: string) {
       );
       if (url.pathname === "/api/snapshot" || detail) {
         const catalog = await directory();
-        const sources = catalog.sources.map((d) => d.project);
-        const visible = projects.visible(sources);
         if (detail) {
+          const visible = projects.visible(
+            catalog.sources.map((d) => d.project),
+          );
           const project = visible.find((p) => p.id === detail[1]);
           if (!project)
             return catalog.errors.length
@@ -532,72 +693,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
           }
           return json(200, await projectSnapshot(project, catalog));
         }
-        const assignments = visible.flatMap((p) => projects.assignments(p.id));
-        const rows = assignedAgents(await describeAgents(catalog), assignments);
-        const refs = localReferences(rows.filter((a) => !a.launchId));
-        const references = [...refs.values()];
-        const priority: string[] = [];
-        const other: string[] = [];
-        for (const agent of rows) {
-          const ref = refs.get(agent.id);
-          const id =
-            agent.taskId ?? (ref && "taskId" in ref ? ref.taskId : undefined);
-          if (!id) continue;
-          if (agent.unread || agent.launchId) priority.push(id);
-          else other.push(id);
-        }
-        const data = await services.readSources([...priority, ...other], {
-          prNumbers: rows.flatMap((a) => (a.prNumber ? [a.prNumber] : [])),
-          prUrls: references.flatMap((r) => ("prUrl" in r ? [r.prUrl] : [])),
-          branches: rows.flatMap((a) =>
-            a.branch &&
-            !rows.some((b) => a.id !== b.id && b.branch === a.branch)
-              ? [a.branch]
-              : [],
-          ),
-        });
-        const wanted = new Map(
-          rows.flatMap((a) =>
-            a.prNumber && a.prRepository
-              ? [[a.prRepository + "#" + a.prNumber, a] as const]
-              : [],
-          ),
-        );
-        const have = new Set(
-          data.prs.map((p) => repositoryOf(p.url) + "#" + p.number),
-        );
-        const fetched = await Promise.all(
-          [...wanted.values()]
-            .filter(
-              (a) =>
-                !have.has(a.prRepository!.toLowerCase() + "#" + a.prNumber),
-            )
-            .map((a) =>
-              services.readOpenPR(a.prRepository!, a.prNumber!).catch(() => {
-                data.errors.github ??=
-                  "Some pull requests assigned to agents could not be loaded.";
-              }),
-            ),
-        );
-        // The cache owns data.prs, so add to a copy.
-        const prs = [...fetched.filter((p): p is PR => !!p), ...data.prs];
-        const connected = connect(
-          { ...data, prs, agents: rows, sources },
-          refs,
-        );
-        return json(
-          200,
-          snapshot.parse({
-            ...data,
-            prs,
-            assignments,
-            agents: connected,
-            sources,
-            projects: visible,
-            errors: { ...data.errors, ...toolErrors(catalog) },
-            csrf,
-          }),
-        );
+        return json(200, await overview(catalog));
       }
       if (url.pathname === "/api/trace") {
         const id = url.searchParams.get("id");
@@ -655,9 +751,21 @@ export function createDucky(services: Services, publicOrigin?: string) {
     "close",
     () => {
       remote?.close();
+      clearTimeout(timer);
       projects.close();
       devices.close();
+      activity.close();
     },
   );
-  return { local, remote };
+  let timer: NodeJS.Timeout | undefined;
+  // Runs without an open page, so that a phone hears about changes.
+  function watch(seconds = 60) {
+    timer = setTimeout(async () => {
+      await observe().catch(() =>
+        process.stderr.write("Ducky could not check for changes.\n"),
+      );
+      if (local.listening) watch(seconds);
+    }, seconds * 1000);
+  }
+  return { local, remote, observe, watch };
 }

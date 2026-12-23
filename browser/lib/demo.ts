@@ -1,10 +1,13 @@
+import { visibleActivity } from "../../shared/attention.ts";
 import { taskPRs } from "../../shared/links.ts";
 import {
   profiles,
   type Action,
   type Agent,
+  type AgentChanges,
   type AsanaSource,
   type DuckyProject,
+  type FilePatch,
   type LaunchModel,
   type LaunchRequest,
   type PR,
@@ -128,7 +131,59 @@ export function demoAsanaSearch(term: string): AsanaSource[] {
     .map((p) => ({ ...p, asanaKind: "project" }));
 }
 
+const activity = (
+  [
+    ["agent-finished", "Agent:demo-review", "Review tab restoration", 32],
+    ["pr-failed", "example/android#8431", titles[0], 41],
+    ["agent-waiting", "Agent:demo-3", "Port privacy controls", 55],
+    ["pr-changes", "example/android#8430", titles[1], 64],
+    ["pr-merged", "example/android#8402", "Remember the last tab group", 90],
+    ["task-added", "Task:1007", titles[7], 120],
+  ] as const
+).map(([kind, item, title, minutes], i) => ({
+  id: i,
+  at: ago(minutes),
+  kind,
+  item,
+  title,
+  url: kind === "pr-merged" ? pullUrl(8402) : undefined,
+}));
+
+export const demoChanges: AgentChanges = {
+  base: "origin/develop",
+  files: [
+    {
+      path: "app/src/main/java/com/example/tabs/TabRestorer.kt",
+      status: "changed",
+      added: 3,
+      removed: 1,
+    },
+    {
+      path: "app/src/test/java/com/example/tabs/TabRestorerTest.kt",
+      status: "added",
+      added: 42,
+      removed: 0,
+    },
+    { path: "app/src/main/res/raw/tab.webp", status: "changed" },
+  ],
+  hidden: 0,
+};
+
+export const demoPatch: FilePatch = {
+  patch: `@@ -18,5 +18,7 @@ class TabRestorer(
+     fun restore(tab: Tab) {
+         webView.restoreState(tab.state)
+-        webView.requestFocus()
++        webView.post {
++            if (webView.isAttachedToWindow) webView.requestFocus()
++        }
+     }
+`,
+  cut: false,
+};
+
 export const demo: Snapshot = {
+  activity,
   sources: [
     {
       orchestrators: ["paseo", "orca"],
@@ -352,10 +407,12 @@ export function demoSnapshot(
   project?: DuckyProject,
 ): Snapshot {
   const enabled = example.sources?.filter((p) => p.enabled) ?? [];
+  const agents = enabled.some((p) => p.id === "mobile") ? example.agents : [];
   if (!project)
     return {
       ...example,
-      agents: enabled.some((p) => p.id === "mobile") ? example.agents : [],
+      agents,
+      activity: visibleActivity(example.activity ?? [], agents),
       projects: example.projects?.filter((p) =>
         enabled.some((e) => e.id === p.sourceId),
       ),

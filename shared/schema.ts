@@ -288,7 +288,35 @@ export const assignment = z.object({
 
 export type Assignment = z.infer<typeof assignment>;
 
+export const activityKind = z.enum([
+  "agent-failed",
+  "agent-waiting",
+  "agent-finished",
+  "pr-failed",
+  "pr-changes",
+  "pr-requested",
+  "pr-approved",
+  "pr-merged",
+  "pr-closed",
+  "task-added",
+]);
+
+export type ActivityKind = z.infer<typeof activityKind>;
+
+// Something that changed between two refreshes. `item` is the key of its card.
+export const activity = z.object({
+  id: z.number(),
+  at: z.iso.datetime(),
+  kind: activityKind,
+  item: text,
+  title: text,
+  url: text.optional(),
+});
+
+export type Activity = z.infer<typeof activity>;
+
 export const snapshot = z.object({
+  activity: z.array(activity).optional(),
   assignments: z.array(assignment).optional(),
   sources: z.array(sourceProject).optional(),
   projects: z.array(duckyProject).optional(),
@@ -353,7 +381,43 @@ export const deviceSettings = z.object({
   devices,
 });
 
+export const notificationChoices = z.strictObject({
+  agents: z.boolean(),
+  prs: z.boolean(),
+  // Titles pass through Apple's or Google's servers, encrypted.
+  titles: z.boolean(),
+});
+
+export type NotificationChoices = z.infer<typeof notificationChoices>;
+
+export const notificationSettings = z.object({
+  key: z.string(),
+  // Absent when this device receives nothing.
+  choices: notificationChoices.optional(),
+});
+
 export const pairingKey = z.object({
   key: z.string(),
   expiresAt: z.iso.datetime(),
 });
+
+export const changedFile = z.object({
+  path: z.string(),
+  status: z.enum(["added", "changed", "deleted"]),
+  // Absent for binary files.
+  added: z.number().optional(),
+  removed: z.number().optional(),
+});
+
+export const agentChanges = z.object({
+  base: z.string(),
+  files: z.array(changedFile),
+  // How many files the list leaves out.
+  hidden: z.number(),
+});
+
+export type AgentChanges = z.infer<typeof agentChanges>;
+
+export const filePatch = z.object({ patch: z.string(), cut: z.boolean() });
+
+export type FilePatch = z.infer<typeof filePatch>;

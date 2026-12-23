@@ -1,0 +1,96 @@
+import { agentNeeds, prNeeds } from "../shared/attention.ts";
+import { repositoryOf } from "../shared/links.ts";
+import {
+  type Activity,
+  type ActivityKind,
+  type PR,
+  type Snapshot,
+} from "../shared/schema.ts";
+
+// What the previous refresh showed. Stored, so a restart repeats nothing.
+export type Seen = {
+  agents: Record<string, ActivityKind | "">;
+  prs: Record<
+    string,
+    { title: string; url: string; number: number; kinds: ActivityKind[] }
+  >;
+  tasks: string[];
+};
+
+export type Found = Omit<Activity, "id" | "at">;
+
+// Matches the key that the page gives to the same card.
+const prKey = (pr: PR) => (repositoryOf(pr.url) ?? "") + "#" + pr.number;
+
+const recently = 10 * 60 * 1000;
+
+const taskLimit = 5000;
+
+// A source that failed says nothing about its items, so they stay as they were.
+export async function compare(
+  seen: Seen | undefined,
+  data: Snapshot,
+  closedAs: (url: string) => Promise<"MERGED" | "CLOSED" | "OPEN">,
+): Promise<{ seen: Seen; found: Found[] }> {
+  const found: Found[] = [];
+  const next: Seen = {
+    agents: data.errors.paseo || data.errors.orca ? { ...seen?.agents } : {},
+    prs: {},
+    tasks: seen?.tasks ?? [],
+  };
+  for (const agent of data.agents) {
+    const need = agentNeeds(agent);
+    const before = seen?.agents[agent.id];
+    next.agents[agent.id] = need ?? "";
+    // Enabling a project reveals agents that finished long ago.
+    const news =
+      before === undefined
+        ? Date.now() - Date.parse(agent.updatedAt) < recently
+        : before !== need;
+    if (seen && need && news)
+      found.push({ kind: need, item: "Agent:" + agent.id, title: agent.title });
+  }
+  for (const pr of data.prs) {
+    const item = prKey(pr);
+    const kinds: ActivityKind[] = [
+      ...prNeeds(pr),
+      ...(pr.review === "approved" ? (["pr-approved"] as const) : []),
+    ];
+    const before = seen?.prs[item];
+    next.prs[item] = { title: pr.title, url: pr.url, number: pr.number, kinds };
+    if (!seen) continue;
+    for (const kind of kinds)
+      // A PR seen for the first time may have failed days ago.
+      if (before ? !before.kinds.includes(kind) : kind === "pr-requested")
+        found.push({ kind, item, title: pr.title, url: pr.url });
+  }
+  for (const [item, pr] of Object.entries(seen?.prs ?? {})) {
+    if (next.prs[item]) continue;
+    const state = data.errors.github
+      ? undefined
+      : await closedAs(pr.url).catch(() => undefined);
+    if (!state) next.prs[item] = pr;
+    else if (state !== "OPEN")
+      found.push({
+        kind: state === "MERGED" ? "pr-merged" : "pr-closed",
+        item,
+        title: pr.title,
+        url: pr.url,
+      });
+  }
+  if (!data.errors.asana) {
+    const known = new Set(next.tasks);
+    const added = data.tasks.filter((t) => !t.linkedOnly && !known.has(t.id));
+    // No known task means that this is the first complete list.
+    if (seen && known.size)
+      for (const task of added)
+        found.push({
+          kind: "task-added",
+          item: "Task:" + task.id,
+          title: task.title,
+          url: task.url || undefined,
+        });
+    next.tasks = [...next.tasks, ...added.map((t) => t.id)].slice(-taskLimit);
+  }
+  return { seen: next, found };
+}

@@ -1,3 +1,4 @@
+import { unwatched } from "../fixture.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
@@ -187,6 +188,7 @@ async function serve(t: TestContext, f: Fixture, dbPath?: string) {
     async readSources() {
       return { tasks: [], prs: [], issues: [], errors: {} };
     },
+    ...unwatched,
     async readTrace() {
       return "";
     },

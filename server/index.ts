@@ -6,9 +6,11 @@ import { dbPath, repository } from "./config.ts";
 import { createDucky } from "./server.ts";
 import { createPaseo } from "./orchestrators/paseo.ts";
 import { createOrca } from "./orchestrators/orca.ts";
+import { sendPush } from "./push.ts";
 import {
   readTaskDetail,
   readOpenPR,
+  readPRState,
   readTaskPRs,
   getAsanaProject,
   readProjectSources,
@@ -56,6 +58,8 @@ if (
 const services = {
   readTaskDetail,
   readOpenPR,
+  readPRState,
+  sendPush,
   readTaskPRs,
   dbPath,
   orchestrators: [...new Set(chosen.data)].map((id) => create[id]()),
@@ -65,7 +69,8 @@ const services = {
   searchAsanaProjects,
   readProjectSources,
 };
-const { local, remote } = createDucky(services, publicOrigin);
+const { local, remote, watch } = createDucky(services, publicOrigin);
+watch();
 local.listen(port, "127.0.0.1", () =>
   process.stdout.write(`Ducky is running at http://127.0.0.1:${port}\n`),
 );

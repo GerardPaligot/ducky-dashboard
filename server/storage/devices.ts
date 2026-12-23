@@ -1,6 +1,11 @@
 import { createHash, randomBytes, randomInt, randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
-import { devices, type Device } from "../../shared/schema.ts";
+import {
+  devices,
+  type Device,
+  type NotificationChoices,
+} from "../../shared/schema.ts";
+import { createKeys, type Keys, type Subscription } from "../push.ts";
 
 const keyLifetime = 10 * 60 * 1000;
 
@@ -19,7 +24,14 @@ export function openDevices(path: string) {
     CREATE TABLE IF NOT EXISTS devices (
       id TEXT PRIMARY KEY, tokenHash TEXT NOT NULL UNIQUE,
       name TEXT NOT NULL, pairedAt TEXT NOT NULL
-    ) STRICT
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS subscriptions (
+      deviceId TEXT PRIMARY KEY, subscription TEXT NOT NULL,
+      choices TEXT NOT NULL
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS pushKeys (
+      id INTEGER PRIMARY KEY CHECK (id = 1), value TEXT NOT NULL
+    ) STRICT;
   `);
   let offered: { hash: string; expiresAt: number } | undefined;
   return {
@@ -53,8 +65,9 @@ export function openDevices(path: string) {
       );
       return token;
     },
-    knows: (token: string) =>
-      !!db.prepare("SELECT 1 FROM devices WHERE tokenHash=?").get(hash(token)),
+    find: (token: string) =>
+      db.prepare("SELECT id FROM devices WHERE tokenHash=?").get(hash(token))
+        ?.id as string | undefined,
     list: (): Device[] =>
       devices.parse(
         db
@@ -64,8 +77,36 @@ export function openDevices(path: string) {
           .all(),
       ),
     remove(id: string) {
+      db.prepare("DELETE FROM subscriptions WHERE deviceId=?").run(id);
       db.prepare("DELETE FROM devices WHERE id=?").run(id);
     },
+    // Browsers tie a subscription to these keys, so they never change.
+    pushKeys(): Keys {
+      db.prepare("INSERT OR IGNORE INTO pushKeys VALUES (1,?)").run(
+        JSON.stringify(createKeys()),
+      );
+      const row = db.prepare("SELECT value FROM pushKeys").get()!;
+      return JSON.parse(row.value as string);
+    },
+    subscribe(id: string, to: Subscription, choices: NotificationChoices) {
+      db.prepare("INSERT OR REPLACE INTO subscriptions VALUES (?,?,?)").run(
+        id,
+        JSON.stringify(to),
+        JSON.stringify(choices),
+      );
+    },
+    unsubscribe(id: string) {
+      db.prepare("DELETE FROM subscriptions WHERE deviceId=?").run(id);
+    },
+    subscriptions: () =>
+      db
+        .prepare("SELECT * FROM subscriptions")
+        .all()
+        .map((row) => ({
+          deviceId: row.deviceId as string,
+          to: JSON.parse(row.subscription as string) as Subscription,
+          choices: JSON.parse(row.choices as string) as NotificationChoices,
+        })),
     close: () => db.close(),
   };
 }

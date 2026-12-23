@@ -7,15 +7,15 @@ export const OpenAgent = createContext<(agent: Agent) => void>(() => {});
 
 export function AgentLink({ agent }: { agent: Agent }) {
   const open = useContext(OpenAgent);
-  // The apps run on the Mac, not on the device showing this page.
-  if (remote) return null;
   if (agent.url?.startsWith("paseo://h/"))
     return (
       <a className="agent-link" href={agent.url}>
         Open in Paseo <ArrowUpRight />
       </a>
     );
-  if (!agent.canOpen) return null;
+  // Ducky opens the others with a command on the Mac. Orca's phone app cannot
+  // be sent to an agent: each phone names the Mac with an ID of its own.
+  if (remote || !agent.canOpen) return null;
   return (
     <button className="agent-link" onClick={() => open(agent)}>
       Open in {orchestratorNames[agent.orchestrator]} <ArrowUpRight />

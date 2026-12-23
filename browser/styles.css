@@ -1145,3 +1145,59 @@ textarea {
   color: var(--text);
   user-select: all;
 }
+
+.away {
+  grid-template-columns: 150px minmax(0, 1fr) auto 16px;
+}
+.changes-list details {
+  border-top: 1px solid var(--stroke);
+}
+.changes-list summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  cursor: pointer;
+}
+.changes-list summary code {
+  flex-shrink: 0;
+}
+.changes-list i {
+  font-style: normal;
+}
+.popup pre.patch {
+  max-height: 60vh;
+  overflow: auto;
+  white-space: pre;
+  color: var(--mid);
+}
+.patch span {
+  display: block;
+  width: max-content;
+  min-width: 100%;
+}
+.patch .added {
+  color: var(--green);
+}
+.patch .removed {
+  color: var(--red);
+}
+.patch .place {
+  color: var(--sky);
+}
+section + .summaries {
+  margin-top: 22px;
+}
+.notification-choices small {
+  white-space: normal;
+}
+@media (max-width: 670px) {
+  .away {
+    grid-template-columns: minmax(0, 1fr) auto 16px;
+    row-gap: 4px;
+  }
+  .away b {
+    order: 1;
+    grid-column: 1 / -1;
+  }
+}

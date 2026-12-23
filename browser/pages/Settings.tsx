@@ -1,6 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { Devices } from "../components/Devices.tsx";
+import { Notifications } from "../components/Notifications.tsx";
 import {
   OrchestratorSelect,
   defaultOrchestrator,
@@ -122,6 +123,7 @@ export function Settings({ data, simulate, saved }: ConfigProps) {
         }}
       />
       {!demo && !remote && <Devices csrf={data.csrf} />}
+      {(demo || remote) && <Notifications csrf={data.csrf} demo={demo} />}
     </>
   );
 }

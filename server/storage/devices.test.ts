@@ -1,3 +1,4 @@
+import { unwatched } from "../fixture.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
@@ -5,7 +6,10 @@ import { request, type Server } from "node:http";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { type PR } from "../../shared/schema.ts";
+import { type Message } from "../push.ts";
 import { createDucky } from "../server.ts";
+import { type Services } from "../services.ts";
 
 const publicOrigin = "https://ducky.example.com";
 const phone = "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)";
@@ -39,8 +43,13 @@ async function send(
   };
 }
 
-async function start(t: TestContext, origin = publicOrigin, dbPath?: string) {
-  const { local, remote } = createDucky(
+async function start(
+  t: TestContext,
+  origin = publicOrigin,
+  dbPath?: string,
+  more: Partial<Services> = {},
+) {
+  const { local, remote, observe } = createDucky(
     {
       dbPath,
       orchestrators: [],
@@ -65,9 +74,11 @@ async function start(t: TestContext, origin = publicOrigin, dbPath?: string) {
       async readSources() {
         return { tasks: [], prs: [], issues: [], errors: {} };
       },
+      ...unwatched,
       async readTrace() {
         return "";
       },
+      ...more,
     },
     origin,
   );
@@ -113,7 +124,7 @@ async function start(t: TestContext, origin = publicOrigin, dbPath?: string) {
         body,
       ),
   };
-  return { mac, device, csrf };
+  return { mac, device, csrf, observe };
 }
 
 const cookieOf = (header?: string) => {
@@ -223,4 +234,149 @@ test("Remote access stays off without a public address", async (t) => {
   const { mac } = await start(t, "");
   assert.deepEqual((await mac.get("/api/devices")).json().devices, []);
   assert.equal((await mac.post("/api/devices/key")).status, 409);
+});
+
+const browser = {
+  endpoint: "https://web.push.apple.com/abc",
+  keys: { p256dh: "B".repeat(87), auth: "a".repeat(22) },
+};
+const choices = { agents: true, prs: true, titles: false };
+
+async function watched(t: TestContext) {
+  const sent: Message[] = [];
+  let answer: () => boolean = () => true;
+  let ci: PR["ci"] = "pending";
+  const started = await start(t, publicOrigin, undefined, {
+    async sendPush(_, message, keys, subject) {
+      assert.equal(subject, publicOrigin);
+      assert.ok(keys.privateKey);
+      if (!answer()) return false;
+      sent.push(message);
+      return true;
+    },
+    async readSources() {
+      const url = "https://github.com/example/app/pull/7";
+      const pr: PR = {
+        number: 7,
+        title: "Private title",
+        url,
+        branch: "fix",
+        ci,
+        review: "pending",
+      };
+      return { tasks: [], prs: [pr], issues: [], errors: {} };
+    },
+  });
+  const pair = async () => {
+    const { key } = (await started.mac.post("/api/devices/key")).json();
+    const paired = await started.device.post("/api/pair", { key });
+    return {
+      cookie: cookieOf(paired.cookie),
+      "x-ducky-token": started.csrf as string,
+    };
+  };
+  // CI fails between two refreshes.
+  const fail = async () => {
+    ci = "pending";
+    await started.observe();
+    ci = "failed";
+    await started.observe();
+  };
+  return {
+    ...started,
+    sent,
+    pair,
+    fail,
+    answer: (value: () => boolean) => (answer = value),
+  };
+}
+
+test("A paired device is told what changed until it is turned off or removed", async (t) => {
+  const { mac, device, pair, fail, sent } = await watched(t);
+  const headers = await pair();
+  const path = "/api/notifications";
+  const before = (await device.get(path, headers)).json();
+  assert.equal(before.choices, undefined);
+  assert.match(before.key, /^[\w-]{80,}$/);
+  assert.ok(!JSON.stringify(before).includes("privateKey"));
+
+  const turnOn = () =>
+    device.post(path, { subscription: browser, choices }, headers);
+  assert.equal((await turnOn()).status, 200);
+  assert.equal(sent.pop()?.title, "Notifications are on");
+  assert.deepEqual((await device.get(path, headers)).json(), {
+    key: before.key,
+    choices,
+  });
+  await turnOn();
+  assert.equal(sent.length, 0);
+
+  await fail();
+  assert.deepEqual(sent.splice(0), [
+    {
+      title: "CI failed · PR #7",
+      body: "Open Ducky to see it.",
+      path: "/#open/example%2Fapp%237",
+    },
+  ]);
+  const { activity } = (await mac.get("/api/snapshot")).json();
+  assert.deepEqual(
+    activity.map((a: { kind: string; title: string }) => [a.kind, a.title]),
+    [["pr-failed", "Private title"]],
+  );
+
+  assert.equal((await device.post(path, null, headers)).status, 200);
+  await fail();
+  assert.equal(sent.length, 0);
+
+  await turnOn();
+  sent.length = 0;
+  const { devices } = (await mac.get("/api/devices")).json();
+  await mac.post("/api/devices/remove", { id: devices[0].id });
+  await fail();
+  assert.equal(sent.length, 0);
+});
+
+test("A subscription that the browser dropped is forgotten", async (t) => {
+  const { device, pair, fail, answer } = await watched(t);
+  const headers = await pair();
+  const body = { subscription: browser, choices };
+  await device.post("/api/notifications", body, headers);
+  answer(() => false);
+  await fail();
+  const settings = await device.get("/api/notifications", headers);
+  assert.equal(settings.json().choices, undefined);
+  assert.equal(
+    (await device.post("/api/notifications", body, headers)).status,
+    502,
+  );
+});
+
+test("Notifications go only to browser services, for paired devices", async (t) => {
+  const { mac, device, pair, sent } = await watched(t);
+  const headers = await pair();
+  const post = (endpoint: string, extra = headers as Record<string, string>) =>
+    device
+      .post(
+        "/api/notifications",
+        { subscription: { ...browser, endpoint }, choices },
+        extra,
+      )
+      .then((r) => r.status);
+  for (const endpoint of [
+    "http://web.push.apple.com/a",
+    "https://127.0.0.1/a",
+    "https://evil.example/a",
+    "https://web.push.apple.com.evil.example/a",
+    "https://fcm.googleapis.com:8443/a",
+    "https://user@evil.example/fcm.googleapis.com",
+  ])
+    assert.equal(await post(endpoint), 400, endpoint);
+  assert.equal(await post(browser.endpoint, {}), 401);
+  assert.equal(
+    await post(browser.endpoint, { ...headers, "x-ducky-token": "wrong" }),
+    403,
+  );
+  assert.equal(sent.length, 0);
+  assert.equal((await mac.get("/api/notifications")).status, 404);
 });

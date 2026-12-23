@@ -1,0 +1,252 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  type Agent,
+  type PR,
+  type Snapshot,
+  type Task,
+} from "../shared/schema.ts";
+import { compare, type Seen } from "./activity.ts";
+import { messageFor } from "./push.ts";
+import { openActivity } from "./storage/activity.ts";
+
+const agent = (status: Agent["status"], more: Partial<Agent> = {}): Agent => ({
+  id: "a1",
+  title: "Fix focus",
+  provider: "codex",
+  orchestrator: "paseo",
+  canStop: true,
+  canOpen: false,
+  updatedAt: new Date().toISOString(),
+  status,
+  ...more,
+});
+const pr = (more: Partial<PR> = {}): PR => ({
+  number: 7,
+  title: "Fix focus",
+  url: "https://github.com/Example/App/pull/7",
+  branch: "fix",
+  ci: "pending",
+  review: "pending",
+  ...more,
+});
+const task = (id: string, more: Partial<Task> = {}): Task => ({
+  id,
+  title: "Task " + id,
+  url: "",
+  ...more,
+});
+const data = (more: Partial<Snapshot>): Snapshot => ({
+  agents: [],
+  prs: [],
+  tasks: [],
+  issues: [],
+  errors: {},
+  ...more,
+});
+
+// Plays refreshes in order and returns what each one reported.
+async function play(
+  refreshes: Partial<Snapshot>[],
+  state: "MERGED" | "CLOSED" | "OPEN" | "fails" = "OPEN",
+) {
+  let seen: Seen | undefined;
+  const reports: string[][] = [];
+  for (const refresh of refreshes) {
+    const result = await compare(seen, data(refresh), async () => {
+      if (state === "fails") throw Error("offline");
+      return state;
+    });
+    seen = result.seen;
+    reports.push(result.found.map((f) => f.kind + " " + f.item));
+  }
+  return reports;
+}
+
+test("The first refresh reports nothing", async () => {
+  assert.deepEqual(
+    await play([
+      {
+        agents: [agent("waiting")],
+        prs: [pr({ ci: "failed" })],
+        tasks: [task("1")],
+      },
+    ]),
+    [[]],
+  );
+});
+
+test("An agent is reported once each time it needs the owner", async () => {
+  const waiting = { agents: [agent("waiting")] };
+  const running = { agents: [agent("running")] };
+  assert.deepEqual(
+    await play([
+      running,
+      waiting,
+      waiting,
+      running,
+      waiting,
+      { agents: [agent("done", { unread: true })] },
+      { agents: [agent("done", { unread: false })] },
+    ]),
+    [
+      [],
+      ["agent-waiting Agent:a1"],
+      [],
+      [],
+      ["agent-waiting Agent:a1"],
+      ["agent-finished Agent:a1"],
+      [],
+    ],
+  );
+});
+
+test("Enabling a project does not report the agents that finished before", async () => {
+  const finished = (updatedAt: string) => ({
+    agents: [agent("done", { unread: true, updatedAt })],
+  });
+  assert.deepEqual(await play([{}, finished("2026-01-01T00:00:00Z")]), [
+    [],
+    [],
+  ]);
+  assert.deepEqual(await play([{}, finished(new Date().toISOString())]), [
+    [],
+    ["agent-finished Agent:a1"],
+  ]);
+});
+
+test("Pull requests report new failures, reviews and requests", async () => {
+  assert.deepEqual(
+    await play([
+      { prs: [pr()] },
+      { prs: [pr({ ci: "failed" })] },
+      { prs: [pr({ ci: "failed", review: "changes" })] },
+      { prs: [pr({ ci: "passed", review: "approved" })] },
+      { prs: [pr({ ci: "passed", review: "approved" })] },
+    ]),
+    [
+      [],
+      ["pr-failed example/app#7"],
+      ["pr-changes example/app#7"],
+      ["pr-approved example/app#7"],
+      [],
+    ],
+  );
+  assert.deepEqual(
+    await play([
+      {},
+      { prs: [pr({ ci: "failed", reviewRequestedFromMe: true })] },
+    ]),
+    [[], ["pr-requested example/app#7"]],
+  );
+});
+
+test("A PR that leaves the list is merged, closed or only out of sight", async () => {
+  const gone = [{ prs: [pr()] }, {}, {}];
+  assert.deepEqual(await play(gone, "MERGED"), [
+    [],
+    ["pr-merged example/app#7"],
+    [],
+  ]);
+  assert.deepEqual(await play(gone, "CLOSED"), [
+    [],
+    ["pr-closed example/app#7"],
+    [],
+  ]);
+  assert.deepEqual(await play(gone, "OPEN"), [[], [], []]);
+  assert.deepEqual(await play(gone, "fails"), [[], [], []]);
+});
+
+test("A failed source reports nothing, then nothing twice", async () => {
+  const all = {
+    agents: [agent("waiting")],
+    prs: [pr({ ci: "failed" })],
+    tasks: [task("1")],
+  };
+  assert.deepEqual(
+    await play(
+      [all, { errors: { paseo: "x", github: "x", asana: "x" } }, all],
+      "MERGED",
+    ),
+    [[], [], []],
+  );
+});
+
+test("Only new tasks of the owner are reported", async () => {
+  assert.deepEqual(
+    await play([
+      { errors: { asana: "x" } },
+      { tasks: [task("1")] },
+      { tasks: [task("1"), task("2"), task("3", { linkedOnly: true })] },
+      { tasks: [task("2")] },
+      { tasks: [task("1"), task("2")] },
+    ]),
+    [[], [], ["task-added Task:2"], [], []],
+  );
+});
+
+test("A restart keeps the history and repeats nothing", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-03-01") });
+  const path = join(mkdtempSync(join(tmpdir(), "ducky-activity-")), "db");
+  const first = openActivity(path);
+  assert.equal(first.seen(), undefined);
+  const start = await compare(
+    undefined,
+    data({ prs: [pr()] }),
+    async () => "OPEN",
+  );
+  first.save(start.seen, start.found);
+  const failed = data({ prs: [pr({ ci: "failed" })] });
+  const change = await compare(first.seen(), failed, async () => "OPEN");
+  first.save(change.seen, change.found);
+  first.close();
+  const second = openActivity(path);
+  t.after(() => second.close());
+  assert.deepEqual(
+    second.list().map((a) => [a.kind, a.at, a.url]),
+    [
+      [
+        "pr-failed",
+        "2026-03-01T00:00:00.000Z",
+        "https://github.com/Example/App/pull/7",
+      ],
+    ],
+  );
+  const again = await compare(second.seen(), failed, async () => "OPEN");
+  assert.deepEqual(again.found, []);
+  t.mock.timers.tick(8 * 86400000);
+  second.save(again.seen, []);
+  assert.deepEqual(second.list(), []);
+});
+
+test("Notifications follow the device's choices and hide titles by default", () => {
+  const failed = {
+    kind: "pr-failed" as const,
+    item: "example/app#7",
+    title: "Secret plan",
+  };
+  const waiting = {
+    kind: "agent-waiting" as const,
+    item: "Agent:a1",
+    title: "Secret run",
+  };
+  const merged = { ...failed, kind: "pr-merged" as const };
+  const choices = { agents: true, prs: true, titles: false };
+  assert.deepEqual(messageFor([failed], choices), {
+    title: "CI failed · PR #7",
+    body: "Open Ducky to see it.",
+    path: "/#open/example%2Fapp%237",
+  });
+  assert.equal(
+    messageFor([failed], { ...choices, titles: true })?.body,
+    "Secret plan",
+  );
+  const both = messageFor([failed, waiting, merged], choices);
+  assert.equal(both?.title, "2 updates in Ducky");
+  assert.doesNotMatch(JSON.stringify(both), /Secret/);
+  assert.equal(messageFor([waiting], { ...choices, agents: false }), undefined);
+  assert.equal(messageFor([merged], choices), undefined);
+});

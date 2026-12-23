@@ -6,7 +6,7 @@
     "build": "vite build",
     "check": "node scripts/check.mjs",
     "test": "node --import tsx --test \"{browser,server}/**/*.test.ts\"",
-    "proof": "node --import tsx proofs/demo.mjs && node --import tsx proofs/attention.mjs && node --import tsx proofs/launch.mjs",
+    "proof": "node --import tsx proofs/demo.mjs && node --import tsx proofs/attention.mjs && node --import tsx proofs/launch.mjs && node --import tsx proofs/away.mjs",
     "remote:setup": "node --env-file-if-exists=.env deploy/mac-services.mjs"
   },
   "type": "module",
@@ -21,12 +21,14 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "tailwindcss": "^4.3.5",
+    "web-push": "^4.0.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
+    "@types/web-push": "^3.6.4",
     "playwright-core": "^1.66.0",
     "prettier": "^3.10.3",
     "tsx": "^4.23.16",

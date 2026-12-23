@@ -1,4 +1,4 @@
-import { checkout as path } from "./fixture.ts";
+import { checkout as path, unwatched } from "./fixture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
@@ -125,6 +125,7 @@ test("Only a same-origin dashboard can launch or stop exact Paseo agents", async
     async readSources() {
       return { tasks: [], prs: [], issues: [], errors: {} };
     },
+    ...unwatched,
     async readTrace() {
       return "summary";
     },
@@ -314,6 +315,7 @@ test("Only enabled workspaces can be linked or accessed, including after a serve
     async readSources() {
       return { tasks: [], prs: [], errors: {}, issues: [] };
     },
+    ...unwatched,
     async readTrace() {
       return "";
     },
@@ -557,6 +559,7 @@ test("Task launches survive restart, retries, missing confirmations and project 
         issues: [],
       };
     },
+    ...unwatched,
     async readTrace() {
       throw Error();
     },
@@ -871,6 +874,7 @@ test("PR-only feedback uses the exact preview for a fresh or eligible existing a
     async readSources() {
       return { tasks: [], prs: [], issues: [], errors: {} };
     },
+    ...unwatched,
     async readTrace() {
       throw Error();
     },
@@ -1144,6 +1148,7 @@ async function bound(tools: Orchestrator[] = [], others: string[] = []) {
     async readTaskPRs() {
       return { prs: [toolsPR], partial: false };
     },
+    ...unwatched,
     async readTrace() {
       return "";
     },

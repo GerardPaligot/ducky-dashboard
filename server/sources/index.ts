@@ -177,6 +177,12 @@ export function createSources(read: Read) {
     )
       return toPR(read, repository, row, false);
   }
+  async function readPRState(url: string) {
+    const row = z
+      .object({ state: z.enum(["MERGED", "CLOSED", "OPEN"]) })
+      .parse(await read("gh", ["pr", "view", url, "--json", "state"]));
+    return row.state;
+  }
   async function readTaskPRs(
     task: Task,
     repository: string,
@@ -428,6 +434,7 @@ export function createSources(read: Read) {
     readProjectSources,
     readTaskDetail,
     readOpenPR,
+    readPRState,
     readTaskPRs,
   };
 }
@@ -440,5 +447,6 @@ export const {
   readProjectSources,
   readTaskDetail,
   readOpenPR,
+  readPRState,
   readTaskPRs,
 } = createSources(run);

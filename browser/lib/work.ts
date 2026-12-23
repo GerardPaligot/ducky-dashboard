@@ -1,3 +1,4 @@
+import { activityLabels, agentNeeds, prNeeds } from "../../shared/attention.ts";
 import {
   agentPR,
   linksTask,
@@ -137,31 +138,24 @@ export function linked(e: Entry, data: Snapshot) {
 export function queue(data: Snapshot) {
   const items: QueueItem[] = [];
   for (const agent of data.agents) {
-    const reason =
-      agent.status === "failed" && agent.unread !== false
-        ? "Run failed"
-        : agent.status === "waiting"
-          ? "Needs input"
-          : agent.status === "done" && agent.unread
+    const need = agentNeeds(agent);
+    if (need)
+      items.push({
+        entry: agentEntry(agent),
+        tone: agent.status,
+        reason:
+          need === "agent-finished"
             ? "Finished · Unread"
-            : null;
-    if (reason)
-      items.push({ entry: agentEntry(agent), tone: agent.status, reason });
+            : activityLabels[need],
+      });
   }
   for (const p of data.prs) {
-    const reason =
-      p.ci === "failed"
-        ? "CI failed"
-        : p.review === "changes"
-          ? "Changes requested"
-          : p.reviewRequestedFromMe
-            ? "Review requested"
-            : null;
-    if (reason)
+    const [need] = prNeeds(p);
+    if (need)
       items.push({
         entry: prEntry(p),
-        tone: p.ci === "failed" ? "failed" : "waiting",
-        reason,
+        tone: need === "pr-failed" ? "failed" : "waiting",
+        reason: activityLabels[need],
       });
   }
   return items;
