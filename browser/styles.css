@@ -444,6 +444,20 @@ section {
 .pull code {
   color: var(--accent);
 }
+@media (min-width: 671px) {
+  .pull.named {
+    grid-template-columns: 132px minmax(0, 1fr) 91px 135px;
+  }
+}
+.pull.named code {
+  display: flex;
+  gap: 0.6ch;
+  max-width: 132px;
+}
+.pull.named code span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .issue {
   grid-template-columns: 55px minmax(0, 1fr) auto auto;
 }
@@ -847,6 +861,7 @@ textarea {
   gap: 6px;
   margin: 0 0 12px;
   cursor: pointer;
+  overflow-wrap: break-word;
 }
 .project-form input:not([type="radio"]) {
   margin-bottom: 6px;

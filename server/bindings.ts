@@ -1,5 +1,11 @@
 import { createHash, randomUUID } from "node:crypto";
-import { projectRequest, type DuckyProject } from "../shared/schema.ts";
+import { type DuckyProject, type ProjectRequest } from "../shared/schema.ts";
+import {
+  issueRepository,
+  ownsIssue,
+  sameSource,
+  shortName,
+} from "../shared/tasks.ts";
 import { toolErrors, unknownProject } from "./messages.ts";
 import {
   defaultBranch,
@@ -14,16 +20,17 @@ export async function boundProjects(
   candidates: DuckyProject[],
   taskId: string,
 ) {
+  // An issue names its repository, so nothing has to be read.
+  if (issueRepository(taskId))
+    return candidates.filter((p) => ownsIssue(p, taskId));
   let unread = false;
   const matches = await Promise.all(
     candidates.map(async (p) => {
+      if (p.tasks.tracker !== "asana") return;
       // The tree of a parent task holds only its subtasks.
-      if (p.asanaKind === "task" && p.asanaProjectId === taskId) return p;
-      const data = await services.readProjectSources(
-        p.asanaProjectId,
-        p.repository,
-        p.asanaKind,
-      );
+      if (sameSource(p.tasks, { tracker: "asana", kind: "task", id: taskId }))
+        return p;
+      const data = await services.readProjectSources(p.tasks, p.repository);
       if (data.tasks.some((t) => t.id === taskId && !t.linkedOnly)) return p;
       if (data.errors.asana) unread = true;
     }),
@@ -35,15 +42,9 @@ export async function bindProject(
   services: Services,
   projects: Projects,
   directory: () => Promise<Catalog>,
-  value: unknown,
+  data: ProjectRequest,
 ) {
   const response = (status: number, body: unknown) => ({ status, body });
-  const request = projectRequest.safeParse(value);
-  if (!request.success)
-    return response(400, {
-      error: "Choose an existing workspace or enter a workspace name.",
-    });
-  const data = request.data;
   const catalog = await directory();
   const source = catalog.sources.find(
     (d) => d.project.enabled && d.project.id === data.sourceId,
@@ -57,8 +58,7 @@ export async function bindProject(
     return response(400, { error: "This project needs a GitHub origin." });
   const current = projects.list();
   const existing = current.find(
-    (p) =>
-      p.sourceId === data.sourceId && p.asanaProjectId === data.asanaProjectId,
+    (p) => p.sourceId === data.sourceId && sameSource(p.tasks, data.tasks),
   );
   const stale =
     existing &&
@@ -74,9 +74,12 @@ export async function bindProject(
       "workspaceId" in data
         ? existing.workspaceId === data.workspaceId
         : existing.workspaceName === data.workspaceName;
-    if (!same || existing.asanaKind !== data.asanaKind)
+    if (!same)
       return response(409, {
-        error: "This Asana project or task already has a workspace binding.",
+        error:
+          data.tasks.tracker === "asana"
+            ? "This Asana project or task already has a workspace binding."
+            : "The GitHub Issues of this repository already have a workspace.",
       });
     return response(200, { project: existing });
   }
@@ -110,10 +113,11 @@ export async function bindProject(
       });
     create = { orchestrator, ref, title: data.workspaceName };
   }
-  const asana = await services.getAsanaProject(
-    data.asanaProjectId,
-    data.asanaKind,
-  );
+  const { tasks } = data;
+  let name = shortName(repository);
+  if (tasks.tracker === "asana")
+    ({ name } = await services.getAsanaProject(tasks.id, tasks.kind));
+  else await services.checkIssues(repository);
   let workspace;
   if ("workspaceId" in data)
     workspace = workspaces.find((w) => w.id === data.workspaceId);
@@ -122,7 +126,11 @@ export async function bindProject(
     const slug = createHash("sha256")
       // Paseo starts from an existing branch of the same name instead of the base.
       .update(
-        [source.project.id, asana.id, stale?.workspaceId ?? ""].join("\0"),
+        [
+          source.project.id,
+          tasks.tracker === "asana" ? tasks.id : tasks.tracker,
+          stale?.workspaceId ?? "",
+        ].join("\0"),
       )
       .digest("hex")
       .slice(0, 20);
@@ -140,9 +148,8 @@ export async function bindProject(
     });
   const project = {
     id: stale?.id ?? randomUUID(),
-    name: asana.name,
-    asanaProjectId: asana.id,
-    asanaKind: asana.asanaKind,
+    name,
+    tasks,
     sourceId: source.project.id,
     workspaceId: workspace.id,
     workspaceName: workspace.name,

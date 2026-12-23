@@ -17,6 +17,7 @@ import {
   type PR,
   type Snapshot,
 } from "../shared/schema.ts";
+import { taskErrors, taskLabel } from "../shared/tasks.ts";
 import { toolNames, unknownProject } from "./messages.ts";
 import {
   cleanCheckout,
@@ -38,15 +39,13 @@ export async function context(
   selected: number | "all" | null = "all",
 ) {
   const data = await services.readProjectSources(
-    project.asanaProjectId,
+    project.tasks,
     project.repository,
-    project.asanaKind,
   );
+  const unread = data.errors[taskErrors[project.tasks.tracker]];
   const missing = { status: 404, error: "Task unavailable in this project." };
   if (!data.tasks.some((t) => t.id === taskId && !t.linkedOnly))
-    return data.errors.asana
-      ? { status: 502, error: data.errors.asana }
-      : missing;
+    return unread ? { status: 502, error: unread } : missing;
   const task = await services.readTaskDetail(taskId, project.repository);
   if (task.id !== taskId) return missing;
   const linked = selected
@@ -167,7 +166,11 @@ export async function launch(
       .catch(() => undefined);
     if (
       !data.prs.some((p) => p.number === prNumber) &&
-      !(found && data.tasks.some((t) => linksTask(found, t)))
+      !(
+        found &&
+        (project.tasks.tracker === "github" ||
+          data.tasks.some((t) => linksTask(found, t)))
+      )
     )
       return error(404, "Pull request unavailable in this project.");
     pr = found;
@@ -261,7 +264,7 @@ export async function launch(
       orchestrator.launch(ref, base, "ducky/" + requestId, {
         ...request,
         title:
-          (taskId ? "Asana " + taskId : "PR #" + prNumber) + " · " + profile,
+          (taskId ? taskLabel(taskId) : "PR #" + prNumber) + " · " + profile,
       });
   }
   if (!projects.enabled().has(project.sourceId))

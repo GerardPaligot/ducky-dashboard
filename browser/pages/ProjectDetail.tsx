@@ -7,6 +7,7 @@ import { useFilter } from "../components/useFilter.tsx";
 import { type Open } from "../lib/navigation.ts";
 import { age, events, key, queue } from "../lib/work.ts";
 import { type DuckyProject, type Snapshot } from "../../shared/schema.ts";
+import { isParentTask, sourceLink } from "../../shared/tasks.ts";
 import { Attention, Board } from "./Attention.tsx";
 import { ProjectTasks } from "./ProjectTasks.tsx";
 import { Pulls } from "./PullRequests.tsx";
@@ -22,7 +23,9 @@ export function ProjectDetail({
 }) {
   const [tab, setTab] = useState("Overview");
   const filter = useFilter();
-  const subtasks = project.asanaKind === "task";
+  const subtasks = isParentTask(project.tasks);
+  const github = project.tasks.tracker === "github";
+  const link = sourceLink(project);
   const tasks = data.tasks.filter((t) => !t.linkedOnly);
   const taskTab = subtasks ? "Subtasks" : "Tasks";
   const attention = queue(data);
@@ -46,20 +49,14 @@ export function ProjectDetail({
           <span>{project.repository}</span>
         ) : (
           <>
-            <a
-              target="_blank"
-              rel="noreferrer"
-              href={
-                subtasks
-                  ? "https://app.asana.com/0/0/" + project.asanaProjectId
-                  : "https://app.asana.com/0/" +
-                    project.asanaProjectId +
-                    "/list"
-              }
-            >
-              {subtasks ? "Asana parent task" : "Asana project"}{" "}
-              <ArrowUpRight />
+            <a target="_blank" rel="noreferrer" href={link.url}>
+              {link.label} <ArrowUpRight />
             </a>
+            {github && (
+              <a target="_blank" rel="noreferrer" href={link.url + "/new"}>
+                New issue <ArrowUpRight />
+              </a>
+            )}
             <a
               target="_blank"
               rel="noreferrer"
@@ -112,12 +109,13 @@ export function ProjectDetail({
             <code>{tasks.length}</code>
           </h2>
           <p className="muted">
-            Section headings and Meta work hidden · Links among the 50 latest
-            open repository PRs
+            {github
+              ? "The 200 latest open and 50 latest closed · Everyone who can see the repository can read them"
+              : "Section headings and Meta work hidden · Links among the 50 latest open repository PRs"}
           </p>
           <ProjectTasks
             data={{ ...data, tasks }}
-            subtasks={subtasks}
+            source={project.tasks}
             open={open}
           />
         </section>
@@ -130,10 +128,12 @@ export function ProjectDetail({
       {tab === "Pull requests" && (
         <>
           <p className="muted">
-            Linked PRs among the 50 latest open repository PRs
+            {github
+              ? "The 50 latest open PRs of the repository"
+              : "Linked PRs among the 50 latest open repository PRs"}
           </p>
           <div className="panel">
-            <Pulls list={data.prs} open={open} />
+            <Pulls data={data} list={data.prs} open={open} />
           </div>
         </>
       )}

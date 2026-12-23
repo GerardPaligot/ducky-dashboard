@@ -9,6 +9,7 @@ import { Checks, Status } from "../components/ui.tsx";
 import { reviewLabel } from "../lib/labels.ts";
 import { type Open, type Overlay } from "../lib/navigation.ts";
 import {
+  inProject,
   key,
   label,
   linked,
@@ -22,6 +23,11 @@ import {
   type DuckyProject,
   type Snapshot,
 } from "../../shared/schema.ts";
+import {
+  issueRepository,
+  trackerNames,
+  trackerOf,
+} from "../../shared/tasks.ts";
 
 export function Details({
   entry,
@@ -61,14 +67,25 @@ export function Details({
     },
   });
   const { value: v } = entry;
-  // Global runs start in this checkout, so they cannot work on another repository's PR.
+  // Global runs start in this checkout, so they cannot work on another
+  // repository's PR or issue.
   const foreign =
     entry.kind === "PR" &&
     !bound &&
-    repositoryOf(entry.value.url) !== checkout?.toLowerCase();
+    repositoryOf(entry.value.url) !== checkout?.toLowerCase()
+      ? "This PR is in another repository. Start an agent from its project."
+      : entry.kind === "Task" &&
+          issueRepository(entry.value.id) &&
+          !projectFor(entry, data)
+        ? data.projects?.some((p) => inProject(entry.value, p))
+          ? "Several projects hold this task. Start an agent from one of them."
+          : "Link this repository as a project first."
+        : undefined;
   return (
     <>
-      <p className="label">{entry.kind === "PR" ? label(entry) : entry.kind}</p>
+      <p className="label">
+        {entry.kind === "PR" ? label(entry, data) : entry.kind}
+      </p>
       <Dialog.Title>{v.title}</Dialog.Title>
       {!demoMode &&
         entry.kind !== "Agent" &&
@@ -77,7 +94,7 @@ export function Details({
           <a href={v.url} rel="noreferrer" target="_blank">
             Open{" "}
             {entry.kind === "Task"
-              ? "Asana"
+              ? trackerNames[trackerOf(entry.value.id)]
               : entry.kind === "PR"
                 ? "GitHub"
                 : "Play Console"}{" "}
@@ -115,6 +132,7 @@ export function Details({
               entry.value.project ||
               "No project"}{" "}
             · {entry.value.due || "No due date"}
+            {entry.value.author && " · Opened by " + entry.value.author}
           </p>
           {data.tasks
             .filter(
@@ -190,18 +208,14 @@ export function Details({
           <h2>Linked work</h2>
           {related.map((e) => (
             <button className="row" key={key(e)} onClick={() => open(e)}>
-              <code>{e.kind === "PR" ? label(e) : e.kind}</code>
+              <code>{e.kind === "PR" ? label(e, data) : e.kind}</code>
               <b>{e.value.title}</b>
               <ChevronRight />
             </button>
           ))}
         </>
       )}
-      {!readOnly && foreign && (
-        <p>
-          This PR is in another repository. Start an agent from its project.
-        </p>
-      )}
+      {!readOnly && foreign && <p>{foreign}</p>}
       {readOnly ||
       foreign ||
       (entry.kind === "PR" && bound) ? null : entry.kind === "Agent" ? (

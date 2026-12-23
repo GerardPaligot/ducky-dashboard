@@ -26,8 +26,7 @@ const project = {
   sourceId: source.id,
   workspaceId: source.id,
   workspaceName: "Base",
-  asanaProjectId: "7",
-  asanaKind: "project",
+  tasks: { tracker: "asana", kind: "project", id: "7" },
 };
 const task = { id: "42", title: "Sample task", url: "" };
 try {
@@ -35,6 +34,7 @@ try {
   page.setDefaultTimeout(6000);
   let orchestrators = ["paseo", "orca"];
   const sent = [];
+  let searches = 0;
   await page.clock.install();
   await page.route("**/*", (route) => {
     const request = route.request();
@@ -42,16 +42,19 @@ try {
     if (url.origin !== base) return route.abort();
     if (!url.pathname.startsWith("/api/")) return route.continue();
     if (request.method() === "POST") {
-      sent.push([url.pathname, request.postDataJSON().orchestrator]);
+      const { orchestrator, tasks } = request.postDataJSON();
+      sent.push([url.pathname, orchestrator, ...(tasks ? [tasks] : [])]);
       return route.fulfill({ status: 409, json: { error: "Proof" } });
     }
     if (url.pathname === "/api/models") return route.fulfill({ json: [] });
-    if (url.pathname === "/api/asana-projects")
+    if (url.pathname === "/api/asana-projects") {
+      searches++;
       return route.fulfill({
         json: {
           projects: [{ id: "8", name: "Roadmap", asanaKind: "project" }],
         },
       });
+    }
     if (url.pathname.includes("/tasks/"))
       return route.fulfill({ json: { task, prs: [] } });
     return route.fulfill({
@@ -97,11 +100,26 @@ try {
   await page.goto(base + "/#projects");
   await page.reload();
   await page.getByRole("button", { name: "New project" }).first().click();
+  await dialog.getByLabel("Asana", { exact: true }).check();
   await dialog.getByText("Roadmap").click();
   await dialog.getByLabel("Workspace name").fill("Sample");
   await losesOrca("Create project", "project-tool-missing");
   await dialog.getByText("Proof", { exact: false }).last().waitFor();
-  assert.deepEqual(sent.at(-1), ["/api/projects", "orca"]);
+  const roadmap = { tracker: "asana", kind: "project", id: "8" };
+  assert.deepEqual(sent.at(-1), ["/api/projects", "orca", roadmap]);
+
+  searches = 0;
+  await page.reload();
+  await page.getByRole("button", { name: "New project" }).first().click();
+  await dialog.getByText("Issues of example/app").waitFor();
+  await button("Create project").click();
+  await dialog.getByText("Proof", { exact: false }).last().waitFor();
+  assert.deepEqual(sent.at(-1), [
+    "/api/projects",
+    "paseo",
+    { tracker: "github" },
+  ]);
+  assert.equal(searches, 0);
   console.log("forms keep the chosen tool while it does not answer");
 } finally {
   await browser.close();

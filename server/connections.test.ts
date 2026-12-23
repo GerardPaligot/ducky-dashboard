@@ -108,11 +108,11 @@ test("Paseo request lookup keeps only an unambiguous initial reference from elig
       [3, 1, url + "4"],
     ])
       insert.run(scope, seq, JSON.stringify({ item: { text } }));
-    const refs = requestLinks(db, [
-      agent,
-      { ...agent, id: "b" },
-      { ...agent, id: "c", branch: undefined },
-    ]);
+    const refs = requestLinks(
+      db,
+      [agent, { ...agent, id: "b" }, { ...agent, id: "c", branch: undefined }],
+      () => true,
+    );
     assert.deepEqual([...refs], [["a", { taskId: "1" }]]);
     assert.deepEqual(connect(data, refs)[0].taskLinks, [
       { taskId: "1", via: "request" },
@@ -164,8 +164,43 @@ test("A PR on the first line survives a related Asana link in a later sentence",
         },
       }),
     );
-    assert.deepEqual([...requestLinks(db, [agent])], [["a", { prUrl }]]);
+    assert.deepEqual(
+      [...requestLinks(db, [agent], () => true)],
+      [["a", { prUrl }]],
+    );
   } finally {
+    db.close();
+  }
+});
+
+test("An issue on the first line, or on its own labelled line, links the agent", () => {
+  const issue = "https://github.com/Org/Repo/issues/";
+  const pr = "https://github.com/org/repo/pull/1";
+  const asana = "https://app.asana.com/1/9/task/4";
+  const seven = { taskId: "org/repo#7" };
+  for (const [text, reference] of [
+    [`Fix ${issue}7#issuecomment-1 please`, seven],
+    [`Fix this\nTask: ${issue}7`, seven],
+    [`Fix this\n- Issue: ${issue}7`, seven],
+    [`Fix this\nas in ${issue}7`, undefined],
+    [`${issue}7 or ${issue}8`, undefined],
+    [`Review ${pr} for ${issue}7`, { prUrl: pr }],
+    [`${pr}\nIssue: ${issue}7`, { prUrl: pr }],
+    // Mentioning an issue does not make an Asana request ambiguous.
+    [`${asana}\nRelated to ${issue}7`, { taskId: "4" }],
+    // The issue of a library is not a task, so the request keeps its PR.
+    ["Avoid https://github.com/else/library/issues/3", undefined],
+    [`https://github.com/else/library/issues/3 broke ${pr}`, { prUrl: pr }],
+  ] as const) {
+    const db = new DatabaseSync(":memory:");
+    db.exec(`CREATE TABLE timeline_scopes(id INTEGER,agent_id TEXT,subagent_id TEXT);
+ CREATE TABLE timeline_rows(scope_id INTEGER,seq_start INTEGER,item_type TEXT,retired_by INTEGER,row TEXT);
+ INSERT INTO timeline_scopes VALUES (1,'a',NULL);`);
+    db.prepare(
+      "INSERT INTO timeline_rows VALUES (1,1,'user_message',NULL,?)",
+    ).run(JSON.stringify({ item: { text } }));
+    const refs = requestLinks(db, [agent], (id) => !id.startsWith("else/"));
+    assert.deepEqual(refs.get("a"), reference, text);
     db.close();
   }
 });

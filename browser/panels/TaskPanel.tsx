@@ -26,6 +26,7 @@ import {
   type DuckyProject,
   type Task,
 } from "../../shared/schema.ts";
+import { trackerNames, trackerOf } from "../../shared/tasks.ts";
 
 export function useTask(
   project: DuckyProject | undefined,
@@ -40,7 +41,10 @@ export function useTask(
     refetchInterval: 60000,
     queryFn: async ({ signal }) => {
       const response = await fetch(
-        "/api/projects/" + encodeURIComponent(project!.id) + "/tasks/" + taskId,
+        "/api/projects/" +
+          encodeURIComponent(project!.id) +
+          "/tasks/" +
+          encodeURIComponent(taskId!),
         { signal },
       );
       if (!response.ok) throw new Error("Cannot load task details.");
@@ -82,10 +86,11 @@ export function TaskPanel({
         <span className={task.completed ? "done" : "muted"}>
           {task.completed ? "Completed" : "Open"}
           {task.due && " · Due " + task.due}
+          {task.author && " · Opened by " + task.author}
         </span>
         {!demo && task.url.startsWith("https://") && (
           <a href={task.url} target="_blank" rel="noreferrer">
-            Open Asana <ArrowUpRight />
+            Open {trackerNames[trackerOf(task.id)]} <ArrowUpRight />
           </a>
         )}
       </div>

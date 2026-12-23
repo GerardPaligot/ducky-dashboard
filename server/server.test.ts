@@ -23,6 +23,7 @@ import {
   type AsanaKind,
   type LaunchRequest,
   type GlobalRequest,
+  type TaskSource,
 } from "../shared/schema.ts";
 import { DatabaseSync } from "node:sqlite";
 import { openProjects } from "./storage/projects.ts";
@@ -57,6 +58,7 @@ const catalog = {
   async readTaskPRs() {
     return { prs: [], partial: false };
   },
+  async checkIssues() {},
   async getAsanaProject(id: string, asanaKind: AsanaKind) {
     return { id, name: "Input", asanaKind };
   },
@@ -345,8 +347,7 @@ test("Only enabled workspaces can be linked or accessed, including after a serve
   const binding = {
     sourceId: path,
     workspaceId: path,
-    asanaProjectId: "12",
-    asanaKind: "task",
+    tasks: { tracker: "asana", kind: "task", id: "12" },
   };
   assert.equal(
     (await post("selection", { ids: [path], listed: [path] }, "bad")).status,
@@ -382,7 +383,7 @@ test("Only enabled workspaces can be linked or accessed, including after a serve
   assert.equal(detail.agents.length, 1);
   const create = {
     sourceId: path,
-    asanaProjectId: "42",
+    tasks: { tracker: "asana", kind: "project", id: "42" },
     orchestrator: "paseo",
     workspaceName: "A workspace",
   };
@@ -406,7 +407,7 @@ test("Only enabled workspaces can be linked or accessed, including after a serve
     (
       await post("projects", {
         ...create,
-        asanaProjectId: "99",
+        tasks: { tracker: "asana", kind: "project", id: "99" },
         orchestrator: "paseo",
         workspaceName: "--flag",
       })
@@ -424,13 +425,13 @@ test("Only enabled workspaces can be linked or accessed, including after a serve
   const restored = await (await again.get()).json();
   assert.equal(restored.projects.length, 2);
   assert.equal(
-    (await (await again.get(link)).json()).projects[0].asanaKind,
+    (await (await again.get(link)).json()).projects[0].tasks.kind,
     "task",
   );
   assert.equal(
     restored.projects.find(
       (p: { workspaceId: string }) => p.workspaceId === newPath,
-    ).asanaKind,
+    ).tasks.kind,
     "project",
   );
   assert.equal(restored.agents.length, 2);
@@ -469,12 +470,11 @@ test("existing Ducky SQLite project bindings survive the source kind migration",
       {
         id: "old",
         sourceId: "android",
-        asanaProjectId: "42",
+        tasks: { tracker: "asana", kind: "project", id: "42" },
         workspaceId: "ws",
         name: "Old project",
         workspaceName: "Input",
         repository: "example/app",
-        asanaKind: "project",
       },
     ]);
   } finally {
@@ -513,9 +513,8 @@ test("Task launches survive restart, retries, missing confirmations and project 
     ...catalog,
     dbPath,
     async readProjectSources(
-      _id: string,
-      _repo: string,
-      _kind: AsanaKind,
+      _source: TaskSource,
+      _repository: string,
       assignmentIds: string[] = [],
     ) {
       if (!removed) return catalog.readProjectSources();
@@ -624,7 +623,7 @@ test("Task launches survive restart, retries, missing confirmations and project 
     await post("projects", {
       sourceId: path,
       workspaceId: path,
-      asanaProjectId: "12",
+      tasks: { tracker: "asana", kind: "project", id: "12" },
     })
   ).json();
   const link = "projects/" + projectId;
@@ -904,7 +903,7 @@ test("PR-only feedback uses the exact preview for a fresh or eligible existing a
     await post("projects", {
       sourceId: cwd,
       workspaceId: cwd,
-      asanaProjectId: "42",
+      tasks: { tracker: "asana", kind: "project", id: "42" },
     })
   ).json();
   const data = await get("projects/" + projectId);
@@ -1115,6 +1114,7 @@ async function bound(tools: Orchestrator[] = [], others: string[] = []) {
       }),
       ...tools,
     ],
+    async checkIssues() {},
     async getAsanaProject(id: string, asanaKind: AsanaKind) {
       return { id, name: "Tools backlog", asanaKind };
     },
@@ -1129,8 +1129,8 @@ async function bound(tools: Orchestrator[] = [], others: string[] = []) {
         errors: {},
       };
     },
-    async readProjectSources(id: string) {
-      if (id === state.unreadable)
+    async readProjectSources(source: TaskSource) {
+      if (source.tracker === "asana" && source.id === state.unreadable)
         return { tasks: [], prs: [], errors: { asana: "Unavailable" } };
       return {
         tasks: state.tasks ? [task] : [],
@@ -1173,7 +1173,7 @@ async function bound(tools: Orchestrator[] = [], others: string[] = []) {
   const all = [...projects.map((p) => p.path), ...others];
   await send("selection", { ids: all, listed: all });
   const binding = {
-    asanaProjectId: "7",
+    tasks: { tracker: "asana", kind: "project", id: "7" },
     workspaceId: toolsRepo,
     sourceId: toolsRepo,
   };
@@ -1468,7 +1468,7 @@ test("Recreating an archived workspace uses a new branch", async (t) => {
   const f = await bound();
   t.after(() => f.server.close());
   const create = {
-    asanaProjectId: "7",
+    tasks: { tracker: "asana", kind: "project", id: "7" },
     sourceId: f.toolsRepo,
     orchestrator: "paseo",
     workspaceName: "Tools work",
@@ -1507,8 +1507,7 @@ test("A bound parent task starts in its project, not in this checkout", async (t
   t.after(() => f.server.close());
   await f.send("projects", {
     ...f.binding,
-    asanaProjectId: "42",
-    asanaKind: "task",
+    tasks: { tracker: "asana", kind: "task", id: "42" },
   });
   // The tree of a parent task holds its subtasks, not the parent.
   f.state.tasks = false;
@@ -1521,7 +1520,7 @@ test("A run is refused when only one of several bindings can be read", async (t)
   t.after(() => f.server.close());
   await f.send("projects", f.binding);
   await f.send("projects", {
-    asanaProjectId: "8",
+    tasks: { tracker: "asana", kind: "project", id: "8" },
     workspaceId: path,
     sourceId: path,
   });
@@ -1581,7 +1580,7 @@ test("A task bound in a tool that is down does not start in this checkout", asyn
   const f = await bound([orca.tool], [orca.own]);
   t.after(() => f.server.close());
   const binding = await f.send("projects", {
-    asanaProjectId: "7",
+    tasks: { tracker: "asana", kind: "project", id: "7" },
     workspaceId: orca.own,
     sourceId: orca.own,
   });

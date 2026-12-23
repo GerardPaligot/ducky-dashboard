@@ -15,7 +15,14 @@ import {
   type AsanaSource,
   type DuckyProject,
   type SourceProject,
+  type TaskSource,
 } from "../../shared/schema.ts";
+import {
+  sameSource,
+  shortName,
+  suggestedTracker,
+  type Tracker,
+} from "../../shared/tasks.ts";
 
 export function NewProject({
   data,
@@ -24,10 +31,11 @@ export function NewProject({
   options,
 }: { options: SourceProject[] } & ConfigProps) {
   const [visible, setVisible] = useState(false);
+  const [tracker, setTracker] = useState<Tracker>("asana");
   const [chosen, setChosen] = useState<AsanaSource>();
   const [query, setQuery] = useState("");
   const [term, setTerm] = useState("");
-  const [sourceId, setSourceId] = useState(options[0].id);
+  const [sourceId, setSourceId] = useState("");
   const [name, setName] = useState("");
   const [existing, setExisting] = useState(false);
   const [workspace, setWorkspace] = useState("");
@@ -49,7 +57,7 @@ export function NewProject({
   }, [query]);
   const search = useQuery<AsanaSource[] | null>({
     queryKey: ["asana-projects", term],
-    enabled: visible && !chosen,
+    enabled: visible && tracker === "asana" && !chosen,
     retry: false,
     queryFn: async ({ signal }) => {
       if (simulate) return demoAsanaSearch(term);
@@ -62,11 +70,15 @@ export function NewProject({
       return asanaSource.array().parse((await r.json()).projects);
     },
   });
+  const tasks: TaskSource | undefined =
+    tracker === "github"
+      ? { tracker }
+      : chosen && { tracker, kind: chosen.asanaKind, id: chosen.id };
   const selected = available.find((w) => w.id === workspace);
   const mutation = useMutation<DuckyProject, Error>({
     mutationFn: async () => {
-      if (!source?.repository || !chosen)
-        throw new Error("Choose an Asana source and a project.");
+      if (!source?.repository || !tasks)
+        throw new Error("Choose a project and its tasks.");
       if (simulate) {
         const w = selected ?? { id: crypto.randomUUID(), name: name.trim() };
         const project = {
@@ -74,9 +86,8 @@ export function NewProject({
           sourceId,
           workspaceId: w.id,
           workspaceName: w.name,
-          asanaProjectId: chosen.id,
-          asanaKind: chosen.asanaKind,
-          name: chosen.name,
+          tasks,
+          name: chosen?.name ?? shortName(source.repository),
           repository: source.repository,
         };
         simulate((old) => ({
@@ -97,8 +108,7 @@ export function NewProject({
       return (
         await save("/api/projects", data.csrf, {
           sourceId,
-          asanaProjectId: chosen.id,
-          asanaKind: chosen.asanaKind,
+          tasks,
           ...(existing
             ? { workspaceId: workspace }
             : { workspaceName: name.trim(), orchestrator }),
@@ -109,26 +119,35 @@ export function NewProject({
   });
   const busy = mutation.isPending;
   const conflict = data.projects?.some(
-    (p) => p.sourceId === sourceId && p.asanaProjectId === chosen?.id,
+    (p) => p.sourceId === sourceId && tasks && sameSource(p.tasks, tasks),
   )
-    ? "This Asana source is already linked in this project."
+    ? tracker === "github"
+      ? "The GitHub Issues of this project are already linked."
+      : "This Asana source is already linked in this project."
     : !existing && source?.workspaces.some((w) => w.name === name.trim())
       ? "Use the existing workspace or enter a new name."
       : undefined;
+  function choose(next: Tracker, repository = source?.repository) {
+    setTracker(next);
+    setChosen(undefined);
+    setQuery("");
+    setTerm("");
+    setName(next === "github" && repository ? shortName(repository) : "");
+    mutation.reset();
+  }
+  function chooseSource(next: SourceProject) {
+    setSourceId(next.id);
+    setTool(firstOrchestrator(!!simulate, next.orchestrators));
+    setWorkspace("");
+    setExisting(false);
+    choose(suggestedTracker(next.repository ?? ""), next.repository);
+  }
   return (
     <Dialog.Root
       open={visible}
       onOpenChange={(value) => {
         if (busy) return;
-        if (value) {
-          setChosen(undefined);
-          setQuery("");
-          setTerm("");
-          setExisting(false);
-          setWorkspace("");
-          setSourceId(options[0].id);
-          mutation.reset();
-        }
+        if (value) chooseSource(options[0]);
         setVisible(value);
       }}
     >
@@ -141,8 +160,41 @@ export function NewProject({
         <Dialog.Popup className="popup project-form">
           <Dialog.Title>New project</Dialog.Title>
           <fieldset disabled={busy}>
-            <div className="label">1 · Asana project or parent task</div>
-            {chosen ? (
+            <div className="label">1 · Project</div>
+            <select
+              aria-label="Project"
+              value={sourceId}
+              onChange={(e) =>
+                chooseSource(options.find((p) => p.id === e.target.value)!)
+              }
+            >
+              {options.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+            <small>GitHub · {source?.repository ?? "Unavailable"}</small>
+            <div className="label">2 · Tasks</div>
+            <div className="flex flex-wrap gap-3">
+              {(["asana", "github"] as const).map((id) => (
+                <label key={id}>
+                  <input
+                    type="radio"
+                    name="tracker"
+                    checked={tracker === id}
+                    onChange={() => choose(id)}
+                  />
+                  {id === "asana" ? "Asana" : "GitHub Issues"}
+                </label>
+              ))}
+            </div>
+            {tracker === "github" ? (
+              <small>
+                Issues of {source?.repository}. Everyone who can see the
+                repository can read them.
+              </small>
+            ) : chosen ? (
               <button
                 className="line w-full"
                 onClick={() => {
@@ -217,32 +269,8 @@ export function NewProject({
                 </div>
               </>
             )}
-            {chosen && (
+            {tasks && (
               <>
-                <div className="label">2 · Project</div>
-                <select
-                  aria-label="Project"
-                  value={sourceId}
-                  onChange={(e) => {
-                    setSourceId(e.target.value);
-                    setTool(
-                      firstOrchestrator(
-                        !!simulate,
-                        options.find((p) => p.id === e.target.value)
-                          ?.orchestrators ?? [],
-                      ),
-                    );
-                    setWorkspace("");
-                    setExisting(false);
-                  }}
-                >
-                  {options.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-                <small>GitHub · {source?.repository ?? "Unavailable"}</small>
                 <div className="label">3 · Workspace</div>
                 <div className="flex flex-wrap gap-3">
                   <label>
@@ -329,7 +357,7 @@ export function NewProject({
           </fieldset>
           <div className="line mt-5">
             <Dialog.Close disabled={busy}>Cancel</Dialog.Close>
-            {chosen && (
+            {tasks && (
               <button
                 className="primary"
                 disabled={

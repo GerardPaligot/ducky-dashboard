@@ -1,14 +1,30 @@
 import { reviewLabel } from "../lib/labels.ts";
 import { Checks, Empty } from "../components/ui.tsx";
 import { type Open } from "../lib/navigation.ts";
-import { prEntry } from "../lib/work.ts";
-import { type PR } from "../../shared/schema.ts";
+import { label, prEntry, pullRepository } from "../lib/work.ts";
+import { repositoryOf } from "../../shared/links.ts";
+import { type PR, type Snapshot } from "../../shared/schema.ts";
 
-export function Pulls({ list, open }: { list: PR[]; open: Open }) {
+export function Pulls({
+  data,
+  list,
+  open,
+}: {
+  data: Snapshot;
+  list: PR[];
+  open: Open;
+}) {
+  const several = list.some((p) => pullRepository(repositoryOf(p.url), data));
   return list.length ? (
     list.map((p) => (
-      <button key={p.url} className="row pull" onClick={() => open(prEntry(p))}>
-        <code>#{p.number}</code>
+      <button
+        key={p.url}
+        className={"row pull" + (several ? " named" : "")}
+        onClick={() => open(prEntry(p))}
+      >
+        <code>
+          <span>{pullRepository(repositoryOf(p.url), data)}</span> #{p.number}
+        </code>
         <b>{p.title}</b>
         <Checks pr={p} />
         <span className={"review " + p.review}>
@@ -22,11 +38,13 @@ export function Pulls({ list, open }: { list: PR[]; open: Open }) {
 }
 
 export function PullRequests({
+  data,
   list,
   query,
   matches,
   open,
 }: {
+  data: Snapshot;
   list: PR[];
   query: string;
   matches: (text: string) => boolean;
@@ -35,16 +53,16 @@ export function PullRequests({
   return (
     <>
       <p className="muted">
-        Up to 50 authored and 50 review requests · Open PRs
+        Up to 50 authored and 50 review requests for each repository · Open PRs
       </p>
       <div className="panel">
         <Pulls
+          data={data}
           list={list.filter((p) =>
             query === "approved · CI passed"
               ? p.ci === "passed" && p.review === "approved" && !p.draft
               : matches(
-                  "#" +
-                    p.number +
+                  label(prEntry(p), data) +
                     " " +
                     p.title +
                     " " +

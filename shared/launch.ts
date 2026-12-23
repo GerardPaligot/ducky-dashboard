@@ -9,6 +9,7 @@ import {
   type Provider,
   type Snapshot,
 } from "./schema.ts";
+import { taskInstruction, trackerNames, trackerOf } from "./tasks.ts";
 
 function profilePrompt({ profile, provider }: GlobalRequest) {
   const selected = profiles.find((p) => p.id === profile);
@@ -25,7 +26,7 @@ const externalContent =
 export function globalPrompt(request: GlobalRequest): string {
   return [
     profilePrompt(request),
-    request.taskId && "Read Asana task " + request.taskId + " with asana-cli.",
+    request.taskId && taskInstruction(request.taskId),
     externalContent,
     request.instructions.trim(),
   ]
@@ -99,7 +100,7 @@ export function launchPrompt(request: LaunchRequest, data: Snapshot): string {
         .sort();
   return [
     profilePrompt(request),
-    taskId && `Read Asana task ${taskId} with asana-cli.`,
+    taskId && taskInstruction(taskId),
     !request.existingAgentId &&
       !feedback &&
       `This isolated worktree starts at origin/HEAD of ${project?.repository}.`,
@@ -110,7 +111,9 @@ export function launchPrompt(request: LaunchRequest, data: Snapshot): string {
     children.length &&
       "Child tasks " +
         children.slice(0, 12).join(", ") +
-        (children.length > 12 ? " (more in Asana)" : ""),
+        (children.length > 12
+          ? " (more in " + trackerNames[trackerOf(children[0])] + ")"
+          : ""),
     prNumber &&
       "Inspect https://github.com/" +
         project?.repository +

@@ -10,6 +10,7 @@ import {
   key,
   label,
   prEntry,
+  pullLabel,
   taskEntry,
   type Entry,
   type QueueItem,
@@ -47,7 +48,9 @@ export function Attention({
               )}
             </b>
             <code>
-              {entry.kind === "Agent" ? entry.value.provider : label(entry)}
+              {entry.kind === "Agent"
+                ? entry.value.provider
+                : label(entry, data)}
             </code>
             <ChevronRight />
           </button>
@@ -60,10 +63,12 @@ export function Attention({
   );
 }
 
-function cardLabel(entry: Entry) {
-  if (entry.kind !== "Agent") return label(entry);
-  const { provider, prNumber } = entry.value;
-  return prNumber ? provider + " · #" + prNumber : provider;
+function cardLabel(entry: Entry, data: Snapshot) {
+  if (entry.kind !== "Agent") return label(entry, data);
+  const { provider, prNumber, prRepository } = entry.value;
+  return prNumber
+    ? provider + " · " + pullLabel(prNumber, prRepository, data)
+    : provider;
 }
 
 export function Board({
@@ -137,7 +142,12 @@ export function Board({
       {lanes.map(([title, items]) => {
         const cards = items.filter(({ reason, entry }) =>
           matches(
-            [entry.value.title, reason, key(entry), cardLabel(entry)].join(" "),
+            [
+              entry.value.title,
+              reason,
+              key(entry),
+              cardLabel(entry, data),
+            ].join(" "),
           ),
         );
         return (
@@ -155,7 +165,7 @@ export function Board({
                     <AgentTasks agent={entry.value} data={data} />
                   )}
                   <span className="line">
-                    <code>{cardLabel(entry)}</code>
+                    <code>{cardLabel(entry, data)}</code>
                     {entry.kind === "PR" ? (
                       <Checks pr={entry.value} />
                     ) : (

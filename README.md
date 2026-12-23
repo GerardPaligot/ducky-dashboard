@@ -1,6 +1,6 @@
 # Ducky
 
-Ducky shows your coding agents, Asana tasks, GitHub pull requests and Play Console issues on one page. You can start, follow and message agents in Paseo and Orca from it. It runs on your Mac and uses the tools you are already signed in to.
+Ducky shows your coding agents, tasks, GitHub pull requests and Play Console issues on one page. Each project takes its tasks from Asana or from GitHub Issues. You can start, follow and message agents in Paseo and Orca from it. It runs on your Mac and uses the tools you are already signed in to.
 
 ## Run it
 
@@ -30,7 +30,7 @@ server/             The local server (Node)
   index.ts            Startup and settings
   server.ts           Routes and access rules
   launch.ts           Starting and messaging agents
-  bindings.ts         Linking an Asana project to a workspace
+  bindings.ts         Linking a project's tasks to a workspace
   connections.ts      Linking agents to tasks and pull requests
   orchestrators/      Paseo and Orca
   sources/            Asana, GitHub, Play Console and caching

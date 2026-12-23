@@ -16,6 +16,7 @@ import {
   orchestratorId,
   orchestratorNames,
   profiles,
+  projectRequest,
   provider,
   selection,
   snapshot,
@@ -26,6 +27,13 @@ import {
   type PR,
   type Snapshot,
 } from "../shared/schema.ts";
+import {
+  issueRepository,
+  ownsIssue,
+  taskFromPath,
+  trackerNames,
+  type Tracker,
+} from "../shared/tasks.ts";
 import { compare } from "./activity.ts";
 import { bindProject, boundProjects } from "./bindings.ts";
 import { readChanges, readPatch } from "./changes.ts";
@@ -53,6 +61,7 @@ import {
   RestrictedTask,
   UnknownAsanaSource,
 } from "./sources/asana.ts";
+import { IssueProblem } from "./sources/github-issues.ts";
 import { openActivity } from "./storage/activity.ts";
 import { openDevices } from "./storage/devices.ts";
 import { openProjects } from "./storage/projects.ts";
@@ -95,11 +104,19 @@ export function createDucky(services: Services, publicOrigin?: string) {
   const projects = openProjects(services.dbPath ?? ":memory:");
   const devices = openDevices(services.dbPath ?? ":memory:");
   const activity = openActivity(services.dbPath ?? ":memory:");
+  // Anyone can mention an issue. It is a task only in a repository that is linked.
+  const isTask = (id: string) =>
+    !issueRepository(id) || projects.list().some((p) => ownsIssue(p, id));
   function assignedAgents(
-    inventory: Agent[],
+    found: Agent[],
     assignments: Assignment[],
     workspaceId?: string,
   ) {
+    const inventory = found.map((agent) =>
+      agent.taskId && !isTask(agent.taskId)
+        ? { ...agent, taskId: undefined }
+        : agent,
+    );
     // Every chat in an Orca workspace has its launch id. With several, Ducky
     // cannot tell which one it started, so the launch stays unconfirmed.
     const launched = (
@@ -196,11 +213,13 @@ export function createDucky(services: Services, publicOrigin?: string) {
     const active = assignments.filter(
       (a) => a.status === "started" || a.status === "uncertain",
     );
-    const refs = localReferences(rows.filter((a) => !a.launchId));
+    const refs = localReferences(
+      rows.filter((a) => !a.launchId),
+      isTask,
+    );
     const data = await services.readProjectSources(
-      project.asanaProjectId,
+      project.tasks,
       project.repository,
-      project.asanaKind,
       active.flatMap((a) => (a.taskId ? [a.taskId] : [])),
       {
         prNumbers: active.flatMap((a) => (a.prNumber ? [a.prNumber] : [])),
@@ -231,7 +250,10 @@ export function createDucky(services: Services, publicOrigin?: string) {
     const visible = projects.visible(sources);
     const assignments = visible.flatMap((p) => projects.assignments(p.id));
     const rows = assignedAgents(await describeAgents(catalog), assignments);
-    const refs = localReferences(rows.filter((a) => !a.launchId));
+    const refs = localReferences(
+      rows.filter((a) => !a.launchId),
+      isTask,
+    );
     const references = [...refs.values()];
     const priority: string[] = [];
     const other: string[] = [];
@@ -243,15 +265,19 @@ export function createDucky(services: Services, publicOrigin?: string) {
       if (agent.unread || agent.launchId) priority.push(id);
       else other.push(id);
     }
-    const data = await services.readSources([...priority, ...other], {
-      prNumbers: rows.flatMap((a) => (a.prNumber ? [a.prNumber] : [])),
-      prUrls: references.flatMap((r) => ("prUrl" in r ? [r.prUrl] : [])),
-      branches: rows.flatMap((a) =>
-        a.branch && !rows.some((b) => a.id !== b.id && b.branch === a.branch)
-          ? [a.branch]
-          : [],
-      ),
-    });
+    const data = await services.readSources(
+      [...priority, ...other],
+      {
+        prNumbers: rows.flatMap((a) => (a.prNumber ? [a.prNumber] : [])),
+        prUrls: references.flatMap((r) => ("prUrl" in r ? [r.prUrl] : [])),
+        branches: rows.flatMap((a) =>
+          a.branch && !rows.some((b) => a.id !== b.id && b.branch === a.branch)
+            ? [a.branch]
+            : [],
+        ),
+      },
+      visible,
+    );
     const wanted = new Map(
       rows.flatMap((a) =>
         a.prNumber && a.prRepository
@@ -333,6 +359,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
       res.end(JSON.stringify(value));
     };
     let tool: OrchestratorId | undefined;
+    let tracker: Tracker | undefined;
     const origin = remote ?? "http://127.0.0.1:" + req.socket.localPort;
     const { host } = new URL(origin);
     if (
@@ -478,11 +505,18 @@ export function createDucky(services: Services, publicOrigin?: string) {
               projects.select(ids, listed);
               return json(200, { ok: true });
             }
+            const parsed = projectRequest.safeParse(value);
+            if (!parsed.success)
+              return json(400, {
+                error:
+                  "Choose an existing workspace or enter a workspace name.",
+              });
+            tracker = parsed.data.tasks.tracker;
             const { status, body } = await bindProject(
               services,
               projects,
               directory,
-              value,
+              parsed.data,
             );
             return json(status, body);
           } finally {
@@ -511,6 +545,10 @@ export function createDucky(services: Services, publicOrigin?: string) {
             return json(502, {
               error:
                 "Could not check which project this task belongs to. Retry, or start it from its project.",
+            });
+          if (run.taskId && issueRepository(run.taskId) && !bound.length)
+            return json(409, {
+              error: "Link this repository as a project first.",
             });
           if (new Set(bound.map((p) => p.sourceId)).size > 1)
             return json(409, {
@@ -669,8 +707,11 @@ export function createDucky(services: Services, publicOrigin?: string) {
         return json(200, { projects: await services.searchAsanaProjects(q) });
       }
       const detail = url.pathname.match(
-        /^\/api\/projects\/([0-9a-f-]+)(?:\/tasks\/(\d{1,32}))?$/,
+        /^\/api\/projects\/([0-9a-f-]+)(?:\/tasks\/([^/]+))?$/,
       );
+      const taskId = detail?.[2] && taskFromPath(detail[2]);
+      if (detail?.[2] && !taskId)
+        return json(404, { error: "Open the task from its project." });
       if (url.pathname === "/api/snapshot" || detail) {
         const catalog = await directory();
         if (detail) {
@@ -685,8 +726,8 @@ export function createDucky(services: Services, publicOrigin?: string) {
                   error:
                     "This project is disabled or its workspace is no longer available.",
                 });
-          if (detail[2]) {
-            const result = await context(services, project, detail[2]);
+          if (taskId) {
+            const result = await context(services, project, taskId);
             return "error" in result
               ? json(result.status, { error: result.error })
               : json(200, result.detail);
@@ -729,12 +770,14 @@ export function createDucky(services: Services, publicOrigin?: string) {
           error:
             "This Asana project or task could not be found in your workspace.",
         });
+      if (error instanceof IssueProblem)
+        return json(error.status, { error: error.message });
       if (error instanceof RestrictedTask)
         return json(403, { error: error.message });
       const name = tool ? orchestratorNames[tool] : "the agent tool";
-      if (req.url?.startsWith("/api/projects") && req.method === "POST")
+      if (tracker)
         return json(502, {
-          error: `Could not bind the project. Check Asana and the workspace list in ${name} before retrying.`,
+          error: `Could not bind the project. Check ${trackerNames[tracker]} and the workspace list in ${name} before retrying.`,
         });
       json(502, {
         error:

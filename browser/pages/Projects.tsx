@@ -1,10 +1,12 @@
 import {
   ChevronRight,
   CircleCheck,
+  CircleDot,
   FolderGit2,
   ListChecks,
   Settings2,
 } from "lucide-react";
+import { isParentTask, sourceLink } from "../../shared/tasks.ts";
 import { NewProject } from "../panels/NewProject.tsx";
 import { type ConfigProps } from "./Settings.tsx";
 
@@ -32,8 +34,8 @@ export function Projects(
         </div>
       ) : !data.projects?.length ? (
         <div className="empty panel">
-          Choose New project to link an Asana project or parent task to a new or
-          existing workspace.
+          Choose New project to link tasks from Asana or GitHub Issues to a new
+          or existing workspace.
         </div>
       ) : (
         enabled.map((p) => {
@@ -58,16 +60,19 @@ export function Projects(
                         key={project.id}
                         onClick={() => open(project.id)}
                       >
-                        {project.asanaKind === "task" ? (
+                        {isParentTask(project.tasks) ? (
                           <CircleCheck />
+                        ) : project.tasks.tracker === "github" ? (
+                          <CircleDot />
                         ) : (
                           <ListChecks />
                         )}
                         <div>
                           <b>{project.name}</b>
-                          {project.asanaKind === "task" && (
+                          {(isParentTask(project.tasks) ||
+                            project.tasks.tracker === "github") && (
                             <small className="block muted">
-                              Asana parent task
+                              {sourceLink(project).label}
                             </small>
                           )}
                         </div>

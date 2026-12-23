@@ -1,5 +1,6 @@
 import { type Draft } from "../components/AgentActions.tsx";
 import { type Agent, type DuckyProject } from "../../shared/schema.ts";
+import { taskFromPath } from "../../shared/tasks.ts";
 import { type Entry } from "./work.ts";
 
 export const pages = [
@@ -27,10 +28,17 @@ export type Overlay =
   | { kind: "stop"; agent: Agent };
 
 export function projectRoute() {
-  return location.hash.match(
-    /^#projects\/([a-zA-Z0-9_-]+)(?:\/tasks\/(\d+))?$/,
-  );
+  const [, projectId, task] =
+    location.hash.match(/^#projects\/([a-zA-Z0-9_-]+)(?:\/tasks\/([^/]+))?$/) ??
+    [];
+  const taskId = task ? taskFromPath(task) : undefined;
+  return task && !taskId ? {} : { projectId, taskId };
 }
+
+export const projectHash = (projectId: string, taskId?: string) =>
+  "#projects/" +
+  projectId +
+  (taskId ? "/tasks/" + encodeURIComponent(taskId) : "");
 
 // A notification names its card here.
 export function openFromHash() {

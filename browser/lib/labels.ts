@@ -3,6 +3,7 @@ import { orchestratorNames } from "../../shared/schema.ts";
 export const sources = {
   ...orchestratorNames,
   asana: "Asana",
+  githubTasks: "GitHub Issues",
   github: "GitHub",
   vitals: "Play Console",
 } as const;

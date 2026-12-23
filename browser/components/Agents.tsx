@@ -6,6 +6,7 @@ import {
   type Agent,
   type Snapshot,
 } from "../../shared/schema.ts";
+import { taskName } from "../../shared/tasks.ts";
 import { AgentLink } from "./AgentLink.tsx";
 import { Empty, Status } from "./ui.tsx";
 
@@ -16,8 +17,7 @@ export function AgentTasks({ agent, data }: { agent: Agent; data: Snapshot }) {
       {ids.length
         ? ids.map((id) => (
             <span key={id}>
-              {data.tasks.find((t) => t.id === id)?.title ??
-                "Asana task #" + id}
+              {data.tasks.find((t) => t.id === id)?.title ?? taskName(id)}
             </span>
           ))
         : "No linked task"}
@@ -40,7 +40,7 @@ export function Agents({
       <div className="row agent cols">
         <span>Provider</span>
         <span>Session</span>
-        <span>Asana task</span>
+        <span>Task</span>
         <span>Status</span>
       </div>
       {list.map((a) => (

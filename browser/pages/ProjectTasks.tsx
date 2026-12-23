@@ -12,17 +12,19 @@ import {
   type Entry,
 } from "../lib/work.ts";
 import { taskPRs } from "../../shared/links.ts";
-import { type Snapshot } from "../../shared/schema.ts";
+import { type Snapshot, type TaskSource } from "../../shared/schema.ts";
+import { isParentTask, taskErrors, trackerNames } from "../../shared/tasks.ts";
 
 export function ProjectTasks({
   data,
-  subtasks,
+  source,
   open,
 }: {
   data: Snapshot;
-  subtasks: boolean;
+  source: TaskSource;
   open: (entry: Entry) => void;
 }) {
+  const subtasks = isParentTask(source);
   const [filter, setFilter] = useState<"All" | "Open" | "Completed">("All");
   const [collapsed, setCollapsed] = useState(new Set<string>());
   const byId = new Map(data.tasks.map((task) => [task.id, task]));
@@ -58,7 +60,7 @@ export function ProjectTasks({
       </div>
       <div className="panel">
         <div className="project-task cols">
-          <span>{subtasks ? "Asana subtask" : "Asana task"}</span>
+          <span>{subtasks ? "Subtask" : "Task"}</span>
           <span>Agent activity</span>
           <span>Pull request · CI</span>
         </div>
@@ -113,6 +115,7 @@ export function ProjectTasks({
                     {!task.completed && task.due && (
                       <small>Due {task.due}</small>
                     )}
+                    {task.author && <small>Opened by {task.author}</small>}
                   </span>
                 </button>
               </div>
@@ -141,8 +144,8 @@ export function ProjectTasks({
         })}
         {!counts[filter] && (
           <div className="empty">
-            {!data.tasks.length && data.errors.asana
-              ? "Could not load Asana tasks."
+            {!data.tasks.length && data.errors[taskErrors[source.tracker]]
+              ? `Could not load ${trackerNames[source.tracker]} tasks.`
               : data.tasks.length
                 ? "No " + filter.toLowerCase() + " items."
                 : subtasks

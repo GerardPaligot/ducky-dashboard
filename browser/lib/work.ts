@@ -13,6 +13,7 @@ import {
   type Snapshot,
   type Task,
 } from "../../shared/schema.ts";
+import { ownsIssue, shortName } from "../../shared/tasks.ts";
 
 export type Entry =
   | { kind: "Agent"; value: Agent }
@@ -36,8 +37,32 @@ export function key(e: Entry) {
     : e.kind + ":" + e.value.id;
 }
 
-export const label = (e: Entry) =>
-  e.kind === "PR" ? "#" + e.value.number : key(e);
+// Numbers repeat across repositories, so name the repository when the view
+// holds pull requests of several.
+export function pullRepository(
+  repository: string | undefined,
+  { prs }: Pick<Snapshot, "prs">,
+) {
+  const names = new Set(prs.map((p) => repositoryOf(p.url)));
+  if (!repository || names.size < 2) return;
+  const short = shortName(repository);
+  const sameShort = [...names].filter((n) => n && shortName(n) === short);
+  return sameShort.length > 1 ? repository : short;
+}
+
+export function pullLabel(
+  number: number,
+  repository: string | undefined,
+  data: Pick<Snapshot, "prs">,
+) {
+  const name = pullRepository(repository, data);
+  return (name ? name + " " : "") + "#" + number;
+}
+
+export const label = (e: Entry, data: Pick<Snapshot, "prs">) =>
+  e.kind === "PR"
+    ? pullLabel(e.value.number, repositoryOf(e.value.url), data)
+    : key(e);
 
 export function taskIds(agent: Agent, data: Snapshot) {
   return [
@@ -73,9 +98,13 @@ export function linkedTasks(
 }
 
 export const inProject = (task: Task, project: DuckyProject) =>
-  task.id === project.asanaProjectId ||
-  task.parentId === project.asanaProjectId ||
-  !!task.projects?.some((p) => p.id === project.asanaProjectId);
+  project.tasks.tracker === "asana"
+    ? [
+        task.id,
+        task.parentId,
+        ...(task.projects ?? []).map((p) => p.id),
+      ].includes(project.tasks.id)
+    : ownsIssue(project, task.id);
 
 // The one bound project a global card belongs to, or undefined when none or several do.
 export function projectFor(e: Entry, data: Snapshot) {
@@ -88,11 +117,15 @@ export function projectFor(e: Entry, data: Snapshot) {
   if (byWorkspace.length === 1) return byWorkspace[0];
   const tasks = e.kind === "Task" ? [e.value] : linkedTasks(e, data);
   const repository = e.kind === "PR" ? repositoryOf(e.value.url) : undefined;
-  const matches = projects.filter(
-    (p) =>
-      tasks.some((t) => inProject(t, p)) &&
-      (!repository || p.repository.toLowerCase() === repository),
-  );
+  const here = repository
+    ? projects.filter((p) => p.repository.toLowerCase() === repository)
+    : projects;
+  const byTask = here.filter((p) => tasks.some((t) => inProject(t, p)));
+  // A project of GitHub Issues holds every pull request of its repository.
+  const matches =
+    byTask.length || !repository
+      ? byTask
+      : here.filter((p) => p.tasks.tracker === "github");
   return matches.length === 1 ? matches[0] : undefined;
 }
 
@@ -181,16 +214,16 @@ export function events(data: Snapshot) {
         !entry.value.updatedAt
       )
         return [];
-      const label =
+      const text =
         entry.kind === "Agent"
           ? entry.value.provider +
             " · " +
             (entry.value.stage || entry.value.status)
-          : "#" + entry.value.number + " · CI " + entry.value.ci;
+          : label(entry, data) + " · CI " + entry.value.ci;
       return [
         {
           entry,
-          label,
+          label: text,
           at: entry.value.updatedAt,
           tone: entry.kind === "Agent" ? entry.value.status : entry.value.ci,
         },

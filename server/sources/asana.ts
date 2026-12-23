@@ -320,9 +320,3 @@ export async function readTree(
   for (const root of roots) append(root);
   return { tasks, partial };
 }
-
-export function asanaTaskIds(text: string): string[] {
-  const urls =
-    /https:\/\/app\.asana\.com\/(?:\d+\/\d+\/(?:project\/\d+\/)?task\/|0\/\d+\/)(\d+)\b/gi;
-  return [...new Set(Array.from(text.matchAll(urls), (match) => match[1]))];
-}

@@ -1,9 +1,11 @@
 import {
   type AsanaKind,
   type AsanaSource,
+  type DuckyProject,
   type PR,
   type Snapshot,
   type Task,
+  type TaskSource,
 } from "../shared/schema.ts";
 import { type Orchestrator } from "./orchestrators/index.ts";
 import { type Send } from "./push.ts";
@@ -22,18 +24,20 @@ export interface Services {
   ): Promise<{ prs: PR[]; partial: boolean }>;
   orchestrators: Orchestrator[];
   dbPath?: string;
+  // Rejects with an IssueProblem when a repository cannot be a task source.
+  checkIssues(repository: string): Promise<void>;
   getAsanaProject(id: string, kind: AsanaKind): Promise<AsanaSource>;
   searchAsanaProjects(query: string): Promise<AsanaSource[]>;
   readProjectSources(
-    id: string,
-    repo: string,
-    kind: AsanaKind,
+    source: TaskSource,
+    repository: string,
     assignmentTaskIds?: string[],
     hints?: Pick<AgentHints, "branches" | "prNumbers">,
   ): Promise<Pick<Snapshot, "tasks" | "prs" | "errors">>;
   readSources(
     agentTaskIds?: string[],
     hints?: AgentHints,
+    projects?: Pick<DuckyProject, "tasks" | "repository">[],
   ): Promise<Omit<Snapshot, "agents">>;
   readTrace(id: string): Promise<string>;
   sendPush: Send;

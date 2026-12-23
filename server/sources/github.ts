@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { type CI, type PR } from "../../shared/schema.ts";
-import { asanaTaskIds } from "./asana.ts";
+import { asanaReferences, issueReferences } from "../../shared/tasks.ts";
 import { cached } from "./cache.ts";
 import { type Read } from "./run.ts";
 
@@ -31,6 +31,9 @@ export const pullRequest = z.object({
   isCrossRepository: z.boolean().optional(),
   updatedAt: z.string().optional(),
   statusCheckRollup: z.array(check).nullish(),
+  closingIssuesReferences: z
+    .array(z.object({ url: z.string().regex(/^https:\/\/github\.com\//) }))
+    .nullish(),
 });
 
 function checkStatus(c: z.infer<typeof check>): CI {
@@ -98,9 +101,15 @@ async function currentChecks(
   }
 }
 
-function prTaskIds(body = "") {
+// An issue that the description only mentions is not a link.
+function prTaskIds(row: z.infer<typeof pullRequest>) {
+  const body = row.body ?? "";
   const headers = body.match(/^[ \t]*[*_]*asana[*_]*[ \t]*:.*$/gim);
-  return asanaTaskIds(headers?.join("\n") ?? body);
+  const closing = row.closingIssuesReferences?.map((issue) => issue.url) ?? [];
+  return [
+    ...asanaReferences(headers?.join("\n") ?? body),
+    ...issueReferences(closing.join("\n")),
+  ];
 }
 
 export async function toPR(
@@ -108,7 +117,7 @@ export async function toPR(
   repo: string,
   row: z.infer<typeof pullRequest>,
   reviewRequestedFromMe: boolean,
-  taskIds = prTaskIds(row.body ?? ""),
+  taskIds = prTaskIds(row),
 ): Promise<PR> {
   const checks = (await currentChecks(read, repo, row))
     .filter((c) => c.conclusion !== "SKIPPED" && c.conclusion !== "NEUTRAL")
@@ -173,7 +182,7 @@ export async function repository(read: Read) {
 }
 
 export const prFields =
-  "number,title,url,headRefName,headRefOid,baseRefName,isDraft,isCrossRepository,reviewDecision,reviewRequests,latestReviews,statusCheckRollup,updatedAt";
+  "number,title,url,headRefName,headRefOid,baseRefName,isDraft,isCrossRepository,reviewDecision,reviewRequests,latestReviews,statusCheckRollup,updatedAt,closingIssuesReferences";
 
 export function validRepository(repository: string) {
   return (
@@ -181,6 +190,9 @@ export function validRepository(repository: string) {
     !/\/\.{1,2}$/.test(repository)
   );
 }
+
+export const noAccess = (repository: string) =>
+  `Check access to ${repository} with gh auth status.`;
 
 export function matchesRepo(
   row: { url: string; number: number },
@@ -221,7 +233,7 @@ export async function github(read: Read, repo: string, team = false) {
   for (const row of requests) rows.set(row.number, row);
   const requested = new Set(requests.map((row) => row.number));
   return [...rows.values()].map((row) => {
-    const taskIds = prTaskIds(row.body ?? "");
+    const taskIds = prTaskIds(row);
     return {
       number: row.number,
       url: row.url,

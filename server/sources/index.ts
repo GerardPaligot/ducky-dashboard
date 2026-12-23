@@ -2,12 +2,21 @@ import { z } from "zod";
 import { repositoryOf, taskPRs } from "../../shared/links.ts";
 import {
   asanaKind,
+  taskId,
   type AsanaKind,
   type AsanaSource,
+  type DuckyProject,
   type PR,
   type Snapshot,
   type Task,
+  type TaskSource,
 } from "../../shared/schema.ts";
+import {
+  issueRepository,
+  taskErrors,
+  trackerOf,
+  type Tracker,
+} from "../../shared/tasks.ts";
 import {
   InvalidAsanaQuery,
   RestrictedTask,
@@ -31,6 +40,7 @@ import { byKey, cached, remember, type Cached } from "./cache.ts";
 import {
   github,
   matchesRepo,
+  noAccess,
   prFields,
   pullRequest,
   repository,
@@ -38,6 +48,17 @@ import {
   toPR,
   validRepository,
 } from "./github.ts";
+import {
+  IssueProblem,
+  findIssue,
+  isMine,
+  listIssues,
+  listProblem,
+  openLimit,
+  readLogin,
+  requireIssues,
+  toTask as toIssueTask,
+} from "./github-issues.ts";
 import { issues, summary } from "./play-console.ts";
 import { run, type Read } from "./run.ts";
 
@@ -47,17 +68,30 @@ export type AgentHints = {
   branches: string[];
 };
 
+// GitHub names ignore case.
+const distinct = (repositories: string[]) => {
+  const names = new Map<string, string>();
+  for (const name of repositories)
+    if (!names.has(name.toLowerCase())) names.set(name.toLowerCase(), name);
+  return [...names.values()];
+};
+
+const limited = (repository: string) =>
+  `Only the ${openLimit} latest open issues of ${repository} are read.`;
+
 export function createSources(read: Read) {
   const workspace = cached(() => asanaWorkspace(read), 300);
   const repo = cached(() => repository(read), 60);
-  const tasks = cached(
+  const assigned = cached(
     async () =>
       myTasks(read, await workspace(), await repo().catch(() => undefined)),
     300,
     (list) => list.partial,
   );
-  const prs = cached(
-    async () => resolvePRs(await github(read, await repo())),
+  const me = cached(() => readLogin(read), 3600);
+  const issueLists = byKey((repository) => listIssues(read, repository), 60);
+  const personalPRs = byKey(
+    async (repository) => resolvePRs(await github(read, repository)),
     60,
   );
   const linked = new Map<string, Cached<Task | undefined>>();
@@ -103,16 +137,33 @@ export function createSources(read: Read) {
       linkedOnly: true,
     };
   }
-  async function appendLinked(
+  async function linkedIssue(id: string) {
+    const [row, login] = await Promise.all([
+      findIssue(read, id),
+      me().catch(() => undefined),
+    ]);
+    if (row)
+      return {
+        ...toIssueTask(row, issueRepository(id)!, login),
+        linkedOnly: true,
+      };
+  }
+  // The limits are shared, so a second tracker does not double the calls.
+  async function withLinked(
     rows: Task[],
     candidates: string[],
-    workspaceId: string,
-    repository: string | undefined,
+    // Absent when Asana cannot be asked.
+    asana: { workspaceId: string; repository?: string } | undefined,
     errors: Snapshot["errors"],
   ) {
     const known = new Set(rows.map((t) => t.id));
     const ids = [...new Set(candidates)]
-      .filter((id) => gid.safeParse(id).success && !known.has(id))
+      .filter(
+        (id) =>
+          taskId.safeParse(id).success &&
+          !known.has(id) &&
+          (asana || trackerOf(id) !== "asana"),
+      )
       .slice(0, 64);
     const now = Date.now();
     for (const [key, entry] of linked)
@@ -120,14 +171,22 @@ export function createSources(read: Read) {
     // Limit each refresh even if lookups finish while other tabs are polling.
     let available = 8 - inFlight;
     let restricted: string | undefined;
-    let failed = false;
+    const failed = new Set<Tracker>();
     const extra = await Promise.all(
       ids.map((id) => {
-        const key = workspaceId + ":" + (repository ?? "") + ":" + id;
+        const issue = trackerOf(id) === "github";
+        const key =
+          issue || !asana
+            ? id
+            : asana.workspaceId + ":" + (asana.repository ?? "") + ":" + id;
         if (!linked.has(key) && available) {
           available--;
           inFlight++;
-          const value = linkedTask(id, workspaceId, repository).finally(() => {
+          const value = (
+            issue || !asana
+              ? linkedIssue(id)
+              : linkedTask(id, asana.workspaceId, asana.repository)
+          ).finally(() => {
             inFlight--;
           });
           if (linked.size >= 128) linked.delete(linked.keys().next().value!);
@@ -135,22 +194,30 @@ export function createSources(read: Read) {
         }
         return linked.get(key)?.value.catch((error: unknown) => {
           if (error instanceof RestrictedTask) restricted = error.message;
-          else failed = true;
+          else failed.add(trackerOf(id));
         });
       }),
     );
-    if (restricted) {
-      errors.asana = restricted;
-      rows.length = 0;
-      return;
-    }
-    for (const task of extra) if (task) rows.push(task);
-    if (failed) errors.asana = "Some linked tasks could not be loaded.";
+    for (const tracker of failed)
+      errors[taskErrors[tracker]] ??= "Some linked tasks could not be loaded.";
+    const all = [...rows, ...extra.filter((task) => !!task)];
+    if (!restricted) return all;
+    errors.asana = restricted;
+    return all.filter((task) => trackerOf(task.id) !== "asana");
   }
   async function readTaskDetail(
     id: string,
     repository?: string,
   ): Promise<Task> {
+    const home = issueRepository(id);
+    if (home) {
+      const [issue, login] = await Promise.all([
+        findIssue(read, id),
+        me().catch(() => undefined),
+      ]);
+      if (issue) return toIssueTask(issue, home, login);
+      throw new IssueProblem(404, "This issue is no longer on GitHub.");
+    }
     const row = await fetchTask(id, await workspace(), taskFields);
     if (!row) throw new UnknownAsanaSource();
     return toTask(row, repository);
@@ -213,59 +280,122 @@ export function createSources(read: Read) {
       partial: results.some((result) => result.status === "rejected"),
     };
   }
+  // The followed repository first, then each linked one. One that fails hides
+  // only its own pull requests.
+  async function readPersonalPRs(linked: string[], errors: Snapshot["errors"]) {
+    const setup = "Check the GitHub origin and gh authentication.";
+    const followed = await repo().catch(() => undefined);
+    const lists = await Promise.all(
+      distinct(followed ? [followed, ...linked] : linked).map((repository) =>
+        personalPRs(repository).catch(() => {
+          errors.github ??=
+            repository === followed ? setup : noAccess(repository);
+          return [];
+        }),
+      ),
+    );
+    if (!followed) errors.github = setup;
+    return lists.flat();
+  }
+  async function readIssueLists(
+    repositories: string[],
+    errors: Snapshot["errors"],
+  ) {
+    const lists = await Promise.all(
+      repositories.map(async (repository) => {
+        try {
+          const [{ rows, partial }, login] = await Promise.all([
+            issueLists(repository),
+            me(),
+          ]);
+          const mine = new Set<string>();
+          const tasks = rows.map((row) => {
+            const task = toIssueTask(row, repository, login);
+            if (isMine(row, login)) mine.add(task.id);
+            return task;
+          });
+          return { repository, tasks, mine, partial };
+        } catch (error) {
+          errors.githubTasks ??= listProblem(error, repository);
+        }
+      }),
+    );
+    return lists.filter((list) => !!list);
+  }
   async function readSources(
     agentTaskIds: string[] = [],
     hints?: AgentHints,
+    projects: Pick<DuckyProject, "tasks" | "repository">[] = [],
   ): Promise<Omit<Snapshot, "agents">> {
     const errors: Snapshot["errors"] = {};
-    const [assignments, githubRows, crashRows, anrRows] = await Promise.all([
-      tasks().catch((error: unknown) => {
-        errors.asana =
-          error instanceof RestrictedTask
-            ? error.message
-            : "Check asana-cli, Keychain access and DUCKY_ASANA_WORKSPACE.";
-        return undefined;
-      }),
-      prs().catch(() => {
-        errors.github = "Check the GitHub origin and gh authentication.";
-        return [];
-      }),
-      crashes().catch(() => {
-        errors.vitals = "Check android-vitals, uv and Play ADC access.";
-        return [];
-      }),
-      anrs().catch(() => {
-        errors.vitals = "Check android-vitals, uv and Play ADC access.";
-        return [];
-      }),
-    ]);
-    const asanaRows = assignments?.rows.slice() ?? [];
-    if (assignments) {
-      const prTasks = new Set(githubRows.flatMap((pr) => pr.taskIds ?? []));
-      const agentPrTasks = githubRows
-        .filter(
-          (pr) =>
-            hints?.prNumbers.includes(pr.number) ||
-            hints?.prUrls.includes(pr.url) ||
-            (!pr.isCrossRepository && hints?.branches.includes(pr.branch)),
-        )
-        .flatMap((pr) => pr.taskIds ?? []);
-      await appendLinked(
-        asanaRows,
-        [
-          ...agentTaskIds.filter((id) => prTasks.has(id)),
-          ...agentPrTasks,
-          ...agentTaskIds,
-          ...prTasks,
-        ],
-        assignments.workspaceId,
-        assignments.repository,
-        errors,
-      );
-      if (assignments.partial)
-        errors.asana ??=
-          "Some sections could not be read. The list may include Meta tasks.";
-    }
+    const [assignments, githubRows, issueRows, crashRows, anrRows] =
+      await Promise.all([
+        assigned().catch((error: unknown) => {
+          errors.asana =
+            error instanceof RestrictedTask
+              ? error.message
+              : "Check asana-cli, Keychain access and DUCKY_ASANA_WORKSPACE.";
+          return undefined;
+        }),
+        readPersonalPRs(
+          projects.map((p) => p.repository),
+          errors,
+        ),
+        readIssueLists(
+          distinct(
+            projects
+              .filter((p) => p.tasks.tracker === "github")
+              .map((p) => p.repository),
+          ),
+          errors,
+        ),
+        crashes().catch(() => {
+          errors.vitals = "Check android-vitals, uv and Play ADC access.";
+          return [];
+        }),
+        anrs().catch(() => {
+          errors.vitals = "Check android-vitals, uv and Play ADC access.";
+          return [];
+        }),
+      ]);
+    const prTasks = new Set(githubRows.flatMap((pr) => pr.taskIds ?? []));
+    const agentPrTasks = githubRows
+      .filter(
+        (pr) =>
+          hints?.prNumbers.includes(pr.number) ||
+          hints?.prUrls.includes(pr.url) ||
+          (!pr.isCrossRepository && hints?.branches.includes(pr.branch)),
+      )
+      .flatMap((pr) => pr.taskIds ?? []);
+    const candidates = [
+      ...agentTaskIds.filter((id) => prTasks.has(id)),
+      ...agentPrTasks,
+      ...agentTaskIds,
+      ...prTasks,
+    ];
+    const referenced = new Set(candidates);
+    const tasks = await withLinked(
+      [
+        ...(assignments?.rows ?? []),
+        ...issueRows.flatMap((list) =>
+          list.tasks.flatMap((task) =>
+            list.mine.has(task.id)
+              ? [task]
+              : referenced.has(task.id)
+                ? [{ ...task, linkedOnly: true }]
+                : [],
+          ),
+        ),
+      ],
+      candidates,
+      assignments,
+      errors,
+    );
+    if (assignments?.partial)
+      errors.asana ??=
+        "Some sections could not be read. The list may include Meta tasks.";
+    const long = issueRows.find((list) => list.partial);
+    if (long) errors.githubTasks ??= limited(long.repository);
     const issues = [...crashRows, ...anrRows];
     for (const id of reports.keys())
       if (!issues.some((i) => i.id === id)) reports.delete(id);
@@ -275,7 +405,13 @@ export function createSources(read: Read) {
           issue.id,
           cached(() => summary(read, issue), 300),
         );
-    return { tasks: asanaRows, prs: githubRows, issues, errors };
+    return {
+      tasks,
+      prs: githubRows,
+      issues,
+      errors,
+      taskRepositories: issueRows.map((list) => list.repository.toLowerCase()),
+    };
   }
   async function readTrace(id: string) {
     const lookup = reports.get(id);
@@ -355,6 +491,17 @@ export function createSources(read: Read) {
     return data.map((p) => ({ id: p.gid, name: p.name, asanaKind: "project" }));
   }
 
+  async function issueTasks(repository: string) {
+    const [{ rows, partial }, login] = await Promise.all([
+      issueLists(repository),
+      me().catch(() => undefined),
+    ]);
+    return {
+      tasks: rows.map((row) => toIssueTask(row, repository, login)),
+      partial,
+    };
+  }
+
   const teamPrs = byKey((repository) => github(read, repository, true), 60);
   const projectTasks = byKey(
     async (key) => {
@@ -368,24 +515,28 @@ export function createSources(read: Read) {
   );
 
   async function readProjectSources(
-    id: string,
+    source: TaskSource,
     repository: string,
-    kind: AsanaKind = "project",
     assignmentTaskIds: string[] = [],
     hints?: Pick<AgentHints, "branches" | "prNumbers">,
   ) {
     const errors: Snapshot["errors"] = {};
     const valid = validRepository(repository);
     if (!valid) errors.github = "Invalid GitHub repository.";
-    const [tree, prs] = await Promise.all([
-      projectTasks(
-        kind + ":" + gid.parse(id) + ":" + (valid ? repository : ""),
+    const [list, prs] = await Promise.all([
+      (source.tracker === "asana"
+        ? projectTasks(
+            [source.kind, source.id, valid ? repository : ""].join(":"),
+          )
+        : issueTasks(repository)
       ).catch((error: unknown) => {
-        errors.asana =
+        errors[taskErrors[source.tracker]] =
           error instanceof RestrictedTask
             ? error.message
-            : "Check Asana " + kind + " access and workspace.";
-        return { tasks: [], partial: false };
+            : source.tracker === "asana"
+              ? "Check Asana " + source.kind + " access and workspace."
+              : listProblem(error, repository);
+        return undefined;
       }),
       valid
         ? teamPrs(repository).catch(() => {
@@ -394,18 +545,22 @@ export function createSources(read: Read) {
           })
         : [],
     ]);
-    const tasks = tree.tasks.slice();
-    if (assignmentTaskIds.length && !errors.asana)
-      await appendLinked(
-        tasks,
-        assignmentTaskIds,
-        await workspace(),
-        repository,
-        errors,
-      );
-    if (tree.partial && !errors.asana)
-      errors.asana =
-        "Some subtasks could not be loaded. The list is incomplete.";
+    const tasks =
+      list && assignmentTaskIds.length
+        ? await withLinked(
+            list.tasks,
+            assignmentTaskIds,
+            source.tracker === "asana"
+              ? { workspaceId: await workspace(), repository }
+              : undefined,
+            errors,
+          )
+        : (list?.tasks.slice() ?? []);
+    if (list?.partial)
+      errors[taskErrors[source.tracker]] ??=
+        source.tracker === "asana"
+          ? "Some subtasks could not be loaded. The list is incomplete."
+          : limited(repository);
     const taskIds = new Set(tasks.map((t) => t.id));
     const urls = new Set(tasks.flatMap((t) => t.prUrls ?? []));
     const numbers = new Set(hints?.prNumbers);
@@ -418,6 +573,8 @@ export function createSources(read: Read) {
       prs: await resolvePRs(
         prs.filter(
           (pr) =>
+            // The project is the repository.
+            source.tracker === "github" ||
             numbers.has(pr.number) ||
             urls.has(pr.url.toLowerCase()) ||
             pr.taskIds.some((id) => taskIds.has(id)),
@@ -427,6 +584,7 @@ export function createSources(read: Read) {
     };
   }
   return {
+    checkIssues: (repository: string) => requireIssues(read, repository),
     readSources,
     readTrace,
     searchAsanaProjects,
@@ -440,6 +598,7 @@ export function createSources(read: Read) {
 }
 
 export const {
+  checkIssues,
   readSources,
   readTrace,
   searchAsanaProjects,

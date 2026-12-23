@@ -2,7 +2,7 @@
 import { execFile } from "node:child_process";
 import { globSync } from "node:fs";
 
-const tests = globSync("{browser,server}/**/*.test.ts");
+const tests = globSync("{browser,server,shared}/**/*.test.ts");
 const checks = {
   format: ["npx", "prettier", "--check", "."],
   types: ["npx", "tsc", "--noEmit"],

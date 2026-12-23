@@ -8,7 +8,7 @@ Put these in `.env`, then restart Ducky. Variables set in the shell win.
 
 | Variable                | Meaning                                                                           |
 | ----------------------- | --------------------------------------------------------------------------------- |
-| `DUCKY_REPOSITORY`      | Required. The Git checkout whose pull requests, tasks and global runs Ducky shows |
+| `DUCKY_REPOSITORY`      | Required. The Git checkout whose pull requests and global runs Ducky always shows |
 | `DUCKY_ORCHESTRATORS`   | `paseo`, `orca` or both, separated by a comma. Default: both                      |
 | `DUCKY_ASANA_WORKSPACE` | Numeric workspace GID, if discovery is ambiguous                                  |
 | `DUCKY_DB`              | Database path. Default: `~/.ducky/projects.sqlite`                                |
@@ -23,7 +23,7 @@ Put these in `.env`, then restart Ducky. Variables set in the shell win.
 - **Orca**. Install the `orca` CLI and start the Orca app. Set `ORCA_CLI_COMMAND` if the command has another name or path. Ducky only reads and drives the local Orca, not paired environments or SSH hosts.
 - **Both**. Configure Codex or Claude Code with the dstack skills on your approved account. In the followed checkout, verify that `git rev-parse --verify origin/develop` succeeds before starting a global run.
 - **Asana**. Set up the `asana-cli` skill at `~/.agents/skills/asana-cli`. Run its `scripts/doctor` check. The approved `scripts/asana-agent` launcher uses your macOS Keychain. Set `DUCKY_ASANA_WORKSPACE` to a numeric workspace GID if discovery is ambiguous.
-- **GitHub**. In the followed checkout, check `git remote get-url origin` and `gh auth status`. Use a GitHub.com origin and an account with repository access.
+- **GitHub**. In the followed checkout, check `git remote get-url origin` and `gh auth status`. Use a GitHub.com origin and an account with repository access. The same account reads the issues of the projects that use GitHub Issues.
 - **Play Console**. Install the `android-vitals` skill at `~/.agents/skills/android-vitals` and follow its `references/setup.md`. Install `uv` and configure Application Default Credentials with read access to Android vitals for `com.duckduckgo.mobile.android`.
 
 ## Choose orchestrators
@@ -45,20 +45,24 @@ Orca has no agent labels. Ducky recognizes its own Orca launches by their `ducky
 
 ## Choose projects
 
-1. Open [Settings](http://127.0.0.1:4179/#settings). Choose which projects to include, then choose **Save selection**. New projects stay hidden. The list controls agent visibility across Ducky. **My tasks**, personal PRs and Android vitals remain available independently.
-2. Open [Projects](http://127.0.0.1:4179/#projects). Choose **New project**. Search projects by name or paste an Asana project or task ID or URL. Select the result labeled **Project** or **Parent task**. A link containing both a project and a task selects the task.
-3. Choose an enabled local project. Ducky derives the GitHub repository from its Git origin. Use unique Paseo project names. Paseo reports only names for workspaces, so Ducky ignores the workspaces of a duplicated name.
-4. Choose **Use existing workspace** and **Import project** to store a link locally. To create a worktree instead, check the repository's workspace setup first. **Create project** creates a visible worktree from `origin/HEAD` with the chosen orchestrator, which may run setup commands. Neither option starts an agent or edits Asana.
-5. Select the project. Open **Attention** to see agents in its workspace and pull requests linked to its tasks. The **Tasks** or **Subtasks** tab shows the hierarchy under the linked project or parent task. Ducky skips section headings and work in the **Meta** section.
+1. Open [Settings](http://127.0.0.1:4179/#settings). Choose which projects to include, then choose **Save selection**. New projects stay hidden. The list controls agent visibility across Ducky. Your Asana tasks, the PRs of the followed repository and Android vitals remain available independently.
+2. Open [Projects](http://127.0.0.1:4179/#projects). Choose **New project**, then an enabled local project. Ducky derives the GitHub repository from its Git origin. Use unique Paseo project names. Paseo reports only names for workspaces, so Ducky ignores the workspaces of a duplicated name.
+3. Under **Tasks**, choose where this project keeps its tasks. Ducky suggests Asana for DuckDuckGo repositories and GitHub Issues for others.
+   - **Asana**. Search projects by name or paste an Asana project or task ID or URL. Select the result labeled **Project** or **Parent task**. A link containing both a project and a task selects the task.
+   - **GitHub Issues**. The tasks are the issues of the project's own repository. Turn Issues on in the repository's settings on GitHub first. Everyone who can see the repository can read its issues, so keep private notes out of the issues of a public one.
+4. Choose **Use existing workspace** and **Import project** to store a link locally. To create a worktree instead, check the repository's workspace setup first. **Create project** creates a visible worktree from `origin/HEAD` with the chosen orchestrator, which may run setup commands. Neither option starts an agent or edits Asana or GitHub.
+5. Select the project. Open **Attention** to see agents in its workspace and pull requests linked to its tasks. The **Tasks** or **Subtasks** tab shows the hierarchy under the linked project or parent task, or the issues of the repository with their sub-issues. In Asana, Ducky skips section headings and work in the **Meta** section.
 6. Use **All** to see open and completed work together. Use the chevrons to collapse or expand subtasks. **Open** and **Completed** show matching tasks with their parent names, even when the parent has a different status. Select a task to inspect its parent, subtasks, agents and pull requests.
 
-Ducky checks for links among the 50 latest open PRs in that repository. Tasks refresh after five minutes and PRs after one minute. Opening a task checks up to four additional PR links. Choose **Open Asana** to read the description.
+Ducky checks for links among the 50 latest open PRs in that repository. Asana tasks refresh after five minutes, issues and PRs after one minute. Opening a task checks up to four additional PR links. Choose **Open Asana** or **Open GitHub** to read the description.
 
-**Agent activity** shows **Working** if any linked agent is running. **Not working** means the linked agents have stopped or are waiting. Open **Agents** to see each session, its Asana tasks, and its status.
+For GitHub Issues, Ducky reads the 200 latest open issues and the 50 closed issues that changed last. A notice appears when there are more open issues. An issue opened by someone else shows its author. Read it before you give it to an agent, because anyone can write in a public repository.
 
-Ducky stores selections and associations in `~/.ducky/projects.sqlite`. The first start after an upgrade copies an older database to `projects.sqlite.before-orca`, then replaces Paseo ids with checkout paths. Override the path with `DUCKY_DB` or change the loopback port with `DUCKY_PORT`. Hiding a project preserves its bindings. Re-enable it to restore access. If its repository is renamed or its workspace is archived, bind the same Asana project or task again to restore it. Each Asana project or parent task can have one workspace per project, and each workspace can have one binding.
+**Agent activity** shows **Working** if any linked agent is running. **Not working** means the linked agents have stopped or are waiting. Open **Agents** to see each session, its tasks, and its status.
 
-Try the [sample project](http://127.0.0.1:4179/?demo#projects/browser). To try a parent task, open **New project** in the [demo](http://127.0.0.1:4179/?demo#projects) and enter `9001`. Select **Use existing workspace** and choose **Privacy**. Demo choices reset on reload.
+Ducky stores selections and associations in `~/.ducky/projects.sqlite`. The first start after an upgrade copies an older database to `projects.sqlite.before-orca`, then replaces Paseo ids with checkout paths. The first start with GitHub Issues copies it to `projects.sqlite.before-github` and keeps every project on Asana. An older Ducky cannot read the new database, so restore that copy if you go back. Override the path with `DUCKY_DB` or change the loopback port with `DUCKY_PORT`. Hiding a project preserves its bindings. Re-enable it to restore access. If its repository is renamed or its workspace is archived, link the same tasks again to restore it. Each Asana project, parent task or repository's issues can have one workspace per project, and each workspace can have one link.
+
+Try the [sample project](http://127.0.0.1:4179/?demo#projects/browser), or the one that uses [GitHub Issues](http://127.0.0.1:4179/?demo#projects/notes). To try a parent task, open **New project** in the [demo](http://127.0.0.1:4179/?demo#projects) and enter `9001`. Select **Use existing workspace** and choose **Privacy**. Demo choices reset on reload.
 
 ## Start work from Attention
 
@@ -114,7 +118,7 @@ Your Mac must be awake. It checks for changes every minute and sends each notifi
 
 ## See what changed while you were away
 
-After 15 minutes without using Ducky, **Overview** starts with **Since you left**. It lists the latest change of each agent, pull request and task: finished or failed runs, CI failures, reviews, merged pull requests and new tasks. Choose **Dismiss** to clear it. Each browser keeps its own list. Ducky keeps seven days of changes, and shows the latest 100.
+After 15 minutes without using Ducky, **Overview** starts with **Since you left**. It lists the latest change of each agent, pull request and task: finished or failed runs, CI failures, reviews, merged pull requests and new tasks. Linking a project does not list the tasks it already has. Choose **Dismiss** to clear it. Each browser keeps its own list. Ducky keeps seven days of changes, and shows the latest 100.
 
 ## Review an agent's changes
 
@@ -125,8 +129,8 @@ Open an agent and read **Changes**. It lists the files that differ from the defa
 - Check **Needs attention** for completed sessions that Paseo or Orca marks as unread. Choose **View all** to see the full queue. Reading a failed run there also clears it. Ducky leaves the read state to the tool. Agents waiting on subagents or background work count as running.
 - Check the agent and project before interrupting a run. **Open in Paseo** requires the desktop app and a local session link.
 - Enable the project of `DUCKY_REPOSITORY` to use **New run**. Global runs start independent agents in that project. They use the same profile defaults in a fresh worktree based on `origin/develop`. A task that belongs to a linked project starts in that project from `origin/HEAD` and appears there. If Ducky cannot read a project's tasks or its workspace to check this, it refuses the run. Start the task from its project instead. Start work on another repository's PR from its project. Profiles that require a linked PR are available in projects. Agent instructions can change files.
-- Allow five minutes for changes to your incomplete Asana tasks to appear. The adapter only reads tasks. Starting a run sends work to the orchestrator.
-- Allow one minute for GitHub updates. Ducky lists up to 50 open PRs you authored and 50 that request your review. Ducky reads task URLs on `Asana:` lines. If the PR has no such line, Ducky checks the entire description. Ducky checks for reruns when job names repeat. CI totals exclude neutral and skipped checks.
+- Allow five minutes for changes to your incomplete Asana tasks to appear, and one minute for issues. **My tasks** also lists the open issues that you opened or that are assigned to you, in the repositories of your linked projects. Ducky only reads tasks. Starting a run sends work to the orchestrator.
+- Allow one minute for GitHub updates. Ducky lists up to 50 open PRs you authored and 50 that request your review, in the followed repository and in the repository of each linked project. Ducky reads Asana task URLs on `Asana:` lines. If the PR has no such line, Ducky checks the entire description. A PR is linked to an issue when it closes that issue, for example with `Fixes #12`. Only mentioning an issue does not link it. Ducky checks for reruns when job names repeat. CI totals exclude neutral and skipped checks.
 - Allow 15 minutes for Play list updates. Each list shows up to ten leading issues in the last 24 complete UTC hours. Use the impact ranges as reported. Expand an issue for a filtered sample. Samples refresh after five minutes.
 - Ducky retries a failed source after 15 seconds. Use **Refresh** to retry without waiting for the next update.
 
@@ -137,14 +141,15 @@ Open an agent and read **Changes**. It lists the files that differ from the defa
 3. For all agents in a linked workspace, open **Projects**, select the project, and choose **Agents**.
 
 For agents in the followed repository, Ducky checks a short prefix of the first user request in the local Paseo database when available.
-Put one task URL on the first line or use an `Asana:` line within the first five lines. For PR reviews, put the PR URL on the first line.
+Put one task or issue URL on the first line or use an `Asana:`, `Issue:` or `Task:` line within the first five lines. For PR reviews, put the PR URL on the first line.
+An issue counts only when its repository is linked with **GitHub Issues**, so mentioning the issue of a library does not link the agent to it.
 Ducky only infers a branch link when a single agent and a single local PR share that branch.
 **Mentioned in request** shows a reference, which can point to related work. The lookup passes only matched references to Ducky. Remote Paseo servers and missing local databases skip this lookup.
 
 A matching name alone never assigns an agent to a task. Ducky lists it as **Same name**, and the task stays in **Open tasks**.
-Launch from **My tasks** or set the Paseo agent label `asana=<numeric task ID>` at launch. Orca has no labels, and Ducky cannot read an Orca agent's first request, so launch those agents from Ducky to link them. Include the task URL on the PR's `Asana:` line.
+Launch from **My tasks** or, for an Asana task, set the Paseo agent label `asana=<numeric task ID>` at launch. Orca has no labels, and Ducky cannot read an Orca agent's first request, so launch those agents from Ducky to link them. Include the task URL on the PR's `Asana:` line, or write `Fixes #12` for an issue.
 PR links in Asana descriptions appear as **Task notes**. These can be related PRs. Check the titles before assuming ownership.
 
-Ducky prioritizes tasks that both agents and PRs reference. Each refresh fetches up to eight new tasks in your Asana workspace.
+Ducky prioritizes tasks that both agents and PRs reference. Each refresh fetches up to eight new tasks, from your Asana workspace and from GitHub together.
 Ducky keeps up to 64 additional task references across refreshes. They remain separate from **My tasks**.
 A missing link means Ducky could not resolve it in the current snapshot. Check source notices and the open PR limits.

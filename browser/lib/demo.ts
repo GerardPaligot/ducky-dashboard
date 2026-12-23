@@ -1,5 +1,5 @@
 import { visibleActivity } from "../../shared/attention.ts";
-import { taskPRs } from "../../shared/links.ts";
+import { repositoryOf, taskPRs } from "../../shared/links.ts";
 import {
   profiles,
   type Action,
@@ -13,7 +13,10 @@ import {
   type PR,
   type Provider,
   type Snapshot,
+  type Task,
 } from "../../shared/schema.ts";
+import { isParentTask, issueRepository, taskName } from "../../shared/tasks.ts";
+import { inProject } from "./work.ts";
 
 export const demoModels: Record<Provider, LaunchModel[]> = {
   codex: [
@@ -56,7 +59,26 @@ const repository = "example/android";
 const pullUrl = (number: number) =>
   "https://github.com/" + repository + "/pull/" + number;
 
-const tasks = titles.map((title, i) => ({
+const notes = "example/notes";
+
+const issues: Task[] = (
+  [
+    [12, "Sync notes between devices", {}],
+    [13, "Resolve edits made offline", { parentId: notes + "#12" }],
+    [14, "Export a note as Markdown", { author: "sample-reader" }],
+    [9, "Keep the cursor after a sync", { completed: true }],
+  ] as const
+).map(([number, title, more]) => ({
+  id: notes + "#" + number,
+  title,
+  url: "",
+  project: "notes",
+  projects: [{ id: notes, name: "notes" }],
+  due: number === 12 ? ago(-1440 * 9).slice(0, 10) : undefined,
+  ...more,
+}));
+
+const asanaTasks = titles.map((title, i) => ({
   title,
   id: String(1000 + i),
   url: "",
@@ -88,7 +110,7 @@ const prs: PR[] = builds.map(([ci, review], i) => ({
     "ui/privacy",
     "feat/downloads",
   ][i],
-  taskId: tasks[i].id,
+  taskId: asanaTasks[i].id,
   ci,
   review,
   updatedAt: ago([2, 8, 13, 28, 49][i]),
@@ -103,6 +125,17 @@ prs.push({
   title: "Test tab restore on API 35",
   branch: "test/tab-restore",
   taskId: undefined,
+});
+prs.push({
+  ...prs[1],
+  number: 15,
+  url: "https://github.com/" + notes + "/pull/15",
+  title: "Merge edits made offline",
+  branch: "sync-offline",
+  baseRefName: "main",
+  taskId: issues[1].id,
+  review: "pending",
+  updatedAt: ago(95),
 });
 
 const sessions: [number, string, Agent["status"], string, number][] = [
@@ -207,6 +240,16 @@ export const demo: Snapshot = {
       canStart: false,
       workspaces: [{ id: "ws-4", name: "Tooling" }],
     },
+    {
+      orchestrators: ["paseo"],
+      id: "notes",
+      name: "Notes",
+      repository: notes,
+      workspaceCount: 1,
+      enabled: true,
+      canStart: false,
+      workspaces: [{ id: "ws-5", name: "Main" }],
+    },
   ],
   projects: [
     {
@@ -214,13 +257,21 @@ export const demo: Snapshot = {
       sourceId: "mobile",
       workspaceId: "ws-0",
       workspaceName: "Browser UI",
-      asanaProjectId: "200",
-      asanaKind: "project",
+      tasks: { tracker: "asana", kind: "project", id: "200" },
       name: "Browser",
       repository,
     },
+    {
+      id: "notes",
+      sourceId: "notes",
+      workspaceId: "ws-5",
+      workspaceName: "Main",
+      tasks: { tracker: "github" },
+      name: "notes",
+      repository: notes,
+    },
   ],
-  tasks,
+  tasks: [...asanaTasks, ...issues],
   prs,
   errors: {},
   assignments: [
@@ -228,7 +279,7 @@ export const demo: Snapshot = {
       requestId: crypto.randomUUID(),
       projectId: "browser",
       workspaceId: "review",
-      taskId: tasks[0].id,
+      taskId: asanaTasks[0].id,
       profile: "reviewer",
       orchestrator: "paseo",
       provider: "codex",
@@ -257,11 +308,11 @@ export const demo: Snapshot = {
         id: "ws-" + (i % 4),
         name: ["Browser UI", "Autofill", "Performance", "Privacy"][i % 4],
       },
-      taskId: i === 6 ? undefined : tasks[i].id,
+      taskId: i === 6 ? undefined : asanaTasks[i].id,
       taskLinks:
         i === 6
           ? []
-          : [{ taskId: tasks[i].id, via: i === 2 ? "branch" : "agent" }],
+          : [{ taskId: asanaTasks[i].id, via: i === 2 ? "branch" : "agent" }],
       prNumber: i < 5 ? prs[i].number : undefined,
       prVia: i < 5 ? "branch" : undefined,
       provider,
@@ -278,8 +329,8 @@ export const demo: Snapshot = {
       workspace: { id: "review", name: "Review" },
       provider: "codex",
       title: "Review tab restoration",
-      taskId: tasks[0].id,
-      taskLinks: [{ taskId: tasks[0].id, via: "agent" }],
+      taskId: asanaTasks[0].id,
+      taskLinks: [{ taskId: asanaTasks[0].id, via: "agent" }],
       status: "done",
       unread: true,
       updatedAt: ago(32),
@@ -312,7 +363,9 @@ export function simulate(data: Snapshot, action: Action): Snapshot {
       orchestrator: action.orchestrator,
       canStop: action.orchestrator === "paseo",
       canOpen: action.orchestrator === "orca",
-      title: action.instructions.trim() || "Asana task " + action.taskId,
+      title:
+        action.instructions.trim() ||
+        (action.taskId ? taskName(action.taskId) : ""),
       taskId: action.taskId,
       taskLinks: action.taskId ? [{ taskId: action.taskId, via: "agent" }] : [],
       provider: action.provider,
@@ -408,20 +461,31 @@ export function demoSnapshot(
 ): Snapshot {
   const enabled = example.sources?.filter((p) => p.enabled) ?? [];
   const agents = enabled.some((p) => p.id === "mobile") ? example.agents : [];
+  const shown = (repository?: string) =>
+    repository !== notes || enabled.some((p) => p.repository === notes);
   if (!project)
     return {
       ...example,
       agents,
+      prs: example.prs.filter((p) => shown(repositoryOf(p.url))),
+      // Other people's issues are only in their project.
+      tasks: example.tasks.filter(
+        (t) => !(t.author || t.completed) && shown(issueRepository(t.id)),
+      ),
       activity: visibleActivity(example.activity ?? [], agents),
       projects: example.projects?.filter((p) =>
         enabled.some((e) => e.id === p.sourceId),
       ),
     };
-  const parent = parents.find((p) => p.id === project.asanaProjectId);
+  const source = project.tasks;
+  const parent =
+    source.tracker === "asana" && source.kind === "task"
+      ? parents.find((p) => p.id === source.id)
+      : undefined;
   const tasks = example.tasks.filter((t) =>
-    project.asanaKind === "task"
+    isParentTask(source)
       ? parent?.children.includes(t.id)
-      : t.projects?.some((p) => p.id === project.asanaProjectId),
+      : inProject(t, project),
   );
   if (parent?.id === "9001")
     tasks.splice(
@@ -436,7 +500,7 @@ export function demoSnapshot(
       },
       { id: "9011", title: "Verify text contrast", parentId: "9010", url: "" },
     );
-  if (project.asanaProjectId === "200")
+  if (source.tracker === "asana" && source.id === "200")
     tasks.push({
       id: "2000",
       title: "Add a shortcut for new tabs",
@@ -457,8 +521,9 @@ export function demoSnapshot(
     tasks,
     prs: example.prs.filter(
       (p) =>
-        project.repository === repository &&
-        tasks.some((t) => taskPRs(t.id, example).includes(p)),
+        repositoryOf(p.url) === project.repository &&
+        (source.tracker === "github" ||
+          tasks.some((t) => taskPRs(t.id, example).includes(p))),
     ),
     issues: [],
     errors: {},

@@ -3,8 +3,6 @@ import { existsSync } from "node:fs";
 import { realpath } from "node:fs/promises";
 import { isAbsolute } from "node:path";
 import { promisify } from "node:util";
-import { expandHome, repository } from "../config.ts";
-import { asanaTaskIds } from "../sources/asana.ts";
 import {
   orchestratorId,
   type Agent,
@@ -13,6 +11,8 @@ import {
   type Provider,
   type SourceProject,
 } from "../../shared/schema.ts";
+import { taskReferences } from "../../shared/tasks.ts";
+import { expandHome, repository } from "../config.ts";
 
 export const execute = promisify(execFile);
 
@@ -309,7 +309,7 @@ export async function describeAgents(
     const path = paths[i];
     const local = refs.has(path);
     const pr = local && parsableTitle.match(/\bPR\s*#(\d+)\b/i);
-    const ids = local ? asanaTaskIds(parsableTitle) : [];
+    const ids = local ? taskReferences(parsableTitle) : [];
     return {
       ...agent,
       reusable: reusable && worktrees.has(path),

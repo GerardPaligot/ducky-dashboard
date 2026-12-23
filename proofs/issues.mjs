@@ -1,0 +1,179 @@
+import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { chromium } from "playwright-core";
+import { serveApp } from "./app.mjs";
+
+// Issues as tasks with a live server's answers: links, failures and launches.
+const output = fileURLToPath(new URL("output", import.meta.url));
+await mkdir(output, { recursive: true });
+const { base, close } = await serveApp();
+const browser = await chromium.launch({ channel: "chrome" });
+const source = (name) => ({
+  id: "/work/" + name,
+  name,
+  enabled: true,
+  canStart: name === "app",
+  repository: "Example/" + name,
+  orchestrators: ["paseo"],
+  workspaceCount: 1,
+  workspaces: [{ id: "/work/" + name, name: "Base" }],
+});
+const project = (name, number) => ({
+  id: String(number).repeat(8) + "-1111-4111-8111-111111111111",
+  name,
+  repository: "Example/" + name,
+  sourceId: "/work/" + name,
+  workspaceId: "/work/" + name,
+  workspaceName: "Base",
+  tasks: { tracker: "github" },
+});
+const issue = (repository, more) => ({
+  id: repository + "#12",
+  title: "Task of " + repository,
+  url: "https://github.com/" + repository + "/issues/12",
+  project: repository.split("/")[1],
+  ...more,
+});
+const pull = (repository) => ({
+  number: 12,
+  title: "Change of " + repository,
+  url: "https://github.com/" + repository + "/pull/12",
+  branch: "topic",
+  headRefOid: "a".repeat(40),
+  baseRefName: "main",
+  isCrossRepository: false,
+  taskIds: [],
+  ci: "passed",
+  review: "pending",
+});
+const app = project("app", 1);
+const notes = project("notes", 2);
+const mine = issue("example/notes");
+const theirs = issue("example/notes", {
+  id: "example/notes#13",
+  title: "Request of a reader",
+  url: "https://github.com/example/notes/issues/13",
+  author: "sample-reader",
+});
+const snapshot = {
+  agents: [],
+  issues: [],
+  prs: [pull("example/app"), pull("example/notes")],
+  tasks: [
+    issue("example/app"),
+    mine,
+    issue("example/elsewhere", { linkedOnly: true, author: "sample-reader" }),
+  ],
+  projects: [app, notes],
+  sources: [source("app"), source("notes")],
+  errors: {},
+  csrf: "proof",
+};
+const scoped = (tasks, errors = {}) => ({
+  ...snapshot,
+  projects: [notes],
+  tasks,
+  prs: [pull("example/notes")],
+  errors,
+});
+let detail = scoped([mine, theirs]);
+try {
+  const page = await browser.newPage({
+    viewport: { width: 1500, height: 1000 },
+  });
+  page.setDefaultTimeout(6000);
+  const sent = [];
+  const opened = [];
+  await page.route("**/*", (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.origin !== base) return route.abort();
+    if (!url.pathname.startsWith("/api/")) return route.continue();
+    if (request.method() === "POST") {
+      sent.push([url.pathname, request.postDataJSON()]);
+      return route.fulfill({ status: 409, json: { error: "Proof." } });
+    }
+    if (url.pathname === "/api/models") return route.fulfill({ json: [] });
+    if (url.pathname.includes("/tasks/")) {
+      opened.push(url.pathname);
+      return route.fulfill({
+        json: { task: mine, prs: [{ ...pull("example/notes") }] },
+      });
+    }
+    return route.fulfill({
+      json: url.pathname === "/api/snapshot" ? snapshot : detail,
+    });
+  });
+  const main = page.getByRole("main");
+  const dialog = page.getByRole("dialog");
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const href = (scope, name) =>
+    scope.getByRole("link", { name }).getAttribute("href");
+
+  await page.goto(base + "/#projects/" + notes.id);
+  await main.getByText("Request of a reader").waitFor();
+  const list = "https://github.com/Example/notes/issues";
+  assert.equal(await href(main, "GitHub Issues"), list);
+  assert.equal(await href(main, "New issue"), list + "/new");
+  assert.equal(await main.getByText(/Asana/).count(), 0);
+  await page.screenshot({ path: output + "/issues-project.png" });
+
+  await page.goto(
+    base + "/#projects/" + notes.id + "/tasks/example%2Fnotes%2312",
+  );
+  await dialog.getByRole("heading", { name: mine.title }).waitFor();
+  assert.equal(await href(dialog, "Open GitHub"), mine.url);
+  assert.deepEqual(
+    [...new Set(opened)],
+    ["/api/projects/" + notes.id + "/tasks/example%2Fnotes%2312"],
+  );
+  await button("New agent").last().click();
+  await button("Launch agent").click();
+  await dialog.getByText(/^Proof/).waitFor();
+  const [, launch] = sent.at(-1);
+  assert.equal(launch.taskId, "example/notes#12");
+  assert.match(launch.prompt, /example\/notes\/issues\/12 with gh/);
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+
+  // Two tasks and two pull requests have the number 12.
+  await button("Pull requests").click();
+  for (const name of ["app", "notes"])
+    await main
+      .locator(".pull")
+      .filter({ hasText: name + " #12" })
+      .waitFor();
+  await main.getByText("Change of example/notes").click();
+
+  await dialog.getByText("Address feedback", { exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+  await button("My tasks").click();
+  assert.equal(await main.getByText(/^Task of/).count(), 2);
+  await main.getByText(mine.title).click();
+  await button("Run with dstack").click();
+  await dialog.getByText(/origin\/HEAD of Example\/notes · notes/).waitFor();
+  await button("Cancel").click();
+  await page.keyboard.press("Escape");
+
+  // An issue of a repository that is not linked cannot start here.
+  await page.keyboard.press("Control+k");
+  await dialog.getByRole("textbox").fill("elsewhere");
+  await dialog.getByText("Task of example/elsewhere").click();
+  await dialog.getByText("Link this repository as a project first.").waitFor();
+  await dialog.getByText(/Opened by sample-reader/).waitFor();
+  assert.equal(await button("Run with dstack").count(), 0);
+  await page.screenshot({ path: output + "/issues-unlinked.png" });
+  await page.keyboard.press("Escape");
+
+  detail = scoped([], { githubTasks: "Turn on Issues for Example/notes." });
+  await page.goto(base + "/#projects/" + notes.id);
+  await page.reload();
+  await main.getByText("GitHub Issues · Turn on Issues").waitFor();
+  await main.getByText("Could not load GitHub tasks.").waitFor();
+  await page.screenshot({ path: output + "/issues-failed.png" });
+  console.log("issues link, launch and fail like any other task");
+} finally {
+  await browser.close();
+  await close();
+}

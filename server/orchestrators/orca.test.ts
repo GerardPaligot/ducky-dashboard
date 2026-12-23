@@ -176,6 +176,7 @@ async function serve(t: TestContext, f: Fixture, dbPath?: string) {
     async readTaskPRs() {
       return { prs: [], partial: false };
     },
+    async checkIssues() {},
     async getAsanaProject(id, asanaKind) {
       return { id, name: "Input", asanaKind };
     },
@@ -218,7 +219,7 @@ async function serve(t: TestContext, f: Fixture, dbPath?: string) {
     const reply = await post("projects", {
       sourceId: f.root,
       workspaceId: f.root,
-      asanaProjectId: "7",
+      tasks: { tracker: "asana", kind: "project", id: "7" },
     });
     return (await reply.json()).project.id as string;
   };

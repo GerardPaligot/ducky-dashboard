@@ -13,17 +13,62 @@ import {
 const isPath = (column: string) =>
   `(${column} GLOB '/*' OR ${column} GLOB '*:/*')`;
 
+const projectColumns = `(
+  id TEXT PRIMARY KEY, sourceId TEXT NOT NULL, taskSource TEXT NOT NULL,
+  workspaceId TEXT NOT NULL UNIQUE, name TEXT NOT NULL,
+  workspaceName TEXT NOT NULL, repository TEXT NOT NULL,
+  UNIQUE (sourceId, taskSource)
+) STRICT`;
+
+// Stored as "asana:project:1", "asana:task:1" or "github".
+const toRow = ({ tasks, ...project }: DuckyProject) => ({
+  ...project,
+  taskSource:
+    tasks.tracker === "asana"
+      ? ["asana", tasks.kind, tasks.id].join(":")
+      : tasks.tracker,
+});
+
+function fromRow({ taskSource, ...row }: Record<string, unknown>) {
+  const [tracker, kind, id] = z.string().parse(taskSource).split(":");
+  return duckyProject.parse({
+    ...row,
+    tasks: tracker === "asana" ? { tracker, kind, id } : { tracker },
+  });
+}
+
 export function openProjects(path: string) {
   const db = new DatabaseSync(path);
   const hasColumn = (table: string, name: string) =>
     !!db
       .prepare("SELECT 1 FROM pragma_table_info(?) WHERE name = ?")
       .get(table, name);
+  const backUp = (suffix: string) => {
+    if (path !== ":memory:" && !existsSync(path + suffix))
+      db.prepare("VACUUM INTO ?").run(path + suffix);
+  };
   if (hasColumn("projects", "paseoProjectId")) {
-    const backup = path + ".before-orca";
-    if (path !== ":memory:" && !existsSync(backup))
-      db.prepare("VACUUM INTO ?").run(backup);
+    backUp(".before-orca");
     db.exec("ALTER TABLE projects RENAME COLUMN paseoProjectId TO sourceId");
+  }
+  if (hasColumn("projects", "asanaProjectId")) {
+    backUp(".before-github");
+    const kind = hasColumn("projects", "asanaKind") ? "asanaKind" : "'project'";
+    // Launches refer to this table, so dropping it would fail otherwise. SQLite
+    // ignores this setting inside a transaction.
+    db.exec("PRAGMA foreign_keys = OFF");
+    transaction(() =>
+      db.exec(`
+        CREATE TABLE rebuilt ${projectColumns};
+        INSERT INTO rebuilt
+          SELECT id, sourceId, 'asana:' || ${kind} || ':' || asanaProjectId,
+            workspaceId, name, workspaceName, repository
+          FROM projects;
+        DROP TABLE projects;
+        ALTER TABLE rebuilt RENAME TO projects;
+      `),
+    );
+    db.exec("PRAGMA foreign_keys = ON");
   }
   db.exec(`
     CREATE TABLE IF NOT EXISTS selection (id TEXT PRIMARY KEY) STRICT;
@@ -40,19 +85,10 @@ export function openProjects(path: string) {
     CREATE UNIQUE INDEX IF NOT EXISTS agentTurns ON assignments(
       json_extract(record, '$.existingAgentId'), json_extract(record, '$.previousUpdate')
     );
-    CREATE TABLE IF NOT EXISTS projects (
-      id TEXT PRIMARY KEY, sourceId TEXT NOT NULL, asanaProjectId TEXT NOT NULL,
-      workspaceId TEXT NOT NULL UNIQUE, name TEXT NOT NULL,
-      workspaceName TEXT NOT NULL, repository TEXT NOT NULL,
-      UNIQUE (sourceId, asanaProjectId)
-    ) STRICT;
+    CREATE TABLE IF NOT EXISTS projects ${projectColumns};
   `);
   if (!hasColumn("globalRuns", "taskId"))
     db.exec("ALTER TABLE globalRuns ADD COLUMN taskId TEXT");
-  if (!hasColumn("projects", "asanaKind"))
-    db.exec(
-      "ALTER TABLE projects ADD COLUMN asanaKind TEXT NOT NULL DEFAULT 'project' CHECK (asanaKind IN ('project', 'task'))",
-    );
   function transaction(write: () => void) {
     db.exec("BEGIN IMMEDIATE");
     try {
@@ -199,26 +235,23 @@ export function openProjects(path: string) {
     },
     save(project: DuckyProject) {
       db.prepare(
-        `INSERT INTO projects (id,sourceId,asanaProjectId,workspaceId,name,workspaceName,repository,asanaKind)
-        VALUES ($id,$sourceId,$asanaProjectId,$workspaceId,$name,$workspaceName,$repository,$asanaKind)`,
-      ).run(project);
+        `INSERT INTO projects (id,sourceId,taskSource,workspaceId,name,workspaceName,repository)
+        VALUES ($id,$sourceId,$taskSource,$workspaceId,$name,$workspaceName,$repository)`,
+      ).run(toRow(project));
     },
     rebind(project: DuckyProject) {
       db.prepare(
-        `UPDATE projects SET sourceId=$sourceId, asanaProjectId=$asanaProjectId, workspaceId=$workspaceId,
-        name=$name, workspaceName=$workspaceName, repository=$repository, asanaKind=$asanaKind WHERE id=$id`,
-      ).run(project);
+        `UPDATE projects SET sourceId=$sourceId, taskSource=$taskSource, workspaceId=$workspaceId,
+        name=$name, workspaceName=$workspaceName, repository=$repository WHERE id=$id`,
+      ).run(toRow(project));
     },
     list() {
-      return z
-        .array(duckyProject)
-        .parse(
-          db
-            .prepare(
-              "SELECT projects.* FROM projects JOIN selection ON selection.id=projects.sourceId",
-            )
-            .all(),
-        );
+      return db
+        .prepare(
+          "SELECT projects.* FROM projects JOIN selection ON selection.id=projects.sourceId",
+        )
+        .all()
+        .map(fromRow);
     },
     visible(catalog: SourceProject[]) {
       return this.list().flatMap((project) => {

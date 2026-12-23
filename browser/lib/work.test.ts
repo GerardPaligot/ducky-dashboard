@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   type Agent,
+  type DuckyProject,
   type PR,
   type Snapshot,
   type Task,
@@ -10,9 +11,11 @@ import {
   agentEntry,
   assignedTaskIds,
   key,
+  label,
   linked,
   prEntry,
   projectFor,
+  taskEntry,
   taskIds,
 } from "./work.ts";
 
@@ -106,17 +109,58 @@ test("A matching name is only a suggestion, never an assignment", () => {
 });
 
 test("A PR finds the project bound to its task's parent", () => {
-  const project = {
+  const project: DuckyProject = {
     id: "p",
     name: "Parent",
     repository: "example/tools",
     sourceId: "tools",
     workspaceId: "w",
     workspaceName: "W",
-    asanaProjectId: "70",
-    asanaKind: "task" as const,
+    tasks: { tracker: "asana", kind: "task", id: "70" },
   };
   const child = { ...task("42"), parentId: "70" };
   const bound = { ...data, tasks: [child], projects: [project] };
   assert.equal(projectFor(prEntry(tools), bound)?.id, "p");
+});
+
+test("A PR belongs to its repository's GitHub project, unless its task names another", () => {
+  const base = {
+    name: "Tools",
+    repository: "Example/Tools",
+    sourceId: "tools",
+    workspaceName: "W",
+  };
+  const issues: DuckyProject = {
+    ...base,
+    id: "issues",
+    workspaceId: "w1",
+    tasks: { tracker: "github" },
+  };
+  const asana: DuckyProject = {
+    ...base,
+    id: "asana",
+    workspaceId: "w2",
+    tasks: { tracker: "asana", kind: "project", id: "70" },
+  };
+  const child = { ...task("42"), projects: [{ id: "70", name: "Backlog" }] };
+  const all = { ...data, tasks: [child], projects: [issues, asana] };
+  assert.equal(projectFor(prEntry(tools), all)?.id, "asana");
+  const unlinked = { ...tools, taskIds: [] };
+  assert.equal(projectFor(prEntry(unlinked), all)?.id, "issues");
+  assert.equal(projectFor(prEntry(checkout), all), undefined);
+  assert.equal(
+    projectFor(taskEntry(task("example/tools#7")), all)?.id,
+    "issues",
+  );
+  assert.equal(projectFor(taskEntry(task("example/app#7")), all), undefined);
+});
+
+test("PR numbers name their repository only when a view holds several", () => {
+  assert.equal(label(prEntry(tools), data), "tools #7");
+  assert.equal(label(prEntry(tools), { prs: [tools] }), "#7");
+  const twin = { ...tools, url: "https://github.com/other/tools/pull/7" };
+  assert.equal(
+    label(prEntry(tools), { prs: [tools, twin] }),
+    "example/tools #7",
+  );
 });

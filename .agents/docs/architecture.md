@@ -9,7 +9,7 @@ page (browser/) ── GET /api/snapshot every 15 s ──▶ server (server/) �
 ## A refresh
 
 1. `server/server.ts` checks the caller and asks `orchestrators/index.ts` for projects, workspaces and agents. It merges the tools by checkout path.
-2. `sources/index.ts` returns tasks, pull requests and issues from its caches.
+2. `sources/index.ts` returns tasks, pull requests and Play Console issues from its caches. It reads the followed repository and the repository of each linked project.
 3. `connections.ts` links agents to tasks and pull requests.
 4. `snapshot` in `shared/schema.ts` validates the result. The page parses it with the same schema.
 5. `browser/lib/work.ts` decides what needs attention.
@@ -17,7 +17,7 @@ page (browser/) ── GET /api/snapshot every 15 s ──▶ server (server/) �
 ## A change
 
 1. Every minute, `watch` in `server/server.ts` takes the same snapshot without a page.
-2. `server/activity.ts` compares it with what the previous one showed. A source that failed reports nothing.
+2. `server/activity.ts` compares it with what the previous one showed. A source that failed reports nothing, and neither does the first read of a task list.
 3. The changes and the new state are saved together in SQLite, so a restart repeats nothing.
 4. `server/push.ts` sends them to the devices that asked. The page shows them in **Since you left**, using times kept in the browser.
 
@@ -30,6 +30,7 @@ page (browser/) ── GET /api/snapshot every 15 s ──▶ server (server/) �
 
 ## Decisions
 
+- **Each project names its own task source**: an Asana project or parent task, or the GitHub Issues of its repository. `shared/tasks.ts` holds what differs between the two. The form of a task ID tells them apart: `123` is in Asana, `owner/repo#12` is an issue.
 - **The tools own the data.** Ducky stores only the project selection, project links, launches, paired devices and seven days of changes.
 - **`DUCKY_REPOSITORY` is the followed checkout**, not this one. It sets the GitHub repository and the project for global runs.
 - **Commands, not APIs.** The server runs CLIs that are already signed in, so it holds no credentials.

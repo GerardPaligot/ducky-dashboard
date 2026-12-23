@@ -62,6 +62,7 @@ async function start(
       async readTaskPRs() {
         return { prs: [], partial: false };
       },
+      async checkIssues() {},
       async getAsanaProject(id, asanaKind) {
         return { id, name: "Input", asanaKind };
       },

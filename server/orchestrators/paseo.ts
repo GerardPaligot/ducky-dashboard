@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import { expandHome } from "../config.ts";
 import { launchModels, type Agent } from "../../shared/schema.ts";
+import { trackerOf } from "../../shared/tasks.ts";
 import {
   createTimeout,
   execute,
@@ -315,7 +316,10 @@ export function createPaseo(run: typeof paseo = paseo): Orchestrator {
         workspace.handle,
         "--label",
         "ducky=" + request.requestId,
-        ...(request.taskId ? ["--label", "asana=" + request.taskId] : []),
+        // The ducky label already links the launch to a GitHub issue.
+        ...(request.taskId && trackerOf(request.taskId) === "asana"
+          ? ["--label", "asana=" + request.taskId]
+          : []),
         ...(request.title ? ["--title", request.title] : []),
         "--",
         request.prompt,

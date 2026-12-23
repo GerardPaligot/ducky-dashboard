@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   type Agent,
+  type DuckyProject,
   type PR,
   type Snapshot,
   type Task,
@@ -186,6 +187,77 @@ test("Only new tasks of the owner are reported", async () => {
     ]),
     [[], [], ["task-added Task:2"], [], []],
   );
+});
+
+const repository = (name: string): DuckyProject => ({
+  id: name,
+  name,
+  repository: "Example/" + name,
+  sourceId: name,
+  workspaceId: name,
+  workspaceName: name,
+  tasks: { tracker: "github" },
+});
+
+test("Each task list starts silent, and a failed one keeps what it knew", async () => {
+  const [asana, app] = [task("1"), task("example/app#1")];
+  const projects = [repository("App")];
+  const taskRepositories = ["example/app"];
+  const both = { projects, taskRepositories, tasks: [asana, app] };
+  const more = {
+    ...both,
+    tasks: [...both.tasks, task("2"), task("example/app#2")],
+  };
+  assert.deepEqual(
+    await play([
+      { tasks: [asana] },
+      both,
+      // Asana fails while an issue arrives, then the reverse.
+      {
+        ...both,
+        errors: { asana: "x" },
+        tasks: [app, task("example/app#2")],
+      },
+      {
+        projects,
+        errors: { githubTasks: "x" },
+        tasks: [asana, task("2")],
+      },
+      more,
+    ]),
+    [[], [], ["task-added Task:example/app#2"], ["task-added Task:2"], []],
+  );
+  // Unlinked, given an issue, and linked again.
+  assert.deepEqual(await play([both, { tasks: [asana] }, more]), [
+    [],
+    [],
+    ["task-added Task:2"],
+  ]);
+  // A tool that does not answer hides the project, which is still linked.
+  assert.deepEqual(
+    await play([both, { tasks: [asana], errors: { orca: "x" } }, more]),
+    [[], [], ["task-added Task:2", "task-added Task:example/app#2"]],
+  );
+});
+
+test("What was stored before GitHub Issues still tells old Asana tasks from new ones", async () => {
+  const stored: Seen = { agents: {}, prs: {}, tasks: ["1"] };
+  const now = data({
+    projects: [repository("App")],
+    taskRepositories: ["example/app"],
+    tasks: [task("1"), task("2"), task("example/app#1")],
+  });
+  const { found } = await compare(stored, now, async () => "OPEN");
+  assert.deepEqual(
+    found.map((f) => f.item),
+    ["Task:2"],
+  );
+  const empty = await compare(
+    { ...stored, tasks: [] },
+    now,
+    async () => "OPEN",
+  );
+  assert.deepEqual(empty.found, []);
 });
 
 test("A restart keeps the history and repeats nothing", async (t) => {

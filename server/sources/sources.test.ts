@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { type TaskSource } from "../../shared/schema.ts";
 import { createSources } from "./index.ts";
 import { RestrictedTask, UnknownAsanaSource } from "./asana.ts";
 
@@ -332,6 +333,75 @@ test("prioritizes agent and PR intersections ahead of the task lookup limit", as
   assert.ok(ids.includes("1"));
 });
 
+test("shares the lookup limit between trackers and hides restricted Asana tasks only", async () => {
+  const lookups: string[] = [];
+  let restricted = false;
+  const { readSources } = createSources(async (command, args) => {
+    if (args[1] === "get") {
+      const gid = args[args.indexOf("--task") + 1];
+      lookups.push(gid);
+      const name = restricted ? "SILO private" : "Search";
+      return { data: { ...task, gid, name, workspace: { gid: "1" } } };
+    }
+    if (args[1] === "view") {
+      const [, , number, , repository] = args;
+      lookups.push(repository + "#" + number);
+      return {
+        number: Number(number),
+        title: "Issue",
+        url: `https://github.com/${repository}/issues/${number}`,
+        state: "OPEN",
+        author: { login: "stranger" },
+        assignees: [],
+      };
+    }
+    if (args[0] === "api") return { login: "owner" };
+    return fixture(command, args);
+  });
+  const ids = ["1", "2", "3", "4", "5", "6", "7"].flatMap((n) => [
+    n,
+    "example/other#" + n,
+  ]);
+  await readSources(ids);
+  assert.deepEqual(lookups, ids.slice(0, 8));
+  restricted = true;
+  const data = await readSources(ids);
+  assert.ok(data.errors.asana);
+  assert.equal(data.errors.githubTasks, undefined);
+  assert.deepEqual(
+    data.tasks.map((t) => [t.id, t.linkedOnly, t.author]),
+    ["1", "2", "3", "4", "5", "6", "7"].map((n) => [
+      "example/other#" + n,
+      true,
+      "stranger",
+    ]),
+  );
+});
+
+test("a number that is a pull request, or an issue that moved, is not a task", async () => {
+  const { readSources } = createSources(async (command, args) => {
+    if (args[1] !== "view") return fixture(command, args);
+    if (args[2] === "3")
+      throw Object.assign(Error("private"), {
+        stderr: "GraphQL: Could not resolve to an issue or pull request",
+      });
+    return {
+      number: 9,
+      state: "MERGED",
+      url:
+        args[2] === "1"
+          ? "https://github.com/example/other/pull/1"
+          : "https://github.com/example/new/issues/9",
+    };
+  });
+  const data = await readSources([1, 2, 3].map((n) => "example/other#" + n));
+  assert.deepEqual(data.errors, {});
+  assert.deepEqual(
+    data.tasks.map((t) => t.id),
+    ["42"],
+  );
+});
+
 test("fills missing task details across refreshes without duplicating lookups for simultaneous readers", async () => {
   const calls: string[] = [];
   const { readSources } = createSources(async (command, args) => {
@@ -362,6 +432,8 @@ test("fills missing task details across refreshes without duplicating lookups fo
 });
 
 const project = { gid: "7", name: "Android", workspace: { gid: "1" } };
+const android: TaskSource = { tracker: "asana", kind: "project", id: "7" };
+const parentTask: TaskSource = { tracker: "asana", kind: "task", id: "91" };
 
 test("refreshes current checks only for linked PRs and shares the result across project reads", async () => {
   const calls: string[] = [];
@@ -383,7 +455,7 @@ test("refreshes current checks only for linked PRs and shares the result across 
       ],
     }));
   });
-  const load = () => sources.readProjectSources("7", "example/app");
+  const load = () => sources.readProjectSources(android, "example/app");
   const results = await Promise.all([load(), load()]);
   assert.deepEqual(
     results.map((r) => r.prs.map((p) => p.ci)),
@@ -410,12 +482,7 @@ test("resolves missing assignments without changing the project's cached launch 
     return fixture(command, args);
   });
   const load = (repo: string) =>
-    sources.readProjectSources("7", repo, "project", [
-      "42",
-      "51",
-      "51",
-      "--help",
-    ]);
+    sources.readProjectSources(android, repo, ["42", "51", "51", "--help"]);
   const { tasks } = await load("team/mobile");
   assert.deepEqual(
     tasks.map((t) => [t.id, t.linkedOnly, t.prUrls]),
@@ -427,7 +494,7 @@ test("resolves missing assignments without changing the project's cached launch 
   assert.deepEqual((await load("team/mobile")).tasks, tasks);
   assert.deepEqual(calls, ["51"]);
   assert.deepEqual((await load("example/app")).tasks[1]?.prUrls, []);
-  const launch = await sources.readProjectSources("7", "team/mobile");
+  const launch = await sources.readProjectSources(android, "team/mobile");
   assert.deepEqual(
     launch.tasks.map((t) => t.id),
     ["42"],
@@ -458,7 +525,7 @@ test("keeps notes out of task details and snapshots while resolving links", asyn
     }
     return fixture(command, args);
   });
-  const dashboard = await sources.readProjectSources("7", "team/mobile");
+  const dashboard = await sources.readProjectSources(android, "team/mobile");
   assert.doesNotMatch(
     JSON.stringify(dashboard),
     /Line one|secret|private markup/,
@@ -614,7 +681,7 @@ test("project reads include unassigned tasks and only linked open PRs for the se
     }
     return fixture(command, args);
   });
-  const data = await sources.readProjectSources("7", "team/mobile");
+  const data = await sources.readProjectSources(android, "team/mobile");
   assert.deepEqual(data.errors, {});
   assert.deepEqual(
     data.tasks.map((t) => t.id),
@@ -625,9 +692,8 @@ test("project reads include unassigned tasks and only linked open PRs for the se
     [5, 9],
   );
   const workspace = await sources.readProjectSources(
-    "7",
+    android,
     "team/mobile",
-    "project",
     [],
     {
       branches: ["feature-8"],
@@ -658,7 +724,7 @@ test("rejects foreign and sensitive project IDs and refuses malformed GitHub rem
   });
   await assert.rejects(sources.getAsanaProject("7"));
   await assert.rejects(sources.getAsanaProject("8"), /Legal.*SILO/);
-  const data = await sources.readProjectSources("7", "../other");
+  const data = await sources.readProjectSources(android, "../other");
   assert.equal(requested, false);
   assert.deepEqual(data.tasks, []);
   assert.deepEqual(data.prs, []);
@@ -679,8 +745,8 @@ test("two project dashboards keep their own tasks and PRs when issue numbers ove
     if (command === "gh") return [pr];
     return fixture(command, args);
   });
-  const a = await sources.readProjectSources("7", "example/app");
-  const b = await sources.readProjectSources("7", "team/mobile");
+  const a = await sources.readProjectSources(android, "example/app");
+  const b = await sources.readProjectSources(android, "team/mobile");
   assert.deepEqual(
     a.prs.map((p) => p.number),
     [5],
@@ -699,7 +765,7 @@ test("keeps project tasks available when GitHub is inaccessible without exposing
     if (command === "gh") throw Error("private");
     return fixture(command, args);
   });
-  const data = await sources.readProjectSources("7", "example/app");
+  const data = await sources.readProjectSources(android, "example/app");
   assert.deepEqual(
     data.tasks.map((t) => t.id),
     ["42"],
@@ -774,7 +840,7 @@ test("parent details show open and completed children and related PRs, even for 
       };
     return fixture(command, args);
   });
-  const result = await sources.readProjectSources("91", "example/app", "task");
+  const result = await sources.readProjectSources(parentTask, "example/app");
   assert.deepEqual(result.errors, {});
   assert.deepEqual(
     result.tasks.map((t) => t.id),
@@ -827,7 +893,7 @@ test("parent task sections scope siblings, traverse completed tasks, and keep de
     if (id === "6") return { data: [row("42", "Leaf")] };
     throw Error("Unexpected read");
   });
-  const result = await sources.readProjectSources("91", "example/app", "task");
+  const result = await sources.readProjectSources(parentTask, "example/app");
   assert.deepEqual(result.errors, {});
   assert.deepEqual(
     result.tasks.map((t) => [t.id, t.parentId]),
@@ -877,7 +943,7 @@ test("project membership scopes Meta and nested tasks precede their duplicate di
       ],
     };
   });
-  const result = await sources.readProjectSources("7", "example/app");
+  const result = await sources.readProjectSources(android, "example/app");
   assert.deepEqual(result.errors, {});
   assert.deepEqual(
     result.tasks.map((t) => [t.id, t.parentId]),
@@ -895,7 +961,7 @@ test("one unavailable branch leaves the other tasks visible with a safe warning"
     if (args[1] === "show") throw Error("private");
     return { data: [{ ...task, num_subtasks: 2 }] };
   });
-  const result = await sources.readProjectSources("7", "example/app");
+  const result = await sources.readProjectSources(android, "example/app");
   assert.deepEqual(
     result.tasks.map((t) => t.id),
     ["42"],
@@ -1141,7 +1207,7 @@ test("a list with a failed part is read again on a later refresh", async (t) => 
   );
   const read = async () => ({
     mine: await readSources(),
-    project: await readProjectSources("7", "example/app"),
+    project: await readProjectSources(android, "example/app"),
   });
   const failed = await read();
   // The child may belong to Meta, so it stays visible with a notice.

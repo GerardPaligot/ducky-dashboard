@@ -41,6 +41,7 @@ import { sources } from "./lib/labels.ts";
 import {
   openFromHash,
   pageFromHash,
+  projectHash,
   projectRoute,
   type Overlay,
   type Page,
@@ -82,14 +83,14 @@ const empty: Snapshot = {
 export function App() {
   const [light, setLight] = useState(localStorage.getItem("theme") === "light");
   const [page, setPage] = useState(pageFromHash);
-  const [projectId, setProjectId] = useState(projectRoute()?.[1]);
-  const [taskId, setTaskId] = useState(projectRoute()?.[2]);
+  const [projectId, setProjectId] = useState(projectRoute().projectId);
+  const [taskId, setTaskId] = useState(projectRoute().taskId);
   useEffect(() => {
     function back() {
       const route = projectRoute();
       setPage(pageFromHash());
-      setProjectId(route?.[1]);
-      setTaskId(route?.[2]);
+      setProjectId(route.projectId);
+      setTaskId(route.taskId);
       setOverlay(undefined);
       setWanted(openFromHash());
       setQuery("");
@@ -345,7 +346,9 @@ export function App() {
       location.pathname +
         location.search +
         (p === "Projects"
-          ? "#projects" + (id ? "/" + id : "")
+          ? id
+            ? projectHash(id)
+            : "#projects"
           : p === "Settings"
             ? "#settings"
             : ""),
@@ -355,7 +358,7 @@ export function App() {
   }
   function viewTask(id?: string) {
     if (id === taskId) return;
-    const url = "#projects/" + projectId + (id ? "/tasks/" + id : "");
+    const url = projectHash(projectId!, id);
     if (id && !taskId) history.pushState(null, "", url);
     else history.replaceState(null, "", url);
     setTaskId(id);
@@ -737,11 +740,12 @@ export function App() {
                   count={prs.length}
                   go={() => go("Pull requests")}
                 >
-                  <Pulls list={prs.slice(0, 4)} open={open} />
+                  <Pulls data={data} list={prs.slice(0, 4)} open={open} />
                 </Section>
               ) : (
                 (page === "Pull requests" || page === "Reviews") && (
                   <PullRequests
+                    data={data}
                     list={filtered}
                     query={query}
                     matches={matches}

@@ -1,0 +1,529 @@
+import { checkout, unwatched } from "./fixture.ts";
+import { test, type TestContext } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { once } from "node:events";
+import { mkdirSync, mkdtempSync, realpathSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { globalPrompt, launchPrompt } from "../shared/launch.ts";
+import {
+  type Activity,
+  type GlobalRequest,
+  type LaunchRequest,
+  type PR,
+  type Snapshot,
+  type Task,
+} from "../shared/schema.ts";
+import { createPaseo } from "./orchestrators/paseo.ts";
+import { createDucky } from "./server.ts";
+import { createSources } from "./sources/index.ts";
+
+process.env.PASEO_HOME = mkdtempSync(join(tmpdir(), "ducky-paseo-home-"));
+
+// GitHub, Asana and Paseo as Ducky sees them. The source code is the real one.
+const said = (stderr: string) => Object.assign(Error("private"), { stderr });
+
+const issue = (repository: string, number: number, more: object = {}) => ({
+  number,
+  title: `Issue ${number} of ${repository}`,
+  url: `https://github.com/${repository}/issues/${number}`,
+  state: "OPEN",
+  author: { login: "Owner", is_bot: false, name: "" },
+  assignees: [],
+  parent: null,
+  milestone: null,
+  closedByPullRequestsReferences: [],
+  ...more,
+});
+
+const pull = (repository: string, number: number, more: object = {}) => ({
+  number,
+  title: `Pull ${number} of ${repository}`,
+  url: `https://github.com/${repository}/pull/${number}`,
+  headRefName: "topic-" + number,
+  headRefOid: "a".repeat(40),
+  baseRefName: "main",
+  body: "",
+  isCrossRepository: false,
+  statusCheckRollup: [],
+  closingIssuesReferences: [],
+  state: "OPEN",
+  ...more,
+});
+
+type Row = { number: number; state: string };
+
+async function world(t: TestContext) {
+  const tmp = realpathSync(mkdtempSync(join(tmpdir(), "ducky-issues-")));
+  const repository = (name: string) => {
+    const path = join(tmp, name);
+    mkdirSync(path);
+    for (const args of [
+      ["init", "-q"],
+      ["remote", "add", "origin", `git@github.com:Example/${name}.git`],
+      ["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"],
+    ])
+      execFileSync("git", args, { cwd: path });
+    return { projectId: name.toLowerCase(), kind: "git", path, name };
+  };
+  const projects = [
+    { projectId: "android", kind: "git", path: checkout, name: "Android" },
+    repository("Notes"),
+    repository("Tools"),
+  ];
+  const [, notes, tools] = projects;
+  const workspaces = projects.map((p) => ({
+    workspaceId: p.projectId + "-base",
+    project: p.name,
+    name: "Base",
+    cwd: p.path,
+  }));
+  const github: Record<
+    string,
+    { issues: Row[]; prs: Row[]; problem?: string }
+  > = {
+    "example/android": { issues: [], prs: [] },
+    "example/notes": { issues: [], prs: [] },
+    "example/tools": { issues: [], prs: [] },
+  };
+  const state = { asana: true };
+  const agents: Record<string, unknown>[] = [];
+  const creates: string[] = [];
+  const runs: string[][] = [];
+  const reads: string[][] = [];
+  const sources = createSources(async (command, args) => {
+    const option = (name: string) => args[args.indexOf(name) + 1];
+    if (command === "git") return "https://github.com/example/android.git";
+    if (command === "uv")
+      return { type: args.includes("ANR") ? "ANR" : "CRASH", issues: [] };
+    if (command !== "gh") {
+      if (!state.asana) throw Error("private");
+      return {
+        data: args.includes("workspaces")
+          ? [{ gid: "1", name: "example" }]
+          : [
+              {
+                gid: "42",
+                name: "Asana work",
+                permalink_url: "https://app.asana.com/0/7/42",
+              },
+            ],
+      };
+    }
+    reads.push(args);
+    const [kind, verb] = args;
+    if (kind === "api") return { login: "owner" };
+    const repo = github[option("--repo").toLowerCase()];
+    if (!repo) throw said("GraphQL: Could not resolve to a Repository");
+    if (repo.problem && kind === "issue") throw said(repo.problem);
+    const rows = kind === "issue" ? repo.issues : repo.prs;
+    if (verb === "view") {
+      const row = rows.find((r) => String(r.number) === args[2]);
+      if (row) return row;
+      throw said("GraphQL: Could not resolve to an issue or pull request");
+    }
+    if (args.includes("review-requested:@me")) return [];
+    return rows.filter((r) => r.state === option("--state").toUpperCase());
+  });
+  const { local, observe } = createDucky({
+    ...sources,
+    ...unwatched,
+    orchestrators: [
+      createPaseo(async (args) => {
+        const option = (name: string) => args[args.indexOf(name) + 1];
+        if (args[0] === "project") return projects;
+        if (args[0] === "daemon") return { serverId: "fixture" };
+        if (args[0] === "ls") return agents;
+        if (args[0] === "workspace" && args[1] === "ls") return workspaces;
+        if (args[0] === "workspace") {
+          const id = option("--project");
+          creates.push(id);
+          const created = {
+            workspaceId: `${id}-new-${creates.length}`,
+            project: projects.find((p) => p.projectId === id)!.name,
+            name: "Worktree",
+            background: false,
+            isolation: "worktree",
+            cwd: join(tmp, "created-" + creates.length),
+          };
+          workspaces.push(created);
+          return created;
+        }
+        runs.push(args);
+        const id = "agent-" + runs.length;
+        const workspaceId = option("--workspace");
+        agents.push({
+          id,
+          name: "Working",
+          provider: "codex",
+          status: "running",
+          workspaceId,
+          updatedAt: new Date().toISOString(),
+          cwd: workspaces.find((w) => w.workspaceId === workspaceId)!.cwd,
+          labels: Object.fromEntries(
+            args
+              .filter((_, i) => args[i - 1] === "--label")
+              .map((label) => label.split("=")),
+          ),
+        });
+        return { agentId: id, workspaceId };
+      }),
+    ],
+  });
+  local.listen(0, "127.0.0.1");
+  t.after(() => local.close());
+  await once(local, "listening");
+  const address = local.address();
+  assert.ok(address && typeof address === "object");
+  const base = "http://127.0.0.1:" + address.port;
+  const get = (route: string) => fetch(base + "/api/" + route);
+  const snapshot = async (route = "snapshot"): Promise<Snapshot> =>
+    (await get(route)).json();
+  const { csrf } = await snapshot();
+  const post = async (route: string, body: unknown) => {
+    const reply = await fetch(base + "/api/" + route, {
+      method: "POST",
+      headers: {
+        origin: base,
+        "content-type": "application/json",
+        "x-ducky-token": csrf!,
+      },
+      body: JSON.stringify(body),
+    });
+    return { status: reply.status, body: await reply.json() };
+  };
+  const all = projects.map((p) => p.path);
+  await post("selection", { ids: all, listed: all });
+  const link = (path: string) =>
+    post("projects", {
+      sourceId: path,
+      workspaceId: path,
+      tasks: { tracker: "github" },
+    });
+  const run = (taskId: string) => {
+    const request: GlobalRequest = {
+      requestId: crypto.randomUUID(),
+      orchestrator: "paseo",
+      provider: "codex",
+      profile: "auto",
+      taskId,
+      instructions: "",
+    };
+    return post("action", {
+      ...request,
+      type: "start",
+      prompt: globalPrompt(request),
+    });
+  };
+  return {
+    github,
+    state,
+    creates,
+    runs,
+    reads,
+    notes,
+    tools,
+    get,
+    snapshot,
+    post,
+    link,
+    run,
+    observe,
+    agents,
+  };
+}
+
+const mine = (tasks: Task[]) =>
+  tasks.filter((t) => !t.linkedOnly).map((t) => t.id);
+
+test("A repository is linked only when its issues can be read", async (t) => {
+  const f = await world(t);
+  const notes = f.github["example/notes"];
+  notes.problem = "the 'EXAMPLE/NOTES' repository has disabled issues";
+  const off = await f.link(f.notes.path);
+  assert.equal(off.status, 409);
+  assert.equal(
+    off.body.error,
+    "Turn on Issues for this repository on GitHub, then try again.",
+  );
+  notes.problem = "GraphQL: Could not resolve to a Repository";
+  const hidden = await f.link(f.notes.path);
+  assert.equal(hidden.status, 502);
+  assert.match(hidden.body.error, /cannot read this repository's issues/);
+  assert.doesNotMatch(hidden.body.error, /GraphQL|Asana/);
+  // GitHub answers for the new name of a renamed repository.
+  notes.problem = undefined;
+  notes.issues = [issue("example/renamed", 1)];
+  assert.equal((await f.link(f.notes.path)).status, 502);
+  assert.deepEqual((await f.snapshot()).projects, []);
+
+  notes.issues = [];
+  const linked = await f.link(f.notes.path);
+  assert.equal(linked.status, 200);
+  assert.equal(linked.body.project.name, "Notes");
+  assert.deepEqual(linked.body.project.tasks, { tracker: "github" });
+  assert.deepEqual(await f.link(f.notes.path), linked);
+  const conflict = await f.post("projects", {
+    sourceId: f.notes.path,
+    workspaceName: "Another",
+    orchestrator: "paseo",
+    tasks: { tracker: "github" },
+  });
+  assert.equal(conflict.status, 409);
+  assert.doesNotMatch(conflict.body.error, /Asana/);
+});
+
+test("My tasks joins both trackers, and one that fails hides only its own", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const f = await world(t);
+  f.github["example/notes"].issues = [
+    issue("Example/Notes", 12, {
+      milestone: { dueOn: "2026-05-01T07:00:00Z" },
+    }),
+    issue("Example/Notes", 13, {
+      author: { login: "stranger" },
+      assignees: [{ login: "owner" }],
+      parent: { url: "https://github.com/Example/Notes/issues/12" },
+    }),
+    issue("Example/Notes", 14, { author: { login: "stranger" } }),
+    issue("Example/Notes", 9, { state: "CLOSED" }),
+  ];
+  f.github["example/tools"].issues = [issue("Example/Tools", 12)];
+  const { project } = (await f.link(f.notes.path)).body;
+  await f.link(f.tools.path);
+  const data = await f.snapshot();
+  assert.deepEqual(data.errors, {});
+  assert.deepEqual(mine(data.tasks), [
+    "42",
+    "example/notes#12",
+    "example/notes#13",
+    "example/tools#12",
+  ]);
+  const task = (id: string, rows = data.tasks) =>
+    rows.find((row) => row.id === id);
+  assert.equal(task("example/notes#12")?.due, "2026-05-01");
+  assert.equal(task("example/notes#12")?.author, undefined);
+  assert.equal(task("example/notes#13")?.author, "stranger");
+  assert.equal(task("example/notes#13")?.parentId, "example/notes#12");
+  assert.equal(task("example/notes#14"), undefined);
+
+  // The project shows every issue, and who wrote it.
+  const detail = await f.snapshot("projects/" + project.id);
+  assert.deepEqual(
+    detail.tasks.map((row) => [row.id, row.author, row.completed]),
+    [
+      ["example/notes#12", undefined, false],
+      ["example/notes#13", "stranger", false],
+      ["example/notes#14", "stranger", false],
+      ["example/notes#9", undefined, true],
+    ],
+  );
+
+  t.mock.timers.tick(400_000);
+  f.state.asana = false;
+  const withoutAsana = await f.snapshot();
+  assert.deepEqual(Object.keys(withoutAsana.errors), ["asana"]);
+  assert.deepEqual(mine(withoutAsana.tasks), [
+    "example/notes#12",
+    "example/notes#13",
+    "example/tools#12",
+  ]);
+
+  t.mock.timers.tick(400_000);
+  f.state.asana = true;
+  f.github["example/notes"].problem =
+    "the 'EXAMPLE/NOTES' repository has disabled issues";
+  const withoutNotes = await f.snapshot();
+  assert.deepEqual(withoutNotes.errors, {
+    githubTasks: "Turn on Issues for Example/Notes on GitHub.",
+  });
+  assert.deepEqual(mine(withoutNotes.tasks), ["42", "example/tools#12"]);
+  assert.deepEqual((await f.snapshot("projects/" + project.id)).errors, {
+    githubTasks: "Turn on Issues for Example/Notes on GitHub.",
+  });
+});
+
+test("A pull request links to the issue it closes, in its own repository", async (t) => {
+  const f = await world(t);
+  for (const name of ["Notes", "Tools"]) {
+    const repository = "Example/" + name;
+    const url = `https://github.com/${repository}/`;
+    f.github[repository.toLowerCase()] = {
+      // Only one side of each link is recorded, so each must work alone.
+      issues: [
+        issue(repository, 1),
+        issue(repository, 2, {
+          author: { login: "stranger" },
+          closedByPullRequestsReferences: [{ url: url + "pull/12" }],
+        }),
+        issue(repository, 3, { author: { login: "stranger" } }),
+      ],
+      prs: [
+        pull(repository, 12, {
+          body: "Asana: https://app.asana.com/0/7/42",
+          closingIssuesReferences: [{ url: url + "issues/1" }],
+        }),
+        // A mention is not a link.
+        pull(repository, 13, { body: `See ${url}issues/3` }),
+      ],
+    };
+  }
+  const { project } = (await f.link(f.notes.path)).body;
+  await f.link(f.tools.path);
+  const data = await f.snapshot();
+  assert.deepEqual(
+    data.prs.map((pr) => [new URL(pr.url).pathname, pr.taskIds]),
+    [
+      ["/Example/Notes/pull/12", ["42", "example/notes#1"]],
+      ["/Example/Notes/pull/13", []],
+      ["/Example/Tools/pull/12", ["42", "example/tools#1"]],
+      ["/Example/Tools/pull/13", []],
+    ],
+  );
+  assert.ok(!data.tasks.some((task) => task.id.endsWith("#3")));
+
+  // The project is the repository, so it holds its unlinked pull request too.
+  const detail = await f.snapshot("projects/" + project.id);
+  assert.deepEqual(
+    detail.prs.map((pr) => new URL(pr.url).pathname),
+    ["/Example/Notes/pull/12", "/Example/Notes/pull/13"],
+  );
+  for (const number of [1, 2]) {
+    const id = encodeURIComponent("example/notes#" + number);
+    const context = await (
+      await f.get(`projects/${project.id}/tasks/${id}`)
+    ).json();
+    assert.deepEqual(
+      context.prs.map((pr: PR) => pr.number),
+      [12],
+    );
+  }
+});
+
+test("An agent that mentions an issue works on it only in a linked repository", async (t) => {
+  const f = await world(t);
+  f.github["example/android"].prs = [pull("example/android", 5)];
+  const work = (id: string, name: string) => ({
+    id,
+    name,
+    provider: "codex",
+    status: "running",
+    workspaceId: "android-base",
+    updatedAt: new Date().toISOString(),
+    cwd: checkout,
+    labels: {},
+  });
+  f.agents.push(
+    work("a", "PR #5 avoids https://github.com/else/library/issues/3"),
+    work("b", "Fix https://github.com/example/notes/issues/7"),
+  );
+  const links = async () =>
+    (await f.snapshot()).agents.map((a) => [a.taskId, a.prNumber]);
+  assert.deepEqual(await links(), [
+    [undefined, 5],
+    [undefined, undefined],
+  ]);
+  await f.link(f.notes.path);
+  assert.deepEqual(await links(), [
+    [undefined, 5],
+    ["example/notes#7", undefined],
+  ]);
+});
+
+test("An issue opens and launches in its project", async (t) => {
+  const f = await world(t);
+  f.github["example/notes"].issues = [
+    issue("Example/Notes", 12, { author: { login: "stranger" } }),
+  ];
+  const { project } = (await f.link(f.notes.path)).body;
+  const route = "projects/" + project.id;
+  const open = async (segment: string) => {
+    const reply = await f.get(route + "/tasks/" + segment);
+    return [reply.status, await reply.json()];
+  };
+  const [status, opened] = await open("example%2Fnotes%2312");
+  assert.equal(status, 200);
+  assert.equal(opened.task.id, "example/notes#12");
+  assert.equal(opened.task.author, "stranger");
+  for (const segment of ["example%2Ftools%2312", "%E0%A4%A", "..%2Fnotes%231"])
+    assert.equal((await open(segment))[0], 404);
+
+  const request: LaunchRequest = {
+    requestId: crypto.randomUUID(),
+    projectId: project.id,
+    orchestrator: "paseo",
+    provider: "codex",
+    profile: "auto",
+    taskId: "example/notes#12",
+    instructions: "",
+  };
+  const prompt = launchPrompt(request, await f.snapshot(route));
+  assert.match(
+    prompt,
+    /^Read GitHub issue https:\/\/github\.com\/example\/notes\/issues\/12 with gh\.$/m,
+  );
+  assert.match(prompt, /`Fixes #12`/);
+  assert.doesNotMatch(prompt, /asana/i);
+  const launched = await f.post("launch", { ...request, prompt });
+  assert.equal(launched.body.assignment.status, "started");
+  assert.deepEqual(f.creates, ["notes"]);
+  const [args] = f.runs;
+  assert.equal(args[args.indexOf("--title") + 1], "example/notes#12 · auto");
+  assert.ok(args.includes("ducky=" + request.requestId));
+  assert.ok(!args.some((arg) => arg.startsWith("asana=")));
+  for (const page of ["snapshot", route]) {
+    const data = await f.snapshot(page);
+    assert.equal(data.agents[0].taskId, "example/notes#12");
+    assert.ok(data.tasks.some((task) => task.id === "example/notes#12"));
+  }
+});
+
+test("A run on an issue starts in the project of its repository, or not at all", async (t) => {
+  const f = await world(t);
+  f.github["example/notes"].issues = [issue("Example/Notes", 12)];
+  f.github["example/tools"].issues = [issue("Example/Tools", 12)];
+  const refused = await f.run("example/notes#12");
+  assert.equal(refused.status, 409);
+  assert.equal(refused.body.error, "Link this repository as a project first.");
+  await f.link(f.tools.path);
+  assert.equal((await f.run("example/notes#12")).status, 409);
+  assert.deepEqual(f.creates, []);
+  await f.link(f.notes.path);
+  assert.equal((await f.run("example/notes#12")).status, 200);
+  assert.deepEqual(f.creates, ["notes"]);
+  const { agents } = await f.snapshot();
+  assert.deepEqual(
+    agents.map((agent) => agent.taskId),
+    ["example/notes#12"],
+  );
+});
+
+test("Linking a repository announces nothing, and its next issue is news", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const f = await world(t);
+  const news = async () => {
+    // Longer than any list stays in the cache.
+    t.mock.timers.tick(400_000);
+    await f.observe();
+    const { activity } = await f.snapshot();
+    return (activity as Activity[]).map((a) => a.kind + " " + a.item).reverse();
+  };
+  const notes = f.github["example/notes"];
+  notes.issues = [issue("Example/Notes", 1), issue("Example/Notes", 2)];
+  assert.deepEqual(await news(), []);
+  await f.link(f.notes.path);
+  await f.link(f.tools.path);
+  assert.deepEqual(await news(), []);
+  notes.issues.push(
+    issue("Example/Notes", 3),
+    issue("Example/Notes", 4, { author: { login: "stranger" } }),
+  );
+  const first = ["task-added Task:example/notes#3"];
+  assert.deepEqual(await news(), first);
+  // The other repository had no issue at all until now.
+  f.github["example/tools"].issues = [issue("Example/Tools", 1)];
+  const both = [...first, "task-added Task:example/tools#1"];
+  assert.deepEqual(await news(), both);
+  assert.deepEqual(await news(), both);
+});

@@ -8,13 +8,17 @@ import {
   repositoryOf,
 } from "../shared/links.ts";
 import { type Agent, type Snapshot } from "../shared/schema.ts";
-import { asanaTaskIds } from "./sources/asana.ts";
+import { asanaReferences, issueReferences } from "../shared/tasks.ts";
 
 type Reference = { taskId: string } | { prUrl: string };
 
 type References = Map<string, Reference>;
 
-export function requestLinks(db: DatabaseSync, agents: Agent[]): References {
+export function requestLinks(
+  db: DatabaseSync,
+  agents: Agent[],
+  isTask: (id: string) => boolean,
+): References {
   // The CLI truncates auto-generated titles before the task ID. Read only the
   // first request prefix for this checkout, never later messages or tool output.
   const first = db.prepare(`
@@ -33,26 +37,31 @@ export function requestLinks(db: DatabaseSync, agents: Agent[]): References {
         ? prefix.slice(0, prefix.lastIndexOf("\n") + 1)
         : prefix;
     const lines = complete.trimStart().split(/\r?\n/, 5);
-    const tasks = asanaTaskIds(prefix);
     const line = lines[0];
-    if (tasks.length) {
+    const pull = /github\.com\/[\w.-]+\/[\w.-]+\/pull\//i;
+    const find = (references: (text: string) => string[]) => {
       const request = lines.find(
         (l, i) =>
           l.length <= 512 &&
           (i === 0 ||
-            /^[-* ]*(?:asana(?: task)?|task)\s*:\s*https:\/\/app\.asana\.com\//i.test(
+            /^[-* ]*(?:asana(?: task)?|task|issue)\s*:\s*https:\/\/(?:app\.asana|github)\.com\//i.test(
               l,
             )) &&
-          asanaTaskIds(l).length,
+          references(l).length,
       );
-      if (request) {
-        if (
-          tasks.length === 1 &&
-          !/github\.com\/[\w.-]+\/[\w.-]+\/pull\//i.test(request)
-        )
-          refs.set(a.id, { taskId: tasks[0] });
-        continue;
-      }
+      return request && { request, tasks: references(prefix) };
+    };
+    // Each tracker is read alone, so mentioning an issue does not make an Asana
+    // request ambiguous. A pull request on the first line wins over an issue.
+    const found =
+      find(asanaReferences) ??
+      (pull.test(line)
+        ? undefined
+        : find((text) => issueReferences(text).filter(isTask)));
+    if (found) {
+      if (found.tasks.length === 1 && !pull.test(found.request))
+        refs.set(a.id, { taskId: found.tasks[0] });
+      continue;
     }
     if (line.length > 512) continue;
     const prs =
@@ -64,7 +73,10 @@ export function requestLinks(db: DatabaseSync, agents: Agent[]): References {
   return refs;
 }
 
-export function localReferences(agents: Agent[]): References {
+export function localReferences(
+  agents: Agent[],
+  isTask: (id: string) => boolean,
+): References {
   // The timeline database is Paseo's.
   const known = agents.filter((a) => a.orchestrator === "paseo");
   if (process.env.PASEO_HOST || !known.length) return new Map();
@@ -74,7 +86,7 @@ export function localReferences(agents: Agent[]): References {
       { readOnly: true },
     );
     try {
-      return requestLinks(db, known);
+      return requestLinks(db, known, isTask);
     } finally {
       db.close();
     }

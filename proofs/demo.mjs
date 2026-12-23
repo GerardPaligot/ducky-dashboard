@@ -98,7 +98,7 @@ try {
   });
   const pull = dialog.getByLabel("Pull request");
   const taskChoice = dialog.getByRole("combobox", {
-    name: "Asana task",
+    name: "Task",
     exact: true,
   });
   await profile.selectOption("architect");
@@ -176,6 +176,12 @@ try {
   await unread.getByText("Review tab restoration").waitFor();
   assert.equal(await button("New run").count(), 0);
   await button("New agent").waitFor();
+  const newProject = async (tracker) => {
+    await button("New project").click();
+    // The demo's owner is not DuckDuckGo, so its tasks start as GitHub Issues.
+    assert(await dialog.getByLabel("GitHub Issues").isChecked());
+    await dialog.getByLabel(tracker, { exact: true }).check();
+  };
   const rows = map.locator(".project-task");
   await rows
     .filter({ hasText: "Fix native input" })
@@ -313,7 +319,7 @@ try {
     await map.getByText(value, { exact: true }).waitFor();
   }
   await tabs.getByText("Agents").click();
-  await map.getByText("Asana task", { exact: true }).waitFor();
+  await map.locator(".cols").getByText("Task", { exact: true }).waitFor();
   assert.equal(await map.getByText("Updated", { exact: true }).count(), 0);
   await map
     .locator(".agent")
@@ -392,7 +398,7 @@ try {
   assert(await map.evaluate((el) => el.scrollWidth <= el.clientWidth));
   await page.setViewportSize({ width: 1500, height: 1000 });
   await button("Projects").click();
-  await button("New project").click();
+  await newProject("Asana");
   await dialog.getByRole("searchbox").fill("Autofill");
   await dialog.getByText("Autofill", { exact: true }).click();
   await dialog.getByLabel("Use existing workspace").check();
@@ -408,7 +414,7 @@ try {
   await page.keyboard.press("Escape");
   assert.doesNotMatch(await board.innerText(), /Review tab restoration|#8431/);
   await button("Projects").click();
-  await button("New project").click();
+  await newProject("Asana");
   await dialog.getByText("Performance", { exact: true }).click();
   await dialog.getByLabel("Workspace name").fill("Startup research");
   await button("Create project").click();
@@ -416,7 +422,7 @@ try {
   await map.getByText("Investigate slow startup on Android 14").waitFor();
   assert.equal(await map.getByText("Profile cold starts").count(), 0);
   await button("Projects").click();
-  await button("New project").click();
+  await newProject("Asana");
   await dialog
     .getByRole("searchbox")
     .fill("https://app.asana.com/1/99/project/200/task/9001");
@@ -470,11 +476,104 @@ try {
   await button("Light mode").click();
   await shots("parent-light");
   await button("Projects").click();
-  await button("New project").click();
+  await newProject("Asana");
   await dialog.getByRole("searchbox").fill("9002");
   await dialog.getByText("9002", { exact: true }).click();
   await button("Create project").click();
   await map.getByText("No subtasks to display.").waitFor();
+
+  // A project of GitHub Issues, from its page to a launch.
+  await button("Projects").click();
+  await map.getByRole("button", { name: /^notes/ }).click();
+  await map.getByRole("button", { name: /^All 4/ }).waitFor();
+  await rows
+    .filter({ hasText: "Resolve edits made offline" })
+    .getByText("#15", { exact: true })
+    .waitFor();
+  await shots("issues-light");
+  await button("Dark mode").click();
+  await shots("issues-dark");
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert(await map.evaluate((el) => el.scrollWidth <= el.clientWidth));
+  await shots("issues-mobile");
+  await page.setViewportSize({ width: 1500, height: 1000 });
+  await tabs.getByText("Pull requests").click();
+  await map.getByText("Merge edits made offline").waitFor();
+  assert.equal(await map.locator(".pull").count(), 1);
+  await tabs.getByText("Tasks").click();
+  await map.getByText("Export a note as Markdown").click();
+  await dialog.getByText(/Opened by sample-reader/).waitFor();
+  await page.keyboard.press("Escape");
+  await map.getByText("Resolve edits made offline").click();
+  assert.match(page.url(), /#projects\/notes\/tasks\/example%2Fnotes%2313$/);
+  await page.reload();
+  await dialog
+    .getByRole("heading", { name: "Resolve edits made offline" })
+    .waitFor();
+  assert.equal(await dialog.getByText(/Opened by/).count(), 0);
+  await dialog.getByText("Merge edits made offline").first().waitFor();
+  await dialog.getByText("Sync notes between devices").waitFor();
+  await shots("issue-panel-dark");
+  await dialog.getByText("New agent").click();
+  assert.equal(await taskChoice.inputValue(), "example/notes#13");
+  await dialog.getByRole("checkbox").check();
+  await dialog.getByText(/Prompt preview/).click();
+  assert.match(
+    await preview.innerText(),
+    /Read GitHub issue https:\/\/github\.com\/example\/notes\/issues\/13 with gh\.\n.*`Fixes #13`[\s\S]*Parent task example\/notes#12/,
+  );
+  await button("Launch agent").click();
+  await dialog.getByText("dstack:auto", { exact: true }).first().waitFor();
+  await page.keyboard.press("Escape");
+
+  // Both trackers together, where numbers name their repository.
+  await button("My tasks").click();
+  await map.getByText("Sync notes between devices").waitFor();
+  await map.getByText("Update tracker blocking rules").waitFor();
+  assert.equal(await map.getByText("Export a note as Markdown").count(), 0);
+  assert.equal(await map.getByText("Keep the cursor after a sync").count(), 0);
+  await shots("my-tasks-dark");
+  await map.getByText("Sync notes between devices").click();
+  await button("Run with dstack").click();
+  assert.match(await preview.textContent(), /issues\/12 with gh/);
+  await button("Cancel").click();
+  await page.keyboard.press("Escape");
+  await button("Pull requests").click();
+  await map.locator(".pull").filter({ hasText: "notes #15" }).waitFor();
+  await map.locator(".pull").filter({ hasText: "android #8431" }).waitFor();
+  await shots("pulls-dark");
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert(await map.evaluate((el) => el.scrollWidth <= el.clientWidth));
+  await shots("pulls-mobile");
+  await page.setViewportSize({ width: 1500, height: 1000 });
+  await map.locator(".pull").filter({ hasText: "notes #15" }).click();
+  await dialog.getByText("notes #15", { exact: true }).waitFor();
+  await dialog.getByText("Address feedback", { exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+
+  await button("Projects").click();
+  await newProject("GitHub Issues");
+  await dialog.getByText(/Issues of example\/android/).waitFor();
+  assert.equal(await dialog.getByRole("searchbox").count(), 0);
+  assert.equal(
+    await dialog.getByLabel("Workspace name").inputValue(),
+    "android",
+  );
+  await shots("new-project-github-dark");
+  await dialog.getByLabel("Asana", { exact: true }).check();
+  assert.equal(await dialog.getByLabel("Workspace name").count(), 0);
+  await dialog.getByLabel("Project", { exact: true }).selectOption("notes");
+  assert(await dialog.getByLabel("GitHub Issues").isChecked());
+  await dialog.getByText(/already linked/).waitFor();
+  assert(await button("Create project").isDisabled());
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth));
+  await shots("new-project-github-mobile");
+  await page.setViewportSize({ width: 1500, height: 1000 });
+  await dialog.getByLabel("Project", { exact: true }).selectOption("mobile");
+  await button("Create project").click();
+  await map.getByText("No tasks to display.").waitFor();
+  await button("Light mode").click();
   assert.deepEqual(requests, []);
   await page.goto(base);
   await page.getByRole("alert").waitFor();
@@ -597,8 +696,7 @@ try {
     workspaceName: "Example",
     workspaceId: "demo",
     sourceId: "p1",
-    asanaProjectId: "345",
-    asanaKind: "project",
+    tasks: { tracker: "asana", kind: "project", id: "345" },
   };
   synthetic.projects = [project];
   const scoped = {
@@ -852,10 +950,17 @@ try {
       const projectData = await (await projectResponse).json();
       const task = projectData.tasks.find((t) => !t.linkedOnly);
       if (task) {
-        const taskResponse = live.waitForResponse(root + "/tasks/" + task.id, {
-          timeout: 90000,
-        });
-        await live.goto(base + "/#projects/" + linked.id + "/tasks/" + task.id);
+        const taskResponse = live.waitForResponse(
+          root + "/tasks/" + encodeURIComponent(task.id),
+          { timeout: 90000 },
+        );
+        await live.goto(
+          base +
+            "/#projects/" +
+            linked.id +
+            "/tasks/" +
+            encodeURIComponent(task.id),
+        );
         const taskInfo = await taskResponse;
         assert.equal(taskInfo.status(), 200);
         const detail = await taskInfo.json();
@@ -866,14 +971,17 @@ try {
           task.title,
         );
         assert(!("description" in detail.task));
-        await panel.getByRole("link", { name: "Open Asana" }).waitFor();
+        const tracker = linked.tasks.tracker === "github" ? "GitHub" : "Asana";
+        await panel.getByRole("link", { name: "Open " + tracker }).waitFor();
         const catalog = live.waitForResponse(
           (r) =>
             r.url().startsWith(base + "/api/models?") &&
             r.url().includes("provider=codex"),
         );
         await panel.getByText("New agent").click();
-        assert((await panel.locator("pre").textContent()).includes(task.id));
+        // The prompt names an issue by its address.
+        const named = task.id.replace("#", "/issues/");
+        assert((await panel.locator("pre").textContent()).includes(named));
         const modelResponse = await catalog;
         if (modelResponse.ok()) {
           const models = await modelResponse.json();
@@ -912,7 +1020,7 @@ try {
           console.log("Live project card opened its panel via GET only");
         }
         console.log(
-          "Live linked project, Asana link and launch preview verified via GET only",
+          "Live linked project, task link and launch preview verified via GET only",
         );
       } else console.log("No linked tasks available");
       await live.goto(base);

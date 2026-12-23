@@ -277,7 +277,7 @@ export function NewAgent(props: AgentProps) {
         )}
         {project && !feedbackPR && (
           <label>
-            Asana task
+            Task
             <select
               value={taskId}
               onChange={(e) => {

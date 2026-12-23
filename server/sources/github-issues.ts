@@ -1,0 +1,155 @@
+import { z } from "zod";
+import { type Task } from "../../shared/schema.ts";
+import { issueId, issueReferences, shortName } from "../../shared/tasks.ts";
+import { noAccess, validRepository } from "./github.ts";
+import { type Read } from "./run.ts";
+
+export const openLimit = 200;
+
+const closedLimit = 50;
+
+const user = z.object({ login: z.string() });
+
+const issue = z.object({
+  number: z.int().positive(),
+  title: z.string(),
+  url: z.string().regex(/^https:\/\/github\.com\//),
+  state: z.enum(["OPEN", "CLOSED"]),
+  // Empty when the account was deleted.
+  author: user.nullish(),
+  assignees: z.array(user),
+  parent: z
+    .object({ url: z.string().regex(/^https:\/\/github\.com\//) })
+    .nullish(),
+  milestone: z.object({ dueOn: z.string().nullish() }).nullish(),
+  closedByPullRequestsReferences: z
+    .array(z.object({ url: z.string().regex(/^https:\/\/github\.com\//) }))
+    .nullish(),
+});
+
+type Issue = z.infer<typeof issue>;
+
+const fields = Object.keys(issue.shape).join(",");
+
+// The message is for the user.
+export class IssueProblem extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+const said = (error: unknown, words: RegExp) =>
+  error instanceof Error &&
+  "stderr" in error &&
+  typeof error.stderr === "string" &&
+  words.test(error.stderr);
+
+const turnedOff = (error: unknown) => said(error, /has disabled issues/i);
+
+// GitHub follows a renamed repository or a moved issue to another address.
+const isAt = (url: string, id: string) => issueReferences(url)[0] === id;
+
+export async function listIssues(read: Read, repository: string) {
+  if (!validRepository(repository)) throw Error("Invalid repository");
+  const list = async (state: string, limit: number, ...more: string[]) => {
+    const rows = z
+      .array(issue)
+      .parse(
+        await read("gh", [
+          "issue",
+          "list",
+          "--repo",
+          repository,
+          "--state",
+          state,
+          "--limit",
+          String(limit),
+          "--json",
+          fields,
+          ...more,
+        ]),
+      );
+    if (rows.some((row) => !isAt(row.url, issueId(repository, row.number))))
+      throw Error("Another repository answered");
+    return rows;
+  };
+  const [open, closed] = await Promise.all([
+    list("open", openLimit),
+    // Without this order, closing an old issue would hide it.
+    list("closed", closedLimit, "--search", "sort:updated-desc"),
+  ]);
+  // An issue closed between the two reads is in both.
+  const rows = new Map([...open, ...closed].map((row) => [row.number, row]));
+  return { rows: [...rows.values()], partial: open.length === openLimit };
+}
+
+export function listProblem(error: unknown, repository: string) {
+  return turnedOff(error)
+    ? `Turn on Issues for ${repository} on GitHub.`
+    : noAccess(repository);
+}
+
+export async function requireIssues(read: Read, repository: string) {
+  await listIssues(read, repository).catch((error: unknown) => {
+    throw turnedOff(error)
+      ? new IssueProblem(
+          409,
+          "Turn on Issues for this repository on GitHub, then try again.",
+        )
+      : new IssueProblem(
+          502,
+          "Ducky cannot read this repository's issues. Check its Git origin and gh auth status, then try again.",
+        );
+  });
+}
+
+// Undefined when the issue does not exist, moved, or is hidden from this account.
+export async function findIssue(read: Read, id: string) {
+  const [repository, number] = id.split("#");
+  const row = await read("gh", [
+    "issue",
+    "view",
+    number,
+    "--repo",
+    repository,
+    "--json",
+    fields,
+  ]).catch((error: unknown) => {
+    if (!turnedOff(error) && !said(error, /could not resolve to/i)) throw error;
+  });
+  if (row === undefined) return;
+  // gh also finds a pull request by its number, with a different state.
+  const { url } = z.object({ url: z.string() }).parse(row);
+  return isAt(url, id) ? issue.parse(row) : undefined;
+}
+
+export const readLogin = async (read: Read) =>
+  user.parse(await read("gh", ["api", "user"])).login;
+
+const same = (a: string, b?: string) => a.toLowerCase() === b?.toLowerCase();
+
+export const isMine = (row: Issue, me: string) =>
+  row.state === "OPEN" &&
+  [row.author, ...row.assignees].some((u) => u && same(u.login, me));
+
+// Without a known account, every author is named.
+export function toTask(row: Issue, repository: string, me?: string): Task {
+  const name = shortName(repository);
+  const author = row.author?.login || "ghost";
+  return {
+    id: issueId(repository, row.number),
+    parentId: row.parent ? issueReferences(row.parent.url)[0] : undefined,
+    title: row.title,
+    url: row.url,
+    author: same(author, me) ? undefined : author,
+    project: name,
+    projects: [{ id: repository.toLowerCase(), name }],
+    prUrls: (row.closedByPullRequestsReferences ?? []).map((pr) =>
+      pr.url.toLowerCase(),
+    ),
+    completed: row.state === "CLOSED",
+    due: row.milestone?.dueOn?.slice(0, 10),
+  };
+}

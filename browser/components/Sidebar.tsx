@@ -48,6 +48,12 @@ export function Sidebar({
   const { errors } = data;
   // A tool that is not installed reports nothing, so it has no status.
   const shownSources = Object.entries(sources).filter(([id]) => {
+    if (id === "githubTasks")
+      return (
+        demoMode ||
+        !!errors.githubTasks ||
+        data.projects?.some((p) => p.tasks.tracker === "github")
+      );
     const tool = orchestratorId.safeParse(id).data;
     return (
       !tool ||

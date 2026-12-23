@@ -6,6 +6,7 @@ import {
   type PR,
   type Snapshot,
 } from "../shared/schema.ts";
+import { issueRepository } from "../shared/tasks.ts";
 
 // What the previous refresh showed. Stored, so a restart repeats nothing.
 export type Seen = {
@@ -15,6 +16,9 @@ export type Seen = {
     { title: string; url: string; number: number; kinds: ActivityKind[] }
   >;
   tasks: string[];
+  // The task lists that were read before: "asana", or a repository. Absent in
+  // what was stored before a project could use GitHub Issues.
+  lists?: string[];
 };
 
 export type Found = Omit<Activity, "id" | "at">;
@@ -25,6 +29,10 @@ const prKey = (pr: PR) => (repositoryOf(pr.url) ?? "") + "#" + pr.number;
 const recently = 10 * 60 * 1000;
 
 const taskLimit = 5000;
+
+const asana = "asana";
+
+const listOf = (taskId: string) => issueRepository(taskId) ?? asana;
 
 // A source that failed says nothing about its items, so they stay as they were.
 export async function compare(
@@ -78,19 +86,35 @@ export async function compare(
         url: pr.url,
       });
   }
-  if (!data.errors.asana) {
-    const known = new Set(next.tasks);
-    const added = data.tasks.filter((t) => !t.linkedOnly && !known.has(t.id));
-    // No known task means that this is the first complete list.
-    if (seen && known.size)
-      for (const task of added)
-        found.push({
-          kind: "task-added",
-          item: "Task:" + task.id,
-          title: task.title,
-          url: task.url || undefined,
-        });
-    next.tasks = [...next.tasks, ...added.map((t) => t.id)].slice(-taskLimit);
-  }
+  // The first list of a source says nothing new, even when it is empty.
+  const before = seen?.lists ?? (next.tasks.length ? [asana] : []);
+  const read = [
+    ...(data.errors.asana ? [] : [asana]),
+    ...(data.taskRepositories ?? []),
+  ];
+  // Linking a repository again starts over. A tool that fails hides projects,
+  // which are then still linked.
+  const linked = (list: string) =>
+    list === asana ||
+    !!data.errors.paseo ||
+    !!data.errors.orca ||
+    data.projects?.some(
+      (p) =>
+        p.tasks.tracker === "github" && p.repository.toLowerCase() === list,
+    );
+  next.lists = [...new Set([...before.filter(linked), ...read])];
+  const known = new Set(next.tasks);
+  const added = data.tasks.filter(
+    (t) => !t.linkedOnly && !known.has(t.id) && read.includes(listOf(t.id)),
+  );
+  for (const task of added)
+    if (before.includes(listOf(task.id)))
+      found.push({
+        kind: "task-added",
+        item: "Task:" + task.id,
+        title: task.title,
+        url: task.url || undefined,
+      });
+  next.tasks = [...next.tasks, ...added.map((t) => t.id)].slice(-taskLimit);
   return { seen: next, found };
 }
