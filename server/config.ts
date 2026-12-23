@@ -8,3 +8,7 @@ export const expandHome = (path: string) =>
 export const repository = resolve(
   expandHome(process.env.DUCKY_REPOSITORY || "."),
 );
+
+export const dbPath = expandHome(
+  process.env.DUCKY_DB || "~/.ducky/projects.sqlite",
+);

@@ -140,7 +140,11 @@ export const duckyProject = z.object({
 
 export type DuckyProject = z.infer<typeof duckyProject>;
 
-export const selection = z.strictObject({ ids: z.array(resourceId).max(500) });
+export const selection = z.strictObject({
+  ids: z.array(resourceId).max(500),
+  // What the page showed. A project that was missing then keeps its selection.
+  listed: z.array(resourceId).max(500),
+});
 
 const binding = {
   asanaKind: asanaKind.default("project"),

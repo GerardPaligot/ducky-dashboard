@@ -23,7 +23,9 @@ if (!process.env.DUCKY_REPOSITORY) {
   process.exit(1);
 }
 
+// The gateway on the server forwards to this port. The Mac may use another one.
 const port = 4180;
+const localPort = process.env.DUCKY_REMOTE_PORT || String(port);
 const silence = 20;
 const folder = fileURLToPath(new URL("..", import.meta.url));
 const state = join(homedir(), ".ducky");
@@ -73,6 +75,7 @@ const passed = [
   "DUCKY_REPOSITORY",
   "DUCKY_ORCHESTRATORS",
   "DUCKY_DB",
+  "DUCKY_PORT",
   "DUCKY_ASANA_WORKSPACE",
   "ORCA_CLI_COMMAND",
 ];
@@ -87,7 +90,7 @@ const paths = [
     {
       PATH: process.env.PATH,
       DUCKY_PUBLIC_ORIGIN: origin,
-      DUCKY_REMOTE_PORT: String(port),
+      DUCKY_REMOTE_PORT: localPort,
       ...Object.fromEntries(
         passed.flatMap((k) => (process.env[k] ? [[k, process.env[k]]] : [])),
       ),
@@ -113,7 +116,7 @@ const paths = [
     "-i",
     key,
     "-R",
-    `127.0.0.1:${port}:127.0.0.1:${port}`,
+    `127.0.0.1:${port}:127.0.0.1:${localPort}`,
     server,
   ]),
 ];

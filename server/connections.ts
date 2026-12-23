@@ -85,7 +85,15 @@ export function localReferences(agents: Agent[]): References {
 }
 
 export function connect(data: Snapshot, refs: References): Agent[] {
-  return data.agents.map((agent): Agent => {
+  return data.agents.map((row): Agent => {
+    // Numbers and branch names repeat across repositories.
+    const repository = data.sources?.find((s) =>
+      s.workspaces.some((w) => w.id === row.workspace?.id),
+    )?.repository;
+    const agent = {
+      ...row,
+      prRepository: row.prRepository ?? (row.prNumber ? repository : undefined),
+    };
     const ref = refs.get(agent.id);
     const requestPR =
       ref && "prUrl" in ref
@@ -117,7 +125,10 @@ export function connect(data: Snapshot, refs: References): Agent[] {
       !data.agents.some((a) => a.id !== agent.id && a.branch === agent.branch);
     const branchPRs = canInfer
       ? data.prs.filter(
-          (pr) => pr.isCrossRepository === false && pr.branch === agent.branch,
+          (pr) =>
+            pr.isCrossRepository === false &&
+            pr.branch === agent.branch &&
+            (!repository || repositoryOf(pr.url) === repository.toLowerCase()),
         )
       : [];
     const pr =

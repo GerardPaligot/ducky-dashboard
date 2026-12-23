@@ -101,7 +101,7 @@ export function linked(e: Entry, data: Snapshot) {
   const includesPR = (taskId: string, pr: PR) =>
     taskPRs(taskId, data).some((p) => p.url === pr.url);
   if (e.kind === "Agent") {
-    const ids = taskIds(e.value, data);
+    const ids = assignedTaskIds(e.value, data);
     records.push(...linkedTasks(e, data).map(taskEntry));
     records.push(
       ...data.prs
@@ -126,7 +126,7 @@ export function linked(e: Entry, data: Snapshot) {
         .filter(
           (agent) =>
             agentPR(agent, data.prs) === e.value ||
-            taskIds(agent, data).some((id) => includesPR(id, e.value)),
+            assignedTaskIds(agent, data).some((id) => includesPR(id, e.value)),
         )
         .map(agentEntry),
     );

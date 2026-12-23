@@ -116,6 +116,13 @@ function statusOf(
   }
 }
 
+const working = (agent: z.infer<typeof row>) =>
+  !!agent.waitingOn ||
+  !!agent.backgroundWork?.count ||
+  !["idle", "done", "completed", "closed", "error", "failed"].includes(
+    agent.status,
+  );
+
 const projectList = z.array(
   z.object({
     projectId: z.string().min(1),
@@ -208,13 +215,13 @@ export function createPaseo(run: typeof paseo = paseo): Orchestrator {
         ? [{ ...w, root: onHost(owners[0].path) }]
         : [];
     });
-    const rows = z
+    const live = z
       .array(row)
       .parse(list)
-      .filter(
-        (a) =>
-          !a.archivedAt && owned.some((w) => w.workspaceId === a.workspaceId),
-      );
+      .filter((a) => !a.archivedAt);
+    const rows = live.filter((a) =>
+      owned.some((w) => w.workspaceId === a.workspaceId),
+    );
     return {
       projects: projects.map((p) => ({
         root: onHost(p.path),
@@ -261,24 +268,20 @@ export function createPaseo(run: typeof paseo = paseo): Orchestrator {
             reusable:
               !agent.background &&
               ["idle", "done", "completed", "closed"].includes(agent.status) &&
-              !rows.some(
+              !live.some(
                 (other) =>
-                  other.cwd === cwd &&
-                  other.id !== id &&
-                  (other.waitingOn ||
-                    other.backgroundWork?.count ||
-                    ![
-                      "idle",
-                      "done",
-                      "completed",
-                      "closed",
-                      "error",
-                      "failed",
-                    ].includes(other.status)),
+                  other.cwd === cwd && other.id !== id && working(other),
               ),
           };
         }),
       ),
+      busy: live
+        .filter((a) => !rows.includes(a) && working(a))
+        .map((a) =>
+          onHost(
+            listed.find((w) => w.workspaceId === a.workspaceId)?.cwd ?? a.cwd,
+          ),
+        ),
     };
   }
 

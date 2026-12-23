@@ -18,6 +18,15 @@ export function defaultOrchestrator(demo: boolean): OrchestratorId {
   }
 }
 
+// The tool a form starts with. After that, only the user changes it.
+export function firstOrchestrator(
+  demo: boolean,
+  tools: readonly OrchestratorId[],
+): OrchestratorId {
+  const preferred = defaultOrchestrator(demo);
+  return tools.includes(preferred) ? preferred : (tools[0] ?? preferred);
+}
+
 export function saveDefaultOrchestrator(demo: boolean, value: OrchestratorId) {
   try {
     localStorage.setItem(defaultKey(demo), value);
@@ -37,19 +46,33 @@ export function OrchestratorSelect({
   value: OrchestratorId;
   onChange: (value: OrchestratorId) => void;
 }) {
+  const missing = !options.includes(value);
   return (
-    <label>
-      {label}
-      <select
-        value={value}
-        onChange={(e) => onChange(orchestratorId.parse(e.target.value))}
-      >
-        {options.map((id) => (
-          <option key={id} value={id}>
-            {orchestratorNames[id]}
-          </option>
-        ))}
-      </select>
-    </label>
+    <>
+      <label>
+        {label}
+        <select
+          value={value}
+          onChange={(e) => onChange(orchestratorId.parse(e.target.value))}
+        >
+          {missing && (
+            <option value={value} disabled>
+              {orchestratorNames[value]}
+            </option>
+          )}
+          {options.map((id) => (
+            <option key={id} value={id}>
+              {orchestratorNames[id]}
+            </option>
+          ))}
+        </select>
+      </label>
+      {missing && (
+        <small role="alert">
+          {orchestratorNames[value]} is not available for this project. Wait for
+          it{options.length > 0 && ", or choose another tool"}.
+        </small>
+      )}
+    </>
   );
 }

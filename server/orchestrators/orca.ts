@@ -124,6 +124,9 @@ export function createOrca(run: typeof orca = orca): Orchestrator {
       const main = roots.get(w.repoId);
       return main ? [{ ...w, root: main.path }] : [];
     });
+    const unplaced = worktrees.worktrees.filter(
+      (w) => w.hostId === "local" && !(rows.includes(w) && roots.has(w.repoId)),
+    );
     return {
       projects: [...roots.values()].map((w) => ({
         root: w.path,
@@ -167,6 +170,11 @@ export function createOrca(run: typeof orca = orca): Orchestrator {
               agent.state === "done",
           };
         }),
+      ),
+      busy: unplaced.flatMap((w) =>
+        w.agents?.some((a) => ["running", "waiting"].includes(statusOf(a)))
+          ? [w.path]
+          : [],
       ),
     };
   }

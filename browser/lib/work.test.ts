@@ -93,6 +93,16 @@ test("A matching name is only a suggestion, never an assignment", () => {
   assert.deepEqual(taskIds(named, data), ["42"]);
   assert.deepEqual(assignedTaskIds(named, data), []);
   assert.deepEqual(assignedTaskIds(agent, data), ["42"]);
+  const { prNumber: _, ...suggested } = named;
+  const all = { ...data, agents: [suggested] };
+  assert.deepEqual(
+    linked(agentEntry(suggested), all).map((e) => e.kind),
+    ["Task"],
+  );
+  assert.deepEqual(
+    linked(prEntry(tools), all).map((e) => e.kind),
+    ["Task"],
+  );
 });
 
 test("A PR finds the project bound to its task's parent", () => {

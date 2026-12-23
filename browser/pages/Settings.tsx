@@ -37,7 +37,11 @@ export function Settings({ data, simulate, saved }: ConfigProps) {
             enabled: ids.includes(p.id),
           })),
         }));
-      else await save("/api/selection", data.csrf, { ids });
+      else
+        await save("/api/selection", data.csrf, {
+          ids,
+          listed: all.map((p) => p.id),
+        });
     },
     onSuccess: () => saved(),
   });

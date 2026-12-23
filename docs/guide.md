@@ -30,7 +30,7 @@ Put these in `.env`, then restart Ducky. Variables set in the shell win.
 
 Ducky uses both Paseo and Orca by default. A tool whose CLI is not installed is skipped. A tool that is installed but not running shows its own notice, and the other keeps working. Ducky then refuses to reuse an agent, because the silent tool may be working in the same checkout. Set `DUCKY_ORCHESTRATORS=paseo` or `DUCKY_ORCHESTRATORS=orca` to use one only.
 
-Both tools show up in the same projects and workspaces, which Ducky identifies by their Git checkout path. When a project is known to both, the launch forms have an **Orchestrator** choice. **Settings** holds the **Default orchestrator**, which starts as Paseo and is stored in this browser. Saved launch defaults are separate for each tool.
+Both tools show up in the same projects and workspaces, which Ducky identifies by their Git checkout path. When a project is known to both, the launch forms have an **Orchestrator** choice. If the chosen tool stops answering, the form keeps your choice and waits until it returns or you choose another tool. **Settings** holds the **Default orchestrator**, which starts as Paseo and is stored in this browser. Saved launch defaults are separate for each tool.
 
 Orca agents lack some features.
 
@@ -65,7 +65,7 @@ Try the [sample project](http://127.0.0.1:4179/?demo#projects/browser). To try a
 Open **Projects**, choose a project, then open **Attention**. Select a task, pull request, or agent card to open its panel.
 
 - Choose **New agent** to start an independent session in a new, visible worktree under the linked project. Starting Ducky from a Paseo or Orca chat does not make the new agent a child of that chat.
-- Choose **Reuse agent** to continue an existing conversation in its current workspace with its current model. Select an idle or finished agent. Ducky checks for a clean checkout before sending.
+- Choose **Reuse agent** to continue an existing conversation in its current workspace with its current model. Select an idle or finished agent. Ducky checks for a clean checkout before sending. If a message was not confirmed, Ducky refuses to reuse any agent in that checkout until the first agent shows new activity.
 - On a PR, **Address feedback** asks the agent to read the conversation and review threads, fix valid issues, and verify the changes. The prompt authorizes a push to the PR branch only if checks pass and the head still matches the selected revision. Ducky requires a branch in the same repository.
 - Expand **Prompt preview** before you choose **Launch agent** or **Send to agent**. Both actions send work to the orchestrator.
 - Check **Working** for each running agent. The PR keeps its own card. Choose **Open in Paseo** on an agent card when a local session link is available, or **Open in Orca**.
@@ -108,7 +108,7 @@ The local address keeps working without pairing. Keys and paired devices can onl
 
 - Check **Needs attention** for completed sessions that Paseo or Orca marks as unread. Choose **View all** to see the full queue. Reading a failed run there also clears it. Ducky leaves the read state to the tool. Agents waiting on subagents or background work count as running.
 - Check the agent and project before interrupting a run. **Open in Paseo** requires the desktop app and a local session link.
-- Enable the project of `DUCKY_REPOSITORY` to use **New run**. Global runs start independent agents in that project. They use the same profile defaults in a fresh worktree based on `origin/develop`. A task that belongs to a linked project starts in that project from `origin/HEAD` and appears there. If Ducky cannot read a project's tasks to check this, it refuses the run. Start the task from its project instead. Start work on another repository's PR from its project. Profiles that require a linked PR are available in projects. Agent instructions can change files.
+- Enable the project of `DUCKY_REPOSITORY` to use **New run**. Global runs start independent agents in that project. They use the same profile defaults in a fresh worktree based on `origin/develop`. A task that belongs to a linked project starts in that project from `origin/HEAD` and appears there. If Ducky cannot read a project's tasks or its workspace to check this, it refuses the run. Start the task from its project instead. Start work on another repository's PR from its project. Profiles that require a linked PR are available in projects. Agent instructions can change files.
 - Allow five minutes for changes to your incomplete Asana tasks to appear. The adapter only reads tasks. Starting a run sends work to the orchestrator.
 - Allow one minute for GitHub updates. Ducky lists up to 50 open PRs you authored and 50 that request your review. Ducky reads task URLs on `Asana:` lines. If the PR has no such line, Ducky checks the entire description. Ducky checks for reruns when job names repeat. CI totals exclude neutral and skipped checks.
 - Allow 15 minutes for Play list updates. Each list shows up to ten leading issues in the last 24 complete UTC hours. Use the impact ranges as reported. Expand an issue for a filtered sample. Samples refresh after five minutes.

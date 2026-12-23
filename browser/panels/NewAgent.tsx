@@ -10,6 +10,7 @@ import {
 import {
   OrchestratorSelect,
   defaultOrchestrator,
+  firstOrchestrator,
 } from "../components/OrchestratorSelect.tsx";
 import { demoModels } from "../lib/demo.ts";
 import { linkedTasks, projectFor, type Entry } from "../lib/work.ts";
@@ -103,10 +104,15 @@ export function NewAgent(props: AgentProps) {
   const agent = agents.find((a) => a.id === agentId);
   const [taskId, setTaskId] = useState(initialId ?? "");
   const [profile, setProfile] = useState<ProfileId>(draft?.profile ?? "auto");
-  const [chosenTool, setTool] = useState(() => defaultOrchestrator(demo));
-  const orchestrator = tools.includes(chosenTool)
-    ? chosenTool
-    : (tools[0] ?? chosenTool);
+  const [orchestrator, setTool] = useState(() =>
+    firstOrchestrator(demo, tools),
+  );
+  // Name the tool whenever it is not simply the default.
+  const [preferred] = useState(() => defaultOrchestrator(demo));
+  const showTool =
+    tools.length > 1 ||
+    !tools.includes(orchestrator) ||
+    orchestrator !== preferred;
   const settingsKey = (id: ProfileId, tool = orchestrator) =>
     `ducky.${demo ? "demo" : "live"}.defaults.${tool === "paseo" ? "" : tool + "."}${id}`;
   const [settings, setSettings] = useState(() =>
@@ -339,7 +345,7 @@ export function NewAgent(props: AgentProps) {
             </label>
           )}
         </div>
-        {!reuse && tools.length > 1 && (
+        {!reuse && showTool && (
           <OrchestratorSelect
             options={tools}
             value={orchestrator}

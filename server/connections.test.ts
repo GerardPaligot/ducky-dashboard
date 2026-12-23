@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { connect, requestLinks } from "./connections.ts";
-import { workspaceLinks, taskPRs } from "../shared/links.ts";
+import { agentPR, workspaceLinks, taskPRs } from "../shared/links.ts";
 import { type Agent, type Snapshot } from "../shared/schema.ts";
 
 const agent: Agent = {
@@ -167,5 +167,29 @@ test("A PR on the first line survives a related Asana link in a later sentence",
     assert.deepEqual([...requestLinks(db, [agent])], [["a", { prUrl }]]);
   } finally {
     db.close();
+  }
+});
+
+test("An agent never links to a PR of another repository", () => {
+  const source = (repository: string) => ({
+    id: "/work",
+    name: "Work",
+    enabled: true,
+    canStart: true,
+    orchestrators: ["paseo" as const],
+    repository,
+    workspaceCount: 1,
+    workspaces: [{ id: "w", name: "Android" }],
+  });
+  for (const from of [agent, { ...agent, branch: "other", prNumber: 1 }]) {
+    const link = (repository: string) => {
+      const [linked] = connect(
+        { ...data, agents: [from], sources: [source(repository)] },
+        new Map(),
+      );
+      return [linked.taskLinks?.length, agentPR(linked, data.prs)?.number];
+    };
+    assert.deepEqual(link("Org/Repo"), [1, 1]);
+    assert.deepEqual(link("org/else"), [0, undefined]);
   }
 });

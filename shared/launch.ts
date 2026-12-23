@@ -49,12 +49,11 @@ export function eligibleAgents(
 ): (Agent & { provider: Provider })[] {
   const project = data.projects?.find((p) => p.id === projectId);
   if (!project) return [];
-  const sent = (agent: Agent, confirmed: boolean) =>
+  // Without a confirmation the message may still have arrived.
+  const sent = (agent: Agent) =>
     !!data.assignments?.some(
       (a) =>
-        a.existingAgentId === agent.id &&
-        a.previousUpdate === agent.updatedAt &&
-        (!confirmed || a.status === "started"),
+        a.existingAgentId === agent.id && a.previousUpdate === agent.updatedAt,
     );
   return data.agents.flatMap((agent) => {
     const parsed = provider.safeParse(agent.provider.split("/")[0]);
@@ -63,7 +62,7 @@ export function eligibleAgents(
       !id.safeParse(agent.id).success ||
       !agent.workspace ||
       agent.reusable === false ||
-      sent(agent, false) ||
+      sent(agent) ||
       !["idle", "done"].includes(agent.status) ||
       (agent.workspace.id !== project.workspaceId &&
         !data.assignments?.some(
@@ -76,7 +75,7 @@ export function eligibleAgents(
       data.agents.some(
         (other) =>
           other.workspace?.id === agent.workspace?.id &&
-          (["running", "waiting"].includes(other.status) || sent(other, true)),
+          (["running", "waiting"].includes(other.status) || sent(other)),
       )
     )
       return [];

@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
 import { realpath } from "node:fs/promises";
 import { isAbsolute } from "node:path";
 import { promisify } from "node:util";
@@ -28,6 +29,8 @@ export interface Inventory {
   projects: { root: string; name: string; handle: string; git: boolean }[];
   workspaces: { path: string; root: string; name: string; handle?: string }[];
   agents: InventoryAgent[];
+  // Folders where an agent works that is not in `agents`, for lack of a workspace.
+  busy: string[];
 }
 
 export type InventoryAgent = Pick<
@@ -87,8 +90,9 @@ export interface Orchestrator {
   open?(agent: Agent): Promise<void>;
 }
 
+// Node reports the same code when the folder the command runs in is missing.
 export const notInstalled = (error: unknown) =>
-  (error as NodeJS.ErrnoException).code === "ENOENT";
+  (error as NodeJS.ErrnoException).code === "ENOENT" && existsSync(options.cwd);
 
 // Remote paths carry a host prefix, so they are not absolute and stay unchanged.
 export const real = async (path: string) =>
@@ -121,7 +125,7 @@ export async function discover(
       try {
         const inventory = await tool.inventory();
         if (!inventory) return [];
-        const [projects, workspaces, agents] = await Promise.all([
+        const [projects, workspaces, agents, busy] = await Promise.all([
           Promise.all(
             inventory.projects.map(async (p) => ({
               ...p,
@@ -141,8 +145,9 @@ export async function discover(
               path: await real(a.path),
             })),
           ),
+          Promise.all(inventory.busy.map(real)),
         ]);
-        return [{ tool, projects, workspaces, agents }];
+        return [{ tool, projects, workspaces, agents, busy }];
       } catch {
         errors.push(tool.id);
         return [];
@@ -233,7 +238,9 @@ export async function discover(
     }),
   );
   // Any tool's agent can keep a checkout busy for the others.
+  const unplaced = new Set(answers.flatMap((a) => a.busy));
   const busy = (agent: (typeof agents)[number]) =>
+    unplaced.has(agent.workspace.id) ||
     agents.some(
       (other) =>
         other !== agent &&
@@ -297,8 +304,9 @@ export async function describeAgents(
     ),
   ]);
   const worktrees = new Set(checkouts.flatMap((refs) => [...refs.keys()]));
-  return rows.map(({ sourceId: _, parsableTitle, reusable, ...agent }) => {
-    const path = expandHome(agent.cwd);
+  const paths = await Promise.all(rows.map((a) => real(expandHome(a.cwd))));
+  return rows.map(({ sourceId: _, parsableTitle, reusable, ...agent }, i) => {
+    const path = paths[i];
     const local = refs.has(path);
     const pr = local && parsableTitle.match(/\bPR\s*#(\d+)\b/i);
     const ids = local ? asanaTaskIds(parsableTitle) : [];

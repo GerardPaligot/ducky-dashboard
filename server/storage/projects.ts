@@ -15,11 +15,11 @@ const isPath = (column: string) =>
 
 export function openProjects(path: string) {
   const db = new DatabaseSync(path);
-  const hasColumn = (name: string) =>
+  const hasColumn = (table: string, name: string) =>
     !!db
-      .prepare("SELECT 1 FROM pragma_table_info('projects') WHERE name = ?")
-      .get(name);
-  if (hasColumn("paseoProjectId")) {
+      .prepare("SELECT 1 FROM pragma_table_info(?) WHERE name = ?")
+      .get(table, name);
+  if (hasColumn("projects", "paseoProjectId")) {
     const backup = path + ".before-orca";
     if (path !== ":memory:" && !existsSync(backup))
       db.prepare("VACUUM INTO ?").run(backup);
@@ -47,7 +47,9 @@ export function openProjects(path: string) {
       UNIQUE (sourceId, asanaProjectId)
     ) STRICT;
   `);
-  if (!hasColumn("asanaKind"))
+  if (!hasColumn("globalRuns", "taskId"))
+    db.exec("ALTER TABLE globalRuns ADD COLUMN taskId TEXT");
+  if (!hasColumn("projects", "asanaKind"))
     db.exec(
       "ALTER TABLE projects ADD COLUMN asanaKind TEXT NOT NULL DEFAULT 'project' CHECK (asanaKind IN ('project', 'task'))",
     );
@@ -67,13 +69,30 @@ export function openProjects(path: string) {
         .prepare("SELECT digest,agentId FROM globalRuns WHERE requestId=?")
         .get(requestId);
     },
-    reserveGlobal(requestId: string, digest: string) {
+    taskRuns() {
+      return z
+        .array(
+          z.object({
+            requestId: z.string(),
+            agentId: z.string().nullable(),
+            taskId: z.string(),
+          }),
+        )
+        .parse(
+          db
+            .prepare(
+              "SELECT requestId,agentId,taskId FROM globalRuns WHERE taskId IS NOT NULL ORDER BY rowid DESC",
+            )
+            .all(),
+        );
+    },
+    reserveGlobal(requestId: string, digest: string, taskId?: string) {
       return (
         db
           .prepare(
-            "INSERT INTO globalRuns(requestId,digest) VALUES (?,?) ON CONFLICT(requestId) DO NOTHING",
+            "INSERT INTO globalRuns(requestId,digest,taskId) VALUES (?,?,?) ON CONFLICT(requestId) DO NOTHING",
           )
-          .run(requestId, digest).changes === 1
+          .run(requestId, digest, taskId ?? null).changes === 1
       );
     },
     confirmGlobal(requestId: string, agentId: string) {
@@ -153,6 +172,8 @@ export function openProjects(path: string) {
       if (!pending) return;
       transaction(() => {
         for (const [id, root] of roots) {
+          // Paseo uses the path as the id of a project without a remote.
+          if (id === root) continue;
           db.prepare("UPDATE OR IGNORE selection SET id=? WHERE id=?").run(
             root,
             id,

@@ -44,10 +44,10 @@ function fixture() {
     down: undefined as Error | undefined,
     agents: [] as Record<string, unknown>[],
     writes: [] as string[][],
+    projects: [{ projectId: "android", name: "App", kind: "git", path: root }],
     async run(args: string[]) {
       if (paseo.down) throw paseo.down;
-      if (args[0] === "project")
-        return [{ projectId: "android", name: "App", kind: "git", path: root }];
+      if (args[0] === "project") return paseo.projects;
       if (args[0] === "workspace" && args[1] === "ls")
         return [
           { workspaceId: "workspace", name: "Base", project: "App", cwd: root },
@@ -210,7 +210,9 @@ async function serve(t: TestContext, f: Fixture, dbPath?: string) {
       body: JSON.stringify(body),
     });
   const bind = async () => {
-    assert.ok((await post("selection", { ids: [f.root] })).ok);
+    assert.ok(
+      (await post("selection", { ids: [f.root], listed: [f.root] })).ok,
+    );
     const reply = await post("projects", {
       sourceId: f.root,
       workspaceId: f.root,
@@ -302,6 +304,57 @@ test("A working agent in either tool blocks reuse of its checkout", async (t) =>
   }
 });
 
+test("A working agent that Ducky cannot place still blocks reuse of its checkout", async (t) => {
+  const cases: [string, "paseo" | "orca", (f: Fixture) => void][] = [
+    [
+      "duplicate Paseo project name",
+      "orca",
+      (f) => {
+        f.paseo.projects.push({
+          projectId: "twin",
+          name: "App",
+          kind: "git",
+          path: f.directory("twin"),
+        });
+        f.paseo.agents.push(f.paseoAgent("busy", { status: "running" }));
+      },
+    ],
+    [
+      "Paseo agent without a workspace",
+      "paseo",
+      (f) =>
+        f.paseo.agents.push(
+          f.paseoAgent("busy", { status: "running", workspaceId: null }),
+        ),
+    ],
+    [
+      "Orca folder workspace",
+      "paseo",
+      (f) => {
+        const folder = f.row(f.root, { workspaceKind: "folder" });
+        folder.agents.push(f.orcaAgent("busy", { state: "working" }));
+        f.state.rows.push(folder);
+      },
+    ],
+  ];
+  for (const [name, orchestrator, occupy] of cases) {
+    const f = fixture();
+    f.paseo.agents.push(f.paseoAgent("one"));
+    f.main.agents.push(f.orcaAgent("two"));
+    const s = await serve(t, f);
+    const project = await s.bind();
+    const existingAgentId = orchestrator === "paseo" ? "one" : "two";
+    const reuse = async () =>
+      s.post(
+        "launch",
+        await s.request(project, { orchestrator, existingAgentId }),
+      );
+    occupy(f);
+    assert.equal((await reuse()).status, 409, name);
+    assert.deepEqual([f.paseo.writes, f.state.writes], [[], []], name);
+  }
+});
+
 test("One tool down leaves the other usable, except for reuse", async (t) => {
   const f = fixture();
   f.paseo.agents.push(f.paseoAgent("one"));
@@ -385,6 +438,18 @@ test("An unconfirmed Orca launch is recovered through its branch", async (t) => 
   assert.equal(detail.agents[0].taskId, "42");
 });
 
+test("An unconfirmed Orca launch stays unconfirmed while two chats could be it", async (t) => {
+  const f = fixture();
+  const s = await serve(t, f);
+  const project = await s.bind();
+  f.state.outcome = "terminal";
+  await s.post("launch", await s.request(project, {}));
+  f.state.rows[1].agents.push(f.orcaAgent("other"), f.orcaAgent("launched"));
+  const detail: Snapshot = await s.get("projects/" + project);
+  assert.equal(detail.assignments?.[0].status, "uncertain");
+  assert.equal(detail.assignments?.[0].agentId, undefined);
+});
+
 test("Orca agents cannot be stopped, and open activates their checkout", async (t) => {
   const f = fixture();
   f.main.agents.push(f.orcaAgent("two", { state: "working" }));
@@ -438,7 +503,9 @@ test("Orca rows map to statuses and leave out checkouts Ducky cannot use", async
     hidden("folder", { workspaceKind: "folder" }),
   );
   const s = await serve(t, f);
-  assert.ok((await s.post("selection", { ids: [f.root] })).ok);
+  assert.ok(
+    (await s.post("selection", { ids: [f.root], listed: [f.root] })).ok,
+  );
   const snapshot: Snapshot = await s.get("snapshot");
   assert.deepEqual(
     Object.fromEntries(
@@ -531,7 +598,9 @@ async function upgrade(t: TestContext, conflict: boolean) {
   // Saving Settings before Paseo answers must not drop the old selection.
   f.paseo.down = Error();
   const offline = await serve(t, f, dbPath);
-  assert.ok((await offline.post("selection", { ids: [] })).ok);
+  assert.ok(
+    (await offline.post("selection", { ids: [], listed: [f.root] })).ok,
+  );
   await offline.close();
   assert.deepEqual(
     read().selection.map((r) => r.id),

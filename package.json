@@ -6,7 +6,7 @@
     "build": "vite build",
     "check": "node scripts/check.mjs",
     "test": "node --import tsx --test \"{browser,server}/**/*.test.ts\"",
-    "proof": "node --import tsx proofs/demo.mjs && node --import tsx proofs/attention.mjs",
+    "proof": "node --import tsx proofs/demo.mjs && node --import tsx proofs/attention.mjs && node --import tsx proofs/launch.mjs",
     "remote:setup": "node --env-file-if-exists=.env deploy/mac-services.mjs"
   },
   "type": "module",

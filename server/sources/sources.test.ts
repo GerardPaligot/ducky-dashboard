@@ -1112,3 +1112,53 @@ test("a trailing slash on the Git origin still finds the repository", async () =
   assert.equal(data.errors.github, undefined);
   assert.equal(data.prs.length, 1);
 });
+
+test("a list with a failed part is read again on a later refresh", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
+  let down = true;
+  const child = { ...task, gid: "43", name: "Child", parent: { gid: "42" } };
+  const inWorkspace = { workspace: { gid: "1" } };
+  const meta = {
+    ...child,
+    ...inWorkspace,
+    gid: "44",
+    name: "Meta",
+    is_rendered_as_separator: true,
+  };
+  const { readSources, readProjectSources } = createSources(
+    async (command, args) => {
+      if (args[0] === "projects")
+        return { data: { gid: "7", name: "Android", ...inWorkspace } };
+      if (args[0] !== "tasks") return fixture(command, args);
+      if (args[1] === "show") {
+        if (down) throw Error("private");
+        return { data: [meta, { ...child, ...inWorkspace }] };
+      }
+      return args.includes("--assignee")
+        ? { data: [task, child] }
+        : { data: [{ ...task, num_subtasks: 1 }] };
+    },
+  );
+  const read = async () => ({
+    mine: await readSources(),
+    project: await readProjectSources("7", "example/app"),
+  });
+  const failed = await read();
+  // The child may belong to Meta, so it stays visible with a notice.
+  assert.deepEqual(
+    failed.mine.tasks.map((x) => x.id),
+    ["42", "43"],
+  );
+  assert.ok(failed.mine.errors.asana);
+  assert.ok(failed.project.errors.asana);
+  assert.doesNotMatch(JSON.stringify(failed), /private/);
+  down = false;
+  t.mock.timers.tick(15_000);
+  const healthy = await read();
+  assert.deepEqual(
+    healthy.mine.tasks.map((x) => x.id),
+    ["42"],
+  );
+  assert.equal(healthy.mine.errors.asana, undefined);
+  assert.equal(healthy.project.errors.asana, undefined);
+});

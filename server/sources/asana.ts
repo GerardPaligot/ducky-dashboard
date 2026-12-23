@@ -105,6 +105,7 @@ export async function myTasks(read: Read, id: string, repo?: string) {
         taskFields,
       ]),
     );
+  let partial = false;
   const siblings = new Map<string, Promise<Set<string>>>();
   const underMeta = async (parent: string) => {
     if (!siblings.has(parent))
@@ -127,7 +128,10 @@ export async function myTasks(read: Read, id: string, repo?: string) {
                 .data.filter((t) => t.parent?.gid === parent),
             ),
           )
-          .catch(() => new Set<string>()),
+          .catch(() => {
+            partial = true;
+            return new Set<string>();
+          }),
       );
     return siblings.get(parent)!;
   };
@@ -142,6 +146,7 @@ export async function myTasks(read: Read, id: string, repo?: string) {
     workspaceId: id,
     repository: repo,
     rows: rows.map((t) => toTask(t, repo)),
+    partial,
   };
 }
 

@@ -86,18 +86,50 @@ export function createDucky(services: Services, publicOrigin?: string) {
     assignments: Assignment[],
     workspaceId?: string,
   ) {
-    return inventory.flatMap((agent) => {
-      const record = assignments.find(
+    // Every chat in an Orca workspace has its launch id. With several, Ducky
+    // cannot tell which one it started, so the launch stays unconfirmed.
+    const launched = (
+      requestId: string,
+      matches: (agent: Agent) => boolean = () => true,
+    ) => {
+      const found = inventory.filter(
+        (agent) => agent.launchId === requestId && matches(agent),
+      );
+      return found.length === 1 ? found[0].id : undefined;
+    };
+    const runs = projects.taskRuns().map((run) => {
+      const agentId = run.agentId ?? launched(run.requestId);
+      if (agentId && !run.agentId)
+        projects.confirmGlobal(run.requestId, agentId);
+      return { ...run, agentId };
+    });
+    const started = new Map(
+      assignments
+        .filter((a) => !a.agentId && !a.existingAgentId)
+        .map((a) => [
+          a,
+          launched(
+            a.requestId,
+            (agent) =>
+              // An Orca launch id comes from the branch, which a Paseo launch also names.
+              a.orchestrator === agent.orchestrator &&
+              (!agent.taskId || agent.taskId === a.taskId) &&
+              agent.provider.split("/")[0] === a.provider,
+          ),
+        ]),
+    );
+    return inventory.flatMap((row) => {
+      const agent = {
+        ...row,
+        taskId: row.taskId ?? runs.find((r) => r.agentId === row.id)?.taskId,
+      };
+      const given = assignments.filter(
         (a) =>
-          (a.agentId === agent.id &&
-            (!a.workspaceId || agent.workspace?.id === a.workspaceId)) ||
-          (!a.agentId &&
-            !a.existingAgentId &&
-            a.requestId === agent.launchId &&
-            // An Orca launch id comes from the branch, which a Paseo launch also names.
-            a.orchestrator === agent.orchestrator &&
-            (!agent.taskId || agent.taskId === a.taskId) &&
-            agent.provider.split("/")[0] === a.provider),
+          a.agentId === agent.id &&
+          (!a.workspaceId || agent.workspace?.id === a.workspaceId),
+      );
+      const record = assignments.find(
+        (a) => given.includes(a) || started.get(a) === agent.id,
       );
       if (!record)
         return !workspaceId || agent.workspace?.id === workspaceId
@@ -113,7 +145,11 @@ export function createDucky(services: Services, publicOrigin?: string) {
         {
           ...agent,
           launchId: record.requestId,
-          taskId: record.taskId ?? agent.taskId,
+          // PR feedback names no task. The agent keeps the last one it was given.
+          taskId:
+            record.taskId ??
+            given.find((a) => a.taskId)?.taskId ??
+            agent.taskId,
           prNumber: record.prNumber,
           prRepository: record.prNumber
             ? projects.list().find((p) => p.id === record.projectId)?.repository
@@ -299,11 +335,11 @@ export function createDucky(services: Services, publicOrigin?: string) {
               const parsed = selection.safeParse(value);
               if (!parsed.success)
                 return json(400, { error: "Choose valid projects." });
-              const ids = parsed.data.ids;
-              const listed = (await directory()).sources.map(
+              const { ids, listed } = parsed.data;
+              const known = (await directory()).sources.map(
                 (d) => d.project.id,
               );
-              if (ids.some((id) => !listed.includes(id)))
+              if (ids.some((id) => !known.includes(id)))
                 return json(400, { error: "Refresh the list of projects." });
               projects.select(ids, listed);
               return json(200, { ok: true });
@@ -326,10 +362,14 @@ export function createDucky(services: Services, publicOrigin?: string) {
         if (request.data.type === "start") {
           const run = request.data;
           tool = run.orchestrator;
+          const visible = projects.visible(
+            catalog.sources.map((d) => d.project),
+          );
           const bound = run.taskId
             ? await boundProjects(
                 services,
-                projects.visible(catalog.sources.map((d) => d.project)),
+                // A tool that does not answer hides the projects only it knows.
+                catalog.errors.length ? projects.list() : visible,
                 run.taskId,
               )
             : [];
@@ -343,6 +383,8 @@ export function createDucky(services: Services, publicOrigin?: string) {
               error:
                 "This task belongs to several bound projects. Start it from a project.",
             });
+          if (bound.some((p) => !visible.some((v) => v.id === p.id)))
+            return json(502, { error: toolErrors(catalog)[catalog.errors[0]] });
           const checkouts = catalog.sources.filter((d) =>
             bound.length
               ? d.project.id === bound[0].sourceId
@@ -398,7 +440,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
             return json(409, {
               error: "Set origin/HEAD before launching a worktree.",
             });
-          if (!projects.reserveGlobal(run.requestId, digest))
+          if (!projects.reserveGlobal(run.requestId, digest, run.taskId))
             return replay(projects.globalRun(run.requestId));
           const record: Assignment | undefined = bound.length
             ? {
@@ -484,16 +526,14 @@ export function createDucky(services: Services, publicOrigin?: string) {
                 });
           if (detail[2]) {
             const result = await context(services, project, detail[2]);
-            return result
-              ? json(200, result.detail)
-              : json(404, { error: "Task unavailable in this project." });
+            return "error" in result
+              ? json(result.status, { error: result.error })
+              : json(200, result.detail);
           }
           return json(200, await projectSnapshot(project, catalog));
         }
-        const rows = assignedAgents(
-          await describeAgents(catalog),
-          visible.flatMap((p) => projects.assignments(p.id)),
-        );
+        const assignments = visible.flatMap((p) => projects.assignments(p.id));
+        const rows = assignedAgents(await describeAgents(catalog), assignments);
         const refs = localReferences(rows.filter((a) => !a.launchId));
         const references = [...refs.values()];
         const priority: string[] = [];
@@ -533,17 +573,24 @@ export function createDucky(services: Services, publicOrigin?: string) {
                 !have.has(a.prRepository!.toLowerCase() + "#" + a.prNumber),
             )
             .map((a) =>
-              services
-                .readOpenPR(a.prRepository!, a.prNumber!)
-                .catch(() => undefined),
+              services.readOpenPR(a.prRepository!, a.prNumber!).catch(() => {
+                data.errors.github ??=
+                  "Some pull requests assigned to agents could not be loaded.";
+              }),
             ),
         );
-        data.prs.unshift(...fetched.filter((p): p is PR => !!p));
-        const connected = connect({ ...data, agents: rows }, refs);
+        // The cache owns data.prs, so add to a copy.
+        const prs = [...fetched.filter((p): p is PR => !!p), ...data.prs];
+        const connected = connect(
+          { ...data, prs, agents: rows, sources },
+          refs,
+        );
         return json(
           200,
           snapshot.parse({
             ...data,
+            prs,
+            assignments,
             agents: connected,
             sources,
             projects: visible,

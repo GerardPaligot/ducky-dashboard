@@ -1,9 +1,8 @@
 import { existsSync, mkdirSync } from "node:fs";
-import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { z } from "zod";
 import { orchestratorId } from "../shared/schema.ts";
-import { repository } from "./config.ts";
+import { dbPath, repository } from "./config.ts";
 import { createDucky } from "./server.ts";
 import { createPaseo } from "./orchestrators/paseo.ts";
 import { createOrca } from "./orchestrators/orca.ts";
@@ -24,8 +23,6 @@ if (!process.env.DUCKY_REPOSITORY || !existsSync(join(repository, ".git"))) {
   );
   process.exit(1);
 }
-const dbPath =
-  process.env.DUCKY_DB || join(homedir(), ".ducky", "projects.sqlite");
 mkdirSync(dirname(dbPath), { recursive: true, mode: 0o700 });
 const chosen = z
   .array(orchestratorId)

@@ -4,7 +4,7 @@ import { CircleCheck, ListChecks, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
   OrchestratorSelect,
-  defaultOrchestrator,
+  firstOrchestrator,
 } from "../components/OrchestratorSelect.tsx";
 import { save } from "../lib/connection.ts";
 import { demoAsanaSearch } from "../lib/demo.ts";
@@ -31,12 +31,11 @@ export function NewProject({
   const [name, setName] = useState("");
   const [existing, setExisting] = useState(false);
   const [workspace, setWorkspace] = useState("");
-  const [chosenTool, setTool] = useState(() => defaultOrchestrator(!!simulate));
+  const [orchestrator, setTool] = useState(() =>
+    firstOrchestrator(!!simulate, options[0].orchestrators),
+  );
   const source = options.find((p) => p.id === sourceId);
   const tools = source?.orchestrators ?? [];
-  const orchestrator = tools.includes(chosenTool)
-    ? chosenTool
-    : (tools[0] ?? chosenTool);
   const available =
     source?.workspaces.filter(
       (w) =>
@@ -226,6 +225,13 @@ export function NewProject({
                   value={sourceId}
                   onChange={(e) => {
                     setSourceId(e.target.value);
+                    setTool(
+                      firstOrchestrator(
+                        !!simulate,
+                        options.find((p) => p.id === e.target.value)
+                          ?.orchestrators ?? [],
+                      ),
+                    );
                     setWorkspace("");
                     setExisting(false);
                   }}
@@ -293,7 +299,7 @@ export function NewProject({
                       value={name}
                       onChange={(e) => setName(e.target.value)}
                     />
-                    {tools.length > 1 && (
+                    {(tools.length > 1 || !tools.includes(orchestrator)) && (
                       <OrchestratorSelect
                         options={tools}
                         value={orchestrator}
@@ -330,7 +336,9 @@ export function NewProject({
                   busy ||
                   !!conflict ||
                   !source?.repository ||
-                  (existing ? !selected : !name.trim())
+                  (existing
+                    ? !selected
+                    : !name.trim() || !tools.includes(orchestrator))
                 }
                 onClick={() => mutation.mutate()}
               >

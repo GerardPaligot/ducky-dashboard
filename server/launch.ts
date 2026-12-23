@@ -42,9 +42,13 @@ export async function context(
     project.repository,
     project.asanaKind,
   );
-  if (!data.tasks.some((t) => t.id === taskId && !t.linkedOnly)) return;
+  const missing = { status: 404, error: "Task unavailable in this project." };
+  if (!data.tasks.some((t) => t.id === taskId && !t.linkedOnly))
+    return data.errors.asana
+      ? { status: 502, error: data.errors.asana }
+      : missing;
   const task = await services.readTaskDetail(taskId, project.repository);
-  if (task.id !== taskId) return;
+  if (task.id !== taskId) return missing;
   const linked = selected
     ? await services.readTaskPRs(
         task,
@@ -151,7 +155,7 @@ export async function launch(
   let pr: PR | undefined;
   if (taskId) {
     const result = await context(services, project, taskId, prNumber ?? null);
-    if (!result) return error(404, "Task unavailable in this project.");
+    if ("error" in result) return error(result.status, result.error);
     data = result.data;
     pr = result.detail.prs.find((p) => p.number === prNumber);
   } else {

@@ -54,6 +54,7 @@ export function createSources(read: Read) {
     async () =>
       myTasks(read, await workspace(), await repo().catch(() => undefined)),
     300,
+    (list) => list.partial,
   );
   const prs = cached(
     async () => resolvePRs(await github(read, await repo())),
@@ -255,6 +256,9 @@ export function createSources(read: Read) {
         assignments.repository,
         errors,
       );
+      if (assignments.partial)
+        errors.asana ??=
+          "Some sections could not be read. The list may include Meta tasks.";
     }
     const issues = [...crashRows, ...anrRows];
     for (const id of reports.keys())
@@ -346,12 +350,16 @@ export function createSources(read: Read) {
   }
 
   const teamPrs = byKey((repository) => github(read, repository, true), 60);
-  const projectTasks = byKey(async (key) => {
-    const [source, id, repository] = key.split(":");
-    const kind = asanaKind.parse(source);
-    await getAsanaProject(id, kind);
-    return readTree(read, kind, id, await workspace(), repository);
-  }, 300);
+  const projectTasks = byKey(
+    async (key) => {
+      const [source, id, repository] = key.split(":");
+      const kind = asanaKind.parse(source);
+      await getAsanaProject(id, kind);
+      return readTree(read, kind, id, await workspace(), repository);
+    },
+    300,
+    (tree) => tree.partial,
+  );
 
   async function readProjectSources(
     id: string,

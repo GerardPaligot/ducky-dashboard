@@ -8,26 +8,27 @@ import {
 } from "./orchestrators/index.ts";
 import { type Projects, type Services } from "./services.ts";
 
-// Undefined when no binding matched and some could not be read.
+// Undefined when a project that could also hold the task cannot be read.
 export async function boundProjects(
   services: Services,
-  visible: DuckyProject[],
+  candidates: DuckyProject[],
   taskId: string,
 ) {
   let unread = false;
   const matches = await Promise.all(
-    visible.map(async (p) => {
+    candidates.map(async (p) => {
+      // The tree of a parent task holds only its subtasks.
+      if (p.asanaKind === "task" && p.asanaProjectId === taskId) return p;
       const data = await services.readProjectSources(
         p.asanaProjectId,
         p.repository,
         p.asanaKind,
       );
+      if (data.tasks.some((t) => t.id === taskId && !t.linkedOnly)) return p;
       if (data.errors.asana) unread = true;
-      return data.tasks.some((t) => t.id === taskId && !t.linkedOnly) && p;
     }),
   );
-  const bound = matches.filter((p): p is DuckyProject => !!p);
-  return bound.length || !unread ? bound : undefined;
+  return unread ? undefined : matches.filter((p) => !!p);
 }
 
 export async function bindProject(

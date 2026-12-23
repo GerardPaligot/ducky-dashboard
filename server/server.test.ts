@@ -3,7 +3,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -20,6 +26,8 @@ import {
 } from "../shared/schema.ts";
 import { DatabaseSync } from "node:sqlite";
 import { openProjects } from "./storage/projects.ts";
+import { type Orchestrator } from "./orchestrators/index.ts";
+import { createOrca } from "./orchestrators/orca.ts";
 import { createPaseo } from "./orchestrators/paseo.ts";
 import { createDucky } from "./server.ts";
 import { agentEntry, linked } from "../browser/lib/work.ts";
@@ -174,7 +182,7 @@ test("Only a same-origin dashboard can launch or stop exact Paseo agents", async
           "content-type": "application/json",
           "x-ducky-token": csrf,
         },
-        body: JSON.stringify({ ids: [path] }),
+        body: JSON.stringify({ ids: [path], listed: [path] }),
       })
     ).ok,
   );
@@ -338,10 +346,16 @@ test("Only enabled workspaces can be linked or accessed, including after a serve
     asanaProjectId: "12",
     asanaKind: "task",
   };
-  assert.equal((await post("selection", { ids: [path] }, "bad")).status, 403);
-  assert.equal((await post("selection", { ids: ["unknown"] })).status, 400);
+  assert.equal(
+    (await post("selection", { ids: [path], listed: [path] }, "bad")).status,
+    403,
+  );
+  assert.equal(
+    (await post("selection", { ids: ["unknown"], listed: [path] })).status,
+    400,
+  );
   assert.equal((await post("projects", binding)).status, 403);
-  assert.ok((await post("selection", { ids: [path] })).ok);
+  assert.ok((await post("selection", { ids: [path], listed: [path] })).ok);
   const snapshot = await (await get()).json();
   assert.equal(snapshot.agents.length, 1);
   assert.equal(snapshot.agents[0].url, undefined);
@@ -418,12 +432,14 @@ test("Only enabled workspaces can be linked or accessed, including after a serve
     "project",
   );
   assert.equal(restored.agents.length, 2);
-  assert.ok((await again.post("selection", { ids: [] })).ok);
+  assert.ok((await again.post("selection", { ids: [], listed: [path] })).ok);
   const empty = await (await again.get()).json();
   assert.deepEqual(empty.agents, []);
   assert.deepEqual(empty.projects, []);
   assert.equal((await again.get(link)).status, 404);
-  assert.ok((await again.post("selection", { ids: [path] })).ok);
+  assert.ok(
+    (await again.post("selection", { ids: [path], listed: [path] })).ok,
+  );
   assert.equal((await again.get(link)).status, 200);
 });
 
@@ -598,7 +614,7 @@ test("Task launches survive restart, retries, missing confirmations and project 
     return { server, get, post };
   }
   const { get, post, server } = await start();
-  assert.ok((await post("selection", { ids: [path] })).ok);
+  assert.ok((await post("selection", { ids: [path], listed: [path] })).ok);
   const {
     project: { id: projectId },
   } = await (
@@ -774,7 +790,7 @@ test("Task launches survive restart, retries, missing confirmations and project 
     (await (await again.post("launch", retry)).json()).assignment.agentId,
     "agent2",
   );
-  assert.ok((await again.post("selection", { ids: [] })).ok);
+  assert.ok((await again.post("selection", { ids: [], listed: [path] })).ok);
   assert.equal((await again.post("launch", retry)).status, 404);
   assert.equal(runs.length, 2);
 });
@@ -877,7 +893,7 @@ test("PR-only feedback uses the exact preview for a fresh or eligible existing a
       },
       body: JSON.stringify(body),
     });
-  assert.ok((await post("selection", { ids: [cwd] })).ok);
+  assert.ok((await post("selection", { ids: [cwd], listed: [cwd] })).ok);
   const {
     project: { id: projectId },
   } = await (
@@ -986,7 +1002,7 @@ test("PR-only feedback uses the exact preview for a fresh or eligible existing a
   assert.equal(writes.length, 3);
 });
 
-async function bound() {
+async function bound(tools: Orchestrator[] = [], others: string[] = []) {
   const tmp = realpathSync(mkdtempSync(join(tmpdir(), "binding-")));
   const toolsRepo = join(tmp, "tools");
   mkdirSync(toolsRepo);
@@ -1010,7 +1026,15 @@ async function bound() {
   const branches: string[] = [];
   const runs: string[] = [];
   const sends: string[] = [];
-  const state = { errors: {}, prs: true, tasks: true, runFails: false };
+  const state = {
+    errors: {},
+    prs: true,
+    tasks: true,
+    runFails: false,
+    sendFails: false,
+    prFails: false,
+    unreadable: "",
+  };
   const task = {
     id: "42",
     title: "Bound work",
@@ -1035,6 +1059,8 @@ async function bound() {
     taskIds: [taskId],
   });
   const toolsPR = makePR("example/tools", "42");
+  // The real source answers every refresh from one cached array.
+  const personal = [makePR("example/checkout", "99")];
   const server = createDucky({
     orchestrators: [
       createPaseo(async (args) => {
@@ -1061,6 +1087,7 @@ async function bound() {
         if (args[0] === "send") {
           await new Promise((resolve) => setTimeout(resolve, 20));
           sends.push(args.at(-2)!);
+          if (state.sendFails) throw Error("timed out");
           return { agentId: args.at(-2), status: "sent" };
         }
         const workspaceId = option("--workspace");
@@ -1082,6 +1109,7 @@ async function bound() {
         if (state.runFails) throw Error("timed out");
         return { agentId: "agent-test", workspaceId };
       }),
+      ...tools,
     ],
     async getAsanaProject(id: string, asanaKind: AsanaKind) {
       return { id, name: "Tools backlog", asanaKind };
@@ -1092,12 +1120,14 @@ async function bound() {
     async readSources() {
       return {
         tasks: [task, other],
-        prs: [makePR("example/checkout", "99")],
+        prs: personal,
         issues: [],
         errors: {},
       };
     },
-    async readProjectSources() {
+    async readProjectSources(id: string) {
+      if (id === state.unreadable)
+        return { tasks: [], prs: [], errors: { asana: "Unavailable" } };
       return {
         tasks: state.tasks ? [task] : [],
         prs: state.prs ? [toolsPR] : [],
@@ -1105,6 +1135,7 @@ async function bound() {
       };
     },
     async readOpenPR() {
+      if (state.prFails) throw Error("secret");
       return toolsPR;
     },
     async readTaskDetail() {
@@ -1134,7 +1165,8 @@ async function bound() {
       },
       body: JSON.stringify(value),
     });
-  await send("selection", { ids: projects.map((p) => p.path) });
+  const all = [...projects.map((p) => p.path), ...others];
+  await send("selection", { ids: all, listed: all });
   const binding = {
     asanaProjectId: "7",
     workspaceId: toolsRepo,
@@ -1463,4 +1495,306 @@ test("Overview offers the same idle agents for reuse as their project", async (t
     );
   // A bare number in another repository's title must not match this checkout's PR.
   assert.equal((await f.get("snapshot")).agents[0].prNumber, undefined);
+});
+
+test("A bound parent task starts in its project, not in this checkout", async (t) => {
+  const f = await bound();
+  t.after(() => f.server.close());
+  await f.send("projects", {
+    ...f.binding,
+    asanaProjectId: "42",
+    asanaKind: "task",
+  });
+  // The tree of a parent task holds its subtasks, not the parent.
+  f.state.tasks = false;
+  assert.equal((await f.send("action", startRun(myTask()))).status, 200);
+  assert.deepEqual(f.creates, ["tools"]);
+});
+
+test("A run is refused when only one of several bindings can be read", async (t) => {
+  const f = await bound();
+  t.after(() => f.server.close());
+  await f.send("projects", f.binding);
+  await f.send("projects", {
+    asanaProjectId: "8",
+    workspaceId: path,
+    sourceId: path,
+  });
+  assert.equal((await f.send("action", startRun(myTask()))).status, 409);
+  f.state.unreadable = "8";
+  assert.equal((await f.send("action", startRun(myTask()))).status, 502);
+  assert.deepEqual(f.creates, []);
+});
+
+// An Orca that knows this checkout and one repository of its own.
+function withOrca() {
+  const own = realpathSync(mkdtempSync(join(tmpdir(), "orca-own-")));
+  for (const args of [
+    ["init", "-q"],
+    ["remote", "add", "origin", "https://github.com/example/own.git"],
+  ])
+    execFileSync("git", args, { cwd: own });
+  const row = (repoId: string, cwd: string, extra: object = {}) => ({
+    hostId: "local",
+    workspaceKind: "git",
+    repoId,
+    repo: repoId,
+    path: cwd,
+    agents: [] as object[],
+    ...extra,
+  });
+  const main = { isMainWorktree: true };
+  const rows = [row("checkout", path, main), row("own", own, main)];
+  const state = { down: false, confirms: true };
+  const chat = (id: string) => ({
+    paneKey: id,
+    orcaSessionId: id,
+    state: "working",
+    agentType: "codex",
+    updatedAt: 1_700_000_000_000,
+  });
+  const tool = createOrca(async (args) => {
+    if (state.down) throw Error("private");
+    if (args[1] === "ps") return { truncated: false, worktrees: rows };
+    if (args[1] === "list") return { truncated: false, agents: [] };
+    const cwd = realpathSync(mkdtempSync(join(tmpdir(), "orca-new-")));
+    const branch = args[args.indexOf("--branch") + 1];
+    rows.push(row("checkout", cwd, { branch, agents: [chat("launched")] }));
+    if (!state.confirms) throw Error("timed out");
+    return {
+      launch: {
+        worktreeId: "checkout::" + cwd,
+        outcome: { kind: "structured", sessionId: "launched" },
+      },
+    };
+  });
+  return { own, state, tool };
+}
+
+test("A task bound in a tool that is down does not start in this checkout", async (t) => {
+  const orca = withOrca();
+  const f = await bound([orca.tool], [orca.own]);
+  t.after(() => f.server.close());
+  const binding = await f.send("projects", {
+    asanaProjectId: "7",
+    workspaceId: orca.own,
+    sourceId: orca.own,
+  });
+  assert.equal(binding.status, 200);
+  orca.state.down = true;
+  const refused = await f.send("action", startRun(myTask()));
+  assert.equal(refused.status, 502);
+  assert.match((await refused.json()).error, /Orca/);
+  assert.deepEqual(f.creates, []);
+  // A task that is in no binding still starts.
+  f.state.tasks = false;
+  assert.equal((await f.send("action", startRun(myTask()))).status, 200);
+  assert.deepEqual(f.creates, ["checkout"]);
+});
+
+test("An Orca run from My tasks stays linked to its task", async (t) => {
+  for (const confirms of [true, false]) {
+    const orca = withOrca();
+    orca.state.confirms = confirms;
+    const f = await bound([orca.tool]);
+    t.after(() => f.server.close());
+    const request: GlobalRequest = {
+      ...myTask(),
+      orchestrator: "orca",
+      taskId: "99",
+    };
+    const started = await f.send("action", startRun(request));
+    assert.equal(started.status, confirms ? 200 : 502);
+    const { agents } = await f.get("snapshot");
+    assert.deepEqual(
+      agents.map((a: { id: string; taskId: string }) => [a.id, a.taskId]),
+      [["launched", "99"]],
+    );
+  }
+});
+
+const idle = (cwd: string, extra: object = {}) => ({
+  id: "one",
+  name: "one",
+  provider: "codex",
+  status: "idle",
+  workspaceId: "tools-base",
+  updatedAt: "2026-01-01",
+  cwd,
+  ...extra,
+});
+
+async function reuseOne(
+  f: Awaited<ReturnType<typeof bound>>,
+  projectId: string,
+  extra: Partial<LaunchRequest>,
+) {
+  const request: LaunchRequest = {
+    requestId: crypto.randomUUID(),
+    projectId,
+    orchestrator: "paseo",
+    provider: "codex",
+    profile: "auto",
+    instructions: "",
+    existingAgentId: "one",
+    ...extra,
+  };
+  const detail = await f.get("projects/" + projectId);
+  return f.send("launch", {
+    ...request,
+    prompt: launchPrompt(request, detail),
+  });
+}
+
+test("An unconfirmed message keeps other agents out of the checkout", async (t) => {
+  const f = await bound();
+  t.after(() => f.server.close());
+  const { project } = await (await f.send("projects", f.binding)).json();
+  f.inventory.push(idle(f.toolsRepo), idle(f.toolsRepo, { id: "two" }));
+  f.state.sendFails = true;
+  const first = await reuseOne(f, project.id, { taskId: "42" });
+  assert.equal((await first.json()).assignment.status, "uncertain");
+  f.state.sendFails = false;
+  const two = { taskId: "42", existingAgentId: "two" };
+  assert.equal((await reuseOne(f, project.id, two)).status, 409);
+  assert.deepEqual(f.sends, ["one"]);
+  // The first agent has moved on, so the checkout is known again.
+  f.inventory[0].updatedAt = "2026-01-02";
+  assert.equal((await reuseOne(f, project.id, two)).status, 200);
+});
+
+test("PR feedback keeps the task an agent was given before", async (t) => {
+  const f = await bound();
+  t.after(() => f.server.close());
+  const { project } = await (await f.send("projects", f.binding)).json();
+  f.inventory.push(idle(f.toolsRepo));
+  await reuseOne(f, project.id, { taskId: "42" });
+  f.inventory[0].updatedAt = "2026-01-02";
+  const sent = await reuseOne(f, project.id, {
+    profile: "review-fixer",
+    prNumber: 7,
+    revision: f.toolsPR.headRefOid,
+  });
+  assert.equal((await sent.json()).assignment.status, "started");
+  for (const route of ["snapshot", "projects/" + project.id]) {
+    const [agent] = (await f.get(route)).agents;
+    assert.deepEqual([agent.taskId, agent.prNumber], ["42", 7]);
+  }
+});
+
+test("An assigned PR leaves Overview with its project and reports a failed lookup", async (t) => {
+  const f = await bound();
+  t.after(() => f.server.close());
+  const { project } = await (await f.send("projects", f.binding)).json();
+  f.inventory.push(idle(f.toolsRepo));
+  await reuseOne(f, project.id, {
+    profile: "review-fixer",
+    prNumber: 7,
+    revision: f.toolsPR.headRefOid,
+  });
+  const urls = async () =>
+    (await f.get("snapshot")).prs.map((p: PR) => p.url.split("/")[4]);
+  assert.deepEqual(await urls(), ["tools", "checkout"]);
+  f.state.prFails = true;
+  const failed = await f.get("snapshot");
+  assert.ok(failed.errors.github);
+  assert.doesNotMatch(JSON.stringify(failed), /secret/);
+  f.state.prFails = false;
+  await f.send("selection", { ids: [path], listed: [path, f.toolsRepo] });
+  assert.deepEqual(await urls(), ["checkout"]);
+});
+
+test("Saving Settings leaves a project that was not listed selected", async (t) => {
+  const f = await bound();
+  t.after(() => f.server.close());
+  const saved = await f.send("selection", { ids: [], listed: [path] });
+  assert.equal(saved.status, 200);
+  const { sources } = await f.get("snapshot");
+  assert.deepEqual(
+    sources.map((s: { name: string; enabled: boolean }) => [s.name, s.enabled]),
+    [
+      ["Checkout", false],
+      ["Tools", true],
+    ],
+  );
+});
+
+test("Overview can reuse an agent that Ducky launched in its own worktree", async (t) => {
+  const f = await bound();
+  t.after(() => f.server.close());
+  const { project } = await (await f.send("projects", f.binding)).json();
+  assert.equal((await f.send("action", startRun(myTask()))).status, 200);
+  f.inventory[0].status = "idle";
+  for (const route of ["projects/" + project.id, "snapshot"])
+    assert.deepEqual(
+      eligibleAgents(await f.get(route), project.id).map((a) => a.id),
+      ["agent-test"],
+    );
+});
+
+test("An agent opened through a symlink can be reused like any other", async (t) => {
+  const f = await bound();
+  t.after(() => f.server.close());
+  const { project } = await (await f.send("projects", f.binding)).json();
+  const link = f.replacement + "-link";
+  symlinkSync(f.toolsRepo, link);
+  f.inventory.push(idle(link));
+  const detail = await f.get("projects/" + project.id);
+  assert.deepEqual(
+    eligibleAgents(detail, project.id).map((a) => a.id),
+    ["one"],
+  );
+});
+
+test("An Asana outage is not reported as a missing task", async (t) => {
+  const f = await bound();
+  t.after(() => f.server.close());
+  const { project } = await (await f.send("projects", f.binding)).json();
+  const route = "projects/" + project.id + "/tasks/42";
+  f.state.unreadable = "7";
+  assert.deepEqual(await f.get(route), { error: "Unavailable" });
+  f.inventory.push(idle(f.toolsRepo));
+  const launched = await reuseOne(f, project.id, { taskId: "42" });
+  assert.equal(launched.status, 502);
+  assert.deepEqual(f.sends, []);
+  f.state.unreadable = "";
+  f.state.tasks = false;
+  assert.match((await f.get(route)).error, /Task unavailable/);
+});
+
+test("Upgrading keeps a project that already used its path as its Paseo id", () => {
+  const projects = openProjects(":memory:");
+  projects.select(["old", "/work/local"], []);
+  projects.adoptPaths(
+    new Map([
+      ["old", "/work/app"],
+      ["/work/local", "/work/local"],
+    ]),
+    new Map(),
+  );
+  assert.deepEqual([...projects.enabled()].sort(), [
+    "/work/app",
+    "/work/local",
+  ]);
+  projects.close();
+});
+
+test("Runs saved before Ducky recorded their task keep their confirmation", () => {
+  const file = join(mkdtempSync(join(tmpdir(), "ducky-runs-")), "db.sqlite");
+  const db = new DatabaseSync(file);
+  db.exec(`CREATE TABLE globalRuns (
+    requestId TEXT PRIMARY KEY, digest TEXT NOT NULL, agentId TEXT
+  ) STRICT;
+  INSERT INTO globalRuns VALUES ('old', 'digest', 'agent');`);
+  db.close();
+  for (let start = 0; start < 2; start++) {
+    const projects = openProjects(file);
+    assert.deepEqual(
+      { ...projects.globalRun("old") },
+      { digest: "digest", agentId: "agent" },
+    );
+    assert.equal(projects.reserveGlobal("old", "digest", "42"), false);
+    assert.deepEqual(projects.taskRuns(), []);
+    projects.close();
+  }
 });
