@@ -1,0 +1,616 @@
+import { createHash, randomBytes } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import {
+  createServer,
+  type IncomingMessage,
+  type ServerResponse,
+} from "node:http";
+import { extname } from "node:path";
+import { z } from "zod";
+import { globalPrompt } from "../shared/launch.ts";
+import { repositoryOf } from "../shared/links.ts";
+import {
+  action,
+  orchestratorId,
+  orchestratorNames,
+  profiles,
+  provider,
+  selection,
+  snapshot,
+  type Agent,
+  type Assignment,
+  type DuckyProject,
+  type OrchestratorId,
+  type PR,
+  type Snapshot,
+} from "../shared/schema.ts";
+import { bindProject, boundProjects } from "./bindings.ts";
+import { connect, localReferences } from "./connections.ts";
+import { context, launch, validateModel } from "./launch.ts";
+import { toolErrors, unknownProject } from "./messages.ts";
+import {
+  cleanCheckout,
+  defaultBranch,
+  describeAgents,
+  discover,
+  sourceRef,
+  type Catalog,
+} from "./orchestrators/index.ts";
+import { type Services } from "./services.ts";
+import {
+  InvalidAsanaQuery,
+  RestrictedTask,
+  UnknownAsanaSource,
+} from "./sources/asana.ts";
+import { openDevices } from "./storage/devices.ts";
+import { openProjects } from "./storage/projects.ts";
+
+const contentTypes = new Map([
+  [".html", "text/html; charset=utf-8"],
+  [".css", "text/css"],
+  [".js", "text/javascript"],
+  [".woff2", "font/woff2"],
+  [".svg", "image/svg+xml"],
+  [".png", "image/png"],
+]);
+
+// The __Host- prefix stops other sites on the same domain from setting it.
+const deviceCookie = "__Host-ducky";
+
+const deviceToken = (req: IncomingMessage) =>
+  req.headers.cookie
+    ?.split(/; */)
+    .find((c) => c.startsWith(deviceCookie + "="))
+    ?.slice(deviceCookie.length + 1);
+
+// Browsers keep a cookie for 400 days at most. Each snapshot renews it.
+const rememberDevice = (res: ServerResponse, token: string) =>
+  res.setHeader(
+    "Set-Cookie",
+    `${deviceCookie}=${token}; Path=/; Max-Age=${400 * 86400}; Secure; HttpOnly; SameSite=Lax`,
+  );
+
+const deviceName = (agent = "") =>
+  ["iPhone", "iPad", "Android", "Macintosh", "Windows", "Linux"]
+    .find((name) => agent.includes(name))
+    ?.replace("Macintosh", "Mac or iPad") ?? "Unknown device";
+
+// `local` serves this computer without a login. `remote` serves paired devices
+// at the public origin. The listener decides which rules apply, never a header.
+export function createDucky(services: Services, publicOrigin?: string) {
+  const csrf = randomBytes(32).toString("hex");
+  const projects = openProjects(services.dbPath ?? ":memory:");
+  const devices = openDevices(services.dbPath ?? ":memory:");
+  function assignedAgents(
+    inventory: Agent[],
+    assignments: Assignment[],
+    workspaceId?: string,
+  ) {
+    return inventory.flatMap((agent) => {
+      const record = assignments.find(
+        (a) =>
+          (a.agentId === agent.id &&
+            (!a.workspaceId || agent.workspace?.id === a.workspaceId)) ||
+          (!a.agentId &&
+            !a.existingAgentId &&
+            a.requestId === agent.launchId &&
+            // An Orca launch id comes from the branch, which a Paseo launch also names.
+            a.orchestrator === agent.orchestrator &&
+            (!agent.taskId || agent.taskId === a.taskId) &&
+            agent.provider.split("/")[0] === a.provider),
+      );
+      if (!record)
+        return !workspaceId || agent.workspace?.id === workspaceId
+          ? [agent]
+          : [];
+      if (!record.agentId || !record.workspaceId) {
+        record.agentId = agent.id;
+        record.workspaceId = agent.workspace?.id;
+        record.status = "started";
+        projects.confirm(record);
+      }
+      return [
+        {
+          ...agent,
+          launchId: record.requestId,
+          taskId: record.taskId ?? agent.taskId,
+          prNumber: record.prNumber,
+          prRepository: record.prNumber
+            ? projects.list().find((p) => p.id === record.projectId)?.repository
+            : undefined,
+        },
+      ];
+    });
+  }
+  async function projectSnapshot(
+    project: DuckyProject,
+    catalog: Catalog,
+  ): Promise<Snapshot> {
+    const inventory = await describeAgents(catalog, project.sourceId);
+    const assignments = projects.assignments(project.id);
+    const rows = assignedAgents(inventory, assignments, project.workspaceId);
+    const clean = new Map<string, Promise<boolean>>();
+    await Promise.all(
+      rows.map(async (agent) => {
+        if (
+          !agent.reusable ||
+          !agent.cwd ||
+          !["idle", "done"].includes(agent.status)
+        )
+          return;
+        const check = clean.get(agent.cwd) ?? cleanCheckout(agent);
+        clean.set(agent.cwd, check);
+        agent.reusable = await check;
+      }),
+    );
+    const active = assignments.filter(
+      (a) => a.status === "started" || a.status === "uncertain",
+    );
+    const refs = localReferences(rows.filter((a) => !a.launchId));
+    const data = await services.readProjectSources(
+      project.asanaProjectId,
+      project.repository,
+      project.asanaKind,
+      active.flatMap((a) => (a.taskId ? [a.taskId] : [])),
+      {
+        prNumbers: active.flatMap((a) => (a.prNumber ? [a.prNumber] : [])),
+        branches: rows.flatMap((a) =>
+          a.branch &&
+          !a.taskId &&
+          !a.prNumber &&
+          !refs.has(a.id) &&
+          !inventory.some((b) => b.id !== a.id && b.branch === a.branch)
+            ? [a.branch]
+            : [],
+        ),
+      },
+    );
+    const result = {
+      ...data,
+      errors: { ...data.errors, ...toolErrors(catalog) },
+      assignments,
+      agents: rows,
+      issues: [],
+      projects: [project],
+      csrf,
+    };
+    return snapshot.parse({ ...result, agents: connect(result, refs) });
+  }
+  let writing = false;
+  const directory = () =>
+    discover(services.orchestrators, projects.enabled, projects.adoptPaths);
+  const serve = async (
+    req: IncomingMessage,
+    res: ServerResponse,
+    remote?: string,
+  ) => {
+    res.setHeader(
+      "Content-Security-Policy",
+      "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'; form-action 'self'",
+    );
+    res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Referrer-Policy", "no-referrer");
+    res.setHeader("Cache-Control", "no-store");
+    const json = (code: number, value: unknown) => {
+      res.writeHead(code, { "Content-Type": "application/json" });
+      res.end(JSON.stringify(value));
+    };
+    let tool: OrchestratorId | undefined;
+    const origin = remote ?? "http://127.0.0.1:" + req.socket.localPort;
+    const { host } = new URL(origin);
+    if (
+      req.headers.host !== host ||
+      (req.headers.origin && req.headers.origin !== origin) ||
+      (req.headers["sec-fetch-site"] === "cross-site" &&
+        req.headers["sec-fetch-mode"] !== "navigate")
+    )
+      return json(403, { error: "Open Ducky at " + origin + "." });
+    try {
+      const url = new URL(req.url ?? "/", origin);
+      const pairing = !!remote && url.pathname === "/api/pair";
+      if (remote && url.pathname.startsWith("/api/") && !pairing) {
+        const token = deviceToken(req);
+        if (!token || !devices.knows(token))
+          return json(401, { error: "Pair this device first." });
+        if (url.pathname.startsWith("/api/devices"))
+          return json(403, { error: "Manage devices on your Mac." });
+        if (url.pathname === "/api/snapshot") rememberDevice(res, token);
+      }
+      if (
+        req.method === "POST" &&
+        [
+          ...(remote
+            ? ["/api/pair"]
+            : ["/api/devices/key", "/api/devices/remove"]),
+          "/api/action",
+          "/api/selection",
+          "/api/projects",
+          "/api/launch",
+        ].includes(url.pathname)
+      ) {
+        if (
+          req.headers.origin !== origin ||
+          (!pairing && req.headers["x-ducky-token"] !== csrf)
+        )
+          return json(403, { error: "Refresh the dashboard and try again." });
+        if (req.headers["content-type"]?.split(";")[0] !== "application/json")
+          return json(415, { error: "Expected JSON." });
+        let body = "";
+        req.setEncoding("utf8");
+        for await (const part of req) {
+          body += part;
+          if (body.length > 32768)
+            return json(413, { error: "Shorten the instruction." });
+        }
+        let value: unknown;
+        try {
+          value = JSON.parse(body);
+        } catch {
+          return json(400, { error: "Invalid JSON." });
+        }
+        if (pairing) {
+          const parsed = z.object({ key: z.string().max(64) }).safeParse(value);
+          const token =
+            parsed.success &&
+            devices.pair(
+              parsed.data.key,
+              deviceName(req.headers["user-agent"]),
+            );
+          if (!token)
+            return json(403, {
+              error:
+                "This key is wrong or expired. Create a new one on your Mac.",
+            });
+          rememberDevice(res, token);
+          return json(200, { ok: true });
+        }
+        if (url.pathname === "/api/devices/key") {
+          if (!publicOrigin)
+            return json(409, { error: "Remote access is off." });
+          return json(200, devices.offer());
+        }
+        if (url.pathname === "/api/devices/remove") {
+          const parsed = z.object({ id: z.uuid() }).safeParse(value);
+          if (!parsed.success)
+            return json(400, { error: "Choose a paired device." });
+          devices.remove(parsed.data.id);
+          return json(200, { ok: true });
+        }
+        if (url.pathname === "/api/launch") {
+          const result = await launch(
+            services,
+            projects,
+            await directory(),
+            directory,
+            projectSnapshot,
+            value,
+          );
+          return json(result.status, result.body);
+        }
+        if (url.pathname !== "/api/action") {
+          if (writing)
+            return json(409, {
+              error: "Wait for the current project update to finish.",
+            });
+          writing = true;
+          try {
+            if (url.pathname === "/api/selection") {
+              const parsed = selection.safeParse(value);
+              if (!parsed.success)
+                return json(400, { error: "Choose valid projects." });
+              const ids = parsed.data.ids;
+              const listed = (await directory()).sources.map(
+                (d) => d.project.id,
+              );
+              if (ids.some((id) => !listed.includes(id)))
+                return json(400, { error: "Refresh the list of projects." });
+              projects.select(ids, listed);
+              return json(200, { ok: true });
+            }
+            const { status, body } = await bindProject(
+              services,
+              projects,
+              directory,
+              value,
+            );
+            return json(status, body);
+          } finally {
+            writing = false;
+          }
+        }
+        const request = action.safeParse(value);
+        if (!request.success)
+          return json(400, { error: "Invalid agent or instruction." });
+        const catalog = await directory();
+        if (request.data.type === "start") {
+          const run = request.data;
+          tool = run.orchestrator;
+          const bound = run.taskId
+            ? await boundProjects(
+                services,
+                projects.visible(catalog.sources.map((d) => d.project)),
+                run.taskId,
+              )
+            : [];
+          if (!bound)
+            return json(502, {
+              error:
+                "Could not check which project this task belongs to. Retry, or start it from its project.",
+            });
+          if (new Set(bound.map((p) => p.sourceId)).size > 1)
+            return json(409, {
+              error:
+                "This task belongs to several bound projects. Start it from a project.",
+            });
+          const checkouts = catalog.sources.filter((d) =>
+            bound.length
+              ? d.project.id === bound[0].sourceId
+              : d.project.canStart,
+          );
+          const current =
+            checkouts.find((d) => d.handles[run.orchestrator]) ?? checkouts[0];
+          if (!current)
+            return json(403, {
+              error: "Enable the current repository in Settings first.",
+            });
+          if (profiles.find((p) => p.id === run.profile)?.requiresPR)
+            return json(400, {
+              error: "Select a linked pull request from a project task.",
+            });
+          if (
+            (!run.taskId || run.profile === "custom") &&
+            !run.instructions.trim()
+          )
+            return json(400, { error: "Enter instructions." });
+          if (run.prompt !== globalPrompt(run))
+            return json(409, { error: "Review the updated prompt." });
+          const digest = createHash("sha256")
+            .update(JSON.stringify(run))
+            .digest("hex");
+          const replay = (previous: ReturnType<typeof projects.globalRun>) => {
+            if (previous?.digest !== digest)
+              return json(409, { error: "This launch ID was already used." });
+            if (!previous.agentId)
+              return json(409, {
+                error: `Launch unconfirmed. Check ${orchestratorNames[run.orchestrator]} before starting another run.`,
+              });
+            return json(200, { id: previous.agentId });
+          };
+          const previous = projects.globalRun(run.requestId);
+          if (previous) return replay(previous);
+          const orchestrator = services.orchestrators.find(
+            (o) => o.id === run.orchestrator,
+          );
+          const source = sourceRef(current, run.orchestrator);
+          if (!orchestrator || !source)
+            return json(409, {
+              error: unknownProject(run.orchestrator, catalog),
+            });
+          const problem = await validateModel(orchestrator, run);
+          if (problem) return json(problem.status, problem.body);
+          if (!projects.enabled().has(current.project.id))
+            return json(403, { error: "Project disabled." });
+          const base = bound.length
+            ? await defaultBranch(current.project.id)
+            : "origin/develop";
+          if (!base)
+            return json(409, {
+              error: "Set origin/HEAD before launching a worktree.",
+            });
+          if (!projects.reserveGlobal(run.requestId, digest))
+            return replay(projects.globalRun(run.requestId));
+          const record: Assignment | undefined = bound.length
+            ? {
+                requestId: run.requestId,
+                projectId: bound[0].id,
+                taskId: run.taskId,
+                profile: run.profile,
+                orchestrator: run.orchestrator,
+                provider: run.provider,
+                model: run.model,
+                reasoning: run.reasoning,
+                createdAt: new Date().toISOString(),
+                status: "uncertain",
+              }
+            : undefined;
+          if (record) projects.reserve(record, digest);
+          const launched = await orchestrator.launch(
+            source,
+            base,
+            "ducky/global-" + run.requestId,
+            run,
+          );
+          const { agentId } = launched;
+          projects.confirmGlobal(run.requestId, agentId);
+          if (record)
+            projects.confirm({ ...record, ...launched, status: "started" });
+          return json(200, { id: agentId });
+        }
+        const { type, id } = request.data;
+        const target = (await describeAgents(catalog)).find((a) => a.id === id);
+        if (!target)
+          return catalog.errors.length
+            ? json(502, { error: toolErrors(catalog)[catalog.errors[0]] })
+            : json(404, { error: "This agent is no longer available." });
+        tool = target.orchestrator;
+        const act = services.orchestrators.find((o) => o.id === tool)?.[type];
+        if (!act)
+          return json(409, {
+            error: `${orchestratorNames[tool]} does not support ${type === "stop" ? "stopping" : "opening"} an agent from Ducky.`,
+          });
+        await act(target);
+        return json(200, { id });
+      }
+      if (req.method !== "GET")
+        return json(405, { error: "Method not allowed." });
+      if (url.pathname === "/api/devices")
+        return json(200, { origin: publicOrigin, devices: devices.list() });
+      if (url.pathname === "/api/models") {
+        const choice = provider.safeParse(url.searchParams.get("provider"));
+        if (!choice.success)
+          return json(400, { error: "Choose Claude Code or Codex." });
+        const wanted = orchestratorId.safeParse(
+          url.searchParams.get("orchestrator"),
+        );
+        const orchestrator = services.orchestrators.find(
+          (o) => o.id === wanted.data,
+        );
+        if (!orchestrator)
+          return json(400, { error: "Choose a configured orchestrator." });
+        return json(200, await orchestrator.models(choice.data));
+      }
+      if (url.pathname === "/api/asana-projects") {
+        const q = url.searchParams.get("q")?.trim() ?? "";
+        if (q.length > 512 || q.includes("\0"))
+          return json(400, { error: "Enter a project name, Asana URL or ID." });
+        return json(200, { projects: await services.searchAsanaProjects(q) });
+      }
+      const detail = url.pathname.match(
+        /^\/api\/projects\/([0-9a-f-]+)(?:\/tasks\/(\d{1,32}))?$/,
+      );
+      if (url.pathname === "/api/snapshot" || detail) {
+        const catalog = await directory();
+        const sources = catalog.sources.map((d) => d.project);
+        const visible = projects.visible(sources);
+        if (detail) {
+          const project = visible.find((p) => p.id === detail[1]);
+          if (!project)
+            return catalog.errors.length
+              ? json(502, { error: toolErrors(catalog)[catalog.errors[0]] })
+              : json(404, {
+                  error:
+                    "This project is disabled or its workspace is no longer available.",
+                });
+          if (detail[2]) {
+            const result = await context(services, project, detail[2]);
+            return result
+              ? json(200, result.detail)
+              : json(404, { error: "Task unavailable in this project." });
+          }
+          return json(200, await projectSnapshot(project, catalog));
+        }
+        const rows = assignedAgents(
+          await describeAgents(catalog),
+          visible.flatMap((p) => projects.assignments(p.id)),
+        );
+        const refs = localReferences(rows.filter((a) => !a.launchId));
+        const references = [...refs.values()];
+        const priority: string[] = [];
+        const other: string[] = [];
+        for (const agent of rows) {
+          const ref = refs.get(agent.id);
+          const id =
+            agent.taskId ?? (ref && "taskId" in ref ? ref.taskId : undefined);
+          if (!id) continue;
+          if (agent.unread || agent.launchId) priority.push(id);
+          else other.push(id);
+        }
+        const data = await services.readSources([...priority, ...other], {
+          prNumbers: rows.flatMap((a) => (a.prNumber ? [a.prNumber] : [])),
+          prUrls: references.flatMap((r) => ("prUrl" in r ? [r.prUrl] : [])),
+          branches: rows.flatMap((a) =>
+            a.branch &&
+            !rows.some((b) => a.id !== b.id && b.branch === a.branch)
+              ? [a.branch]
+              : [],
+          ),
+        });
+        const wanted = new Map(
+          rows.flatMap((a) =>
+            a.prNumber && a.prRepository
+              ? [[a.prRepository + "#" + a.prNumber, a] as const]
+              : [],
+          ),
+        );
+        const have = new Set(
+          data.prs.map((p) => repositoryOf(p.url) + "#" + p.number),
+        );
+        const fetched = await Promise.all(
+          [...wanted.values()]
+            .filter(
+              (a) =>
+                !have.has(a.prRepository!.toLowerCase() + "#" + a.prNumber),
+            )
+            .map((a) =>
+              services
+                .readOpenPR(a.prRepository!, a.prNumber!)
+                .catch(() => undefined),
+            ),
+        );
+        data.prs.unshift(...fetched.filter((p): p is PR => !!p));
+        const connected = connect({ ...data, agents: rows }, refs);
+        return json(
+          200,
+          snapshot.parse({
+            ...data,
+            agents: connected,
+            sources,
+            projects: visible,
+            errors: { ...data.errors, ...toolErrors(catalog) },
+            csrf,
+          }),
+        );
+      }
+      if (url.pathname === "/api/trace") {
+        const id = url.searchParams.get("id");
+        if (!id || id.length > 512)
+          return json(400, { error: "Invalid issue ID." });
+        try {
+          return json(200, { trace: await services.readTrace(id) });
+        } catch {
+          return json(502, {
+            error: "Issue details unavailable. Refresh Android vitals.",
+          });
+        }
+      }
+      const path = url.pathname === "/" ? "/index.html" : url.pathname;
+      const type = contentTypes.get(extname(path));
+      if (type && /^\/(?:assets\/)?[a-zA-Z0-9._-]+$/.test(path)) {
+        const content = await readFile(
+          new URL("../dist" + path, import.meta.url),
+        ).catch(() => null);
+        if (content) {
+          res.writeHead(200, { "Content-Type": type });
+          return res.end(content);
+        }
+      }
+      json(404, { error: "Not found." });
+    } catch (error) {
+      if (error instanceof InvalidAsanaQuery)
+        return json(400, {
+          error: "Enter a project name or a valid Asana project or task link.",
+        });
+      if (error instanceof UnknownAsanaSource)
+        return json(404, {
+          error:
+            "This Asana project or task could not be found in your workspace.",
+        });
+      if (error instanceof RestrictedTask)
+        return json(403, { error: error.message });
+      const name = tool ? orchestratorNames[tool] : "the agent tool";
+      if (req.url?.startsWith("/api/projects") && req.method === "POST")
+        return json(502, {
+          error: `Could not bind the project. Check Asana and the workspace list in ${name} before retrying.`,
+        });
+      json(502, {
+        error:
+          req.method === "POST"
+            ? `No confirmation from ${name}. Check the agent before retrying.`
+            : "Refresh the dashboard to retry.",
+      });
+    }
+  };
+  const remote = publicOrigin
+    ? createServer((req, res) => serve(req, res, publicOrigin))
+    : undefined;
+  const local = createServer((req, res) => serve(req, res)).once(
+    "close",
+    () => {
+      remote?.close();
+      projects.close();
+      devices.close();
+    },
+  );
+  return { local, remote };
+}

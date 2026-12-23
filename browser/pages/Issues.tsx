@@ -1,0 +1,41 @@
+import type { Issue } from "../../shared/schema.ts";
+import { Empty } from "../components/ui.tsx";
+import type { Open } from "../lib/navigation.ts";
+import { issueEntry } from "../lib/work.ts";
+
+export function Issues({
+  list,
+  overview,
+  open,
+}: {
+  list: Issue[];
+  overview: boolean;
+  open: Open;
+}) {
+  return (
+    <section>
+      {overview && <h2>Stability</h2>}
+      <p className="muted">Top 10 per type · Last 24 complete UTC hours</p>
+      <div className="panel">
+        {list.length ? (
+          list.slice(0, overview ? 4 : undefined).map((i) => (
+            <button
+              key={i.id}
+              className="row issue"
+              onClick={() => open(issueEntry(i))}
+            >
+              <span className={i.kind === "anr" ? "waiting" : "failed"}>
+                {i.kind.toUpperCase()}
+              </span>
+              <b>{i.title}</b>
+              <span>{i.users ?? "—"} users</span>
+              <code>{i.version}</code>
+            </button>
+          ))
+        ) : (
+          <Empty>No issues to display.</Empty>
+        )}
+      </div>
+    </section>
+  );
+}

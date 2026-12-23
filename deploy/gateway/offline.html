@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark light" />
+    <meta http-equiv="refresh" content="10" />
+    <title>Ducky · Mac offline</title>
+    <style>
+      :root {
+        --bg: #0e1014;
+        --text: #e9ecf3;
+        --mid: #b5bcc9;
+        --accent: #9aafff;
+      }
+      @media (prefers-color-scheme: light) {
+        :root {
+          --bg: #f8f9fb;
+          --text: #151c2d;
+          --mid: #455269;
+          --accent: #3855b6;
+        }
+      }
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        display: grid;
+        place-items: center;
+        background: var(--bg);
+        color: var(--mid);
+        font:
+          15px/1.5 system-ui,
+          sans-serif;
+      }
+      main {
+        max-width: 340px;
+        padding: 24px;
+        text-align: center;
+      }
+      h1 {
+        margin: 12px 0;
+        font-size: 20px;
+        color: var(--text);
+      }
+      p {
+        margin: 0;
+      }
+      svg {
+        width: 32px;
+        height: 32px;
+        fill: none;
+        stroke: var(--accent);
+        stroke-width: 1.75;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <rect x="2" y="3" width="20" height="14" rx="2" />
+        <path d="M10 13V7M14 13V7M12 17v4M8 21h8" />
+      </svg>
+      <h1>Your Mac is offline</h1>
+      <p>
+        It may be asleep or disconnected. This page checks again every 10
+        seconds.
+      </p>
+    </main>
+  </body>
+</html>

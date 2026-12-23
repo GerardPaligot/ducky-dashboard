@@ -1,0 +1,409 @@
+import { taskPRs } from "../../shared/links.ts";
+import {
+  profiles,
+  type Action,
+  type Agent,
+  type AsanaSource,
+  type DuckyProject,
+  type LaunchModel,
+  type LaunchRequest,
+  type PR,
+  type Provider,
+  type Snapshot,
+} from "../../shared/schema.ts";
+
+export const demoModels: Record<Provider, LaunchModel[]> = {
+  codex: [
+    {
+      id: "demo-codex",
+      model: "Codex demo",
+      thinkingOptionIds: ["low", "high"],
+    },
+    { id: "demo-fast", model: "Fast demo", thinkingOptionIds: [] },
+  ],
+  claude: [
+    {
+      id: "demo-claude",
+      model: "Claude demo",
+      thinkingOptionIds: ["medium", "high"],
+    },
+  ],
+};
+
+const ago = (minutes: number) =>
+  new Date(Date.now() - minutes * 60000).toISOString();
+
+const titles = [
+  "Fix native input focus after restoring a tab",
+  "Improve autofill on multi-step forms",
+  "Investigate slow startup on Android 14",
+  "Migrate privacy settings to Compose",
+  "Add shortcuts to the downloads screen",
+  "Refine tab switcher animations",
+  "Update tracker blocking rules",
+  "Audit background sync retries",
+];
+
+const projects = ["Browser", "Autofill", "Performance", "Settings"].map(
+  (name, i) => ({ id: String(200 + i), name }),
+);
+
+const repository = "example/android";
+
+const pullUrl = (number: number) =>
+  "https://github.com/" + repository + "/pull/" + number;
+
+const tasks = titles.map((title, i) => ({
+  title,
+  id: String(1000 + i),
+  url: "",
+  project: projects[i % 4].name,
+  projects: [projects[i % 4]],
+  prUrls: (i === 0 ? [8426] : i === 5 ? [8411] : []).map(pullUrl),
+  due: ago(-1440 * i).slice(0, 10),
+}));
+
+const builds: [PR["ci"], PR["review"]][] = [
+  ["failed", "approved"],
+  ["passed", "changes"],
+  ["pending", "requested"],
+  ["passed", "approved"],
+  ["pending", "pending"],
+];
+
+const prs: PR[] = builds.map(([ci, review], i) => ({
+  number: 8431 - i,
+  headRefOid: "a".repeat(40),
+  baseRefName: "develop",
+  isCrossRepository: false,
+  title: titles[i],
+  url: pullUrl(8431 - i),
+  branch: [
+    "fix/input-focus",
+    "fix/autofill",
+    "perf/startup",
+    "ui/privacy",
+    "feat/downloads",
+  ][i],
+  taskId: tasks[i].id,
+  ci,
+  review,
+  updatedAt: ago([2, 8, 13, 28, 49][i]),
+  checks: ["Unit tests", "Detekt", "Build", "Lint", "UI tests"].map(
+    (name, n) => ({ name, status: n === 4 ? ci : "passed" }),
+  ),
+}));
+prs.push({
+  ...prs[3],
+  number: 8426,
+  url: pullUrl(8426),
+  title: "Test tab restore on API 35",
+  branch: "test/tab-restore",
+  taskId: undefined,
+});
+
+const sessions: [number, string, Agent["status"], string, number][] = [
+  [2, "Codex", "running", "Running tests", 1],
+  [0, "Claude", "running", "Fixing lint", 4],
+  [4, "Codex", "running", "Verifying", 6],
+  [5, "Claude", "waiting", "Needs input", 10],
+  [6, "Codex", "running", "Implementing", 18],
+  [1, "Claude", "idle", "Idle", 21],
+  [3, "Codex", "done", "Done", 23],
+];
+
+const parents = [
+  { id: "9001", name: "Privacy improvements", children: ["1003", "1007"] },
+  { id: "9002", name: "Plan the release", children: [] },
+];
+
+export function demoAsanaSearch(term: string): AsanaSource[] {
+  const id = term.match(/\/(?:task|project)\/(\d+)\/?$/)?.[1] ?? term;
+  const parent = parents.find((p) => p.id === id);
+  if (parent) return [{ id, name: parent.name, asanaKind: "task" }];
+  return projects
+    .filter(
+      (p) => p.name.toLowerCase().includes(term.toLowerCase()) || p.id === id,
+    )
+    .map((p) => ({ ...p, asanaKind: "project" }));
+}
+
+export const demo: Snapshot = {
+  sources: [
+    {
+      orchestrators: ["paseo", "orca"],
+      id: "mobile",
+      name: "Android",
+      repository,
+      workspaceCount: 4,
+      enabled: true,
+      canStart: true,
+      workspaces: ["Browser UI", "Autofill", "Performance", "Privacy"].map(
+        (name, i) => ({ name, id: "ws-" + i }),
+      ),
+    },
+    {
+      orchestrators: ["orca"],
+      id: "tools",
+      name: "Developer tools",
+      repository: "example/tools",
+      workspaceCount: 1,
+      enabled: false,
+      canStart: false,
+      workspaces: [{ id: "ws-4", name: "Tooling" }],
+    },
+  ],
+  projects: [
+    {
+      id: "browser",
+      sourceId: "mobile",
+      workspaceId: "ws-0",
+      workspaceName: "Browser UI",
+      asanaProjectId: "200",
+      asanaKind: "project",
+      name: "Browser",
+      repository,
+    },
+  ],
+  tasks,
+  prs,
+  errors: {},
+  assignments: [
+    {
+      requestId: crypto.randomUUID(),
+      projectId: "browser",
+      workspaceId: "review",
+      taskId: tasks[0].id,
+      profile: "reviewer",
+      orchestrator: "paseo",
+      provider: "codex",
+      agentId: "demo-review",
+      createdAt: ago(40),
+      status: "started",
+    },
+  ],
+  agents: [
+    ...sessions.map<Agent>(([i, provider, status, stage, minutes]) => ({
+      id: "demo-" + i,
+      // The first session runs in Orca, which cannot be stopped from Ducky.
+      orchestrator: i === 0 ? "orca" : "paseo",
+      canStop: i !== 0,
+      canOpen: i === 0,
+      title: [
+        "Restore focus on reopen",
+        "Check password handoff",
+        "Profile cold starts",
+        "Port privacy controls",
+        "Downloads shortcuts",
+        "Smooth tab gestures",
+        "Review tracker rules",
+      ][i],
+      workspace: {
+        id: "ws-" + (i % 4),
+        name: ["Browser UI", "Autofill", "Performance", "Privacy"][i % 4],
+      },
+      taskId: i === 6 ? undefined : tasks[i].id,
+      taskLinks:
+        i === 6
+          ? []
+          : [{ taskId: tasks[i].id, via: i === 2 ? "branch" : "agent" }],
+      prNumber: i < 5 ? prs[i].number : undefined,
+      prVia: i < 5 ? "branch" : undefined,
+      provider,
+      status,
+      stage,
+      updatedAt: ago(minutes),
+      branch: i < 5 ? prs[i].branch : undefined,
+    })),
+    {
+      id: "demo-review",
+      orchestrator: "paseo",
+      canStop: true,
+      canOpen: false,
+      workspace: { id: "review", name: "Review" },
+      provider: "codex",
+      title: "Review tab restoration",
+      taskId: tasks[0].id,
+      taskLinks: [{ taskId: tasks[0].id, via: "agent" }],
+      status: "done",
+      unread: true,
+      updatedAt: ago(32),
+    },
+  ],
+  issues: [
+    "WebView.onTouchEvent",
+    "TabRepository.restoreTabs",
+    "AutofillService.onFillRequest",
+    "SettingsActivity.onCreate",
+  ].map((title, i) => ({
+    title,
+    id: String(i),
+    kind: i % 2 ? "anr" : "crash",
+    users: i < 2 ? "10-99" : "1-9",
+    events: i === 0 ? "100+" : "10-99",
+    version: "5.234.0",
+    details:
+      i % 2
+        ? "Input dispatch timed out while waiting for the main thread."
+        : "IllegalStateException while accessing a detached view.",
+  })),
+};
+
+export function simulate(data: Snapshot, action: Action): Snapshot {
+  const updatedAt = ago(0);
+  if (action.type === "start") {
+    const run: Agent = {
+      id: "demo-" + action.requestId,
+      orchestrator: action.orchestrator,
+      canStop: action.orchestrator === "paseo",
+      canOpen: action.orchestrator === "orca",
+      title: action.instructions.trim() || "Asana task " + action.taskId,
+      taskId: action.taskId,
+      taskLinks: action.taskId ? [{ taskId: action.taskId, via: "agent" }] : [],
+      provider: action.provider,
+      status: "running",
+      stage: "Starting",
+      updatedAt,
+    };
+    return { ...data, agents: [run, ...data.agents] };
+  }
+  if (action.type === "open") return data;
+  return {
+    ...data,
+    agents: data.agents.map((agent) =>
+      agent.id !== action.id
+        ? agent
+        : {
+            ...agent,
+            status: "idle",
+            stage: "Stopped",
+            updatedAt,
+          },
+    ),
+  };
+}
+
+export function simulateLaunch(
+  data: Snapshot,
+  project: DuckyProject,
+  launch: LaunchRequest,
+): Snapshot {
+  const {
+    requestId,
+    taskId,
+    projectId,
+    profile,
+    provider,
+    prNumber,
+    revision,
+  } = launch;
+  const previous = data.agents.find(
+    (agent) => agent.id === launch.existingAgentId,
+  );
+  const agentId = previous?.id ?? "demo-" + requestId;
+  const createdAt = ago(0);
+  const run: Agent = {
+    ...previous,
+    id: agentId,
+    orchestrator: launch.orchestrator,
+    canStop: launch.orchestrator === "paseo",
+    canOpen: launch.orchestrator === "orca",
+    launchId: requestId,
+    title: previous?.title ?? profiles.find((p) => p.id === profile)!.label,
+    provider,
+    unread: false,
+    stage: "Starting",
+    updatedAt: createdAt,
+    status: "running",
+    taskId: taskId ?? previous?.taskId,
+    prNumber: prNumber ?? previous?.prNumber,
+    workspace: previous?.workspace ?? {
+      id: agentId,
+      name: project.workspaceName,
+    },
+  };
+  return {
+    ...data,
+    agents: [run, ...data.agents.filter((agent) => agent.id !== agentId)],
+    assignments: [
+      {
+        requestId,
+        taskId,
+        projectId,
+        profile,
+        orchestrator: launch.orchestrator,
+        provider,
+        model: launch.model,
+        reasoning: launch.reasoning,
+        prNumber,
+        revision,
+        agentId,
+        workspaceId: run.workspace?.id,
+        createdAt,
+        status: "started",
+      },
+      ...(data.assignments ?? []),
+    ],
+  };
+}
+
+export function demoSnapshot(
+  example: Snapshot,
+  project?: DuckyProject,
+): Snapshot {
+  const enabled = example.sources?.filter((p) => p.enabled) ?? [];
+  if (!project)
+    return {
+      ...example,
+      agents: enabled.some((p) => p.id === "mobile") ? example.agents : [],
+      projects: example.projects?.filter((p) =>
+        enabled.some((e) => e.id === p.sourceId),
+      ),
+    };
+  const parent = parents.find((p) => p.id === project.asanaProjectId);
+  const tasks = example.tasks.filter((t) =>
+    project.asanaKind === "task"
+      ? parent?.children.includes(t.id)
+      : t.projects?.some((p) => p.id === project.asanaProjectId),
+  );
+  if (parent?.id === "9001")
+    tasks.splice(
+      1,
+      0,
+      {
+        id: "9010",
+        title: "Review system theme colors",
+        parentId: "1003",
+        completed: true,
+        url: "",
+      },
+      { id: "9011", title: "Verify text contrast", parentId: "9010", url: "" },
+    );
+  if (project.asanaProjectId === "200")
+    tasks.push({
+      id: "2000",
+      title: "Add a shortcut for new tabs",
+      project: "Browser",
+      url: "",
+    });
+  const assignments = example.assignments?.filter(
+    (a) => a.projectId === project.id,
+  );
+  return {
+    projects: [project],
+    assignments,
+    agents: example.agents.filter(
+      (a) =>
+        a.workspace?.id === project.workspaceId ||
+        assignments?.some((assignment) => assignment.agentId === a.id),
+    ),
+    tasks,
+    prs: example.prs.filter(
+      (p) =>
+        project.repository === repository &&
+        tasks.some((t) => taskPRs(t.id, example).includes(p)),
+    ),
+    issues: [],
+    errors: {},
+  };
+}

@@ -1,0 +1,21 @@
+# Ducky
+
+A dashboard for coding agents, Asana tasks, GitHub pull requests and Play Console issues. It runs on the owner's Mac.
+
+- `browser/` is the React page: `pages/`, `panels/` (dialogs), `components/`, `lib/`.
+- `server/` is the Node server: `orchestrators/` (Paseo, Orca), `sources/` (Asana, GitHub, Play Console), `storage/` (SQLite).
+- `shared/` holds the schemas, prompts and link rules that both sides use.
+- `proofs/` drives the page in Chrome. `deploy/` prepares access from other devices.
+
+## Rules
+
+- Never send a POST to port 4179 or write to `~/.ducky`. That is the owner's live copy, and it can start agents. Use `/?demo` or a scratch database.
+- Never put real task titles, names or IDs in code, tests or logs.
+- Run `npm run check` before you finish. After a visible change, also run `npm run proof`.
+- Commit, deploy or contact the VPS only when the owner asks.
+
+## Read when needed
+
+- [Architecture](.agents/docs/architecture.md) before a change that spans several folders.
+- [Quality](.agents/docs/quality.md) before writing tests or reviewing.
+- [User guide](docs/guide.md) for what the product does and its settings.

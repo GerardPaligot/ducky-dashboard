@@ -1,0 +1,10 @@
+import { homedir } from "node:os";
+import { resolve } from "node:path";
+
+export const expandHome = (path: string) =>
+  path.replace(/^~\//, () => homedir() + "/");
+
+// The checkout whose pull requests, tasks and global runs Ducky shows.
+export const repository = resolve(
+  expandHome(process.env.DUCKY_REPOSITORY || "."),
+);

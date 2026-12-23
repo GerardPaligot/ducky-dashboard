@@ -1,0 +1,11 @@
+# Quality
+
+- Test what a caller can observe: HTTP answers, commands sent to a tool, visible text. Do not test private functions.
+- Put each test beside its code as `<name>.test.ts`. Fake the command runner or `read`. Never call a real CLI from a test.
+- Import `server/fixture.ts` first when a test needs the followed checkout.
+- Fix a bug by first writing a test that fails because of it.
+- Validate data where it enters: CLI output, request bodies, stored records. Trust the types after that.
+- Show a failure as a failure. An empty list means "nothing found", so never return one after an error.
+- Error messages say what the user can do. They never contain command output.
+- Prefer deleting code to adding options. Add an abstraction when a second caller exists.
+- Comment only a reason that the code cannot show. Keep it short.

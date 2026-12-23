@@ -1,0 +1,7 @@
+node_modules/
+dist/
+proofs/output/
+.env
+.DS_Store
+.serena/
+.code-review-graph/

@@ -1,0 +1,171 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
+import { connect, requestLinks } from "./connections.ts";
+import { workspaceLinks, taskPRs } from "../shared/links.ts";
+import { type Agent, type Snapshot } from "../shared/schema.ts";
+
+const agent: Agent = {
+  orchestrator: "paseo",
+  canStop: true,
+  canOpen: false,
+  id: "a",
+  workspace: { id: "w", name: "Android" },
+  title: "Fix",
+  provider: "codex",
+  updatedAt: "",
+  status: "idle",
+  branch: "fix",
+};
+const data: Snapshot = {
+  agents: [agent],
+  tasks: [
+    {
+      id: "1",
+      title: "Fix it",
+      url: "",
+      projects: [{ id: "a", name: "Android" }],
+      prUrls: ["https://github.com/org/repo/pull/2"],
+    },
+  ],
+  prs: [
+    {
+      number: 1,
+      title: "Change",
+      branch: "fix",
+      url: "https://github.com/org/repo/pull/1",
+      taskIds: ["1"],
+      ci: "passed",
+      review: "approved",
+      isCrossRepository: false,
+    },
+    {
+      number: 2,
+      title: "Second",
+      branch: "second",
+      url: "https://github.com/org/repo/pull/2",
+      ci: "passed",
+      review: "approved",
+    },
+  ],
+  issues: [],
+  errors: {},
+};
+
+test("A workspace can identify a project without assigning every agent to its current branch", () => {
+  const agents = connect(
+    { ...data, agents: [agent, { ...agent, id: "b", taskId: "1" }] },
+    new Map(),
+  );
+  assert.deepEqual(agents[0].taskLinks, []);
+  assert.equal(agents[0].prNumber, undefined);
+  assert.deepEqual(agents[1].taskLinks, [{ taskId: "1", via: "agent" }]);
+  assert.deepEqual(
+    taskPRs("1", data).map((p) => p.number),
+    [1, 2],
+  );
+  assert.deepEqual(workspaceLinks({ ...data, agents })[0].projects, [
+    { id: "a", name: "Android", via: "task" },
+  ]);
+  assert.equal(workspaceLinks(data)[0].projects[0].via, "name");
+  assert.equal(
+    workspaceLinks({
+      ...data,
+      tasks: [
+        ...data.tasks,
+        { ...data.tasks[0], id: "2", projects: [{ id: "b", name: "Android" }] },
+      ],
+    })[0].projects.length,
+    0,
+  );
+});
+test("A single agent can follow a local branch to a PR and task. A fork cannot claim that branch", () => {
+  assert.deepEqual(connect(data, new Map())[0].taskLinks, [
+    { taskId: "1", via: "branch" },
+  ]);
+  assert.deepEqual(
+    connect(
+      { ...data, prs: [{ ...data.prs[0], isCrossRepository: true }] },
+      new Map(),
+    )[0].taskLinks,
+    [],
+  );
+});
+test("Paseo request lookup keeps only an unambiguous initial reference from eligible agents", () => {
+  const db = new DatabaseSync(":memory:");
+  try {
+    db.exec(`CREATE TABLE timeline_scopes(id INTEGER,agent_id TEXT,subagent_id TEXT);
+ CREATE TABLE timeline_rows(scope_id INTEGER,seq_start INTEGER,item_type TEXT,retired_by INTEGER,row TEXT);
+ INSERT INTO timeline_scopes VALUES (1,'a',NULL),(2,'b',NULL),(3,'c',NULL);`);
+    const insert = db.prepare(
+      "INSERT INTO timeline_rows VALUES (?,?,'user_message',NULL,?)",
+    );
+    const url = "https://app.asana.com/1/9/task/";
+    for (const [scope, seq, text] of [
+      [1, 1, "private\nAsana task: " + url + "1"],
+      [1, 2, url + "2"],
+      [2, 1, url + "2 " + url + "3"],
+      [3, 1, url + "4"],
+    ])
+      insert.run(scope, seq, JSON.stringify({ item: { text } }));
+    const refs = requestLinks(db, [
+      agent,
+      { ...agent, id: "b" },
+      { ...agent, id: "c", branch: undefined },
+    ]);
+    assert.deepEqual([...refs], [["a", { taskId: "1" }]]);
+    assert.deepEqual(connect(data, refs)[0].taskLinks, [
+      { taskId: "1", via: "request" },
+    ]);
+  } finally {
+    db.close();
+  }
+});
+
+test("Only a unique title can suggest a task, and only this repository's PR URL can suggest a PR", () => {
+  const a = { ...agent, title: " fix   IT " };
+  assert.deepEqual(connect({ ...data, agents: [a] }, new Map())[0].taskLinks, [
+    { taskId: "1", via: "name" },
+  ]);
+  const duplicate = {
+    ...data,
+    agents: [a],
+    tasks: [...data.tasks, { ...data.tasks[0], id: "2" }],
+    prs: [],
+  };
+  assert.deepEqual(connect(duplicate, new Map())[0].taskLinks, []);
+  assert.deepEqual(
+    connect(
+      data,
+      new Map([[agent.id, { prUrl: "https://github.com/else/repo/pull/1" }]]),
+    )[0].taskLinks,
+    [],
+  );
+  assert.deepEqual(
+    connect(data, new Map([[agent.id, { prUrl: data.prs[0].url }]]))[0]
+      .taskLinks,
+    [{ taskId: "1", via: "request" }],
+  );
+});
+
+test("A PR on the first line survives a related Asana link in a later sentence", () => {
+  const db = new DatabaseSync(":memory:");
+  try {
+    db.exec(`CREATE TABLE timeline_scopes(id INTEGER,agent_id TEXT,subagent_id TEXT);
+ CREATE TABLE timeline_rows(scope_id INTEGER,seq_start INTEGER,item_type TEXT,retired_by INTEGER,row TEXT);
+ INSERT INTO timeline_scopes VALUES (1,'a',NULL);`);
+    const prUrl = "https://github.com/org/repo/pull/1";
+    db.prepare(
+      "INSERT INTO timeline_rows VALUES (1,1,'user_message',NULL,?)",
+    ).run(
+      JSON.stringify({
+        item: {
+          text: prUrl + "\nThe design is at https://app.asana.com/1/9/task/4",
+        },
+      }),
+    );
+    assert.deepEqual([...requestLinks(db, [agent])], [["a", { prUrl }]]);
+  } finally {
+    db.close();
+  }
+});

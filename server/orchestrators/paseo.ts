@@ -1,0 +1,355 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { z } from "zod";
+import { expandHome } from "../config.ts";
+import { launchModels, type Agent } from "../../shared/schema.ts";
+import {
+  createTimeout,
+  execute,
+  notInstalled,
+  options,
+  real,
+  type Inventory,
+  type Orchestrator,
+  type SourceRef,
+} from "./index.ts";
+
+export async function paseo(args: string[]): Promise<unknown> {
+  // Paseo treats an inherited caller as the parent even with an explicit workspace.
+  const env = { ...process.env };
+  delete env.PASEO_AGENT_ID;
+  delete env.PASEO_AGENT_CWD;
+  delete env.PASEO_WORKSPACE_ID;
+  const creates =
+    args[0] === "run" || (args[0] === "workspace" && args[1] === "create");
+  const { stdout } = await execute("paseo", args, {
+    ...options,
+    env,
+    timeout: creates ? createTimeout : options.timeout,
+  });
+  const response: unknown = stdout.trim() ? JSON.parse(stdout) : {};
+  if (
+    response &&
+    typeof response === "object" &&
+    "error" in response &&
+    response.error
+  )
+    throw Error();
+  return response;
+}
+
+const row = z.object({
+  id: z.string(),
+  name: z.string().nullable(),
+  provider: z.string(),
+  status: z.string(),
+  updatedAt: z.string(),
+  cwd: z.string(),
+  workspaceId: z.string().nullish(),
+  waitingOn: z.number().optional(),
+  archivedAt: z.string().nullish(),
+  background: z.boolean().optional(),
+  backgroundWork: z.object({ count: z.number() }).nullish(),
+  labels: z
+    .object({
+      asana: z.string().optional(),
+      ducky: z.string().optional(),
+      factory: z.string().optional(),
+    })
+    .nullish(),
+});
+
+const daemon = z.object({
+  serverId: z.string().min(1),
+  home: z.string().optional(),
+});
+
+const attention = z.object({
+  id: z.string(),
+  requiresAttention: z.boolean(),
+  attentionReason: z.enum(["finished", "permission", "error"]).nullish(),
+  archivedAt: z.nullish(z.string()),
+});
+
+// The CLI list omits the daemon's read state. Never consult another host's records.
+async function localAttention(
+  home: string | undefined,
+  id: string,
+  cwd: string,
+) {
+  if (process.env.PASEO_HOST || !home || !/^[\w-]+$/.test(id)) return;
+  const folder = cwd.replace(/^\/+/, "").replaceAll("/", "-");
+  if (!folder || folder === "." || folder === "..") return;
+  try {
+    const data = await readFile(
+      join(home, "agents", folder, id + ".json"),
+      "utf8",
+    );
+    const state = attention.parse(JSON.parse(data));
+    if (state.id === id && !state.archivedAt)
+      return state.requiresAttention ? state.attentionReason : "read";
+  } catch {
+    // Older daemons may not store a local attention record.
+  }
+}
+
+function statusOf(
+  agent: z.infer<typeof row>,
+  reason: Awaited<ReturnType<typeof localAttention>>,
+): Agent["status"] {
+  if (agent.status === "waiting" || reason === "permission") return "waiting";
+  // Paseo counts background work and awaited agents here, not questions for the user.
+  if (agent.waitingOn || agent.backgroundWork?.count) return "running";
+  switch (agent.status) {
+    case "running":
+    case "initializing":
+      return "running";
+    case "failed":
+    case "error":
+      return "failed";
+    default:
+      if (reason === "error") return "failed";
+      if (reason === "finished") return "done";
+      return ["done", "closed", "completed"].includes(agent.status)
+        ? "done"
+        : "idle";
+  }
+}
+
+const projectList = z.array(
+  z.object({
+    projectId: z.string().min(1),
+    name: z.string(),
+    path: z.string(),
+    kind: z.string(),
+  }),
+);
+
+const workspaceList = z.array(
+  z.object({
+    workspaceId: z.string(),
+    name: z.string(),
+    project: z.string().nullish(),
+    cwd: z.string().min(1),
+  }),
+);
+
+export function createPaseo(run: typeof paseo = paseo): Orchestrator {
+  // Another daemon's paths must never merge with local checkouts.
+  const onHost = (path: string) =>
+    process.env.PASEO_HOST
+      ? process.env.PASEO_HOST + ":" + expandHome(path)
+      : expandHome(path);
+  const workspaces = async () =>
+    workspaceList.parse(
+      await run(["workspace", "ls", "--background", "--json"]),
+    );
+
+  async function createWorktree(
+    source: SourceRef,
+    base: string,
+    branch: string,
+    title?: string,
+  ) {
+    const output = await run([
+      "workspace",
+      "create",
+      "--json",
+      "--isolation",
+      "worktree",
+      "--mode",
+      "branch-off",
+      "--base",
+      base,
+      "--new-branch",
+      branch,
+      "--project",
+      source.handle,
+      "--path",
+      source.root,
+      ...(title ? ["--title", title] : []),
+      "--no-background",
+    ]);
+    const result = z
+      .object({
+        workspaceId: z.string().min(1),
+        project: z.literal(source.name),
+        isolation: z.literal("worktree"),
+        background: z.literal(false),
+        name: z.string(),
+        cwd: z.string().min(1).optional(),
+      })
+      .parse(output);
+    const cwd =
+      result.cwd ??
+      (await workspaces()).find((w) => w.workspaceId === result.workspaceId)
+        ?.cwd;
+    if (!cwd) throw Error();
+    return {
+      handle: result.workspaceId,
+      id: await real(onHost(cwd)),
+      name: result.name,
+    };
+  }
+
+  async function inventory(): Promise<Inventory> {
+    const [projects, listed, info, list] = await Promise.all([
+      run(["project", "ls", "--json"]).then((v) => projectList.parse(v)),
+      workspaces(),
+      run(["daemon", "status", "--json"])
+        .then((v) => daemon.parse(v))
+        .catch(() => undefined),
+      run(["ls", "--global", "--background", "--json"]),
+    ]);
+    // The CLI reports a project name on workspace rows. Duplicate names cannot identify an owner.
+    const owned = listed.flatMap((w) => {
+      const owners = projects.filter((p) => p.name === w.project);
+      return owners.length === 1
+        ? [{ ...w, root: onHost(owners[0].path) }]
+        : [];
+    });
+    const rows = z
+      .array(row)
+      .parse(list)
+      .filter(
+        (a) =>
+          !a.archivedAt && owned.some((w) => w.workspaceId === a.workspaceId),
+      );
+    return {
+      projects: projects.map((p) => ({
+        root: onHost(p.path),
+        name: p.name,
+        handle: p.projectId,
+        git: p.kind === "git",
+      })),
+      workspaces: owned.map((w) => ({
+        path: onHost(w.cwd),
+        root: w.root,
+        name: w.name,
+        handle: w.workspaceId,
+      })),
+      agents: await Promise.all(
+        rows.map(async (agent) => {
+          const { id, provider, updatedAt, cwd } = agent;
+          const title = agent.name || "Untitled agent";
+          const reason = await localAttention(info?.home, id, expandHome(cwd));
+          const status = statusOf(agent, reason);
+          const label = agent.labels?.asana;
+          return {
+            id,
+            title,
+            parsableTitle:
+              title.length === 60 ? title.replace(/\d+$/, "") : title,
+            provider,
+            updatedAt,
+            cwd,
+            path: onHost(
+              owned.find((w) => w.workspaceId === agent.workspaceId)!.cwd,
+            ),
+            status,
+            unread:
+              status === "failed"
+                ? reason === "read"
+                  ? false
+                  : undefined
+                : status === "done" && reason === "finished",
+            url: info
+              ? `paseo://h/${encodeURIComponent(info.serverId)}/agent/${encodeURIComponent(id)}`
+              : undefined,
+            launchId: agent.labels?.ducky ?? agent.labels?.factory,
+            taskId: label && /^\d+$/.test(label) ? label : undefined,
+            reusable:
+              !agent.background &&
+              ["idle", "done", "completed", "closed"].includes(agent.status) &&
+              !rows.some(
+                (other) =>
+                  other.cwd === cwd &&
+                  other.id !== id &&
+                  (other.waitingOn ||
+                    other.backgroundWork?.count ||
+                    ![
+                      "idle",
+                      "done",
+                      "completed",
+                      "closed",
+                      "error",
+                      "failed",
+                    ].includes(other.status)),
+              ),
+          };
+        }),
+      ),
+    };
+  }
+
+  return {
+    id: "paseo",
+    inventory: () =>
+      inventory().catch((error) => {
+        if (notInstalled(error)) return null;
+        throw error;
+      }),
+    async models(provider) {
+      return launchModels.parse(
+        await run(["provider", "models", provider, "--json"]),
+      );
+    },
+    async createWorkspace(source, base, branch, title) {
+      const { id, name } = await createWorktree(source, base, branch, title);
+      return { id, name };
+    },
+    async launch(source, base, branch, request) {
+      const workspace = await createWorktree(source, base, branch);
+      const result = await run([
+        "run",
+        "--json",
+        "--no-wait",
+        "--provider",
+        request.provider,
+        ...(request.model ? ["--model", request.model] : []),
+        ...(request.reasoning ? ["--thinking", request.reasoning] : []),
+        "--workspace",
+        workspace.handle,
+        "--label",
+        "ducky=" + request.requestId,
+        ...(request.taskId ? ["--label", "asana=" + request.taskId] : []),
+        ...(request.title ? ["--title", request.title] : []),
+        "--",
+        request.prompt,
+      ]);
+      const parsed = z
+        .object({
+          agentId: z.string().optional(),
+          id: z.string().optional(),
+          workspaceId: z.literal(workspace.handle).nullish(),
+        })
+        .parse(result);
+      return {
+        agentId: z
+          .string()
+          .min(1)
+          .parse(parsed.agentId ?? parsed.id),
+        workspaceId: workspace.id,
+      };
+    },
+    async send(agent, prompt) {
+      const result = await run([
+        "send",
+        "--json",
+        "--no-wait",
+        "--behavior",
+        "queue",
+        "--",
+        agent.id,
+        prompt,
+      ]);
+      z.object({
+        agentId: z.literal(agent.id),
+        status: z.enum(["sent", "queued", "delivered"]),
+      }).parse(result);
+    },
+    async stop(agent) {
+      await run(["stop", "--json", agent.id]);
+    },
+  };
+}

@@ -1,0 +1,71 @@
+import { Box } from "lucide-react";
+import { type Open } from "../lib/navigation.ts";
+import { agentEntry, taskIds } from "../lib/work.ts";
+import {
+  orchestratorNames,
+  type Agent,
+  type Snapshot,
+} from "../../shared/schema.ts";
+import { AgentLink } from "./AgentLink.tsx";
+import { Empty, Status } from "./ui.tsx";
+
+export function AgentTasks({ agent, data }: { agent: Agent; data: Snapshot }) {
+  const ids = taskIds(agent, data);
+  return (
+    <span className="agent-tasks">
+      {ids.length
+        ? ids.map((id) => (
+            <span key={id}>
+              {data.tasks.find((t) => t.id === id)?.title ??
+                "Asana task #" + id}
+            </span>
+          ))
+        : "No linked task"}
+    </span>
+  );
+}
+
+export function Agents({
+  list,
+  open,
+  data,
+}: {
+  list: Agent[];
+  open: Open;
+  data: Snapshot;
+}) {
+  if (!list.length) return <Empty>No agents to display.</Empty>;
+  return (
+    <>
+      <div className="row agent cols">
+        <span>Provider</span>
+        <span>Session</span>
+        <span>Asana task</span>
+        <span>Status</span>
+      </div>
+      {list.map((a) => (
+        <div className="session" key={a.id}>
+          <button className="row agent" onClick={() => open(agentEntry(a))}>
+            <span className="provider">
+              <Box
+                className={
+                  a.provider.toLowerCase().includes("claude") ? "clay" : "blue"
+                }
+              />
+              <span>
+                {a.provider}
+                <small className="block muted">
+                  {orchestratorNames[a.orchestrator]}
+                </small>
+              </span>
+            </span>
+            <b>{a.title}</b>
+            <AgentTasks agent={a} data={data} />
+            <Status tone={a.status}>{a.status}</Status>
+          </button>
+          <AgentLink agent={a} />
+        </div>
+      ))}
+    </>
+  );
+}

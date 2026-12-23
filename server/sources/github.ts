@@ -1,0 +1,246 @@
+import { z } from "zod";
+import { type CI, type PR } from "../../shared/schema.ts";
+import { asanaTaskIds } from "./asana.ts";
+import { cached } from "./cache.ts";
+import { type Read } from "./run.ts";
+
+const check = z.object({
+  name: z.string().optional(),
+  workflowName: z.string().nullish(),
+  context: z.string().optional(),
+  conclusion: z.string().nullish(),
+  state: z.string().optional(),
+  status: z.string().optional(),
+});
+
+export const pullRequest = z.object({
+  number: z.number().int(),
+  title: z.string(),
+  url: z.string().regex(/^https:\/\/github\.com\//),
+  headRefName: z.string(),
+  headRefOid: z
+    .string()
+    .regex(/^[a-f0-9]{40}$/)
+    .optional(),
+  baseRefName: z.string().optional(),
+  body: z.string().nullish(),
+  reviewDecision: z.string().nullish(),
+  reviewRequests: z.array(z.unknown()).nullish(),
+  latestReviews: z.array(z.object({ state: z.string() })).nullish(),
+  isDraft: z.boolean().optional(),
+  isCrossRepository: z.boolean().optional(),
+  updatedAt: z.string().optional(),
+  statusCheckRollup: z.array(check).nullish(),
+});
+
+function checkStatus(c: z.infer<typeof check>): CI {
+  switch (c.conclusion || c.state || c.status) {
+    case "FAILURE":
+    case "ERROR":
+    case "CANCELLED":
+    case "ACTION_REQUIRED":
+    case "TIMED_OUT":
+    case "STARTUP_FAILURE":
+    case "STALE":
+      return "failed";
+    case "EXPECTED":
+    case "PENDING":
+    case "QUEUED":
+    case "WAITING":
+    case "IN_PROGRESS":
+    case "REQUESTED":
+      return "pending";
+    case "SUCCESS":
+      return "passed";
+    default:
+      return "unknown";
+  }
+}
+
+// The rollup includes superseded runs and omits the event that distinguishes
+// same-name jobs. gh pr checks resolves both on the current PR head.
+async function currentChecks(
+  read: Read,
+  repo: string,
+  row: z.infer<typeof pullRequest>,
+): Promise<z.infer<typeof check>[]> {
+  const checks = row.statusCheckRollup ?? [];
+  const unique = new Map<string, z.infer<typeof check>>();
+  for (const [index, run] of checks.entries()) {
+    const key = run.name
+      ? JSON.stringify([run.workflowName, run.name])
+      : String(index);
+    unique.set(key, unique.has(key) ? { name: run.name } : run);
+  }
+  // gh exposes the rollup as a bare list capped at one 100-context page, with
+  // no totalCount or pageInfo, so a full page may hide later reruns.
+  if (unique.size === checks.length && checks.length < 100) return checks;
+  try {
+    const current = await read("gh", [
+      "pr",
+      "checks",
+      String(row.number),
+      "--repo",
+      repo,
+      "--json",
+      "name,state",
+    ]);
+    return z
+      .array(z.object({ name: z.string(), state: z.string() }))
+      .nonempty()
+      .parse(current)
+      .map(({ name, state }) => ({ name, conclusion: state }));
+  } catch {
+    const known = [...unique.values()];
+    return checks.length < 100
+      ? known
+      : [...known, { name: "Checks beyond the first 100" }];
+  }
+}
+
+function prTaskIds(body = "") {
+  const headers = body.match(/^[ \t]*[*_]*asana[*_]*[ \t]*:.*$/gim);
+  return asanaTaskIds(headers?.join("\n") ?? body);
+}
+
+export async function toPR(
+  read: Read,
+  repo: string,
+  row: z.infer<typeof pullRequest>,
+  reviewRequestedFromMe: boolean,
+  taskIds = prTaskIds(row.body ?? ""),
+): Promise<PR> {
+  const checks = (await currentChecks(read, repo, row))
+    .filter((c) => c.conclusion !== "SKIPPED" && c.conclusion !== "NEUTRAL")
+    .map((c) => ({
+      name: c.name || c.context || "Check",
+      status: checkStatus(c),
+    }));
+  const states = new Set(checks.map((c) => c.status));
+  const ci = states.has("failed")
+    ? "failed"
+    : states.has("pending")
+      ? "pending"
+      : states.size === 1 && states.has("passed")
+        ? "passed"
+        : "unknown";
+  const decision = row.reviewDecision;
+  const changes =
+    decision === "CHANGES_REQUESTED" ||
+    (!decision &&
+      row.latestReviews?.some((r) => r.state === "CHANGES_REQUESTED"));
+  const approved =
+    decision === "APPROVED" ||
+    (!decision && row.latestReviews?.some((r) => r.state === "APPROVED"));
+  const requested = reviewRequestedFromMe || row.reviewRequests?.length;
+  const review = changes
+    ? "changes"
+    : requested
+      ? "requested"
+      : approved
+        ? "approved"
+        : decision === "REVIEW_REQUIRED"
+          ? "pending"
+          : "unknown";
+  return {
+    number: row.number,
+    title: row.title,
+    url: row.url,
+    branch: row.headRefName,
+    headRefOid: row.headRefOid,
+    baseRefName: row.baseRefName,
+    taskId: taskIds[0],
+    taskIds,
+    isCrossRepository: row.isCrossRepository,
+    ci,
+    checks,
+    review,
+    draft: row.isDraft,
+    updatedAt: row.updatedAt,
+    reviewRequestedFromMe,
+  };
+}
+
+export async function repository(read: Read) {
+  const remote = z
+    .string()
+    .parse(await read("git", ["remote", "get-url", "origin"]));
+  const repo = remote.match(
+    /^(?:https:\/\/github\.com\/|(?:ssh:\/\/)?git@github\.com[:/])([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/,
+  )?.[1];
+  if (!repo) throw Error("No GitHub origin");
+  return repo;
+}
+
+export const prFields =
+  "number,title,url,headRefName,headRefOid,baseRefName,isDraft,isCrossRepository,reviewDecision,reviewRequests,latestReviews,statusCheckRollup,updatedAt";
+
+export function validRepository(repository: string) {
+  return (
+    /^[a-z0-9][a-z0-9-]*\/[\w.-]+$/i.test(repository) &&
+    !/\/\.{1,2}$/.test(repository)
+  );
+}
+
+export function matchesRepo(
+  row: { url: string; number: number },
+  repo: string,
+) {
+  return (
+    row.url.toLowerCase() ===
+    `https://github.com/${repo.toLowerCase()}/pull/${row.number}`
+  );
+}
+
+export async function github(read: Read, repo: string, team = false) {
+  const list = async (args: string[]) =>
+    z
+      .array(pullRequest)
+      .parse(
+        await read("gh", [
+          "pr",
+          "list",
+          "--repo",
+          repo,
+          "--state",
+          "open",
+          "--limit",
+          "50",
+          "--json",
+          prFields + ",body",
+          ...args,
+        ]),
+      );
+  const [mine, requests] = team
+    ? [(await list([])).filter((row) => matchesRepo(row, repo)), []]
+    : await Promise.all([
+        list(["--author", "@me"]),
+        list(["--search", "review-requested:@me"]),
+      ]);
+  const rows = new Map(mine.map((row) => [row.number, row]));
+  for (const row of requests) rows.set(row.number, row);
+  const requested = new Set(requests.map((row) => row.number));
+  return [...rows.values()].map((row) => {
+    const taskIds = prTaskIds(row.body ?? "");
+    return {
+      number: row.number,
+      url: row.url,
+      branch: row.isCrossRepository === false ? row.headRefName : undefined,
+      taskIds,
+      resolve: cached(
+        () => toPR(read, repo, row, requested.has(row.number), taskIds),
+        60,
+      ),
+    };
+  });
+}
+
+// Defer extra GitHub calls until the project has filtered unrelated PRs.
+export async function resolvePRs(pending: Awaited<ReturnType<typeof github>>) {
+  const prs: PR[] = [];
+  while (pending.length) {
+    const batch = pending.splice(0, 5);
+    prs.push(...(await Promise.all(batch.map((row) => row.resolve()))));
+  }
+  return prs;
+}

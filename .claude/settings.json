@@ -1,0 +1,13 @@
+{
+  "extraKnownMarketplaces": {
+    "vps-plugin": {
+      "source": {
+        "source": "directory",
+        "path": "/Users/gpaligot/Documents/workspace/vps-plugin"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "vps@vps-plugin": true
+  }
+}

@@ -1,0 +1,355 @@
+import { z } from "zod";
+
+const text = z.string();
+
+const ci = z.enum(["pending", "passed", "failed", "unknown"]);
+
+export const orchestratorId = z.enum(["paseo", "orca"]);
+
+export type OrchestratorId = z.infer<typeof orchestratorId>;
+
+export const orchestratorNames: Record<OrchestratorId, string> = {
+  paseo: "Paseo",
+  orca: "Orca",
+};
+
+export const agent = z.object({
+  orchestrator: orchestratorId,
+  canStop: z.boolean(),
+  canOpen: z.boolean(),
+  launchId: text.optional(),
+  reusable: z.boolean().optional(),
+  unread: z.boolean().optional(),
+  id: text,
+  title: text,
+  provider: text,
+  updatedAt: text,
+  status: z.enum(["running", "waiting", "idle", "failed", "done"]),
+  taskId: text.optional(),
+  branch: text.optional(),
+  cwd: text.optional(),
+  stage: text.optional(),
+  url: text.optional(),
+  prNumber: z.number().optional(),
+  prRepository: text.optional(),
+  prVia: z.enum(["title", "branch", "request"]).optional(),
+  workspace: z.object({ id: text, name: text }).optional(),
+  taskLinks: z
+    .array(
+      z.object({
+        taskId: text,
+        // "title" is a PR number in the title. "name" is only a matching name.
+        via: z.enum(["agent", "title", "branch", "request", "name"]),
+      }),
+    )
+    .optional(),
+});
+
+export const task = z.object({
+  parentId: text.optional(),
+  id: text,
+  title: text,
+  url: text,
+  project: text.optional(),
+  projects: z
+    .array(
+      z.object({ id: text, name: text, inherited: z.boolean().optional() }),
+    )
+    .optional(),
+  prUrls: z.array(text).optional(),
+  linkedOnly: z.boolean().optional(),
+  due: text.optional(),
+  completed: z.boolean().optional(),
+});
+
+export const pr = z.object({
+  headRefOid: text.optional(),
+  baseRefName: text.optional(),
+  number: z.number(),
+  title: text,
+  url: text,
+  branch: text,
+  taskId: text.optional(),
+  taskIds: z.array(text).optional(),
+  isCrossRepository: z.boolean().optional(),
+  ci,
+  checks: z.array(z.object({ name: text, status: ci })).optional(),
+  review: z.enum(["approved", "requested", "changes", "pending", "unknown"]),
+  reviewRequestedFromMe: z.boolean().optional(),
+  draft: z.boolean().optional(),
+  updatedAt: text.optional(),
+});
+
+export const taskContext = z.object({
+  task,
+  prs: z.array(pr),
+  partial: z.boolean().optional(),
+});
+
+const issue = z.object({
+  id: text,
+  title: text,
+  url: text.optional(),
+  kind: z.enum(["crash", "anr"]),
+  users: z.union([z.number(), text]).optional(),
+  events: z.union([z.number(), text]).optional(),
+  version: text.optional(),
+  details: text.optional(),
+  lastSeen: text.optional(),
+});
+
+const resourceId = text
+  .min(1)
+  .max(2048)
+  .regex(/^[^\x00-\x1f]+$/u);
+
+export const workspace = z.object({ id: resourceId, name: text });
+
+// Projects and workspaces are identified by their checkout path.
+export const sourceProject = z.object({
+  id: resourceId,
+  orchestrators: z.array(orchestratorId),
+  name: text,
+  enabled: z.boolean(),
+  repository: text.optional(),
+  workspaceCount: z.number(),
+  workspaces: z.array(workspace),
+  canStart: z.boolean(),
+});
+
+export type SourceProject = z.infer<typeof sourceProject>;
+
+export const asanaKind = z.enum(["project", "task"]);
+
+export type AsanaKind = z.infer<typeof asanaKind>;
+
+export const asanaSource = z.object({ id: text, name: text, asanaKind });
+
+export type AsanaSource = z.infer<typeof asanaSource>;
+
+export const duckyProject = z.object({
+  id: text,
+  name: text,
+  repository: text,
+  sourceId: resourceId,
+  workspaceId: resourceId,
+  workspaceName: text,
+  asanaProjectId: text,
+  asanaKind,
+});
+
+export type DuckyProject = z.infer<typeof duckyProject>;
+
+export const selection = z.strictObject({ ids: z.array(resourceId).max(500) });
+
+const binding = {
+  asanaKind: asanaKind.default("project"),
+  sourceId: resourceId,
+  asanaProjectId: text.regex(/^\d{1,32}$/),
+};
+
+export const projectRequest = z.union([
+  z.strictObject({ ...binding, workspaceId: resourceId }),
+  z.strictObject({
+    ...binding,
+    orchestrator: orchestratorId,
+    workspaceName: text
+      .trim()
+      .min(1)
+      .max(120)
+      .regex(/^[^-\x00-\x1f][^\x00-\x1f]*$/u),
+  }),
+]);
+
+export type ProjectRequest = z.infer<typeof projectRequest>;
+
+export const profiles = [
+  {
+    id: "auto",
+    label: "dstack:auto",
+    description: "Implement the task and verify the result.",
+    requiresPR: false,
+  },
+  {
+    id: "architect",
+    label: "dstack:architect",
+    description: "Compare designs and recommend an approach. Do not edit code.",
+    requiresPR: false,
+  },
+  {
+    id: "challenger",
+    label: "Challenger",
+    description:
+      "Challenge the assumptions and identify risks. Do not edit code.",
+    requiresPR: false,
+  },
+  {
+    id: "reviewer",
+    label: "PR reviewer",
+    description:
+      "Review the diff for regressions and missing tests. Report findings locally.",
+    requiresPR: true,
+  },
+  {
+    id: "investigator",
+    label: "Investigator",
+    description: "Investigate the cause and report evidence. Do not edit code.",
+    requiresPR: false,
+  },
+  {
+    id: "ci-fixer",
+    label: "CI fixer",
+    description:
+      "Diagnose failing checks, fix the cause locally and rerun affected tests.",
+    requiresPR: true,
+  },
+  {
+    id: "review-fixer",
+    label: "Review fixer",
+    description:
+      "Evaluate PR feedback, fix valid issues, verify and push to the PR branch.",
+    requiresPR: true,
+  },
+  {
+    id: "custom",
+    label: "Custom",
+    description: "Follow the supplied instructions.",
+    requiresPR: false,
+  },
+] as const;
+
+export const provider = z.enum(["claude", "codex"]);
+
+export type Provider = z.infer<typeof provider>;
+
+const optionId = text.regex(/^[a-zA-Z0-9][a-zA-Z0-9._\[\]-]{0,127}$/);
+
+export const launchModels = z.array(
+  z.object({
+    id: optionId,
+    model: text.min(1).max(256),
+    thinkingOptionIds: z.array(optionId),
+    defaultThinkingOptionId: optionId.nullish(),
+  }),
+);
+
+export type LaunchModel = z.infer<typeof launchModels>[number];
+
+export const launchSettings = z
+  .strictObject({
+    provider,
+    model: optionId.optional(),
+    reasoning: optionId.optional(),
+  })
+  .refine(({ model, reasoning }) => !reasoning || !!model);
+
+export const id = text.regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]{1,120}$/);
+
+const launchFields = {
+  requestId: z.uuid(),
+  orchestrator: orchestratorId,
+  projectId: z.uuid(),
+  taskId: text.regex(/^\d{1,32}$/).optional(),
+  existingAgentId: id.optional(),
+  profile: z.enum(profiles.map((p) => p.id)),
+  ...launchSettings.shape,
+  prNumber: z.int().positive().optional(),
+  revision: text.regex(/^[a-f0-9]{40}$/).optional(),
+};
+
+export const instructionLimit = { project: 4096, global: 8192 };
+
+export const instructions = text.regex(/^[^\0]*$/u);
+
+export const launchRequest = z.strictObject({
+  ...launchFields,
+  includeRelated: z.boolean().optional(),
+  instructions: instructions.max(instructionLimit.project),
+});
+
+export type LaunchRequest = z.infer<typeof launchRequest>;
+
+export type ProfileId = LaunchRequest["profile"];
+
+export const assignment = z.object({
+  ...launchFields,
+  // Records saved before this field existed were all launched in Paseo.
+  orchestrator: orchestratorId.default("paseo"),
+  status: z.enum(["pending", "started", "uncertain", "failed"]),
+  createdAt: text,
+  previousUpdate: text.optional(),
+  agentId: resourceId.optional(),
+  workspaceId: resourceId.optional(),
+});
+
+export type Assignment = z.infer<typeof assignment>;
+
+export const snapshot = z.object({
+  assignments: z.array(assignment).optional(),
+  sources: z.array(sourceProject).optional(),
+  projects: z.array(duckyProject).optional(),
+  agents: z.array(agent),
+  tasks: z.array(task),
+  prs: z.array(pr),
+  issues: z.array(issue),
+  errors: z.object({
+    paseo: text.optional(),
+    orca: text.optional(),
+    asana: text.optional(),
+    github: text.optional(),
+    vitals: text.optional(),
+  }),
+  csrf: text.optional(),
+});
+
+export type Snapshot = z.infer<typeof snapshot>;
+
+export type Agent = z.infer<typeof agent>;
+
+export type Task = z.infer<typeof task>;
+
+export type PR = z.infer<typeof pr>;
+
+export type CI = z.infer<typeof ci>;
+
+export type Issue = z.infer<typeof issue>;
+
+const globalRequest = launchRequest
+  .omit({
+    projectId: true,
+    existingAgentId: true,
+    prNumber: true,
+    revision: true,
+    includeRelated: true,
+  })
+  .extend({ instructions: instructions.max(instructionLimit.global) });
+
+export type GlobalRequest = z.infer<typeof globalRequest>;
+
+export const action = z.discriminatedUnion("type", [
+  globalRequest.extend({
+    type: z.literal("start"),
+    prompt: text.min(1).max(instructionLimit.global + 1024),
+  }),
+  z.strictObject({ type: z.literal("stop"), id }),
+  z.strictObject({ type: z.literal("open"), id: resourceId }),
+]);
+
+export type Action = z.infer<typeof action>;
+
+export const devices = z.array(
+  z.object({ id: z.uuid(), name: z.string(), pairedAt: z.iso.datetime() }),
+);
+
+export type Device = z.infer<typeof devices>[number];
+
+export const deviceSettings = z.object({
+  // Absent when remote access is off.
+  origin: z.string().optional(),
+  devices,
+});
+
+export const pairingKey = z.object({
+  key: z.string(),
+  expiresAt: z.iso.datetime(),
+});

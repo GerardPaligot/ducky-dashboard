@@ -1,0 +1,19 @@
+---
+name: change-orchestrator
+description: Fix or extend how Ducky lists, launches, messages, opens or stops Paseo and Orca agents, or add another agent tool.
+---
+
+# Change an agent tool
+
+`server/orchestrators/index.ts` defines the `Orchestrator` interface and merges all tools by checkout path. `paseo.ts` and `orca.ts` each adapt one CLI.
+
+- Check the real CLI output first with a read-only command, such as `paseo ls --global --background --json` or `orca agent list --json`. Show its shape, not its content.
+- Parse only the fields you use, with zod.
+- Leave out `stop` or `open` if the tool lacks it. The page hides the button. Do not emulate a missing feature.
+- Throw when the tool is installed but fails, so its source shows an error and agent reuse is refused. Return `null` from `inventory` when the CLI is not installed.
+- Never let a launch inherit the calling chat's identity. See the environment cleanup at the top of `orca.ts`.
+- Keep recognizing earlier launches: the label `ducky` in Paseo, the `ducky/` branch in Orca, and `factory` in both from before the rename.
+
+To add a tool, write its adapter, then add its ID and name to `orchestratorId` and `orchestratorNames` in `shared/schema.ts`, its hint to `checks` in `server/messages.ts`, and its factory to `create` in `server/index.ts`. The type checker finds the remaining places.
+
+Test with a fake runner, as `orca.test.ts` does. Never launch, message or stop a real agent to test. Finish with the `verify-ducky` skill.

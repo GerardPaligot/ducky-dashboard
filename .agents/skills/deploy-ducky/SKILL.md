@@ -1,0 +1,49 @@
+---
+name: deploy-ducky
+description: Publish Ducky to other devices through the VPS, update or roll back that access, or fix the tunnel, gateway or offline page.
+---
+
+# Deploy Ducky
+
+**State: prepared on 2026-12-23, never deployed.** Update this line after a deployment. Deploy only when the owner asks in this conversation.
+
+Ducky is not hosted on the VPS. It stays on the Mac, beside the agents and credentials. The VPS only forwards requests:
+
+`device → edge → relay → gateway (172.17.0.1:4181) → SSH tunnel (127.0.0.1:4180) → Mac`
+
+| What                     | Source                                                                  | Goes to                       |
+| ------------------------ | ----------------------------------------------------------------------- | ----------------------------- |
+| Page, server, services   | this workspace, `deploy/mac-services.mjs`                               | the Mac                       |
+| Gateway and offline page | `deploy/gateway/`                                                       | VPS, `~/ops/ducky`            |
+| Route and portal tile    | `ops/private-apps/`, branch `ducky-dashboard` of the `isaac` repository | VPS, relay and edge           |
+| Tunnel key line          | printed by `npm run remote:setup`                                       | VPS, `~/.ssh/authorized_keys` |
+
+Never copy the app, `.env`, `~/.ducky` or any Asana, GitHub or Google credential to the VPS.
+
+## Before you start
+
+1. Read the site rules in `~/Documents/workspace/isaac`: `AGENTS.md`, `VPS.md` and the `hermes-vps` skill. They override this skill.
+2. Use `vps:vps-operations` to check the host and `vps:private-app-deployment` for backups, staging and rollback. If they are missing, see the README of `~/Documents/workspace/vps-plugin`.
+3. Confirm that the relay still calls from `172.21.0.3`, the only address the gateway accepts, and that ports 4180 and 4181 are free.
+4. Keep the Mac awake until the end.
+
+## Deploy
+
+1. On the Mac, run `npm run check`, then `npm run remote:setup -- https://ducky.gerard.paligot.com hermes@vps-0bf2916c.vps.ovh.net`. It creates a key and two services, starts nothing and prints the next commands.
+2. On the VPS, back up `~/.ssh/authorized_keys` and append the printed line. Keep your session open and confirm that a new normal login works.
+3. Copy the three files of `deploy/gateway/` to `~/ops/ducky`, readable by UID 1001. Run `docker compose up -d` there.
+4. On the Mac, stop the running copy, then run the two printed `launchctl bootstrap` commands. macOS may ask to let `node` read Documents. If `~/.ducky/server.log` shows `Operation not permitted`, the owner must allow it in System Settings.
+5. On the VPS, `ss -ltn` must show `127.0.0.1:4180` and `172.17.0.1:4181`, and neither port on a public address.
+6. From the relay, `docker exec isaac-private-obsidian-relay wget -qO- http://172.17.0.1:4181/` returns the page. From the host, `curl` to the same address returns 403.
+7. In the `isaac` checkout on branch `ducky-dashboard`, run `python3 generate.py --check` and `python3 -m unittest` in `ops/private-apps`. Apply the relay, then the edge, then the portal assets.
+8. Create the private DNS record with `ops/unifi_dns_record.py`. It is a dry run by default.
+9. Run `python3 ops/private-apps/verify-portal.py --app ducky`. Its `root` case fails with 503 while the Mac sleeps.
+10. The owner pairs each device: **Settings**, then **Pair a device**.
+
+## Update
+
+A change to the page needs `npm run build`. A change to the server also needs `launchctl kickstart -k gui/$(id -u)/local.ducky.server`. Neither touches the VPS. Copy `deploy/gateway/` again only if it changed, then run `docker compose up -d --force-recreate`.
+
+## Roll back
+
+Restore the edge, then the relay, and remove the DNS record. Run `docker compose down` in `~/ops/ducky`. Remove the `ducky-tunnel` line from `~/.ssh/authorized_keys`. On the Mac, run the two printed `launchctl bootout` commands, then `npm start`.

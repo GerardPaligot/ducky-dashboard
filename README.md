@@ -1,0 +1,54 @@
+# Ducky
+
+Ducky shows your coding agents, Asana tasks, GitHub pull requests and Play Console issues on one page. You can start, follow and message agents in Paseo and Orca from it. It runs on your Mac and uses the tools you are already signed in to.
+
+## Run it
+
+You need Node.js 24 and npm.
+
+```sh
+npm ci
+cp .env.example .env   # then set DUCKY_REPOSITORY
+npm run build
+npm start
+```
+
+Open <http://127.0.0.1:4179/>. To try it with sample data, open <http://127.0.0.1:4179/?demo>.
+
+The [user guide](docs/guide.md) explains how to connect each tool, link projects, launch agents and pair other devices.
+
+## Find your way
+
+```
+browser/            The page (React)
+  App.tsx             Navigation, polling, actions and the open dialog
+  pages/              One file for each view
+  panels/             Dialog content: details, new agent, new project, search
+  components/         Shared pieces
+  lib/                Attention rules, demo data, connection
+server/             The local server (Node)
+  index.ts            Startup and settings
+  server.ts           Routes and access rules
+  launch.ts           Starting and messaging agents
+  bindings.ts         Linking an Asana project to a workspace
+  connections.ts      Linking agents to tasks and pull requests
+  orchestrators/      Paseo and Orca
+  sources/            Asana, GitHub, Play Console and caching
+  storage/            SQLite: projects, launches, devices
+shared/             Schemas, prompts and link rules used by both sides
+proofs/             Browser checks with sample data
+deploy/             Mac services and VPS gateway, not deployed
+.agents/            Docs and skills for Claude Code and Codex
+```
+
+[Architecture](.agents/docs/architecture.md) follows a refresh and a launch through these files.
+
+## Change it
+
+| Command         | What it does                                    |
+| --------------- | ----------------------------------------------- |
+| `npm run check` | Formatting, types, tests and build, all at once |
+| `npm run proof` | Drives the demo in Chrome and saves screenshots |
+| `npm test`      | Tests with full output                          |
+
+Coding agents start from [AGENTS.md](AGENTS.md). Claude Code reads the same skills as Codex through `.claude/skills`.

@@ -1,0 +1,1466 @@
+import { checkout as path } from "./fixture.ts";
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  globalPrompt,
+  launchPrompt,
+  eligibleAgents,
+} from "../shared/launch.ts";
+import { agentPR } from "../shared/links.ts";
+import {
+  type PR,
+  type AsanaKind,
+  type LaunchRequest,
+  type GlobalRequest,
+} from "../shared/schema.ts";
+import { DatabaseSync } from "node:sqlite";
+import { openProjects } from "./storage/projects.ts";
+import { createPaseo } from "./orchestrators/paseo.ts";
+import { createDucky } from "./server.ts";
+import { agentEntry, linked } from "../browser/lib/work.ts";
+
+process.env.PASEO_HOME = mkdtempSync(join(tmpdir(), "ducky-paseo-home-"));
+const project = { projectId: "android", name: "Android", kind: "git", path };
+const ws = {
+  workspaceId: "workspace",
+  name: "Keyboard",
+  project: "Android",
+  cwd: path,
+};
+const isolated = {
+  ...ws,
+  workspaceId: "isolated",
+  cwd: "/ducky-test/isolated",
+  isolation: "worktree",
+  background: false,
+};
+const catalog = {
+  async readOpenPR() {
+    return undefined;
+  },
+  async readTaskDetail(id: string) {
+    return { id, title: "Task", url: "", description: "Private description" };
+  },
+  async readTaskPRs() {
+    return { prs: [], partial: false };
+  },
+  async getAsanaProject(id: string, asanaKind: AsanaKind) {
+    return { id, name: "Input", asanaKind };
+  },
+  async searchAsanaProjects() {
+    return [{ id: "12", name: "Input", asanaKind: "project" as const }];
+  },
+  async readProjectSources() {
+    return {
+      tasks: [{ id: "456", title: "Unassigned", url: "" }],
+      prs: [],
+      errors: {},
+    };
+  },
+};
+
+test("Only a same-origin dashboard can launch or stop exact Paseo agents", async (t) => {
+  const id = "11b59fa8-1613-4267-a76a-b0ef99abf455";
+  const calls: string[][] = [];
+
+  let offline = false;
+  let modelFailure = false;
+  let unconfirmed = false;
+  let workspace = isolated;
+  const model = {
+    id: "gpt-test",
+    model: "GPT test",
+    thinkingOptionIds: ["low", "high"],
+    defaultThinkingOptionId: "low",
+  };
+  const server = createDucky({
+    ...catalog,
+    orchestrators: [
+      createPaseo(async (args) => {
+        if (offline) throw Error("secret");
+        if (args[0] === "provider") {
+          if (modelFailure) throw Error("secret");
+          assert.deepEqual(args, ["provider", "models", "codex", "--json"]);
+          return [{ ...model, description: "secret" }];
+        }
+        if (args[0] === "project") return [project];
+        if (args[0] === "workspace") {
+          if (args[1] === "ls") return [ws];
+          calls.push(args);
+          return workspace;
+        }
+        if (args[0] === "daemon") return { serverId: "local/host" };
+        if (args[0] !== "ls") {
+          calls.push(args);
+          if (unconfirmed) throw Error("secret");
+          return { agentId: id };
+        }
+        return [
+          {
+            id,
+            workspaceId: "workspace",
+            name: "Check PR #42",
+            status: "running",
+            provider: "codex",
+            cwd: path,
+            updatedAt: new Date().toISOString(),
+            labels: { asana: "123", private: "secret" },
+          },
+        ];
+      }),
+    ],
+    async readSources() {
+      return { tasks: [], prs: [], issues: [], errors: {} };
+    },
+    async readTrace() {
+      return "summary";
+    },
+  }).local;
+  server.listen(0, "127.0.0.1");
+  t.after(() => server.close());
+  await once(server, "listening");
+  const address = server.address();
+  assert.ok(address && typeof address === "object");
+  const origin = "http://127.0.0.1:" + address.port;
+  const get = () => fetch(origin + "/api/snapshot").then((r) => r.json());
+  const { csrf, agents: hidden } = await get();
+  assert.ok(csrf);
+  assert.deepEqual(hidden, []);
+  const post = (body: unknown, from = origin, token = csrf) =>
+    fetch(origin + "/api/action", {
+      method: "POST",
+      headers: {
+        origin: from,
+        "content-type": "application/json",
+        "X-Ducky-Token": token,
+      },
+      body: JSON.stringify(body),
+    });
+  const request: GlobalRequest = {
+    requestId: crypto.randomUUID(),
+    taskId: "123",
+    orchestrator: "paseo",
+    provider: "codex",
+    profile: "auto",
+    model: model.id,
+    reasoning: "high",
+    instructions: "Fix issue",
+  };
+  const start = { ...request, type: "start", prompt: globalPrompt(request) };
+  assert.equal((await post(start)).status, 403);
+  assert.deepEqual(
+    await (
+      await fetch(origin + "/api/models?orchestrator=paseo&provider=codex")
+    ).json(),
+    [model],
+  );
+  assert.equal(
+    (await fetch(origin + "/api/models?orchestrator=paseo&provider=other"))
+      .status,
+    400,
+  );
+  assert.equal((await post({ type: "stop", id })).status, 404);
+  assert.ok(
+    (
+      await fetch(origin + "/api/selection", {
+        method: "POST",
+        headers: {
+          origin,
+          "content-type": "application/json",
+          "x-ducky-token": csrf,
+        },
+        body: JSON.stringify({ ids: [path] }),
+      })
+    ).ok,
+  );
+  const { agents } = await get();
+  assert.equal(agents[0].url, "paseo://h/local%2Fhost/agent/" + id);
+  assert.equal(agents[0].taskId, "123");
+  assert.equal(agents[0].workspace.name, "Keyboard");
+  assert.equal(agents[0].prNumber, 42);
+  assert.ok(!JSON.stringify(agents).includes("secret"));
+  const stop = { type: "stop", id };
+  assert.equal((await post(stop, "https://example.org")).status, 403);
+  assert.equal((await post(stop, origin, "bad")).status, 403);
+  assert.equal((await post({ ...stop, id: "--all" })).status, 400);
+  assert.equal((await post({ ...stop, id: id.slice(0, 8) })).status, 404);
+  assert.equal((await post({ type: "send", id, prompt: "Check" })).status, 400);
+  assert.equal(
+    (await fetch(origin + "/assets/%2e%2e%2fpackage.json")).status,
+    404,
+  );
+  assert.equal(calls.length, 0);
+  modelFailure = true;
+  const unavailable = await post(start);
+  assert.equal(unavailable.status, 502);
+  assert.ok(!(await unavailable.text()).includes("secret"));
+  modelFailure = false;
+  for (const change of [
+    { model: "--host" },
+    { model: "missing" },
+    { model: undefined },
+    { reasoning: "off" },
+    { prompt: "forged" },
+    { profile: "reviewer" },
+  ])
+    assert.ok(!(await post({ ...start, ...change })).ok);
+  assert.equal(calls.length, 0);
+  assert.deepEqual(await (await post(start)).json(), { id });
+  assert.deepEqual(await (await post(start)).json(), { id });
+  assert.equal((await post({ ...start, reasoning: "low" })).status, 409);
+  assert.equal(calls.length, 2);
+  const [create, run] = calls;
+  assert.equal(run[0], "run");
+  assert.equal(run[run.indexOf("--model") + 1], model.id);
+  assert.equal(run[run.indexOf("--thinking") + 1], "high");
+  assert.equal(run.at(-1), start.prompt);
+  assert.equal(create[create.indexOf("--path") + 1], path);
+  assert.equal(create[create.indexOf("--project") + 1], project.projectId);
+  assert.equal(create[create.indexOf("--base") + 1], "origin/develop");
+  assert.equal(create[create.indexOf("--isolation") + 1], "worktree");
+  assert.equal(run[run.indexOf("--workspace") + 1], isolated.workspaceId);
+  assert.ok(run.includes("asana=123"));
+  assert.match(run.at(-1)!, /^\$dstack:auto .*Fix issue/s);
+  assert.ok((await post(stop)).ok);
+  assert.deepEqual(calls[2], ["stop", "--json", id]);
+  unconfirmed = true;
+  const retry = { ...start, requestId: crypto.randomUUID() };
+  assert.equal((await post(retry)).status, 502);
+  assert.equal((await post(retry)).status, 409);
+  workspace = { ...isolated, project: "Other" };
+  const misplaced = { ...start, requestId: crypto.randomUUID() };
+  assert.equal((await post(misplaced)).status, 502);
+  assert.equal((await post(misplaced)).status, 409);
+  assert.deepEqual(
+    calls.slice(5).map((args) => args[0]),
+    ["workspace"],
+  );
+  offline = true;
+  const result = await get();
+  assert.ok(result.errors.paseo);
+  assert.ok(!JSON.stringify(result).includes("secret"));
+  assert.equal((await post(stop)).status, 502);
+  assert.equal(calls.length, 6);
+});
+
+test("Only enabled workspaces can be linked or accessed, including after a server restart", async (t) => {
+  const dbPath = join(
+    mkdtempSync(join(tmpdir(), "ducky-projects-")),
+    "settings.db",
+  );
+  const created: string[][] = [];
+  const other = {
+    ...ws,
+    workspaceId: "other",
+    project: "Excluded",
+    cwd: "/ducky-test/other",
+  };
+  const newPath = "/ducky-test/new";
+  const workspaces = [ws, other];
+  const services = {
+    ...catalog,
+    dbPath,
+    orchestrators: [
+      createPaseo(async (args: string[]) => {
+        if (args[0] === "project")
+          return [
+            project,
+            {
+              ...project,
+              name: "Excluded",
+              projectId: "excluded",
+              path: "/ducky-test/excluded",
+            },
+          ];
+        if (args[0] === "workspace") {
+          if (args[1] === "ls") return workspaces;
+          assert.equal(args[1], "create");
+          created.push(args);
+          const row = {
+            ...isolated,
+            workspaceId: "newId",
+            name: "A workspace",
+            cwd: newPath,
+          };
+          workspaces.push(row);
+          return row;
+        }
+        if (args[0] === "daemon") throw Error();
+        assert.equal(args[0], "ls");
+        return workspaces.map((w) => ({
+          id: "agent-" + w.workspaceId,
+          workspaceId: w.workspaceId,
+          name: "Paseo",
+          provider: "codex",
+          cwd: path,
+          updatedAt: "",
+          status: "running",
+        }));
+      }),
+    ],
+    async readSources() {
+      return { tasks: [], prs: [], errors: {}, issues: [] };
+    },
+    async readTrace() {
+      return "";
+    },
+  };
+  async function start() {
+    const server = createDucky(services).local.listen(0, "127.0.0.1");
+    t.after(() => server.close());
+    await once(server, "listening");
+    const address = server.address();
+    assert.ok(address && typeof address === "object");
+    const origin = "http://127.0.0.1:" + address.port;
+    const get = (url = "/api/snapshot") => fetch(origin + url);
+    const { csrf } = await (await get()).json();
+    const post = (url: string, body: unknown, token = csrf) =>
+      fetch(origin + "/api/" + url, {
+        method: "POST",
+        headers: {
+          origin,
+          "content-type": "application/json",
+          "x-ducky-token": token,
+        },
+        body: JSON.stringify(body),
+      });
+    return { get, post, server };
+  }
+  const { get, post, server } = await start();
+  const binding = {
+    sourceId: path,
+    workspaceId: path,
+    asanaProjectId: "12",
+    asanaKind: "task",
+  };
+  assert.equal((await post("selection", { ids: [path] }, "bad")).status, 403);
+  assert.equal((await post("selection", { ids: ["unknown"] })).status, 400);
+  assert.equal((await post("projects", binding)).status, 403);
+  assert.ok((await post("selection", { ids: [path] })).ok);
+  const snapshot = await (await get()).json();
+  assert.equal(snapshot.agents.length, 1);
+  assert.equal(snapshot.agents[0].url, undefined);
+  assert.equal(snapshot.agents[0].workspace.id, path);
+  assert.equal(
+    (await post("action", { type: "stop", id: "agent-other" })).status,
+    404,
+  );
+  assert.equal(
+    (await post("projects", { ...binding, workspaceId: other.cwd })).status,
+    400,
+  );
+  const imported = await (await post("projects", binding)).json();
+  assert.equal(imported.project.name, "Input");
+  assert.equal(
+    (await (await post("projects", binding)).json()).project.id,
+    imported.project.id,
+  );
+  const link = "/api/projects/" + imported.project.id;
+  const detail = await (await get(link)).json();
+  assert.equal(detail.tasks[0].title, "Unassigned");
+  assert.equal(detail.agents.length, 1);
+  const create = {
+    sourceId: path,
+    asanaProjectId: "42",
+    orchestrator: "paseo",
+    workspaceName: "A workspace",
+  };
+  const replies = await Promise.all([
+    post("projects", create),
+    post("projects", create),
+  ]);
+  assert.ok(replies.some((r) => r.ok));
+  assert.ok((await post("projects", create)).ok);
+  assert.equal(
+    (
+      await post("projects", {
+        ...create,
+        orchestrator: "paseo",
+        workspaceName: "Other",
+      })
+    ).status,
+    409,
+  );
+  assert.equal(
+    (
+      await post("projects", {
+        ...create,
+        asanaProjectId: "99",
+        orchestrator: "paseo",
+        workspaceName: "--flag",
+      })
+    ).status,
+    400,
+  );
+  assert.equal(created.length, 1);
+  assert.ok(created[0].includes("--no-background"));
+  assert.ok(created[0].includes("--project"));
+  assert.ok(created[0].includes("android"));
+  assert.equal((await (await get(link)).json()).agents.length, 1);
+  server.close();
+  await once(server, "close");
+  const again = await start();
+  const restored = await (await again.get()).json();
+  assert.equal(restored.projects.length, 2);
+  assert.equal(
+    (await (await again.get(link)).json()).projects[0].asanaKind,
+    "task",
+  );
+  assert.equal(
+    restored.projects.find(
+      (p: { workspaceId: string }) => p.workspaceId === newPath,
+    ).asanaKind,
+    "project",
+  );
+  assert.equal(restored.agents.length, 2);
+  assert.ok((await again.post("selection", { ids: [] })).ok);
+  const empty = await (await again.get()).json();
+  assert.deepEqual(empty.agents, []);
+  assert.deepEqual(empty.projects, []);
+  assert.equal((await again.get(link)).status, 404);
+  assert.ok((await again.post("selection", { ids: [path] })).ok);
+  assert.equal((await again.get(link)).status, 200);
+});
+
+test("existing Ducky SQLite project bindings survive the source kind migration", () => {
+  const path = join(
+    mkdtempSync(join(tmpdir(), "ducky-legacy-")),
+    "settings.db",
+  );
+  const db = new DatabaseSync(path);
+  db.exec(`
+    CREATE TABLE selection (id TEXT PRIMARY KEY) STRICT;
+    INSERT INTO selection VALUES ('android');
+    CREATE TABLE projects (
+      id TEXT PRIMARY KEY, paseoProjectId TEXT NOT NULL, asanaProjectId TEXT NOT NULL,
+      workspaceId TEXT NOT NULL UNIQUE, name TEXT NOT NULL,
+      workspaceName TEXT NOT NULL, repository TEXT NOT NULL,
+      UNIQUE (paseoProjectId, asanaProjectId)
+    ) STRICT;
+    INSERT INTO projects VALUES ('old','android','42','ws','Old project','Input','example/app');
+  `);
+  db.close();
+  const projects = openProjects(path);
+  try {
+    assert.deepEqual(projects.list(), [
+      {
+        id: "old",
+        sourceId: "android",
+        asanaProjectId: "42",
+        workspaceId: "ws",
+        name: "Old project",
+        workspaceName: "Input",
+        repository: "example/app",
+        asanaKind: "project",
+      },
+    ]);
+  } finally {
+    projects.close();
+  }
+});
+
+test("Task launches survive restart, retries, missing confirmations and project changes", async (t) => {
+  const dbPath = join(
+    mkdtempSync(join(tmpdir(), "ducky-launch-")),
+    "projects.sqlite",
+  );
+  const host = process.env.PASEO_HOST;
+  delete process.env.PASEO_HOST;
+  t.after(() => {
+    if (host !== undefined) process.env.PASEO_HOST = host;
+  });
+  const home = mkdtempSync(join(tmpdir(), "ducky-agent-"));
+  const dir = join(home, "agents", "tmp-isolated");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(
+    join(dir, "agent1.json"),
+    JSON.stringify({
+      id: "agent1",
+      requiresAttention: true,
+      attentionReason: "finished",
+      config: "Private",
+    }),
+  );
+  let removed = false;
+  const runs: string[][] = [];
+  const creates: string[][] = [];
+  const rows: unknown[] = [];
+  const revision = "b".repeat(40);
+  const services = {
+    ...catalog,
+    dbPath,
+    async readProjectSources(
+      _id: string,
+      _repo: string,
+      _kind: AsanaKind,
+      assignmentIds: string[] = [],
+    ) {
+      if (!removed) return catalog.readProjectSources();
+      return {
+        tasks: [...new Set(assignmentIds)].map((id) => ({
+          id,
+          title: "Moved",
+          url: "",
+          linkedOnly: true,
+        })),
+        prs: [],
+        errors: {},
+      };
+    },
+    async readTaskPRs() {
+      return {
+        partial: false,
+        prs: [
+          {
+            number: 7,
+            title: "PR",
+            url: "",
+            ci: "passed" as const,
+            review: "approved" as const,
+            branch: "feature",
+            headRefOid: revision,
+          },
+        ],
+      };
+    },
+    async readSources(ids: string[] = []) {
+      return {
+        tasks: ids.map((id) => ({
+          id,
+          title: "Linked",
+          url: "",
+          linkedOnly: true,
+        })),
+        prs: [],
+        errors: {},
+        issues: [],
+      };
+    },
+    async readTrace() {
+      throw Error();
+    },
+    orchestrators: [
+      createPaseo(async (args: string[]) => {
+        if (args[0] === "provider") {
+          assert.deepEqual(args, ["provider", "models", "claude", "--json"]);
+          return [
+            {
+              id: "opus[1m]",
+              model: "Opus",
+              thinkingOptionIds: ["off", "high"],
+            },
+          ];
+        }
+        if (args[0] === "project") return [project];
+        if (args[0] === "workspace") {
+          if (args[1] === "ls") return [ws, isolated];
+          creates.push(args);
+          return isolated;
+        }
+        if (args[0] === "daemon") return { serverId: "server", home };
+        if (args[0] === "ls") return rows;
+        assert.equal(args[0], "run");
+        runs.push(args);
+        if (runs.length > 1) throw Error("secret");
+        return {
+          agentId: "agent1",
+          status: "created",
+          provider: "claude",
+          cwd: path,
+        };
+      }),
+    ],
+  };
+  async function start() {
+    const server = createDucky(services).local.listen(0, "127.0.0.1");
+    t.after(() => server.close());
+    await once(server, "listening");
+    const address = server.address();
+    assert.ok(address && typeof address === "object");
+    const origin = "http://127.0.0.1:" + address.port;
+    const get = (route: string) => fetch(origin + "/api/" + route);
+    const { csrf } = await (await get("snapshot")).json();
+    const post = (route: string, body: unknown) =>
+      fetch(origin + "/api/" + route, {
+        method: "POST",
+        headers: {
+          origin,
+          "content-type": "application/json",
+          "x-ducky-token": csrf,
+        },
+        body: JSON.stringify(body),
+      });
+    return { server, get, post };
+  }
+  const { get, post, server } = await start();
+  assert.ok((await post("selection", { ids: [path] })).ok);
+  const {
+    project: { id: projectId },
+  } = await (
+    await post("projects", {
+      sourceId: path,
+      workspaceId: path,
+      asanaProjectId: "12",
+    })
+  ).json();
+  const link = "projects/" + projectId;
+  const data = await (await get(link)).json();
+  assert.equal((await get(link + "/tasks/999")).status, 404);
+  assert.equal(
+    (await (await get(link + "/tasks/456")).json()).task.description,
+    undefined,
+  );
+  const request: LaunchRequest = {
+    requestId: crypto.randomUUID(),
+    projectId,
+    taskId: "456",
+    orchestrator: "paseo",
+    provider: "claude",
+    profile: "reviewer",
+    model: "opus[1m]",
+    reasoning: "off",
+    prNumber: 7,
+    revision,
+    instructions: "Private instruction",
+  };
+  const launch = { ...request, prompt: launchPrompt(request, data) };
+  assert.ok(!launch.prompt.includes("Private description"));
+  assert.ok(launch.prompt.includes("/pull/7 at " + revision));
+  assert.ok(launch.prompt.includes("origin/HEAD"));
+  const tree = {
+    ...data,
+    tasks: [
+      { ...data.tasks[0], parentId: "567" },
+      { id: "678", parentId: "456" },
+    ],
+  };
+  assert.match(launchPrompt(request, tree), /Parent task 567\nChild tasks 678/);
+  assert.equal(
+    launchPrompt({ ...request, includeRelated: false }, tree),
+    launch.prompt,
+  );
+  assert.match(
+    launchPrompt({ ...request, profile: "challenger" }, data),
+    /^\/dstack:interrogate /,
+  );
+  assert.match(
+    launchPrompt({ ...request, profile: "architect", provider: "codex" }, data),
+    /^\$dstack:architect /,
+  );
+  for (const change of [
+    { taskId: "999" },
+    { provider: "other" },
+    { model: "sonnet" },
+    { reasoning: "ultra" },
+    { prNumber: 8 },
+    { revision: "a".repeat(40) },
+    { prompt: "forged" },
+    { prNumber: undefined },
+    { instructions: "changed" },
+  ])
+    assert.ok(!(await post("launch", { ...launch, ...change })).ok);
+  assert.equal(runs.length, 0);
+  await Promise.all([post("launch", launch), post("launch", launch)]);
+  const result = await (await post("launch", launch)).json();
+  assert.equal(result.assignment.agentId, "agent1");
+  assert.equal(result.assignment.model, request.model);
+  assert.equal(result.assignment.reasoning, "off");
+  assert.equal(
+    (await post("launch", { ...launch, reasoning: "high" })).status,
+    409,
+  );
+  assert.equal(
+    (await post("launch", { ...launch, instructions: "different" })).status,
+    409,
+  );
+  assert.equal(runs.length, 1);
+  const run = runs[0];
+  assert.equal(run.at(-1), launch.prompt);
+  assert.equal(run[run.indexOf("--provider") + 1], "claude");
+  assert.equal(run[run.indexOf("--model") + 1], request.model);
+  assert.equal(run[run.indexOf("--thinking") + 1], "off");
+  assert.equal(creates.length, 1);
+  const [create] = creates;
+  assert.equal(create[create.indexOf("--project") + 1], project.projectId);
+  assert.equal(create[create.indexOf("--path") + 1], path);
+  assert.equal(create[create.indexOf("--isolation") + 1], "worktree");
+  assert.ok(create.includes("--no-background"));
+  assert.equal(run[run.indexOf("--workspace") + 1], isolated.workspaceId);
+  assert.equal(result.assignment.workspaceId, isolated.cwd);
+  assert.ok(!run.includes("--new-workspace"));
+  assert.ok(run.includes("asana=456"));
+  assert.ok(run.includes("ducky=" + request.requestId));
+  assert.ok(create.includes("ducky/" + request.requestId));
+  const second = {
+    ...request,
+    provider: "codex" as const,
+    model: undefined,
+    reasoning: undefined,
+    profile: "auto" as const,
+    requestId: crypto.randomUUID(),
+  };
+  const retry = { ...second, prompt: launchPrompt(second, data) };
+  const failed = await (await post("launch", retry)).json();
+  assert.equal(failed.assignment.status, "uncertain");
+  assert.ok(!runs[1].includes("--model"));
+  assert.ok(!runs[1].includes("--thinking"));
+  assert.match(runs[1].at(-1)!, /^\$dstack:auto /);
+  server.close();
+  await once(server, "close");
+  const again = await start();
+  assert.equal(
+    (await (await again.post("launch", retry)).json()).assignment.status,
+    "uncertain",
+  );
+  assert.equal(runs.length, 2);
+  assert.equal(creates.length, 2);
+  assert.ok(creates[1].includes("ducky/" + second.requestId));
+  rows.push(
+    {
+      id: "agent2",
+      provider: "codex",
+      workspaceId: "isolated",
+      name: "Recovered",
+      updatedAt: "",
+      status: "running",
+      cwd: path,
+      labels: { asana: "456", ducky: second.requestId },
+    },
+    {
+      id: "agent1",
+      provider: "claude",
+      workspaceId: "isolated",
+      name: "Renamed",
+      updatedAt: "",
+      status: "closed",
+      cwd: "/tmp/isolated",
+    },
+    {
+      id: "unrelated",
+      provider: "codex",
+      workspaceId: "isolated",
+      name: "Unrelated",
+      updatedAt: "",
+      status: "idle",
+      cwd: path,
+    },
+  );
+  removed = true;
+  const global = await (await again.get("snapshot")).json();
+  assert.equal(global.agents[1].unread, true);
+  assert.equal(global.agents[1].taskId, "456");
+  assert.deepEqual(global.agents[1].taskLinks, [
+    { taskId: "456", via: "agent" },
+  ]);
+  assert.equal(global.tasks[0].linkedOnly, true);
+  const restored = await (await again.get(link)).json();
+  assert.equal(restored.agents[1].unread, true);
+  assert.equal(restored.tasks[0].id, restored.agents[1].taskId);
+  assert.equal(restored.tasks[0].linkedOnly, true);
+  assert.equal((await again.get(link + "/tasks/456")).status, 404);
+  assert.equal(restored.assignments.length, 2);
+  assert.equal(restored.agents.length, 2);
+  assert.equal(restored.agents[1].taskId, "456");
+  assert.equal(restored.assignments[1].workspaceId, isolated.cwd);
+  assert.equal(restored.agents[0].taskId, "456");
+  assert.equal(restored.assignments[0].agentId, "agent2");
+  assert.ok(!JSON.stringify(restored).includes("Private"));
+  assert.equal(
+    (await (await again.post("launch", retry)).json()).assignment.agentId,
+    "agent2",
+  );
+  assert.ok((await again.post("selection", { ids: [] })).ok);
+  assert.equal((await again.post("launch", retry)).status, 404);
+  assert.equal(runs.length, 2);
+});
+
+test("PR-only feedback uses the exact preview for a fresh or eligible existing agent and never resends a turn", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "ducky-review-"));
+  const cwd = join(realpathSync(root), "repo");
+  execFileSync("git", ["init", "-q", cwd]);
+  execFileSync(
+    "git",
+    ["remote", "add", "origin", "https://github.com/example/app.git"],
+    { cwd },
+  );
+  execFileSync(
+    "git",
+    ["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"],
+    { cwd },
+  );
+  const revision = "b".repeat(40);
+  const pr = {
+    number: 7,
+    title: "PR",
+    url: "https://github.com/example/app/pull/7",
+    ci: "passed" as const,
+    review: "changes" as const,
+    branch: "feature",
+    headRefOid: revision,
+    isCrossRepository: false,
+  };
+  const agent = {
+    id: "agent1",
+    workspaceId: ws.workspaceId,
+    provider: "codex/current",
+    updatedAt: "first",
+    status: "closed",
+    cwd,
+    name: "Existing",
+    backgroundWork: { count: 0 },
+  };
+  const writes: string[][] = [];
+  let current = pr;
+  const server = createDucky({
+    ...catalog,
+    orchestrators: [
+      createPaseo(async (args) => {
+        switch (args[0]) {
+          case "project":
+            return [{ ...project, path: cwd }];
+          case "workspace":
+            if (args[1] === "create") return isolated;
+            return [
+              { ...ws, cwd },
+              { ...ws, workspaceId: "other", cwd: "/ducky-test/other" },
+            ];
+          case "daemon":
+            return { serverId: "local" };
+          case "ls":
+            return [agent, { ...agent, id: "other", workspaceId: "other" }];
+          default:
+            writes.push(args);
+            if (args[0] === "run") return { agentId: "newAgent" };
+            if (agent.updatedAt === "second") throw Error("unconfirmed");
+            return { agentId: agent.id, status: "sent" };
+        }
+      }),
+    ],
+    async readTaskDetail() {
+      throw Error("No task");
+    },
+    async readOpenPR(repo, n) {
+      assert.equal(repo, "example/app");
+      assert.equal(n, 7);
+      return current;
+    },
+    async readProjectSources() {
+      return { tasks: [], prs: [pr], errors: {} };
+    },
+    async readSources() {
+      return { tasks: [], prs: [], issues: [], errors: {} };
+    },
+    async readTrace() {
+      throw Error();
+    },
+  }).local.listen(0, "127.0.0.1");
+  t.after(() => server.close());
+  await once(server, "listening");
+  const address = server.address();
+  assert.ok(address && typeof address === "object");
+  const origin = "http://127.0.0.1:" + address.port;
+  const get = (route: string) =>
+    fetch(origin + "/api/" + route).then((r) => r.json());
+  const { csrf } = await get("snapshot");
+  const post = (route: string, body: unknown) =>
+    fetch(origin + "/api/" + route, {
+      method: "POST",
+      headers: {
+        origin,
+        "content-type": "application/json",
+        "x-ducky-token": csrf,
+      },
+      body: JSON.stringify(body),
+    });
+  assert.ok((await post("selection", { ids: [cwd] })).ok);
+  const {
+    project: { id: projectId },
+  } = await (
+    await post("projects", {
+      sourceId: cwd,
+      workspaceId: cwd,
+      asanaProjectId: "42",
+    })
+  ).json();
+  const data = await get("projects/" + projectId);
+  assert.equal(data.agents[0].reusable, true);
+  const request: LaunchRequest = {
+    projectId,
+    orchestrator: "paseo",
+    provider: "codex",
+    profile: "review-fixer",
+    instructions: "Check accessibility",
+    prNumber: 7,
+    revision,
+    requestId: crypto.randomUUID(),
+  };
+  const prompt = launchPrompt(request, data);
+  assert.doesNotMatch(prompt, /Asana|Implement the task|dstack:auto/);
+  assert.match(prompt, /gh.*comments.*review threads/);
+  assert.match(prompt, /verified changes.*recheck.*Never force push/s);
+  const reuse = { ...request, existingAgentId: agent.id, prompt };
+  assert.equal(launchPrompt(reuse, data), prompt);
+  for (const change of [
+    { existingAgentId: "other" },
+    { existingAgentId: "agent" },
+    { model: "model" },
+    { provider: "claude" },
+    { profile: "auto" },
+    { prNumber: 8 },
+    { revision: undefined },
+    { prompt: "forged" },
+  ])
+    assert.ok(!(await post("launch", { ...reuse, ...change })).ok);
+  for (const status of [
+    "running",
+    "waiting",
+    "initializing",
+    "failed",
+    "unknown",
+  ]) {
+    agent.status = status;
+    assert.equal((await post("launch", reuse)).status, 409);
+  }
+  agent.status = "idle";
+  agent.backgroundWork.count = 1;
+  assert.equal((await post("launch", reuse)).status, 409);
+  agent.backgroundWork.count = 0;
+  current = { ...pr, isCrossRepository: true };
+  assert.equal((await post("launch", reuse)).status, 409);
+  current = { ...pr, headRefOid: "c".repeat(40) };
+  assert.equal((await post("launch", reuse)).status, 409);
+  current = pr;
+  assert.equal(writes.length, 0);
+  await Promise.all([post("launch", reuse), post("launch", reuse)]);
+  const result = await (await post("launch", reuse)).json();
+  assert.equal(result.assignment.agentId, agent.id);
+  assert.equal(result.assignment.taskId, undefined);
+  assert.equal(
+    (await post("launch", { ...reuse, requestId: crypto.randomUUID() })).status,
+    409,
+  );
+  assert.deepEqual(writes, [
+    [
+      "send",
+      "--json",
+      "--no-wait",
+      "--behavior",
+      "queue",
+      "--",
+      agent.id,
+      prompt,
+    ],
+  ]);
+  agent.status = "running";
+  const updated = await get("projects/" + projectId);
+  assert.equal(updated.agents[0].prNumber, 7);
+  assert.equal(updated.agents[0].status, "running");
+  const fresh = { ...request, requestId: crypto.randomUUID(), prompt };
+  assert.equal(
+    (await (await post("launch", fresh)).json()).assignment.agentId,
+    "newAgent",
+  );
+  assert.equal(writes[1][0], "run");
+  assert.equal(writes[1].at(-1), prompt);
+  assert.ok(writes[1].includes("PR #7 · review-fixer"));
+  agent.status = "closed";
+  agent.updatedAt = "second";
+  const second = { ...reuse, requestId: crypto.randomUUID() };
+  for (let i = 0; i < 2; i++)
+    assert.equal(
+      (await (await post("launch", second)).json()).assignment.status,
+      "uncertain",
+    );
+  assert.equal(writes.length, 3);
+  agent.updatedAt = "third";
+  writeFileSync(join(cwd, "foreign-work"), "dirty");
+  assert.equal(
+    (await post("launch", { ...reuse, requestId: crypto.randomUUID() })).status,
+    409,
+  );
+  assert.equal(writes.length, 3);
+});
+
+async function bound() {
+  const tmp = realpathSync(mkdtempSync(join(tmpdir(), "binding-")));
+  const toolsRepo = join(tmp, "tools");
+  mkdirSync(toolsRepo);
+  const git = (...args: string[]) =>
+    execFileSync("git", args, { cwd: toolsRepo });
+  git("init", "-q");
+  git("remote", "add", "origin", "https://github.com/example/tools.git");
+  git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main");
+  const projects = [
+    { projectId: "checkout", kind: "git", path, name: "Checkout" },
+    { projectId: "tools", kind: "git", path: toolsRepo, name: "Tools" },
+  ];
+  const workspaces = projects.map((p) => ({
+    workspaceId: p.projectId + "-base",
+    project: p.name,
+    name: "Base",
+    cwd: p.path,
+  }));
+  const inventory: Record<string, unknown>[] = [];
+  const creates: string[] = [];
+  const branches: string[] = [];
+  const runs: string[] = [];
+  const sends: string[] = [];
+  const state = { errors: {}, prs: true, tasks: true, runFails: false };
+  const task = {
+    id: "42",
+    title: "Bound work",
+    url: "https://app.asana.com/0/7/42",
+    projects: [{ id: "7", name: "Tools backlog" }],
+  };
+  const other = {
+    id: "99",
+    title: "Other",
+    url: "https://app.asana.com/0/8/99",
+  };
+  const makePR = (repo: string, taskId: string) => ({
+    number: 7,
+    title: "Fix " + repo,
+    url: "https://github.com/" + repo + "/pull/7",
+    branch: "topic",
+    headRefOid: "a".repeat(40),
+    baseRefName: "main",
+    isCrossRepository: false,
+    ci: "passed" as const,
+    review: "changes" as const,
+    taskIds: [taskId],
+  });
+  const toolsPR = makePR("example/tools", "42");
+  const server = createDucky({
+    orchestrators: [
+      createPaseo(async (args) => {
+        const option = (name: string) => args[args.indexOf(name) + 1];
+        if (args[0] === "project") return projects;
+        if (args[0] === "workspace" && args[1] === "ls") return workspaces;
+        if (args[0] === "ls") return inventory;
+        if (args[0] === "daemon") return { serverId: "fixture" };
+        if (args[0] === "workspace") {
+          const p = projects.find((x) => x.projectId === option("--project"))!;
+          creates.push(p.projectId);
+          branches.push(option("--new-branch"));
+          const created = {
+            workspaceId: p.projectId + "-new",
+            project: p.name,
+            name: "Worktree",
+            background: false,
+            isolation: "worktree",
+            cwd: join(tmp, "created-" + creates.length),
+          };
+          workspaces.push(created);
+          return created;
+        }
+        if (args[0] === "send") {
+          await new Promise((resolve) => setTimeout(resolve, 20));
+          sends.push(args.at(-2)!);
+          return { agentId: args.at(-2), status: "sent" };
+        }
+        const workspaceId = option("--workspace");
+        runs.push(workspaceId);
+        inventory.push({
+          id: "agent-test",
+          name: "Working",
+          provider: "codex",
+          status: "running",
+          workspaceId,
+          updatedAt: "2026-01-01",
+          cwd: toolsRepo,
+          labels: Object.fromEntries(
+            args
+              .filter((_, i) => args[i - 1] === "--label")
+              .map((label) => label.split("=")),
+          ),
+        });
+        if (state.runFails) throw Error("timed out");
+        return { agentId: "agent-test", workspaceId };
+      }),
+    ],
+    async getAsanaProject(id: string, asanaKind: AsanaKind) {
+      return { id, name: "Tools backlog", asanaKind };
+    },
+    async searchAsanaProjects() {
+      return [];
+    },
+    async readSources() {
+      return {
+        tasks: [task, other],
+        prs: [makePR("example/checkout", "99")],
+        issues: [],
+        errors: {},
+      };
+    },
+    async readProjectSources() {
+      return {
+        tasks: state.tasks ? [task] : [],
+        prs: state.prs ? [toolsPR] : [],
+        errors: state.errors,
+      };
+    },
+    async readOpenPR() {
+      return toolsPR;
+    },
+    async readTaskDetail() {
+      return task;
+    },
+    async readTaskPRs() {
+      return { prs: [toolsPR], partial: false };
+    },
+    async readTrace() {
+      return "";
+    },
+  }).local;
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  assert.ok(address && typeof address === "object");
+  const base = "http://127.0.0.1:" + address.port;
+  const get = (p: string) => fetch(base + "/api/" + p).then((r) => r.json());
+  const { csrf } = await get("snapshot");
+  const send = (p: string, value: unknown) =>
+    fetch(base + "/api/" + p, {
+      method: "POST",
+      headers: {
+        origin: base,
+        "Content-Type": "application/json",
+        "X-Ducky-Token": csrf,
+      },
+      body: JSON.stringify(value),
+    });
+  await send("selection", { ids: projects.map((p) => p.path) });
+  const binding = {
+    asanaProjectId: "7",
+    workspaceId: toolsRepo,
+    sourceId: toolsRepo,
+  };
+  return {
+    server,
+    get,
+    send,
+    binding,
+    workspaces,
+    replacement: join(tmp, "replacement"),
+    creates,
+    branches,
+    runs,
+    sends,
+    inventory,
+    state,
+    toolsRepo,
+    toolsPR,
+  };
+}
+
+test("A My tasks launch runs in the project its task is bound to", async (t) => {
+  const f = await bound();
+  t.after(() => f.server.close());
+  assert.equal((await f.send("projects", f.binding)).status, 200);
+  const request: GlobalRequest = {
+    requestId: crypto.randomUUID(),
+    orchestrator: "paseo",
+    provider: "codex",
+    profile: "auto",
+    taskId: "42",
+    instructions: "",
+  };
+  const started = await f.send("action", {
+    ...request,
+    type: "start",
+    prompt: globalPrompt(request),
+  });
+  assert.equal(started.status, 200);
+  assert.deepEqual(f.creates, ["tools"]);
+  assert.deepEqual(f.runs, ["tools-new"]);
+  const unbound: GlobalRequest = {
+    ...request,
+    requestId: crypto.randomUUID(),
+    taskId: "99",
+  };
+  assert.equal(
+    (
+      await f.send("action", {
+        ...unbound,
+        type: "start",
+        prompt: globalPrompt(unbound),
+      })
+    ).status,
+    200,
+  );
+  assert.equal(f.creates.at(-1), "checkout");
+});
+
+test("Overview links a launched agent to its own repository's PR, not a same-numbered one", async (t) => {
+  const f = await bound();
+  t.after(() => f.server.close());
+  const { project } = await (await f.send("projects", f.binding)).json();
+  const detail = await f.get("projects/" + project.id);
+  const request: LaunchRequest = {
+    requestId: crypto.randomUUID(),
+    projectId: project.id,
+    orchestrator: "paseo",
+    provider: "codex",
+    profile: "review-fixer",
+    prNumber: 7,
+    revision: f.toolsPR.headRefOid,
+    instructions: "",
+  };
+  const launched = await f.send("launch", {
+    ...request,
+    prompt: launchPrompt(request, detail),
+  });
+  assert.equal((await launched.json()).assignment.status, "started");
+  for (const snapshot of [
+    await f.get("projects/" + project.id),
+    await f.get("snapshot"),
+  ]) {
+    const agent = snapshot.agents[0];
+    const checkoutFirst = [
+      ...snapshot.prs.filter((p: PR) => p.url.includes("example/checkout")),
+      ...snapshot.prs.filter((p: PR) => !p.url.includes("example/checkout")),
+    ];
+    const pr = agentPR(agent, checkoutFirst);
+    assert.equal(pr?.url, "https://github.com/example/tools/pull/7");
+    assert.deepEqual(
+      linked(agentEntry(agent), { ...snapshot, prs: checkoutFirst })
+        .filter((e) => e.kind === "PR")
+        .map((e) => e.value.url),
+      ["https://github.com/example/tools/pull/7"],
+    );
+    assert.equal(agent.taskLinks[0].taskId, "42");
+  }
+});
+
+test("Importing a replacement workspace rebinds an archived workspace's project", async (t) => {
+  const f = await bound();
+  t.after(() => f.server.close());
+  const { project } = await (await f.send("projects", f.binding)).json();
+  f.workspaces.splice(
+    f.workspaces.findIndex((w) => w.workspaceId === "tools-base"),
+    1,
+  );
+  f.workspaces.push({
+    workspaceId: "tools-replacement",
+    project: "Tools",
+    name: "Replacement",
+    cwd: f.replacement,
+  });
+  assert.equal((await f.get("snapshot")).projects.length, 0);
+  const rebound = await f.send("projects", {
+    ...f.binding,
+    workspaceId: f.replacement,
+  });
+  assert.equal(rebound.status, 200);
+  const { projects } = await f.get("snapshot");
+  assert.equal(projects.length, 1);
+  assert.equal(projects[0].id, project.id);
+  assert.equal(projects[0].workspaceId, f.replacement);
+});
+
+const myTask = (): GlobalRequest => ({
+  requestId: crypto.randomUUID(),
+  orchestrator: "paseo",
+  provider: "codex",
+  profile: "auto",
+  taskId: "42",
+  instructions: "",
+});
+const startRun = (request: GlobalRequest) => ({
+  ...request,
+  type: "start",
+  prompt: globalPrompt(request),
+});
+
+test("A run is refused, not sent to this checkout, when a binding cannot be read", async (t) => {
+  const f = await bound();
+  t.after(() => f.server.close());
+  await f.send("projects", f.binding);
+  f.state.tasks = false;
+  f.state.errors = { asana: "Unavailable" };
+  assert.equal((await f.send("action", startRun(myTask()))).status, 502);
+  assert.deepEqual(f.creates, []);
+  f.state.errors = {};
+  assert.equal((await f.send("action", startRun(myTask()))).status, 200);
+  assert.deepEqual(f.creates, ["checkout"]);
+});
+
+test("A My tasks run appears in its bound project, even when Paseo did not confirm it", async (t) => {
+  for (const runFails of [false, true]) {
+    const f = await bound();
+    t.after(() => f.server.close());
+    const { project } = await (await f.send("projects", f.binding)).json();
+    f.state.runFails = runFails;
+    const started = await f.send("action", startRun(myTask()));
+    assert.equal(started.status, runFails ? 502 : 200);
+    const detail = await f.get("projects/" + project.id);
+    assert.deepEqual(
+      detail.agents.map((a: { id: string; taskId: string }) => [
+        a.id,
+        a.taskId,
+      ]),
+      [["agent-test", "42"]],
+    );
+    assert.equal(detail.assignments[0].status, "started");
+  }
+});
+
+test("Two idle agents in one workspace cannot both be sent work", async (t) => {
+  const f = await bound();
+  t.after(() => f.server.close());
+  const { project } = await (await f.send("projects", f.binding)).json();
+  for (const id of ["one", "two"])
+    f.inventory.push({
+      id,
+      name: id,
+      provider: "codex",
+      status: "idle",
+      workspaceId: "tools-base",
+      updatedAt: "2026-01-01",
+      cwd: f.toolsRepo,
+    });
+  const detail = await f.get("projects/" + project.id);
+  const reuse = (existingAgentId: string) => {
+    const request: LaunchRequest = {
+      requestId: crypto.randomUUID(),
+      projectId: project.id,
+      taskId: "42",
+      orchestrator: "paseo",
+      provider: "codex",
+      profile: "auto",
+      instructions: "",
+      existingAgentId,
+    };
+    return f.send("launch", {
+      ...request,
+      prompt: launchPrompt(request, detail),
+    });
+  };
+  const replies = await Promise.all([reuse("one"), reuse("two")]);
+  assert.deepEqual(replies.map((r) => r.status).sort(), [200, 409]);
+  // Paseo still lists the first agent as idle until its turn starts.
+  assert.equal((await reuse(f.sends[0] === "one" ? "two" : "one")).status, 409);
+  assert.equal(f.sends.length, 1);
+  for (const agent of f.inventory) agent.updatedAt = "2026-01-02";
+  assert.equal((await reuse("two")).status, 200);
+});
+
+test("Feedback can be addressed on a task's PR that the recent list omits", async (t) => {
+  const f = await bound();
+  t.after(() => f.server.close());
+  const { project } = await (await f.send("projects", f.binding)).json();
+  const detail = await f.get("projects/" + project.id);
+  f.state.prs = false;
+  const launch = () => {
+    const request: LaunchRequest = {
+      requestId: crypto.randomUUID(),
+      projectId: project.id,
+      orchestrator: "paseo",
+      provider: "codex",
+      profile: "review-fixer",
+      prNumber: 7,
+      revision: f.toolsPR.headRefOid,
+      instructions: "",
+    };
+    return f.send("launch", {
+      ...request,
+      prompt: launchPrompt(request, detail),
+    });
+  };
+  assert.equal((await launch()).status, 200);
+  f.toolsPR.taskIds = ["99"];
+  assert.equal((await launch()).status, 404);
+});
+
+test("Reusing an agent for a PR keeps the task it was labelled with", async (t) => {
+  const f = await bound();
+  t.after(() => f.server.close());
+  const { project } = await (await f.send("projects", f.binding)).json();
+  f.inventory.push({
+    id: "one",
+    name: "one",
+    provider: "codex",
+    status: "idle",
+    workspaceId: "tools-base",
+    updatedAt: "2026-01-01",
+    cwd: f.toolsRepo,
+    labels: { asana: "99" },
+  });
+  const detail = await f.get("projects/" + project.id);
+  const request: LaunchRequest = {
+    requestId: crypto.randomUUID(),
+    projectId: project.id,
+    orchestrator: "paseo",
+    provider: "codex",
+    profile: "review-fixer",
+    prNumber: 7,
+    revision: f.toolsPR.headRefOid,
+    instructions: "",
+    existingAgentId: "one",
+  };
+  const sent = await f.send("launch", {
+    ...request,
+    prompt: launchPrompt(request, detail),
+  });
+  assert.equal((await sent.json()).assignment.status, "started");
+  assert.equal((await f.get("snapshot")).agents[0].taskId, "99");
+});
+
+test("A project whose repository moved can be bound again", async (t) => {
+  const f = await bound();
+  t.after(() => f.server.close());
+  const { project } = await (await f.send("projects", f.binding)).json();
+  execFileSync(
+    "git",
+    ["remote", "set-url", "origin", "https://github.com/new-owner/tools.git"],
+    { cwd: f.toolsRepo },
+  );
+  assert.equal((await f.get("snapshot")).projects.length, 0);
+  assert.equal((await f.send("projects", f.binding)).status, 200);
+  const { projects } = await f.get("snapshot");
+  assert.equal(projects[0].id, project.id);
+  assert.equal(projects[0].repository, "new-owner/tools");
+});
+
+test("Recreating an archived workspace uses a new branch", async (t) => {
+  const f = await bound();
+  t.after(() => f.server.close());
+  const create = {
+    asanaProjectId: "7",
+    sourceId: f.toolsRepo,
+    orchestrator: "paseo",
+    workspaceName: "Tools work",
+  };
+  assert.equal((await f.send("projects", create)).status, 200);
+  f.workspaces.pop();
+  assert.equal((await f.send("projects", create)).status, 200);
+  assert.equal(f.branches.length, 2);
+  assert.notEqual(f.branches[0], f.branches[1]);
+});
+
+test("Overview offers the same idle agents for reuse as their project", async (t) => {
+  const f = await bound();
+  t.after(() => f.server.close());
+  const { project } = await (await f.send("projects", f.binding)).json();
+  f.inventory.push({
+    id: "one",
+    name: "PR #7",
+    provider: "codex",
+    status: "idle",
+    workspaceId: "tools-base",
+    updatedAt: "2026-01-01",
+    cwd: f.toolsRepo,
+  });
+  for (const route of ["projects/" + project.id, "snapshot"])
+    assert.deepEqual(
+      eligibleAgents(await f.get(route), project.id).map((a) => a.id),
+      ["one"],
+    );
+  // A bare number in another repository's title must not match this checkout's PR.
+  assert.equal((await f.get("snapshot")).agents[0].prNumber, undefined);
+});

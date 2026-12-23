@@ -1,0 +1,22 @@
+name: ducky-gateway
+services:
+  gateway:
+    image: nginx/nginx-unprivileged:stable-alpine@sha256:0c53a1f2890c3526bfd201440f0fd3970e5b78f80630f58284aad0d34b5ec7bd
+    user: "1001:1001"
+    restart: unless-stopped
+    # The tunnel listens on the host's loopback.
+    network_mode: host
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 32
+    mem_limit: 64m
+    cpus: 0.25
+    entrypoint: [nginx, -c, /private/gateway.conf, -g, "daemon off;"]
+    logging:
+      driver: none
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=16m,mode=1777
+    volumes:
+      - ./gateway.conf:/private/gateway.conf:ro
+      - ./offline.html:/private/offline.html:ro

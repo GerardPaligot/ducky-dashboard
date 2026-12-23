@@ -1,0 +1,79 @@
+import { existsSync, mkdirSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
+import { z } from "zod";
+import { orchestratorId } from "../shared/schema.ts";
+import { repository } from "./config.ts";
+import { createDucky } from "./server.ts";
+import { createPaseo } from "./orchestrators/paseo.ts";
+import { createOrca } from "./orchestrators/orca.ts";
+import {
+  readTaskDetail,
+  readOpenPR,
+  readTaskPRs,
+  getAsanaProject,
+  readProjectSources,
+  readSources,
+  readTrace,
+  searchAsanaProjects,
+} from "./sources/index.ts";
+
+if (!process.env.DUCKY_REPOSITORY || !existsSync(join(repository, ".git"))) {
+  process.stderr.write(
+    "Copy .env.example to .env and set DUCKY_REPOSITORY to the Git checkout Ducky should follow.\n",
+  );
+  process.exit(1);
+}
+const dbPath =
+  process.env.DUCKY_DB || join(homedir(), ".ducky", "projects.sqlite");
+mkdirSync(dirname(dbPath), { recursive: true, mode: 0o700 });
+const chosen = z
+  .array(orchestratorId)
+  .min(1)
+  .safeParse(
+    (process.env.DUCKY_ORCHESTRATORS || "paseo,orca")
+      .split(",")
+      .map((name) => name.trim()),
+  );
+if (!chosen.success) {
+  process.stderr.write(
+    "DUCKY_ORCHESTRATORS accepts paseo and orca, separated by commas.\n",
+  );
+  process.exit(1);
+}
+const create = { paseo: createPaseo, orca: createOrca };
+const port = Number(process.env.DUCKY_PORT || 4179);
+const remotePort = Number(process.env.DUCKY_REMOTE_PORT || 4180);
+const publicOrigin = process.env.DUCKY_PUBLIC_ORIGIN || undefined;
+if (
+  publicOrigin &&
+  (!publicOrigin.startsWith("https://") ||
+    !URL.canParse(publicOrigin) ||
+    new URL(publicOrigin).origin !== publicOrigin)
+) {
+  process.stderr.write(
+    "DUCKY_PUBLIC_ORIGIN must look like https://ducky.example.com, without a path.\n",
+  );
+  process.exit(1);
+}
+const services = {
+  readTaskDetail,
+  readOpenPR,
+  readTaskPRs,
+  dbPath,
+  orchestrators: [...new Set(chosen.data)].map((id) => create[id]()),
+  readSources,
+  readTrace,
+  getAsanaProject,
+  searchAsanaProjects,
+  readProjectSources,
+};
+const { local, remote } = createDucky(services, publicOrigin);
+local.listen(port, "127.0.0.1", () =>
+  process.stdout.write(`Ducky is running at http://127.0.0.1:${port}\n`),
+);
+remote?.listen(remotePort, "127.0.0.1", () =>
+  process.stdout.write(
+    `Paired devices reach it at ${publicOrigin} through port ${remotePort}\n`,
+  ),
+);

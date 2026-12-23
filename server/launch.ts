@@ -1,0 +1,294 @@
+import { createHash } from "node:crypto";
+import { z } from "zod";
+import {
+  canFixFeedback,
+  eligibleAgents,
+  launchPrompt,
+} from "../shared/launch.ts";
+import { linksTask } from "../shared/links.ts";
+import {
+  launchRequest,
+  orchestratorNames,
+  profiles,
+  taskContext,
+  type Assignment,
+  type DuckyProject,
+  type GlobalRequest,
+  type PR,
+  type Snapshot,
+} from "../shared/schema.ts";
+import { toolNames, unknownProject } from "./messages.ts";
+import {
+  cleanCheckout,
+  defaultBranch,
+  describeAgents,
+  sourceRef,
+  type Catalog,
+  type Orchestrator,
+} from "./orchestrators/index.ts";
+import { type Projects, type Services } from "./services.ts";
+
+// Workspaces with a message on its way to an agent. The tool still lists that agent as idle.
+const sending = new Set<string>();
+
+export async function context(
+  services: Services,
+  project: DuckyProject,
+  taskId: string,
+  selected: number | "all" | null = "all",
+) {
+  const data = await services.readProjectSources(
+    project.asanaProjectId,
+    project.repository,
+    project.asanaKind,
+  );
+  if (!data.tasks.some((t) => t.id === taskId && !t.linkedOnly)) return;
+  const task = await services.readTaskDetail(taskId, project.repository);
+  if (task.id !== taskId) return;
+  const linked = selected
+    ? await services.readTaskPRs(
+        task,
+        project.repository,
+        data.prs,
+        selected === "all" ? undefined : selected,
+      )
+    : { prs: [] };
+  return { data, detail: taskContext.parse({ task, ...linked }) };
+}
+
+export async function validateModel(
+  orchestrator: Orchestrator,
+  { provider, model, reasoning }: GlobalRequest,
+) {
+  if (!model && !reasoning) return;
+  const choices = await orchestrator.models(provider).catch(() => null);
+  if (!choices)
+    return {
+      status: 502,
+      body: {
+        error: `Could not check the model in ${orchestratorNames[orchestrator.id]}. Refresh the model list.`,
+      },
+    };
+  const selected = choices.find((m) => m.id === model);
+  if (
+    !selected ||
+    (reasoning && !selected.thinkingOptionIds.includes(reasoning))
+  )
+    return {
+      status: 400,
+      body: { error: "Choose an available model and reasoning level." },
+    };
+}
+
+export async function launch(
+  services: Services,
+  projects: Projects,
+  catalog: Catalog,
+  directory: () => Promise<Catalog>,
+  projectSnapshot: (
+    project: DuckyProject,
+    catalog: Catalog,
+  ) => Promise<Snapshot>,
+  value: unknown,
+) {
+  const error = (status: number, error: string) => ({
+    status,
+    body: { error },
+  });
+  const ok = (assignment: Assignment) => ({
+    status: 200,
+    body: { assignment },
+  });
+  const parsed = launchRequest
+    .extend({ prompt: z.string().min(1).max(8192) })
+    .safeParse(value);
+  if (!parsed.success)
+    return error(400, "Check the launch options and instructions.");
+  const request = parsed.data;
+  const {
+    requestId,
+    projectId,
+    taskId,
+    prNumber,
+    revision,
+    profile,
+    instructions,
+    prompt,
+  } = request;
+  const project = projects
+    .visible(catalog.sources.map((d) => d.project))
+    .find((p) => p.id === projectId);
+  const source = catalog.sources.find(
+    (d) => d.project.id === project?.sourceId,
+  );
+  if (!project || !source)
+    return error(404, "Refresh the project before launching.");
+  const digest = createHash("sha256")
+    .update(JSON.stringify(request))
+    .digest("hex");
+  const replay = () => {
+    const previous = projects.previous(requestId, digest);
+    if (previous === null)
+      return error(409, "This launch ID was already used.");
+    if (previous) return ok(previous);
+  };
+  const existing = replay();
+  if (existing) return existing;
+  if (
+    !prNumber &&
+    (revision || profiles.find((p) => p.id === profile)?.requiresPR)
+  )
+    return error(400, "Select a linked pull request.");
+  if (profile === "custom" && !instructions.trim())
+    return error(400, "Enter instructions.");
+  const { existingAgentId } = request;
+  if (existingAgentId && (request.model || request.reasoning))
+    return error(
+      400,
+      "Existing agents keep their current model and reasoning.",
+    );
+  let data: Pick<Snapshot, "tasks" | "prs" | "errors">;
+  let pr: PR | undefined;
+  if (taskId) {
+    const result = await context(services, project, taskId, prNumber ?? null);
+    if (!result) return error(404, "Task unavailable in this project.");
+    data = result.data;
+    pr = result.detail.prs.find((p) => p.number === prNumber);
+  } else {
+    if (!prNumber || !revision || profile !== "review-fixer")
+      return error(400, "Choose a project PR for review feedback.");
+    data = await projectSnapshot(project, catalog);
+    const found = await services
+      .readOpenPR(project.repository, prNumber)
+      .catch(() => undefined);
+    if (
+      !data.prs.some((p) => p.number === prNumber) &&
+      !(found && data.tasks.some((t) => linksTask(found, t)))
+    )
+      return error(404, "Pull request unavailable in this project.");
+    pr = found;
+  }
+  if (
+    prNumber &&
+    (!pr || pr.number !== prNumber || (revision && pr.headRefOid !== revision))
+  )
+    return error(
+      409,
+      "Refresh the project and check the pull request revision.",
+    );
+  if (profile === "review-fixer" && (!revision || !pr || !canFixFeedback(pr)))
+    return error(
+      409,
+      "Feedback fixes require a current head branch in this repository.",
+    );
+  const expected = launchPrompt(request, {
+    ...data,
+    agents: [],
+    issues: [],
+    projects: [project],
+  });
+  if (expected !== prompt)
+    return error(409, "Refresh the task and review the updated prompt.");
+  const orchestrator = services.orchestrators.find(
+    (o) => o.id === request.orchestrator,
+  );
+  const ref = sourceRef(source, request.orchestrator);
+  if (!orchestrator || !ref)
+    return error(409, unknownProject(request.orchestrator, catalog));
+  const problem = await validateModel(orchestrator, request);
+  if (problem) return problem;
+  let previousUpdate: string | undefined;
+  let workspaceId: string | undefined;
+  let start: () => Promise<{ agentId: string; workspaceId?: string }>;
+  if (existingAgentId) {
+    const current = await directory();
+    if (
+      !projects
+        .visible(current.sources.map((d) => d.project))
+        .some((p) => p.id === project.id)
+    )
+      return error(404, "Refresh the project before sending.");
+    if (current.errors.length)
+      return error(
+        409,
+        `Ducky could not check ${toolNames(current.errors)}, where this checkout may be busy.`,
+      );
+    const inventory = await describeAgents(current, project.sourceId);
+    const eligible = () =>
+      eligibleAgents(
+        {
+          ...data,
+          projects: [project],
+          assignments: projects.assignments(projectId),
+          agents: inventory,
+          issues: [],
+        },
+        projectId,
+      ).find(
+        (a) =>
+          a.id === existingAgentId &&
+          a.orchestrator === request.orchestrator &&
+          a.provider === request.provider,
+      );
+    const target = eligible();
+    workspaceId = target?.workspace?.id;
+    // Another request can claim the workspace during the checkout check. Nothing awaits after this.
+    if (
+      !target ||
+      !workspaceId ||
+      !(await cleanCheckout(target)) ||
+      sending.has(workspaceId) ||
+      !eligible()
+    )
+      return (
+        replay() ??
+        error(409, "Select an idle project agent with a clean checkout.")
+      );
+    previousUpdate = target.updatedAt;
+    start = async () => {
+      await orchestrator.send(target, request.prompt);
+      return { agentId: target.id, workspaceId: target.workspace?.id };
+    };
+  } else {
+    const base = await defaultBranch(source.project.id);
+    if (!base)
+      return error(409, "Set origin/HEAD before launching a worktree.");
+    start = () =>
+      orchestrator.launch(ref, base, "ducky/" + requestId, {
+        ...request,
+        title:
+          (taskId ? "Asana " + taskId : "PR #" + prNumber) + " · " + profile,
+      });
+  }
+  if (!projects.enabled().has(project.sourceId))
+    return error(404, "Project disabled.");
+  const record: Assignment = {
+    requestId,
+    projectId,
+    taskId,
+    profile,
+    orchestrator: request.orchestrator,
+    provider: request.provider,
+    model: request.model,
+    reasoning: request.reasoning,
+    prNumber,
+    revision,
+    existingAgentId,
+    previousUpdate,
+    createdAt: new Date().toISOString(),
+    status: "uncertain",
+  };
+  if (!projects.reserve(record, digest))
+    return replay() ?? error(409, "Refresh the launch history.");
+  if (workspaceId) sending.add(workspaceId);
+  try {
+    const launched = await start();
+    const confirmed: Assignment = { ...record, ...launched, status: "started" };
+    projects.confirm(confirmed);
+    return ok(confirmed);
+  } catch {
+    return ok(record);
+  } finally {
+    if (workspaceId) sending.delete(workspaceId);
+  }
+}

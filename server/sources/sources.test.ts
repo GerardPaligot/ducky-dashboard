@@ -1,0 +1,1114 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createSources } from "./index.ts";
+import { RestrictedTask, UnknownAsanaSource } from "./asana.ts";
+
+const task = {
+  gid: "42",
+  name: "Search",
+  permalink_url: "https://app.asana.com/0/1/42",
+  projects: [{ gid: "7", name: "Android" }],
+};
+test("withholds sensitive assignments and distinguishes restricted data from missing credentials", async () => {
+  const { readSources } = createSources(async (command, args) => {
+    if (command.endsWith("/asana-agent") && args.includes("tasks"))
+      return { data: [{ ...task, name: "SILO private" }] };
+    return fixture(command, args);
+  });
+  const data = await readSources();
+  assert.deepEqual(data.tasks, []);
+  assert.match(data.errors.asana ?? "", /Legal.*SILO/);
+  assert.doesNotMatch(JSON.stringify(data), /private/);
+});
+const pr = {
+  title: "Search",
+  number: 5,
+  url: "https://github.com/example/app/pull/5",
+  headRefName: "search",
+  body: "Asana: https://app.asana.com/1/2/project/1/task/42",
+  reviewDecision: "CHANGES_REQUESTED",
+  statusCheckRollup: [
+    { name: "Build", status: "IN_PROGRESS" },
+    { context: "Lint", state: "FAILURE" },
+  ],
+};
+
+function fixture(command: string, args: string[]) {
+  if (command.endsWith("/asana-agent"))
+    return {
+      data: args.includes("workspaces")
+        ? [{ gid: "1", name: "example" }]
+        : [task],
+    };
+  if (command === "git") return "git@github.com:example/app.git";
+  if (command === "gh") return [pr];
+  if (command === "uv") {
+    if (args.some((arg) => arg.startsWith("--issue=")))
+      return {
+        issue: "123",
+        type: "ANR",
+        reports: [
+          {
+            frames: ["com.duckduckgo.Main"],
+            blockedBy: ["com.duckduckgo.Lock"],
+            reportText: "private",
+          },
+        ],
+      };
+    if (args.includes("ANR"))
+      return {
+        type: "ANR",
+        issues: [
+          {
+            id: "123",
+            users: "100+",
+            reports: "100+",
+            version: "7",
+            cause: "Input dispatching timed out",
+          },
+        ],
+      };
+    return { type: "CRASH", issues: [] };
+  }
+  throw Error("Unexpected invocation");
+}
+
+test("uses GitHub's current attempts and keeps checks from different events", async () => {
+  const name = "API Proposal check";
+  const { readSources } = createSources(async (command, args) => {
+    if (command !== "gh") return fixture(command, args);
+    if (args[1] === "checks")
+      return [
+        { name, state: "SUCCESS" },
+        { name: "Sync", state: "SUCCESS" },
+        { name: "Sync", state: "FAILURE" },
+        { name: "Optional", state: "SKIPPED" },
+      ];
+    return [
+      {
+        ...pr,
+        statusCheckRollup: [
+          { name, conclusion: "CANCELLED" },
+          { name, conclusion: "SUCCESS" },
+          { name: "Sync", conclusion: "FAILURE" },
+          { name: "Sync", conclusion: "SUCCESS" },
+          { name: "Optional", conclusion: "FAILURE" },
+          { name: "Optional", conclusion: "SKIPPED" },
+        ],
+      },
+    ];
+  });
+  const { prs } = await readSources();
+  assert.equal(prs[0]?.ci, "failed");
+  assert.deepEqual(prs[0]?.checks, [
+    { name, status: "passed" },
+    { name: "Sync", status: "passed" },
+    { name: "Sync", status: "failed" },
+  ]);
+});
+
+test("doesn't trust ambiguous results when GitHub's current checks are unavailable", async () => {
+  const { readSources } = createSources(async (command, args) => {
+    if (command !== "gh") return fixture(command, args);
+    if (args[1] === "checks") throw Error("private");
+    return [
+      {
+        ...pr,
+        statusCheckRollup: [
+          { name: "Build", conclusion: "SUCCESS" },
+          { name: "API", conclusion: "CANCELLED" },
+          { name: "API", conclusion: "SUCCESS" },
+        ],
+      },
+    ];
+  });
+  const { prs } = await readSources();
+  assert.equal(prs[0]?.ci, "unknown");
+  assert.deepEqual(prs[0]?.checks, [
+    { name: "Build", status: "passed" },
+    { name: "API", status: "unknown" },
+  ]);
+});
+
+test("joins task references, preserves failure and reports only filtered frames", async () => {
+  const { readSources, readTrace } = createSources(async (command, args) =>
+    fixture(command, args),
+  );
+  const data = await readSources();
+  assert.deepEqual(data.errors, {});
+  assert.equal(data.tasks[0]?.project, "Android");
+  assert.equal(data.prs[0]?.taskId, data.tasks[0]?.id);
+  assert.equal(data.prs[0]?.ci, "failed");
+  assert.equal(data.prs[0]?.review, "changes");
+  assert.equal(data.issues[0]?.users, "100+");
+  const summary = await readTrace(data.issues[0]!.id);
+  assert.match(summary, /Main/);
+  assert.match(summary, /Lock/);
+  assert.doesNotMatch(summary, /private/);
+  await assert.rejects(readTrace("--help"));
+});
+
+test("keeps working sources and never echoes provider errors", async () => {
+  const { readSources } = createSources(async (command, args) => {
+    if (command === "uv") throw Error("private");
+    if (command === "gh")
+      return [
+        {
+          ...pr,
+          statusCheckRollup: [],
+          body: "https://app.asana.com/0/17/42/f",
+        },
+      ];
+    return fixture(command, args);
+  });
+  const data = await readSources();
+  assert.ok(data.errors.vitals);
+  assert.doesNotMatch(JSON.stringify(data), /private/);
+  assert.equal(data.prs[0]?.ci, "unknown");
+  assert.equal(data.prs[0]?.taskId, "42");
+  assert.equal(data.tasks[0]?.title, "Search");
+});
+
+test("tracks review requests and distinguishes skipped checks from unknown results", async () => {
+  const { readSources } = createSources(async (command, args) => {
+    if (command !== "gh") return fixture(command, args);
+    const incoming = args.includes("--search");
+    return [
+      {
+        ...pr,
+        number: incoming ? 2 : 1,
+        reviewDecision: "",
+        statusCheckRollup: [
+          { name: "Lint", conclusion: "SUCCESS" },
+          { name: "Test", conclusion: incoming ? "SKIPPED" : "UNRECOGNIZED" },
+        ],
+      },
+    ];
+  });
+  const { prs } = await readSources();
+  assert.equal(prs.find((x) => x.number === 1)?.ci, "unknown");
+  const incoming = prs.find((x) => x.number === 2);
+  assert.equal(incoming?.reviewRequestedFromMe, true);
+  assert.equal(incoming?.ci, "passed");
+  assert.equal(incoming?.checks?.length, 1);
+});
+
+test("keeps all project memberships, same-repository PR references and multiple Asana links", async () => {
+  const { readSources } = createSources(async (command, args) => {
+    if (args.includes("tasks"))
+      return {
+        data: [
+          {
+            ...task,
+            projects: [
+              { gid: "7", name: "Team" },
+              { gid: "8", name: "Team" },
+            ],
+            html_notes:
+              '<a href="https://github.com/Example/App/pull/5">private</a> https://github.com/example/app/pull/5/files https://github.com/example/app/pull/8 https://github.com/other/app/pull/3',
+          },
+          {
+            ...task,
+            gid: "44",
+            projects: [],
+            parent: { projects: [{ gid: "9", name: "Platform" }] },
+          },
+        ],
+      };
+    if (command === "gh")
+      return [
+        {
+          ...pr,
+          isCrossRepository: true,
+          body:
+            pr.body +
+            " https://app.asana.com/0/1/44/f\nOther: https://app.asana.com/1/2/task/99",
+        },
+      ];
+    return fixture(command, args);
+  });
+  const result = await readSources();
+  assert.deepEqual(result.tasks[0]?.projects, [
+    { id: "7", name: "Team" },
+    { id: "8", name: "Team" },
+  ]);
+  assert.deepEqual(result.tasks[1]?.projects, [
+    { id: "9", name: "Platform", inherited: true },
+  ]);
+  assert.deepEqual(result.tasks[0]?.prUrls, [
+    "https://github.com/example/app/pull/5",
+    "https://github.com/example/app/pull/8",
+  ]);
+  assert.deepEqual(result.prs[0]?.taskIds, ["42", "44"]);
+  assert.equal(result.prs[0]?.isCrossRepository, true);
+  assert.doesNotMatch(JSON.stringify(result), /private/);
+});
+
+test("resolves only missing workspace tasks and keeps them separate from My tasks", async () => {
+  const lookups: string[] = [];
+  const { readSources } = createSources(async (command, args) => {
+    if (args.includes("get")) {
+      const id = args[args.indexOf("--task") + 1]!;
+      lookups.push(id);
+      return {
+        data: {
+          ...task,
+          gid: id,
+          workspace: { gid: id === "55" ? "2" : "1" },
+          completed: true,
+        },
+      };
+    }
+    if (command === "gh")
+      return [{ ...pr, body: "https://app.asana.com/1/2/task/77" }];
+    return fixture(command, args);
+  });
+  const ids = ["42", "55", "66", "66", "--help"];
+  await readSources(ids);
+  const data = await readSources(ids);
+  assert.deepEqual(lookups.sort(), ["55", "66", "77"]);
+  assert.deepEqual(
+    data.tasks
+      .filter((t) => t.linkedOnly)
+      .map((t) => t.id)
+      .sort(),
+    ["66", "77"],
+  );
+  assert.equal(data.tasks.find((t) => t.id === "66")?.completed, true);
+});
+
+test("keeps personal assignments available when referenced tasks are inaccessible and filters sensitive parent projects", async () => {
+  const { readSources } = createSources(async (command, args) => {
+    if (args.includes("get")) {
+      if (args.includes("81")) throw Error("private");
+      return {
+        data: {
+          ...task,
+          gid: "82",
+          workspace: { gid: "1" },
+          parent: { projects: [{ gid: "2", name: "ACP private" }] },
+        },
+      };
+    }
+    return fixture(command, args);
+  });
+  const missing = await readSources(["81"]);
+  assert.deepEqual(
+    missing.tasks.map((t) => t.id),
+    ["42"],
+  );
+  const restricted = await readSources(["81", "82"]);
+  assert.deepEqual(restricted.tasks, []);
+  assert.match(restricted.errors.asana ?? "", /Legal.*ACP/);
+  assert.doesNotMatch(JSON.stringify([missing, restricted]), /private/);
+});
+
+test("prioritizes agent and PR intersections ahead of the task lookup limit", async () => {
+  const { readSources } = createSources(async (command, args) => {
+    if (args.includes("get")) {
+      const gid = args[args.indexOf("--task") + 1];
+      return { data: { ...task, gid, workspace: { gid: "1" } } };
+    }
+    if (command === "gh")
+      return [
+        { ...pr, body: "Asana: https://app.asana.com/1/2/task/88" },
+        {
+          ...pr,
+          number: 6,
+          body: "Asana: https://app.asana.com/1/2/task/89",
+          headRefName: "other",
+        },
+      ];
+    return fixture(command, args);
+  });
+  const { tasks } = await readSources(
+    ["1", "2", "3", "4", "5", "6", "7", "8", "88"],
+    { prNumbers: [], prUrls: [], branches: ["other"] },
+  );
+  const ids = tasks.filter((t) => t.linkedOnly).map((t) => t.id);
+  assert.equal(ids.length, 8);
+  assert.ok(ids.includes("88"));
+  assert.ok(ids.includes("89"));
+  assert.ok(ids.includes("1"));
+});
+
+test("fills missing task details across refreshes without duplicating lookups for simultaneous readers", async () => {
+  const calls: string[] = [];
+  const { readSources } = createSources(async (command, args) => {
+    if (args.includes("get")) {
+      const gid = args[args.indexOf("--task") + 1]!;
+      calls.push(gid);
+      await new Promise((resolve) => setImmediate(resolve));
+      return { data: { ...task, gid, workspace: { gid: "1" } } };
+    }
+    return fixture(command, args);
+  });
+  const ids = Array.from({ length: 19 }, (_, i) => String(i + 1));
+  const first = await Promise.all([readSources(ids), readSources(ids)]);
+  assert.deepEqual(
+    first.map((s) => s.tasks.filter((t) => t.linkedOnly).length),
+    [8, 8],
+  );
+  assert.equal(calls.length, 8);
+  assert.equal(
+    (await readSources(ids)).tasks.filter((t) => t.linkedOnly).length,
+    16,
+  );
+  assert.deepEqual(
+    (await readSources(ids)).tasks.filter((t) => t.linkedOnly).map((t) => t.id),
+    ids,
+  );
+  assert.deepEqual(calls, ids);
+});
+
+const project = { gid: "7", name: "Android", workspace: { gid: "1" } };
+
+test("refreshes current checks only for linked PRs and shares the result across project reads", async () => {
+  const calls: string[] = [];
+  const sources = createSources(async (command, args) => {
+    if (args[0] === "projects") return { data: project };
+    if (command !== "gh") return fixture(command, args);
+    if (args[1] === "checks") {
+      calls.push(args[2]);
+      return [{ name: "Build", state: "IN_PROGRESS" }];
+    }
+    return [5, 6].map((number) => ({
+      ...pr,
+      number,
+      body: number === 5 ? pr.body : "",
+      url: "https://github.com/example/app/pull/" + number,
+      statusCheckRollup: [
+        { name: "Build", conclusion: "FAILURE" },
+        { name: "Build", status: "IN_PROGRESS" },
+      ],
+    }));
+  });
+  const load = () => sources.readProjectSources("7", "example/app");
+  const results = await Promise.all([load(), load()]);
+  assert.deepEqual(
+    results.map((r) => r.prs.map((p) => p.ci)),
+    [["pending"], ["pending"]],
+  );
+  assert.deepEqual(calls, ["5"]);
+});
+
+test("resolves missing assignments without changing the project's cached launch tasks", async () => {
+  const calls: string[] = [];
+  const sources = createSources(async (command, args) => {
+    if (args[0] === "projects") return { data: project };
+    if (args[0] === "tasks" && args[1] === "get") {
+      calls.push(args[3]);
+      return {
+        data: {
+          ...task,
+          gid: args[3],
+          workspace: project.workspace,
+          html_notes: "https://github.com/team/mobile/pull/9",
+        },
+      };
+    }
+    return fixture(command, args);
+  });
+  const load = (repo: string) =>
+    sources.readProjectSources("7", repo, "project", [
+      "42",
+      "51",
+      "51",
+      "--help",
+    ]);
+  const { tasks } = await load("team/mobile");
+  assert.deepEqual(
+    tasks.map((t) => [t.id, t.linkedOnly, t.prUrls]),
+    [
+      ["42", undefined, []],
+      ["51", true, ["https://github.com/team/mobile/pull/9"]],
+    ],
+  );
+  assert.deepEqual((await load("team/mobile")).tasks, tasks);
+  assert.deepEqual(calls, ["51"]);
+  assert.deepEqual((await load("example/app")).tasks[1]?.prUrls, []);
+  const launch = await sources.readProjectSources("7", "team/mobile");
+  assert.deepEqual(
+    launch.tasks.map((t) => t.id),
+    ["42"],
+  );
+});
+
+test("keeps notes out of task details and snapshots while resolving links", async () => {
+  const row = {
+    ...task,
+    workspace: project.workspace,
+    parent: { gid: "123" },
+    notes:
+      "Line one\nhttps://files.example.org/doc?X-Amz-Signature=secret\nhttps://github.com/team/mobile/pull/9",
+    html_notes:
+      "<a href='https://github.com/team/mobile/pull/9'>private markup</a>",
+  };
+  const sources = createSources(async (command, args) => {
+    if (args[0] === "projects") return { data: project };
+    if (args[0] === "tasks") {
+      const fields = args.at(-1)?.split(",");
+      if (args[1] === "list") {
+        assert.ok(!fields?.includes("notes"));
+        return { data: [row] };
+      }
+      assert.equal(args[3], "42");
+      assert.ok(!fields?.includes("notes"));
+      return { data: row };
+    }
+    return fixture(command, args);
+  });
+  const dashboard = await sources.readProjectSources("7", "team/mobile");
+  assert.doesNotMatch(
+    JSON.stringify(dashboard),
+    /Line one|secret|private markup/,
+  );
+  const detail = await sources.readTaskDetail("42", "team/mobile");
+  assert.ok(!("description" in detail));
+  assert.equal(detail.parentId, "123");
+  assert.deepEqual(detail.prUrls, ["https://github.com/team/mobile/pull/9"]);
+  assert.doesNotMatch(JSON.stringify(detail), /secret|private markup/);
+  row.parent.gid = "222";
+  assert.equal((await sources.readTaskDetail("42")).parentId, "222");
+});
+
+test("refuses sensitive, foreign, mismatched and hidden task details", async () => {
+  const row = { ...task, workspace: project.workspace };
+  for (const data of [
+    { ...row, notes: "ACP private" },
+    { ...row, workspace: { gid: "2" } },
+    { ...row, gid: "43" },
+    { ...row, is_rendered_as_separator: true },
+    { ...row, memberships: [{ section: { name: "Meta" } }] },
+  ]) {
+    const sources = createSources(async (command, args) =>
+      args[0] === "tasks" ? { data } : fixture(command, args),
+    );
+    await assert.rejects(
+      sources.readTaskDetail("42"),
+      "notes" in data ? RestrictedTask : UnknownAsanaSource,
+    );
+  }
+});
+
+test("checks explicit PR links outside the recent list and returns only matching open PRs", async () => {
+  const sources = createSources(async (command, args) => {
+    assert.equal(command, "gh");
+    assert.ok(args.includes("team/mobile"));
+    const number = Number(args[2]);
+    if (number === 9) throw Error("private provider error");
+    return {
+      ...pr,
+      number,
+      url:
+        "https://github.com/" +
+        (number === 8 ? "other/app" : "team/mobile") +
+        "/pull/" +
+        number,
+      state: number === 7 ? "MERGED" : "OPEN",
+      headRefOid: "a".repeat(40),
+      baseRefName: "main",
+    };
+  });
+  const { prs: rows, partial } = await sources.readTaskPRs(
+    {
+      id: "42",
+      title: "Search",
+      url: task.permalink_url,
+      prUrls: [6, 7, 8, 9].map(
+        (n) => "https://github.com/team/mobile/pull/" + n,
+      ),
+    },
+    "team/mobile",
+    [],
+  );
+  assert.deepEqual(
+    rows.map((p) => p.number),
+    [6],
+  );
+  assert.equal(partial, true);
+  assert.equal(rows[0]?.headRefOid, "a".repeat(40));
+  assert.equal(rows[0]?.baseRefName, "main");
+  assert.doesNotMatch(JSON.stringify(rows), /body|private provider error/);
+});
+
+test("launch checks the current PR head and link even when the project already lists the PR", async () => {
+  let body = pr.body;
+  const { readTaskPRs } = createSources(async (command, args) => {
+    assert.equal(command, "gh");
+    assert.ok(args.at(-1)?.includes("body"));
+    return { ...pr, body, state: "OPEN", headRefOid: "f".repeat(40) };
+  });
+  const task = { id: "42", title: "Search", url: "" };
+  const stale = [
+    {
+      ...pr,
+      taskId: "42",
+      headRefOid: "b".repeat(40),
+      branch: "search",
+      ci: "unknown" as const,
+      review: "unknown" as const,
+    },
+  ];
+  assert.equal(
+    (await readTaskPRs(task, "example/app", stale, 5)).prs[0]?.headRefOid,
+    "f".repeat(40),
+  );
+  body = "";
+  assert.deepEqual(await readTaskPRs(task, "example/app", stale, 5), {
+    prs: [],
+    partial: false,
+  });
+});
+
+test("searches the workspace and resolves project links by ID without disclosing unrelated fields", async () => {
+  const sources = createSources(async (command, args) => {
+    if (args[0] === "typeahead") {
+      assert.ok(args.includes("project") && args.includes("Android"));
+      return { data: [project] };
+    }
+    if (args[0] === "projects")
+      return { data: { ...project, notes: "private" } };
+    return fixture(command, args);
+  });
+  const expected = [{ id: "7", name: "Android", asanaKind: "project" }];
+  assert.deepEqual(await sources.searchAsanaProjects("Android"), expected);
+  assert.deepEqual(
+    await sources.searchAsanaProjects(
+      "https://app.asana.com/1/1/project/7/list",
+    ),
+    expected,
+  );
+  assert.deepEqual(await sources.getAsanaProject("7"), expected[0]);
+  await assert.rejects(sources.getAsanaProject("99"));
+  await assert.rejects(sources.searchAsanaProjects("--help"));
+});
+
+test("project reads include unassigned tasks and only linked open PRs for the selected repository", async () => {
+  const sources = createSources(async (command, args) => {
+    if (args[0] === "projects") return { data: project };
+    if (args[0] === "tasks") {
+      assert.ok(args.includes("--project") && args.includes("7"));
+      assert.ok(!args.includes("--assignee"));
+      return {
+        data: [
+          {
+            ...task,
+            assignee: null,
+            html_notes:
+              "https://github.com/team/mobile/pull/9 https://github.com/example/app/pull/8",
+          },
+        ],
+      };
+    }
+    if (command === "gh") {
+      assert.ok(args.includes("team/mobile") && !args.includes("--author"));
+      return [5, 8, 9].map((number) => ({
+        ...pr,
+        number,
+        headRefName: "feature-" + number,
+        isCrossRepository: false,
+        url: "https://github.com/team/mobile/pull/" + number,
+        body: number === 5 ? pr.body : "",
+      }));
+    }
+    return fixture(command, args);
+  });
+  const data = await sources.readProjectSources("7", "team/mobile");
+  assert.deepEqual(data.errors, {});
+  assert.deepEqual(
+    data.tasks.map((t) => t.id),
+    ["42"],
+  );
+  assert.deepEqual(
+    data.prs.map((p) => p.number),
+    [5, 9],
+  );
+  const workspace = await sources.readProjectSources(
+    "7",
+    "team/mobile",
+    "project",
+    [],
+    {
+      branches: ["feature-8"],
+      prNumbers: [],
+    },
+  );
+  assert.deepEqual(
+    workspace.prs.map((p) => p.number),
+    [5, 8, 9],
+  );
+  assert.deepEqual(data.tasks[0]?.prUrls, [
+    "https://github.com/team/mobile/pull/9",
+  ]);
+  assert.equal(data.prs[0]?.ci, "failed");
+});
+
+test("rejects foreign and sensitive project IDs and refuses malformed GitHub remotes", async () => {
+  let requested = false;
+  const sources = createSources(async (command, args) => {
+    if (args[0] === "projects")
+      return {
+        data: args.includes("8")
+          ? { ...project, gid: "8", name: "SILO private" }
+          : { ...project, workspace: { gid: "2" } },
+      };
+    if (args[0] === "tasks" || command === "gh") requested = true;
+    return fixture(command, args);
+  });
+  await assert.rejects(sources.getAsanaProject("7"));
+  await assert.rejects(sources.getAsanaProject("8"), /Legal.*SILO/);
+  const data = await sources.readProjectSources("7", "../other");
+  assert.equal(requested, false);
+  assert.deepEqual(data.tasks, []);
+  assert.deepEqual(data.prs, []);
+  assert.ok(data.errors.asana);
+  assert.ok(data.errors.github);
+});
+
+test("two project dashboards keep their own tasks and PRs when issue numbers overlap", async () => {
+  const sources = createSources(async (command, args) => {
+    if (args[0] === "projects") return { data: project };
+    if (args[0] === "tasks")
+      return {
+        data: [
+          { ...task, html_notes: "https://github.com/example/app/pull/5" },
+          { ...task, gid: "49", projects: [{ gid: "2", name: "Other" }] },
+        ],
+      };
+    if (command === "gh") return [pr];
+    return fixture(command, args);
+  });
+  const a = await sources.readProjectSources("7", "example/app");
+  const b = await sources.readProjectSources("7", "team/mobile");
+  assert.deepEqual(
+    a.prs.map((p) => p.number),
+    [5],
+  );
+  assert.deepEqual(b.prs, []);
+  assert.deepEqual(
+    b.tasks.map((t) => t.id),
+    ["42"],
+  );
+  assert.deepEqual(b.tasks[0].prUrls, []);
+});
+
+test("keeps project tasks available when GitHub is inaccessible without exposing CLI diagnostics", async () => {
+  const sources = createSources(async (command, args) => {
+    if (args[0] === "projects") return { data: project };
+    if (command === "gh") throw Error("private");
+    return fixture(command, args);
+  });
+  const data = await sources.readProjectSources("7", "example/app");
+  assert.deepEqual(
+    data.tasks.map((t) => t.id),
+    ["42"],
+  );
+  assert.ok(data.errors.github);
+  assert.doesNotMatch(JSON.stringify(data), /private/);
+});
+
+test("parent IDs and task permalinks select the task even when the link includes a project", async () => {
+  const sources = createSources(async (command, args) => {
+    if (args[0] === "projects")
+      throw Object.assign(new Error(), {
+        stderr: "Asana API returned HTTP 404: project",
+      });
+    if (args[0] === "tasks") {
+      assert.equal(args[3], "91");
+      return { data: { ...project, gid: "91" } };
+    }
+    return fixture(command, args);
+  });
+  for (const q of [
+    "91",
+    "https://app.asana.com/1/1/project/7/task/91?focus=true",
+    "https://app.asana.com/1/1/task/91",
+    "https://app.asana.com/0/7/91/f",
+  ]) {
+    assert.deepEqual(await sources.searchAsanaProjects(q), [
+      { id: "91", name: "Android", asanaKind: "task" },
+    ]);
+  }
+  await assert.rejects(
+    sources.searchAsanaProjects("https://app.asana.com/1/1/project/7/task/bad"),
+  );
+  await assert.rejects(
+    sources.searchAsanaProjects("https://other.invalid/1/1/task/91"),
+  );
+});
+
+test("inaccessible resources give no match, while network errors remain errors", async () => {
+  const missing = createSources(async () => {
+    throw Object.assign(new Error(), {
+      stderr: "Asana API returned HTTP 404: task",
+    });
+  });
+  assert.deepEqual(await missing.searchAsanaProjects("91"), []);
+  const offline = createSources(async () => {
+    throw new Error("offline");
+  });
+  await assert.rejects(offline.searchAsanaProjects("91"), /offline/);
+});
+
+test("parent details show open and completed children and related PRs, even for an unassigned child with no project", async () => {
+  const child = {
+    ...task,
+    projects: [],
+    workspace: { gid: "1" },
+    completed: false,
+    parent: { gid: "91" },
+    assignee: null,
+  };
+  const sources = createSources(async (command, args) => {
+    if (args[0] === "tasks" && args[1] === "get")
+      return { data: { ...project, gid: "91" } };
+    if (args[0] === "tasks" && args.includes("--subtasks"))
+      return {
+        data: [
+          child,
+          { ...child, gid: "45", completed: true },
+          { ...child, gid: "46", parent: { gid: "18" } },
+          { ...child, gid: "47", workspace: { gid: "2" } },
+        ],
+      };
+    return fixture(command, args);
+  });
+  const result = await sources.readProjectSources("91", "example/app", "task");
+  assert.deepEqual(result.errors, {});
+  assert.deepEqual(
+    result.tasks.map((t) => t.id),
+    ["42", "45"],
+  );
+  assert.deepEqual(
+    result.prs.map((p) => p.number),
+    [5],
+  );
+});
+
+test("parent task sections scope siblings, traverse completed tasks, and keep deep PR links", async () => {
+  const sources = createSources(async (command, args) => {
+    if (args[0] !== "tasks") return fixture(command, args);
+    const id = args[3];
+    if (args[1] === "get") return { data: { ...project, gid: id } };
+    assert.ok(!args.includes("--max-results"));
+    const row = (
+      gid: string,
+      name: string,
+      num_subtasks = 0,
+      is_rendered_as_separator = false,
+    ) => ({
+      ...task,
+      gid,
+      name,
+      num_subtasks,
+      is_rendered_as_separator,
+      workspace: { gid: "1" },
+      parent: { gid: id },
+    });
+    if (id === "91")
+      return {
+        data: [
+          row("1", "Meta:", 0, true),
+          row("2", "Ignored", 1),
+          row("3", "Work", 0, true),
+          { ...row("4", "Meta", 1), completed: true },
+          row("5", "More"),
+        ],
+      };
+    if (id === "4")
+      return {
+        data: [
+          row("6", "Child", 1),
+          row("7", " meta ", 0, true),
+          row("8", "Omit"),
+        ],
+      };
+    if (id === "6") return { data: [row("42", "Leaf")] };
+    throw Error("Unexpected read");
+  });
+  const result = await sources.readProjectSources("91", "example/app", "task");
+  assert.deepEqual(result.errors, {});
+  assert.deepEqual(
+    result.tasks.map((t) => [t.id, t.parentId]),
+    [
+      ["4", "91"],
+      ["6", "4"],
+      ["42", "6"],
+      ["5", "91"],
+    ],
+  );
+  assert.equal(result.tasks[0]?.completed, true);
+  assert.deepEqual(
+    result.prs.map((p) => p.number),
+    [5],
+  );
+});
+
+test("project membership scopes Meta and nested tasks precede their duplicate direct memberships", async () => {
+  const member = (gid: string, section: string) => ({
+    project: { gid },
+    section: { name: section },
+  });
+  const child = {
+    ...task,
+    gid: "49",
+    parent: { gid: "42" },
+    workspace: { gid: "1" },
+  };
+  const sources = createSources(async (command, args) => {
+    if (args[0] === "projects") return { data: project };
+    if (args[0] !== "tasks") return fixture(command, args);
+    if (args[1] === "show") return { data: [child] };
+    assert.ok(!args.includes("--completed-since"));
+    return {
+      data: [
+        child,
+        {
+          ...task,
+          num_subtasks: 1,
+          memberships: [member("7", "Work"), member("8", "Meta")],
+        },
+        {
+          ...task,
+          gid: "50",
+          memberships: [member("7", "Meta"), member("8", "Work")],
+        },
+      ],
+    };
+  });
+  const result = await sources.readProjectSources("7", "example/app");
+  assert.deepEqual(result.errors, {});
+  assert.deepEqual(
+    result.tasks.map((t) => [t.id, t.parentId]),
+    [
+      ["42", undefined],
+      ["49", "42"],
+    ],
+  );
+});
+
+test("one unavailable branch leaves the other tasks visible with a safe warning", async () => {
+  const sources = createSources(async (command, args) => {
+    if (args[0] === "projects") return { data: project };
+    if (args[0] !== "tasks") return fixture(command, args);
+    if (args[1] === "show") throw Error("private");
+    return { data: [{ ...task, num_subtasks: 2 }] };
+  });
+  const result = await sources.readProjectSources("7", "example/app");
+  assert.deepEqual(
+    result.tasks.map((t) => t.id),
+    ["42"],
+  );
+  assert.match(result.errors.asana ?? "", /subtasks/);
+  assert.doesNotMatch(JSON.stringify(result), /private/);
+});
+
+test("personal and linked tasks skip headings and Meta-only membership without hiding work in another project", async () => {
+  const meta = { project: { gid: "7" }, section: { name: "Meta" } };
+  const sources = createSources(async (command, args) => {
+    if (args[0] !== "tasks") return fixture(command, args);
+    if (args.includes("--task"))
+      return {
+        data: {
+          ...task,
+          gid: args[3],
+          workspace: { gid: "1" },
+          memberships: [meta],
+        },
+      };
+    return {
+      data: [
+        { ...task, gid: "1", is_rendered_as_separator: true },
+        { ...task, gid: "2", memberships: [meta] },
+        {
+          ...task,
+          gid: "3",
+          memberships: [
+            meta,
+            { project: { gid: "8" }, section: { name: "Other" } },
+          ],
+        },
+      ],
+    };
+  });
+  const result = await sources.readSources(["42"]);
+  assert.deepEqual(result.errors, {});
+  assert.deepEqual(
+    result.tasks.map((t) => t.id),
+    ["3"],
+  );
+});
+
+test("My tasks hides a subtask listed under its parent's Meta separator", async () => {
+  const project = { gid: "7", name: "Project", workspace: { gid: "1" } };
+  const row = (gid: string, name: string, extra = {}) => ({
+    gid,
+    name,
+    parent: { gid: "91" },
+    projects: [],
+    workspace: project.workspace,
+    permalink_url: "https://app.asana.com/0/0/" + gid,
+    ...extra,
+  });
+  const section = row("44", "Meta:", { is_rendered_as_separator: true });
+  const meta = row("45", "Meta child");
+  const work = row("46", "Work child");
+  const sources = createSources(async (command, args) => {
+    if (command === "git") return "https://github.com/example/app.git";
+    if (command === "gh") return [];
+    if (command === "uv") return { type: "crash", issues: [] };
+    if (args[0] === "workspaces") return { data: [{ gid: "1", name: "x" }] };
+    if (args[1] === "show") return { data: [work, section, meta] };
+    if (args[1] === "list") return { data: [meta, work] };
+    throw Error("Unexpected command");
+  });
+  const { tasks } = await sources.readSources();
+  assert.deepEqual(
+    tasks.map((t) => t.title),
+    ["Work child"],
+  );
+});
+
+test("a full 100-check rollup page is refreshed so a successful rerun replaces the superseded failure", async () => {
+  const checks = [
+    { name: "API Proposal check", state: "FAILURE" },
+    ...Array.from({ length: 99 }, (_, i) => ({
+      name: "Job " + i,
+      state: "SUCCESS",
+    })),
+  ];
+  let refreshes = 0;
+  const sources = createSources(async (command, args) => {
+    if (command === "git") return "https://github.com/example/app.git";
+    if (command === "uv") return { type: "crash", issues: [] };
+    if (command === "gh" && args[1] === "checks") {
+      refreshes++;
+      return [
+        ...checks.slice(1),
+        { name: "API Proposal check", state: "SUCCESS" },
+      ];
+    }
+    if (command === "gh")
+      return args.includes("--search")
+        ? []
+        : [
+            {
+              ...pr,
+              statusCheckRollup: checks.map(({ name, state }) => ({
+                name,
+                conclusion: state,
+                workflowName: "CI",
+              })),
+            },
+          ];
+    return {
+      data: args.includes("workspaces") ? [{ gid: "1", name: "x" }] : [],
+    };
+  });
+  const [item] = (await sources.readSources()).prs;
+  assert.equal(refreshes, 1);
+  assert.equal(
+    item.checks?.find((c) => c.name === "API Proposal check")?.status,
+    "passed",
+  );
+  assert.equal(item.ci, "passed");
+});
+
+test("a truncated check list is not reported as passed when the refresh fails", async () => {
+  const { readSources } = createSources(async (command, args) => {
+    if (command !== "gh") return fixture(command, args);
+    if (args[1] === "checks") throw Error("timeout");
+    return [
+      {
+        ...pr,
+        statusCheckRollup: Array.from({ length: 100 }, (_, i) => ({
+          name: "Job " + i,
+          conclusion: "SUCCESS",
+        })),
+      },
+    ];
+  });
+  assert.equal((await readSources()).prs[0]?.ci, "unknown");
+});
+
+test("a failed linked task lookup is reported, while a missing task is not an outage", async () => {
+  const load = (error: Error) =>
+    createSources(async (command, args) => {
+      if (args.includes("get")) throw error;
+      return fixture(command, args);
+    }).readSources(["81"]);
+  const failed = await load(Error("private"));
+  assert.deepEqual(
+    failed.tasks.map((t) => t.id),
+    ["42"],
+  );
+  assert.match(failed.errors.asana ?? "", /linked/);
+  assert.doesNotMatch(JSON.stringify(failed), /private/);
+  const gone = await load(
+    Object.assign(Error(), { stderr: "Asana API returned HTTP 404: task" }),
+  );
+  assert.deepEqual(gone.errors, {});
+});
+
+test("a failed source is read again on a later refresh, not kept for the full cache lifetime", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
+  let down = true;
+  let reads = 0;
+  const { readSources } = createSources(async (command, args) => {
+    if (args[0] === "tasks") {
+      reads++;
+      if (down) throw Error("blip");
+    }
+    return fixture(command, args);
+  });
+  assert.ok((await readSources()).errors.asana);
+  down = false;
+  await readSources();
+  assert.equal(reads, 1);
+  t.mock.timers.tick(15_000);
+  const data = await readSources();
+  assert.equal(data.errors.asana, undefined);
+  assert.equal(data.tasks.length, 1);
+  t.mock.timers.tick(15_000);
+  await readSources();
+  assert.equal(reads, 2);
+});
+
+test("a confidential parent task cannot be found or bound by ID", async () => {
+  const row = {
+    gid: "70",
+    name: "Settlement plan",
+    workspace: { gid: "1" },
+    projects: [{ gid: "8", name: "ACP matters" }],
+    html_notes: "attorney-client privilege",
+  };
+  const sources = createSources(async (command, args) => {
+    if (args[0] !== "tasks") return fixture(command, args);
+    const fields = args
+      .at(-1)!
+      .split(",")
+      .map((f) => f.split(".")[0]);
+    return {
+      data: Object.fromEntries(
+        Object.entries(row).filter(([k]) => k === "gid" || fields.includes(k)),
+      ),
+    };
+  });
+  await assert.rejects(sources.getAsanaProject("70", "task"), RestrictedTask);
+  await assert.rejects(
+    sources.searchAsanaProjects("https://app.asana.com/1/1/task/70"),
+    RestrictedTask,
+  );
+});
+
+test("a trailing slash on the Git origin still finds the repository", async () => {
+  const { readSources } = createSources(async (command, args) =>
+    command === "git"
+      ? "https://github.com/example/app.git/"
+      : fixture(command, args),
+  );
+  const data = await readSources();
+  assert.equal(data.errors.github, undefined);
+  assert.equal(data.prs.length, 1);
+});

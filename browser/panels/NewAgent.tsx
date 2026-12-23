@@ -1,0 +1,519 @@
+import { Dialog } from "@base-ui/react/dialog";
+import { useQuery } from "@tanstack/react-query";
+import { Rocket } from "lucide-react";
+import { useState } from "react";
+import {
+  feedback,
+  type Draft,
+  type Launch,
+} from "../components/AgentActions.tsx";
+import {
+  OrchestratorSelect,
+  defaultOrchestrator,
+} from "../components/OrchestratorSelect.tsx";
+import { demoModels } from "../lib/demo.ts";
+import { linkedTasks, projectFor, type Entry } from "../lib/work.ts";
+import {
+  canFixFeedback,
+  eligibleAgents,
+  globalPrompt,
+  launchPrompt,
+} from "../../shared/launch.ts";
+import { repositoryOf, taskPRs } from "../../shared/links.ts";
+import {
+  instructionLimit,
+  launchModels,
+  launchSettings,
+  orchestratorNames,
+  profiles,
+  type Action,
+  type DuckyProject,
+  type OrchestratorId,
+  type ProfileId,
+  type Snapshot,
+  type Task,
+} from "../../shared/schema.ts";
+import { useTask } from "./TaskPanel.tsx";
+
+type AgentProps = {
+  data: Snapshot;
+  demo: boolean;
+  busy: boolean;
+  cancel: () => void;
+  // The tools that know the project and are answering.
+  tools: OrchestratorId[];
+} & (
+  | {
+      project: DuckyProject;
+      initialTask?: Task;
+      draft: Draft;
+      submit: (value: Launch) => void;
+    }
+  | { entry?: Entry; submit: (value: Action) => void }
+);
+
+function initialInstructions(entry?: Entry) {
+  if (entry?.kind === "Issue")
+    return `Investigate Play Console ${entry.value.kind} ${entry.value.id} using android-vitals.`;
+  if (entry?.kind === "PR") {
+    const { url, headRefOid } = entry.value;
+    return `Review ${url}${headRefOid ? " at " + headRefOid : ""} using gh.`;
+  }
+  return "";
+}
+
+type Settings = ReturnType<typeof launchSettings.parse>;
+
+const standard: Settings = { provider: "codex" };
+
+function savedSettings(key: string): Settings {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? launchSettings.parse(JSON.parse(raw)) : standard;
+  } catch {
+    return standard;
+  }
+}
+
+export function NewAgent(props: AgentProps) {
+  const { data, demo, busy, cancel, tools } = props;
+  const project = "project" in props ? props.project : undefined;
+  const entry = "entry" in props ? props.entry : undefined;
+  const draft = "draft" in props ? props.draft : undefined;
+  const source = draft?.source;
+  const feedbackPR = source?.kind === "PR" ? source.value : undefined;
+  const linked = source?.kind === "Agent" ? linkedTasks(source, data) : [];
+  const initialId = source
+    ? linked.length === 1
+      ? linked[0].id
+      : undefined
+    : "initialTask" in props
+      ? props.initialTask?.id
+      : undefined;
+  const reuse = draft?.reuse;
+  const agents = reuse && project ? eligibleAgents(data, project.id) : [];
+  const [agentId, setAgentId] = useState(() => {
+    if (
+      source?.kind === "Agent" &&
+      agents.some((a) => a.id === source.value.id)
+    )
+      return source.value.id;
+    return "";
+  });
+  const agent = agents.find((a) => a.id === agentId);
+  const [taskId, setTaskId] = useState(initialId ?? "");
+  const [profile, setProfile] = useState<ProfileId>(draft?.profile ?? "auto");
+  const [chosenTool, setTool] = useState(() => defaultOrchestrator(demo));
+  const orchestrator = tools.includes(chosenTool)
+    ? chosenTool
+    : (tools[0] ?? chosenTool);
+  const settingsKey = (id: ProfileId, tool = orchestrator) =>
+    `ducky.${demo ? "demo" : "live"}.defaults.${tool === "paseo" ? "" : tool + "."}${id}`;
+  const [settings, setSettings] = useState(() =>
+    savedSettings(settingsKey(profile)),
+  );
+  const [message, setMessage] = useState("");
+  function changeSettings(next: Settings) {
+    setSettings(next);
+    setMessage("");
+  }
+  function persist(reset: boolean) {
+    try {
+      if (reset) {
+        localStorage.removeItem(settingsKey(profile));
+        setSettings(standard);
+      } else {
+        localStorage.setItem(settingsKey(profile), JSON.stringify(settings));
+      }
+      setMessage(reset ? "Defaults reset." : "Defaults saved.");
+    } catch {
+      setMessage("Cannot change defaults in this browser.");
+    }
+  }
+  const { provider, model, reasoning } = settings;
+  const catalog = useQuery({
+    enabled: !reuse,
+    queryKey: ["models", orchestrator, provider, demo],
+    staleTime: 60000,
+    retry: false,
+    queryFn: async ({ signal }) => {
+      if (demo) return demoModels[provider];
+      const response = await fetch(
+        "/api/models?" + new URLSearchParams({ orchestrator, provider }),
+        { signal },
+      );
+      if (!response.ok)
+        throw new Error(
+          `Cannot load ${orchestratorNames[orchestrator]} models.`,
+        );
+      return launchModels.parse(await response.json());
+    },
+  });
+  const current = catalog.data?.find((m) => m.id === model);
+  const levels = current?.thinkingOptionIds ?? [];
+  const unavailable =
+    !!model && (!current || (!!reasoning && !levels.includes(reasoning)));
+  const [number, setNumber] = useState(feedbackPR?.number ?? draft?.prNumber);
+  const [includeRelated, setIncludeRelated] = useState(false);
+  const [instructions, setInstructions] = useState(() =>
+    initialInstructions(entry),
+  );
+  const [requestId] = useState(() => crypto.randomUUID());
+  const detail = useTask(project, taskId, demo);
+  const task = data.tasks.find((t) => t.id === taskId);
+  const selected = profiles.find((p) => p.id === profile)!;
+  const prs = (
+    feedbackPR ? data.prs : (detail.data?.prs ?? taskPRs(taskId, data))
+  ).filter((p) => repositoryOf(p.url) === project?.repository.toLowerCase());
+  const pr = prs.find((p) => p.number === number);
+  const unsafePR =
+    profile === "review-fixer" &&
+    pr &&
+    (!canFixFeedback(pr) ||
+      (feedbackPR && feedbackPR.headRefOid !== pr.headRefOid));
+  const common = {
+    requestId,
+    ...(agent
+      ? { provider: agent.provider, orchestrator: agent.orchestrator }
+      : { ...settings, orchestrator }),
+    profile,
+    instructions,
+  };
+  const global = {
+    ...common,
+    taskId: entry?.kind === "Task" ? entry.value.id : undefined,
+  };
+  const request = project &&
+    (task || feedbackPR) &&
+    (!feedbackPR || (pr && !unsafePR)) &&
+    (!reuse || agent) && {
+      ...common,
+      projectId: project.id,
+      taskId: task?.id,
+      existingAgentId: agent?.id,
+      includeRelated,
+      prNumber: pr?.number,
+      revision: pr?.headRefOid,
+    };
+  const bound = entry?.kind === "Task" ? projectFor(entry, data) : undefined;
+  const base = project
+    ? "origin/HEAD"
+    : bound
+      ? `origin/HEAD of ${bound.repository} · ${bound.name}`
+      : entry?.kind === "Task" && data.projects?.length
+        ? "origin/develop, or origin/HEAD of the project this task belongs to"
+        : "origin/develop";
+  const prompt = project
+    ? request
+      ? launchPrompt(request, { ...data, projects: [project], prs })
+      : ""
+    : globalPrompt(global);
+  const required = profile === "custom" || (!project && !global.taskId);
+  const blocked =
+    (reuse ? !agent : unavailable || !tools.includes(orchestrator)) ||
+    (project && !feedbackPR && (!task || (!demo && detail.isPending))) ||
+    unsafePR ||
+    (!pr && (selected.requiresPR || !!number)) ||
+    (required && !instructions.trim());
+  function submit() {
+    if ("project" in props) {
+      if (request) props.submit({ ...request, prompt });
+    } else props.submit({ ...global, type: "start", prompt });
+  }
+  return (
+    <>
+      <Dialog.Title>
+        {reuse ? "Reuse agent" : project ? "New agent" : "New run"}
+      </Dialog.Title>
+      {feedbackPR && (
+        <strong>
+          Address feedback on #{feedbackPR.number} · {feedbackPR.title}
+        </strong>
+      )}
+      {entry && <strong>{entry.value.title}</strong>}
+      <small>
+        {project && `${project.name} · ${project.repository} · `}
+        {demo
+          ? "Simulation"
+          : reuse
+            ? "Continue the conversation with the agent’s current model."
+            : feedbackPR
+              ? "New isolated worktree"
+              : "New isolated worktree from " + base}
+      </small>
+      <fieldset disabled={busy}>
+        {reuse && (
+          <label>
+            Existing agent
+            <select
+              value={agentId}
+              onChange={(e) => setAgentId(e.target.value)}
+            >
+              <option value="">Choose an agent</option>
+              {agentId && !agent && (
+                <option value={agentId} disabled>
+                  Agent no longer available
+                </option>
+              )}
+              {agents.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.title} · {a.provider} · {orchestratorNames[a.orchestrator]}{" "}
+                  · {a.branch ?? a.workspace?.name ?? a.id}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {reuse && agentId && !agent && (
+          <p role="alert">
+            This agent is busy or unavailable. Choose another agent.
+          </p>
+        )}
+        {project && !feedbackPR && (
+          <label>
+            Asana task
+            <select
+              value={taskId}
+              onChange={(e) => {
+                setTaskId(e.target.value);
+                setNumber(undefined);
+                setIncludeRelated(false);
+              }}
+            >
+              <option value="">Choose a task</option>
+              {data.tasks.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.title} · {t.id}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {task &&
+          (task.parentId || data.tasks.some((t) => t.parentId === task.id)) && (
+            <label className="related-option">
+              <input
+                type="checkbox"
+                checked={includeRelated}
+                onChange={(e) => setIncludeRelated(e.target.checked)}
+              />
+              Include parent and subtask IDs when available
+            </label>
+          )}
+        <div className="grid grid-cols-2 gap-3">
+          {!feedbackPR && (
+            <label>
+              Profile
+              <select
+                value={profile}
+                onChange={(e) => {
+                  const id = profiles.find((p) => p.id === e.target.value)!.id;
+                  setProfile(id);
+                  changeSettings(savedSettings(settingsKey(id)));
+                }}
+              >
+                {profiles
+                  .filter((p) => project || !p.requiresPR)
+                  .map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.label}
+                    </option>
+                  ))}
+              </select>
+            </label>
+          )}
+          {!reuse && (
+            <label>
+              Provider
+              <select
+                value={provider}
+                onChange={(e) =>
+                  changeSettings({
+                    provider: e.target.value === "claude" ? "claude" : "codex",
+                  })
+                }
+              >
+                <option value="codex">Codex</option>
+                <option value="claude">Claude Code</option>
+              </select>
+            </label>
+          )}
+        </div>
+        {!reuse && tools.length > 1 && (
+          <OrchestratorSelect
+            options={tools}
+            value={orchestrator}
+            onChange={(tool) => {
+              setTool(tool);
+              changeSettings(savedSettings(settingsKey(profile, tool)));
+            }}
+          />
+        )}
+        {!reuse && (
+          <>
+            <div className="grid grid-cols-2 gap-3">
+              <label>
+                Model
+                <select
+                  value={model ?? ""}
+                  onChange={(e) =>
+                    changeSettings({
+                      provider,
+                      model: e.target.value || undefined,
+                    })
+                  }
+                >
+                  <option value="">Default</option>
+                  {model && !current && (
+                    <option value={model} disabled>
+                      {model}
+                    </option>
+                  )}
+                  {catalog.data?.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.model}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Reasoning
+                <select
+                  value={reasoning ?? ""}
+                  disabled={!levels.length}
+                  onChange={(e) =>
+                    changeSettings({
+                      provider,
+                      model,
+                      reasoning: e.target.value || undefined,
+                    })
+                  }
+                >
+                  <option value="">
+                    {current?.defaultThinkingOptionId
+                      ? "Default · " + current.defaultThinkingOptionId
+                      : "Default"}
+                  </option>
+                  {reasoning && !levels.includes(reasoning) && (
+                    <option value={reasoning} disabled>
+                      {reasoning}
+                    </option>
+                  )}
+                  {levels.map((level) => (
+                    <option key={level} value={level}>
+                      {level}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            {catalog.isPending ? (
+              <small>Loading models…</small>
+            ) : catalog.isError || !catalog.data.length ? (
+              <small role="alert">
+                Models unavailable. Choose the provider default or{" "}
+                <button onClick={() => catalog.refetch()}>retry</button>.
+              </small>
+            ) : (
+              unavailable && (
+                <small role="alert">
+                  This choice is unavailable. Change the model or reasoning.
+                </small>
+              )
+            )}
+            <div className="defaults">
+              <span role="status">
+                {message ||
+                  `Save choices for ${selected.label} in this browser.`}
+              </span>
+              <button disabled={unavailable} onClick={() => persist(false)}>
+                Save defaults
+              </button>
+              <button onClick={() => persist(true)}>Reset defaults</button>
+            </div>
+          </>
+        )}
+        {project && !feedbackPR && (
+          <label>
+            Pull request {selected.requiresPR ? "(required)" : "(optional)"}
+            <select
+              value={number ?? ""}
+              onChange={(e) => setNumber(Number(e.target.value) || undefined)}
+            >
+              <option value="">
+                {selected.requiresPR
+                  ? prs.length
+                    ? "Choose a pull request"
+                    : "No linked PR available"
+                  : "None"}
+              </option>
+              {prs.map((p) => (
+                <option key={p.number} value={p.number}>
+                  #{p.number} · {p.title}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {!demo && detail.isPending && task && (
+          <small>Checking task references…</small>
+        )}
+        {detail.isError && (
+          <p role="alert">
+            Cannot verify task references.{" "}
+            <button onClick={() => detail.refetch()}>Retry</button>
+          </p>
+        )}
+        {feedbackPR && (!pr || unsafePR) && (
+          <p role="alert">
+            This PR changed or is unavailable. Reopen it before continuing.
+          </p>
+        )}
+        {!feedbackPR && unsafePR && (
+          <p role="alert">Choose a verified PR branch in this repository.</p>
+        )}
+        {task && number && !pr && (
+          <p role="alert">This PR is unavailable. Select another PR.</p>
+        )}
+        <label>
+          Instructions {required ? "(required)" : "(optional)"}
+          <textarea
+            placeholder="Add constraints, file paths or context links…"
+            value={instructions}
+            maxLength={
+              project ? instructionLimit.project : instructionLimit.global
+            }
+            onChange={(e) => setInstructions(e.target.value)}
+          />
+        </label>
+        {profile === "review-fixer" && <p>{feedback}</p>}
+        <details>
+          <summary>
+            Prompt preview <code>{prompt.length} characters</code>
+          </summary>
+          <pre>
+            {prompt ||
+              (reuse && !agent
+                ? "Choose an agent to preview the prompt."
+                : feedbackPR
+                  ? "Reopen the PR to preview the prompt."
+                  : "Select a task to preview the prompt.")}
+          </pre>
+        </details>
+        <div className="flex justify-end gap-2">
+          <button className="secondary" onClick={cancel}>
+            Cancel
+          </button>
+          <button
+            className="primary"
+            disabled={blocked || busy}
+            onClick={submit}
+          >
+            <Rocket />
+            {reuse ? "Send to agent" : project ? "Launch agent" : "Start run"}
+          </button>
+        </div>
+      </fieldset>
+    </>
+  );
+}

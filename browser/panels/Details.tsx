@@ -1,0 +1,225 @@
+import { Dialog } from "@base-ui/react/dialog";
+import { useQuery } from "@tanstack/react-query";
+import { ArrowUpRight, ChevronRight, Square, Zap } from "lucide-react";
+import { demoMode } from "../lib/connection.ts";
+import { AgentActions } from "../components/AgentActions.tsx";
+import { AgentLink } from "../components/AgentLink.tsx";
+import { Checks, Status } from "../components/ui.tsx";
+import { reviewLabel } from "../lib/labels.ts";
+import { type Open, type Overlay } from "../lib/navigation.ts";
+import {
+  key,
+  label,
+  linked,
+  projectFor,
+  taskEntry,
+  type Entry,
+} from "../lib/work.ts";
+import { repositoryOf } from "../../shared/links.ts";
+import {
+  orchestratorNames,
+  type DuckyProject,
+  type Snapshot,
+} from "../../shared/schema.ts";
+
+export function Details({
+  entry,
+  data,
+  project,
+  open,
+  show,
+  readOnly,
+  checkout,
+}: {
+  readOnly: boolean;
+  checkout?: string;
+  project?: DuckyProject;
+  entry: Entry;
+  data: Snapshot;
+  open: Open;
+  show: (o: Overlay) => void;
+}) {
+  const related = linked(entry, data);
+  const bound =
+    entry.kind === "PR" || entry.kind === "Agent"
+      ? (project ?? projectFor(entry, data))
+      : undefined;
+  const trace = useQuery({
+    queryKey: ["trace", key(entry)],
+    enabled: false,
+    retry: false,
+    queryFn: async () => {
+      if (entry.kind !== "Issue" || demoMode) return "";
+      const r = await fetch(
+        "/api/trace?id=" + encodeURIComponent(entry.value.id),
+      );
+      const result = await r.json();
+      if (!r.ok || typeof result.trace !== "string")
+        throw new Error("Sample unavailable");
+      return result.trace as string;
+    },
+  });
+  const { value: v } = entry;
+  // Global runs start in this checkout, so they cannot work on another repository's PR.
+  const foreign =
+    entry.kind === "PR" &&
+    !bound &&
+    repositoryOf(entry.value.url) !== checkout?.toLowerCase();
+  return (
+    <>
+      <p className="label">{entry.kind === "PR" ? label(entry) : entry.kind}</p>
+      <Dialog.Title>{v.title}</Dialog.Title>
+      {!demoMode &&
+        entry.kind !== "Agent" &&
+        v.url &&
+        /^https:\/\//.test(v.url) && (
+          <a href={v.url} rel="noreferrer" target="_blank">
+            Open{" "}
+            {entry.kind === "Task"
+              ? "Asana"
+              : entry.kind === "PR"
+                ? "GitHub"
+                : "Play Console"}{" "}
+            <ArrowUpRight />
+          </a>
+        )}
+      {entry.kind === "Agent" && (
+        <>
+          <AgentLink agent={entry.value} />
+          <div className="line">
+            <span>
+              <strong>{entry.value.provider}</strong>{" "}
+              <small>{orchestratorNames[entry.value.orchestrator]}</small>
+            </span>
+            <Status tone={entry.value.status}>{entry.value.status}</Status>
+          </div>
+          <code>
+            {[
+              entry.value.workspace?.name,
+              entry.value.stage,
+              entry.value.cwd,
+              entry.value.branch,
+              entry.value.id,
+            ]
+              .filter(Boolean)
+              .join("\n")}
+          </code>
+        </>
+      )}
+      {entry.kind === "Task" && (
+        <>
+          <p>
+            {entry.value.completed && "Completed · "}
+            {entry.value.projects?.map((project) => project.name).join(", ") ||
+              entry.value.project ||
+              "No project"}{" "}
+            · {entry.value.due || "No due date"}
+          </p>
+          {data.tasks
+            .filter(
+              (t) =>
+                t.id === entry.value.parentId || t.parentId === entry.value.id,
+            )
+            .map((t) => (
+              <button
+                key={t.id}
+                className="row"
+                onClick={() => open(taskEntry(t))}
+              >
+                <code>
+                  {t.id === entry.value.parentId ? "Parent" : "Subtask"}
+                </code>
+                <b>{t.title}</b>
+                <ChevronRight />
+              </button>
+            ))}
+        </>
+      )}
+      {entry.kind === "PR" && (
+        <>
+          <code>{entry.value.branch}</code>
+          <div className="line">
+            <Checks pr={entry.value} />
+            {entry.value.draft ? "Draft · " : ""}
+            {reviewLabel[entry.value.review]}
+          </div>
+        </>
+      )}
+      {entry.kind === "Issue" && (
+        <>
+          <p>
+            {entry.value.kind.toUpperCase()} · {entry.value.users ?? "—"} users
+            · {entry.value.events ?? "—"} events
+          </p>
+          <code>{entry.value.version}</code>
+          {entry.value.details && <pre>{entry.value.details}</pre>}
+          {!demoMode && (
+            <>
+              <button
+                className="secondary"
+                disabled={trace.isFetching}
+                onClick={() => trace.refetch()}
+              >
+                Sample report
+              </button>
+              {trace.isError ? (
+                <p role="alert">Sample unavailable</p>
+              ) : (
+                trace.data && <pre>{trace.data}</pre>
+              )}
+            </>
+          )}
+        </>
+      )}
+      {bound && (entry.kind === "PR" || entry.kind === "Agent") && (
+        <AgentActions project={bound} data={data} source={entry} show={show} />
+      )}
+      {entry.kind === "PR" &&
+        entry.value.checks?.map((check, i) => (
+          <div className="line" key={i}>
+            {check.name}
+            <Status tone={check.status}>{check.status}</Status>
+          </div>
+        ))}
+      {related.length > 0 && (
+        <>
+          <h2>Linked work</h2>
+          {related.map((e) => (
+            <button className="row" key={key(e)} onClick={() => open(e)}>
+              <code>{e.kind === "PR" ? label(e) : e.kind}</code>
+              <b>{e.value.title}</b>
+              <ChevronRight />
+            </button>
+          ))}
+        </>
+      )}
+      {!readOnly && foreign && (
+        <p>
+          This PR is in another repository. Start an agent from its project.
+        </p>
+      )}
+      {readOnly ||
+      foreign ||
+      (entry.kind === "PR" && bound) ? null : entry.kind === "Agent" ? (
+        entry.value.status === "running" &&
+        entry.value.canStop && (
+          <button
+            className="secondary failed"
+            onClick={() => show({ kind: "stop", agent: entry.value })}
+          >
+            <Square />
+            Stop
+          </button>
+        )
+      ) : (
+        <button
+          className="primary"
+          onClick={() => show({ kind: "start", entry })}
+        >
+          <Zap />
+          {entry.kind === "Issue" ? "Investigate" : "Run"} with dstack
+        </button>
+      )}
+    </>
+  );
+}

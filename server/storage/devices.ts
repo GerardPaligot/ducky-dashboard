@@ -1,0 +1,71 @@
+import { createHash, randomBytes, randomInt, randomUUID } from "node:crypto";
+import { DatabaseSync } from "node:sqlite";
+import { devices, type Device } from "../../shared/schema.ts";
+
+const keyLifetime = 10 * 60 * 1000;
+
+// No I, L, O or U, which are easy to misread.
+const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+
+const hash = (value: string) =>
+  createHash("sha256").update(value).digest("hex");
+
+const normalize = (key: string) => key.toUpperCase().replace(/[^0-9A-Z]/g, "");
+
+// Holds only hashes: neither the database nor a backup of it can sign a device in.
+export function openDevices(path: string) {
+  const db = new DatabaseSync(path);
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS devices (
+      id TEXT PRIMARY KEY, tokenHash TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL, pairedAt TEXT NOT NULL
+    ) STRICT
+  `);
+  let offered: { hash: string; expiresAt: number } | undefined;
+  return {
+    // A new key replaces the previous one.
+    offer() {
+      const code = Array.from(
+        { length: 10 },
+        () => alphabet[randomInt(alphabet.length)],
+      ).join("");
+      offered = { hash: hash(code), expiresAt: Date.now() + keyLifetime };
+      return {
+        key: code.slice(0, 5) + "-" + code.slice(5),
+        expiresAt: new Date(offered.expiresAt).toISOString(),
+      };
+    },
+    // Returns the device's token, which is not stored and cannot be read again.
+    pair(key: string, name: string) {
+      if (
+        !offered ||
+        Date.now() >= offered.expiresAt ||
+        hash(normalize(key)) !== offered.hash
+      )
+        return;
+      offered = undefined;
+      const token = randomBytes(32).toString("base64url");
+      db.prepare("INSERT INTO devices VALUES (?,?,?,?)").run(
+        randomUUID(),
+        hash(token),
+        name,
+        new Date().toISOString(),
+      );
+      return token;
+    },
+    knows: (token: string) =>
+      !!db.prepare("SELECT 1 FROM devices WHERE tokenHash=?").get(hash(token)),
+    list: (): Device[] =>
+      devices.parse(
+        db
+          .prepare(
+            "SELECT id,name,pairedAt FROM devices ORDER BY pairedAt DESC",
+          )
+          .all(),
+      ),
+    remove(id: string) {
+      db.prepare("DELETE FROM devices WHERE id=?").run(id);
+    },
+    close: () => db.close(),
+  };
+}

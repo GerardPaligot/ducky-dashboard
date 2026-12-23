@@ -1,0 +1,226 @@
+import { test, type TestContext } from "node:test";
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { request, type Server } from "node:http";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createDucky } from "../server.ts";
+
+const publicOrigin = "https://ducky.example.com";
+const phone = "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)";
+
+async function listen(t: TestContext, server: Server) {
+  server.listen(0, "127.0.0.1");
+  t.after(() => server.close());
+  await once(server, "listening");
+  const address = server.address();
+  assert.ok(address && typeof address === "object");
+  return address.port;
+}
+
+// fetch cannot set Host, which is what the public listener checks.
+async function send(
+  port: number,
+  method: string,
+  path: string,
+  headers: Record<string, string>,
+  body?: unknown,
+) {
+  const call = request({ port, host: "127.0.0.1", method, path, headers });
+  call.end(body === undefined ? undefined : JSON.stringify(body));
+  const [response] = await once(call, "response");
+  let text = "";
+  for await (const part of response) text += part;
+  return {
+    status: response.statusCode as number,
+    cookie: response.headers["set-cookie"]?.[0] as string | undefined,
+    json: () => JSON.parse(text),
+  };
+}
+
+async function start(t: TestContext, origin = publicOrigin, dbPath?: string) {
+  const { local, remote } = createDucky(
+    {
+      dbPath,
+      orchestrators: [],
+      async readOpenPR() {
+        return undefined;
+      },
+      async readTaskDetail(id) {
+        return { id, title: "Task", url: "" };
+      },
+      async readTaskPRs() {
+        return { prs: [], partial: false };
+      },
+      async getAsanaProject(id, asanaKind) {
+        return { id, name: "Input", asanaKind };
+      },
+      async searchAsanaProjects() {
+        return [];
+      },
+      async readProjectSources() {
+        return { tasks: [], prs: [], errors: {} };
+      },
+      async readSources() {
+        return { tasks: [], prs: [], issues: [], errors: {} };
+      },
+      async readTrace() {
+        return "";
+      },
+    },
+    origin,
+  );
+  const localPort = await listen(t, local);
+  const localHost = "127.0.0.1:" + localPort;
+  const get = (path: string) =>
+    send(localPort, "GET", path, { host: localHost });
+  const { csrf } = (await get("/api/snapshot")).json();
+  const mac = {
+    get,
+    post: (path: string, body: unknown = {}, token = csrf) =>
+      send(
+        localPort,
+        "POST",
+        path,
+        {
+          host: localHost,
+          origin: "http://" + localHost,
+          "content-type": "application/json",
+          "x-ducky-token": token,
+        },
+        body,
+      ),
+  };
+  assert.equal(!!remote, !!origin);
+  const port = remote ? await listen(t, remote) : 0;
+  const { host } = new URL(publicOrigin);
+  const device = {
+    get: (path: string, headers = {}) =>
+      send(port, "GET", path, { host, ...headers }),
+    post: (path: string, body: unknown, headers = {}) =>
+      send(
+        port,
+        "POST",
+        path,
+        {
+          host,
+          origin: publicOrigin,
+          "content-type": "application/json",
+          "user-agent": phone,
+          ...headers,
+        },
+        body,
+      ),
+  };
+  return { mac, device, csrf };
+}
+
+const cookieOf = (header?: string) => {
+  assert.ok(header);
+  return header.split(";")[0];
+};
+
+test("A device pairs once, then keeps access until the Mac removes it", async (t) => {
+  const dbPath = join(mkdtempSync(join(tmpdir(), "ducky-devices-")), "db");
+  const { mac, device, csrf } = await start(t, publicOrigin, dbPath);
+  assert.equal((await device.get("/api/snapshot")).status, 401);
+  const { key } = (await mac.post("/api/devices/key")).json();
+  assert.match(key, /^[0-9A-Z]{5}-[0-9A-Z]{5}$/);
+
+  const paired = await device.post("/api/pair", {
+    key: " " + key.toLowerCase().replace("-", " "),
+  });
+  assert.equal(paired.status, 200);
+  for (const attribute of ["Secure", "HttpOnly", "SameSite=Lax", "Path=/"])
+    assert.ok(paired.cookie?.includes("; " + attribute));
+  const cookie = cookieOf(paired.cookie);
+  assert.match(cookie, /^__Host-ducky=/);
+
+  const snapshot = await device.get("/api/snapshot", { cookie });
+  assert.equal(snapshot.status, 200);
+  assert.equal(cookieOf(snapshot.cookie), cookie);
+  assert.equal((await device.post("/api/pair", { key })).status, 403);
+
+  const reach = (headers: Record<string, string>) =>
+    device
+      .post("/api/action", {}, { "x-ducky-token": csrf, ...headers })
+      .then((r) => r.status);
+  assert.equal(await reach({}), 401);
+  assert.equal(await reach({ cookie }), 400);
+  assert.equal(await reach({ cookie, "x-ducky-token": "wrong" }), 403);
+  assert.equal(await reach({ cookie, origin: "https://evil.example" }), 403);
+
+  const settings = (await mac.get("/api/devices")).json();
+  assert.equal(settings.origin, publicOrigin);
+  assert.deepEqual(
+    settings.devices.map((d: { name: string }) => d.name),
+    ["iPhone"],
+  );
+  assert.ok(!JSON.stringify(settings).includes("tokenHash"));
+  const stored = readFileSync(dbPath, "latin1");
+  assert.ok(!stored.includes(cookie.split("=")[1]));
+
+  const { id } = settings.devices[0];
+  assert.equal((await mac.post("/api/devices/remove", { id })).status, 200);
+  assert.equal((await device.get("/api/snapshot", { cookie })).status, 401);
+});
+
+test("Pairing survives a restart", async (t) => {
+  const dbPath = join(mkdtempSync(join(tmpdir(), "ducky-devices-")), "db");
+  const first = await start(t, publicOrigin, dbPath);
+  const { key } = (await first.mac.post("/api/devices/key")).json();
+  const cookie = cookieOf(
+    (await first.device.post("/api/pair", { key })).cookie,
+  );
+  const second = await start(t, publicOrigin, dbPath);
+  assert.equal(
+    (await second.device.get("/api/snapshot", { cookie })).status,
+    200,
+  );
+});
+
+test("Only the Mac can create keys, and only the latest unexpired one works", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const { mac, device, csrf } = await start(t);
+  const offer = async () =>
+    (await mac.post("/api/devices/key")).json().key as string;
+  const pair = async (key: string) =>
+    (await device.post("/api/pair", { key })).status;
+
+  assert.equal(await pair(""), 403);
+  const replaced = await offer();
+  const expired = await offer();
+  assert.equal(await pair(replaced), 403);
+  t.mock.timers.tick(10 * 60 * 1000);
+  assert.equal(await pair(expired), 403);
+
+  const paired = await device.post("/api/pair", { key: await offer() });
+  const cookie = cookieOf(paired.cookie);
+  const headers = { cookie, "x-ducky-token": csrf };
+  for (const path of ["/api/devices/key", "/api/devices/remove"])
+    assert.equal((await device.post(path, {}, headers)).status, 403);
+  assert.equal((await device.get("/api/devices", { cookie })).status, 403);
+  assert.equal((await mac.post("/api/devices/key", {}, "wrong")).status, 403);
+  assert.notEqual((await mac.post("/api/pair", { key: "x" })).status, 200);
+});
+
+test("Each listener accepts only its own address", async (t) => {
+  const { mac, device } = await start(t);
+  assert.equal(
+    (await device.get("/api/snapshot", { host: "127.0.0.1:4179" })).status,
+    403,
+  );
+  assert.equal(
+    (await device.post("/api/pair", {}, { origin: "https://evil.example" }))
+      .status,
+    403,
+  );
+  assert.equal((await mac.get("/api/pair")).status, 404);
+});
+
+test("Remote access stays off without a public address", async (t) => {
+  const { mac } = await start(t, "");
+  assert.deepEqual((await mac.get("/api/devices")).json().devices, []);
+  assert.equal((await mac.post("/api/devices/key")).status, 409);
+});

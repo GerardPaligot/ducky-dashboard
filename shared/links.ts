@@ -1,0 +1,96 @@
+import { type Agent, type PR, type Snapshot, type Task } from "./schema.ts";
+
+export const repositoryOf = (url: string) =>
+  url
+    .match(/^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\//i)?.[1]
+    ?.toLowerCase();
+
+// The PR an agent's number refers to. A bare number is only trusted when no other
+// repository's PR shares it, so list order never decides the match.
+export function agentPR<P extends Pick<PR, "number" | "url">>(
+  agent: Pick<Agent, "prNumber" | "prRepository">,
+  prs: P[],
+): P | undefined {
+  if (!agent.prNumber) return undefined;
+  const sameNumber = prs.filter((p) => p.number === agent.prNumber);
+  if (agent.prRepository) {
+    const repository = agent.prRepository.toLowerCase();
+    return sameNumber.find((p) => repositoryOf(p.url) === repository);
+  }
+  return sameNumber.length === 1 ? sameNumber[0] : undefined;
+}
+
+export function linksTask(pr: PR, task: Pick<Task, "id" | "prUrls">): boolean {
+  return (
+    pr.taskId === task.id ||
+    !!pr.taskIds?.includes(task.id) ||
+    !!task.prUrls?.includes(pr.url.toLowerCase())
+  );
+}
+
+export function taskPRs(
+  taskId: string,
+  data: Pick<Snapshot, "tasks" | "prs">,
+): PR[] {
+  const task = data.tasks.find((t) => t.id === taskId) ?? { id: taskId };
+  return data.prs.filter((pr) => linksTask(pr, task));
+}
+
+type Project = NonNullable<Task["projects"]>[number];
+
+export type WorkspaceLink = {
+  id: string;
+  name: string;
+  agents: Agent[];
+  projects: (Project & { via: "name" | "task" })[];
+};
+
+export function normalizedName(name: string) {
+  return name.trim().replace(/\s+/gu, " ").toLowerCase();
+}
+
+export function workspaceLinks(data: Snapshot): WorkspaceLink[] {
+  const groups = new Map<string, WorkspaceLink>();
+  for (const agent of data.agents) {
+    const workspace = agent.workspace ?? { id: "", name: "No workspace" };
+    let group = groups.get(workspace.id);
+    if (!group) {
+      group = { ...workspace, agents: [], projects: [] };
+      groups.set(group.id, group);
+    }
+    group.agents.push(agent);
+  }
+  for (const group of groups.values()) {
+    if (!group.id) continue;
+    const ids = new Set(
+      group.agents.flatMap(
+        (agent) =>
+          agent.taskLinks?.map((link) => link.taskId) ?? [agent.taskId],
+      ),
+    );
+    const memberships = new Map<string, Project>();
+    const matches = new Map<string, Project>();
+    for (const task of data.tasks) {
+      for (const project of task.projects ?? []) {
+        if (
+          ids.has(task.id) &&
+          (!memberships.has(project.id) || !project.inherited)
+        )
+          memberships.set(project.id, project);
+        if (normalizedName(group.name) === normalizedName(project.name))
+          matches.set(project.id, project);
+      }
+    }
+    group.projects = Array.from(memberships.values(), (p) => ({
+      ...p,
+      via: "task",
+    }));
+    if (matches.size === 1) {
+      for (const match of matches.values()) {
+        if (!memberships.has(match.id))
+          group.projects.push({ ...match, via: "name" });
+      }
+    }
+  }
+  return [...groups.values()];
+}

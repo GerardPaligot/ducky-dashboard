@@ -1,0 +1,75 @@
+import {
+  ArrowRight,
+  CircleCheck,
+  CircleDashed,
+  CircleDot,
+  CircleX,
+} from "lucide-react";
+import { type ReactNode } from "react";
+import { type PR } from "../../shared/schema.ts";
+
+const checkIcon = {
+  failed: CircleX,
+  passed: CircleCheck,
+  pending: CircleDashed,
+  unknown: CircleDot,
+};
+
+export function Status({
+  tone,
+  children,
+}: {
+  tone: string;
+  children: ReactNode;
+}) {
+  return (
+    <span className={"status " + tone}>
+      <i />
+      {children}
+    </span>
+  );
+}
+
+export function Empty({ children }: { children: ReactNode }) {
+  return <div className="empty">{children}</div>;
+}
+
+export function Checks({ pr }: { pr: PR }) {
+  const Icon = checkIcon[pr.ci];
+  const count = pr.checks?.length;
+  return (
+    <span className={"checks " + pr.ci} title={pr.ci}>
+      <Icon />
+      {count
+        ? pr.checks?.filter((c) => c.status === "passed").length + "/" + count
+        : pr.ci}
+    </span>
+  );
+}
+
+export function Section({
+  title,
+  count,
+  go,
+  children,
+}: {
+  title: string;
+  count: number;
+  go?: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <section>
+      <h2>
+        {title}
+        <code>{count}</code>
+        {go && (
+          <button className="textbtn ml-auto" onClick={go}>
+            View all <ArrowRight />
+          </button>
+        )}
+      </h2>
+      <div className="panel">{children}</div>
+    </section>
+  );
+}

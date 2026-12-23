@@ -1,0 +1,865 @@
+import { Dialog } from "@base-ui/react/dialog";
+import { QueryClient, useMutation, useQuery } from "@tanstack/react-query";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  Command,
+  Moon,
+  PanelLeft,
+  PanelRight,
+  Plus,
+  RefreshCw,
+  Search,
+  Settings2,
+  Sun,
+  TriangleAlert,
+  X,
+} from "lucide-react";
+import { useEffect, useState } from "react";
+import {
+  assignment,
+  orchestratorNames,
+  snapshot,
+  type Action,
+  type Agent,
+  type DuckyProject,
+  type Snapshot,
+} from "../shared/schema.ts";
+import { type Launch } from "./components/AgentActions.tsx";
+import { OpenAgent } from "./components/AgentLink.tsx";
+import { Agents } from "./components/Agents.tsx";
+import { LatestUpdates } from "./components/LatestUpdates.tsx";
+import { Sidebar } from "./components/Sidebar.tsx";
+import { Empty, Section, Status } from "./components/ui.tsx";
+import { useFilter } from "./components/useFilter.tsx";
+import { Unpaired, Unreachable, demoMode, remote } from "./lib/connection.ts";
+import { demo, demoSnapshot, simulate, simulateLaunch } from "./lib/demo.ts";
+import { sources } from "./lib/labels.ts";
+import {
+  pageFromHash,
+  projectRoute,
+  type Overlay,
+  type Page,
+} from "./lib/navigation.ts";
+import {
+  agentEntry,
+  inProject,
+  issueEntry,
+  key,
+  prEntry,
+  projectFor,
+  queue,
+  taskEntry,
+  type Entry,
+} from "./lib/work.ts";
+import { Attention, Board } from "./pages/Attention.tsx";
+import { Offline, PairDevice } from "./pages/Pairing.tsx";
+import { ProjectDetail } from "./pages/ProjectDetail.tsx";
+import { Projects } from "./pages/Projects.tsx";
+import { PullRequests, Pulls } from "./pages/PullRequests.tsx";
+import { Issues } from "./pages/Issues.tsx";
+import { MyTasks } from "./pages/MyTasks.tsx";
+import { Settings } from "./pages/Settings.tsx";
+import { Details } from "./panels/Details.tsx";
+import { NewAgent } from "./panels/NewAgent.tsx";
+import { SearchPanel } from "./panels/SearchPanel.tsx";
+import { TaskPanel, useTask } from "./panels/TaskPanel.tsx";
+
+export const client = new QueryClient();
+
+const empty: Snapshot = {
+  agents: [],
+  prs: [],
+  tasks: [],
+  issues: [],
+  errors: {},
+};
+
+export function App() {
+  const [light, setLight] = useState(localStorage.getItem("theme") === "light");
+  const [page, setPage] = useState(pageFromHash);
+  const [projectId, setProjectId] = useState(projectRoute()?.[1]);
+  const [taskId, setTaskId] = useState(projectRoute()?.[2]);
+  useEffect(() => {
+    function back() {
+      const route = projectRoute();
+      setPage(pageFromHash());
+      setProjectId(route?.[1]);
+      setTaskId(route?.[2]);
+      setOverlay(undefined);
+      setQuery("");
+    }
+    window.addEventListener("hashchange", back);
+    return () => window.removeEventListener("hashchange", back);
+  }, []);
+  const [collapsed, setCollapsed] = useState(false);
+  const [rail, setRail] = useState(innerWidth >= 1220);
+  const [overlay, setOverlay] = useState<Overlay>();
+  const [example, setExample] = useState(demo);
+  const [notice, setNotice] = useState("");
+  const { query, setQuery, matches, input } = useFilter();
+  const live = useQuery<Snapshot>({
+    queryKey: ["snapshot"],
+    enabled: !demoMode,
+    retry: false,
+    refetchInterval: (query) =>
+      query.state.error instanceof Unreachable ? 5000 : 15000,
+    // Report a lost network instead of pausing on old data.
+    networkMode: "always",
+    queryFn: async ({ signal }) => {
+      const r = await fetch("/api/snapshot", { signal }).catch((error) => {
+        throw signal.aborted ? error : new Unreachable();
+      });
+      if (r.status === 401) throw new Unpaired();
+      if (r.status === 503) throw new Unreachable();
+      if (!r.ok) throw new Error();
+      return snapshot.parse(await r.json());
+    },
+  });
+  const data = demoMode ? demoSnapshot(example) : (live.data ?? empty);
+  const project = data.projects?.find((p) => p.id === projectId);
+  const launchProject =
+    overlay?.kind === "launch" ? overlay.project : undefined;
+  const detail = useQuery({
+    queryKey: ["project", projectId],
+    enabled: !!project && !demoMode,
+    retry: false,
+    refetchInterval: 30000,
+    queryFn: async ({ signal }) => {
+      const r = await fetch(
+        "/api/projects/" + encodeURIComponent(project!.id),
+        { signal },
+      );
+      if (!r.ok) throw new Error("Cannot load this project.");
+      return snapshot.parse(await r.json());
+    },
+  });
+  const projectData = projectId
+    ? project
+      ? demoMode
+        ? demoSnapshot(example, project)
+        : detail.isError
+          ? empty
+          : (detail.data ?? empty)
+      : empty
+    : data;
+  const projectTasks = projectData.tasks.filter((t) => !t.linkedOnly);
+  const task = projectTasks.find((t) => t.id === taskId);
+  const taskInfo = useTask(project, task?.id, demoMode);
+  const unchecked = taskInfo.isError || taskInfo.data?.partial;
+  const checked = unchecked
+    ? {
+        ...projectData,
+        errors: {
+          github: "Some linked pull requests could not be checked.",
+          ...projectData.errors,
+        },
+      }
+    : projectData;
+  const context = taskInfo.data
+    ? {
+        ...checked,
+        tasks: projectData.tasks.map((t) =>
+          t.id === taskId
+            ? {
+                ...t,
+                prUrls: taskInfo.data.prs.map((p) => p.url.toLowerCase()),
+              }
+            : t,
+        ),
+        prs: [
+          ...taskInfo.data.prs,
+          ...projectData.prs.filter(
+            (p) => !taskInfo.data.prs.some((x) => x.number === p.number),
+          ),
+        ],
+      }
+    : checked;
+  const checkout = data.sources?.find((p) => p.enabled && p.canStart);
+  const toolsFor = (sourceId?: string) =>
+    data.sources?.find((p) => p.id === sourceId)?.orchestrators ?? [];
+  const canStart = !projectId && !!checkout;
+  const configured = data.sources?.some((p) => p.enabled);
+  const config = {
+    data,
+    simulate: demoMode ? setExample : undefined,
+    saved: async (project?: DuckyProject) => {
+      if (!demoMode) {
+        await client.cancelQueries({ queryKey: ["snapshot"] });
+        await live.refetch();
+        client.removeQueries({ queryKey: ["project"] });
+      }
+      go("Projects", project?.id);
+      setNotice(project ? "Project linked" : "Selection saved");
+    },
+  };
+  const { agents, tasks, prs, issues, errors } = data;
+  const mine = tasks.filter((task) => !task.linkedOnly);
+  const launch = useMutation({
+    mutationKey: ["launch"],
+    retry: false,
+    mutationFn: async (value: Launch) => {
+      if (demoMode) {
+        setExample((old) => simulateLaunch(old, launchProject!, value));
+        return "started";
+      }
+      const response = await fetch("/api/launch", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Ducky-Token": data.csrf ?? "",
+        },
+        body: JSON.stringify(value),
+      });
+      const result = await response.json();
+      const saved = assignment.safeParse(result.assignment);
+      if (saved.success) return saved.data.status;
+      throw new Error(
+        typeof result.error === "string" ? result.error : "Launch unconfirmed.",
+      );
+    },
+    onSuccess: (status, value) => {
+      setOverlay(undefined);
+      if (value.taskId && projectId) viewTask(value.taskId);
+      setNotice(
+        status === "started"
+          ? (demoMode ? "Demo · " : "") +
+              (value.existingAgentId ? "Sent to agent" : "Agent launched")
+          : "Launch " +
+              status +
+              ". Check " +
+              orchestratorNames[value.orchestrator] +
+              ".",
+      );
+    },
+    onSettled: () => {
+      if (!demoMode) {
+        live.refetch();
+        detail.refetch();
+      }
+    },
+  });
+  const action = useMutation({
+    mutationFn: async (a: Action) => {
+      if (demoMode) {
+        setExample((old) => simulate(old, a));
+        return;
+      }
+      const r = await fetch("/api/action", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Ducky-Token": data.csrf || "",
+        },
+        body: JSON.stringify(a),
+      });
+      const result = await r.json();
+      if (!r.ok || result.error)
+        throw new Error(
+          typeof result.error === "string" ? result.error : "Action failed",
+        );
+    },
+    onSuccess: (_, a) => {
+      if (!demoMode) {
+        live.refetch();
+        if (project) detail.refetch();
+      }
+      setOverlay(undefined);
+      if (a.type === "start") {
+        go("Overview");
+      }
+      setNotice(
+        (demoMode ? "Demo · " : "") +
+          {
+            start: "Run started",
+            stop: "Stop requested",
+            open: "Opened",
+          }[a.type],
+      );
+    },
+  });
+  const opening = useMutation({
+    mutationFn: async (agent: Agent) => {
+      if (demoMode) return;
+      const r = await fetch("/api/action", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Ducky-Token": data.csrf || "",
+        },
+        body: JSON.stringify({ type: "open", id: agent.id }),
+      });
+      const result = await r.json();
+      if (!r.ok)
+        throw new Error(
+          typeof result.error === "string" ? result.error : "Action failed",
+        );
+    },
+    onSuccess: (_, agent) =>
+      setNotice(
+        (demoMode ? "Demo · " : "") +
+          "Opened in " +
+          orchestratorNames[agent.orchestrator],
+      ),
+    onError: (error) => setNotice(error.message),
+  });
+  function show(o?: Overlay) {
+    if (!action.isPending && !launch.isPending) {
+      launch.reset();
+      action.reset();
+      setOverlay(
+        o?.kind === "launch"
+          ? {
+              ...o,
+              project: project ?? (o.source && projectFor(o.source, data)),
+            }
+          : o,
+      );
+    }
+  }
+  function go(p: Page, id?: string) {
+    setProjectId(id);
+    setTaskId(undefined);
+    show();
+    setPage(p);
+    history.replaceState(
+      null,
+      "",
+      location.pathname +
+        location.search +
+        (p === "Projects"
+          ? "#projects" + (id ? "/" + id : "")
+          : p === "Settings"
+            ? "#settings"
+            : ""),
+    );
+    setQuery("");
+    document.querySelector("main")?.scrollTo(0, 0);
+  }
+  function viewTask(id?: string) {
+    if (id === taskId) return;
+    const url = "#projects/" + projectId + (id ? "/tasks/" + id : "");
+    if (id && !taskId) history.pushState(null, "", url);
+    else history.replaceState(null, "", url);
+    setTaskId(id);
+  }
+  function close() {
+    if (overlay?.kind === "launch" && overlay.source)
+      show({ kind: "inspect", entry: overlay.source });
+    else if (overlay) show();
+    else viewTask();
+  }
+  function open(entry: Entry) {
+    if (project && entry.kind === "Task" && !entry.value.linkedOnly) {
+      show();
+      viewTask(entry.value.id);
+    } else show({ kind: "inspect", entry });
+  }
+  useEffect(() => {
+    document.documentElement.dataset.theme = light ? "light" : "dark";
+    localStorage.setItem("theme", light ? "light" : "dark");
+  }, [light]);
+  useEffect(() => {
+    const shortcut = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        if (!overlay && !taskId && !document.querySelector(".project-form"))
+          show({ kind: "search" });
+      }
+    };
+    window.addEventListener("keydown", shortcut);
+    return () => window.removeEventListener("keydown", shortcut);
+  });
+  useEffect(() => {
+    const timeout = setTimeout(() => setNotice(""), 3200);
+    return () => clearTimeout(timeout);
+  }, [notice]);
+  const attention = queue(data);
+  const reviewing = prs.filter(
+    (p) =>
+      p.reviewRequestedFromMe ||
+      p.review === "requested" ||
+      p.review === "changes",
+  );
+  const crashes = issues.filter((i) => i.kind === "crash");
+  const anrs = issues.filter((i) => i.kind === "anr");
+  const counts: Record<Page, number> = {
+    Overview: 0,
+    Projects: data.projects?.length ?? 0,
+    Settings: 0,
+    Attention: attention.length,
+    "My tasks": mine.length,
+    "Pull requests": prs.length,
+    Reviews: reviewing.length,
+    Crashes: crashes.length,
+    ANRs: anrs.length,
+  };
+  const overview = page === "Overview";
+  const active = agents.filter((a) => a.status === "running");
+  const filtered = page === "Reviews" ? reviewing : prs;
+  const relevant = (
+    page === "Crashes" ? crashes : page === "ANRs" ? anrs : issues
+  ).filter((i) => matches(i.title + " " + i.version));
+  const selected = overlay?.kind === "inspect" ? overlay.entry : undefined;
+  const inspect =
+    selected &&
+    [
+      ...context.agents.map(agentEntry),
+      ...context.tasks.map(taskEntry),
+      ...context.prs.map(prEntry),
+      ...context.issues.map(issueEntry),
+    ].find((item) => key(item) === key(selected));
+  const updates = Object.keys(errors).length > 0;
+  const failed = live.isError && !demoMode;
+  const loading = live.isPending && !demoMode;
+  const summaries: [Page, string, number, string][] = [
+    ["Attention", "Running", active.length, "running"],
+    ["Attention", "Needs you", attention.length, "waiting"],
+    [
+      "Pull requests",
+      "CI failed",
+      prs.filter((p) => p.ci === "failed").length,
+      "failed",
+    ],
+    [
+      "Pull requests",
+      "Approved · CI passed",
+      prs.filter(
+        (p) => p.ci === "passed" && p.review === "approved" && !p.draft,
+      ).length,
+      "passed",
+    ],
+  ];
+  if (live.error instanceof Unpaired)
+    return <PairDevice paired={() => live.refetch()} />;
+  return (
+    <OpenAgent.Provider value={opening.mutate}>
+      {remote && live.error instanceof Unreachable && <Offline />}
+      <div
+        className={
+          "shell " + (collapsed ? "collapsed " : "") + (rail ? "with-feed" : "")
+        }
+      >
+        <Sidebar
+          page={page}
+          go={go}
+          counts={counts}
+          data={data}
+          unknown={failed || loading}
+        />
+        <header>
+          <button
+            title="Toggle sidebar"
+            aria-label="Toggle sidebar"
+            onClick={() => setCollapsed(!collapsed)}
+          >
+            <PanelLeft />
+          </button>
+          <button
+            className="search"
+            aria-label="Search"
+            onClick={() => show({ kind: "search" })}
+          >
+            <Search />
+            <span>Search tasks, agents, PRs…</span>
+            <kbd>
+              <Command />K
+            </kbd>
+          </button>
+          <div className="ml-auto flex items-center gap-1">
+            <Status
+              tone={
+                demoMode
+                  ? "waiting"
+                  : failed
+                    ? "failed"
+                    : loading || updates
+                      ? "waiting"
+                      : "passed"
+              }
+            >
+              {demoMode
+                ? "Demo"
+                : failed
+                  ? "Offline"
+                  : loading
+                    ? "Syncing"
+                    : updates
+                      ? "Partial"
+                      : "Live"}
+            </Status>
+            {!demoMode && (
+              <button
+                aria-label="Refresh"
+                disabled={live.isFetching || detail.isFetching}
+                onClick={() => {
+                  live.refetch();
+                  if (project) detail.refetch();
+                }}
+              >
+                <RefreshCw
+                  className={
+                    live.isFetching || detail.isFetching ? "animate-spin" : ""
+                  }
+                />
+              </button>
+            )}
+            <button
+              title={light ? "Dark mode" : "Light mode"}
+              aria-label={light ? "Dark mode" : "Light mode"}
+              onClick={() => setLight(!light)}
+            >
+              {light ? <Moon /> : <Sun />}
+            </button>
+            <button
+              className="feed-toggle"
+              title="Toggle activity"
+              aria-label="Toggle activity"
+              onClick={() => setRail(!rail)}
+            >
+              <PanelRight />
+            </button>
+            {project && projectTasks.length > 0 && (
+              <button
+                className="primary"
+                onClick={() => show({ kind: "launch", profile: "auto" })}
+              >
+                <Plus />
+                New agent
+              </button>
+            )}
+            {canStart && page !== "Projects" && page !== "Settings" && (
+              <button
+                className="primary"
+                disabled={!demoMode && !data.csrf}
+                onClick={() => show({ kind: "start" })}
+              >
+                <Plus />
+                New run
+              </button>
+            )}
+          </div>
+        </header>
+        <main>
+          <div className="heading">
+            <h1 className="break-anywhere">{project?.name ?? page}</h1>
+            {projectId && (
+              <button
+                className="secondary shrink-0"
+                onClick={() => go("Projects")}
+              >
+                <ArrowLeft />
+                All projects
+              </button>
+            )}
+            {!overview && page !== "Projects" && page !== "Settings" && input}
+          </div>
+          {failed && (
+            <div className="warning" role="alert">
+              Cannot refresh Ducky.{" "}
+              {live.data
+                ? "Showing the last snapshot."
+                : "Check your local server."}
+              <button onClick={() => live.refetch()}>Retry</button>
+            </div>
+          )}
+          {updates && (
+            <details className="warning">
+              <summary>
+                {Object.keys(errors)
+                  .map((k) => sources[k as keyof typeof sources])
+                  .join(", ")}{" "}
+                · Source notices
+              </summary>
+              {Object.entries(errors).map(([k, v]) => (
+                <p key={k}>
+                  {sources[k as keyof typeof sources]} · {v}
+                </p>
+              ))}
+            </details>
+          )}
+          {loading ? (
+            <Empty>Reading local sources…</Empty>
+          ) : !failed || live.data ? (
+            <>
+              {!configured &&
+                (overview || page === "Attention") &&
+                (!!data.sources?.length || (!errors.paseo && !errors.orca)) && (
+                  <button
+                    className="panel welcome"
+                    onClick={() => go("Settings")}
+                  >
+                    <Settings2 />
+                    <span>
+                      <b>Choose projects</b>
+                      <small>Include agents and workspaces in Ducky.</small>
+                    </span>
+                    <ArrowRight className="ml-auto" />
+                  </button>
+                )}
+              {page === "Settings" && <Settings {...config} />}
+              {page === "Projects" &&
+                (!projectId ? (
+                  <Projects
+                    {...config}
+                    settings={() => go("Settings")}
+                    open={(id) => go("Projects", id)}
+                  />
+                ) : !project ? (
+                  <Empty>
+                    Project unavailable. Check your selection in Settings.
+                  </Empty>
+                ) : !demoMode && detail.isPending ? (
+                  <Empty>Reading project sources…</Empty>
+                ) : !demoMode && detail.isError ? (
+                  <div role="alert" className="warning">
+                    Cannot load this project.{" "}
+                    <button onClick={() => detail.refetch()}>Retry</button>
+                  </div>
+                ) : (
+                  <>
+                    {Object.entries(context.errors).map(([source, reason]) => (
+                      <div key={source} className="warning">
+                        {sources[source as keyof typeof sources]} · {reason}
+                      </div>
+                    ))}
+                    <ProjectDetail
+                      project={project}
+                      data={context}
+                      open={open}
+                      key={project.id}
+                    />
+                  </>
+                ))}
+              {overview && (
+                <div className="summaries">
+                  {summaries.map(([p, label, count, tone]) => (
+                    <button
+                      key={label}
+                      onClick={() => {
+                        go(p);
+                        if (tone === "failed") setQuery("failed");
+                        if (tone === "passed") setQuery("approved · CI passed");
+                      }}
+                    >
+                      <Status tone={tone}>{label}</Status>
+                      <strong>{count}</strong>
+                    </button>
+                  ))}
+                </div>
+              )}
+              {overview ? (
+                <Section
+                  title="Needs attention"
+                  count={attention.length}
+                  go={() => go("Attention")}
+                >
+                  <Attention
+                    data={data}
+                    items={attention.slice(0, 4)}
+                    open={open}
+                  />
+                </Section>
+              ) : (
+                page === "Attention" && (
+                  <Board
+                    data={data}
+                    attention={attention}
+                    matches={matches}
+                    open={open}
+                  />
+                )
+              )}
+              {overview && (
+                <Section title="Agents" count={agents.length}>
+                  <Agents
+                    data={data}
+                    list={[
+                      ...active,
+                      ...agents.filter((a) => a.status !== "running"),
+                    ].slice(0, 6)}
+                    open={open}
+                  />
+                </Section>
+              )}
+              {page === "My tasks" && (
+                <MyTasks list={mine} matches={matches} open={open} />
+              )}
+              {overview ? (
+                <Section
+                  title="Pull requests"
+                  count={prs.length}
+                  go={() => go("Pull requests")}
+                >
+                  <Pulls list={prs.slice(0, 4)} open={open} />
+                </Section>
+              ) : (
+                (page === "Pull requests" || page === "Reviews") && (
+                  <PullRequests
+                    list={filtered}
+                    query={query}
+                    matches={matches}
+                    open={open}
+                  />
+                )
+              )}
+              {(overview || page === "Crashes" || page === "ANRs") && (
+                <Issues list={relevant} overview={overview} open={open} />
+              )}
+            </>
+          ) : null}
+        </main>
+        {rail && <LatestUpdates data={context} open={open} />}
+        {notice && (
+          <div className="toast" role="status">
+            {opening.error?.message === notice ? <TriangleAlert /> : <Check />}
+            {notice}
+          </div>
+        )}
+        <Dialog.Root
+          open={!!overlay || !!taskId}
+          onOpenChange={(v) => {
+            if (!v) close();
+          }}
+        >
+          <Dialog.Portal>
+            <Dialog.Backdrop className="backdrop" />
+            <Dialog.Popup
+              key={overlay?.kind ?? taskId}
+              className={
+                "popup " +
+                (inspect
+                  ? "drawer"
+                  : overlay?.kind === "launch" || overlay?.kind === "start"
+                    ? "project-form launch-form"
+                    : !overlay && taskId
+                      ? "drawer task-panel"
+                      : "")
+              }
+            >
+              <button className="close" aria-label="Close" onClick={close}>
+                <X />
+              </button>
+              {!overlay &&
+                taskId &&
+                (project && task ? (
+                  <TaskPanel
+                    project={project}
+                    data={context}
+                    demo={demoMode}
+                    task={task}
+                    open={open}
+                    show={show}
+                  />
+                ) : (
+                  <Dialog.Title>
+                    {loading || (!demoMode && project && detail.isPending)
+                      ? "Loading task…"
+                      : "Task unavailable"}
+                  </Dialog.Title>
+                ))}
+              {overlay?.kind === "launch" && launchProject && (
+                <>
+                  <NewAgent
+                    tools={toolsFor(launchProject.sourceId)}
+                    project={launchProject}
+                    data={{
+                      ...context,
+                      tasks: project
+                        ? projectTasks
+                        : context.tasks.filter((t) =>
+                            inProject(t, launchProject),
+                          ),
+                    }}
+                    demo={demoMode}
+                    initialTask={task}
+                    draft={overlay}
+                    busy={launch.isPending}
+                    submit={(value: Launch) => {
+                      if (!client.isMutating({ mutationKey: ["launch"] }))
+                        launch.mutate(value);
+                    }}
+                    cancel={close}
+                  />
+                  {launch.isError && (
+                    <p role="alert" className="failed">
+                      {launch.error.message} Check{" "}
+                      {launch.variables
+                        ? orchestratorNames[launch.variables.orchestrator]
+                        : "the agent tool"}{" "}
+                      before retrying.
+                    </p>
+                  )}
+                  {launch.isPending && (
+                    <p role="status">
+                      {overlay.reuse
+                        ? "Sending to agent…"
+                        : "Creating worktree and starting agent…"}
+                    </p>
+                  )}
+                </>
+              )}
+              {selected && !inspect && (
+                <Dialog.Title>Item no longer available</Dialog.Title>
+              )}
+              {inspect && (
+                <Details
+                  key={key(inspect)}
+                  readOnly={
+                    (!!projectId || !canStart) && inspect.kind !== "Agent"
+                  }
+                  entry={inspect}
+                  checkout={checkout?.repository}
+                  project={project}
+                  data={context}
+                  open={open}
+                  show={show}
+                />
+              )}
+              {overlay?.kind === "start" && (
+                <NewAgent
+                  tools={toolsFor(
+                    (overlay.entry?.kind === "Task"
+                      ? projectFor(overlay.entry, data)?.sourceId
+                      : undefined) ?? checkout?.id,
+                  )}
+                  demo={demoMode}
+                  data={data}
+                  cancel={close}
+                  entry={overlay.entry}
+                  busy={action.isPending}
+                  submit={action.mutate}
+                />
+              )}
+              {overlay?.kind === "search" && (
+                <SearchPanel data={context} open={open} go={go} />
+              )}
+              {overlay?.kind === "stop" && (
+                <>
+                  <Dialog.Title>Stop this run?</Dialog.Title>
+                  <p>{overlay.agent.title}</p>
+                  <button
+                    className="secondary failed"
+                    disabled={action.isPending}
+                    onClick={() =>
+                      action.mutate({ type: "stop", id: overlay.agent.id })
+                    }
+                  >
+                    Confirm stop
+                  </button>
+                </>
+              )}
+              {action.isError && (
+                <p className="failed" role="alert">
+                  {action.error.message}
+                </p>
+              )}
+              {action.isPending && <p>Sending request…</p>}
+            </Dialog.Popup>
+          </Dialog.Portal>
+        </Dialog.Root>
+      </div>
+    </OpenAgent.Provider>
+  );
+}

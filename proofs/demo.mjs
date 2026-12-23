@@ -1,0 +1,936 @@
+import { chromium } from "playwright-core";
+import assert from "node:assert/strict";
+import { mkdtemp, mkdir } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { serveApp } from "./app.mjs";
+// The live check reads the running copy. The demo needs only the built page.
+const app = process.env.DUCKY_LIVE_READ === "1" ? undefined : await serveApp();
+const base = app?.base ?? process.env.DUCKY_URL ?? "http://127.0.0.1:4179";
+const root = fileURLToPath(new URL("output", import.meta.url));
+await mkdir(root, { recursive: true });
+const folder = await mkdtemp(root + "/ui-");
+console.log(folder);
+const browser = await chromium.launch({ channel: "chrome" });
+try {
+  const page = await browser.newPage({
+    viewport: { width: 1500, height: 1000 },
+  });
+  const failures = [];
+
+  page.on("pageerror", (e) => failures.push(e.message));
+  page.setDefaultTimeout(5000);
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const shots = (name) =>
+    page.screenshot({ path: folder + "/" + name + ".png" });
+  const requests = [];
+  await page.route("**/api/**", (route) => {
+    requests.push(route.request().url());
+    return route.abort();
+  });
+  await page.goto(base + "/?demo");
+  await page.getByText("Needs attention").first().waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  const unread = page
+    .locator(".attention")
+    .filter({ hasText: "Finished · Unread" });
+  await unread
+    .getByText("Fix native input focus after restoring a tab")
+    .waitFor();
+  await shots("dark");
+  await button("Light mode").click();
+  await page.reload();
+  await button("Dark mode").waitFor();
+  await page.evaluate(() => document.fonts.ready);
+  await shots("light");
+  await button("Dark mode").click();
+  const map = page.getByRole("main");
+  const nav = page.getByRole("navigation");
+  assert.deepEqual(
+    await nav
+      .getByRole("button")
+      .evaluateAll((buttons) =>
+        buttons.map((button) => button.getAttribute("aria-label")),
+      ),
+    [
+      "Overview",
+      "Attention",
+      "Projects",
+      "My tasks",
+      "Pull requests",
+      "Reviews",
+      "Crashes",
+      "ANRs",
+      "Settings",
+    ],
+  );
+  await page.keyboard.press("Control+k");
+  const jump = page.getByRole("dialog");
+  await jump.getByText("Attention", { exact: true }).waitFor();
+  for (const name of ["Connections", "Agents"]) {
+    assert.equal(await jump.getByText(name, { exact: true }).count(), 0);
+  }
+  await page.keyboard.press("Escape");
+  for (const hash of ["connections", "agents"]) {
+    await button("Projects").click();
+    await page.goto(base + "/?demo#" + hash);
+    await map.getByRole("heading", { name: "Overview" }).waitFor();
+    await page.reload();
+    await map.getByRole("heading", { name: "Overview" }).waitFor();
+    assert.equal(await button("Overview").getAttribute("aria-current"), "page");
+  }
+  await map.getByText("Running", { exact: true }).first().click();
+  await map.getByText("Working").waitFor();
+  await button("Overview").click();
+  await button("New run").click();
+  const dialog = page.getByRole("dialog");
+  const provider = dialog.getByRole("combobox", {
+    name: "Provider",
+    exact: true,
+  });
+  const profile = dialog.getByRole("combobox", {
+    name: "Profile",
+    exact: true,
+  });
+  const model = dialog.getByRole("combobox", { name: "Model", exact: true });
+  const reasoning = dialog.getByRole("combobox", {
+    name: "Reasoning",
+    exact: true,
+  });
+  const pull = dialog.getByLabel("Pull request");
+  const taskChoice = dialog.getByRole("combobox", {
+    name: "Asana task",
+    exact: true,
+  });
+  await profile.selectOption("architect");
+  await model.selectOption("demo-codex");
+  await reasoning.selectOption("high");
+  await model.selectOption("demo-fast");
+  assert(await reasoning.isDisabled());
+  assert.equal(await reasoning.inputValue(), "");
+  await provider.selectOption("claude");
+  assert.equal(await model.inputValue(), "");
+  await model.selectOption("demo-claude");
+  await reasoning.selectOption("medium");
+  await button("Save defaults").click();
+  await shots("global-launch");
+  await page.reload();
+  await button("New run").click();
+  assert.equal(await profile.inputValue(), "auto");
+  assert.equal(await provider.inputValue(), "codex");
+  await profile.selectOption("architect");
+  assert.equal(await provider.inputValue(), "claude");
+  assert.equal(await model.inputValue(), "demo-claude");
+  assert.equal(await reasoning.inputValue(), "medium");
+  await button("Reset defaults").click();
+  assert.equal(await provider.inputValue(), "codex");
+  assert.equal(await model.inputValue(), "");
+  await page.getByRole("textbox").fill("Review new settings");
+  await button("Start run").click();
+  await page.getByText("Review new settings", { exact: true }).first().click();
+  await page.getByRole("dialog").waitFor();
+  await shots("inspect");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Control+k");
+  await page.getByRole("textbox").fill("Review new settings");
+  await page
+    .getByRole("dialog")
+    .getByText("Review new settings", { exact: true })
+    .waitFor();
+  await page.keyboard.press("Escape");
+  await button("Attention").click();
+  await page.getByText("Working").waitFor();
+  await page.locator(".board").getByText("Finished · Unread").waitFor();
+  await shots("board");
+  await page.getByRole("main").getByText("CI failed").click();
+  await dialog.getByText("Linked work").waitFor();
+  await dialog.getByText("UI tests").waitFor();
+  await shots("checks");
+  await page.keyboard.press("Escape");
+  for (const name of ["My tasks", "Reviews", "ANRs", "Crashes"]) {
+    await button(name).click();
+    await page.getByRole("heading", { name, exact: true }).waitFor();
+  }
+  await page.getByRole("main").getByText("WebView.onTouchEvent").click();
+  await button("Investigate with dstack").click();
+  assert.match(
+    await dialog.getByRole("textbox").inputValue(),
+    /android-vitals/,
+  );
+  await page.keyboard.press("Escape");
+  await button("Settings").click();
+  const android = map.getByRole("checkbox", { name: /Android/ });
+  assert(await android.isChecked());
+  await page.getByText("Demo · Run started").waitFor({ state: "hidden" });
+  await shots("settings");
+  await android.uncheck();
+  await button("Save selection").click();
+  await button("Overview").click();
+  await map.getByText("No agents to display.").waitFor();
+  assert.equal(await button("New run").count(), 0);
+  assert.equal(await page.getByText("Review tab restoration").count(), 0);
+  await button("Settings").click();
+  await android.check();
+  await button("Save selection").click();
+  await button("Projects").click();
+  await map.getByText("Browser", { exact: true }).click();
+  await unread.getByText("Review tab restoration").waitFor();
+  assert.equal(await button("New run").count(), 0);
+  await button("New agent").waitFor();
+  const rows = map.locator(".project-task");
+  await rows
+    .filter({ hasText: "Fix native input" })
+    .getByText("Working", { exact: true })
+    .waitFor();
+  assert.equal(await rows.getByText("Review tab restoration").count(), 0);
+  await rows
+    .filter({ hasText: "Add a shortcut for new tabs" })
+    .getByText("No linked agent")
+    .waitFor();
+  await page.getByText("Selection saved").waitFor({ state: "hidden" });
+  await shots("project-dark");
+  await button("Light mode").click();
+  await shots("project-light");
+  const tabs = map.locator(".project-tabs");
+  const board = map.locator(".board");
+  await map.getByText("View all").click();
+  await board.getByText("Review tab restoration").waitFor();
+  assert.deepEqual(await board.locator("h2 code").allTextContents(), [
+    "2",
+    "2",
+    "1",
+    "1",
+    "1",
+  ]);
+  assert.doesNotMatch(
+    await board.innerText(),
+    /Smooth tab gestures|#8430|Review new settings/,
+  );
+  const lanes = await board
+    .locator("h2")
+    .evaluateAll((headers) => headers.map((h) => h.offsetTop));
+  assert.equal(new Set(lanes).size, 1);
+  await shots("project-attention-light");
+  await button("Dark mode").click();
+  await shots("project-attention-dark");
+  const card = (text) =>
+    board.locator(":scope > div > div").filter({ hasText: text });
+  const preview = dialog.locator("pre");
+  const working = board
+    .locator(":scope > div")
+    .filter({ has: page.getByRole("heading", { name: /^Working/ }) });
+  async function inspectCard(title) {
+    const target = card(title)
+      .getByRole("button")
+      .filter({ hasNotText: "Open in Orca" });
+    assert.equal(await target.count(), 1);
+    await target.click();
+    await dialog.getByRole("button", { name: "New agent" }).waitFor();
+    await dialog.getByRole("button", { name: "Reuse agent" }).waitFor();
+    assert.equal(await button("Launch agent").count(), 0);
+  }
+  async function feedback(title, number, reuse = false) {
+    await inspectCard(title);
+    await dialog.getByText("Address feedback", { exact: true }).waitFor();
+    await dialog
+      .getByRole("button", { name: reuse ? "Reuse agent" : "New agent" })
+      .click();
+    assert.equal(await taskChoice.count(), 0);
+    if (!reuse) {
+      await dialog.getByText(/Prompt preview/).click();
+      const text = await preview.innerText();
+      assert(text.includes("/pull/" + number + " at " + "a".repeat(40)));
+      assert.match(
+        text,
+        /comments[\s\S]*tests[\s\S]*verification succeeds[\s\S]*push/i,
+      );
+      assert(!text.includes("undefined"));
+    }
+  }
+  await inspectCard("Review tab restoration");
+  await dialog.getByText("New agent").click();
+  assert.equal(await taskChoice.inputValue(), "1000");
+  assert.equal(await profile.inputValue(), "auto");
+  await button("Cancel").click();
+  await page.keyboard.press("Escape");
+  await inspectCard("Restore focus on reopen");
+  await page.keyboard.press("Escape");
+  await feedback("#8426", "8426");
+  await button("Cancel").click();
+  await page.keyboard.press("Escape");
+  await map.getByRole("searchbox").fill("#8431");
+  await working.getByText("Restore focus on reopen").waitFor();
+  assert.equal(await board.getByRole("button").count(), 3);
+  await board.getByRole("button", { name: "Open in Orca" }).waitFor();
+  await board.getByText("CI failed").click();
+  await dialog.getByText("UI tests").waitFor();
+  await page.keyboard.press("Escape");
+  await map.getByRole("searchbox").clear();
+  await board.getByText("Review tab restoration").click();
+  await dialog.getByText("Task", { exact: true }).click();
+  await dialog.getByText("New agent").waitFor();
+  assert.match(page.url(), /#projects\/browser\/tasks\/1000$/);
+  await page.keyboard.press("Escape");
+  await board.getByText("Review tab restoration").waitFor();
+  assert.match(page.url(), /#projects\/browser$/);
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert(await map.evaluate((el) => el.scrollWidth <= el.clientWidth));
+  await shots("project-attention-mobile");
+  await page.setViewportSize({ width: 1500, height: 1000 });
+  await inspectCard("Add a shortcut for new tabs");
+  await dialog.getByText("New agent").click();
+  assert.equal(await taskChoice.inputValue(), "2000");
+  assert.equal(await profile.inputValue(), "auto");
+  await button("Launch agent").click();
+  await dialog.getByText("dstack:auto", { exact: true }).first().waitFor();
+  assert.match(page.url(), /tasks\/2000$/);
+  await page.keyboard.press("Escape");
+  await working.getByText("dstack:auto", { exact: true }).waitFor();
+  assert.equal(await board.getByText("Open task", { exact: true }).count(), 0);
+  await inspectCard("Review tab restoration");
+  await dialog.getByText("Reuse agent").click();
+  assert.equal(
+    await dialog.getByLabel("Existing agent").inputValue(),
+    "demo-review",
+  );
+  assert.equal(await taskChoice.inputValue(), "1000");
+  await button("Send to agent").click();
+  await dialog
+    .getByRole("heading", {
+      name: "Fix native input focus after restoring a tab",
+    })
+    .waitFor();
+  await page.keyboard.press("Escape");
+  await working.getByText("Review tab restoration").waitFor();
+  assert.equal(await card("Review tab restoration").count(), 1);
+  await button("Light mode").click();
+  for (const [tab, value] of [
+    ["Agents", "Review tab restoration"],
+    ["Pull requests", "Test tab restore on API 35"],
+    ["Activity", "Downloads shortcuts"],
+    ["Tasks", "Add a shortcut for new tabs"],
+  ]) {
+    await tabs.getByText(tab).click();
+    await map.getByText(value, { exact: true }).waitFor();
+  }
+  await tabs.getByText("Agents").click();
+  await map.getByText("Asana task", { exact: true }).waitFor();
+  assert.equal(await map.getByText("Updated", { exact: true }).count(), 0);
+  await map
+    .locator(".agent")
+    .filter({ hasText: "Review tab restoration" })
+    .getByText("Fix native input focus after restoring a tab")
+    .waitFor();
+  await shots("agents-light");
+  await button("Dark mode").click();
+  await shots("agents-dark");
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert(await map.evaluate((el) => el.scrollWidth <= el.clientWidth));
+  await page.setViewportSize({ width: 1500, height: 1000 });
+  await button("Light mode").click();
+  await tabs.getByText("Overview").click();
+  await map
+    .locator(".project-task")
+    .getByText("Fix native input focus after restoring a tab")
+    .last()
+    .click();
+  await dialog.getByText("#8431", { exact: true }).waitFor();
+  assert.match(page.url(), /#projects\/browser\/tasks\/1000$/);
+  await dialog
+    .getByText("Review tab restoration", { exact: true })
+    .first()
+    .waitFor();
+  await shots("task-light");
+  await dialog.getByText("New agent").click();
+  await dialog.getByText(/Prompt preview/).click();
+  assert.match(await preview.innerText(), /\$dstack:auto/);
+  await profile.selectOption("challenger");
+  await provider.selectOption("claude");
+  assert.match(await preview.innerText(), /\/dstack:interrogate/);
+  await profile.selectOption("reviewer");
+  assert(await button("Launch agent").isDisabled());
+  await dialog.getByLabel("Pull request").selectOption("8431");
+  await dialog.getByLabel("Instructions").fill("Check keyboard focus");
+  assert.match(
+    await preview.innerText(),
+    /pull\/8431[\s\S]*Check keyboard focus/,
+  );
+  await shots("launch-light");
+  await button("Launch agent").click();
+  await dialog.getByText("PR reviewer", { exact: true }).first().waitFor();
+  await dialog.getByText("New agent").click();
+  await profile.selectOption("custom");
+  assert(await button("Launch agent").isDisabled());
+  await dialog.getByLabel("Instructions").fill("Summarize test coverage");
+  await button("Launch agent").click();
+  await dialog.getByText("Custom", { exact: true }).first().waitFor();
+  await dialog.getByText("PR reviewer", { exact: true }).first().waitFor();
+  await page.goBack();
+  await dialog.waitFor({ state: "hidden" });
+  await button("Dark mode").click();
+  await page.goForward();
+  await dialog.getByText("New agent").waitFor();
+  await shots("task-dark");
+  await button("Fix CI").click();
+  assert.equal(await profile.inputValue(), "ci-fixer");
+  await model.selectOption("demo-codex");
+  await reasoning.selectOption("high");
+  await button("Save defaults").click();
+  await shots("launch-dark");
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth));
+  await page.keyboard.press("Escape");
+  assert(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth));
+  await page.setViewportSize({ width: 1500, height: 1000 });
+  await page.keyboard.press("Escape");
+  await button("New agent").click();
+  assert(await button("Launch agent").isDisabled());
+  await taskChoice.selectOption("2000");
+  await dialog.locator("summary").click();
+  assert.match(await preview.innerText(), /2000/);
+  await button("Cancel").click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert(await map.evaluate((el) => el.scrollWidth <= el.clientWidth));
+  await page.setViewportSize({ width: 1500, height: 1000 });
+  await button("Projects").click();
+  await button("New project").click();
+  await dialog.getByRole("searchbox").fill("Autofill");
+  await dialog.getByText("Autofill", { exact: true }).click();
+  await dialog.getByLabel("Use existing workspace").check();
+  await dialog.getByLabel("Workspace", { exact: true }).selectOption("ws-1");
+  await shots("project-import");
+  await button("Import project").click();
+  await map.getByText("Smooth tab gestures").first().waitFor();
+  await tabs.getByText("Attention").click();
+  await board.getByText("Smooth tab gestures").waitFor();
+  await board.getByText("#8430").waitFor();
+  await feedback("Improve autofill on multi-step forms", "8430");
+  await button("Cancel").click();
+  await page.keyboard.press("Escape");
+  assert.doesNotMatch(await board.innerText(), /Review tab restoration|#8431/);
+  await button("Projects").click();
+  await button("New project").click();
+  await dialog.getByText("Performance", { exact: true }).click();
+  await dialog.getByLabel("Workspace name").fill("Startup research");
+  await button("Create project").click();
+  await map.getByText("Startup research", { exact: true }).waitFor();
+  await map.getByText("Investigate slow startup on Android 14").waitFor();
+  assert.equal(await map.getByText("Profile cold starts").count(), 0);
+  await button("Projects").click();
+  await button("New project").click();
+  await dialog
+    .getByRole("searchbox")
+    .fill("https://app.asana.com/1/99/project/200/task/9001");
+  await dialog.getByText("Parent task", { exact: true }).waitFor();
+  await shots("parent-search");
+  await dialog.getByText("9001", { exact: true }).click();
+  await dialog.getByLabel("Use existing workspace").check();
+  await dialog.getByLabel("Workspace", { exact: true }).selectOption("ws-3");
+  await button("Import project").click();
+  await tabs.getByText("Subtasks").click();
+  await map.getByText("Migrate privacy settings to Compose").waitFor();
+  await rows
+    .filter({ hasText: "Migrate privacy" })
+    .getByText("Not working")
+    .waitFor();
+  assert.equal(await rows.getByText("Port privacy controls").count(), 0);
+  await map.getByText("#8428", { exact: true }).waitFor();
+  assert.equal(await map.getByText("Add a shortcut for new tabs").count(), 0);
+  const child = "Review system theme colors";
+  const grandchild = "Verify text contrast";
+  const fold = map.getByRole("button", { name: /Subtasks of Migrate privacy/ });
+  await map.getByText(grandchild, { exact: true }).waitFor();
+  await fold.click();
+  assert.equal(await map.getByText(grandchild).count(), 0);
+  await map.getByRole("button", { name: /^Open 3/ }).click();
+  await map.getByText(grandchild, { exact: true }).waitFor();
+  assert.equal(await map.getByText(child, { exact: true }).count(), 0);
+  await map.getByRole("button", { name: /^Completed 1/ }).click();
+  await map.getByText(child, { exact: true }).click();
+  await dialog.getByText("New agent").click();
+  await dialog.getByText(/Prompt preview/).click();
+  assert.doesNotMatch(await preview.innerText(), /Parent task|Child tasks/);
+  await dialog.getByRole("checkbox").check();
+  assert.match(
+    await preview.innerText(),
+    /Parent task 1003[\s\S]*Child tasks 9011/,
+  );
+  await dialog.getByRole("checkbox").uncheck();
+  assert.doesNotMatch(await preview.innerText(), /Parent task|Child tasks/);
+  await button("Cancel").click();
+  await dialog.getByText(grandchild).click();
+  await dialog.getByRole("heading", { name: grandchild }).waitFor();
+  await page.keyboard.press("Escape");
+  await map.getByRole("button", { name: /^All 4/ }).click();
+  await fold.click();
+  await map.getByText(grandchild, { exact: true }).waitFor();
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert(await map.evaluate((el) => el.scrollWidth <= el.clientWidth));
+  await page.setViewportSize({ width: 1500, height: 1000 });
+  await shots("parent-dark");
+  await button("Light mode").click();
+  await shots("parent-light");
+  await button("Projects").click();
+  await button("New project").click();
+  await dialog.getByRole("searchbox").fill("9002");
+  await dialog.getByText("9002", { exact: true }).click();
+  await button("Create project").click();
+  await map.getByText("No subtasks to display.").waitFor();
+  assert.deepEqual(requests, []);
+  await page.goto(base);
+  await page.getByRole("alert").waitFor();
+  assert(requests.some((r) => r.endsWith("/api/snapshot")));
+  const linkedOnly = {
+    id: "567",
+    title: "Linked only",
+    url: "",
+    linkedOnly: true,
+  };
+  const synthetic = {
+    agents: [
+      {
+        id: "sample1",
+        orchestrator: "paseo",
+        canStop: true,
+        canOpen: false,
+        url: "paseo://h/local/agent/sample1",
+        title: "Test session",
+        provider: "codex",
+        status: "running",
+        updatedAt: new Date().toISOString(),
+      },
+    ],
+    tasks: [{ id: "123", title: "Synthetic task", url: "" }, linkedOnly],
+    prs: [],
+    issues: [
+      {
+        id: "sample",
+        title: "Crash sample",
+        kind: "crash",
+        details: "Sample details",
+      },
+    ],
+    errors: { github: "Unavailable" },
+    csrf: "example",
+    sources: [
+      {
+        orchestrators: ["paseo"],
+        id: "p1",
+        name: "Android",
+        enabled: true,
+        canStart: true,
+        workspaceCount: 0,
+        workspaces: [],
+      },
+    ],
+    projects: [],
+  };
+  const mutations = [];
+  await page.route("**/api/**", (route) => {
+    const req = route.request();
+    if (req.url().endsWith("/api/snapshot"))
+      return route.fulfill({ json: synthetic });
+    if (req.url().includes("/api/models?"))
+      return route.fulfill({
+        json: [
+          { id: "sample-model", model: "Sample", thinkingOptionIds: ["low"] },
+        ],
+      });
+    if (req.url().includes("/api/trace?"))
+      return route.fulfill({ json: { trace: "Sample text" } });
+    if (req.url().endsWith("/api/action") && req.method() === "POST") {
+      mutations.push([req.headers()["x-ducky-token"], req.postDataJSON()]);
+      return route.fulfill({ json: { id: "example" } });
+    }
+    return route.abort();
+  });
+  await page.reload();
+  const main = page.getByRole("main");
+  await main.getByText(/Source notices/).waitFor();
+  await main.getByText("Crash sample").click();
+  await button("Sample report").click();
+  await dialog.getByText("Sample text").waitFor();
+  await page.keyboard.press("Escape");
+  await main.getByText("Test session").click();
+  assert.equal(await dialog.getByRole("textbox").count(), 0);
+  assert.equal(
+    await dialog
+      .getByRole("link", { name: "Open in Paseo" })
+      .getAttribute("href"),
+    "paseo://h/local/agent/sample1",
+  );
+  await button("Stop").click();
+  assert.equal(mutations.length, 0);
+  await button("Confirm stop").click();
+  await button("My tasks").click();
+  assert.equal(await main.getByText("Linked only").count(), 0);
+  await main.getByText("Synthetic task").click();
+  await button("Run with dstack").click();
+  await model.selectOption("sample-model");
+  await reasoning.selectOption("low");
+  const globalPrompt = await dialog.locator("pre").textContent();
+  assert.match(globalPrompt, /\$dstack:auto[\s\S]*Asana task 123/);
+  await button("Start run").click();
+  await page.getByRole("heading", { name: "Overview", exact: true }).waitFor();
+  assert.deepEqual(mutations, [
+    ["example", { type: "stop", id: "sample1" }],
+    [
+      "example",
+      {
+        type: "start",
+        taskId: "123",
+        orchestrator: "paseo",
+        requestId: mutations[1][1].requestId,
+        instructions: "",
+        provider: "codex",
+        profile: "auto",
+        model: "sample-model",
+        reasoning: "low",
+        prompt: globalPrompt,
+      },
+    ],
+  ]);
+  const projectId = crypto.randomUUID();
+  const project = {
+    id: projectId,
+    name: "Example project",
+    repository: "example/android",
+    workspaceName: "Example",
+    workspaceId: "demo",
+    sourceId: "p1",
+    asanaProjectId: "345",
+    asanaKind: "project",
+  };
+  synthetic.projects = [project];
+  const scoped = {
+    ...synthetic,
+    agents: [
+      {
+        ...synthetic.agents[0],
+        status: "done",
+        unread: true,
+        workspace: { id: "demo", name: "Example" },
+        taskLinks: [
+          { taskId: "123", via: "agent" },
+          { taskId: "567", via: "branch" },
+        ],
+      },
+      {
+        ...synthetic.agents[0],
+        id: "other",
+        title: "Unlinked session",
+        url: undefined,
+      },
+      {
+        ...synthetic.agents[0],
+        id: "done",
+        taskId: "789",
+        title: "Finished without PR",
+        status: "done",
+        unread: true,
+        url: undefined,
+      },
+    ],
+    tasks: [
+      linkedOnly,
+      {
+        id: "123",
+        title: "Example task",
+        url: "https://app.asana.com/0/0/123",
+      },
+      { id: "456", title: "Second task", url: "" },
+      { id: "789", title: "Third task", url: "" },
+    ],
+    assignments: [],
+    errors: {},
+    prs: [
+      {
+        number: 42,
+        baseRefName: "develop",
+        isCrossRepository: false,
+        title: "Shared PR",
+        url: "https://github.com/example/android/pull/42",
+        branch: "demo",
+        taskIds: ["123", "456"],
+        headRefOid: "a".repeat(40),
+        ci: "failed",
+        review: "pending",
+      },
+    ],
+  };
+  const launches = [];
+  await page.route("**/api/projects/**", (route) =>
+    route.fulfill({
+      json: route.request().url().endsWith("/tasks/123")
+        ? {
+            task: {
+              ...scoped.tasks[1],
+              description: "Private Asana description",
+            },
+            prs: scoped.prs,
+          }
+        : scoped,
+    }),
+  );
+  await page.route("**/api/launch", (route) => {
+    const req = route.request();
+    assert.equal(req.headers()["x-ducky-token"], "example");
+    const launch = req.postDataJSON();
+    launches.push(launch);
+    if (launches.length === 1)
+      return route.fulfill({
+        status: 503,
+        json: { error: "Test interruption." },
+      });
+    const assignment = {
+      ...launch,
+      status: "uncertain",
+      createdAt: new Date().toISOString(),
+    };
+    if (launches.length > 2) {
+      assignment.status = "started";
+      assignment.agentId = launch.existingAgentId ?? "fresh";
+      if (launch.existingAgentId) {
+        const session = scoped.agents.find(
+          (a) => a.id === launch.existingAgentId,
+        );
+        Object.assign(session, {
+          status: "running",
+          unread: false,
+          prNumber: launch.prNumber,
+        });
+      } else {
+        scoped.agents.push({
+          ...synthetic.agents[0],
+          id: "fresh",
+          title: "New review fixer",
+          url: "paseo://h/local/agent/fresh",
+          prNumber: launch.prNumber,
+          workspace: { id: "fresh", name: "Fresh run" },
+        });
+      }
+    }
+    scoped.assignments.push(assignment);
+    return route.fulfill({ json: { assignment } });
+  });
+  await page.goto(base + "/#projects/" + projectId + "/tasks/123");
+  await page.reload();
+  await dialog.getByRole("link", { name: "Open Asana" }).waitFor();
+  assert.equal(await dialog.getByText("Private Asana description").count(), 0);
+  const nativeLink = (scope) =>
+    scope.getByRole("link", { name: "Open in Paseo" });
+  assert.equal(
+    await nativeLink(dialog).getAttribute("href"),
+    "paseo://h/local/agent/sample1",
+  );
+  await unread.getByText("Linked only").waitFor();
+  await unread.getByText("Example task").waitFor();
+  assert.equal(await rows.getByText("Linked only").count(), 0);
+  await shots("linked-session");
+  await dialog.getByText("New agent").click();
+  assert.equal(
+    await dialog.getByRole("option", { name: "Linked only" }).count(),
+    0,
+  );
+  await dialog.getByText(/Prompt preview/).click();
+  const prompt = await preview.innerText();
+  assert.match(prompt, /123[\s\S]*example\/android/);
+  assert(!prompt.includes("Private Asana description"));
+  assert.equal(launches.length, 0);
+  await button("Launch agent").click();
+  await dialog.getByText(/Test interruption/).waitFor();
+  await button("Launch agent").click();
+  await dialog.getByText(/Unconfirmed/).waitFor();
+  assert.equal(launches.length, 2);
+  assert.deepEqual(launches[0], launches[1]);
+  assert.equal(launches[0].projectId, projectId);
+  assert.equal(launches[0].taskId, "123");
+  assert.equal(launches[0].existingAgentId, undefined);
+  assert.equal(launches[0].prompt, prompt);
+  await page.reload();
+  await dialog.getByText(/Unconfirmed/).waitFor();
+  await page.keyboard.press("Escape");
+  await tabs.getByText("Attention").click();
+  assert.equal(
+    await nativeLink(board).getAttribute("href"),
+    "paseo://h/local/agent/sample1",
+  );
+  assert.equal(await card("Unlinked session").getByRole("button").count(), 1);
+  await working.getByText("Unlinked session").waitFor();
+  await inspectCard("Finished without PR");
+  await dialog.getByText("New agent").click();
+  assert.equal(await taskChoice.inputValue(), "789");
+  await button("Cancel").click();
+  await page.keyboard.press("Escape");
+  await feedback("Shared PR", "42");
+  await model.selectOption("sample-model");
+  await reasoning.selectOption("low");
+  await shots("pr-feedback-new");
+  const freshPrompt = await preview.innerText();
+  await button("Launch agent").click();
+  await working.getByText("New review fixer").waitFor();
+  assert.equal(launches.length, 3);
+  assert.equal(launches[2].projectId, projectId);
+  assert.equal(launches[2].taskId, undefined);
+  assert.equal(launches[2].existingAgentId, undefined);
+  assert.equal(launches[2].prNumber, 42);
+  assert.equal(launches[2].revision, "a".repeat(40));
+  assert.equal(launches[2].model, "sample-model");
+  assert.equal(launches[2].reasoning, "low");
+  assert.equal(launches[2].profile, "review-fixer");
+  assert.equal(launches[2].prompt, freshPrompt);
+  assert.equal(
+    await nativeLink(card("New review fixer")).getAttribute("href"),
+    "paseo://h/local/agent/fresh",
+  );
+  await feedback("Shared PR", "42", true);
+  assert(await button("Send to agent").isDisabled());
+  const existing = dialog.getByLabel("Existing agent");
+  await existing.selectOption("sample1");
+  assert.equal(await existing.getByText(/Unlinked session/).count(), 0);
+  await dialog.getByText(/Prompt preview/).click();
+  const reusePrompt = await preview.innerText();
+  assert.match(
+    reusePrompt,
+    /pull\/42[\s\S]*comments[\s\S]*verification succeeds[\s\S]*push/i,
+  );
+  await shots("pr-feedback-reuse");
+  await button("Send to agent").click();
+  await working.getByText("Test session").waitFor();
+  assert.equal(launches.length, 4);
+  assert.equal(launches[3].existingAgentId, "sample1");
+  assert.equal(launches[3].profile, "review-fixer");
+  assert.equal(launches[3].prompt, reusePrompt);
+  assert.equal(launches[3].model, undefined);
+  assert.equal(await card("Test session").count(), 1);
+  assert.equal(
+    await nativeLink(card("Test session")).getAttribute("href"),
+    "paseo://h/local/agent/sample1",
+  );
+  await board.getByText("Shared PR").waitFor();
+  await shots("working-light");
+  await button("Dark mode").click();
+  await shots("working-dark");
+  await inspectCard("Shared PR");
+  assert(
+    await dialog.getByRole("button", { name: "Reuse agent" }).isDisabled(),
+  );
+  await shots("pr-panel-dark");
+  await page.keyboard.press("Escape");
+  await tabs.getByText("Agents").click();
+  await map.getByText("Linked only").waitFor();
+  await map.getByText("Example task").waitFor();
+  await shots("linked-agents");
+  if (process.env.DUCKY_LIVE_READ === "1") {
+    const live = await browser.newPage();
+    live.on("pageerror", () => failures.push("Live render failed"));
+    await live.route("**/*", (route) => {
+      const req = route.request();
+      return req.method() === "GET" && new URL(req.url()).origin === base
+        ? route.continue()
+        : route.abort();
+    });
+    const snapshot = live.waitForResponse(
+      (r) => r.url() === base + "/api/snapshot",
+      { timeout: 90000 },
+    );
+    await live.goto(base);
+    const response = await snapshot;
+    assert.equal(response.status(), 200);
+    const initialData = await response.json();
+    if (initialData.agents.some((a) => a.url?.startsWith("paseo://"))) {
+      const session = nativeLink(live.getByRole("main"));
+      await session.first().waitFor();
+      const url = await session.first().getAttribute("href");
+      assert(initialData.agents.some((a) => a.url === url));
+      console.log("Live Paseo session link verified without opening the agent");
+    }
+    if (initialData.projects?.length) {
+      const linked = initialData.projects[0];
+      const root = base + "/api/projects/" + linked.id;
+      const projectResponse = live.waitForResponse(root, { timeout: 90000 });
+      await live.goto(base + "/#projects/" + linked.id);
+      const projectData = await (await projectResponse).json();
+      const task = projectData.tasks.find((t) => !t.linkedOnly);
+      if (task) {
+        const taskResponse = live.waitForResponse(root + "/tasks/" + task.id, {
+          timeout: 90000,
+        });
+        await live.goto(base + "/#projects/" + linked.id + "/tasks/" + task.id);
+        const taskInfo = await taskResponse;
+        assert.equal(taskInfo.status(), 200);
+        const detail = await taskInfo.json();
+        const panel = live.getByRole("dialog");
+        await panel.getByText("New agent").waitFor();
+        assert.equal(
+          await panel.locator("h2").first().textContent(),
+          task.title,
+        );
+        assert(!("description" in detail.task));
+        await panel.getByRole("link", { name: "Open Asana" }).waitFor();
+        const catalog = live.waitForResponse(
+          (r) =>
+            r.url().startsWith(base + "/api/models?") &&
+            r.url().includes("provider=codex"),
+        );
+        await panel.getByText("New agent").click();
+        assert((await panel.locator("pre").textContent()).includes(task.id));
+        const modelResponse = await catalog;
+        if (modelResponse.ok()) {
+          const models = await modelResponse.json();
+          if (models.length) {
+            const choice =
+              models.find((m) => m.thinkingOptionIds.length) ?? models[0];
+            await panel
+              .getByRole("combobox", { name: "Model", exact: true })
+              .selectOption(choice.id);
+            const effort = panel.getByRole("combobox", {
+              name: "Reasoning",
+              exact: true,
+            });
+            assert.deepEqual(
+              await effort
+                .locator("option")
+                .evaluateAll((options) => options.slice(1).map((o) => o.value)),
+              choice.thinkingOptionIds,
+            );
+            console.log("Live model and reasoning choices matched via GET");
+          } else console.log("No live models available");
+        } else console.log("Live model lookup unavailable");
+        await panel.getByText("Cancel").click();
+        await live.keyboard.press("Escape");
+        await live.locator(".project-tabs").getByText("Attention").click();
+        const board = live.locator(".board");
+        assert.equal(
+          await board.locator("footer button:not(.agent-link)").count(),
+          0,
+        );
+        const firstCard = board.getByRole("button").first();
+        if (await firstCard.count()) {
+          await firstCard.click();
+          await panel.waitFor();
+          await live.keyboard.press("Escape");
+          console.log("Live project card opened its panel via GET only");
+        }
+        console.log(
+          "Live linked project, Asana link and launch preview verified via GET only",
+        );
+      } else console.log("No linked tasks available");
+      await live.goto(base);
+    } else console.log("No live linked project");
+    if (!initialData.agents.length) {
+      await live.getByRole("button", { name: "Settings", exact: true }).click();
+      await live
+        .getByRole("heading", { name: /^Projects/, level: 2 })
+        .waitFor();
+      assert.equal(
+        await live.getByRole("checkbox").count(),
+        initialData.sources.length,
+      );
+      console.log("Settings checked. No visible agents to trace.");
+    }
+  }
+  assert.deepEqual(failures, []);
+} finally {
+  await browser.close();
+  await app?.close();
+}

@@ -1,0 +1,323 @@
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { z } from "zod";
+import { type AsanaKind, type Task } from "../../shared/schema.ts";
+import { type Read } from "./run.ts";
+
+export const asana = join(
+  homedir(),
+  ".agents/skills/asana-cli/scripts/asana-agent",
+);
+
+export const gid = z.string().regex(/^\d+$/);
+
+export const namedResource = z.object({ gid, name: z.string() });
+
+export const taskFields =
+  "name,due_on,completed,is_rendered_as_separator,memberships.project.gid,memberships.section.name,permalink_url,projects.gid,projects.name,parent.gid,parent.projects.gid,parent.projects.name,html_notes,workspace.gid";
+
+export const projects = z.array(namedResource).nullish();
+
+export const taskSchema = z.object({
+  gid,
+  name: z.string(),
+  permalink_url: z.string().regex(/^https:\/\/app\.asana\.com\//),
+  due_on: z.string().nullish(),
+  projects,
+  parent: z.object({ gid: gid.optional(), projects }).nullish(),
+  html_notes: z.string().nullish(),
+  notes: z.string().nullish(),
+  completed: z.boolean().optional(),
+  is_rendered_as_separator: z.boolean().optional(),
+  num_subtasks: z.number().int().nonnegative().optional(),
+  memberships: z
+    .array(
+      z.object({
+        project: z.object({ gid }).nullish(),
+        section: z.object({ name: z.string() }).nullish(),
+      }),
+    )
+    .nullish(),
+  workspace: z.object({ gid }).optional(),
+});
+
+export function isMissing(error: unknown) {
+  return (
+    error instanceof Error &&
+    "stderr" in error &&
+    typeof error.stderr === "string" &&
+    /Asana API returned HTTP (403|404)\b/.test(error.stderr)
+  );
+}
+
+export class RestrictedTask extends Error {}
+
+export class InvalidAsanaQuery extends Error {}
+
+export class UnknownAsanaSource extends Error {}
+
+export function asanaReference(
+  q: string,
+): { id: string; kind?: AsanaKind } | undefined {
+  if (gid.safeParse(q).success) return { id: q };
+  if (!/^https?:/i.test(q)) return;
+  const path = q.match(/^https:\/\/app\.asana\.com(\/[^?#]*)/i)?.[1] ?? "";
+  const task = path.match(
+    /^\/(?:1\/\d+\/(?:project\/\d+\/)?task|0\/\d+)\/(\d+)(?:\/|$)/i,
+  );
+  if (task) return { id: task[1], kind: "task" };
+  const project = path.match(/^\/(?:1\/\d+\/project|0)\/(\d+)(?:\/|$)/i);
+  if (project && !/\/task(?:\/|$)/i.test(path))
+    return { id: project[1], kind: "project" };
+  throw new InvalidAsanaQuery();
+}
+
+export async function asanaWorkspace(read: Read) {
+  let id = process.env.DUCKY_ASANA_WORKSPACE;
+  if (!id) {
+    const { data } = z
+      .object({ data: z.array(namedResource) })
+      .parse(await read(asana, ["workspaces", "list", "--opt-fields", "name"]));
+    const matches =
+      data.length === 1
+        ? data
+        : data.filter((x) => /^(duckduckgo|duckduckgo\.com)$/i.test(x.name));
+    if (matches.length !== 1) throw Error("Ambiguous workspace");
+    id = matches[0].gid;
+  }
+  return gid.parse(id);
+}
+
+export async function myTasks(read: Read, id: string, repo?: string) {
+  const { data } = z
+    .object({ data: z.array(taskSchema) })
+    .parse(
+      await read(asana, [
+        "tasks",
+        "list",
+        "--workspace",
+        id,
+        "--assignee",
+        "me",
+        "--completed-since",
+        "now",
+        "--opt-fields",
+        taskFields,
+      ]),
+    );
+  const siblings = new Map<string, Promise<Set<string>>>();
+  const underMeta = async (parent: string) => {
+    if (!siblings.has(parent))
+      siblings.set(
+        parent,
+        read(asana, [
+          "tasks",
+          "show",
+          "--task",
+          parent,
+          "--subtasks",
+          "--opt-fields",
+          taskFields,
+        ])
+          .then((raw) =>
+            metaRows(
+              z
+                .object({ data: z.array(taskSchema) })
+                .parse(raw)
+                .data.filter((t) => t.parent?.gid === parent),
+            ),
+          )
+          .catch(() => new Set<string>()),
+      );
+    return siblings.get(parent)!;
+  };
+  const rows: AsanaRow[] = [];
+  for (const t of data) {
+    if (t.is_rendered_as_separator || inMeta(t)) continue;
+    const parent = t.parent?.gid;
+    if (parent && (await underMeta(parent)).has(t.gid)) continue;
+    rows.push(t);
+  }
+  return {
+    workspaceId: id,
+    repository: repo,
+    rows: rows.map((t) => toTask(t, repo)),
+  };
+}
+
+export function checkSensitivity(names: string[], notes = "") {
+  const triggers = ["SILO", "ACP", "attorney-client privilege", "M&A"].filter(
+    (trigger) => {
+      const pattern = new RegExp(
+        "\\b" + trigger.replace("-", "[ -]") + "\\b",
+        "i",
+      );
+      return (
+        names.some((name) => pattern.test(name)) ||
+        (trigger !== "SILO" && pattern.test(notes.replaceAll("&amp;", "&")))
+      );
+    },
+  );
+  if (triggers.length) {
+    const categories = [
+      ...new Set(triggers.map((t) => (t === "M&A" ? "Finance" : "Legal"))),
+    ];
+    throw new RestrictedTask(
+      `⚠️  SENSITIVE DATA: ${categories.join(", ")} - may be privileged/confidential. ${triggers.join(", ")}. Asana tasks withheld.`,
+    );
+  }
+}
+
+export function checkTask(
+  t: Pick<
+    z.infer<typeof taskSchema>,
+    "name" | "projects" | "parent" | "html_notes" | "notes"
+  >,
+) {
+  const names = [
+    t.name,
+    ...(t.projects ?? []).map((p) => p.name),
+    ...(t.parent?.projects ?? []).map((p) => p.name),
+  ];
+  const notes = [t.html_notes, t.notes].join("\n");
+  checkSensitivity(names, notes);
+  return notes;
+}
+
+export function toTask(t: z.infer<typeof taskSchema>, repo?: string): Task {
+  const notes = checkTask(t);
+  const projects = t.projects?.length
+    ? t.projects.map((p) => ({ id: p.gid, name: p.name }))
+    : (t.parent?.projects ?? []).map((p) => ({
+        id: p.gid,
+        name: p.name,
+        inherited: true,
+      }));
+  const prUrls = new Set<string>();
+  for (const [url, path] of notes.matchAll(
+    /https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/pull\/([1-9]\d*)\b/gi,
+  ))
+    if (path.toLowerCase() === repo?.toLowerCase())
+      prUrls.add(url.toLowerCase());
+  return {
+    id: t.gid,
+    parentId: t.parent?.gid,
+    title: t.name,
+    url: t.permalink_url,
+    project: projects[0]?.name,
+    projects,
+    prUrls: [...prUrls],
+    completed: t.completed,
+    due: t.due_on ?? undefined,
+  };
+}
+
+type AsanaRow = z.infer<typeof taskSchema>;
+
+function isMeta(name: string) {
+  return /^meta\s*:?$/i.test(name.trim());
+}
+
+// Asana represents sections within a subtask list as ordered sibling separators.
+function metaRows(rows: AsanaRow[]) {
+  const ids = new Set<string>();
+  let meta = false;
+  for (const row of rows) {
+    if (row.is_rendered_as_separator) meta = isMeta(row.name);
+    else if (meta) ids.add(row.gid);
+  }
+  return ids;
+}
+
+export function inMeta(row: AsanaRow, projectId?: string) {
+  const memberships = (row.memberships ?? []).filter(
+    (m) => !projectId || m.project?.gid === projectId,
+  );
+  return (
+    memberships.length > 0 &&
+    memberships.every((m) => isMeta(m.section?.name ?? ""))
+  );
+}
+
+export async function readTree(
+  read: Read,
+  kind: AsanaKind,
+  id: string,
+  workspaceId: string,
+  repository: string,
+) {
+  const projectId = kind === "project" ? id : undefined;
+  const rows = new Map<string, AsanaRow>();
+  const hidden = new Set<string>();
+  const pending: string[] = [];
+  let partial = false;
+
+  async function load(parentId?: string) {
+    const args = parentId
+      ? ["show", "--task", parentId, "--subtasks"]
+      : ["list", "--project", id];
+    const { data } = z
+      .object({ data: z.array(taskSchema) })
+      .parse(
+        await read(asana, [
+          "tasks",
+          ...args,
+          "--opt-fields",
+          taskFields + ",num_subtasks",
+        ]),
+      );
+    const valid = (row: AsanaRow) =>
+      parentId
+        ? row.parent?.gid === parentId && row.workspace?.gid === workspaceId
+        : (!row.workspace || row.workspace.gid === workspaceId) &&
+          !!row.projects?.some((p) => p.gid === id);
+    const underMeta = metaRows(data.filter(valid));
+    for (const row of data) {
+      if (!valid(row) || row.is_rendered_as_separator) continue;
+      if (underMeta.has(row.gid) || inMeta(row, projectId)) {
+        hidden.add(row.gid);
+        continue;
+      }
+      if (rows.has(row.gid)) continue;
+      rows.set(row.gid, row);
+      if (row.num_subtasks) pending.push(row.gid);
+    }
+  }
+
+  await load(kind === "task" ? id : undefined);
+  while (pending.length) {
+    const batch = pending.splice(0, 4);
+    await Promise.all(
+      batch.map((parent) =>
+        load(parent).catch(() => {
+          partial = true;
+        }),
+      ),
+    );
+  }
+
+  const children = new Map<string, AsanaRow[]>();
+  const roots: AsanaRow[] = [];
+  for (const row of rows.values()) {
+    const parent = row.parent?.gid;
+    if (hidden.has(row.gid) || (parent && hidden.has(parent))) continue;
+    if (!parent || !rows.has(parent)) roots.push(row);
+    else {
+      if (!children.has(parent)) children.set(parent, []);
+      children.get(parent)!.push(row);
+    }
+  }
+  const tasks: Task[] = [];
+  function append(row: AsanaRow) {
+    tasks.push(toTask(row, repository));
+    for (const child of children.get(row.gid) ?? []) append(child);
+  }
+  for (const root of roots) append(root);
+  return { tasks, partial };
+}
+
+export function asanaTaskIds(text: string): string[] {
+  const urls =
+    /https:\/\/app\.asana\.com\/(?:\d+\/\d+\/(?:project\/\d+\/)?task\/|0\/\d+\/)(\d+)\b/gi;
+  return [...new Set(Array.from(text.matchAll(urls), (match) => match[1]))];
+}
