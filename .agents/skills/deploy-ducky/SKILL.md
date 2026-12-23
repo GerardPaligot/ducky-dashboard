@@ -14,11 +14,11 @@ Ducky is not hosted on the VPS. It stays on the Mac, beside the agents and crede
 | What                     | Source                                      | Goes to                       |
 | ------------------------ | ------------------------------------------- | ----------------------------- |
 | Page, server, services   | this workspace, `deploy/mac-services.mjs`   | the Mac                       |
-| Gateway and offline page | `deploy/gateway/`                           | VPS, `~/ops/ducky`            |
+| Gateway and offline page | `deploy/gateway/`, listed in `vps-app.json` | VPS, `~/apps/ducky`           |
 | Route and portal tile    | `ops/private-apps/` in the `vps` repository | VPS, relay and edge           |
 | Tunnel key line          | printed by `npm run remote:setup`           | VPS, `~/.ssh/authorized_keys` |
 
-Never copy the app, `.env`, `~/.ducky` or any Asana, GitHub or Google credential to the VPS.
+The gateway releases itself with the `vps:app-release` skill. The archive holds only `vps-app.json` and `deploy/gateway/`. Never copy the app, `.env`, `~/.ducky` or any Asana, GitHub or Google credential to the VPS.
 
 ## Before you start
 
@@ -31,7 +31,7 @@ Never copy the app, `.env`, `~/.ducky` or any Asana, GitHub or Google credential
 
 1. On the Mac, run `npm run check`, then `npm run remote:setup -- https://ducky.gerard.paligot.com hermes@vps-0bf2916c.vps.ovh.net`. It creates a key and two services, starts nothing and prints the next commands.
 2. On the VPS, back up `~/.ssh/authorized_keys` and append the printed line. Keep your session open and confirm that a new normal login works.
-3. Copy the three files of `deploy/gateway/` to `~/ops/ducky`, readable by UID 1001. Run `docker compose up -d` there. The VPS firewall drops port 4181 by default, so the owner must run this once, with `sudo`: `sudo ufw allow from 172.21.0.3 to 172.17.0.1 port 4181 proto tcp`.
+3. Commit, then release the gateway with `vps:app-release`. The VPS firewall drops port 4181 by default, so the owner must run this once, with `sudo`: `sudo ufw allow from 172.21.0.3 to 172.17.0.1 port 4181 proto tcp`.
 4. On the Mac, stop the running copy, then run the two printed `launchctl bootstrap` commands. macOS may ask to let `node` read Documents. If `~/.ducky/server.log` shows `Operation not permitted`, the owner must allow it in System Settings.
 5. On the VPS, `ss -ltn` must show `127.0.0.1:4180` and `172.17.0.1:4181`, and neither port on a public address.
 6. From the relay, `docker exec isaac-private-obsidian-relay wget -qO- http://172.17.0.1:4181/` returns the page. A timeout means the firewall rule is missing. From the host, `curl` to the same address returns 403.
@@ -42,8 +42,10 @@ Never copy the app, `.env`, `~/.ducky` or any Asana, GitHub or Google credential
 
 ## Update
 
-A change to the page needs `npm run build`. A change to the server also needs `launchctl kickstart -k gui/$(id -u)/local.ducky.server`. Neither touches the VPS. Copy `deploy/gateway/` again only if it changed, then run `docker compose up -d --force-recreate`.
+A change to the page needs `npm run build`. A change to the server also needs `launchctl kickstart -k gui/$(id -u)/local.ducky.server`. Neither touches the VPS. If `deploy/gateway/` changed, commit and release it with `vps:app-release`. `vps-app rollback ducky` returns to the previous gateway.
+
+The first release with `vps-app` is not done yet (2026-12-23). Until then the gateway runs from `~/ops/ducky`. If that first release fails, run `docker compose up -d` in `~/ops/ducky`. After it succeeds, move those three files to a backup folder and delete this paragraph.
 
 ## Roll back
 
-Restore the edge, then the relay, and remove the DNS record. Run `docker compose down` in `~/ops/ducky`. The owner removes the firewall rule with `sudo ufw delete allow from 172.21.0.3 to 172.17.0.1 port 4181 proto tcp`. Remove the `ducky-tunnel` line from `~/.ssh/authorized_keys`. On the Mac, run the two printed `launchctl bootout` commands, then `npm start`.
+Restore the edge, then the relay, and remove the DNS record. Run `docker compose -p ducky-gateway down`. The owner removes the firewall rule with `sudo ufw delete allow from 172.21.0.3 to 172.17.0.1 port 4181 proto tcp`. Remove the `ducky-tunnel` line from `~/.ssh/authorized_keys`. On the Mac, run the two printed `launchctl bootout` commands, then `npm start`.

@@ -13,6 +13,12 @@ services:
     mem_limit: 64m
     cpus: 0.25
     entrypoint: [nginx, -c, /private/gateway.conf, -g, "daemon off;"]
+    # A request would get 403, because only the relay may call. An open port proves that nginx started.
+    healthcheck:
+      test: [CMD, nc, -z, 172.17.0.1, "4181"]
+      interval: 5s
+      timeout: 3s
+      start_period: 5s
     logging:
       driver: none
     tmpfs:

@@ -1,0 +1,5 @@
+{
+  "app": "ducky",
+  "include": ["deploy/gateway"],
+  "compose": ["deploy/gateway/compose.yaml"]
+}
