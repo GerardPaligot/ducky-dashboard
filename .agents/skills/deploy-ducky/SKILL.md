@@ -44,8 +44,6 @@ The gateway releases itself with the `vps:app-release` skill. The archive holds 
 
 A change to the page needs `npm run build`. A change to the server also needs `launchctl kickstart -k gui/$(id -u)/local.ducky.server`. Neither touches the VPS. If `deploy/gateway/` changed, commit and release it with `vps:app-release`. `vps-app rollback ducky` returns to the previous gateway.
 
-The first release with `vps-app` is not done yet (2026-12-23). Until then the gateway runs from `~/ops/ducky`. If that first release fails, run `docker compose up -d` in `~/ops/ducky`. After it succeeds, move those three files to a backup folder and delete this paragraph.
-
 ## Roll back
 
 Restore the edge, then the relay, and remove the DNS record. Run `docker compose -p ducky-gateway down`. The owner removes the firewall rule with `sudo ufw delete allow from 172.21.0.3 to 172.17.0.1 port 4181 proto tcp`. Remove the `ducky-tunnel` line from `~/.ssh/authorized_keys`. On the Mac, run the two printed `launchctl bootout` commands, then `npm start`.
