@@ -400,6 +400,57 @@ try {
   await button("Launch agent").click();
   await dialog.getByText("Custom", { exact: true }).first().waitFor();
   await dialog.getByText("PR reviewer", { exact: true }).first().waitFor();
+  // Returns once the form shows the review of this PR and what it costs.
+  async function interrogate(number) {
+    await button("Interrogate").first().click();
+    assert.equal(await profile.inputValue(), "challenger");
+    assert.equal(
+      await profile.locator("option:checked").innerText(),
+      "dstack:interrogate",
+    );
+    await dialog.getByText(/at least two more reviewers/).waitFor();
+    await dialog.getByText(/Prompt preview/).click();
+    const text = await preview.innerText();
+    assert(text.includes("/pull/" + number + " at " + "a".repeat(40)));
+    assert.match(text, /dstack:interrogate Review[\s\S]*origin\/develop/);
+    assert(await button("Launch agent").isEnabled());
+  }
+  const names = await dialog
+    .locator(".task-pr")
+    .first()
+    .getByRole("button")
+    .allInnerTexts();
+  assert.deepEqual(names.slice(1, 3), ["Review PR", "Interrogate"]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await button("Interrogate").first().scrollIntoViewIfNeeded();
+  await shots("task-reviews-mobile");
+  await interrogate(8431);
+  assert(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth));
+  await shots("interrogate-mobile");
+  await page.setViewportSize({ width: 1500, height: 1000 });
+  await button("Launch agent").click();
+  await dialog
+    .getByText("dstack:interrogate", { exact: true })
+    .first()
+    .waitFor();
+  // The panel of the PR starts both reviews without a task.
+  await dialog.locator(".task-pr .row").first().click();
+  await dialog.getByText("Address feedback", { exact: true }).waitFor();
+  await shots("pr-reviews-light");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await shots("pr-reviews-mobile");
+  assert(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth));
+  await interrogate(8431);
+  assert.equal(await taskChoice.count(), 0);
+  await shots("pr-interrogate-mobile");
+  assert(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth));
+  await page.setViewportSize({ width: 1500, height: 1000 });
+  await shots("pr-interrogate-light");
+  await profile.selectOption("reviewer");
+  assert.equal(await dialog.getByText(/at least two more/).count(), 0);
+  await button("Launch agent").click();
+  await page.getByText("Demo · Agent launched").waitFor();
+  await dialog.getByText("New agent").waitFor();
   await page.goBack();
   await dialog.waitFor({ state: "hidden" });
   await button("Dark mode").click();

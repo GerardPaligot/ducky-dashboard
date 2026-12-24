@@ -8,6 +8,7 @@ import {
   type GlobalRequest,
   type LaunchRequest,
   type PR,
+  type ProfileId,
   type Provider,
   type Snapshot,
 } from "./schema.ts";
@@ -16,13 +17,23 @@ import { taskInstruction, trackerNames, trackerOf } from "./tasks.ts";
 // The branch of a launch, which its pull request keeps.
 export const launchBranch = (requestId: string) => "ducky/" + requestId;
 
-function profilePrompt({ profile, provider }: GlobalRequest) {
-  const selected = profiles.find((p) => p.id === profile);
-  const skill = profile === "challenger" ? "interrogate" : profile;
+// These only read a pull request, so they can start without a task.
+export const reviews: ProfileId[] = ["reviewer", "challenger"];
+
+// The name that a tool shows for a launch.
+export const launchName = (profile: ProfileId) =>
+  profile === "challenger" ? "interrogate" : profile;
+
+function profilePrompt(
+  { profile, provider }: GlobalRequest,
+  description: string | undefined = profiles.find((p) => p.id === profile)
+    ?.description,
+) {
+  const skill = launchName(profile);
   const command = ["auto", "architect", "interrogate"].includes(skill)
     ? (provider === "claude" ? "/" : "$") + "dstack:" + skill + " "
     : "";
-  return command + selected?.description;
+  return command + description;
 }
 
 const externalContent =
@@ -103,6 +114,8 @@ export function launchPrompt(request: LaunchRequest, data: Snapshot): string {
   const { taskId, prNumber, revision, instructions } = request;
   const project = data.projects?.find((p) => p.id === request.projectId);
   const feedback = request.profile === "review-fixer";
+  const interrogate = request.profile === "challenger" && !!prNumber;
+  const base = data.prs.find((p) => p.number === prNumber)?.baseRefName;
   const task =
     taskId &&
     request.includeRelated !== false &&
@@ -114,7 +127,9 @@ export function launchPrompt(request: LaunchRequest, data: Snapshot): string {
         .map((t) => t.id)
         .sort();
   return [
-    profilePrompt(request),
+    interrogate
+      ? profilePrompt(request, "Review the change in this pull request.")
+      : profilePrompt(request),
     taskId && taskInstruction(taskId),
     !request.existingAgentId &&
       !feedback &&
@@ -147,6 +162,13 @@ export function launchPrompt(request: LaunchRequest, data: Snapshot): string {
       : [
           prNumber &&
             "Fetch the PR head and check it out detached before working. Stop if the revision changed.",
+          interrogate &&
+            [
+              `Fetch the base of the pull request, ${base ? "origin/" + base : "its base branch"}. Limit the review to the change from their merge base to the revision above.`,
+              "Report only findings proven by a run, sorted by severity, most severe first. Name each reviewer that could not run.",
+              "You may run tests in temporary worktrees. Remove those worktrees at the end. Do not change the pull request, push or comment on GitHub.",
+              "Check the revision of the pull request again before you report. If it changed, stop and say so.",
+            ].join("\n"),
           externalContent,
         ]
           .filter(Boolean)

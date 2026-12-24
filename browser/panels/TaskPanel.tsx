@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowUpRight, Bot, ChevronRight, GitPullRequest } from "lucide-react";
 import {
   AgentActions,
+  ReviewButtons,
   type Context,
   type Draft,
 } from "../components/AgentActions.tsx";
@@ -188,18 +189,11 @@ export function TaskPanel({
               <span className={pr.ci}>CI {pr.ci}</span>
             </button>
             <div className="flex flex-wrap gap-2">
-              <button
-                className="secondary"
-                onClick={() =>
-                  show({
-                    kind: "launch",
-                    profile: "reviewer",
-                    prNumber: pr.number,
-                  })
+              <ReviewButtons
+                start={(profile) =>
+                  show({ kind: "launch", profile, prNumber: pr.number })
                 }
-              >
-                Review PR
-              </button>
+              />
               {pr.ci === "failed" && (
                 <button
                   className="secondary"

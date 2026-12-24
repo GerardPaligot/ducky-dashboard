@@ -88,6 +88,7 @@ Open **Projects**, choose a project, then open **Attention**. Select a task, pul
 
 - Choose **New agent** to start an independent session in a new, visible worktree under the linked project. Starting Ducky from a Paseo or Orca chat does not make the new agent a child of that chat.
 - Choose **Reuse agent** to continue an existing conversation in its current workspace with its current model. Select an idle or finished agent. Ducky checks for a clean checkout before sending. If a message was not confirmed, Ducky refuses to reuse any agent in that checkout until the first agent shows new activity.
+- On a PR, **Review PR** starts one agent that reads the change. **Interrogate** starts the **dstack:interrogate** profile, which runs at least two more reviewers, by default one Codex and one Claude, and uses more of both subscriptions. Both open the form first and leave the PR unchanged. The findings stay with the agent. The panel of a task shows the same buttons for each linked PR.
 - On a PR, **Address feedback** asks the agent to read the conversation and review threads, fix valid issues, and verify the changes. The prompt authorizes a push to the PR branch only if checks pass and the head still matches the selected revision. Ducky requires a branch in the same repository.
 - Expand **Prompt preview** before you choose **Launch agent** or **Send to agent**. Both actions send work to the orchestrator.
 - Check **Working** for each running agent. The PR keeps its own card. Choose **Open in Paseo** on an agent card when a local session link is available, or **Open in Orca**.
@@ -97,7 +98,7 @@ Open **Projects**, choose a project, then open **Attention**. Select a task, pul
 Try the [sample task](http://127.0.0.1:4179/?demo#projects/browser/tasks/1000) first. Demo launches stay in the browser until you reload.
 
 1. In a linked project, open a task and choose **New agent**. You can also start from the project header and select a task.
-2. Choose a profile. **dstack:auto** implements and checks the task. **dstack:architect** compares designs. **Challenger** runs dstack's interrogate skill. **Investigator** looks for a cause. **Custom** requires instructions.
+2. Choose a profile. **dstack:auto** implements and checks the task. **dstack:architect** compares designs. **dstack:interrogate** challenges a task or a design. With a linked open PR, it reviews that change and reports only proven findings. **Investigator** looks for a cause. **Custom** requires instructions.
 3. Choose **Codex** or **Claude Code**. Keep the provider defaults or select a model and a supported reasoning level from the orchestrator.
 4. For **PR reviewer**, **CI fixer**, or **Review fixer**, select a linked open PR. The prompt asks the agent to stop if the selected revision has changed. **Review fixer** can push verified fixes to that PR.
 5. Add any file paths, links or constraints in **Instructions**. Select the checkbox to include parent and subtask IDs. Expand **Prompt preview** to check what the agent will receive.

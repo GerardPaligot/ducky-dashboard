@@ -27,6 +27,23 @@ export type Launch = LaunchRequest & { prompt: string };
 export const feedback =
   "Read the latest PR comments, apply valid fixes and push to the PR branch only if verification passes.";
 
+export function ReviewButtons({
+  start,
+}: {
+  start: (profile: ProfileId) => void;
+}) {
+  return (
+    <>
+      <button className="secondary" onClick={() => start("reviewer")}>
+        Review PR
+      </button>
+      <button className="secondary" onClick={() => start("challenger")}>
+        Interrogate
+      </button>
+    </>
+  );
+}
+
 export function AgentActions({
   data,
   project,
