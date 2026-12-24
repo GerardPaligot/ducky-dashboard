@@ -5,7 +5,9 @@ import {
   canFixFeedback,
   eligibleAgents,
   launchBranch,
+  launchName,
   launchPrompt,
+  reviews,
 } from "../shared/launch.ts";
 import { linksTask } from "../shared/links.ts";
 import {
@@ -205,8 +207,12 @@ export async function launch(
     data = result.data;
     pr = result.detail.prs.find((p) => p.number === prNumber);
   } else {
-    if (!prNumber || !revision || profile !== "review-fixer")
-      return error(400, "Choose a project PR for review feedback.");
+    if (
+      !prNumber ||
+      !revision ||
+      (profile !== "review-fixer" && !reviews.includes(profile))
+    )
+      return error(400, "Choose a project PR to review or fix.");
     data = await projectSnapshot(project, catalog);
     const found = await services
       .readOpenPR(project.repository, prNumber)
@@ -237,6 +243,7 @@ export async function launch(
     );
   const expected = launchPrompt(request, {
     ...data,
+    prs: pr ? [pr] : [],
     agents: [],
     issues: [],
     projects: [project],
@@ -348,7 +355,9 @@ export async function launch(
       orchestrator.launch(ref, base, launchBranch(requestId), {
         ...input,
         title:
-          (taskId ? taskLabel(taskId) : "PR #" + prNumber) + " · " + profile,
+          (taskId ? taskLabel(taskId) : "PR #" + prNumber) +
+          " · " +
+          launchName(profile),
       });
   }
   if (!projects.enabled().has(project.sourceId))

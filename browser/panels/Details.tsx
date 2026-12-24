@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowUpRight, ChevronRight, Square, Zap } from "lucide-react";
 import { demoMode } from "../lib/connection.ts";
 import { AgentAccount } from "../components/Accounts.tsx";
-import { AgentActions } from "../components/AgentActions.tsx";
+import { AgentActions, ReviewButtons } from "../components/AgentActions.tsx";
 import { Changes } from "../components/Changes.tsx";
 import { AgentLink } from "../components/AgentLink.tsx";
 import { TaskRelations, TaskState } from "../components/TaskState.tsx";
@@ -196,6 +196,15 @@ export function Details({
             </>
           )}
         </>
+      )}
+      {bound && entry.kind === "PR" && (
+        <div className="mb-4 flex flex-wrap gap-2">
+          <ReviewButtons
+            start={(profile) =>
+              show({ kind: "launch", profile, source: entry })
+            }
+          />
+        </div>
       )}
       {bound && (entry.kind === "PR" || entry.kind === "Agent") && (
         <AgentActions project={bound} data={data} source={entry} show={show} />

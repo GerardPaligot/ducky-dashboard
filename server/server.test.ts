@@ -670,9 +670,30 @@ test("Task launches survive restart, retries, missing confirmations and project 
     launchPrompt({ ...request, includeRelated: false }, tree),
     launch.prompt,
   );
+  const interrogate = { ...request, profile: "challenger" as const };
+  const review = launchPrompt(interrogate, {
+    ...data,
+    prs: [{ ...data.prs[0], number: 7, baseRefName: "release" }],
+  });
+  assert.match(review, /^\/dstack:interrogate Review/);
   assert.match(
-    launchPrompt({ ...request, profile: "challenger" }, data),
-    /^\/dstack:interrogate /,
+    launchPrompt({ ...interrogate, provider: "codex" }, data),
+    /^\$dstack:interrogate Review/,
+  );
+  assert.ok(review.includes("/pull/7 at " + revision));
+  assert.match(review, /origin\/release\. Limit the review to the change/);
+  assert.match(review, /proven by a run, sorted by severity/);
+  assert.match(review, /Name each reviewer that could not run/);
+  assert.match(review, /temporary worktrees\. Remove those worktrees/);
+  assert.match(review, /Do not change the pull request, push or comment/);
+  assert.match(review, /Stop if the revision changed/);
+  assert.match(review, /Check the revision .* again before you report/);
+  assert.match(
+    launchPrompt(
+      { ...interrogate, prNumber: undefined, revision: undefined },
+      data,
+    ),
+    /^\/dstack:interrogate Challenge the assumptions and identify risks\. Do not edit code\.\n(?!.*proven by a run)/s,
   );
   assert.match(
     launchPrompt({ ...request, profile: "architect", provider: "codex" }, data),
@@ -1039,6 +1060,7 @@ async function bound(tools: Orchestrator[] = [], others: string[] = []) {
   const creates: string[] = [];
   const branches: string[] = [];
   const runs: string[] = [];
+  const titles: string[] = [];
   const sends: string[] = [];
   const state = {
     errors: {},
@@ -1107,6 +1129,7 @@ async function bound(tools: Orchestrator[] = [], others: string[] = []) {
         }
         const workspaceId = option("--workspace");
         runs.push(workspaceId);
+        titles.push(option("--title"));
         inventory.push({
           id: "agent-test",
           name: "Working",
@@ -1199,6 +1222,7 @@ async function bound(tools: Orchestrator[] = [], others: string[] = []) {
     creates,
     branches,
     runs,
+    titles,
     sends,
     inventory,
     state,
@@ -1399,19 +1423,19 @@ test("Two idle agents in one workspace cannot both be sent work", async (t) => {
   assert.equal((await reuse("two")).status, 200);
 });
 
-test("Feedback can be addressed on a task's PR that the recent list omits", async (t) => {
+test("A task's PR that the recent list omits can be fixed or reviewed", async (t) => {
   const f = await bound();
   t.after(() => f.server.close());
   const { project } = await (await f.send("projects", f.binding)).json();
   const detail = await f.get("projects/" + project.id);
   f.state.prs = false;
-  const launch = () => {
+  const launch = (profile: LaunchRequest["profile"]) => {
     const request: LaunchRequest = {
       requestId: crypto.randomUUID(),
       projectId: project.id,
       orchestrator: "paseo",
       provider: "codex",
-      profile: "review-fixer",
+      profile,
       prNumber: 7,
       revision: f.toolsPR.headRefOid,
       instructions: "",
@@ -1421,9 +1445,53 @@ test("Feedback can be addressed on a task's PR that the recent list omits", asyn
       prompt: launchPrompt(request, detail),
     });
   };
-  assert.equal((await launch()).status, 200);
+  assert.equal((await launch("review-fixer")).status, 200);
+  assert.equal((await launch("challenger")).status, 200);
   f.toolsPR.taskIds = ["99"];
-  assert.equal((await launch()).status, 404);
+  assert.equal((await launch("review-fixer")).status, 404);
+});
+
+test("A PR can be reviewed without a task, even from a fork", async (t) => {
+  const f = await bound();
+  t.after(() => f.server.close());
+  const { project } = await (await f.send("projects", f.binding)).json();
+  f.toolsPR.isCrossRepository = true;
+  const detail = await f.get("projects/" + project.id);
+  const launch = (profile: LaunchRequest["profile"], change = {}) => {
+    const request: LaunchRequest = {
+      requestId: crypto.randomUUID(),
+      projectId: project.id,
+      orchestrator: "paseo",
+      provider: "claude",
+      account: "claude",
+      profile,
+      prNumber: 7,
+      revision: f.toolsPR.headRefOid,
+      instructions: "",
+      ...change,
+    };
+    const prompt = launchPrompt(request, detail);
+    return f.send("launch", { ...request, prompt });
+  };
+  for (const profile of ["reviewer", "challenger"] as const) {
+    const { assignment } = await (await launch(profile)).json();
+    assert.equal(assignment.status, "started");
+    assert.equal(assignment.profile, profile);
+    assert.equal(assignment.prNumber, 7);
+    assert.equal(assignment.taskId, undefined);
+  }
+  assert.deepEqual(f.titles, ["PR #7 · reviewer", "PR #7 · interrogate"]);
+  assert.equal((await launch("auto")).status, 400);
+  assert.equal(
+    (await launch("challenger", { revision: undefined })).status,
+    400,
+  );
+  f.toolsPR.baseRefName = "release";
+  assert.equal((await launch("challenger")).status, 409);
+  f.toolsPR.headRefOid = "b".repeat(40);
+  const stale = { revision: "a".repeat(40) };
+  assert.equal((await launch("challenger", stale)).status, 409);
+  assert.equal(f.titles.length, 2);
 });
 
 test("Reusing an agent for a PR keeps the task it was labelled with", async (t) => {

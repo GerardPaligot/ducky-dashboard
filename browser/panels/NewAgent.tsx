@@ -26,6 +26,7 @@ import {
   eligibleAgents,
   globalPrompt,
   launchPrompt,
+  reviews,
 } from "../../shared/launch.ts";
 import { repositoryOf, taskPRs } from "../../shared/links.ts";
 import {
@@ -89,7 +90,7 @@ export function NewAgent(props: AgentProps) {
   const entry = "entry" in props ? props.entry : undefined;
   const draft = "draft" in props ? props.draft : undefined;
   const source = draft?.source;
-  const feedbackPR = source?.kind === "PR" ? source.value : undefined;
+  const sourcePR = source?.kind === "PR" ? source.value : undefined;
   const linked = source?.kind === "Agent" ? linkedTasks(source, data) : [];
   const initialId = source
     ? linked.length === 1
@@ -181,7 +182,7 @@ export function NewAgent(props: AgentProps) {
   const levels = current?.thinkingOptionIds ?? [];
   const unavailable =
     !!model && (!current || (!!reasoning && !levels.includes(reasoning)));
-  const [number, setNumber] = useState(feedbackPR?.number ?? draft?.prNumber);
+  const [number, setNumber] = useState(sourcePR?.number ?? draft?.prNumber);
   const [includeRelated, setIncludeRelated] = useState(false);
   const [instructions, setInstructions] = useState(() =>
     initialInstructions(entry),
@@ -193,14 +194,13 @@ export function NewAgent(props: AgentProps) {
   const waitsFor = target && blockers(target);
   const selected = profiles.find((p) => p.id === profile)!;
   const prs = (
-    feedbackPR ? data.prs : (detail.data?.prs ?? taskPRs(taskId, data))
+    sourcePR ? data.prs : (detail.data?.prs ?? taskPRs(taskId, data))
   ).filter((p) => repositoryOf(p.url) === project?.repository.toLowerCase());
   const pr = prs.find((p) => p.number === number);
   const unsafePR =
-    profile === "review-fixer" &&
     pr &&
-    (!canFixFeedback(pr) ||
-      (feedbackPR && feedbackPR.headRefOid !== pr.headRefOid));
+    ((profile === "review-fixer" && !canFixFeedback(pr)) ||
+      (sourcePR && sourcePR.headRefOid !== pr.headRefOid));
   const common = {
     requestId,
     ...(agent
@@ -214,8 +214,8 @@ export function NewAgent(props: AgentProps) {
     taskId: entry?.kind === "Task" ? entry.value.id : undefined,
   };
   const request = project &&
-    (task || feedbackPR) &&
-    (!feedbackPR || (pr && !unsafePR)) &&
+    (task || sourcePR) &&
+    (!sourcePR || (pr && !unsafePR)) &&
     (!reuse || agent) && {
       ...common,
       projectId: project.id,
@@ -243,7 +243,7 @@ export function NewAgent(props: AgentProps) {
     (reuse
       ? !agent
       : unavailable || !account || !tools.includes(orchestrator)) ||
-    (project && !feedbackPR && (!task || (!demo && detail.isPending))) ||
+    (project && !sourcePR && (!task || (!demo && detail.isPending))) ||
     unsafePR ||
     (!pr && (selected.requiresPR || !!number)) ||
     (required && !instructions.trim());
@@ -263,9 +263,10 @@ export function NewAgent(props: AgentProps) {
       <Dialog.Title>
         {reuse ? "Reuse agent" : project ? "New agent" : "New run"}
       </Dialog.Title>
-      {feedbackPR && (
+      {sourcePR && (
         <strong>
-          Address feedback on #{feedbackPR.number} · {feedbackPR.title}
+          {profile === "review-fixer" ? "Address feedback on" : "Review"} #
+          {sourcePR.number} · {sourcePR.title}
         </strong>
       )}
       {entry && <strong>{entry.value.title}</strong>}
@@ -275,7 +276,7 @@ export function NewAgent(props: AgentProps) {
           ? "Simulation"
           : reuse
             ? "Continue the conversation with the agent’s current model."
-            : feedbackPR
+            : sourcePR
               ? "New isolated worktree"
               : "New isolated worktree from " + base}
       </small>
@@ -307,7 +308,7 @@ export function NewAgent(props: AgentProps) {
             This agent is busy or unavailable. Choose another agent.
           </p>
         )}
-        {project && !feedbackPR && (
+        {project && !sourcePR && (
           <label>
             Task
             <select
@@ -350,7 +351,7 @@ export function NewAgent(props: AgentProps) {
             </label>
           )}
         <div className="grid grid-cols-2 gap-3">
-          {!feedbackPR && (
+          {(!sourcePR || reviews.includes(profile)) && (
             <label>
               Profile
               <select
@@ -362,7 +363,11 @@ export function NewAgent(props: AgentProps) {
                 }}
               >
                 {profiles
-                  .filter((p) => project || !p.requiresPR)
+                  .filter((p) =>
+                    sourcePR
+                      ? reviews.includes(p.id)
+                      : project || !p.requiresPR,
+                  )
                   .map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.label}
@@ -490,7 +495,7 @@ export function NewAgent(props: AgentProps) {
             </div>
           </>
         )}
-        {project && !feedbackPR && (
+        {project && !sourcePR && (
           <label>
             Pull request {selected.requiresPR ? "(required)" : "(optional)"}
             <select
@@ -521,12 +526,12 @@ export function NewAgent(props: AgentProps) {
             <button onClick={() => detail.refetch()}>Retry</button>
           </p>
         )}
-        {feedbackPR && (!pr || unsafePR) && (
+        {sourcePR && (!pr || unsafePR) && (
           <p role="alert">
             This PR changed or is unavailable. Reopen it before continuing.
           </p>
         )}
-        {!feedbackPR && unsafePR && (
+        {!sourcePR && unsafePR && (
           <p role="alert">Choose a verified PR branch in this repository.</p>
         )}
         {task && number && !pr && (
@@ -544,6 +549,12 @@ export function NewAgent(props: AgentProps) {
           />
         </label>
         {profile === "review-fixer" && <p>{feedback}</p>}
+        {profile === "challenger" && (
+          <p>
+            This starts at least two more reviewers, by default one Codex and
+            one Claude. It uses more of both subscriptions than Review PR.
+          </p>
+        )}
         {(account || agent) && (
           <small className="wrap-anywhere">
             {agent ? (
@@ -569,7 +580,7 @@ export function NewAgent(props: AgentProps) {
             {prompt ||
               (reuse && !agent
                 ? "Choose an agent to preview the prompt."
-                : feedbackPR
+                : sourcePR
                   ? "Reopen the PR to preview the prompt."
                   : "Select a task to preview the prompt.")}
           </pre>

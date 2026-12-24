@@ -210,8 +210,9 @@ export const profiles = [
     requiresPR: false,
   },
   {
+    // Saved defaults and past launches use this ID.
     id: "challenger",
-    label: "Challenger",
+    label: "dstack:interrogate",
     description:
       "Challenge the assumptions and identify risks. Do not edit code.",
     requiresPR: false,
