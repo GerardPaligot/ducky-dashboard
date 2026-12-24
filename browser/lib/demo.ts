@@ -2,6 +2,9 @@ import { visibleActivity } from "../../shared/attention.ts";
 import { repositoryOf, taskPRs } from "../../shared/links.ts";
 import {
   profiles,
+  type Account,
+  type AccountChoices,
+  type AccountDefault,
   type Action,
   type Agent,
   type AgentChanges,
@@ -11,6 +14,7 @@ import {
   type FilePatch,
   type LaunchModel,
   type LaunchRequest,
+  type OrchestratorId,
   type PR,
   type Provider,
   type Snapshot,
@@ -36,6 +40,57 @@ export const demoModels: Record<Provider, LaunchModel[]> = {
     },
   ],
 };
+
+const accounts: Record<OrchestratorId, Record<Provider, Account[]>> = {
+  paseo: {
+    codex: [{ id: "codex", name: "Codex", usable: true }],
+    claude: [
+      { id: "claude", name: "Claude", usable: true },
+      { id: "claude-personal", name: "Claude (Personal)", usable: true },
+    ],
+  },
+  orca: {
+    codex: [{ id: "system", name: "System default", usable: true }],
+    claude: [
+      {
+        id: "system",
+        name: "System default (work@example.com)",
+        usable: true,
+      },
+      { id: "demo-personal", name: "personal@example.com", usable: true },
+    ],
+  },
+};
+
+const accountKey = (
+  sourceId: string,
+  orchestrator: OrchestratorId,
+  provider: Provider,
+) => [sourceId, orchestrator, provider].join(" ");
+
+const preferredAccounts = new Map([
+  [accountKey("mobile", "paseo", "claude"), "claude"],
+  [accountKey("mobile", "orca", "claude"), "system"],
+]);
+
+export const demoAccounts = (
+  orchestrator: OrchestratorId,
+  provider: Provider,
+  sourceId?: string,
+): AccountChoices => ({
+  accounts: accounts[orchestrator][provider],
+  sourceId,
+  preferred:
+    sourceId &&
+    preferredAccounts.get(accountKey(sourceId, orchestrator, provider)),
+});
+
+export function saveDemoAccount(value: AccountDefault) {
+  const { sourceId, orchestrator, provider, account } = value;
+  const key = accountKey(sourceId, orchestrator, provider);
+  if (account) preferredAccounts.set(key, account);
+  else preferredAccounts.delete(key);
+}
 
 const ago = (minutes: number) =>
   new Date(Date.now() - minutes * 60000).toISOString();
@@ -364,6 +419,13 @@ export const demo: Snapshot = {
       prNumber: i < 5 ? prs[i].number : undefined,
       prVia: i < 5 ? "branch" : undefined,
       provider,
+      // Ducky did not start the session in Orca, so its account is unknown.
+      account:
+        i === 0
+          ? undefined
+          : i === 5
+            ? "claude-personal"
+            : provider.toLowerCase(),
       status,
       stage,
       updatedAt: ago(minutes),
@@ -376,6 +438,7 @@ export const demo: Snapshot = {
       canOpen: false,
       workspace: { id: "review", name: "Review" },
       provider: "codex",
+      account: "codex",
       title: "Review tab restoration",
       taskId: asanaTasks[0].id,
       taskLinks: [{ taskId: asanaTasks[0].id, via: "agent" }],
@@ -417,6 +480,7 @@ export function simulate(data: Snapshot, action: Action): Snapshot {
       taskId: action.taskId,
       taskLinks: action.taskId ? [{ taskId: action.taskId, via: "agent" }] : [],
       provider: action.provider,
+      account: action.account,
       status: "running",
       stage: "Starting",
       updatedAt,
@@ -467,6 +531,7 @@ export function simulateLaunch(
     launchId: requestId,
     title: previous?.title ?? profiles.find((p) => p.id === profile)!.label,
     provider,
+    account: launch.account ?? previous?.account,
     unread: false,
     stage: "Starting",
     updatedAt: createdAt,

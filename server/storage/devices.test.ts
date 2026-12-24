@@ -178,6 +178,52 @@ test("A device pairs once, then keeps access until the Mac removes it", async (t
   assert.equal((await device.get("/api/snapshot", { cookie })).status, 401);
 });
 
+test("Only a paired device can save the default account of a project", async (t) => {
+  const root = "/ducky-test/app";
+  const { mac, device, csrf } = await start(t, publicOrigin, undefined, {
+    orchestrators: [
+      {
+        id: "paseo",
+        inventory: async () => ({
+          projects: [{ root, name: "App", handle: "app", git: false }],
+          workspaces: [],
+          agents: [],
+          busy: [],
+        }),
+        accounts: async () => [{ id: "claude", name: "Work", usable: true }],
+        models: async () => [],
+        createWorkspace: () => Promise.reject(),
+        launch: () => Promise.reject(),
+        send: () => Promise.reject(),
+      },
+    ],
+  });
+  await mac.post("/api/selection", { ids: [root], listed: [root] });
+  const { key } = (await mac.post("/api/devices/key")).json();
+  const value = {
+    sourceId: root,
+    orchestrator: "paseo",
+    provider: "claude",
+    account: "claude",
+  };
+  const token = { "x-ducky-token": csrf };
+  const save = (headers = {}) =>
+    device.post("/api/accounts", value, { ...token, ...headers });
+  const read =
+    "/api/accounts?" +
+    new URLSearchParams({
+      orchestrator: "paseo",
+      provider: "claude",
+      project: root,
+    });
+  assert.equal((await save()).status, 401);
+  assert.equal((await device.get(read)).status, 401);
+  assert.equal((await mac.get(read)).json().preferred, undefined);
+  const cookie = cookieOf((await device.post("/api/pair", { key })).cookie);
+  assert.equal((await save({ cookie })).status, 200);
+  assert.equal((await mac.get(read)).json().preferred, "claude");
+});
+
 test("Pairing survives a restart", async (t) => {
   const dbPath = join(mkdtempSync(join(tmpdir(), "ducky-devices-")), "db");
   const first = await start(t, publicOrigin, dbPath);

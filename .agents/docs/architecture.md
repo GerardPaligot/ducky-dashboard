@@ -25,7 +25,7 @@ page (browser/) ── GET /api/snapshot every 15 s ──▶ server (server/) �
 
 1. The page builds the prompt with `shared/launch.ts` and shows it.
 2. `server/launch.ts` rebuilds it and refuses a mismatch. Runs from the global **New run** form are handled in `server.ts`.
-3. The request ID is reserved in SQLite, then the adapter creates a worktree and starts the agent.
+3. The request ID is reserved in SQLite, then the adapter creates a worktree and starts the agent. `orca.ts` first selects the account. It runs one launch at a time for each provider, because Orca has one active account. A `NotStarted` error releases the ID, since nothing reached an agent.
 4. The launch is confirmed. Without an answer it stays `uncertain` and is never repeated.
 
 ## Decisions
@@ -33,6 +33,7 @@ page (browser/) ── GET /api/snapshot every 15 s ──▶ server (server/) �
 - **Each project names its own task source**: an Asana project or parent task, or the GitHub Issues of its repository. `shared/tasks.ts` holds what differs between the two. The form of a task ID tells them apart: `123` is in Asana, `owner/repo#12` is an issue.
 - **The tools own the data.** Ducky stores only the project selection, project links, launches, paired devices and seven days of changes.
 - **`DUCKY_REPOSITORY` is the followed checkout**, not this one. It sets the GitHub repository and the project for global runs.
+- **An account is never guessed.** `accountFor` in `shared/launch.ts` chooses it for the page and the server. A lost default gives no account. Names can be email addresses, so only `/api/accounts` returns them. Everything else holds the ID.
 - **Commands, not APIs.** The server runs CLIs that are already signed in, so it holds no credentials.
 - **Two listeners.** Port 4179 trusts this Mac. Port 4180 exists only with `DUCKY_PUBLIC_ORIGIN` and requires a paired device. The listener decides the rules, never a header.
 - **A release is a commit.** The Mac service runs `~/.ducky/current`, a link to a folder made by `deploy/release.mjs`. The workspace is only for development. `server/storage/backups.ts` copies the database each day and before each release, on this Mac only.

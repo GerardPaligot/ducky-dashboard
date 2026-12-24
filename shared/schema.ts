@@ -18,6 +18,8 @@ export const agent = z.object({
   canStop: z.boolean(),
   canOpen: z.boolean(),
   launchId: text.optional(),
+  // Absent when Ducky does not know it. The name comes from `accountChoices`.
+  account: text.optional(),
   reusable: z.boolean().optional(),
   unread: z.boolean().optional(),
   id: text,
@@ -253,6 +255,45 @@ export const provider = z.enum(["claude", "codex"]);
 
 export type Provider = z.infer<typeof provider>;
 
+export const providerNames: Record<Provider, string> = {
+  claude: "Claude Code",
+  codex: "Codex",
+};
+
+// A provider ID in Paseo. In Orca, an account ID or "system" for its default.
+export const accountId = text.regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/);
+
+const account = z.object({
+  id: accountId,
+  // Can be an email address, so it stays out of prompts, titles and logs.
+  name: text,
+  // False when the tool reports it signed out or unavailable.
+  usable: z.boolean(),
+  // True when Ducky could not check it. It may belong to another provider.
+  unread: z.boolean().optional(),
+});
+
+export type Account = z.infer<typeof account>;
+
+export const accountChoices = z.object({
+  accounts: z.array(account),
+  // The checkout that `preferred` belongs to.
+  sourceId: resourceId.optional(),
+  preferred: accountId.optional(),
+});
+
+export type AccountChoices = z.infer<typeof accountChoices>;
+
+export const accountDefault = z.strictObject({
+  sourceId: resourceId,
+  orchestrator: orchestratorId,
+  provider,
+  // null removes the default.
+  account: accountId.nullable(),
+});
+
+export type AccountDefault = z.infer<typeof accountDefault>;
+
 const optionId = text.regex(/^[a-zA-Z0-9][a-zA-Z0-9._\[\]-]{0,127}$/);
 
 export const launchModels = z.array(
@@ -294,6 +335,7 @@ export const instructions = text.regex(/^[^\0]*$/u);
 
 export const launchRequest = z.strictObject({
   ...launchFields,
+  account: accountId.optional(),
   includeRelated: z.boolean().optional(),
   instructions: instructions.max(instructionLimit.project),
 });
@@ -393,6 +435,8 @@ export type GlobalRequest = z.infer<typeof globalRequest>;
 export const action = z.discriminatedUnion("type", [
   globalRequest.extend({
     type: z.literal("start"),
+    // The checkout whose default account the form showed.
+    sourceId: resourceId.optional(),
     prompt: text.min(1).max(instructionLimit.global + 1024),
   }),
   z.strictObject({ type: z.literal("stop"), id }),

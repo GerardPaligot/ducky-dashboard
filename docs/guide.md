@@ -39,9 +39,25 @@ Orca agents lack some features.
 | Stop                        | Not available. Stop the agent in Orca.                             |
 | Link from the first request | Not available. Ducky reads only Paseo's local database.            |
 | Reuse                       | Chat agents only. Terminal agents cannot receive a message.        |
+| Account of an agent         | Not reported. Ducky shows the one it last confirmed.               |
 | Open                        | **Open in Orca** opens the agent's workspace, not the exact agent. |
 
 Orca has no agent labels. Ducky recognizes its own Orca launches by their `ducky/` branch.
+
+## Choose an account
+
+When the chosen tool has several accounts for the chosen provider, **New agent** and **New run** show an **Account** field. It lists the accounts of Claude Code or Codex with the names they have in that tool. Ducky reads them each time, and stores only the ID of an account.
+
+- **Set as project default** keeps the account for this checkout, tool and provider. It is stored on the Mac, so every device starts with it. Links to the same checkout share it.
+- Without a default, choose an account before you launch. If the default account was removed or signed out, the form says so and waits for your choice.
+- **With Paseo**, an account is a provider with its own ID, such as `claude-personal`. The agent starts with it, and Orca is not affected.
+- **With Orca**, one account is active for each provider. Ducky selects yours, checks it, starts the agent, then checks again. It does not switch back, so the next agents that you start in Orca by hand use it too. Orca can also ask about Claude terminals that are already running, or move them, as set in its own settings. Launches that need different accounts wait for each other.
+
+If Ducky cannot check one Paseo provider, the form lists it as **Could not be checked** and you can choose another account. If Ducky cannot read any account, or Orca does not confirm the selection, nothing starts and the form gives the reason. You can retry in the same form. If Orca did not answer a launch or a message, that agent may still be starting. For five minutes, Ducky then refuses to switch the account of that provider.
+
+The panel of an agent shows its account. Paseo reports it. Orca does not, so Ducky shows the account it last confirmed when it sent work to that agent. **Account unknown** means that you started the agent in Orca by hand, or that the account changed while the agent was starting. A reused agent keeps its account. For an Orca agent, Ducky selects that account again before it sends the message. If the account is unknown, Ducky cannot do that, and the form warns that Orca may use its active account. If the agent or its checkout changed while the message waited for another launch, Ducky sends nothing.
+
+Paseo does not tell whether a Codex account is signed out, and neither does Orca for the Codex accounts it manages. The launch then fails in the tool.
 
 ## Choose projects
 
