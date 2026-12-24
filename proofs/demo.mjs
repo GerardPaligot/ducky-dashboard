@@ -569,7 +569,7 @@ try {
     ["Sync notes between devices", "Ready"],
     ["Resolve edits made offline", "Blocked by 1 task"],
     ["Update tracker blocking rules", "Ready"],
-    ["Audit background sync retries", "Blocked by 1 task"],
+    ["Audit background sync retries", "Blocked by 2 tasks"],
   ])
     assert.equal(await state(title).innerText(), text);
   // An agent already works on this one.
@@ -581,8 +581,14 @@ try {
   await shots("my-tasks-mobile");
   await map.getByText("Audit background sync retries").click();
   await dialog.locator(".relation").waitFor();
+  await dialog.getByText("Ducky could not check 1 task.").waitFor();
   assert(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth));
   await shots("blocked-details-mobile");
+  await button("Run with dstack").click();
+  await dialog
+    .locator(".blocked-by")
+    .getByText("Ducky could not check 1 task.")
+    .waitFor();
   await page.keyboard.press("Escape");
   await page.setViewportSize({ width: 1500, height: 1000 });
   await map.getByText("Sync notes between devices").click();

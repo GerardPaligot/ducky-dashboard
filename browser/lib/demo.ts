@@ -118,6 +118,8 @@ const shortcuts = [
 }));
 
 block(asanaTasks[7], asanaTasks[6]);
+// Another task that Ducky cannot read.
+asanaTasks[7].relations!.blockedBy.unchecked = 1;
 block(shortcuts[1], shortcuts[0]);
 
 const builds: [PR["ci"], PR["review"]][] = [

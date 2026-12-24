@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   canFixFeedback,
   eligibleAgents,
+  launchBranch,
   launchPrompt,
 } from "../shared/launch.ts";
 import { linksTask } from "../shared/links.ts";
@@ -261,7 +262,7 @@ export async function launch(
     if (!base)
       return error(409, "Set origin/HEAD before launching a worktree.");
     start = () =>
-      orchestrator.launch(ref, base, "ducky/" + requestId, {
+      orchestrator.launch(ref, base, launchBranch(requestId), {
         ...request,
         title:
           (taskId ? taskLabel(taskId) : "PR #" + prNumber) + " · " + profile,
