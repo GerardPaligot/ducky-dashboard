@@ -8,7 +8,7 @@ import {
 import { extname } from "node:path";
 import { z } from "zod";
 import { visibleActivity } from "../shared/attention.ts";
-import { fixesOf, solvedFix } from "../shared/conflicts.ts";
+import { fixesOf, settledFix } from "../shared/conflicts.ts";
 import {
   globalPrompt,
   justLaunched,
@@ -436,8 +436,8 @@ export function createDucky(services: Services, publicOrigin?: string) {
       errors: toolErrors(catalog),
     };
     for (const pr of current) {
-      const solved = solvedFix(pr, work);
-      if (solved) projects.confirm({ ...solved, done: true });
+      const settled = settledFix(pr, work);
+      if (settled) projects.confirm(settled);
     }
     const result = await withUnlistedPRs({
       ...data,

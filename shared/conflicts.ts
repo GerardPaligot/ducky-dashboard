@@ -26,17 +26,25 @@ const settledAfter = 2 * 60_000;
 
 const since = (time: number) => Date.now() - time;
 
+const agentIdOf = (launch: Assignment) =>
+  launch.agentId ?? launch.existingAgentId;
+
+const agentOf = (launch: Assignment, { agents }: Work) =>
+  agents.find((a) => a.id === agentIdOf(launch));
+
 // When the agent of a fix stopped. Undefined while it works, or may work.
-function endOf(launch: Assignment, { agents, assignments, errors }: Work) {
+function endOf(launch: Assignment, work: Work) {
+  const { assignments, errors } = work;
   const createdAt = Date.parse(launch.createdAt);
-  const agentId = launch.agentId ?? launch.existingAgentId;
-  const agent = agents.find((a) => a.id === agentId);
+  // What the agent does since is other work.
+  if (launch.ended) return createdAt;
+  const agent = agentOf(launch, work);
   if (!agent)
     return errors[launch.orchestrator] || justLaunched(launch)
       ? undefined
       : createdAt;
   const later = (assignments ?? [])
-    .filter((a) => a.existingAgentId === agentId)
+    .filter((a) => a.existingAgentId === agent.id)
     .map((a) => Date.parse(a.createdAt))
     .filter((time) => time > createdAt);
   if (later.length) return Math.min(...later);
@@ -81,25 +89,28 @@ export const fixesOf = (prs: PR[], work: Work): Fix[] =>
     const fix = pr.conflicts && latestFix(pr, work);
     if (!fix) return [];
     const { launch, end } = fix;
-    const agentId = launch.agentId ?? launch.existingAgentId;
+    const agentId = agentIdOf(launch);
     if (end === undefined) return [{ url: pr.url, state: "fixing", agentId }];
     return !pr.conflictsUnsure && since(end) > settledAfter
       ? [{ url: pr.url, state: "remain", agentId }]
       : [];
   });
 
-// The fix that GitHub shows as done. `pr` must hold its own answer, not the last
-// known one.
-export function solvedFix(pr: PR, work: Work): Assignment | undefined {
-  const fix = pr.conflicts === false && latestFix(pr, work);
+// The latest fix with what this answer teaches about it, or nothing new. `pr` must
+// hold its own answer, not the last known one.
+export function settledFix(pr: PR, work: Work): Assignment | undefined {
+  const fix = latestFix(pr, work);
   if (!fix) return;
   const { launch, end } = fix;
+  const rested = end !== undefined && since(end) > settledAfter;
   // An older list can hold the commit before the revision of the launch.
   const pushed =
     !!pr.headRefOid &&
     pr.headRefOid !== launch.revision &&
     since(Date.parse(launch.createdAt)) > settledAfter;
-  return pushed || (end !== undefined && since(end) > settledAfter)
-    ? launch
-    : undefined;
+  if (pr.conflicts === false && (pushed || rested))
+    return { ...launch, done: true };
+  // An agent that is not listed can come back and still be at work.
+  if (rested && !launch.ended && agentOf(launch, work))
+    return { ...launch, ended: true };
 }

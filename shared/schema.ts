@@ -460,7 +460,7 @@ export const assignment = z.object({
   done: z.boolean().optional(),
   // Set when Ducky started it from a plan, without a click.
   planned: z.boolean().optional(),
-  // For a planned one: whether it was seen at rest since.
+  // For a planned one or a fix of conflicts: whether it was seen at rest since.
   ended: z.boolean().optional(),
   // Only for a comparison, whose missing agent must get the same ones.
   instructions: text.optional(),
