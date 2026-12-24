@@ -15,6 +15,8 @@ import { type Updates } from "./updates.ts";
 
 export interface Services {
   readOpenPR(repository: string, number: number): Promise<PR | undefined>;
+  // The URLs of the open pull requests from a branch, whoever opened them.
+  readBranchPRs(repository: string, branch: string): Promise<string[]>;
   readPRState(url: string): Promise<"MERGED" | "CLOSED" | "OPEN">;
   readTaskDetail(id: string, repository: string): Promise<Task>;
   readTaskPRs(

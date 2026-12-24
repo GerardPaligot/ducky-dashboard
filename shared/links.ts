@@ -20,6 +20,17 @@ export function agentPR<P extends Pick<PR, "number" | "url">>(
   return sameNumber.length === 1 ? sameNumber[0] : undefined;
 }
 
+// Branch names repeat across repositories and forks.
+export const onBranch = (
+  { branch, branchRepository }: Pick<Agent, "branch" | "branchRepository">,
+  pr: PR,
+) =>
+  !!branch &&
+  !!branchRepository &&
+  pr.isCrossRepository === false &&
+  pr.branch === branch &&
+  repositoryOf(pr.url) === branchRepository.toLowerCase();
+
 // Several agents can share a branch, and one branch can have several PRs.
 export function agentPRs(agent: Agent, prs: PR[]): PR[] {
   const named = agentPR(agent, prs);
@@ -41,6 +52,31 @@ export function taskPRs(
   const task = data.tasks.find((t) => t.id === taskId) ?? { id: taskId };
   return data.prs.filter((pr) => linksTask(pr, task));
 }
+
+export function taskIds(agent: Agent, data: Pick<Snapshot, "assignments">) {
+  return [
+    ...new Set([
+      ...(agent.taskId ? [agent.taskId] : []),
+      ...(agent.taskLinks ?? []).map((link) => link.taskId),
+      ...(data.assignments ?? [])
+        .filter((a) => a.agentId === agent.id)
+        .flatMap((a) => (a.taskId ? [a.taskId] : [])),
+    ]),
+  ];
+}
+
+// Excludes tasks suggested only by a matching name.
+export const assignedTaskIds = (
+  agent: Agent,
+  data: Pick<Snapshot, "assignments">,
+) =>
+  taskIds(
+    {
+      ...agent,
+      taskLinks: agent.taskLinks?.filter((link) => link.via !== "name"),
+    },
+    data,
+  );
 
 type Project = NonNullable<Task["projects"]>[number];
 

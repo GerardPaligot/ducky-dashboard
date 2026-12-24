@@ -3,8 +3,11 @@ import { launchBranch } from "../../shared/launch.ts";
 import {
   agentPR,
   agentPRs,
+  assignedTaskIds,
   linksTask,
+  onBranch,
   repositoryOf,
+  taskIds,
   taskPRs,
 } from "../../shared/links.ts";
 import {
@@ -24,15 +27,16 @@ export type TaskState = { kind: "ready" } | { kind: "blocked"; count: number };
 // done still counts while its pull request is open, in any of the views.
 export function busyTasks(...views: Snapshot[]) {
   const hasPR = (agent: Agent, data: Snapshot) => {
-    const branches = (data.assignments ?? [])
+    const launched = (data.assignments ?? [])
       .filter((a) => a.agentId === agent.id)
       .map((a) => launchBranch(a.requestId));
-    if (agent.branch) branches.push(agent.branch);
     return views.some(
       ({ prs }) =>
         !!agentPR(agent, prs) ||
         prs.some(
-          (p) => p.isCrossRepository === false && branches.includes(p.branch),
+          (p) =>
+            onBranch(agent, p) ||
+            (p.isCrossRepository === false && launched.includes(p.branch)),
         ),
     );
   };
@@ -133,28 +137,6 @@ export const label = (e: Entry, data: Pick<Snapshot, "prs">) =>
   e.kind === "PR"
     ? pullLabel(e.value.number, repositoryOf(e.value.url), data)
     : key(e);
-
-export function taskIds(agent: Agent, data: Snapshot) {
-  return [
-    ...new Set([
-      ...(agent.taskId ? [agent.taskId] : []),
-      ...(agent.taskLinks ?? []).map((link) => link.taskId),
-      ...(data.assignments ?? [])
-        .filter((a) => a.agentId === agent.id)
-        .flatMap((a) => (a.taskId ? [a.taskId] : [])),
-    ]),
-  ];
-}
-
-// Excludes tasks suggested only by a matching name.
-export const assignedTaskIds = (agent: Agent, data: Snapshot) =>
-  taskIds(
-    {
-      ...agent,
-      taskLinks: agent.taskLinks?.filter((link) => link.via !== "name"),
-    },
-    data,
-  );
 
 export function linkedTasks(
   e: Extract<Entry, { kind: "Agent" | "PR" }>,

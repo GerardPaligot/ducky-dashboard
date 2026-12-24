@@ -1500,3 +1500,24 @@ test("drops a task's link to a pull request that is no longer open", async (t) =
   await readSources();
   assert.ok(reads.every((url) => url === link(14)));
 });
+
+test("A branch gives the open pull requests of its repository, not those of forks", async () => {
+  const url = "https://github.com/team/mobile/pull/";
+  const calls: string[][] = [];
+  const { readBranchPRs } = createSources(async (command, args) => {
+    calls.push([command, ...args]);
+    return [
+      { url: url + 8, isCrossRepository: false },
+      { url: url + 9, isCrossRepository: true },
+    ];
+  });
+  assert.deepEqual(await readBranchPRs("team/mobile", "fix/search"), [url + 8]);
+  await readBranchPRs("team/mobile", "fix/search");
+  assert.equal(calls.length, 1);
+  for (const [flag, value] of [
+    ["--repo", "team/mobile"],
+    ["--head", "fix/search"],
+    ["--state", "open"],
+  ])
+    assert.equal(calls[0][calls[0].indexOf(flag) + 1], value);
+});

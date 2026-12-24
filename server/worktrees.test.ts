@@ -6,6 +6,7 @@ import { once } from "node:events";
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { prAgents } from "../browser/lib/work.ts";
 import { launchPrompt } from "../shared/launch.ts";
 import {
   type LaunchRequest,
@@ -73,6 +74,10 @@ function fixture(followed?: string) {
     // Holds each start until it resolves.
     gate: undefined as Promise<void> | undefined,
     writes: [] as string[][],
+    // What GitHub has for a branch, listed or not.
+    branchPRs: async (_repository: string, _branch: string) => [] as string[],
+    // The branches that the last read of each view asked for.
+    asked: { project: [] as string[], overview: [] as string[] },
   };
   const start = async (args: string[], list: (id: string) => void) => {
     state.writes.push(args);
@@ -234,9 +239,16 @@ async function serve(t: TestContext, f: Fixture) {
       asanaKind,
     }),
     searchAsanaProjects: async () => [],
-    readProjectSources: async () => sources(),
-    readSources: async () => sources(),
+    readProjectSources: async (_source, _repository, _ids, hints) => {
+      f.state.asked.project = hints?.branches ?? [];
+      return sources();
+    },
+    readSources: async (_ids, hints) => {
+      f.state.asked.overview = hints?.branches ?? [];
+      return sources();
+    },
     ...unwatched,
+    readBranchPRs: (...args) => f.state.branchPRs(...args),
     readTrace: async () => "",
   }).local.listen(0, "127.0.0.1");
   t.after(() => server.close());
@@ -778,6 +790,11 @@ test("Every agent in a worktree appears on its pull request, except on the defau
     main: 0,
   });
   assert.deepEqual(await listed("projects/" + s.projectId), working);
+  // A pull request that only its branch links is read too. "main" is not asked.
+  assert.deepEqual(f.state.asked, {
+    project: ["topic", "topic"],
+    overview: ["topic", "topic", "topic"],
+  });
   const { agents }: Snapshot = await s.get("snapshot");
   const main = agents.find((a) => a.id === "main");
   assert.deepEqual([main?.branch, main?.branchRepository], ["main", undefined]);
@@ -787,6 +804,42 @@ test("Every agent in a worktree appears on its pull request, except on the defau
   // Ducky links the branch when it cannot tell which one is the default.
   f.git(f.root, "symbolic-ref", "--delete", "refs/remotes/origin/HEAD");
   assert.equal((await listed("snapshot")).main, 1);
+});
+
+test("An agent on the branch of an unlisted pull request does not join the one of its task", async (t) => {
+  const f = fixture();
+  // The task has one listed pull request, from another branch.
+  f.pr.branch = "mine";
+  f.paseo.agents.push(f.paseoAgent("guest", { labels: { asana: "42" } }));
+  const s = await serve(t, f);
+  const views = ["snapshot", "projects/" + s.projectId];
+  const read = async (route: string) => {
+    const view: Snapshot = await s.get(route);
+    const agents = prAgents(view).get(f.pr.url) ?? [];
+    return [agents.map((a) => a.id), view.errors.github];
+  };
+  for (const route of views)
+    assert.deepEqual(await read(route), [["guest"], undefined]);
+  const asked: string[][] = [];
+  f.state.branchPRs = async (...args) => {
+    asked.push(args);
+    return ["https://github.com/example/app/pull/8"];
+  };
+  for (const route of views)
+    assert.deepEqual(await read(route), [[], undefined]);
+  assert.deepEqual(asked, [
+    ["example/app", "topic"],
+    ["example/app", "topic"],
+  ]);
+  // Without an answer the agent stays, and the page says so.
+  f.state.branchPRs = async () => {
+    throw Error("secret");
+  };
+  for (const route of views)
+    assert.deepEqual(await read(route), [
+      ["guest"],
+      "Could not check the pull requests of some agents. Check gh auth status.",
+    ]);
 });
 
 test("An agent without a pull request still gets a new worktree", async (t) => {

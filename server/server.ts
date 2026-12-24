@@ -9,7 +9,7 @@ import { extname } from "node:path";
 import { z } from "zod";
 import { visibleActivity } from "../shared/attention.ts";
 import { globalPrompt, justLaunched } from "../shared/launch.ts";
-import { repositoryOf } from "../shared/links.ts";
+import { assignedTaskIds, repositoryOf, taskPRs } from "../shared/links.ts";
 import {
   accountDefault,
   accountId,
@@ -72,6 +72,7 @@ import {
   RestrictedTask,
   UnknownAsanaSource,
 } from "./sources/asana.ts";
+import { inBatches } from "./sources/cache.ts";
 import { IssueProblem } from "./sources/github-issues.ts";
 import { openActivity } from "./storage/activity.ts";
 import { backUpDaily } from "./storage/backups.ts";
@@ -220,6 +221,30 @@ export function createDucky(services: Services, publicOrigin?: string) {
       ];
     });
   }
+  // A colleague's pull request is not listed. Without it, an agent on its branch
+  // would appear on the one of its task.
+  async function withUnlistedPRs(data: Snapshot): Promise<Snapshot> {
+    const agents = [...data.agents];
+    const errors = { ...data.errors };
+    await inBatches([...agents.entries()], async ([i, agent]) => {
+      const { branch, branchRepository, prNumber, branchPRs } = agent;
+      if (!branch || !branchRepository || prNumber || branchPRs) return;
+      if (
+        !assignedTaskIds(agent, data).some(
+          (id) => taskPRs(id, data).length === 1,
+        )
+      )
+        return;
+      try {
+        const urls = await services.readBranchPRs(branchRepository, branch);
+        if (urls.length) agents[i] = { ...agent, branchPRs: urls };
+      } catch {
+        errors.github ??=
+          "Could not check the pull requests of some agents. Check gh auth status.";
+      }
+    });
+    return { ...data, agents, errors };
+  }
   async function projectSnapshot(
     project: DuckyProject,
     catalog: Catalog,
@@ -268,7 +293,9 @@ export function createDucky(services: Services, publicOrigin?: string) {
       projects: [project],
       csrf,
     };
-    return snapshot.parse({ ...result, agents: connect(result, refs) });
+    return snapshot.parse(
+      await withUnlistedPRs({ ...result, agents: connect(result, refs) }),
+    );
   }
   async function overview(catalog: Catalog): Promise<Snapshot> {
     const sources = catalog.sources.map((d) => d.project);
@@ -328,7 +355,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
     // The cache owns data.prs, so add to a copy.
     const prs = [...fetched.filter((p): p is PR => !!p), ...data.prs];
     const connected = connect({ ...data, prs, agents: rows, sources }, refs);
-    return snapshot.parse({
+    const result = await withUnlistedPRs({
       ...data,
       prs,
       assignments,
@@ -339,6 +366,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
       csrf,
       activity: visibleActivity(activity.list(), connected),
     });
+    return snapshot.parse(result);
   }
   // The checkout where a run from outside a project starts.
   async function placeRun(

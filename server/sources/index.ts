@@ -253,6 +253,36 @@ export function createSources(read: Read) {
     )
       return toPR(read, repository, row, false);
   }
+  const branchLists = byKey(
+    async (key) => {
+      // Neither part can contain a colon.
+      const [repository, branch] = key.split(":");
+      const rows = z
+        .array(pullRequest.pick({ url: true, isCrossRepository: true }))
+        .parse(
+          await read("gh", [
+            "pr",
+            "list",
+            "--repo",
+            repository,
+            "--head",
+            branch,
+            "--state",
+            "open",
+            "--json",
+            "url,isCrossRepository",
+          ]),
+        );
+      return rows
+        .filter((row) => row.isCrossRepository === false)
+        .map((row) => row.url);
+    },
+    300,
+    undefined,
+    256,
+  );
+  const readBranchPRs = async (repository: string, branch: string) =>
+    validRepository(repository) ? branchLists(repository + ":" + branch) : [];
   async function readPRState(url: string) {
     const row = z
       .object({ state: z.enum(["MERGED", "CLOSED", "OPEN"]) })
@@ -620,6 +650,7 @@ export function createSources(read: Read) {
     readProjectSources,
     readTaskDetail,
     readOpenPR,
+    readBranchPRs,
     readPRState,
     readTaskPRs,
   };
@@ -634,6 +665,7 @@ export const {
   readProjectSources,
   readTaskDetail,
   readOpenPR,
+  readBranchPRs,
   readPRState,
   readTaskPRs,
 } = createSources(run);

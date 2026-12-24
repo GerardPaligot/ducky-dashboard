@@ -7,9 +7,9 @@ import {
   type Snapshot,
   type Task,
 } from "../../shared/schema.ts";
+import { assignedTaskIds, taskIds } from "../../shared/links.ts";
 import {
   agentEntry,
-  assignedTaskIds,
   busyTasks,
   events,
   isApproved,
@@ -21,7 +21,6 @@ import {
   stateLabel,
   projectFor,
   taskEntry,
-  taskIds,
   taskState,
 } from "./work.ts";
 
@@ -118,6 +117,11 @@ test("Agents on two PRs of one task stay on their own, and the task lists both",
   // of "b" is not in this list, which does not make it an agent of the other.
   const single = { ...view, prs: [first] };
   assert.deepEqual(ids(first, single), ["a", "none"]);
+  const unlisted = {
+    ...single,
+    agents: [on("c", { branchPRs: [second.url] })],
+  };
+  assert.deepEqual(ids(first, unlisted), []);
   // A PR that the agent names does not hide the one of its branch.
   const both = on("both", { prNumber: 7, branchPRs: [second.url] });
   const named = { ...view, agents: [both] };
@@ -339,12 +343,17 @@ test("A task whose agent has an open pull request is not ready, even if the pull
   const { number } = pull;
   const known = { prNumber: number, prRepository: "example/tools" };
   assert.equal(state(view(known, "other")), undefined);
-  assert.equal(state(view({ branch: "fix-search" }, "fix-search")), undefined);
+  const search = { branch: "fix-search", branchRepository: "Example/Tools" };
+  assert.equal(state(view(search, "fix-search")), undefined);
   // The branch that Ducky gave to the launch.
   assert.equal(state(view({}, "ducky/" + requestId)), undefined);
-  assert.equal(state(view({ branch: "fix-search" }, "other")), "ready");
+  assert.equal(state(view(search, "other")), "ready");
+  // The same name in another repository, or on the default branch, is not its own.
+  const elsewhere = { ...search, branchRepository: "example/checkout" };
+  assert.equal(state(view(elsewhere, "fix-search")), "ready");
+  assert.equal(state(view({ branch: "main" }, "main")), "ready");
   // A project's own data may lack the pull request that the overview has.
-  const project = { ...view({ branch: "fix-search" }, "x"), prs: [] };
+  const project = { ...view(search, "x"), prs: [] };
   const overview = { ...view({}, "fix-search"), agents: [] };
   assert.equal(state(project, overview), undefined);
 });

@@ -223,7 +223,7 @@ An issue counts only when its repository is linked with **GitHub Issues**, so me
 **Mentioned in request** shows a reference, which can point to related work. The lookup passes only matched references to Ducky. Remote Paseo servers and missing local databases skip this lookup.
 
 A pull request lists every agent whose folder is on its branch, the running ones first. Each of them is also linked to the tasks that the pull request names, and keeps its own task. The default branch, a fork and another repository with the same branch name link nothing.
-An agent without a pull request of its own appears on the one of its task, if the task has a single one.
+An agent without a pull request of its own appears on the one of its task, if the task has a single one. An agent on the branch of a colleague's pull request does not, even when Ducky does not list that pull request.
 A project shows only the agents of its workspace and those launched from it. For the complete list, open the pull request from the **Pull requests** page. Each row there shows how many agents it has and how many are running.
 
 A matching name alone never assigns an agent to a task. Ducky lists it as **Same name**, and the task stays in **Open tasks**.

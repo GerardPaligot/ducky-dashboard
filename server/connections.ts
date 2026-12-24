@@ -5,6 +5,7 @@ import {
   agentPR,
   linksTask,
   normalizedName,
+  onBranch,
   repositoryOf,
 } from "../shared/links.ts";
 import { type Agent, type PR, type Snapshot } from "../shared/schema.ts";
@@ -116,14 +117,7 @@ export function connect(data: Snapshot, refs: References): Agent[] {
         : undefined;
     const named = requestPR ?? agentPR(agent, data.prs);
     const namedVia = requestPR ? "request" : "title";
-    const home = agent.branchRepository?.toLowerCase();
-    const branchPRs = data.prs.filter(
-      (pr) =>
-        home &&
-        pr.isCrossRepository === false &&
-        pr.branch === agent.branch &&
-        repositoryOf(pr.url) === home,
-    );
+    const branchPRs = data.prs.filter((pr) => onBranch(agent, pr));
     // The first reason to link a task wins.
     const links = new Map<string, TaskVia>();
     const link = (id: string, via: TaskVia) => {
