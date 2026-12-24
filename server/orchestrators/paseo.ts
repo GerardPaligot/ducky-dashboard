@@ -17,6 +17,7 @@ import {
   notInstalled,
   options,
   real,
+  removeTimeout,
   type Inventory,
   type LaunchInput,
   type Orchestrator,
@@ -31,10 +32,15 @@ export async function paseo(args: string[]): Promise<unknown> {
   delete env.PASEO_WORKSPACE_ID;
   const creates =
     args[0] === "run" || (args[0] === "workspace" && args[1] === "create");
+  const removes = args[0] === "worktree" && args[1] === "archive";
   const { stdout } = await execute("paseo", args, {
     ...options,
     env,
-    timeout: creates ? createTimeout : options.timeout,
+    timeout: removes
+      ? removeTimeout
+      : creates
+        ? createTimeout
+        : options.timeout,
   });
   const response: unknown = stdout.trim() ? JSON.parse(stdout) : {};
   if (
@@ -473,6 +479,23 @@ export function createPaseo(run: typeof paseo = paseo): Orchestrator {
         status: z.enum(["sent", "queued", "delivered"]),
       }).parse(result);
       return { account: agent.account };
+    },
+    async worktrees(root) {
+      // Another host's paths say nothing about this Mac.
+      if (process.env.PASEO_HOST) return [];
+      const rows = await run(["worktree", "ls", "--cwd", root, "--json"]).catch(
+        (error) => {
+          if (notInstalled(error)) return [];
+          throw error;
+        },
+      );
+      return z
+        .array(z.object({ cwd: z.string().min(1) }))
+        .parse(rows)
+        .map((w) => expandHome(w.cwd));
+    },
+    async removeWorktree(path) {
+      await run(["worktree", "archive", path, "--json"]);
     },
     async stop(agent) {
       await run(["stop", "--json", agent.id]);

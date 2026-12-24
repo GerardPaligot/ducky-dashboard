@@ -54,11 +54,13 @@ export function Checks({ pr }: { pr: PR }) {
 export function Section({
   title,
   count,
+  note,
   go,
   children,
 }: {
   title: string;
   count: number;
+  note?: string;
   go?: () => void;
   children: ReactNode;
 }) {
@@ -73,6 +75,7 @@ export function Section({
           </button>
         )}
       </h2>
+      {note && <p className="muted">{note}</p>}
       <div className="panel">{children}</div>
     </section>
   );

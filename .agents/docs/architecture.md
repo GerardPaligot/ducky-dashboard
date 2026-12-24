@@ -32,6 +32,12 @@ page (browser/) ── GET /api/snapshot every 15 s ──▶ server (server/) �
    - Two launches with the same `comparison` start from the same commit instead of `origin/HEAD`. `/api/projects/:id/start` gives that commit to the form. `competitors` in `shared/launch.ts` counts who holds the two places, for the page and the server.
 4. The launch is confirmed. Without an answer it stays `uncertain` and is never repeated.
 
+## A cleanup of worktrees
+
+1. The **Worktrees** page asks `/api/worktrees`, apart from the snapshot, because checking many checkouts is slow. `server/cleanup.ts` reads Git, the tools and GitHub, then puts each worktree in one group. A check that fails gives **Unknown**.
+2. The page sends one removal per request, with the commit it showed. The server checks that worktree again without a cache, inside `alone`, and refuses if anything changed. GitHub can take seconds to answer, so the server reads the commit and the agents once more after it.
+3. The tool that manages the worktree removes it, or Git does. Nothing is ever forced. The result comes from what Git and the disk show after, not from the answer of the tool.
+
 ## A request to send work
 
 1. `server/publish.ts` finds the worktrees with work that GitHub does not have, and the one agent of each that can send it. It reads Git first and asks GitHub only when something is left. Only the overview does this, because a project does not know every agent of a worktree.

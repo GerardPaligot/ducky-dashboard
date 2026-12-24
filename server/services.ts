@@ -12,6 +12,7 @@ import { type Orchestrator } from "./orchestrators/index.ts";
 import { type Send } from "./push.ts";
 import { type Branch } from "./sources/github.ts";
 import { type AgentHints } from "./sources/index.ts";
+import { type Published, type Push } from "./sources/github.ts";
 import { openProjects } from "./storage/projects.ts";
 import { type Updates } from "./updates.ts";
 
@@ -19,6 +20,10 @@ export interface Services {
   readOpenPR(repository: string, number: number): Promise<PR | undefined>;
   readCommenter(repository: string): Promise<Commenter>;
   readPRState(url: string): Promise<"MERGED" | "CLOSED" | "OPEN">;
+  readPublished(
+    repository: string,
+    wanted: { heads: string[]; branches: string[]; pushes: Push[] },
+  ): Promise<Published>;
   // Whether GitHub has this commit, and the open pull request of the branch.
   readBranch(
     repository: string,
