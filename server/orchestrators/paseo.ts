@@ -9,6 +9,7 @@ import {
   type Provider,
 } from "../../shared/schema.ts";
 import { trackerOf } from "../../shared/tasks.ts";
+import { byKey } from "../sources/cache.ts";
 import {
   createTimeout,
   execute,
@@ -176,16 +177,25 @@ export function createPaseo(run: typeof paseo = paseo): Orchestrator {
     if (!base && name === (label ?? name) && /^ *Error:/.test(detail))
       throw Error();
     bases.set(id, base);
-    return { base, signedOut: /"loggedIn":\s*false/.test(diagnostic) };
+    return {
+      base,
+      signedOut: /"loggedIn":\s*false/.test(diagnostic),
+      unread: undefined,
+    };
   }
 
+  // An old agent can name a provider that is gone. Do not ask at every refresh.
+  const lookUp = byKey(
+    (id) =>
+      diagnose(id).then(
+        ({ base }) => base,
+        () => null,
+      ),
+    60,
+  );
   async function baseOf(id: string) {
     const known = knownProvider.safeParse(id).data ?? bases.get(id);
-    if (known !== undefined) return known;
-    return diagnose(id).then(
-      ({ base }) => base,
-      () => null,
-    );
+    return known === undefined ? lookUp(id) : known;
   }
 
   // Another daemon's paths must never merge with local checkouts.
@@ -361,16 +371,27 @@ export function createPaseo(run: typeof paseo = paseo): Orchestrator {
       const found = await Promise.all(
         rows.map(async (row) => ({
           row,
-          ...(await diagnose(row.provider, row.label)),
+          ...(await diagnose(row.provider, row.label).catch(() => ({
+            // It may be an account of this provider, unless Ducky knows better.
+            base: bases.has(row.provider) ? bases.get(row.provider) : provider,
+            signedOut: false,
+            unread: true,
+          }))),
         })),
       );
-      return found
+      const accounts = found
         .filter(({ base }) => base === provider)
-        .map(({ row, signedOut }) => ({
+        .map(({ row, signedOut, unread }) => ({
           id: row.provider,
           name: row.label,
-          usable: !signedOut && !["unavailable", "error"].includes(row.status),
+          usable:
+            !unread &&
+            !signedOut &&
+            !["unavailable", "error"].includes(row.status),
+          unread,
         }));
+      if (accounts.length && accounts.every((a) => a.unread)) throw Error();
+      return accounts;
     },
     async models(provider, account = provider) {
       return launchModels.parse(

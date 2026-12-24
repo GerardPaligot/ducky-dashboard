@@ -270,35 +270,42 @@ export async function launch(
     account?: string;
   }>;
   if (existingAgentId) {
-    const current = await directory();
-    if (
-      !projects
-        .visible(current.sources.map((d) => d.project))
-        .some((p) => p.id === project.id)
-    )
-      return error(404, "Refresh the project before sending.");
-    if (current.errors.length)
-      return error(
-        409,
-        `Ducky could not check ${toolNames(current.errors)}, where this checkout may be busy.`,
-      );
-    const inventory = await describeAgents(current, project.sourceId);
-    const eligible = () =>
-      eligibleAgents(
-        {
-          ...data,
-          projects: [project],
-          assignments: projects.assignments(projectId),
-          agents: inventory,
-          issues: [],
-        },
-        projectId,
-      ).find(
-        (a) =>
-          a.id === existingAgentId &&
-          a.orchestrator === request.orchestrator &&
-          a.provider === request.provider,
-      );
+    const readAgent = async () => {
+      const current = await directory();
+      if (
+        !projects
+          .visible(current.sources.map((d) => d.project))
+          .some((p) => p.id === project.id)
+      )
+        return error(404, "Refresh the project before sending.");
+      if (current.errors.length)
+        return error(
+          409,
+          `Ducky could not check ${toolNames(current.errors)}, where this checkout may be busy.`,
+        );
+      const inventory = await describeAgents(current, project.sourceId);
+      return () =>
+        eligibleAgents(
+          {
+            ...data,
+            projects: [project],
+            // This request must not make its own agent look busy.
+            assignments: projects
+              .assignments(projectId)
+              .filter((a) => a.requestId !== requestId),
+            agents: inventory,
+            issues: [],
+          },
+          projectId,
+        ).find(
+          (a) =>
+            a.id === existingAgentId &&
+            a.orchestrator === request.orchestrator &&
+            a.provider === request.provider,
+        );
+    };
+    const eligible = await readAgent();
+    if (typeof eligible !== "function") return eligible;
     const target = eligible();
     workspaceId = target?.workspace?.id;
     // Another request can claim the workspace during the checkout check. Nothing awaits after this.
@@ -315,8 +322,20 @@ export async function launch(
       );
     previousUpdate = target.updatedAt;
     account = target.account ?? projects.agentAccount(target.id);
+    const ready = async () => {
+      const again = await readAgent().catch(() => undefined);
+      const now = typeof again === "function" ? again() : undefined;
+      if (now?.updatedAt !== target.updatedAt || !(await cleanCheckout(target)))
+        throw new NotStarted(
+          "This agent or its checkout changed while the message waited. Ducky sent nothing.",
+        );
+    };
     start = async () => ({
-      ...(await orchestrator.send({ ...target, account }, request.prompt)),
+      ...(await orchestrator.send(
+        { ...target, account },
+        request.prompt,
+        ready,
+      )),
       agentId: target.id,
       workspaceId: target.workspace?.id,
     });

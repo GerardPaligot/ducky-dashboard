@@ -268,6 +268,8 @@ const account = z.object({
   name: text,
   // False when the tool reports it signed out or unavailable.
   usable: z.boolean(),
+  // True when Ducky could not check it. It may belong to another provider.
+  unread: z.boolean().optional(),
 });
 
 export type Account = z.infer<typeof account>;

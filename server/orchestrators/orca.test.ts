@@ -54,7 +54,14 @@ function fixture() {
       if (paseo.down) throw paseo.down;
       if (args[1] === "diagnostic") {
         paseo.diagnosed.push(args[2]);
-        if (paseo.broken.includes(args[2])) throw Error("timed out");
+        if (paseo.broken.includes(args[2])) {
+          if (args[2] !== "opencode-local") throw Error("timed out");
+          // Paseo can also answer with the reason in place of the tool.
+          return {
+            provider: args[2],
+            diagnostic: "My opencode-local\n  Error: timed out",
+          };
+        }
       }
       if (args[0] === "provider") return paseoProviders(args, paseo.signedOut);
       if (args[0] === "project") return paseo.projects;

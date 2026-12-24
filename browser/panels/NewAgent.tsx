@@ -5,6 +5,7 @@ import { useState } from "react";
 import {
   AccountField,
   AgentAccount,
+  OrcaNote,
   useAccount,
 } from "../components/Accounts.tsx";
 import {
@@ -556,6 +557,9 @@ export function NewAgent(props: AgentProps) {
               <>Account · {account?.name}</>
             )}
           </small>
+        )}
+        {agent?.orchestrator === "orca" && agent.account && (
+          <OrcaNote provider={agent.provider} />
         )}
         <details>
           <summary>

@@ -93,7 +93,12 @@ export interface Orchestrator {
     branch: string,
     request: LaunchInput,
   ): Promise<{ agentId: string; workspaceId: string; account?: string }>;
-  send(agent: Agent, prompt: string): Promise<{ account?: string }>;
+  // `ready` throws when the agent became busy. A tool that waits calls it again.
+  send(
+    agent: Agent,
+    prompt: string,
+    ready: () => Promise<void>,
+  ): Promise<{ account?: string }>;
   stop?(agent: Agent): Promise<void>;
   open?(agent: Agent): Promise<void>;
 }

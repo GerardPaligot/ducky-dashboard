@@ -221,7 +221,8 @@ export function createOrca(run: typeof orca = orca): Orchestrator {
           );
       }
       const result = await start().catch((error) => {
-        unsettled.set(provider, Date.now() + settleTime);
+        if (!(error instanceof NotStarted))
+          unsettled.set(provider, Date.now() + settleTime);
         throw error;
       });
       const after = await readAccounts(provider).catch(() => undefined);
@@ -412,7 +413,7 @@ export function createOrca(run: typeof orca = orca): Orchestrator {
           ),
         };
       }),
-    async send(agent, prompt) {
+    async send(agent, prompt, ready) {
       const deliver = async () => {
         z.object({ status: z.literal("accepted") }).parse(
           await run(["agent", "send", "orca_session_id:" + agent.id, prompt]),
@@ -422,7 +423,11 @@ export function createOrca(run: typeof orca = orca): Orchestrator {
       const provider = knownProvider.safeParse(agent.provider).data;
       // Orca may restart an idle chat, and a restart can use the active account.
       return provider && agent.account
-        ? withAccount(provider, agent.account, deliver)
+        ? withAccount(provider, agent.account, async () => {
+            // Another launch can take minutes before this turn.
+            await ready();
+            return deliver();
+          })
         : deliver();
     },
     async open(agent) {

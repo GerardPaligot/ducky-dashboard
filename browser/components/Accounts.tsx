@@ -78,6 +78,14 @@ export function useAccount({
   };
 }
 
+// Launching or reusing an agent changes the active account of Orca.
+export const OrcaNote = ({ provider }: { provider: Provider }) => (
+  <small>
+    Orca also uses this account for the next {providerNames[provider]} agents
+    that you start there by hand.
+  </small>
+);
+
 export function AccountField({
   choice,
   csrf,
@@ -137,23 +145,24 @@ export function AccountField({
           {accounts.map((a) => (
             <option key={a.id} value={a.id} disabled={!a.usable}>
               {a.name}
-              {!a.usable && " · Signed out"}
+              {!a.usable &&
+                (a.unread ? " · Could not be checked" : " · Signed out")}
             </option>
           ))}
         </select>
       </label>
       {lost && !account && (
         <small role="alert">
-          The default account of this project was{" "}
-          {saved ? "signed out" : "removed"} in {tool}. Choose another account.
+          The default account of this project{" "}
+          {!saved
+            ? "was removed"
+            : saved.unread
+              ? "could not be checked"
+              : "was signed out"}{" "}
+          in {tool}. Choose another account.
         </small>
       )}
-      {orchestrator === "orca" && (
-        <small>
-          Orca also uses this account for the next {providerNames[provider]}{" "}
-          agents that you start there by hand.
-        </small>
-      )}
+      {orchestrator === "orca" && <OrcaNote provider={provider} />}
       <div className="defaults">
         <span role="status">
           {saving.isError
