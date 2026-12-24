@@ -632,7 +632,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
         if (url.pathname === "/api/kept") {
           const parsed = keptRequest.safeParse(value);
           if (!parsed.success)
-            return json(400, { error: "Choose an agent of this task." });
+            return json(400, { error: "Check the task and the agent." });
           const { agentId } = parsed.data;
           if (agentId) {
             const catalog = await directory();

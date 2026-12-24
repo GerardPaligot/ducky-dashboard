@@ -30,6 +30,9 @@ export const agent = z.object({
   taskId: text.optional(),
   branch: text.optional(),
   cwd: text.optional(),
+  // The worktree that holds `cwd`, which can be outside the workspace. Absent when
+  // Git does not know it.
+  checkout: text.optional(),
   stage: text.optional(),
   url: text.optional(),
   prNumber: z.number().optional(),

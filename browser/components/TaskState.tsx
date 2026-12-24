@@ -49,13 +49,11 @@ export function RelatedOption({
   task,
   tasks,
   checked,
-  disabled,
   onChange,
 }: {
   task: Task;
   tasks: Task[];
   checked: boolean;
-  disabled?: boolean;
   onChange: (checked: boolean) => void;
 }) {
   if (!task.parentId && !tasks.some((t) => t.parentId === task.id)) return null;
@@ -64,7 +62,6 @@ export function RelatedOption({
       <input
         type="checkbox"
         checked={checked}
-        disabled={disabled}
         onChange={(e) => onChange(e.target.checked)}
       />
       Include parent and subtask IDs when available

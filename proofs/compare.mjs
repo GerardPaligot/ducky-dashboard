@@ -421,6 +421,11 @@ async function unconfirmed() {
   await refresh();
   await dialog.getByText("The other agent has not started.").waitFor();
   await view.shot("missing-task-dark");
+  await page.setViewportSize(phone);
+  await view.fits();
+  await button("Start it").scrollIntoViewIfNeeded();
+  await view.shot("missing-task-phone");
+  await page.setViewportSize(desktop);
   await button("Start it").click();
   const instructions = dialog.getByLabel(/^Instructions/);
   assert.equal(await instructions.inputValue(), "From before");

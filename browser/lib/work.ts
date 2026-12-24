@@ -49,9 +49,10 @@ export function notComparable(
 ) {
   const { workspace } = agent;
   if (!workspace) return "Ducky does not know its worktree.";
-  if (workspace.id === project.sourceId)
+  const place = (a: Agent) => a.checkout ?? a.workspace?.id;
+  if ([workspace.id, place(agent)].includes(project.sourceId))
     return "It works in the main checkout of the project.";
-  if (agents.some((a) => a.id !== agent.id && a.workspace?.id === workspace.id))
+  if (agents.some((a) => a.id !== agent.id && place(a) === place(agent)))
     return "It shares its worktree with another agent.";
 }
 

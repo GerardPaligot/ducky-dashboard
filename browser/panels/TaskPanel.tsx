@@ -7,6 +7,8 @@ import {
   Columns2,
   GitPullRequest,
 } from "lucide-react";
+import { useState } from "react";
+import { z } from "zod";
 import {
   AgentActions,
   ReviewButtons,
@@ -43,6 +45,18 @@ import {
 } from "../../shared/schema.ts";
 import { trackerNames, trackerOf } from "../../shared/tasks.ts";
 import { type Keep } from "./Compare.tsx";
+
+const dismissedKey = "ducky.comparisons.dismissed";
+
+// The comparisons that the owner leaves with one agent, in this browser.
+function readDismissed() {
+  try {
+    const raw = localStorage.getItem(dismissedKey) ?? "[]";
+    return z.array(z.string()).parse(JSON.parse(raw));
+  } catch {
+    return [];
+  }
+}
 
 export function useTask(
   project: DuckyProject | undefined,
@@ -86,6 +100,16 @@ export function TaskPanel({
   open: (entry: Entry) => void;
   show: (overlay: Overlay) => void;
 }) {
+  const [dismissed, setDismissed] = useState(readDismissed);
+  function dismiss(comparisonId: string) {
+    const next = [...dismissed, comparisonId];
+    setDismissed(next);
+    try {
+      localStorage.setItem(dismissedKey, JSON.stringify(next));
+    } catch {
+      // Without storage, the offer comes back with the next page load.
+    }
+  }
   const assignments =
     data.assignments?.filter((a) => a.taskId === task.id) ?? [];
   const agents = data.agents.filter((a) => taskIds(a, data).includes(task.id));
@@ -109,7 +133,11 @@ export function TaskPanel({
     (id) => live.errors[id] || data.errors[id],
   );
   const compared = (live.assignments ?? []).filter(
-    (a) => a.taskId === task.id && a.projectId === project.id && a.comparison,
+    (a) =>
+      a.taskId === task.id &&
+      a.projectId === project.id &&
+      a.comparison &&
+      !dismissed.includes(a.comparison.id),
   );
   const incomplete = unsure
     ? []
@@ -223,14 +251,22 @@ export function TaskPanel({
                 ? "The agents of this comparison have not started."
                 : "The other agent has not started."}
             </span>
-            <button
-              className="secondary"
-              onClick={() =>
-                show({ kind: "pair", project, task, started: known })
-              }
-            >
-              Start it
-            </button>
+            <div className="flex gap-2">
+              <button
+                className="secondary"
+                onClick={() =>
+                  show({ kind: "pair", project, task, started: known })
+                }
+              >
+                Start it
+              </button>
+              <button
+                className="secondary"
+                onClick={() => dismiss(known.comparison!.id)}
+              >
+                Dismiss
+              </button>
+            </div>
           </div>
         ))}
         {kept && (

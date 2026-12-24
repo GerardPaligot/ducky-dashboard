@@ -135,9 +135,9 @@ Try the [sample comparison](http://127.0.0.1:4179/?demo#projects/browser/tasks/1
 3. Choose **Compare results** in the task. Each side shows the status, the number of files, the added and removed lines, and the CI of the pull request if there is one. Files that both changed come first. Select a file to see both patches side by side.
 4. Choose **Keep this result** on the better one. The task then shows **Kept** on that agent, also after a restart. You can keep the other one instead or choose **Remove the mark**. The mark deletes, merges and pushes nothing, and both worktrees stay.
 
-If one agent does not start, the other continues. Choose **Start the missing agent** in the form, or **Start it** in the task later. It gets the same commit and instructions. If a launch is not confirmed, Ducky keeps its place for five minutes, in case the agent appears late. **Start it** is hidden while a tool does not answer.
+If one agent does not start, the other continues. Choose **Start the missing agent** in the form, or **Start it** in the task later. It gets the same commit and instructions. If one agent is enough, choose **Dismiss** in the task. This browser then stops offering the other one. If a launch is not confirmed, Ducky keeps its place for five minutes, in case the agent appears late. **Start it** is hidden while a tool does not answer.
 
-You can compare any two agents of a task, also when you started them one at a time. Each needs its own worktree. Ducky refuses agents that share one, or that work in the main checkout of the project, because Git does not know which agent made a change. While an agent works, its side says that the result is not final and updates after each refresh. If Ducky cannot read one side, the other stays readable.
+You can compare any two agents of a task, also when you started them one at a time. Each needs its own worktree. Ducky refuses agents that work in the same one, even from different workspaces, or in the main checkout of the project, because Git does not know which agent made a change. While an agent works, its side says that the result is not final and updates after each refresh. If Ducky cannot read one side, the other stays readable.
 
 The second agent has its own saved defaults in this browser. **Reset defaults** restores Claude Code for it.
 

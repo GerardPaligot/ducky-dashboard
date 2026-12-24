@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { realpath } from "node:fs/promises";
-import { isAbsolute } from "node:path";
+import { isAbsolute, sep } from "node:path";
 import { promisify } from "node:util";
 import {
   orchestratorId,
@@ -352,11 +352,16 @@ export async function describeAgents(
   return rows.map(({ sourceId: _, parsableTitle, reusable, ...agent }, i) => {
     const path = paths[i];
     const local = refs.has(path);
+    // Worktrees can be inside the main checkout, so the longest path wins.
+    const checkout = [...known]
+      .filter((root) => path === root || path.startsWith(root + sep))
+      .sort((a, b) => b.length - a.length)[0];
     const pr = local && parsableTitle.match(/\bPR\s*#(\d+)\b/i);
     const ids = local ? taskReferences(parsableTitle) : [];
     return {
       ...agent,
       reusable: reusable && known.has(path),
+      checkout,
       branch: refs.get(path)?.branch || undefined,
       taskId: agent.taskId ?? (ids.length === 1 ? ids[0] : undefined),
       prNumber: pr ? Number(pr[1]) : undefined,

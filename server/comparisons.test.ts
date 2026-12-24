@@ -64,8 +64,8 @@ function fixture() {
     // Whether a tool lists the agents it started.
     lists: true,
     fails: false,
-    // Whether Paseo refuses to create a worktree.
-    refuses: false,
+    // How Paseo fails to create a worktree.
+    broken: undefined as Error | undefined,
     // Holds each start until it resolves.
     gate: undefined as Promise<void> | undefined,
     creates: [] as { tool: OrchestratorId; base: string; branch: string }[],
@@ -96,7 +96,7 @@ function fixture() {
       if (args[0] === "ls") return paseo.agents;
       state.writes++;
       if (args[0] === "workspace") {
-        if (state.refuses) throw Error("secret");
+        if (state.broken) throw state.broken;
         const cwd = create(
           "paseo",
           option(args, "--base"),
@@ -489,19 +489,30 @@ test(
   },
 );
 
-test("A worktree that Paseo could not create leaves the place free", async (t) => {
+test("A worktree that Paseo refuses to create leaves the place free", async (t) => {
   const f = fixture();
   const s = await serve(t, f);
   await s.launch(s.request({ orchestrator: "orca" }));
   const value = s.request();
-  f.state.refuses = true;
+  f.state.broken = Error("secret");
   const refused = await s.launch(value);
   assert.equal(refused.status, 409);
-  assert.match(refused.body.error, /started no agent/);
+  assert.match(refused.body.error, /started nothing/);
   assert.doesNotMatch(refused.body.error, /secret/);
   assert.equal((await s.project()).assignments!.length, 1);
-  f.state.refuses = false;
+  f.state.broken = undefined;
   assert.equal((await s.launch(value)).body.assignment.status, "started");
+  assert.deepEqual(await s.launch(s.request()), full);
+});
+
+test("A worktree that Paseo did not confirm in time keeps the place", async (t) => {
+  const f = fixture();
+  const s = await serve(t, f);
+  await s.launch(s.request({ orchestrator: "orca" }));
+  f.state.broken = Object.assign(Error("secret"), { killed: true });
+  const lost = await s.launch(s.request());
+  assert.equal(lost.body.assignment.status, "uncertain");
+  f.state.broken = undefined;
   assert.deepEqual(await s.launch(s.request()), full);
 });
 
