@@ -348,6 +348,7 @@ export const snapshot = z.object({
     githubTasks: text.optional(),
     github: text.optional(),
     vitals: text.optional(),
+    backup: text.optional(),
   }),
   csrf: text.optional(),
 });

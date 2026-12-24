@@ -63,6 +63,7 @@ import {
 } from "./sources/asana.ts";
 import { IssueProblem } from "./sources/github-issues.ts";
 import { openActivity } from "./storage/activity.ts";
+import { backUpDaily } from "./storage/backups.ts";
 import { openDevices } from "./storage/devices.ts";
 import { openProjects } from "./storage/projects.ts";
 
@@ -310,14 +311,26 @@ export function createDucky(services: Services, publicOrigin?: string) {
       agents: connected,
       sources,
       projects: visible,
-      errors: { ...data.errors, ...toolErrors(catalog) },
+      errors: { ...data.errors, ...toolErrors(catalog), backup: backupError },
       csrf,
       activity: visibleActivity(activity.list(), connected),
     });
   }
   const notify = (to: Subscription, message: Message) =>
     services.sendPush(to, message, devices.pushKeys(), publicOrigin!);
+  let backupError: string | undefined;
+  function keepCopy() {
+    if (!services.dbPath) return;
+    try {
+      backUpDaily(services.dbPath);
+      backupError = undefined;
+    } catch {
+      backupError =
+        "Today's copy could not be made. Check the free disk space and ~/.ducky/backups.";
+    }
+  }
   async function observe() {
+    keepCopy();
     const data = await overview(await directory());
     const { seen, found } = await compare(
       activity.seen(),

@@ -34,7 +34,7 @@ server/             The local server (Node)
   connections.ts      Linking agents to tasks and pull requests
   orchestrators/      Paseo and Orca
   sources/            Asana, GitHub, Play Console and caching
-  storage/            SQLite: projects, launches, devices
+  storage/            SQLite: projects, launches, devices, backups
 shared/             Schemas, prompts and link rules used by both sides
 proofs/             Browser checks with sample data
 deploy/             Mac services, releases and VPS gateway

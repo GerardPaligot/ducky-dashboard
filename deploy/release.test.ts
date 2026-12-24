@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import {
   chmodSync,
   existsSync,
@@ -15,7 +15,8 @@ import { createServer } from "node:net";
 import { once } from "node:events";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { test, type TestContext } from "node:test";
+import { DatabaseSync } from "node:sqlite";
+import { describe, test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const script = fileURLToPath(new URL("release.mjs", import.meta.url));
@@ -72,7 +73,10 @@ esac
       { cwd: app, encoding: "utf8", stdio: "pipe" },
     ).trim();
   git("init", "-q");
-  const write = (version: string, { check = "true", snapshot = 200 } = {}) => {
+  const write = (
+    version: string,
+    { check = "true", snapshot = 200, format = 1 } = {},
+  ) => {
     writeFileSync(
       join(app, "package.json"),
       JSON.stringify({
@@ -97,6 +101,11 @@ esac
       join(app, "server.mjs"),
       `import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+const db = new DatabaseSync(process.env.HOME + "/.ducky/projects.sqlite");
+const { user_version } = db.prepare("PRAGMA user_version").get();
+if (user_version > ${format}) throw Error("This database is newer.");
+db.exec("PRAGMA user_version = ${format}; CREATE TABLE IF NOT EXISTS note (value TEXT)");
 createServer((req, res) => {
   if (req.url === "/api/snapshot") res.statusCode = ${snapshot};
   res.end(readFileSync("dist/index.html"));
@@ -109,17 +118,17 @@ createServer((req, res) => {
     git("commit", "-q", "-m", args[0]);
     return git("rev-parse", "HEAD");
   };
-  const run = (...args: string[]) => {
-    const done = spawnSync(process.execPath, [script, ...args], {
-      cwd: app,
-      env,
-      encoding: "utf8",
-    });
-    return { ok: done.status === 0, text: done.stdout + done.stderr };
+  const run = async (...args: string[]) => {
+    const child = spawn(process.execPath, [script, ...args], { cwd: app, env });
+    let text = "";
+    for (const stream of [child.stdout, child.stderr])
+      stream.on("data", (part) => (text += part));
+    const [status] = await once(child, "close");
+    return { ok: status === 0, text };
   };
-  const release = (...args: Parameters<typeof write>) => {
+  const release = async (...args: Parameters<typeof write>) => {
     const id = commit(...args);
-    const done = run();
+    const done = await run();
     assert.ok(done.ok, done.text);
     return id;
   };
@@ -134,74 +143,150 @@ createServer((req, res) => {
     linked: (name: string) =>
       existsSync(join(live, name)) && basename(readlinkSync(join(live, name))),
     kept: () => readdirSync(join(live, "releases")).sort(),
+    copies: () => readdirSync(join(live, "backups")).sort(),
+    sql: (text: string) => {
+      const db = new DatabaseSync(join(live, "projects.sqlite"));
+      try {
+        return db.prepare(text).all();
+      } finally {
+        db.close();
+      }
+    },
   };
 }
 
-test("A release serves a commit, whatever happens later in the workspace", async (t) => {
-  const f = await world(t);
-  const one = f.release("one");
-  assert.equal(await f.page(), "one");
-  f.write("draft");
-  assert.equal(await f.page(), "one");
-  const refused = f.run();
-  assert.equal(refused.ok, false);
-  assert.match(refused.text, /Commit/);
-  assert.equal(await f.page(), "one");
-  assert.deepEqual(f.kept(), [one]);
-});
+// Each test waits for its own processes, so they can share the time.
+describe("release", { concurrency: 4 }, () => {
+  test("A release serves a commit, whatever happens later in the workspace", async (t) => {
+    const f = await world(t);
+    const one = await f.release("one");
+    assert.equal(await f.page(), "one");
+    f.write("draft");
+    assert.equal(await f.page(), "one");
+    const refused = await f.run();
+    assert.equal(refused.ok, false);
+    assert.match(refused.text, /Commit/);
+    assert.equal(await f.page(), "one");
+    assert.deepEqual(f.kept(), [one]);
+  });
 
-test("A commit that fails its checks never replaces the live one", async (t) => {
-  const f = await world(t);
-  const one = f.release("one");
-  f.commit("two", { check: "false" });
-  assert.equal(f.run().ok, false);
-  assert.equal(await f.page(), "one");
-  assert.deepEqual(f.kept(), [one]);
-});
+  test("A commit that fails its checks never replaces the live one", async (t) => {
+    const f = await world(t);
+    const one = await f.release("one");
+    f.commit("two", { check: "false" });
+    assert.equal((await f.run()).ok, false);
+    assert.equal(await f.page(), "one");
+    assert.deepEqual(f.kept(), [one]);
+  });
 
-test("A release that does not answer gives way to the last one", async (t) => {
-  const f = await world(t);
-  const one = f.release("one");
-  const two = f.release("two");
-  f.commit("three", { snapshot: 502 });
-  const failed = f.run();
-  assert.equal(failed.ok, false);
-  assert.match(failed.text, new RegExp(two.slice(0, 7) + " is live again"));
-  assert.equal(await f.page(), "two");
-  assert.equal(f.run("rollback").ok, true);
-  assert.equal(await f.page(), "one");
-  assert.equal(f.linked("current"), one);
-});
+  test("A release that does not answer gives way to the last one", async (t) => {
+    const f = await world(t);
+    const one = await f.release("one");
+    const two = await f.release("two");
+    f.commit("three", { snapshot: 502 });
+    const failed = await f.run();
+    assert.equal(failed.ok, false);
+    assert.match(failed.text, new RegExp(two.slice(0, 7) + " is live again"));
+    assert.equal(await f.page(), "two");
+    assert.equal((await f.run("rollback")).ok, true);
+    assert.equal(await f.page(), "one");
+    assert.equal(f.linked("current"), one);
+  });
 
-test("A rollback returns to the previous release, and back", async (t) => {
-  const f = await world(t);
-  f.release("one");
-  assert.equal(f.run("rollback").ok, false);
-  assert.equal(await f.page(), "one");
-  const two = f.release("two");
-  const three = f.release("three");
-  assert.deepEqual(f.kept(), [two, three].sort());
-  assert.ok(f.run("rollback").ok);
-  assert.equal(await f.page(), "two");
-  assert.ok(f.run("rollback").ok);
-  assert.equal(await f.page(), "three");
-});
+  test("A rollback returns to the previous release, and back", async (t) => {
+    const f = await world(t);
+    await f.release("one");
+    assert.equal((await f.run("rollback")).ok, false);
+    assert.equal(await f.page(), "one");
+    const two = await f.release("two");
+    const three = await f.release("three");
+    assert.deepEqual(f.kept(), [two, three].sort());
+    assert.ok((await f.run("rollback")).ok);
+    assert.equal(await f.page(), "two");
+    assert.ok((await f.run("rollback")).ok);
+    assert.equal(await f.page(), "three");
+  });
 
-test("Releasing the live commit again keeps the previous one", async (t) => {
-  const f = await world(t);
-  const one = f.release("one");
-  f.release("two");
-  assert.ok(f.run().ok);
-  assert.equal(f.linked("previous"), one);
-  assert.equal(await f.page(), "two");
-});
+  test("Releasing the live commit again keeps the previous one", async (t) => {
+    const f = await world(t);
+    const one = await f.release("one");
+    await f.release("two");
+    assert.ok((await f.run()).ok);
+    assert.equal(f.linked("previous"), one);
+    assert.equal(await f.page(), "two");
+  });
 
-test("A service that starts elsewhere is left alone", async (t) => {
-  const f = await world(t);
-  f.commit("one");
-  f.plist(f.app);
-  const refused = f.run();
-  assert.equal(refused.ok, false);
-  assert.match(refused.text, /remote:setup/);
-  assert.equal(f.linked("current"), false);
+  test("A service that starts elsewhere is left alone", async (t) => {
+    const f = await world(t);
+    f.commit("one");
+    f.plist(f.app);
+    const refused = await f.run();
+    assert.equal(refused.ok, false);
+    assert.match(refused.text, /remote:setup/);
+    assert.equal(f.linked("current"), false);
+  });
+
+  test("Each kept release has the database as it left it", async (t) => {
+    const f = await world(t);
+    await f.release("one");
+    const two = await f.release("two");
+    const three = await f.release("three");
+    assert.deepEqual(f.copies(), [`release-${two}.sqlite`]);
+    assert.ok((await f.run("rollback")).ok);
+    assert.deepEqual(
+      f.copies(),
+      [two, three].map((id) => `release-${id}.sqlite`).sort(),
+    );
+  });
+
+  test("A release that upgrades the database and fails gives both back", async (t) => {
+    const f = await world(t);
+    await f.release("one");
+    f.sql("INSERT INTO note VALUES ('kept')");
+    f.commit("two", { format: 2, snapshot: 502 });
+    const failed = await f.run();
+    assert.equal(failed.ok, false);
+    assert.match(failed.text, /is live again/);
+    assert.equal(await f.page(), "one");
+    assert.deepEqual(
+      { ...f.sql("PRAGMA user_version")[0] },
+      { user_version: 1 },
+    );
+    assert.equal(f.sql("SELECT value FROM note")[0].value, "kept");
+  });
+
+  test("A copy can be restored while the release stays", async (t) => {
+    const f = await world(t);
+    const one = await f.release("one");
+    f.sql("INSERT INTO note VALUES ('old')");
+    await f.release("two");
+    f.sql("UPDATE note SET value = 'new'");
+    const unknown = await f.run("restore", "../projects.sqlite");
+    assert.equal(unknown.ok, false);
+    assert.match(unknown.text, new RegExp(`release-${one}.sqlite`));
+    assert.equal(f.sql("SELECT value FROM note")[0].value, "new");
+    const done = await f.run("restore", `release-${one}.sqlite`);
+    assert.ok(done.ok, done.text);
+    assert.equal(f.sql("SELECT value FROM note")[0].value, "old");
+    assert.equal(await f.page(), "two");
+  });
+
+  test("A rollback past a database upgrade uses the older copy", async (t) => {
+    const f = await world(t);
+    await f.release("one");
+    f.sql("INSERT INTO note VALUES ('old')");
+    const two = await f.release("two", { format: 2 });
+    f.sql("UPDATE note SET value = 'new'");
+    const done = await f.run("rollback");
+    assert.ok(done.ok, done.text);
+    assert.match(done.text, /uses the database copy/);
+    assert.equal(await f.page(), "one");
+    assert.equal(f.sql("SELECT value FROM note")[0].value, "old");
+    // The release cannot read this copy, so nothing may change.
+    const refused = await f.run("restore", `release-${two}.sqlite`);
+    assert.equal(refused.ok, false);
+    assert.match(refused.text, /as it was/);
+    assert.equal(await f.page(), "one");
+    assert.equal(f.sql("SELECT value FROM note")[0].value, "old");
+  });
 });

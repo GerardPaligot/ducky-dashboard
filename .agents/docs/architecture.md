@@ -35,5 +35,5 @@ page (browser/) ── GET /api/snapshot every 15 s ──▶ server (server/) �
 - **`DUCKY_REPOSITORY` is the followed checkout**, not this one. It sets the GitHub repository and the project for global runs.
 - **Commands, not APIs.** The server runs CLIs that are already signed in, so it holds no credentials.
 - **Two listeners.** Port 4179 trusts this Mac. Port 4180 exists only with `DUCKY_PUBLIC_ORIGIN` and requires a paired device. The listener decides the rules, never a header.
-- **A release is a commit.** The Mac service runs `~/.ducky/current`, a link to a folder made by `deploy/release.mjs`. The workspace is only for development.
+- **A release is a commit.** The Mac service runs `~/.ducky/current`, a link to a folder made by `deploy/release.mjs`. The workspace is only for development. `server/storage/backups.ts` copies the database each day and before each release, on this Mac only.
 - **Ducky stays on the Mac.** The VPS only forwards requests through a tunnel that the Mac opens.

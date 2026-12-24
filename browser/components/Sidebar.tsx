@@ -54,6 +54,7 @@ export function Sidebar({
         !!errors.githubTasks ||
         data.projects?.some((p) => p.tasks.tracker === "github")
       );
+    if (id === "backup") return !!errors.backup;
     const tool = orchestratorId.safeParse(id).data;
     return (
       !tool ||

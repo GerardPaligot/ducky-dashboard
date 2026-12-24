@@ -6,6 +6,7 @@ export const sources = {
   githubTasks: "GitHub Issues",
   github: "GitHub",
   vitals: "Play Console",
+  backup: "Database backup",
 } as const;
 
 export const reviewLabel = {

@@ -43,7 +43,7 @@ The gateway releases itself with the `vps:app-release` skill. The archive holds 
 
 ## Update
 
-For the page and the server, commit, then run `npm run release` on the Mac. It checks the commit, restarts Ducky and returns to the previous release if the new one does not answer. `npm run release -- rollback` returns to it later. Neither touches the VPS. If `deploy/gateway/` changed, commit and release it with `vps:app-release`. `vps-app rollback ducky` returns to the previous gateway.
+For the page and the server, commit, then run `npm run release` on the Mac. It checks the commit, restarts Ducky and returns to the previous release if the new one does not answer. `npm run release -- rollback` returns to it later. `npm run release -- restore` lists the copies of the database. Restore one only when the owner asks. Neither touches the VPS. If `deploy/gateway/` changed, commit and release it with `vps:app-release`. `vps-app rollback ducky` returns to the previous gateway.
 
 ## Roll back
 

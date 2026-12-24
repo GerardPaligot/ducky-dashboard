@@ -118,7 +118,18 @@ npm run release -- rollback   # returns to the previous release
 
 A release refuses uncommitted changes. It installs, checks and builds the commit first, then restarts Ducky, which is away for a few seconds. If the new release does not answer within a minute, the previous one returns. Ducky keeps the live release and the previous one.
 
-A rollback does not change the database. If the newer release changed its format, also restore the copy it made in `~/.ducky`. After a change in `.env`, run the setup again, then the release.
+A rollback keeps the current database. If the older release cannot read it, Ducky uses the copy from when that release was last live, and says so. After a change in `.env`, run the setup again, then the release.
+
+### Restore the database
+
+Ducky copies its database to `~/.ducky/backups` once a day and keeps the last seven copies. A release also copies it first, and keeps one copy for each release it keeps. If a daily copy fails, a **Database backup** notice appears on the page.
+
+```sh
+npm run release -- restore                           # lists the copies
+npm run release -- restore daily-2026-01-31.sqlite   # uses that copy
+```
+
+You lose what changed in Ducky since that copy, such as project links and paired devices. The replaced database stays in `replaced.sqlite` until the next restore. Tasks, issues and pull requests are not affected. The copies are on this Mac only, so they do not help if you lose it. They hold work data, so do not put them on a server or in a cloud folder.
 
 ### Turn on notifications
 
