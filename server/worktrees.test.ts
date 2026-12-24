@@ -659,6 +659,78 @@ test("An unconfirmed launch blocks its worktree for five minutes", async (t) => 
   assert.deepEqual(await s.offer("orca"), { id: f.tree });
 });
 
+for (const orchestrator of tools)
+  test(`An unconfirmed ${orchestrator} launch finds its agent in the shared worktree`, async (t) => {
+    const f = fixture();
+    f.state.fails = true;
+    f.paseo.agents.push(f.paseoAgent("author"));
+    f.orca.rows[1].agents.push(f.orcaAgent("writer"));
+    const s = await serve(t, f);
+    const { body } = await s.launch(await s.request({ orchestrator }));
+    assert.equal(body.assignment.status, "uncertain");
+    const { agents, assignments } = await s.project();
+    assert.deepEqual(
+      assignments!.map((a) => [a.status, a.agentId, a.workspaceId]),
+      [["started", "new-1", f.tree]],
+    );
+    const agent = agents.find((a) => a.id === "new-1")!;
+    assert.deepEqual([agent.taskId, agent.prNumber], ["42", 7]);
+  });
+
+test("An unconfirmed Orca launch never takes an agent that may not be its own", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const f = fixture();
+  f.state.lists = false;
+  f.state.fails = true;
+  const s = await serve(t, f);
+  await s.launch(await s.request({ orchestrator: "orca" }));
+  const status = async () => (await s.project()).assignments![0].status;
+  const { agents } = f.orca.rows[1];
+  agents.push(f.orcaAgent("one"), f.orcaAgent("two"));
+  assert.equal(await status(), "uncertain");
+  // Someone can start a chat there long after a launch that failed.
+  agents.pop();
+  t.mock.timers.tick(5 * 60_000);
+  assert.equal(await status(), "uncertain");
+});
+
+test("An older unconfirmed launch of the branch does not take the new agent", async (t) => {
+  const f = fixture();
+  f.state.lists = false;
+  f.state.fails = true;
+  const s = await serve(t, f);
+  const author = await s.request({
+    orchestrator: "orca",
+    profile: "auto",
+    prNumber: undefined,
+    revision: undefined,
+    worktreeId: undefined,
+  });
+  await s.launch(author);
+  f.pr.branch = "ducky/" + author.requestId;
+  f.git(f.tree, "branch", "-m", f.pr.branch);
+  Object.assign(f.orca.rows[1], { branch: "refs/heads/" + f.pr.branch });
+  f.state.lists = true;
+  await s.launch(await s.request({ orchestrator: "orca" }));
+  assert.deepEqual(
+    (await s.project()).assignments!.map((a) => [a.profile, a.agentId]),
+    [
+      ["reviewer", "new-2"],
+      ["auto", undefined],
+    ],
+  );
+});
+
+test("A worktree is free again when its new agent is closed", async (t) => {
+  const f = fixture();
+  const s = await serve(t, f);
+  assert.equal((await s.launch(await s.request())).status, 200);
+  assert.deepEqual(await s.offer("paseo"), { reason: occupied });
+  await s.project();
+  f.paseo.agents.pop();
+  assert.deepEqual(await s.offer("paseo"), { id: f.tree });
+});
+
 test("The author keeps its pull request but cannot be reused while a reviewer works", async (t) => {
   // Overview reads the branches of the followed checkout only.
   const f = fixture(checkout);
