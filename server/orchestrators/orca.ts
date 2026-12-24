@@ -16,6 +16,7 @@ import {
   options,
   real,
   type Inventory,
+  type LaunchInput,
   type Orchestrator,
   type SourceRef,
 } from "./index.ts";
@@ -30,7 +31,9 @@ export async function orca(args: string[]): Promise<unknown> {
         key === "ORCA_USER_DATA_PATH",
     ),
   );
-  const creates = args[0] === "worktree" && args[1] === "create";
+  const creates =
+    (args[0] === "worktree" && args[1] === "create") ||
+    (args[0] === "agent" && args[1] === "launch");
   const { stdout } = await execute(
     process.env.ORCA_CLI_COMMAND || "orca",
     [
@@ -156,6 +159,23 @@ function describeAccounts(state: z.infer<typeof accountState>) {
   return { active, accounts };
 }
 
+const launched = z.object({
+  worktreeId: z.string(),
+  outcome: z.object({
+    kind: z.literal("structured"),
+    sessionId: z.string().min(1),
+  }),
+});
+
+const agentOptions = (request: LaunchInput) => [
+  "--surface",
+  "chat",
+  ...(request.model ? ["--model", request.model] : []),
+  ...(request.reasoning ? ["--effort", request.reasoning] : []),
+  "--prompt",
+  request.prompt,
+];
+
 function statusOf(agent: z.infer<typeof agentRow>): Agent["status"] {
   if (agent.state === "blocked" || agent.state === "waiting") return "waiting";
   if (agent.state === "done")
@@ -278,6 +298,7 @@ export function createOrca(run: typeof orca = orca): Orchestrator {
         path: w.path,
         root: w.root,
         name: w.displayName || basename(w.path),
+        handle: w.path,
       })),
       agents: owned.flatMap((w) =>
         (w.agents ?? []).map((agent) => {
@@ -380,12 +401,8 @@ export function createOrca(run: typeof orca = orca): Orchestrator {
         // Orca can omit the worktree here, but the launch always names it as repo::path.
         const { launch } = z
           .object({
-            launch: z.object({
+            launch: launched.extend({
               worktreeId: z.string().startsWith(source.handle + "::"),
-              outcome: z.object({
-                kind: z.literal("structured"),
-                sessionId: z.string().min(1),
-              }),
             }),
           })
           .parse(
@@ -398,12 +415,7 @@ export function createOrca(run: typeof orca = orca): Orchestrator {
               ),
               "--agent",
               request.provider,
-              "--surface",
-              "chat",
-              ...(request.model ? ["--model", request.model] : []),
-              ...(request.reasoning ? ["--effort", request.reasoning] : []),
-              "--prompt",
-              request.prompt,
+              ...agentOptions(request),
             ]),
           );
         return {
@@ -412,6 +424,24 @@ export function createOrca(run: typeof orca = orca): Orchestrator {
             launch.worktreeId.slice(source.handle.length + 2),
           ),
         };
+      }),
+    launchIn: (workspace, request, ready) =>
+      withAccount(request.provider, request.account, async () => {
+        // Another launch can take minutes before this turn.
+        await ready();
+        // Unlike `worktree create`, this command returns the launch itself.
+        const { outcome } = launched.parse(
+          await run([
+            "agent",
+            "launch",
+            "--agent",
+            request.provider,
+            "--worktree",
+            "path:" + workspace,
+            ...agentOptions(request),
+          ]),
+        );
+        return { agentId: outcome.sessionId };
       }),
     async send(agent, prompt, ready) {
       const deliver = async () => {

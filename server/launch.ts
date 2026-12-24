@@ -35,9 +35,7 @@ import {
   type Orchestrator,
 } from "./orchestrators/index.ts";
 import { type Projects, type Services } from "./services.ts";
-
-// Workspaces with a message on its way to an agent. The tool still lists that agent as idle.
-const sending = new Set<string>();
+import { alone, findWorktree } from "./worktrees.ts";
 
 export async function context(
   services: Services,
@@ -190,7 +188,12 @@ export async function launch(
     return error(400, "Select a linked pull request.");
   if (profile === "custom" && !instructions.trim())
     return error(400, "Enter instructions.");
-  const { existingAgentId } = request;
+  const { existingAgentId, worktreeId } = request;
+  if (worktreeId && (existingAgentId || !prNumber))
+    return error(
+      400,
+      "Only a new agent on a pull request can share a worktree.",
+    );
   if (
     existingAgentId &&
     (request.account || request.model || request.reasoning)
@@ -269,131 +272,164 @@ export async function launch(
   }
   const problem = await validateModel(orchestrator, request, account);
   if (problem) return problem;
-  let previousUpdate: string | undefined;
-  let workspaceId: string | undefined;
-  let start: () => Promise<{
-    agentId: string;
-    workspaceId?: string;
-    account?: string;
-  }>;
-  if (existingAgentId) {
-    const readAgent = async () => {
-      const current = await directory();
-      if (
-        !projects
-          .visible(current.sources.map((d) => d.project))
-          .some((p) => p.id === project.id)
-      )
-        return error(404, "Refresh the project before sending.");
-      if (current.errors.length)
-        return error(
-          409,
-          `Ducky could not check ${toolNames(current.errors)}, where this checkout may be busy.`,
-        );
-      const inventory = await describeAgents(current, project.sourceId);
-      return () =>
-        eligibleAgents(
+  const shared =
+    worktreeId ??
+    catalog.agents.find((a) => a.id === existingAgentId)?.workspace.id;
+  const begin = async () => {
+    // A repeated request may have waited for the first one.
+    const previous = replay();
+    if (previous) return previous;
+    // This request must not make its own agent or worktree look busy.
+    const others = () =>
+      projects.allAssignments().filter((a) => a.requestId !== requestId);
+    const input = {
+      ...request,
+      account: account!,
+      title:
+        (taskId ? taskLabel(taskId) : "PR #" + prNumber) +
+        " · " +
+        launchName(profile),
+    };
+    let previousUpdate: string | undefined;
+    let agentsBefore: string[] | undefined;
+    let start: () => Promise<{
+      agentId: string;
+      workspaceId?: string;
+      account?: string;
+    }>;
+    if (existingAgentId) {
+      const readAgent = async () => {
+        const current = await directory();
+        if (
+          !projects
+            .visible(current.sources.map((d) => d.project))
+            .some((p) => p.id === project.id)
+        )
+          return error(404, "Refresh the project before sending.");
+        if (current.errors.length)
+          return error(
+            409,
+            `Ducky could not check ${toolNames(current.errors)}, where this checkout may be busy.`,
+          );
+        const target = eligibleAgents(
           {
             ...data,
             projects: [project],
-            // This request must not make its own agent look busy.
-            assignments: projects
-              .assignments(projectId)
-              .filter((a) => a.requestId !== requestId),
-            agents: inventory,
+            assignments: others(),
+            agents: await describeAgents(current, project.sourceId),
             issues: [],
           },
           projectId,
         ).find(
           (a) =>
             a.id === existingAgentId &&
+            a.workspace?.id === shared &&
             a.orchestrator === request.orchestrator &&
             a.provider === request.provider,
         );
-    };
-    const eligible = await readAgent();
-    if (typeof eligible !== "function") return eligible;
-    const target = eligible();
-    workspaceId = target?.workspace?.id;
-    // Another request can claim the workspace during the checkout check. Nothing awaits after this.
-    if (
-      !target ||
-      !workspaceId ||
-      !(await cleanCheckout(target)) ||
-      sending.has(workspaceId) ||
-      !eligible()
-    )
-      return (
-        replay() ??
-        error(409, "Select an idle project agent with a clean checkout.")
-      );
-    previousUpdate = target.updatedAt;
-    account = target.account ?? projects.agentAccount(target.id);
-    const ready = async () => {
-      const again = await readAgent().catch(() => undefined);
-      const now = typeof again === "function" ? again() : undefined;
-      if (now?.updatedAt !== target.updatedAt || !(await cleanCheckout(target)))
-        throw new NotStarted(
-          "This agent or its checkout changed while the message waited. Ducky sent nothing.",
-        );
-    };
-    start = async () => ({
-      ...(await orchestrator.send(
-        { ...target, account },
-        request.prompt,
-        ready,
-      )),
-      agentId: target.id,
-      workspaceId: target.workspace?.id,
-    });
-  } else {
-    const base = await defaultBranch(source.project.id);
-    if (!base)
-      return error(409, "Set origin/HEAD before launching a worktree.");
-    const input = { ...request, account: account! };
-    start = () =>
-      orchestrator.launch(ref, base, launchBranch(requestId), {
-        ...input,
-        title:
-          (taskId ? taskLabel(taskId) : "PR #" + prNumber) +
-          " · " +
-          launchName(profile),
+        if (!target?.cwd || !(await cleanCheckout(target.cwd)))
+          return error(
+            409,
+            "Select an idle project agent with a clean checkout.",
+          );
+        return target;
+      };
+      const target = await readAgent();
+      if ("status" in target && "body" in target) return target;
+      previousUpdate = target.updatedAt;
+      account = target.account ?? projects.agentAccount(target.id);
+      const ready = async () => {
+        const now = await readAgent().catch(() => undefined);
+        if (!now || "body" in now || now.updatedAt !== target.updatedAt)
+          throw new NotStarted(
+            "This agent or its checkout changed while the message waited. Ducky sent nothing.",
+          );
+      };
+      start = async () => ({
+        ...(await orchestrator.send(
+          { ...target, account },
+          request.prompt,
+          ready,
+        )),
+        agentId: target.id,
+        workspaceId: target.workspace?.id,
       });
-  }
-  if (!projects.enabled().has(project.sourceId))
-    return error(404, "Project disabled.");
-  const record: Assignment = {
-    requestId,
-    projectId,
-    taskId,
-    profile,
-    orchestrator: request.orchestrator,
-    provider: request.provider,
-    model: request.model,
-    reasoning: request.reasoning,
-    prNumber,
-    revision,
-    existingAgentId,
-    previousUpdate,
-    createdAt: new Date().toISOString(),
-    status: "uncertain",
-  };
-  if (!projects.reserve(record, digest))
-    return replay() ?? error(409, "Refresh the launch history.");
-  if (workspaceId) sending.add(workspaceId);
-  try {
-    const { account: used, ...launched } = await start();
-    const confirmed: Assignment = { ...record, ...launched, status: "started" };
-    projects.confirm(confirmed);
-    projects.rememberAccount(launched.agentId, used);
-    return ok(confirmed, used !== account || undefined);
-  } catch (problem) {
-    if (problem instanceof NotStarted) {
-      projects.release(requestId);
-      return error(409, problem.message);
+    } else if (worktreeId) {
+      const find = async () => {
+        const found = await findWorktree(
+          await directory(),
+          project.sourceId,
+          pr!,
+          request.orchestrator,
+          others(),
+        );
+        if ("reason" in found)
+          throw new NotStarted("Nothing was started. " + found.reason);
+        if (found.id !== worktreeId)
+          throw new NotStarted(
+            "Nothing was started. The branch is in another worktree now.",
+          );
+        return found;
+      };
+      const { handle, agents } = await find();
+      agentsBefore = agents;
+      const ready = async () => {
+        record.agentsBefore = (await find()).agents;
+        // The wait does not count in the time that a tool has to list the agent.
+        record.createdAt = new Date().toISOString();
+        projects.confirm(record);
+      };
+      start = async () => ({
+        ...(await orchestrator.launchIn(handle, input, ready)),
+        workspaceId: worktreeId,
+      });
+    } else {
+      const base = await defaultBranch(source.project.id);
+      if (!base)
+        return error(409, "Set origin/HEAD before launching a worktree.");
+      start = () =>
+        orchestrator.launch(ref, base, launchBranch(requestId), input);
     }
-    return ok(record);
-  } finally {
-    if (workspaceId) sending.delete(workspaceId);
-  }
+    if (!projects.enabled().has(project.sourceId))
+      return error(404, "Project disabled.");
+    const record: Assignment = {
+      requestId,
+      projectId,
+      taskId,
+      profile,
+      orchestrator: request.orchestrator,
+      provider: request.provider,
+      model: request.model,
+      reasoning: request.reasoning,
+      prNumber,
+      revision,
+      existingAgentId,
+      worktreeId,
+      previousUpdate,
+      agentsBefore,
+      createdAt: new Date().toISOString(),
+      status: "uncertain",
+    };
+    if (!projects.reserve(record, digest))
+      return replay() ?? error(409, "Refresh the launch history.");
+    try {
+      const { account: used, ...launched } = await start();
+      const confirmed: Assignment = {
+        ...record,
+        ...launched,
+        status: "started",
+      };
+      projects.confirm(confirmed);
+      projects.rememberAccount(launched.agentId, used);
+      return ok(confirmed, used !== account || undefined);
+    } catch (problem) {
+      if (!(problem instanceof NotStarted)) return ok(record);
+      projects.release(requestId);
+      throw problem;
+    }
+  };
+  return (shared ? alone(shared, begin) : begin()).catch((problem) => {
+    if (problem instanceof NotStarted) return error(409, problem.message);
+    throw problem;
+  });
 }

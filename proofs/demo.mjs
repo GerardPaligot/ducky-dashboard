@@ -712,6 +712,71 @@ try {
   await button("Create project").click();
   await map.getByText("No tasks to display.").waitFor();
   await button("Light mode").click();
+
+  // A pull request whose worktree is free, and one whose worktree is taken.
+  await page.goto(base + "/?demo#projects/browser");
+  await page.reload();
+  await button("Dark mode").click();
+  const worktree = dialog.getByRole("combobox", {
+    name: "Worktree",
+    exact: true,
+  });
+  const launchOn = async (number) => {
+    await tabs.getByText("Pull requests").click();
+    await map.locator(".pull").filter({ hasText: number }).click();
+    await dialog.getByRole("button", { name: "New agent" }).click();
+    await dialog.getByText(/Prompt preview/).click();
+  };
+  const sharing = /This worktree is shared with other agents/;
+  await launchOn("#8431");
+  await dialog.getByText("An agent is working there.").waitFor();
+  assert.equal(await worktree.inputValue(), "new");
+  assert(await worktree.locator("option[value=shared]").isDisabled());
+  assert.doesNotMatch(await preview.innerText(), sharing);
+  await shots("worktree-taken-dark");
+  await button("Cancel").click();
+  await page.keyboard.press("Escape");
+  await launchOn("#8426");
+  await dialog.getByText("Until this agent finishes").waitFor();
+  assert.equal(await worktree.inputValue(), "shared");
+  assert.match(await preview.innerText(), sharing);
+  await shots("worktree-shared-dark");
+  await dialog.getByLabel("Orchestrator").selectOption("orca");
+  await dialog.getByText("Orca does not know this worktree.").waitFor();
+  assert.equal(await worktree.inputValue(), "new");
+  await shots("worktree-unknown-dark");
+  await dialog.getByLabel("Orchestrator").selectOption("paseo");
+  await dialog.getByText("Until this agent finishes").waitFor();
+  await worktree.selectOption("new");
+  assert.doesNotMatch(await preview.innerText(), sharing);
+  assert.equal(await dialog.getByText("Until this agent").count(), 0);
+  await worktree.selectOption("shared");
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth));
+  await worktree.scrollIntoViewIfNeeded();
+  await shots("worktree-shared-mobile");
+  await page.setViewportSize({ width: 1500, height: 1000 });
+  await button("Launch agent").click();
+  await dialog.waitFor({ state: "hidden" });
+  await tabs.getByText("Agents").click();
+  await map.locator(".agent").filter({ hasText: "Review fixer" }).click();
+  await dialog.getByText("Shares its worktree with").waitFor();
+  await dialog
+    .locator(".line")
+    .filter({ hasText: "Review tab restoration" })
+    .getByText("Paseo")
+    .waitFor();
+  await shots("worktree-neighbours-dark");
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth));
+  await shots("worktree-neighbours-mobile");
+  await page.setViewportSize({ width: 1500, height: 1000 });
+  await page.keyboard.press("Escape");
+  await launchOn("#8426");
+  await dialog.getByText("An agent is working there.").waitFor();
+  await button("Cancel").click();
+  await page.keyboard.press("Escape");
+  await button("Light mode").click();
   assert.deepEqual(requests, []);
   await page.goto(base);
   await page.getByRole("alert").waitFor();

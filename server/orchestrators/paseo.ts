@@ -17,6 +17,7 @@ import {
   options,
   real,
   type Inventory,
+  type LaunchInput,
   type Orchestrator,
   type SourceRef,
 } from "./index.ts";
@@ -255,6 +256,43 @@ export function createPaseo(run: typeof paseo = paseo): Orchestrator {
     };
   }
 
+  async function launchIn(workspace: string, request: LaunchInput) {
+    const result = await run([
+      "run",
+      "--json",
+      "--no-wait",
+      "--provider",
+      request.account,
+      ...(request.model ? ["--model", request.model] : []),
+      ...(request.reasoning ? ["--thinking", request.reasoning] : []),
+      "--workspace",
+      workspace,
+      "--label",
+      "ducky=" + request.requestId,
+      // The ducky label already links the launch to a GitHub issue.
+      ...(request.taskId && trackerOf(request.taskId) === "asana"
+        ? ["--label", "asana=" + request.taskId]
+        : []),
+      ...(request.title ? ["--title", request.title] : []),
+      "--",
+      request.prompt,
+    ]);
+    const parsed = z
+      .object({
+        agentId: z.string().optional(),
+        id: z.string().optional(),
+        workspaceId: z.literal(workspace).nullish(),
+      })
+      .parse(result);
+    return {
+      agentId: z
+        .string()
+        .min(1)
+        .parse(parsed.agentId ?? parsed.id),
+      account: request.account,
+    };
+  }
+
   async function inventory(): Promise<Inventory> {
     const [projects, listed, info, list] = await Promise.all([
       run(["project", "ls", "--json"]).then((v) => projectList.parse(v)),
@@ -343,12 +381,13 @@ export function createPaseo(run: typeof paseo = paseo): Orchestrator {
         }),
       ),
       busy: live
-        .filter((a) => !rows.includes(a) && working(a))
-        .map((a) =>
-          onHost(
-            listed.find((w) => w.workspaceId === a.workspaceId)?.cwd ?? a.cwd,
-          ),
-        ),
+        .filter(working)
+        .flatMap((a) => [
+          onHost(a.cwd),
+          ...listed
+            .filter((w) => w.workspaceId === a.workspaceId)
+            .map((w) => onHost(w.cwd)),
+        ]),
     };
   }
 
@@ -404,42 +443,12 @@ export function createPaseo(run: typeof paseo = paseo): Orchestrator {
     },
     async launch(source, base, branch, request) {
       const workspace = await createWorktree(source, base, branch);
-      const result = await run([
-        "run",
-        "--json",
-        "--no-wait",
-        "--provider",
-        request.account,
-        ...(request.model ? ["--model", request.model] : []),
-        ...(request.reasoning ? ["--thinking", request.reasoning] : []),
-        "--workspace",
-        workspace.handle,
-        "--label",
-        "ducky=" + request.requestId,
-        // The ducky label already links the launch to a GitHub issue.
-        ...(request.taskId && trackerOf(request.taskId) === "asana"
-          ? ["--label", "asana=" + request.taskId]
-          : []),
-        ...(request.title ? ["--title", request.title] : []),
-        "--",
-        request.prompt,
-      ]);
-      const parsed = z
-        .object({
-          agentId: z.string().optional(),
-          id: z.string().optional(),
-          workspaceId: z.literal(workspace.handle).nullish(),
-        })
-        .parse(result);
       return {
-        agentId: z
-          .string()
-          .min(1)
-          .parse(parsed.agentId ?? parsed.id),
+        ...(await launchIn(workspace.handle, request)),
         workspaceId: workspace.id,
-        account: request.account,
       };
     },
+    launchIn,
     async send(agent, prompt) {
       const result = await run([
         "send",

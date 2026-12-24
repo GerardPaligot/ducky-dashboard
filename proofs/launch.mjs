@@ -29,12 +29,27 @@ const project = {
   tasks: { tracker: "asana", kind: "project", id: "7" },
 };
 const task = { id: "42", title: "Sample task", url: "" };
+const pull = {
+  number: 7,
+  title: "Sample change",
+  url: "https://github.com/example/app/pull/7",
+  branch: "topic",
+  baseRefName: "main",
+  headRefOid: "a".repeat(40),
+  isCrossRepository: false,
+  taskId: "42",
+  ci: "failed",
+  review: "pending",
+};
 try {
   const page = await browser.newPage();
   page.setDefaultTimeout(6000);
   let orchestrators = ["paseo", "orca"];
   const sent = [];
   let searches = 0;
+  let prs = [];
+  let offer;
+  const launches = [];
   await page.clock.install();
   await page.route("**/*", (route) => {
     const request = route.request();
@@ -44,6 +59,14 @@ try {
     if (request.method() === "POST") {
       const { orchestrator, tasks } = request.postDataJSON();
       sent.push([url.pathname, orchestrator, ...(tasks ? [tasks] : [])]);
+      if (url.pathname === "/api/launch") launches.push(request.postDataJSON());
+      if (launches.at(-1)?.worktreeId) {
+        offer = { reason: "An agent is working there." };
+        return route.fulfill({
+          status: 409,
+          json: { error: "Nothing was started. An agent is working there." },
+        });
+      }
       return route.fulfill({ status: 409, json: { error: "Proof" } });
     }
     if (url.pathname === "/api/models") return route.fulfill({ json: [] });
@@ -59,8 +82,12 @@ try {
         },
       });
     }
+    if (url.pathname.endsWith("/worktree"))
+      return offer
+        ? route.fulfill({ json: offer })
+        : route.fulfill({ status: 502, json: { error: "Proof" } });
     if (url.pathname.includes("/tasks/"))
-      return route.fulfill({ json: { task, prs: [] } });
+      return route.fulfill({ json: { task, prs } });
     return route.fulfill({
       json: {
         agents: [],
@@ -125,6 +152,45 @@ try {
     { tracker: "github" },
   ]);
   assert.equal(searches, 0);
+  // A worktree that is taken after the offer starts nothing, and the form says why.
+  prs = [pull];
+  await page.goto(base + "/#projects/" + id + "/tasks/42");
+  await page.reload();
+  await button("New agent").click();
+  const worktree = dialog.getByRole("combobox", {
+    name: "Worktree",
+    exact: true,
+  });
+  const number = dialog.getByLabel(/^Pull request/);
+  await dialog.getByLabel("Profile").selectOption("reviewer");
+  assert.equal(await worktree.count(), 0);
+  await number.selectOption("7");
+  await dialog
+    .getByText("Ducky could not check the worktree of this pull request.")
+    .waitFor();
+  assert.equal(await worktree.inputValue(), "new");
+  offer = { id: "/work/topic" };
+  await number.selectOption("");
+  await number.selectOption("7");
+  await dialog.getByText("Until this agent finishes").waitFor();
+  assert.equal(await worktree.inputValue(), "shared");
+  await dialog.getByText("Worktree of this pull request").first().waitFor();
+  await button("Launch agent").click();
+  await dialog.getByText("Nothing was started.").waitFor();
+  await dialog
+    .getByText("An agent is working there.", { exact: true })
+    .waitFor();
+  assert.equal(launches.at(-1).worktreeId, "/work/topic");
+  assert.equal(await worktree.inputValue(), "new");
+  await page.screenshot({ path: output + "/launch-worktree-taken.png" });
+  await button("Launch agent").click();
+  await dialog.getByText("Proof", { exact: false }).last().waitFor();
+  assert.equal(launches.at(-1).worktreeId, undefined);
+  assert.equal(launches.at(-1).requestId, launches.at(-2).requestId);
+  assert.doesNotMatch(launches.at(-1).prompt, /shared/);
+  console.log(
+    "a refused shared launch keeps the form and offers a new worktree",
+  );
   console.log("forms keep the chosen tool while it does not answer");
 } catch (error) {
   await showFailure(browser, "launch");

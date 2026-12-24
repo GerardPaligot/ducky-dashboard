@@ -19,7 +19,7 @@ import {
   firstOrchestrator,
 } from "../components/OrchestratorSelect.tsx";
 import { uncheckedNote } from "../components/TaskState.tsx";
-import { demoModels } from "../lib/demo.ts";
+import { demoModels, demoWorktree } from "../lib/demo.ts";
 import { blockers, linkedTasks, projectFor, type Entry } from "../lib/work.ts";
 import {
   canFixFeedback,
@@ -35,12 +35,14 @@ import {
   launchSettings,
   orchestratorNames,
   profiles,
+  worktreeOffer,
   type Action,
   type DuckyProject,
   type OrchestratorId,
   type ProfileId,
   type Snapshot,
   type Task,
+  type WorktreeOffer,
 } from "../../shared/schema.ts";
 import { useTask } from "./TaskPanel.tsx";
 
@@ -201,6 +203,38 @@ export function NewAgent(props: AgentProps) {
     pr &&
     ((profile === "review-fixer" && !canFixFeedback(pr)) ||
       (sourcePR && sourcePR.headRefOid !== pr.headRefOid));
+  const offer = useQuery({
+    enabled: !!project && !reuse && !!pr,
+    queryKey: [
+      "worktree",
+      project?.id,
+      pr?.number,
+      pr?.headRefOid,
+      orchestrator,
+    ],
+    gcTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+    queryFn: async ({ signal }): Promise<WorktreeOffer> => {
+      if (demo) return demoWorktree(data, pr!, orchestrator);
+      const response = await fetch(
+        `/api/projects/${project!.id}/worktree?` +
+          new URLSearchParams({ pr: String(pr!.number), orchestrator }),
+        { signal },
+      );
+      if (!response.ok) throw new Error();
+      return worktreeOffer.parse(await response.json());
+    },
+  });
+  const existing =
+    !offer.isError && offer.data && "id" in offer.data
+      ? offer.data.id
+      : undefined;
+  const reason = offer.isError
+    ? "Ducky could not check the worktree of this pull request."
+    : offer.data && "reason" in offer.data && offer.data.reason;
+  const [separate, setSeparate] = useState(false);
+  const worktreeId = separate ? undefined : existing;
   const common = {
     requestId,
     ...(agent
@@ -221,6 +255,7 @@ export function NewAgent(props: AgentProps) {
       projectId: project.id,
       taskId: task?.id,
       existingAgentId: agent?.id,
+      worktreeId,
       includeRelated,
       prNumber: pr?.number,
       revision: pr?.headRefOid,
@@ -245,6 +280,7 @@ export function NewAgent(props: AgentProps) {
       : unavailable || !account || !tools.includes(orchestrator)) ||
     (project && !sourcePR && (!task || (!demo && detail.isPending))) ||
     unsafePR ||
+    offer.isFetching ||
     (!pr && (selected.requiresPR || !!number)) ||
     (required && !instructions.trim());
   function submit() {
@@ -276,9 +312,11 @@ export function NewAgent(props: AgentProps) {
           ? "Simulation"
           : reuse
             ? "Continue the conversation with the agent’s current model."
-            : sourcePR
-              ? "New isolated worktree"
-              : "New isolated worktree from " + base}
+            : worktreeId
+              ? "Worktree of this pull request"
+              : sourcePR
+                ? "New isolated worktree"
+                : "New isolated worktree from " + base}
       </small>
       <fieldset disabled={busy}>
         {reuse && (
@@ -536,6 +574,38 @@ export function NewAgent(props: AgentProps) {
         )}
         {task && number && !pr && (
           <p role="alert">This PR is unavailable. Select another PR.</p>
+        )}
+        {project && !reuse && pr && (
+          <>
+            <label>
+              Worktree
+              <select
+                value={worktreeId ? "shared" : "new"}
+                disabled={offer.isFetching}
+                onChange={(e) => setSeparate(e.target.value === "new")}
+              >
+                <option value="shared" disabled={!existing}>
+                  Worktree of this pull request
+                </option>
+                <option value="new">New worktree</option>
+              </select>
+            </label>
+            {offer.isFetching ? (
+              <small role="status">Checking the worktree…</small>
+            ) : worktreeId ? (
+              <p>
+                Until this agent finishes, do not message the other agents of
+                this worktree in Paseo or Orca. Ducky cannot prevent it.
+              </p>
+            ) : (
+              reason && (
+                <small>
+                  The worktree of this pull request is not available.{" "}
+                  <span>{reason}</span>
+                </small>
+              )
+            )}
+          </>
         )}
         <label>
           Instructions {required ? "(required)" : "(optional)"}
