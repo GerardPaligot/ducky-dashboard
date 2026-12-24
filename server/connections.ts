@@ -134,7 +134,10 @@ export function connect(data: Snapshot, refs: References): Agent[] {
       agent.branch &&
       !ref &&
       !agent.prNumber &&
-      !data.agents.some((a) => a.id !== agent.id && a.branch === agent.branch);
+      // An agent that names its PR, such as a reviewer, does not own the branch.
+      !data.agents.some(
+        (a) => a.id !== agent.id && a.branch === agent.branch && !a.prNumber,
+      );
     const branchPRs = canInfer
       ? data.prs.filter(
           (pr) =>

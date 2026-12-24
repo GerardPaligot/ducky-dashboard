@@ -22,6 +22,7 @@ import {
   provider,
   selection,
   snapshot,
+  worktreeOffer,
   type Agent,
   type Assignment,
   type DuckyProject,
@@ -75,6 +76,7 @@ import { openActivity } from "./storage/activity.ts";
 import { backUpDaily } from "./storage/backups.ts";
 import { openDevices } from "./storage/devices.ts";
 import { openProjects } from "./storage/projects.ts";
+import { findWorktree } from "./worktrees.ts";
 
 const contentTypes = new Map([
   [".html", "text/html; charset=utf-8"],
@@ -215,7 +217,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
           !["idle", "done"].includes(agent.status)
         )
           return;
-        const check = clean.get(agent.cwd) ?? cleanCheckout(agent);
+        const check = clean.get(agent.cwd) ?? cleanCheckout(agent.cwd);
         clean.set(agent.cwd, check);
         agent.reusable = await check;
       }),
@@ -238,7 +240,12 @@ export function createDucky(services: Services, publicOrigin?: string) {
           !a.taskId &&
           !a.prNumber &&
           !refs.has(a.id) &&
-          !inventory.some((b) => b.id !== a.id && b.branch === a.branch)
+          !inventory.some(
+            (b) =>
+              b.id !== a.id &&
+              b.branch === a.branch &&
+              !(rows.find((r) => r.id === b.id) ?? b).prNumber,
+          )
             ? [a.branch]
             : [],
         ),
@@ -281,7 +288,10 @@ export function createDucky(services: Services, publicOrigin?: string) {
         prNumbers: rows.flatMap((a) => (a.prNumber ? [a.prNumber] : [])),
         prUrls: references.flatMap((r) => ("prUrl" in r ? [r.prUrl] : [])),
         branches: rows.flatMap((a) =>
-          a.branch && !rows.some((b) => a.id !== b.id && b.branch === a.branch)
+          a.branch &&
+          !rows.some(
+            (b) => a.id !== b.id && b.branch === a.branch && !b.prNumber,
+          )
             ? [a.branch]
             : [],
         ),
@@ -814,11 +824,21 @@ export function createDucky(services: Services, publicOrigin?: string) {
         return json(200, { projects: await services.searchAsanaProjects(q) });
       }
       const detail = url.pathname.match(
-        /^\/api\/projects\/([0-9a-f-]+)(?:\/tasks\/([^/]+))?$/,
+        /^\/api\/projects\/([0-9a-f-]+)(?:\/tasks\/([^/]+)|\/(worktree))?$/,
       );
       const taskId = detail?.[2] && taskFromPath(detail[2]);
       if (detail?.[2] && !taskId)
         return json(404, { error: "Open the task from its project." });
+      const wanted = z
+        .object({
+          pr: z.coerce.number().int().positive(),
+          orchestrator: orchestratorId,
+        })
+        .safeParse(Object.fromEntries(url.searchParams));
+      if (detail?.[3] && !wanted.success)
+        return json(400, {
+          error: "Choose a pull request and an orchestrator.",
+        });
       if (url.pathname === "/api/snapshot" || detail) {
         const catalog = await directory();
         if (detail) {
@@ -833,6 +853,26 @@ export function createDucky(services: Services, publicOrigin?: string) {
                   error:
                     "This project is disabled or its workspace is no longer available.",
                 });
+          if (detail[3] && wanted.success) {
+            const pr = await services.readOpenPR(
+              project.repository,
+              wanted.data.pr,
+            );
+            if (!pr)
+              return json(404, { error: "This pull request is not open." });
+            return json(
+              200,
+              worktreeOffer.parse(
+                await findWorktree(
+                  catalog,
+                  project.sourceId,
+                  pr,
+                  wanted.data.orchestrator,
+                  projects.allAssignments(),
+                ),
+              ),
+            );
+          }
           if (taskId) {
             const result = await context(services, project, taskId);
             return "error" in result
