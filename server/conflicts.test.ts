@@ -123,6 +123,56 @@ test("Other work of the agent is not a fix", async (t) => {
   assert.deepEqual(await state(), [["remain", "author"]]);
 });
 
+test("A fix that ended stays ended when its agent works again", async (t) => {
+  const { s, fix, reuse, set, now, pass, state } = await world(t);
+  await s.launch(await reuse());
+  pass(3);
+  set("author", { updatedAt: now() });
+  pass(3);
+  assert.deepEqual(await state(), [["remain", "author"]]);
+  pass(48 * 60);
+  // The owner gave it other work in Paseo.
+  set("author", { status: "running", updatedAt: now() });
+  assert.deepEqual(await state(), [["remain", "author"]]);
+  assert.equal((await s.launch(await fix())).status, 200);
+  assert.deepEqual(await state(), [["fixing", "new-3"]]);
+});
+
+test("An agent that rests for a moment still fixes the conflicts", async (t) => {
+  const { s, reuse, set, now, pass, state } = await world(t);
+  await s.launch(await reuse());
+  pass(3);
+  set("author", { updatedAt: now() });
+  pass(1);
+  await state();
+  set("author", { status: "running", updatedAt: now() });
+  pass(10);
+  assert.deepEqual(await state(), [["fixing", "author"]]);
+});
+
+test("An agent that its tool does not list for a while still fixes the conflicts", async (t) => {
+  const { f, s, reuse, set, now, pass, state } = await world(t);
+  await s.launch(await reuse());
+  pass(3);
+  set("author", { status: "running", updatedAt: now() });
+  pass(10);
+  const agents = f.paseo.agents.splice(0);
+  await state();
+  f.paseo.agents.push(...agents);
+  assert.deepEqual(await state(), [["fixing", "author"]]);
+});
+
+test("A new agent has a minute to start before its fix can end", async (t) => {
+  const { s, fix, set, now, pass, state } = await world(t);
+  await s.launch(await fix());
+  // Paseo can list it as idle first.
+  set("new-2", { status: "idle", updatedAt: now(), workspaceId: "tree" });
+  assert.deepEqual(await state(), [["fixing", "new-2"]]);
+  assert.deepEqual(await s.launch(await fix()), already);
+  pass(3);
+  assert.deepEqual(await state(), [["remain", "new-2"]]);
+});
+
 test("A fix stays open while its tool does not answer", async (t) => {
   const { f, s, reuse, pass, state } = await world(t);
   await s.launch(await reuse());
@@ -198,42 +248,75 @@ test("A fix can start while GitHub has not decided", async (t) => {
   assert.equal((await s.launch(await reuse())).status, 200);
 });
 
-for (const where of ["new", "shared"] as const)
-  test(`A push during the wait for Orca stops a fix in a ${where} worktree`, async (t) => {
-    const { f, s, fix } = await world(t);
-    // Another launch holds the turn of Orca.
-    const other = await s.request({
-      orchestrator: "orca",
-      profile: "auto",
-      prNumber: undefined,
-      revision: undefined,
-      worktreeId: undefined,
-    });
-    const value = await fix({
-      orchestrator: "orca",
-      worktreeId: where === "shared" ? f.tree : undefined,
-    });
-    let release = () => {};
-    f.state.gate = new Promise((resolve) => (release = resolve));
-    // The other agent must not make the worktree look busy.
-    f.state.lists = false;
-    const reserved = async (count: number) => {
-      while ((await s.project()).assignments?.length !== count)
-        await new Promise((resolve) => setTimeout(resolve, 5));
-    };
-    const first = s.launch(other);
-    await reserved(1);
-    const second = s.launch(value);
-    await reserved(2);
-    f.pr.headRefOid = "c".repeat(40);
-    release();
-    assert.equal((await first).status, 200);
-    const { status, body } = await second;
+// A fix that waits because another launch holds the turn of Orca.
+async function queued(t: TestContext, where: "new" | "shared" | "reused") {
+  const w = await world(t);
+  const { f, s, fix } = w;
+  const orca = { orchestrator: "orca" } as const;
+  let existingAgentId: string | undefined;
+  if (where === "reused") {
+    // Ducky knows the account of an Orca agent that it started.
+    await s.launch(await s.request({ ...orca, profile: "ci-fixer" }));
+    existingAgentId = "new-1";
+    f.orca.rows[1].agents = [f.orcaAgent(existingAgentId)];
+    await s.project();
+  }
+  const other = await s.request({
+    ...orca,
+    profile: "auto",
+    prNumber: undefined,
+    revision: undefined,
+    worktreeId: undefined,
+  });
+  const value = await fix({
+    ...orca,
+    existingAgentId,
+    worktreeId: where === "shared" ? f.tree : undefined,
+  });
+  let release = () => {};
+  f.state.gate = new Promise((resolve) => (release = resolve));
+  // The other agent must not make the worktree look busy.
+  f.state.lists = false;
+  const launches = async () => (await s.project()).assignments!.length;
+  const before = { launches: await launches(), writes: f.state.writes.length };
+  const reserved = async (count: number) => {
+    while ((await launches()) !== before.launches + count)
+      await new Promise((resolve) => setTimeout(resolve, 5));
+  };
+  const first = s.launch(other);
+  await reserved(1);
+  const second = s.launch(value);
+  await reserved(2);
+  return { ...w, before, launches, release, first, second };
+}
+
+for (const where of ["new", "shared", "reused"] as const) {
+  test(`A push during the wait for Orca stops a fix by a ${where} agent`, async (t) => {
+    const w = await queued(t, where);
+    w.f.pr.headRefOid = "c".repeat(40);
+    w.release();
+    assert.equal((await w.first).status, 200);
+    const { status, body } = await w.second;
     assert.equal(status, 409);
     assert.match(body.error, /Nothing was started/);
-    assert.equal(f.state.writes.length, 1);
-    assert.equal((await s.project()).assignments?.length, 1);
+    // Only the other launch.
+    assert.equal(w.f.state.writes.length, w.before.writes + 1);
+    assert.equal(await w.launches(), w.before.launches + 1);
   });
+
+  test(`A long wait for Orca does not end a fix by a ${where} agent`, async (t) => {
+    const w = await queued(t, where);
+    w.pass(10);
+    w.release();
+    assert.equal((await w.first).status, 200);
+    assert.equal((await w.second).status, 200);
+    // Orca does not show the new work yet.
+    assert.deepEqual(
+      (await w.state()).map(([state]) => state),
+      ["fixing"],
+    );
+  });
+}
 
 test("The form selects the agent that wrote the pull request", async (t) => {
   const { f, s, author } = await world(t);
@@ -279,6 +362,11 @@ test("The launch that made the branch names its author", async (t) => {
   f.pr.branch = "ducky/" + value.requestId;
   f.git(f.tree, "branch", "-m", f.pr.branch);
   assert.deepEqual(await author(), { id: "new-2" });
+  // It went on with other work there.
+  f.git(f.tree, "branch", "-m", "other");
+  assert.deepEqual(await author(), {
+    reason: "Its worktree is on another branch.",
+  });
 });
 
 const refusals: [string, string, (f: Fixture) => unknown][] = [
