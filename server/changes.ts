@@ -50,6 +50,16 @@ async function lines(path: string) {
   return content.split("\n").length - (content.endsWith("\n") ? 1 : 0);
 }
 
+// Counts the files that changed since `known`, a branch that GitHub has.
+export async function countChanges(root: string, known: string) {
+  const commit = (await git(root, "merge-base", "HEAD", known)).trim();
+  const [names, created] = await Promise.all([
+    git(root, "diff", ...plain, "--name-only", "-z", commit, "--"),
+    untracked(root),
+  ]);
+  return names.split("\0").filter(Boolean).length + created.length;
+}
+
 const states = { A: "added", D: "deleted" } as const;
 
 export async function readChanges(cwd: string): Promise<AgentChanges> {

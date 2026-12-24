@@ -1,11 +1,13 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { ArrowUpRight, ChevronRight, Square, Zap } from "lucide-react";
+import { Fragment } from "react";
 import { demoMode } from "../lib/connection.ts";
 import { AgentAccount } from "../components/Accounts.tsx";
 import { AgentActions, ReviewButtons } from "../components/AgentActions.tsx";
 import { Changes } from "../components/Changes.tsx";
 import { AgentLink } from "../components/AgentLink.tsx";
+import { Publish } from "../components/Publish.tsx";
 import { TaskRelations, TaskState } from "../components/TaskState.tsx";
 import { Checks, Status } from "../components/ui.tsx";
 import { reviewLabel } from "../lib/labels.ts";
@@ -159,6 +161,13 @@ export function Details({
     },
   });
   const { value: v } = entry;
+  const publish = (agent: Agent) => (
+    <Publish
+      agent={agent}
+      data={data}
+      ask={(agent) => show({ kind: "publish", agent, source: entry })}
+    />
+  );
   const neighbours =
     entry.kind === "Agent" && entry.value.workspace
       ? agents.filter(
@@ -307,6 +316,7 @@ export function Details({
           )}
         </>
       )}
+      {entry.kind === "Agent" && publish(entry.value)}
       {bound && entry.kind === "PR" && (
         <div className="mb-4 flex flex-wrap gap-2">
           <ReviewButtons
@@ -333,11 +343,14 @@ export function Details({
         <>
           <h2>Linked work</h2>
           {related.map((e) => (
-            <button className="row" key={key(e)} onClick={() => open(e)}>
-              <code>{e.kind === "PR" ? label(e, data) : e.kind}</code>
-              <b>{e.value.title}</b>
-              <ChevronRight />
-            </button>
+            <Fragment key={key(e)}>
+              <button className="row" onClick={() => open(e)}>
+                <code>{e.kind === "PR" ? label(e, data) : e.kind}</code>
+                <b>{e.value.title}</b>
+                <ChevronRight />
+              </button>
+              {entry.kind === "Task" && e.kind === "Agent" && publish(e.value)}
+            </Fragment>
           ))}
         </>
       )}

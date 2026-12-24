@@ -419,6 +419,23 @@ section {
   font-size: 12px;
   font-weight: 400;
 }
+.publish {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 12px;
+  font-size: 12px;
+}
+.task-panel .publish {
+  padding-inline: 6px;
+}
+.publish .muted {
+  margin: 0;
+}
+.publish + .session {
+  border-top: 1px solid var(--stroke);
+}
 .agent-link {
   color: var(--accent);
   font-size: 12px;
@@ -1126,6 +1143,9 @@ textarea {
   max-height: 28vh;
   overflow: auto;
   margin-top: 4px;
+}
+.launch-form pre.whole {
+  max-height: none;
 }
 .launch-form .related-option {
   display: flex;

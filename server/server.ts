@@ -79,6 +79,7 @@ import { backUpDaily } from "./storage/backups.ts";
 import { openDevices } from "./storage/devices.ts";
 import { openProjects } from "./storage/projects.ts";
 import { openPulls } from "./storage/pulls.ts";
+import { publish, readWork } from "./publish.ts";
 import { findWorktree } from "./worktrees.ts";
 
 const contentTypes = new Map([
@@ -287,9 +288,9 @@ export function createDucky(services: Services, publicOrigin?: string) {
     };
     return snapshot.parse({ ...result, agents: connect(result, refs) });
   }
-  async function overview(catalog: Catalog): Promise<Snapshot> {
-    const sources = catalog.sources.map((d) => d.project);
-    const visible = projects.visible(sources);
+  // Every agent with its task, whatever its project.
+  async function linkedAgents(catalog: Catalog) {
+    const visible = projects.visible(catalog.sources.map((d) => d.project));
     const found = await describeAgents(catalog);
     // Read after the wait, because a launch can change its record meanwhile.
     const assignments = visible.flatMap((p) => projects.assignments(p.id));
@@ -298,18 +299,42 @@ export function createDucky(services: Services, publicOrigin?: string) {
       rows.filter((a) => !a.launchId),
       isTask,
     );
+    const taskIn = (agent: Agent, references: typeof refs) => {
+      const ref = references.get(agent.id);
+      return agent.taskId ?? (ref && "taskId" in ref ? ref.taskId : undefined);
+    };
+    const taskOf = (agent: Agent) => taskIn(agent, refs);
+    // A reused agent works in a new worktree, so the work in its own one still
+    // belongs to the task it started with.
+    const reused = new Set(assignments.map((a) => a.existingAgentId));
+    const first = assignedAgents(
+      found,
+      assignments.filter((a) => !a.existingAgentId),
+    ).filter((a) => reused.has(a.id));
+    const firstRefs = localReferences(
+      first.filter((a) => !a.launchId),
+      isTask,
+    );
+    const firstTasks = new Map(first.map((a) => [a.id, taskIn(a, firstRefs)]));
+    const workTaskOf = (agent: Agent) =>
+      firstTasks.has(agent.id) ? firstTasks.get(agent.id) : taskOf(agent);
+    return { visible, assignments, rows, refs, taskOf, workTaskOf };
+  }
+  async function overview(catalog: Catalog): Promise<Snapshot> {
+    const sources = catalog.sources.map((d) => d.project);
+    const { visible, assignments, rows, refs, taskOf, workTaskOf } =
+      await linkedAgents(catalog);
+    const requests = projects.publications();
     const references = [...refs.values()];
     const priority: string[] = [];
     const other: string[] = [];
     for (const agent of rows) {
-      const ref = refs.get(agent.id);
-      const id =
-        agent.taskId ?? (ref && "taskId" in ref ? ref.taskId : undefined);
+      const id = taskOf(agent);
       if (!id) continue;
       if (agent.unread || agent.launchId) priority.push(id);
       else other.push(id);
     }
-    const data = await services.readSources(
+    const reading = services.readSources(
       [...priority, ...other],
       {
         prNumbers: rows.flatMap((a) => (a.prNumber ? [a.prNumber] : [])),
@@ -325,6 +350,10 @@ export function createDucky(services: Services, publicOrigin?: string) {
       },
       visible,
     );
+    const [data, { unsent, sent }] = await Promise.all([
+      reading,
+      readWork(services, projects, catalog, rows, workTaskOf),
+    ]);
     const wanted = new Map(
       rows.flatMap((a) =>
         a.prNumber && a.prRepository
@@ -350,11 +379,24 @@ export function createDucky(services: Services, publicOrigin?: string) {
     const current = [...fetched.filter((p): p is PR => !!p), ...data.prs];
     pulls.remember(current);
     const prs = pulls.complete(current);
-    const connected = connect({ ...data, prs, agents: rows, sources }, refs);
+    const connected = connect(
+      { ...data, prs, agents: rows, sources },
+      refs,
+    ).map((a) => ({ ...a, unsent: unsent.get(a.id) }));
+    const publications = requests.filter((p) => {
+      const agent = rows.find((a) => a.id === p.agentId);
+      if (!agent) return false;
+      if (!sent.has(agent.id) || agent.updatedAt === p.previousUpdate)
+        return true;
+      // Later work of this agent is not the work of this request.
+      projects.savePublication({ ...p, done: true });
+      return false;
+    });
     return snapshot.parse({
       ...data,
       prs,
       assignments,
+      publications,
       agents: connected,
       sources,
       projects: visible,
@@ -492,6 +534,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
           "/api/selection",
           "/api/projects",
           "/api/launch",
+          "/api/publish",
           "/api/accounts",
           "/api/quiet",
           "/api/update",
@@ -601,6 +644,18 @@ export function createDucky(services: Services, publicOrigin?: string) {
             await directory(),
             directory,
             projectSnapshot,
+            value,
+          );
+          return json(result.status, result.body);
+        }
+        if (url.pathname === "/api/publish") {
+          const result = await publish(
+            services,
+            projects,
+            async () => {
+              const catalog = await directory();
+              return { catalog, ...(await linkedAgents(catalog)) };
+            },
             value,
           );
           return json(result.status, result.body);
@@ -928,6 +983,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
                   pr,
                   wanted.data.orchestrator,
                   projects.allAssignments(),
+                  projects.publications(),
                 ),
               ),
             );

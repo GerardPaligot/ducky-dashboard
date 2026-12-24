@@ -31,6 +31,13 @@ page (browser/) ── GET /api/snapshot every 15 s ──▶ server (server/) �
    - The branch of a shared Orca worktree has the launch ID of another agent. If a launch there is not confirmed, Ducky links it to the only agent that appeared in the worktree within five minutes.
 4. The launch is confirmed. Without an answer it stays `uncertain` and is never repeated.
 
+## A request to send work
+
+1. `server/publish.ts` finds the worktrees with work that GitHub does not have, and the one agent of each that can send it. It reads Git first and asks GitHub only when something is left. Only the overview does this, because a project does not know every agent of a worktree.
+2. The page shows the message of `shared/publish.ts`. `POST /api/publish` reads everything again without the cache, rebuilds the message and refuses a mismatch.
+3. The request is reserved, sent and confirmed like a launch, in the same turn of the worktree. This route is the only one that sends to a checkout with changes.
+4. The request is over when GitHub has the work. Until then, `publicationState` says if it was sent, is not confirmed, or left work that is not pushed.
+
 ## An update
 
 1. `server/sources/main.ts` reads the commits of `main` and their CI with one `gh` call. `server/updates.ts` offers the latest one that passed and is newer than the live release.
