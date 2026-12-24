@@ -78,6 +78,10 @@ export function fixture(followed?: string) {
     // Holds each start until it resolves.
     gate: undefined as Promise<void> | undefined,
     writes: [] as string[][],
+    // The pull requests of a branch, listed or not.
+    branchPRs: async (_repository: string, _branch: string) => [] as string[],
+    // The branches that the last read of each view asked for.
+    asked: { project: [] as string[], overview: [] as string[] },
   };
   // What GitHub has: the open pull requests of each branch, and the commits.
   const github = {
@@ -277,9 +281,16 @@ export async function serve(t: TestContext, f: Fixture, publicOrigin?: string) {
         asanaKind,
       }),
       searchAsanaProjects: async () => [],
-      readProjectSources: async () => sources(),
-      readSources: async () => sources(),
+      readProjectSources: async (_source, _repository, _ids, hints) => {
+        f.state.asked.project = hints?.branches ?? [];
+        return sources();
+      },
+      readSources: async (_ids, hints) => {
+        f.state.asked.overview = hints?.branches ?? [];
+        return sources();
+      },
       ...unwatched,
+      readBranchPRs: (...args) => f.state.branchPRs(...args),
       readCommenter: async (repository) => {
         assert.equal(repository, "example/app");
         if (!f.state.commenter) throw Error("secret");

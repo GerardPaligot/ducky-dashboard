@@ -13,11 +13,13 @@ import {
   justLaunched,
   unreadCommenter,
 } from "../shared/launch.ts";
-import { repositoryOf } from "../shared/links.ts";
+import { assignedTaskIds, repositoryOf, taskPRs } from "../shared/links.ts";
 import {
   accountDefault,
   accountId,
   action,
+  comparisonStart,
+  keptRequest,
   notificationChoices,
   orchestratorId,
   orchestratorNames,
@@ -67,6 +69,7 @@ import {
   describeAgents,
   discover,
   sourceRef,
+  startCommit,
   type Catalog,
 } from "./orchestrators/index.ts";
 import { createPlanner } from "./plans.ts";
@@ -82,6 +85,7 @@ import {
   RestrictedTask,
   UnknownAsanaSource,
 } from "./sources/asana.ts";
+import { inBatches } from "./sources/cache.ts";
 import { IssueProblem } from "./sources/github-issues.ts";
 import { openActivity } from "./storage/activity.ts";
 import { openPlans } from "./storage/plans.ts";
@@ -235,6 +239,30 @@ export function createDucky(services: Services, publicOrigin?: string) {
       ];
     });
   }
+  // A colleague's pull request is not listed. Without it, an agent on its branch
+  // would appear on the one of its task.
+  async function withUnlistedPRs(data: Snapshot): Promise<Snapshot> {
+    const agents = [...data.agents];
+    const errors = { ...data.errors };
+    await inBatches([...agents.entries()], async ([i, agent]) => {
+      const { branch, branchRepository, prNumber, branchPRs } = agent;
+      if (!branch || !branchRepository || prNumber || branchPRs) return;
+      if (
+        !assignedTaskIds(agent, data).some(
+          (id) => taskPRs(id, data).length === 1,
+        )
+      )
+        return;
+      try {
+        const urls = await services.readBranchPRs(branchRepository, branch);
+        if (urls.length) agents[i] = { ...agent, branchPRs: urls };
+      } catch {
+        errors.github ??=
+          "Could not check the pull requests of some agents. Check gh auth status.";
+      }
+    });
+    return { ...data, agents, errors };
+  }
   async function projectSnapshot(
     project: DuckyProject,
     catalog: Catalog,
@@ -270,18 +298,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
       {
         prNumbers: active.flatMap((a) => (a.prNumber ? [a.prNumber] : [])),
         branches: rows.flatMap((a) =>
-          a.branch &&
-          !a.taskId &&
-          !a.prNumber &&
-          !refs.has(a.id) &&
-          !inventory.some(
-            (b) =>
-              b.id !== a.id &&
-              b.branch === a.branch &&
-              !(rows.find((r) => r.id === b.id) ?? b).prNumber,
-          )
-            ? [a.branch]
-            : [],
+          a.branchRepository && a.branch ? [a.branch] : [],
         ),
       },
     );
@@ -292,12 +309,15 @@ export function createDucky(services: Services, publicOrigin?: string) {
       prs: pulls.complete(data.prs),
       errors: { ...data.errors, ...toolErrors(catalog) },
       assignments,
+      kept: projects.kept(),
       agents: rows,
       issues: [],
       projects: [project],
       csrf,
     };
-    return snapshot.parse({ ...result, agents: connect(result, refs) });
+    return snapshot.parse(
+      await withUnlistedPRs({ ...result, agents: connect(result, refs) }),
+    );
   }
   // Every agent with its task, whatever its project.
   async function linkedAgents(catalog: Catalog) {
@@ -351,12 +371,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
         prNumbers: rows.flatMap((a) => (a.prNumber ? [a.prNumber] : [])),
         prUrls: references.flatMap((r) => ("prUrl" in r ? [r.prUrl] : [])),
         branches: rows.flatMap((a) =>
-          a.branch &&
-          !rows.some(
-            (b) => a.id !== b.id && b.branch === a.branch && !b.prNumber,
-          )
-            ? [a.branch]
-            : [],
+          a.branchRepository && a.branch ? [a.branch] : [],
         ),
       },
       visible,
@@ -403,11 +418,12 @@ export function createDucky(services: Services, publicOrigin?: string) {
       projects.savePublication({ ...p, done: true });
       return false;
     });
-    return snapshot.parse({
+    const result = await withUnlistedPRs({
       ...data,
       prs,
       assignments,
       plans: { paused: plans.paused(), list: plans.list() },
+      kept: projects.kept(),
       publications,
       agents: connected,
       sources,
@@ -416,6 +432,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
       csrf,
       activity: visibleActivity(activity.list(), connected),
     });
+    return snapshot.parse(result);
   }
   // The checkout where a run from outside a project starts.
   async function placeRun(
@@ -531,6 +548,10 @@ export function createDucky(services: Services, publicOrigin?: string) {
       res.writeHead(code, { "Content-Type": "application/json" });
       res.end(JSON.stringify(value));
     };
+    const unlisted = (catalog: Catalog) =>
+      catalog.errors.length
+        ? json(502, { error: toolErrors(catalog)[catalog.errors[0]] })
+        : json(404, { error: "This agent is no longer available." });
     let tool: OrchestratorId | undefined;
     let tracker: Tracker | undefined;
     let sent: (() => void) | undefined;
@@ -575,6 +596,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
           "/api/plans",
           "/api/publish",
           "/api/accounts",
+          "/api/kept",
           "/api/quiet",
           "/api/update",
         ].includes(url.pathname)
@@ -740,6 +762,19 @@ export function createDucky(services: Services, publicOrigin?: string) {
           projects.preferAccount(parsed.data);
           return json(200, { ok: true });
         }
+        if (url.pathname === "/api/kept") {
+          const parsed = keptRequest.safeParse(value);
+          if (!parsed.success)
+            return json(400, { error: "Check the task and the agent." });
+          const { agentId } = parsed.data;
+          if (agentId) {
+            const catalog = await directory();
+            const agents = await describeAgents(catalog);
+            if (!agents.some((a) => a.id === agentId)) return unlisted(catalog);
+          }
+          projects.keep(parsed.data);
+          return json(200, { ok: true });
+        }
         if (url.pathname === "/api/quiet") {
           const parsed = quietRequest.safeParse(value);
           if (!parsed.success)
@@ -893,10 +928,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
         }
         const { type, id } = request.data;
         const target = (await describeAgents(catalog)).find((a) => a.id === id);
-        if (!target)
-          return catalog.errors.length
-            ? json(502, { error: toolErrors(catalog)[catalog.errors[0]] })
-            : json(404, { error: "This agent is no longer available." });
+        if (!target) return unlisted(catalog);
         tool = target.orchestrator;
         const act = services.orchestrators.find((o) => o.id === tool)?.[type];
         if (!act)
@@ -998,7 +1030,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
         return json(200, { projects: await services.searchAsanaProjects(q) });
       }
       const detail = url.pathname.match(
-        /^\/api\/projects\/([0-9a-f-]+)(?:\/tasks\/([^/]+)|\/(worktree|commenter))?$/,
+        /^\/api\/projects\/([0-9a-f-]+)(?:\/tasks\/([^/]+)|\/(worktree|start|commenter))?$/,
       );
       const taskId = detail?.[2] && taskFromPath(detail[2]);
       if (detail?.[2] && !taskId)
@@ -1027,6 +1059,14 @@ export function createDucky(services: Services, publicOrigin?: string) {
                   error:
                     "This project is disabled or its workspace is no longer available.",
                 });
+          if (detail[3] === "start") {
+            const start = await startCommit(project.sourceId);
+            return start
+              ? json(200, comparisonStart.parse(start))
+              : json(409, {
+                  error: "Set origin/HEAD before launching a worktree.",
+                });
+          }
           if (detail[3] === "commenter") {
             const commenter = await services
               .readCommenter(project.repository)

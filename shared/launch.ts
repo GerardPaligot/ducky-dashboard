@@ -118,6 +118,27 @@ const listedWithin = 5 * 60_000;
 export const justLaunched = (a: Assignment) =>
   Date.now() - Date.parse(a.createdAt) < listedWithin;
 
+// Profiles that write code from the task alone. Two fixers of one pull request
+// would push to the same branch.
+export const comparable = profiles.filter((p) => p.edits && !p.requiresPR);
+
+// The launches that hold one of the two places of a comparison. One that was
+// never confirmed gives its place back when no tool lists its agent in time.
+export const competitors = (
+  comparisonId: string,
+  {
+    agents,
+    assignments = [],
+  }: { agents: Pick<Agent, "launchId">[]; assignments?: Assignment[] },
+) =>
+  assignments.filter(
+    (a) =>
+      a.comparison?.id === comparisonId &&
+      (a.status !== "uncertain" ||
+        justLaunched(a) ||
+        agents.some((agent) => agent.launchId === a.requestId)),
+  );
+
 export function occupied(
   {
     agents,
@@ -221,7 +242,7 @@ export function launchPrompt(request: LaunchRequest, data: Snapshot): string {
     !worktreeId &&
       !request.existingAgentId &&
       !feedback &&
-      `This isolated worktree starts at origin/HEAD of ${project?.repository}.`,
+      `This isolated worktree starts at ${request.comparison ? "commit " + request.comparison.commit : "origin/HEAD"} of ${project?.repository}.`,
     request.existingAgentId &&
       !feedback &&
       `Use a new clean isolated worktree from origin/HEAD of ${project?.repository}. Leave existing work untouched.`,

@@ -12,9 +12,9 @@ import { Busy } from "../components/TaskState.tsx";
 import { Checks, Empty, Status } from "../components/ui.tsx";
 import { reviewLabel } from "../lib/labels.ts";
 import { type Open } from "../lib/navigation.ts";
+import { assignedTaskIds } from "../../shared/links.ts";
 import {
   agentEntry,
-  assignedTaskIds,
   isApproved,
   key,
   label,

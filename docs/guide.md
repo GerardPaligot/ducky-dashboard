@@ -163,6 +163,21 @@ The new agent has its own conversation. Its prompt says that the worktree is sha
 - Until the agent finishes, Ducky refuses to reuse the other agents of this worktree. It cannot stop a message that you send in Paseo or Orca, so do not send one. The panel of an agent names the others that share its worktree.
 - An existing worktree also has files that Git ignores, such as build output. A review there does not prove that a clean copy works. CI does that.
 
+### Compare two agents on one task
+
+Try the [sample comparison](http://127.0.0.1:4179/?demo#projects/browser/tasks/1004) first.
+
+1. Open a task and choose **Start two agents**. Choose the tool, account, model and reasoning of each. Both get the same profile, instructions and task. Only **dstack:auto** and **Custom** are available, because a comparison needs two agents that write code. This uses about twice the tokens of one run.
+2. Choose **Start both agents**. Each gets its own worktree, from the commit that the form shows. Ducky fetches the default branch when the form opens. If it cannot, the form says that a newer commit may exist.
+3. Choose **Compare results** in the task. Each side shows the status, the number of files, the added and removed lines, and the CI of the pull request if there is one. Files that both changed come first. Select a file to see both patches side by side.
+4. Choose **Keep this result** on the better one. The task then shows **Kept** on that agent, also after a restart. You can keep the other one instead or choose **Remove the mark**. The mark deletes, merges and pushes nothing, and both worktrees stay.
+
+If one agent does not start, the other continues. Choose **Start the missing agent** in the form, or **Start it** in the task later. It gets the same commit and instructions. If one agent is enough, choose **Dismiss** in the task. This browser then stops offering the other one. If a launch is not confirmed, Ducky keeps its place for five minutes, in case the agent appears late. **Start it** is hidden while a tool does not answer.
+
+You can compare any two agents of a task, also when you started them one at a time. Each needs its own worktree. Ducky refuses agents that work in the same one, even from different workspaces, or in the main checkout of the project, because Git does not know which agent made a change. While an agent works, its side says that the result is not final and updates after each refresh. If Ducky cannot read one side, the other stays readable.
+
+The second agent has its own saved defaults in this browser. **Reset defaults** restores Claude Code for it.
+
 ## Use Ducky from other devices
 
 Ducky stays on your Mac, next to your agents and credentials. A web server you control forwards its page through an SSH tunnel that the Mac opens, so nothing connects to the Mac from outside. The page shows work data and can start agents. Publish it only on a private network, and check that your employer allows it.
@@ -304,11 +319,14 @@ The message allows this action only. It forbids a force push, a merge and a push
 2. Select a task or pull request under **Linked work** to inspect it.
 3. For all agents in a linked workspace, open **Projects**, select the project, and choose **Agents**.
 
-For agents in the followed repository, Ducky checks a short prefix of the first user request in the local Paseo database when available.
+For agents in the repository of an enabled GitHub project, Ducky checks a short prefix of the first user request in the local Paseo database when available.
 Put one task or issue URL on the first line or use an `Asana:`, `Issue:` or `Task:` line within the first five lines. For PR reviews, put the PR URL on the first line.
 An issue counts only when its repository is linked with **GitHub Issues**, so mentioning the issue of a library does not link the agent to it.
-Ducky only infers a branch link when a single agent and a single local PR share that branch.
 **Mentioned in request** shows a reference, which can point to related work. The lookup passes only matched references to Ducky. Remote Paseo servers and missing local databases skip this lookup.
+
+A pull request lists every agent whose folder is on its branch, the running ones first. Each of them is also linked to the tasks that the pull request names, and keeps its own task. The default branch, a fork and another repository with the same branch name link nothing.
+An agent without a pull request of its own appears on the one of its task, if the task has a single one. An agent on the branch of a colleague's pull request does not, even when Ducky does not list that pull request.
+A project shows only the agents of its workspace and those launched from it. For the complete list, open the pull request from the **Pull requests** page. Each row there shows how many agents it has and how many are running.
 
 A matching name alone never assigns an agent to a task. Ducky lists it as **Same name**, and the task stays in **Open tasks**.
 Launch from **My tasks** or, for an Asana task, set the Paseo agent label `asana=<numeric task ID>` at launch. Orca has no labels, and Ducky cannot read an Orca agent's first request, so launch those agents from Ducky to link them. Include the task URL on the PR's `Asana:` line, or write `Fixes #12` for an issue.

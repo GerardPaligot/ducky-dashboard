@@ -80,7 +80,15 @@ try {
     if (url.pathname === "/api/models") return route.fulfill({ json: [] });
     if (url.pathname === "/api/accounts")
       return route.fulfill({
-        json: { accounts: [{ id: "one", name: "One", usable: true }] },
+        json: {
+          accounts: [
+            { id: "one", name: "One", usable: true },
+            // With two, the form cannot choose one by itself.
+            ...(url.searchParams.get("provider") === "claude"
+              ? [{ id: "two", name: "Two", usable: true }]
+              : []),
+          ],
+        },
       });
     if (url.pathname === "/api/asana-projects") {
       searches++;
@@ -272,12 +280,18 @@ try {
   assert.deepEqual(create.condition, { type: "agent", id: "busy" });
   assert.equal(create.request.prompt, approved);
   assert.equal(create.request.account, "one");
+  const other = { orchestrator: "orca", provider: "claude", account: "two" };
   const saved = {
     id: create.request.requestId,
     title: "Sample task",
     awaited: "Busy agent",
     condition: create.condition,
-    request: create.request,
+    // None of these is what a new form starts with.
+    request: {
+      ...create.request,
+      ...other,
+      prompt: approved.replace("$dstack:", "/dstack:"),
+    },
     createdAt: new Date().toISOString(),
     state: { kind: "stopped", reason: "The agent it waited for failed." },
   };
@@ -290,6 +304,7 @@ try {
         ...saved,
         id: unsure,
         title: "Unsure plan",
+        request: create.request,
         state: { kind: "unconfirmed", reason: "Paseo did not answer." },
       },
     ],
@@ -306,7 +321,9 @@ try {
   const [replaced] = planned.splice(0);
   assert.equal(replaced.replaces, saved.id);
   assert.notEqual(replaced.request.requestId, saved.id);
-  assert.equal(replaced.request.prompt, approved);
+  assert.equal(replaced.request.prompt, saved.request.prompt);
+  const { orchestrator, provider, account } = replaced.request;
+  assert.deepEqual({ orchestrator, provider, account }, other);
   await open(unsure);
   await dialog.getByText("Check Paseo before you start another").waitFor();
   assert.equal(await button("Start now").count(), 0);

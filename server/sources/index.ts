@@ -271,6 +271,36 @@ export function createSources(read: Read) {
         () => readUnresolved(read, repository, [number]),
       );
   }
+  const branchLists = byKey(
+    async (key) => {
+      // Neither part can contain a colon.
+      const [repository, branch] = key.split(":");
+      const rows = z
+        .array(pullRequest.pick({ url: true, isCrossRepository: true }))
+        .parse(
+          await read("gh", [
+            "pr",
+            "list",
+            "--repo",
+            repository,
+            "--head",
+            branch,
+            "--state",
+            "open",
+            "--json",
+            "url,isCrossRepository",
+          ]),
+        );
+      return rows
+        .filter((row) => row.isCrossRepository === false)
+        .map((row) => row.url);
+    },
+    300,
+    undefined,
+    256,
+  );
+  const readBranchPRs = async (repository: string, branch: string) =>
+    validRepository(repository) ? branchLists(repository + ":" + branch) : [];
   async function readPRState(url: string) {
     const row = z
       .object({ state: z.enum(["MERGED", "CLOSED", "OPEN"]) })
@@ -674,15 +704,12 @@ export function createSources(read: Read) {
     const taskIds = new Set(tasks.map((t) => t.id));
     const urls = new Set(tasks.flatMap((t) => t.prUrls ?? []));
     const numbers = new Set(hints?.prNumbers);
-    for (const branch of hints?.branches ?? []) {
-      const matches = prs.filter((p) => p.branch === branch);
-      if (matches.length === 1) numbers.add(matches[0].number);
-    }
     const chosen = prs.filter(
       (pr) =>
         // The project is the repository.
         source.tracker === "github" ||
         numbers.has(pr.number) ||
+        (pr.branch && hints?.branches.includes(pr.branch)) ||
         urls.has(pr.url.toLowerCase()) ||
         pr.taskIds.some((id) => taskIds.has(id)),
     );
@@ -714,6 +741,7 @@ export function createSources(read: Read) {
     forgetTasks,
     readTaskDetail,
     readOpenPR,
+    readBranchPRs,
     readPRState,
     readMerge,
     readBranch,
@@ -736,6 +764,7 @@ export const {
   forgetTasks,
   readTaskDetail,
   readOpenPR,
+  readBranchPRs,
   readPRState,
   readMerge,
   readBranch,

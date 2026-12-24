@@ -26,6 +26,7 @@ import {
   type Agent,
   type Condition,
   type DuckyProject,
+  type KeptRequest,
   type OrchestratorId,
   type Plan,
   type PlanRequest,
@@ -58,6 +59,7 @@ import {
   simulate,
   simulateCondition,
   simulateHide,
+  simulateKept,
   simulateLaunch,
   simulatePlan,
   simulatePublish,
@@ -98,9 +100,11 @@ import { Issues } from "./pages/Issues.tsx";
 import { MyTasks } from "./pages/MyTasks.tsx";
 import { Settings } from "./pages/Settings.tsx";
 import { ConfirmRemoval, Worktrees } from "./pages/Worktrees.tsx";
+import { Compare } from "./panels/Compare.tsx";
 import { ConfirmPublish } from "./panels/ConfirmPublish.tsx";
 import { Details } from "./panels/Details.tsx";
 import { NewAgent } from "./panels/NewAgent.tsx";
+import { NewComparison, type Launched } from "./panels/NewComparison.tsx";
 import { SearchPanel } from "./panels/SearchPanel.tsx";
 import { TaskPanel, useTask } from "./panels/TaskPanel.tsx";
 
@@ -113,9 +117,6 @@ const empty: Snapshot = {
   issues: [],
   errors: {},
 };
-
-const launchNotice = (status: string, tool: OrchestratorId) =>
-  `Launch ${status}. Check ${orchestratorNames[tool]}.`;
 
 const entriesOf = ({ agents, tasks, prs, issues, plans }: Snapshot) => [
   ...agents.map(agentEntry),
@@ -300,57 +301,79 @@ export function App() {
   // A refused launch can mean that the accounts in the form are out of date.
   const refreshAccounts = () =>
     client.invalidateQueries({ queryKey: ["accounts"] });
+  const refresh = async () => {
+    if (!demoMode) await Promise.all([live.refetch(), detail.refetch()]);
+  };
+  async function send(value: Launch, project: DuckyProject): Promise<Launched> {
+    const { orchestrator } = value;
+    if (demoMode) {
+      setExample((old) => simulateLaunch(old, project, value));
+      return { status: "started", orchestrator, accountChanged: false };
+    }
+    const response = await fetch("/api/launch", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Ducky-Token": data.csrf ?? "",
+      },
+      body: JSON.stringify(value),
+    });
+    const result = await response.json();
+    const saved = assignment.safeParse(result.assignment);
+    if (saved.success)
+      return {
+        status: saved.data.status,
+        orchestrator,
+        accountChanged: result.accountChanged === true,
+      };
+    // The server refused, so the form must show where the agent can work and
+    // who posts now.
+    if (response.status === 409) {
+      client.invalidateQueries({ queryKey: ["worktree"] });
+      client.invalidateQueries({ queryKey: ["commenter"] });
+    }
+    throw new Error(
+      typeof result.error === "string" ? result.error : "Launch unconfirmed.",
+    );
+  }
+  const launchNotice = (
+    { status, orchestrator, accountChanged }: Launched,
+    sent = "Agent launched",
+  ) =>
+    status === "started"
+      ? (demoMode ? "Demo · " : "") +
+        sent +
+        (accountChanged ? accountWarning(orchestrator) : "")
+      : `Launch ${status}. Check ${orchestratorNames[orchestrator]}.`;
   const launch = useMutation({
     mutationKey: ["launch"],
     retry: false,
-    mutationFn: async (value: Launch) => {
-      if (demoMode) {
-        setExample((old) => simulateLaunch(old, launchProject!, value));
-        return { status: "started", accountChanged: false };
-      }
-      const response = await fetch("/api/launch", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Ducky-Token": data.csrf ?? "",
-        },
-        body: JSON.stringify(value),
-      });
-      const result = await response.json();
-      const saved = assignment.safeParse(result.assignment);
-      if (saved.success)
-        return {
-          status: saved.data.status,
-          accountChanged: result.accountChanged === true,
-        };
-      // The server refused, so the form must show where the agent can work and
-      // who posts now.
-      if (response.status === 409) {
-        client.invalidateQueries({ queryKey: ["worktree"] });
-        client.invalidateQueries({ queryKey: ["commenter"] });
-      }
-      throw new Error(
-        typeof result.error === "string" ? result.error : "Launch unconfirmed.",
-      );
-    },
-    onSuccess: ({ status, accountChanged }, value) => {
+    mutationFn: (value: Launch) => send(value, launchProject!),
+    onSuccess: (launched, value) => {
       setOverlay(undefined);
       if (isHere(value.taskId)) viewTask(value.taskId);
       setNotice(
-        status === "started"
-          ? (demoMode ? "Demo · " : "") +
-              (value.existingAgentId ? "Sent to agent" : "Agent launched") +
-              (accountChanged ? accountWarning(value.orchestrator) : "")
-          : launchNotice(status, value.orchestrator),
+        launchNotice(
+          launched,
+          value.existingAgentId ? "Sent to agent" : undefined,
+        ),
       );
     },
     onError: refreshAccounts,
-    onSettled: () => {
-      if (!demoMode) {
-        live.refetch();
-        detail.refetch();
-      }
+    onSettled: () => void refresh(),
+  });
+  const keeping = useMutation({
+    mutationFn: async (value: KeptRequest) => {
+      if (demoMode) setExample((old) => simulateKept(old, value));
+      else await save("/api/kept", data.csrf, value);
     },
+    // The button waits for the new mark.
+    onSettled: refresh,
+  });
+  const keepFor = (taskId: string) => ({
+    mutate: (agentId: string | null) => keeping.mutate({ taskId, agentId }),
+    isPending: keeping.isPending,
+    error: keeping.error,
   });
   const publishing = useMutation({
     mutationKey: ["publish"],
@@ -472,12 +495,12 @@ export function App() {
                 ? value.paused
                   ? "Planned starts paused"
                   : "Planned starts resumed"
-                : started && started.status !== "started"
-                  ? launchNotice(started.status, started.orchestrator)
-                  : "Agent launched" +
-                    (started && result.accountChanged === true
-                      ? accountWarning(started.orchestrator)
-                      : "")),
+                : started
+                  ? launchNotice({
+                      ...started,
+                      accountChanged: result.accountChanged === true,
+                    })
+                  : "Agent launched"),
       );
       setOverlay(undefined);
       // The overview lists every plan.
@@ -539,12 +562,13 @@ export function App() {
   function show(o?: Overlay) {
     if (
       !action.isPending &&
-      !launch.isPending &&
       !planning.isPending &&
-      !publishing.isPending
+      !publishing.isPending &&
+      !client.isMutating({ mutationKey: ["launch"] })
     ) {
       planning.reset();
       launch.reset();
+      keeping.reset();
       publishing.reset();
       action.reset();
       setOverlay(
@@ -1094,9 +1118,14 @@ export function App() {
                   : overlay &&
                       ["launch", "start", "publish"].includes(overlay.kind)
                     ? "project-form launch-form"
-                    : !overlay && taskId
-                      ? "drawer task-panel"
-                      : "")
+                    : overlay?.kind === "pair"
+                      ? "project-form launch-form" +
+                        (overlay.started ? "" : " wide")
+                      : overlay?.kind === "compare"
+                        ? "compare"
+                        : !overlay && taskId
+                          ? "drawer task-panel"
+                          : "")
               }
             >
               <button className="close" aria-label="Close" onClick={close}>
@@ -1108,6 +1137,8 @@ export function App() {
                   <TaskPanel
                     project={project}
                     data={context}
+                    live={data}
+                    keep={keepFor(task.id)}
                     demo={demoMode}
                     task={task}
                     open={open}
@@ -1174,6 +1205,44 @@ export function App() {
                     </p>
                   )}
                 </>
+              )}
+              {overlay?.kind === "pair" && (
+                <NewComparison
+                  tools={toolsFor(overlay.project.sourceId)}
+                  project={overlay.project}
+                  task={overlay.task}
+                  started={overlay.started}
+                  data={{ ...context, tasks: projectTasks }}
+                  assignments={data.assignments}
+                  demo={demoMode}
+                  send={send}
+                  settled={(error) => {
+                    if (error) refreshAccounts();
+                    return refresh();
+                  }}
+                  cancel={close}
+                  done={(launched) => {
+                    setOverlay(undefined);
+                    setNotice(
+                      launched.length > 1 &&
+                        launched.every(
+                          (l) => l.status === "started" && !l.accountChanged,
+                        )
+                        ? launchNotice(launched[0], "Two agents launched")
+                        : launched.map((l) => launchNotice(l)).join(" "),
+                    );
+                  }}
+                />
+              )}
+              {overlay?.kind === "compare" && (
+                <Compare
+                  data={context}
+                  live={data}
+                  refreshed={live.dataUpdatedAt}
+                  project={overlay.project}
+                  task={overlay.task}
+                  keep={keepFor(overlay.task.id)}
+                />
               )}
               {selected && !inspect && (
                 <Dialog.Title>Item no longer available</Dialog.Title>

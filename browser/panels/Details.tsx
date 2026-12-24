@@ -9,7 +9,7 @@ import { Changes } from "../components/Changes.tsx";
 import { AgentLink } from "../components/AgentLink.tsx";
 import { Publish } from "../components/Publish.tsx";
 import { TaskRelations, TaskState } from "../components/TaskState.tsx";
-import { Checks, Status } from "../components/ui.tsx";
+import { Checks, Kept, Status } from "../components/ui.tsx";
 import { reviewLabel, unresolvedLabel } from "../lib/labels.ts";
 import { type Open, type Overlay } from "../lib/navigation.ts";
 import { above, below } from "../lib/stacks.ts";
@@ -348,14 +348,21 @@ export function Details({
               <button className="row" onClick={() => open(e)}>
                 <code>{e.kind === "PR" ? label(e, data) : e.kind}</code>
                 <b>
-                  {e.value.title}
+                  {e.value.title}{" "}
+                  {entry.kind === "Task" &&
+                    e.kind === "Agent" &&
+                    data.kept?.[entry.value.id] === e.value.id && <Kept />}
                   {e.kind === "PR" && unresolvedLabel(e.value) && (
                     <small className="mt-1 block text-xs font-normal text-(--dim)">
                       {unresolvedLabel(e.value)}
                     </small>
                   )}
                 </b>
-                <ChevronRight />
+                {e.kind === "Agent" ? (
+                  <Status tone={e.value.status}>{e.value.status}</Status>
+                ) : (
+                  <ChevronRight />
+                )}
               </button>
               {entry.kind === "Task" && e.kind === "Agent" && publish(e.value)}
             </Fragment>
