@@ -203,7 +203,7 @@ try {
   assert.deepEqual(await board.locator("h2 code").allTextContents(), [
     "2",
     "2",
-    "1",
+    "2",
     "1",
     "2",
   ]);
@@ -883,12 +883,27 @@ try {
     .waitFor();
   // Its agent starts in the project it belongs to, not in the one on screen.
   await button("Review PR").click();
-  await dialog.getByText("android · example/android").waitFor();
+  await dialog.getByText("Browser · example/android").waitFor();
   await button("Launch agent").click({ trial: true });
   await button("Cancel").click();
   await neighbour("Next in the stack").click();
   await dialog.getByRole("heading", { name: "Show tabs in a grid" }).waitFor();
-  await page.keyboard.press("Escape");
+  // Its task is in another project too, so it opens here without a new address.
+  const address = page.url();
+  const linkedRow = (kind) =>
+    dialog.locator(".row").filter({ hasText: new RegExp("^" + kind) });
+  await neighbour("Builds on").click();
+  await linkedRow("Task").click();
+  await dialog
+    .getByRole("heading", { name: "Add shortcuts to the downloads screen" })
+    .waitFor();
+  assert.equal(page.url(), address);
+  await linkedRow("Agent").first().click();
+  await button("New agent").last().click();
+  await button("Launch agent").click();
+  await page.getByText("Demo · Agent launched").waitFor();
+  await dialog.waitFor({ state: "hidden" });
+  assert.equal(page.url(), address);
   await button("Light mode").click();
   assert.deepEqual(requests, []);
   await page.goto(base);

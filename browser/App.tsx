@@ -198,6 +198,9 @@ export function App() {
     : data;
   const projectTasks = projectData.tasks.filter((t) => !t.linkedOnly);
   const task = projectTasks.find((t) => t.id === taskId);
+  // Only a task of the project on screen has an address there.
+  const isHere = (id?: string) =>
+    !!project && projectTasks.some((t) => t.id === id);
   const taskInfo = useTask(project, task?.id, demoMode);
   const unchecked = taskInfo.isError || taskInfo.data?.partial;
   const checked = unchecked
@@ -286,7 +289,7 @@ export function App() {
     },
     onSuccess: ({ status, accountChanged }, value) => {
       setOverlay(undefined);
-      if (value.taskId && projectId) viewTask(value.taskId);
+      if (isHere(value.taskId)) viewTask(value.taskId);
       setNotice(
         status === "started"
           ? (demoMode ? "Demo · " : "") +
@@ -442,7 +445,7 @@ export function App() {
     else viewTask();
   }
   function open(entry: Entry) {
-    if (project && entry.kind === "Task" && !entry.value.linkedOnly) {
+    if (entry.kind === "Task" && isHere(entry.value.id)) {
       show();
       viewTask(entry.value.id);
     } else show({ kind: "inspect", entry });

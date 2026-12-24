@@ -272,7 +272,13 @@ prs.push(
       url: pullUrl(number),
       branch,
       baseRefName,
-      taskId: number === 8424 ? asanaTasks[5].id : undefined,
+      // Two of the stack have a task, each in its own project.
+      taskId:
+        number === 8424
+          ? asanaTasks[5].id
+          : number === 8423
+            ? asanaTasks[4].id
+            : undefined,
       ci: "passed",
       checks: prs[1].checks,
       review: bottom ? "changes" : "pending",
