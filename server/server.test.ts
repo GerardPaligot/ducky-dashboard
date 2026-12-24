@@ -687,6 +687,7 @@ test("Task launches survive restart, retries, missing confirmations and project 
   assert.match(review, /temporary worktrees\. Remove those worktrees/);
   assert.match(review, /Do not change the pull request, push or comment/);
   assert.match(review, /Stop if the revision changed/);
+  assert.match(review, /Check the revision .* again before you report/);
   assert.match(
     launchPrompt(
       { ...interrogate, prNumber: undefined, revision: undefined },
@@ -1422,19 +1423,19 @@ test("Two idle agents in one workspace cannot both be sent work", async (t) => {
   assert.equal((await reuse("two")).status, 200);
 });
 
-test("Feedback can be addressed on a task's PR that the recent list omits", async (t) => {
+test("A task's PR that the recent list omits can be fixed or reviewed", async (t) => {
   const f = await bound();
   t.after(() => f.server.close());
   const { project } = await (await f.send("projects", f.binding)).json();
   const detail = await f.get("projects/" + project.id);
   f.state.prs = false;
-  const launch = () => {
+  const launch = (profile: LaunchRequest["profile"]) => {
     const request: LaunchRequest = {
       requestId: crypto.randomUUID(),
       projectId: project.id,
       orchestrator: "paseo",
       provider: "codex",
-      profile: "review-fixer",
+      profile,
       prNumber: 7,
       revision: f.toolsPR.headRefOid,
       instructions: "",
@@ -1444,9 +1445,10 @@ test("Feedback can be addressed on a task's PR that the recent list omits", asyn
       prompt: launchPrompt(request, detail),
     });
   };
-  assert.equal((await launch()).status, 200);
+  assert.equal((await launch("review-fixer")).status, 200);
+  assert.equal((await launch("challenger")).status, 200);
   f.toolsPR.taskIds = ["99"];
-  assert.equal((await launch()).status, 404);
+  assert.equal((await launch("review-fixer")).status, 404);
 });
 
 test("A PR can be reviewed without a task, even from a fork", async (t) => {
