@@ -295,7 +295,7 @@ try {
     .locator(".blocked-by")
     .getByText("Add a shortcut for new tabs")
     .waitFor();
-  assert(await button("Launch agent").isEnabled());
+  await button("Launch agent").click({ trial: true });
   await dialog.getByText(/Prompt preview/).click();
   assert.doesNotMatch(await preview.innerText(), /block/i);
   await shots("blocked-launch-dark");
