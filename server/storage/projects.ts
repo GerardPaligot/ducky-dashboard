@@ -4,9 +4,11 @@ import { z } from "zod";
 import {
   assignment,
   duckyProject,
+  publication,
   type AccountDefault,
   type Assignment,
   type DuckyProject,
+  type Publication,
   type SourceProject,
 } from "../../shared/schema.ts";
 
@@ -37,6 +39,9 @@ function fromRow({ taskSource, ...row }: Record<string, unknown>) {
     tasks: tracker === "asana" ? { tracker, kind, id } : { tracker },
   });
 }
+
+const toPublication = (row: Record<string, unknown>) =>
+  publication.parse(JSON.parse(z.string().parse(row.record)));
 
 export function openProjects(path: string) {
   const db = new DatabaseSync(path);
@@ -94,6 +99,11 @@ export function openProjects(path: string) {
     ) STRICT;
     CREATE TABLE IF NOT EXISTS agentAccounts (
       agentId TEXT PRIMARY KEY, account TEXT NOT NULL
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS publications (
+      requestId TEXT PRIMARY KEY, agentId TEXT NOT NULL,
+      previousUpdate TEXT NOT NULL, digest TEXT NOT NULL, record TEXT NOT NULL,
+      UNIQUE (agentId, previousUpdate)
     ) STRICT;
   `);
   if (!hasColumn("globalRuns", "taskId"))
@@ -196,6 +206,61 @@ export function openProjects(path: string) {
         for (const table of ["assignments", "globalRuns"])
           db.prepare(`DELETE FROM ${table} WHERE requestId=?`).run(requestId);
       });
+    },
+    // The latest request of each agent, unless GitHub has its work since.
+    publications(): Publication[] {
+      return db
+        .prepare(
+          `SELECT record FROM publications WHERE rowid IN
+          (SELECT max(rowid) FROM publications GROUP BY agentId)`,
+        )
+        .all()
+        .map(toPublication)
+        .filter((p) => !p.done);
+    },
+    // Null when the ID belongs to another request.
+    previousPublication(requestId: string, digest: string) {
+      const row = db
+        .prepare("SELECT digest,record FROM publications WHERE requestId=?")
+        .get(requestId);
+      if (!row) return;
+      return row.digest === digest ? toPublication(row) : null;
+    },
+    reservePublication(record: Publication, digest: string) {
+      return (
+        db
+          .prepare(
+            "INSERT INTO publications VALUES (?,?,?,?,?) ON CONFLICT DO NOTHING",
+          )
+          .run(
+            record.requestId,
+            record.agentId,
+            record.previousUpdate,
+            digest,
+            JSON.stringify(record),
+          ).changes === 1
+      );
+    },
+    savePublication(record: Publication) {
+      db.prepare("UPDATE publications SET record=? WHERE requestId=?").run(
+        JSON.stringify(record),
+        record.requestId,
+      );
+    },
+    // Only for a request that certainly reached no agent.
+    releasePublication(requestId: string) {
+      db.prepare("DELETE FROM publications WHERE requestId=?").run(requestId);
+    },
+    prefersDraft(sourceId: string) {
+      const row = db
+        .prepare(
+          `SELECT record FROM publications
+          WHERE json_extract(record, '$.sourceId')=?
+            AND json_extract(record, '$.draft') IS NOT NULL
+          ORDER BY rowid DESC LIMIT 1`,
+        )
+        .get(sourceId);
+      return !!row && !!toPublication(row).draft;
     },
     preferredAccount(
       sourceId: string,

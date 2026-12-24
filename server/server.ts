@@ -77,6 +77,7 @@ import { openActivity } from "./storage/activity.ts";
 import { backUpDaily } from "./storage/backups.ts";
 import { openDevices } from "./storage/devices.ts";
 import { openProjects } from "./storage/projects.ts";
+import { publish, readWork } from "./publish.ts";
 import { findWorktree } from "./worktrees.ts";
 
 const contentTypes = new Map([
@@ -281,9 +282,9 @@ export function createDucky(services: Services, publicOrigin?: string) {
     };
     return snapshot.parse({ ...result, agents: connect(result, refs) });
   }
-  async function overview(catalog: Catalog): Promise<Snapshot> {
-    const sources = catalog.sources.map((d) => d.project);
-    const visible = projects.visible(sources);
+  // Every agent with its task, whatever its project.
+  async function linkedAgents(catalog: Catalog) {
+    const visible = projects.visible(catalog.sources.map((d) => d.project));
     const found = await describeAgents(catalog);
     // Read after the wait, because a launch can change its record meanwhile.
     const assignments = visible.flatMap((p) => projects.assignments(p.id));
@@ -292,18 +293,27 @@ export function createDucky(services: Services, publicOrigin?: string) {
       rows.filter((a) => !a.launchId),
       isTask,
     );
+    const taskOf = (agent: Agent) => {
+      const ref = refs.get(agent.id);
+      return agent.taskId ?? (ref && "taskId" in ref ? ref.taskId : undefined);
+    };
+    return { visible, assignments, rows, refs, taskOf };
+  }
+  async function overview(catalog: Catalog): Promise<Snapshot> {
+    const sources = catalog.sources.map((d) => d.project);
+    const { visible, assignments, rows, refs, taskOf } =
+      await linkedAgents(catalog);
+    const requests = projects.publications();
     const references = [...refs.values()];
     const priority: string[] = [];
     const other: string[] = [];
     for (const agent of rows) {
-      const ref = refs.get(agent.id);
-      const id =
-        agent.taskId ?? (ref && "taskId" in ref ? ref.taskId : undefined);
+      const id = taskOf(agent);
       if (!id) continue;
       if (agent.unread || agent.launchId) priority.push(id);
       else other.push(id);
     }
-    const data = await services.readSources(
+    const reading = services.readSources(
       [...priority, ...other],
       {
         prNumbers: rows.flatMap((a) => (a.prNumber ? [a.prNumber] : [])),
@@ -319,6 +329,10 @@ export function createDucky(services: Services, publicOrigin?: string) {
       },
       visible,
     );
+    const [data, { unsent, sent }] = await Promise.all([
+      reading,
+      readWork(services, projects, catalog, rows, taskOf),
+    ]);
     const wanted = new Map(
       rows.flatMap((a) =>
         a.prNumber && a.prRepository
@@ -343,11 +357,24 @@ export function createDucky(services: Services, publicOrigin?: string) {
     );
     // The cache owns data.prs, so add to a copy.
     const prs = [...fetched.filter((p): p is PR => !!p), ...data.prs];
-    const connected = connect({ ...data, prs, agents: rows, sources }, refs);
+    const connected = connect(
+      { ...data, prs, agents: rows, sources },
+      refs,
+    ).map((a) => ({ ...a, unsent: unsent.get(a.id) }));
+    const publications = requests.filter((p) => {
+      const agent = rows.find((a) => a.id === p.agentId);
+      if (!agent) return false;
+      if (!sent.has(agent.id) || agent.updatedAt === p.previousUpdate)
+        return true;
+      // Later work of this agent is not the work of this request.
+      projects.savePublication({ ...p, done: true });
+      return false;
+    });
     return snapshot.parse({
       ...data,
       prs,
       assignments,
+      publications,
       agents: connected,
       sources,
       projects: visible,
@@ -485,6 +512,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
           "/api/selection",
           "/api/projects",
           "/api/launch",
+          "/api/publish",
           "/api/accounts",
           "/api/update",
         ].includes(url.pathname)
@@ -593,6 +621,18 @@ export function createDucky(services: Services, publicOrigin?: string) {
             await directory(),
             directory,
             projectSnapshot,
+            value,
+          );
+          return json(result.status, result.body);
+        }
+        if (url.pathname === "/api/publish") {
+          const result = await publish(
+            services,
+            projects,
+            async () => {
+              const catalog = await directory();
+              return { catalog, ...(await linkedAgents(catalog)) };
+            },
             value,
           );
           return json(result.status, result.body);
@@ -911,6 +951,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
                   pr,
                   wanted.data.orchestrator,
                   projects.allAssignments(),
+                  projects.publications(),
                 ),
               ),
             );

@@ -252,3 +252,53 @@ export async function resolvePRs(pending: Awaited<ReturnType<typeof github>>) {
   }
   return prs;
 }
+
+const branchAnswer = z.object({
+  data: z.object({
+    repository: z.object({
+      pullRequests: z.object({
+        nodes: z.array(
+          z.object({
+            number: z.number().int(),
+            isCrossRepository: z.boolean(),
+          }),
+        ),
+      }),
+      object: z.object({ oid: z.string() }).nullable(),
+    }),
+  }),
+});
+
+const branchQuery = `query($owner: String!, $name: String!, $branch: String!, $commit: GitObjectID!) {
+  repository(owner: $owner, name: $name) {
+    pullRequests(headRefName: $branch, states: OPEN, first: 10) {
+      nodes { number isCrossRepository }
+    }
+    object(oid: $commit) { oid }
+  }
+}`;
+
+// The open pull request of a branch, and whether GitHub has a commit.
+export async function readBranch(
+  read: Read,
+  repository: string,
+  branch: string,
+  commit: string,
+): Promise<Branch> {
+  if (!validRepository(repository)) throw Error("Invalid GitHub repository");
+  const [owner, name] = repository.split("/");
+  const { pullRequests, object } = branchAnswer.parse(
+    // -f sends a string as it is. -F would read a file or convert a number.
+    await read("gh", [
+      ...["api", "graphql", "-f", "owner=" + owner, "-f", "name=" + name],
+      ...["-f", "branch=" + branch, "-f", "commit=" + commit],
+      ...["-f", "query=" + branchQuery],
+    ]),
+  ).data.repository;
+  return {
+    prNumber: pullRequests.nodes.find((pr) => !pr.isCrossRepository)?.number,
+    pushed: !!object,
+  };
+}
+
+export type Branch = { prNumber?: number; pushed: boolean };
