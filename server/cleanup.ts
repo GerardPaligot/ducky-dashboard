@@ -1,13 +1,14 @@
 import { existsSync } from "node:fs";
 import { lstat, readdir, readFile } from "node:fs/promises";
 import { basename, isAbsolute, join, resolve, sep } from "node:path";
-import { occupied, worktreeReasons } from "../shared/launch.ts";
+import { worktreeReasons } from "../shared/launch.ts";
 import {
   orchestratorId,
   orchestratorNames,
   worktreeList,
   type Assignment,
   type OrchestratorId,
+  type Publication,
   type Worktree,
   type WorktreeList,
   type WorktreeRemoval,
@@ -27,7 +28,7 @@ import {
 import { type Projects, type Services } from "./services.ts";
 import { inBatches } from "./sources/cache.ts";
 import { noAccess, type Published, type Push } from "./sources/github.ts";
-import { alone } from "./worktrees.ts";
+import { alone, busy } from "./worktrees.ts";
 
 const week = 7 * 86_400_000;
 
@@ -115,20 +116,13 @@ interface Context {
   services: Services;
   catalog: Catalog;
   assignments: Assignment[];
+  publications: Publication[];
   linked: Set<string>;
   // Every worktree and workspace that exists, to find one inside another.
   folders: string[];
   // Projects whose worktrees Git could not list. One can be inside another.
   unlisted: string[];
 }
-
-const isRunning = (
-  catalog: Catalog,
-  assignments: Assignment[],
-  id: string,
-): boolean =>
-  occupied({ agents: catalog.agents, assignments }, id) ||
-  catalog.working.some((path) => inside(path, id));
 
 // Two projects can share a repository. Its main checkout names it.
 async function findRepositories(catalog: Catalog, projects: Projects) {
@@ -521,7 +515,7 @@ async function checkRepository(
             : folders.some((path) => path !== id && inside(path, id))
               ? "Another worktree is inside it."
               : undefined,
-      running: isRunning(catalog, assignments, id),
+      running: busy(catalog, id, assignments, context.publications),
       agents: agents
         .filter(
           ({ agent, cwd }) => agent.workspace.id === id || inside(cwd, id),
@@ -621,6 +615,7 @@ async function check(
     services,
     catalog,
     assignments: projects.allAssignments(),
+    publications: projects.publications(),
     linked: projects.linkedWorkspaces(),
     folders,
     unlisted,
@@ -670,7 +665,7 @@ async function changed(
   if ((await isGone(id)) !== missing) return "Its folder changed.";
   if (catalog.errors.length && !missing)
     return `Ducky could not check ${toolNames(catalog.errors)}.`;
-  if (isRunning(catalog, projects.allAssignments(), id))
+  if (busy(catalog, id, projects.allAssignments(), projects.publications()))
     return worktreeReasons.occupied;
   if (projects.linkedWorkspaces().has(id)) return "A project in Ducky uses it.";
 }

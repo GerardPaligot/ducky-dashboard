@@ -17,6 +17,15 @@ const longestRestart = 5 * 60000;
 // A reload would lose a form that is being filled in.
 const filling = () => !!document.querySelector(".project-form");
 
+// This page runs until the new one answers. Another reload would cancel the
+// first one, and a slow page would never load.
+let reloading = false;
+function reload() {
+  if (reloading) return;
+  reloading = true;
+  location.reload();
+}
+
 export type Update = ReturnType<typeof useUpdate>;
 
 // Follows the version of Ducky, and reloads the page when another one is live.
@@ -39,7 +48,7 @@ export function useUpdate(
       const response = await fetch("/api/update", { signal });
       // A release older than updates went live, and has its own page.
       if (response.status === 404 && first.current && !removing && !filling())
-        location.reload();
+        reload();
       if (!response.ok) throw new Error();
       return updateStatus.nullable().parse(await response.json());
     },
@@ -62,7 +71,7 @@ export function useUpdate(
     if (first.current === commit || live.data.run?.active) return;
     if (removing || filling()) return;
     sessionStorage.setItem(reloaded, "1");
-    location.reload();
+    reload();
   }, [live.dataUpdatedAt]);
   const request = useMutation({
     mutationFn: async (wanted: UpdateRequest) => {

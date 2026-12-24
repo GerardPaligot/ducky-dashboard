@@ -1,15 +1,17 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowUpRight, Bot, ChevronRight, GitPullRequest } from "lucide-react";
+import { Fragment } from "react";
 import {
   AgentActions,
   ReviewButtons,
   type Context,
-  type Draft,
 } from "../components/AgentActions.tsx";
 import { AgentLink } from "../components/AgentLink.tsx";
+import { Publish } from "../components/Publish.tsx";
 import { TaskRelations, TaskState } from "../components/TaskState.tsx";
-import { reviewLabel } from "../lib/labels.ts";
+import { reviewLabel, unresolvedLabel } from "../lib/labels.ts";
+import { type Overlay } from "../lib/navigation.ts";
 import {
   age,
   agentEntry,
@@ -66,7 +68,7 @@ export function TaskPanel({
 }: Context & {
   task: Task;
   open: (entry: Entry) => void;
-  show: (draft: Draft) => void;
+  show: (o: Overlay) => void;
 }) {
   const assignments =
     data.assignments?.filter((a) => a.taskId === task.id) ?? [];
@@ -126,29 +128,36 @@ export function TaskPanel({
             (p) => p.id === assignment?.profile,
           )?.label;
           return (
-            <div className="session" key={a.id}>
-              <button className="row" onClick={() => open(agentEntry(a))}>
-                <Bot />
-                <b>
-                  <span>{a.title}</span>
-                  <small>
-                    {a.provider} · {orchestratorNames[a.orchestrator]} ·{" "}
-                    {profile === a.title
-                      ? "Assigned"
-                      : (profile ??
-                        (assignedTaskIds(a, data).includes(task.id)
-                          ? "Linked"
-                          : "Same name"))}{" "}
-                    {assignment?.prNumber && "· #" + assignment.prNumber}
-                  </small>
-                </b>
-                <span className={"status " + a.status}>
-                  <i />
-                  {a.status}
-                </span>
-              </button>
-              <AgentLink agent={a} />
-            </div>
+            <Fragment key={a.id}>
+              <div className="session">
+                <button className="row" onClick={() => open(agentEntry(a))}>
+                  <Bot />
+                  <b>
+                    <span>{a.title}</span>
+                    <small>
+                      {a.provider} · {orchestratorNames[a.orchestrator]} ·{" "}
+                      {profile === a.title
+                        ? "Assigned"
+                        : (profile ??
+                          (assignedTaskIds(a, data).includes(task.id)
+                            ? "Linked"
+                            : "Same name"))}{" "}
+                      {assignment?.prNumber && "· #" + assignment.prNumber}
+                    </small>
+                  </b>
+                  <span className={"status " + a.status}>
+                    <i />
+                    {a.status}
+                  </span>
+                </button>
+                <AgentLink agent={a} />
+              </div>
+              <Publish
+                agent={a}
+                data={data}
+                ask={(agent) => show({ kind: "publish", agent })}
+              />
+            </Fragment>
           );
         })}
         {missing.map((x) => (
@@ -181,6 +190,7 @@ export function TaskPanel({
                 <small>
                   {pr.branch} · {pr.draft ? "Draft" : reviewLabel[pr.review]}
                 </small>
+                {unresolvedLabel(pr) && <small>{unresolvedLabel(pr)}</small>}
               </b>
               {pr.ci && <span className={pr.ci}>CI {pr.ci}</span>}
             </button>
@@ -204,7 +214,7 @@ export function TaskPanel({
                   Fix CI
                 </button>
               )}
-              {pr.review === "changes" && (
+              {(pr.review === "changes" || !!pr.unresolved) && (
                 <button
                   className="secondary"
                   onClick={() =>

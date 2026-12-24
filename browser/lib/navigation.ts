@@ -32,9 +32,11 @@ export type Overlay =
   | { kind: "search" }
   | { kind: "start"; entry?: Entry }
   | { kind: "stop"; agent: Agent }
-  | { kind: "version"; type: UpdateRequest["type"] }
   // The list that the owner read, even if a new check changes it.
-  | { kind: "worktrees"; worktrees: Worktree[] };
+  | { kind: "worktrees"; worktrees: Worktree[] }
+  // `source` is the panel to return to.
+  | { kind: "publish"; agent: Agent; source?: Entry }
+  | { kind: "version"; type: UpdateRequest["type"] };
 
 export function projectRoute() {
   const [, projectId, task] =

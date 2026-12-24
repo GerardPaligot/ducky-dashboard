@@ -37,6 +37,13 @@ page (browser/) ── GET /api/snapshot every 15 s ──▶ server (server/) �
 2. The page sends one removal per request, with the commit it showed. The server checks that worktree again without a cache, inside `alone`, and refuses if anything changed. GitHub can take seconds to answer, so the server reads the commit and the agents once more after it.
 3. The tool that manages the worktree removes it, or Git does. Nothing is ever forced. The result comes from what Git and the disk show after, not from the answer of the tool.
 
+## A request to send work
+
+1. `server/publish.ts` finds the worktrees with work that GitHub does not have, and the one agent of each that can send it. It reads Git first and asks GitHub only when something is left. Only the overview does this, because a project does not know every agent of a worktree.
+2. The page shows the message of `shared/publish.ts`. `POST /api/publish` reads everything again without the cache, rebuilds the message and refuses a mismatch.
+3. The request is reserved, sent and confirmed like a launch, in the same turn of the worktree. This route is the only one that sends to a checkout with changes.
+4. The request is over when GitHub has the work. Until then, `publicationState` says if it was sent, is not confirmed, or left work that is not pushed.
+
 ## An update
 
 1. `server/sources/main.ts` reads the commits of `main` and their CI with one `gh` call. `server/updates.ts` offers the latest one that passed and is newer than the live release.
@@ -52,6 +59,7 @@ page (browser/) ── GET /api/snapshot every 15 s ──▶ server (server/) �
 - **`DUCKY_REPOSITORY` is the followed checkout**, not this one. It sets the GitHub repository and the project for global runs.
 - **An account is never guessed.** `accountFor` in `shared/launch.ts` chooses it for the page and the server. A lost default gives no account. Names can be email addresses, so only `/api/accounts` returns them. Everything else holds the ID.
 - **Commands, not APIs.** The server runs CLIs that are already signed in, so it holds no credentials.
+- **Ducky never writes to GitHub.** Agents do, with `gh`, when the prompt allows it. `comments` in a launch holds the account and the audience that the form showed, and the server refuses the launch if either changed.
 - **Two listeners.** Port 4179 trusts this Mac. Port 4180 exists only with `DUCKY_PUBLIC_ORIGIN` and requires a paired device. The listener decides the rules, never a header.
 - **A release is a commit.** It comes from GitHub, never from this folder, except with `npm run release -- local`. The Mac service runs `~/.ducky/current`, a link to a folder made by `deploy/release.mjs`. The workspace is only for development. `server/storage/backups.ts` copies the database each day and before each release, on this Mac only.
 - **Ducky stays on the Mac.** The VPS only forwards requests through a tunnel that the Mac opens.

@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { type CI, type PR } from "../../shared/schema.ts";
+import {
+  commenter,
+  type CI,
+  type Commenter,
+  type PR,
+} from "../../shared/schema.ts";
 import { asanaReferences, issueReferences } from "../../shared/tasks.ts";
 import { cached } from "./cache.ts";
 import { type Read } from "./run.ts";
@@ -112,14 +117,109 @@ function prTaskIds(row: z.infer<typeof pullRequest>) {
   ];
 }
 
+async function graphql(
+  read: Read,
+  repo: string,
+  fields: string,
+): Promise<unknown> {
+  const [owner, name] = repo.split("/");
+  return read("gh", [
+    ...["api", "graphql", "-f", "owner=" + owner, "-f", "name=" + name],
+    "-f",
+    `query=query($owner: String!, $name: String!) { ${fields} }`,
+  ]);
+}
+
+const threadPages = z.object({
+  data: z.object({
+    repository: z.record(
+      z.string(),
+      z.object({
+        reviewThreads: z.object({
+          nodes: z.array(z.object({ isResolved: z.boolean() })),
+          pageInfo: z.object({
+            hasNextPage: z.boolean(),
+            endCursor: z.string().nullable(),
+          }),
+        }),
+      }),
+    ),
+  }),
+});
+
+// How many review threads each pull request still has open. gh pr list does not
+// say it.
+export async function readUnresolved(
+  read: Read,
+  repo: string,
+  numbers: number[],
+): Promise<Map<number, number>> {
+  const counts = new Map<number, number>();
+  let pages = numbers.map((number) => ({ number, after: "" }));
+  while (pages.length) {
+    const fields = pages.map(
+      ({ number, after }) =>
+        `p${number}: pullRequest(number: ${number}) { reviewThreads(first: 100${after && ", after: " + JSON.stringify(after)}) { nodes { isResolved } pageInfo { hasNextPage endCursor } } }`,
+    );
+    const { repository } = threadPages.parse(
+      await graphql(
+        read,
+        repo,
+        `repository(owner: $owner, name: $name) { ${fields.join(" ")} }`,
+      ),
+    ).data;
+    pages = pages.flatMap(({ number }) => {
+      const { nodes, pageInfo } = repository["p" + number].reviewThreads;
+      const open = nodes.filter((thread) => !thread.isResolved).length;
+      counts.set(number, (counts.get(number) ?? 0) + open);
+      if (!pageInfo.hasNextPage) return [];
+      if (!pageInfo.endCursor) throw Error("Incomplete review threads");
+      return [{ number, after: pageInfo.endCursor }];
+    });
+  }
+  return counts;
+}
+
+export async function readCommenter(
+  read: Read,
+  repo: string,
+): Promise<Commenter> {
+  const { viewer, repository } = z
+    .object({
+      data: z.object({
+        viewer: z.object({ login: z.string() }),
+        repository: z.object({ visibility: z.string() }),
+      }),
+    })
+    .parse(
+      await graphql(
+        read,
+        repo,
+        "viewer { login } repository(owner: $owner, name: $name) { visibility }",
+      ),
+    ).data;
+  return commenter.parse({
+    account: viewer.login,
+    audience: repository.visibility.toLowerCase(),
+  });
+}
+
 export async function toPR(
   read: Read,
   repo: string,
   row: z.infer<typeof pullRequest>,
   reviewRequestedFromMe: boolean,
+  readThreads: () => Promise<Map<number, number>>,
   taskIds = prTaskIds(row),
 ): Promise<PR> {
-  const checks = (await currentChecks(read, repo, row))
+  const [current, unresolved] = await Promise.all([
+    currentChecks(read, repo, row),
+    readThreads().then(
+      (counts) => counts.get(row.number),
+      () => undefined,
+    ),
+  ]);
+  const checks = current
     .filter((c) => c.conclusion !== "SKIPPED" && c.conclusion !== "NEUTRAL")
     .map((c) => ({
       name: c.name || c.context || "Check",
@@ -163,6 +263,7 @@ export async function toPR(
     draft: row.isDraft,
     updatedAt: row.updatedAt,
     reviewRequestedFromMe,
+    unresolved,
   };
 }
 
@@ -348,6 +449,11 @@ export async function github(read: Read, repo: string, team = false) {
   const rows = new Map(mine.map((row) => [row.number, row]));
   for (const row of requests) rows.set(row.number, row);
   const requested = new Set(requests.map((row) => row.number));
+  // One call for all of them, only when one is resolved.
+  const threads = cached(
+    () => readUnresolved(read, repo, [...rows.keys()]),
+    60,
+  );
   return [...rows.values()].map((row) => {
     const taskIds = prTaskIds(row);
     return {
@@ -356,7 +462,8 @@ export async function github(read: Read, repo: string, team = false) {
       branch: row.isCrossRepository === false ? row.headRefName : undefined,
       taskIds,
       resolve: cached(
-        () => toPR(read, repo, row, requested.has(row.number), taskIds),
+        () =>
+          toPR(read, repo, row, requested.has(row.number), threads, taskIds),
         60,
       ),
     };
@@ -372,3 +479,53 @@ export async function resolvePRs(pending: Awaited<ReturnType<typeof github>>) {
   }
   return prs;
 }
+
+const branchAnswer = z.object({
+  data: z.object({
+    repository: z.object({
+      pullRequests: z.object({
+        nodes: z.array(
+          z.object({
+            number: z.number().int(),
+            isCrossRepository: z.boolean(),
+          }),
+        ),
+      }),
+      object: z.object({ oid: z.string() }).nullable(),
+    }),
+  }),
+});
+
+const branchQuery = `query($owner: String!, $name: String!, $branch: String!, $commit: GitObjectID!) {
+  repository(owner: $owner, name: $name) {
+    pullRequests(headRefName: $branch, states: OPEN, first: 10) {
+      nodes { number isCrossRepository }
+    }
+    object(oid: $commit) { oid }
+  }
+}`;
+
+// The open pull request of a branch, and whether GitHub has a commit.
+export async function readBranch(
+  read: Read,
+  repository: string,
+  branch: string,
+  commit: string,
+): Promise<Branch> {
+  if (!validRepository(repository)) throw Error("Invalid GitHub repository");
+  const [owner, name] = repository.split("/");
+  const { pullRequests, object } = branchAnswer.parse(
+    // -f sends a string as it is. -F would read a file or convert a number.
+    await read("gh", [
+      ...["api", "graphql", "-f", "owner=" + owner, "-f", "name=" + name],
+      ...["-f", "branch=" + branch, "-f", "commit=" + commit],
+      ...["-f", "query=" + branchQuery],
+    ]),
+  ).data.repository;
+  return {
+    prNumber: pullRequests.nodes.find((pr) => !pr.isCrossRepository)?.number,
+    pushed: !!object,
+  };
+}
+
+export type Branch = { prNumber?: number; pushed: boolean };

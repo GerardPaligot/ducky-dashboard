@@ -13,6 +13,24 @@ export const orchestratorNames: Record<OrchestratorId, string> = {
   orca: "Orca",
 };
 
+// The work of an agent that GitHub does not have.
+const unsent = z.object({
+  repository: text,
+  branch: text,
+  // The default branch.
+  base: text,
+  files: z.number(),
+  // The open pull request of the branch, if there is one.
+  prNumber: z.number().optional(),
+  taskId: text.optional(),
+  // The last choice in this project.
+  draft: z.boolean(),
+  // Why the agent cannot be asked to send it now.
+  blocked: text.optional(),
+});
+
+export type Unsent = z.infer<typeof unsent>;
+
 export const agent = z.object({
   orchestrator: orchestratorId,
   canStop: z.boolean(),
@@ -35,6 +53,7 @@ export const agent = z.object({
   prNumber: z.number().optional(),
   prRepository: text.optional(),
   prVia: z.enum(["title", "branch", "request"]).optional(),
+  unsent: unsent.optional(),
   workspace: z.object({ id: text, name: text }).optional(),
   taskLinks: z
     .array(
@@ -95,6 +114,8 @@ export const pr = z.object({
   reviewRequestedFromMe: z.boolean().optional(),
   draft: z.boolean().optional(),
   updatedAt: text.optional(),
+  // Review threads from anyone. Absent when Ducky could not read them.
+  unresolved: z.number().optional(),
 });
 
 export const taskContext = z.object({
@@ -345,8 +366,18 @@ export const instructionLimit = { project: 4096, global: 8192 };
 
 export const instructions = text.regex(/^[^\0]*$/u);
 
+// The GitHub account that posts comments, and who can read them.
+export const commenter = z.strictObject({
+  account: text.regex(/^[a-zA-Z0-9_-]{1,64}$/),
+  audience: z.enum(["public", "internal", "private"]),
+});
+
+export type Commenter = z.infer<typeof commenter>;
+
 export const launchRequest = z.strictObject({
   ...launchFields,
+  // What the form showed. Its presence lets the reviewer post comments.
+  comments: commenter.optional(),
   account: accountId.optional(),
   includeRelated: z.boolean().optional(),
   instructions: instructions.max(instructionLimit.project),
@@ -372,6 +403,34 @@ export const assignment = z.object({
 });
 
 export type Assignment = z.infer<typeof assignment>;
+
+// A request to an agent to send its work to GitHub.
+export const publishRequest = z.strictObject({
+  requestId: z.uuid(),
+  agentId: id,
+  updatedAt: text.min(1).max(64),
+  draft: z.boolean(),
+  prompt: text.min(1).max(8192),
+});
+
+export type PublishRequest = z.infer<typeof publishRequest>;
+
+export const publication = z.object({
+  requestId: z.uuid(),
+  agentId: id,
+  sourceId: resourceId,
+  prNumber: z.number().optional(),
+  // Only for a new pull request.
+  draft: z.boolean().optional(),
+  status: z.enum(["started", "uncertain"]),
+  createdAt: text,
+  // The `updatedAt` of the agent when the request was sent.
+  previousUpdate: text,
+  // Set once GitHub had the work after this request.
+  done: z.boolean().optional(),
+});
+
+export type Publication = z.infer<typeof publication>;
 
 // The worktree that already has the branch of a pull request, or why it cannot be shared.
 export const worktreeOffer = z.union([
@@ -469,6 +528,8 @@ export type Activity = z.infer<typeof activity>;
 export const snapshot = z.object({
   activity: z.array(activity).optional(),
   assignments: z.array(assignment).optional(),
+  // The latest request of each agent that is not done.
+  publications: z.array(publication).optional(),
   sources: z.array(sourceProject).optional(),
   projects: z.array(duckyProject).optional(),
   agents: z.array(agent),
@@ -509,6 +570,7 @@ const globalRequest = launchRequest
     worktreeId: true,
     prNumber: true,
     revision: true,
+    comments: true,
     includeRelated: true,
   })
   .extend({ instructions: instructions.max(instructionLimit.global) });

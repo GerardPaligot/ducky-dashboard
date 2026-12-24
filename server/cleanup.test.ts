@@ -25,6 +25,7 @@ import { createOrca } from "./orchestrators/orca.ts";
 import { createPaseo } from "./orchestrators/paseo.ts";
 import { createDucky } from "./server.ts";
 import { createSources } from "./sources/index.ts";
+import { openProjects } from "./storage/projects.ts";
 
 process.env.PASEO_HOME = mkdtempSync(join(tmpdir(), "ducky-paseo-home-"));
 delete process.env.PASEO_HOST;
@@ -237,7 +238,12 @@ function fixture() {
 
 type Fixture = ReturnType<typeof fixture>;
 
-async function serve(t: TestContext, f: Fixture, enabled = [f.root]) {
+async function serve(
+  t: TestContext,
+  f: Fixture,
+  enabled = [f.root],
+  dbPath = ":memory:",
+) {
   const none = { tasks: [], prs: [], issues: [], errors: {} };
   const server = createDucky({
     orchestrators: [createOrca(f.orca.run), createPaseo(f.paseo.run)],
@@ -252,6 +258,7 @@ async function serve(t: TestContext, f: Fixture, enabled = [f.root]) {
     ...unwatched,
     readPublished: createSources(f.github.run).readPublished,
     readTrace: async () => "",
+    dbPath,
   }).local.listen(0, "127.0.0.1");
   t.after(() => server.close());
   await once(server, "listening");
@@ -940,6 +947,37 @@ for (const [name, reason, change] of during)
     assert.match(body.error, reason);
     kept(f, path);
   });
+
+test("A request to send work keeps the worktree until its agent answers", async (t) => {
+  const f = fixture();
+  const path = f.add("topic");
+  f.paseo.own.push(path);
+  f.paseo.workspaces.push({
+    workspaceId: "topic",
+    name: "Topic",
+    project: "App",
+    cwd: path,
+  });
+  f.paseo.agents.push(f.agent("one", path, { workspaceId: "topic" }));
+  const dbPath = join(f.tmp, "ducky.sqlite");
+  const { find, remove } = await serve(t, f, [f.root], dbPath);
+  const row = await find(path);
+  assert.equal(row.group, "safe");
+  openProjects(dbPath).reservePublication(
+    {
+      requestId: "00000000-0000-4000-8000-000000000001",
+      agentId: "one",
+      sourceId: f.root,
+      status: "uncertain",
+      createdAt: old.toISOString(),
+      previousUpdate: old.toISOString(),
+    },
+    "digest",
+  );
+  assert.equal((await find(path)).group, "active");
+  assert.equal((await remove(confirm(row))).status, 409);
+  kept(f, path);
+});
 
 test("A folder that came back is not forgotten", async (t) => {
   const f = fixture();

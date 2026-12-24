@@ -45,6 +45,11 @@ export const unwatched = {
     branches: new Map(),
     pushed: new Set<string>(),
   }),
+  readBranch: async () => ({ pushed: true }),
+  readCommenter: async () => ({
+    account: "sample-owner",
+    audience: "public" as const,
+  }),
   sendPush: async () => true,
 };
 

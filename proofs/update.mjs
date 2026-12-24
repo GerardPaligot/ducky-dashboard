@@ -37,19 +37,33 @@ try {
   let status = { live, previous, offer, sending: 0 };
   let online = true;
   let loads = 0;
+  let checks = 0;
+  let slow = false;
   const sent = [];
+  async function afterChecks(count) {
+    const wanted = checks + count;
+    const end = Date.now() + 6000;
+    while (checks < wanted) {
+      assert.ok(Date.now() < end, "The page stopped checking its version.");
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+  }
   await page.clock.install();
   await page.route("**/*", (route) => {
     const request = route.request();
     const url = new URL(request.url());
     if (url.origin !== base) return route.abort();
-    if (url.pathname === "/") loads++;
+    if (url.pathname === "/") {
+      loads++;
+      if (slow) return afterChecks(2).then(() => route.continue());
+    }
     if (!url.pathname.startsWith("/api/")) return route.continue();
     if (!online) return route.abort();
     if (request.method() === "POST") {
       sent.push([url.pathname, request.postDataJSON()]);
       return route.fulfill({ json: { ok: true } });
     }
+    if (url.pathname === "/api/update") checks++;
     if (url.pathname === "/api/update")
       return route.fulfill(
         status ? { json: status } : { status: 404, json: {} },
@@ -167,10 +181,14 @@ try {
   await page.reload();
   await see("Restarting");
   const before = loads;
+  // The old page still checks its version while the new one is slow to answer.
+  // Another reload would cancel the first one.
+  slow = true;
   status = undefined;
   await page.clock.runFor(1500);
   await page.locator(".version").waitFor({ state: "detached" });
   assert.equal(loads, before + 1);
+  slow = false;
 
   const message = "ccccccc does not answer. aaaaaaa is live again.";
   status = {

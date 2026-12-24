@@ -391,6 +391,38 @@ try {
     await preview.innerText(),
     /pull\/8431[\s\S]*Check keyboard focus/,
   );
+  // Posting is a choice of each form, for this profile only.
+  const posting = dialog.getByLabel("Post comments on the PR");
+  assert(!(await posting.isChecked()));
+  assert.doesNotMatch(await preview.innerText(), /You may publish/);
+  await posting.check();
+  await dialog
+    .getByText("sample-owner will post the comments on GitHub.")
+    .waitFor();
+  await dialog.getByText(/^.*Everyone can read them/).waitFor();
+  assert.match(
+    await preview.innerText(),
+    /prints sample-owner,[\s\S]*example\/android\/pulls\/8431\/reviews/,
+  );
+  await posting.scrollIntoViewIfNeeded();
+  await shots("launch-comments-light");
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth));
+  await posting.scrollIntoViewIfNeeded();
+  await shots("launch-comments-mobile");
+  await page.setViewportSize({ width: 1500, height: 1000 });
+  await profile.selectOption("challenger");
+  assert.equal(await posting.count(), 0);
+  await profile.selectOption("reviewer");
+  assert(!(await posting.isChecked()));
+  await posting.check();
+  await button("Cancel").click();
+  await dialog.getByText("New agent").click();
+  await dialog.getByText(/Prompt preview/).click();
+  await profile.selectOption("reviewer");
+  assert(!(await posting.isChecked()));
+  await dialog.getByLabel("Pull request").selectOption("8431");
+  assert.doesNotMatch(await preview.innerText(), /You may publish/);
   await shots("launch-light");
   await button("Launch agent").click();
   await dialog.getByText("PR reviewer", { exact: true }).first().waitFor();
@@ -422,6 +454,14 @@ try {
     .getByRole("button")
     .allInnerTexts();
   assert.deepEqual(names.slice(1, 3), ["Review PR", "Interrogate"]);
+  // Nobody requested changes, but two comments are open.
+  await dialog.getByText("2 unresolved comments", { exact: true }).waitFor();
+  await button("Address feedback").click();
+  await dialog.getByText(/resolve robot comments with your GitHub/).waitFor();
+  assert.equal(await profile.inputValue(), "review-fixer");
+  assert.equal(await posting.count(), 0);
+  await shots("task-feedback-light");
+  await button("Cancel").click();
   await page.setViewportSize({ width: 390, height: 844 });
   await button("Interrogate").first().scrollIntoViewIfNeeded();
   await shots("task-reviews-mobile");
@@ -437,6 +477,7 @@ try {
   // The panel of the PR starts both reviews without a task.
   await dialog.locator(".task-pr .row").first().click();
   await dialog.getByText("Address feedback", { exact: true }).waitFor();
+  await dialog.getByText("2 unresolved comments", { exact: true }).waitFor();
   await shots("pr-reviews-light");
   await page.setViewportSize({ width: 390, height: 844 });
   await shots("pr-reviews-mobile");
@@ -598,6 +639,7 @@ try {
   await dialog.getByText("Blocked by 1 task").waitFor();
   // Its pull request has no CI and no review.
   await dialog.getByText("sync-offline · No review").waitFor();
+  await dialog.getByText("1 unresolved comment", { exact: true }).waitFor();
   assert.equal(await dialog.getByText(/\bCI\b|unknown/).count(), 0);
   await shots("issue-panel-dark");
   await dialog.getByText("New agent").click();
@@ -646,6 +688,11 @@ try {
     .waitFor();
   await page.keyboard.press("Escape");
   await page.setViewportSize({ width: 1500, height: 1000 });
+  // A task opened outside its project shows the comments too.
+  await map.getByText("Resolve edits made offline").click();
+  await dialog.getByText("1 unresolved comment", { exact: true }).waitFor();
+  await shots("linked-comments-dark");
+  await page.keyboard.press("Escape");
   await map.getByText("Sync notes between devices").click();
   await button("Run with dstack").click();
   assert.match(await preview.textContent(), /issues\/12 with gh/);
@@ -871,6 +918,88 @@ try {
   await shots("worktrees-light");
   await button("Remove 3 worktrees").click();
   await shots("worktrees-confirm-light");
+  await page.keyboard.press("Escape");
+
+  // Sending the work of a finished agent.
+  await page.goto(base + "/?demo#projects/notes/tasks/example%2Fnotes%2312");
+  await page.reload();
+  const fits = async () =>
+    assert(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth));
+  // Takes the same view on a phone and in both themes.
+  const views = async (name) => {
+    for (const theme of ["light", "dark"]) {
+      await page.evaluate((value) => {
+        document.documentElement.dataset.theme = value;
+      }, theme);
+      await shots(name + "-" + theme);
+      await page.setViewportSize({ width: 390, height: 844 });
+      await fits();
+      await shots(name + "-mobile-" + theme);
+      await page.setViewportSize({ width: 1500, height: 1000 });
+    }
+  };
+  const draft = dialog.getByLabel("Open as a draft");
+  await button("Open PR").waitFor();
+  await views("publish-task");
+  await button("Open PR").click();
+  await dialog.getByText("sync-notes", { exact: true }).waitFor();
+  await dialog
+    .locator(".line")
+    .filter({ hasText: "Changed files" })
+    .getByText("3", { exact: true })
+    .waitFor();
+  assert.match(
+    await preview.innerText(),
+    /against `main`, ready for review[\s\S]*^Fixes #12$/m,
+  );
+  assert(await preview.evaluate((el) => el.scrollHeight <= el.clientHeight));
+  assert(!(await draft.isChecked()));
+  assert.equal(await dialog.getByText("will not link one").count(), 0);
+  await draft.check();
+  assert.match(await preview.innerText(), /as a draft/);
+  await views("publish-confirm");
+  await button("Cancel").click();
+  assert.equal(await dialog.getByText("Request sent").count(), 0);
+  await button("Open PR").click();
+  await draft.check();
+  await button("Send").click();
+  await page.getByText("Demo · Request sent").waitFor();
+  await dialog.getByText("Request sent", { exact: true }).waitFor();
+  assert.equal(await button("Open PR").count(), 0);
+  await views("publish-sent");
+  // The agent stops before it pushes.
+  await dialog.locator(".session .row").first().click();
+  await button("Stop").click();
+  await button("Confirm stop").click();
+  await dialog.getByText("Not pushed", { exact: true }).waitFor();
+  await button("Open PR").click();
+  assert(await draft.isChecked());
+  await button("Cancel").click();
+  await page.keyboard.press("Escape");
+  await map.getByText("View all").click();
+  await board.getByText("Not pushed").waitFor();
+  await shots("publish-attention");
+  await board.getByText("Sync notes between devices").first().click();
+  await button("Open PR").waitFor();
+  await page.keyboard.press("Escape");
+  await nav.getByRole("button", { name: "Overview" }).click();
+  await page.keyboard.press("Control+k");
+  await dialog.getByRole("textbox").fill("Port privacy controls");
+  await dialog.getByText("Port privacy controls", { exact: true }).click();
+  await button("Push to #8428").waitFor();
+  await views("publish-agent");
+  await button("Push to #8428").click();
+  assert.match(await preview.innerText(), /update pull request #8428/);
+  assert.equal(await draft.count(), 0);
+  await views("publish-push");
+  // Cancel returns to the agent.
+  await button("Cancel").click();
+  await dialog
+    .getByRole("heading", { name: "Port privacy controls" })
+    .waitFor();
+  await button("Push to #8428").click();
+  await button("Send").click();
+  await dialog.getByText("Request sent", { exact: true }).waitFor();
   await page.keyboard.press("Escape");
   assert.deepEqual(requests, []);
   await page.goto(base);
@@ -1221,6 +1350,70 @@ try {
   await map.getByText("Linked only").waitFor();
   await map.getByText("Example task").waitFor();
   await shots("linked-agents");
+  // A request that failed is sent again with the same ID.
+  const unsent = {
+    repository: "example/android",
+    branch: "topic",
+    base: "develop",
+    files: 2,
+    draft: false,
+  };
+  const sender = {
+    ...scoped.agents.find((a) => a.id === "done"),
+    unsent,
+  };
+  synthetic.agents = [sender];
+  const sends = [];
+  await page.route("**/api/publish", (route) => {
+    const sent = route.request().postDataJSON();
+    sends.push(sent);
+    if (sends.length === 1)
+      return route.fulfill({
+        status: 409,
+        json: { error: "Test refusal. Ducky sent nothing." },
+      });
+    const publication = {
+      requestId: sent.requestId,
+      agentId: sent.agentId,
+      sourceId: "p1",
+      draft: sent.draft,
+      status: "uncertain",
+      createdAt: new Date().toISOString(),
+      previousUpdate: sent.updatedAt,
+    };
+    synthetic.publications = [publication];
+    return route.fulfill({ json: { publication } });
+  });
+  await page.reload();
+  await map.getByText("Finished without PR").first().click();
+  await button("Open PR").click();
+  await dialog.getByText("will not link one").waitFor();
+  await views("publish-no-task");
+  const request = await preview.innerText();
+  await button("Send").click();
+  await dialog.getByText("Test refusal. Ducky sent nothing.").waitFor();
+  await button("Send").click();
+  await dialog
+    .getByText("Not confirmed. Check the agent in Paseo before you send again.")
+    .waitFor();
+  assert(await button("Open PR").isDisabled());
+  assert.deepEqual(sends[0], sends[1]);
+  assert.deepEqual(sends[0], {
+    requestId: sends[0].requestId,
+    agentId: "done",
+    updatedAt: sender.updatedAt,
+    draft: false,
+    prompt: request,
+  });
+  await shots("publish-uncertain");
+  sender.unsent = { ...unsent, blocked: "Another agent is working." };
+  synthetic.publications = [];
+  await page.reload();
+  await map.getByText("Finished without PR").first().click();
+  await dialog.getByText("Another agent is working.").waitFor();
+  assert(await button("Open PR").isDisabled());
+  await shots("publish-blocked");
+  await page.keyboard.press("Escape");
   if (process.env.DUCKY_LIVE_READ === "1") {
     const live = await browser.newPage();
     live.on("pageerror", () => failures.push("Live render failed"));
