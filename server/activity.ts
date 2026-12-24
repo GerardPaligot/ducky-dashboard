@@ -13,7 +13,14 @@ export type Seen = {
   agents: Record<string, ActivityKind | "">;
   prs: Record<
     string,
-    { title: string; url: string; number: number; kinds: ActivityKind[] }
+    {
+      title: string;
+      url: string;
+      number: number;
+      kinds: ActivityKind[];
+      // Absent while nobody knows, and in what older versions stored.
+      conflicts?: boolean;
+    }
   >;
   tasks: string[];
   // The task lists that were read before: "asana", or a repository. Absent in
@@ -65,12 +72,24 @@ export async function compare(
       ...(pr.review === "approved" ? (["pr-approved"] as const) : []),
     ];
     const before = seen?.prs[item];
-    next.prs[item] = { title: pr.title, url: pr.url, number: pr.number, kinds };
+    next.prs[item] = {
+      title: pr.title,
+      url: pr.url,
+      number: pr.number,
+      kinds,
+      conflicts: pr.conflicts ?? before?.conflicts,
+    };
     if (!seen) continue;
-    for (const kind of kinds)
-      // A PR seen for the first time may have failed days ago.
-      if (before ? !before.kinds.includes(kind) : kind === "pr-requested")
-        found.push({ kind, item, title: pr.title, url: pr.url });
+    for (const kind of kinds) {
+      const news = !before
+        ? // A PR seen for the first time may have failed days ago.
+          kind === "pr-requested"
+        : kind === "pr-conflicts"
+          ? // A first answer can be about an old conflict.
+            before.conflicts === false
+          : !before.kinds.includes(kind);
+      if (news) found.push({ kind, item, title: pr.title, url: pr.url });
+    }
   }
   for (const [item, pr] of Object.entries(seen?.prs ?? {})) {
     if (next.prs[item]) continue;

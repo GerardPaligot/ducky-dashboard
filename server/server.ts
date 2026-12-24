@@ -20,6 +20,7 @@ import {
   profiles,
   projectRequest,
   provider,
+  quietRequest,
   selection,
   snapshot,
   updateRequest,
@@ -77,6 +78,7 @@ import { openActivity } from "./storage/activity.ts";
 import { backUpDaily } from "./storage/backups.ts";
 import { openDevices } from "./storage/devices.ts";
 import { openProjects } from "./storage/projects.ts";
+import { openPulls } from "./storage/pulls.ts";
 import { findWorktree } from "./worktrees.ts";
 
 const contentTypes = new Map([
@@ -117,6 +119,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
   const projects = openProjects(services.dbPath ?? ":memory:");
   const devices = openDevices(services.dbPath ?? ":memory:");
   const activity = openActivity(services.dbPath ?? ":memory:");
+  const pulls = openPulls(services.dbPath ?? ":memory:");
   // Anyone can mention an issue. It is a task only in a repository that is linked.
   const isTask = (id: string) =>
     !issueRepository(id) || projects.list().some((p) => ownsIssue(p, id));
@@ -272,6 +275,9 @@ export function createDucky(services: Services, publicOrigin?: string) {
     );
     const result = {
       ...data,
+      // Not remembered. This list has its own cache, which can be older than
+      // the one of the overview.
+      prs: pulls.complete(data.prs),
       errors: { ...data.errors, ...toolErrors(catalog) },
       assignments,
       agents: rows,
@@ -341,8 +347,9 @@ export function createDucky(services: Services, publicOrigin?: string) {
           }),
         ),
     );
-    // The cache owns data.prs, so add to a copy.
-    const prs = [...fetched.filter((p): p is PR => !!p), ...data.prs];
+    const current = [...fetched.filter((p): p is PR => !!p), ...data.prs];
+    pulls.remember(current);
+    const prs = pulls.complete(current);
     const connected = connect({ ...data, prs, agents: rows, sources }, refs);
     return snapshot.parse({
       ...data,
@@ -486,6 +493,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
           "/api/projects",
           "/api/launch",
           "/api/accounts",
+          "/api/quiet",
           "/api/update",
         ].includes(url.pathname)
       ) {
@@ -617,6 +625,15 @@ export function createDucky(services: Services, publicOrigin?: string) {
               });
           }
           projects.preferAccount(parsed.data);
+          return json(200, { ok: true });
+        }
+        if (url.pathname === "/api/quiet") {
+          const parsed = quietRequest.safeParse(value);
+          if (!parsed.success)
+            return json(400, {
+              error: "Refresh the dashboard, then choose the pull request.",
+            });
+          pulls.hide(parsed.data.url, parsed.data.updatedAt);
           return json(200, { ok: true });
         }
         if (url.pathname !== "/api/action") {
@@ -919,7 +936,10 @@ export function createDucky(services: Services, publicOrigin?: string) {
             const result = await context(services, project, taskId);
             return "error" in result
               ? json(result.status, { error: result.error })
-              : json(200, result.detail);
+              : json(200, {
+                  ...result.detail,
+                  prs: pulls.complete(result.detail.prs),
+                });
           }
           return json(200, await projectSnapshot(project, catalog));
         }
@@ -991,6 +1011,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
       projects.close();
       devices.close();
       activity.close();
+      pulls.close();
     },
   );
   let timer: NodeJS.Timeout | undefined;

@@ -1,5 +1,5 @@
 import { Dialog } from "@base-ui/react/dialog";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { ArrowUpRight, ChevronRight, Square, Zap } from "lucide-react";
 import { demoMode } from "../lib/connection.ts";
 import { AgentAccount } from "../components/Accounts.tsx";
@@ -10,20 +10,28 @@ import { TaskRelations, TaskState } from "../components/TaskState.tsx";
 import { Checks, Status } from "../components/ui.tsx";
 import { reviewLabel } from "../lib/labels.ts";
 import { type Open, type Overlay } from "../lib/navigation.ts";
+import { above, below } from "../lib/stacks.ts";
 import {
   inProject,
   key,
   label,
   linked,
+  prEntry,
   projectFor,
   taskEntry,
   type Entry,
 } from "../lib/work.ts";
+import {
+  activityLabels,
+  prReasons,
+  quietDays,
+} from "../../shared/attention.ts";
 import { repositoryOf } from "../../shared/links.ts";
 import {
   orchestratorNames,
   type Agent,
   type DuckyProject,
+  type PR,
   type Snapshot,
 } from "../../shared/schema.ts";
 import {
@@ -32,9 +40,84 @@ import {
   trackerOf,
 } from "../../shared/tasks.ts";
 
+function PullDetails({
+  pr,
+  data,
+  prs,
+  open,
+  hide,
+}: {
+  pr: PR;
+  data: Snapshot;
+  prs: PR[];
+  open: Open;
+  hide: (pr: PR) => Promise<void>;
+}) {
+  const hiding = useMutation({ mutationFn: () => hide(pr) });
+  const parent = below(pr, prs);
+  const neighbours = [
+    ...(parent ? [["Builds on", parent] as const] : []),
+    ...above(pr, prs).map((p) => ["Next in the stack", p] as const),
+  ];
+  const reasons = prReasons(pr);
+  const quiet = quietDays(pr) === undefined ? undefined : reasons.at(-1);
+  return (
+    <>
+      <code>
+        {pr.branch}
+        {pr.baseRefName && " → " + pr.baseRefName}
+      </code>
+      {reasons.map((reason) => (
+        <div className="line" key={reason}>
+          <Status
+            tone={reason === activityLabels["pr-failed"] ? "failed" : "waiting"}
+          >
+            {reason}
+          </Status>
+          {reason === quiet && (
+            <button
+              className="secondary"
+              aria-label={"Hide " + reason}
+              disabled={hiding.isPending}
+              onClick={() => hiding.mutate()}
+            >
+              Hide
+            </button>
+          )}
+        </div>
+      ))}
+      {hiding.isError && (
+        <p role="alert" className="failed">
+          {hiding.error.message}
+        </p>
+      )}
+      <div className="line">
+        <Checks pr={pr} />
+        {pr.draft ? "Draft · " : ""}
+        {reviewLabel[pr.review]}
+      </div>
+      {neighbours.map(([relation, p]) => (
+        <button
+          className="row neighbour"
+          key={p.url}
+          onClick={() => open(prEntry(p))}
+        >
+          <code>{relation}</code>
+          <b>
+            {label(prEntry(p), data)} {p.title}
+          </b>
+          <ChevronRight />
+        </button>
+      ))}
+    </>
+  );
+}
+
 export function Details({
   entry,
   data,
+  prs,
+  hide,
   agents,
   project,
   open,
@@ -47,6 +130,9 @@ export function Details({
   project?: DuckyProject;
   entry: Entry;
   data: Snapshot;
+  // Every pull request, because a project can lack some of a stack.
+  prs: PR[];
+  hide: (pr: PR) => Promise<void>;
   // Every agent, because another project can share the worktree.
   agents: Agent[];
   open: Open;
@@ -187,14 +273,13 @@ export function Details({
         </>
       )}
       {entry.kind === "PR" && (
-        <>
-          <code>{entry.value.branch}</code>
-          <div className="line">
-            <Checks pr={entry.value} />
-            {entry.value.draft ? "Draft · " : ""}
-            {reviewLabel[entry.value.review]}
-          </div>
-        </>
+        <PullDetails
+          pr={entry.value}
+          data={data}
+          prs={prs}
+          open={open}
+          hide={hide}
+        />
       )}
       {entry.kind === "Issue" && (
         <>

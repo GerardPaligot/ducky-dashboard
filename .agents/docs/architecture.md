@@ -42,7 +42,7 @@ page (browser/) ── GET /api/snapshot every 15 s ──▶ server (server/) �
 ## Decisions
 
 - **Each project names its own task source**: an Asana project or parent task, or the GitHub Issues of its repository. `shared/tasks.ts` holds what differs between the two. The form of a task ID tells them apart: `123` is in Asana, `owner/repo#12` is an issue.
-- **The tools own the data.** Ducky stores only the project selection, project links, launches, paired devices and seven days of changes.
+- **The tools own the data.** Ducky stores only the project selection, project links, launches, paired devices, seven days of changes, and for each pull request the last known answer about conflicts and what the owner hid.
 - **`DUCKY_REPOSITORY` is the followed checkout**, not this one. It sets the GitHub repository and the project for global runs.
 - **An account is never guessed.** `accountFor` in `shared/launch.ts` chooses it for the page and the server. A lost default gives no account. Names can be email addresses, so only `/api/accounts` returns them. Everything else holds the ID.
 - **Commands, not APIs.** The server runs CLIs that are already signed in, so it holds no credentials.

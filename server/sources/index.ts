@@ -51,6 +51,7 @@ import {
   resolvePRs,
   toPR,
   validRepository,
+  wrote,
 } from "./github.ts";
 import {
   IssueProblem,
@@ -251,7 +252,16 @@ export function createSources(read: Read) {
       row.number === number &&
       matchesRepo(row, repository)
     )
-      return toPR(read, repository, row, false);
+      return toPR(
+        read,
+        repository,
+        row,
+        false,
+        wrote(
+          row.author?.login,
+          row.author ? await me().catch(() => undefined) : undefined,
+        ),
+      );
   }
   async function readPRState(url: string) {
     const row = z
@@ -599,18 +609,28 @@ export function createSources(read: Read) {
       const matches = prs.filter((p) => p.branch === branch);
       if (matches.length === 1) numbers.add(matches[0].number);
     }
+    const chosen = prs.filter(
+      (pr) =>
+        // The project is the repository.
+        source.tracker === "github" ||
+        numbers.has(pr.number) ||
+        urls.has(pr.url.toLowerCase()) ||
+        pr.taskIds.some((id) => taskIds.has(id)),
+    );
+    const authors = new Map(chosen.map((pr) => [pr.url, pr.author]));
+    const login = chosen.some((pr) => pr.author)
+      ? await me().catch(() => {
+          errors.github ??=
+            "Ducky cannot tell which pull requests are yours. Check gh auth status.";
+          return undefined;
+        })
+      : undefined;
     return {
       tasks,
-      prs: await resolvePRs(
-        prs.filter(
-          (pr) =>
-            // The project is the repository.
-            source.tracker === "github" ||
-            numbers.has(pr.number) ||
-            urls.has(pr.url.toLowerCase()) ||
-            pr.taskIds.some((id) => taskIds.has(id)),
-        ),
-      ),
+      prs: (await resolvePRs(chosen)).map((pr) => ({
+        ...pr,
+        mine: wrote(authors.get(pr.url), login),
+      })),
       errors,
     };
   }

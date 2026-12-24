@@ -212,6 +212,8 @@ const prs: PR[] = builds.map(([ci, review], i) => ({
   taskId: asanaTasks[i].id,
   ci,
   review,
+  mine: true,
+  conflicts: false,
   updatedAt: ago([2, 8, 13, 28, 49][i]),
   checks: ["Unit tests", "Detekt", "Build", "Lint", "UI tests"].map(
     (name, n) => ({ name, status: n === 4 ? ci : "passed" }),
@@ -249,6 +251,37 @@ prs.push({
   review: "approved",
   updatedAt: ago(110),
 });
+
+// A stack, newest first as GitHub lists it, then one that nobody touches.
+prs.push(
+  ...(
+    [
+      [8425, "Animate the new tab switcher", "tabs/animate", "tabs/grid"],
+      [8424, "Show tabs in a grid", "tabs/grid", "tabs/previews"],
+      [8423, "Save a preview of each tab", "tabs/previews", "tabs/model"],
+      [8422, "Move tabs to a shared model", "tabs/model", "develop"],
+      [8421, "Try a shorter address bar", "ui/address-bar", "develop"],
+    ] as const
+  ).map(([number, title, branch, baseRefName], i): PR => {
+    const bottom = number === 8422;
+    const quiet = number === 8421;
+    return {
+      ...prs[4],
+      number,
+      title,
+      url: pullUrl(number),
+      branch,
+      baseRefName,
+      taskId: number === 8424 ? asanaTasks[5].id : undefined,
+      ci: "passed",
+      checks: prs[1].checks,
+      review: bottom ? "changes" : "pending",
+      conflicts: bottom,
+      draft: quiet || number === 8425,
+      updatedAt: ago(quiet ? 12 * 1440 : 130 + i * 20),
+    };
+  }),
+);
 
 const sessions: [number, string, Agent["status"], string, number][] = [
   [2, "Codex", "running", "Running tests", 1],
@@ -475,6 +508,11 @@ export const demo: Snapshot = {
         : "IllegalStateException while accessing a detached view.",
   })),
 };
+
+export const simulateHide = (data: Snapshot, url: string): Snapshot => ({
+  ...data,
+  prs: data.prs.map((p) => (p.url === url ? { ...p, quietHidden: true } : p)),
+});
 
 export function simulate(data: Snapshot, action: Action): Snapshot {
   const updatedAt = ago(0);
