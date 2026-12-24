@@ -27,6 +27,7 @@ export async function save(
       typeof body.error === "string"
         ? body.error
         : "Could not save your changes.",
+      { cause: response.status },
     );
   return body;
 }

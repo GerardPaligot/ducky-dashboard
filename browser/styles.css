@@ -1287,3 +1287,75 @@ small.task-state {
     flex-wrap: wrap;
   }
 }
+.row.worktree {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+}
+.row.worktree.pick {
+  grid-template-columns: 15px minmax(0, 1fr) auto;
+}
+.popup .row.worktree {
+  padding-inline: 6px;
+}
+.worktree > div,
+.worktree b,
+.worktree label {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.worktree small {
+  display: block;
+  color: var(--dim);
+  font-size: 12px;
+  margin-top: 3px;
+}
+.worktree small.reason {
+  color: var(--text);
+}
+.worktree input {
+  accent-color: var(--primary);
+  width: 15px;
+  height: 15px;
+  margin: 2px 0;
+}
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  margin-top: 5px;
+}
+.facts > * {
+  padding: 0;
+  max-width: 100%;
+}
+.facts a {
+  color: var(--accent);
+}
+.selection {
+  position: sticky;
+  /* The bottom padding of main. */
+  bottom: -36px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+  padding: 10px 0;
+  background: var(--bg);
+  border-top: 1px solid var(--stroke);
+}
+@media (max-width: 670px) {
+  .row.worktree:has(> code) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .row.worktree.pick:has(> code) {
+    grid-template-columns: 15px minmax(0, 1fr);
+  }
+  .worktree > code {
+    grid-column: -2;
+  }
+  .selection {
+    bottom: -16px;
+  }
+}

@@ -190,6 +190,126 @@ export function validRepository(repository: string) {
 export const noAccess = (repository: string) =>
   `Check access to ${repository} with gh auth status.`;
 
+const published = z.object({
+  number: z.number().int(),
+  title: z.string(),
+  url: z.string().regex(/^https:\/\/github\.com\//),
+  state: z.enum(["OPEN", "CLOSED", "MERGED"]),
+  headRefOid: z.string(),
+  isCrossRepository: z.boolean(),
+});
+
+const publishedList = z.object({ nodes: z.array(published) });
+
+const publishedFields =
+  "nodes { number title url state headRefOid isCrossRepository }";
+
+export interface Published {
+  // The pull requests that contain each commit. Empty when GitHub does not have it.
+  heads: Map<string, z.infer<typeof published>[]>;
+  // The open pull requests from each branch name, which can be in a fork.
+  branches: Map<string, z.infer<typeof published>[]>;
+  // The commits that a branch on GitHub still contains.
+  pushed: Set<string>;
+}
+
+// A branch that contained the commit in the last fetch, and where it was then.
+export type Push = { head: string; branch: string; tip: string };
+
+// What GitHub has now of these commits and branches. Throws when any part failed.
+export async function readPublished(
+  read: Read,
+  repository: string,
+  wanted: { heads: string[]; branches: string[]; pushes: Push[] },
+): Promise<Published> {
+  if (!validRepository(repository)) throw Error("Invalid repository");
+  const [owner, name] = repository.split("/");
+  const found: Published = {
+    heads: new Map(),
+    branches: new Map(),
+    pushed: new Set(),
+  };
+  const known = new Set<string>();
+  const tips = new Map<string, string>();
+  const ask = async (fields: string[]) =>
+    z
+      .object({
+        data: z.object({ repository: z.record(z.string(), z.unknown()) }),
+      })
+      .parse(
+        await read("gh", [
+          ...["api", "graphql", "-f", "owner=" + owner, "-f", "name=" + name],
+          "-f",
+          `query=query($owner: String!, $name: String!) {
+  repository(owner: $owner, name: $name) {
+    ${fields.join("\n    ")}
+  }
+}`,
+        ]),
+      ).data.repository;
+  const size = 25;
+  for (let i = 0; i < wanted.heads.length; i += size) {
+    const heads = wanted.heads.slice(i, i + size);
+    const answer = await ask(
+      heads.map(
+        (head, n) =>
+          `h${n}: object(oid: ${JSON.stringify(head)}) { ... on Commit { associatedPullRequests(first: 20) { ${publishedFields} } } }`,
+      ),
+    );
+    heads.forEach((head, n) => {
+      const commit = z
+        .object({ associatedPullRequests: publishedList })
+        .nullable()
+        .parse(answer["h" + n]);
+      if (commit) known.add(head);
+      found.heads.set(head, commit?.associatedPullRequests.nodes ?? []);
+    });
+  }
+  const names = [
+    ...new Set([...wanted.branches, ...wanted.pushes.map((p) => p.branch)]),
+  ];
+  for (let i = 0; i < names.length; i += size) {
+    const branches = names.slice(i, i + size);
+    const answer = await ask(
+      branches.flatMap((branch, n) => [
+        `b${n}: ref(qualifiedName: ${JSON.stringify("refs/heads/" + branch)}) { target { oid } }`,
+        `p${n}: pullRequests(headRefName: ${JSON.stringify(branch)}, states: OPEN, first: 20) { ${publishedFields} }`,
+      ]),
+    );
+    branches.forEach((branch, n) => {
+      const ref = z
+        .object({ target: z.object({ oid: z.string() }) })
+        .nullable()
+        .parse(answer["b" + n]);
+      if (ref) tips.set(branch, ref.target.oid);
+      found.branches.set(branch, publishedList.parse(answer["p" + n]).nodes);
+    });
+  }
+  for (const { head, branch, tip } of wanted.pushes)
+    if (tips.get(branch) === tip) found.pushed.add(head);
+  // The branch moved since. A forced push can have dropped the commit.
+  const moved = wanted.pushes.filter(
+    ({ head, branch }) =>
+      !found.pushed.has(head) && known.has(head) && tips.has(branch),
+  );
+  for (let i = 0; i < moved.length; i += size) {
+    const pushes = moved.slice(i, i + size);
+    const answer = await ask(
+      pushes.map(
+        ({ head, branch }, n) =>
+          `c${n}: ref(qualifiedName: ${JSON.stringify("refs/heads/" + branch)}) { compare(headRef: ${JSON.stringify(head)}) { aheadBy } }`,
+      ),
+    );
+    pushes.forEach(({ head }, n) => {
+      const { compare } = z
+        .object({ compare: z.object({ aheadBy: z.number() }) })
+        .parse(answer["c" + n]);
+      if (compare.aheadBy === 0) found.pushed.add(head);
+    });
+  }
+  return found;
+}
+
 export function matchesRepo(
   row: { url: string; number: number },
   repo: string,

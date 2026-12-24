@@ -1,0 +1,1057 @@
+import { checkout, unwatched } from "./fixture.ts";
+import { test, type TestContext } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { once } from "node:events";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  worktreeList,
+  type Worktree,
+  type WorktreeRemoval,
+} from "../shared/schema.ts";
+import { createOrca } from "./orchestrators/orca.ts";
+import { createPaseo } from "./orchestrators/paseo.ts";
+import { createDucky } from "./server.ts";
+import { createSources } from "./sources/index.ts";
+
+process.env.PASEO_HOME = mkdtempSync(join(tmpdir(), "ducky-paseo-home-"));
+delete process.env.PASEO_HOST;
+
+// Records every Git command of the server, then runs it.
+const bin = mkdtempSync(join(tmpdir(), "ducky-git-"));
+const commandLog = join(bin, "log");
+const realGit = execFileSync("which", ["git"], { encoding: "utf8" }).trim();
+writeFileSync(commandLog, "");
+writeFileSync(
+  join(bin, "git"),
+  `#!/bin/sh\nprintf '%s\\n' "$*" >> '${commandLog}'\nexec '${realGit}' "$@"\n`,
+  { mode: 0o755 },
+);
+process.env.PATH = bin + ":" + process.env.PATH;
+
+const old = new Date(Date.now() - 30 * 86_400_000);
+
+type FakePR = {
+  number: number;
+  title: string;
+  url: string;
+  state: string;
+  headRefOid: string;
+  isCrossRepository: boolean;
+};
+
+const pull = (headRefOid: string, extra: Partial<FakePR> = {}): FakePR => ({
+  number: 7,
+  title: "Topic",
+  url: "https://github.com/example/app/pull/7",
+  state: "OPEN",
+  headRefOid,
+  isCrossRepository: false,
+  ...extra,
+});
+
+function fixture() {
+  const tmp = realpathSync(mkdtempSync(join(tmpdir(), "ducky-cleanup-")));
+  const root = join(tmp, "app");
+  mkdirSync(root);
+  // Everything here happened a month ago, so nothing looks in use.
+  const git = (cwd: string, ...args: string[]) =>
+    execFileSync(
+      realGit,
+      ["-c", "user.name=Test", "-c", "user.email=test@example.com", ...args],
+      {
+        cwd,
+        stdio: "pipe",
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          GIT_AUTHOR_DATE: old.toISOString(),
+          GIT_COMMITTER_DATE: old.toISOString(),
+        },
+      },
+    ).trim();
+  const head = (cwd: string) => git(cwd, "rev-parse", "HEAD");
+  // With the same date and message, two branches would share one commit.
+  let number = 0;
+  const commit = (cwd: string) => {
+    git(cwd, "commit", "-q", "--allow-empty", "-m", "Work " + ++number);
+    return head(cwd);
+  };
+  const write = (cwd: string, name: string, date = old) => {
+    writeFileSync(join(cwd, name), name);
+    utimesSync(join(cwd, name), date, date);
+  };
+  git(root, "init", "-q", "-b", "main");
+  git(root, "config", "remote.origin.url", "git@github.com:example/app.git");
+  write(root, "readme");
+  write(root, ".gitignore");
+  writeFileSync(join(root, ".gitignore"), "ignored\n");
+  git(root, "add", ".");
+  commit(root);
+  git(root, "update-ref", "refs/remotes/origin/main", "HEAD");
+  git(
+    root,
+    "symbolic-ref",
+    "refs/remotes/origin/HEAD",
+    "refs/remotes/origin/main",
+  );
+  // A worktree on its own branch, with this many commits that are nowhere else.
+  const add = (name: string, commits = 0, path = join(tmp, name)) => {
+    git(root, "worktree", "add", "-q", "-b", name, path);
+    for (let i = 0; i < commits; i++) commit(path);
+    return path;
+  };
+
+  const github = {
+    down: false,
+    heads: new Map<string, FakePR[]>(),
+    branches: new Map([["main", git(root, "rev-parse", "main")]]),
+    prs: new Map<string, FakePR[]>(),
+    async run(command: string, args: string[]) {
+      assert.equal(command, "gh");
+      if (github.down) throw Error("secret");
+      const query = args.at(-1)!;
+      const repository: Record<string, unknown> = {};
+      for (const [, key, oid] of query.matchAll(
+        /(h\d+): object\(oid: "(\w+)"/g,
+      ))
+        repository[key] = github.heads.has(oid)
+          ? { associatedPullRequests: { nodes: github.heads.get(oid) } }
+          : null;
+      for (const [, key, name] of query.matchAll(
+        /(b\d+): ref\(qualifiedName: "refs\/heads\/([^"]+)"/g,
+      ))
+        repository[key] = github.branches.has(name)
+          ? { target: { oid: github.branches.get(name) } }
+          : null;
+      for (const [, key, name, oid] of query.matchAll(
+        /(c\d+): ref\(qualifiedName: "refs\/heads\/([^"]+)"\) \{ compare\(headRef: "(\w+)"/g,
+      )) {
+        const range = `${github.branches.get(name)}..${oid}`;
+        const aheadBy = Number(git(root, "rev-list", "--count", range));
+        repository[key] = { compare: { aheadBy } };
+      }
+      for (const [, key, name] of query.matchAll(
+        /(p\d+): pullRequests\(headRefName: "([^"]+)"/g,
+      ))
+        repository[key] = { nodes: github.prs.get(name) ?? [] };
+      return { data: { repository } };
+    },
+  };
+  // What a fetch after a push leaves, and what GitHub then has.
+  const push = (name: string) => {
+    git(root, "update-ref", "refs/remotes/origin/" + name, name);
+    github.branches.set(name, git(root, "rev-parse", name));
+  };
+
+  const remove = (path: string) => git(root, "worktree", "remove", path);
+  const paseo = {
+    down: false,
+    // Answers success and leaves the folder.
+    ignores: false,
+    agents: [] as object[],
+    workspaces: [
+      { workspaceId: "base", name: "Base", project: "App", cwd: root },
+    ],
+    own: [] as string[],
+    writes: [] as string[][],
+    projects: [{ projectId: "app", name: "App", kind: "git", path: root }],
+    async run(args: string[]) {
+      if (paseo.down) throw Error("secret");
+      if (args[0] === "project") return paseo.projects;
+      if (args[0] === "workspace") return paseo.workspaces;
+      if (args[0] === "daemon") throw Error();
+      if (args[0] === "ls") return paseo.agents;
+      if (args[1] === "ls")
+        return paseo.own.map((cwd) => ({ name: "Tree", cwd, agent: null }));
+      paseo.writes.push(args);
+      if (!paseo.ignores) remove(args[2]);
+      return { status: "archived" };
+    },
+  };
+  const orca = {
+    down: false,
+    own: [] as string[],
+    writes: [] as string[][],
+    async run(args: string[]) {
+      if (orca.down) throw Error("secret");
+      if (args[0] === "agent") return { truncated: false, agents: [] };
+      const row = (path: string, isMainWorktree: boolean) => ({
+        hostId: "local",
+        workspaceKind: "git",
+        repoId: "repo-1",
+        repo: "app",
+        path,
+        isMainWorktree,
+      });
+      if (args[1] === "ps")
+        return {
+          truncated: false,
+          worktrees: [
+            row(root, true),
+            ...orca.own.map((path) => row(path, false)),
+          ],
+        };
+      orca.writes.push(args);
+      remove(args[3].slice("path:".length));
+      return {};
+    },
+  };
+  const agent = (id: string, cwd: string, extra: object = {}) => ({
+    id,
+    name: "Agent " + id,
+    provider: "codex",
+    status: "idle",
+    workspaceId: "base",
+    updatedAt: old.toISOString(),
+    cwd,
+    ...extra,
+  });
+  return {
+    tmp,
+    root,
+    git,
+    head,
+    commit,
+    write,
+    add,
+    push,
+    github,
+    paseo,
+    orca,
+    agent,
+  };
+}
+
+type Fixture = ReturnType<typeof fixture>;
+
+async function serve(t: TestContext, f: Fixture, enabled = [f.root]) {
+  const none = { tasks: [], prs: [], issues: [], errors: {} };
+  const server = createDucky({
+    orchestrators: [createOrca(f.orca.run), createPaseo(f.paseo.run)],
+    readOpenPR: async () => undefined,
+    readTaskDetail: async (id) => ({ id, title: "Task", url: "" }),
+    readTaskPRs: async () => ({ prs: [], partial: false }),
+    checkIssues: async () => {},
+    getAsanaProject: async (id, asanaKind) => ({ id, name: "In", asanaKind }),
+    searchAsanaProjects: async () => [],
+    readProjectSources: async () => none,
+    readSources: async () => none,
+    ...unwatched,
+    readPublished: createSources(f.github.run).readPublished,
+    readTrace: async () => "",
+  }).local.listen(0, "127.0.0.1");
+  t.after(() => server.close());
+  await once(server, "listening");
+  const address = server.address();
+  assert.ok(address && typeof address === "object");
+  const origin = "http://127.0.0.1:" + address.port;
+  const { csrf } = await (await fetch(origin + "/api/snapshot")).json();
+  const post = async (route: string, body: unknown) => {
+    const response = await fetch(origin + "/api/" + route, {
+      method: "POST",
+      headers: {
+        origin,
+        "content-type": "application/json",
+        "x-ducky-token": csrf,
+      },
+      body: JSON.stringify(body),
+    });
+    return { status: response.status, body: await response.json() };
+  };
+  const chosen = await post("selection", { ids: enabled, listed: enabled });
+  assert.equal(chosen.status, 200);
+  const list = async () => {
+    const response = await fetch(origin + "/api/worktrees");
+    assert.equal(response.status, 200);
+    return worktreeList.parse(await response.json());
+  };
+  const find = async (id: string) => {
+    const row = (await list()).worktrees.find((w) => w.id === id);
+    assert.ok(row, "listed");
+    return row;
+  };
+  const remove = (request: WorktreeRemoval) =>
+    post("worktrees/remove", request);
+  return { post, list, find, remove };
+}
+
+const confirm = ({ id, head, group }: Worktree): WorktreeRemoval => ({
+  id,
+  head,
+  missing: group === "missing",
+});
+
+const kept = (f: Fixture, path: string) => {
+  assert.ok(existsSync(path));
+  assert.ok(f.git(f.root, "worktree", "list").includes(path));
+  assert.deepEqual([...f.paseo.writes, ...f.orca.writes], []);
+};
+
+test("Each worktree is in the group that tells what would be lost", async (t) => {
+  const f = fixture();
+  const files = f.add("files");
+  f.write(files, "new one");
+  f.write(files, " spaced ");
+  mkdirSync(join(files, "folder"));
+  f.write(files, "folder/a");
+  f.write(files, "folder/b");
+  f.write(files, "ignored");
+  rmSync(join(files, "readme"));
+  const commits = f.add("commits", 3);
+  const partly = f.add("partly", 1);
+  f.push("partly");
+  f.commit(partly);
+  f.commit(partly);
+  const waiting = f.add("waiting", 1);
+  f.push("waiting");
+  f.github.prs.set("waiting", [pull(f.head(waiting))]);
+  const pushed = f.add("pushed", 1);
+  f.push("pushed");
+  f.write(pushed, "ignored");
+  const merged = f.add("merged");
+  const gone = f.add("gone", 1);
+  rmSync(gone, { recursive: true });
+  const recent = f.add("recent");
+  f.write(recent, "now", new Date());
+  const busy = f.add("busy");
+  f.paseo.agents.push(f.agent("one", busy, { status: "running" }));
+  const talked = f.add("talked");
+  f.paseo.agents.push(
+    f.agent("two", talked, { updatedAt: new Date().toISOString() }),
+  );
+  const { list } = await serve(t, f);
+  const { worktrees, errors } = await list();
+  assert.deepEqual(errors, []);
+  const rows = new Map(worktrees.map((w) => [w.id, w]));
+  const facts = (path: string) => {
+    const { group, removable, files, commits } = rows.get(path)!;
+    return [group, removable, files, commits];
+  };
+  assert.deepEqual(facts(files), ["risk", false, 5, 0]);
+  assert.deepEqual(facts(commits), ["risk", false, 0, 3]);
+  assert.deepEqual(facts(partly), ["risk", false, 0, 2]);
+  assert.deepEqual(facts(waiting), ["waiting", false, 0, 0]);
+  assert.equal(rows.get(waiting)?.pr?.number, 7);
+  assert.deepEqual(facts(pushed), ["safe", true, 0, 0]);
+  assert.deepEqual(facts(merged), ["safe", true, 0, 0]);
+  assert.deepEqual(facts(gone), ["missing", true, undefined, 1]);
+  assert.deepEqual(facts(recent), ["active", false, 1, 0]);
+  assert.deepEqual(facts(busy), ["active", false, 0, 0]);
+  assert.deepEqual(
+    rows.get(busy)?.agents.map((a) => a.id),
+    ["one"],
+  );
+  assert.deepEqual(facts(talked), ["active", false, 0, 0]);
+  assert.deepEqual(facts(f.root), ["active", false, 0, 0]);
+  assert.equal(worktrees.length, 11);
+});
+
+test("Only a merged pull request at the same commit proves the work is on GitHub", async (t) => {
+  const f = fixture();
+  const path = f.add("topic", 2);
+  const head = f.head(path);
+  f.github.heads.set(head, [pull(head, { state: "MERGED" })]);
+  const { find } = await serve(t, f);
+  assert.equal((await find(path)).group, "safe");
+
+  const next = f.commit(path);
+  f.github.heads.set(next, [pull(head, { state: "MERGED" })]);
+  const row = await find(path);
+  assert.deepEqual([row.group, row.commits], ["risk", 3]);
+
+  f.github.heads.set(next, [pull(next, { state: "CLOSED" })]);
+  assert.equal((await find(path)).group, "risk");
+});
+
+test("The last fetch is no proof when GitHub does not have the branch any more", async (t) => {
+  const f = fixture();
+  const path = f.add("topic", 2);
+  f.push("topic");
+  const { find } = await serve(t, f);
+  assert.equal((await find(path)).group, "safe");
+  f.github.branches.delete("topic");
+  const row = await find(path);
+  assert.deepEqual([row.group, row.commits], ["risk", 2]);
+});
+
+test("A branch that moved on GitHub is proof only while it contains the commit", async (t) => {
+  const f = fixture();
+  const path = f.add("topic", 1);
+  const other = f.add("other", 1);
+  f.push("topic");
+  const head = f.head(path);
+  f.github.heads.set(head, []);
+  const { find, remove } = await serve(t, f);
+  const row = await find(path);
+  assert.equal(row.group, "safe");
+  // Someone added a commit.
+  const next = f.git(path, "commit-tree", "HEAD^{tree}", "-p", head, "-m", "+");
+  f.github.branches.set("topic", next);
+  assert.equal((await find(path)).group, "safe");
+  // Someone forced another history.
+  f.github.branches.set("topic", f.head(other));
+  const forced = await find(path);
+  assert.deepEqual([forced.group, forced.commits], ["risk", 1]);
+  assert.equal((await remove(confirm(row))).status, 409);
+  kept(f, path);
+});
+
+test("A pull request from a fork counts only at the same commit", async (t) => {
+  const f = fixture();
+  const path = f.add("topic");
+  const head = f.head(path);
+  f.github.prs.set("topic", [
+    pull("a".repeat(40), { isCrossRepository: true }),
+  ]);
+  const { find } = await serve(t, f);
+  assert.equal((await find(path)).group, "safe");
+  f.github.prs.set("topic", [pull(head, { isCrossRepository: true })]);
+  assert.equal((await find(path)).group, "waiting");
+});
+
+const doubts: [string, RegExp, (f: Fixture, path: string) => unknown][] = [
+  ["GitHub is down", /gh auth status/, (f) => (f.github.down = true)],
+  ["Paseo is down", /check Paseo/, (f) => (f.paseo.down = true)],
+  ["Orca is down", /check Orca/, (f) => (f.orca.down = true)],
+  [
+    "it is locked",
+    /git worktree unlock/,
+    (f, path) => f.git(f.root, "worktree", "lock", path),
+  ],
+  [
+    "the project has no GitHub origin",
+    /no GitHub origin/,
+    (f) =>
+      f.git(f.root, "config", "remote.origin.url", "https://example.com/app"),
+  ],
+  [
+    "its .git file is gone",
+    /\.git file is gone/,
+    (_, path) => rmSync(join(path, ".git")),
+  ],
+  ...["--skip-worktree", "--assume-unchanged"].map(
+    (mark): (typeof doubts)[number] => [
+      "a changed file is marked " + mark,
+      /ignores changes/,
+      (f, path) => {
+        f.git(path, "update-index", mark, "readme");
+        writeFileSync(join(path, "readme"), "changed");
+      },
+    ],
+  ),
+  [
+    "a rebase is not finished",
+    /rebase/,
+    (f, path) =>
+      mkdirSync(join(f.git(path, "rev-parse", "--git-dir"), "rebase-merge")),
+  ],
+  [
+    "a merge is not finished",
+    /merge is not finished/,
+    (f, path) =>
+      writeFileSync(
+        join(f.git(path, "rev-parse", "--git-dir"), "MERGE_HEAD"),
+        f.head(path) + "\n",
+      ),
+  ],
+  [
+    "a folder cannot be read",
+    /could not read everything/,
+    (f, path) => {
+      mkdirSync(join(path, "closed"));
+      f.write(path, "closed/work");
+      chmodSync(join(path, "closed"), 0o300);
+    },
+  ],
+  [
+    "another repository is inside it",
+    /repository is inside it/,
+    (f, path) => {
+      const inner = join(path, "inner");
+      mkdirSync(inner);
+      f.git(inner, "init", "-q", "-b", "main");
+      f.commit(inner);
+      f.git(path, "-c", "advice.addEmbeddedRepo=false", "add", "inner");
+      f.commit(path);
+      f.push("topic");
+    },
+  ],
+  [
+    "a clone replaced its folder",
+    /Another repository is in its folder/,
+    (f, path) => {
+      rmSync(path, { recursive: true });
+      f.git(f.tmp, "clone", "-q", f.root, path);
+    },
+  ],
+  [
+    "its disk is not connected",
+    /disk/,
+    (f, path) =>
+      writeFileSync(
+        join(f.git(path, "rev-parse", "--git-dir"), "gitdir"),
+        "/Volumes/ducky-test-absent/topic/.git\n",
+      ),
+  ],
+];
+for (const [name, note, prepare] of doubts)
+  test(`A worktree is unknown and stays when ${name}`, async (t) => {
+    const f = fixture();
+    const path = f.add("topic");
+    const { list, remove } = await serve(t, f);
+    const before = (await list()).worktrees.find((w) => w.id === path);
+    assert.equal(before?.group, "safe");
+    prepare(f, path);
+    const row = (await list()).worktrees.find((w) => w.branch === "topic");
+    assert.ok(row);
+    assert.deepEqual([row.group, row.removable], ["unknown", false]);
+    assert.match(row.note ?? "", note);
+    assert.doesNotMatch(JSON.stringify(row), /secret/);
+    const { status, body } = await remove(confirm(row));
+    assert.equal(status, 409);
+    assert.match(body.error, note);
+    assert.ok(existsSync(path));
+    assert.deepEqual([...f.paseo.writes, ...f.orca.writes], []);
+  });
+
+test("A broken worktree inside the main checkout is not read as the main checkout", async (t) => {
+  const f = fixture();
+  const path = f.add("topic", 0, join(f.root, "ignored"));
+  f.write(path, "new");
+  rmSync(join(path, ".git"));
+  // Git would answer there for the repository around it.
+  const { find, remove } = await serve(t, f);
+  const row = await find(path);
+  assert.deepEqual([row.group, row.files], ["unknown", undefined]);
+  assert.equal((await remove(confirm(row))).status, 409);
+  assert.ok(existsSync(join(path, "new")));
+});
+
+test("Without GitHub, the last fetch does not say how many commits are missing", async (t) => {
+  const f = fixture();
+  const path = f.add("topic", 2);
+  const { find } = await serve(t, f);
+  assert.equal((await find(path)).commits, 2);
+  f.github.down = true;
+  const row = await find(path);
+  assert.deepEqual([row.group, row.commits], ["unknown", undefined]);
+});
+
+test("A project whose worktrees cannot be listed is an error, not an empty list", async (t) => {
+  const f = fixture();
+  const { list } = await serve(t, f);
+  f.paseo.down = f.orca.down = true;
+  assert.deepEqual(await list(), {
+    worktrees: [],
+    errors: [
+      { project: "app", reason: "Ducky could not check Paseo and Orca." },
+    ],
+  });
+  f.paseo.down = f.orca.down = false;
+  rmSync(join(f.root, ".git"), { recursive: true });
+  const { worktrees, errors } = await list();
+  assert.deepEqual([worktrees.length, errors.length], [0, 1]);
+});
+
+test("Ducky never removes a checkout that something else needs", async (t) => {
+  const f = fixture();
+  const linked = f.add("linked");
+  const outer = f.add("outer");
+  const inner = f.add("inner", 0, join(outer, "ignored"));
+  f.paseo.workspaces.push({
+    workspaceId: "linked",
+    name: "Linked",
+    project: "App",
+    cwd: linked,
+  });
+  const { post, find, remove } = await serve(t, f);
+  const bound = await post("projects", {
+    sourceId: f.root,
+    workspaceId: linked,
+    tasks: { tracker: "asana", kind: "project", id: "7" },
+  });
+  assert.equal(bound.status, 200);
+  for (const [path, note] of [
+    [f.root, /main checkout/],
+    [linked, /project in Ducky/],
+    [outer, /inside it/],
+  ] as const) {
+    const row = await find(path);
+    assert.deepEqual([row.group, row.removable], ["kept", false], path);
+    const { status, body } = await remove({
+      id: path,
+      head: row.head,
+      missing: false,
+    });
+    assert.equal(status, 409);
+    assert.match(body.error, note);
+    kept(f, path);
+  }
+  assert.equal((await find(inner)).group, "safe");
+
+  rmSync(linked, { recursive: true });
+  const row = await find(linked);
+  assert.deepEqual([row.group, row.removable], ["missing", false]);
+  assert.equal((await remove(confirm(row))).status, 409);
+});
+
+test("Ducky keeps the checkout that it follows", async (t) => {
+  const f = fixture();
+  const path = join(f.tmp, "topic");
+  // The followed checkout is a constant, so it becomes a worktree here.
+  f.git(f.root, "worktree", "add", "-q", "-b", "topic", path);
+  const link = readFileSync(join(path, ".git"), "utf8");
+  const dir = f.git(path, "rev-parse", "--git-dir");
+  const saved = join(f.tmp, "saved");
+  execFileSync("mv", [join(checkout, ".git"), saved]);
+  t.after(() => {
+    rmSync(join(checkout, ".git"));
+    execFileSync("mv", [saved, join(checkout, ".git")]);
+    for (const name of ["readme", ".gitignore"]) rmSync(join(checkout, name));
+  });
+  writeFileSync(join(checkout, ".git"), link);
+  writeFileSync(join(dir, "gitdir"), join(checkout, ".git") + "\n");
+  for (const name of ["readme", ".gitignore"])
+    execFileSync("cp", ["-p", join(path, name), join(checkout, name)]);
+  const { find } = await serve(t, f);
+  const row = await find(checkout);
+  assert.deepEqual([row.group, row.removable], ["kept", false]);
+  assert.match(row.note ?? "", /follows/);
+});
+
+function addSubmodule(f: Fixture, tagged = false) {
+  const library = join(f.tmp, "library");
+  mkdirSync(library);
+  f.git(library, "init", "-q", "-b", "main");
+  f.commit(library);
+  if (tagged) {
+    // A release that is on no branch of the library any more.
+    f.git(library, "checkout", "-q", "--detach");
+    f.commit(library);
+    f.git(library, "tag", "v1");
+    f.git(library, "checkout", "-q", "main");
+  }
+  const path = f.add("topic");
+  f.git(
+    path,
+    ...["-c", "protocol.file.allow=always"],
+    ...["submodule", "--quiet", "add", library, "library"],
+  );
+  f.commit(path);
+  f.push("topic");
+  return path;
+}
+
+test("Submodules keep a worktree, unless Paseo removes it", async (t) => {
+  const f = fixture();
+  const path = addSubmodule(f);
+  const { find } = await serve(t, f);
+  const row = await find(path);
+  assert.equal(row.group, "kept");
+  assert.match(row.note ?? "", /submodules/);
+  f.paseo.own.push(path);
+  assert.equal((await find(path)).group, "safe");
+
+  // A commit on a branch of the submodule that is not checked out.
+  const module = join(path, "library");
+  f.git(module, "checkout", "-q", "-b", "side");
+  f.commit(module);
+  f.git(module, "checkout", "-q", "main");
+  const { group, files, commits } = await find(path);
+  assert.deepEqual([group, files, commits], ["risk", 0, 1]);
+});
+
+test("A submodule at a release that only a tag has is not at risk", async (t) => {
+  const f = fixture();
+  const path = addSubmodule(f, true);
+  f.git(join(path, "library"), "checkout", "-q", "v1");
+  f.git(path, "add", "library");
+  f.commit(path);
+  f.push("topic");
+  f.paseo.own.push(path);
+  const { find, remove } = await serve(t, f);
+  const row = await find(path);
+  assert.deepEqual([row.group, row.commits], ["safe", 0]);
+  // Git forgets the entry of a missing folder, even with submodules.
+  rmSync(path, { recursive: true });
+  const missing = await find(path);
+  assert.deepEqual([missing.group, missing.removable], ["missing", true]);
+  assert.equal((await remove(confirm(missing))).status, 200);
+});
+
+const inSubmodule: [string, (f: Fixture, path: string) => unknown][] = [
+  [
+    "on the branch that is checked out",
+    (f, path) => {
+      f.commit(join(path, "library"));
+      f.git(path, "add", "library");
+      f.commit(path);
+      f.push("topic");
+    },
+  ],
+  [
+    "under a tag",
+    (f, path) => {
+      const module = join(path, "library");
+      f.git(module, "checkout", "-q", "--detach");
+      f.commit(module);
+      f.git(module, "tag", "v1");
+      f.git(module, "checkout", "-q", "main");
+    },
+  ],
+  [
+    "in a submodule that is not checked out any more",
+    (f, path) => {
+      const module = join(path, "library");
+      f.git(module, "checkout", "-q", "-b", "side");
+      f.commit(module);
+      f.git(module, "checkout", "-q", "main");
+      f.git(path, "submodule", "deinit", "-f", "library");
+    },
+  ],
+];
+for (const [name, prepare] of inSubmodule)
+  test(`Paseo does not remove a commit ${name}`, async (t) => {
+    const f = fixture();
+    const path = addSubmodule(f);
+    f.paseo.own.push(path);
+    const { find, remove } = await serve(t, f);
+    const before = await find(path);
+    assert.equal(before.group, "safe");
+    prepare(f, path);
+    const row = await find(path);
+    assert.deepEqual([row.group, row.files, row.commits], ["risk", 0, 1]);
+    assert.match(row.note ?? "", /submodule/);
+    assert.equal((await remove(confirm(row))).status, 409);
+    kept(f, path);
+  });
+
+test("Commits that are only in the history of the worktree are at risk", async (t) => {
+  const f = fixture();
+  const path = f.add("topic");
+  const amended = f.add("amended", 1);
+  f.git(amended, "commit", "-q", "--amend", "--allow-empty", "-m", "Again");
+  f.push("amended");
+  const { find, remove } = await serve(t, f);
+  // The history of the branch keeps the first version.
+  assert.equal((await find(amended)).group, "safe");
+  f.git(path, "checkout", "-q", "--detach");
+  f.commit(path);
+  f.commit(path);
+  f.git(path, "checkout", "-q", "topic");
+  const row = await find(path);
+  assert.deepEqual([row.group, row.files, row.commits], ["risk", 0, 2]);
+  assert.match(row.note ?? "", /git reflog/);
+  assert.equal((await remove(confirm(row))).status, 409);
+  kept(f, path);
+
+  rmSync(path, { recursive: true });
+  const missing = await find(path);
+  assert.deepEqual([missing.group, missing.removable], ["missing", false]);
+  assert.equal((await remove(confirm(missing))).status, 409);
+});
+
+test("A missing folder keeps its entry while Git holds other work for it", async (t) => {
+  const f = fixture();
+  const staged = f.add("staged");
+  f.write(staged, "new");
+  f.git(staged, "add", "new");
+  const merging = f.add("merging");
+  const dir = f.git(merging, "rev-parse", "--git-dir");
+  writeFileSync(join(dir, "MERGE_AUTOSTASH"), f.head(merging) + "\n");
+  const clean = f.add("clean");
+  for (const path of [staged, merging, clean])
+    rmSync(path, { recursive: true });
+  const { find, remove } = await serve(t, f);
+  for (const [path, note] of [
+    [staged, /staged changes/],
+    [merging, /merge is not finished/],
+  ] as const) {
+    const row = await find(path);
+    assert.deepEqual([row.group, row.removable], ["missing", false]);
+    assert.match(row.note ?? "", note);
+    assert.equal((await remove(confirm(row))).status, 409);
+    assert.ok(f.git(f.root, "worktree", "list").includes(path));
+  }
+  // Its branch stays, so GitHub has nothing to confirm.
+  f.github.down = true;
+  assert.equal((await remove(confirm(await find(clean)))).status, 200);
+});
+
+test("Without a branch, GitHub confirms its default branch", async (t) => {
+  const f = fixture();
+  const path = join(f.tmp, "detached");
+  f.git(f.root, "worktree", "add", "-q", "--detach", path);
+  const { find, remove } = await serve(t, f);
+  const row = await find(path);
+  assert.equal(row.group, "safe");
+  const head = f.git(f.root, "commit-tree", "HEAD^{tree}", "-m", "Rewritten");
+  f.github.branches.set("main", head);
+  f.github.heads.set(row.head, []);
+  assert.equal((await find(path)).group, "risk");
+  assert.equal((await remove(confirm(row))).status, 409);
+  kept(f, path);
+});
+
+test("A worktree of another project keeps the one around it", async (t) => {
+  const f = fixture();
+  const other = join(f.tmp, "other");
+  mkdirSync(other);
+  f.git(other, "init", "-q", "-b", "main");
+  f.commit(other);
+  const outer = f.add("outer");
+  const inner = join(outer, "ignored", "inner");
+  f.git(other, "worktree", "add", "-q", "-b", "inner", inner);
+  f.write(inner, "new");
+  f.paseo.projects.push({
+    projectId: "other",
+    name: "Other",
+    kind: "git",
+    path: other,
+  });
+  f.paseo.workspaces.push({
+    workspaceId: "other",
+    name: "Other",
+    project: "Other",
+    cwd: other,
+  });
+  // Only the first project is enabled.
+  const { find, remove } = await serve(t, f);
+  const row = await find(outer);
+  assert.equal(row.group, "kept");
+  assert.match(row.note ?? "", /inside it/);
+
+  const config = join(other, ".git", "config");
+  const saved = readFileSync(config, "utf8");
+  writeFileSync(config, saved + "[broken\n");
+  const unlisted = await find(outer);
+  assert.equal(unlisted.group, "unknown");
+  assert.match(unlisted.note ?? "", /could not list/);
+  assert.equal((await remove(confirm(row))).status, 409);
+  assert.ok(existsSync(join(inner, "new")));
+  kept(f, outer);
+});
+
+test("A missing folder is cleaned only when its commits stay somewhere", async (t) => {
+  const f = fixture();
+  const branch = f.add("topic", 1);
+  const lost = join(f.tmp, "lost");
+  f.git(f.root, "worktree", "add", "-q", "--detach", lost);
+  const head = f.commit(lost);
+  const locked = f.add("locked");
+  f.git(f.root, "worktree", "lock", locked);
+  for (const path of [branch, lost, locked]) rmSync(path, { recursive: true });
+  // Git removes this entry, whoever made the folder.
+  f.paseo.own.push(branch);
+  const { find, list, remove } = await serve(t, f);
+
+  const row = await find(branch);
+  assert.deepEqual([row.group, row.removable], ["missing", true]);
+  assert.deepEqual(await remove(confirm(row)), {
+    status: 200,
+    body: { removed: true },
+  });
+  assert.deepEqual(f.paseo.writes, []);
+  assert.equal(f.git(f.root, "rev-parse", "topic"), row.head);
+
+  for (const path of [lost, locked]) {
+    const row = await find(path);
+    assert.deepEqual([row.group, row.removable], ["missing", false]);
+    assert.equal((await remove(confirm(row))).status, 409);
+  }
+  assert.equal((await list()).worktrees.length, 3);
+
+  f.github.heads.set(head, [pull(head, { state: "MERGED" })]);
+  assert.equal((await remove(confirm(await find(lost)))).status, 200);
+});
+
+const changes: [string, RegExp, (f: Fixture, path: string) => unknown][] = [
+  ["a new file", /not committed/, (f, path) => f.write(path, "new")],
+  ["a new commit", /commit changed/, (f, path) => f.commit(path)],
+  [
+    "a new agent",
+    /agent is working/,
+    (f, path) =>
+      f.paseo.agents.push(f.agent("one", path, { status: "running" })),
+  ],
+  [
+    "a missing folder",
+    /folder is gone/,
+    (_, path) => rmSync(path, { recursive: true }),
+  ],
+];
+for (const [name, reason, change] of changes)
+  test(`A removal stops after ${name}`, async (t) => {
+    const f = fixture();
+    const path = f.add("topic");
+    f.paseo.own.push(path);
+    const { find, remove } = await serve(t, f);
+    const row = await find(path);
+    assert.equal(row.removable, true);
+    change(f, path);
+    const { status, body } = await remove(confirm(row));
+    assert.equal(status, 409);
+    assert.match(body.error, reason);
+    assert.ok(f.git(f.root, "worktree", "list").includes(path));
+    assert.deepEqual(f.paseo.writes, []);
+  });
+
+const during: [string, RegExp, (f: Fixture, path: string) => unknown][] = [
+  ["a new commit", /commit changed/, (f, path) => f.commit(path)],
+  [
+    "a new agent",
+    /agent is working/,
+    (f, path) =>
+      f.paseo.agents.push(f.agent("one", path, { status: "running" })),
+  ],
+  ["a tool that stopped", /check Paseo/, (f) => (f.paseo.down = true)],
+];
+for (const [name, reason, change] of during)
+  test(`A removal stops after ${name} while GitHub answers`, async (t) => {
+    const f = fixture();
+    const path = f.add("topic", 1);
+    f.push("topic");
+    const { find, remove } = await serve(t, f);
+    const row = await find(path);
+    assert.equal(row.removable, true);
+    const has = f.github.branches.has.bind(f.github.branches);
+    let done = false;
+    f.github.branches.has = (branch) => {
+      if (!done) change(f, path);
+      done = true;
+      return has(branch);
+    };
+    const { status, body } = await remove(confirm(row));
+    assert.ok(done);
+    assert.equal(status, 409);
+    assert.match(body.error, reason);
+    kept(f, path);
+  });
+
+test("A folder that came back is not forgotten", async (t) => {
+  const f = fixture();
+  const path = f.add("topic");
+  const { find, remove } = await serve(t, f);
+  execFileSync("mv", [path, path + "-away"]);
+  const row = await find(path);
+  assert.equal(row.group, "missing");
+  execFileSync("mv", [path + "-away", path]);
+  const { status, body } = await remove(confirm(row));
+  assert.equal(status, 409);
+  assert.match(body.error, /folder is back/);
+  kept(f, path);
+});
+
+test("Each tool removes its own worktrees without force, and the branches stay", async (t) => {
+  const f = fixture();
+  const names = ["paseo", "orca", "git"];
+  const [paseo, orca, plain] = names.map((name) => f.add(name, 1));
+  names.forEach(f.push);
+  f.paseo.own.push(paseo);
+  // Orca lists every worktree of the repository.
+  f.orca.own.push(paseo, orca);
+  const { list, remove } = await serve(t, f);
+  writeFileSync(commandLog, "");
+  const rows = (await list()).worktrees.filter((w) => w.id !== f.root);
+  assert.deepEqual(
+    new Map(rows.map((w) => [w.id, w.manager])),
+    new Map([
+      [paseo, "paseo"],
+      [orca, "orca"],
+      [plain, undefined],
+    ]),
+  );
+  for (const row of rows)
+    assert.equal((await remove(confirm(row))).status, 200);
+  for (const path of [paseo, orca, plain]) assert.ok(!existsSync(path));
+  assert.deepEqual(
+    names.map((name) => f.git(f.root, "rev-parse", name)).sort(),
+    rows.map((w) => w.head).sort(),
+  );
+  assert.deepEqual(f.paseo.writes, [["worktree", "archive", paseo, "--json"]]);
+  assert.deepEqual(f.orca.writes, [
+    ["worktree", "rm", "--worktree", "path:" + orca],
+  ]);
+  const commands = readFileSync(commandLog, "utf8").split("\n");
+  assert.deepEqual(
+    commands.filter((c) => c.includes("worktree remove")),
+    ["worktree remove " + plain],
+  );
+  for (const command of commands)
+    assert.doesNotMatch(command, /(^| )(--force|-f|--delete-branch|-D)( |$)/);
+  const { status, body } = await remove(confirm(rows[0]));
+  assert.equal(status, 409);
+  assert.match(body.error, /does not list/);
+});
+
+test("A tool that leaves the folder is not believed, and the next removal still works", async (t) => {
+  const f = fixture();
+  const stuck = f.add("stuck");
+  const next = f.add("next");
+  f.paseo.own.push(stuck);
+  f.paseo.ignores = true;
+  const { find, remove } = await serve(t, f);
+  const [first, second] = await Promise.all([find(stuck), find(next)]);
+  const { status, body } = await remove(confirm(first));
+  assert.equal(status, 409);
+  assert.match(body.error, /^Paseo did not remove it\./);
+  assert.ok(existsSync(stuck));
+  assert.equal((await remove(confirm(second))).status, 200);
+  assert.ok(!existsSync(next));
+});
+
+test("A removal that stopped halfway is not reported as removed or kept", async (t) => {
+  const f = fixture();
+  const forgotten = f.add("forgotten");
+  const listed = f.add("listed");
+  const half = f.add("half");
+  f.paseo.own.push(forgotten, listed, half);
+  const run = f.paseo.run;
+  f.paseo.run = async (args) => {
+    if (args[1] !== "archive") return run(args);
+    if (args[2] === listed) {
+      rmSync(listed, { recursive: true });
+      return { status: "archived" };
+    }
+    if (args[2] === half) {
+      rmSync(join(half, "readme"));
+      throw Error("secret");
+    }
+    await run(args);
+    mkdirSync(forgotten);
+    throw Error("secret");
+  };
+  const { find, remove } = await serve(t, f);
+  for (const [path, reason] of [
+    [forgotten, /folder is still there/],
+    [listed, /Git still lists it/],
+    [half, /some files are deleted/],
+  ] as const) {
+    const { status, body } = await remove(confirm(await find(path)));
+    assert.equal(status, 502);
+    assert.match(body.error, reason);
+  }
+});
+
+test("A removal needs the exact request", async (t) => {
+  const f = fixture();
+  const path = f.add("topic");
+  const { find, post } = await serve(t, f);
+  const request = confirm(await find(path));
+  for (const body of [{ id: path }, { ...request, force: true }])
+    assert.equal((await post("worktrees/remove", body)).status, 400);
+  kept(f, path);
+});

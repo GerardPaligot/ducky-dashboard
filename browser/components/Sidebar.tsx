@@ -4,6 +4,7 @@ import {
   CircleCheck,
   FolderGit2,
   Folders,
+  GitBranch,
   GitPullRequest,
   Inbox,
   LayoutDashboard,
@@ -27,6 +28,7 @@ const icons: Record<Page, LucideIcon> = {
   "My tasks": ListChecks,
   "Pull requests": GitPullRequest,
   Reviews: CircleCheck,
+  Worktrees: GitBranch,
   Crashes: TriangleAlert,
   ANRs: MonitorPause,
 };

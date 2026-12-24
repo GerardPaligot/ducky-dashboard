@@ -201,6 +201,37 @@ After 15 minutes without using Ducky, **Overview** starts with **Since you left*
 
 Open an agent and read **Changes**. It lists the files that differ from the default branch in the agent's checkout, including work that is not committed. Select a file to read its changes. Files that Git ignores are never shown. Ducky says so when several agents share the checkout. The CI result appears when the linked pull request has one. Ducky only reads the checkout.
 
+## Find forgotten work and clean up worktrees
+
+Open **Worktrees**. It lists every worktree of the enabled projects, including the ones without an agent. Ducky checks them when you open the page, then every five minutes. Checking many worktrees can take a while, and the other pages keep refreshing. Try it in the [demo](http://127.0.0.1:4179/?demo#worktrees).
+
+| Group              | What it holds                                                                                   |
+| ------------------ | ----------------------------------------------------------------------------------------------- |
+| **At risk**        | No activity for seven days, with files that are not committed or commits that are not on GitHub |
+| **Unknown**        | Ducky could not check everything. The row says why                                              |
+| **Folder missing** | Git still lists the worktree, but its folder is gone                                            |
+| **Safe to remove** | Nothing at risk, no running agent, no open pull request and no activity for seven days          |
+| **Waiting**        | No activity for seven days, nothing at risk, and an open pull request                           |
+| **In progress**    | An agent is running or waiting there, or there was activity in the last seven days              |
+| **Kept**           | Nothing at risk, but Ducky does not remove it, for example because it is the main checkout      |
+
+Activity is the last commit or checkout, the last change of an uncommitted file, or the last update of an agent. Commits count as published when a branch on GitHub or an open pull request has them, or when a merged pull request ended on the same commit.
+
+Ducky also looks for work that no file shows. Commits that are only in `git reflog` or in a submodule count as commits at risk. An unfinished rebase or merge gives **Unknown**.
+
+To clean up, on your Mac:
+
+1. Select worktrees under **Safe to remove** or **Folder missing**, then choose **Remove**.
+2. Read the list and confirm. Everything in the folders is deleted, including the files that Git ignores, such as build output and local settings.
+3. Read the result of each worktree. Ducky checks each one again just before it removes it. If something changed, it keeps the worktree and says why.
+
+Paseo or Orca removes the worktrees that it manages, and also closes their agents and terminals. Paseo may run the teardown commands of the project. Git removes the others. Ducky never forces a removal, and the branches stay.
+
+- Ducky never removes the main checkout, the workspace of a linked project, or a worktree that contains another one.
+- Git and Orca remove a worktree with submodules only by force, so Ducky keeps it unless Paseo manages it.
+- For a missing folder, Git only forgets the entry. Ducky keeps the entry if it still holds staged changes or commits that are nowhere else. If you moved the folder, run `git worktree repair <new path>` in the project instead.
+- A paired device shows the page but cannot remove anything.
+
 ## Interpret live results
 
 - Check **Needs attention** for completed sessions that Paseo or Orca marks as unread. Choose **View all** to see the full queue. Reading a failed run there also clears it. Ducky leaves the read state to the tool. Agents waiting on subagents or background work count as running.

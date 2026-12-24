@@ -24,6 +24,8 @@ export function useUpdate(
   demo: boolean,
   csrf: string | undefined,
   notify: (text: string) => void,
+  // A reload would also stop the removal of worktrees.
+  removing: boolean,
 ) {
   const [example, setExample] = useState(demoUpdate);
   const first = useRef<string>(undefined);
@@ -36,7 +38,7 @@ export function useUpdate(
     queryFn: async ({ signal }) => {
       const response = await fetch("/api/update", { signal });
       // A release older than updates went live, and has its own page.
-      if (response.status === 404 && first.current && !filling())
+      if (response.status === 404 && first.current && !removing && !filling())
         location.reload();
       if (!response.ok) throw new Error();
       return updateStatus.nullable().parse(await response.json());
@@ -57,7 +59,8 @@ export function useUpdate(
       notify(short(commit) + " is live");
     }
     first.current ??= commit;
-    if (first.current === commit || live.data.run?.active || filling()) return;
+    if (first.current === commit || live.data.run?.active) return;
+    if (removing || filling()) return;
     sessionStorage.setItem(reloaded, "1");
     location.reload();
   }, [live.dataUpdatedAt]);

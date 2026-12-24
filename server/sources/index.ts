@@ -47,6 +47,8 @@ import {
   noAccess,
   prFields,
   pullRequest,
+  readPublished as published,
+  type Push,
   repository,
   resolvePRs,
   toPR,
@@ -625,6 +627,10 @@ export function createSources(read: Read) {
     readOpenPR,
     readPRState,
     readTaskPRs,
+    readPublished: (
+      repository: string,
+      wanted: { heads: string[]; branches: string[]; pushes: Push[] },
+    ) => published(read, repository, wanted),
   };
 }
 
@@ -639,4 +645,5 @@ export const {
   readOpenPR,
   readPRState,
   readTaskPRs,
+  readPublished,
 } = createSources(run);

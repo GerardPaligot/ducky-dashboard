@@ -3,6 +3,7 @@ import {
   type Agent,
   type DuckyProject,
   type UpdateRequest,
+  type Worktree,
 } from "../../shared/schema.ts";
 import { taskFromPath } from "../../shared/tasks.ts";
 import { type Entry } from "./work.ts";
@@ -14,6 +15,7 @@ export const pages = [
   "My tasks",
   "Pull requests",
   "Reviews",
+  "Worktrees",
   "Crashes",
   "ANRs",
   "Settings",
@@ -30,7 +32,9 @@ export type Overlay =
   | { kind: "search" }
   | { kind: "start"; entry?: Entry }
   | { kind: "stop"; agent: Agent }
-  | { kind: "version"; type: UpdateRequest["type"] };
+  | { kind: "version"; type: UpdateRequest["type"] }
+  // The list that the owner read, even if a new check changes it.
+  | { kind: "worktrees"; worktrees: Worktree[] };
 
 export function projectRoute() {
   const [, projectId, task] =
