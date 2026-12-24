@@ -7,7 +7,7 @@ import {
   Columns2,
   GitPullRequest,
 } from "lucide-react";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { z } from "zod";
 import {
   AgentActions,
@@ -15,6 +15,7 @@ import {
   type Context,
 } from "../components/AgentActions.tsx";
 import { AgentLink } from "../components/AgentLink.tsx";
+import { Publish } from "../components/Publish.tsx";
 import { TaskRelations, TaskState } from "../components/TaskState.tsx";
 import { Kept } from "../components/ui.tsx";
 import { reviewLabel } from "../lib/labels.ts";
@@ -202,29 +203,36 @@ export function TaskPanel({
             (p) => p.id === assignment?.profile,
           )?.label;
           return (
-            <div className="session" key={a.id}>
-              <button className="row" onClick={() => open(agentEntry(a))}>
-                <Bot />
-                <b>
-                  <span>{a.title}</span> {a.id === kept && <Kept />}
-                  <small>
-                    {a.provider} · {orchestratorNames[a.orchestrator]} ·{" "}
-                    {profile === a.title
-                      ? "Assigned"
-                      : (profile ??
-                        (assignedTaskIds(a, data).includes(task.id)
-                          ? "Linked"
-                          : "Same name"))}{" "}
-                    {assignment?.prNumber && "· #" + assignment.prNumber}
-                  </small>
-                </b>
-                <span className={"status " + a.status}>
-                  <i />
-                  {a.status}
-                </span>
-              </button>
-              <AgentLink agent={a} />
-            </div>
+            <Fragment key={a.id}>
+              <div className="session">
+                <button className="row" onClick={() => open(agentEntry(a))}>
+                  <Bot />
+                  <b>
+                    <span>{a.title}</span> {a.id === kept && <Kept />}
+                    <small>
+                      {a.provider} · {orchestratorNames[a.orchestrator]} ·{" "}
+                      {profile === a.title
+                        ? "Assigned"
+                        : (profile ??
+                          (assignedTaskIds(a, data).includes(task.id)
+                            ? "Linked"
+                            : "Same name"))}{" "}
+                      {assignment?.prNumber && "· #" + assignment.prNumber}
+                    </small>
+                  </b>
+                  <span className={"status " + a.status}>
+                    <i />
+                    {a.status}
+                  </span>
+                </button>
+                <AgentLink agent={a} />
+              </div>
+              <Publish
+                agent={a}
+                data={data}
+                ask={(agent) => show({ kind: "publish", agent })}
+              />
+            </Fragment>
           );
         })}
         {missing.map((x) => (

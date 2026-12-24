@@ -20,12 +20,14 @@ import { useEffect, useState } from "react";
 import {
   assignment,
   orchestratorNames,
+  publication,
   snapshot,
   type Action,
   type Agent,
   type DuckyProject,
   type KeptRequest,
   type OrchestratorId,
+  type PublishRequest,
   type Snapshot,
 } from "../shared/schema.ts";
 import { type Launch } from "./components/AgentActions.tsx";
@@ -52,6 +54,7 @@ import {
   simulate,
   simulateKept,
   simulateLaunch,
+  simulatePublish,
 } from "./lib/demo.ts";
 import { sources } from "./lib/labels.ts";
 import {
@@ -86,6 +89,7 @@ import { Issues } from "./pages/Issues.tsx";
 import { MyTasks } from "./pages/MyTasks.tsx";
 import { Settings } from "./pages/Settings.tsx";
 import { Compare } from "./panels/Compare.tsx";
+import { ConfirmPublish } from "./panels/ConfirmPublish.tsx";
 import { Details } from "./panels/Details.tsx";
 import { NewAgent } from "./panels/NewAgent.tsx";
 import { NewComparison, type Launched } from "./panels/NewComparison.tsx";
@@ -179,7 +183,7 @@ export function App() {
       return snapshot.parse(await r.json());
     },
   });
-  const projectData = projectId
+  const listed = projectId
     ? project
       ? demoMode
         ? demoSnapshot(example, project)
@@ -188,6 +192,15 @@ export function App() {
           : (detail.data ?? empty)
       : empty
     : data;
+  // Only the overview knows every agent that shares a worktree.
+  const projectData: Snapshot = {
+    ...listed,
+    publications: data.publications,
+    agents: listed.agents.map((a) => ({
+      ...a,
+      unsent: data.agents.find((b) => b.id === a.id)?.unsent,
+    })),
+  };
   const projectTasks = projectData.tasks.filter((t) => !t.linkedOnly);
   const task = projectTasks.find((t) => t.id === taskId);
   const taskInfo = useTask(project, task?.id, demoMode);
@@ -238,6 +251,12 @@ export function App() {
       setNotice(project ? "Project linked" : "Selection saved");
     },
   };
+  // The panel that a form was opened from.
+  const origin: Overlay | undefined =
+    (overlay?.kind === "launch" || overlay?.kind === "publish") &&
+    overlay.source
+      ? { kind: "inspect", entry: overlay.source }
+      : undefined;
   const { agents, tasks, prs, issues, errors } = data;
   const mine = tasks.filter((task) => !task.linkedOnly);
   // A refused launch can mean that the accounts in the form are out of date.
@@ -314,6 +333,60 @@ export function App() {
     isPending: keeping.isPending,
     error: keeping.error,
   });
+  const publishing = useMutation({
+    mutationKey: ["publish"],
+    retry: false,
+    mutationFn: async ({
+      agent,
+      request,
+    }: {
+      agent: Agent;
+      request: PublishRequest;
+    }) => {
+      if (demoMode) {
+        setExample((old) => simulatePublish(old, agent, request));
+        return { status: "started", accountChanged: false };
+      }
+      const response = await fetch("/api/publish", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Ducky-Token": data.csrf ?? "",
+        },
+        body: JSON.stringify(request),
+      });
+      const result = await response.json();
+      const saved = publication.safeParse(result.publication);
+      if (saved.success)
+        return {
+          status: saved.data.status,
+          accountChanged: result.accountChanged === true,
+        };
+      throw new Error(
+        typeof result.error === "string"
+          ? result.error
+          : "The request is not confirmed.",
+      );
+    },
+    onSuccess: ({ status, accountChanged }, { agent }) => {
+      setOverlay(origin);
+      setNotice(
+        status === "started"
+          ? (demoMode ? "Demo · " : "") +
+              "Request sent" +
+              (accountChanged ? accountWarning(agent.orchestrator) : "")
+          : "Not confirmed. Check the agent in " +
+              orchestratorNames[agent.orchestrator] +
+              ".",
+      );
+    },
+    onSettled: () => {
+      if (!demoMode) {
+        live.refetch();
+        if (project) detail.refetch();
+      }
+    },
+  });
   const action = useMutation({
     mutationFn: async (a: Action) => {
       if (demoMode) {
@@ -384,9 +457,14 @@ export function App() {
     onError: (error) => setNotice(error.message),
   });
   function show(o?: Overlay) {
-    if (!action.isPending && !client.isMutating({ mutationKey: ["launch"] })) {
+    if (
+      !action.isPending &&
+      !publishing.isPending &&
+      !client.isMutating({ mutationKey: ["launch"] })
+    ) {
       launch.reset();
       keeping.reset();
+      publishing.reset();
       action.reset();
       setOverlay(
         o?.kind === "launch"
@@ -427,8 +505,7 @@ export function App() {
     setTaskId(id);
   }
   function close() {
-    if (overlay?.kind === "launch" && overlay.source)
-      show({ kind: "inspect", entry: overlay.source });
+    if (origin) show(origin);
     else if (overlay) show();
     else viewTask();
   }
@@ -873,7 +950,8 @@ export function App() {
                 "popup " +
                 (inspect
                   ? "drawer"
-                  : overlay?.kind === "launch" || overlay?.kind === "start"
+                  : overlay &&
+                      ["launch", "start", "publish"].includes(overlay.kind)
                     ? "project-form launch-form"
                     : overlay?.kind === "pair"
                       ? "project-form launch-form" +
@@ -1030,6 +1108,19 @@ export function App() {
                   type={overlay.type}
                   update={update}
                   close={close}
+                />
+              )}
+              {overlay?.kind === "publish" && (
+                <ConfirmPublish
+                  asked={overlay.agent}
+                  agent={agents.find((a) => a.id === overlay.agent.id)}
+                  busy={publishing.isPending}
+                  error={publishing.error?.message}
+                  submit={(request) => {
+                    if (!client.isMutating({ mutationKey: ["publish"] }))
+                      publishing.mutate({ agent: overlay.agent, request });
+                  }}
+                  cancel={close}
                 />
               )}
               {overlay?.kind === "stop" && (

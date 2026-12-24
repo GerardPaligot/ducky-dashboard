@@ -25,6 +25,7 @@ import {
   type PR,
   type Progress,
   type Provider,
+  type PublishRequest,
   type Snapshot,
   type Task,
   type UpdateRequest,
@@ -517,6 +518,18 @@ export const demo: Snapshot = {
       instructions: "",
       includeRelated: false,
     })),
+    {
+      requestId: crypto.randomUUID(),
+      projectId: "notes",
+      workspaceId: "sync",
+      taskId: issues[0].id,
+      profile: "auto",
+      orchestrator: "paseo",
+      provider: "claude",
+      agentId: "demo-sync",
+      createdAt: ago(80),
+      status: "started",
+    },
   ],
   agents: [
     ...sessions.map<Agent>(([i, provider, status, stage, minutes]) => ({
@@ -560,6 +573,18 @@ export const demo: Snapshot = {
       stage,
       updatedAt: ago(minutes),
       branch: i < 5 ? prs[i].branch : undefined,
+      unsent:
+        i === 3
+          ? {
+              repository,
+              branch: prs[i].branch,
+              base: "develop",
+              files: 3,
+              prNumber: prs[i].number,
+              taskId: asanaTasks[i].id,
+              draft: false,
+            }
+          : undefined,
     })),
     {
       id: "demo-downloads-b",
@@ -576,6 +601,29 @@ export const demo: Snapshot = {
       status: "done",
       stage: "Done",
       updatedAt: ago(15),
+    },
+    {
+      id: "demo-sync",
+      orchestrator: "paseo",
+      canStop: true,
+      canOpen: false,
+      workspace: { id: "sync", name: "Sync notes" },
+      branch: "sync-notes",
+      provider: "claude",
+      account: "claude",
+      title: "Sync notes between devices",
+      taskId: issues[0].id,
+      taskLinks: [{ taskId: issues[0].id, via: "agent" }],
+      status: "done",
+      updatedAt: ago(36),
+      unsent: {
+        repository: notes,
+        branch: "sync-notes",
+        base: "main",
+        files: 3,
+        taskId: issues[0].id,
+        draft: false,
+      },
     },
     {
       id: "demo-review",
@@ -647,6 +695,44 @@ export function simulate(data: Snapshot, action: Action): Snapshot {
             updatedAt,
           },
     ),
+  };
+}
+
+export function simulatePublish(
+  data: Snapshot,
+  { id, updatedAt, unsent }: Agent,
+  { requestId, draft }: PublishRequest,
+): Snapshot {
+  const { prNumber, repository } = unsent!;
+  return {
+    ...data,
+    publications: [
+      {
+        requestId,
+        agentId: id,
+        sourceId: repository,
+        prNumber,
+        draft: prNumber ? undefined : draft,
+        status: "started",
+        createdAt: ago(0),
+        previousUpdate: updatedAt,
+      },
+      ...(data.publications ?? []).filter((p) => p.agentId !== id),
+    ],
+    agents: data.agents.map((agent) => ({
+      ...agent,
+      ...(agent.id === id && {
+        status: "running",
+        stage: "Running checks",
+        unread: false,
+        updatedAt: ago(0),
+      }),
+      // The project remembers the choice.
+      unsent:
+        agent.unsent && !prNumber && agent.unsent.repository === repository
+          ? { ...agent.unsent, draft }
+          : agent.unsent,
+    })),
   };
 }
 

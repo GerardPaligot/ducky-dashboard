@@ -371,6 +371,7 @@ export async function launch(
             ...data,
             projects: [project],
             assignments: others(),
+            publications: projects.publications(),
             agents: await describeAgents(current, project.sourceId),
             issues: [],
           },
@@ -417,6 +418,7 @@ export async function launch(
           pr!,
           request.orchestrator,
           others(),
+          projects.publications(),
         );
         if ("reason" in found)
           throw new NotStarted("Nothing was started. " + found.reason);

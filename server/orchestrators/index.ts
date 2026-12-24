@@ -414,14 +414,14 @@ export async function startCommit(
   return commit ? { commit, latest } : null;
 }
 
-export async function cleanCheckout(cwd: string) {
-  return (
-    (await git(
-      expandHome(cwd),
-      "--no-optional-locks",
-      "status",
-      "--porcelain",
-      "--untracked-files=normal",
-    ).catch(() => null)) === ""
+export const uncommitted = (cwd: string) =>
+  git(
+    expandHome(cwd),
+    "--no-optional-locks",
+    "status",
+    "--porcelain",
+    "--untracked-files=normal",
   );
-}
+
+export const cleanCheckout = async (cwd: string) =>
+  (await uncommitted(cwd).catch(() => null)) === "";

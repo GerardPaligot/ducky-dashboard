@@ -46,11 +46,13 @@ import {
   matchesRepo,
   noAccess,
   prFields,
+  readBranch as fetchBranch,
   pullRequest,
   repository,
   resolvePRs,
   toPR,
   validRepository,
+  type Branch,
 } from "./github.ts";
 import {
   IssueProblem,
@@ -103,6 +105,7 @@ export function createSources(read: Read) {
   // refresh asks for all of them, so the limit must hold those of several lists.
   const related = byKey((id) => readRelated(read, id), 300, undefined, 1024);
   const prStates = byKey(readPRState, 300, undefined, 1024);
+  const branches = new Map<string, Cached<Branch>>();
   let inFlight = 0;
   const crashes = cached(() => issues(read, "crash"), 900);
   const anrs = cached(() => issues(read, "anr"), 900);
@@ -258,6 +261,23 @@ export function createSources(read: Read) {
       .object({ state: z.enum(["MERGED", "CLOSED", "OPEN"]) })
       .parse(await read("gh", ["pr", "view", url, "--json", "state"]));
     return row.state;
+  }
+  // `fresh` is for a decision that must not rest on an old answer.
+  function readBranch(
+    repository: string,
+    branch: string,
+    commit: string,
+    fresh = false,
+  ) {
+    const now = Date.now();
+    for (const [key, entry] of branches)
+      if (entry.expires <= now) branches.delete(key);
+    const key = [repository, branch, commit].join(" ");
+    const known = fresh ? undefined : branches.get(key);
+    if (known) return known.value;
+    const value = fetchBranch(read, repository, branch, commit);
+    branches.set(key, remember(value, 60));
+    return value;
   }
   // A link to a pull request that was merged or closed says nothing about the
   // work that is left. One that cannot be read may be open.
@@ -624,6 +644,7 @@ export function createSources(read: Read) {
     readTaskDetail,
     readOpenPR,
     readPRState,
+    readBranch,
     readTaskPRs,
   };
 }
@@ -638,5 +659,6 @@ export const {
   readTaskDetail,
   readOpenPR,
   readPRState,
+  readBranch,
   readTaskPRs,
 } = createSources(run);
