@@ -1,4 +1,9 @@
 import { visibleActivity } from "../../shared/attention.ts";
+import {
+  occupied,
+  unknownWorktree,
+  worktreeReasons,
+} from "../../shared/launch.ts";
 import { repositoryOf, taskPRs } from "../../shared/links.ts";
 import {
   profiles,
@@ -22,6 +27,7 @@ import {
   type Task,
   type UpdateRequest,
   type UpdateStatus,
+  type WorktreeOffer,
 } from "../../shared/schema.ts";
 import { isParentTask, issueRepository, taskName } from "../../shared/tasks.ts";
 import { inProject } from "./work.ts";
@@ -440,6 +446,7 @@ export const demo: Snapshot = {
       canStop: true,
       canOpen: false,
       workspace: { id: "review", name: "Review" },
+      branch: "test/tab-restore",
       provider: "codex",
       account: "codex",
       title: "Review tab restoration",
@@ -506,6 +513,21 @@ export function simulate(data: Snapshot, action: Action): Snapshot {
   };
 }
 
+export function demoWorktree(
+  data: Snapshot,
+  pr: PR,
+  tool: OrchestratorId,
+): WorktreeOffer {
+  const id = data.agents.find((a) => a.branch === pr.branch)?.workspace?.id;
+  if (!id) return { reason: worktreeReasons.none };
+  if (occupied(data, id)) return { reason: worktreeReasons.occupied };
+  return data.agents.some(
+    (a) => a.workspace?.id === id && a.orchestrator === tool,
+  )
+    ? { id }
+    : { reason: unknownWorktree(tool) };
+}
+
 export function simulateLaunch(
   data: Snapshot,
   project: DuckyProject,
@@ -523,6 +545,11 @@ export function simulateLaunch(
   const previous = data.agents.find(
     (agent) => agent.id === launch.existingAgentId,
   );
+  const host =
+    previous ??
+    data.agents.find(
+      (a) => launch.worktreeId && a.workspace?.id === launch.worktreeId,
+    );
   const agentId = previous?.id ?? "demo-" + requestId;
   const createdAt = ago(0);
   const run: Agent = {
@@ -541,7 +568,8 @@ export function simulateLaunch(
     status: "running",
     taskId: taskId ?? previous?.taskId,
     prNumber: prNumber ?? previous?.prNumber,
-    workspace: previous?.workspace ?? {
+    branch: host?.branch,
+    workspace: host?.workspace ?? {
       id: agentId,
       name: project.workspaceName,
     },
@@ -561,6 +589,7 @@ export function simulateLaunch(
         reasoning: launch.reasoning,
         prNumber,
         revision,
+        worktreeId: launch.worktreeId,
         agentId,
         workspaceId: run.workspace?.id,
         createdAt,

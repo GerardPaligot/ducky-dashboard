@@ -8,7 +8,7 @@ import {
 import { extname } from "node:path";
 import { z } from "zod";
 import { visibleActivity } from "../shared/attention.ts";
-import { globalPrompt } from "../shared/launch.ts";
+import { globalPrompt, justLaunched } from "../shared/launch.ts";
 import { repositoryOf } from "../shared/links.ts";
 import {
   accountDefault,
@@ -23,6 +23,7 @@ import {
   selection,
   snapshot,
   updateRequest,
+  worktreeOffer,
   type Agent,
   type Assignment,
   type DuckyProject,
@@ -76,6 +77,7 @@ import { openActivity } from "./storage/activity.ts";
 import { backUpDaily } from "./storage/backups.ts";
 import { openDevices } from "./storage/devices.ts";
 import { openProjects } from "./storage/projects.ts";
+import { findWorktree } from "./worktrees.ts";
 
 const contentTypes = new Map([
   [".html", "text/html; charset=utf-8"],
@@ -128,17 +130,28 @@ export function createDucky(services: Services, publicOrigin?: string) {
       account: agent.account ?? projects.agentAccount(agent.id),
       taskId: agent.taskId && isTask(agent.taskId) ? agent.taskId : undefined,
     }));
+    const only = (matches: (agent: Agent) => boolean) => {
+      const found = inventory.filter(matches);
+      return found.length === 1 ? found[0].id : undefined;
+    };
+    // The branch of a shared Orca worktree has the launch id of another agent, or
+    // none. The agent of this launch is the one that appeared there since.
+    const joined = (a: Assignment) =>
+      only(
+        (agent) =>
+          agent.workspace?.id === a.worktreeId &&
+          agent.orchestrator === a.orchestrator &&
+          agent.provider.split("/")[0] === a.provider &&
+          (a.orchestrator === "orca"
+            ? justLaunched(a) && !a.agentsBefore?.includes(agent.id)
+            : agent.launchId === a.requestId),
+      );
     // Every chat in an Orca workspace has its launch id. With several, Ducky
     // cannot tell which one it started, so the launch stays unconfirmed.
     const launched = (
       requestId: string,
       matches: (agent: Agent) => boolean = () => true,
-    ) => {
-      const found = inventory.filter(
-        (agent) => agent.launchId === requestId && matches(agent),
-      );
-      return found.length === 1 ? found[0].id : undefined;
-    };
+    ) => only((agent) => agent.launchId === requestId && matches(agent));
     const runs = projects.taskRuns().map((run) => {
       const agentId = run.agentId ?? launched(run.requestId);
       if (agentId && !run.agentId)
@@ -150,14 +163,16 @@ export function createDucky(services: Services, publicOrigin?: string) {
         .filter((a) => !a.agentId && !a.existingAgentId)
         .map((a) => [
           a,
-          launched(
-            a.requestId,
-            (agent) =>
-              // An Orca launch id comes from the branch, which a Paseo launch also names.
-              a.orchestrator === agent.orchestrator &&
-              (!agent.taskId || agent.taskId === a.taskId) &&
-              agent.provider.split("/")[0] === a.provider,
-          ),
+          a.worktreeId
+            ? joined(a)
+            : launched(
+                a.requestId,
+                (agent) =>
+                  // An Orca launch id comes from the branch, which a Paseo launch also names.
+                  a.orchestrator === agent.orchestrator &&
+                  (!agent.taskId || agent.taskId === a.taskId) &&
+                  agent.provider.split("/")[0] === a.provider,
+              ),
         ]),
     );
     return inventory.flatMap((row) => {
@@ -177,10 +192,15 @@ export function createDucky(services: Services, publicOrigin?: string) {
         return !workspaceId || agent.workspace?.id === workspaceId
           ? [agent]
           : [];
-      if (!record.agentId || !record.workspaceId) {
+      if (
+        !record.agentId ||
+        !record.workspaceId ||
+        (record.worktreeId && !record.listed)
+      ) {
         record.agentId = agent.id;
         record.workspaceId = agent.workspace?.id;
         record.status = "started";
+        if (record.worktreeId) record.listed = true;
         projects.confirm(record);
       }
       return [
@@ -216,7 +236,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
           !["idle", "done"].includes(agent.status)
         )
           return;
-        const check = clean.get(agent.cwd) ?? cleanCheckout(agent);
+        const check = clean.get(agent.cwd) ?? cleanCheckout(agent.cwd);
         clean.set(agent.cwd, check);
         agent.reusable = await check;
       }),
@@ -239,7 +259,12 @@ export function createDucky(services: Services, publicOrigin?: string) {
           !a.taskId &&
           !a.prNumber &&
           !refs.has(a.id) &&
-          !inventory.some((b) => b.id !== a.id && b.branch === a.branch)
+          !inventory.some(
+            (b) =>
+              b.id !== a.id &&
+              b.branch === a.branch &&
+              !(rows.find((r) => r.id === b.id) ?? b).prNumber,
+          )
             ? [a.branch]
             : [],
         ),
@@ -259,8 +284,10 @@ export function createDucky(services: Services, publicOrigin?: string) {
   async function overview(catalog: Catalog): Promise<Snapshot> {
     const sources = catalog.sources.map((d) => d.project);
     const visible = projects.visible(sources);
+    const found = await describeAgents(catalog);
+    // Read after the wait, because a launch can change its record meanwhile.
     const assignments = visible.flatMap((p) => projects.assignments(p.id));
-    const rows = assignedAgents(await describeAgents(catalog), assignments);
+    const rows = assignedAgents(found, assignments);
     const refs = localReferences(
       rows.filter((a) => !a.launchId),
       isTask,
@@ -282,7 +309,10 @@ export function createDucky(services: Services, publicOrigin?: string) {
         prNumbers: rows.flatMap((a) => (a.prNumber ? [a.prNumber] : [])),
         prUrls: references.flatMap((r) => ("prUrl" in r ? [r.prUrl] : [])),
         branches: rows.flatMap((a) =>
-          a.branch && !rows.some((b) => a.id !== b.id && b.branch === a.branch)
+          a.branch &&
+          !rows.some(
+            (b) => a.id !== b.id && b.branch === a.branch && !b.prNumber,
+          )
             ? [a.branch]
             : [],
         ),
@@ -836,11 +866,21 @@ export function createDucky(services: Services, publicOrigin?: string) {
         return json(200, { projects: await services.searchAsanaProjects(q) });
       }
       const detail = url.pathname.match(
-        /^\/api\/projects\/([0-9a-f-]+)(?:\/tasks\/([^/]+))?$/,
+        /^\/api\/projects\/([0-9a-f-]+)(?:\/tasks\/([^/]+)|\/(worktree))?$/,
       );
       const taskId = detail?.[2] && taskFromPath(detail[2]);
       if (detail?.[2] && !taskId)
         return json(404, { error: "Open the task from its project." });
+      const wanted = z
+        .object({
+          pr: z.coerce.number().int().positive(),
+          orchestrator: orchestratorId,
+        })
+        .safeParse(Object.fromEntries(url.searchParams));
+      if (detail?.[3] && !wanted.success)
+        return json(400, {
+          error: "Choose a pull request and an orchestrator.",
+        });
       if (url.pathname === "/api/snapshot" || detail) {
         const catalog = await directory();
         if (detail) {
@@ -855,6 +895,26 @@ export function createDucky(services: Services, publicOrigin?: string) {
                   error:
                     "This project is disabled or its workspace is no longer available.",
                 });
+          if (detail[3] && wanted.success) {
+            const pr = await services.readOpenPR(
+              project.repository,
+              wanted.data.pr,
+            );
+            if (!pr)
+              return json(404, { error: "This pull request is not open." });
+            return json(
+              200,
+              worktreeOffer.parse(
+                await findWorktree(
+                  catalog,
+                  project.sourceId,
+                  pr,
+                  wanted.data.orchestrator,
+                  projects.allAssignments(),
+                ),
+              ),
+            );
+          }
           if (taskId) {
             const result = await context(services, project, taskId);
             return "error" in result

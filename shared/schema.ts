@@ -196,18 +196,21 @@ export const projectRequest = z.union([
 
 export type ProjectRequest = z.infer<typeof projectRequest>;
 
+// `edits` is false when the profile only reads the checkout.
 export const profiles = [
   {
     id: "auto",
     label: "dstack:auto",
     description: "Implement the task and verify the result.",
     requiresPR: false,
+    edits: true,
   },
   {
     id: "architect",
     label: "dstack:architect",
     description: "Compare designs and recommend an approach. Do not edit code.",
     requiresPR: false,
+    edits: false,
   },
   {
     // Saved defaults and past launches use this ID.
@@ -216,6 +219,7 @@ export const profiles = [
     description:
       "Challenge the assumptions and identify risks. Do not edit code.",
     requiresPR: false,
+    edits: false,
   },
   {
     id: "reviewer",
@@ -223,12 +227,14 @@ export const profiles = [
     description:
       "Review the diff for regressions and missing tests. Report findings locally.",
     requiresPR: true,
+    edits: false,
   },
   {
     id: "investigator",
     label: "Investigator",
     description: "Investigate the cause and report evidence. Do not edit code.",
     requiresPR: false,
+    edits: false,
   },
   {
     id: "ci-fixer",
@@ -236,6 +242,7 @@ export const profiles = [
     description:
       "Diagnose failing checks, fix the cause locally and rerun affected tests.",
     requiresPR: true,
+    edits: true,
   },
   {
     id: "review-fixer",
@@ -243,12 +250,14 @@ export const profiles = [
     description:
       "Evaluate PR feedback, fix valid issues, verify and push to the PR branch.",
     requiresPR: true,
+    edits: true,
   },
   {
     id: "custom",
     label: "Custom",
     description: "Follow the supplied instructions.",
     requiresPR: false,
+    edits: true,
   },
 ] as const;
 
@@ -324,6 +333,8 @@ const launchFields = {
   projectId: z.uuid(),
   taskId: taskId.optional(),
   existingAgentId: id.optional(),
+  // The checkout path of a worktree to share, instead of a new one.
+  worktreeId: resourceId.optional(),
   profile: z.enum(profiles.map((p) => p.id)),
   ...launchSettings.shape,
   prNumber: z.int().positive().optional(),
@@ -354,9 +365,21 @@ export const assignment = z.object({
   previousUpdate: text.optional(),
   agentId: resourceId.optional(),
   workspaceId: resourceId.optional(),
+  // For a shared worktree: the agents there before the start, and whether a tool
+  // has listed the new one since.
+  agentsBefore: z.array(resourceId).optional(),
+  listed: z.boolean().optional(),
 });
 
 export type Assignment = z.infer<typeof assignment>;
+
+// The worktree that already has the branch of a pull request, or why it cannot be shared.
+export const worktreeOffer = z.union([
+  z.object({ id: resourceId }),
+  z.object({ reason: text }),
+]);
+
+export type WorktreeOffer = z.infer<typeof worktreeOffer>;
 
 export const activityKind = z.enum([
   "agent-failed",
@@ -425,6 +448,7 @@ const globalRequest = launchRequest
   .omit({
     projectId: true,
     existingAgentId: true,
+    worktreeId: true,
     prNumber: true,
     revision: true,
     includeRelated: true,

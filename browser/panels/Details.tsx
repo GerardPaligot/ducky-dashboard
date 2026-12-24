@@ -22,6 +22,7 @@ import {
 import { repositoryOf } from "../../shared/links.ts";
 import {
   orchestratorNames,
+  type Agent,
   type DuckyProject,
   type Snapshot,
 } from "../../shared/schema.ts";
@@ -34,6 +35,7 @@ import {
 export function Details({
   entry,
   data,
+  agents,
   project,
   open,
   show,
@@ -45,6 +47,8 @@ export function Details({
   project?: DuckyProject;
   entry: Entry;
   data: Snapshot;
+  // Every agent, because another project can share the worktree.
+  agents: Agent[];
   open: Open;
   show: (o: Overlay) => void;
 }) {
@@ -69,6 +73,14 @@ export function Details({
     },
   });
   const { value: v } = entry;
+  const neighbours =
+    entry.kind === "Agent" && entry.value.workspace
+      ? agents.filter(
+          (a) =>
+            a.id !== entry.value.id &&
+            a.workspace?.id === entry.value.workspace?.id,
+        )
+      : [];
   // Global runs start in this checkout, so they cannot work on another
   // repository's PR or issue.
   const foreign =
@@ -127,6 +139,19 @@ export function Details({
               .filter(Boolean)
               .join("\n")}
           </code>
+          {neighbours.length > 0 && (
+            <>
+              <h2>Shares its worktree with</h2>
+              {neighbours.map((a) => (
+                <div className="line" key={a.id}>
+                  <span className="break-anywhere">
+                    {a.title} <small>{orchestratorNames[a.orchestrator]}</small>
+                  </span>
+                  <Status tone={a.status}>{a.status}</Status>
+                </div>
+              ))}
+            </>
+          )}
         </>
       )}
       {entry.kind === "Task" && (

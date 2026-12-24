@@ -28,9 +28,9 @@ export const createTimeout = 120_000;
 export interface Inventory {
   // `handle` is the tool's own id and never reaches the browser.
   projects: { root: string; name: string; handle: string; git: boolean }[];
-  workspaces: { path: string; root: string; name: string; handle?: string }[];
+  workspaces: { path: string; root: string; name: string; handle: string }[];
   agents: InventoryAgent[];
-  // Folders where an agent works that is not in `agents`, for lack of a workspace.
+  // Every folder an agent works in that `agents` may not show.
   busy: string[];
 }
 
@@ -93,7 +93,13 @@ export interface Orchestrator {
     branch: string,
     request: LaunchInput,
   ): Promise<{ agentId: string; workspaceId: string; account?: string }>;
-  // `ready` throws when the agent became busy. A tool that waits calls it again.
+  // Starts an agent in the workspace with this handle. `ready` throws when the
+  // workspace or the agent became busy. A tool that waits calls it again.
+  launchIn(
+    workspace: string,
+    request: LaunchInput,
+    ready: () => Promise<void>,
+  ): Promise<{ agentId: string; account?: string }>;
   send(
     agent: Agent,
     prompt: string,
@@ -172,26 +178,32 @@ export async function discover(
     if (answer.tool.id === "paseo")
       adopt?.(
         new Map(answer.projects.map((p) => [p.handle, p.root])),
-        new Map(
-          answer.workspaces.flatMap((w) =>
-            w.handle ? [[w.handle, w.path] as const] : [],
-          ),
-        ),
+        new Map(answer.workspaces.map((w) => [w.handle, w.path])),
       );
   const active = enabled();
   const projects = new Map<
     string,
     { name: string; git: boolean; handles: Handles }
   >();
-  const workspaces = new Map<string, { root: string; name: string }>();
+  const workspaces = new Map<
+    string,
+    {
+      root: string;
+      name: string;
+      handles: Partial<Record<OrchestratorId, string>>;
+    }
+  >();
   for (const answer of answers) {
     for (const { root, name, handle, git } of answer.projects) {
       const project = projects.get(root) ?? { name, git, handles: {} };
       project.handles[answer.tool.id] ??= { handle, name };
       projects.set(root, project);
     }
-    for (const { path, root, name } of answer.workspaces)
-      if (!workspaces.has(path)) workspaces.set(path, { root, name });
+    for (const { path, root, name, handle } of answer.workspaces) {
+      const workspace = workspaces.get(path) ?? { root, name, handles: {} };
+      workspace.handles[answer.tool.id] ??= handle;
+      workspaces.set(path, workspace);
+    }
   }
   const common = await git(
     repository,
@@ -260,8 +272,22 @@ export async function discover(
         other.workspace.id === agent.workspace.id &&
         ["running", "waiting"].includes(other.status),
     );
+  // Agents of hidden projects count too, and a Paseo agent can work outside its
+  // workspace.
+  const working = await Promise.all(
+    answers.flatMap(({ agents, busy }) => [
+      ...busy,
+      ...agents
+        .filter((a) => ["running", "waiting"].includes(a.status))
+        .flatMap((a) =>
+          isAbsolute(a.path) ? [a.path, real(expandHome(a.cwd))] : [a.path],
+        ),
+    ]),
+  );
   return {
     sources,
+    workspaces,
+    working,
     agents: agents.map((a) => ({ ...a, reusable: a.reusable && !busy(a) })),
     errors,
   };
@@ -279,23 +305,27 @@ export const sourceRef = (
   return known && { root: source.project.id, ...known };
 };
 
-async function branches(cwd: string) {
+type Worktrees = Map<string, { branch: string; head: string; main: boolean }>;
+
+// The first worktree that Git lists is the main checkout.
+export async function worktrees(cwd: string) {
   const { stdout } = await execute(
     "git",
     ["worktree", "list", "--porcelain", "-z"],
     { ...options, cwd },
   );
-  const refs = new Map<string, string>();
-  let path = "";
+  const found: Worktrees = new Map();
+  let current = { branch: "", head: "", main: true };
   for (const field of stdout.split("\0")) {
     if (field.startsWith("worktree ")) {
-      path = field.slice("worktree ".length);
-      refs.set(path, "");
+      current = { branch: "", head: "", main: !found.size };
+      found.set(field.slice("worktree ".length), current);
     }
+    if (field.startsWith("HEAD ")) current.head = field.slice("HEAD ".length);
     if (field.startsWith("branch refs/heads/"))
-      refs.set(path, field.slice("branch refs/heads/".length));
+      current.branch = field.slice("branch refs/heads/".length);
   }
-  return refs;
+  return found;
 }
 
 export async function describeAgents(
@@ -311,12 +341,12 @@ export async function describeAgents(
     sources.some((s) => s.project.id === a.sourceId),
   );
   const [refs, ...checkouts] = await Promise.all([
-    branches(projectId ?? repository).catch(() => new Map<string, string>()),
+    worktrees(projectId ?? repository).catch((): Worktrees => new Map()),
     ...sources.map(({ project }) =>
-      branches(project.id).catch(() => new Map<string, string>()),
+      worktrees(project.id).catch((): Worktrees => new Map()),
     ),
   ]);
-  const worktrees = new Set(checkouts.flatMap((refs) => [...refs.keys()]));
+  const known = new Set(checkouts.flatMap((refs) => [...refs.keys()]));
   const paths = await Promise.all(rows.map((a) => real(expandHome(a.cwd))));
   return rows.map(({ sourceId: _, parsableTitle, reusable, ...agent }, i) => {
     const path = paths[i];
@@ -325,8 +355,8 @@ export async function describeAgents(
     const ids = local ? taskReferences(parsableTitle) : [];
     return {
       ...agent,
-      reusable: reusable && worktrees.has(path),
-      branch: refs.get(path) || undefined,
+      reusable: reusable && known.has(path),
+      branch: refs.get(path)?.branch || undefined,
       taskId: agent.taskId ?? (ids.length === 1 ? ids[0] : undefined),
       prNumber: pr ? Number(pr[1]) : undefined,
       prVia: pr ? "title" : undefined,
@@ -344,11 +374,10 @@ export async function defaultBranch(cwd: string) {
   return base.startsWith("origin/") ? base : null;
 }
 
-export async function cleanCheckout(agent: Agent) {
-  if (!agent.cwd) return false;
+export async function cleanCheckout(cwd: string) {
   return (
     (await git(
-      expandHome(agent.cwd),
+      expandHome(cwd),
       "--no-optional-locks",
       "status",
       "--porcelain",

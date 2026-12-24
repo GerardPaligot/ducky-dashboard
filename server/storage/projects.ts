@@ -156,6 +156,10 @@ export function openProjects(path: string) {
           assignment.parse(JSON.parse(z.string().parse(row.record))),
         );
     },
+    // Two projects can share a repository, and so its worktrees.
+    allAssignments(): Assignment[] {
+      return this.list().flatMap((p) => this.assignments(p.id));
+    },
     previous(requestId: string, digest: string) {
       const row = db
         .prepare("SELECT digest,record FROM assignments WHERE requestId=?")

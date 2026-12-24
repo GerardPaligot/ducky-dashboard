@@ -86,7 +86,7 @@ Try the [sample project](http://127.0.0.1:4179/?demo#projects/browser), or the o
 
 Open **Projects**, choose a project, then open **Attention**. Select a task, pull request, or agent card to open its panel.
 
-- Choose **New agent** to start an independent session in a new, visible worktree under the linked project. Starting Ducky from a Paseo or Orca chat does not make the new agent a child of that chat.
+- Choose **New agent** to start an independent session in a visible worktree under the linked project. It is a new worktree, unless you share [the one of a pull request](#share-the-worktree-of-a-pull-request). Starting Ducky from a Paseo or Orca chat does not make the new agent a child of that chat.
 - Choose **Reuse agent** to continue an existing conversation in its current workspace with its current model. Select an idle or finished agent. Ducky checks for a clean checkout before sending. If a message was not confirmed, Ducky refuses to reuse any agent in that checkout until the first agent shows new activity.
 - On a PR, **Review PR** starts one agent that reads the change. **Interrogate** starts the **dstack:interrogate** profile, which runs at least two more reviewers, by default one Codex and one Claude, and uses more of both subscriptions. Both open the form first and leave the PR unchanged. The findings stay with the agent. The panel of a task shows the same buttons for each linked PR.
 - On a PR, **Address feedback** asks the agent to read the conversation and review threads, fix valid issues, and verify the changes. The prompt authorizes a push to the PR branch only if checks pass and the head still matches the selected revision. Ducky requires a branch in the same repository.
@@ -102,11 +102,29 @@ Try the [sample task](http://127.0.0.1:4179/?demo#projects/browser/tasks/1000) f
 3. Choose **Codex** or **Claude Code**. Keep the provider defaults or select a model and a supported reasoning level from the orchestrator.
 4. For **PR reviewer**, **CI fixer**, or **Review fixer**, select a linked open PR. The prompt asks the agent to stop if the selected revision has changed. **Review fixer** can push verified fixes to that PR.
 5. Add any file paths, links or constraints in **Instructions**. Select the checkbox to include parent and subtask IDs. Expand **Prompt preview** to check what the agent will receive.
-6. Choose **Launch agent** to create an isolated worktree from `origin/HEAD`. Setup scripts and agent instructions can change local files. The task panel lists multiple agents, their status, linked PRs and recent activity. Choose **Open in Paseo** or **Open in Orca** to continue the session in the desktop app. Select a running Paseo agent to request a stop.
+6. Choose **Launch agent** to create an isolated worktree from `origin/HEAD`, or to use the worktree of the pull request if you selected it. Setup scripts and agent instructions can change local files. The task panel lists multiple agents, their status, linked PRs and recent activity. Choose **Open in Paseo** or **Open in Orca** to continue the session in the desktop app. Select a running Paseo agent to request a stop.
 
 **Save defaults** stores the provider, model and reasoning for this profile and orchestrator in this browser. Switching profiles loads that profile's defaults. Changes apply to one run unless you save them. **Reset defaults** restores Codex with provider defaults for the selected profile. Demo settings stay separate.
 
 Ducky stores assignments locally in the project database. If a launch remains pending or unconfirmed, check the orchestrator before starting another agent. Retrying in the same form uses the same launch ID. Opening a new form creates a new ID.
+
+### Share the worktree of a pull request
+
+When you start a new agent on a pull request, **Worktree** shows where it will work. **Worktree of this pull request** is the worktree that already has its branch. **New worktree** makes another copy. You can change the choice.
+
+Ducky selects the existing worktree when all of these are true. Otherwise it selects a new one and gives the reason.
+
+- It is on the branch of the pull request, at its latest commit, without uncommitted or untracked files.
+- No agent of Paseo or Orca is running or waiting there, and both tools answer.
+- The chosen orchestrator knows it.
+- The branch is not in a fork, and the worktree is not the main checkout of the project.
+
+Ducky checks again just before the start. If something changed, nothing starts and the form says why. Two launches cannot use the same worktree at the same time. If a launch is not confirmed, Ducky keeps the worktree for five minutes, in case the agent appears late.
+
+The new agent has its own conversation. Its prompt says that the worktree is shared. A reviewer must not change the branch, the commit or the files. A fixer commits on the branch of the pull request.
+
+- Until the agent finishes, Ducky refuses to reuse the other agents of this worktree. It cannot stop a message that you send in Paseo or Orca, so do not send one. The panel of an agent names the others that share its worktree.
+- An existing worktree also has files that Git ignores, such as build output. A review there does not prove that a clean copy works. CI does that.
 
 ## Use Ducky from other devices
 

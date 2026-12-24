@@ -251,6 +251,9 @@ export function App() {
           status: saved.data.status,
           accountChanged: result.accountChanged === true,
         };
+      // The server refused, so the form must show where the agent can work now.
+      if (response.status === 409)
+        client.invalidateQueries({ queryKey: ["worktree"] });
       throw new Error(
         typeof result.error === "string" ? result.error : "Launch unconfirmed.",
       );
@@ -900,7 +903,9 @@ export function App() {
                     <p role="status">
                       {overlay.reuse
                         ? "Sending to agent…"
-                        : "Creating worktree and starting agent…"}
+                        : launch.variables?.worktreeId
+                          ? "Starting agent…"
+                          : "Creating worktree and starting agent…"}
                     </p>
                   )}
                 </>
@@ -918,6 +923,7 @@ export function App() {
                   checkout={checkout?.repository}
                   project={project}
                   data={context}
+                  agents={agents}
                   open={open}
                   show={show}
                 />
