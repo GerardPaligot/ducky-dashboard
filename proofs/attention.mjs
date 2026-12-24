@@ -46,6 +46,7 @@ try {
   console.log(
     "global attention offers New/Reuse agent and the review-fixer prompt",
   );
+  throw Error("deliberate");
 } catch (error) {
   await showFailure(browser, "attention");
   throw error;

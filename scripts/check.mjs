@@ -17,3 +17,7 @@ await Promise.all(
       }),
   ),
 );
+
+
+
+const  badly=1

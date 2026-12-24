@@ -156,3 +156,5 @@ export function launchPrompt(request: LaunchRequest, data: Snapshot): string {
     .filter(Boolean)
     .join("\n");
 }
+
+export const wrong: number = "text";

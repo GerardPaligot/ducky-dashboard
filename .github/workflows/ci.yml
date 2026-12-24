@@ -51,3 +51,15 @@ jobs:
           name: proofs
           path: proofs/output/
           retention-days: 7
+
+  proof-timeout:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 1
+    steps:
+      - run: mkdir -p proofs/output && echo kept > proofs/output/kept.txt && sleep 300
+      - if: failure() || cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: proofs-timeout
+          path: proofs/output/
+          retention-days: 7
