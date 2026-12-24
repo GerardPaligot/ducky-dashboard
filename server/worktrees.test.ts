@@ -163,9 +163,16 @@ function fixture(followed?: string) {
     ...extra,
   });
   const orca = {
+    accounts: [] as object[],
+    active: null as string | null,
+    // The account that Orca had active at each start.
+    used: [] as (string | null)[],
     rows: [row(root, { isMainWorktree: true }), row(tree)],
     async run(args: string[]) {
-      if (args[0] === "account") return { accounts: [], activeAccountId: null };
+      if (args[0] === "account") {
+        if (args[1] === "select") orca.active = args.at(-1)!;
+        return { accounts: orca.accounts, activeAccountId: orca.active };
+      }
       if (args[1] === "ps") return { truncated: false, worktrees: orca.rows };
       if (args[0] === "agent" && args[1] === "list")
         return {
@@ -179,6 +186,7 @@ function fixture(followed?: string) {
         await start(args, () => {});
         return { status: "accepted" };
       }
+      orca.used.push(orca.active);
       const sessionId = await start(args, (id) =>
         orca.rows[1].agents.push(orcaAgent(id, true)),
       );
@@ -252,15 +260,18 @@ async function serve(t: TestContext, f: Fixture) {
     return { status: response.status, body: await response.json() };
   };
   await post("selection", { ids: [f.root], listed: [f.root] });
-  const { body } = await post("projects", {
-    sourceId: f.root,
-    workspaceId: f.tree,
-    tasks: { tracker: "asana", kind: "project", id: "7" },
-  });
-  const projectId: string = body.project.id;
-  const project = (): Promise<Snapshot> => get("projects/" + projectId);
-  const offer = (tool: OrchestratorId) =>
-    get(`projects/${projectId}/worktree?pr=7&orchestrator=${tool}`);
+  const bind = async (workspaceId: string, id: string): Promise<string> => {
+    const { body } = await post("projects", {
+      sourceId: f.root,
+      workspaceId,
+      tasks: { tracker: "asana", kind: "project", id },
+    });
+    return body.project.id;
+  };
+  const projectId = await bind(f.tree, "7");
+  const project = (id = projectId): Promise<Snapshot> => get("projects/" + id);
+  const offer = (tool: OrchestratorId, id = projectId) =>
+    get(`projects/${id}/worktree?pr=7&orchestrator=${tool}`);
   const request = async (extra: Partial<LaunchRequest> = {}) => {
     const value: LaunchRequest = {
       requestId: crypto.randomUUID(),
@@ -275,10 +286,13 @@ async function serve(t: TestContext, f: Fixture) {
       worktreeId: f.tree,
       ...extra,
     };
-    return { ...value, prompt: launchPrompt(value, await project()) };
+    return {
+      ...value,
+      prompt: launchPrompt(value, await project(value.projectId)),
+    };
   };
   const launch = (value: unknown) => post("launch", value);
-  return { get, read, projectId, project, offer, request, launch };
+  return { get, read, bind, projectId, project, offer, request, launch };
 }
 
 for (const orchestrator of tools)
@@ -476,6 +490,56 @@ for (const lists of [true, false])
     assert.deepEqual(await s.offer("paseo"), { reason: occupied });
   });
 
+test("A launch from one project blocks the worktree for another project", async (t) => {
+  const f = fixture();
+  f.state.lists = false;
+  const s = await serve(t, f);
+  const other = await s.bind(f.root, "8");
+  const value = await s.request({ projectId: other });
+  assert.deepEqual(await s.offer("paseo", other), { id: f.tree });
+  assert.equal((await s.launch(await s.request())).status, 200);
+  assert.deepEqual(await s.offer("paseo", other), { reason: occupied });
+  assert.equal((await s.launch(value)).status, 409);
+  assert.equal(f.state.writes.length, 1);
+});
+
+test("Nothing starts when the branch moved to another worktree", async (t) => {
+  const f = fixture();
+  const s = await serve(t, f);
+  const value = await s.request();
+  const moved = f.tree + "-moved";
+  f.git(f.tree, "checkout", "-q", "--detach");
+  f.git(f.root, "worktree", "add", "-q", moved, "topic");
+  f.paseo.workspaces.push({
+    workspaceId: "moved",
+    name: "Moved",
+    project: "App",
+    cwd: moved,
+  });
+  assert.deepEqual(await s.offer("paseo"), { id: moved });
+  assert.deepEqual(await s.launch(value), {
+    status: 409,
+    body: {
+      error: "Nothing was started. The branch is in another worktree now.",
+    },
+  });
+  assert.deepEqual(f.state.writes, []);
+});
+
+test("The main checkout is not shared when the project is one of its worktrees", async (t) => {
+  const f = fixture();
+  const linked = f.tree + "-project";
+  f.git(f.tree, "checkout", "-q", "--detach");
+  f.git(f.root, "checkout", "-q", "topic");
+  f.git(f.root, "worktree", "add", "-q", "--detach", linked);
+  f.paseo.projects[0].path = linked;
+  f.orca.rows = [];
+  const s = await serve(t, { ...f, root: linked });
+  assert.deepEqual(await s.offer("paseo"), {
+    reason: "The branch is in the main checkout of the project.",
+  });
+});
+
 test("A new agent and a message to the author cannot both use the worktree", async (t) => {
   const f = fixture();
   f.state.lists = false;
@@ -520,6 +584,41 @@ test("A worktree taken while Orca is busy with another launch is not shared", as
   });
   assert.equal(f.state.writes.length, 1);
   assert.equal((await s.project()).assignments?.length, 1);
+});
+
+test("The five minutes start after the wait for another Orca launch", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const f = fixture();
+  f.state.lists = false;
+  const s = await serve(t, f);
+  const other = await s.request({
+    orchestrator: "orca",
+    worktreeId: undefined,
+  });
+  const value = await s.request({ orchestrator: "orca" });
+  let release = () => {};
+  f.state.gate = new Promise((resolve) => (release = resolve));
+  const reserved = async (count: number) => {
+    while ((await s.project()).assignments?.length !== count)
+      await new Promise((resolve) => setTimeout(resolve, 5));
+  };
+  const first = s.launch(other);
+  await reserved(1);
+  const second = s.launch(value);
+  await reserved(2);
+  t.mock.timers.tick(6 * 60_000);
+  release();
+  assert.deepEqual([(await first).status, (await second).status], [200, 200]);
+  assert.deepEqual(await s.offer("paseo"), { reason: occupied });
+});
+
+test("A shared launch uses the chosen Orca account", async (t) => {
+  const f = fixture();
+  f.orca.accounts.push({ id: "work", email: "work@example.com" });
+  const s = await serve(t, f);
+  const value = await s.request({ orchestrator: "orca", account: "work" });
+  assert.equal((await s.launch(value)).status, 200);
+  assert.deepEqual(f.orca.used, ["work"]);
 });
 
 test("A shared launch uses the chosen Paseo account", async (t) => {
