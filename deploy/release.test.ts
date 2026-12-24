@@ -155,8 +155,9 @@ createServer((req, res) => {
   };
 }
 
+const skip = process.platform !== "darwin" && "plutil exists only on macOS";
 // Each test waits for its own processes, so they can share the time.
-describe("release", { concurrency: 4 }, () => {
+describe("release", { concurrency: 4, skip }, () => {
   test("A release serves a commit, whatever happens later in the workspace", async (t) => {
     const f = await world(t);
     const one = await f.release("one");
