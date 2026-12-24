@@ -42,3 +42,49 @@ export const unwatched = {
   readPRState: async () => "OPEN" as const,
   sendPush: async () => true,
 };
+
+// GitHub's answer for the commits of main, newest first. Each is a day older.
+export const mainAnswer = (
+  commits: {
+    oid: string;
+    state?: string | null;
+    parent?: string;
+    pr?: string;
+    title?: string;
+    services?: string;
+    gateway?: string;
+  }[],
+) => ({
+  data: {
+    repository: {
+      object: {
+        history: {
+          nodes: commits.map((c, i) => ({
+            oid: c.oid,
+            committedDate: `2026-01-${String(commits.length - i + 1).padStart(2, "0")}T10:00:00Z`,
+            messageHeadline: c.title ?? "Commit",
+            parents: {
+              nodes: [c.parent ?? commits[i + 1]?.oid]
+                .filter((oid) => oid)
+                .map((oid) => ({ oid })),
+            },
+            statusCheckRollup: c.state ? { state: c.state } : null,
+            associatedPullRequests: {
+              nodes: c.pr
+                ? [
+                    {
+                      title: c.pr,
+                      url: "https://github.com/example/ducky/pull/" + (i + 1),
+                      mergedAt: "2026-01-01T10:00:00Z",
+                    },
+                  ]
+                : [],
+            },
+            services: c.services ? { oid: c.services } : null,
+            gateway: c.gateway ? { oid: c.gateway } : null,
+          })),
+        },
+      },
+    },
+  },
+});

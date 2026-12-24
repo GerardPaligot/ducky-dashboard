@@ -1,0 +1,382 @@
+import { mainAnswer, unwatched } from "./fixture.ts";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { once } from "node:events";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { test, type TestContext } from "node:test";
+import { updateStatus } from "../shared/schema.ts";
+import { createDucky } from "./server.ts";
+import { type Services } from "./services.ts";
+import { readMain } from "./sources/main.ts";
+import { backUp, releaseCopy } from "./storage/backups.ts";
+import { gitId, lockReleases, writeProgress } from "./storage/release.ts";
+import { openUpdates, startJob } from "./updates.ts";
+
+const id = (digit: string) => digit.repeat(40);
+const [live, older] = [id("a"), id("b")];
+
+// A live release in a scratch folder, a GitHub and a job that only records.
+async function world(t: TestContext, launch?: () => Promise<unknown>) {
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), "ducky-updates-")));
+  const app = join(folder, "releases", live);
+  for (const path of [
+    join(app, "deploy/gateway"),
+    join(folder, "releases", older),
+  ])
+    mkdirSync(path, { recursive: true });
+  writeFileSync(join(app, "deploy/mac-services.mjs"), "services");
+  writeFileSync(join(app, "deploy/gateway/gateway.conf"), "gateway");
+  writeFileSync(join(app, "release.json"), '{"date":"2026-01-01T00:00:00Z"}');
+  symlinkSync(join("releases", live), join(folder, "current"));
+  symlinkSync(join("releases", older), join(folder, "previous"));
+  const dbPath = join(folder, "projects.sqlite");
+  const same = {
+    services: gitId(join(app, "deploy/mac-services.mjs")),
+    gateway: gitId(join(app, "deploy/gateway")),
+  };
+  type Commit = Parameters<typeof mainAnswer>[0][number];
+  let main: Commit[] | undefined = [];
+  const started: string[][] = [];
+  let refuse = false;
+  const options = {
+    folder,
+    app,
+    dbPath,
+    readMain: () =>
+      readMain(async () => {
+        if (!main) throw Error("secret");
+        return mainAnswer(main.map((c) => ({ ...same, ...c })));
+      }),
+    start: async (_: string, args: string[]) => {
+      if (refuse) throw Error("secret");
+      started.push(args);
+    },
+  };
+  const serve = async () => {
+    const services = {
+      ...unwatched,
+      updates: openUpdates(options),
+      orchestrators: [
+        {
+          id: "paseo",
+          inventory: async () => {
+            await launch?.();
+            throw Error("secret");
+          },
+        },
+      ],
+      readSources: async () => ({ tasks: [], prs: [], issues: [], errors: {} }),
+    } as unknown as Services;
+    const server = createDucky(services).local.listen(0, "127.0.0.1");
+    t.after(() => server.close());
+    await once(server, "listening");
+    const origin =
+      "http://127.0.0.1:" + (server.address() as { port: number }).port;
+    const status = async () =>
+      updateStatus.parse(await (await fetch(origin + "/api/update")).json());
+    let token = "";
+    const post = async (path: string, body: unknown) => {
+      token ||= (await (await fetch(origin + "/api/snapshot")).json()).csrf;
+      const response = await fetch(origin + path, {
+        method: "POST",
+        headers: {
+          Origin: origin,
+          "Content-Type": "application/json",
+          "X-Ducky-Token": token,
+        },
+        body: JSON.stringify(body),
+      });
+      return { status: response.status, body: await response.json() };
+    };
+    return { status, post };
+  };
+  return {
+    ...(await serve()),
+    serve,
+    folder,
+    dbPath,
+    started,
+    options,
+    publish: (...commits: Commit[]) => (main = commits),
+    silence: () => (main = undefined),
+    refuse: (value: boolean) => (refuse = value),
+  };
+}
+
+test("An update lists the pull requests between the live version and the offer", async (t) => {
+  const f = await world(t);
+  f.publish(
+    { oid: id("5"), state: "PENDING", pr: "Too new" },
+    { oid: id("4"), state: "SUCCESS", pr: "Second" },
+    { oid: id("3"), state: "FAILURE", pr: "First" },
+    { oid: id("2"), state: "SUCCESS", title: "Pushed without a review" },
+    { oid: live, state: "SUCCESS", pr: "Already live" },
+    { oid: id("1"), state: "SUCCESS", pr: "Old" },
+  );
+  const { offer, held, live: shown, previous } = await f.status();
+  assert.equal(shown.commit, live);
+  assert.equal(shown.date, "2026-01-01T00:00:00Z");
+  assert.deepEqual(previous, { commit: older });
+  assert.equal(offer?.commit, id("4"));
+  assert.deepEqual(
+    offer?.changes.map((c) => c.title),
+    ["Second", "First", "Pushed without a review"],
+  );
+  assert.equal(offer?.gateway, false);
+  assert.equal(offer?.commands, undefined);
+  assert.deepEqual(held, { commit: id("5"), ci: "pending" });
+});
+
+test("A commit of a merged branch is never offered", async (t) => {
+  const f = await world(t);
+  f.publish(
+    { oid: id("4"), state: "FAILURE", parent: live },
+    { oid: id("3"), state: "SUCCESS" },
+    { oid: live, state: "SUCCESS" },
+  );
+  const { offer, held } = await f.status();
+  assert.equal(offer, undefined);
+  assert.deepEqual(held, { commit: id("4"), ci: "failed" });
+});
+
+test("A commit without a CI result is not offered", async (t) => {
+  const f = await world(t);
+  f.publish({ oid: id("4") }, { oid: live });
+  const { offer, held } = await f.status();
+  assert.equal(offer, undefined);
+  assert.deepEqual(held, { commit: id("4"), ci: "none" });
+});
+
+test("A version that only this Mac has is not replaced by an older one", async (t) => {
+  const f = await world(t);
+  writeFileSync(
+    join(f.folder, "releases", live, "release.json"),
+    '{"date":"2026-01-03T00:00:00Z"}',
+  );
+  f.publish(
+    { oid: id("4"), state: "SUCCESS", pr: "Newer" },
+    { oid: id("3"), state: "SUCCESS", pr: "Older" },
+  );
+  const { offer } = await f.status();
+  assert.deepEqual(
+    offer?.changes.map((c) => c.title),
+    ["Newer"],
+  );
+  const g = await world(t);
+  writeFileSync(
+    join(g.folder, "releases", live, "release.json"),
+    '{"date":"2026-02-01T00:00:00Z"}',
+  );
+  g.publish({ oid: id("4"), state: "SUCCESS" });
+  assert.equal((await g.status()).offer, undefined);
+});
+
+test("Without GitHub, Ducky says that it cannot check and can still go back", async (t) => {
+  const f = await world(t);
+  f.silence();
+  const { problem, offer, previous } = await f.status();
+  assert.match(problem!, /cannot check for updates/);
+  assert.equal(offer, undefined);
+  assert.equal(previous?.commit, older);
+  const back = { type: "rollback", commit: older };
+  assert.equal((await f.post("/api/update", back)).status, 200);
+  assert.deepEqual(f.started[0].slice(1), ["rollback", older]);
+});
+
+test("The page can only ask for the offer or the previous version, once", async (t) => {
+  const f = await world(t);
+  f.publish({ oid: id("4"), state: "SUCCESS" }, { oid: live });
+  const ask = (type: string, commit: string) =>
+    f.post("/api/update", { type, commit });
+  assert.equal((await ask("update", id("9"))).status, 409);
+  assert.equal((await ask("update", older)).status, 409);
+  assert.equal((await ask("rollback", id("4"))).status, 409);
+  assert.equal((await ask("update", "main")).status, 400);
+  assert.deepEqual(f.started, []);
+  const both = await Promise.all([
+    ask("update", id("4")),
+    ask("update", id("4")),
+  ]);
+  assert.deepEqual(both.map((r) => r.status).sort(), [200, 409]);
+  assert.equal((await ask("rollback", older)).status, 409);
+  assert.equal(f.started.length, 1);
+  assert.deepEqual(f.started[0], [
+    join(f.folder, "releases", live, "deploy/release.mjs"),
+    ...["update", id("4"), "2026-01-03T10:00:00Z"],
+  ]);
+  assert.equal((await f.status()).run?.step, "start");
+});
+
+test("A change of the macOS services gives commands instead", async (t) => {
+  const f = await world(t);
+  f.publish(
+    { oid: id("4"), state: "SUCCESS", services: id("8"), gateway: id("9") },
+    { oid: live },
+  );
+  const { offer } = await f.status();
+  assert.equal(offer?.gateway, true);
+  assert.match(offer!.commands!.join("\n"), /remote:setup[^]*npm run release/);
+  const refused = await f.post("/api/update", {
+    type: "update",
+    commit: id("4"),
+  });
+  assert.equal(refused.status, 409);
+  assert.match(refused.body.error, /macOS services/);
+  assert.deepEqual(f.started, []);
+  // The setup of that version ran, while the live release stayed.
+  writeFileSync(join(f.folder, "services"), id("8"));
+  assert.equal((await f.status()).offer?.commands, undefined);
+});
+
+test("A rollback says when the macOS services are from another version", async (t) => {
+  const f = await world(t);
+  const deploy = join(f.folder, "releases", older, "deploy");
+  mkdirSync(deploy);
+  writeFileSync(join(deploy, "mac-services.mjs"), "services");
+  assert.equal((await f.status()).previous?.services, undefined);
+  writeFileSync(join(deploy, "mac-services.mjs"), "older services");
+  assert.equal((await f.status()).previous?.services, true);
+});
+
+test("An update that macOS does not start is a failure, and can be tried again", async (t) => {
+  const f = await world(t);
+  f.publish({ oid: id("4"), state: "SUCCESS" }, { oid: live });
+  const ask = () => f.post("/api/update", { type: "update", commit: id("4") });
+  f.refuse(true);
+  const refused = await ask();
+  assert.equal(refused.status, 409);
+  assert.match(refused.body.error, /macOS did not start the update/);
+  const { run } = await f.status();
+  assert.equal(run?.step, "failed");
+  assert.equal(run?.active, false);
+  assert.equal(run?.message, refused.body.error);
+  f.refuse(false);
+  assert.equal((await ask()).status, 200);
+});
+
+const skip = process.platform !== "darwin" && "plutil exists only on macOS";
+test("macOS gets one job, and none that it refused", { skip }, async (t) => {
+  const home = realpathSync(mkdtempSync(join(tmpdir(), "ducky-job-")));
+  const { HOME, PATH } = process.env;
+  t.after(() => {
+    Object.assign(process.env, { HOME, PATH });
+    rmSync(home, { recursive: true });
+  });
+  // A launchctl that knows if the job is loaded, and refuses a second one.
+  const job = join(home, "loaded");
+  const refusing = join(home, "refusing");
+  writeFileSync(
+    join(home, "launchctl"),
+    `#!/bin/sh
+case $1 in
+  print) [ -f "${job}" ] ;;
+  bootout) rm "${job}" ;;
+  bootstrap) [ ! -f "${job}" ] && [ ! -f "${refusing}" ] && cp "$3" "${job}" ;;
+esac
+`,
+    { mode: 0o755 },
+  );
+  Object.assign(process.env, { HOME: home, PATH: home + ":" + PATH });
+  const loaded = () =>
+    JSON.parse(
+      execFileSync("plutil", ["-convert", "json", "-o", "-", job], {
+        encoding: "utf8",
+      }),
+    );
+  const plist = join(home, "Library/LaunchAgents/local.ducky.update.plist");
+  await startJob(home, ["release.mjs", "update", "one"]);
+  // The job of the last update stays loaded after it ends.
+  await startJob(home, ["release.mjs", "update", "two"]);
+  const { ProgramArguments, RunAtLoad, EnvironmentVariables } = loaded();
+  assert.deepEqual(ProgramArguments, [
+    process.execPath,
+    ...["release.mjs", "update", "two"],
+  ]);
+  assert.equal(RunAtLoad, true);
+  assert.equal(EnvironmentVariables.HOME, home);
+  assert.equal(existsSync(plist), true);
+  writeFileSync(refusing, "");
+  await assert.rejects(startJob(home, ["release.mjs", "update", "three"]));
+  assert.equal(existsSync(plist), false);
+});
+
+test("A restart waits for a launch and refuses the next one", async (t) => {
+  let finish = () => {};
+  const slow = new Promise<void>((resolve) => (finish = resolve));
+  let waiting = false;
+  let waited = false;
+  const f = await world(t, async () => {
+    waited = waiting;
+    if (waiting) await slow;
+  });
+  await f.post("/api/action", {});
+  waiting = true;
+  const launched = f.post("/api/launch", {});
+  while (!waited) await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal((await f.status()).sending, 1);
+  const lock = lockReleases(f.folder);
+  writeProgress(f.folder, id("4"), "check");
+  assert.equal((await f.status()).run?.active, true);
+  assert.equal((await f.post("/api/action", {})).status, 400);
+  writeProgress(f.folder, id("4"), "restart");
+  const refused = await f.post("/api/action", {});
+  assert.equal(refused.status, 409);
+  assert.match(refused.body.error, /restarting/);
+  assert.equal((await f.status()).sending, 1);
+  finish();
+  await launched;
+  assert.equal((await f.status()).sending, 0);
+  // The job stopped without an answer, so Ducky accepts work again.
+  lock?.close();
+  const { run } = await f.status();
+  assert.equal(run?.step, "failed");
+  assert.match(run!.message!, /stopped before the end/);
+  assert.equal((await f.post("/api/action", {})).status, 400);
+});
+
+test("A rollback says when the database copy may be needed", async (t) => {
+  const f = await world(t);
+  const db = new DatabaseSync(f.dbPath);
+  db.exec("CREATE TABLE note (value TEXT)");
+  backUp(f.dbPath, releaseCopy(older));
+  db.exec("INSERT INTO note VALUES ('new')");
+  assert.equal((await f.status()).previous?.restores, undefined);
+  db.exec("ALTER TABLE note ADD COLUMN author TEXT");
+  db.close();
+  assert.match((await f.status()).previous!.restores!, /^\d{4}-/);
+});
+
+test("A server that is not the live release offers nothing", async (t) => {
+  const f = await world(t);
+  assert.equal(openUpdates({ ...f.options, app: tmpdir() }), undefined);
+});
+
+test("A file or a folder has the ID that Git gives it", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "ducky-git-"));
+  const git = (...args: string[]) =>
+    execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+  git("init", "-q");
+  for (const path of ["a/b", "a.d"])
+    mkdirSync(join(cwd, "deploy", path), { recursive: true });
+  for (const path of ["a/b/c", "a.d/e", "a-b", "z"])
+    writeFileSync(join(cwd, "deploy", path), path);
+  execFileSync("chmod", ["+x", join(cwd, "deploy/z")]);
+  git("add", "-A");
+  const tree = git("write-tree");
+  assert.equal(gitId(join(cwd, "deploy")), git("rev-parse", tree + ":deploy"));
+  assert.equal(
+    gitId(join(cwd, "deploy/a-b")),
+    git("rev-parse", tree + ":deploy/a-b"),
+  );
+});

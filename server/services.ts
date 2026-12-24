@@ -11,6 +11,7 @@ import { type Orchestrator } from "./orchestrators/index.ts";
 import { type Send } from "./push.ts";
 import { type AgentHints } from "./sources/index.ts";
 import { openProjects } from "./storage/projects.ts";
+import { type Updates } from "./updates.ts";
 
 export interface Services {
   readOpenPR(repository: string, number: number): Promise<PR | undefined>;
@@ -41,6 +42,8 @@ export interface Services {
   ): Promise<Omit<Snapshot, "agents">>;
   readTrace(id: string): Promise<string>;
   sendPush: Send;
+  // Absent when this server is not the live release.
+  updates?: Updates;
 }
 
 export type Projects = ReturnType<typeof openProjects>;

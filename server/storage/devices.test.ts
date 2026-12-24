@@ -428,3 +428,30 @@ test("Notifications go only to browser services, for paired devices", async (t) 
   assert.equal(sent.length, 0);
   assert.equal((await mac.get("/api/notifications")).status, 404);
 });
+
+test("A paired device can update Ducky, and nobody else on that address", async (t) => {
+  const asked: unknown[] = [];
+  const commit = "a".repeat(40);
+  const { mac, device, csrf } = await start(t, publicOrigin, undefined, {
+    updates: {
+      status: async () => ({ live: { commit }, sending: 0 }),
+      hold: () => () => undefined,
+      begin: async (request) => void asked.push(request),
+    },
+  });
+  const body = { type: "update", commit };
+  const token = { "x-ducky-token": csrf };
+  assert.equal((await device.get("/api/update")).status, 401);
+  assert.equal((await device.post("/api/update", body, token)).status, 401);
+  assert.deepEqual(asked, []);
+  const { key } = (await mac.post("/api/devices/key")).json();
+  const cookie = cookieOf((await device.post("/api/pair", { key })).cookie);
+  assert.equal((await device.get("/api/update", { cookie })).status, 200);
+  assert.equal(
+    (await device.post("/api/update", body, { cookie })).status,
+    403,
+  );
+  const headers = { ...token, cookie };
+  assert.equal((await device.post("/api/update", body, headers)).status, 200);
+  assert.deepEqual(asked, [body]);
+});

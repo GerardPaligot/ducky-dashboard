@@ -146,16 +146,33 @@ The local address keeps working without pairing. Keys and paired devices can onl
 
 ### Update Ducky
 
-The service runs a copy of one commit, in `~/.ducky/releases`. Nothing you edit or build in this folder reaches it before a release.
+The service runs a copy of one commit, in `~/.ducky/releases`. Nothing you edit or build in this folder reaches it.
+
+When a newer commit of `main` on GitHub has passed its CI, **Update available** appears within five minutes. Nothing is installed until you confirm.
+
+1. Open **Settings**. **Version** shows the live version, its date and the pull requests that the update brings. If the CI of the latest commit is running, failed or has no result, Ducky says so and does not offer that commit.
+2. Choose **Update**, then **Confirm update**. This also works from a paired device.
+3. Keep using Ducky while it downloads, checks and builds the new version. It then waits for any launch or message that is being sent, refuses new ones, and restarts. Running agents are not affected.
+4. The page reloads and says which version is live. If a form is open, it reloads after you close the form.
+
+If the checks fail, the live version stays. If the new version does not answer within a minute, the previous one returns. **Version** gives the reason, and `~/.ducky/update.log` has the details. If the Mac restarts during an update from the page, the update continues after you log in.
+
+**Return to the previous version** goes back. It keeps the current database. If the database changed its format since then and the older version cannot read it, Ducky uses the copy from when that version was last live. The confirmation warns you when this can happen.
+
+The same actions work in a terminal, in this folder:
 
 ```sh
-npm run release               # makes the current commit live
+npm run release               # installs the latest commit of main that passed its CI
 npm run release -- rollback   # returns to the previous release
+npm run release -- local      # installs the current local commit, for an emergency
 ```
 
-A release refuses uncommitted changes. It installs, checks and builds the commit first, then restarts Ducky, which is away for a few seconds. If the new release does not answer within a minute, the previous one returns. Ducky keeps the live release and the previous one.
+The terminal shows the details itself. If the Mac restarts during one of these commands, run it again. Only `local` uses your local commits, and it refuses uncommitted changes. Ducky keeps the live release and the previous one.
 
-A rollback keeps the current database. If the older release cannot read it, Ducky uses the copy from when that release was last live, and says so. After a change in `.env`, run the setup again, then the release.
+Two kinds of update need more:
+
+- **The macOS services change.** Ducky does not install this update, from the page or with `npm run release`, until you run the setup of that version. Both show the commands to run on your Mac. A rollback keeps the current services and tells you when the older version was made for others. After a change in `.env`, run the setup again too, then the release.
+- **`deploy/gateway/` changes.** The page says that the VPS needs its own release.
 
 ### Restore the database
 

@@ -35,6 +35,7 @@ import { LatestUpdates } from "./components/LatestUpdates.tsx";
 import { Sidebar } from "./components/Sidebar.tsx";
 import { Busy } from "./components/TaskState.tsx";
 import { Empty, Section, Status } from "./components/ui.tsx";
+import { ConfirmUpdate, Version } from "./components/Version.tsx";
 import { useFilter } from "./components/useFilter.tsx";
 import { missed, useAway } from "./lib/away.ts";
 import { Unpaired, Unreachable, demoMode, remote } from "./lib/connection.ts";
@@ -48,6 +49,7 @@ import {
   type Overlay,
   type Page,
 } from "./lib/navigation.ts";
+import { useUpdate } from "./lib/update.ts";
 import {
   agentEntry,
   busyTasks,
@@ -143,6 +145,8 @@ export function App() {
     },
   });
   const data = demoMode ? demoSnapshot(example) : (live.data ?? empty);
+  const update = useUpdate(demoMode, data.csrf, setNotice);
+  const updating = update.status?.run?.active;
   const project = data.projects?.find((p) => p.id === projectId);
   const launchProject =
     overlay?.kind === "launch" ? overlay.project : undefined;
@@ -479,7 +483,9 @@ export function App() {
       ...context.issues.map(issueEntry),
     ].find((item) => key(item) === key(selected));
   const updates = Object.keys(errors).length > 0;
-  const failed = live.isError && !demoMode;
+  // A restart for an update is expected, and the page shows its progress.
+  const { restarting } = update;
+  const failed = live.isError && !demoMode && !restarting;
   const loading = live.isPending && !demoMode;
   const summaries: [Page, string, number, string][] = [
     ["Attention", "Running", active.length, "running"],
@@ -496,7 +502,9 @@ export function App() {
     return <PairDevice paired={() => live.refetch()} />;
   const view = (
     <OpenAgent.Provider value={opening.mutate}>
-      {remote && live.error instanceof Unreachable && <Offline />}
+      {remote && !restarting && live.error instanceof Unreachable && (
+        <Offline />
+      )}
       <div
         className={
           "shell " + (collapsed ? "collapsed " : "") + (rail ? "with-feed" : "")
@@ -550,6 +558,16 @@ export function App() {
                       ? "Partial"
                       : "Live"}
             </Status>
+            {(updating || update.status?.offer) && (
+              <button className="secondary" onClick={() => go("Settings")}>
+                {updating
+                  ? "Updating…"
+                  : update.status?.run?.step === "failed" &&
+                      update.status.run.commit === update.status.offer?.commit
+                    ? "Update failed"
+                    : "Update available"}
+              </button>
+            )}
             {!demoMode && (
               <button
                 aria-label="Refresh"
@@ -659,7 +677,21 @@ export function App() {
                     <ArrowRight className="ml-auto" />
                   </button>
                 )}
-              {page === "Settings" && <Settings {...config} />}
+              {page === "Settings" && (
+                <>
+                  <Settings {...config} />
+                  {update.status && (
+                    <Version
+                      status={update.status}
+                      restarting={update.restarting}
+                      ask={(type) => {
+                        update.request.reset();
+                        show({ kind: "version", type });
+                      }}
+                    />
+                  )}
+                </>
+              )}
               {page === "Projects" &&
                 (!projectId ? (
                   <Projects
@@ -913,6 +945,13 @@ export function App() {
               )}
               {overlay?.kind === "search" && (
                 <SearchPanel data={context} open={open} go={go} />
+              )}
+              {overlay?.kind === "version" && (
+                <ConfirmUpdate
+                  type={overlay.type}
+                  update={update}
+                  close={close}
+                />
               )}
               {overlay?.kind === "stop" && (
                 <>

@@ -13,7 +13,7 @@ Ducky is not hosted on the VPS. It stays on the Mac, beside the agents and crede
 
 | What                     | Source                                      | Goes to                       |
 | ------------------------ | ------------------------------------------- | ----------------------------- |
-| Page and server          | a commit, `npm run release`                 | the Mac, `~/.ducky/releases`  |
+| Page and server          | `main` on GitHub, `npm run release`         | the Mac, `~/.ducky/releases`  |
 | Services                 | `deploy/mac-services.mjs`                   | the Mac                       |
 | Gateway and offline page | `deploy/gateway/`, listed in `vps-app.json` | VPS, `~/apps/ducky`           |
 | Route and portal tile    | `ops/private-apps/` in the `vps` repository | VPS, relay and edge           |
@@ -32,7 +32,7 @@ The gateway releases itself with the `vps:app-release` skill. The archive holds 
 
 1. On the Mac, run `npm run check`, then `npm run remote:setup -- https://ducky.gerard.paligot.com hermes@vps-0bf2916c.vps.ovh.net`. It creates a key and two services, starts nothing and prints the next commands.
 2. On the VPS, back up `~/.ssh/authorized_keys` and append the printed line. Keep your session open and confirm that a new normal login works.
-3. Commit, then release the gateway with `vps:app-release`. The VPS firewall drops port 4181 by default, so the owner must run this once, with `sudo`: `sudo ufw allow from 172.21.0.3 to 172.17.0.1 port 4181 proto tcp`.
+3. Release the gateway with `vps:app-release`. The VPS firewall drops port 4181 by default, so the owner must run this once, with `sudo`: `sudo ufw allow from 172.21.0.3 to 172.17.0.1 port 4181 proto tcp`.
 4. On the Mac, stop the running copy. Run `npm run release`, which starts the server, then the printed `launchctl bootstrap` command for the tunnel. macOS may ask to let `node` read Documents. If `~/.ducky/server.log` shows `Operation not permitted`, the owner must allow it in System Settings.
 5. On the VPS, `ss -ltn` must show `127.0.0.1:4180` and `172.17.0.1:4181`, and neither port on a public address.
 6. From the relay, `docker exec isaac-private-obsidian-relay wget -qO- http://172.17.0.1:4181/` returns the page. A timeout means the firewall rule is missing. From the host, `curl` to the same address returns 403.
@@ -43,7 +43,7 @@ The gateway releases itself with the `vps:app-release` skill. The archive holds 
 
 ## Update
 
-For the page and the server, commit, then run `npm run release` on the Mac. It checks the commit, restarts Ducky and returns to the previous release if the new one does not answer. `npm run release -- rollback` returns to it later. `npm run release -- restore` lists the copies of the database. Restore one only when the owner asks. Neither touches the VPS. If `deploy/gateway/` changed, commit and release it with `vps:app-release`. `vps-app rollback ducky` returns to the previous gateway.
+For the page and the server, merge to `main` and wait for its CI. The owner then chooses **Update** in **Settings**, or runs `npm run release` on the Mac. It takes the latest commit that passed, checks it, restarts Ducky and returns to the previous release if the new one does not answer. `npm run release -- local` installs the current local commit, for an emergency. `npm run release -- rollback` returns to the previous release later. If `deploy/mac-services.mjs` changed, the page and `npm run release` give the commands to run instead. `remote:setup` records its version in `~/.ducky/services`, and an update needs the same one. `npm run release -- restore` lists the copies of the database. Restore one only when the owner asks. Neither touches the VPS. If `deploy/gateway/` changed, commit and release it with `vps:app-release`. `vps-app rollback ducky` returns to the previous gateway.
 
 ## Roll back
 

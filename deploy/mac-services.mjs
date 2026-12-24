@@ -3,6 +3,8 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { recordServices } from "../server/storage/release.ts";
 
 const [origin, server] = process.argv.slice(2);
 if (
@@ -123,6 +125,9 @@ const paths = [
   ]),
 ];
 
+// A release checks that this version of the services is set up.
+recordServices(state, fileURLToPath(import.meta.url));
+
 const watchdog = `exec bash -c 'while read -r -t ${silence} _; do :; done; kill $PPID'`;
 // permitopen has no "none" here, so it names a port nothing listens on.
 const limits = `restrict,port-forwarding,permitlisten="127.0.0.1:${port}",permitopen="127.0.0.1:1",command="${watchdog}"`;
@@ -133,7 +138,7 @@ ${[key, ...paths].map((p) => "  " + p).join("\n")}
 
 ${limits} ${readFileSync(key + ".pub", "utf8").trim()}
 
-2. Stop any Ducky you started by hand, commit your changes, then run:
+2. Stop any Ducky you started by hand, then run:
 
 npm run release
 launchctl bootstrap gui/$(id -u) '${paths[1]}'

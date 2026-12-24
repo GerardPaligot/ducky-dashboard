@@ -1248,3 +1248,42 @@ small.task-state {
   list-style: disc;
   color: var(--text);
 }
+
+.version .row {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+.version .row > span:first-child {
+  flex: 1 1 220px;
+  white-space: normal;
+}
+.version .row > button,
+.version .row > .status {
+  flex-shrink: 0;
+}
+.version b.failed {
+  color: var(--red);
+}
+.version small {
+  display: block;
+  color: var(--tone, var(--dim));
+  font-size: 12px;
+  margin-top: 3px;
+}
+.version ul {
+  margin: 8px 0;
+  padding-left: 18px;
+  list-style: disc;
+  overflow-wrap: anywhere;
+}
+.version pre {
+  margin-top: 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  .version .row {
+    flex-wrap: wrap;
+  }
+}

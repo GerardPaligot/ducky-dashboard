@@ -18,4 +18,4 @@ description: Run, test and visually check Ducky. Use before calling any code cha
 
 ## The owner's running copy
 
-It listens on port 4179 and runs the commit that `~/.ducky/current` links to, so your edits and builds do not reach it. Only if the owner asks, commit and run `npm run release`. `npm run release -- rollback` returns to the previous release.
+It listens on port 4179 and runs the commit that `~/.ducky/current` links to, so your edits and builds do not reach it. Only if the owner asks, run `npm run release`, which installs the latest commit of `main` that passed its CI. `npm run release -- local` installs the current local commit. `npm run release -- rollback` returns to the previous release.

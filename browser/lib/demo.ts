@@ -21,9 +21,12 @@ import {
   type LaunchRequest,
   type OrchestratorId,
   type PR,
+  type Progress,
   type Provider,
   type Snapshot,
   type Task,
+  type UpdateRequest,
+  type UpdateStatus,
   type WorktreeOffer,
 } from "../../shared/schema.ts";
 import { isParentTask, issueRepository, taskName } from "../../shared/tasks.ts";
@@ -665,4 +668,52 @@ export function demoSnapshot(
     issues: [],
     errors: {},
   };
+}
+
+const demoCommit = (start: string) => start.padEnd(40, "0");
+
+export const demoUpdate: UpdateStatus = {
+  live: { commit: demoCommit("1a2b3c4"), date: ago(3 * 1440) },
+  previous: { commit: demoCommit("9f8e7d6"), date: ago(6 * 1440) },
+  offer: {
+    commit: demoCommit("5d6e7f8"),
+    date: ago(90),
+    changes: [
+      { title: "feat: show if a task is ready", url: pullUrl(8501) },
+      { title: "fix: keep the filter after a refresh", url: pullUrl(8502) },
+    ],
+    gateway: false,
+  },
+  sending: 0,
+};
+
+const demoSteps = ["download", "install", "check", "restart"] as const;
+
+export function simulateUpdate(
+  before: UpdateStatus,
+  { type, commit }: UpdateRequest,
+  show: (next: UpdateStatus) => void,
+) {
+  const { live, previous, offer } = before;
+  const run = (step: Progress["step"], active: boolean) => ({
+    commit,
+    step,
+    at: new Date().toISOString(),
+    active,
+  });
+  // A rollback has nothing to download or build.
+  const steps = type === "update" ? demoSteps : demoSteps.slice(-1);
+  for (const [i, step] of steps.entries())
+    setTimeout(() => show({ live, run: run(step, true), sending: 0 }), i * 900);
+  setTimeout(
+    () =>
+      show({
+        live: { commit, date: (type === "update" ? offer : previous)?.date },
+        previous: live,
+        offer: type === "update" ? undefined : offer,
+        run: run("done", false),
+        sending: 0,
+      }),
+    steps.length * 900,
+  );
 }

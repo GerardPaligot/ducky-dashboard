@@ -1,0 +1,230 @@
+import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import { chromium } from "playwright-core";
+import { serveApp, showFailure } from "./app.mjs";
+
+// Nothing is installed without a confirmation, and the page says what happened.
+const output = fileURLToPath(new URL("output", import.meta.url));
+await mkdir(output, { recursive: true });
+const { base, close } = await serveApp();
+const browser = await chromium.launch({ channel: "chrome" });
+const id = (digit) => digit.repeat(40);
+const at = new Date().toISOString();
+const live = { commit: id("a"), date: at };
+const previous = { commit: id("b"), date: at };
+const source = {
+  ...{ id: "/work/app", name: "App", enabled: true, canStart: true },
+  ...{ repository: "example/app", workspaceCount: 1 },
+  workspaces: [{ id: "/work/app", name: "Base" }],
+  orchestrators: ["paseo"],
+};
+const offer = {
+  commit: id("c"),
+  date: at,
+  changes: [{ title: "Sample change", url: "https://github.com/a/b/pull/1" }],
+  gateway: false,
+};
+try {
+  const page = await browser.newPage();
+  page.setDefaultTimeout(6000);
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const dialog = page.getByRole("dialog");
+  const see = (text) =>
+    page.getByText(text, { exact: false }).first().waitFor();
+  const shot = (name) =>
+    page.screenshot({ path: output + "/update-" + name + ".png" });
+  let status = { live, previous, offer, sending: 0 };
+  let online = true;
+  let loads = 0;
+  const sent = [];
+  await page.clock.install();
+  await page.route("**/*", (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.origin !== base) return route.abort();
+    if (url.pathname === "/") loads++;
+    if (!url.pathname.startsWith("/api/")) return route.continue();
+    if (!online) return route.abort();
+    if (request.method() === "POST") {
+      sent.push([url.pathname, request.postDataJSON()]);
+      return route.fulfill({ json: { ok: true } });
+    }
+    if (url.pathname === "/api/update")
+      return route.fulfill(
+        status ? { json: status } : { status: 404, json: {} },
+      );
+    if (url.pathname === "/api/devices")
+      return route.fulfill({ json: { devices: [] } });
+    return route.fulfill({
+      json: {
+        ...{ agents: [], prs: [], issues: [], tasks: [], projects: [] },
+        ...{ sources: [source], errors: {}, csrf: "proof" },
+      },
+    });
+  });
+  const run = (step, more = {}) => {
+    const active = !["done", "failed"].includes(step);
+    return { commit: offer.commit, step, at, active, ...more };
+  };
+
+  await page.goto(base + "/");
+  await button("Update available").click();
+  await see("Sample change");
+  await shot("offer");
+  await button("Update").click();
+  await dialog.getByText("Update to ccccccc?").waitFor();
+  await page.keyboard.press("Escape");
+  assert.deepEqual(sent, []);
+  await button("Update").click();
+  await shot("confirm");
+  status = { live, run: run("check"), sending: 0 };
+  await button("Confirm update").click();
+  await see("Checking and building");
+  assert.deepEqual(sent, [
+    ["/api/update", { type: "update", commit: offer.commit }],
+  ]);
+  assert.equal(await button("Update").count(), 0);
+  await shot("running");
+
+  // Ducky can stop before the page reads the last step.
+  online = false;
+  await page.clock.runFor(16000);
+  await see("Restarting");
+  assert.equal(await page.getByText("Cannot refresh Ducky").count(), 0);
+  await page.clock.runFor(6 * 60000);
+  await see("Cannot refresh Ducky");
+  online = true;
+  status = { live, run: run("restart"), sending: 1 };
+  await page.clock.runFor(1500);
+  await see("Waiting for a launch or a message");
+  status = { ...status, sending: 0 };
+  await page.clock.runFor(1500);
+  await see("Restarting");
+  online = false;
+  await page.clock.runFor(16000);
+  await see("Restarting");
+  assert.equal(await page.getByText("Cannot refresh Ducky").count(), 0);
+  assert.equal(loads, 1);
+
+  // The new version answers before the release script confirms it.
+  online = true;
+  status = { live: offer, run: run("restart"), sending: 0 };
+  await page.clock.runFor(1500);
+  assert.equal(loads, 1);
+  status = { live: offer, previous: live, run: run("done"), sending: 0 };
+  await page.clock.runFor(1500);
+  await page.getByRole("status").getByText("ccccccc is live").waitFor();
+  assert.equal(loads, 2);
+  await see("Up to date");
+  await shot("done");
+
+  const restores = "2026-01-31T10:00:00Z";
+  status = { ...status, previous: { ...live, restores } };
+  await page.reload();
+  await button("Return to the previous version").click();
+  await dialog.getByText("You would lose").waitFor();
+  await shot("rollback");
+  await page.keyboard.press("Escape");
+  status = { ...status, previous: { ...live, services: true } };
+  await page.reload();
+  await button("Return to the previous version").click();
+  await dialog.getByText("another version of the macOS services").waitFor();
+  await shot("rollback-services");
+  await page.keyboard.press("Escape");
+  status = { ...status, previous: live };
+  await page.reload();
+  await button("Return to the previous version").click();
+  await dialog.getByText("since then are kept").waitFor();
+  await button("Confirm return").click();
+  await dialog.waitFor({ state: "detached" });
+  assert.deepEqual(sent.at(-1)[1], { type: "rollback", commit: live.commit });
+
+  // A reload would lose a form that is being filled in.
+  await page.goto(base + "/#projects");
+  await page.reload();
+  await button("New project").click();
+  await dialog.getByLabel("Workspace name").fill("Sample draft");
+  const kept = loads;
+  status = { live, offer, sending: 0 };
+  await page.clock.runFor(61000);
+  // The page has read the new version, so a reload would have started.
+  await see("Update available");
+  await page.clock.runFor(61000);
+  assert.equal(loads, kept);
+  assert.equal(
+    await dialog.getByLabel("Workspace name").inputValue(),
+    "Sample draft",
+  );
+  await page.keyboard.press("Escape");
+  await page.clock.runFor(61000);
+  await page.getByRole("status").getByText("aaaaaaa is live").waitFor();
+  assert.equal(loads, kept + 1);
+  await page.goto(base + "/#settings");
+
+  // A release from before this feature has no such address.
+  status = { live: offer, run: run("restart"), sending: 0 };
+  await page.reload();
+  await see("Restarting");
+  const before = loads;
+  status = undefined;
+  await page.clock.runFor(1500);
+  await page.locator(".version").waitFor({ state: "detached" });
+  assert.equal(loads, before + 1);
+
+  const message = "ccccccc does not answer. aaaaaaa is live again.";
+  status = {
+    live,
+    previous,
+    offer,
+    run: run("failed", { message }),
+    sending: 0,
+  };
+  await page.reload();
+  await page.getByRole("alert").getByText(message).waitFor();
+  await button("Update failed").waitFor();
+  await shot("failed");
+
+  const commands = ["npm run remote:setup", "npm run release"];
+  status = { live, offer: { ...offer, gateway: true, commands }, sending: 0 };
+  await page.reload();
+  await see("npm run remote:setup");
+  await see("The VPS needs its own release");
+  assert.equal(await button("Update").count(), 0);
+  await shot("services");
+
+  for (const [ci, text] of [
+    ["pending", "still running"],
+    ["failed", "Its CI failed"],
+    ["none", "no CI result"],
+  ]) {
+    status = { live, held: { commit: id("d"), ci }, sending: 0 };
+    await page.reload();
+    await see(text);
+    assert.equal(await button("Update available").count(), 0);
+  }
+  status = { live, problem: "Ducky cannot check for updates.", sending: 0 };
+  await page.reload();
+  await see("cannot check for updates");
+
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto(base + "/?demo");
+  await button("Update available").click();
+  await page.locator(".version").scrollIntoViewIfNeeded();
+  await shot("phone-offer");
+  await button("Update").click();
+  await button("Confirm update").click();
+  await see("Downloading");
+  await page.clock.runFor(4000);
+  await see("Demo · 5d6e7f8 is live");
+  await button("Return to the previous version").scrollIntoViewIfNeeded();
+  await shot("phone");
+  assert.equal(sent.length, 2);
+  console.log("an update asks first, reloads the page and explains a failure");
+} catch (error) {
+  await showFailure(browser, "update");
+  throw error;
+} finally {
+  await browser.close();
+  await close();
+}

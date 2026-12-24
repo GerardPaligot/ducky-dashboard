@@ -6,9 +6,11 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   readlinkSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { createServer } from "node:net";
@@ -19,7 +21,16 @@ import { DatabaseSync } from "node:sqlite";
 import { describe, test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import {
+  lockReleases,
+  readProgress,
+  releaseDate,
+  writeProgress,
+} from "../server/storage/release.ts";
+import { mainAnswer } from "../server/fixture.ts";
+
 const script = fileURLToPath(new URL("release.mjs", import.meta.url));
+const setup = fileURLToPath(new URL("mac-services.mjs", import.meta.url));
 
 // A small app, a home folder and a launchctl that starts the app from them.
 async function world(t: TestContext) {
@@ -56,6 +67,19 @@ esac
 `,
   );
   chmodSync(join(bin, "launchctl"), 0o755);
+  // GitHub sends the answer in main.json, and the files of a commit in a folder.
+  const answer = join(root, "main.json");
+  writeFileSync(
+    join(bin, "gh"),
+    `#!/bin/sh
+case "$2" in
+  graphql) cat ${answer} ;;
+  */tarball/*) git -C ${app} archive --prefix=sample/ --format=tar.gz "\${2##*/}" ;;
+  *) exit 1 ;;
+esac
+`,
+  );
+  chmodSync(join(bin, "gh"), 0o755);
   t.after(() => {
     spawnSync(join(bin, "launchctl"), ["bootout"]);
     rmSync(root, { recursive: true });
@@ -65,6 +89,10 @@ esac
     HOME: home,
     PATH: bin + ":" + process.env.PATH,
     DUCKY_RELEASE_SECONDS: "3",
+    DUCKY_RELEASE_WAIT_SECONDS: "3",
+    // For the setup.
+    DUCKY_REPOSITORY: app,
+    DUCKY_PORT: String(port),
   };
   const git = (...args: string[]) =>
     execFileSync(
@@ -75,8 +103,18 @@ esac
   git("init", "-q");
   const write = (
     version: string,
-    { check = "true", snapshot = 200, format = 1 } = {},
+    {
+      check = "true",
+      snapshot = 200,
+      format = 1,
+      sending = 0,
+      services = "",
+      gateway = "gateway",
+    } = {},
   ) => {
+    mkdirSync(join(app, "deploy/gateway"), { recursive: true });
+    writeFileSync(join(app, "deploy/mac-services.mjs"), services);
+    writeFileSync(join(app, "deploy/gateway/gateway.conf"), gateway);
     writeFileSync(
       join(app, "package.json"),
       JSON.stringify({
@@ -108,6 +146,7 @@ if (user_version > ${format}) throw Error("This database is newer.");
 db.exec("PRAGMA user_version = ${format}; CREATE TABLE IF NOT EXISTS note (value TEXT)");
 createServer((req, res) => {
   if (req.url === "/api/snapshot") res.statusCode = ${snapshot};
+  if (req.url === "/api/update") return res.end('{"sending":${sending}}');
   res.end(readFileSync("dist/index.html"));
 }).listen(process.argv[2], "127.0.0.1");`,
     );
@@ -118,27 +157,58 @@ createServer((req, res) => {
     git("commit", "-q", "-m", args[0]);
     return git("rev-parse", "HEAD");
   };
-  const run = async (...args: string[]) => {
-    const child = spawn(process.execPath, [script, ...args], { cwd: app, env });
+  let last: ReturnType<typeof spawn> | undefined;
+  const start = async (file: string, args: string[]) => {
+    const child = spawn(process.execPath, [file, ...args], { cwd: app, env });
+    last = child;
     let text = "";
     for (const stream of [child.stdout, child.stderr])
       stream.on("data", (part) => (text += part));
     const [status] = await once(child, "close");
     return { ok: status === 0, text };
   };
+  const run = (...args: string[]) => start(script, args);
   const release = async (...args: Parameters<typeof write>) => {
     const id = commit(...args);
-    const done = await run();
+    const done = await run("local");
     assert.ok(done.ok, done.text);
     return id;
   };
+  // The commits of main, newest first, with the result of their CI.
+  const publish = (...commits: [string, string | null][]) =>
+    writeFileSync(
+      answer,
+      JSON.stringify(
+        mainAnswer(
+          commits.map(([oid, state]) => ({
+            oid,
+            state,
+            services: git("rev-parse", oid + ":deploy/mac-services.mjs"),
+            gateway: git("rev-parse", oid + ":deploy/gateway"),
+          })),
+        ),
+      ),
+    );
   return {
     app,
     write,
     commit,
     run,
+    setup: () => start(setup, ["https://ducky.example.com", "user@server"]),
     release,
+    publish,
     plist,
+    git,
+    link: (name: string, commit: string) => {
+      rmSync(join(live, name));
+      symlinkSync(join("releases", commit), join(live, name));
+    },
+    interrupt: () => last?.kill("SIGINT"),
+    report: (commit: string, step: "restart") =>
+      writeProgress(live, commit, step),
+    lock: () => lockReleases(live),
+    progress: () => readProgress(live),
+    date: (commit: string) => releaseDate(live, commit),
     page: async () => (await fetch(`http://127.0.0.1:${port}/`)).text(),
     linked: (name: string) =>
       existsSync(join(live, name)) && basename(readlinkSync(join(live, name))),
@@ -157,14 +227,14 @@ createServer((req, res) => {
 
 const skip = process.platform !== "darwin" && "plutil exists only on macOS";
 // Each test waits for its own processes, so they can share the time.
-describe("release", { concurrency: 4, skip }, () => {
+describe("release", { concurrency: 8, skip }, () => {
   test("A release serves a commit, whatever happens later in the workspace", async (t) => {
     const f = await world(t);
     const one = await f.release("one");
     assert.equal(await f.page(), "one");
     f.write("draft");
     assert.equal(await f.page(), "one");
-    const refused = await f.run();
+    const refused = await f.run("local");
     assert.equal(refused.ok, false);
     assert.match(refused.text, /Commit/);
     assert.equal(await f.page(), "one");
@@ -175,7 +245,7 @@ describe("release", { concurrency: 4, skip }, () => {
     const f = await world(t);
     const one = await f.release("one");
     f.commit("two", { check: "false" });
-    assert.equal((await f.run()).ok, false);
+    assert.equal((await f.run("local")).ok, false);
     assert.equal(await f.page(), "one");
     assert.deepEqual(f.kept(), [one]);
   });
@@ -185,7 +255,7 @@ describe("release", { concurrency: 4, skip }, () => {
     const one = await f.release("one");
     const two = await f.release("two");
     f.commit("three", { snapshot: 502 });
-    const failed = await f.run();
+    const failed = await f.run("local");
     assert.equal(failed.ok, false);
     assert.match(failed.text, new RegExp(two.slice(0, 7) + " is live again"));
     assert.equal(await f.page(), "two");
@@ -212,7 +282,7 @@ describe("release", { concurrency: 4, skip }, () => {
     const f = await world(t);
     const one = await f.release("one");
     await f.release("two");
-    assert.ok((await f.run()).ok);
+    assert.ok((await f.run("local")).ok);
     assert.equal(f.linked("previous"), one);
     assert.equal(await f.page(), "two");
   });
@@ -221,7 +291,7 @@ describe("release", { concurrency: 4, skip }, () => {
     const f = await world(t);
     f.commit("one");
     f.plist(f.app);
-    const refused = await f.run();
+    const refused = await f.run("local");
     assert.equal(refused.ok, false);
     assert.match(refused.text, /remote:setup/);
     assert.equal(f.linked("current"), false);
@@ -245,7 +315,7 @@ describe("release", { concurrency: 4, skip }, () => {
     await f.release("one");
     f.sql("INSERT INTO note VALUES ('kept')");
     f.commit("two", { format: 2, snapshot: 502 });
-    const failed = await f.run();
+    const failed = await f.run("local");
     assert.equal(failed.ok, false);
     assert.match(failed.text, /is live again/);
     assert.equal(await f.page(), "one");
@@ -289,5 +359,220 @@ describe("release", { concurrency: 4, skip }, () => {
     assert.match(refused.text, /as it was/);
     assert.equal(await f.page(), "one");
     assert.equal(f.sql("SELECT value FROM note")[0].value, "old");
+  });
+
+  test("The latest commit that passed its CI goes live, not the local one", async (t) => {
+    const f = await world(t);
+    await f.release("one");
+    const two = f.commit("two");
+    const three = f.commit("three");
+    f.commit("local");
+    f.write("draft");
+    f.publish([three, "PENDING"], [two, "SUCCESS"]);
+    const done = await f.run();
+    assert.ok(done.ok, done.text);
+    assert.match(done.text, /its CI is running/);
+    assert.equal(await f.page(), "two");
+    assert.equal(f.linked("current"), two);
+    assert.equal(f.date(two), "2026-01-02T10:00:00Z");
+    assert.equal(f.progress()?.step, "done");
+    assert.match(f.git("status", "--porcelain"), /page.html/);
+    assert.equal(f.git("show", "HEAD:page.html"), "local");
+  });
+
+  test("Without a passed CI or an answer from GitHub, nothing changes", async (t) => {
+    const f = await world(t);
+    const one = await f.release("one");
+    const two = f.commit("two");
+    f.publish([two, "FAILURE"], [one, null]);
+    const refused = await f.run();
+    assert.equal(refused.ok, false);
+    assert.match(refused.text, /No recent commit of main passed/);
+    writeFileSync(join(f.app, "../main.json"), "{}");
+    const silent = await f.run();
+    assert.equal(silent.ok, false);
+    assert.match(silent.text, /GitHub does not answer/);
+    assert.equal(await f.page(), "one");
+    assert.deepEqual(f.kept(), [one]);
+  });
+
+  test("A change of the macOS services waits for the setup", async (t) => {
+    const f = await world(t);
+    const one = await f.release("one", { services: "old" });
+    const services = readFileSync(setup, "utf8");
+    const two = f.commit("two", { services });
+    f.publish([two, "SUCCESS"], [one, "SUCCESS"]);
+    for (let i = 0; i < 2; i++) {
+      const refused = await f.run();
+      assert.equal(refused.ok, false);
+      assert.match(refused.text, /remote:setup[^]*npm run release/);
+      assert.equal(await f.page(), "one");
+      assert.deepEqual(f.kept(), [one]);
+    }
+    const prepared = await f.setup();
+    assert.ok(prepared.ok, prepared.text);
+    const done = await f.run();
+    assert.ok(done.ok, done.text);
+    assert.doesNotMatch(done.text, /macOS services/);
+    assert.equal(await f.page(), "two");
+    const back = await f.run("rollback");
+    assert.ok(back.ok, back.text);
+    assert.match(back.text, /another version of the macOS services/);
+    assert.equal(await f.page(), "one");
+  });
+
+  test("A change of the gateway is announced and installed", async (t) => {
+    const f = await world(t);
+    const one = await f.release("one");
+    const two = f.commit("two", { gateway: "new" });
+    f.publish([two, "SUCCESS"], [one, "SUCCESS"]);
+    const done = await f.run();
+    assert.ok(done.ok, done.text);
+    assert.match(done.text, /The VPS needs its own release/);
+    assert.equal(await f.page(), "two");
+    assert.doesNotMatch((await f.run()).text, /VPS/);
+  });
+
+  test("A finished job does not run again when the Mac restarts", async (t) => {
+    const f = await world(t);
+    await f.release("one");
+    const job = join(
+      f.app,
+      "../home/Library/LaunchAgents/local.ducky.update.plist",
+    );
+    const two = f.commit("two");
+    writeFileSync(job, "");
+    assert.ok((await f.run("update", two)).ok);
+    assert.equal(existsSync(job), false);
+    writeFileSync(job, "");
+    assert.equal((await f.run("update", "f".repeat(40))).ok, false);
+    assert.equal(existsSync(job), false);
+  });
+
+  test("Two releases never run together", async (t) => {
+    const f = await world(t);
+    await f.release("one");
+    const lock = f.lock();
+    f.commit("two");
+    const refused = await f.run("local");
+    assert.equal(refused.ok, false);
+    assert.match(refused.text, /Another release is running/);
+    assert.equal(f.progress()?.step, "done");
+    lock?.close();
+    assert.ok((await f.run("local")).ok);
+    assert.equal(await f.page(), "two");
+  });
+
+  test("The restart gives up when a launch does not finish", async (t) => {
+    const f = await world(t);
+    const one = await f.release("one", { sending: 1 });
+    f.commit("two");
+    const refused = await f.run("local");
+    assert.equal(refused.ok, false);
+    assert.match(refused.text, /did not finish/);
+    assert.equal(await f.page(), "one");
+    assert.equal(f.linked("current"), one);
+    assert.equal(f.progress()?.step, "failed");
+  });
+
+  test("An interrupted update or rollback can run again", async (t) => {
+    const f = await world(t);
+    const one = await f.release("one");
+    const two = f.commit("two");
+    assert.ok((await f.run("update", two, "2026-01-02T10:00:00Z")).ok);
+    assert.ok((await f.run("update", two)).ok);
+    assert.equal(await f.page(), "two");
+    assert.equal(f.linked("previous"), one);
+    assert.ok((await f.run("rollback", one)).ok);
+    assert.ok((await f.run("rollback", one)).ok);
+    assert.equal(await f.page(), "one");
+    assert.equal(f.linked("previous"), two);
+  });
+
+  test("A rollback that fails for another reason keeps the database", async (t) => {
+    const f = await world(t);
+    await f.release("one");
+    f.sql("INSERT INTO note VALUES ('old')");
+    await f.release("two");
+    f.sql("UPDATE note SET value = 'new'");
+    const server = join(f.app, "../home/.ducky/previous/server.mjs");
+    writeFileSync(server, "throw Error('broken')");
+    const failed = await f.run("rollback");
+    assert.equal(failed.ok, false);
+    assert.equal(await f.page(), "two");
+    assert.equal(f.sql("SELECT value FROM note")[0].value, "new");
+  });
+
+  test("An interrupted rollback still finds the older copy of the database", async (t) => {
+    const f = await world(t);
+    const one = await f.release("one");
+    f.sql("INSERT INTO note VALUES ('old')");
+    const two = await f.release("two", { format: 2 });
+    f.sql("UPDATE note SET value = 'new'");
+    // The Mac stopped after the older release became "current".
+    f.link("previous", two);
+    f.link("current", one);
+    const done = await f.run("rollback", one);
+    assert.ok(done.ok, done.text);
+    assert.match(f.progress()!.message!, /uses the database copy/);
+    assert.equal(await f.page(), "one");
+    assert.equal(f.sql("SELECT value FROM note")[0].value, "old");
+  });
+
+  test("A failed update that the Mac interrupted keeps the readable copy", async (t) => {
+    const f = await world(t);
+    const one = await f.release("one");
+    f.sql("INSERT INTO note VALUES ('kept')");
+    // Only a kept release can be tried again without a new build.
+    const two = await f.release("two", { format: 2 });
+    const page = join(f.app, "../home/.ducky/current/server.mjs");
+    writeFileSync(page, "throw Error('broken')");
+    f.link("previous", two);
+    // The older release was coming back, but the database has the new format.
+    f.link("current", one);
+    f.report(two, "restart");
+    assert.equal((await f.run("update", two)).ok, false);
+    assert.equal(await f.page(), "one");
+    assert.equal(f.sql("SELECT value FROM note")[0].value, "kept");
+  });
+
+  test("Ctrl-C during the restart does not leave a broken version", async (t) => {
+    const f = await world(t);
+    const one = await f.release("one");
+    const two = f.commit("two", { snapshot: 502 });
+    const done = f.run("local");
+    while (f.linked("current") !== two)
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    f.interrupt();
+    assert.match((await done).text, /is live again/);
+    assert.equal(f.linked("current"), one);
+    assert.equal(await f.page(), "one");
+  });
+
+  test("An update never starts on an old copy of the database", async (t) => {
+    const f = await world(t);
+    await f.release("one");
+    const two = await f.release("two", { format: 2 });
+    assert.ok((await f.run("rollback")).ok);
+    f.sql("INSERT INTO note VALUES ('later')");
+    const server = join(f.app, "../home/.ducky/previous/server.mjs");
+    // It fails on the current database only, so the old copy would hide the loss.
+    writeFileSync(
+      server,
+      readFileSync(server, "utf8").replace(
+        "createServer((",
+        'if (db.prepare("SELECT * FROM note").all().length) throw Error("broken");createServer((',
+      ),
+    );
+    assert.equal((await f.run("update", two)).ok, false);
+    assert.equal(await f.page(), "one");
+    assert.equal(f.sql("SELECT value FROM note")[0].value, "later");
+  });
+
+  test("Listing the copies is not reported as a failed release", async (t) => {
+    const f = await world(t);
+    await f.release("one");
+    assert.match((await f.run("restore")).text, /Copies:/);
+    assert.equal(f.progress()?.step, "done");
   });
 });

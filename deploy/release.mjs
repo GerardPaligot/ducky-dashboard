@@ -1,5 +1,5 @@
-// Makes a commit of this repository the live Ducky on this Mac, returns to the
-// previous one, or restores a copy of the database.
+// Makes a commit of main the live Ducky on this Mac, returns to the previous
+// one, or restores a copy of the database. The terminal and the page both use it.
 import { execFileSync } from "node:child_process";
 import {
   existsSync,
@@ -7,38 +7,54 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
-  readlinkSync,
   renameSync,
   rmSync,
   symlinkSync,
+  writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { backUp, backupFolder, restore } from "../server/storage/backups.ts";
+import { ownRepository, readMain } from "../server/sources/main.ts";
+import { run as read } from "../server/sources/run.ts";
+import {
+  backUp,
+  backupFolder,
+  copyNeeded,
+  releaseCopy,
+  restore,
+} from "../server/storage/backups.ts";
+import {
+  gitId,
+  installedServices,
+  linked as linkedIn,
+  lockReleases,
+  otherServices,
+  readProgress,
+  servicePlist,
+  servicesCommands,
+  updateLabel,
+  writeProgress,
+} from "../server/storage/release.ts";
 
 const label = "local.ducky.server";
 const domain = "gui/" + process.getuid();
-const plist = join(homedir(), "Library", "LaunchAgents", label + ".plist");
+const plist = servicePlist(label);
 const live = join(homedir(), ".ducky");
 const releases = join(live, "releases");
 const seconds = Number(process.env.DUCKY_RELEASE_SECONDS || 60);
+const waitSeconds = Number(process.env.DUCKY_RELEASE_WAIT_SECONDS || 600);
 
-const usage = "Usage: npm run release [-- rollback | -- restore <copy>]";
+const usage =
+  "Usage: npm run release [-- local | -- rollback | -- restore <copy>]";
 
 class Problem extends Error {}
 const run = (command, args, options) =>
   execFileSync(command, args, { encoding: "utf8", ...options });
 const short = (commit) => commit.slice(0, 7);
+const binary = { encoding: "buffer", maxBuffer: Infinity };
 
-// "current" is the live release. "previous" is the one a rollback returns to.
-function linked(name) {
-  try {
-    return basename(readlinkSync(join(live, name)));
-  } catch {
-    return;
-  }
-}
+const linked = (name) => linkedIn(live, name);
 function point(name, commit) {
   const draft = join(live, name + ".new");
   rmSync(draft, { force: true });
@@ -61,35 +77,102 @@ function readService() {
   return service;
 }
 
-function build() {
+function localCommit() {
   const top = run("git", ["rev-parse", "--show-toplevel"]).trim();
   if (run("git", ["status", "--porcelain"], { cwd: top }).trim())
     throw new Problem("Commit your changes first. A release is a commit.");
-  const commit = run("git", ["rev-parse", "HEAD"], { cwd: top }).trim();
+  const [commit, date] = run("git", ["show", "-s", "--format=%H %cI", "HEAD"], {
+    cwd: top,
+  })
+    .trim()
+    .split(" ");
+  const files = () => run("git", ["archive", "HEAD"], { cwd: top, ...binary });
+  return { commit, date, files };
+}
+
+const fromGitHub = (commit, date) => ({
+  commit,
+  date,
+  files: () =>
+    run("gh", ["api", `repos/${ownRepository}/tarball/${commit}`], {
+      ...binary,
+      stdio: ["ignore", "pipe", "inherit"],
+    }),
+  // GitHub puts the files in a folder.
+  unpack: ["-xz", "--strip-components=1"],
+});
+
+async function readGitHub() {
+  try {
+    return await readMain(read);
+  } catch {
+    throw new Problem(
+      "GitHub does not answer. Check your connection and gh auth status. Nothing changed.",
+    );
+  }
+}
+
+async function latestPassed() {
+  const main = await readGitHub();
+  const found = main.find((c) => c.ci === "passed");
+  if (!found)
+    throw new Problem(
+      "No recent commit of main passed its CI. Nothing changed. In an emergency, npm run release -- local installs your local commit.",
+    );
+  if (found !== main[0])
+    console.log(
+      `${short(main[0].commit)} is newer, but its CI ${{ pending: "is running", failed: "failed", none: "has no result" }[main[0].ci]}.`,
+    );
+  const services = installedServices(live);
+  if (services && services !== found.services)
+    throw new Problem(
+      [
+        `${short(found.commit)} changes the macOS services. Nothing changed. Run these commands in the Ducky folder, with the address of your server:`,
+        ...servicesCommands(
+          readService().EnvironmentVariables?.DUCKY_PUBLIC_ORIGIN,
+        ),
+      ].join("\n"),
+    );
+  const gateway = join(live, "current/deploy/gateway");
+  if (existsSync(gateway) && gitId(gateway) !== found.gateway)
+    console.log(
+      "This release changes deploy/gateway. The VPS needs its own release.",
+    );
+  return fromGitHub(found.commit, found.date);
+}
+
+function build({ commit, date, files, unpack = ["-x"] }) {
   const folder = join(releases, commit);
-  if (existsSync(folder)) return commit;
+  if (existsSync(folder)) return;
   console.log(`Building and checking ${short(commit)}`);
   mkdirSync(releases, { recursive: true, mode: 0o700 });
   // The commit gets its folder only when it is complete.
   const draft = mkdtempSync(join(releases, ".new-"));
+  const npm = (...args) => run("npm", args, { cwd: draft, stdio: "inherit" });
+  const attempt = (step, problem, work) => {
+    writeProgress(live, commit, step);
+    try {
+      work();
+    } catch {
+      throw new Problem(`${problem} ${short(commit)}. Nothing changed.`);
+    }
+  };
   try {
-    const files = run("git", ["archive", "HEAD"], {
-      cwd: top,
-      encoding: "buffer",
-      maxBuffer: Infinity,
+    attempt("download", "Ducky could not get the files of", () =>
+      run("tar", unpack, { cwd: draft, input: files() }),
+    );
+    attempt("install", "Ducky could not install the dependencies of", () =>
+      npm("ci", "--prefer-offline", "--no-audit", "--no-fund"),
+    );
+    attempt("check", "The checks or the build failed for", () => {
+      npm("run", "check");
+      npm("prune", "--omit=dev", "--no-audit", "--no-fund");
+      writeFileSync(join(draft, "release.json"), JSON.stringify({ date }));
+      renameSync(draft, folder);
     });
-    run("tar", ["-x"], { cwd: draft, input: files });
-    const npm = (...args) => run("npm", args, { cwd: draft, stdio: "inherit" });
-    npm("ci", "--prefer-offline", "--no-audit", "--no-fund");
-    npm("run", "check");
-    npm("prune", "--omit=dev", "--no-audit", "--no-fund");
-    renameSync(draft, folder);
-  } catch {
-    throw new Problem(`${short(commit)} is not ready. Nothing changed.`);
   } finally {
     rmSync(draft, { recursive: true, force: true });
   }
-  return commit;
 }
 
 const loaded = () => {
@@ -107,12 +190,36 @@ async function stop() {
   while (loaded()) await sleep(200);
 }
 
+const portOf = (service) => service.EnvironmentVariables?.DUCKY_PORT ?? 4179;
+
+// Ducky refuses new launches and messages from this step on. Waits for those
+// that it is still sending. A release older than this rule reports none.
+async function quiet(commit, service) {
+  writeProgress(live, commit, "restart");
+  const until = Date.now() + waitSeconds * 1000;
+  while (Date.now() < until) {
+    try {
+      const response = await fetch(
+        `http://127.0.0.1:${portOf(service)}/api/update`,
+        { signal: AbortSignal.timeout(5000) },
+      );
+      if (!response.ok || !(await response.json())?.sending) return;
+    } catch (error) {
+      if (error.name !== "TimeoutError") return;
+    }
+    await sleep(500);
+  }
+  throw new Problem(
+    "A launch or a message did not finish, so Ducky did not restart. Nothing changed.",
+  );
+}
+
 // The old server is gone before the new one starts, so an answer is the new one's.
 async function start(commit, service) {
   await stop();
   point("current", commit);
   run("launchctl", ["bootstrap", domain, plist], { stdio: "ignore" });
-  const port = service.EnvironmentVariables?.DUCKY_PORT ?? 4179;
+  const port = portOf(service);
   const page = readFileSync(join(live, "current/dist/index.html"), "utf8");
   const until = Date.now() + seconds * 1000;
   const read = (path) =>
@@ -136,8 +243,6 @@ const database = (service) =>
   (
     service.EnvironmentVariables?.DUCKY_DB ?? "~/.ducky/projects.sqlite"
   ).replace(/^~\//, () => homedir() + "/");
-// The database as a release left it.
-const copyOf = (commit) => `release-${commit}.sqlite`;
 
 // Starts on a copy of the database, or puts the current one back.
 async function startOn(copy, commit, service) {
@@ -151,9 +256,7 @@ async function startOn(copy, commit, service) {
     restore(db, basename(replaced));
     throw error;
   }
-  console.log(
-    `Ducky uses the database copy ${copy}. The replaced one is ${replaced}.`,
-  );
+  return `Ducky uses the database copy ${copy}. The replaced one is ${replaced}.`;
 }
 
 // A newer release may have changed the database to a format that this one cannot read.
@@ -161,33 +264,53 @@ async function startAgain(commit, service) {
   try {
     await start(commit, service);
   } catch (error) {
-    const copy = copyOf(commit);
+    const copy = releaseCopy(commit);
     if (!existsSync(join(backupFolder(database(service)), copy))) throw error;
-    await startOn(copy, commit, service);
+    return await startOn(copy, commit, service);
   }
 }
 
-async function activate(commit, service) {
+// Ctrl-C or a closed terminal must not leave Ducky stopped or half replaced.
+function finishAnyway() {
+  for (const signal of ["SIGINT", "SIGHUP"]) process.on(signal, () => {});
+}
+
+async function activate(commit, service, isRollback) {
+  const db = database(service);
+  const last = readProgress(live);
+  const resumed = last?.commit === commit && last.step === "restart";
+  await quiet(commit, service);
+  finishAnyway();
   const before = linked("current");
   const older = linked("previous");
   // After an interrupted release, "current" can already name this commit.
   const good = before === commit ? older : before;
-  const db = database(service);
-  if (before && existsSync(db))
+  // The database may then have a format that the release cannot read. Keep its copy.
+  const keepCopy =
+    before === commit || (resumed && before && copyNeeded(db, before));
+  if (before && !keepCopy && existsSync(db))
     try {
-      backUp(db, copyOf(before));
+      backUp(db, releaseCopy(before));
     } catch {
       throw new Problem("The database could not be copied. Nothing changed.");
     }
+  // Only a rollback warns about an older copy, and only when the format changed.
+  const mayUseCopy = isRollback && copyNeeded(db, commit);
   if (good) point("previous", good);
+  let note;
   try {
-    await startAgain(commit, service);
+    note = await (mayUseCopy ? startAgain : start)(commit, service);
   } catch (error) {
     if (!good) throw error;
-    await startAgain(good, service);
+    const used = await startAgain(good, service);
     if (older) point("previous", older);
     throw new Problem(
-      `${short(commit)} does not answer. ${short(good)} is live again. Read ~/.ducky/server.log.`,
+      [
+        `${short(commit)} does not answer. ${short(good)} is live again. Read ~/.ducky/server.log.`,
+        used,
+      ]
+        .filter(Boolean)
+        .join(" "),
     );
   } finally {
     const kept = [linked("current"), linked("previous")];
@@ -196,40 +319,86 @@ async function activate(commit, service) {
         rmSync(join(releases, name), { recursive: true, force: true });
     const copies = backupFolder(db);
     for (const name of existsSync(copies) ? readdirSync(copies) : [])
-      if (name.startsWith("release-") && !kept.map(copyOf).includes(name))
+      if (name.startsWith("release-") && !kept.map(releaseCopy).includes(name))
         rmSync(join(copies, name));
   }
-  console.log(`${short(commit)} is live.`);
+  return note;
 }
 
-try {
-  const [command, copy] = process.argv.slice(2);
-  if (command && !["rollback", "restore"].includes(command))
-    throw new Problem(usage);
-  const service = readService();
-  if (command === "restore") {
-    const db = database(service);
-    const folder = backupFolder(db);
+async function useCopy(copy, commit, service) {
+  await quiet(commit, service);
+  finishAnyway();
+  try {
+    return await startOn(copy, commit, service);
+  } catch {
+    await start(commit, service);
+    throw new Problem(
+      `${short(commit)} cannot use ${copy}. The database is as it was.`,
+    );
+  }
+}
+
+// Each command finds its commit first, so that the progress names it.
+const commands = {
+  latest: latestPassed,
+  local: localCommit,
+  // The page asks for the version that it showed.
+  update: fromGitHub,
+  rollback(wanted) {
+    const commit = wanted ?? linked("previous");
+    if (wanted && !existsSync(join(releases, wanted)))
+      throw new Problem("This release is gone. Nothing changed.");
+    if (!wanted && (!commit || commit === linked("current")))
+      throw new Problem("There is no previous release.");
+    if (otherServices(live, commit))
+      console.log(
+        "This release was made for another version of the macOS services. The current services stay.",
+      );
+    return { commit };
+  },
+  restore(copy) {
+    const folder = backupFolder(database(readService()));
     const copies = existsSync(folder) ? readdirSync(folder).sort() : [];
     if (!copies.includes(copy))
       throw new Problem([usage, "Copies:", ...copies].join("\n"));
-    const commit = linked("current");
-    try {
-      await startOn(copy, commit, service);
-    } catch {
-      await start(commit, service);
-      throw new Problem(
-        `${short(commit)} cannot use ${copy}. The database is as it was.`,
-      );
-    }
-  } else if (command) {
-    const previous = linked("previous");
-    if (!previous || previous === linked("current"))
-      throw new Problem("There is no previous release.");
-    await activate(previous, service);
-  } else await activate(build(), service);
+    return { commit: linked("current") };
+  },
+};
+
+let lock;
+let commit;
+try {
+  const [command = "latest", ...rest] = process.argv.slice(2);
+  if (!Object.hasOwn(commands, command)) throw new Problem(usage);
+  mkdirSync(live, { recursive: true, mode: 0o700 });
+  lock = lockReleases(live, 5000);
+  if (!lock) throw new Problem("Another release is running. Nothing changed.");
+  if (command === "update" || command === "rollback") [commit] = rest;
+  const service = readService();
+  const target = await commands[command](...rest);
+  commit = target.commit;
+  if (target.files) build(target);
+  const note = await (command === "restore"
+    ? useCopy(rest[0], commit, service)
+    : activate(commit, service, command === "rollback"));
+  writeProgress(live, commit, "done", note);
+  console.log([`${short(commit)} is live.`, note].filter(Boolean).join("\n"));
 } catch (error) {
-  if (!(error instanceof Problem)) throw error;
+  const known = error instanceof Problem;
+  if (lock && commit)
+    writeProgress(
+      live,
+      commit,
+      "failed",
+      known ? error.message : "The release stopped because of an error.",
+    );
+  if (!known) throw error;
   console.error(error.message);
   process.exitCode = 1;
+} finally {
+  if (lock) {
+    // The Mac must not run a finished update again when it restarts.
+    rmSync(servicePlist(updateLabel), { force: true });
+    lock.close();
+  }
 }

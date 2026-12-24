@@ -1,5 +1,9 @@
 import { type Draft } from "../components/AgentActions.tsx";
-import { type Agent, type DuckyProject } from "../../shared/schema.ts";
+import {
+  type Agent,
+  type DuckyProject,
+  type UpdateRequest,
+} from "../../shared/schema.ts";
 import { taskFromPath } from "../../shared/tasks.ts";
 import { type Entry } from "./work.ts";
 
@@ -25,7 +29,8 @@ export type Overlay =
   | { kind: "inspect"; entry: Entry }
   | { kind: "search" }
   | { kind: "start"; entry?: Entry }
-  | { kind: "stop"; agent: Agent };
+  | { kind: "stop"; agent: Agent }
+  | { kind: "version"; type: UpdateRequest["type"] };
 
 export function projectRoute() {
   const [, projectId, task] =
