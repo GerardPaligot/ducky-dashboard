@@ -288,11 +288,16 @@ test("An approved PR is ready when its CI passed or it has none", () => {
   assert.equal(isApproved({ ...tools, ci: undefined }), false);
 });
 
-test("An update names the CI result only when the PR has one", () => {
+test("An update shows the CI result only when the PR has one", () => {
   const updatedAt = "2026-01-01T00:00:00Z";
-  const text = (ci: PR["ci"]) =>
-    events({ ...data, agents: [], prs: [{ ...tools, ci, updatedAt }] })[0]
-      .label;
-  assert.equal(text("passed"), "#7 · CI passed");
-  assert.equal(text(undefined), "#7");
+  const update = (ci: PR["ci"]) => {
+    const prs = [{ ...tools, ci, updatedAt }];
+    const [{ label, tone }] = events({ ...data, agents: [], prs });
+    return { label, tone };
+  };
+  assert.deepEqual(update("passed"), {
+    label: "#7 · CI passed",
+    tone: "passed",
+  });
+  assert.deepEqual(update(undefined), { label: "#7", tone: "idle" });
 });

@@ -147,7 +147,7 @@ After 15 minutes without using Ducky, **Overview** starts with **Since you left*
 
 ## Review an agent's changes
 
-Open an agent and read **Changes**. It lists the files that differ from the default branch in the agent's checkout, including work that is not committed. Select a file to read its changes. Files that Git ignores are never shown. Ducky says so when several agents share the checkout. CI results appear when a pull request is linked. Ducky only reads the checkout.
+Open an agent and read **Changes**. It lists the files that differ from the default branch in the agent's checkout, including work that is not committed. Select a file to read its changes. Files that Git ignores are never shown. Ducky says so when several agents share the checkout. The CI result appears when the linked pull request has one. Ducky only reads the checkout.
 
 ## Interpret live results
 

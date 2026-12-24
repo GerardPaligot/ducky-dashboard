@@ -47,6 +47,18 @@ const pull = (repository) => ({
   ci: "passed",
   review: "pending",
 });
+const agent = (name) => ({
+  id: name,
+  title: "Agent of " + name,
+  orchestrator: "paseo",
+  provider: "codex",
+  status: "idle",
+  canStop: false,
+  canOpen: false,
+  updatedAt: new Date().toISOString(),
+  prNumber: 12,
+  prRepository: "example/" + name,
+});
 const app = project("app", 1);
 const notes = project("notes", 2);
 const mine = issue("example/notes");
@@ -95,6 +107,14 @@ try {
       return route.fulfill({ status: 409, json: { error: "Proof." } });
     }
     if (url.pathname === "/api/models") return route.fulfill({ json: [] });
+    if (url.pathname === "/api/changes")
+      return route.fulfill({
+        json: {
+          base: "origin/main",
+          files: [{ path: "a.md", status: "added" }],
+          hidden: 0,
+        },
+      });
     if (url.pathname.includes("/tasks/")) {
       opened.push(url.pathname);
       return route.fulfill({
@@ -172,6 +192,23 @@ try {
   await main.getByText("GitHub Issues · Turn on Issues").waitFor();
   await main.getByText("Could not load GitHub tasks.").waitFor();
   await page.screenshot({ path: output + "/issues-failed.png" });
+
+  // The pull request of the second agent has no CI.
+  snapshot.agents = [agent("app"), agent("notes")];
+  delete snapshot.prs[1].ci;
+  await page.goto(base);
+  for (const [name, results] of [
+    ["app", 1],
+    ["notes", 0],
+  ]) {
+    await main.getByRole("button", { name: "Agent of " + name }).click();
+    await dialog.getByText("Compared with origin/main").waitFor();
+    await dialog.getByText("Change of example/" + name).waitFor();
+    assert.equal(await dialog.getByText("CI on #12").count(), results);
+    assert.equal(await dialog.getByText("No linked pull request").count(), 0);
+    await page.screenshot({ path: output + "/changes-" + name + ".png" });
+    await page.keyboard.press("Escape");
+  }
   console.log("issues link, launch and fail like any other task");
 } finally {
   await browser.close();
