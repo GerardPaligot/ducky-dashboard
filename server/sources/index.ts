@@ -48,6 +48,8 @@ import {
   prFields,
   readBranch as fetchBranch,
   pullRequest,
+  readPublished as published,
+  type Push,
   readCommenter as commenterOf,
   readUnresolved,
   repository,
@@ -698,6 +700,10 @@ export function createSources(read: Read) {
     readPRState,
     readBranch,
     readTaskPRs,
+    readPublished: (
+      repository: string,
+      wanted: { heads: string[]; branches: string[]; pushes: Push[] },
+    ) => published(read, repository, wanted),
   };
 }
 
@@ -715,4 +721,5 @@ export const {
   readPRState,
   readBranch,
   readTaskPRs,
+  readPublished,
 } = createSources(run);
