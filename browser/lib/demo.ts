@@ -61,6 +61,21 @@ const pullUrl = (number: number) =>
 
 const notes = "example/notes";
 
+// One task that blocks another, seen from both sides.
+function block(blocked: Task, blocker: Task) {
+  const side = ({ id, title, url, completed }: Task) => ({
+    tasks: [{ id, title, url, completed: !!completed }],
+    unchecked: 0,
+  });
+  blocked.relations = { ...unrelated, blockedBy: side(blocker) };
+  blocker.relations = { ...unrelated, blocking: side(blocked) };
+}
+
+const unrelated = {
+  blockedBy: { tasks: [], unchecked: 0 },
+  blocking: { tasks: [], unchecked: 0 },
+};
+
 const issues: Task[] = (
   [
     [12, "Sync notes between devices", {}],
@@ -75,10 +90,13 @@ const issues: Task[] = (
   project: "notes",
   projects: [{ id: notes, name: "notes" }],
   due: number === 12 ? ago(-1440 * 9).slice(0, 10) : undefined,
+  relations: unrelated,
   ...more,
 }));
 
-const asanaTasks = titles.map((title, i) => ({
+block(issues[1], issues[0]);
+
+const asanaTasks = titles.map((title, i): Task => ({
   title,
   id: String(1000 + i),
   url: "",
@@ -86,7 +104,21 @@ const asanaTasks = titles.map((title, i) => ({
   projects: [projects[i % 4]],
   prUrls: (i === 0 ? [8426] : i === 5 ? [8411] : []).map(pullUrl),
   due: ago(-1440 * i).slice(0, 10),
+  relations: unrelated,
 }));
+
+const shortcuts = [
+  "Add a shortcut for new tabs",
+  "Let people edit shortcuts",
+].map((title, i): Task => ({
+  id: String(2000 + i),
+  title,
+  project: "Browser",
+  url: "",
+}));
+
+block(asanaTasks[7], asanaTasks[6]);
+block(shortcuts[1], shortcuts[0]);
 
 const builds: [PR["ci"], PR["review"]][] = [
   ["failed", "approved"],
@@ -501,12 +533,7 @@ export function demoSnapshot(
       { id: "9011", title: "Verify text contrast", parentId: "9010", url: "" },
     );
   if (source.tracker === "asana" && source.id === "200")
-    tasks.push({
-      id: "2000",
-      title: "Add a shortcut for new tabs",
-      project: "Browser",
-      url: "",
-    });
+    tasks.push(...shortcuts);
   const assignments = example.assignments?.filter(
     (a) => a.projectId === project.id,
   );

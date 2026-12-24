@@ -7,6 +7,7 @@ import {
   type Draft,
 } from "../components/AgentActions.tsx";
 import { AgentLink } from "../components/AgentLink.tsx";
+import { TaskRelations, TaskState } from "../components/TaskState.tsx";
 import {
   age,
   agentEntry,
@@ -87,6 +88,7 @@ export function TaskPanel({
           {task.completed ? "Completed" : "Open"}
           {task.due && " · Due " + task.due}
           {task.author && " · Opened by " + task.author}
+          <TaskState task={task} data={data} />
         </span>
         {!demo && task.url.startsWith("https://") && (
           <a href={task.url} target="_blank" rel="noreferrer">
@@ -95,6 +97,7 @@ export function TaskPanel({
         )}
       </div>
       <AgentActions data={data} project={project} show={show} />
+      <TaskRelations task={task} data={data} open={open} />
       {related.length > 0 && (
         <section>
           <h3>Related tasks</h3>

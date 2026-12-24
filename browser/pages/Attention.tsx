@@ -1,6 +1,8 @@
 import { Bot, ChevronRight, CircleX, GitPullRequest } from "lucide-react";
+import { useContext } from "react";
 import { AgentLink } from "../components/AgentLink.tsx";
 import { AgentTasks } from "../components/Agents.tsx";
+import { Busy } from "../components/TaskState.tsx";
 import { Checks, Empty, Status } from "../components/ui.tsx";
 import { reviewLabel } from "../lib/labels.ts";
 import { type Open } from "../lib/navigation.ts";
@@ -11,7 +13,9 @@ import {
   label,
   prEntry,
   pullLabel,
+  stateLabel,
   taskEntry,
+  taskState,
   type Entry,
   type QueueItem,
 } from "../lib/work.ts";
@@ -84,6 +88,7 @@ export function Board({
   open: Open;
   showTasks?: boolean;
 }) {
+  const busy = useContext(Busy);
   const waiting: QueueItem[] = [];
   const ready: QueueItem[] = [];
   const needsAction = new Set(attention.map((item) => key(item.entry)));
@@ -130,11 +135,14 @@ export function Board({
     if (tasks.length)
       lanes.push([
         "Open tasks",
-        tasks.map((task) => ({
-          entry: taskEntry(task),
-          tone: "idle",
-          reason: "Open task",
-        })),
+        tasks.map((task) => {
+          const state = taskState(task, data, busy);
+          return {
+            entry: taskEntry(task),
+            tone: !state ? "idle" : state.kind === "ready" ? "done" : "waiting",
+            reason: state ? stateLabel(state) : "Open task",
+          };
+        }),
       ]);
   }
   return (

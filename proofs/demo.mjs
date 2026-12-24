@@ -205,7 +205,7 @@ try {
     "2",
     "1",
     "1",
-    "1",
+    "2",
   ]);
   assert.doesNotMatch(
     await board.innerText(),
@@ -282,6 +282,35 @@ try {
   assert(await map.evaluate((el) => el.scrollWidth <= el.clientWidth));
   await shots("project-attention-mobile");
   await page.setViewportSize({ width: 1500, height: 1000 });
+  // A blocked task keeps the same buttons and says what it waits for.
+  await card("Let people edit shortcuts")
+    .getByText("Blocked by 1 task")
+    .waitFor();
+  await card("Add a shortcut for new tabs").getByText("Ready").waitFor();
+  await inspectCard("Let people edit shortcuts");
+  await dialog.getByText("Blocked by 1 task").waitFor();
+  await shots("blocked-panel-dark");
+  await dialog.getByText("New agent").click();
+  await dialog
+    .locator(".blocked-by")
+    .getByText("Add a shortcut for new tabs")
+    .waitFor();
+  assert(await button("Launch agent").isEnabled());
+  await dialog.getByText(/Prompt preview/).click();
+  assert.doesNotMatch(await preview.innerText(), /block/i);
+  await shots("blocked-launch-dark");
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth));
+  await shots("blocked-launch-mobile");
+  await page.setViewportSize({ width: 1500, height: 1000 });
+  await button("Cancel").click();
+  await dialog
+    .locator(".relation")
+    .filter({ hasText: "Add a shortcut for new tabs" })
+    .click();
+  assert.match(page.url(), /tasks\/2000$/);
+  await dialog.getByText("Waiting for this task").waitFor();
+  await page.keyboard.press("Escape");
   await inspectCard("Add a shortcut for new tabs");
   await dialog.getByText("New agent").click();
   assert.equal(await taskChoice.inputValue(), "2000");
@@ -291,7 +320,8 @@ try {
   assert.match(page.url(), /tasks\/2000$/);
   await page.keyboard.press("Escape");
   await working.getByText("dstack:auto", { exact: true }).waitFor();
-  assert.equal(await board.getByText("Open task", { exact: true }).count(), 0);
+  assert.equal(await board.getByText("Ready", { exact: true }).count(), 0);
+  await board.getByText("Blocked by 1 task").waitFor();
   await inspectCard("Review tab restoration");
   await dialog.getByText("Reuse agent").click();
   assert.equal(
@@ -512,7 +542,8 @@ try {
     .waitFor();
   assert.equal(await dialog.getByText(/Opened by/).count(), 0);
   await dialog.getByText("Merge edits made offline").first().waitFor();
-  await dialog.getByText("Sync notes between devices").waitFor();
+  await dialog.getByText("Sync notes between devices").first().waitFor();
+  await dialog.getByText("Blocked by 1 task").waitFor();
   await shots("issue-panel-dark");
   await dialog.getByText("New agent").click();
   assert.equal(await taskChoice.inputValue(), "example/notes#13");
@@ -532,7 +563,28 @@ try {
   await map.getByText("Update tracker blocking rules").waitFor();
   assert.equal(await map.getByText("Export a note as Markdown").count(), 0);
   assert.equal(await map.getByText("Keep the cursor after a sync").count(), 0);
+  const state = (title) =>
+    map.locator(".row.task").filter({ hasText: title }).locator(".task-state");
+  for (const [title, text] of [
+    ["Sync notes between devices", "Ready"],
+    ["Resolve edits made offline", "Blocked by 1 task"],
+    ["Update tracker blocking rules", "Ready"],
+    ["Audit background sync retries", "Blocked by 1 task"],
+  ])
+    assert.equal(await state(title).innerText(), text);
+  // An agent already works on this one.
+  assert.equal(await state("Fix native input focus").count(), 0);
   await shots("my-tasks-dark");
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert(await state("Audit background sync retries").isVisible());
+  assert(await map.evaluate((el) => el.scrollWidth <= el.clientWidth));
+  await shots("my-tasks-mobile");
+  await map.getByText("Audit background sync retries").click();
+  await dialog.locator(".relation").waitFor();
+  assert(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth));
+  await shots("blocked-details-mobile");
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 1500, height: 1000 });
   await map.getByText("Sync notes between devices").click();
   await button("Run with dstack").click();
   assert.match(await preview.textContent(), /issues\/12 with gh/);

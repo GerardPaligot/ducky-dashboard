@@ -10,13 +10,16 @@ import {
 import {
   agentEntry,
   assignedTaskIds,
+  busyTasks,
   key,
   label,
   linked,
   prEntry,
+  stateLabel,
   projectFor,
   taskEntry,
   taskIds,
+  taskState,
 } from "./work.ts";
 
 const pr = (repository: string, taskId: string): PR => ({
@@ -163,4 +166,69 @@ test("PR numbers name their repository only when a view holds several", () => {
     label(prEntry(tools), { prs: [tools, twin] }),
     "example/tools #7",
   );
+});
+
+test("A task is ready, blocked, or says nothing when Ducky cannot tell", () => {
+  const related = (completed: boolean, unchecked = 0): Task["relations"] => ({
+    blockedBy: {
+      tasks: [{ id: "8", title: "First", url: "", completed }],
+      unchecked,
+    },
+    blocking: { tasks: [], unchecked: 0 },
+  });
+  const quiet: Snapshot = { ...data, agents: [], prs: [] };
+  const state = (more: Partial<Task>, view = quiet) => {
+    const found = taskState({ ...task("42"), ...more }, view, busyTasks(view));
+    return found && stateLabel(found);
+  };
+  const free = { relations: related(true) };
+  const held = { relations: related(false) };
+  assert.equal(state(free), "Ready");
+  assert.equal(state(held), "Blocked by 1 task");
+  assert.equal(state({ relations: related(false, 1) }), "Blocked by 2 tasks");
+  assert.equal(state({ relations: related(true, 1) }), "Blocked by 1 task");
+  assert.equal(state({}), undefined);
+  for (const more of [free, held])
+    assert.equal(state({ ...more, completed: true }), undefined);
+  // Work that has started is not ready, but can still be blocked.
+  const withPR = { ...quiet, prs: [tools] };
+  const withAgent = (status: Agent["status"]) => ({
+    ...quiet,
+    agents: [{ ...agent, status }],
+  });
+  const launch = (status: "uncertain" | "failed"): Snapshot => ({
+    ...quiet,
+    assignments: [
+      {
+        requestId: crypto.randomUUID(),
+        projectId: crypto.randomUUID(),
+        orchestrator: "paseo",
+        provider: "codex",
+        profile: "auto",
+        createdAt: "",
+        taskId: "42",
+        status,
+      },
+    ],
+  });
+  for (const view of [
+    withPR,
+    withAgent("running"),
+    withAgent("waiting"),
+    launch("uncertain"),
+  ]) {
+    assert.equal(state(free, view), undefined);
+    assert.equal(state(held, view), "Blocked by 1 task");
+  }
+  assert.equal(state(free, withAgent("done")), "Ready");
+  assert.equal(state(free, launch("failed")), "Ready");
+  // Someone else's pull request, which My tasks does not list.
+  const elsewhere = { prUrls: ["https://github.com/example/tools/pull/9"] };
+  assert.equal(state({ ...free, ...elsewhere }), undefined);
+  // An agent or a pull request may be missing from these.
+  for (const source of ["paseo", "orca", "github"]) {
+    const failed = { ...quiet, errors: { [source]: "Down" } };
+    assert.equal(state(free, failed), undefined);
+    assert.equal(state(held, failed), "Blocked by 1 task");
+  }
 });

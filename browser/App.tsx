@@ -32,6 +32,7 @@ import { Agents } from "./components/Agents.tsx";
 import { Away } from "./components/Away.tsx";
 import { LatestUpdates } from "./components/LatestUpdates.tsx";
 import { Sidebar } from "./components/Sidebar.tsx";
+import { Busy } from "./components/TaskState.tsx";
 import { Empty, Section, Status } from "./components/ui.tsx";
 import { useFilter } from "./components/useFilter.tsx";
 import { missed, useAway } from "./lib/away.ts";
@@ -48,6 +49,7 @@ import {
 } from "./lib/navigation.ts";
 import {
   agentEntry,
+  busyTasks,
   inProject,
   issueEntry,
   key,
@@ -472,7 +474,7 @@ export function App() {
   ];
   if (live.error instanceof Unpaired)
     return <PairDevice paired={() => live.refetch()} />;
-  return (
+  const view = (
     <OpenAgent.Provider value={opening.mutate}>
       {remote && live.error instanceof Unreachable && <Offline />}
       <div
@@ -732,7 +734,12 @@ export function App() {
                 </Section>
               )}
               {page === "My tasks" && (
-                <MyTasks list={mine} matches={matches} open={open} />
+                <MyTasks
+                  data={data}
+                  list={mine}
+                  matches={matches}
+                  open={open}
+                />
               )}
               {overview ? (
                 <Section
@@ -910,5 +917,8 @@ export function App() {
         </Dialog.Root>
       </div>
     </OpenAgent.Provider>
+  );
+  return (
+    <Busy.Provider value={busyTasks(data, projectData)}>{view}</Busy.Provider>
   );
 }

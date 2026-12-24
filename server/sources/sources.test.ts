@@ -1228,3 +1228,123 @@ test("a list with a failed part is read again on a later refresh", async (t) => 
   assert.equal(healthy.mine.errors.asana, undefined);
   assert.equal(healthy.project.errors.asana, undefined);
 });
+
+test("reads what blocks an Asana task once per refresh, and says what it could not read", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const more: Record<string, object> = {
+    "50": { name: "Outside", completed: false },
+    "51": { name: "SILO private", completed: false },
+  };
+  let reads: string[] = [];
+  const { readSources } = createSources(async (command, args) => {
+    if (args[0] !== "tasks") return fixture(command, args);
+    if (args[1] === "get") {
+      const gid = args[args.indexOf("--task") + 1]!;
+      reads.push(gid);
+      if (!more[gid])
+        throw Object.assign(Error("private"), {
+          stderr: "Asana API returned HTTP 403",
+        });
+      const permalink_url = "https://app.asana.com/0/1/" + gid;
+      return { data: { ...task, gid, permalink_url, ...more[gid] } };
+    }
+    const refs = (...ids: string[]) => ids.map((gid) => ({ gid }));
+    return {
+      data: [
+        { ...task, dependencies: refs("43", "50", "51", "52"), dependents: [] },
+        {
+          ...task,
+          gid: "43",
+          dependencies: refs("50"),
+          dependents: refs("42"),
+        },
+        { ...task, gid: "44" },
+      ],
+    };
+  });
+  const data = await readSources();
+  const relations = (id: string) =>
+    data.tasks.find((x) => x.id === id)?.relations;
+  assert.deepEqual(reads.sort(), ["50", "51", "52"]);
+  assert.deepEqual(
+    relations("42")?.blockedBy.tasks.map((x) => [x.id, x.title, x.completed]),
+    [
+      ["43", "Search", false],
+      ["50", "Outside", false],
+      ["51", "Sensitive task · Title withheld", false],
+    ],
+  );
+  assert.equal(relations("42")?.blockedBy.unchecked, 1);
+  assert.deepEqual(
+    relations("43")?.blocking.tasks.map((x) => x.id),
+    ["42"],
+  );
+  // Asana did not say, which is not the same as nothing.
+  assert.equal(relations("44"), undefined);
+  assert.equal(data.errors.asana, undefined);
+  assert.doesNotMatch(JSON.stringify(data), /private/);
+
+  // A refusal is final until the next refresh, which sees what was completed.
+  more["50"] = { name: "Outside", completed: true };
+  reads = [];
+  t.mock.timers.tick(299_000);
+  await readSources();
+  assert.deepEqual(reads, []);
+  t.mock.timers.tick(1_000);
+  const next = await readSources();
+  assert.equal(
+    next.tasks.find((x) => x.id === "43")?.relations?.blockedBy.tasks[0]
+      ?.completed,
+    true,
+  );
+});
+
+test("reads a blocking Asana task again soon after a failure", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  let down = true;
+  const { readSources } = createSources(async (command, args) => {
+    if (args[0] !== "tasks") return fixture(command, args);
+    if (args[1] !== "get")
+      return {
+        data: [{ ...task, dependencies: [{ gid: "50" }], dependents: [] }],
+      };
+    if (down) throw Error("private");
+    return { data: { ...task, gid: "50", completed: true } };
+  });
+  const blockedBy = async () =>
+    (await readSources()).tasks[0]?.relations?.blockedBy;
+  assert.deepEqual(await blockedBy(), { tasks: [], unchecked: 1 });
+  down = false;
+  t.mock.timers.tick(15_000);
+  const healthy = await blockedBy();
+  assert.equal(healthy?.unchecked, 0);
+  assert.equal(healthy?.tasks[0]?.completed, true);
+});
+
+test("linked Asana tasks share one read of what blocks them, and retry a failed one", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  let down = true;
+  let reads = 0;
+  const { readSources } = createSources(async (command, args) => {
+    if (args[1] !== "get") return fixture(command, args);
+    const gid = args[args.indexOf("--task") + 1]!;
+    const row = { ...task, gid, workspace: { gid: "1" } };
+    if (gid !== "90")
+      return {
+        data: { ...row, dependencies: [{ gid: "90" }], dependents: [] },
+      };
+    reads++;
+    if (down) throw Error("private");
+    return { data: { ...row, completed: true } };
+  });
+  const unchecked = async () =>
+    (await readSources(["81", "82"])).tasks
+      .filter((x) => x.linkedOnly)
+      .map((x) => x.relations?.blockedBy.unchecked);
+  assert.deepEqual(await unchecked(), [1, 1]);
+  assert.equal(reads, 1);
+  down = false;
+  t.mock.timers.tick(15_000);
+  assert.deepEqual(await unchecked(), [0, 0]);
+  assert.equal(reads, 2);
+});

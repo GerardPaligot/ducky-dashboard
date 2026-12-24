@@ -1,7 +1,11 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
-import { type AsanaKind, type Task } from "../../shared/schema.ts";
+import {
+  type AsanaKind,
+  type Relation,
+  type Task,
+} from "../../shared/schema.ts";
 import { type Read } from "./run.ts";
 
 export const asana = join(
@@ -14,9 +18,11 @@ export const gid = z.string().regex(/^\d+$/);
 export const namedResource = z.object({ gid, name: z.string() });
 
 export const taskFields =
-  "name,due_on,completed,is_rendered_as_separator,memberships.project.gid,memberships.section.name,permalink_url,projects.gid,projects.name,parent.gid,parent.projects.gid,parent.projects.name,html_notes,workspace.gid";
+  "name,due_on,completed,is_rendered_as_separator,memberships.project.gid,memberships.section.name,permalink_url,projects.gid,projects.name,parent.gid,parent.projects.gid,parent.projects.name,html_notes,workspace.gid,dependencies.gid,dependents.gid";
 
 export const projects = z.array(namedResource).nullish();
+
+const references = z.array(z.object({ gid })).nullish();
 
 export const taskSchema = z.object({
   gid,
@@ -39,6 +45,8 @@ export const taskSchema = z.object({
     )
     .nullish(),
   workspace: z.object({ gid }).optional(),
+  dependencies: references,
+  dependents: references,
 });
 
 export function isMissing(error: unknown) {
@@ -145,7 +153,7 @@ export async function myTasks(read: Read, id: string, repo?: string) {
   return {
     workspaceId: id,
     repository: repo,
-    rows: rows.map((t) => toTask(t, repo)),
+    ...(await toTasks((id) => readRelated(read, id), rows, repo)),
     partial,
   };
 }
@@ -218,6 +226,94 @@ export function toTask(t: z.infer<typeof taskSchema>, repo?: string): Task {
 }
 
 type AsanaRow = z.infer<typeof taskSchema>;
+
+type Related = Relation["tasks"][number];
+
+const relatedLimit = 64;
+
+export async function readRelated(read: Read, id: string): Promise<Related> {
+  const { data } = z
+    .object({ data: taskSchema.extend({ completed: z.boolean() }) })
+    .parse(
+      await read(asana, [
+        "tasks",
+        "get",
+        "--task",
+        id,
+        "--opt-fields",
+        taskFields,
+      ]),
+    );
+  if (data.gid !== id) throw Error("Another task answered");
+  let title = data.name;
+  try {
+    checkTask(data);
+  } catch (error) {
+    if (!(error instanceof RestrictedTask)) throw error;
+    title = "Sensitive task · Title withheld";
+  }
+  return { id, title, url: data.permalink_url, completed: data.completed };
+}
+
+// Asana gives only the IDs of related tasks. Each one that is not in the list
+// is read once. `retry` tells that a later read could find more.
+export async function toTasks(
+  related: (id: string) => Promise<Related>,
+  rows: AsanaRow[],
+  repo?: string,
+  atOnce = 8,
+) {
+  const tasks = rows.map((row) => toTask(row, repo));
+  const known = new Map<string, Related>(
+    tasks.map(({ id, title, url, completed }) => [
+      id,
+      { id, title, url, completed: !!completed },
+    ]),
+  );
+  // What decides the state of an open task comes first, in case of the limit.
+  const open = rows.filter((row) => !row.completed);
+  const wanted = new Set(
+    [
+      ...open.flatMap((row) => row.dependencies ?? []),
+      ...rows.flatMap((row) => [
+        ...(row.dependencies ?? []),
+        ...(row.dependents ?? []),
+      ]),
+    ].map((r) => r.gid),
+  );
+  const pending = [...wanted]
+    .filter((id) => !known.has(id))
+    .slice(0, relatedLimit);
+  let retry = false;
+  while (pending.length)
+    await Promise.all(
+      pending.splice(0, atOnce).map(async (id) => {
+        try {
+          known.set(id, await related(id));
+        } catch (error) {
+          if (!isMissing(error)) retry = true;
+        }
+      }),
+    );
+  const relation = (references: { gid: string }[]): Relation => {
+    const found = references.flatMap((r) => known.get(r.gid) ?? []);
+    return { tasks: found, unchecked: references.length - found.length };
+  };
+  return {
+    rows: tasks.map((task, i): Task => {
+      const { dependencies, dependents } = rows[i];
+      if (!dependencies || !dependents) return task;
+      return {
+        ...task,
+        relations: {
+          blockedBy: relation(dependencies),
+          blocking: relation(dependents),
+        },
+      };
+    }),
+    retry,
+  };
+}
 
 function isMeta(name: string) {
   return /^meta\s*:?$/i.test(name.trim());
@@ -312,11 +408,16 @@ export async function readTree(
       children.get(parent)!.push(row);
     }
   }
-  const tasks: Task[] = [];
+  const ordered: AsanaRow[] = [];
   function append(row: AsanaRow) {
-    tasks.push(toTask(row, repository));
+    ordered.push(row);
     for (const child of children.get(row.gid) ?? []) append(child);
   }
   for (const root of roots) append(root);
-  return { tasks, partial };
+  const { rows: tasks, retry } = await toTasks(
+    (id) => readRelated(read, id),
+    ordered,
+    repository,
+  );
+  return { tasks, partial, retry };
 }

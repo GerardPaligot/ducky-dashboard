@@ -31,10 +31,12 @@ import {
   isMissing,
   myTasks,
   namedResource,
+  readRelated,
   readTree,
   taskFields,
   taskSchema,
   toTask,
+  toTasks,
 } from "./asana.ts";
 import { byKey, cached, remember, type Cached } from "./cache.ts";
 import {
@@ -86,7 +88,7 @@ export function createSources(read: Read) {
     async () =>
       myTasks(read, await workspace(), await repo().catch(() => undefined)),
     300,
-    (list) => list.partial,
+    (list) => list.partial || list.retry,
   );
   const me = cached(() => readLogin(read), 3600);
   const issueLists = byKey((repository) => listIssues(read, repository), 60);
@@ -94,7 +96,9 @@ export function createSources(read: Read) {
     async (repository) => resolvePRs(await github(read, repository)),
     60,
   );
-  const linked = new Map<string, Cached<Task | undefined>>();
+  const linked = new Map<string, Cached<{ task?: Task; retry?: boolean }>>();
+  // Several linked tasks can wait for the same one.
+  const related = byKey((id) => readRelated(read, id), 60);
   let inFlight = 0;
   const crashes = cached(() => issues(read, "crash"), 900);
   const anrs = cached(() => issues(read, "anr"), 900);
@@ -131,22 +135,23 @@ export function createSources(read: Read) {
         if (!isMissing(error)) throw error;
       },
     );
-    if (!data) return;
-    return {
-      ...toTask(data, repository),
-      linkedOnly: true,
-    };
+    if (!data) return {};
+    // Up to 8 linked tasks load together, so each reads one at a time.
+    const { rows, retry } = await toTasks(related, [data], repository, 1);
+    return { task: { ...rows[0], linkedOnly: true }, retry };
   }
   async function linkedIssue(id: string) {
     const [row, login] = await Promise.all([
       findIssue(read, id),
       me().catch(() => undefined),
     ]);
-    if (row)
-      return {
+    if (!row) return {};
+    return {
+      task: {
         ...toIssueTask(row, issueRepository(id)!, login),
         linkedOnly: true,
-      };
+      },
+    };
   }
   // The limits are shared, so a second tracker does not double the calls.
   async function withLinked(
@@ -182,7 +187,7 @@ export function createSources(read: Read) {
         if (!linked.has(key) && available) {
           available--;
           inFlight++;
-          const value = (
+          const value: Promise<{ task?: Task; retry?: boolean }> = (
             issue || !asana
               ? linkedIssue(id)
               : linkedTask(id, asana.workspaceId, asana.repository)
@@ -190,7 +195,10 @@ export function createSources(read: Read) {
             inFlight--;
           });
           if (linked.size >= 128) linked.delete(linked.keys().next().value!);
-          linked.set(key, remember(value, 300));
+          linked.set(
+            key,
+            remember(value, 300, (v) => !!v.retry),
+          );
         }
         return linked.get(key)?.value.catch((error: unknown) => {
           if (error instanceof RestrictedTask) restricted = error.message;
@@ -200,7 +208,7 @@ export function createSources(read: Read) {
     );
     for (const tracker of failed)
       errors[taskErrors[tracker]] ??= "Some linked tasks could not be loaded.";
-    const all = [...rows, ...extra.filter((task) => !!task)];
+    const all = [...rows, ...extra.flatMap((found) => found?.task ?? [])];
     if (!restricted) return all;
     errors.asana = restricted;
     return all.filter((task) => trackerOf(task.id) !== "asana");
@@ -511,7 +519,7 @@ export function createSources(read: Read) {
       return readTree(read, kind, id, await workspace(), repository);
     },
     300,
-    (tree) => tree.partial,
+    (tree) => tree.partial || tree.retry,
   );
 
   async function readProjectSources(

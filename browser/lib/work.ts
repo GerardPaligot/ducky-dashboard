@@ -15,6 +15,56 @@ import {
 } from "../../shared/schema.ts";
 import { ownsIssue, shortName } from "../../shared/tasks.ts";
 
+export type TaskState = { kind: "ready" } | { kind: "blocked"; count: number };
+
+// The tasks that an agent is working on, or may be. One that waits for an
+// answer counts, and so does a launch that is not confirmed.
+export const busyTasks = (...views: Snapshot[]) =>
+  new Set(
+    views.flatMap((data) => [
+      ...data.agents
+        .filter((a) => a.status === "running" || a.status === "waiting")
+        .flatMap((a) => assignedTaskIds(a, data)),
+      ...(data.assignments ?? []).flatMap((a) =>
+        a.taskId && (a.status === "pending" || a.status === "uncertain")
+          ? [a.taskId]
+          : [],
+      ),
+    ]),
+  );
+
+// What still blocks a task. One that Ducky could not read may still be open.
+export function blockers(task: Task) {
+  if (task.completed || !task.relations) return;
+  const { tasks, unchecked } = task.relations.blockedBy;
+  const open = tasks.filter((t) => !t.completed);
+  const count = open.length + unchecked;
+  return count ? { open, unchecked, count } : undefined;
+}
+
+// Undefined when there is nothing to say, or when Ducky cannot tell.
+export function taskState(
+  task: Task,
+  data: Snapshot,
+  busy: Set<string>,
+): TaskState | undefined {
+  if (task.completed || !task.relations) return;
+  const blocked = blockers(task);
+  if (blocked) return { kind: "blocked", count: blocked.count };
+  // Without its agents and pull requests, a task may have started.
+  const { paseo, orca, github } = data.errors;
+  if (paseo || orca || github) return;
+  if (busy.has(task.id) || taskPRs(task.id, data).length) return;
+  // A linked pull request that is not in the list may be open.
+  if (task.prUrls?.length) return;
+  return { kind: "ready" };
+}
+
+export const stateLabel = (state: TaskState) =>
+  state.kind === "ready"
+    ? "Ready"
+    : `Blocked by ${state.count} ${state.count === 1 ? "task" : "tasks"}`;
+
 export type Entry =
   | { kind: "Agent"; value: Agent }
   | { kind: "PR"; value: PR }

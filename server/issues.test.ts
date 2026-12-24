@@ -527,3 +527,48 @@ test("Linking a repository announces nothing, and its next issue is news", async
   assert.deepEqual(await news(), both);
   assert.deepEqual(await news(), both);
 });
+
+test("An issue says what blocks it, also in another repository", async (t) => {
+  const f = await world(t);
+  const node = (repository: string, number: number, state = "OPEN") => {
+    const { title, url } = issue(repository, number);
+    return { id: "node", number, title, url, state };
+  };
+  const none = { nodes: [], totalCount: 0 };
+  f.github["example/notes"].issues = [
+    issue("Example/Notes", 1, {
+      blockedBy: {
+        nodes: [
+          node("Example/Tools", 7),
+          node("Example/Notes", 2, "CLOSED"),
+          // What gh returns for an issue that this account cannot see.
+          { id: "", number: 0, title: "", url: "", state: "" },
+        ],
+        totalCount: 3,
+      },
+      blocking: none,
+    }),
+    issue("Example/Notes", 3, {
+      blockedBy: none,
+      blocking: { nodes: [node("Example/Notes", 1)], totalCount: 1 },
+    }),
+    issue("Example/Notes", 4),
+  ];
+  await f.link(f.notes.path);
+  const { tasks } = await f.snapshot();
+  const relations = (number: number) =>
+    tasks.find((x) => x.id === "example/notes#" + number)?.relations;
+  assert.deepEqual(
+    relations(1)?.blockedBy.tasks.map((x) => [x.id, x.completed]),
+    [
+      ["example/tools#7", false],
+      ["example/notes#2", true],
+    ],
+  );
+  assert.equal(relations(1)?.blockedBy.unchecked, 1);
+  assert.deepEqual(
+    relations(3)?.blocking.tasks.map((x) => x.id),
+    ["example/notes#1"],
+  );
+  assert.equal(relations(4), undefined);
+});
