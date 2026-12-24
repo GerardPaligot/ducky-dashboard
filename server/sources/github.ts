@@ -33,6 +33,8 @@ export const pullRequest = z.object({
   reviewRequests: z.array(z.unknown()).nullish(),
   latestReviews: z.array(z.object({ state: z.string() })).nullish(),
   isDraft: z.boolean().optional(),
+  mergeable: z.string().nullish(),
+  author: z.object({ login: z.string() }).nullish(),
   isCrossRepository: z.boolean().optional(),
   updatedAt: z.string().optional(),
   statusCheckRollup: z.array(check).nullish(),
@@ -116,6 +118,16 @@ function prTaskIds(row: z.infer<typeof pullRequest>) {
     ...issueReferences(closing.join("\n")),
   ];
 }
+
+// GitHub works out conflicts only when asked, so its first answer is UNKNOWN.
+const conflicts = new Map([
+  ["CONFLICTING", true],
+  ["MERGEABLE", false],
+]);
+
+// GitHub names ignore case.
+export const wrote = (author?: string, me?: string) =>
+  author && me ? author.toLowerCase() === me.toLowerCase() : undefined;
 
 async function graphql(
   read: Read,
@@ -209,6 +221,7 @@ export async function toPR(
   repo: string,
   row: z.infer<typeof pullRequest>,
   reviewRequestedFromMe: boolean,
+  mine: boolean | undefined,
   readThreads: () => Promise<Map<number, number>>,
   taskIds = prTaskIds(row),
 ): Promise<PR> {
@@ -263,6 +276,8 @@ export async function toPR(
     draft: row.isDraft,
     updatedAt: row.updatedAt,
     reviewRequestedFromMe,
+    mine,
+    conflicts: conflicts.get(row.mergeable ?? ""),
     unresolved,
   };
 }
@@ -279,7 +294,7 @@ export async function repository(read: Read) {
 }
 
 export const prFields =
-  "number,title,url,headRefName,headRefOid,baseRefName,isDraft,isCrossRepository,reviewDecision,reviewRequests,latestReviews,statusCheckRollup,updatedAt,closingIssuesReferences";
+  "number,title,url,headRefName,headRefOid,baseRefName,isDraft,isCrossRepository,reviewDecision,reviewRequests,latestReviews,statusCheckRollup,updatedAt,closingIssuesReferences,mergeable,author";
 
 export function validRepository(repository: string) {
   return (
@@ -329,6 +344,7 @@ export async function github(read: Read, repo: string, team = false) {
   const rows = new Map(mine.map((row) => [row.number, row]));
   for (const row of requests) rows.set(row.number, row);
   const requested = new Set(requests.map((row) => row.number));
+  const authored = new Set(mine.map((row) => row.number));
   // One call for all of them, only when one is resolved.
   const threads = cached(
     () => readUnresolved(read, repo, [...rows.keys()]),
@@ -339,11 +355,21 @@ export async function github(read: Read, repo: string, team = false) {
     return {
       number: row.number,
       url: row.url,
+      author: row.author?.login,
       branch: row.isCrossRepository === false ? row.headRefName : undefined,
       taskIds,
       resolve: cached(
         () =>
-          toPR(read, repo, row, requested.has(row.number), threads, taskIds),
+          toPR(
+            read,
+            repo,
+            row,
+            requested.has(row.number),
+            // The list of a team holds the pull requests of everyone.
+            team ? undefined : authored.has(row.number),
+            threads,
+            taskIds,
+          ),
         60,
       ),
     };

@@ -10,6 +10,7 @@ const tones: Record<ActivityKind, string> = {
   "agent-waiting": "waiting",
   "agent-finished": "passed",
   "pr-failed": "failed",
+  "pr-conflicts": "waiting",
   "pr-changes": "waiting",
   "pr-requested": "waiting",
   "pr-approved": "passed",

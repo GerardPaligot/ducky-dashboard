@@ -20,6 +20,7 @@ import {
   type Entry,
   type QueueItem,
 } from "../lib/work.ts";
+import { activityLabels } from "../../shared/attention.ts";
 import { type Snapshot } from "../../shared/schema.ts";
 
 export function Attention({
@@ -108,9 +109,11 @@ export function Board({
         tone: "pending",
         reason: pr.draft
           ? "Draft"
-          : pr.ci === "pending"
-            ? "CI running"
-            : reviewLabel[pr.review],
+          : pr.conflicts
+            ? activityLabels["pr-conflicts"]
+            : pr.ci === "pending"
+              ? "CI running"
+              : reviewLabel[pr.review],
       });
     }
   }
