@@ -54,7 +54,9 @@ test("The prompt of a shared worktree protects the work of the others", () => {
     const text = prompt(id, "/topic");
     assert.match(text, /This worktree is shared with other agents/, id);
     assert.doesNotMatch(text, /isolated|check it out|\/topic/, id);
-    const fixes = ["auto", "ci-fixer", "review-fixer", "custom"].includes(id);
+    const fixes = [
+      ...["auto", "ci-fixer", "review-fixer", "conflict-fixer", "custom"],
+    ].includes(id);
     assert.equal(/Commit on that branch/.test(text), fixes, id);
     assert.equal(/Do not change its branch/.test(text), !fixes, id);
   }
@@ -164,4 +166,67 @@ test("The longest instructions still fit in a prompt with the rules for comments
     assert.ok(prompt("reviewer", worktreeId, posting).length < 8192);
     assert.ok(prompt("review-fixer", worktreeId, more).length < 8192);
   }
+});
+
+test("The prompt of a fix merges the base of the pull request and forbids the rest", () => {
+  const revision = "a".repeat(40);
+  const stacked: Snapshot = {
+    ...data,
+    prs: [
+      {
+        number: 7,
+        title: "Topic",
+        url: "https://github.com/example/app/pull/7",
+        branch: "topic",
+        baseRefName: "below",
+        headRefOid: revision,
+        review: "pending",
+      },
+    ],
+  };
+  const fix = (more: Partial<LaunchRequest> = {}) =>
+    launchPrompt(
+      {
+        requestId: projectId,
+        orchestrator: "paseo",
+        projectId,
+        profile: "conflict-fixer",
+        provider: "codex",
+        prNumber: 7,
+        revision,
+        instructions: "",
+        ...more,
+      },
+      stacked,
+    );
+  const places = {
+    fresh: fix(),
+    reused: fix({ existingAgentId: "author" }),
+    shared: fix({ worktreeId: "/topic" }),
+  };
+  for (const [name, text] of Object.entries(places)) {
+    for (const part of [
+      /merge the latest `origin\/below`/,
+      /its base is `below`/,
+      /Keep the purpose of both changes/,
+      /Run the checks of the project before you commit/,
+      /contradict each other, or if a check fails[^.]*do not push, and explain/,
+      /Push normally, and only to `topic` on origin/,
+      /Never rebase, force push, push to another branch or merge the pull request/,
+      new RegExp("pull/7 at " + revision),
+    ])
+      assert.match(text, part, name);
+    // The generic rules would forbid the push, or start from another commit.
+    assert.doesNotMatch(
+      text,
+      /origin\/HEAD|without explicit permission|undefined/,
+      name,
+    );
+  }
+  assert.match(places.fresh, /This worktree is new\. Check out the revision/);
+  assert.match(places.reused, /Work in your own worktree if[\s\S]*Otherwise/);
+  assert.match(places.shared, /shared with other agents[\s\S]*Work in this/);
+  // The server accepts 8192 characters with the longest instructions.
+  for (const text of Object.values(places))
+    assert.ok(text.length + instructionLimit.project < 8192);
 });

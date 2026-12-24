@@ -11,7 +11,7 @@ import {
 import { AgentFields, useAgentChoice } from "../components/AgentFields.tsx";
 import { ConditionPicker, conditionItem } from "../components/Plans.tsx";
 import { BlockedBy, RelatedOption } from "../components/TaskState.tsx";
-import { demoCommenter, demoWorktree } from "../lib/demo.ts";
+import { demoAuthor, demoCommenter, demoWorktree } from "../lib/demo.ts";
 import { blockers, linkedTasks, projectFor, type Entry } from "../lib/work.ts";
 import {
   canFixFeedback,
@@ -24,12 +24,14 @@ import {
 import { repositoryOf, taskPRs } from "../../shared/links.ts";
 import { canPlan, planLimits } from "../../shared/plans.ts";
 import {
+  authorOffer,
   commenter,
   instructionLimit,
   orchestratorNames,
   profiles,
   worktreeOffer,
   type Action,
+  type AuthorOffer,
   type Agent,
   type Condition,
   type Commenter,
@@ -104,16 +106,40 @@ export function NewAgent(props: AgentProps) {
     : "initialTask" in props
       ? props.initialTask?.id
       : undefined;
-  const reuse = draft?.reuse;
-  const agents = reuse && project ? eligibleAgents(data, project.id) : [];
-  const [agentId, setAgentId] = useState(() => {
-    if (
-      source?.kind === "Agent" &&
-      agents.some((a) => a.id === source.value.id)
-    )
-      return source.value.id;
-    return "";
+  const fixing = draft?.profile === "conflict-fixer";
+  const agents =
+    (fixing || draft?.reuse) && project ? eligibleAgents(data, project.id) : [];
+  const [picked, setAgentId] = useState(() =>
+    source?.kind === "Agent" && agents.some((a) => a.id === source.value.id)
+      ? source.value.id
+      : undefined,
+  );
+  const author = useQuery({
+    enabled: fixing && !!project && !!sourcePR,
+    queryKey: ["author", project?.id, sourcePR?.number, sourcePR?.headRefOid],
+    gcTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+    queryFn: async ({ signal }): Promise<AuthorOffer> => {
+      if (demo) return demoAuthor(data, project!.id, sourcePR!);
+      const response = await fetch(
+        `/api/projects/${project!.id}/author?pr=${sourcePR!.number}`,
+        { signal },
+      );
+      if (!response.ok) throw new Error();
+      return authorOffer.parse(await response.json());
+    },
   });
+  const authorId =
+    !author.isError && author.data && "id" in author.data
+      ? author.data.id
+      : undefined;
+  const unselected = author.isError
+    ? "Ducky could not check it."
+    : author.data && "reason" in author.data && author.data.reason;
+  // The agent that wrote the pull request, until the owner chooses.
+  const agentId = picked ?? authorId ?? "";
+  const reuse = fixing ? !!agentId : draft?.reuse;
   const agent = agents.find((a) => a.id === agentId);
   const [taskId, setTaskId] = useState(
     plan ? (plan.request.taskId ?? "") : (initialId ?? ""),
@@ -151,14 +177,15 @@ export function NewAgent(props: AgentProps) {
   const pr = prs.find((p) => p.number === number);
   const unsafePR =
     pr &&
-    ((profile === "review-fixer" && !canFixFeedback(pr)) ||
-      (sourcePR && sourcePR.headRefOid !== pr.headRefOid));
+    (((profile === "review-fixer" || fixing) && !canFixFeedback(pr)) ||
+      (sourcePR && sourcePR.headRefOid !== pr.headRefOid) ||
+      (fixing && sourcePR?.baseRefName !== pr.baseRefName));
   const [later, setLater] = useState(!!plan);
   const plannable = !!project && !reuse && canPlan(profile);
   // A planned agent always gets a new worktree.
   const planning = plannable && later;
   const offer = useQuery({
-    enabled: !planning && !!project && !reuse && !!pr,
+    enabled: !planning && !!project && !reuse && !!pr && !author.isFetching,
     queryKey: [
       "worktree",
       project?.id,
@@ -190,7 +217,7 @@ export function NewAgent(props: AgentProps) {
   const [separate, setSeparate] = useState(
     !!plan?.request.prNumber && !plan.request.worktreeId,
   );
-  const worktreeId = separate || planning ? undefined : existing;
+  const worktreeId = separate || reuse || planning ? undefined : existing;
   const [posting, setPosting] = useState(!!plan?.request.comments);
   const poster = useQuery({
     enabled: posting,
@@ -288,6 +315,7 @@ export function NewAgent(props: AgentProps) {
     (reuse ? !agent : choice.blocked) ||
     (project && !sourcePR && (!task || (!demo && detail.isPending))) ||
     unsafePR ||
+    author.isFetching ||
     offer.isFetching ||
     (posting && !comments) ||
     (!pr && (selected.requiresPR || !!number)) ||
@@ -318,7 +346,9 @@ export function NewAgent(props: AgentProps) {
       >
         {profiles
           .filter((p) =>
-            sourcePR ? reviews.includes(p.id) : project || !p.requiresPR,
+            sourcePR
+              ? reviews.includes(p.id)
+              : p.id !== "conflict-fixer" && (project || !p.requiresPR),
           )
           .map((p) => (
             <option key={p.id} value={p.id}>
@@ -331,19 +361,30 @@ export function NewAgent(props: AgentProps) {
   return (
     <>
       <Dialog.Title>
-        {plan
-          ? "Change planned agent"
-          : reuse
-            ? "Reuse agent"
-            : project
-              ? "New agent"
-              : "New run"}
+        {fixing
+          ? "Fix conflicts"
+          : plan
+            ? "Change planned agent"
+            : reuse
+              ? "Reuse agent"
+              : project
+                ? "New agent"
+                : "New run"}
       </Dialog.Title>
       {sourcePR && (
         <strong>
-          {profile === "review-fixer" ? "Address feedback on" : "Review"} #
-          {sourcePR.number} · {sourcePR.title}
+          {fixing
+            ? ""
+            : profile === "review-fixer"
+              ? "Address feedback on "
+              : "Review "}
+          #{sourcePR.number} · {sourcePR.title}
         </strong>
+      )}
+      {fixing && (
+        <p>
+          Conflicts with <code>{sourcePR?.baseRefName}</code>
+        </p>
       )}
       {entry && <strong>{entry.value.title}</strong>}
       <small>
@@ -359,14 +400,17 @@ export function NewAgent(props: AgentProps) {
                 : "New isolated worktree from " + base}
       </small>
       <fieldset disabled={busy}>
-        {reuse && (
+        {(fixing || reuse) && (
           <label>
-            Existing agent
+            {fixing ? "Agent" : "Existing agent"}
             <select
               value={agentId}
+              disabled={author.isFetching}
               onChange={(e) => setAgentId(e.target.value)}
             >
-              <option value="">Choose an agent</option>
+              <option value="">
+                {fixing ? "New agent" : "Choose an agent"}
+              </option>
               {agentId && !agent && (
                 <option value={agentId} disabled>
                   Agent no longer available
@@ -386,6 +430,21 @@ export function NewAgent(props: AgentProps) {
             This agent is busy or unavailable. Choose another agent.
           </p>
         )}
+        {fixing &&
+          (author.isFetching ? (
+            <small role="status">
+              Checking which agent wrote this pull request…
+            </small>
+          ) : unselected ? (
+            <small>
+              The agent that wrote this pull request is not selected.{" "}
+              <span>{unselected}</span>
+            </small>
+          ) : (
+            agentId === authorId && (
+              <small>This agent wrote the pull request.</small>
+            )
+          ))}
         {project && !sourcePR && (
           <label>
             Task
@@ -455,7 +514,10 @@ export function NewAgent(props: AgentProps) {
         )}
         {sourcePR && (!pr || unsafePR) && (
           <p role="alert">
-            This PR changed or is unavailable. Reopen it before continuing.
+            This PR changed or is unavailable.{" "}
+            {fixing
+              ? "Refresh Ducky, then open this form again."
+              : "Reopen it before continuing."}
           </p>
         )}
         {!sourcePR && unsafePR && (
@@ -533,8 +595,8 @@ export function NewAgent(props: AgentProps) {
         </label>
         {project && !reuse && !canPlan(profile) && (
           <small>
-            Review fixer can push, so it cannot be planned. It only starts when
-            you start it.
+            {selected.label} can push, so it cannot be planned. It only starts
+            when you start it.
           </small>
         )}
         {plannable && (
@@ -598,7 +660,7 @@ export function NewAgent(props: AgentProps) {
         {agent?.orchestrator === "orca" && agent.account && (
           <OrcaNote provider={agent.provider} />
         )}
-        <details>
+        <details open={fixing}>
           <summary>
             Prompt preview <code>{prompt.length} characters</code>
           </summary>

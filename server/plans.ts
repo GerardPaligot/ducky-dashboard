@@ -3,6 +3,7 @@ import { justLaunched, launchBranch } from "../shared/launch.ts";
 import { canPlan, planLimits } from "../shared/plans.ts";
 import {
   orchestratorNames,
+  profiles,
   type ApprovedLaunch,
   type Assignment,
   type Condition,
@@ -379,7 +380,11 @@ export function createPlanner(
   }: Extract<PlanRequest, { type: "create" }>) {
     const id = request.requestId;
     if (!canPlan(request.profile))
-      return failure(400, "Review fixer can push, so it cannot be planned.");
+      return failure(
+        400,
+        profiles.find((p) => p.id === request.profile)!.label +
+          " can push, so it cannot be planned.",
+      );
     if (request.existingAgentId)
       return failure(400, "Only a new agent can be planned.");
     if (request.worktreeId)

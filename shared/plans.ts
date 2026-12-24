@@ -2,8 +2,9 @@ import { type Condition, type ProfileId } from "./schema.ts";
 
 export const planLimits = { planned: 10, running: 3, days: 14 };
 
-// It can push, so a person must start it.
-export const canPlan = (profile: ProfileId) => profile !== "review-fixer";
+// These can push, so a person must start them.
+export const canPlan = (profile: ProfileId) =>
+  !["review-fixer", "conflict-fixer"].includes(profile);
 
 export const planItem = (id: string) => "Plan:" + id;
 

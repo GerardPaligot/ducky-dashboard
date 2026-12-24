@@ -74,7 +74,7 @@ Ducky checks for links among the 50 latest open PRs in that repository. Asana ta
 
 For GitHub Issues, Ducky reads the 200 latest open issues and the 50 closed issues that changed last. A notice appears when there are more open issues. An issue opened by someone else shows its author. Read it before you give it to an agent, because anyone can write in a public repository.
 
-An open task says **Ready** or **Blocked by 1 task** in the lists, in its panel and in **Open tasks**. Ducky reads this from the dependencies in Asana or GitHub, not from the description. **Ready** means that nothing open blocks the task, no agent is working on it and Ducky knows no open PR for it or from its agents. The panel lists the tasks that block it and the tasks that wait for it. A blocking task that Ducky cannot read still counts, and the panel says so. A blocked task can be started like any other. If Ducky cannot read the dependencies, or cannot tell if work has started, for example because it cannot check a linked PR, it does not say **Ready**.
+An open task says **Ready** or **Blocked by 1 task** in the lists, in its panel and in **Open tasks**. Ducky reads this from the dependencies in Asana or GitHub, not from the description. **Ready** means that nothing open blocks the task, no agent is working on it and Ducky knows no open PR for it or from its agents. The panel lists the tasks that block it and the tasks that wait for it. A blocking task that Ducky cannot read still counts, and the panel says so. It also says **Conflicts** when one of its open pull requests has conflicts, and **Fixing conflicts** while an agent [solves them](#fix-the-conflicts-of-a-pull-request). A blocked task can be started like any other. If Ducky cannot read the dependencies, or cannot tell if work has started, for example because it cannot check a linked PR, it does not say **Ready**.
 
 **Agent activity** shows **Working** if any linked agent is running. **Not working** means the linked agents have stopped or are waiting. Open **Agents** to see each session, its tasks, and its status.
 
@@ -143,7 +143,7 @@ If GitHub, Asana, Paseo or Orca does not answer, the agent waits and its card sa
 
 To pause every planned start, open [Settings](http://127.0.0.1:4179/#settings) and turn **Start planned agents** off. **Start now** still works.
 
-Paseo also calls an agent finished when you stop it. Ducky reads Paseo's local record of the conversation to tell the two apart, so it cannot wait for an agent on another host. **Review fixer** cannot be planned, because it can push. Neither can a message to an existing agent. A planned **PR reviewer** can post comments. It does not start if your GitHub account or the visibility of the repository changed. A planned agent always gets a new worktree, also when you give it a pull request.
+Paseo also calls an agent finished when you stop it. Ducky reads Paseo's local record of the conversation to tell the two apart, so it cannot wait for an agent on another host. **Review fixer** and a [fix of conflicts](#fix-the-conflicts-of-a-pull-request) cannot be planned, because they can push. Neither can a message to an existing agent. A planned **PR reviewer** can post comments. It does not start if your GitHub account or the visibility of the repository changed. A planned agent always gets a new worktree, also when you give it a pull request.
 
 ### Share the worktree of a pull request
 
@@ -162,6 +162,19 @@ The new agent has its own conversation. Its prompt says that the worktree is sha
 
 - Until the agent finishes, Ducky refuses to reuse the other agents of this worktree. It cannot stop a message that you send in Paseo or Orca, so do not send one. The panel of an agent names the others that share its worktree.
 - An existing worktree also has files that Git ignores, such as build output. A review there does not prove that a clean copy works. CI does that.
+
+### Fix the conflicts of a pull request
+
+The panel of a task names each pull request that has conflicts, and the branch it conflicts with. While GitHub has not decided, Ducky keeps the last known answer.
+
+Choose **Fix conflicts** there, or in the panel of the pull request. The form opens with the prompt visible. Nothing is sent before you confirm.
+
+- **Agent** selects the agent that wrote the pull request, because it knows the reason of its changes. It must be available, on that branch, with nothing uncommitted and no commit that GitHub lacks. Otherwise the form selects a new agent, in the worktree of the pull request when possible, and gives the reason. You can change the choice.
+- The agent merges the latest base branch into the branch of the pull request, runs the checks of the project and pushes. For a pull request that builds on another one, the base is the branch of that other one. The prompt forbids a rebase, a force push, a push to another branch and merging the pull request.
+- If the two changes contradict each other, or a check fails, the agent pushes nothing and explains why.
+- If the pull request changed before the start, nothing starts. Refresh, then open the form again.
+
+One agent at a time can fix a pull request. **Conflicts** disappears when GitHub reports that they are solved. If the agent finished and they are still there after two minutes, the task is in **Needs attention** with **Conflicts remain**. The button is not offered for the branch of a fork.
 
 ### Compare two agents on one task
 

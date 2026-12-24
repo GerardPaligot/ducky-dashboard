@@ -757,7 +757,7 @@ test("A start that certainly failed needs the owner", async (t) => {
   });
 });
 
-test("Review fixer, a message to an agent, a comparison and a finished condition cannot be planned", async (t) => {
+test("Review fixer, a fix of conflicts, a message to an agent, a comparison and a finished condition cannot be planned", async (t) => {
   const w = await world(t);
   const create = async (request: ApprovedLaunch, condition: Condition) =>
     (await w.post("/api/plans", { type: "create", request, condition })).status;
@@ -775,6 +775,10 @@ test("Review fixer, a message to an agent, a comparison and a finished condition
   const onNine = { prNumber: 9, revision: "b".repeat(40) };
   assert.equal(
     await create(w.approved({ ...onNine, profile: "review-fixer" }), onAgent),
+    400,
+  );
+  assert.equal(
+    await create(w.approved({ ...onNine, profile: "conflict-fixer" }), onAgent),
     400,
   );
   assert.equal(

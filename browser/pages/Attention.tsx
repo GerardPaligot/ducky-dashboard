@@ -1,6 +1,7 @@
 import {
   Bot,
   ChevronRight,
+  CircleDashed,
   CircleX,
   Clock,
   GitPullRequest,
@@ -21,9 +22,8 @@ import {
   prEntry,
   planStatus,
   pullLabel,
-  stateLabel,
   taskEntry,
-  taskState,
+  taskNote,
   type Entry,
   type QueueItem,
 } from "../lib/work.ts";
@@ -55,9 +55,11 @@ export function Attention({
           ? CircleX
           : entry.kind === "Agent"
             ? Bot
-            : entry.kind === "Plan"
-              ? Clock
-              : GitPullRequest;
+            : entry.kind === "Task"
+              ? CircleDashed
+              : entry.kind === "Plan"
+                ? Clock
+                : GitPullRequest;
       return (
         <div className="session" key={key(entry)}>
           <button className="row attention" onClick={() => open(entry)}>
@@ -155,21 +157,21 @@ export function Board({
     for (const assignment of data.assignments ?? [])
       if (assignment.taskId && assignment.status !== "failed")
         assigned.add(assignment.taskId);
-    const tasks = data.tasks.filter(
-      (t) => !t.completed && !t.linkedOnly && !assigned.has(t.id),
-    );
-    if (tasks.length)
-      lanes.push([
-        "Open tasks",
-        tasks.map((task) => {
-          const state = taskState(task, data, busy);
-          return {
-            entry: taskEntry(task),
-            tone: !state ? "idle" : state.kind === "ready" ? "done" : "waiting",
-            reason: state ? stateLabel(state) : "Open task",
-          };
-        }),
-      ]);
+    const tasks = data.tasks.flatMap((task): QueueItem[] => {
+      const entry = taskEntry(task);
+      const note = taskNote(task, data, busy);
+      if (
+        task.completed ||
+        task.linkedOnly ||
+        needsAction.has(key(entry)) ||
+        // Conflicts matter even when an agent has the task.
+        (assigned.has(task.id) && !note?.stuck)
+      )
+        return [];
+      const { tone, text } = note ?? { tone: "idle", text: "Open task" };
+      return [{ entry, tone, reason: text }];
+    });
+    if (tasks.length) lanes.push(["Open tasks", tasks]);
   }
   return (
     <div className="board">

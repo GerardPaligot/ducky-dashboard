@@ -7,22 +7,16 @@ import {
 } from "../../shared/schema.ts";
 import { trackerNames, trackerOf } from "../../shared/tasks.ts";
 import { type Open } from "../lib/navigation.ts";
-import { blockers, stateLabel, taskEntry, taskState } from "../lib/work.ts";
+import { blockers, taskEntry, taskNote } from "../lib/work.ts";
 
 // The tasks with a working agent. A project's own data leaves out the agents
 // that were started outside its workspace.
 export const Busy = createContext(new Set<string>());
 
 export function TaskState({ task, data }: { task: Task; data: Snapshot }) {
-  const state = taskState(task, data, useContext(Busy));
-  if (!state) return null;
-  return (
-    <small
-      className={"task-state " + (state.kind === "ready" ? "done" : "waiting")}
-    >
-      {stateLabel(state)}
-    </small>
-  );
+  const note = taskNote(task, data, useContext(Busy));
+  if (!note) return null;
+  return <small className={"task-state " + note.tone}>{note.text}</small>;
 }
 
 const uncheckedNote = (count: number) =>

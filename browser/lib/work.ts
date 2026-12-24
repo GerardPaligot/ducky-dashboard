@@ -131,6 +131,34 @@ export const stateLabel = (state: TaskState) =>
     ? "Ready"
     : `Blocked by ${state.count} ${state.count === 1 ? "task" : "tasks"}`;
 
+export const fixOf = (pr: PR, data: Snapshot) =>
+  data.fixes?.find((f) => f.url.toLowerCase() === pr.url.toLowerCase());
+
+// What the lists say about a task: if it is ready or blocked, and what its pull
+// requests need.
+export function taskNote(task: Task, data: Snapshot, busy: Set<string>) {
+  const state = taskState(task, data, busy);
+  const stuck = taskPRs(task.id, data).filter((p) => p.conflicts);
+  const fixing = stuck.filter((p) => fixOf(p, data)?.state === "fixing");
+  const conflicts = stuck.length > fixing.length;
+  const texts = [
+    ...(state ? [stateLabel(state)] : []),
+    ...(conflicts ? ["Conflicts"] : []),
+    ...(fixing.length ? ["Fixing conflicts"] : []),
+  ];
+  if (!texts.length) return;
+  return {
+    text: texts.join(" · "),
+    tone:
+      conflicts || state?.kind === "blocked"
+        ? "waiting"
+        : fixing.length
+          ? "running"
+          : "done",
+    stuck: stuck.length > 0,
+  };
+}
+
 export type Entry =
   | { kind: "Agent"; value: Agent }
   | { kind: "PR"; value: PR }
@@ -326,6 +354,17 @@ export function queue(data: Snapshot) {
             : activityLabels[need],
       });
   }
+  for (const task of data.tasks)
+    if (
+      taskPRs(task.id, data).some(
+        (p) => p.conflicts && fixOf(p, data)?.state === "remain",
+      )
+    )
+      items.push({
+        entry: taskEntry(task),
+        tone: "waiting",
+        reason: "Conflicts remain",
+      });
   for (const p of data.prs) {
     const reasons = prReasons(p);
     if (reasons.length)

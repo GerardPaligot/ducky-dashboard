@@ -6,6 +6,7 @@ import { demoMode } from "../lib/connection.ts";
 import { AgentAccount } from "../components/Accounts.tsx";
 import { AgentActions, ReviewButtons } from "../components/AgentActions.tsx";
 import { Changes } from "../components/Changes.tsx";
+import { Conflicts } from "../components/Conflicts.tsx";
 import { AgentLink } from "../components/AgentLink.tsx";
 import { Publish } from "../components/Publish.tsx";
 import { TaskRelations, TaskState } from "../components/TaskState.tsx";
@@ -28,7 +29,7 @@ import {
   prReasons,
   quietDays,
 } from "../../shared/attention.ts";
-import { repositoryOf } from "../../shared/links.ts";
+import { repositoryOf, taskPRs } from "../../shared/links.ts";
 import {
   orchestratorNames,
   type Agent,
@@ -261,6 +262,13 @@ export function Details({
             {entry.value.author && " · Opened by " + entry.value.author}
             <TaskState task={entry.value} data={data} />
           </p>
+          <Conflicts
+            prs={taskPRs(entry.value.id, data)}
+            data={data}
+            project={project}
+            from={entry}
+            show={show}
+          />
           <TaskRelations task={entry.value} data={data} open={open} />
           {data.tasks
             .filter(
@@ -283,13 +291,21 @@ export function Details({
         </>
       )}
       {entry.kind === "PR" && (
-        <PullDetails
-          pr={entry.value}
-          data={data}
-          prs={prs}
-          open={open}
-          hide={hide}
-        />
+        <>
+          <PullDetails
+            pr={entry.value}
+            data={data}
+            prs={prs}
+            open={open}
+            hide={hide}
+          />
+          <Conflicts
+            prs={[entry.value]}
+            data={data}
+            project={project}
+            show={show}
+          />
+        </>
       )}
       {entry.kind === "Issue" && (
         <>
