@@ -145,6 +145,43 @@ test("Pull requests report new failures, reviews and requests", async () => {
   );
 });
 
+test("A new conflict is news once, an old one or a quiet PR is not", async () => {
+  const mine = (conflicts?: boolean, more: Partial<PR> = {}) => ({
+    prs: [pr({ mine: true, conflicts, ...more })],
+  });
+  const conflict = ["pr-conflicts example/app#7"];
+  assert.deepEqual(
+    await play([
+      mine(false),
+      mine(true),
+      mine(true),
+      mine(false),
+      // GitHub has not decided yet.
+      mine(),
+      mine(true),
+    ]),
+    [[], conflict, [], [], [], conflict],
+  );
+  // The first answer about a PR can be about an old conflict.
+  assert.deepEqual(await play([mine(), mine(true), mine(true)]), [[], [], []]);
+  assert.deepEqual(await play([{}, mine(true)]), [[], []]);
+  const theirs = { mine: false };
+  assert.deepEqual(await play([mine(false, theirs), mine(true, theirs)]), [
+    [],
+    [],
+  ]);
+  const quiet = { updatedAt: "2026-01-01T00:00:00Z" };
+  assert.deepEqual(await play([mine(false), mine(false, quiet)]), [[], []]);
+});
+
+test("An upgrade does not report the conflicts that were there before", async () => {
+  const old = { title: "Fix focus", url: pr().url, number: 7, kinds: [] };
+  const stored: Seen = { agents: {}, prs: { "example/app#7": old }, tasks: [] };
+  const now = data({ prs: [pr({ mine: true, conflicts: true })] });
+  const { found } = await compare(stored, now, async () => "OPEN");
+  assert.deepEqual(found, []);
+});
+
 test("A PR that leaves the list is merged, closed or only out of sight", async () => {
   const gone = [{ prs: [pr()] }, {}, {}];
   assert.deepEqual(await play(gone, "MERGED"), [
@@ -316,6 +353,9 @@ test("Notifications follow the device's choices and hide titles by default", () 
     messageFor([failed], { ...choices, titles: true })?.body,
     "Secret plan",
   );
+  const conflict = { ...failed, kind: "pr-conflicts" as const };
+  assert.equal(messageFor([conflict], choices)?.title, "Has conflicts · PR #7");
+  assert.equal(messageFor([conflict], { ...choices, prs: false }), undefined);
   const both = messageFor([failed, waiting, merged], choices);
   assert.equal(both?.title, "2 updates in Ducky");
   assert.doesNotMatch(JSON.stringify(both), /Secret/);

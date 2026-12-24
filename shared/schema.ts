@@ -114,8 +114,21 @@ export const pr = z.object({
   reviewRequestedFromMe: z.boolean().optional(),
   draft: z.boolean().optional(),
   updatedAt: text.optional(),
+  // The owner wrote it. Absent when Ducky could not read who the owner is.
+  mine: z.boolean().optional(),
+  // Absent when GitHub has never said.
+  conflicts: z.boolean().optional(),
+  // The owner hid "No activity", and nothing has changed since.
+  quietHidden: z.boolean().optional(),
   // Review threads from anyone. Absent when Ducky could not read them.
   unresolved: z.number().optional(),
+});
+
+export const quietRequest = z.strictObject({
+  url: text
+    .max(2048)
+    .regex(/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/[1-9]\d*$/),
+  updatedAt: z.iso.datetime(),
 });
 
 export const taskContext = z.object({
@@ -503,6 +516,7 @@ export const activityKind = z.enum([
   "agent-waiting",
   "agent-finished",
   "pr-failed",
+  "pr-conflicts",
   "pr-changes",
   "pr-requested",
   "pr-approved",
@@ -545,6 +559,8 @@ export const snapshot = z.object({
     // GitHub Issues. "github" is for pull requests.
     githubTasks: text.optional(),
     github: text.optional(),
+    // The lists were read, but not whose pull requests they hold.
+    githubAccount: text.optional(),
     vitals: text.optional(),
     backup: text.optional(),
   }),

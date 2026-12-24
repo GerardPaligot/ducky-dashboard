@@ -227,6 +227,38 @@ test("Only a paired device can save the default account of a project", async (t)
   assert.equal((await mac.get(read)).json().preferred, "claude");
 });
 
+test("Only a paired device can hide that a pull request is quiet", async (t) => {
+  const url = "https://github.com/example/app/pull/7";
+  const updatedAt = "2026-01-01T00:00:00Z";
+  const pr: PR = {
+    ...{ number: 7, title: "Fix", url, branch: "fix", updatedAt },
+    review: "pending",
+    mine: true,
+  };
+  const { mac, device, csrf } = await start(t, publicOrigin, undefined, {
+    readSources: async () => ({
+      tasks: [],
+      prs: [pr],
+      issues: [],
+      errors: {},
+    }),
+  });
+  const token = { "x-ducky-token": csrf };
+  const hide = (headers: Record<string, string>) =>
+    device
+      .post("/api/quiet", { url, updatedAt }, headers)
+      .then((r) => r.status);
+  const hidden = async () =>
+    (await mac.get("/api/snapshot")).json().prs[0].quietHidden;
+  const { key } = (await mac.post("/api/devices/key")).json();
+  const cookie = cookieOf((await device.post("/api/pair", { key })).cookie);
+  assert.equal(await hide(token), 401);
+  assert.equal(await hide({ cookie }), 403);
+  assert.equal(await hidden(), false);
+  assert.equal(await hide({ ...token, cookie }), 200);
+  assert.equal(await hidden(), true);
+});
+
 test("Pairing survives a restart", async (t) => {
   const dbPath = join(mkdtempSync(join(tmpdir(), "ducky-devices-")), "db");
   const first = await start(t, publicOrigin, dbPath);

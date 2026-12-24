@@ -216,6 +216,58 @@ try {
     await page.screenshot({ path: output + "/changes-" + name + ".png" });
     await page.keyboard.press("Escape");
   }
+
+  // The server refuses to hide that a pull request is quiet.
+  Object.assign(snapshot.prs[1], {
+    mine: true,
+    updatedAt: new Date(Date.now() - 9 * 86400000).toISOString(),
+  });
+  await page.reload();
+  await button("Pull requests").click();
+  await main.getByText("Change of example/notes").click();
+  await dialog.getByText("No activity for 9 days").waitFor();
+  await dialog.getByRole("button", { name: /^Hide/ }).click();
+  await dialog.getByRole("alert").getByText("Proof.").waitFor();
+  assert.deepEqual(sent.at(-1), [
+    "/api/quiet",
+    { url: snapshot.prs[1].url, updatedAt: snapshot.prs[1].updatedAt },
+  ]);
+  await page.keyboard.press("Escape");
+
+  // Every reason at once stays readable, in the list, on a card and in the panel.
+  Object.assign(snapshot.prs[1], {
+    ci: "failed",
+    conflicts: true,
+    review: "changes",
+    reviewRequestedFromMe: true,
+  });
+  const every =
+    "CI failed · Has conflicts · Changes requested · Review requested · No activity for 9 days";
+  await page.reload();
+  for (const [name, width, height] of [
+    ["desktop", 1500, 1000],
+    ["mobile", 390, 844],
+  ]) {
+    await page.setViewportSize({ width, height });
+    for (const [title, rows] of [
+      ["Overview", ".attention"],
+      ["Attention", ".board"],
+    ]) {
+      await button(title).click();
+      const text = main.locator(rows).getByText(every);
+      await text.waitFor();
+      for (const area of [main, text])
+        assert(await area.evaluate((el) => el.scrollWidth <= el.clientWidth));
+      await page.screenshot({
+        path: `${output}/reasons-${title.toLowerCase()}-${name}.png`,
+      });
+    }
+    await main.getByText(every).click();
+    await dialog.getByText("Review requested").waitFor();
+    assert(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth));
+    await page.screenshot({ path: `${output}/reasons-panel-${name}.png` });
+    await page.keyboard.press("Escape");
+  }
   console.log("issues link, launch and fail like any other task");
 } catch (error) {
   await showFailure(browser, "issues");
