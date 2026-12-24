@@ -1499,3 +1499,114 @@ test("drops a task's link to a pull request that is no longer open", async (t) =
   await readSources();
   assert.ok(reads.every((url) => url === link(14)));
 });
+
+// GitHub's answer about the review threads of some pull requests.
+const threads = (pages: Record<string, [boolean[], string?]>) => ({
+  data: {
+    repository: Object.fromEntries(
+      Object.entries(pages).map(([name, [resolved, endCursor]]) => [
+        name,
+        {
+          reviewThreads: {
+            nodes: resolved.map((isResolved) => ({ isResolved })),
+            pageInfo: {
+              hasNextPage: !!endCursor,
+              endCursor: endCursor ?? null,
+            },
+          },
+        },
+      ]),
+    ),
+  },
+});
+
+const pullRows = (numbers: number[]) =>
+  numbers.map((number) => ({
+    ...pr,
+    number,
+    url: "https://github.com/example/app/pull/" + number,
+  }));
+
+test("counts the unresolved comments of all pull requests with one call for each page", async () => {
+  const queries: string[] = [];
+  const { readProjectSources } = createSources(async (command, args) => {
+    if (args[0] === "projects") return { data: project };
+    if (args[1] === "graphql") {
+      assert.ok(args.includes("owner=example") && args.includes("name=app"));
+      queries.push(args.at(-1)!);
+      return queries.length === 1
+        ? threads({
+            p5: [[false, true, false], "next"],
+            p6: [[true]],
+            p7: [[]],
+          })
+        : threads({ p5: [[true, false]] });
+    }
+    if (command === "gh") return pullRows([5, 6, 7]);
+    return fixture(command, args);
+  });
+  const load = () => readProjectSources(android, "example/app");
+  const [{ prs }] = await Promise.all([load(), load()]);
+  assert.deepEqual(
+    prs.map((p) => [p.number, p.unresolved]),
+    [
+      [5, 3],
+      [6, 0],
+      [7, 0],
+    ],
+  );
+  assert.equal(queries.length, 2);
+  assert.match(queries[1], /number: 5\).*after: "next"/);
+  assert.doesNotMatch(queries[1], /number: [67]/);
+});
+
+test("a count that is not complete is absent, and the pull request stays", async () => {
+  for (const second of ["fails", "has no cursor"]) {
+    let calls = 0;
+    const { readProjectSources } = createSources(async (command, args) => {
+      if (args[0] === "projects") return { data: project };
+      if (args[1] === "graphql") {
+        if (++calls === 1) return threads({ p5: [[false], "next"] });
+        if (second === "fails") throw Error("private provider error");
+        const page = threads({ p5: [[false]] });
+        page.data.repository.p5.reviewThreads.pageInfo.hasNextPage = true;
+        return page;
+      }
+      if (command === "gh") return pullRows([5]);
+      return fixture(command, args);
+    });
+    const { prs, errors } = await readProjectSources(android, "example/app");
+    assert.deepEqual(errors, {}, second);
+    assert.equal(prs[0].number, 5);
+    assert.equal(prs[0].unresolved, undefined);
+    assert.equal(prs[0].ci, "failed");
+    assert.equal(calls, 2);
+  }
+});
+
+test("a pull request read alone counts its own comments", async () => {
+  const { readOpenPR } = createSources(async (_, args) =>
+    args[1] === "graphql"
+      ? threads({ p5: [[false, true]] })
+      : { ...pr, state: "OPEN" },
+  );
+  assert.equal((await readOpenPR("example/app", 5))?.unresolved, 1);
+});
+
+test("reads the account that posts and who can read the repository", async () => {
+  let visibility = "INTERNAL";
+  const { readCommenter } = createSources(async (command, args) => {
+    assert.deepEqual([command, ...args.slice(0, 2)], ["gh", "api", "graphql"]);
+    assert.ok(args.includes("owner=example") && args.includes("name=app"));
+    return {
+      data: { viewer: { login: "sample-owner" }, repository: { visibility } },
+    };
+  });
+  assert.deepEqual(await readCommenter("example/app"), {
+    account: "sample-owner",
+    audience: "internal",
+  });
+  // An audience that the form cannot explain is a failure.
+  visibility = "OTHER";
+  await assert.rejects(readCommenter("example/app"));
+});

@@ -8,7 +8,11 @@ import {
 import { extname } from "node:path";
 import { z } from "zod";
 import { visibleActivity } from "../shared/attention.ts";
-import { globalPrompt, justLaunched } from "../shared/launch.ts";
+import {
+  globalPrompt,
+  justLaunched,
+  unreadCommenter,
+} from "../shared/launch.ts";
 import { repositoryOf } from "../shared/links.ts";
 import {
   accountDefault,
@@ -866,7 +870,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
         return json(200, { projects: await services.searchAsanaProjects(q) });
       }
       const detail = url.pathname.match(
-        /^\/api\/projects\/([0-9a-f-]+)(?:\/tasks\/([^/]+)|\/(worktree))?$/,
+        /^\/api\/projects\/([0-9a-f-]+)(?:\/tasks\/([^/]+)|\/(worktree|commenter))?$/,
       );
       const taskId = detail?.[2] && taskFromPath(detail[2]);
       if (detail?.[2] && !taskId)
@@ -877,7 +881,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
           orchestrator: orchestratorId,
         })
         .safeParse(Object.fromEntries(url.searchParams));
-      if (detail?.[3] && !wanted.success)
+      if (detail?.[3] === "worktree" && !wanted.success)
         return json(400, {
           error: "Choose a pull request and an orchestrator.",
         });
@@ -895,6 +899,14 @@ export function createDucky(services: Services, publicOrigin?: string) {
                   error:
                     "This project is disabled or its workspace is no longer available.",
                 });
+          if (detail[3] === "commenter") {
+            const commenter = await services
+              .readCommenter(project.repository)
+              .catch(() => null);
+            return commenter
+              ? json(200, commenter)
+              : json(502, { error: unreadCommenter });
+          }
           if (detail[3] && wanted.success) {
             const pr = await services.readOpenPR(
               project.repository,

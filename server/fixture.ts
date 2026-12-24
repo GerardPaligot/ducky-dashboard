@@ -40,6 +40,10 @@ export function paseoProviders(args: string[], signedOut: string[] = []) {
 // For servers whose test does not watch for changes.
 export const unwatched = {
   readPRState: async () => "OPEN" as const,
+  readCommenter: async () => ({
+    account: "sample-owner",
+    audience: "public" as const,
+  }),
   sendPush: async () => true,
 };
 

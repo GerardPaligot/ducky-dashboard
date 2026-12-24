@@ -15,6 +15,7 @@ import {
   type AgentChanges,
   type AsanaSource,
   type CI,
+  type Commenter,
   type DuckyProject,
   type FilePatch,
   type LaunchModel,
@@ -187,15 +188,15 @@ block(asanaTasks[7], asanaTasks[6]);
 asanaTasks[7].relations!.blockedBy.unchecked = 1;
 block(shortcuts[1], shortcuts[0]);
 
-const builds: [CI, PR["review"]][] = [
-  ["failed", "approved"],
-  ["passed", "changes"],
-  ["pending", "requested"],
-  ["passed", "approved"],
-  ["pending", "pending"],
+const builds: [CI, PR["review"], number][] = [
+  ["failed", "approved", 2],
+  ["passed", "changes", 3],
+  ["pending", "requested", 0],
+  ["passed", "approved", 0],
+  ["pending", "pending", 0],
 ];
 
-const prs: PR[] = builds.map(([ci, review], i) => ({
+const prs: PR[] = builds.map(([ci, review, unresolved], i) => ({
   number: 8431 - i,
   headRefOid: "a".repeat(40),
   baseRefName: "develop",
@@ -212,6 +213,7 @@ const prs: PR[] = builds.map(([ci, review], i) => ({
   taskId: asanaTasks[i].id,
   ci,
   review,
+  unresolved,
   updatedAt: ago([2, 8, 13, 28, 49][i]),
   checks: ["Unit tests", "Detekt", "Build", "Lint", "UI tests"].map(
     (name, n) => ({ name, status: n === 4 ? ci : "passed" }),
@@ -237,6 +239,7 @@ prs.push({
   ci: undefined,
   checks: [],
   review: "unknown",
+  unresolved: 1,
   updatedAt: ago(95),
 });
 prs.push({
@@ -247,6 +250,7 @@ prs.push({
   branch: "export-markdown",
   taskId: issues[2].id,
   review: "approved",
+  unresolved: 0,
   updatedAt: ago(110),
 });
 
@@ -512,6 +516,11 @@ export function simulate(data: Snapshot, action: Action): Snapshot {
     ),
   };
 }
+
+export const demoCommenter: Commenter = {
+  account: "sample-owner",
+  audience: "public",
+};
 
 export function demoWorktree(
   data: Snapshot,

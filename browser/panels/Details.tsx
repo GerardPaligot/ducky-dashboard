@@ -8,7 +8,7 @@ import { Changes } from "../components/Changes.tsx";
 import { AgentLink } from "../components/AgentLink.tsx";
 import { TaskRelations, TaskState } from "../components/TaskState.tsx";
 import { Checks, Status } from "../components/ui.tsx";
-import { reviewLabel } from "../lib/labels.ts";
+import { reviewLabel, unresolvedLabel } from "../lib/labels.ts";
 import { type Open, type Overlay } from "../lib/navigation.ts";
 import {
   inProject,
@@ -194,6 +194,9 @@ export function Details({
             {entry.value.draft ? "Draft · " : ""}
             {reviewLabel[entry.value.review]}
           </div>
+          {unresolvedLabel(entry.value) && (
+            <p>{unresolvedLabel(entry.value)}</p>
+          )}
         </>
       )}
       {entry.kind === "Issue" && (
@@ -250,7 +253,14 @@ export function Details({
           {related.map((e) => (
             <button className="row" key={key(e)} onClick={() => open(e)}>
               <code>{e.kind === "PR" ? label(e, data) : e.kind}</code>
-              <b>{e.value.title}</b>
+              <b>
+                {e.value.title}
+                {e.kind === "PR" && unresolvedLabel(e.value) && (
+                  <small className="mt-1 block text-xs font-normal text-(--dim)">
+                    {unresolvedLabel(e.value)}
+                  </small>
+                )}
+              </b>
               <ChevronRight />
             </button>
           ))}
