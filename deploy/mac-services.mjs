@@ -41,7 +41,7 @@ if (!existsSync(key))
 const escape = (text) =>
   text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const string = (text) => `<string>${escape(text)}</string>`;
-function agent(name, args, env = {}) {
+function agent(name, cwd, args, env = {}) {
   const label = "local.ducky." + name;
   const log = string(join(state, name + ".log"));
   const path = join(agents, label + ".plist");
@@ -56,7 +56,7 @@ function agent(name, args, env = {}) {
   <key>EnvironmentVariables</key><dict>${Object.entries(env)
     .map(([k, v]) => `<key>${escape(k)}</key>${string(v)}`)
     .join("")}</dict>
-  <key>WorkingDirectory</key>${string(folder)}
+  <key>WorkingDirectory</key>${string(cwd)}
   <key>StandardOutPath</key>${log}
   <key>StandardErrorPath</key>${log}
   <key>RunAtLoad</key><true/>
@@ -82,6 +82,7 @@ const passed = [
 const paths = [
   agent(
     "server",
+    folder,
     [
       process.execPath,
       join(folder, "node_modules/tsx/dist/cli.mjs"),
@@ -98,7 +99,8 @@ const paths = [
   ),
   // The server closes the tunnel when these lines stop, which frees the port
   // for the next connection after the Mac sleeps.
-  agent("tunnel", [
+  // macOS keeps /bin/sh out of Documents, so the tunnel does not start there.
+  agent("tunnel", state, [
     "/bin/sh",
     "-c",
     'while echo; do sleep 5; done | exec /usr/bin/ssh "$@"',
