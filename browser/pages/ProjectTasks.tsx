@@ -6,13 +6,8 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { TaskState } from "../components/TaskState.tsx";
-import {
-  assignedTaskIds,
-  prEntry,
-  taskEntry,
-  type Entry,
-} from "../lib/work.ts";
-import { taskPRs } from "../../shared/links.ts";
+import { prEntry, taskEntry, type Entry } from "../lib/work.ts";
+import { assignedTaskIds, taskPRs } from "../../shared/links.ts";
 import { type Snapshot, type TaskSource } from "../../shared/schema.ts";
 import { isParentTask, taskErrors, trackerNames } from "../../shared/tasks.ts";
 

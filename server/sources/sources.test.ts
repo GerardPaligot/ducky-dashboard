@@ -697,11 +697,12 @@ test("project reads include unassigned tasks and only linked open PRs for the se
     }
     if (command === "gh") {
       assert.ok(args.includes("team/mobile") && !args.includes("--author"));
-      return [5, 8, 9].map((number) => ({
+      // 10 is from the branch of 8, and 11 from the same name in a fork.
+      return [5, 8, 9, 10, 11].map((number) => ({
         ...pr,
         number,
-        headRefName: "feature-" + number,
-        isCrossRepository: false,
+        headRefName: "feature-" + (number > 9 ? 8 : number),
+        isCrossRepository: number === 11,
         url: "https://github.com/team/mobile/pull/" + number,
         body: number === 5 ? pr.body : "",
       }));
@@ -729,7 +730,7 @@ test("project reads include unassigned tasks and only linked open PRs for the se
   );
   assert.deepEqual(
     workspace.prs.map((p) => p.number),
-    [5, 8, 9],
+    [5, 8, 9, 10],
   );
   assert.deepEqual(data.tasks[0]?.prUrls, [
     "https://github.com/team/mobile/pull/9",
@@ -1579,6 +1580,27 @@ test("drops a task's link to a pull request that is no longer open", async (t) =
   t.mock.timers.tick(15_000);
   await readSources();
   assert.ok(reads.every((url) => url === link(14)));
+});
+
+test("A branch gives the open pull requests of its repository, not those of forks", async () => {
+  const url = "https://github.com/team/mobile/pull/";
+  const calls: string[][] = [];
+  const { readBranchPRs } = createSources(async (command, args) => {
+    calls.push([command, ...args]);
+    return [
+      { url: url + 8, isCrossRepository: false },
+      { url: url + 9, isCrossRepository: true },
+    ];
+  });
+  assert.deepEqual(await readBranchPRs("team/mobile", "fix/search"), [url + 8]);
+  await readBranchPRs("team/mobile", "fix/search");
+  assert.equal(calls.length, 1);
+  for (const [flag, value] of [
+    ["--repo", "team/mobile"],
+    ["--head", "fix/search"],
+    ["--state", "open"],
+  ])
+    assert.equal(calls[0][calls[0].indexOf(flag) + 1], value);
 });
 
 test("reads which commits and branches GitHub has, in batches", async () => {

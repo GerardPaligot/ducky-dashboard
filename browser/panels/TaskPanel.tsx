@@ -23,18 +23,16 @@ import { type Overlay } from "../lib/navigation.ts";
 import {
   age,
   agentEntry,
-  assignedTaskIds,
   events,
   key,
   notComparable,
   prEntry,
   taskAgents,
   taskEntry,
-  taskIds,
   type Entry,
 } from "../lib/work.ts";
 import { competitors } from "../../shared/launch.ts";
-import { taskPRs } from "../../shared/links.ts";
+import { assignedTaskIds, taskIds, taskPRs } from "../../shared/links.ts";
 import {
   orchestratorId,
   orchestratorNames,
