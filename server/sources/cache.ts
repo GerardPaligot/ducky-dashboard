@@ -37,7 +37,7 @@ export function byKey<T>(
   limit = 32,
 ) {
   const entries = new Map<string, () => Promise<T>>();
-  return (key: string) => {
+  const read = (key: string) => {
     let get = entries.get(key);
     if (!get) {
       if (entries.size >= limit) entries.delete(entries.keys().next().value!);
@@ -46,6 +46,10 @@ export function byKey<T>(
     }
     return get();
   };
+  return Object.assign(read, {
+    // The next read then asks again.
+    forget: (key: string) => void entries.delete(key),
+  });
 }
 
 // Each item can start a command, so only a few run together.

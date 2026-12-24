@@ -11,6 +11,7 @@ import {
   type DuckyProject,
   type Issue,
   type PR,
+  type Plan,
   type Snapshot,
   type Task,
 } from "../../shared/schema.ts";
@@ -88,7 +89,8 @@ export type Entry =
   | { kind: "Agent"; value: Agent }
   | { kind: "PR"; value: PR }
   | { kind: "Task"; value: Task }
-  | { kind: "Issue"; value: Issue };
+  | { kind: "Issue"; value: Issue }
+  | { kind: "Plan"; value: Plan };
 
 export type QueueItem = { entry: Entry; reason: string; tone: string };
 
@@ -99,6 +101,23 @@ export const prEntry = (value: PR): Entry => ({ kind: "PR", value });
 export const taskEntry = (value: Task): Entry => ({ kind: "Task", value });
 
 export const issueEntry = (value: Issue): Entry => ({ kind: "Issue", value });
+
+export const planEntry = (value: Plan): Entry => ({ kind: "Plan", value });
+
+export function planStatus({ state }: Plan, paused: boolean) {
+  switch (state.kind) {
+    case "stopped":
+      return { tone: "waiting", label: "Not started", detail: state.reason };
+    case "unconfirmed":
+      return { tone: "failed", label: "Unconfirmed", detail: state.reason };
+    case "waiting":
+      return {
+        tone: "idle",
+        label: paused ? "Paused" : "Waiting",
+        detail: state.note,
+      };
+  }
+}
 
 export function key(e: Entry) {
   return e.kind === "PR"
@@ -179,6 +198,8 @@ export const inProject = (task: Task, project: DuckyProject) =>
 export function projectFor(e: Entry, data: Snapshot) {
   if (e.kind === "Issue") return;
   const projects = data.projects ?? [];
+  if (e.kind === "Plan")
+    return projects.find((p) => p.id === e.value.request.projectId);
   const byWorkspace =
     e.kind === "Agent"
       ? projects.filter((p) => p.workspaceId === e.value.workspace?.id)
@@ -200,7 +221,7 @@ export function projectFor(e: Entry, data: Snapshot) {
 
 export function linked(e: Entry, data: Snapshot) {
   const records: Entry[] = [];
-  if (e.kind === "Issue") return records;
+  if (e.kind === "Issue" || e.kind === "Plan") return records;
   const includesPR = (taskId: string, pr: PR) =>
     taskPRs(taskId, data).some((p) => p.url === pr.url);
   if (e.kind === "Agent") {
@@ -244,7 +265,12 @@ export const isApproved = (pr: PR) =>
 export const approvedFilter = "approved · ready";
 
 export function queue(data: Snapshot) {
-  const items: QueueItem[] = [];
+  const items: QueueItem[] = (data.plans?.list ?? [])
+    .filter((plan) => plan.state.kind !== "waiting")
+    .map((plan) => {
+      const { tone, label } = planStatus(plan, false);
+      return { entry: planEntry(plan), tone, reason: "Plan · " + label };
+    });
   for (const agent of data.agents) {
     const need = agentNeeds(agent);
     if (need)

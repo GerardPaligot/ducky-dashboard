@@ -60,6 +60,8 @@ const agentAlerts: ActivityKind[] = [
   "agent-failed",
   "agent-waiting",
   "agent-finished",
+  "plan-started",
+  "plan-attention",
 ];
 
 const prAlerts: ActivityKind[] = ["pr-failed", "pr-changes", "pr-requested"];

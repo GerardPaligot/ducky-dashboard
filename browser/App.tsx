@@ -23,14 +23,18 @@ import {
   snapshot,
   type Action,
   type Agent,
+  type Condition,
   type DuckyProject,
   type OrchestratorId,
+  type Plan,
+  type PlanRequest,
   type Snapshot,
 } from "../shared/schema.ts";
 import { type Launch } from "./components/AgentActions.tsx";
 import { OpenAgent } from "./components/AgentLink.tsx";
 import { Agents } from "./components/Agents.tsx";
 import { Away } from "./components/Away.tsx";
+import { PlanDetails, PlannedAgents } from "./components/Plans.tsx";
 import { LatestUpdates } from "./components/LatestUpdates.tsx";
 import { Sidebar } from "./components/Sidebar.tsx";
 import { Busy } from "./components/TaskState.tsx";
@@ -38,8 +42,21 @@ import { Empty, Section, Status } from "./components/ui.tsx";
 import { ConfirmUpdate, Version } from "./components/Version.tsx";
 import { useFilter } from "./components/useFilter.tsx";
 import { missed, useAway } from "./lib/away.ts";
-import { Unpaired, Unreachable, demoMode, remote } from "./lib/connection.ts";
-import { demo, demoSnapshot, simulate, simulateLaunch } from "./lib/demo.ts";
+import {
+  Unpaired,
+  Unreachable,
+  demoMode,
+  remote,
+  save,
+} from "./lib/connection.ts";
+import {
+  demo,
+  demoSnapshot,
+  simulate,
+  simulateCondition,
+  simulateLaunch,
+  simulatePlan,
+} from "./lib/demo.ts";
 import { sources } from "./lib/labels.ts";
 import {
   openFromHash,
@@ -49,6 +66,7 @@ import {
   type Overlay,
   type Page,
 } from "./lib/navigation.ts";
+import { planItem } from "../shared/plans.ts";
 import { useUpdate } from "./lib/update.ts";
 import {
   agentEntry,
@@ -58,6 +76,7 @@ import {
   isApproved,
   issueEntry,
   key,
+  planEntry,
   prEntry,
   projectFor,
   queue,
@@ -86,6 +105,9 @@ const empty: Snapshot = {
   issues: [],
   errors: {},
 };
+
+const launchNotice = (status: string, tool: OrchestratorId) =>
+  `Launch ${status}. Check ${orchestratorNames[tool]}.`;
 
 const accountWarning = (tool: OrchestratorId) =>
   `. Ducky cannot confirm its account, because the account changed or could not be checked in ${orchestratorNames[tool]}`;
@@ -266,11 +288,7 @@ export function App() {
           ? (demoMode ? "Demo · " : "") +
               (value.existingAgentId ? "Sent to agent" : "Agent launched") +
               (accountChanged ? accountWarning(value.orchestrator) : "")
-          : "Launch " +
-              status +
-              ". Check " +
-              orchestratorNames[value.orchestrator] +
-              ".",
+          : launchNotice(status, value.orchestrator),
       );
     },
     onError: refreshAccounts,
@@ -325,6 +343,53 @@ export function App() {
       );
     },
   });
+  const planning = useMutation({
+    mutationFn: async (value: PlanRequest) => {
+      if (demoMode) {
+        setExample((old) => simulatePlan(old, value));
+        return {};
+      }
+      return save("/api/plans", data.csrf, value);
+    },
+    onSuccess: (result, value) => {
+      const started = assignment.safeParse(result.assignment).data;
+      setNotice(
+        (demoMode ? "Demo · " : "") +
+          (value.type === "create"
+            ? value.replaces
+              ? "Plan changed"
+              : "Agent planned"
+            : value.type === "cancel"
+              ? "Plan removed"
+              : value.type === "pause"
+                ? value.paused
+                  ? "Planned starts paused"
+                  : "Planned starts resumed"
+                : started && started.status !== "started"
+                  ? launchNotice(started.status, started.orchestrator)
+                  : "Agent launched" +
+                    (started && result.accountChanged === true
+                      ? accountWarning(started.orchestrator)
+                      : "")),
+      );
+      setOverlay(undefined);
+      // The overview lists every plan.
+      if (value.type === "create") go("Overview");
+    },
+    onError: (error) => {
+      if (!overlay) setNotice(error.message);
+      refreshAccounts();
+    },
+    onSettled: () => {
+      if (!demoMode) {
+        live.refetch();
+        if (project) detail.refetch();
+      }
+    },
+  });
+  const act = (value: PlanRequest) => {
+    if (!planning.isPending) planning.mutate(value);
+  };
   const opening = useMutation({
     mutationFn: async (agent: Agent) => {
       if (demoMode) return;
@@ -351,7 +416,8 @@ export function App() {
     onError: (error) => setNotice(error.message),
   });
   function show(o?: Overlay) {
-    if (!action.isPending && !launch.isPending) {
+    if (!action.isPending && !launch.isPending && !planning.isPending) {
+      planning.reset();
       launch.reset();
       action.reset();
       setOverlay(
@@ -385,6 +451,18 @@ export function App() {
     setQuery("");
     document.querySelector("main")?.scrollTo(0, 0);
   }
+  // The project page holds the tasks that the form needs.
+  function change(plan: Plan) {
+    const project = data.projects?.find((p) => p.id === plan.request.projectId);
+    if (!project) return;
+    go("Projects", project.id);
+    setOverlay({
+      kind: "launch",
+      profile: plan.request.profile,
+      plan,
+      project,
+    });
+  }
   function viewTask(id?: string) {
     if (id === taskId) return;
     const url = projectHash(projectId!, id);
@@ -404,12 +482,22 @@ export function App() {
       viewTask(entry.value.id);
     } else show({ kind: "inspect", entry });
   }
+  const plans = data.plans?.list ?? [];
   const cards = [
+    ...plans.map(planEntry),
     ...agents.map(agentEntry),
     ...tasks.map(taskEntry),
     ...prs.map(prEntry),
   ];
-  const card = (item: string) => cards.find((entry) => key(entry) === item);
+  const card = (item: string) => {
+    const found = cards.find((entry) => key(entry) === item);
+    if (found) return found;
+    // The plan became an agent.
+    const started = agents.find(
+      (a) => a.launchId && planItem(a.launchId) === item,
+    );
+    return started && agentEntry(started);
+  };
   useEffect(() => {
     if (!wanted) return;
     const entry = card(wanted.item);
@@ -481,6 +569,7 @@ export function App() {
       ...context.tasks.map(taskEntry),
       ...context.prs.map(prEntry),
       ...context.issues.map(issueEntry),
+      ...plans.map(planEntry),
     ].find((item) => key(item) === key(selected));
   const updates = Object.keys(errors).length > 0;
   // A restart for an update is expected, and the page shows its progress.
@@ -679,7 +768,14 @@ export function App() {
                 )}
               {page === "Settings" && (
                 <>
-                  <Settings {...config} />
+                  <Settings
+                    {...config}
+                    pause={
+                      planning.isPending
+                        ? undefined
+                        : (paused) => act({ type: "pause", paused })
+                    }
+                  />
                   {update.status && (
                     <Version
                       status={update.status}
@@ -773,6 +869,16 @@ export function App() {
                   />
                 )
               )}
+              {overview && plans.length > 0 && (
+                <PlannedAgents
+                  plans={plans}
+                  paused={!!data.plans?.paused}
+                  busy={planning.isPending}
+                  open={open}
+                  act={act}
+                  settings={() => go("Settings")}
+                />
+              )}
               {overview && (
                 <Section title="Agents" count={agents.length}>
                   <Agents
@@ -821,7 +927,13 @@ export function App() {
         {rail && <LatestUpdates data={context} open={open} />}
         {notice && (
           <div className="toast" role="status">
-            {opening.error?.message === notice ? <TriangleAlert /> : <Check />}
+            {[opening.error?.message, planning.error?.message].includes(
+              notice,
+            ) ? (
+              <TriangleAlert />
+            ) : (
+              <Check />
+            )}
             {notice}
           </div>
         )}
@@ -874,6 +986,15 @@ export function App() {
                     project={launchProject}
                     data={{
                       ...context,
+                      // The project lists only the pull requests of its tasks.
+                      prs: overlay.plan
+                        ? [
+                            ...context.prs,
+                            ...prs.filter(
+                              (p) => !context.prs.some((x) => x.url === p.url),
+                            ),
+                          ]
+                        : context.prs,
                       tasks: project
                         ? projectTasks
                         : context.tasks.filter((t) =>
@@ -883,9 +1004,18 @@ export function App() {
                     demo={demoMode}
                     initialTask={task}
                     draft={overlay}
-                    busy={launch.isPending}
-                    submit={(value: Launch) => {
-                      if (!client.isMutating({ mutationKey: ["launch"] }))
+                    agents={agents}
+                    planned={plans.length}
+                    busy={launch.isPending || planning.isPending}
+                    submit={(value: Launch, condition?: Condition) => {
+                      if (condition)
+                        act({
+                          type: "create",
+                          request: value,
+                          condition,
+                          replaces: overlay.plan?.id,
+                        });
+                      else if (!client.isMutating({ mutationKey: ["launch"] }))
                         launch.mutate(value);
                     }}
                     cancel={close}
@@ -913,7 +1043,32 @@ export function App() {
               {selected && !inspect && (
                 <Dialog.Title>Item no longer available</Dialog.Title>
               )}
-              {inspect && (
+              {inspect?.kind === "Plan" && (
+                <PlanDetails
+                  plan={inspect.value}
+                  paused={!!data.plans?.paused}
+                  project={projectFor(inspect, data)}
+                  busy={planning.isPending}
+                  act={act}
+                  change={() => change(inspect.value)}
+                  meet={
+                    demoMode
+                      ? () => {
+                          setExample((old) =>
+                            simulateCondition(old, inspect.value.id),
+                          );
+                          show();
+                        }
+                      : undefined
+                  }
+                />
+              )}
+              {planning.isError && (
+                <p className="failed" role="alert">
+                  {planning.error.message}
+                </p>
+              )}
+              {inspect && inspect.kind !== "Plan" && (
                 <Details
                   key={key(inspect)}
                   readOnly={

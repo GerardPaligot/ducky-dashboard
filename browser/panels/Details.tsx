@@ -45,7 +45,7 @@ export function Details({
   readOnly: boolean;
   checkout?: string;
   project?: DuckyProject;
-  entry: Entry;
+  entry: Exclude<Entry, { kind: "Plan" }>;
   data: Snapshot;
   // Every agent, because another project can share the worktree.
   agents: Agent[];

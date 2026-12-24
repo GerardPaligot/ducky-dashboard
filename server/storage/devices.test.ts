@@ -196,6 +196,7 @@ test("Only a paired device can save the default account of a project", async (t)
         launch: () => Promise.reject(),
         launchIn: () => Promise.reject(),
         send: () => Promise.reject(),
+        completed: () => Promise.reject(),
       },
     ],
   });

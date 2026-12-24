@@ -1,10 +1,12 @@
 import { visibleActivity } from "../../shared/attention.ts";
 import {
+  launchPrompt,
   occupied,
   unknownWorktree,
   worktreeReasons,
 } from "../../shared/launch.ts";
 import { repositoryOf, taskPRs } from "../../shared/links.ts";
+import { planItem, planLimits } from "../../shared/plans.ts";
 import {
   profiles,
   type Account,
@@ -21,6 +23,9 @@ import {
   type LaunchRequest,
   type OrchestratorId,
   type PR,
+  type Plan,
+  type PlanRequest,
+  type PlanState,
   type Progress,
   type Provider,
   type Snapshot,
@@ -476,6 +481,186 @@ export const demo: Snapshot = {
   })),
 };
 
+const plannedRequest: LaunchRequest = {
+  requestId: crypto.randomUUID(),
+  projectId: "browser",
+  taskId: shortcuts[0].id,
+  profile: "auto",
+  orchestrator: "paseo",
+  provider: "codex",
+  account: "codex",
+  model: "demo-codex",
+  reasoning: "high",
+  includeRelated: false,
+  instructions: "Reuse the shortcut dialog of the downloads screen.",
+};
+
+demo.plans = {
+  paused: false,
+  list: [
+    {
+      id: plannedRequest.requestId,
+      title: shortcuts[0].title,
+      awaited: "Downloads shortcuts",
+      condition: { type: "agent", id: "demo-4" },
+      request: {
+        ...plannedRequest,
+        prompt: launchPrompt(plannedRequest, demo),
+      },
+      createdAt: ago(75),
+      state: { kind: "waiting" },
+    },
+  ],
+};
+
+// The plans whose condition was met in this demo.
+const met = new Set<string>();
+
+function startPlan(data: Snapshot, plan: Plan): Snapshot {
+  const project = data.projects!.find((p) => p.id === plan.request.projectId)!;
+  return {
+    ...simulateLaunch(data, project, plan.request),
+    plans: {
+      ...data.plans!,
+      list: data.plans!.list.filter((p) => p.id !== plan.id),
+    },
+  };
+}
+
+// Does what the server does every minute.
+function settle(data: Snapshot): Snapshot {
+  let next = data;
+  for (const plan of data.plans?.list ?? []) {
+    if (plan.state.kind !== "waiting") continue;
+    const { condition } = plan;
+    const mark = (state: PlanState) => {
+      const list = next.plans!.list.map((p) =>
+        p.id === plan.id ? { ...p, state } : p,
+      );
+      next = { ...next, plans: { ...next.plans!, list } };
+    };
+    const agent =
+      condition.type === "agent" &&
+      next.agents.find((a) => a.id === condition.id);
+    const running = next.assignments?.filter(
+      (a) =>
+        a.planned &&
+        next.agents.some((x) => x.id === a.agentId && x.status === "running"),
+    ).length;
+    if (agent && agent.stage === "Stopped")
+      mark({
+        kind: "stopped",
+        reason: "The agent it waited for was stopped.",
+      });
+    else if (!met.has(plan.id)) continue;
+    else if (next.plans!.paused)
+      mark({ kind: "waiting", note: "Planned starts are paused." });
+    else if (running && running >= planLimits.running)
+      mark({
+        kind: "waiting",
+        note: `${planLimits.running} planned agents are running.`,
+      });
+    else {
+      next = startPlan(next, plan);
+      const [started, ...others] = next.assignments!;
+      next = {
+        ...next,
+        assignments: [{ ...started, planned: true }, ...others],
+        activity: [
+          {
+            id: Date.now(),
+            at: ago(0),
+            kind: "plan-started",
+            item: planItem(plan.id),
+            title: plan.title,
+          },
+          ...(next.activity ?? []),
+        ],
+      };
+    }
+  }
+  return next;
+}
+
+export function simulateCondition(data: Snapshot, id: string): Snapshot {
+  const plan = data.plans?.list.find((p) => p.id === id);
+  if (!plan) return data;
+  const { condition } = plan;
+  met.add(id);
+  return settle({
+    ...data,
+    agents: data.agents.map((a) =>
+      condition.type === "agent" && a.id === condition.id
+        ? {
+            ...a,
+            status: "done",
+            stage: "Done",
+            unread: true,
+            updatedAt: ago(0),
+          }
+        : a,
+    ),
+    tasks: data.tasks.map((t) =>
+      condition.type === "task" && t.id === condition.id
+        ? { ...t, completed: true }
+        : t,
+    ),
+    prs: data.prs.filter(
+      (p) =>
+        condition.type !== "pr" ||
+        p.number !== condition.number ||
+        repositoryOf(p.url) !==
+          data.projects?.find((x) => x.id === plan.request.projectId)
+            ?.repository,
+    ),
+  });
+}
+
+export function simulatePlan(data: Snapshot, value: PlanRequest): Snapshot {
+  const { paused, list } = data.plans!;
+  switch (value.type) {
+    case "pause":
+      return settle({ ...data, plans: { paused: value.paused, list } });
+    case "cancel":
+      return {
+        ...data,
+        plans: { paused, list: list.filter((p) => p.id !== value.id) },
+      };
+    case "start": {
+      const plan = list.find((p) => p.id === value.id);
+      return plan ? startPlan(data, plan) : data;
+    }
+    case "create": {
+      const { request, condition, replaces } = value;
+      const taskTitle = (id?: string) =>
+        [...data.tasks, ...shortcuts].find((t) => t.id === id)?.title;
+      const pullTitle = (number?: number) =>
+        data.prs.find((p) => p.number === number)?.title;
+      const plan: Plan = {
+        id: request.requestId,
+        title: taskTitle(request.taskId) ?? pullTitle(request.prNumber) ?? "",
+        awaited:
+          (condition.type === "agent"
+            ? data.agents.find((a) => a.id === condition.id)?.title
+            : condition.type === "pr"
+              ? pullTitle(condition.number)
+              : taskTitle(condition.id)) ?? "",
+        condition,
+        request,
+        createdAt: ago(0),
+        state: { kind: "waiting" },
+      };
+      return {
+        ...data,
+        plans: {
+          paused,
+          list: [...list.filter((p) => p.id !== replaces), plan],
+        },
+      };
+    }
+  }
+}
+
 export function simulate(data: Snapshot, action: Action): Snapshot {
   const updatedAt = ago(0);
   if (action.type === "start") {
@@ -498,7 +683,7 @@ export function simulate(data: Snapshot, action: Action): Snapshot {
     return { ...data, agents: [run, ...data.agents] };
   }
   if (action.type === "open") return data;
-  return {
+  return settle({
     ...data,
     agents: data.agents.map((agent) =>
       agent.id !== action.id
@@ -510,7 +695,7 @@ export function simulate(data: Snapshot, action: Action): Snapshot {
             updatedAt,
           },
     ),
-  };
+  });
 }
 
 export function demoWorktree(

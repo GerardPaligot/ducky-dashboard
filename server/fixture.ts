@@ -39,7 +39,13 @@ export function paseoProviders(args: string[], signedOut: string[] = []) {
 
 // For servers whose test does not watch for changes.
 export const unwatched = {
+  forgetTasks: () => {},
   readPRState: async () => "OPEN" as const,
+  readMerge: async () => ({
+    title: "",
+    state: "OPEN" as const,
+    base: "develop",
+  }),
   sendPush: async () => true,
 };
 

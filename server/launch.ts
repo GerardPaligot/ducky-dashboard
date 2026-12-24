@@ -1,5 +1,4 @@
 import { createHash } from "node:crypto";
-import { z } from "zod";
 import {
   accountFor,
   canFixFeedback,
@@ -11,7 +10,7 @@ import {
 } from "../shared/launch.ts";
 import { linksTask } from "../shared/links.ts";
 import {
-  launchRequest,
+  approvedLaunch,
   orchestratorNames,
   profiles,
   providerNames,
@@ -86,9 +85,19 @@ export async function chooseAccount(
   projects: Projects,
   sourceId: string,
   request: Pick<GlobalRequest, "orchestrator" | "provider" | "account">,
+  // A planned start tries again when the tool could not check the account.
+  planned = false,
 ): Promise<string | Failure> {
   const accounts = await readAccounts(orchestrator, request.provider);
   if (!Array.isArray(accounts)) return accounts;
+  const wanted = accounts.find((a) => a.id === request.account);
+  if (planned && wanted?.unread)
+    return {
+      status: 502,
+      body: {
+        error: `${orchestratorNames[orchestrator.id]} could not check this ${providerNames[request.provider]} account. Try again.`,
+      },
+    };
   const preferred = projects.preferredAccount(sourceId, request);
   return (
     accountFor({ accounts, preferred }, request.account)?.id ?? {
@@ -123,9 +132,25 @@ export async function validateModel(
   )
     return {
       status: 400,
-      body: { error: "Choose an available model and reasoning level." },
+      body: {
+        error:
+          "This model or reasoning level is not available. Choose another one.",
+      },
     };
 }
+
+// What differs for a launch that was approved earlier.
+export type Planning = {
+  // Checks everything and starts nothing.
+  check?: true;
+  // Runs just before the start, with no wait in between, and again when a tool
+  // made the launch wait for its turn. A reason refuses it.
+  gate?: () => string | undefined;
+  // The owner asked to send the prompt as it was approved.
+  asApproved?: true;
+  // Ducky starts it without a click.
+  planned?: true;
+};
 
 export async function launch(
   services: Services,
@@ -137,6 +162,7 @@ export async function launch(
     catalog: Catalog,
   ) => Promise<Snapshot>,
   value: unknown,
+  planning: Planning = {},
 ) {
   const error = (status: number, error: string) => ({
     status,
@@ -146,9 +172,7 @@ export async function launch(
     status: 200,
     body: { assignment, accountChanged },
   });
-  const parsed = launchRequest
-    .extend({ prompt: z.string().min(1).max(8192) })
-    .safeParse(value);
+  const parsed = approvedLaunch.safeParse(value);
   if (!parsed.success)
     return error(400, "Check the launch options and instructions.");
   const request = parsed.data;
@@ -208,6 +232,8 @@ export async function launch(
     const result = await context(services, project, taskId, prNumber ?? null);
     if ("error" in result) return error(result.status, result.error);
     data = result.data;
+    if (prNumber && !result.detail.prs.length && result.detail.partial)
+      return error(502, "Ducky could not read the pull request on GitHub.");
     pr = result.detail.prs.find((p) => p.number === prNumber);
   } else {
     if (
@@ -219,7 +245,10 @@ export async function launch(
     data = await projectSnapshot(project, catalog);
     const found = await services
       .readOpenPR(project.repository, prNumber)
-      .catch(() => undefined);
+      .catch(() => null);
+    // A plan waits for GitHub. A click on a listed one is refused below.
+    if (found === null && planning.planned)
+      return error(502, "Ducky could not read the pull request on GitHub.");
     if (
       !data.prs.some((p) => p.number === prNumber) &&
       !(
@@ -227,9 +256,14 @@ export async function launch(
         (project.tasks.tracker === "github" ||
           data.tasks.some((t) => linksTask(found, t)))
       )
-    )
-      return error(404, "Pull request unavailable in this project.");
-    pr = found;
+    ) {
+      // The task that links it can be in the part that is missing.
+      const unread = data.errors[taskErrors[project.tasks.tracker]];
+      return planning.planned && unread
+        ? error(502, unread)
+        : error(404, "Pull request unavailable in this project.");
+    }
+    pr = found ?? undefined;
   }
   if (
     prNumber &&
@@ -244,6 +278,19 @@ export async function launch(
       409,
       "Feedback fixes require a current head branch in this repository.",
     );
+  // A child that Ducky could not read would be missing from the prompt.
+  const partial = data.errors[taskErrors[project.tasks.tracker]];
+  if (
+    (planning.check || planning.planned) &&
+    taskId &&
+    request.includeRelated !== false &&
+    partial
+  )
+    return error(
+      502,
+      "Ducky cannot read every related task, so it cannot plan with their IDs. " +
+        partial,
+    );
   const expected = launchPrompt(request, {
     ...data,
     prs: pr ? [pr] : [],
@@ -251,8 +298,11 @@ export async function launch(
     issues: [],
     projects: [project],
   });
-  if (expected !== prompt)
-    return error(409, "Refresh the task and review the updated prompt.");
+  if (expected !== prompt && !planning.asApproved)
+    return error(
+      409,
+      "The prompt would now be different. Refresh the task and review it.",
+    );
   const orchestrator = services.orchestrators.find(
     (o) => o.id === request.orchestrator,
   );
@@ -266,12 +316,14 @@ export async function launch(
       projects,
       project.sourceId,
       request,
+      planning.planned,
     );
     if (typeof chosen !== "string") return chosen;
     account = chosen;
   }
   const problem = await validateModel(orchestrator, request, account);
   if (problem) return problem;
+  if (planning.check) return { status: 200, body: {} };
   const shared =
     worktreeId ??
     catalog.agents.find((a) => a.id === existingAgentId)?.workspace.id;
@@ -388,10 +440,21 @@ export async function launch(
       if (!base)
         return error(409, "Set origin/HEAD before launching a worktree.");
       start = () =>
-        orchestrator.launch(ref, base, launchBranch(requestId), input);
+        orchestrator.launch(
+          ref,
+          base,
+          launchBranch(requestId),
+          input,
+          async () => {
+            const refusal = planning.gate?.();
+            if (refusal) throw new NotStarted(refusal);
+          },
+        );
     }
     if (!projects.enabled().has(project.sourceId))
       return error(404, "Project disabled.");
+    const refusal = planning.gate?.();
+    if (refusal) return error(409, refusal);
     const record: Assignment = {
       requestId,
       projectId,
@@ -409,6 +472,7 @@ export async function launch(
       agentsBefore,
       createdAt: new Date().toISOString(),
       status: "uncertain",
+      planned: planning.planned,
     };
     if (!projects.reserve(record, digest))
       return replay() ?? error(409, "Refresh the launch history.");
@@ -429,7 +493,11 @@ export async function launch(
     }
   };
   return (shared ? alone(shared, begin) : begin()).catch((problem) => {
-    if (problem instanceof NotStarted) return error(409, problem.message);
+    if (problem instanceof NotStarted)
+      return error(
+        planning.planned && problem.temporary ? 502 : 409,
+        problem.message,
+      );
     throw problem;
   });
 }

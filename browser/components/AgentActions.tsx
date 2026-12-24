@@ -6,6 +6,7 @@ import {
   orchestratorNames,
   type DuckyProject,
   type LaunchRequest,
+  type Plan,
   type ProfileId,
   type Snapshot,
 } from "../../shared/schema.ts";
@@ -20,6 +21,8 @@ export type Draft = {
   source?: Source;
   reuse?: boolean;
   prNumber?: number;
+  // The plan that this form changes.
+  plan?: Plan;
 };
 
 export type Launch = LaunchRequest & { prompt: string };

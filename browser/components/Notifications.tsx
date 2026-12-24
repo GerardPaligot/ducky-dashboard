@@ -12,7 +12,11 @@ const path = "/api/notifications";
 const initial: NotificationChoices = { agents: true, prs: true, titles: false };
 
 const options: [keyof NotificationChoices, string, string][] = [
-  ["agents", "Agents", "An agent finishes, fails or needs input."],
+  [
+    "agents",
+    "Agents",
+    "An agent finishes, fails or needs input. A planned agent starts or needs you.",
+  ],
   [
     "prs",
     "Pull requests",

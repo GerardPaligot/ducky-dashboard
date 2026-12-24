@@ -48,15 +48,18 @@ export function useAccount({
   place,
   demo,
   enabled,
+  initial = "",
 }: {
   orchestrator: OrchestratorId;
   provider: Provider;
   place: Place;
   demo: boolean;
   enabled: boolean;
+  // The account of a plan that is being changed.
+  initial?: string;
 }) {
   const scope = orchestrator + "." + provider;
-  const [choice, setChoice] = useState({ scope, id: "" });
+  const [choice, setChoice] = useState({ scope, id: initial });
   // Read once for each form and after a refusal, so the choice cannot change under the user.
   const query = useQuery({
     enabled,

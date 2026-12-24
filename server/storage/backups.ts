@@ -70,11 +70,26 @@ export function copyNeeded(dbPath: string, commit: string) {
   return statSync(copy).mtime.toISOString();
 }
 
+// An older copy can hold a plan that has started since. Only the owner can tell.
+function pausePlans(path: string) {
+  const db = new DatabaseSync(path);
+  try {
+    const known = db
+      .prepare("SELECT 1 FROM sqlite_master WHERE name='plansPaused'")
+      .get();
+    if (known && db.prepare("SELECT 1 FROM plans").get())
+      db.exec("INSERT OR IGNORE INTO plansPaused VALUES (1)");
+  } finally {
+    db.close();
+  }
+}
+
 // Ducky must be stopped. Returns where the replaced database went.
 export function restore(dbPath: string, name: string) {
   const folder = backupFolder(dbPath);
   const draft = dbPath + ".new";
   copyFileSync(join(folder, name), draft);
+  pausePlans(draft);
   const replaced = join(folder, "replaced.sqlite");
   // An unfinished write must stay with the database that it belongs to.
   for (const end of ["", "-journal"]) {

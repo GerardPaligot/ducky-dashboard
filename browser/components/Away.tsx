@@ -16,6 +16,8 @@ const tones: Record<ActivityKind, string> = {
   "pr-merged": "passed",
   "pr-closed": "idle",
   "task-added": "idle",
+  "plan-started": "running",
+  "plan-attention": "waiting",
 };
 
 const first = 6;

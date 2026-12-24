@@ -7,6 +7,7 @@ import {
   issueEntry,
   key,
   label,
+  planEntry,
   prEntry,
   taskEntry,
 } from "../lib/work.ts";
@@ -28,6 +29,7 @@ export function SearchPanel({
     ...data.tasks.map(taskEntry),
     ...data.prs.map(prEntry),
     ...data.issues.map(issueEntry),
+    ...(data.plans?.list ?? []).map(planEntry),
   ];
   const results = [
     ...pages

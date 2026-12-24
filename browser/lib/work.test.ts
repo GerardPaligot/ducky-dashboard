@@ -4,6 +4,8 @@ import {
   type Agent,
   type DuckyProject,
   type PR,
+  type Plan,
+  type PlanState,
   type Snapshot,
   type Task,
 } from "../../shared/schema.ts";
@@ -17,6 +19,7 @@ import {
   label,
   linked,
   prEntry,
+  queue,
   stateLabel,
   projectFor,
   taskEntry,
@@ -300,4 +303,44 @@ test("An update shows the CI result only when the PR has one", () => {
     tone: "passed",
   });
   assert.deepEqual(update(undefined), { label: "#7", tone: "idle" });
+});
+
+test("A plan needs attention once Ducky cannot start it by itself", () => {
+  const plan = (title: string, state: PlanState): Plan => ({
+    id: crypto.randomUUID(),
+    title,
+    awaited: "Working",
+    condition: { type: "agent", id: agent.id },
+    request: {
+      requestId: crypto.randomUUID(),
+      projectId: crypto.randomUUID(),
+      orchestrator: "paseo",
+      provider: "codex",
+      profile: "auto",
+      instructions: "",
+      prompt: "Do it",
+    },
+    createdAt: new Date().toISOString(),
+    state,
+  });
+  const items = queue({
+    ...data,
+    plans: {
+      paused: false,
+      list: [
+        plan("Held", { kind: "waiting", note: "Ducky cannot check Orca." }),
+        plan("Refused", { kind: "stopped", reason: "The agent failed." }),
+        plan("Unsure", { kind: "unconfirmed", reason: "No answer." }),
+      ],
+    },
+  });
+  assert.deepEqual(
+    items.map((i) => [i.entry.value.title, i.reason]),
+    [
+      ["Refused", "Plan · Not started"],
+      ["Unsure", "Plan · Unconfirmed"],
+      ["Fix example/checkout", "Changes requested"],
+      ["Fix example/tools", "Changes requested"],
+    ],
+  );
 });

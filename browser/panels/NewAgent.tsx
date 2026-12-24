@@ -1,6 +1,6 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { useQuery } from "@tanstack/react-query";
-import { Rocket } from "lucide-react";
+import { Clock, Rocket } from "lucide-react";
 import { useState } from "react";
 import {
   AccountField,
@@ -18,6 +18,7 @@ import {
   defaultOrchestrator,
   firstOrchestrator,
 } from "../components/OrchestratorSelect.tsx";
+import { ConditionPicker, conditionItem } from "../components/Plans.tsx";
 import { uncheckedNote } from "../components/TaskState.tsx";
 import { demoModels, demoWorktree } from "../lib/demo.ts";
 import { blockers, linkedTasks, projectFor, type Entry } from "../lib/work.ts";
@@ -29,6 +30,7 @@ import {
   reviews,
 } from "../../shared/launch.ts";
 import { repositoryOf, taskPRs } from "../../shared/links.ts";
+import { canPlan, planLimits } from "../../shared/plans.ts";
 import {
   instructionLimit,
   launchModels,
@@ -37,6 +39,8 @@ import {
   profiles,
   worktreeOffer,
   type Action,
+  type Agent,
+  type Condition,
   type DuckyProject,
   type OrchestratorId,
   type ProfileId,
@@ -58,7 +62,10 @@ type AgentProps = {
       project: DuckyProject;
       initialTask?: Task;
       draft: Draft;
-      submit: (value: Launch) => void;
+      // The agents of every project, and how many are planned.
+      agents: Agent[];
+      planned: number;
+      submit: (value: Launch, condition?: Condition) => void;
     }
   | { entry?: Entry; submit: (value: Action) => void }
 );
@@ -92,7 +99,17 @@ export function NewAgent(props: AgentProps) {
   const entry = "entry" in props ? props.entry : undefined;
   const draft = "draft" in props ? props.draft : undefined;
   const source = draft?.source;
-  const sourcePR = source?.kind === "PR" ? source.value : undefined;
+  const plan = draft?.plan;
+  const sourcePR =
+    source?.kind === "PR"
+      ? source.value
+      : plan && !plan.request.taskId
+        ? data.prs.find(
+            (p) =>
+              p.number === plan.request.prNumber &&
+              repositoryOf(p.url) === project?.repository.toLowerCase(),
+          )
+        : undefined;
   const linked = source?.kind === "Agent" ? linkedTasks(source, data) : [];
   const initialId = source
     ? linked.length === 1
@@ -112,10 +129,12 @@ export function NewAgent(props: AgentProps) {
     return "";
   });
   const agent = agents.find((a) => a.id === agentId);
-  const [taskId, setTaskId] = useState(initialId ?? "");
+  const [taskId, setTaskId] = useState(
+    plan ? (plan.request.taskId ?? "") : (initialId ?? ""),
+  );
   const [profile, setProfile] = useState<ProfileId>(draft?.profile ?? "auto");
-  const [orchestrator, setTool] = useState(() =>
-    firstOrchestrator(demo, tools),
+  const [orchestrator, setTool] = useState(
+    () => plan?.request.orchestrator ?? firstOrchestrator(demo, tools),
   );
   // Name the tool whenever it is not simply the default.
   const [preferred] = useState(() => defaultOrchestrator(demo));
@@ -125,9 +144,11 @@ export function NewAgent(props: AgentProps) {
     orchestrator !== preferred;
   const settingsKey = (id: ProfileId, tool = orchestrator) =>
     `ducky.${demo ? "demo" : "live"}.defaults.${tool === "paseo" ? "" : tool + "."}${id}`;
-  const [settings, setSettings] = useState(() =>
-    savedSettings(settingsKey(profile)),
-  );
+  const [settings, setSettings] = useState<Settings>(() => {
+    if (!plan) return savedSettings(settingsKey(profile));
+    const { provider, model, reasoning } = plan.request;
+    return { provider, model, reasoning };
+  });
   const [message, setMessage] = useState("");
   function changeSettings(next: Settings) {
     setSettings(next);
@@ -155,6 +176,7 @@ export function NewAgent(props: AgentProps) {
       : { run: entry?.kind === "Task" ? entry.value.id : "" },
     demo,
     enabled: !reuse,
+    initial: plan?.request.account,
   });
   const { account } = accounts;
   const catalog = useQuery({
@@ -184,10 +206,14 @@ export function NewAgent(props: AgentProps) {
   const levels = current?.thinkingOptionIds ?? [];
   const unavailable =
     !!model && (!current || (!!reasoning && !levels.includes(reasoning)));
-  const [number, setNumber] = useState(sourcePR?.number ?? draft?.prNumber);
-  const [includeRelated, setIncludeRelated] = useState(false);
-  const [instructions, setInstructions] = useState(() =>
-    initialInstructions(entry),
+  const [number, setNumber] = useState(
+    plan?.request.prNumber ?? sourcePR?.number ?? draft?.prNumber,
+  );
+  const [includeRelated, setIncludeRelated] = useState(
+    plan?.request.includeRelated ?? false,
+  );
+  const [instructions, setInstructions] = useState(
+    () => plan?.request.instructions ?? initialInstructions(entry),
   );
   const [requestId] = useState(() => crypto.randomUUID());
   const detail = useTask(project, taskId, demo);
@@ -203,8 +229,12 @@ export function NewAgent(props: AgentProps) {
     pr &&
     ((profile === "review-fixer" && !canFixFeedback(pr)) ||
       (sourcePR && sourcePR.headRefOid !== pr.headRefOid));
+  const [later, setLater] = useState(!!plan);
+  const plannable = !!project && !reuse && canPlan(profile);
+  // A planned agent always gets a new worktree.
+  const planning = plannable && later;
   const offer = useQuery({
-    enabled: !!project && !reuse && !!pr,
+    enabled: !planning && !!project && !reuse && !!pr,
     queryKey: [
       "worktree",
       project?.id,
@@ -233,8 +263,10 @@ export function NewAgent(props: AgentProps) {
   const reason = offer.isError
     ? "Ducky could not check the worktree of this pull request."
     : offer.data && "reason" in offer.data && offer.data.reason;
-  const [separate, setSeparate] = useState(false);
-  const worktreeId = separate ? undefined : existing;
+  const [separate, setSeparate] = useState(
+    !!plan?.request.prNumber && !plan.request.worktreeId,
+  );
+  const worktreeId = separate || planning ? undefined : existing;
   const common = {
     requestId,
     ...(agent
@@ -274,7 +306,42 @@ export function NewAgent(props: AgentProps) {
       : ""
     : globalPrompt(global);
   const required = profile === "custom" || (!project && !global.taskId);
+  const [condition, setCondition] = useState({
+    type: plan?.condition.type ?? ("agent" as const),
+    item: plan ? conditionItem(plan.condition) : "",
+  });
+  const full =
+    !plan && "planned" in props && props.planned >= planLimits.planned;
+  const open = waitsFor?.open ?? [];
+  const others = data.tasks.filter(
+    (t) => !t.completed && t.id !== taskId && !open.some((o) => o.id === t.id),
+  );
+  const awaitable = {
+    agent: ("agents" in props ? props.agents : [])
+      .filter((a) => a.status === "running" || a.status === "waiting")
+      .map((a) => ({
+        name: `${a.title} · ${a.workspace?.name ?? a.provider}`,
+        condition: { type: "agent" as const, id: a.id },
+      })),
+    pr: data.prs
+      .filter((p) => repositoryOf(p.url) === project?.repository.toLowerCase())
+      .map((p) => ({
+        name: `#${p.number} · ${p.title}`,
+        condition: { type: "pr" as const, number: p.number },
+      })),
+    task: [...open, ...others].map((t) => ({
+      name: t.title,
+      condition: { type: "task" as const, id: t.id },
+    })),
+  };
+  const awaited = awaitable[condition.type].find(
+    (o) => conditionItem(o.condition) === condition.item,
+  )?.condition;
+  const unplanned = plan
+    ? !planning || !awaited
+    : planning && (!awaited || full);
   const blocked =
+    unplanned ||
     (reuse
       ? !agent
       : unavailable || !account || !tools.includes(orchestrator)) ||
@@ -285,7 +352,8 @@ export function NewAgent(props: AgentProps) {
     (required && !instructions.trim());
   function submit() {
     if ("project" in props) {
-      if (request) props.submit({ ...request, prompt });
+      if (request)
+        props.submit({ ...request, prompt }, planning ? awaited : undefined);
     } else
       props.submit({
         ...global,
@@ -297,7 +365,13 @@ export function NewAgent(props: AgentProps) {
   return (
     <>
       <Dialog.Title>
-        {reuse ? "Reuse agent" : project ? "New agent" : "New run"}
+        {plan
+          ? "Change planned agent"
+          : reuse
+            ? "Reuse agent"
+            : project
+              ? "New agent"
+              : "New run"}
       </Dialog.Title>
       {sourcePR && (
         <strong>
@@ -575,7 +649,7 @@ export function NewAgent(props: AgentProps) {
         {task && number && !pr && (
           <p role="alert">This PR is unavailable. Select another PR.</p>
         )}
-        {project && !reuse && pr && (
+        {project && !reuse && pr && !planning && (
           <>
             <label>
               Worktree
@@ -618,6 +692,49 @@ export function NewAgent(props: AgentProps) {
             onChange={(e) => setInstructions(e.target.value)}
           />
         </label>
+        {project && !reuse && !canPlan(profile) && (
+          <small>
+            Review fixer can push, so it cannot be planned. It only starts when
+            you start it.
+          </small>
+        )}
+        {plannable && (
+          <fieldset className="plan-choice">
+            <legend className="sr-only">Start</legend>
+            {!plan && (
+              <div className="flex flex-wrap gap-4">
+                {[false, true].map((value) => (
+                  <label key={String(value)}>
+                    <input
+                      type="radio"
+                      name="start"
+                      checked={later === value}
+                      onChange={() => {
+                        setLater(value);
+                        if (value && !condition.item && open.length)
+                          setCondition({ type: "task", item: open[0].id });
+                      }}
+                    />
+                    {value ? "Start later" : "Start now"}
+                  </label>
+                ))}
+              </div>
+            )}
+            {later && (
+              <ConditionPicker
+                value={condition}
+                change={setCondition}
+                options={awaitable[condition.type]}
+              />
+            )}
+            {later && full && (
+              <small role="alert">
+                {planLimits.planned} agents are already planned. Cancel one in
+                Overview first.
+              </small>
+            )}
+          </fieldset>
+        )}
         {profile === "review-fixer" && <p>{feedback}</p>}
         {profile === "challenger" && (
           <p>
@@ -664,8 +781,16 @@ export function NewAgent(props: AgentProps) {
             disabled={blocked || busy}
             onClick={submit}
           >
-            <Rocket />
-            {reuse ? "Send to agent" : project ? "Launch agent" : "Start run"}
+            {planning ? <Clock /> : <Rocket />}
+            {plan
+              ? "Save plan"
+              : planning
+                ? "Plan agent"
+                : reuse
+                  ? "Send to agent"
+                  : project
+                    ? "Launch agent"
+                    : "Start run"}
           </button>
         </div>
       </fieldset>

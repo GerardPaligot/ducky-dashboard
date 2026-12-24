@@ -259,6 +259,40 @@ export function createSources(read: Read) {
       .parse(await read("gh", ["pr", "view", url, "--json", "state"]));
     return row.state;
   }
+  // Never cached, because a planned agent starts on this answer.
+  async function readMerge(repository: string, number: number) {
+    if (!validRepository(repository)) throw Error("Invalid repository");
+    const row = z
+      .object({
+        number: z.int(),
+        url: z.string(),
+        title: z.string(),
+        state: z.enum(["MERGED", "CLOSED", "OPEN"]),
+        baseRefName: z.string(),
+        mergeCommit: z
+          .object({ oid: z.string().regex(/^[a-f0-9]{40}$/) })
+          .nullish(),
+      })
+      .parse(
+        await read("gh", [
+          "pr",
+          "view",
+          String(number),
+          "--repo",
+          repository,
+          "--json",
+          "number,url,title,state,baseRefName,mergeCommit",
+        ]),
+      );
+    if (!matchesRepo(row, repository) || row.number !== number)
+      throw Error("Another repository answered");
+    return {
+      title: row.title,
+      state: row.state,
+      base: row.baseRefName,
+      commit: row.mergeCommit?.oid,
+    };
+  }
   // A link to a pull request that was merged or closed says nothing about the
   // work that is left. One that cannot be read may be open.
   async function withoutClosedPRs(tasks: Task[], prs: Pick<PR, "url">[]) {
@@ -543,6 +577,18 @@ export function createSources(read: Read) {
     (tree) => tree.partial,
   );
 
+  const treeKey = (
+    { kind, id }: Extract<TaskSource, { tracker: "asana" }>,
+    repository: string,
+  ) => [kind, id, validRepository(repository) ? repository : ""].join(":");
+
+  // For a planned start, which must not rely on an older list.
+  function forgetTasks(source: TaskSource, repository: string) {
+    if (source.tracker === "asana")
+      projectTasks.forget(treeKey(source, repository));
+    else issueLists.forget(repository);
+  }
+
   async function readProjectSources(
     source: TaskSource,
     repository: string,
@@ -554,9 +600,7 @@ export function createSources(read: Read) {
     if (!valid) errors.github = "Invalid GitHub repository.";
     const [list, prs] = await Promise.all([
       (source.tracker === "asana"
-        ? projectTasks(
-            [source.kind, source.id, valid ? repository : ""].join(":"),
-          )
+        ? projectTasks(treeKey(source, repository))
         : issueTasks(repository)
       ).catch((error: unknown) => {
         errors[taskErrors[source.tracker]] =
@@ -621,9 +665,11 @@ export function createSources(read: Read) {
     searchAsanaProjects,
     getAsanaProject,
     readProjectSources,
+    forgetTasks,
     readTaskDetail,
     readOpenPR,
     readPRState,
+    readMerge,
     readTaskPRs,
   };
 }
@@ -635,8 +681,10 @@ export const {
   searchAsanaProjects,
   getAsanaProject,
   readProjectSources,
+  forgetTasks,
   readTaskDetail,
   readOpenPR,
   readPRState,
+  readMerge,
   readTaskPRs,
 } = createSources(run);

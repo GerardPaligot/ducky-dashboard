@@ -22,6 +22,7 @@ import {
 } from "../../shared/schema.ts";
 import { createDucky } from "../server.ts";
 import { createPaseo } from "./paseo.ts";
+import { NotStarted } from "./index.ts";
 import { createOrca, orca } from "./orca.ts";
 
 process.env.PASEO_HOME = mkdtempSync(join(tmpdir(), "ducky-paseo-home-"));
@@ -1158,4 +1159,32 @@ test("A run from My tasks uses its project's account and can be retried after a 
     accountChanged: true,
   });
   assert.equal(await account(), undefined);
+});
+
+test("A launch that waited in Orca starts nothing when it is no longer wanted", async () => {
+  const f = fixture();
+  f.state.accounts = [personal];
+  const orca = createOrca(f.state.run);
+  const [source] = (await orca.inventory())!.projects;
+  let created = () => {};
+  f.state.creating = new Promise((resolve) => (created = resolve));
+  const start = (requestId: string, ready?: () => Promise<void>) =>
+    orca.launch(
+      source,
+      "origin/main",
+      "ducky/" + requestId,
+      { ...claude, requestId, account: "system", prompt: "Do it." },
+      ready,
+    );
+  let wanted = true;
+  const first = start("one");
+  const second = start("two", async () => {
+    if (!wanted) throw new NotStarted("Paused.");
+  });
+  const refused = assert.rejects(second, NotStarted);
+  wanted = false;
+  created();
+  await first;
+  await refused;
+  assert.equal(f.state.writes.length, 1);
 });
