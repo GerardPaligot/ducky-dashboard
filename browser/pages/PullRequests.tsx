@@ -1,15 +1,28 @@
 import { reviewLabel } from "../lib/labels.ts";
-import { Checks, Empty } from "../components/ui.tsx";
+import { Checks, Empty, Status } from "../components/ui.tsx";
 import { type Open } from "../lib/navigation.ts";
 import {
   approvedFilter,
   isApproved,
   label,
+  prAgents,
   prEntry,
   pullRepository,
 } from "../lib/work.ts";
 import { repositoryOf } from "../../shared/links.ts";
-import { type PR, type Snapshot } from "../../shared/schema.ts";
+import { type Agent, type PR, type Snapshot } from "../../shared/schema.ts";
+
+function AgentCount({ agents = [] }: { agents?: Agent[] }) {
+  const running = agents.filter((a) => a.status === "running").length;
+  return (
+    <Status tone={running ? "running" : "idle"}>
+      {agents.length
+        ? agents.length + (agents.length === 1 ? " agent" : " agents")
+        : "No agents"}
+      {running > 0 && ` · ${running} running`}
+    </Status>
+  );
+}
 
 export function Pulls({
   data,
@@ -21,6 +34,7 @@ export function Pulls({
   open: Open;
 }) {
   const several = list.some((p) => pullRepository(repositoryOf(p.url), data));
+  const agents = prAgents(data);
   return list.length ? (
     list.map((p) => (
       <button
@@ -32,6 +46,7 @@ export function Pulls({
           <span>{pullRepository(repositoryOf(p.url), data)}</span> #{p.number}
         </code>
         <b>{p.title}</b>
+        <AgentCount agents={agents.get(p.url)} />
         <Checks pr={p} />
         <span className={"review " + p.review}>
           {p.draft ? "Draft" : reviewLabel[p.review]}

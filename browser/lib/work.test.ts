@@ -16,6 +16,7 @@ import {
   key,
   label,
   linked,
+  prAgents,
   prEntry,
   stateLabel,
   projectFor,
@@ -76,6 +77,76 @@ test("A PR lists only the agents bound to its repository", () => {
   assert.equal(
     linked(prEntry(tools), data).filter((e) => e.kind === "Agent").length,
     1,
+  );
+});
+
+test("Agents on two PRs of one task stay on their own, and the task lists both", () => {
+  const { prNumber: _, prRepository: __, ...bare } = agent;
+  const first = pr("example/tools", "42");
+  const second = { ...first, number: 8, url: first.url.replace(/7$/, "8") };
+  const on = (id: string, more: Partial<Agent>): Agent => ({
+    ...bare,
+    id,
+    taskId: "42",
+    ...more,
+  });
+  const view: Snapshot = {
+    ...data,
+    prs: [first, second],
+    agents: [
+      on("a", { prNumber: 7, branchPRs: [first.url] }),
+      on("b", { prNumber: 8, branchPRs: [second.url] }),
+      on("none", {}),
+    ],
+  };
+  const ids = (value: PR, all = view) =>
+    linked(prEntry(value), all).flatMap((e) =>
+      e.kind === "Agent" ? [e.value.id] : [],
+    );
+  assert.deepEqual([ids(first), ids(second)], [["a"], ["b"]]);
+  assert.deepEqual(
+    linked(taskEntry(task("42")), view).flatMap((e) =>
+      e.kind === "Agent" ? [e.value.id] : [],
+    ),
+    ["a", "b", "none"],
+  );
+  assert.deepEqual(
+    linked(agentEntry(view.agents[2]), view).map((e) => e.kind),
+    ["Task"],
+  );
+  // With one PR for the task, only the agent without its own joins it. The PR
+  // of "b" is not in this list, which does not make it an agent of the other.
+  const single = { ...view, prs: [first] };
+  assert.deepEqual(ids(first, single), ["a", "none"]);
+  // A PR that the agent names does not hide the one of its branch.
+  const both = on("both", { prNumber: 7, branchPRs: [second.url] });
+  const named = { ...view, agents: [both] };
+  assert.deepEqual(
+    [ids(first, named), ids(second, named)],
+    [["both"], ["both"]],
+  );
+});
+
+test("A PR lists its running agents first, then the most recent", () => {
+  const rows = [
+    ["undated", "idle", ""],
+    ["old", "running", "2026-01-01T00:00:00Z"],
+    ["recent", "waiting", "2026-01-03T00:00:00Z"],
+    ["invalid", "done", "soon"],
+    ["new", "running", "2026-01-02T00:00:00Z"],
+    ["older", "done", "2026-01-01T00:00:00Z"],
+  ] as const;
+  const agents = rows.map(([id, status, updatedAt]) => ({
+    ...agent,
+    id,
+    status,
+    updatedAt,
+  }));
+  assert.deepEqual(
+    prAgents({ ...data, agents })
+      .get(tools.url)
+      ?.map((a) => a.id),
+    ["new", "old", "recent", "older", "undated", "invalid"],
   );
 });
 

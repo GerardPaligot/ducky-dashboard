@@ -255,18 +255,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
       {
         prNumbers: active.flatMap((a) => (a.prNumber ? [a.prNumber] : [])),
         branches: rows.flatMap((a) =>
-          a.branch &&
-          !a.taskId &&
-          !a.prNumber &&
-          !refs.has(a.id) &&
-          !inventory.some(
-            (b) =>
-              b.id !== a.id &&
-              b.branch === a.branch &&
-              !(rows.find((r) => r.id === b.id) ?? b).prNumber,
-          )
-            ? [a.branch]
-            : [],
+          a.branchRepository && a.branch ? [a.branch] : [],
         ),
       },
     );
@@ -309,12 +298,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
         prNumbers: rows.flatMap((a) => (a.prNumber ? [a.prNumber] : [])),
         prUrls: references.flatMap((r) => ("prUrl" in r ? [r.prUrl] : [])),
         branches: rows.flatMap((a) =>
-          a.branch &&
-          !rows.some(
-            (b) => a.id !== b.id && b.branch === a.branch && !b.prNumber,
-          )
-            ? [a.branch]
-            : [],
+          a.branchRepository && a.branch ? [a.branch] : [],
         ),
       },
       visible,

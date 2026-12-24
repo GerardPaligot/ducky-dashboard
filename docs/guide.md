@@ -217,11 +217,14 @@ Open an agent and read **Changes**. It lists the files that differ from the defa
 2. Select a task or pull request under **Linked work** to inspect it.
 3. For all agents in a linked workspace, open **Projects**, select the project, and choose **Agents**.
 
-For agents in the followed repository, Ducky checks a short prefix of the first user request in the local Paseo database when available.
+For agents in the repository of an enabled GitHub project, Ducky checks a short prefix of the first user request in the local Paseo database when available.
 Put one task or issue URL on the first line or use an `Asana:`, `Issue:` or `Task:` line within the first five lines. For PR reviews, put the PR URL on the first line.
 An issue counts only when its repository is linked with **GitHub Issues**, so mentioning the issue of a library does not link the agent to it.
-Ducky only infers a branch link when a single agent and a single local PR share that branch.
 **Mentioned in request** shows a reference, which can point to related work. The lookup passes only matched references to Ducky. Remote Paseo servers and missing local databases skip this lookup.
+
+A pull request lists every agent whose folder is on its branch, the running ones first. Each of them is also linked to the tasks that the pull request names, and keeps its own task. The default branch, a fork and another repository with the same branch name link nothing.
+An agent without a pull request of its own appears on the one of its task, if the task has a single one.
+A project shows only the agents of its workspace and those launched from it. For the complete list, open the pull request from the **Pull requests** page. Each row there shows how many agents it has and how many are running.
 
 A matching name alone never assigns an agent to a task. Ducky lists it as **Same name**, and the task stays in **Open tasks**.
 Launch from **My tasks** or, for an Asana task, set the Paseo agent label `asana=<numeric task ID>` at launch. Orca has no labels, and Ducky cannot read an Orca agent's first request, so launch those agents from Ducky to link them. Include the task URL on the PR's `Asana:` line, or write `Fixes #12` for an issue.

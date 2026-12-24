@@ -754,6 +754,41 @@ test("The author keeps its pull request but cannot be reused while a reviewer wo
   assert.equal((await s.launch(reuse)).status, 200);
 });
 
+test("Every agent in a worktree appears on its pull request, except on the default branch", async (t) => {
+  // Not the followed checkout, so only the linked project knows the branch.
+  const f = fixture();
+  f.paseo.agents.push(
+    f.paseoAgent("first"),
+    f.paseoAgent("second", { status: "running" }),
+    f.paseoAgent("visitor", { workspaceId: "base" }),
+    f.paseoAgent("main", { workspaceId: "base", cwd: f.root }),
+    f.paseoAgent("lost", { cwd: join(f.tree, "elsewhere") }),
+  );
+  const s = await serve(t, f);
+  const listed = async (route: string) => {
+    const view: Snapshot = await s.get(route);
+    return Object.fromEntries(
+      view.agents.map((a) => [a.id, a.branchPRs?.length ?? 0]),
+    );
+  };
+  const working = { first: 1, second: 1, lost: 0 };
+  assert.deepEqual(await listed("snapshot"), {
+    ...working,
+    visitor: 1,
+    main: 0,
+  });
+  assert.deepEqual(await listed("projects/" + s.projectId), working);
+  const { agents }: Snapshot = await s.get("snapshot");
+  const main = agents.find((a) => a.id === "main");
+  assert.deepEqual([main?.branch, main?.branchRepository], ["main", undefined]);
+  // Even a pull request from the default branch gets none of its agents.
+  f.pr.branch = "main";
+  assert.equal((await listed("snapshot")).main, 0);
+  // Ducky links the branch when it cannot tell which one is the default.
+  f.git(f.root, "symbolic-ref", "--delete", "refs/remotes/origin/HEAD");
+  assert.equal((await listed("snapshot")).main, 1);
+});
+
 test("An agent without a pull request still gets a new worktree", async (t) => {
   const f = fixture();
   const s = await serve(t, f);

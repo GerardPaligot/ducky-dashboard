@@ -20,6 +20,12 @@ export function agentPR<P extends Pick<PR, "number" | "url">>(
   return sameNumber.length === 1 ? sameNumber[0] : undefined;
 }
 
+// Several agents can share a branch, and one branch can have several PRs.
+export function agentPRs(agent: Agent, prs: PR[]): PR[] {
+  const named = agentPR(agent, prs);
+  return prs.filter((p) => p === named || agent.branchPRs?.includes(p.url));
+}
+
 export function linksTask(pr: PR, task: Pick<Task, "id" | "prUrls">): boolean {
   return (
     pr.taskId === task.id ||

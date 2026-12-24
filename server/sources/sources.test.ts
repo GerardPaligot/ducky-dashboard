@@ -697,11 +697,12 @@ test("project reads include unassigned tasks and only linked open PRs for the se
     }
     if (command === "gh") {
       assert.ok(args.includes("team/mobile") && !args.includes("--author"));
-      return [5, 8, 9].map((number) => ({
+      // 10 is from the branch of 8, and 11 from the same name in a fork.
+      return [5, 8, 9, 10, 11].map((number) => ({
         ...pr,
         number,
-        headRefName: "feature-" + number,
-        isCrossRepository: false,
+        headRefName: "feature-" + (number > 9 ? 8 : number),
+        isCrossRepository: number === 11,
         url: "https://github.com/team/mobile/pull/" + number,
         body: number === 5 ? pr.body : "",
       }));
@@ -729,7 +730,7 @@ test("project reads include unassigned tasks and only linked open PRs for the se
   );
   assert.deepEqual(
     workspace.prs.map((p) => p.number),
-    [5, 8, 9],
+    [5, 8, 9, 10],
   );
   assert.deepEqual(data.tasks[0]?.prUrls, [
     "https://github.com/team/mobile/pull/9",

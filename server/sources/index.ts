@@ -595,10 +595,6 @@ export function createSources(read: Read) {
     const taskIds = new Set(tasks.map((t) => t.id));
     const urls = new Set(tasks.flatMap((t) => t.prUrls ?? []));
     const numbers = new Set(hints?.prNumbers);
-    for (const branch of hints?.branches ?? []) {
-      const matches = prs.filter((p) => p.branch === branch);
-      if (matches.length === 1) numbers.add(matches[0].number);
-    }
     return {
       tasks,
       prs: await resolvePRs(
@@ -607,6 +603,7 @@ export function createSources(read: Read) {
             // The project is the repository.
             source.tracker === "github" ||
             numbers.has(pr.number) ||
+            (pr.branch && hints?.branches.includes(pr.branch)) ||
             urls.has(pr.url.toLowerCase()) ||
             pr.taskIds.some((id) => taskIds.has(id)),
         ),

@@ -16,6 +16,7 @@ const agent: Agent = {
   updatedAt: "",
   status: "idle",
   branch: "fix",
+  branchRepository: "Org/Repo",
 };
 const data: Snapshot = {
   agents: [agent],
@@ -52,14 +53,17 @@ const data: Snapshot = {
   errors: {},
 };
 
-test("A workspace can identify a project without assigning every agent to its current branch", () => {
+test("Every agent on a branch links to its PR and tasks, and identifies the workspace's project", () => {
   const agents = connect(
     { ...data, agents: [agent, { ...agent, id: "b", taskId: "1" }] },
     new Map(),
   );
-  assert.deepEqual(agents[0].taskLinks, []);
-  assert.equal(agents[0].prNumber, undefined);
+  assert.deepEqual(agents[0].taskLinks, [{ taskId: "1", via: "branch" }]);
   assert.deepEqual(agents[1].taskLinks, [{ taskId: "1", via: "agent" }]);
+  for (const a of agents) {
+    assert.equal(a.prNumber, 1);
+    assert.deepEqual(a.branchPRs, [data.prs[0].url]);
+  }
   assert.deepEqual(
     taskPRs("1", data).map((p) => p.number),
     [1, 2],
@@ -79,18 +83,63 @@ test("A workspace can identify a project without assigning every agent to its cu
     0,
   );
 });
-test("A single agent can follow a local branch to a PR and task. A fork cannot claim that branch", () => {
-  assert.deepEqual(connect(data, new Map())[0].taskLinks, [
+test("A fork, another repository and an unknown repository cannot claim an agent's branch", () => {
+  const link = (more: Partial<Agent>, isCrossRepository = false) => {
+    const prs = [{ ...data.prs[0], isCrossRepository }];
+    const agents = [{ ...agent, ...more }];
+    const [linked] = connect({ ...data, agents, prs }, new Map());
+    return [linked.prNumber, linked.branchPRs?.length, linked.taskLinks];
+  };
+  const none = [undefined, undefined, []];
+  assert.deepEqual(link({}), [1, 1, [{ taskId: "1", via: "branch" }]]);
+  assert.deepEqual(link({}, true), none);
+  assert.deepEqual(link({ branchRepository: "org/else" }), none);
+  assert.deepEqual(link({ branchRepository: undefined }), none);
+});
+
+test("An agent keeps its own task and gains those of its named PR, then of its branch", () => {
+  const prs = [data.prs[0], { ...data.prs[1], taskIds: ["2", "1"] }];
+  const tasks = ["1", "2", "3"].map((id) => ({ id, title: id, url: "" }));
+  const link = (more: Partial<Agent>, prUrl?: string) =>
+    connect(
+      { ...data, prs, tasks, agents: [{ ...agent, ...more }] },
+      new Map(prUrl ? [[agent.id, { prUrl }]] : []),
+    )[0];
+  const own = link({ taskId: "3" });
+  assert.deepEqual(own.taskLinks, [
+    { taskId: "3", via: "agent" },
     { taskId: "1", via: "branch" },
   ]);
+  assert.deepEqual([own.taskId, own.prNumber, own.prVia], ["3", 1, "branch"]);
+  const named = link({ taskId: "3", prNumber: 2, prRepository: "org/repo" });
+  assert.deepEqual(named.taskLinks, [
+    { taskId: "3", via: "agent" },
+    { taskId: "2", via: "title" },
+    { taskId: "1", via: "title" },
+  ]);
+  assert.deepEqual([named.prNumber, named.branchPRs], [2, [prs[0].url]]);
+  const asked = link({}, prs[1].url);
+  assert.deepEqual([asked.prNumber, asked.prVia], [2, "request"]);
+  assert.deepEqual(asked.branchPRs, [prs[0].url]);
+  // A PR that is not open does not hide the one of the branch.
+  assert.equal(link({ prNumber: 99 }).prNumber, 1);
+  assert.equal(link({ prNumber: 99, branch: "other" }).prNumber, 99);
+});
+
+test("An agent links to every PR of its branch", () => {
+  const prs = data.prs.map((p) => ({
+    ...p,
+    branch: "fix",
+    isCrossRepository: false,
+  }));
+  const [linked] = connect({ ...data, prs }, new Map());
+  assert.equal(linked.prNumber, 1);
   assert.deepEqual(
-    connect(
-      { ...data, prs: [{ ...data.prs[0], isCrossRepository: true }] },
-      new Map(),
-    )[0].taskLinks,
-    [],
+    linked.branchPRs,
+    prs.map((p) => p.url),
   );
 });
+
 test("Paseo request lookup keeps only an unambiguous initial reference from eligible agents", () => {
   const db = new DatabaseSync(":memory:");
   try {
@@ -124,9 +173,19 @@ test("Paseo request lookup keeps only an unambiguous initial reference from elig
 
 test("Only a unique title can suggest a task, and only this repository's PR URL can suggest a PR", () => {
   const a = { ...agent, title: " fix   IT " };
-  assert.deepEqual(connect({ ...data, agents: [a] }, new Map())[0].taskLinks, [
-    { taskId: "1", via: "name" },
+  assert.deepEqual(
+    connect({ ...data, agents: [a], prs: [] }, new Map())[0].taskLinks,
+    [{ taskId: "1", via: "name" }],
+  );
+  // A name that matches does not hide the branch.
+  const named = { ...data.tasks[0], id: "2", prUrls: [] };
+  const tasks = [{ ...data.tasks[0], title: "Other" }, named];
+  const [both] = connect({ ...data, agents: [a], tasks }, new Map());
+  assert.deepEqual(both.taskLinks, [
+    { taskId: "1", via: "branch" },
+    { taskId: "2", via: "name" },
   ]);
+  assert.equal(both.prNumber, 1);
   const duplicate = {
     ...data,
     agents: [a],
@@ -134,12 +193,13 @@ test("Only a unique title can suggest a task, and only this repository's PR URL 
     prs: [],
   };
   assert.deepEqual(connect(duplicate, new Map())[0].taskLinks, []);
+  // The PR of another repository links nothing, so only the branch remains.
   assert.deepEqual(
     connect(
       data,
       new Map([[agent.id, { prUrl: "https://github.com/else/repo/pull/1" }]]),
     )[0].taskLinks,
-    [],
+    [{ taskId: "1", via: "branch" }],
   );
   assert.deepEqual(
     connect(data, new Map([[agent.id, { prUrl: data.prs[0].url }]]))[0]
@@ -218,8 +278,9 @@ test("An agent never links to a PR of another repository", () => {
   });
   for (const from of [agent, { ...agent, branch: "other", prNumber: 1 }]) {
     const link = (repository: string) => {
+      const agents = [{ ...from, branchRepository: repository }];
       const [linked] = connect(
-        { ...data, agents: [from], sources: [source(repository)] },
+        { ...data, agents, sources: [source(repository)] },
         new Map(),
       );
       return [linked.taskLinks?.length, agentPR(linked, data.prs)?.number];

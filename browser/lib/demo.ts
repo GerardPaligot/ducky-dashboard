@@ -427,6 +427,7 @@ export const demo: Snapshot = {
           : [{ taskId: asanaTasks[i].id, via: i === 2 ? "branch" : "agent" }],
       prNumber: i < 5 ? prs[i].number : undefined,
       prVia: i < 5 ? "branch" : undefined,
+      branchPRs: i < 5 ? [prs[i].url] : undefined,
       provider,
       // Ducky did not start the session in Orca, so its account is unknown.
       account:
@@ -440,6 +441,30 @@ export const demo: Snapshot = {
       updatedAt: ago(minutes),
       branch: i < 5 ? prs[i].branch : undefined,
     })),
+    // They share the worktree and the branch of the "Profile cold starts" session.
+    ...(
+      [
+        ["trace", "Claude", "running", "Trace the first frame", 9],
+        ["baseline", "Codex", "idle", "Record a startup baseline", 26],
+      ] as const
+    ).map<Agent>(([id, provider, status, title, minutes]) => ({
+      id: "demo-" + id,
+      orchestrator: "paseo",
+      canStop: true,
+      canOpen: false,
+      title,
+      workspace: { id: "ws-2", name: "Performance" },
+      taskLinks: [{ taskId: asanaTasks[2].id, via: "branch" }],
+      prNumber: prs[2].number,
+      prVia: "branch",
+      branchPRs: [prs[2].url],
+      provider,
+      account: provider.toLowerCase(),
+      status,
+      stage: status === "running" ? "Reading traces" : "Idle",
+      updatedAt: ago(minutes),
+      branch: prs[2].branch,
+    })),
     {
       id: "demo-review",
       orchestrator: "paseo",
@@ -447,6 +472,9 @@ export const demo: Snapshot = {
       canOpen: false,
       workspace: { id: "review", name: "Review" },
       branch: "test/tab-restore",
+      prNumber: 8426,
+      prVia: "branch",
+      branchPRs: [pullUrl(8426)],
       provider: "codex",
       account: "codex",
       title: "Review tab restoration",

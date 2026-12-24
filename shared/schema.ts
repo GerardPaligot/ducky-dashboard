@@ -29,6 +29,11 @@ export const agent = z.object({
   status: z.enum(["running", "waiting", "idle", "failed", "done"]),
   taskId: text.optional(),
   branch: text.optional(),
+  // The GitHub repository of `branch`. Absent when Ducky does not know it, and
+  // on the default branch, which links nothing.
+  branchRepository: text.optional(),
+  // The URLs of the open pull requests from `branch`.
+  branchPRs: z.array(text).optional(),
   cwd: text.optional(),
   stage: text.optional(),
   url: text.optional(),

@@ -260,7 +260,7 @@ try {
   await page.keyboard.press("Escape");
   await inspectCard("Restore focus on reopen");
   await page.keyboard.press("Escape");
-  await feedback("#8426", "8426");
+  await feedback("Test tab restore on API 35", "8426");
   await button("Cancel").click();
   await page.keyboard.press("Escape");
   await map.getByRole("searchbox").fill("#8431");
@@ -661,11 +661,38 @@ try {
     await review(noCI),
     await review(map.locator(".pull").filter({ hasText: "android #8431" })),
   );
+  const busy = map.locator(".pull").filter({ hasText: "android #8429" });
+  const count = busy.getByText("3 agents · 2 running", { exact: true });
+  await count.waitFor();
+  await noCI.getByText("No agents", { exact: true }).waitFor();
   await shots("pulls-dark");
   await page.setViewportSize({ width: 390, height: 844 });
   assert(await map.evaluate((el) => el.scrollWidth <= el.clientWidth));
+  assert(await count.isVisible());
+  assert(await count.evaluate((el) => el.scrollWidth <= el.clientWidth));
   await shots("pulls-mobile");
+  await busy.click();
+  await dialog.getByText("Linked work").waitFor();
+  assert(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth));
+  await shots("pull-agents-mobile");
   await page.setViewportSize({ width: 1500, height: 1000 });
+  const listed = dialog.locator(".row").filter({ hasText: "Agent" });
+  assert.deepEqual(
+    [
+      await listed.locator("b").allInnerTexts(),
+      await listed.locator(".status").allInnerTexts(),
+    ],
+    [
+      [
+        "Profile cold starts",
+        "Trace the first frame",
+        "Record a startup baseline",
+      ],
+      ["running", "running", "idle"],
+    ],
+  );
+  await shots("pull-agents-dark");
+  await page.keyboard.press("Escape");
   await map.locator(".pull").filter({ hasText: "notes #15" }).click();
   await dialog.getByText("notes #15", { exact: true }).waitFor();
   await dialog.getByText("Address feedback", { exact: true }).waitFor();

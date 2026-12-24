@@ -251,7 +251,11 @@ export function Details({
             <button className="row" key={key(e)} onClick={() => open(e)}>
               <code>{e.kind === "PR" ? label(e, data) : e.kind}</code>
               <b>{e.value.title}</b>
-              <ChevronRight />
+              {e.kind === "Agent" ? (
+                <Status tone={e.value.status}>{e.value.status}</Status>
+              ) : (
+                <ChevronRight />
+              )}
             </button>
           ))}
         </>
