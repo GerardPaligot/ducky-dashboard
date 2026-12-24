@@ -30,6 +30,8 @@ export type Overlay =
   | { kind: "search" }
   | { kind: "start"; entry?: Entry }
   | { kind: "stop"; agent: Agent }
+  // `source` is the panel to return to.
+  | { kind: "publish"; agent: Agent; source?: Entry }
   | { kind: "version"; type: UpdateRequest["type"] };
 
 export function projectRoute() {

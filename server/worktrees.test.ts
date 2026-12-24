@@ -1,311 +1,17 @@
-import { checkout, paseoProviders, unwatched } from "./fixture.ts";
-import { test, type TestContext } from "node:test";
+import { checkout } from "./fixture.ts";
+import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { once } from "node:events";
-import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { prAgents } from "../browser/lib/work.ts";
-import { launchPrompt } from "../shared/launch.ts";
 import {
   type LaunchRequest,
   type OrchestratorId,
-  type PR,
   type Snapshot,
 } from "../shared/schema.ts";
-import { createOrca } from "./orchestrators/orca.ts";
-import { createPaseo } from "./orchestrators/paseo.ts";
-import { createDucky } from "./server.ts";
-
-process.env.PASEO_HOME = mkdtempSync(join(tmpdir(), "ducky-paseo-home-"));
-delete process.env.PASEO_HOST;
+import { fixture, serve, type Fixture } from "./worktrees.fixture.ts";
 
 const tools = ["paseo", "orca"] as const;
-
-// A real checkout with a worktree on the branch of a pull request, that both tools know.
-function fixture(followed?: string) {
-  const tmp = realpathSync(mkdtempSync(join(tmpdir(), "ducky-worktrees-")));
-  const root = followed ?? join(tmp, "app");
-  const tree = join(tmp, "topic");
-  const hidden = join(tmp, "hidden");
-  const git = (cwd: string, ...args: string[]) =>
-    execFileSync(
-      "git",
-      ["-c", "user.name=Test", "-c", "user.email=test@example.com", ...args],
-      { cwd, stdio: "pipe", encoding: "utf8" },
-    ).trim();
-  const commit = () => git(tree, "commit", "-q", "--allow-empty", "-m", "Work");
-  execFileSync("git", ["init", "-q", "-b", "main", root]);
-  mkdirSync(hidden);
-  git(
-    root,
-    "config",
-    "remote.origin.url",
-    "https://github.com/example/app.git",
-  );
-  git(root, "commit", "-q", "--allow-empty", "-m", "Start");
-  git(root, "update-ref", "refs/remotes/origin/main", "HEAD");
-  git(
-    root,
-    "symbolic-ref",
-    "refs/remotes/origin/HEAD",
-    "refs/remotes/origin/main",
-  );
-  git(root, "worktree", "add", "-q", "-b", "topic", tree);
-  commit();
-  const pr: PR = {
-    number: 7,
-    title: "Topic",
-    url: "https://github.com/example/app/pull/7",
-    branch: "topic",
-    baseRefName: "main",
-    headRefOid: git(tree, "rev-parse", "HEAD"),
-    isCrossRepository: false,
-    ci: "failed",
-    review: "changes",
-    taskIds: ["42"],
-  };
-  const state = {
-    paseoDown: false,
-    // A tool can take a moment to list the agent it started.
-    lists: true,
-    fails: false,
-    // Holds each start until it resolves.
-    gate: undefined as Promise<void> | undefined,
-    writes: [] as string[][],
-    // What GitHub has for a branch, listed or not.
-    branchPRs: async (_repository: string, _branch: string) => [] as string[],
-    // The branches that the last read of each view asked for.
-    asked: { project: [] as string[], overview: [] as string[] },
-  };
-  const start = async (args: string[], list: (id: string) => void) => {
-    state.writes.push(args);
-    const id = "new-" + state.writes.length;
-    await (state.gate ?? new Promise((resolve) => setTimeout(resolve, 20)));
-    if (state.lists) list(id);
-    if (state.fails) throw Error("timed out");
-    return id;
-  };
-
-  const paseoAgent = (id: string, extra: object = {}) => ({
-    id,
-    name: "Paseo " + id,
-    provider: "codex",
-    status: "idle",
-    workspaceId: "tree",
-    updatedAt: "2026-01-01",
-    cwd: tree,
-    ...extra,
-  });
-  const paseo = {
-    agents: [] as object[],
-    projects: [
-      { projectId: "app", name: "App", kind: "git", path: root },
-      { projectId: "hidden", name: "Hidden", kind: "git", path: hidden },
-    ],
-    workspaces: [
-      { workspaceId: "base", name: "Base", project: "App", cwd: root },
-      { workspaceId: "tree", name: "Topic", project: "App", cwd: tree },
-      { workspaceId: "far", name: "Far", project: "Hidden", cwd: hidden },
-    ],
-    async run(args: string[]) {
-      if (state.paseoDown) throw Error("secret");
-      if (args[0] === "provider") return paseoProviders(args);
-      if (args[0] === "project") return paseo.projects;
-      if (args[0] === "workspace" && args[1] === "ls") return paseo.workspaces;
-      if (args[0] === "daemon") throw Error();
-      if (args[0] === "ls") return paseo.agents;
-      if (args[0] === "workspace") {
-        state.writes.push(args);
-        return {
-          workspaceId: "created",
-          project: "App",
-          name: "Created",
-          background: false,
-          isolation: "worktree",
-          cwd: join(tmp, "created"),
-        };
-      }
-      if (args[0] === "send") {
-        await start(args, () => {});
-        return { agentId: args.at(-2), status: "sent" };
-      }
-      const workspaceId = args[args.indexOf("--workspace") + 1];
-      const label = args[args.indexOf("--label") + 1].split("=");
-      const agentId = await start(args, (id) =>
-        paseo.agents.push(
-          paseoAgent(id, {
-            status: "running",
-            workspaceId,
-            labels: Object.fromEntries([label]),
-          }),
-        ),
-      );
-      return { agentId, workspaceId };
-    },
-  };
-
-  const kinds = new Map<string, string>();
-  const orcaAgent = (id: string, working = false) => {
-    kinds.set(id, "chat");
-    return {
-      paneKey: "pane:" + id,
-      orcaSessionId: id,
-      state: working ? "working" : "done",
-      agentType: "codex",
-      conversationName: "Orca " + id,
-      updatedAt: 1_700_000_000_000,
-    };
-  };
-  const row = (path: string, extra: object = {}) => ({
-    hostId: "local",
-    workspaceKind: "git",
-    repoId: "repo-1",
-    repo: "app",
-    path,
-    agents: [] as object[],
-    ...extra,
-  });
-  const orca = {
-    accounts: [] as object[],
-    active: null as string | null,
-    // The account that Orca had active at each start.
-    used: [] as (string | null)[],
-    rows: [row(root, { isMainWorktree: true }), row(tree)],
-    async run(args: string[]) {
-      if (args[0] === "account") {
-        if (args[1] === "select") orca.active = args.at(-1)!;
-        return { accounts: orca.accounts, activeAccountId: orca.active };
-      }
-      if (args[1] === "ps") return { truncated: false, worktrees: orca.rows };
-      if (args[0] === "agent" && args[1] === "list")
-        return {
-          truncated: false,
-          agents: [...kinds].map(([orcaSessionId, kind]) => ({
-            orcaSessionId,
-            kind,
-          })),
-        };
-      if (args[1] === "send") {
-        await start(args, () => {});
-        return { status: "accepted" };
-      }
-      orca.used.push(orca.active);
-      const sessionId = await start(args, (id) =>
-        orca.rows[1].agents.push(orcaAgent(id, true)),
-      );
-      const launch = {
-        worktreeId: "repo-1::" + tree,
-        outcome: { kind: "structured", sessionId },
-      };
-      return args[0] === "worktree" ? { launch } : launch;
-    },
-  };
-  return {
-    root,
-    tree,
-    git,
-    commit,
-    pr,
-    state,
-    paseo,
-    paseoAgent,
-    orca,
-    orcaAgent,
-  };
-}
-
-type Fixture = ReturnType<typeof fixture>;
-
-async function serve(t: TestContext, f: Fixture) {
-  const sources = () =>
-    structuredClone({
-      tasks: [{ id: "42", title: "Task", url: "" }],
-      prs: [f.pr],
-      issues: [],
-      errors: {},
-    });
-  const server = createDucky({
-    orchestrators: [createPaseo(f.paseo.run), createOrca(f.orca.run)],
-    readOpenPR: async (_, number) =>
-      number === f.pr.number ? structuredClone(f.pr) : undefined,
-    readTaskDetail: async (id) => ({ id, title: "Task", url: "" }),
-    readTaskPRs: async () => ({ prs: [structuredClone(f.pr)], partial: false }),
-    checkIssues: async () => {},
-    getAsanaProject: async (id, asanaKind) => ({
-      id,
-      name: "Input",
-      asanaKind,
-    }),
-    searchAsanaProjects: async () => [],
-    readProjectSources: async (_source, _repository, _ids, hints) => {
-      f.state.asked.project = hints?.branches ?? [];
-      return sources();
-    },
-    readSources: async (_ids, hints) => {
-      f.state.asked.overview = hints?.branches ?? [];
-      return sources();
-    },
-    ...unwatched,
-    readBranchPRs: (...args) => f.state.branchPRs(...args),
-    readTrace: async () => "",
-  }).local.listen(0, "127.0.0.1");
-  t.after(() => server.close());
-  await once(server, "listening");
-  const address = server.address();
-  assert.ok(address && typeof address === "object");
-  const origin = "http://127.0.0.1:" + address.port;
-  const read = (route: string) => fetch(origin + "/api/" + route);
-  const get = (route: string) => read(route).then((r) => r.json());
-  const { csrf } = await get("snapshot");
-  const post = async (route: string, body: unknown) => {
-    const response = await fetch(origin + "/api/" + route, {
-      method: "POST",
-      headers: {
-        origin,
-        "content-type": "application/json",
-        "x-ducky-token": csrf,
-      },
-      body: JSON.stringify(body),
-    });
-    return { status: response.status, body: await response.json() };
-  };
-  await post("selection", { ids: [f.root], listed: [f.root] });
-  const bind = async (workspaceId: string, id: string): Promise<string> => {
-    const { body } = await post("projects", {
-      sourceId: f.root,
-      workspaceId,
-      tasks: { tracker: "asana", kind: "project", id },
-    });
-    return body.project.id;
-  };
-  const projectId = await bind(f.tree, "7");
-  const project = (id = projectId): Promise<Snapshot> => get("projects/" + id);
-  const offer = (tool: OrchestratorId, id = projectId) =>
-    get(`projects/${id}/worktree?pr=7&orchestrator=${tool}`);
-  const request = async (extra: Partial<LaunchRequest> = {}) => {
-    const value: LaunchRequest = {
-      requestId: crypto.randomUUID(),
-      orchestrator: "paseo",
-      projectId,
-      taskId: "42",
-      provider: "codex",
-      profile: "reviewer",
-      instructions: "",
-      prNumber: 7,
-      revision: f.pr.headRefOid,
-      worktreeId: f.tree,
-      ...extra,
-    };
-    return {
-      ...value,
-      prompt: launchPrompt(value, await project(value.projectId)),
-    };
-  };
-  const launch = (value: unknown) => post("launch", value);
-  return { get, read, bind, projectId, project, offer, request, launch };
-}
 
 for (const orchestrator of tools)
   test(`A new ${orchestrator} agent starts in the worktree of the pull request`, async (t) => {
@@ -877,4 +583,63 @@ test("An offer needs an open pull request and a known tool", async (t) => {
       status,
       String(query),
     );
+});
+
+test("The form learns which account posts, and who can read it", async (t) => {
+  const f = fixture();
+  const s = await serve(t, f);
+  const route = `projects/${s.projectId}/commenter`;
+  assert.deepEqual(await s.get(route), f.state.commenter);
+  f.state.commenter = undefined;
+  const failed = await s.read(route);
+  assert.equal(failed.status, 502);
+  assert.deepEqual(await failed.json(), {
+    error: "Ducky could not read your GitHub account. Check gh auth status.",
+  });
+  assert.equal(
+    (await s.read(`projects/${crypto.randomUUID()}/commenter`)).status,
+    404,
+  );
+});
+
+test("A review is posted only as the account and to the readers of the form", async (t) => {
+  const f = fixture();
+  const s = await serve(t, f);
+  const shown = f.state.commenter!;
+  const value = await s.request({ comments: shown });
+  const refused = async (body: unknown, status: number, error: RegExp) => {
+    const answer = await s.launch(body);
+    assert.equal(answer.status, status);
+    assert.match(answer.body.error, error);
+  };
+  for (const change of [
+    { profile: "challenger" },
+    { profile: "review-fixer" },
+    { revision: undefined },
+  ] as const)
+    await refused(
+      await s.request({ comments: shown, ...change }),
+      400,
+      /Only a PR reviewer/,
+    );
+  f.state.commenter = undefined;
+  await refused(value, 502, /Check gh auth status/);
+  for (const change of [
+    { account: "sample-other" },
+    { audience: "public" },
+  ] as const) {
+    f.state.commenter = { ...shown, ...change };
+    await refused(value, 409, /account or the visibility.*changed/);
+  }
+  assert.equal(f.state.writes.length, 0);
+  f.state.commenter = shown;
+  const { status, body } = await s.launch(value);
+  assert.equal(status, 200);
+  assert.equal(body.assignment.status, "started");
+  assert.equal(f.state.writes.length, 1);
+  assert.equal(f.state.writes[0].at(-1), value.prompt);
+  // The answer of a launch that started does not depend on the account.
+  f.state.commenter = undefined;
+  assert.equal((await s.launch(value)).status, 200);
+  assert.equal(f.state.writes.length, 1);
 });

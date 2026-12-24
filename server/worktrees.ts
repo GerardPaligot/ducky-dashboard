@@ -9,6 +9,7 @@ import {
   type Assignment,
   type OrchestratorId,
   type PR,
+  type Publication,
 } from "../shared/schema.ts";
 import { toolNames } from "./messages.ts";
 import {
@@ -17,6 +18,16 @@ import {
   type Catalog,
 } from "./orchestrators/index.ts";
 
+// Whether an agent works in this worktree, or is about to.
+export const busy = (
+  catalog: Catalog,
+  id: string,
+  assignments: Assignment[],
+  publications: Publication[],
+) =>
+  occupied({ agents: catalog.agents, assignments, publications }, id) ||
+  catalog.working.some((path) => path === id || path.startsWith(id + sep));
+
 // Finds the worktree on the branch of a pull request that a new agent can share.
 export async function findWorktree(
   catalog: Catalog,
@@ -24,6 +35,7 @@ export async function findWorktree(
   pr: PR,
   tool: OrchestratorId,
   assignments: Assignment[],
+  publications: Publication[],
 ): Promise<
   { id: string; handle: string; agents: string[] } | { reason: string }
 > {
@@ -36,10 +48,7 @@ export async function findWorktree(
   if (main || id === sourceId) return { reason: worktreeReasons.main };
   if (catalog.errors.length)
     return { reason: `Ducky could not check ${toolNames(catalog.errors)}.` };
-  if (
-    occupied({ agents: catalog.agents, assignments }, id) ||
-    catalog.working.some((path) => path === id || path.startsWith(id + sep))
-  )
+  if (busy(catalog, id, assignments, publications))
     return { reason: worktreeReasons.occupied };
   const handle = catalog.workspaces.get(id)?.handles[tool];
   if (!handle) return { reason: unknownWorktree(tool) };

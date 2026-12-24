@@ -41,6 +41,11 @@ export function paseoProviders(args: string[], signedOut: string[] = []) {
 export const unwatched = {
   readPRState: async () => "OPEN" as const,
   readBranchPRs: async () => [],
+  readBranch: async () => ({ pushed: true }),
+  readCommenter: async () => ({
+    account: "sample-owner",
+    audience: "public" as const,
+  }),
   sendPush: async () => true,
 };
 
