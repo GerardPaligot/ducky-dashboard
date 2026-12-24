@@ -6,6 +6,7 @@ import { once } from "node:events";
 import { mkdirSync, mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { notComparable } from "../browser/lib/work.ts";
 import { launchPrompt } from "../shared/launch.ts";
 import {
   type LaunchRequest,
@@ -63,6 +64,8 @@ function fixture() {
     // Whether a tool lists the agents it started.
     lists: true,
     fails: false,
+    // Whether Paseo refuses to create a worktree.
+    refuses: false,
     // Holds each start until it resolves.
     gate: undefined as Promise<void> | undefined,
     creates: [] as { tool: OrchestratorId; base: string; branch: string }[],
@@ -93,6 +96,7 @@ function fixture() {
       if (args[0] === "ls") return paseo.agents;
       state.writes++;
       if (args[0] === "workspace") {
+        if (state.refuses) throw Error("secret");
         const cwd = create(
           "paseo",
           option(args, "--base"),
@@ -281,9 +285,9 @@ const full = {
   body: { error: "Both agents of this comparison already started." },
 };
 
-// Waits until the tools received this many launches.
-async function created(f: Fixture, count: number) {
-  while (f.state.creates.length < count)
+// Waits until the tools received this many launches, or the test times out.
+async function created(t: TestContext, f: Fixture, count: number) {
+  while (f.state.creates.length < count && !t.signal.aborted)
     await new Promise((resolve) => setTimeout(resolve, 5));
 }
 
@@ -433,28 +437,102 @@ test("A place is not given away while the tool that may have its agent is down",
   assert.equal((await s.launch(value)).status, 200);
 });
 
-test("A launch that waits for its turn in Orca keeps its place", async (t) => {
-  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+const timeout = 20_000;
+
+test(
+  "A launch that waits for its turn in Orca keeps its place",
+  { timeout },
+  async (t) => {
+    t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+    const f = fixture();
+    const s = await serve(t, f);
+    let release = () => {};
+    f.state.gate = new Promise((resolve) => (release = resolve));
+    Object.assign(f.state, { lists: false, fails: true });
+    const orchestrator = "orca";
+    const first = s.launch(s.request({ orchestrator }));
+    await created(t, f, 1);
+    const second = s.launch(s.request({ orchestrator }));
+    while ((await s.project()).assignments!.length < 2);
+    t.mock.timers.tick(6 * 60_000);
+    assert.deepEqual(await s.launch(s.request()), full);
+    release();
+    assert.equal((await first).body.assignment.status, "uncertain");
+    assert.equal((await second).body.assignment.status, "uncertain");
+    // The wait does not count in the time that Orca has to list the agents.
+    assert.deepEqual(await s.launch(s.request()), full);
+    t.mock.timers.tick(5 * 60_000);
+    Object.assign(f.state, { lists: true, fails: false });
+    assert.equal((await s.launch(s.request())).status, 200);
+  },
+);
+
+test(
+  "A launch that a refresh confirmed stays confirmed when its answer is lost",
+  { timeout },
+  async (t) => {
+    const f = fixture();
+    const s = await serve(t, f);
+    let release = () => {};
+    f.state.gate = new Promise((resolve) => (release = resolve));
+    Object.assign(f.state, { lists: false, fails: true });
+    const answer = s.launch(s.request({ orchestrator: "orca" }));
+    await created(t, f, 1);
+    f.orca.list("late", f.orca.rows[1]);
+    assert.equal((await s.project()).assignments![0].agentId, "late");
+    release();
+    const { assignment } = (await answer).body;
+    assert.deepEqual(
+      [assignment.status, assignment.agentId],
+      ["started", "late"],
+    );
+  },
+);
+
+test("A worktree that Paseo could not create leaves the place free", async (t) => {
   const f = fixture();
   const s = await serve(t, f);
-  let release = () => {};
-  f.state.gate = new Promise((resolve) => (release = resolve));
-  Object.assign(f.state, { lists: false, fails: true });
-  const orchestrator = "orca";
-  const first = s.launch(s.request({ orchestrator }));
-  await created(f, 1);
-  const second = s.launch(s.request({ orchestrator }));
-  while ((await s.project()).assignments!.length < 2);
-  t.mock.timers.tick(6 * 60_000);
+  await s.launch(s.request({ orchestrator: "orca" }));
+  const value = s.request();
+  f.state.refuses = true;
+  const refused = await s.launch(value);
+  assert.equal(refused.status, 409);
+  assert.match(refused.body.error, /started no agent/);
+  assert.doesNotMatch(refused.body.error, /secret/);
+  assert.equal((await s.project()).assignments!.length, 1);
+  f.state.refuses = false;
+  assert.equal((await s.launch(value)).body.assignment.status, "started");
   assert.deepEqual(await s.launch(s.request()), full);
-  release();
-  assert.equal((await first).body.assignment.status, "uncertain");
-  assert.equal((await second).body.assignment.status, "uncertain");
-  // The wait does not count in the time that Orca has to list the agents.
-  assert.deepEqual(await s.launch(s.request()), full);
-  t.mock.timers.tick(5 * 60_000);
-  Object.assign(f.state, { lists: true, fails: false });
-  assert.equal((await s.launch(s.request())).status, 200);
+});
+
+test("Agents that work in one checkout cannot be compared, whatever their workspaces", async (t) => {
+  const f = fixture();
+  const s = await serve(t, f);
+  const paths = ["one", "two"].map((name) => join(f.root, "..", name));
+  for (const [i, path] of paths.entries()) {
+    git(f.root, "worktree", "add", "-q", "--detach", path);
+    mkdirSync(join(path, "src"));
+    f.paseo.workspaces.push({
+      ...{ workspaceId: "ws-" + i, name: "W", project: "App", cwd: path },
+    });
+    f.paseo.list("agent-" + i, "ws-" + i, "ducky=" + i);
+  }
+  const reasons = async (...folders: string[]) => {
+    for (const [i, cwd] of folders.entries())
+      Object.assign(f.paseo.agents[i], { cwd });
+    const { agents }: Snapshot = (await s.get("snapshot")).body;
+    return agents.map((a) => notComparable(a, agents, { sourceId: f.root }));
+  };
+  const [one, two] = paths;
+  assert.deepEqual(await reasons(one, join(two, "src")), [
+    undefined,
+    undefined,
+  ]);
+  for (const reason of await reasons(one, join(one, "src")))
+    assert.match(reason!, /shares its worktree/);
+  const [apart, main] = await reasons(one, f.root);
+  assert.equal(apart, undefined);
+  assert.match(main!, /main checkout/);
 });
 
 test("Both agents get the same task, commit, profile, instructions and related IDs", async (t) => {

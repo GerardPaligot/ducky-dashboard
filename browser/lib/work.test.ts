@@ -21,6 +21,7 @@ import {
   pullOf,
   stateLabel,
   projectFor,
+  taskAgents,
   taskEntry,
   taskIds,
   taskState,
@@ -323,6 +324,21 @@ test("Only an agent that is alone in its own worktree can be compared", () => {
   assert.match(notComparable(main, all, project)!, /main checkout/);
   assert.match(notComparable(lost, all, project)!, /does not know/);
   assert.equal(notComparable(shared, [shared], project), undefined);
+});
+
+test("The agents of a task come from both views, as the overview shows them", () => {
+  const { taskId: _, ...bare } = agent;
+  const view = (...agents: Agent[]) =>
+    ({ agents, assignments: [] }) as unknown as Snapshot;
+  const old = { ...bare, status: "running" as const };
+  const now = { ...bare, status: "done" as const };
+  const own = { ...bare, id: "own", taskId: "42" };
+  const gone = { ...bare, id: "gone", taskId: "42" };
+  assert.deepEqual(
+    taskAgents("42", view({ ...old, taskId: "42" }, gone), view(now, own)),
+    [now, own],
+  );
+  assert.deepEqual(taskAgents("43", view(gone), view(now, own)), []);
 });
 
 test("The pull request of an agent comes from its branch, in the project's repository and never from a fork", () => {

@@ -437,6 +437,14 @@ async function unconfirmed() {
   assert.deepEqual(last.comparison, launches()[0].comparison);
   assert.equal(last.instructions, "From before");
   assert.equal(launches().filter((l) => l.provider === "codex").length, 1);
+  // One agent can be enough, and the panel stops asking.
+  await button("Cancel").click();
+  await button("Dismiss").click();
+  const missing = dialog.getByText("The other agent has not started.");
+  await missing.waitFor({ state: "detached" });
+  await page.reload();
+  await dialog.getByText("Agent first").first().waitFor();
+  assert.equal(await missing.count(), 0);
   await page.close();
   console.log("a lost answer locks its side, and the panel offers the other");
 }
