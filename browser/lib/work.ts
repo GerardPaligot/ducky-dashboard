@@ -1,4 +1,8 @@
-import { activityLabels, agentNeeds, prNeeds } from "../../shared/attention.ts";
+import {
+  activityLabels,
+  agentNeeds,
+  prReasons,
+} from "../../shared/attention.ts";
 import { launchBranch } from "../../shared/launch.ts";
 import {
   agentPR,
@@ -232,7 +236,10 @@ export function linked(e: Entry, data: Snapshot) {
 
 // A pull request without CI has nothing to wait for.
 export const isApproved = (pr: PR) =>
-  !pr.draft && pr.review === "approved" && (!pr.ci || pr.ci === "passed");
+  !pr.draft &&
+  !pr.conflicts &&
+  pr.review === "approved" &&
+  (!pr.ci || pr.ci === "passed");
 
 export const approvedFilter = "approved · ready";
 
@@ -258,12 +265,12 @@ export function queue(data: Snapshot) {
       });
   }
   for (const p of data.prs) {
-    const [need] = prNeeds(p);
-    if (need)
+    const reasons = prReasons(p);
+    if (reasons.length)
       items.push({
         entry: prEntry(p),
-        tone: need === "pr-failed" ? "failed" : "waiting",
-        reason: activityLabels[need],
+        tone: p.ci === "failed" ? "failed" : "waiting",
+        reason: reasons.join(" · "),
       });
   }
   return items;

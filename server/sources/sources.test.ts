@@ -738,6 +738,87 @@ test("project reads include unassigned tasks and only linked open PRs for the se
   assert.equal(data.prs[0]?.ci, "failed");
 });
 
+const answers = [
+  ["CONFLICTING", true],
+  ["MERGEABLE", false],
+  ["UNKNOWN", undefined],
+  [undefined, undefined],
+] as const;
+
+test("says which of the owner's pull requests have conflicts, and when GitHub has not decided", async () => {
+  const row = (number: number, mergeable?: string) => ({
+    ...pr,
+    number,
+    mergeable,
+    url: "https://github.com/example/app/pull/" + number,
+  });
+  const { readSources } = createSources(async (command, args) => {
+    if (command !== "gh") return fixture(command, args);
+    // The list of the owner needs no login.
+    assert.equal(args[0], "pr");
+    return args.includes("--author")
+      ? answers.map(([mergeable], i) => row(i + 1, mergeable))
+      : [{ ...row(9, "CONFLICTING"), author: { login: "colleague" } }];
+  });
+  const { prs, errors } = await readSources();
+  assert.equal(errors.github, undefined);
+  assert.deepEqual(
+    prs.map((p) => [p.number, p.mine, p.conflicts]),
+    [...answers.map(([, known], i) => [i + 1, true, known]), [9, false, true]],
+  );
+});
+
+test("finds the owner's pull requests among those of a project, or says that it cannot", async () => {
+  let signedIn = true;
+  const read = async (command: string, args: string[]) => {
+    if (args[0] === "projects") return { data: project };
+    if (command !== "gh") return fixture(command, args);
+    if (args[0] === "api") {
+      if (!signedIn) throw Error("private");
+      return { login: "Owner" };
+    }
+    if (args[1] === "view")
+      return { ...pr, state: "OPEN", author: { login: "owner" } };
+    return ["owner", "colleague"].map((login, i) => ({
+      ...pr,
+      number: 5 + i,
+      url: "https://github.com/example/app/pull/" + (5 + i),
+      mergeable: "CONFLICTING",
+      author: { login },
+    }));
+  };
+  const load = async () => {
+    const sources = createSources(read);
+    const { prs, errors } = await sources.readProjectSources(
+      android,
+      "example/app",
+    );
+    return {
+      prs: prs.map((p) => [p.number, p.mine, p.conflicts]),
+      errors,
+      one: (await sources.readOpenPR("example/app", 5))?.mine,
+    };
+  };
+  assert.deepEqual(await load(), {
+    prs: [
+      [5, true, true],
+      [6, false, true],
+    ],
+    errors: {},
+    one: true,
+  });
+  signedIn = false;
+  const { prs, errors, one } = await load();
+  assert.deepEqual(prs, [
+    [5, undefined, true],
+    [6, undefined, true],
+  ]);
+  // The list itself was read, so "github" must not say that it failed.
+  assert.deepEqual(Object.keys(errors), ["githubAccount"]);
+  assert.match(errors.githubAccount ?? "", /gh auth status/);
+  assert.equal(one, undefined);
+});
+
 test("rejects foreign and sensitive project IDs and refuses malformed GitHub remotes", async () => {
   let requested = false;
   const sources = createSources(async (command, args) => {

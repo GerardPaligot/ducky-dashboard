@@ -54,6 +54,7 @@ import {
   resolvePRs,
   toPR,
   validRepository,
+  wrote,
   type Branch,
 } from "./github.ts";
 import {
@@ -256,8 +257,16 @@ export function createSources(read: Read) {
       row.number === number &&
       matchesRepo(row, repository)
     )
-      return toPR(read, repository, row, false, () =>
-        readUnresolved(read, repository, [number]),
+      return toPR(
+        read,
+        repository,
+        row,
+        false,
+        wrote(
+          row.author?.login,
+          row.author ? await me().catch(() => undefined) : undefined,
+        ),
+        () => readUnresolved(read, repository, [number]),
       );
   }
   const branchLists = byKey(
@@ -649,19 +658,29 @@ export function createSources(read: Read) {
     const taskIds = new Set(tasks.map((t) => t.id));
     const urls = new Set(tasks.flatMap((t) => t.prUrls ?? []));
     const numbers = new Set(hints?.prNumbers);
+    const chosen = prs.filter(
+      (pr) =>
+        // The project is the repository.
+        source.tracker === "github" ||
+        numbers.has(pr.number) ||
+        (pr.branch && hints?.branches.includes(pr.branch)) ||
+        urls.has(pr.url.toLowerCase()) ||
+        pr.taskIds.some((id) => taskIds.has(id)),
+    );
+    const authors = new Map(chosen.map((pr) => [pr.url, pr.author]));
+    const login = chosen.some((pr) => pr.author)
+      ? await me().catch(() => {
+          errors.githubAccount =
+            "Ducky cannot tell which pull requests are yours. Check gh auth status.";
+          return undefined;
+        })
+      : undefined;
     return {
       tasks,
-      prs: await resolvePRs(
-        prs.filter(
-          (pr) =>
-            // The project is the repository.
-            source.tracker === "github" ||
-            numbers.has(pr.number) ||
-            (pr.branch && hints?.branches.includes(pr.branch)) ||
-            urls.has(pr.url.toLowerCase()) ||
-            pr.taskIds.some((id) => taskIds.has(id)),
-        ),
-      ),
+      prs: (await resolvePRs(chosen)).map((pr) => ({
+        ...pr,
+        mine: wrote(authors.get(pr.url), login),
+      })),
       errors,
     };
   }
