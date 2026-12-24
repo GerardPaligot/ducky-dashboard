@@ -22,6 +22,7 @@ import {
   queue,
   taskEntry,
   taskIds,
+  taskNote,
   taskState,
 } from "./work.ts";
 
@@ -361,4 +362,62 @@ test("An approved PR with conflicts is not ready", () => {
   const approved: PR = { ...tools, review: "approved" };
   assert.equal(isApproved({ ...approved, conflicts: false }), true);
   assert.equal(isApproved({ ...approved, conflicts: true }), false);
+});
+
+test("A task says that its pull requests have conflicts, or that they are being fixed", () => {
+  const second: PR = {
+    ...tools,
+    number: 8,
+    url: "https://github.com/example/tools/pull/8",
+  };
+  const fixing = (pr: PR) => ({ url: pr.url, state: "fixing" as const });
+  const note = (view: Partial<Snapshot>, more: Partial<Task> = {}) => {
+    const all = { ...data, agents: [], ...view };
+    const found = taskNote({ ...task("42"), ...more }, all, busyTasks(all));
+    return found && [found.text, found.tone];
+  };
+  const stuck = { ...tools, conflicts: true };
+  const other = { ...second, conflicts: true };
+  assert.equal(note({ prs: [tools] }), undefined);
+  assert.equal(note({ prs: [{ ...checkout, conflicts: true }] }), undefined);
+  assert.deepEqual(note({ prs: [stuck] }), ["Conflicts", "waiting"]);
+  assert.deepEqual(note({ prs: [stuck], fixes: [fixing(stuck)] }), [
+    "Fixing conflicts",
+    "running",
+  ]);
+  assert.deepEqual(note({ prs: [stuck, other], fixes: [fixing(other)] }), [
+    "Conflicts · Fixing conflicts",
+    "waiting",
+  ]);
+  const blocking = {
+    tasks: [{ id: "8", title: "First", url: "", completed: false }],
+    unchecked: 0,
+  };
+  const relations = {
+    blockedBy: blocking,
+    blocking: { tasks: [], unchecked: 0 },
+  };
+  assert.deepEqual(note({ prs: [stuck] }, { relations }), [
+    "Blocked by 1 task · Conflicts",
+    "waiting",
+  ]);
+  assert.deepEqual(note({ prs: [stuck] }, { completed: true }), [
+    "Conflicts",
+    "waiting",
+  ]);
+});
+
+test("A task needs attention when a fix left the conflicts", () => {
+  const stuck = { ...tools, conflicts: true, review: "pending" as const };
+  const tasks = (state: "fixing" | "remain", pr: PR = stuck) =>
+    queue({
+      ...data,
+      agents: [],
+      prs: [pr],
+      fixes: [{ url: tools.url, state }],
+    }).map(({ entry, reason }) => [key(entry), reason]);
+  assert.deepEqual(tasks("remain"), [["Task:42", "Conflicts remain"]]);
+  assert.deepEqual(tasks("fixing"), []);
+  // The list of a project can already know better.
+  assert.deepEqual(tasks("remain", { ...stuck, conflicts: false }), []);
 });

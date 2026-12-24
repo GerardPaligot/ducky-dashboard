@@ -29,6 +29,7 @@ page (browser/) ── GET /api/snapshot every 15 s ──▶ server (server/) �
    - A new agent on a pull request can share the worktree that has its branch. `server/worktrees.ts` finds it for the form, and checks it again before the start.
    - `alone` runs one start at a time in each shared checkout, for a new agent and for a reused one. The tools list a new agent late, so `occupied` in `shared/launch.ts` also counts recent launches.
    - The branch of a shared Orca worktree has the launch ID of another agent. If a launch there is not confirmed, Ducky links it to the only agent that appeared in the worktree within five minutes.
+   - A fix of conflicts also has a turn for its pull request, because two projects can share a repository. The server reads the pull request again just before the start.
 4. The launch is confirmed. Without an answer it stays `uncertain` and is never repeated.
 
 ## A cleanup of worktrees
@@ -43,6 +44,12 @@ page (browser/) ── GET /api/snapshot every 15 s ──▶ server (server/) �
 2. The page shows the message of `shared/publish.ts`. `POST /api/publish` reads everything again without the cache, rebuilds the message and refuses a mismatch.
 3. The request is reserved, sent and confirmed like a launch, in the same turn of the worktree. This route is the only one that sends to a checkout with changes.
 4. The request is over when GitHub has the work. Until then, `publicationState` says if it was sent, is not confirmed, or left work that is not pushed.
+
+## A fix of conflicts
+
+1. `/api/projects/:id/author` finds the agent that wrote the pull request, or says why it cannot be reused. It only fills the form. The launch checks everything again.
+2. The fix is a launch with the profile `conflict-fixer`. `shared/conflicts.ts` works out its state from the launches, the agents and the pull request, for the page and for the refusal of a second fix. It counts the launches of every project, also those that a tool that is down hides.
+3. When GitHub shows no conflict after it, the overview saves `done` in the launch, so a later conflict is a new one. An answer of GitHub can be a minute old, so Ducky waits two minutes before it says that conflicts remain.
 
 ## An update
 

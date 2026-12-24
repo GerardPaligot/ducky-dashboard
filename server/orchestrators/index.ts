@@ -90,11 +90,13 @@ export interface Orchestrator {
     title: string,
   ): Promise<{ id: string; name: string }>;
   // `account` is absent from the answers when the tool may have used another one.
+  // A tool that waits before it creates the worktree then calls `ready`.
   launch(
     source: SourceRef,
     base: string,
     branch: string,
     request: LaunchInput,
+    ready?: () => Promise<void>,
   ): Promise<{ agentId: string; workspaceId: string; account?: string }>;
   // Starts an agent in the workspace with this handle. `ready` throws when the
   // workspace or the agent became busy. A tool that waits calls it again.

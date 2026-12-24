@@ -115,7 +115,7 @@ async function world(t: TestContext) {
     github,
     hide: (...args: Parameters<typeof ducky.hide>) => ducky.hide(...args),
     // The same field in the overview, the project and the task.
-    async everywhere(field: "conflicts" | "quietHidden") {
+    async everywhere(field: "conflicts" | "conflictsUnsure" | "quietHidden") {
       const values = [];
       for (const path of paths)
         values.push((await ducky.get(path)).prs[0][field]);
@@ -155,6 +155,29 @@ test("An older project list does not replace the answer of the overview", async 
   await everywhere("conflicts");
   delete github.overview.conflicts;
   assert.equal((await everywhere("conflicts"))[0], false);
+});
+
+test("Ducky says when an answer about conflicts is only the last known one", async (t) => {
+  const { github, everywhere } = await world(t);
+  const none = [undefined, undefined, undefined];
+  assert.deepEqual(await everywhere("conflictsUnsure"), none);
+  github.overview.conflicts = github.project.conflicts = true;
+  assert.deepEqual(await everywhere("conflictsUnsure"), none);
+  delete github.overview.conflicts;
+  delete github.project.conflicts;
+  assert.deepEqual(await everywhere("conflictsUnsure"), [true, true, true]);
+});
+
+test("A pull request that only the project lists keeps its last known answer", async (t) => {
+  const { github, everywhere } = await world(t);
+  // The answers of the project and the task, after an overview.
+  const projectOnly = async () => (await everywhere("conflicts")).slice(1);
+  github.overview.url = "https://github.com/Example/Android/pull/8";
+  assert.deepEqual(await projectOnly(), [undefined, undefined]);
+  github.project.conflicts = true;
+  assert.deepEqual(await projectOnly(), [true, true]);
+  delete github.project.conflicts;
+  assert.deepEqual(await projectOnly(), [true, true]);
 });
 
 test("Hiding a quiet pull request lasts until it changes", async (t) => {

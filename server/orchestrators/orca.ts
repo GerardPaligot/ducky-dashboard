@@ -401,8 +401,9 @@ export function createOrca(run: typeof orca = orca): Orchestrator {
         name: worktree.displayName || basename(worktree.path),
       };
     },
-    launch: (source, base, branch, request) =>
+    launch: (source, base, branch, request, ready) =>
       withAccount(request.provider, request.account, async () => {
+        await ready?.();
         // Orca can omit the worktree here, but the launch always names it as repo::path.
         const { launch } = z
           .object({

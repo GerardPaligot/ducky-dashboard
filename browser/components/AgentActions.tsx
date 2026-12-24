@@ -18,6 +18,8 @@ export type Draft = {
   kind: "launch";
   profile: ProfileId;
   source?: Source;
+  // The panel to return to, when it is not the one of `source`.
+  from?: Entry;
   reuse?: boolean;
   prNumber?: number;
 };

@@ -52,6 +52,7 @@ import {
   demo,
   demoSnapshot,
   simulate,
+  simulateFix,
   simulateHide,
   simulateLaunch,
   simulatePublish,
@@ -208,10 +209,11 @@ export function App() {
           : (detail.data ?? empty)
       : empty
     : data;
-  // Only the overview knows every agent that shares a worktree.
+  // Only the overview knows every agent of a worktree or a pull request.
   const projectData: Snapshot = {
     ...listed,
     publications: data.publications,
+    fixes: data.fixes,
     agents: listed.agents.map((a) => ({
       ...a,
       unsent: data.agents.find((b) => b.id === a.id)?.unsent,
@@ -274,11 +276,12 @@ export function App() {
     },
   };
   // The panel that a form was opened from.
-  const origin: Overlay | undefined =
-    (overlay?.kind === "launch" || overlay?.kind === "publish") &&
-    overlay.source
-      ? { kind: "inspect", entry: overlay.source }
-      : undefined;
+  const origin =
+    overlay?.kind === "launch"
+      ? (overlay.from ?? overlay.source)
+      : overlay?.kind === "publish"
+        ? overlay.source
+        : undefined;
   const { agents, tasks, prs, issues, errors } = data;
   const mine = tasks.filter((task) => !task.linkedOnly);
   // A refused launch can mean that the accounts in the form are out of date.
@@ -290,6 +293,8 @@ export function App() {
     mutationFn: async (value: Launch) => {
       if (demoMode) {
         setExample((old) => simulateLaunch(old, launchProject!, value));
+        if (value.profile === "conflict-fixer")
+          setTimeout(() => setExample((old) => simulateFix(old, value)), 4000);
         return { status: "started", accountChanged: false };
       }
       const response = await fetch("/api/launch", {
@@ -311,6 +316,7 @@ export function App() {
       // who posts now.
       if (response.status === 409) {
         client.invalidateQueries({ queryKey: ["worktree"] });
+        client.invalidateQueries({ queryKey: ["author"] });
         client.invalidateQueries({ queryKey: ["commenter"] });
       }
       throw new Error(
@@ -376,7 +382,7 @@ export function App() {
       );
     },
     onSuccess: ({ status, accountChanged }, { agent }) => {
-      setOverlay(origin);
+      setOverlay(origin && { kind: "inspect", entry: origin });
       setNotice(
         status === "started"
           ? (demoMode ? "Demo · " : "") +
@@ -524,7 +530,7 @@ export function App() {
     setTaskId(id);
   }
   function close() {
-    if (origin) show(origin);
+    if (origin) open(origin);
     else if (overlay) show();
     else viewTask();
   }
@@ -1042,7 +1048,7 @@ export function App() {
                   )}
                   {launch.isPending && (
                     <p role="status">
-                      {overlay.reuse
+                      {launch.variables?.existingAgentId
                         ? "Sending to agent…"
                         : launch.variables?.worktreeId
                           ? "Starting agent…"

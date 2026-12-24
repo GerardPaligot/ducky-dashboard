@@ -201,12 +201,13 @@ try {
   const board = map.locator(".board");
   await map.getByText("View all").click();
   await board.getByText("Review tab restoration").waitFor();
+  // A PR with conflicts needs the owner, and its task is listed with them.
   assert.deepEqual(await board.locator("h2 code").allTextContents(), [
-    "2",
-    "2",
+    "3",
     "2",
     "1",
-    "2",
+    "1",
+    "3",
   ]);
   assert.doesNotMatch(
     await board.innerText(),
@@ -664,7 +665,7 @@ try {
     map.locator(".row.task").filter({ hasText: title }).locator(".task-state");
   for (const [title, text] of [
     ["Sync notes between devices", "Ready"],
-    ["Resolve edits made offline", "Blocked by 1 task"],
+    ["Resolve edits made offline", "Blocked by 1 task · Conflicts"],
     ["Update tracker blocking rules", "Ready"],
     ["Audit background sync retries", "Blocked by 2 tasks"],
   ])

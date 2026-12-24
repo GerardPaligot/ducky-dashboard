@@ -32,6 +32,10 @@ export function openPulls(path: string) {
           conflicts:
             pr.conflicts ??
             (typeof row?.conflicts === "number" ? !!row.conflicts : undefined),
+          conflictsUnsure:
+            pr.conflicts === undefined && typeof row?.conflicts === "number"
+              ? true
+              : undefined,
           quietHidden: !!pr.updatedAt && row?.quietHidden === pr.updatedAt,
         };
       }),

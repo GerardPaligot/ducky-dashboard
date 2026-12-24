@@ -118,6 +118,8 @@ export const pr = z.object({
   mine: z.boolean().optional(),
   // Absent when GitHub has never said.
   conflicts: z.boolean().optional(),
+  // GitHub has not decided, so `conflicts` is its last known answer.
+  conflictsUnsure: z.boolean().optional(),
   // The owner hid "No activity", and nothing has changed since.
   quietHidden: z.boolean().optional(),
   // Review threads from anyone. Absent when Ducky could not read them.
@@ -287,6 +289,15 @@ export const profiles = [
     edits: true,
   },
   {
+    // Only "Fix conflicts" offers it.
+    id: "conflict-fixer",
+    label: "Conflict fixer",
+    description:
+      "Merge the base branch into the PR branch, solve the conflicts, verify and push.",
+    requiresPR: true,
+    edits: true,
+  },
+  {
     id: "custom",
     label: "Custom",
     description: "Follow the supplied instructions.",
@@ -413,6 +424,8 @@ export const assignment = z.object({
   // has listed the new one since.
   agentsBefore: z.array(resourceId).optional(),
   listed: z.boolean().optional(),
+  // GitHub showed no conflict after this fix, so a later conflict is a new one.
+  done: z.boolean().optional(),
 });
 
 export type Assignment = z.infer<typeof assignment>;
@@ -452,6 +465,24 @@ export const worktreeOffer = z.union([
 ]);
 
 export type WorktreeOffer = z.infer<typeof worktreeOffer>;
+
+// The agent that wrote a pull request, or why it cannot fix the conflicts.
+export const authorOffer = z.union([
+  z.object({ id }),
+  z.object({ reason: text }),
+]);
+
+export type AuthorOffer = z.infer<typeof authorOffer>;
+
+// The latest fix of a pull request that has conflicts.
+export const fix = z.object({
+  url: text,
+  // "remain" when the agent finished and the conflicts are still there.
+  state: z.enum(["fixing", "remain"]),
+  agentId: resourceId.optional(),
+});
+
+export type Fix = z.infer<typeof fix>;
 
 // Where a worktree stands, in the order the page shows them.
 export const worktreeGroup = z.enum([
@@ -544,6 +575,8 @@ export const snapshot = z.object({
   assignments: z.array(assignment).optional(),
   // The latest request of each agent that is not done.
   publications: z.array(publication).optional(),
+  // One at most for each pull request.
+  fixes: z.array(fix).optional(),
   sources: z.array(sourceProject).optional(),
   projects: z.array(duckyProject).optional(),
   agents: z.array(agent),

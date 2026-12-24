@@ -8,6 +8,7 @@ import {
   type Context,
 } from "../components/AgentActions.tsx";
 import { AgentLink } from "../components/AgentLink.tsx";
+import { Conflicts } from "../components/Conflicts.tsx";
 import { Publish } from "../components/Publish.tsx";
 import { TaskRelations, TaskState } from "../components/TaskState.tsx";
 import { reviewLabel, unresolvedLabel } from "../lib/labels.ts";
@@ -100,6 +101,13 @@ export function TaskPanel({
           </a>
         )}
       </div>
+      <Conflicts
+        prs={prs}
+        data={data}
+        project={project}
+        from={taskEntry(task)}
+        show={show}
+      />
       <AgentActions data={data} project={project} show={show} />
       <TaskRelations task={task} data={data} open={open} />
       {related.length > 0 && (

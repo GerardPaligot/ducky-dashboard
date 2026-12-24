@@ -436,6 +436,20 @@ section {
 .publish + .session {
   border-top: 1px solid var(--stroke);
 }
+.conflicts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 12px;
+}
+.popup .conflicts p {
+  margin: 0;
+}
+.conflicts .waiting,
+.conflicts .muted {
+  width: 100%;
+}
 .agent-link {
   color: var(--accent);
   font-size: 12px;

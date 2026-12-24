@@ -1,7 +1,9 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { isFixing } from "../shared/conflicts.ts";
 import {
   accountFor,
+  authorReasons,
   canFixFeedback,
   eligibleAgents,
   launchBranch,
@@ -19,24 +21,29 @@ import {
   taskContext,
   type AccountChoices,
   type Assignment,
+  type AuthorOffer,
   type DuckyProject,
   type GlobalRequest,
   type PR,
   type Snapshot,
 } from "../shared/schema.ts";
 import { taskErrors, taskLabel } from "../shared/tasks.ts";
-import { toolNames, unknownProject } from "./messages.ts";
+import { expandHome } from "./config.ts";
+import { toolErrors, toolNames, unknownProject } from "./messages.ts";
 import {
   NotStarted,
   cleanCheckout,
   defaultBranch,
   describeAgents,
+  git,
   sourceRef,
+  uncommitted,
   type Catalog,
   type Orchestrator,
 } from "./orchestrators/index.ts";
+import { notOnOrigin, ownerOf } from "./publish.ts";
 import { type Projects, type Services } from "./services.ts";
-import { alone, findWorktree } from "./worktrees.ts";
+import { alone, busy, findWorktree } from "./worktrees.ts";
 
 export async function context(
   services: Services,
@@ -126,6 +133,74 @@ export async function validateModel(
       status: 400,
       body: { error: "Choose an available model and reasoning level." },
     };
+}
+
+// The agents of a project that can receive a message now.
+const readyAgents = async (
+  projects: Projects,
+  project: DuckyProject,
+  catalog: Catalog,
+  assignments: Assignment[],
+) =>
+  eligibleAgents(
+    {
+      ...{ tasks: [], prs: [], issues: [], errors: {} },
+      projects: [project],
+      assignments,
+      publications: projects.publications(),
+      agents: await describeAgents(catalog, project.sourceId),
+    },
+    project.id,
+  );
+
+// Finds the agent that wrote a pull request, if it can fix the conflicts. It only
+// fills the form. The launch checks the agent again.
+export async function findAuthor(
+  services: Pick<Services, "readBranch">,
+  projects: Projects,
+  project: DuckyProject,
+  catalog: Catalog,
+  { branch }: PR,
+): Promise<AuthorOffer> {
+  if (catalog.errors.length)
+    return { reason: `Ducky could not check ${toolNames(catalog.errors)}.` };
+  const agents = await describeAgents(catalog, project.sourceId);
+  const assignments = projects.allAssignments();
+  const first = assignments.find(
+    (a) => !a.existingAgentId && launchBranch(a.requestId) === branch,
+  );
+  const guests = new Set(
+    assignments.filter((a) => a.worktreeId).map((a) => a.agentId),
+  );
+  const author =
+    agents.find((a) => a.id === first?.agentId) ??
+    ownerOf(
+      agents.filter((a) => a.branch === branch && !guests.has(a.id)),
+      assignments,
+    );
+  if (!author?.workspace) return { reason: authorReasons.unknown };
+  if (["running", "waiting"].includes(author.status))
+    return { reason: authorReasons.working };
+  if (busy(catalog, author.workspace.id, assignments, projects.publications()))
+    return { reason: authorReasons.occupied };
+  const ready = await readyAgents(projects, project, catalog, assignments);
+  if (!author.cwd || !ready.some((a) => a.id === author.id))
+    return { reason: authorReasons.unavailable };
+  if (author.branch !== branch) return { reason: authorReasons.branch };
+  try {
+    const cwd = expandHome(author.cwd);
+    if (await uncommitted(cwd)) return { reason: authorReasons.dirty };
+    const head = await git(cwd, "rev-parse", "HEAD");
+    if (
+      (await notOnOrigin(cwd, head)) &&
+      !(await services.readBranch(project.repository, branch, head, true))
+        .pushed
+    )
+      return { reason: authorReasons.unsent };
+  } catch {
+    return { reason: authorReasons.unreadable };
+  }
+  return { id: author.id };
 }
 
 export async function launch(
@@ -220,7 +295,8 @@ export async function launch(
     if (
       !prNumber ||
       !revision ||
-      (profile !== "review-fixer" && !reviews.includes(profile))
+      (!["review-fixer", "conflict-fixer"].includes(profile) &&
+        !reviews.includes(profile))
     )
       return error(400, "Choose a project PR to review or fix.");
     data = await projectSnapshot(project, catalog);
@@ -250,6 +326,12 @@ export async function launch(
     return error(
       409,
       "Feedback fixes require a current head branch in this repository.",
+    );
+  const conflicts = profile === "conflict-fixer";
+  if (conflicts && (!revision || !pr || !canFixFeedback(pr) || !pr.baseRefName))
+    return error(
+      409,
+      "A fix of conflicts requires a current head branch in this repository.",
     );
   const expected = launchPrompt(request, {
     ...data,
@@ -296,10 +378,39 @@ export async function launch(
   const shared =
     worktreeId ??
     catalog.agents.find((a) => a.id === existingAgentId)?.workspace.id;
+  // Reads the pull request again, because it can change while the start waits.
+  const checkConflicts = async () => {
+    if (!conflicts) return;
+    const now = await services
+      .readOpenPR(project.repository, prNumber!)
+      .catch(() => null);
+    const problem =
+      now === null
+        ? "Ducky could not check the pull request."
+        : now?.headRefOid !== revision || now?.baseRefName !== pr!.baseRefName
+          ? "The pull request changed."
+          : now?.conflicts === false && "GitHub reports no conflict any more.";
+    if (problem)
+      throw new NotStarted(
+        `Nothing was started. ${problem} Refresh the project and check the pull request.`,
+      );
+  };
   const begin = async () => {
     // A repeated request may have waited for the first one.
     const previous = replay();
     if (previous) return previous;
+    if (conflicts) {
+      const current = await directory();
+      if (
+        isFixing(pr!, {
+          agents: current.agents,
+          assignments: projects.allAssignments(),
+          projects: projects.list(),
+          errors: toolErrors(current),
+        })
+      )
+        return error(409, "An agent is already fixing this pull request.");
+    }
     // This request must not make its own agent or worktree look busy.
     const others = () =>
       projects.allAssignments().filter((a) => a.requestId !== requestId);
@@ -332,16 +443,8 @@ export async function launch(
             409,
             `Ducky could not check ${toolNames(current.errors)}, where this checkout may be busy.`,
           );
-        const target = eligibleAgents(
-          {
-            ...data,
-            projects: [project],
-            assignments: others(),
-            publications: projects.publications(),
-            agents: await describeAgents(current, project.sourceId),
-            issues: [],
-          },
-          projectId,
+        const target = (
+          await readyAgents(projects, project, current, others())
         ).find(
           (a) =>
             a.id === existingAgentId &&
@@ -366,6 +469,8 @@ export async function launch(
           throw new NotStarted(
             "This agent or its checkout changed while the message waited. Ducky sent nothing.",
           );
+        await checkConflicts();
+        restartClock();
       };
       start = async () => ({
         ...(await orchestrator.send(
@@ -398,9 +503,8 @@ export async function launch(
       agentsBefore = agents;
       const ready = async () => {
         record.agentsBefore = (await find()).agents;
-        // The wait does not count in the time that a tool has to list the agent.
-        record.createdAt = new Date().toISOString();
-        projects.confirm(record);
+        await checkConflicts();
+        restartClock();
       };
       start = async () => ({
         ...(await orchestrator.launchIn(handle, input, ready)),
@@ -411,8 +515,18 @@ export async function launch(
       if (!base)
         return error(409, "Set origin/HEAD before launching a worktree.");
       start = () =>
-        orchestrator.launch(ref, base, launchBranch(requestId), input);
+        orchestrator.launch(
+          ref,
+          base,
+          launchBranch(requestId),
+          input,
+          async () => {
+            await checkConflicts();
+            restartClock();
+          },
+        );
     }
+    await checkConflicts();
     if (!projects.enabled().has(project.sourceId))
       return error(404, "Project disabled.");
     const record: Assignment = {
@@ -433,6 +547,11 @@ export async function launch(
       createdAt: new Date().toISOString(),
       status: "uncertain",
     };
+    // The wait does not count in the time that a tool has to list the agent.
+    const restartClock = () => {
+      record.createdAt = new Date().toISOString();
+      projects.confirm(record);
+    };
     if (!projects.reserve(record, digest))
       return replay() ?? error(409, "Refresh the launch history.");
     try {
@@ -451,7 +570,13 @@ export async function launch(
       throw problem;
     }
   };
-  return (shared ? alone(shared, begin) : begin()).catch((problem) => {
+  const turn = () => (shared ? alone(shared, begin) : begin());
+  // Two projects can share a repository, so the pull request has its own turn.
+  return (
+    conflicts
+      ? alone(`${project.repository.toLowerCase()}#${prNumber}`, turn)
+      : turn()
+  ).catch((problem) => {
     if (problem instanceof NotStarted) return error(409, problem.message);
     throw problem;
   });

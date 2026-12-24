@@ -8,6 +8,7 @@ import {
 import { extname } from "node:path";
 import { z } from "zod";
 import { visibleActivity } from "../shared/attention.ts";
+import { fixesOf, solvedFix } from "../shared/conflicts.ts";
 import {
   globalPrompt,
   justLaunched,
@@ -18,6 +19,7 @@ import {
   accountDefault,
   accountId,
   action,
+  authorOffer,
   notificationChoices,
   orchestratorId,
   orchestratorNames,
@@ -54,6 +56,7 @@ import { connect, localReferences } from "./connections.ts";
 import {
   chooseAccount,
   context,
+  findAuthor,
   launch,
   readAccounts,
   validateModel,
@@ -128,6 +131,14 @@ export function createDucky(services: Services, publicOrigin?: string) {
   const devices = openDevices(services.dbPath ?? ":memory:");
   const activity = openActivity(services.dbPath ?? ":memory:");
   const pulls = openPulls(services.dbPath ?? ":memory:");
+  // The pull requests of the last overview.
+  let overviewed = new Set<string>();
+  // The other lists have their own caches, which can be older than the one of the
+  // overview. So they only teach what the overview does not hold.
+  function lastKnown(prs: PR[]) {
+    pulls.remember(prs.filter((p) => !overviewed.has(p.url.toLowerCase())));
+    return pulls.complete(prs);
+  }
   // Anyone can mention an issue. It is a task only in a repository that is linked.
   const isTask = (id: string) =>
     !issueRepository(id) || projects.list().some((p) => ownsIssue(p, id));
@@ -283,9 +294,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
     );
     const result = {
       ...data,
-      // Not remembered. This list has its own cache, which can be older than
-      // the one of the overview.
-      prs: pulls.complete(data.prs),
+      prs: lastKnown(data.prs),
       errors: { ...data.errors, ...toolErrors(catalog) },
       assignments,
       agents: rows,
@@ -385,6 +394,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
     );
     const current = [...fetched.filter((p): p is PR => !!p), ...data.prs];
     pulls.remember(current);
+    overviewed = new Set(current.map((p) => p.url.toLowerCase()));
     const prs = pulls.complete(current);
     const connected = connect(
       { ...data, prs, agents: rows, sources },
@@ -399,11 +409,23 @@ export function createDucky(services: Services, publicOrigin?: string) {
       projects.savePublication({ ...p, done: true });
       return false;
     });
+    // Not only the visible projects, because a tool that is down hides some.
+    const work = {
+      agents: rows,
+      assignments: projects.allAssignments(),
+      projects: projects.list(),
+      errors: toolErrors(catalog),
+    };
+    for (const pr of current) {
+      const solved = solvedFix(pr, work);
+      if (solved) projects.confirm({ ...solved, done: true });
+    }
     return snapshot.parse({
       ...data,
       prs,
       assignments,
       publications,
+      fixes: fixesOf(prs, work),
       agents: connected,
       sources,
       projects: visible,
@@ -971,7 +993,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
         return json(200, { projects: await services.searchAsanaProjects(q) });
       }
       const detail = url.pathname.match(
-        /^\/api\/projects\/([0-9a-f-]+)(?:\/tasks\/([^/]+)|\/(worktree|commenter))?$/,
+        /^\/api\/projects\/([0-9a-f-]+)(?:\/tasks\/([^/]+)|\/(worktree|commenter|author))?$/,
       );
       const taskId = detail?.[2] && taskFromPath(detail[2]);
       if (detail?.[2] && !taskId)
@@ -979,13 +1001,15 @@ export function createDucky(services: Services, publicOrigin?: string) {
       const wanted = z
         .object({
           pr: z.coerce.number().int().positive(),
-          orchestrator: orchestratorId,
+          orchestrator: orchestratorId.optional(),
         })
         .safeParse(Object.fromEntries(url.searchParams));
-      if (detail?.[3] === "worktree" && !wanted.success)
+      if (detail?.[3] === "worktree" && !wanted.data?.orchestrator)
         return json(400, {
           error: "Choose a pull request and an orchestrator.",
         });
+      if (detail?.[3] === "author" && !wanted.success)
+        return json(400, { error: "Choose a pull request." });
       if (url.pathname === "/api/snapshot" || detail) {
         const catalog = await directory();
         if (detail) {
@@ -1015,6 +1039,14 @@ export function createDucky(services: Services, publicOrigin?: string) {
             );
             if (!pr)
               return json(404, { error: "This pull request is not open." });
+            const { orchestrator } = wanted.data;
+            if (detail[3] === "author" || !orchestrator)
+              return json(
+                200,
+                authorOffer.parse(
+                  await findAuthor(services, projects, project, catalog, pr),
+                ),
+              );
             return json(
               200,
               worktreeOffer.parse(
@@ -1022,7 +1054,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
                   catalog,
                   project.sourceId,
                   pr,
-                  wanted.data.orchestrator,
+                  orchestrator,
                   projects.allAssignments(),
                   projects.publications(),
                 ),
@@ -1035,7 +1067,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
               ? json(result.status, { error: result.error })
               : json(200, {
                   ...result.detail,
-                  prs: pulls.complete(result.detail.prs),
+                  prs: lastKnown(result.detail.prs),
                 });
           }
           return json(200, await projectSnapshot(project, catalog));

@@ -43,7 +43,7 @@ const onlyReads = (agent: Agent, assignments: Assignment[]) => {
 };
 
 // The one agent of a worktree that may send its work.
-const ownerOf = (agents: Agent[], assignments: Assignment[]) =>
+export const ownerOf = (agents: Agent[], assignments: Assignment[]) =>
   agents
     .filter((a) => !onlyReads(a, assignments))
     .sort(
@@ -89,6 +89,14 @@ const knownChanges = byKey(
   undefined,
   1024,
 );
+
+// Prints a commit that no branch of origin has, or nothing.
+export const notOnOrigin = (path: string, head: string) =>
+  git(
+    path,
+    ...["rev-list", "--max-count=1", head],
+    ...["--not", "--remotes=origin"],
+  );
 
 // Finds the work that GitHub does not have, and the agent that can send it.
 // `sent` holds the agents whose worktree has nothing left. A worktree that could
@@ -151,11 +159,7 @@ export async function readWork(
         sending
           ? uncommitted(path)
           : knownChanges([path, head, ...activity].join("\0")),
-        git(
-          path,
-          ...["rev-list", "--max-count=1", head],
-          ...["--not", "--remotes=origin"],
-        ),
+        notOnOrigin(path, head),
       ]).catch(() => undefined);
       if (!local) return;
       const [changes, ahead] = local;

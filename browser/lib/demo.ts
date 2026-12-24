@@ -1,5 +1,8 @@
 import { visibleActivity } from "../../shared/attention.ts";
+import { fixesOf } from "../../shared/conflicts.ts";
 import {
+  authorReasons,
+  eligibleAgents,
   occupied,
   unknownWorktree,
   worktreeReasons,
@@ -14,6 +17,7 @@ import {
   type Agent,
   type AgentChanges,
   type AsanaSource,
+  type AuthorOffer,
   type CI,
   type Commenter,
   type DuckyProject,
@@ -239,6 +243,7 @@ prs.push({
   branch: "sync-offline",
   baseRefName: "main",
   taskId: issues[1].id,
+  conflicts: true,
   // This repository has no CI.
   ci: undefined,
   checks: [],
@@ -253,6 +258,7 @@ prs.push({
   title: "Write notes as Markdown files",
   branch: "export-markdown",
   taskId: issues[2].id,
+  conflicts: false,
   review: "approved",
   unresolved: 0,
   updatedAt: ago(110),
@@ -288,7 +294,8 @@ prs.push(
       ci: "passed",
       checks: prs[1].checks,
       review: bottom ? "changes" : "pending",
-      conflicts: bottom,
+      // The second conflicts with the branch of the first.
+      conflicts: bottom || number === 8423,
       draft: quiet || number === 8425,
       updatedAt: ago(quiet ? 12 * 1440 : 130 + i * 20),
     };
@@ -456,6 +463,18 @@ export const demo: Snapshot = {
       createdAt: ago(80),
       status: "started",
     },
+    {
+      requestId: crypto.randomUUID(),
+      projectId: "notes",
+      workspaceId: "offline",
+      taskId: issues[1].id,
+      profile: "auto",
+      orchestrator: "paseo",
+      provider: "claude",
+      agentId: "demo-offline",
+      createdAt: ago(170),
+      status: "started",
+    },
   ],
   agents: [
     ...sessions.map<Agent>(([i, provider, status, stage, minutes]) => ({
@@ -531,6 +550,21 @@ export const demo: Snapshot = {
         taskId: issues[0].id,
         draft: false,
       },
+    },
+    {
+      id: "demo-offline",
+      orchestrator: "paseo",
+      canStop: true,
+      canOpen: false,
+      workspace: { id: "offline", name: "Offline edits" },
+      branch: "sync-offline",
+      provider: "claude",
+      account: "claude",
+      title: "Resolve edits made offline",
+      taskId: issues[1].id,
+      taskLinks: [{ taskId: issues[1].id, via: "agent" }],
+      status: "done",
+      updatedAt: ago(95),
     },
     {
       id: "demo-review",
@@ -668,6 +702,40 @@ export function demoWorktree(
     : { reason: unknownWorktree(tool) };
 }
 
+export function demoAuthor(
+  data: Snapshot,
+  projectId: string,
+  pr: PR,
+): AuthorOffer {
+  const author = data.agents.find((a) => a.branch === pr.branch);
+  if (!author) return { reason: authorReasons.unknown };
+  return eligibleAgents(data, projectId).some((a) => a.id === author.id)
+    ? { id: author.id }
+    : { reason: authorReasons.unavailable };
+}
+
+// The agent pushed the merge, and GitHub shows no conflict.
+export const simulateFix = (
+  data: Snapshot,
+  { requestId, projectId, prNumber }: LaunchRequest,
+): Snapshot => {
+  const { repository } = data.projects!.find((p) => p.id === projectId)!;
+  const updatedAt = ago(0);
+  return {
+    ...data,
+    agents: data.agents.map((a) =>
+      a.launchId === requestId
+        ? { ...a, status: "done", stage: "Done", unread: true, updatedAt }
+        : a,
+    ),
+    prs: data.prs.map((p) =>
+      p.number === prNumber && repositoryOf(p.url) === repository
+        ? { ...p, headRefOid: "b".repeat(40), conflicts: false, updatedAt }
+        : p,
+    ),
+  };
+};
+
 export function simulateLaunch(
   data: Snapshot,
   project: DuckyProject,
@@ -752,6 +820,7 @@ export function demoSnapshot(
     return {
       ...example,
       agents,
+      fixes: fixesOf(example.prs, example),
       prs: example.prs.filter((p) => shown(repositoryOf(p.url))),
       // Other people's issues are only in their project.
       tasks: example.tasks.filter(
