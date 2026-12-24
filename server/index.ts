@@ -13,6 +13,7 @@ import { openUpdates } from "./updates.ts";
 import {
   readTaskDetail,
   readOpenPR,
+  readBranchPRs,
   readPRState,
   readPublished,
   readBranch,
@@ -65,6 +66,7 @@ if (
 const services = {
   readTaskDetail,
   readOpenPR,
+  readBranchPRs,
   readPRState,
   readPublished,
   readBranch,

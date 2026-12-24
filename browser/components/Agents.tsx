@@ -1,6 +1,7 @@
 import { Box } from "lucide-react";
 import { type Open } from "../lib/navigation.ts";
-import { agentEntry, taskIds } from "../lib/work.ts";
+import { taskIds } from "../../shared/links.ts";
+import { agentEntry } from "../lib/work.ts";
 import {
   orchestratorNames,
   type Agent,

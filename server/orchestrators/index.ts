@@ -362,23 +362,36 @@ export async function describeAgents(
   const rows = catalog.agents.filter((a) =>
     sources.some((s) => s.project.id === a.sourceId),
   );
-  const [refs, ...checkouts] = await Promise.all([
+  const [refs, checkouts] = await Promise.all([
     worktrees(projectId ?? repository).catch((): Worktrees => new Map()),
-    ...sources.map(({ project }) =>
-      worktrees(project.id).catch((): Worktrees => new Map()),
+    Promise.all(
+      sources.map(async ({ project }) => {
+        const [refs, base] = await Promise.all([
+          worktrees(project.id).catch((): Worktrees => new Map()),
+          defaultBranch(project.id),
+        ]);
+        return { refs, base, repository: project.repository };
+      }),
     ),
   ]);
-  const known = new Set(checkouts.flatMap((refs) => [...refs.keys()]));
   const paths = await Promise.all(rows.map((a) => real(expandHome(a.cwd))));
   return rows.map(({ sourceId: _, parsableTitle, reusable, ...agent }, i) => {
     const path = paths[i];
     const local = refs.has(path);
+    // A Paseo agent can work outside its workspace, so only its folder counts.
+    const checkout = checkouts.find((c) => c.refs.has(path));
+    const branch =
+      (refs.get(path) ?? checkout?.refs.get(path))?.branch || undefined;
     const pr = local && parsableTitle.match(/\bPR\s*#(\d+)\b/i);
     const ids = local ? taskReferences(parsableTitle) : [];
     return {
       ...agent,
-      reusable: reusable && known.has(path),
-      branch: refs.get(path)?.branch || undefined,
+      reusable: reusable && !!checkout,
+      branch,
+      branchRepository:
+        branch && checkout?.base !== "origin/" + branch
+          ? checkout?.repository
+          : undefined,
       taskId: agent.taskId ?? (ids.length === 1 ? ids[0] : undefined),
       prNumber: pr ? Number(pr[1]) : undefined,
       prVia: pr ? "title" : undefined,

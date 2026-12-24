@@ -355,7 +355,11 @@ export function Details({
                     </small>
                   )}
                 </b>
-                <ChevronRight />
+                {e.kind === "Agent" ? (
+                  <Status tone={e.value.status}>{e.value.status}</Status>
+                ) : (
+                  <ChevronRight />
+                )}
               </button>
               {entry.kind === "Task" && e.kind === "Agent" && publish(e.value)}
             </Fragment>

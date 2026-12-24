@@ -261,7 +261,7 @@ try {
   await page.keyboard.press("Escape");
   await inspectCard("Restore focus on reopen");
   await page.keyboard.press("Escape");
-  await feedback("#8426", "8426");
+  await feedback("Test tab restore on API 35", "8426");
   await button("Cancel").click();
   await page.keyboard.press("Escape");
   await map.getByRole("searchbox").fill("#8431");
@@ -709,11 +709,54 @@ try {
     await review(noCI),
     await review(map.locator(".pull").filter({ hasText: "android #8431" })),
   );
+  const busy = map.locator(".pull").filter({ hasText: "android #8429" });
+  const count = busy.getByText("3 agents · 2 running", { exact: true });
+  await count.waitFor();
+  await noCI.getByText("No agents", { exact: true }).waitFor();
   await shots("pulls-dark");
+  // The feed narrows the list, so the width of the window does not decide.
+  await page.locator("article").waitFor();
+  for (const width of [1220, 1300, 1001]) {
+    await page.setViewportSize({ width, height: 1000 });
+    assert.deepEqual(
+      await map
+        .locator(".pull b")
+        .evaluateAll((titles) =>
+          titles
+            .filter((el) => el.scrollWidth > el.clientWidth)
+            .map((el) => el.textContent),
+        ),
+      [],
+    );
+    if (width === 1220) await shots("pulls-feed");
+  }
   await page.setViewportSize({ width: 390, height: 844 });
   assert(await map.evaluate((el) => el.scrollWidth <= el.clientWidth));
+  assert(await count.isVisible());
+  assert(await count.evaluate((el) => el.scrollWidth <= el.clientWidth));
   await shots("pulls-mobile");
+  await busy.click();
+  await dialog.getByText("Linked work").waitFor();
+  assert(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth));
+  await shots("pull-agents-mobile");
   await page.setViewportSize({ width: 1500, height: 1000 });
+  const listed = dialog.locator(".row").filter({ hasText: "Agent" });
+  assert.deepEqual(
+    [
+      await listed.locator("b").allInnerTexts(),
+      await listed.locator(".status").allInnerTexts(),
+    ],
+    [
+      [
+        "Profile cold starts",
+        "Trace the first frame",
+        "Record a startup baseline",
+      ],
+      ["running", "running", "idle"],
+    ],
+  );
+  await shots("pull-agents-dark");
+  await page.keyboard.press("Escape");
   await map.locator(".pull").filter({ hasText: "notes #15" }).click();
   await dialog.getByText("notes #15", { exact: true }).waitFor();
   await dialog.getByText("Address feedback", { exact: true }).waitFor();
@@ -861,6 +904,12 @@ try {
   await stack
     .getByText("Stack · 1 of 4 pull requests · Merge #8422 first")
     .waitFor();
+  // A list with only a stack uses two lines too when the feed narrows it.
+  await page.setViewportSize({ width: 1220, height: 1000 });
+  const top = (part) =>
+    stack.locator(part).evaluate((el) => el.getBoundingClientRect().top);
+  assert((await top(".pull .status")) > (await top(".pull .checks")) + 10);
+  await wide();
   await map.getByRole("searchbox").clear();
 
   await stack.locator(".pull").nth(1).click();

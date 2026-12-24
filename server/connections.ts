@@ -5,14 +5,17 @@ import {
   agentPR,
   linksTask,
   normalizedName,
+  onBranch,
   repositoryOf,
 } from "../shared/links.ts";
-import { type Agent, type Snapshot } from "../shared/schema.ts";
+import { type Agent, type PR, type Snapshot } from "../shared/schema.ts";
 import { asanaReferences, issueReferences } from "../shared/tasks.ts";
 
 type Reference = { taskId: string } | { prUrl: string };
 
 type References = Map<string, Reference>;
+
+type TaskVia = NonNullable<Agent["taskLinks"]>[number]["via"];
 
 export function requestLinks(
   db: DatabaseSync,
@@ -102,64 +105,50 @@ export function connect(data: Snapshot, refs: References): Agent[] {
     const repository = data.sources?.find((s) =>
       s.workspaces.some((w) => w.id === row.workspace?.id),
     )?.repository;
+    const ref = refs.get(row.id);
     const agent = {
       ...row,
+      taskId: row.taskId ?? (ref && "taskId" in ref ? ref.taskId : undefined),
       prRepository: row.prRepository ?? (row.prNumber ? repository : undefined),
     };
-    const ref = refs.get(agent.id);
     const requestPR =
       ref && "prUrl" in ref
         ? data.prs.find((p) => p.url.toLowerCase() === ref.prUrl.toLowerCase())
         : undefined;
-    const taskId =
-      agent.taskId ?? (ref && "taskId" in ref ? ref.taskId : undefined);
-    if (taskId)
-      return {
-        ...agent,
-        taskId,
-        taskLinks: [{ taskId, via: agent.taskId ? "agent" : "request" }],
-      };
+    const named = requestPR ?? agentPR(agent, data.prs);
+    const namedVia = requestPR ? "request" : "title";
+    const branchPRs = data.prs.filter((pr) => onBranch(agent, pr));
+    // The first reason to link a task wins.
+    const links = new Map<string, TaskVia>();
+    const link = (id: string, via: TaskVia) => {
+      if (!links.has(id)) links.set(id, via);
+    };
+    const linkTasks = (pr: PR, via: TaskVia) => {
+      for (const id of pr.taskIds ?? (pr.taskId ? [pr.taskId] : []))
+        link(id, via);
+      for (const task of data.tasks)
+        if (linksTask(pr, task)) link(task.id, via);
+    };
+    if (agent.taskId) link(agent.taskId, row.taskId ? "agent" : "request");
+    if (named) linkTasks(named, namedVia);
+    for (const pr of branchPRs) linkTasks(pr, "branch");
     const titleMatches =
-      agent.branch && !agent.prNumber && !ref
+      agent.branch && !agent.taskId && !agent.prNumber && !ref
         ? data.tasks.filter(
             (t) => normalizedName(t.title) === normalizedName(agent.title),
           )
         : [];
-    if (titleMatches.length === 1)
-      return {
-        ...agent,
-        taskLinks: [{ taskId: titleMatches[0].id, via: "name" }],
-      };
-    const canInfer =
-      agent.branch &&
-      !ref &&
-      !agent.prNumber &&
-      // An agent that names its PR, such as a reviewer, does not own the branch.
-      !data.agents.some(
-        (a) => a.id !== agent.id && a.branch === agent.branch && !a.prNumber,
-      );
-    const branchPRs = canInfer
-      ? data.prs.filter(
-          (pr) =>
-            pr.isCrossRepository === false &&
-            pr.branch === agent.branch &&
-            (!repository || repositoryOf(pr.url) === repository.toLowerCase()),
-        )
-      : [];
-    const pr =
-      requestPR ??
-      agentPR(agent, data.prs) ??
-      (branchPRs.length === 1 ? branchPRs[0] : undefined);
-    if (!pr) return { ...agent, taskLinks: [] };
-    const via = requestPR ? "request" : agent.prNumber ? "title" : "branch";
-    const ids = new Set(pr.taskIds ?? (pr.taskId ? [pr.taskId] : []));
-    for (const task of data.tasks) if (linksTask(pr, task)) ids.add(task.id);
+    if (titleMatches.length === 1) link(titleMatches[0].id, "name");
+    const pr = named ?? branchPRs[0];
     return {
       ...agent,
-      prNumber: pr.number,
-      prRepository: repositoryOf(pr.url) ?? agent.prRepository,
-      prVia: via,
-      taskLinks: Array.from(ids, (taskId) => ({ taskId, via })),
+      ...(pr && {
+        prNumber: pr.number,
+        prRepository: repositoryOf(pr.url) ?? agent.prRepository,
+        prVia: named ? namedVia : "branch",
+      }),
+      branchPRs: branchPRs.length ? branchPRs.map((p) => p.url) : undefined,
+      taskLinks: Array.from(links, ([taskId, via]) => ({ taskId, via })),
     };
   });
 }
