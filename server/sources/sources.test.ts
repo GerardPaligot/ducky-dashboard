@@ -794,7 +794,7 @@ test("finds the owner's pull requests among those of a project, or says that it 
     );
     return {
       prs: prs.map((p) => [p.number, p.mine, p.conflicts]),
-      error: errors.github,
+      errors,
       one: (await sources.readOpenPR("example/app", 5))?.mine,
     };
   };
@@ -803,16 +803,18 @@ test("finds the owner's pull requests among those of a project, or says that it 
       [5, true, true],
       [6, false, true],
     ],
-    error: undefined,
+    errors: {},
     one: true,
   });
   signedIn = false;
-  const { prs, error, one } = await load();
+  const { prs, errors, one } = await load();
   assert.deepEqual(prs, [
     [5, undefined, true],
     [6, undefined, true],
   ]);
-  assert.match(error ?? "", /gh auth status/);
+  // The list itself was read, so "github" must not say that it failed.
+  assert.deepEqual(Object.keys(errors), ["githubAccount"]);
+  assert.match(errors.githubAccount ?? "", /gh auth status/);
   assert.equal(one, undefined);
 });
 

@@ -5,6 +5,7 @@ export const sources = {
   asana: "Asana",
   githubTasks: "GitHub Issues",
   github: "GitHub",
+  githubAccount: "GitHub account",
   vitals: "Play Console",
   backup: "Database backup",
 } as const;

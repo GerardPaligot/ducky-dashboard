@@ -440,6 +440,8 @@ export const snapshot = z.object({
     // GitHub Issues. "github" is for pull requests.
     githubTasks: text.optional(),
     github: text.optional(),
+    // The lists were read, but not whose pull requests they hold.
+    githubAccount: text.optional(),
     vitals: text.optional(),
     backup: text.optional(),
   }),

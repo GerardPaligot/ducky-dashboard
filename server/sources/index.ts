@@ -620,7 +620,7 @@ export function createSources(read: Read) {
     const authors = new Map(chosen.map((pr) => [pr.url, pr.author]));
     const login = chosen.some((pr) => pr.author)
       ? await me().catch(() => {
-          errors.github ??=
+          errors.githubAccount =
             "Ducky cannot tell which pull requests are yours. Check gh auth status.";
           return undefined;
         })
