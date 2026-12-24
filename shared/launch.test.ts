@@ -62,3 +62,25 @@ test("The prompt of a new worktree says nothing about sharing", () => {
   );
   assert.match(prompt("review-fixer"), /new clean, isolated detached worktree/);
 });
+
+test("The prompt of a comparison names the commit where both agents start", () => {
+  const commit = "b".repeat(40);
+  const text = launchPrompt(
+    {
+      requestId: projectId,
+      orchestrator: "paseo",
+      projectId,
+      taskId: "42",
+      profile: "auto",
+      provider: "codex",
+      instructions: "",
+      comparison: { id: projectId, commit },
+    },
+    data,
+  );
+  assert.match(
+    text,
+    new RegExp(`worktree starts at commit ${commit} of example/app\\.`),
+  );
+  assert.doesNotMatch(text, /origin\/HEAD/);
+});

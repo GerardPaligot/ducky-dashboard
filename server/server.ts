@@ -14,6 +14,8 @@ import {
   accountDefault,
   accountId,
   action,
+  comparisonStart,
+  keptRequest,
   notificationChoices,
   orchestratorId,
   orchestratorNames,
@@ -58,6 +60,7 @@ import {
   describeAgents,
   discover,
   sourceRef,
+  startCommit,
   type Catalog,
 } from "./orchestrators/index.ts";
 import {
@@ -274,6 +277,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
       ...data,
       errors: { ...data.errors, ...toolErrors(catalog) },
       assignments,
+      kept: projects.kept(),
       agents: rows,
       issues: [],
       projects: [project],
@@ -348,6 +352,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
       ...data,
       prs,
       assignments,
+      kept: projects.kept(),
       agents: connected,
       sources,
       projects: visible,
@@ -450,6 +455,10 @@ export function createDucky(services: Services, publicOrigin?: string) {
       res.writeHead(code, { "Content-Type": "application/json" });
       res.end(JSON.stringify(value));
     };
+    const unlisted = (catalog: Catalog) =>
+      catalog.errors.length
+        ? json(502, { error: toolErrors(catalog)[catalog.errors[0]] })
+        : json(404, { error: "This agent is no longer available." });
     let tool: OrchestratorId | undefined;
     let tracker: Tracker | undefined;
     let sent: (() => void) | undefined;
@@ -486,6 +495,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
           "/api/projects",
           "/api/launch",
           "/api/accounts",
+          "/api/kept",
           "/api/update",
         ].includes(url.pathname)
       ) {
@@ -617,6 +627,19 @@ export function createDucky(services: Services, publicOrigin?: string) {
               });
           }
           projects.preferAccount(parsed.data);
+          return json(200, { ok: true });
+        }
+        if (url.pathname === "/api/kept") {
+          const parsed = keptRequest.safeParse(value);
+          if (!parsed.success)
+            return json(400, { error: "Choose an agent of this task." });
+          const { agentId } = parsed.data;
+          if (agentId) {
+            const catalog = await directory();
+            const agents = await describeAgents(catalog);
+            if (!agents.some((a) => a.id === agentId)) return unlisted(catalog);
+          }
+          projects.keep(parsed.data);
           return json(200, { ok: true });
         }
         if (url.pathname !== "/api/action") {
@@ -763,10 +786,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
         }
         const { type, id } = request.data;
         const target = (await describeAgents(catalog)).find((a) => a.id === id);
-        if (!target)
-          return catalog.errors.length
-            ? json(502, { error: toolErrors(catalog)[catalog.errors[0]] })
-            : json(404, { error: "This agent is no longer available." });
+        if (!target) return unlisted(catalog);
         tool = target.orchestrator;
         const act = services.orchestrators.find((o) => o.id === tool)?.[type];
         if (!act)
@@ -866,7 +886,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
         return json(200, { projects: await services.searchAsanaProjects(q) });
       }
       const detail = url.pathname.match(
-        /^\/api\/projects\/([0-9a-f-]+)(?:\/tasks\/([^/]+)|\/(worktree))?$/,
+        /^\/api\/projects\/([0-9a-f-]+)(?:\/tasks\/([^/]+)|\/(worktree|start))?$/,
       );
       const taskId = detail?.[2] && taskFromPath(detail[2]);
       if (detail?.[2] && !taskId)
@@ -877,7 +897,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
           orchestrator: orchestratorId,
         })
         .safeParse(Object.fromEntries(url.searchParams));
-      if (detail?.[3] && !wanted.success)
+      if (detail?.[3] === "worktree" && !wanted.success)
         return json(400, {
           error: "Choose a pull request and an orchestrator.",
         });
@@ -895,6 +915,14 @@ export function createDucky(services: Services, publicOrigin?: string) {
                   error:
                     "This project is disabled or its workspace is no longer available.",
                 });
+          if (detail[3] === "start") {
+            const start = await startCommit(project.sourceId);
+            return start
+              ? json(200, comparisonStart.parse(start))
+              : json(409, {
+                  error: "Set origin/HEAD before launching a worktree.",
+                });
+          }
           if (detail[3] && wanted.success) {
             const pr = await services.readOpenPR(
               project.repository,

@@ -3,6 +3,8 @@ import { z } from "zod";
 import {
   accountFor,
   canFixFeedback,
+  comparable,
+  competitors,
   eligibleAgents,
   launchBranch,
   launchName,
@@ -30,6 +32,7 @@ import {
   cleanCheckout,
   defaultBranch,
   describeAgents,
+  git,
   sourceRef,
   type Catalog,
   type Orchestrator,
@@ -127,6 +130,44 @@ export async function validateModel(
     };
 }
 
+// Requests that this process still runs. One can wait minutes for its turn.
+const running = new Set<string>();
+
+// Why this launch cannot join its comparison. `others` are the launches of its project.
+function comparisonProblem(
+  record: Assignment,
+  others: Assignment[],
+  catalog: Catalog,
+) {
+  const id = record.comparison!.id;
+  const siblings = others.filter((a) => a.comparison?.id === id);
+  if (
+    siblings.some(
+      (a) =>
+        a.taskId !== record.taskId ||
+        a.comparison?.commit !== record.comparison!.commit ||
+        a.profile !== record.profile ||
+        a.instructions !== record.instructions ||
+        (a.includeRelated ?? true) !== (record.includeRelated ?? true),
+    )
+  )
+    return "Both agents of a comparison need the same task, commit, profile, instructions and related IDs. Start a new comparison.";
+  const listed = competitors(id, {
+    agents: catalog.agents,
+    assignments: siblings,
+  });
+  const holders = siblings.filter(
+    (a) => listed.includes(a) || running.has(a.requestId),
+  );
+  if (holders.length >= 2)
+    return "Both agents of this comparison already started.";
+  const unknown = siblings.find(
+    (a) => !holders.includes(a) && catalog.errors.includes(a.orchestrator),
+  );
+  if (unknown)
+    return `Ducky could not check ${toolNames([unknown.orchestrator])}, where an agent of this comparison may be working. Try again when it answers.`;
+}
+
 export async function launch(
   services: Services,
   projects: Projects,
@@ -160,6 +201,8 @@ export async function launch(
     revision,
     profile,
     instructions,
+    includeRelated,
+    comparison,
     prompt,
   } = request;
   const project = projects
@@ -201,6 +244,18 @@ export async function launch(
     return error(
       400,
       "Existing agents keep their current account, model and reasoning.",
+    );
+  if (
+    comparison &&
+    (!taskId ||
+      prNumber ||
+      existingAgentId ||
+      worktreeId ||
+      !comparable.some((p) => p.id === profile))
+  )
+    return error(
+      400,
+      "A comparison needs a task, a profile that writes code, and two new agents.",
     );
   let data: Pick<Snapshot, "tasks" | "prs" | "errors">;
   let pr: PR | undefined;
@@ -387,8 +442,27 @@ export async function launch(
       const base = await defaultBranch(source.project.id);
       if (!base)
         return error(409, "Set origin/HEAD before launching a worktree.");
+      if (
+        comparison &&
+        !(await git(
+          source.project.id,
+          ...["merge-base", "--is-ancestor", comparison.commit, base],
+        ).then(
+          () => true,
+          () => false,
+        ))
+      )
+        return error(
+          409,
+          "The commit of this comparison is not on the default branch. Start a new comparison.",
+        );
       start = () =>
-        orchestrator.launch(ref, base, launchBranch(requestId), input);
+        orchestrator.launch(
+          ref,
+          comparison?.commit ?? base,
+          launchBranch(requestId),
+          input,
+        );
     }
     if (!projects.enabled().has(project.sourceId))
       return error(404, "Project disabled.");
@@ -407,11 +481,24 @@ export async function launch(
       worktreeId,
       previousUpdate,
       agentsBefore,
+      ...(comparison && { comparison, instructions, includeRelated }),
       createdAt: new Date().toISOString(),
       status: "uncertain",
     };
+    // No await until the reservation, so two requests cannot take the same place.
+    const conflict =
+      comparison &&
+      comparisonProblem(
+        record,
+        projects
+          .assignments(projectId)
+          .filter((a) => a.requestId !== requestId),
+        catalog,
+      );
+    if (conflict) return error(409, conflict);
     if (!projects.reserve(record, digest))
       return replay() ?? error(409, "Refresh the launch history.");
+    running.add(requestId);
     try {
       const { account: used, ...launched } = await start();
       const confirmed: Assignment = {
@@ -423,9 +510,21 @@ export async function launch(
       projects.rememberAccount(launched.agentId, used);
       return ok(confirmed, used !== account || undefined);
     } catch (problem) {
-      if (!(problem instanceof NotStarted)) return ok(record);
-      projects.release(requestId);
-      throw problem;
+      if (problem instanceof NotStarted) {
+        projects.release(requestId);
+        throw problem;
+      }
+      if (!comparison) return ok(record);
+      // A snapshot may have confirmed the launch meanwhile.
+      const saved = projects.previous(requestId, digest) ?? record;
+      if (saved.status === "uncertain") {
+        // The wait does not count in the time that a tool has to list the agent.
+        saved.createdAt = new Date().toISOString();
+        projects.confirm(saved);
+      }
+      return ok(saved);
+    } finally {
+      running.delete(requestId);
     }
   };
   return (shared ? alone(shared, begin) : begin()).catch((problem) => {

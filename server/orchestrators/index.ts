@@ -7,6 +7,7 @@ import {
   orchestratorId,
   type Account,
   type Agent,
+  type ComparisonStart,
   type LaunchModel,
   type OrchestratorId,
   type Provider,
@@ -372,6 +373,40 @@ export async function defaultBranch(cwd: string) {
     "refs/remotes/origin/HEAD",
   ).catch(() => "");
   return base.startsWith("origin/") ? base : null;
+}
+
+// The latest commit of the default branch, or null without one. `latest` is false
+// when Git could not ask origin for it.
+export async function startCommit(
+  cwd: string,
+): Promise<ComparisonStart | null> {
+  const base = await defaultBranch(cwd);
+  if (!base) return null;
+  const branch = base.slice("origin/".length);
+  const ref = "refs/remotes/origin/" + branch;
+  const latest = await execute(
+    "git",
+    [
+      ...["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "origin"],
+      `+refs/heads/${branch}:${ref}`,
+    ],
+    {
+      ...options,
+      cwd,
+      timeout: 60_000,
+      env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
+    },
+  ).then(
+    () => true,
+    () => false,
+  );
+  const commit = await git(
+    cwd,
+    "rev-parse",
+    "--verify",
+    ref + "^{commit}",
+  ).catch(() => null);
+  return commit ? { commit, latest } : null;
 }
 
 export async function cleanCheckout(cwd: string) {
