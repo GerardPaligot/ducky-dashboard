@@ -22,6 +22,7 @@ import {
   provider,
   selection,
   snapshot,
+  updateRequest,
   type Agent,
   type Assignment,
   type DuckyProject,
@@ -421,6 +422,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
     };
     let tool: OrchestratorId | undefined;
     let tracker: Tracker | undefined;
+    let sent: (() => void) | undefined;
     const origin = remote ?? "http://127.0.0.1:" + req.socket.localPort;
     const { host } = new URL(origin);
     if (
@@ -454,6 +456,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
           "/api/projects",
           "/api/launch",
           "/api/accounts",
+          "/api/update",
         ].includes(url.pathname)
       ) {
         if (
@@ -475,6 +478,23 @@ export function createDucky(services: Services, publicOrigin?: string) {
           value = JSON.parse(body);
         } catch {
           return json(400, { error: "Invalid JSON." });
+        }
+        if (url.pathname === "/api/update") {
+          const parsed = updateRequest.safeParse(value);
+          if (!parsed.success || !services.updates)
+            return json(400, { error: "Choose an offered version." });
+          const problem = await services.updates.begin(parsed.data);
+          return problem
+            ? json(409, { error: problem })
+            : json(200, { ok: true });
+        }
+        if (services.updates) {
+          sent = services.updates.hold();
+          if (!sent)
+            return json(409, {
+              error:
+                "Ducky is restarting for an update. Try again in a minute.",
+            });
         }
         if (pairing) {
           const parsed = z.object({ key: z.string().max(64) }).safeParse(value);
@@ -728,6 +748,8 @@ export function createDucky(services: Services, publicOrigin?: string) {
       }
       if (req.method !== "GET")
         return json(405, { error: "Method not allowed." });
+      if (url.pathname === "/api/update")
+        return json(200, (await services.updates?.status()) ?? null);
       if (url.pathname === "/api/devices")
         return json(200, { origin: publicOrigin, devices: devices.list() });
       if (url.pathname === "/api/notifications" && deviceId)
@@ -894,6 +916,8 @@ export function createDucky(services: Services, publicOrigin?: string) {
             ? `No confirmation from ${name}. Check the agent before retrying.`
             : "Refresh the dashboard to retry.",
       });
+    } finally {
+      sent?.();
     }
   };
   const remote = publicOrigin

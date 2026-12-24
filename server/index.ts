@@ -7,6 +7,9 @@ import { createDucky } from "./server.ts";
 import { createPaseo } from "./orchestrators/paseo.ts";
 import { createOrca } from "./orchestrators/orca.ts";
 import { sendPush } from "./push.ts";
+import { readMain } from "./sources/main.ts";
+import { run } from "./sources/run.ts";
+import { openUpdates } from "./updates.ts";
 import {
   readTaskDetail,
   readOpenPR,
@@ -70,6 +73,7 @@ const services = {
   getAsanaProject,
   searchAsanaProjects,
   readProjectSources,
+  updates: openUpdates({ readMain: () => readMain(run), dbPath, publicOrigin }),
 };
 const { local, remote, watch } = createDucky(services, publicOrigin);
 watch();

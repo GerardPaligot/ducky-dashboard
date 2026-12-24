@@ -1,6 +1,7 @@
 {
   "name": "ducky",
   "version": "1.0.0",
+  "repository": "github:GerardPaligot/ducky-dashboard",
   "scripts": {
     "start": "tsx --env-file-if-exists=.env server/index.ts",
     "build": "vite build",
@@ -8,7 +9,7 @@
     "format": "prettier --check .",
     "types": "tsc --noEmit",
     "test": "node --import tsx --test \"{browser,deploy,server,shared}/**/*.test.ts\"",
-    "proof": "node --import tsx proofs/demo.mjs && node --import tsx proofs/attention.mjs && node --import tsx proofs/launch.mjs && node --import tsx proofs/accounts.mjs && node --import tsx proofs/issues.mjs && node --import tsx proofs/away.mjs",
+    "proof": "node --import tsx proofs/demo.mjs && node --import tsx proofs/attention.mjs && node --import tsx proofs/launch.mjs && node --import tsx proofs/accounts.mjs && node --import tsx proofs/issues.mjs && node --import tsx proofs/away.mjs && node --import tsx proofs/update.mjs",
     "remote:setup": "node --env-file-if-exists=.env deploy/mac-services.mjs",
     "release": "node deploy/release.mjs"
   },

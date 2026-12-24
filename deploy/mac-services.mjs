@@ -133,7 +133,7 @@ ${[key, ...paths].map((p) => "  " + p).join("\n")}
 
 ${limits} ${readFileSync(key + ".pub", "utf8").trim()}
 
-2. Stop any Ducky you started by hand, commit your changes, then run:
+2. Stop any Ducky you started by hand, then run:
 
 npm run release
 launchctl bootstrap gui/$(id -u) '${paths[1]}'

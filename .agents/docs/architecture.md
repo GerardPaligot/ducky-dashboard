@@ -28,6 +28,14 @@ page (browser/) ── GET /api/snapshot every 15 s ──▶ server (server/) �
 3. The request ID is reserved in SQLite, then the adapter creates a worktree and starts the agent. `orca.ts` first selects the account. It runs one launch at a time for each provider, because Orca has one active account. A `NotStarted` error releases the ID, since nothing reached an agent.
 4. The launch is confirmed. Without an answer it stays `uncertain` and is never repeated.
 
+## An update
+
+1. `server/sources/main.ts` reads the commits of `main` and their CI with one `gh` call. `server/updates.ts` offers the latest one that passed and is newer than the live release.
+2. The page asks for that commit or the previous release. The server refuses any other.
+3. `updates.ts` starts `deploy/release.mjs` as its own macOS job, because the script stops the service of Ducky. The job's file stays in `LaunchAgents` until the script ends, so a restart of the Mac runs it again. Each step of the script can run twice.
+4. The script writes its step to `~/.ducky/update.json` and holds a SQLite lock, which macOS frees if the script dies.
+5. From the step `restart`, the server refuses new requests. The script waits until `sending` in `/api/update` is 0, then restarts the service.
+
 ## Decisions
 
 - **Each project names its own task source**: an Asana project or parent task, or the GitHub Issues of its repository. `shared/tasks.ts` holds what differs between the two. The form of a task ID tells them apart: `123` is in Asana, `owner/repo#12` is an issue.
@@ -36,5 +44,5 @@ page (browser/) ── GET /api/snapshot every 15 s ──▶ server (server/) �
 - **An account is never guessed.** `accountFor` in `shared/launch.ts` chooses it for the page and the server. A lost default gives no account. Names can be email addresses, so only `/api/accounts` returns them. Everything else holds the ID.
 - **Commands, not APIs.** The server runs CLIs that are already signed in, so it holds no credentials.
 - **Two listeners.** Port 4179 trusts this Mac. Port 4180 exists only with `DUCKY_PUBLIC_ORIGIN` and requires a paired device. The listener decides the rules, never a header.
-- **A release is a commit.** The Mac service runs `~/.ducky/current`, a link to a folder made by `deploy/release.mjs`. The workspace is only for development. `server/storage/backups.ts` copies the database each day and before each release, on this Mac only.
+- **A release is a commit.** It comes from GitHub, never from this folder, except with `npm run release -- local`. The Mac service runs `~/.ducky/current`, a link to a folder made by `deploy/release.mjs`. The workspace is only for development. `server/storage/backups.ts` copies the database each day and before each release, on this Mac only.
 - **Ducky stays on the Mac.** The VPS only forwards requests through a tunnel that the Mac opens.

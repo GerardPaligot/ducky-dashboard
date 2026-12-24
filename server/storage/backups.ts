@@ -6,6 +6,7 @@ import {
   readdirSync,
   renameSync,
   rmSync,
+  statSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -43,6 +44,30 @@ export function backUpDaily(dbPath: string, now = new Date()) {
     /^daily-[\d-]+\.sqlite$/.test(n),
   );
   for (const old of days.sort().slice(0, -keptDays)) rmSync(join(folder, old));
+}
+
+// Two databases with the same format can be read by the same release.
+export function databaseFormat(dbPath: string) {
+  const db = new DatabaseSync(dbPath, { readOnly: true, timeout: 5000 });
+  try {
+    return JSON.stringify([
+      db.prepare("PRAGMA user_version").get(),
+      db.prepare("SELECT name, sql FROM sqlite_master ORDER BY name").all(),
+    ]);
+  } finally {
+    db.close();
+  }
+}
+
+// The database as a release left it.
+export const releaseCopy = (commit: string) => `release-${commit}.sqlite`;
+
+// When a rollback may have to use this release's copy, says when it was made.
+export function copyNeeded(dbPath: string, commit: string) {
+  const copy = join(backupFolder(dbPath), releaseCopy(commit));
+  if (!existsSync(copy) || !existsSync(dbPath)) return;
+  if (databaseFormat(copy) === databaseFormat(dbPath)) return;
+  return statSync(copy).mtime.toISOString();
 }
 
 // Ducky must be stopped. Returns where the replaced database went.

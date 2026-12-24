@@ -1,0 +1,240 @@
+import { execFile } from "node:child_process";
+import { mkdir, realpath, rename, rm, writeFile } from "node:fs/promises";
+import { realpathSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+import {
+  type Progress,
+  type UpdateRequest,
+  type UpdateStatus,
+} from "../shared/schema.ts";
+import { cached } from "./sources/cache.ts";
+import { type MainCommit } from "./sources/main.ts";
+import { copyNeeded } from "./storage/backups.ts";
+import {
+  gitId,
+  linked,
+  lockReleases,
+  readProgress,
+  releaseDate,
+  servicePlist,
+  updateLabel,
+  writeProgress,
+} from "./storage/release.ts";
+
+const short = (commit: string) => commit.slice(0, 7);
+const finished = (run: Progress) =>
+  run.step === "done" || run.step === "failed";
+
+// The job runs outside the service of Ducky, which it stops. macOS starts it
+// again after a restart, until the release script removes its file.
+export async function startJob(folder: string, args: string[]) {
+  const execute = promisify(execFile);
+  const domain = "gui/" + process.getuid!();
+  const target = `${domain}/${updateLabel}`;
+  const plist = servicePlist(updateLabel);
+  const log = join(folder, "update.log");
+  const loaded = () =>
+    execute("launchctl", ["print", target]).then(
+      () => true,
+      () => false,
+    );
+  if (await loaded()) {
+    await execute("launchctl", ["bootout", target]).catch(() => {});
+    for (let i = 0; i < 50 && (await loaded()); i++) await sleep(100);
+  }
+  await rm(log, { force: true });
+  await mkdir(dirname(plist), { recursive: true });
+  const draft = join(folder, "update.plist");
+  await writeFile(
+    draft,
+    JSON.stringify({
+      Label: updateLabel,
+      ProgramArguments: [process.execPath, ...args],
+      // The job must use the same ~/.ducky as this server.
+      EnvironmentVariables: { PATH: process.env.PATH, HOME: homedir() },
+      WorkingDirectory: folder,
+      StandardOutPath: log,
+      StandardErrorPath: log,
+      RunAtLoad: true,
+    }),
+    { mode: 0o600 },
+  );
+  await execute("plutil", ["-convert", "xml1", draft]);
+  await rename(draft, plist);
+  try {
+    await execute("launchctl", ["bootstrap", domain, plist]);
+  } catch (error) {
+    await rm(plist, { force: true });
+    throw error;
+  }
+}
+
+export type Updates = NonNullable<ReturnType<typeof openUpdates>>;
+
+// Only the live release can be updated. A server started from a workspace has none.
+export function openUpdates({
+  readMain,
+  start = startJob,
+  dbPath,
+  publicOrigin,
+  folder = join(homedir(), ".ducky"),
+  app = fileURLToPath(new URL("..", import.meta.url)),
+}: {
+  readMain: () => Promise<MainCommit[]>;
+  start?: (folder: string, args: string[]) => Promise<unknown>;
+  dbPath: string;
+  publicOrigin?: string;
+  folder?: string;
+  app?: string;
+}) {
+  const current = linked(folder, "current");
+  if (!current) return;
+  const root = join(folder, "releases", current);
+  try {
+    if (realpathSync(root) !== realpathSync(app)) return;
+  } catch {
+    return;
+  }
+  const live = current;
+  const services = gitId(join(root, "deploy/mac-services.mjs"));
+  const gateway = gitId(join(root, "deploy/gateway"));
+  const main = cached(readMain, 120);
+  let sending = 0;
+  let starting = false;
+
+  function lastRun(): UpdateStatus["run"] {
+    const run = readProgress(folder);
+    if (!run) return;
+    if (finished(run)) return { ...run, active: false };
+    const lock = lockReleases(folder);
+    lock?.close();
+    // The job needs a moment to start and take the lock.
+    const recent = Date.now() - Date.parse(run.at) < 30_000;
+    if (!lock || (run.step === "start" && recent))
+      return { ...run, active: true };
+    // It may have finished since the first read.
+    const now = readProgress(folder);
+    if (now && finished(now)) return { ...now, active: false };
+    return {
+      ...run,
+      step: "failed",
+      message: `The update stopped before the end. ${short(live)} is live.`,
+      active: false,
+    };
+  }
+
+  function describe(commits: MainCommit[]) {
+    const known = commits.find((c) => c.commit === live);
+    const date = releaseDate(folder, live) ?? known?.date;
+    // A commit that was released from this Mac may not be on main.
+    const newer = known
+      ? commits.slice(0, commits.indexOf(known))
+      : commits.filter((c) => !date || Date.parse(c.date) > Date.parse(date));
+    const index = newer.findIndex((c) => c.ci === "passed");
+    const found = newer[index];
+    const brought = new Map(
+      newer.slice(index).map((c) => [c.url ?? c.commit, c]),
+    );
+    const head = newer[0];
+    return {
+      live: { commit: live, date },
+      held:
+        head && head.ci !== "passed"
+          ? { commit: head.commit, ci: head.ci }
+          : undefined,
+      offer: found && {
+        commit: found.commit,
+        date: found.date,
+        changes: [...brought.values()].map(({ title, url }) => ({
+          title,
+          url,
+        })),
+        gateway: found.gateway !== gateway,
+        commands:
+          found.services === services
+            ? undefined
+            : [
+                "git switch main && git pull && npm ci",
+                `npm run remote:setup -- ${publicOrigin ?? "https://ducky.example.com"} user@server`,
+                "npm run release",
+              ],
+      },
+    };
+  }
+
+  async function status(): Promise<UpdateStatus> {
+    const run = lastRun();
+    const base = {
+      live: { commit: live, date: releaseDate(folder, live) },
+      run,
+      sending,
+    };
+    // The release script and the page ask often during a run, so do not wait for GitHub.
+    if (run?.active) return base;
+    const before = linked(folder, "previous");
+    const previous =
+      before && before !== live
+        ? {
+            commit: before,
+            date: releaseDate(folder, before),
+            restores: copyNeeded(dbPath, before),
+          }
+        : undefined;
+    try {
+      return { ...base, previous, ...describe(await main()) };
+    } catch {
+      return {
+        ...base,
+        previous,
+        problem:
+          "Ducky cannot check for updates. Check your connection and gh auth status.",
+      };
+    }
+  }
+
+  return {
+    status,
+    // Marks a request that a restart must wait for. Refused once the restart began.
+    hold() {
+      const run = lastRun();
+      if (run?.active && run.step === "restart") return;
+      sending++;
+      return () => void sending--;
+    },
+    // Resolves with the reason when it does not start.
+    async begin({ type, commit }: UpdateRequest) {
+      const busy = "An update is already running.";
+      if (starting) return busy;
+      starting = true;
+      try {
+        const now = await status();
+        // A release from the terminal may have started since.
+        if (now.run?.active || lastRun()?.active) return busy;
+        const target = type === "update" ? now.offer : now.previous;
+        if (target?.commit !== commit)
+          return "This version is not offered any more. Check Settings again.";
+        if (now.offer?.commands && type === "update")
+          return "This update changes the macOS services. Install it on your Mac.";
+        writeProgress(folder, commit, "start");
+        try {
+          await start(folder, [
+            join(await realpath(root), "deploy/release.mjs"),
+            type,
+            commit,
+            ...(type === "update" && target.date ? [target.date] : []),
+          ]);
+        } catch {
+          const message = "macOS did not start the update. Nothing changed.";
+          writeProgress(folder, commit, "failed", message);
+          return message;
+        }
+      } finally {
+        starting = false;
+      }
+    },
+  };
+}

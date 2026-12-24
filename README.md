@@ -30,6 +30,7 @@ server/             The local server (Node)
   index.ts            Startup and settings
   server.ts           Routes and access rules
   launch.ts           Starting and messaging agents
+  updates.ts          Offering a version and starting its update
   bindings.ts         Linking a project's tasks to a workspace
   connections.ts      Linking agents to tasks and pull requests
   orchestrators/      Paseo and Orca
@@ -45,12 +46,12 @@ deploy/             Mac services, releases and VPS gateway
 
 ## Change it
 
-| Command           | What it does                                        |
-| ----------------- | --------------------------------------------------- |
-| `npm run check`   | Formatting, types, tests and build, all at once     |
-| `npm run proof`   | Drives the demo in Chrome and saves screenshots     |
-| `npm test`        | Tests with full output                              |
-| `npm run release` | Makes the current commit the live Ducky on this Mac |
+| Command           | What it does                                             |
+| ----------------- | -------------------------------------------------------- |
+| `npm run check`   | Formatting, types, tests and build, all at once          |
+| `npm run proof`   | Drives the demo in Chrome and saves screenshots          |
+| `npm test`        | Tests with full output                                   |
+| `npm run release` | Makes the latest checked commit of `main` the live Ducky |
 
 GitHub runs the same checks and the proofs on each pull request and on `main`. Each check has its own result. The release tests need macOS, so GitHub skips them. `npm run release` runs them on your Mac.
 
