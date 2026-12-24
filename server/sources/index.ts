@@ -31,12 +31,16 @@ import {
   isMissing,
   myTasks,
   namedResource,
+  readRelated,
   readTree,
   taskFields,
   taskSchema,
+  toListed,
   toTask,
+  withRelations,
+  type Listed,
 } from "./asana.ts";
-import { byKey, cached, remember, type Cached } from "./cache.ts";
+import { byKey, cached, inBatches, remember, type Cached } from "./cache.ts";
 import {
   github,
   matchesRepo,
@@ -94,7 +98,11 @@ export function createSources(read: Read) {
     async (repository) => resolvePRs(await github(read, repository)),
     60,
   );
-  const linked = new Map<string, Cached<Task | undefined>>();
+  const linked = new Map<string, Cached<Listed | undefined>>();
+  // Apart from the lists, so one that fails is read again without them. Every
+  // refresh asks for all of them, so the limit must hold those of several lists.
+  const related = byKey((id) => readRelated(read, id), 300, undefined, 1024);
+  const prStates = byKey(readPRState, 300, undefined, 1024);
   let inFlight = 0;
   const crashes = cached(() => issues(read, "crash"), 900);
   const anrs = cached(() => issues(read, "anr"), 900);
@@ -132,21 +140,21 @@ export function createSources(read: Read) {
       },
     );
     if (!data) return;
-    return {
-      ...toTask(data, repository),
-      linkedOnly: true,
-    };
+    const { task, row } = toListed(data, repository);
+    return { task: { ...task, linkedOnly: true }, row };
   }
   async function linkedIssue(id: string) {
     const [row, login] = await Promise.all([
       findIssue(read, id),
       me().catch(() => undefined),
     ]);
-    if (row)
-      return {
+    if (!row) return;
+    return {
+      task: {
         ...toIssueTask(row, issueRepository(id)!, login),
         linkedOnly: true,
-      };
+      },
+    };
   }
   // The limits are shared, so a second tracker does not double the calls.
   async function withLinked(
@@ -182,7 +190,7 @@ export function createSources(read: Read) {
         if (!linked.has(key) && available) {
           available--;
           inFlight++;
-          const value = (
+          const value: Promise<Listed | undefined> = (
             issue || !asana
               ? linkedIssue(id)
               : linkedTask(id, asana.workspaceId, asana.repository)
@@ -200,7 +208,8 @@ export function createSources(read: Read) {
     );
     for (const tracker of failed)
       errors[taskErrors[tracker]] ??= "Some linked tasks could not be loaded.";
-    const all = [...rows, ...extra.filter((task) => !!task)];
+    const found = extra.filter((x) => !!x);
+    const all = [...rows, ...(await withRelations(related, found, rows))];
     if (!restricted) return all;
     errors.asana = restricted;
     return all.filter((task) => trackerOf(task.id) !== "asana");
@@ -249,6 +258,24 @@ export function createSources(read: Read) {
       .object({ state: z.enum(["MERGED", "CLOSED", "OPEN"]) })
       .parse(await read("gh", ["pr", "view", url, "--json", "state"]));
     return row.state;
+  }
+  // A link to a pull request that was merged or closed says nothing about the
+  // work that is left. One that cannot be read may be open.
+  async function withoutClosedPRs(tasks: Task[], prs: Pick<PR, "url">[]) {
+    const listed = new Set(prs.map((pr) => pr.url.toLowerCase()));
+    const urls = tasks
+      .flatMap((task) => (task.completed ? [] : (task.prUrls ?? [])))
+      .filter((url) => !listed.has(url));
+    const closed = new Set<string>();
+    await inBatches([...new Set(urls)].slice(0, 64), async (url) => {
+      const state = await prStates(url).catch(() => undefined);
+      if (state === "MERGED" || state === "CLOSED") closed.add(url);
+    });
+    return tasks.map((task) =>
+      task.prUrls?.some((url) => closed.has(url))
+        ? { ...task, prUrls: task.prUrls.filter((url) => !closed.has(url)) }
+        : task,
+    );
   }
   async function readTaskPRs(
     task: Task,
@@ -376,7 +403,7 @@ export function createSources(read: Read) {
     const referenced = new Set(candidates);
     const tasks = await withLinked(
       [
-        ...(assignments?.rows ?? []),
+        ...(await withRelations(related, assignments?.listed ?? [])),
         ...issueRows.flatMap((list) =>
           list.tasks.flatMap((task) =>
             list.mine.has(task.id)
@@ -406,7 +433,7 @@ export function createSources(read: Read) {
           cached(() => summary(read, issue), 300),
         );
     return {
-      tasks,
+      tasks: await withoutClosedPRs(tasks, githubRows),
       prs: githubRows,
       issues,
       errors,
@@ -497,7 +524,9 @@ export function createSources(read: Read) {
       me().catch(() => undefined),
     ]);
     return {
-      tasks: rows.map((row) => toIssueTask(row, repository, login)),
+      listed: rows.map((row): Listed => ({
+        task: toIssueTask(row, repository, login),
+      })),
       partial,
     };
   }
@@ -545,17 +574,19 @@ export function createSources(read: Read) {
           })
         : [],
     ]);
-    const tasks =
+    const own = await withRelations(related, list?.listed ?? []);
+    const all =
       list && assignmentTaskIds.length
         ? await withLinked(
-            list.tasks,
+            own,
             assignmentTaskIds,
             source.tracker === "asana"
               ? { workspaceId: await workspace(), repository }
               : undefined,
             errors,
           )
-        : (list?.tasks.slice() ?? []);
+        : own;
+    const tasks = await withoutClosedPRs(all, prs);
     if (list?.partial)
       errors[taskErrors[source.tracker]] ??=
         source.tracker === "asana"

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { type Task } from "../../shared/schema.ts";
+import { type Relation, type Task } from "../../shared/schema.ts";
 import { issueId, issueReferences, shortName } from "../../shared/tasks.ts";
 import { noAccess, validRepository } from "./github.ts";
 import { type Read } from "./run.ts";
@@ -9,6 +9,15 @@ export const openLimit = 200;
 const closedLimit = 50;
 
 const user = z.object({ login: z.string() });
+
+const related = z
+  .object({
+    nodes: z.array(
+      z.object({ title: z.string(), url: z.string(), state: z.string() }),
+    ),
+    totalCount: z.number(),
+  })
+  .nullish();
 
 const issue = z.object({
   number: z.int().positive(),
@@ -25,6 +34,8 @@ const issue = z.object({
   closedByPullRequestsReferences: z
     .array(z.object({ url: z.string().regex(/^https:\/\/github\.com\//) }))
     .nullish(),
+  blockedBy: related,
+  blocking: related,
 });
 
 type Issue = z.infer<typeof issue>;
@@ -134,6 +145,18 @@ export const isMine = (row: Issue, me: string) =>
   row.state === "OPEN" &&
   [row.author, ...row.assignees].some((u) => u && same(u.login, me));
 
+function toRelation({
+  nodes,
+  totalCount,
+}: NonNullable<z.infer<typeof related>>): Relation {
+  // gh returns at most 50, and an empty one for an issue this account cannot see.
+  const tasks = nodes.flatMap(({ title, url, state }) => {
+    const [id] = issueReferences(url);
+    return id ? [{ id, title, url, completed: state === "CLOSED" }] : [];
+  });
+  return { tasks, unchecked: Math.max(0, totalCount - tasks.length) };
+}
+
 // Without a known account, every author is named.
 export function toTask(row: Issue, repository: string, me?: string): Task {
   const name = shortName(repository);
@@ -151,5 +174,12 @@ export function toTask(row: Issue, repository: string, me?: string): Task {
     ),
     completed: row.state === "CLOSED",
     due: row.milestone?.dueOn?.slice(0, 10),
+    relations:
+      row.blockedBy && row.blocking
+        ? {
+            blockedBy: toRelation(row.blockedBy),
+            blocking: toRelation(row.blocking),
+          }
+        : undefined,
   };
 }

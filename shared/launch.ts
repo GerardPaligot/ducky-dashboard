@@ -11,6 +11,9 @@ import {
 } from "./schema.ts";
 import { taskInstruction, trackerNames, trackerOf } from "./tasks.ts";
 
+// The branch of a launch, which its pull request keeps.
+export const launchBranch = (requestId: string) => "ducky/" + requestId;
+
 function profilePrompt({ profile, provider }: GlobalRequest) {
   const selected = profiles.find((p) => p.id === profile);
   const skill = profile === "challenger" ? "interrogate" : profile;

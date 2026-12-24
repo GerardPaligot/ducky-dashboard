@@ -1216,3 +1216,32 @@ section + .summaries {
     grid-column: 1 / -1;
   }
 }
+small.task-state {
+  display: block;
+  margin-top: 3px;
+  color: var(--tone);
+  font-size: 12px;
+  font-weight: 400;
+}
+.popup h3 {
+  font-size: 14px;
+  font-weight: 600;
+}
+.popup .row.relation {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  padding-inline: 6px;
+  margin: 0;
+}
+.relation b {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.blocked-by {
+  margin-top: 12px;
+  color: var(--orange);
+}
+.blocked-by ul {
+  padding-left: 18px;
+  list-style: disc;
+  color: var(--text);
+}
