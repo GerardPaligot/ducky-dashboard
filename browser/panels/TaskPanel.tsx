@@ -1,35 +1,48 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowUpRight, Bot, ChevronRight, GitPullRequest } from "lucide-react";
+import {
+  ArrowUpRight,
+  Bot,
+  ChevronRight,
+  Columns2,
+  GitPullRequest,
+} from "lucide-react";
 import {
   AgentActions,
   ReviewButtons,
   type Context,
-  type Draft,
 } from "../components/AgentActions.tsx";
 import { AgentLink } from "../components/AgentLink.tsx";
 import { TaskRelations, TaskState } from "../components/TaskState.tsx";
+import { Kept } from "../components/ui.tsx";
 import { reviewLabel } from "../lib/labels.ts";
+import { type Overlay } from "../lib/navigation.ts";
 import {
   age,
   agentEntry,
   assignedTaskIds,
   events,
   key,
+  notComparable,
   prEntry,
+  taskAgents,
   taskEntry,
   taskIds,
   type Entry,
 } from "../lib/work.ts";
+import { competitors } from "../../shared/launch.ts";
 import { taskPRs } from "../../shared/links.ts";
 import {
+  orchestratorId,
   orchestratorNames,
   profiles,
   taskContext,
   type DuckyProject,
+  type Snapshot,
   type Task,
 } from "../../shared/schema.ts";
 import { trackerNames, trackerOf } from "../../shared/tasks.ts";
+import { type Keep } from "./Compare.tsx";
 
 export function useTask(
   project: DuckyProject | undefined,
@@ -58,15 +71,20 @@ export function useTask(
 
 export function TaskPanel({
   data,
+  live,
+  keep,
   project,
   demo,
   task,
   open,
   show,
 }: Context & {
+  // The overview, which has the latest launches and every agent.
+  live: Snapshot;
+  keep: Keep;
   task: Task;
   open: (entry: Entry) => void;
-  show: (draft: Draft) => void;
+  show: (overlay: Overlay) => void;
 }) {
   const assignments =
     data.assignments?.filter((a) => a.taskId === task.id) ?? [];
@@ -79,6 +97,28 @@ export function TaskPanel({
   const related = data.tasks.filter(
     (t) => t.parentId === task.id || t.id === task.parentId,
   );
+  const kept = live.kept?.[task.id];
+  const keptAgent = live.agents.find((a) => a.id === kept);
+  const rivals = taskAgents(task.id, data, live).map((agent) => ({
+    agent,
+    reason: notComparable(agent, live.agents, project),
+  }));
+  const ready = rivals.filter((r) => !r.reason).length > 1;
+  // A tool that does not answer can hide the agent that seems to be missing.
+  const unsure = orchestratorId.options.some(
+    (id) => live.errors[id] || data.errors[id],
+  );
+  const compared = (live.assignments ?? []).filter(
+    (a) => a.taskId === task.id && a.projectId === project.id && a.comparison,
+  );
+  const incomplete = unsure
+    ? []
+    : [...new Set(compared.map((a) => a.comparison!.id))].flatMap((id) => {
+        const holding = competitors(id, live);
+        const known =
+          holding[0] ?? compared.find((a) => a.comparison!.id === id)!;
+        return holding.length < 2 ? [{ known, none: !holding.length }] : [];
+      });
   return (
     <>
       <p className="label">
@@ -98,7 +138,15 @@ export function TaskPanel({
           </a>
         )}
       </div>
-      <AgentActions data={data} project={project} show={show} />
+      <AgentActions data={data} project={project} show={show}>
+        <button
+          className="secondary"
+          onClick={() => show({ kind: "pair", project, task })}
+        >
+          <Columns2 />
+          Start two agents
+        </button>
+      </AgentActions>
       <TaskRelations task={task} data={data} open={open} />
       {related.length > 0 && (
         <section>
@@ -130,7 +178,7 @@ export function TaskPanel({
               <button className="row" onClick={() => open(agentEntry(a))}>
                 <Bot />
                 <b>
-                  <span>{a.title}</span>
+                  <span>{a.title}</span> {a.id === kept && <Kept />}
                   <small>
                     {a.provider} · {orchestratorNames[a.orchestrator]} ·{" "}
                     {profile === a.title
@@ -155,7 +203,8 @@ export function TaskPanel({
           <div key={x.requestId} className="line">
             <span>
               {profiles.find((p) => p.id === x.profile)?.label} · {x.provider}{" "}
-              {x.prNumber && "· #" + x.prNumber}
+              {x.prNumber && "· #" + x.prNumber}{" "}
+              {!!x.agentId && x.agentId === kept && <Kept />}
             </span>
             <span className={x.status === "failed" ? "failed" : "waiting"}>
               {x.status === "uncertain"
@@ -167,6 +216,63 @@ export function TaskPanel({
           </div>
         ))}
         {!agents.length && !missing.length && <p>No agents assigned.</p>}
+        {incomplete.map(({ known, none }) => (
+          <div key={known.comparison!.id} className="line">
+            <span>
+              {none
+                ? "The agents of this comparison have not started."
+                : "The other agent has not started."}
+            </span>
+            <button
+              className="secondary"
+              onClick={() =>
+                show({ kind: "pair", project, task, started: known })
+              }
+            >
+              Start it
+            </button>
+          </div>
+        ))}
+        {kept && (
+          <div className="line">
+            <span className="break-anywhere">
+              {keptAgent
+                ? "Kept result: " + keptAgent.title
+                : "The agent of the kept result is no longer available."}
+            </span>
+            <button
+              className="secondary"
+              disabled={keep.isPending}
+              onClick={() => keep.mutate(null)}
+            >
+              Remove the mark
+            </button>
+          </div>
+        )}
+        {keep.error && (
+          <p role="alert" className="failed">
+            {keep.error.message}
+          </p>
+        )}
+        {ready ? (
+          <button
+            className="secondary compare-button"
+            onClick={() => show({ kind: "compare", project, task })}
+          >
+            <Columns2 />
+            Compare results
+          </button>
+        ) : (
+          rivals.length > 1 && (
+            <p className="muted">
+              Comparing needs two agents that each have their own worktree.{" "}
+              {rivals
+                .filter((r) => r.reason)
+                .map((r) => `${r.agent.title}: ${r.reason}`)
+                .join(" ")}
+            </p>
+          )
+        )}
       </section>
       <section>
         <h3>

@@ -24,6 +24,7 @@ import {
   type Action,
   type Agent,
   type DuckyProject,
+  type KeptRequest,
   type OrchestratorId,
   type Snapshot,
 } from "../shared/schema.ts";
@@ -38,8 +39,20 @@ import { Empty, Section, Status } from "./components/ui.tsx";
 import { ConfirmUpdate, Version } from "./components/Version.tsx";
 import { useFilter } from "./components/useFilter.tsx";
 import { missed, useAway } from "./lib/away.ts";
-import { Unpaired, Unreachable, demoMode, remote } from "./lib/connection.ts";
-import { demo, demoSnapshot, simulate, simulateLaunch } from "./lib/demo.ts";
+import {
+  Unpaired,
+  Unreachable,
+  demoMode,
+  remote,
+  save,
+} from "./lib/connection.ts";
+import {
+  demo,
+  demoSnapshot,
+  simulate,
+  simulateKept,
+  simulateLaunch,
+} from "./lib/demo.ts";
 import { sources } from "./lib/labels.ts";
 import {
   openFromHash,
@@ -72,8 +85,10 @@ import { PullRequests, Pulls } from "./pages/PullRequests.tsx";
 import { Issues } from "./pages/Issues.tsx";
 import { MyTasks } from "./pages/MyTasks.tsx";
 import { Settings } from "./pages/Settings.tsx";
+import { Compare } from "./panels/Compare.tsx";
 import { Details } from "./panels/Details.tsx";
 import { NewAgent } from "./panels/NewAgent.tsx";
+import { NewComparison, type Launched } from "./panels/NewComparison.tsx";
 import { SearchPanel } from "./panels/SearchPanel.tsx";
 import { TaskPanel, useTask } from "./panels/TaskPanel.tsx";
 
@@ -228,58 +243,76 @@ export function App() {
   // A refused launch can mean that the accounts in the form are out of date.
   const refreshAccounts = () =>
     client.invalidateQueries({ queryKey: ["accounts"] });
+  const refresh = async () => {
+    if (!demoMode) await Promise.all([live.refetch(), detail.refetch()]);
+  };
+  async function send(value: Launch, project: DuckyProject): Promise<Launched> {
+    const { orchestrator } = value;
+    if (demoMode) {
+      setExample((old) => simulateLaunch(old, project, value));
+      return { status: "started", orchestrator, accountChanged: false };
+    }
+    const response = await fetch("/api/launch", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Ducky-Token": data.csrf ?? "",
+      },
+      body: JSON.stringify(value),
+    });
+    const result = await response.json();
+    const saved = assignment.safeParse(result.assignment);
+    if (saved.success)
+      return {
+        status: saved.data.status,
+        orchestrator,
+        accountChanged: result.accountChanged === true,
+      };
+    // The server refused, so the form must show where the agent can work now.
+    if (response.status === 409)
+      client.invalidateQueries({ queryKey: ["worktree"] });
+    throw new Error(
+      typeof result.error === "string" ? result.error : "Launch unconfirmed.",
+    );
+  }
+  const launchNotice = (
+    { status, orchestrator, accountChanged }: Launched,
+    sent = "Agent launched",
+  ) =>
+    status === "started"
+      ? (demoMode ? "Demo · " : "") +
+        sent +
+        (accountChanged ? accountWarning(orchestrator) : "")
+      : `Launch ${status}. Check ${orchestratorNames[orchestrator]}.`;
   const launch = useMutation({
     mutationKey: ["launch"],
     retry: false,
-    mutationFn: async (value: Launch) => {
-      if (demoMode) {
-        setExample((old) => simulateLaunch(old, launchProject!, value));
-        return { status: "started", accountChanged: false };
-      }
-      const response = await fetch("/api/launch", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Ducky-Token": data.csrf ?? "",
-        },
-        body: JSON.stringify(value),
-      });
-      const result = await response.json();
-      const saved = assignment.safeParse(result.assignment);
-      if (saved.success)
-        return {
-          status: saved.data.status,
-          accountChanged: result.accountChanged === true,
-        };
-      // The server refused, so the form must show where the agent can work now.
-      if (response.status === 409)
-        client.invalidateQueries({ queryKey: ["worktree"] });
-      throw new Error(
-        typeof result.error === "string" ? result.error : "Launch unconfirmed.",
-      );
-    },
-    onSuccess: ({ status, accountChanged }, value) => {
+    mutationFn: (value: Launch) => send(value, launchProject!),
+    onSuccess: (launched, value) => {
       setOverlay(undefined);
       if (value.taskId && projectId) viewTask(value.taskId);
       setNotice(
-        status === "started"
-          ? (demoMode ? "Demo · " : "") +
-              (value.existingAgentId ? "Sent to agent" : "Agent launched") +
-              (accountChanged ? accountWarning(value.orchestrator) : "")
-          : "Launch " +
-              status +
-              ". Check " +
-              orchestratorNames[value.orchestrator] +
-              ".",
+        launchNotice(
+          launched,
+          value.existingAgentId ? "Sent to agent" : undefined,
+        ),
       );
     },
     onError: refreshAccounts,
-    onSettled: () => {
-      if (!demoMode) {
-        live.refetch();
-        detail.refetch();
-      }
+    onSettled: () => void refresh(),
+  });
+  const keeping = useMutation({
+    mutationFn: async (value: KeptRequest) => {
+      if (demoMode) setExample((old) => simulateKept(old, value));
+      else await save("/api/kept", data.csrf, value);
     },
+    // The button waits for the new mark.
+    onSettled: refresh,
+  });
+  const keepFor = (taskId: string) => ({
+    mutate: (agentId: string | null) => keeping.mutate({ taskId, agentId }),
+    isPending: keeping.isPending,
+    error: keeping.error,
   });
   const action = useMutation({
     mutationFn: async (a: Action) => {
@@ -351,8 +384,9 @@ export function App() {
     onError: (error) => setNotice(error.message),
   });
   function show(o?: Overlay) {
-    if (!action.isPending && !launch.isPending) {
+    if (!action.isPending && !client.isMutating({ mutationKey: ["launch"] })) {
       launch.reset();
+      keeping.reset();
       action.reset();
       setOverlay(
         o?.kind === "launch"
@@ -841,9 +875,14 @@ export function App() {
                   ? "drawer"
                   : overlay?.kind === "launch" || overlay?.kind === "start"
                     ? "project-form launch-form"
-                    : !overlay && taskId
-                      ? "drawer task-panel"
-                      : "")
+                    : overlay?.kind === "pair"
+                      ? "project-form launch-form" +
+                        (overlay.started ? "" : " wide")
+                      : overlay?.kind === "compare"
+                        ? "compare"
+                        : !overlay && taskId
+                          ? "drawer task-panel"
+                          : "")
               }
             >
               <button className="close" aria-label="Close" onClick={close}>
@@ -855,6 +894,8 @@ export function App() {
                   <TaskPanel
                     project={project}
                     data={context}
+                    live={data}
+                    keep={keepFor(task.id)}
                     demo={demoMode}
                     task={task}
                     open={open}
@@ -909,6 +950,44 @@ export function App() {
                     </p>
                   )}
                 </>
+              )}
+              {overlay?.kind === "pair" && (
+                <NewComparison
+                  tools={toolsFor(overlay.project.sourceId)}
+                  project={overlay.project}
+                  task={overlay.task}
+                  started={overlay.started}
+                  data={{ ...context, tasks: projectTasks }}
+                  assignments={data.assignments}
+                  demo={demoMode}
+                  send={send}
+                  settled={(error) => {
+                    if (error) refreshAccounts();
+                    return refresh();
+                  }}
+                  cancel={close}
+                  done={(launched) => {
+                    setOverlay(undefined);
+                    setNotice(
+                      launched.length > 1 &&
+                        launched.every(
+                          (l) => l.status === "started" && !l.accountChanged,
+                        )
+                        ? launchNotice(launched[0], "Two agents launched")
+                        : launched.map((l) => launchNotice(l)).join(" "),
+                    );
+                  }}
+                />
+              )}
+              {overlay?.kind === "compare" && (
+                <Compare
+                  data={context}
+                  live={data}
+                  refreshed={live.dataUpdatedAt}
+                  project={overlay.project}
+                  task={overlay.task}
+                  keep={keepFor(overlay.task.id)}
+                />
               )}
               {selected && !inspect && (
                 <Dialog.Title>Item no longer available</Dialog.Title>

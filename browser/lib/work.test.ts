@@ -16,7 +16,9 @@ import {
   key,
   label,
   linked,
+  notComparable,
   prEntry,
+  pullOf,
   stateLabel,
   projectFor,
   taskEntry,
@@ -300,4 +302,36 @@ test("An update shows the CI result only when the PR has one", () => {
     tone: "passed",
   });
   assert.deepEqual(update(undefined), { label: "#7", tone: "idle" });
+});
+
+test("Only an agent that is alone in its own worktree can be compared", () => {
+  const project = { sourceId: "/work/app" };
+  const at = (id: string, path?: string): Agent => ({
+    ...agent,
+    id,
+    workspace: path ? { id: path, name: "W" } : undefined,
+  });
+  const alone = at("alone", "/work/one");
+  const shared = at("shared", "/work/two");
+  // It can belong to another project or task.
+  const guest = at("guest", "/work/two");
+  const main = at("main", "/work/app");
+  const lost = at("lost");
+  const all = [alone, shared, guest, main, lost];
+  assert.equal(notComparable(alone, all, project), undefined);
+  assert.match(notComparable(shared, all, project)!, /shares its worktree/);
+  assert.match(notComparable(main, all, project)!, /main checkout/);
+  assert.match(notComparable(lost, all, project)!, /does not know/);
+  assert.equal(notComparable(shared, [shared], project), undefined);
+});
+
+test("The pull request of an agent comes from its branch, in the project's repository and never from a fork", () => {
+  const { prNumber: _, prRepository: __, ...bare } = agent;
+  const working = { ...bare, branch: "topic" };
+  const own = { ...tools, isCrossRepository: false };
+  const other = { ...checkout, isCrossRepository: false };
+  const find = (...prs: PR[]) => pullOf(working, [], prs, "Example/Tools")?.url;
+  assert.equal(find(other, own), own.url);
+  assert.equal(find(other), undefined);
+  assert.equal(find({ ...own, isCrossRepository: true }), undefined);
 });

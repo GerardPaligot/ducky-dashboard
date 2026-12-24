@@ -7,7 +7,7 @@ import { AgentActions, ReviewButtons } from "../components/AgentActions.tsx";
 import { Changes } from "../components/Changes.tsx";
 import { AgentLink } from "../components/AgentLink.tsx";
 import { TaskRelations, TaskState } from "../components/TaskState.tsx";
-import { Checks, Status } from "../components/ui.tsx";
+import { Checks, Kept, Status } from "../components/ui.tsx";
 import { reviewLabel } from "../lib/labels.ts";
 import { type Open, type Overlay } from "../lib/navigation.ts";
 import {
@@ -250,7 +250,12 @@ export function Details({
           {related.map((e) => (
             <button className="row" key={key(e)} onClick={() => open(e)}>
               <code>{e.kind === "PR" ? label(e, data) : e.kind}</code>
-              <b>{e.value.title}</b>
+              <b>
+                {e.value.title}{" "}
+                {entry.kind === "Task" &&
+                  e.kind === "Agent" &&
+                  data.kept?.[entry.value.id] === e.value.id && <Kept />}
+              </b>
               <ChevronRight />
             </button>
           ))}

@@ -2,25 +2,16 @@ import { Dialog } from "@base-ui/react/dialog";
 import { useQuery } from "@tanstack/react-query";
 import { Rocket } from "lucide-react";
 import { useState } from "react";
-import {
-  AccountField,
-  AgentAccount,
-  OrcaNote,
-  useAccount,
-} from "../components/Accounts.tsx";
+import { AgentAccount, OrcaNote } from "../components/Accounts.tsx";
 import {
   feedback,
   type Draft,
   type Launch,
 } from "../components/AgentActions.tsx";
-import {
-  OrchestratorSelect,
-  defaultOrchestrator,
-  firstOrchestrator,
-} from "../components/OrchestratorSelect.tsx";
-import { uncheckedNote } from "../components/TaskState.tsx";
-import { demoModels, demoWorktree } from "../lib/demo.ts";
-import { blockers, linkedTasks, projectFor, type Entry } from "../lib/work.ts";
+import { AgentFields, useAgentChoice } from "../components/AgentFields.tsx";
+import { BlockedBy, RelatedOption } from "../components/TaskState.tsx";
+import { demoWorktree } from "../lib/demo.ts";
+import { linkedTasks, projectFor, type Entry } from "../lib/work.ts";
 import {
   canFixFeedback,
   eligibleAgents,
@@ -31,8 +22,6 @@ import {
 import { repositoryOf, taskPRs } from "../../shared/links.ts";
 import {
   instructionLimit,
-  launchModels,
-  launchSettings,
   orchestratorNames,
   profiles,
   worktreeOffer,
@@ -73,19 +62,6 @@ function initialInstructions(entry?: Entry) {
   return "";
 }
 
-type Settings = ReturnType<typeof launchSettings.parse>;
-
-const standard: Settings = { provider: "codex" };
-
-function savedSettings(key: string): Settings {
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? launchSettings.parse(JSON.parse(raw)) : standard;
-  } catch {
-    return standard;
-  }
-}
-
 export function NewAgent(props: AgentProps) {
   const { data, demo, busy, cancel, tools } = props;
   const project = "project" in props ? props.project : undefined;
@@ -114,76 +90,17 @@ export function NewAgent(props: AgentProps) {
   const agent = agents.find((a) => a.id === agentId);
   const [taskId, setTaskId] = useState(initialId ?? "");
   const [profile, setProfile] = useState<ProfileId>(draft?.profile ?? "auto");
-  const [orchestrator, setTool] = useState(() =>
-    firstOrchestrator(demo, tools),
-  );
-  // Name the tool whenever it is not simply the default.
-  const [preferred] = useState(() => defaultOrchestrator(demo));
-  const showTool =
-    tools.length > 1 ||
-    !tools.includes(orchestrator) ||
-    orchestrator !== preferred;
-  const settingsKey = (id: ProfileId, tool = orchestrator) =>
-    `ducky.${demo ? "demo" : "live"}.defaults.${tool === "paseo" ? "" : tool + "."}${id}`;
-  const [settings, setSettings] = useState(() =>
-    savedSettings(settingsKey(profile)),
-  );
-  const [message, setMessage] = useState("");
-  function changeSettings(next: Settings) {
-    setSettings(next);
-    setMessage("");
-  }
-  function persist(reset: boolean) {
-    try {
-      if (reset) {
-        localStorage.removeItem(settingsKey(profile));
-        setSettings(standard);
-      } else {
-        localStorage.setItem(settingsKey(profile), JSON.stringify(settings));
-      }
-      setMessage(reset ? "Defaults reset." : "Defaults saved.");
-    } catch {
-      setMessage("Cannot change defaults in this browser.");
-    }
-  }
-  const { provider, model, reasoning } = settings;
-  const accounts = useAccount({
-    orchestrator,
-    provider,
+  const choice = useAgentChoice({
+    demo,
+    tools,
+    profile,
     place: project
       ? { project: project.sourceId }
       : { run: entry?.kind === "Task" ? entry.value.id : "" },
-    demo,
     enabled: !reuse,
   });
-  const { account } = accounts;
-  const catalog = useQuery({
-    enabled: !reuse && !accounts.query.isPending,
-    queryKey: ["models", orchestrator, provider, account?.id, demo],
-    staleTime: 60000,
-    retry: false,
-    queryFn: async ({ signal }) => {
-      if (demo) return demoModels[provider];
-      const response = await fetch(
-        "/api/models?" +
-          new URLSearchParams({
-            orchestrator,
-            provider,
-            ...(account && { account: account.id }),
-          }),
-        { signal },
-      );
-      if (!response.ok)
-        throw new Error(
-          `Cannot load ${orchestratorNames[orchestrator]} models.`,
-        );
-      return launchModels.parse(await response.json());
-    },
-  });
-  const current = catalog.data?.find((m) => m.id === model);
-  const levels = current?.thinkingOptionIds ?? [];
-  const unavailable =
-    !!model && (!current || (!!reasoning && !levels.includes(reasoning)));
+  const { orchestrator } = choice.value;
+  const { account } = choice.accounts;
   const [number, setNumber] = useState(sourcePR?.number ?? draft?.prNumber);
   const [includeRelated, setIncludeRelated] = useState(false);
   const [instructions, setInstructions] = useState(() =>
@@ -193,7 +110,6 @@ export function NewAgent(props: AgentProps) {
   const detail = useTask(project, taskId, demo);
   const task = data.tasks.find((t) => t.id === taskId);
   const target = entry?.kind === "Task" ? entry.value : task;
-  const waitsFor = target && blockers(target);
   const selected = profiles.find((p) => p.id === profile)!;
   const prs = (
     sourcePR ? data.prs : (detail.data?.prs ?? taskPRs(taskId, data))
@@ -239,7 +155,7 @@ export function NewAgent(props: AgentProps) {
     requestId,
     ...(agent
       ? { provider: agent.provider, orchestrator: agent.orchestrator }
-      : { ...settings, orchestrator, account: account?.id }),
+      : choice.value),
     profile,
     instructions,
   };
@@ -275,9 +191,7 @@ export function NewAgent(props: AgentProps) {
     : globalPrompt(global);
   const required = profile === "custom" || (!project && !global.taskId);
   const blocked =
-    (reuse
-      ? !agent
-      : unavailable || !account || !tools.includes(orchestrator)) ||
+    (reuse ? !agent : choice.blocked) ||
     (project && !sourcePR && (!task || (!demo && detail.isPending))) ||
     unsafePR ||
     offer.isFetching ||
@@ -290,10 +204,33 @@ export function NewAgent(props: AgentProps) {
       props.submit({
         ...global,
         type: "start",
-        sourceId: accounts.query.data?.sourceId,
+        sourceId: choice.accounts.query.data?.sourceId,
         prompt,
       });
   }
+  const profileField = (!sourcePR || reviews.includes(profile)) && (
+    <label>
+      Profile
+      <select
+        value={profile}
+        onChange={(e) => {
+          const id = profiles.find((p) => p.id === e.target.value)!.id;
+          setProfile(id);
+          choice.load(id);
+        }}
+      >
+        {profiles
+          .filter((p) =>
+            sourcePR ? reviews.includes(p.id) : project || !p.requiresPR,
+          )
+          .map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.label}
+            </option>
+          ))}
+      </select>
+    </label>
+  );
   return (
     <>
       <Dialog.Title>
@@ -366,172 +303,21 @@ export function NewAgent(props: AgentProps) {
             </select>
           </label>
         )}
-        {waitsFor && (
-          <div className="blocked-by">
-            Blocked by
-            <ul>
-              {waitsFor.open.map((t) => (
-                <li key={t.id}>{t.title}</li>
-              ))}
-            </ul>
-            {waitsFor.unchecked > 0 && uncheckedNote(waitsFor.unchecked)}
-          </div>
-        )}
-        {task &&
-          (task.parentId || data.tasks.some((t) => t.parentId === task.id)) && (
-            <label className="related-option">
-              <input
-                type="checkbox"
-                checked={includeRelated}
-                onChange={(e) => setIncludeRelated(e.target.checked)}
-              />
-              Include parent and subtask IDs when available
-            </label>
-          )}
-        <div className="grid grid-cols-2 gap-3">
-          {(!sourcePR || reviews.includes(profile)) && (
-            <label>
-              Profile
-              <select
-                value={profile}
-                onChange={(e) => {
-                  const id = profiles.find((p) => p.id === e.target.value)!.id;
-                  setProfile(id);
-                  changeSettings(savedSettings(settingsKey(id)));
-                }}
-              >
-                {profiles
-                  .filter((p) =>
-                    sourcePR
-                      ? reviews.includes(p.id)
-                      : project || !p.requiresPR,
-                  )
-                  .map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.label}
-                    </option>
-                  ))}
-              </select>
-            </label>
-          )}
-          {!reuse && (
-            <label>
-              Provider
-              <select
-                value={provider}
-                onChange={(e) =>
-                  changeSettings({
-                    provider: e.target.value === "claude" ? "claude" : "codex",
-                  })
-                }
-              >
-                <option value="codex">Codex</option>
-                <option value="claude">Claude Code</option>
-              </select>
-            </label>
-          )}
-        </div>
-        {!reuse && showTool && (
-          <OrchestratorSelect
-            options={tools}
-            value={orchestrator}
-            onChange={(tool) => {
-              setTool(tool);
-              changeSettings(savedSettings(settingsKey(profile, tool)));
-            }}
+        {target && <BlockedBy task={target} />}
+        {task && (
+          <RelatedOption
+            task={task}
+            tasks={data.tasks}
+            checked={includeRelated}
+            onChange={setIncludeRelated}
           />
         )}
-        {!reuse && (
-          <AccountField
-            key={accounts.scope}
-            choice={accounts}
-            csrf={data.csrf}
-            demo={demo}
-          />
-        )}
-        {!reuse && (
-          <>
-            <div className="grid grid-cols-2 gap-3">
-              <label>
-                Model
-                <select
-                  value={model ?? ""}
-                  onChange={(e) =>
-                    changeSettings({
-                      provider,
-                      model: e.target.value || undefined,
-                    })
-                  }
-                >
-                  <option value="">Default</option>
-                  {model && !current && (
-                    <option value={model} disabled>
-                      {model}
-                    </option>
-                  )}
-                  {catalog.data?.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.model}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                Reasoning
-                <select
-                  value={reasoning ?? ""}
-                  disabled={!levels.length}
-                  onChange={(e) =>
-                    changeSettings({
-                      provider,
-                      model,
-                      reasoning: e.target.value || undefined,
-                    })
-                  }
-                >
-                  <option value="">
-                    {current?.defaultThinkingOptionId
-                      ? "Default · " + current.defaultThinkingOptionId
-                      : "Default"}
-                  </option>
-                  {reasoning && !levels.includes(reasoning) && (
-                    <option value={reasoning} disabled>
-                      {reasoning}
-                    </option>
-                  )}
-                  {levels.map((level) => (
-                    <option key={level} value={level}>
-                      {level}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-            {catalog.isPending ? (
-              <small>Loading models…</small>
-            ) : catalog.isError || !catalog.data.length ? (
-              <small role="alert">
-                Models unavailable. Choose the provider default or{" "}
-                <button onClick={() => catalog.refetch()}>retry</button>.
-              </small>
-            ) : (
-              unavailable && (
-                <small role="alert">
-                  This choice is unavailable. Change the model or reasoning.
-                </small>
-              )
-            )}
-            <div className="defaults">
-              <span role="status">
-                {message ||
-                  `Save choices for ${selected.label} in this browser.`}
-              </span>
-              <button disabled={unavailable} onClick={() => persist(false)}>
-                Save defaults
-              </button>
-              <button onClick={() => persist(true)}>Reset defaults</button>
-            </div>
-          </>
+        {reuse ? (
+          <div className="grid grid-cols-2 gap-3">{profileField}</div>
+        ) : (
+          <AgentFields choice={choice} csrf={data.csrf}>
+            {profileField}
+          </AgentFields>
         )}
         {project && !sourcePR && (
           <label>

@@ -29,6 +29,7 @@ page (browser/) ── GET /api/snapshot every 15 s ──▶ server (server/) �
    - A new agent on a pull request can share the worktree that has its branch. `server/worktrees.ts` finds it for the form, and checks it again before the start.
    - `alone` runs one start at a time in each shared checkout, for a new agent and for a reused one. The tools list a new agent late, so `occupied` in `shared/launch.ts` also counts recent launches.
    - The branch of a shared Orca worktree has the launch ID of another agent. If a launch there is not confirmed, Ducky links it to the only agent that appeared in the worktree within five minutes.
+   - Two launches with the same `comparison` start from the same commit instead of `origin/HEAD`. `/api/projects/:id/start` gives that commit to the form. `competitors` in `shared/launch.ts` counts who holds the two places, for the page and the server.
 4. The launch is confirmed. Without an answer it stays `uncertain` and is never repeated.
 
 ## An update
@@ -42,7 +43,7 @@ page (browser/) ── GET /api/snapshot every 15 s ──▶ server (server/) �
 ## Decisions
 
 - **Each project names its own task source**: an Asana project or parent task, or the GitHub Issues of its repository. `shared/tasks.ts` holds what differs between the two. The form of a task ID tells them apart: `123` is in Asana, `owner/repo#12` is an issue.
-- **The tools own the data.** Ducky stores only the project selection, project links, launches, paired devices and seven days of changes.
+- **The tools own the data.** Ducky stores only the project selection, project links, launches, kept results, paired devices and seven days of changes.
 - **`DUCKY_REPOSITORY` is the followed checkout**, not this one. It sets the GitHub repository and the project for global runs.
 - **An account is never guessed.** `accountFor` in `shared/launch.ts` chooses it for the page and the server. A lost default gives no account. Names can be email addresses, so only `/api/accounts` returns them. Everything else holds the ID.
 - **Commands, not APIs.** The server runs CLIs that are already signed in, so it holds no credentials.

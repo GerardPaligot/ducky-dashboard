@@ -30,6 +30,9 @@ export function Status({
   );
 }
 
+// Marks the agent whose result the owner chose.
+export const Kept = () => <span className="kept">Kept</span>;
+
 export function Empty({ children }: { children: ReactNode }) {
   return <div className="empty">{children}</div>;
 }

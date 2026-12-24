@@ -1,7 +1,9 @@
 import { type Draft } from "../components/AgentActions.tsx";
 import {
   type Agent,
+  type Assignment,
   type DuckyProject,
+  type Task,
   type UpdateRequest,
 } from "../../shared/schema.ts";
 import { taskFromPath } from "../../shared/tasks.ts";
@@ -26,6 +28,9 @@ export type Open = (entry: Entry) => void;
 export type Overlay =
   // Kept with the form so a failed poll cannot unmount it and discard its launch ID.
   | (Draft & { project?: DuckyProject })
+  // `started` is the agent whose missing opponent this starts.
+  | { kind: "pair"; project: DuckyProject; task: Task; started?: Assignment }
+  | { kind: "compare"; project: DuckyProject; task: Task }
   | { kind: "inspect"; entry: Entry }
   | { kind: "search" }
   | { kind: "start"; entry?: Entry }
