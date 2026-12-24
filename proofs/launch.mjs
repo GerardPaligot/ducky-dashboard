@@ -47,6 +47,10 @@ try {
       return route.fulfill({ status: 409, json: { error: "Proof" } });
     }
     if (url.pathname === "/api/models") return route.fulfill({ json: [] });
+    if (url.pathname === "/api/accounts")
+      return route.fulfill({
+        json: { accounts: [{ id: "one", name: "One", usable: true }] },
+      });
     if (url.pathname === "/api/asana-projects") {
       searches++;
       return route.fulfill({
@@ -76,7 +80,8 @@ try {
 
   async function losesOrca(submit, name) {
     await tool.selectOption("orca");
-    assert.ok(await button(submit).isEnabled());
+    // The form first reads the accounts. A trial click waits for the button.
+    await button(submit).click({ trial: true });
     orchestrators = ["paseo"];
     await page.clock.runFor(16000);
     await dialog.getByText("Orca is not available for this project").waitFor();

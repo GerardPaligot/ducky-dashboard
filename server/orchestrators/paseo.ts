@@ -2,7 +2,12 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import { expandHome } from "../config.ts";
-import { launchModels, type Agent } from "../../shared/schema.ts";
+import {
+  launchModels,
+  provider as knownProvider,
+  type Agent,
+  type Provider,
+} from "../../shared/schema.ts";
 import { trackerOf } from "../../shared/tasks.ts";
 import {
   createTimeout,
@@ -142,7 +147,47 @@ const workspaceList = z.array(
   }),
 );
 
+const providerList = z.array(
+  z.object({
+    provider: z.string(),
+    label: z.string(),
+    status: z.string(),
+    enabled: z.string(),
+  }),
+);
+
+// The first line of a diagnostic names the tool that a provider is based on.
+const baseNames = new Map<string, Provider>([
+  ["Claude Code", "claude"],
+  ["Codex", "codex"],
+]);
+
 export function createPaseo(run: typeof paseo = paseo): Orchestrator {
+  // Null for a provider based on another tool.
+  const bases = new Map<string, Provider | null>();
+
+  async function diagnose(id: string, label?: string) {
+    const { diagnostic } = z
+      .object({ provider: z.literal(id), diagnostic: z.string().min(1) })
+      .parse(await run(["provider", "diagnostic", id, "--json"]));
+    const [name, detail = ""] = diagnostic.split("\n");
+    const base = baseNames.get(name) ?? null;
+    // Paseo puts the label there when it could not run the diagnostic.
+    if (!base && name === (label ?? name) && /^ *Error:/.test(detail))
+      throw Error();
+    bases.set(id, base);
+    return { base, signedOut: /"loggedIn":\s*false/.test(diagnostic) };
+  }
+
+  async function baseOf(id: string) {
+    const known = knownProvider.safeParse(id).data ?? bases.get(id);
+    if (known !== undefined) return known;
+    return diagnose(id).then(
+      ({ base }) => base,
+      () => null,
+    );
+  }
+
   // Another daemon's paths must never merge with local checkouts.
   const onHost = (path: string) =>
     process.env.PASEO_HOST
@@ -223,6 +268,13 @@ export function createPaseo(run: typeof paseo = paseo): Orchestrator {
     const rows = live.filter((a) =>
       owned.some((w) => w.workspaceId === a.workspaceId),
     );
+    const accounts = new Map(
+      await Promise.all(
+        [...new Set(rows.map((a) => a.provider.split("/")[0]))].map(
+          async (id) => [id, await baseOf(id)] as const,
+        ),
+      ),
+    );
     return {
       projects: projects.map((p) => ({
         root: onHost(p.path),
@@ -238,7 +290,10 @@ export function createPaseo(run: typeof paseo = paseo): Orchestrator {
       })),
       agents: await Promise.all(
         rows.map(async (agent) => {
-          const { id, provider, updatedAt, cwd } = agent;
+          const { id, updatedAt, cwd } = agent;
+          // "claude-personal/opus" is Claude Code with that account.
+          const [account, ...model] = agent.provider.split("/");
+          const base = accounts.get(account);
           const title = agent.name || "Untitled agent";
           const reason = await localAttention(info?.home, id, expandHome(cwd));
           const status = statusOf(agent, reason);
@@ -248,7 +303,8 @@ export function createPaseo(run: typeof paseo = paseo): Orchestrator {
             title,
             parsableTitle:
               title.length === 60 ? title.replace(/\d+$/, "") : title,
-            provider,
+            provider: [base ?? account, ...model].join("/"),
+            account: base ? account : undefined,
             updatedAt,
             cwd,
             path: onHost(
@@ -293,9 +349,32 @@ export function createPaseo(run: typeof paseo = paseo): Orchestrator {
         if (notInstalled(error)) return null;
         throw error;
       }),
-    async models(provider) {
+    async accounts(provider) {
+      const rows = providerList
+        .parse(await run(["provider", "ls", "--json"]))
+        .filter(
+          (row) =>
+            row.enabled === "Enabled" &&
+            (row.provider === provider ||
+              !knownProvider.safeParse(row.provider).success),
+        );
+      const found = await Promise.all(
+        rows.map(async (row) => ({
+          row,
+          ...(await diagnose(row.provider, row.label)),
+        })),
+      );
+      return found
+        .filter(({ base }) => base === provider)
+        .map(({ row, signedOut }) => ({
+          id: row.provider,
+          name: row.label,
+          usable: !signedOut && !["unavailable", "error"].includes(row.status),
+        }));
+    },
+    async models(provider, account = provider) {
       return launchModels.parse(
-        await run(["provider", "models", provider, "--json"]),
+        await run(["provider", "models", account, "--json"]),
       );
     },
     async createWorkspace(source, base, branch, title) {
@@ -309,7 +388,7 @@ export function createPaseo(run: typeof paseo = paseo): Orchestrator {
         "--json",
         "--no-wait",
         "--provider",
-        request.provider,
+        request.account,
         ...(request.model ? ["--model", request.model] : []),
         ...(request.reasoning ? ["--thinking", request.reasoning] : []),
         "--workspace",
@@ -337,6 +416,7 @@ export function createPaseo(run: typeof paseo = paseo): Orchestrator {
           .min(1)
           .parse(parsed.agentId ?? parsed.id),
         workspaceId: workspace.id,
+        account: request.account,
       };
     },
     async send(agent, prompt) {
@@ -354,6 +434,7 @@ export function createPaseo(run: typeof paseo = paseo): Orchestrator {
         agentId: z.literal(agent.id),
         status: z.enum(["sent", "queued", "delivered"]),
       }).parse(result);
+      return { account: agent.account };
     },
     async stop(agent) {
       await run(["stop", "--json", agent.id]);

@@ -4,6 +4,7 @@ import { z } from "zod";
 import {
   assignment,
   duckyProject,
+  type AccountDefault,
   type Assignment,
   type DuckyProject,
   type SourceProject,
@@ -86,6 +87,14 @@ export function openProjects(path: string) {
       json_extract(record, '$.existingAgentId'), json_extract(record, '$.previousUpdate')
     );
     CREATE TABLE IF NOT EXISTS projects ${projectColumns};
+    CREATE TABLE IF NOT EXISTS accountDefaults (
+      sourceId TEXT NOT NULL, orchestrator TEXT NOT NULL,
+      provider TEXT NOT NULL, account TEXT NOT NULL,
+      PRIMARY KEY (sourceId, orchestrator, provider)
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS agentAccounts (
+      agentId TEXT PRIMARY KEY, account TEXT NOT NULL
+    ) STRICT;
   `);
   if (!hasColumn("globalRuns", "taskId"))
     db.exec("ALTER TABLE globalRuns ADD COLUMN taskId TEXT");
@@ -176,6 +185,50 @@ export function openProjects(path: string) {
         JSON.stringify(record),
         record.requestId,
       );
+    },
+    // Only for a launch that certainly reached no agent. It can then be retried.
+    release(requestId: string) {
+      transaction(() => {
+        for (const table of ["assignments", "globalRuns"])
+          db.prepare(`DELETE FROM ${table} WHERE requestId=?`).run(requestId);
+      });
+    },
+    preferredAccount(
+      sourceId: string,
+      { orchestrator, provider }: Omit<AccountDefault, "sourceId" | "account">,
+    ) {
+      const row = db
+        .prepare(
+          "SELECT account FROM accountDefaults WHERE sourceId=? AND orchestrator=? AND provider=?",
+        )
+        .get(sourceId, orchestrator, provider);
+      return row && z.string().parse(row.account);
+    },
+    preferAccount(value: AccountDefault) {
+      const { sourceId, orchestrator, provider, account } = value;
+      if (account)
+        db.prepare(
+          "INSERT OR REPLACE INTO accountDefaults VALUES (?,?,?,?)",
+        ).run(sourceId, orchestrator, provider, account);
+      else
+        db.prepare(
+          "DELETE FROM accountDefaults WHERE sourceId=? AND orchestrator=? AND provider=?",
+        ).run(sourceId, orchestrator, provider);
+    },
+    // The account that Ducky last confirmed for an agent whose tool does not tell.
+    agentAccount(agentId: string) {
+      const row = db
+        .prepare("SELECT account FROM agentAccounts WHERE agentId=?")
+        .get(agentId);
+      return row && z.string().parse(row.account);
+    },
+    rememberAccount(agentId: string, account?: string) {
+      if (account)
+        db.prepare("INSERT OR REPLACE INTO agentAccounts VALUES (?,?)").run(
+          agentId,
+          account,
+        );
+      else db.prepare("DELETE FROM agentAccounts WHERE agentId=?").run(agentId);
     },
     close: () => db.close(),
     enabled() {

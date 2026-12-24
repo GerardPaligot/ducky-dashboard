@@ -1,4 +1,4 @@
-import { checkout, unwatched } from "./fixture.ts";
+import { checkout, paseoProviders, unwatched } from "./fixture.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -132,6 +132,7 @@ async function world(t: TestContext) {
     orchestrators: [
       createPaseo(async (args) => {
         const option = (name: string) => args[args.indexOf(name) + 1];
+        if (args[0] === "provider") return paseoProviders(args);
         if (args[0] === "project") return projects;
         if (args[0] === "daemon") return { serverId: "fixture" };
         if (args[0] === "ls") return agents;
@@ -201,7 +202,7 @@ async function world(t: TestContext) {
       workspaceId: path,
       tasks: { tracker: "github" },
     });
-  const run = (taskId: string) => {
+  const run = (taskId: string, sourceId?: string) => {
     const request: GlobalRequest = {
       requestId: crypto.randomUUID(),
       orchestrator: "paseo",
@@ -213,6 +214,7 @@ async function world(t: TestContext) {
     return post("action", {
       ...request,
       type: "start",
+      sourceId,
       prompt: globalPrompt(request),
     });
   };
@@ -490,7 +492,12 @@ test("A run on an issue starts in the project of its repository, or not at all",
   assert.equal((await f.run("example/notes#12")).status, 409);
   assert.deepEqual(f.creates, []);
   await f.link(f.notes.path);
-  assert.equal((await f.run("example/notes#12")).status, 200);
+  // The form showed the default account of another checkout.
+  const moved = await f.run("example/notes#12", f.tools.path);
+  assert.equal(moved.status, 409);
+  assert.match(moved.body.error, /now belongs to another project/);
+  assert.deepEqual(f.creates, []);
+  assert.equal((await f.run("example/notes#12", f.notes.path)).status, 200);
   assert.deepEqual(f.creates, ["notes"]);
   const { agents } = await f.snapshot();
   assert.deepEqual(

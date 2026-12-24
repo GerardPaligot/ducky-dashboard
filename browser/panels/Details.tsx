@@ -2,6 +2,7 @@ import { Dialog } from "@base-ui/react/dialog";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowUpRight, ChevronRight, Square, Zap } from "lucide-react";
 import { demoMode } from "../lib/connection.ts";
+import { AgentAccount } from "../components/Accounts.tsx";
 import { AgentActions } from "../components/AgentActions.tsx";
 import { Changes } from "../components/Changes.tsx";
 import { AgentLink } from "../components/AgentLink.tsx";
@@ -111,6 +112,9 @@ export function Details({
             </span>
             <Status tone={entry.value.status}>{entry.value.status}</Status>
           </div>
+          <p className="wrap-anywhere">
+            <AgentAccount agent={entry.value} demo={demoMode} />
+          </p>
           <code>
             {[
               entry.value.workspace?.name,

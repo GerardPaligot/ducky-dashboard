@@ -24,6 +24,7 @@ import {
   type Action,
   type Agent,
   type DuckyProject,
+  type OrchestratorId,
   type Snapshot,
 } from "../shared/schema.ts";
 import { type Launch } from "./components/AgentActions.tsx";
@@ -79,6 +80,9 @@ const empty: Snapshot = {
   issues: [],
   errors: {},
 };
+
+const accountWarning = (tool: OrchestratorId) =>
+  `. Ducky cannot confirm its account, because the account changed or could not be checked in ${orchestratorNames[tool]}`;
 
 export function App() {
   const [light, setLight] = useState(localStorage.getItem("theme") === "light");
@@ -213,13 +217,16 @@ export function App() {
   };
   const { agents, tasks, prs, issues, errors } = data;
   const mine = tasks.filter((task) => !task.linkedOnly);
+  // A refused launch can mean that the accounts in the form are out of date.
+  const refreshAccounts = () =>
+    client.invalidateQueries({ queryKey: ["accounts"] });
   const launch = useMutation({
     mutationKey: ["launch"],
     retry: false,
     mutationFn: async (value: Launch) => {
       if (demoMode) {
         setExample((old) => simulateLaunch(old, launchProject!, value));
-        return "started";
+        return { status: "started", accountChanged: false };
       }
       const response = await fetch("/api/launch", {
         method: "POST",
@@ -231,18 +238,23 @@ export function App() {
       });
       const result = await response.json();
       const saved = assignment.safeParse(result.assignment);
-      if (saved.success) return saved.data.status;
+      if (saved.success)
+        return {
+          status: saved.data.status,
+          accountChanged: result.accountChanged === true,
+        };
       throw new Error(
         typeof result.error === "string" ? result.error : "Launch unconfirmed.",
       );
     },
-    onSuccess: (status, value) => {
+    onSuccess: ({ status, accountChanged }, value) => {
       setOverlay(undefined);
       if (value.taskId && projectId) viewTask(value.taskId);
       setNotice(
         status === "started"
           ? (demoMode ? "Demo · " : "") +
-              (value.existingAgentId ? "Sent to agent" : "Agent launched")
+              (value.existingAgentId ? "Sent to agent" : "Agent launched") +
+              (accountChanged ? accountWarning(value.orchestrator) : "")
           : "Launch " +
               status +
               ". Check " +
@@ -250,6 +262,7 @@ export function App() {
               ".",
       );
     },
+    onError: refreshAccounts,
     onSettled: () => {
       if (!demoMode) {
         live.refetch();
@@ -261,7 +274,7 @@ export function App() {
     mutationFn: async (a: Action) => {
       if (demoMode) {
         setExample((old) => simulate(old, a));
-        return;
+        return false;
       }
       const r = await fetch("/api/action", {
         method: "POST",
@@ -276,8 +289,10 @@ export function App() {
         throw new Error(
           typeof result.error === "string" ? result.error : "Action failed",
         );
+      return result.accountChanged === true;
     },
-    onSuccess: (_, a) => {
+    onError: refreshAccounts,
+    onSuccess: (accountChanged, a) => {
       if (!demoMode) {
         live.refetch();
         if (project) detail.refetch();
@@ -292,7 +307,10 @@ export function App() {
             start: "Run started",
             stop: "Stop requested",
             open: "Opened",
-          }[a.type],
+          }[a.type] +
+          (accountChanged && a.type === "start"
+            ? accountWarning(a.orchestrator)
+            : ""),
       );
     },
   });
@@ -411,7 +429,11 @@ export function App() {
     return () => window.removeEventListener("keydown", shortcut);
   });
   useEffect(() => {
-    const timeout = setTimeout(() => setNotice(""), 3200);
+    // A longer notice needs more time to read.
+    const timeout = setTimeout(
+      () => setNotice(""),
+      Math.max(3200, notice.length * 80),
+    );
     return () => clearTimeout(timeout);
   }, [notice]);
   const attention = queue(data);

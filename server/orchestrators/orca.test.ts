@@ -1,4 +1,4 @@
-import { unwatched } from "../fixture.ts";
+import { paseoProviders, unwatched } from "../fixture.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
@@ -43,11 +43,13 @@ function fixture() {
 
   const paseo = {
     down: undefined as Error | undefined,
+    signedOut: [] as string[],
     agents: [] as Record<string, unknown>[],
     writes: [] as string[][],
     projects: [{ projectId: "android", name: "App", kind: "git", path: root }],
     async run(args: string[]) {
       if (paseo.down) throw paseo.down;
+      if (args[0] === "provider") return paseoProviders(args, paseo.signedOut);
       if (args[0] === "project") return paseo.projects;
       if (args[0] === "workspace" && args[1] === "ls")
         return [
@@ -79,8 +81,26 @@ function fixture() {
     kinds: new Map<string, string>(),
     writes: [] as string[][],
     outcome: "structured",
+    accounts: [] as Record<string, unknown>[],
+    active: null as string | null,
+    selects: true,
+    session: () => "launched",
+    // The account each launch or message found active, in order.
+    used: [] as (string | null)[],
+    during: undefined as (() => void) | undefined,
     async run(args: string[]) {
       if (state.down) throw state.down;
+      if (args[0] === "account") {
+        if (args[1] === "select" && state.selects) {
+          const wanted = args[args.indexOf("--account") + 1];
+          state.active = wanted === "system" ? null : wanted;
+        }
+        return {
+          accounts: state.accounts,
+          activeAccountId: state.active,
+          systemDefaultEmail: "work@example.com",
+        };
+      }
       if (args[1] === "ps")
         return { truncated: state.truncated, worktrees: state.rows };
       if (args[0] === "agent" && args[1] === "list")
@@ -98,8 +118,12 @@ function fixture() {
           ],
         };
       state.writes.push(args);
-      if (args[1] === "send") return { status: "accepted" };
       if (args[1] === "activate") return {};
+      state.used.push(state.active);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      state.used.push(state.active);
+      state.during?.();
+      if (args[1] === "send") return { status: "accepted" };
       const branch = args[args.indexOf("--branch") + 1];
       const path = directory("created-" + state.writes.length);
       const created = row(path, { branch: "refs/heads/" + branch });
@@ -113,7 +137,7 @@ function fixture() {
           worktreeId: "repo-1::" + path,
           outcome:
             state.outcome === "structured"
-              ? { kind: "structured", handle: "h", sessionId: "launched" }
+              ? { kind: "structured", handle: "h", sessionId: state.session() }
               : { kind: "terminal", handle: "h" },
         },
       };
@@ -202,6 +226,8 @@ async function serve(t: TestContext, f: Fixture, dbPath?: string) {
   const get = (route: string) =>
     fetch(origin + "/api/" + route).then((r) => r.json());
   const { csrf } = await get("snapshot");
+  const accounts = (query: Record<string, string>) =>
+    fetch(origin + "/api/accounts?" + new URLSearchParams(query));
   const post = (route: string, body: unknown) =>
     fetch(origin + "/api/" + route, {
       method: "POST",
@@ -241,7 +267,7 @@ async function serve(t: TestContext, f: Fixture, dbPath?: string) {
     server.close();
     await once(server, "close");
   };
-  return { get, post, bind, request, close };
+  return { get, post, bind, request, close, accounts };
 }
 
 const ids = (snapshot: Snapshot) => snapshot.agents.map((a) => a.id).sort();
@@ -674,4 +700,266 @@ console.log(JSON.stringify({ok: true, result: {env, args: process.argv.slice(2)}
     },
     args: ["agent", "list", "--environment", "local", "--json"],
   });
+});
+
+const personal = { id: "personal", email: "me@example.com" };
+
+const claude = { provider: "claude" as const };
+
+test("A launch without a default asks for an account when the tool has several", async (t) => {
+  const f = fixture();
+  f.state.accounts = [personal];
+  const s = await serve(t, f);
+  const project = await s.bind();
+  for (const orchestrator of ["paseo", "orca"] as const) {
+    const refused = await s.post(
+      "launch",
+      await s.request(project, { ...claude, orchestrator }),
+    );
+    assert.equal(refused.status, 409);
+    assert.match((await refused.json()).error, /Choose a Claude Code account/);
+  }
+  assert.deepEqual([f.paseo.writes, f.state.writes], [[], []]);
+});
+
+test("Each tool lists its accounts for a provider under its own names", async (t) => {
+  const f = fixture();
+  f.paseo.signedOut = ["claude-personal"];
+  f.state.accounts = [
+    { ...personal, displayName: "Personal" },
+    { id: "one", email: "two@example.com", organizationName: "One" },
+    {
+      id: "two",
+      email: "two@example.com",
+      organizationName: "Two",
+      needsSignIn: true,
+    },
+  ];
+  const s = await serve(t, f);
+  const read = async (orchestrator: string, provider: string) =>
+    (await (await s.accounts({ orchestrator, provider })).json()).accounts;
+  assert.deepEqual(await read("paseo", "claude"), [
+    { id: "claude", name: "My claude", usable: true },
+    { id: "claude-personal", name: "My claude-personal", usable: false },
+  ]);
+  assert.deepEqual(await read("paseo", "codex"), [
+    { id: "codex", name: "My codex", usable: true },
+  ]);
+  assert.deepEqual(await read("orca", "claude"), [
+    {
+      id: "system",
+      name: "System default (work@example.com)",
+      usable: true,
+    },
+    { id: "personal", name: "Personal (me@example.com)", usable: true },
+    { id: "one", name: "two@example.com · One", usable: true },
+    { id: "two", name: "two@example.com · Two", usable: false },
+  ]);
+});
+
+test("A project's default account survives a restart and is never replaced", async (t) => {
+  const f = fixture();
+  const dbPath = join(f.tmp, "accounts.sqlite");
+  const first = await serve(t, f, dbPath);
+  const project = await first.bind();
+  const value = {
+    sourceId: f.root,
+    orchestrator: "paseo",
+    provider: "claude",
+    account: "claude-personal",
+  };
+  assert.equal(
+    (await first.post("accounts", { ...value, account: "missing" })).status,
+    409,
+  );
+  assert.equal(
+    (await first.post("accounts", { ...value, sourceId: "/other" })).status,
+    403,
+  );
+  assert.ok((await first.post("accounts", value)).ok);
+  await first.close();
+  const s = await serve(t, f, dbPath);
+  const place = {
+    orchestrator: "paseo",
+    provider: "claude",
+    project: f.root,
+  };
+  const read = async () => (await s.accounts(place)).json();
+  assert.equal((await read()).preferred, "claude-personal");
+  const launch = async () =>
+    s.post(
+      "launch",
+      await s.request(project, { ...claude, orchestrator: "paseo" }),
+    );
+  f.paseo.signedOut = ["claude-personal"];
+  assert.equal((await launch()).status, 409);
+  assert.equal((await read()).preferred, "claude-personal");
+  assert.deepEqual(f.paseo.writes, []);
+  f.paseo.signedOut = [];
+  await launch();
+  const run = f.paseo.writes.find((args) => args[0] === "workspace");
+  assert.ok(run);
+  assert.ok((await s.post("accounts", { ...value, account: null })).ok);
+  assert.equal((await read()).preferred, undefined);
+});
+
+test("Simultaneous Orca launches each run on their own account", async (t) => {
+  const f = fixture();
+  f.state.accounts = [personal];
+  let sessions = 0;
+  f.state.session = () => "launched-" + ++sessions;
+  const s = await serve(t, f);
+  const project = await s.bind();
+  const wanted = ["personal", "system", "personal", "system"];
+  const launches = await Promise.all(
+    wanted.map((account) => s.request(project, { ...claude, account })),
+  );
+  const replies = await Promise.all(
+    launches.map(async (l) => (await s.post("launch", l)).json()),
+  );
+  for (const reply of replies) {
+    assert.equal(reply.assignment.status, "started");
+    assert.equal(reply.accountChanged, undefined);
+  }
+  // Launches reach Orca in any order, so match each one by its branch.
+  f.state.writes.forEach((args, i) => {
+    const branch = args[args.indexOf("--branch") + 1];
+    const n = launches.findIndex((l) => branch === "ducky/" + l.requestId);
+    const active = wanted[n] === "system" ? null : wanted[n];
+    assert.deepEqual(f.state.used.slice(i * 2, i * 2 + 2), [active, active]);
+    assert.ok(!args.join(" ").includes("@"));
+  });
+  assert.equal(f.state.writes.length, 4);
+});
+
+test("Nothing starts when Orca does not confirm the account, and the launch can be retried", async (t) => {
+  const f = fixture();
+  f.state.accounts = [personal];
+  f.state.selects = false;
+  const s = await serve(t, f);
+  const project = await s.bind();
+  const launch = await s.request(project, { ...claude, account: "personal" });
+  const refused = await s.post("launch", launch);
+  assert.equal(refused.status, 409);
+  assert.match((await refused.json()).error, /did not confirm/);
+  assert.deepEqual(f.state.writes, []);
+  const detail: Snapshot = await s.get("projects/" + project);
+  assert.deepEqual(detail.assignments, []);
+  f.state.selects = true;
+  const retried = await (await s.post("launch", launch)).json();
+  assert.equal(retried.assignment.status, "started");
+  assert.equal(f.state.writes.length, 1);
+});
+
+test("An unanswered Orca launch keeps its account active until it had time to start", async (t) => {
+  const f = fixture();
+  f.state.accounts = [personal];
+  f.state.outcome = "lost";
+  const s = await serve(t, f);
+  const project = await s.bind();
+  const launch = async (account: string) =>
+    s.post("launch", await s.request(project, { ...claude, account }));
+  const lost = await (await launch("personal")).json();
+  assert.equal(lost.assignment.status, "uncertain");
+  f.state.outcome = "structured";
+  const refused = await launch("system");
+  assert.equal(refused.status, 409);
+  assert.match((await refused.json()).error, /may still be starting/);
+  assert.equal(f.state.active, "personal");
+  const same = await (await launch("personal")).json();
+  assert.equal(same.assignment.status, "started");
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() + 6 * 60_000 });
+  const later = await (await launch("system")).json();
+  assert.equal(later.assignment.status, "started");
+  assert.equal(f.state.active, null);
+});
+
+test("An unreadable account list starts nothing and gives the reason", async (t) => {
+  const f = fixture();
+  const s = await serve(t, f);
+  const project = await s.bind();
+  const launch = await s.request(project, { account: "system" });
+  f.state.accounts = [{ secret: "me@example.com" }];
+  const refused = await s.post("launch", launch);
+  assert.equal(refused.status, 502);
+  const { error } = await refused.json();
+  assert.match(error, /could not read the Codex accounts in Orca/);
+  assert.ok(!error.includes("@"));
+  assert.deepEqual(f.state.writes, []);
+});
+
+test("An agent shows its Orca account only while Ducky could confirm it", async (t) => {
+  for (const changes of [false, true]) {
+    const f = fixture();
+    f.state.accounts = [personal];
+    if (changes)
+      f.state.during = () => {
+        f.state.active = null;
+      };
+    const s = await serve(t, f);
+    const project = await s.bind();
+    const reply = await (
+      await s.post(
+        "launch",
+        await s.request(project, { ...claude, account: "personal" }),
+      )
+    ).json();
+    assert.equal(reply.assignment.status, "started");
+    assert.equal(reply.accountChanged, changes || undefined);
+    f.state.rows
+      .at(-1)!
+      .agents.push(f.orcaAgent("launched", { agentType: "claude" }));
+    f.main.agents.push(f.orcaAgent("by-hand", { agentType: "claude" }));
+    for (const route of ["snapshot", "projects/" + project]) {
+      const { agents }: Snapshot = await s.get(route);
+      const account = (id: string) => agents.find((a) => a.id === id)?.account;
+      assert.equal(account("launched"), changes ? undefined : "personal");
+      assert.equal(account("by-hand"), undefined);
+      assert.ok(!JSON.stringify(agents).includes("@"));
+    }
+  }
+});
+
+test("An agent on a second Paseo account can be reused and keeps its account", async (t) => {
+  const f = fixture();
+  f.paseo.agents.push(
+    f.paseoAgent("one", { provider: "claude-personal/opus" }),
+    f.paseoAgent("local", { provider: "opencode-local/x", status: "closed" }),
+  );
+  const s = await serve(t, f);
+  const project = await s.bind();
+  const { agents }: Snapshot = await s.get("projects/" + project);
+  assert.deepEqual(
+    agents.map((a) => [a.provider, a.account]),
+    [
+      ["claude/opus", "claude-personal"],
+      ["opencode-local/x", undefined],
+    ],
+  );
+  const reuse = {
+    ...claude,
+    orchestrator: "paseo" as const,
+    existingAgentId: "one",
+  };
+  const moved = await s.request(project, { ...reuse, account: "claude" });
+  assert.equal((await s.post("launch", moved)).status, 400);
+  const sent = await s.post("launch", await s.request(project, reuse));
+  assert.equal((await sent.json()).assignment.status, "started");
+  assert.equal(f.paseo.writes[0][0], "send");
+});
+
+test("A reused Orca agent gets its message on its own account", async (t) => {
+  const f = fixture();
+  f.state.accounts = [personal];
+  const dbPath = join(f.tmp, "reuse.sqlite");
+  const s = await serve(t, f, dbPath);
+  const project = await s.bind();
+  const db = new DatabaseSync(dbPath);
+  db.prepare("INSERT INTO agentAccounts VALUES ('two','personal')").run();
+  db.close();
+  f.main.agents.push(f.orcaAgent("two", { agentType: "claude" }));
+  const reuse = { ...claude, existingAgentId: "two" };
+  const sent = await s.post("launch", await s.request(project, reuse));
+  assert.equal((await sent.json()).assignment.status, "started");
+  assert.deepEqual(f.state.used, ["personal", "personal"]);
 });
