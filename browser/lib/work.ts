@@ -6,20 +6,73 @@ import {
 import { launchBranch } from "../../shared/launch.ts";
 import {
   agentPR,
+  agentPRs,
+  assignedTaskIds,
   linksTask,
+  onBranch,
   repositoryOf,
+  taskIds,
   taskPRs,
 } from "../../shared/links.ts";
 import { publicationLabels, publicationState } from "../../shared/publish.ts";
 import {
   type Agent,
+  type Assignment,
   type DuckyProject,
   type Issue,
   type PR,
+  type Plan,
   type Snapshot,
   type Task,
 } from "../../shared/schema.ts";
 import { ownsIssue, shortName } from "../../shared/tasks.ts";
+
+// The open pull request of an agent: the one that names it, or one from its
+// branch or from the branch that Ducky gave to one of its launches.
+export function pullOf(
+  agent: Agent,
+  assignments: Assignment[] = [],
+  prs: PR[],
+  repository?: string,
+) {
+  const launched = assignments
+    .filter((a) => a.agentId === agent.id)
+    .map((a) => launchBranch(a.requestId));
+  return (
+    agentPR(agent, prs) ??
+    prs.find(
+      (p) =>
+        (onBranch(agent, p) ||
+          (p.isCrossRepository === false && launched.includes(p.branch))) &&
+        (!repository || repositoryOf(p.url) === repository.toLowerCase()),
+    )
+  );
+}
+
+// Why the changes of an agent cannot be compared with others. `agents` holds
+// every agent, because another project can share the worktree.
+export function notComparable(
+  agent: Agent,
+  agents: Agent[],
+  project: Pick<DuckyProject, "sourceId">,
+) {
+  const { workspace } = agent;
+  if (!workspace) return "Ducky does not know its worktree.";
+  const place = (a: Agent) => a.checkout ?? a.workspace?.id;
+  if ([workspace.id, place(agent)].includes(project.sourceId))
+    return "It works in the main checkout of the project.";
+  if (agents.some((a) => a.id !== agent.id && place(a) === place(agent)))
+    return "It shares its worktree with another agent.";
+}
+
+// The agents of a task as the overview shows them. The data of a project knows
+// more links, but is refreshed less often.
+export function taskAgents(taskId: string, data: Snapshot, live: Snapshot) {
+  const linked = (view: Snapshot) =>
+    view.agents.filter((a) => taskIds(a, view).includes(taskId));
+  const ids = new Set([...linked(data), ...linked(live)].map((a) => a.id));
+  return live.agents.filter((a) => ids.has(a.id));
+}
 
 export type TaskState = { kind: "ready" } | { kind: "blocked"; count: number };
 
@@ -27,19 +80,8 @@ export type TaskState = { kind: "ready" } | { kind: "blocked"; count: number };
 // answer counts, and so does a launch that is not confirmed. An agent that is
 // done still counts while its pull request is open, in any of the views.
 export function busyTasks(...views: Snapshot[]) {
-  const hasPR = (agent: Agent, data: Snapshot) => {
-    const branches = (data.assignments ?? [])
-      .filter((a) => a.agentId === agent.id)
-      .map((a) => launchBranch(a.requestId));
-    if (agent.branch) branches.push(agent.branch);
-    return views.some(
-      ({ prs }) =>
-        !!agentPR(agent, prs) ||
-        prs.some(
-          (p) => p.isCrossRepository === false && branches.includes(p.branch),
-        ),
-    );
-  };
+  const hasPR = (agent: Agent, data: Snapshot) =>
+    views.some(({ prs }) => !!pullOf(agent, data.assignments, prs));
   return new Set(
     views.flatMap((data) => [
       ...data.agents
@@ -121,7 +163,8 @@ export type Entry =
   | { kind: "Agent"; value: Agent }
   | { kind: "PR"; value: PR }
   | { kind: "Task"; value: Task }
-  | { kind: "Issue"; value: Issue };
+  | { kind: "Issue"; value: Issue }
+  | { kind: "Plan"; value: Plan };
 
 export type QueueItem = { entry: Entry; reason: string; tone: string };
 
@@ -132,6 +175,23 @@ export const prEntry = (value: PR): Entry => ({ kind: "PR", value });
 export const taskEntry = (value: Task): Entry => ({ kind: "Task", value });
 
 export const issueEntry = (value: Issue): Entry => ({ kind: "Issue", value });
+
+export const planEntry = (value: Plan): Entry => ({ kind: "Plan", value });
+
+export function planStatus({ state }: Plan, paused: boolean) {
+  switch (state.kind) {
+    case "stopped":
+      return { tone: "waiting", label: "Not started", detail: state.reason };
+    case "unconfirmed":
+      return { tone: "failed", label: "Unconfirmed", detail: state.reason };
+    case "waiting":
+      return {
+        tone: "idle",
+        label: paused ? "Paused" : "Waiting",
+        detail: state.note,
+      };
+  }
+}
 
 export function key(e: Entry) {
   return e.kind === "PR"
@@ -166,28 +226,6 @@ export const label = (e: Entry, data: Pick<Snapshot, "prs">) =>
     ? pullLabel(e.value.number, repositoryOf(e.value.url), data)
     : key(e);
 
-export function taskIds(agent: Agent, data: Snapshot) {
-  return [
-    ...new Set([
-      ...(agent.taskId ? [agent.taskId] : []),
-      ...(agent.taskLinks ?? []).map((link) => link.taskId),
-      ...(data.assignments ?? [])
-        .filter((a) => a.agentId === agent.id)
-        .flatMap((a) => (a.taskId ? [a.taskId] : [])),
-    ]),
-  ];
-}
-
-// Excludes tasks suggested only by a matching name.
-export const assignedTaskIds = (agent: Agent, data: Snapshot) =>
-  taskIds(
-    {
-      ...agent,
-      taskLinks: agent.taskLinks?.filter((link) => link.via !== "name"),
-    },
-    data,
-  );
-
 export function linkedTasks(
   e: Extract<Entry, { kind: "Agent" | "PR" }>,
   data: Snapshot,
@@ -212,6 +250,8 @@ export const inProject = (task: Task, project: DuckyProject) =>
 export function projectFor(e: Entry, data: Snapshot) {
   if (e.kind === "Issue") return;
   const projects = data.projects ?? [];
+  if (e.kind === "Plan")
+    return projects.find((p) => p.id === e.value.request.projectId);
   const byWorkspace =
     e.kind === "Agent"
       ? projects.filter((p) => p.workspaceId === e.value.workspace?.id)
@@ -231,21 +271,38 @@ export function projectFor(e: Entry, data: Snapshot) {
   return matches.length === 1 ? matches[0] : undefined;
 }
 
+// The agents of each pull request, by its URL. The running ones come first,
+// then the most recent.
+export function prAgents(data: Snapshot) {
+  const found = new Map<string, Agent[]>();
+  const running = (agent: Agent) => Number(agent.status === "running");
+  const updated = (agent: Agent) => Date.parse(agent.updatedAt) || 0;
+  const agents = [...data.agents].sort(
+    (a, b) => running(b) - running(a) || updated(b) - updated(a),
+  );
+  for (const agent of agents) {
+    let prs = agentPRs(agent, data.prs);
+    // One of its own that is not listed must not send it to another.
+    if (!prs.length && !agent.prNumber && !agent.branchPRs?.length)
+      prs = assignedTaskIds(agent, data).flatMap((id) => {
+        const all = taskPRs(id, data);
+        return all.length === 1 ? all : [];
+      });
+    for (const url of new Set(prs.map((p) => p.url)))
+      found.set(url, [...(found.get(url) ?? []), agent]);
+  }
+  return found;
+}
+
 export function linked(e: Entry, data: Snapshot) {
   const records: Entry[] = [];
-  if (e.kind === "Issue") return records;
-  const includesPR = (taskId: string, pr: PR) =>
-    taskPRs(taskId, data).some((p) => p.url === pr.url);
+  if (e.kind === "Issue" || e.kind === "Plan") return records;
   if (e.kind === "Agent") {
-    const ids = assignedTaskIds(e.value, data);
+    const agents = prAgents(data);
     records.push(...linkedTasks(e, data).map(taskEntry));
     records.push(
       ...data.prs
-        .filter(
-          (pr) =>
-            pr === agentPR(e.value, data.prs) ||
-            ids.some((id) => includesPR(id, pr)),
-        )
+        .filter((pr) => agents.get(pr.url)?.some((a) => a.id === e.value.id))
         .map(prEntry),
     );
   } else if (e.kind === "Task") {
@@ -257,15 +314,7 @@ export function linked(e: Entry, data: Snapshot) {
     );
   } else {
     records.push(...linkedTasks(e, data).map(taskEntry));
-    records.push(
-      ...data.agents
-        .filter(
-          (agent) =>
-            agentPR(agent, data.prs) === e.value ||
-            assignedTaskIds(agent, data).some((id) => includesPR(id, e.value)),
-        )
-        .map(agentEntry),
-    );
+    records.push(...(prAgents(data).get(e.value.url) ?? []).map(agentEntry));
   }
   return records;
 }
@@ -280,7 +329,12 @@ export const isApproved = (pr: PR) =>
 export const approvedFilter = "approved · ready";
 
 export function queue(data: Snapshot) {
-  const items: QueueItem[] = [];
+  const items: QueueItem[] = (data.plans?.list ?? [])
+    .filter((plan) => plan.state.kind !== "waiting")
+    .map((plan) => {
+      const { tone, label } = planStatus(plan, false);
+      return { entry: planEntry(plan), tone, reason: "Plan · " + label };
+    });
   for (const agent of data.agents) {
     const need = agentNeeds(agent);
     const state = publicationState(agent, data.publications);

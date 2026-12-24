@@ -13,7 +13,9 @@ import { openUpdates } from "./updates.ts";
 import {
   readTaskDetail,
   readOpenPR,
+  readBranchPRs,
   readPRState,
+  readMerge,
   readPublished,
   readBranch,
   readCommenter,
@@ -21,6 +23,7 @@ import {
   checkIssues,
   getAsanaProject,
   readProjectSources,
+  forgetTasks,
   readSources,
   readTrace,
   searchAsanaProjects,
@@ -65,7 +68,9 @@ if (
 const services = {
   readTaskDetail,
   readOpenPR,
+  readBranchPRs,
   readPRState,
+  readMerge,
   readPublished,
   readBranch,
   readCommenter,
@@ -79,6 +84,7 @@ const services = {
   getAsanaProject,
   searchAsanaProjects,
   readProjectSources,
+  forgetTasks,
   updates: openUpdates({ readMain: () => readMain(run), dbPath, publicOrigin }),
 };
 const { local, remote, watch } = createDucky(services, publicOrigin);

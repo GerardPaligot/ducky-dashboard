@@ -49,6 +49,9 @@ try {
   let searches = 0;
   let prs = [];
   let offer;
+  let agents = [];
+  let plans;
+  const planned = [];
   let commenter;
   const launches = [];
   await page.clock.install();
@@ -57,6 +60,10 @@ try {
     const url = new URL(request.url());
     if (url.origin !== base) return route.abort();
     if (!url.pathname.startsWith("/api/")) return route.continue();
+    if (url.pathname === "/api/plans") {
+      planned.push(request.postDataJSON());
+      return route.fulfill({ json: { ok: true } });
+    }
     if (request.method() === "POST") {
       const { orchestrator, tasks } = request.postDataJSON();
       sent.push([url.pathname, orchestrator, ...(tasks ? [tasks] : [])]);
@@ -73,7 +80,15 @@ try {
     if (url.pathname === "/api/models") return route.fulfill({ json: [] });
     if (url.pathname === "/api/accounts")
       return route.fulfill({
-        json: { accounts: [{ id: "one", name: "One", usable: true }] },
+        json: {
+          accounts: [
+            { id: "one", name: "One", usable: true },
+            // With two, the form cannot choose one by itself.
+            ...(url.searchParams.get("provider") === "claude"
+              ? [{ id: "two", name: "Two", usable: true }]
+              : []),
+          ],
+        },
       });
     if (url.pathname === "/api/asana-projects") {
       searches++;
@@ -95,7 +110,8 @@ try {
       return route.fulfill({ json: { task, prs } });
     return route.fulfill({
       json: {
-        agents: [],
+        agents,
+        plans,
         prs: [],
         issues: [],
         tasks: [task],
@@ -233,6 +249,94 @@ try {
   assert.doesNotMatch(launches.at(-1).prompt, /You may publish/);
   console.log(
     "comments need a known account, and show who posts after a change",
+  );
+  // The live page sends the approved plan, and an unsure one never starts again.
+  prs = [];
+  offer = undefined;
+  agents = [
+    {
+      id: "busy",
+      launchId: "33333333-3333-4333-8333-333333333333",
+      title: "Busy agent",
+      provider: "codex",
+      orchestrator: "paseo",
+      canStop: true,
+      canOpen: false,
+      status: "running",
+      updatedAt: new Date().toISOString(),
+    },
+  ];
+  await page.goto(base + "/#projects/" + id + "/tasks/42");
+  await page.reload();
+  await button("New agent").click();
+  await dialog.getByLabel("Start later").check();
+  await dialog.getByLabel("Agent to wait for").selectOption("busy");
+  await dialog.getByText(/Prompt preview/).click();
+  const approved = await dialog.locator("details pre").innerText();
+  await button("Plan agent").click();
+  await dialog.waitFor({ state: "detached" });
+  const [create] = planned.splice(0);
+  assert.equal(create.type, "create");
+  assert.deepEqual(create.condition, { type: "agent", id: "busy" });
+  assert.equal(create.request.prompt, approved);
+  assert.equal(create.request.account, "one");
+  const other = { orchestrator: "orca", provider: "claude", account: "two" };
+  const saved = {
+    id: create.request.requestId,
+    title: "Sample task",
+    awaited: "Busy agent",
+    condition: create.condition,
+    // None of these is what a new form starts with.
+    request: {
+      ...create.request,
+      ...other,
+      prompt: approved.replace("$dstack:", "/dstack:"),
+    },
+    createdAt: new Date().toISOString(),
+    state: { kind: "stopped", reason: "The agent it waited for failed." },
+  };
+  const unsure = "22222222-2222-4222-8222-222222222222";
+  plans = {
+    paused: false,
+    list: [
+      saved,
+      {
+        ...saved,
+        id: unsure,
+        title: "Unsure plan",
+        request: create.request,
+        state: { kind: "unconfirmed", reason: "Paseo did not answer." },
+      },
+    ],
+  };
+  const open = (item) =>
+    page.goto(base + "/#open/" + encodeURIComponent("Plan:" + item));
+  await open(saved.id);
+  await page.reload();
+  await dialog.getByText("The agent it waited for failed.").waitFor();
+  await button("Change").click();
+  await dialog.getByText("Change planned agent").waitFor();
+  await button("Save plan").click();
+  await dialog.waitFor({ state: "detached" });
+  const [replaced] = planned.splice(0);
+  assert.equal(replaced.replaces, saved.id);
+  assert.notEqual(replaced.request.requestId, saved.id);
+  assert.equal(replaced.request.prompt, saved.request.prompt);
+  const { orchestrator, provider, account } = replaced.request;
+  assert.deepEqual({ orchestrator, provider, account }, other);
+  await open(unsure);
+  await dialog.getByText("Check Paseo before you start another").waitFor();
+  assert.equal(await button("Start now").count(), 0);
+  assert.equal(await button("Change").count(), 0);
+  await page.screenshot({ path: output + "/plan-unconfirmed.png" });
+  await button("Dismiss").click();
+  await dialog.waitFor({ state: "detached" });
+  assert.deepEqual(planned, [{ type: "cancel", id: unsure }]);
+  // A plan that started opens its agent.
+  await open(agents[0].launchId);
+  await dialog.getByRole("heading", { name: "Busy agent" }).waitFor();
+  console.log(
+    "a plan sends the approved prompt, and an unsure one only leaves",
   );
   console.log(
     "a refused shared launch keeps the form and offers a new worktree",

@@ -1,4 +1,5 @@
 import { Bot, Plus } from "lucide-react";
+import { type ReactNode } from "react";
 import { type Entry } from "../lib/work.ts";
 import { canFixFeedback, eligibleAgents } from "../../shared/launch.ts";
 import {
@@ -6,6 +7,7 @@ import {
   orchestratorNames,
   type DuckyProject,
   type LaunchRequest,
+  type Plan,
   type ProfileId,
   type Snapshot,
 } from "../../shared/schema.ts";
@@ -22,6 +24,8 @@ export type Draft = {
   from?: Entry;
   reuse?: boolean;
   prNumber?: number;
+  // The plan that this form changes.
+  plan?: Plan;
 };
 
 export type Launch = LaunchRequest & { prompt: string };
@@ -51,7 +55,10 @@ export function AgentActions({
   project,
   source,
   show,
+  children,
 }: Pick<Context, "data" | "project"> & {
+  // More buttons.
+  children?: ReactNode;
   source?: Source;
   show: (draft: Draft) => void;
 }) {
@@ -95,6 +102,7 @@ export function AgentActions({
           <Bot />
           Reuse agent
         </button>
+        {children}
       </div>
       {!reusable && (
         <small className="muted">

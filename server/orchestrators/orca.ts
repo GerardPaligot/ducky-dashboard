@@ -70,6 +70,7 @@ const agentRow = z.object({
   displayName: z.string().nullish(),
   taskTitle: z.string().nullish(),
   updatedAt: z.number(),
+  interrupted: z.boolean().nullish(),
   mainAgent: z.object({ outcome: z.string().nullish() }).nullish(),
   activity: z.object({ unread: z.boolean().optional() }).nullish(),
 });
@@ -219,6 +220,7 @@ export function createOrca(run: typeof orca = orca): Orchestrator {
       const before = await readAccounts(provider).catch(() => {
         throw new NotStarted(
           `Ducky could not read the ${name} accounts in Orca, so it started nothing.`,
+          true,
         );
       });
       if (!before.accounts.some((a) => a.id === account && a.usable))
@@ -229,6 +231,7 @@ export function createOrca(run: typeof orca = orca): Orchestrator {
         if (Date.now() < (unsettled.get(provider) ?? 0))
           throw new NotStarted(
             `An earlier ${name} agent may still be starting on another account in Orca, so Ducky started nothing. Try again in a few minutes.`,
+            true,
           );
         const active = await run([
           "account",
@@ -244,6 +247,7 @@ export function createOrca(run: typeof orca = orca): Orchestrator {
         if (active !== account)
           throw new NotStarted(
             `Orca did not confirm the ${name} account, so Ducky started nothing.`,
+            true,
           );
       }
       const result = await start().catch((error) => {
@@ -403,6 +407,7 @@ export function createOrca(run: typeof orca = orca): Orchestrator {
     },
     launch: (source, base, branch, request, ready) =>
       withAccount(request.provider, request.account, async () => {
+        // Another launch can take minutes before this turn.
         await ready?.();
         // Orca can omit the worktree here, but the launch always names it as repo::path.
         const { launch } = z
@@ -465,6 +470,20 @@ export function createOrca(run: typeof orca = orca): Orchestrator {
             return deliver();
           })
         : deliver();
+    },
+    async completed(agentId) {
+      const { worktrees } = worktreeList.parse(
+        await run(["worktree", "ps", "--limit", "10000"]),
+      );
+      const agent = worktrees
+        .flatMap((w) => w.agents ?? [])
+        .find((a) => (a.orcaSessionId ?? a.paneKey) === agentId);
+      if (!agent) throw Error("Orca no longer lists this agent");
+      return (
+        agent.state === "done" &&
+        agent.mainAgent?.outcome === "success" &&
+        !agent.interrupted
+      );
     },
     async worktrees(root) {
       const listed = await listWorktrees().catch((error) => {

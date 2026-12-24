@@ -37,9 +37,16 @@ export function paseoProviders(args: string[], signedOut: string[] = []) {
   };
 }
 
-// For servers whose test does not watch for changes.
+// For servers whose test does not watch for changes or need unlisted branches.
 export const unwatched = {
+  forgetTasks: () => {},
   readPRState: async () => "OPEN" as const,
+  readMerge: async () => ({
+    title: "",
+    state: "OPEN" as const,
+    base: "develop",
+  }),
+  readBranchPRs: async () => [],
   readPublished: async () => ({
     heads: new Map(),
     branches: new Map(),

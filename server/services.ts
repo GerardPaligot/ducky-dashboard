@@ -18,8 +18,20 @@ import { type Updates } from "./updates.ts";
 
 export interface Services {
   readOpenPR(repository: string, number: number): Promise<PR | undefined>;
+  // The URLs of the open pull requests from a branch, whoever opened them.
+  readBranchPRs(repository: string, branch: string): Promise<string[]>;
   readCommenter(repository: string): Promise<Commenter>;
   readPRState(url: string): Promise<"MERGED" | "CLOSED" | "OPEN">;
+  // `base` is a branch name. `commit` is what the merge added to it.
+  readMerge(
+    repository: string,
+    number: number,
+  ): Promise<{
+    title: string;
+    state: "MERGED" | "CLOSED" | "OPEN";
+    base: string;
+    commit?: string;
+  }>;
   readPublished(
     repository: string,
     wanted: { heads: string[]; branches: string[]; pushes: Push[] },
@@ -50,6 +62,8 @@ export interface Services {
     assignmentTaskIds?: string[],
     hints?: Pick<AgentHints, "branches" | "prNumbers">,
   ): Promise<Pick<Snapshot, "tasks" | "prs" | "errors">>;
+  // The next read of these tasks does not use a cache.
+  forgetTasks(source: TaskSource, repository: string): void;
   readSources(
     agentTaskIds?: string[],
     hints?: AgentHints,

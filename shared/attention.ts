@@ -60,4 +60,6 @@ export const activityLabels: Record<ActivityKind, string> = {
   "pr-merged": "Merged",
   "pr-closed": "Closed",
   "task-added": "New task",
+  "plan-started": "Planned agent started",
+  "plan-attention": "Planned agent needs you",
 };

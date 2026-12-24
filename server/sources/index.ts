@@ -271,11 +271,75 @@ export function createSources(read: Read) {
         () => readUnresolved(read, repository, [number]),
       );
   }
+  const branchLists = byKey(
+    async (key) => {
+      // Neither part can contain a colon.
+      const [repository, branch] = key.split(":");
+      const rows = z
+        .array(pullRequest.pick({ url: true, isCrossRepository: true }))
+        .parse(
+          await read("gh", [
+            "pr",
+            "list",
+            "--repo",
+            repository,
+            "--head",
+            branch,
+            "--state",
+            "open",
+            "--json",
+            "url,isCrossRepository",
+          ]),
+        );
+      return rows
+        .filter((row) => row.isCrossRepository === false)
+        .map((row) => row.url);
+    },
+    300,
+    undefined,
+    256,
+  );
+  const readBranchPRs = async (repository: string, branch: string) =>
+    validRepository(repository) ? branchLists(repository + ":" + branch) : [];
   async function readPRState(url: string) {
     const row = z
       .object({ state: z.enum(["MERGED", "CLOSED", "OPEN"]) })
       .parse(await read("gh", ["pr", "view", url, "--json", "state"]));
     return row.state;
+  }
+  // Never cached, because a planned agent starts on this answer.
+  async function readMerge(repository: string, number: number) {
+    if (!validRepository(repository)) throw Error("Invalid repository");
+    const row = z
+      .object({
+        number: z.int(),
+        url: z.string(),
+        title: z.string(),
+        state: z.enum(["MERGED", "CLOSED", "OPEN"]),
+        baseRefName: z.string(),
+        mergeCommit: z
+          .object({ oid: z.string().regex(/^[a-f0-9]{40}$/) })
+          .nullish(),
+      })
+      .parse(
+        await read("gh", [
+          "pr",
+          "view",
+          String(number),
+          "--repo",
+          repository,
+          "--json",
+          "number,url,title,state,baseRefName,mergeCommit",
+        ]),
+      );
+    if (!matchesRepo(row, repository) || row.number !== number)
+      throw Error("Another repository answered");
+    return {
+      title: row.title,
+      state: row.state,
+      base: row.baseRefName,
+      commit: row.mergeCommit?.oid,
+    };
   }
   // `fresh` is for a decision that must not rest on an old answer.
   function readBranch(
@@ -578,6 +642,18 @@ export function createSources(read: Read) {
     (tree) => tree.partial,
   );
 
+  const treeKey = (
+    { kind, id }: Extract<TaskSource, { tracker: "asana" }>,
+    repository: string,
+  ) => [kind, id, validRepository(repository) ? repository : ""].join(":");
+
+  // For a planned start, which must not rely on an older list.
+  function forgetTasks(source: TaskSource, repository: string) {
+    if (source.tracker === "asana")
+      projectTasks.forget(treeKey(source, repository));
+    else issueLists.forget(repository);
+  }
+
   async function readProjectSources(
     source: TaskSource,
     repository: string,
@@ -589,9 +665,7 @@ export function createSources(read: Read) {
     if (!valid) errors.github = "Invalid GitHub repository.";
     const [list, prs] = await Promise.all([
       (source.tracker === "asana"
-        ? projectTasks(
-            [source.kind, source.id, valid ? repository : ""].join(":"),
-          )
+        ? projectTasks(treeKey(source, repository))
         : issueTasks(repository)
       ).catch((error: unknown) => {
         errors[taskErrors[source.tracker]] =
@@ -630,15 +704,12 @@ export function createSources(read: Read) {
     const taskIds = new Set(tasks.map((t) => t.id));
     const urls = new Set(tasks.flatMap((t) => t.prUrls ?? []));
     const numbers = new Set(hints?.prNumbers);
-    for (const branch of hints?.branches ?? []) {
-      const matches = prs.filter((p) => p.branch === branch);
-      if (matches.length === 1) numbers.add(matches[0].number);
-    }
     const chosen = prs.filter(
       (pr) =>
         // The project is the repository.
         source.tracker === "github" ||
         numbers.has(pr.number) ||
+        (pr.branch && hints?.branches.includes(pr.branch)) ||
         urls.has(pr.url.toLowerCase()) ||
         pr.taskIds.some((id) => taskIds.has(id)),
     );
@@ -667,9 +738,12 @@ export function createSources(read: Read) {
     searchAsanaProjects,
     getAsanaProject,
     readProjectSources,
+    forgetTasks,
     readTaskDetail,
     readOpenPR,
+    readBranchPRs,
     readPRState,
+    readMerge,
     readBranch,
     readTaskPRs,
     readPublished: (
@@ -687,9 +761,12 @@ export const {
   searchAsanaProjects,
   getAsanaProject,
   readProjectSources,
+  forgetTasks,
   readTaskDetail,
   readOpenPR,
+  readBranchPRs,
   readPRState,
+  readMerge,
   readBranch,
   readTaskPRs,
   readPublished,

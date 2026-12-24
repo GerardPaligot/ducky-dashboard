@@ -8,6 +8,7 @@ import {
   type AccountDefault,
   type Assignment,
   type DuckyProject,
+  type KeptRequest,
   type Publication,
   type SourceProject,
 } from "../../shared/schema.ts";
@@ -100,6 +101,9 @@ export function openProjects(path: string) {
     CREATE TABLE IF NOT EXISTS agentAccounts (
       agentId TEXT PRIMARY KEY, account TEXT NOT NULL
     ) STRICT;
+    CREATE TABLE IF NOT EXISTS kept (
+      taskId TEXT PRIMARY KEY, agentId TEXT NOT NULL
+    ) STRICT;
     CREATE TABLE IF NOT EXISTS publications (
       requestId TEXT PRIMARY KEY, agentId TEXT NOT NULL,
       previousUpdate TEXT NOT NULL, digest TEXT NOT NULL, record TEXT NOT NULL,
@@ -162,6 +166,23 @@ export function openProjects(path: string) {
           "SELECT record FROM assignments WHERE projectId=? ORDER BY rowid DESC",
         )
         .all(projectId)
+        .map((row) =>
+          assignment.parse(JSON.parse(z.string().parse(row.record))),
+        );
+    },
+    assignment(requestId: string) {
+      const row = db
+        .prepare("SELECT record FROM assignments WHERE requestId=?")
+        .get(requestId);
+      return row && assignment.parse(JSON.parse(z.string().parse(row.record)));
+    },
+    // Those of hidden projects too, because their agents still run.
+    planned(): Assignment[] {
+      return db
+        .prepare(
+          "SELECT record FROM assignments WHERE json_extract(record, '$.planned')",
+        )
+        .all()
         .map((row) =>
           assignment.parse(JSON.parse(z.string().parse(row.record))),
         );
@@ -298,6 +319,23 @@ export function openProjects(path: string) {
           account,
         );
       else db.prepare("DELETE FROM agentAccounts WHERE agentId=?").run(agentId);
+    },
+    // The result that the owner chose for each task.
+    kept() {
+      return Object.fromEntries(
+        z
+          .array(z.object({ taskId: z.string(), agentId: z.string() }))
+          .parse(db.prepare("SELECT taskId,agentId FROM kept").all())
+          .map((row) => [row.taskId, row.agentId]),
+      );
+    },
+    keep({ taskId, agentId }: KeptRequest) {
+      if (agentId)
+        db.prepare("INSERT OR REPLACE INTO kept VALUES (?,?)").run(
+          taskId,
+          agentId,
+        );
+      else db.prepare("DELETE FROM kept WHERE taskId=?").run(taskId);
     },
     close: () => db.close(),
     enabled() {

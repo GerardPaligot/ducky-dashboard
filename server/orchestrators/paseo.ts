@@ -10,7 +10,9 @@ import {
 } from "../../shared/schema.ts";
 import { trackerOf } from "../../shared/tasks.ts";
 import { byKey } from "../sources/cache.ts";
+import { openTimeline, turnCompleted } from "./timeline.ts";
 import {
+  NotStarted,
   createTimeout,
   execute,
   notInstalled,
@@ -239,7 +241,14 @@ export function createPaseo(run: typeof paseo = paseo): Orchestrator {
       source.root,
       ...(title ? ["--title", title] : []),
       "--no-background",
-    ]);
+    ]).catch((error: { killed?: boolean }) => {
+      // Without an answer in time, Paseo may still create it.
+      if (error.killed) throw error;
+      // The agent needs a second command, so it cannot have started.
+      throw new NotStarted(
+        "Paseo could not create the worktree, so Ducky started nothing. Check Paseo before retrying.",
+      );
+    });
     const result = z
       .object({
         workspaceId: z.string().min(1),
@@ -471,6 +480,16 @@ export function createPaseo(run: typeof paseo = paseo): Orchestrator {
         status: z.enum(["sent", "queued", "delivered"]),
       }).parse(result);
       return { account: agent.account };
+    },
+    async completed(agentId) {
+      if (process.env.PASEO_HOST)
+        throw Error("Another host keeps this conversation");
+      const db = openTimeline();
+      try {
+        return turnCompleted(db, agentId);
+      } finally {
+        db.close();
+      }
     },
     async worktrees(root) {
       // Another host's paths say nothing about this Mac.

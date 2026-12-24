@@ -47,7 +47,15 @@ export const agent = z.object({
   status: z.enum(["running", "waiting", "idle", "failed", "done"]),
   taskId: text.optional(),
   branch: text.optional(),
+  // The GitHub repository of `branch`. Absent when Ducky does not know it, and
+  // on the default branch, which links nothing.
+  branchRepository: text.optional(),
+  // The URLs of the open pull requests from `branch`.
+  branchPRs: z.array(text).optional(),
   cwd: text.optional(),
+  // The worktree that holds `cwd`, which can be outside the workspace. Absent when
+  // Git does not know it.
+  checkout: text.optional(),
   stage: text.optional(),
   url: text.optional(),
   prNumber: z.number().optional(),
@@ -95,6 +103,8 @@ export const task = z.object({
   author: text.optional(),
   due: text.optional(),
   completed: z.boolean().optional(),
+  // An issue that was closed for another reason, such as "not planned".
+  abandoned: z.boolean().optional(),
 });
 
 export const pr = z.object({
@@ -372,6 +382,20 @@ export const launchSettings = z
 
 export const id = text.regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]{1,120}$/);
 
+const commitId = text.regex(/^[a-f0-9]{40}$/);
+
+// Two launches of one task with the same `id` start from the same commit.
+export const comparison = z.strictObject({ id: z.uuid(), commit: commitId });
+
+// Where both agents of a comparison start.
+export const comparisonStart = z.object({
+  commit: commitId,
+  // False when Git could not fetch, so a newer commit may exist.
+  latest: z.boolean(),
+});
+
+export type ComparisonStart = z.infer<typeof comparisonStart>;
+
 const launchFields = {
   requestId: z.uuid(),
   orchestrator: orchestratorId,
@@ -383,7 +407,8 @@ const launchFields = {
   profile: z.enum(profiles.map((p) => p.id)),
   ...launchSettings.shape,
   prNumber: z.int().positive().optional(),
-  revision: text.regex(/^[a-f0-9]{40}$/).optional(),
+  revision: commitId.optional(),
+  comparison: comparison.optional(),
 };
 
 export const instructionLimit = { project: 4096, global: 8192 };
@@ -409,6 +434,13 @@ export const launchRequest = z.strictObject({
 
 export type LaunchRequest = z.infer<typeof launchRequest>;
 
+// A launch with the exact prompt that the owner saw.
+export const approvedLaunch = launchRequest.extend({
+  prompt: text.min(1).max(8192),
+});
+
+export type ApprovedLaunch = z.infer<typeof approvedLaunch>;
+
 export type ProfileId = LaunchRequest["profile"];
 
 export const assignment = z.object({
@@ -426,9 +458,76 @@ export const assignment = z.object({
   listed: z.boolean().optional(),
   // GitHub showed no conflict after this fix, so a later conflict is a new one.
   done: z.boolean().optional(),
+  // Set when Ducky started it from a plan, without a click.
+  planned: z.boolean().optional(),
+  // For a planned one: whether it was seen at rest since.
+  ended: z.boolean().optional(),
+  // Only for a comparison, whose missing agent must get the same ones.
+  instructions: text.optional(),
+  includeRelated: z.boolean().optional(),
 });
 
 export type Assignment = z.infer<typeof assignment>;
+
+// What a planned agent waits for. The pull request is in the project's repository.
+export const condition = z.discriminatedUnion("type", [
+  z.strictObject({ type: z.literal("agent"), id: resourceId }),
+  z.strictObject({ type: z.literal("pr"), number: z.int().positive() }),
+  z.strictObject({ type: z.literal("task"), id: taskId }),
+]);
+
+export type Condition = z.infer<typeof condition>;
+
+export const planState = z.discriminatedUnion("kind", [
+  // The note says what else holds it back, such as a source that does not answer.
+  z.object({ kind: z.literal("waiting"), note: text.optional() }),
+  // It needs the owner. Nothing was started.
+  z.object({ kind: z.literal("stopped"), reason: text }),
+  // An agent may have started, so it must never start again.
+  z.object({ kind: z.literal("unconfirmed"), reason: text }),
+]);
+
+export type PlanState = z.infer<typeof planState>;
+
+export const plan = z.object({
+  // The request ID of its launch.
+  id: z.uuid(),
+  // The title of its task or pull request.
+  title: text,
+  // The title of what it waits for.
+  awaited: text,
+  condition,
+  // The tool of the agent that it waits for.
+  awaitedIn: orchestratorId.optional(),
+  request: approvedLaunch,
+  createdAt: z.iso.datetime(),
+  state: planState,
+});
+
+export type Plan = z.infer<typeof plan>;
+
+export const planRequest = z.discriminatedUnion("type", [
+  z.strictObject({
+    type: z.literal("create"),
+    request: approvedLaunch,
+    condition,
+    // The plan that this one takes the place of.
+    replaces: z.uuid().optional(),
+  }),
+  z.strictObject({ type: z.literal("start"), id: z.uuid() }),
+  z.strictObject({ type: z.literal("cancel"), id: z.uuid() }),
+  z.strictObject({ type: z.literal("pause"), paused: z.boolean() }),
+]);
+
+export type PlanRequest = z.infer<typeof planRequest>;
+
+// The result that the owner chose for a task. null removes the choice.
+export const keptRequest = z.strictObject({
+  taskId,
+  agentId: resourceId.nullable(),
+});
+
+export type KeptRequest = z.infer<typeof keptRequest>;
 
 // A request to an agent to send its work to GitHub.
 export const publishRequest = z.strictObject({
@@ -554,6 +653,8 @@ export const activityKind = z.enum([
   "pr-merged",
   "pr-closed",
   "task-added",
+  "plan-started",
+  "plan-attention",
 ]);
 
 export type ActivityKind = z.infer<typeof activityKind>;
@@ -573,6 +674,9 @@ export type Activity = z.infer<typeof activity>;
 export const snapshot = z.object({
   activity: z.array(activity).optional(),
   assignments: z.array(assignment).optional(),
+  plans: z.object({ paused: z.boolean(), list: z.array(plan) }).optional(),
+  // The ID of the kept agent for each task ID.
+  kept: z.record(text, text).optional(),
   // The latest request of each agent that is not done.
   publications: z.array(publication).optional(),
   // One at most for each pull request.
@@ -619,6 +723,7 @@ const globalRequest = launchRequest
     worktreeId: true,
     prNumber: true,
     revision: true,
+    comparison: true,
     comments: true,
     includeRelated: true,
   })
@@ -691,8 +796,6 @@ export type AgentChanges = z.infer<typeof agentChanges>;
 export const filePatch = z.object({ patch: z.string(), cut: z.boolean() });
 
 export type FilePatch = z.infer<typeof filePatch>;
-
-const commitId = text.regex(/^[a-f0-9]{40}$/);
 
 const version = z.object({ commit: commitId, date: text.optional() });
 

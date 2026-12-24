@@ -1,6 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { Devices } from "../components/Devices.tsx";
+import { PlanSwitch } from "../components/Plans.tsx";
 import { Notifications } from "../components/Notifications.tsx";
 import {
   OrchestratorSelect,
@@ -21,7 +22,15 @@ export type ConfigProps = {
   saved: (project?: DuckyProject) => void;
 };
 
-export function Settings({ data, simulate, saved }: ConfigProps) {
+export function Settings({
+  data,
+  simulate,
+  saved,
+  pause,
+}: ConfigProps & {
+  // Absent while a change is being saved.
+  pause?: (paused: boolean) => void;
+}) {
   const all = data.sources ?? [];
   const demo = !!simulate;
   const [preferred, setPreferred] = useState(() => defaultOrchestrator(demo));
@@ -122,6 +131,7 @@ export function Settings({ data, simulate, saved }: ConfigProps) {
           saveDefaultOrchestrator(demo, value);
         }}
       />
+      {data.plans && <PlanSwitch paused={data.plans.paused} pause={pause} />}
       {!demo && !remote && <Devices csrf={data.csrf} />}
       {(demo || remote) && <Notifications csrf={data.csrf} demo={demo} />}
     </>

@@ -3,6 +3,7 @@ import {
   ChevronRight,
   CircleDashed,
   CircleX,
+  Clock,
   GitPullRequest,
 } from "lucide-react";
 import { useContext } from "react";
@@ -12,13 +13,14 @@ import { Busy } from "../components/TaskState.tsx";
 import { Checks, Empty, Status } from "../components/ui.tsx";
 import { reviewLabel } from "../lib/labels.ts";
 import { type Open } from "../lib/navigation.ts";
+import { assignedTaskIds } from "../../shared/links.ts";
 import {
   agentEntry,
-  assignedTaskIds,
   isApproved,
   key,
   label,
   prEntry,
+  planStatus,
   pullLabel,
   taskEntry,
   taskNote,
@@ -26,7 +28,16 @@ import {
   type QueueItem,
 } from "../lib/work.ts";
 import { activityLabels } from "../../shared/attention.ts";
-import { type Snapshot } from "../../shared/schema.ts";
+import { orchestratorNames, type Snapshot } from "../../shared/schema.ts";
+
+// What a card says under its title.
+function Subtitle({ entry, data }: { entry: Entry; data: Snapshot }) {
+  if (entry.kind === "Agent")
+    return <AgentTasks agent={entry.value} data={data} />;
+  return entry.kind === "Plan" ? (
+    <span className="agent-tasks">{planStatus(entry.value, false).detail}</span>
+  ) : null;
+}
 
 export function Attention({
   items,
@@ -46,7 +57,9 @@ export function Attention({
             ? Bot
             : entry.kind === "Task"
               ? CircleDashed
-              : GitPullRequest;
+              : entry.kind === "Plan"
+                ? Clock
+                : GitPullRequest;
       return (
         <div className="session" key={key(entry)}>
           <button className="row attention" onClick={() => open(entry)}>
@@ -56,14 +69,12 @@ export function Attention({
             </span>
             <b>
               <span>{entry.value.title}</span>
-              {entry.kind === "Agent" && (
-                <AgentTasks agent={entry.value} data={data} />
-              )}
+              <Subtitle entry={entry} data={data} />
             </b>
             <code>
               {entry.kind === "Agent"
                 ? entry.value.provider
-                : label(entry, data)}
+                : cardLabel(entry, data)}
             </code>
             <ChevronRight />
           </button>
@@ -77,6 +88,8 @@ export function Attention({
 }
 
 function cardLabel(entry: Entry, data: Snapshot) {
+  if (entry.kind === "Plan")
+    return orchestratorNames[entry.value.request.orchestrator];
   if (entry.kind !== "Agent") return label(entry, data);
   const { provider, prNumber, prRepository } = entry.value;
   return prNumber
@@ -184,9 +197,7 @@ export function Board({
                 <button onClick={() => open(entry)}>
                   <Status tone={tone}>{reason}</Status>
                   <b>{entry.value.title}</b>
-                  {entry.kind === "Agent" && (
-                    <AgentTasks agent={entry.value} data={data} />
-                  )}
+                  <Subtitle entry={entry} data={data} />
                   <span className="line">
                     <code>{cardLabel(entry, data)}</code>
                     {entry.kind === "PR" ? (

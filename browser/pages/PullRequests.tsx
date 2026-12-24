@@ -1,20 +1,40 @@
 import { reviewLabel } from "../lib/labels.ts";
-import { Checks, Empty } from "../components/ui.tsx";
+import { Checks, Empty, Status } from "../components/ui.tsx";
 import { type Open } from "../lib/navigation.ts";
 import { below, stacks } from "../lib/stacks.ts";
 import {
   approvedFilter,
   isApproved,
   label,
+  prAgents,
   prEntry,
   pullRepository,
 } from "../lib/work.ts";
 import { repositoryOf } from "../../shared/links.ts";
-import { type PR, type Snapshot } from "../../shared/schema.ts";
+import { type Agent, type PR, type Snapshot } from "../../shared/schema.ts";
+
+function AgentCount({ agents = [] }: { agents?: Agent[] }) {
+  const running = agents.filter((a) => a.status === "running").length;
+  return (
+    <Status tone={running ? "running" : "idle"}>
+      {agents.length
+        ? agents.length + (agents.length === 1 ? " agent" : " agents")
+        : "No agents"}
+      {running > 0 && ` · ${running} running`}
+    </Status>
+  );
+}
 
 type List = { data: Snapshot; list: PR[]; open: Open };
 
-function Pull({ pr, data, list, open, on }: List & { pr: PR; on?: PR }) {
+function Pull({
+  pr,
+  data,
+  list,
+  open,
+  on,
+  agents,
+}: List & { pr: PR; on?: PR; agents?: Agent[] }) {
   const several = list.some((p) => pullRepository(repositoryOf(p.url), data));
   return (
     <button
@@ -28,6 +48,7 @@ function Pull({ pr, data, list, open, on }: List & { pr: PR; on?: PR }) {
         {pr.title}
         {on && <small>on #{on.number}</small>}
       </b>
+      <AgentCount agents={agents} />
       <Checks pr={pr} />
       <span className={"review " + pr.review}>
         {pr.draft ? "Draft" : reviewLabel[pr.review]}
@@ -39,8 +60,11 @@ function Pull({ pr, data, list, open, on }: List & { pr: PR; on?: PR }) {
 const none = <Empty>No pull requests here.</Empty>;
 
 export function Pulls(props: List) {
+  const agents = prAgents(props.data);
   return props.list.length
-    ? props.list.map((pr) => <Pull key={pr.url} pr={pr} {...props} />)
+    ? props.list.map((pr) => (
+        <Pull key={pr.url} pr={pr} agents={agents.get(pr.url)} {...props} />
+      ))
     : none;
 }
 
@@ -48,12 +72,19 @@ export function Pulls(props: List) {
 export function StackedPulls(props: List) {
   const { data, list } = props;
   if (!list.length) return none;
+  const agents = prAgents(data);
   return stacks(data.prs).map((stack) => {
     const shown = stack.filter((pr) => list.includes(pr));
     if (!shown.length) return;
     const [first] = stack;
     const rows = shown.map((pr) => (
-      <Pull key={pr.url} pr={pr} on={below(pr, data.prs)} {...props} />
+      <Pull
+        key={pr.url}
+        pr={pr}
+        on={below(pr, data.prs)}
+        agents={agents.get(pr.url)}
+        {...props}
+      />
     ));
     if (stack.length === 1) return rows;
     const count =

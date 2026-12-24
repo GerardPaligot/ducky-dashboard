@@ -1,0 +1,20 @@
+import { type Condition, type ProfileId } from "./schema.ts";
+
+export const planLimits = { planned: 10, running: 3, days: 14 };
+
+// These can push, so a person must start them.
+export const canPlan = (profile: ProfileId) =>
+  !["review-fixer", "conflict-fixer"].includes(profile);
+
+export const planItem = (id: string) => "Plan:" + id;
+
+export function conditionLabel(condition: Condition, awaited: string) {
+  switch (condition.type) {
+    case "agent":
+      return `When the agent “${awaited}” finishes`;
+    case "pr":
+      return `When #${condition.number} “${awaited}” is merged`;
+    case "task":
+      return `When the task “${awaited}” is completed`;
+  }
+}

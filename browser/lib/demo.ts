@@ -3,11 +3,13 @@ import { fixesOf } from "../../shared/conflicts.ts";
 import {
   authorReasons,
   eligibleAgents,
+  launchPrompt,
   occupied,
   unknownWorktree,
   worktreeReasons,
 } from "../../shared/launch.ts";
 import { repositoryOf, taskPRs } from "../../shared/links.ts";
+import { planItem, planLimits } from "../../shared/plans.ts";
 import {
   profiles,
   type Account,
@@ -20,12 +22,17 @@ import {
   type AuthorOffer,
   type CI,
   type Commenter,
+  type ComparisonStart,
   type DuckyProject,
   type FilePatch,
+  type KeptRequest,
   type LaunchModel,
   type LaunchRequest,
   type OrchestratorId,
   type PR,
+  type Plan,
+  type PlanRequest,
+  type PlanState,
   type Progress,
   type Provider,
   type PublishRequest,
@@ -346,28 +353,9 @@ const activity = (
   url: kind === "pr-merged" ? pullUrl(8402) : undefined,
 }));
 
-export const demoChanges: AgentChanges = {
-  base: "origin/develop",
-  files: [
-    {
-      path: "app/src/main/java/com/example/tabs/TabRestorer.kt",
-      status: "changed",
-      added: 3,
-      removed: 1,
-    },
-    {
-      path: "app/src/test/java/com/example/tabs/TabRestorerTest.kt",
-      status: "added",
-      added: 42,
-      removed: 0,
-    },
-    { path: "app/src/main/res/raw/tab.webp", status: "changed" },
-  ],
-  hidden: 0,
-};
-
-export const demoPatch: FilePatch = {
-  patch: `@@ -18,5 +18,7 @@ class TabRestorer(
+// The demo derives the list of files from these, so the counts always match.
+const tabPatches: Record<string, string | undefined> = {
+  "app/src/main/java/com/example/tabs/TabRestorer.kt": `@@ -18,5 +18,7 @@ class TabRestorer(
      fun restore(tab: Tab) {
          webView.restoreState(tab.state)
 -        webView.requestFocus()
@@ -376,8 +364,122 @@ export const demoPatch: FilePatch = {
 +        }
      }
 `,
-  cut: false,
+  "app/src/test/java/com/example/tabs/TabRestorerTest.kt": `@@ -0,0 +1,8 @@
++class TabRestorerTest {
++    @Test
++    fun focusReturnsAfterRestore() {
++        val webView = FakeWebView()
++        TabRestorer(webView).restore(sampleTab)
++        assertTrue(webView.hasFocus)
++    }
++}
+`,
+  "app/src/main/res/raw/tab.webp": undefined,
 };
+
+const downloads = "app/src/main/java/com/example/downloads/";
+
+const strings = "app/src/main/res/values/strings.xml";
+
+// Two results for the same task.
+const comparedPatches: Record<string, typeof tabPatches> = {
+  "demo-4": {
+    [downloads + "DownloadsActivity.kt"]:
+      `@@ -31,5 +31,9 @@ class DownloadsActivity : AppCompatActivity() {
+         setContentView(binding.root)
+-        binding.toolbar.inflateMenu(R.menu.downloads)
++        binding.toolbar.inflateMenu(R.menu.downloads_with_shortcuts)
++        binding.toolbar.setOnMenuItemClickListener { item ->
++            if (item.itemId == R.id.add_shortcut) addShortcut()
++            true
++        }
+     }
+ 
+     override fun onResume() {
+`,
+    [downloads + "ShortcutMenu.kt"]: `@@ -0,0 +1,5 @@
++fun DownloadsActivity.addShortcut() {
++    val shortcut = ShortcutInfoCompat.Builder(this, "downloads")
++        .setShortLabel(getString(R.string.downloads)).build()
++    ShortcutManagerCompat.requestPinShortcut(this, shortcut, null)
++}
+`,
+    [strings]: `@@ -112,2 +112,3 @@
+     <string name="downloads">Downloads</string>
++    <string name="downloads_add_shortcut">Add a shortcut</string>
+     <string name="downloads_empty">No downloads yet</string>
+`,
+  },
+  "demo-downloads-b": {
+    [downloads + "DownloadsActivity.kt"]:
+      `@@ -31,5 +31,6 @@ class DownloadsActivity : AppCompatActivity() {
+         setContentView(binding.root)
+         binding.toolbar.inflateMenu(R.menu.downloads)
++        DownloadShortcuts(this).publish()
+     }
+ 
+     override fun onResume() {
+`,
+    [downloads + "DownloadShortcuts.kt"]: `@@ -0,0 +1,9 @@
++class DownloadShortcuts(private val context: Context) {
++    fun publish() {
++        val shortcut = ShortcutInfoCompat.Builder(context, "downloads")
++            .setShortLabel(context.getString(R.string.downloads_shortcut))
++            .setIntent(Intent(context, DownloadsActivity::class.java))
++            .build()
++        ShortcutManagerCompat.pushDynamicShortcut(context, shortcut)
++    }
++}
+`,
+    "app/src/test/java/com/example/downloads/DownloadShortcutsTest.kt": `@@ -0,0 +1,7 @@
++class DownloadShortcutsTest {
++    @Test
++    fun publishesOneShortcut() {
++        DownloadShortcuts(context).publish()
++        assertEquals(1, ShortcutManagerCompat.getDynamicShortcuts(context).size)
++    }
++}
+`,
+    [strings]: `@@ -112,2 +112,3 @@
+     <string name="downloads">Downloads</string>
+     <string name="downloads_empty">No downloads yet</string>
++    <string name="downloads_shortcut">Latest downloads</string>
+`,
+  },
+};
+
+const demoPatches = (agent: Agent) => comparedPatches[agent.id] ?? tabPatches;
+
+export function demoChanges(agent: Agent): AgentChanges {
+  const files = Object.entries(demoPatches(agent)).map(([path, patch]) => {
+    if (!patch) return { path, status: "changed" as const };
+    const count = (sign: string) =>
+      patch.split("\n").filter((line) => line.startsWith(sign)).length;
+    return {
+      path,
+      status: patch.startsWith("@@ -0,0")
+        ? ("added" as const)
+        : ("changed" as const),
+      added: count("+"),
+      removed: count("-"),
+    };
+  });
+  return { base: "origin/develop", files, hidden: 0 };
+}
+
+export const demoPatch = (agent: Agent, path: string): FilePatch => ({
+  patch: demoPatches(agent)[path] ?? "",
+  cut: false,
+});
+
+const demoCommit = (start: string) => start.padEnd(40, "0");
+
+export const demoStart: ComparisonStart = {
+  commit: demoCommit("4c5d6e7"),
+  latest: true,
+};
+
+const pair = { id: crypto.randomUUID(), commit: demoStart.commit };
 
 export const demo: Snapshot = {
   activity,
@@ -451,6 +553,27 @@ export const demo: Snapshot = {
       createdAt: ago(40),
       status: "started",
     },
+    ...(
+      [
+        ["demo-downloads-b", "claude", "downloads-b"],
+        ["demo-4", "codex", "downloads"],
+      ] as const
+    ).map(([agentId, provider, workspaceId]) => ({
+      requestId: crypto.randomUUID(),
+      projectId: "browser",
+      workspaceId,
+      taskId: asanaTasks[4].id,
+      profile: "auto" as const,
+      orchestrator: "paseo" as const,
+      provider,
+      model: "demo-" + provider,
+      agentId,
+      createdAt: ago(60),
+      status: "started" as const,
+      comparison: pair,
+      instructions: "",
+      includeRelated: false,
+    })),
     {
       requestId: crypto.randomUUID(),
       projectId: "notes",
@@ -492,10 +615,13 @@ export const demo: Snapshot = {
         "Smooth tab gestures",
         "Review tracker rules",
       ][i],
-      workspace: {
-        id: "ws-" + (i % 4),
-        name: ["Browser UI", "Autofill", "Performance", "Privacy"][i % 4],
-      },
+      workspace:
+        i === 4
+          ? { id: "downloads", name: "Downloads" }
+          : {
+              id: "ws-" + (i % 4),
+              name: ["Browser UI", "Autofill", "Performance", "Privacy"][i % 4],
+            },
       taskId: i === 6 ? undefined : asanaTasks[i].id,
       taskLinks:
         i === 6
@@ -503,6 +629,7 @@ export const demo: Snapshot = {
           : [{ taskId: asanaTasks[i].id, via: i === 2 ? "branch" : "agent" }],
       prNumber: i < 5 ? prs[i].number : undefined,
       prVia: i < 5 ? "branch" : undefined,
+      branchPRs: i < 5 ? [prs[i].url] : undefined,
       provider,
       // Ducky did not start the session in Orca, so its account is unknown.
       account:
@@ -528,6 +655,46 @@ export const demo: Snapshot = {
             }
           : undefined,
     })),
+    // They share the worktree and the branch of the "Profile cold starts" session.
+    ...(
+      [
+        ["trace", "Claude", "running", "Trace the first frame", 9],
+        ["baseline", "Codex", "idle", "Record a startup baseline", 26],
+      ] as const
+    ).map<Agent>(([id, provider, status, title, minutes]) => ({
+      id: "demo-" + id,
+      orchestrator: "paseo",
+      canStop: true,
+      canOpen: false,
+      title,
+      workspace: { id: "ws-2", name: "Performance" },
+      taskLinks: [{ taskId: asanaTasks[2].id, via: "branch" }],
+      prNumber: prs[2].number,
+      prVia: "branch",
+      branchPRs: [prs[2].url],
+      provider,
+      account: provider.toLowerCase(),
+      status,
+      stage: status === "running" ? "Reading traces" : "Idle",
+      updatedAt: ago(minutes),
+      branch: prs[2].branch,
+    })),
+    {
+      id: "demo-downloads-b",
+      orchestrator: "paseo",
+      canStop: true,
+      canOpen: false,
+      workspace: { id: "downloads-b", name: "Downloads B" },
+      branch: "feat/latest-downloads",
+      provider: "Claude",
+      account: "claude",
+      title: "Latest downloads shortcut",
+      taskId: asanaTasks[4].id,
+      taskLinks: [{ taskId: asanaTasks[4].id, via: "agent" }],
+      status: "done",
+      stage: "Done",
+      updatedAt: ago(15),
+    },
     {
       id: "demo-sync",
       orchestrator: "paseo",
@@ -573,6 +740,9 @@ export const demo: Snapshot = {
       canOpen: false,
       workspace: { id: "review", name: "Review" },
       branch: "test/tab-restore",
+      prNumber: 8426,
+      prVia: "branch",
+      branchPRs: [pullUrl(8426)],
       provider: "codex",
       account: "codex",
       title: "Review tab restoration",
@@ -602,6 +772,186 @@ export const demo: Snapshot = {
   })),
 };
 
+const plannedRequest: LaunchRequest = {
+  requestId: crypto.randomUUID(),
+  projectId: "browser",
+  taskId: shortcuts[0].id,
+  profile: "auto",
+  orchestrator: "paseo",
+  provider: "codex",
+  account: "codex",
+  model: "demo-codex",
+  reasoning: "high",
+  includeRelated: false,
+  instructions: "Reuse the shortcut dialog of the downloads screen.",
+};
+
+demo.plans = {
+  paused: false,
+  list: [
+    {
+      id: plannedRequest.requestId,
+      title: shortcuts[0].title,
+      awaited: "Downloads shortcuts",
+      condition: { type: "agent", id: "demo-4" },
+      request: {
+        ...plannedRequest,
+        prompt: launchPrompt(plannedRequest, demo),
+      },
+      createdAt: ago(75),
+      state: { kind: "waiting" },
+    },
+  ],
+};
+
+// The plans whose condition was met in this demo.
+const met = new Set<string>();
+
+function startPlan(data: Snapshot, plan: Plan): Snapshot {
+  const project = data.projects!.find((p) => p.id === plan.request.projectId)!;
+  return {
+    ...simulateLaunch(data, project, plan.request),
+    plans: {
+      ...data.plans!,
+      list: data.plans!.list.filter((p) => p.id !== plan.id),
+    },
+  };
+}
+
+// Does what the server does every minute.
+function settle(data: Snapshot): Snapshot {
+  let next = data;
+  for (const plan of data.plans?.list ?? []) {
+    if (plan.state.kind !== "waiting") continue;
+    const { condition } = plan;
+    const mark = (state: PlanState) => {
+      const list = next.plans!.list.map((p) =>
+        p.id === plan.id ? { ...p, state } : p,
+      );
+      next = { ...next, plans: { ...next.plans!, list } };
+    };
+    const agent =
+      condition.type === "agent" &&
+      next.agents.find((a) => a.id === condition.id);
+    const running = next.assignments?.filter(
+      (a) =>
+        a.planned &&
+        next.agents.some((x) => x.id === a.agentId && x.status === "running"),
+    ).length;
+    if (agent && agent.stage === "Stopped")
+      mark({
+        kind: "stopped",
+        reason: "The agent it waited for was stopped.",
+      });
+    else if (!met.has(plan.id)) continue;
+    else if (next.plans!.paused)
+      mark({ kind: "waiting", note: "Planned starts are paused." });
+    else if (running && running >= planLimits.running)
+      mark({
+        kind: "waiting",
+        note: `${planLimits.running} planned agents are running.`,
+      });
+    else {
+      next = startPlan(next, plan);
+      const [started, ...others] = next.assignments!;
+      next = {
+        ...next,
+        assignments: [{ ...started, planned: true }, ...others],
+        activity: [
+          {
+            id: Date.now(),
+            at: ago(0),
+            kind: "plan-started",
+            item: planItem(plan.id),
+            title: plan.title,
+          },
+          ...(next.activity ?? []),
+        ],
+      };
+    }
+  }
+  return next;
+}
+
+export function simulateCondition(data: Snapshot, id: string): Snapshot {
+  const plan = data.plans?.list.find((p) => p.id === id);
+  if (!plan) return data;
+  const { condition } = plan;
+  met.add(id);
+  return settle({
+    ...data,
+    agents: data.agents.map((a) =>
+      condition.type === "agent" && a.id === condition.id
+        ? {
+            ...a,
+            status: "done",
+            stage: "Done",
+            unread: true,
+            updatedAt: ago(0),
+          }
+        : a,
+    ),
+    tasks: data.tasks.map((t) =>
+      condition.type === "task" && t.id === condition.id
+        ? { ...t, completed: true }
+        : t,
+    ),
+    prs: data.prs.filter(
+      (p) =>
+        condition.type !== "pr" ||
+        p.number !== condition.number ||
+        repositoryOf(p.url) !==
+          data.projects?.find((x) => x.id === plan.request.projectId)
+            ?.repository,
+    ),
+  });
+}
+
+export function simulatePlan(data: Snapshot, value: PlanRequest): Snapshot {
+  const { paused, list } = data.plans!;
+  switch (value.type) {
+    case "pause":
+      return settle({ ...data, plans: { paused: value.paused, list } });
+    case "cancel":
+      return {
+        ...data,
+        plans: { paused, list: list.filter((p) => p.id !== value.id) },
+      };
+    case "start": {
+      const plan = list.find((p) => p.id === value.id);
+      return plan ? startPlan(data, plan) : data;
+    }
+    case "create": {
+      const { request, condition, replaces } = value;
+      const taskTitle = (id?: string) =>
+        [...data.tasks, ...shortcuts].find((t) => t.id === id)?.title;
+      const pullTitle = (number?: number) =>
+        data.prs.find((p) => p.number === number)?.title;
+      const plan: Plan = {
+        id: request.requestId,
+        title: taskTitle(request.taskId) ?? pullTitle(request.prNumber) ?? "",
+        awaited:
+          (condition.type === "agent"
+            ? data.agents.find((a) => a.id === condition.id)?.title
+            : condition.type === "pr"
+              ? pullTitle(condition.number)
+              : taskTitle(condition.id)) ?? "",
+        condition,
+        request,
+        createdAt: ago(0),
+        state: { kind: "waiting" },
+      };
+      return {
+        ...data,
+        plans: {
+          paused,
+          list: [...list.filter((p) => p.id !== replaces), plan],
+        },
+      };
+    }
+  }
+}
+
 export const simulateHide = (data: Snapshot, url: string): Snapshot => ({
   ...data,
   prs: data.prs.map((p) => (p.url === url ? { ...p, quietHidden: true } : p)),
@@ -629,7 +979,7 @@ export function simulate(data: Snapshot, action: Action): Snapshot {
     return { ...data, agents: [run, ...data.agents] };
   }
   if (action.type === "open") return data;
-  return {
+  return settle({
     ...data,
     agents: data.agents.map((agent) =>
       agent.id !== action.id
@@ -641,7 +991,7 @@ export function simulate(data: Snapshot, action: Action): Snapshot {
             updatedAt,
           },
     ),
-  };
+  });
 }
 
 export function simulatePublish(
@@ -802,10 +1152,21 @@ export function simulateLaunch(
         workspaceId: run.workspace?.id,
         createdAt,
         status: "started",
+        comparison: launch.comparison,
+        instructions: launch.instructions,
+        includeRelated: launch.includeRelated,
       },
       ...(data.assignments ?? []),
     ],
   };
+}
+
+export function simulateKept(
+  data: Snapshot,
+  { taskId, agentId }: KeptRequest,
+): Snapshot {
+  const { [taskId]: _, ...kept } = data.kept ?? {};
+  return { ...data, kept: agentId ? { ...kept, [taskId]: agentId } : kept };
 }
 
 export function demoSnapshot(
@@ -862,6 +1223,7 @@ export function demoSnapshot(
   return {
     projects: [project],
     assignments,
+    kept: example.kept,
     agents: example.agents.filter(
       (a) =>
         a.workspace?.id === project.workspaceId ||
@@ -878,8 +1240,6 @@ export function demoSnapshot(
     errors: {},
   };
 }
-
-const demoCommit = (start: string) => start.padEnd(40, "0");
 
 export const demoUpdate: UpdateStatus = {
   live: { commit: demoCommit("1a2b3c4"), date: ago(3 * 1440) },

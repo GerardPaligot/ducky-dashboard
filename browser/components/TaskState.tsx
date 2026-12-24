@@ -7,7 +7,7 @@ import {
 } from "../../shared/schema.ts";
 import { trackerNames, trackerOf } from "../../shared/tasks.ts";
 import { type Open } from "../lib/navigation.ts";
-import { taskEntry, taskNote } from "../lib/work.ts";
+import { blockers, taskEntry, taskNote } from "../lib/work.ts";
 
 // The tasks with a working agent. A project's own data leaves out the agents
 // that were started outside its workspace.
@@ -19,8 +19,49 @@ export function TaskState({ task, data }: { task: Task; data: Snapshot }) {
   return <small className={"task-state " + note.tone}>{note.text}</small>;
 }
 
-export const uncheckedNote = (count: number) =>
+const uncheckedNote = (count: number) =>
   `Ducky could not check ${count} ${count === 1 ? "task" : "tasks"}.`;
+
+// What a form says before it starts an agent on a task.
+export function BlockedBy({ task }: { task: Task }) {
+  const waitsFor = blockers(task);
+  if (!waitsFor) return null;
+  return (
+    <div className="blocked-by">
+      Blocked by
+      <ul>
+        {waitsFor.open.map((t) => (
+          <li key={t.id}>{t.title}</li>
+        ))}
+      </ul>
+      {waitsFor.unchecked > 0 && uncheckedNote(waitsFor.unchecked)}
+    </div>
+  );
+}
+
+export function RelatedOption({
+  task,
+  tasks,
+  checked,
+  onChange,
+}: {
+  task: Task;
+  tasks: Task[];
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  if (!task.parentId && !tasks.some((t) => t.parentId === task.id)) return null;
+  return (
+    <label className="related-option">
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+      />
+      Include parent and subtask IDs when available
+    </label>
+  );
+}
 
 export function TaskRelations({
   task,

@@ -1,10 +1,11 @@
 import { createHash } from "node:crypto";
-import { z } from "zod";
 import { isFixing } from "../shared/conflicts.ts";
 import {
   accountFor,
   authorReasons,
   canFixFeedback,
+  comparable,
+  competitors,
   eligibleAgents,
   launchBranch,
   launchName,
@@ -14,7 +15,7 @@ import {
 } from "../shared/launch.ts";
 import { linksTask } from "../shared/links.ts";
 import {
-  launchRequest,
+  approvedLaunch,
   orchestratorNames,
   profiles,
   providerNames,
@@ -94,9 +95,19 @@ export async function chooseAccount(
   projects: Projects,
   sourceId: string,
   request: Pick<GlobalRequest, "orchestrator" | "provider" | "account">,
+  // A planned start tries again when the tool could not check the account.
+  planned = false,
 ): Promise<string | Failure> {
   const accounts = await readAccounts(orchestrator, request.provider);
   if (!Array.isArray(accounts)) return accounts;
+  const wanted = accounts.find((a) => a.id === request.account);
+  if (planned && wanted?.unread)
+    return {
+      status: 502,
+      body: {
+        error: `${orchestratorNames[orchestrator.id]} could not check this ${providerNames[request.provider]} account. Try again.`,
+      },
+    };
   const preferred = projects.preferredAccount(sourceId, request);
   return (
     accountFor({ accounts, preferred }, request.account)?.id ?? {
@@ -131,7 +142,10 @@ export async function validateModel(
   )
     return {
       status: 400,
-      body: { error: "Choose an available model and reasoning level." },
+      body: {
+        error:
+          "This model or reasoning level is not available. Choose another one.",
+      },
     };
 }
 
@@ -203,6 +217,57 @@ export async function findAuthor(
   return { id: author.id };
 }
 
+// What differs for a launch that was approved earlier.
+export type Planning = {
+  // Checks everything and starts nothing.
+  check?: true;
+  // Runs just before the start, with no wait in between, and again when a tool
+  // made the launch wait for its turn. A reason refuses it.
+  gate?: () => string | undefined;
+  // The owner asked to send the prompt as it was approved.
+  asApproved?: true;
+  // Ducky starts it without a click.
+  planned?: true;
+};
+
+// Requests that this process still runs. One can wait minutes for its turn.
+const running = new Set<string>();
+
+// Why this launch cannot join its comparison. `others` are the launches of its project.
+function comparisonProblem(
+  record: Assignment,
+  others: Assignment[],
+  catalog: Catalog,
+) {
+  const id = record.comparison!.id;
+  const siblings = others.filter((a) => a.comparison?.id === id);
+  if (
+    siblings.some(
+      (a) =>
+        a.taskId !== record.taskId ||
+        a.comparison?.commit !== record.comparison!.commit ||
+        a.profile !== record.profile ||
+        a.instructions !== record.instructions ||
+        (a.includeRelated ?? true) !== (record.includeRelated ?? true),
+    )
+  )
+    return "Both agents of a comparison need the same task, commit, profile, instructions and related IDs. Start a new comparison.";
+  const listed = competitors(id, {
+    agents: catalog.agents,
+    assignments: siblings,
+  });
+  const holders = siblings.filter(
+    (a) => listed.includes(a) || running.has(a.requestId),
+  );
+  if (holders.length >= 2)
+    return "Both agents of this comparison already started.";
+  const unknown = siblings.find(
+    (a) => !holders.includes(a) && catalog.errors.includes(a.orchestrator),
+  );
+  if (unknown)
+    return `Ducky could not check ${toolNames([unknown.orchestrator])}, where an agent of this comparison may be working. Try again when it answers.`;
+}
+
 export async function launch(
   services: Services,
   projects: Projects,
@@ -213,6 +278,7 @@ export async function launch(
     catalog: Catalog,
   ) => Promise<Snapshot>,
   value: unknown,
+  planning: Planning = {},
 ) {
   const error = (status: number, error: string) => ({
     status,
@@ -222,9 +288,7 @@ export async function launch(
     status: 200,
     body: { assignment, accountChanged },
   });
-  const parsed = launchRequest
-    .extend({ prompt: z.string().min(1).max(8192) })
-    .safeParse(value);
+  const parsed = approvedLaunch.safeParse(value);
   if (!parsed.success)
     return error(400, "Check the launch options and instructions.");
   const request = parsed.data;
@@ -236,6 +300,8 @@ export async function launch(
     revision,
     profile,
     instructions,
+    includeRelated,
+    comparison,
     comments,
     prompt,
   } = request;
@@ -284,12 +350,26 @@ export async function launch(
       400,
       "Existing agents keep their current account, model and reasoning.",
     );
+  if (
+    comparison &&
+    (!taskId ||
+      prNumber ||
+      existingAgentId ||
+      worktreeId ||
+      !comparable.some((p) => p.id === profile))
+  )
+    return error(
+      400,
+      "A comparison needs a task, a profile that writes code, and two new agents.",
+    );
   let data: Pick<Snapshot, "tasks" | "prs" | "errors">;
   let pr: PR | undefined;
   if (taskId) {
     const result = await context(services, project, taskId, prNumber ?? null);
     if ("error" in result) return error(result.status, result.error);
     data = result.data;
+    if (prNumber && !result.detail.prs.length && result.detail.partial)
+      return error(502, "Ducky could not read the pull request on GitHub.");
     pr = result.detail.prs.find((p) => p.number === prNumber);
   } else {
     if (
@@ -302,7 +382,10 @@ export async function launch(
     data = await projectSnapshot(project, catalog);
     const found = await services
       .readOpenPR(project.repository, prNumber)
-      .catch(() => undefined);
+      .catch(() => null);
+    // A plan waits for GitHub. A click on a listed one is refused below.
+    if (found === null && planning.planned)
+      return error(502, "Ducky could not read the pull request on GitHub.");
     if (
       !data.prs.some((p) => p.number === prNumber) &&
       !(
@@ -310,9 +393,14 @@ export async function launch(
         (project.tasks.tracker === "github" ||
           data.tasks.some((t) => linksTask(found, t)))
       )
-    )
-      return error(404, "Pull request unavailable in this project.");
-    pr = found;
+    ) {
+      // The task that links it can be in the part that is missing.
+      const unread = data.errors[taskErrors[project.tasks.tracker]];
+      return planning.planned && unread
+        ? error(502, unread)
+        : error(404, "Pull request unavailable in this project.");
+    }
+    pr = found ?? undefined;
   }
   if (
     prNumber &&
@@ -333,6 +421,19 @@ export async function launch(
       409,
       "A fix of conflicts requires a current head branch in this repository.",
     );
+  // A child that Ducky could not read would be missing from the prompt.
+  const partial = data.errors[taskErrors[project.tasks.tracker]];
+  if (
+    (planning.check || planning.planned) &&
+    taskId &&
+    request.includeRelated !== false &&
+    partial
+  )
+    return error(
+      502,
+      "Ducky cannot read every related task, so it cannot plan with their IDs. " +
+        partial,
+    );
   const expected = launchPrompt(request, {
     ...data,
     prs: pr ? [pr] : [],
@@ -340,8 +441,11 @@ export async function launch(
     issues: [],
     projects: [project],
   });
-  if (expected !== prompt)
-    return error(409, "Refresh the task and review the updated prompt.");
+  if (expected !== prompt && !planning.asApproved)
+    return error(
+      409,
+      "The prompt would now be different. Refresh the task and review it.",
+    );
   if (comments) {
     const current = await services
       .readCommenter(project.repository)
@@ -369,12 +473,14 @@ export async function launch(
       projects,
       project.sourceId,
       request,
+      planning.planned,
     );
     if (typeof chosen !== "string") return chosen;
     account = chosen;
   }
   const problem = await validateModel(orchestrator, request, account);
   if (problem) return problem;
+  if (planning.check) return { status: 200, body: {} };
   const shared =
     worktreeId ??
     catalog.agents.find((a) => a.id === existingAgentId)?.workspace.id;
@@ -514,14 +620,30 @@ export async function launch(
       const base = await defaultBranch(source.project.id);
       if (!base)
         return error(409, "Set origin/HEAD before launching a worktree.");
+      if (
+        comparison &&
+        !(await git(
+          source.project.id,
+          ...["merge-base", "--is-ancestor", comparison.commit, base],
+        ).then(
+          () => true,
+          () => false,
+        ))
+      )
+        return error(
+          409,
+          "The commit of this comparison is not on the default branch. Start a new comparison.",
+        );
       start = () =>
         orchestrator.launch(
           ref,
-          base,
+          comparison?.commit ?? base,
           launchBranch(requestId),
           input,
           async () => {
             await checkConflicts();
+            const refusal = planning.gate?.();
+            if (refusal) throw new NotStarted(refusal);
             restartClock();
           },
         );
@@ -529,6 +651,8 @@ export async function launch(
     await checkConflicts();
     if (!projects.enabled().has(project.sourceId))
       return error(404, "Project disabled.");
+    const refusal = planning.gate?.();
+    if (refusal) return error(409, refusal);
     const record: Assignment = {
       requestId,
       projectId,
@@ -544,16 +668,30 @@ export async function launch(
       worktreeId,
       previousUpdate,
       agentsBefore,
+      ...(comparison && { comparison, instructions, includeRelated }),
       createdAt: new Date().toISOString(),
       status: "uncertain",
+      planned: planning.planned,
     };
     // The wait does not count in the time that a tool has to list the agent.
     const restartClock = () => {
       record.createdAt = new Date().toISOString();
       projects.confirm(record);
     };
+    // No await until the reservation, so two requests cannot take the same place.
+    const conflict =
+      comparison &&
+      comparisonProblem(
+        record,
+        projects
+          .assignments(projectId)
+          .filter((a) => a.requestId !== requestId),
+        catalog,
+      );
+    if (conflict) return error(409, conflict);
     if (!projects.reserve(record, digest))
       return replay() ?? error(409, "Refresh the launch history.");
+    running.add(requestId);
     try {
       const { account: used, ...launched } = await start();
       const confirmed: Assignment = {
@@ -565,9 +703,21 @@ export async function launch(
       projects.rememberAccount(launched.agentId, used);
       return ok(confirmed, used !== account || undefined);
     } catch (problem) {
-      if (!(problem instanceof NotStarted)) return ok(record);
-      projects.release(requestId);
-      throw problem;
+      if (problem instanceof NotStarted) {
+        projects.release(requestId);
+        throw problem;
+      }
+      if (!comparison) return ok(record);
+      // A snapshot may have confirmed the launch meanwhile.
+      const saved = projects.previous(requestId, digest) ?? record;
+      if (saved.status === "uncertain") {
+        // The wait does not count in the time that a tool has to list the agent.
+        saved.createdAt = new Date().toISOString();
+        projects.confirm(saved);
+      }
+      return ok(saved);
+    } finally {
+      running.delete(requestId);
     }
   };
   const turn = () => (shared ? alone(shared, begin) : begin());
@@ -577,7 +727,11 @@ export async function launch(
       ? alone(`${project.repository.toLowerCase()}#${prNumber}`, turn)
       : turn()
   ).catch((problem) => {
-    if (problem instanceof NotStarted) return error(409, problem.message);
+    if (problem instanceof NotStarted)
+      return error(
+        planning.planned && problem.temporary ? 502 : 409,
+        problem.message,
+      );
     throw problem;
   });
 }

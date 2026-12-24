@@ -24,6 +24,7 @@ const issue = z.object({
   title: z.string(),
   url: z.string().regex(/^https:\/\/github\.com\//),
   state: z.enum(["OPEN", "CLOSED"]),
+  stateReason: z.string().nullish(),
   // Empty when the account was deleted.
   author: user.nullish(),
   assignees: z.array(user),
@@ -173,6 +174,8 @@ export function toTask(row: Issue, repository: string, me?: string): Task {
       pr.url.toLowerCase(),
     ),
     completed: row.state === "CLOSED",
+    abandoned:
+      (row.state === "CLOSED" && row.stateReason !== "COMPLETED") || undefined,
     due: row.milestone?.dueOn?.slice(0, 10),
     relations:
       row.blockedBy && row.blocking

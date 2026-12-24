@@ -262,7 +262,7 @@ try {
   await page.keyboard.press("Escape");
   await inspectCard("Restore focus on reopen");
   await page.keyboard.press("Escape");
-  await feedback("#8426", "8426");
+  await feedback("Test tab restore on API 35", "8426");
   await button("Cancel").click();
   await page.keyboard.press("Escape");
   await map.getByRole("searchbox").fill("#8431");
@@ -710,11 +710,54 @@ try {
     await review(noCI),
     await review(map.locator(".pull").filter({ hasText: "android #8431" })),
   );
+  const busy = map.locator(".pull").filter({ hasText: "android #8429" });
+  const count = busy.getByText("3 agents · 2 running", { exact: true });
+  await count.waitFor();
+  await noCI.getByText("No agents", { exact: true }).waitFor();
   await shots("pulls-dark");
+  // The feed narrows the list, so the width of the window does not decide.
+  await page.locator("article").waitFor();
+  for (const width of [1220, 1300, 1001]) {
+    await page.setViewportSize({ width, height: 1000 });
+    assert.deepEqual(
+      await map
+        .locator(".pull b")
+        .evaluateAll((titles) =>
+          titles
+            .filter((el) => el.scrollWidth > el.clientWidth)
+            .map((el) => el.textContent),
+        ),
+      [],
+    );
+    if (width === 1220) await shots("pulls-feed");
+  }
   await page.setViewportSize({ width: 390, height: 844 });
   assert(await map.evaluate((el) => el.scrollWidth <= el.clientWidth));
+  assert(await count.isVisible());
+  assert(await count.evaluate((el) => el.scrollWidth <= el.clientWidth));
   await shots("pulls-mobile");
+  await busy.click();
+  await dialog.getByText("Linked work").waitFor();
+  assert(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth));
+  await shots("pull-agents-mobile");
   await page.setViewportSize({ width: 1500, height: 1000 });
+  const listed = dialog.locator(".row").filter({ hasText: "Agent" });
+  assert.deepEqual(
+    [
+      await listed.locator("b").allInnerTexts(),
+      await listed.locator(".status").allInnerTexts(),
+    ],
+    [
+      [
+        "Profile cold starts",
+        "Trace the first frame",
+        "Record a startup baseline",
+      ],
+      ["running", "running", "idle"],
+    ],
+  );
+  await shots("pull-agents-dark");
+  await page.keyboard.press("Escape");
   await map.locator(".pull").filter({ hasText: "notes #15" }).click();
   await dialog.getByText("notes #15", { exact: true }).waitFor();
   await dialog.getByText("Address feedback", { exact: true }).waitFor();
@@ -862,6 +905,12 @@ try {
   await stack
     .getByText("Stack · 1 of 4 pull requests · Merge #8422 first")
     .waitFor();
+  // A list with only a stack uses two lines too when the feed narrows it.
+  await page.setViewportSize({ width: 1220, height: 1000 });
+  const top = (part) =>
+    stack.locator(part).evaluate((el) => el.getBoundingClientRect().top);
+  assert((await top(".pull .status")) > (await top(".pull .checks")) + 10);
+  await wide();
   await map.getByRole("searchbox").clear();
 
   await stack.locator(".pull").nth(1).click();
@@ -1477,6 +1526,167 @@ try {
   await map.getByText("Linked only").waitFor();
   await map.getByText("Example task").waitFor();
   await shots("linked-agents");
+  // A planned agent, from its form to its start. Nothing leaves the browser.
+  const later = await browser.newPage({
+    viewport: { width: 1500, height: 1000 },
+  });
+  later.on("pageerror", (e) => failures.push(e.message));
+  later.setDefaultTimeout(5000);
+  const planRequests = [];
+  await later.route("**/api/**", (route) => {
+    planRequests.push(route.request().url());
+    return route.abort();
+  });
+  const planButton = (name, within = later) =>
+    within.getByRole("button", { name, exact: true });
+  const planShot = (name) =>
+    later.screenshot({ path: folder + "/plans-" + name + ".png" });
+  const inside = (target) =>
+    target.evaluate((el) => el.scrollWidth <= el.clientWidth);
+  const phone = { width: 390, height: 844 };
+  const desk = { width: 1500, height: 1000 };
+  const home = later.getByRole("main");
+  const sheet = later.getByRole("dialog");
+  const waiting = later
+    .locator("section")
+    .filter({ has: later.getByRole("heading", { name: /^Planned agents/ }) });
+  const urgent = later
+    .locator("section")
+    .filter({ has: later.getByRole("heading", { name: /^Needs attention/ }) });
+  const agentRow = (title) =>
+    home.locator(".row.agent").filter({ hasText: title });
+  const overview = () => planButton("Overview").click();
+  async function openPlan(title) {
+    await waiting.locator(".row").filter({ hasText: title }).click();
+    await sheet.getByText("Approved prompt").waitFor();
+  }
+  await later.goto(base + "/?demo");
+  await waiting
+    .getByText("When the agent “Downloads shortcuts” finishes")
+    .waitFor();
+  await waiting.getByText("Waiting", { exact: true }).waitFor();
+  await later.evaluate(() => document.fonts.ready);
+  await waiting.scrollIntoViewIfNeeded();
+  await planShot("overview-dark");
+  await planButton("Light mode").click();
+  await planShot("overview-light");
+  await planButton("Dark mode").click();
+  await later.setViewportSize(phone);
+  await waiting.scrollIntoViewIfNeeded();
+  assert(await inside(home));
+  await planShot("overview-mobile");
+  await later.setViewportSize(desk);
+
+  // Its panel shows what was approved.
+  await openPlan("Add a shortcut for new tabs");
+  await sheet.getByText("Reuse the shortcut dialog").waitFor();
+  for (const text of ["Codex", "demo-codex", "high", "dstack:auto"])
+    await sheet.getByText(text, { exact: true }).waitFor();
+  await planShot("panel-dark");
+
+  // The form starts from the plan and saves another one in its place.
+  await planButton("Change").click();
+  const field = (name) => sheet.getByRole("combobox", { name, exact: true });
+  const notes = sheet.getByLabel(/^Instructions/);
+  assert.equal(await field("Task").inputValue(), "2000");
+  assert.equal(await field("Model").inputValue(), "demo-codex");
+  assert.equal(await field("Reasoning").inputValue(), "high");
+  assert.equal(await field("Start when").inputValue(), "agent");
+  assert.equal(await field("Agent to wait for").inputValue(), "demo-4");
+  await notes.fill("Use the new dialog.");
+  await planButton("Save plan").click();
+  await sheet.waitFor({ state: "detached" });
+  assert.equal(await waiting.locator(".plan").count(), 1);
+  await openPlan("Add a shortcut for new tabs");
+  await sheet.getByText("Use the new dialog.").waitFor();
+  await planButton("Close").click();
+
+  // A new plan needs a condition, and offers what blocks the task first.
+  await later.goto(base + "/?demo#projects/browser/tasks/2001");
+  await planButton("New agent", sheet).click();
+  await sheet.getByLabel("Start later").check();
+  assert.equal(await field("Start when").inputValue(), "task");
+  assert.equal(await field("Task to wait for").inputValue(), "2000");
+  await field("Start when").selectOption("agent");
+  assert(await planButton("Plan agent").isDisabled());
+  const offered = await field("Agent to wait for").innerText();
+  assert.match(offered, /Profile cold starts/);
+  // It is at rest, so there is nothing to wait for.
+  assert.doesNotMatch(offered, /Check password handoff/);
+  await field("Start when").selectOption("pr");
+  assert(await planButton("Plan agent").isDisabled());
+  await field("Pull request to wait for").selectOption("8431");
+  await planButton("Plan agent").click({ trial: true });
+  await sheet.getByLabel("Start later").scrollIntoViewIfNeeded();
+  await planShot("form-dark");
+  await later.setViewportSize(phone);
+  assert(await inside(sheet));
+  await sheet.getByLabel("Start later").scrollIntoViewIfNeeded();
+  await planShot("form-mobile");
+  await later.setViewportSize(desk);
+  await field("Profile").selectOption("review-fixer");
+  await sheet.getByText("it cannot be planned").waitFor();
+  assert.equal(await sheet.getByLabel("Start later").count(), 0);
+  assert.equal(await planButton("Plan agent").count(), 0);
+  await field("Profile").selectOption("auto");
+  await planButton("Plan agent").click();
+  await waiting.getByText("When #8431").waitFor();
+  assert.equal(await waiting.locator(".plan").count(), 2);
+
+  // A pause holds a plan whose condition is met. It starts after the pause.
+  const toggle = later.getByRole("switch", { name: /Start planned agents/ });
+  await planButton("Settings").click();
+  await toggle.click();
+  await later.getByText("Paused", { exact: true }).waitFor();
+  await toggle.scrollIntoViewIfNeeded();
+  await planShot("settings-dark");
+  await overview();
+  await waiting.getByText("Planned starts are paused. Nothing").waitFor();
+  await openPlan("Let people edit shortcuts");
+  await planButton("Simulate: condition met").click();
+  await waiting
+    .getByText("Planned starts are paused.", { exact: true })
+    .waitFor();
+  assert.equal(await agentRow("dstack:auto").count(), 0);
+  await planShot("paused-dark");
+  await planButton("Settings").click();
+  await toggle.click();
+  await overview();
+  await agentRow("dstack:auto").getByText("running").waitFor();
+  assert.equal(await waiting.locator(".plan").count(), 1);
+
+  // An agent that was stopped did not finish, so its plan needs the owner.
+  await agentRow("Downloads shortcuts").click();
+  await planButton("Stop").click();
+  await planButton("Confirm stop").click();
+  await urgent.getByText("Plan · Not started").waitFor();
+  await urgent.getByText("The agent it waited for was stopped.").waitFor();
+  await planShot("attention-dark");
+  await later.setViewportSize(phone);
+  assert(await inside(home));
+  await planShot("attention-mobile");
+  await later.setViewportSize(desk);
+  await planButton("Attention").click();
+  await later
+    .locator(".board button")
+    .filter({ hasText: "The agent it waited for was stopped." })
+    .click();
+  assert.equal(await planButton("Simulate: condition met").count(), 0);
+  await planShot("stopped-panel-dark");
+  await planButton("Start now").click();
+  await overview();
+  assert.equal(await waiting.count(), 0);
+  assert.equal(await agentRow("dstack:auto").count(), 2);
+
+  // Cancel removes a plan and starts nothing.
+  await later.reload();
+  await overview();
+  await planButton("Cancel plan", waiting).click();
+  await waiting.waitFor({ state: "detached" });
+  assert.equal(await agentRow("dstack:auto").count(), 0);
+  assert.deepEqual(planRequests, []);
+  await later.close();
+  console.log("a planned agent waits, pauses, starts, changes and cancels");
   // A request that failed is sent again with the same ID.
   const unsent = {
     repository: "example/android",

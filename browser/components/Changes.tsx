@@ -25,6 +25,9 @@ async function get(agent: Agent, file?: string) {
   return body;
 }
 
+export const readChanges = async (agent: Agent) =>
+  demoMode ? demoChanges(agent) : agentChanges.parse(await get(agent));
+
 const tone = (line: string) =>
   line.startsWith("+")
     ? "added"
@@ -34,12 +37,24 @@ const tone = (line: string) =>
         ? "place"
         : undefined;
 
-function Patch({ agent, path }: { agent: Agent; path: string }) {
+export function Patch({
+  agent,
+  path,
+  version = agent.updatedAt,
+}: {
+  agent: Agent;
+  path: string;
+  // Reads the patch again when it changes.
+  version?: string | number;
+}) {
   const patch = useQuery({
-    queryKey: ["patch", agent.id, agent.updatedAt, path],
+    queryKey: ["patch", agent.id, version, path],
+    placeholderData: (old) => old,
     retry: false,
     queryFn: async () =>
-      demoMode ? demoPatch : filePatch.parse(await get(agent, path)),
+      demoMode
+        ? demoPatch(agent, path)
+        : filePatch.parse(await get(agent, path)),
   });
   if (patch.isPending) return <p className="muted">Reading…</p>;
   if (patch.isError)
@@ -68,6 +83,18 @@ function Patch({ agent, path }: { agent: Agent; path: string }) {
   );
 }
 
+export const FileCounts = ({
+  file,
+}: {
+  file: Pick<AgentChanges["files"][number], "added" | "removed">;
+}) =>
+  file.added !== undefined && (
+    <>
+      <i className="passed">+{file.added}</i>{" "}
+      <i className="failed">−{file.removed}</i>
+    </>
+  );
+
 function File({
   agent,
   file,
@@ -82,12 +109,7 @@ function File({
         <span className="break-anywhere">{file.path}</span>
         <code>
           {file.status !== "changed" && file.status + " "}
-          {file.added !== undefined && (
-            <>
-              <i className="passed">+{file.added}</i>{" "}
-              <i className="failed">−{file.removed}</i>
-            </>
-          )}
+          <FileCounts file={file} />
         </code>
       </summary>
       {opened && <Patch agent={agent} path={file.path} />}
@@ -109,8 +131,7 @@ export function Changes({
     queryKey: ["changes", agent.id, agent.updatedAt],
     placeholderData: (old) => old,
     retry: false,
-    queryFn: async () =>
-      demoMode ? demoChanges : agentChanges.parse(await get(agent)),
+    queryFn: () => readChanges(agent),
   });
   const pr = agentPR(agent, data.prs);
   const sharing = data.agents.filter(
