@@ -90,6 +90,9 @@ export const unknownWorktree = (tool: OrchestratorId) =>
 // blocks its worktree.
 const listedWithin = 5 * 60_000;
 
+export const justLaunched = (a: Assignment) =>
+  Date.now() - Date.parse(a.createdAt) < listedWithin;
+
 export function occupied(
   {
     agents,
@@ -115,7 +118,8 @@ export function occupied(
     assignments.some(
       (a) =>
         a.worktreeId === workspaceId &&
-        Date.now() - Date.parse(a.createdAt) < listedWithin &&
+        !a.listed &&
+        justLaunched(a) &&
         !agents.some((agent) => agent.id === a.agentId),
     )
   );

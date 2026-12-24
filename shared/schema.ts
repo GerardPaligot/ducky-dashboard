@@ -365,6 +365,10 @@ export const assignment = z.object({
   previousUpdate: text.optional(),
   agentId: resourceId.optional(),
   workspaceId: resourceId.optional(),
+  // For a shared worktree: the agents there before the start, and whether a tool
+  // has listed the new one since.
+  agentsBefore: z.array(resourceId).optional(),
+  listed: z.boolean().optional(),
 });
 
 export type Assignment = z.infer<typeof assignment>;

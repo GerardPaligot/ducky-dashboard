@@ -291,6 +291,7 @@ export async function launch(
         launchName(profile),
     };
     let previousUpdate: string | undefined;
+    let agentsBefore: string[] | undefined;
     let start: () => Promise<{
       agentId: string;
       workspaceId?: string;
@@ -368,11 +369,12 @@ export async function launch(
           throw new NotStarted(
             "Nothing was started. The branch is in another worktree now.",
           );
-        return found.handle;
+        return found;
       };
-      const handle = await find();
+      const { handle, agents } = await find();
+      agentsBefore = agents;
       const ready = async () => {
-        await find();
+        record.agentsBefore = (await find()).agents;
         // The wait does not count in the time that a tool has to list the agent.
         record.createdAt = new Date().toISOString();
         projects.confirm(record);
@@ -404,6 +406,7 @@ export async function launch(
       existingAgentId,
       worktreeId,
       previousUpdate,
+      agentsBefore,
       createdAt: new Date().toISOString(),
       status: "uncertain",
     };

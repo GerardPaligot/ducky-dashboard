@@ -8,7 +8,7 @@ import {
 import { extname } from "node:path";
 import { z } from "zod";
 import { visibleActivity } from "../shared/attention.ts";
-import { globalPrompt } from "../shared/launch.ts";
+import { globalPrompt, justLaunched } from "../shared/launch.ts";
 import { repositoryOf } from "../shared/links.ts";
 import {
   accountDefault,
@@ -129,17 +129,28 @@ export function createDucky(services: Services, publicOrigin?: string) {
       account: agent.account ?? projects.agentAccount(agent.id),
       taskId: agent.taskId && isTask(agent.taskId) ? agent.taskId : undefined,
     }));
+    const only = (matches: (agent: Agent) => boolean) => {
+      const found = inventory.filter(matches);
+      return found.length === 1 ? found[0].id : undefined;
+    };
+    // The branch of a shared Orca worktree has the launch id of another agent, or
+    // none. The agent of this launch is the one that appeared there since.
+    const joined = (a: Assignment) =>
+      only(
+        (agent) =>
+          agent.workspace?.id === a.worktreeId &&
+          agent.orchestrator === a.orchestrator &&
+          agent.provider.split("/")[0] === a.provider &&
+          (a.orchestrator === "orca"
+            ? justLaunched(a) && !a.agentsBefore?.includes(agent.id)
+            : agent.launchId === a.requestId),
+      );
     // Every chat in an Orca workspace has its launch id. With several, Ducky
     // cannot tell which one it started, so the launch stays unconfirmed.
     const launched = (
       requestId: string,
       matches: (agent: Agent) => boolean = () => true,
-    ) => {
-      const found = inventory.filter(
-        (agent) => agent.launchId === requestId && matches(agent),
-      );
-      return found.length === 1 ? found[0].id : undefined;
-    };
+    ) => only((agent) => agent.launchId === requestId && matches(agent));
     const runs = projects.taskRuns().map((run) => {
       const agentId = run.agentId ?? launched(run.requestId);
       if (agentId && !run.agentId)
@@ -151,14 +162,16 @@ export function createDucky(services: Services, publicOrigin?: string) {
         .filter((a) => !a.agentId && !a.existingAgentId)
         .map((a) => [
           a,
-          launched(
-            a.requestId,
-            (agent) =>
-              // An Orca launch id comes from the branch, which a Paseo launch also names.
-              a.orchestrator === agent.orchestrator &&
-              (!agent.taskId || agent.taskId === a.taskId) &&
-              agent.provider.split("/")[0] === a.provider,
-          ),
+          a.worktreeId
+            ? joined(a)
+            : launched(
+                a.requestId,
+                (agent) =>
+                  // An Orca launch id comes from the branch, which a Paseo launch also names.
+                  a.orchestrator === agent.orchestrator &&
+                  (!agent.taskId || agent.taskId === a.taskId) &&
+                  agent.provider.split("/")[0] === a.provider,
+              ),
         ]),
     );
     return inventory.flatMap((row) => {
@@ -178,10 +191,15 @@ export function createDucky(services: Services, publicOrigin?: string) {
         return !workspaceId || agent.workspace?.id === workspaceId
           ? [agent]
           : [];
-      if (!record.agentId || !record.workspaceId) {
+      if (
+        !record.agentId ||
+        !record.workspaceId ||
+        (record.worktreeId && !record.listed)
+      ) {
         record.agentId = agent.id;
         record.workspaceId = agent.workspace?.id;
         record.status = "started";
+        if (record.worktreeId) record.listed = true;
         projects.confirm(record);
       }
       return [
@@ -265,8 +283,10 @@ export function createDucky(services: Services, publicOrigin?: string) {
   async function overview(catalog: Catalog): Promise<Snapshot> {
     const sources = catalog.sources.map((d) => d.project);
     const visible = projects.visible(sources);
+    const found = await describeAgents(catalog);
+    // Read after the wait, because a launch can change its record meanwhile.
     const assignments = visible.flatMap((p) => projects.assignments(p.id));
-    const rows = assignedAgents(await describeAgents(catalog), assignments);
+    const rows = assignedAgents(found, assignments);
     const refs = localReferences(
       rows.filter((a) => !a.launchId),
       isTask,

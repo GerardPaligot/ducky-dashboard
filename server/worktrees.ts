@@ -24,7 +24,9 @@ export async function findWorktree(
   pr: PR,
   tool: OrchestratorId,
   assignments: Assignment[],
-): Promise<{ id: string; handle: string } | { reason: string }> {
+): Promise<
+  { id: string; handle: string; agents: string[] } | { reason: string }
+> {
   if (!canFixFeedback(pr)) return { reason: worktreeReasons.branch };
   const all = await worktrees(sourceId).catch(() => null);
   if (!all) return { reason: worktreeReasons.unreadable };
@@ -43,7 +45,8 @@ export async function findWorktree(
   if (!handle) return { reason: unknownWorktree(tool) };
   if (head !== pr.headRefOid) return { reason: worktreeReasons.behind };
   if (!(await cleanCheckout(id))) return { reason: worktreeReasons.dirty };
-  return { id, handle };
+  const agents = catalog.agents.filter((a) => a.workspace.id === id);
+  return { id, handle, agents: agents.map((a) => a.id) };
 }
 
 const queues = new Map<string, Promise<void>>();
