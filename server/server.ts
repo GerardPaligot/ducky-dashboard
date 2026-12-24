@@ -293,15 +293,30 @@ export function createDucky(services: Services, publicOrigin?: string) {
       rows.filter((a) => !a.launchId),
       isTask,
     );
-    const taskOf = (agent: Agent) => {
-      const ref = refs.get(agent.id);
+    const taskIn = (agent: Agent, references: typeof refs) => {
+      const ref = references.get(agent.id);
       return agent.taskId ?? (ref && "taskId" in ref ? ref.taskId : undefined);
     };
-    return { visible, assignments, rows, refs, taskOf };
+    const taskOf = (agent: Agent) => taskIn(agent, refs);
+    // A reused agent works in a new worktree, so the work in its own one still
+    // belongs to the task it started with.
+    const reused = new Set(assignments.map((a) => a.existingAgentId));
+    const first = assignedAgents(
+      found,
+      assignments.filter((a) => !a.existingAgentId),
+    ).filter((a) => reused.has(a.id));
+    const firstRefs = localReferences(
+      first.filter((a) => !a.launchId),
+      isTask,
+    );
+    const firstTasks = new Map(first.map((a) => [a.id, taskIn(a, firstRefs)]));
+    const workTaskOf = (agent: Agent) =>
+      firstTasks.has(agent.id) ? firstTasks.get(agent.id) : taskOf(agent);
+    return { visible, assignments, rows, refs, taskOf, workTaskOf };
   }
   async function overview(catalog: Catalog): Promise<Snapshot> {
     const sources = catalog.sources.map((d) => d.project);
-    const { visible, assignments, rows, refs, taskOf } =
+    const { visible, assignments, rows, refs, taskOf, workTaskOf } =
       await linkedAgents(catalog);
     const requests = projects.publications();
     const references = [...refs.values()];
@@ -331,7 +346,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
     );
     const [data, { unsent, sent }] = await Promise.all([
       reading,
-      readWork(services, projects, catalog, rows, taskOf),
+      readWork(services, projects, catalog, rows, workTaskOf),
     ]);
     const wanted = new Map(
       rows.flatMap((a) =>

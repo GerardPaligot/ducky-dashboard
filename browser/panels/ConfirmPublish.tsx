@@ -27,7 +27,7 @@ export function ConfirmPublish({
   const [requestId] = useState(() => crypto.randomUUID());
   const [choice, setChoice] = useState<boolean>();
   const unsent = agent?.unsent ?? asked.unsent!;
-  const { branch, files, prNumber } = unsent;
+  const { branch, files, prNumber, taskId } = unsent;
   const draft = choice ?? unsent.draft;
   const prompt = publishPrompt(unsent, draft);
   const ready =
@@ -58,6 +58,12 @@ export function ConfirmPublish({
           />
           Open as a draft
         </label>
+      )}
+      {!prNumber && !taskId && (
+        <p>
+          Ducky does not know the task of this work, so the pull request will
+          not link one.
+        </p>
       )}
       <p>The agent receives this message. Ducky itself changes nothing.</p>
       {asked.orchestrator === "orca" && !asked.account && (

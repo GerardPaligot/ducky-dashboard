@@ -31,13 +31,13 @@ const settled = (agent: Agent) =>
 
 const canSend = (agent: Agent) => ["idle", "done"].includes(agent.status);
 
-// An agent without a known launch may have written.
+// An agent that Ducky did not start may have written before it was reused.
 const onlyReads = (agent: Agent, assignments: Assignment[]) => {
   const given = assignments.filter(
     (a) => a.agentId === agent.id || a.existingAgentId === agent.id,
   );
   return (
-    given.length > 0 &&
+    given.some((a) => !a.existingAgentId) &&
     given.every((a) => !profiles.find((p) => p.id === a.profile)!.edits)
   );
 };
@@ -98,7 +98,7 @@ export async function readWork(
   projects: Projects,
   catalog: Catalog,
   rows: Agent[],
-  taskOf: (agent: Agent) => string | undefined,
+  workTaskOf: (agent: Agent) => string | undefined,
   // For a request that is about to be sent. It must not block itself.
   sending?: { requestId: string },
 ) {
@@ -181,7 +181,7 @@ export async function readWork(
         base: base.slice("origin/".length),
         files,
         prNumber: remote?.prNumber,
-        taskId: taskOf(agent),
+        taskId: workTaskOf(agent),
         draft: projects.prefersDraft(sourceId),
         blocked: catalog.errors.length
           ? `Ducky could not check ${toolNames(catalog.errors)}.`
@@ -204,7 +204,7 @@ export async function publish(
   read: () => Promise<{
     catalog: Catalog;
     rows: Agent[];
-    taskOf: (agent: Agent) => string | undefined;
+    workTaskOf: (agent: Agent) => string | undefined;
   }>,
   value: unknown,
 ) {
@@ -230,7 +230,7 @@ export async function publish(
     if (previous) return ok(previous);
   };
   const check = async () => {
-    const { catalog, rows, taskOf } = await read();
+    const { catalog, rows, workTaskOf } = await read();
     if (catalog.errors.length)
       throw new NotStarted(
         `Ducky could not check ${toolNames(catalog.errors)}.` + nothing,
@@ -248,7 +248,7 @@ export async function publish(
       projects,
       catalog,
       rows.filter((a) => a.workspace?.id === path),
-      taskOf,
+      workTaskOf,
       { requestId },
     );
     const unsent = work.unsent.get(agentId);

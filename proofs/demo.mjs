@@ -810,6 +810,7 @@ try {
   );
   assert(await preview.evaluate((el) => el.scrollHeight <= el.clientHeight));
   assert(!(await draft.isChecked()));
+  assert.equal(await dialog.getByText("will not link one").count(), 0);
   await draft.check();
   assert.match(await preview.innerText(), /as a draft/);
   await views("publish-confirm");
@@ -1242,6 +1243,8 @@ try {
   await page.reload();
   await map.getByText("Finished without PR").first().click();
   await button("Open PR").click();
+  await dialog.getByText("will not link one").waitFor();
+  await views("publish-no-task");
   const request = await preview.innerText();
   await button("Send").click();
   await dialog.getByText("Test refusal. Ducky sent nothing.").waitFor();

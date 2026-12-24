@@ -209,7 +209,7 @@ When a finished or idle agent has uncommitted changes or commits that are not on
 2. For a new pull request, choose whether to **Open as a draft**. Ducky remembers the choice for this project.
 3. Choose **Send**. The agent runs the checks of the project, commits its own work, pushes its branch and opens or updates the pull request. If a check fails, it stops without pushing. Ducky itself writes nothing to Git or GitHub.
 
-The message allows this action only. It forbids a force push, a merge and a push to the default branch. A new pull request gets a line that links it to the task: `Fixes #12`, or `Asana:` with the address of the task.
+The message allows this action only. It forbids a force push, a merge and a push to the default branch. A new pull request gets a line that links it to the task: `Fixes #12`, or `Asana:` with the address of the task. The task is the one the agent started with, even if you reused the agent later. When Ducky does not know it, or found it only by a matching name, the confirmation says that no task will be linked.
 
 - **Request sent** stays until the agent finishes. If its work is still not on GitHub then, the agent is in **Needs attention** with **Not pushed**. Open it to read why.
 - **Not confirmed** means that Paseo or Orca did not answer. Ducky never sends the message again by itself, and starts no other agent in that worktree until the agent shows new activity.
