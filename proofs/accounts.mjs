@@ -125,6 +125,12 @@ try {
         agents: [
           agent({ id: "known", title: "Known agent", account: "personal" }),
           agent({ id: "other", title: "Other agent", orchestrator: "orca" }),
+          agent({
+            id: "orca-known",
+            title: "Known Orca agent",
+            orchestrator: "orca",
+            account: "personal",
+          }),
         ],
         prs: [],
         issues: [],
@@ -242,6 +248,18 @@ try {
       path: `${output}/account-${reason.replace(" ", "-")}.png`,
     });
   }
+  // An unreadable account may be the right one, so the other is not taken.
+  server.claude = [
+    both[0],
+    { id: "personal", name: "Personal", usable: false, unread: true },
+  ];
+  await open();
+  await provider.selectOption("claude");
+  await dialog.getByText(/project could not be checked/).waitFor();
+  assert.equal(await field.inputValue(), "");
+  await field
+    .locator("option", { hasText: "Personal · Could not be checked" })
+    .waitFor({ state: "attached" });
   server.fails = true;
   await open();
   await dialog.getByText("Ducky could not read the accounts.").waitFor();
@@ -268,6 +286,13 @@ try {
   await dialog.getByText("Account unknown").waitFor();
   await button("Reuse agent").click();
   await dialog.getByText(/Orca may use its active account/).waitFor();
+  // Ducky switches Orca to the account of the agent, so the form says it.
+  await page.goto("about:blank");
+  await page.goto(base + "/#open/Agent%3Aorca-known");
+  await button("Reuse agent").click();
+  await dialog.getByText(/that you start there by hand/).waitFor();
+  await fits();
+  await page.screenshot({ path: output + "/account-reuse.png" });
 
   // A run outside a project asks the server where it starts.
   await page.goto("about:blank");
