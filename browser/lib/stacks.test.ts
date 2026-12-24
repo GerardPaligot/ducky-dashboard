@@ -63,6 +63,15 @@ test("The same branch name in a fork or another repository is not a stack", () =
   ]);
 });
 
+test("PRs do not build on one that merges a long-lived branch", () => {
+  const release = pr(8, "develop", "main");
+  const [a, b] = [pr(1, "a", "develop"), pr(2, "b", "develop")];
+  const onA = pr(3, "c", "a");
+  assert.deepEqual(numbers([a, b, release, onA]), [[1, 3], [2], [8]]);
+  assert.equal(below(a, [a, release]), undefined);
+  assert.deepEqual(above(release, [a, b, release]), []);
+});
+
 test("Two PRs can build on the same one", () => {
   const sibling = pr(5, "five", "one");
   const onTwo = pr(6, "six", "two");
