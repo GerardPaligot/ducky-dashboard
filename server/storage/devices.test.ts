@@ -163,6 +163,14 @@ test("A device pairs once, then keeps access until the Mac removes it", async (t
   assert.equal(await reach({ cookie, "x-ducky-token": "wrong" }), 403);
   assert.equal(await reach({ cookie, origin: "https://evil.example" }), 403);
 
+  const keep = (headers: Record<string, string>) =>
+    device
+      .post("/api/kept", { taskId: "42", agentId: null }, headers)
+      .then((r) => r.status);
+  assert.equal(await keep({ "x-ducky-token": csrf }), 401);
+  assert.equal(await keep({ cookie }), 403);
+  assert.equal(await keep({ cookie, "x-ducky-token": csrf }), 200);
+
   const settings = (await mac.get("/api/devices")).json();
   assert.equal(settings.origin, publicOrigin);
   assert.deepEqual(

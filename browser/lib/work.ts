@@ -17,6 +17,7 @@ import {
 import { publicationLabels, publicationState } from "../../shared/publish.ts";
 import {
   type Agent,
+  type Assignment,
   type DuckyProject,
   type Issue,
   type PR,
@@ -25,26 +26,61 @@ import {
 } from "../../shared/schema.ts";
 import { ownsIssue, shortName } from "../../shared/tasks.ts";
 
+// The open pull request of an agent: the one that names it, or one from its
+// branch or from the branch that Ducky gave to one of its launches.
+export function pullOf(
+  agent: Agent,
+  assignments: Assignment[] = [],
+  prs: PR[],
+  repository?: string,
+) {
+  const launched = assignments
+    .filter((a) => a.agentId === agent.id)
+    .map((a) => launchBranch(a.requestId));
+  return (
+    agentPR(agent, prs) ??
+    prs.find(
+      (p) =>
+        (onBranch(agent, p) ||
+          (p.isCrossRepository === false && launched.includes(p.branch))) &&
+        (!repository || repositoryOf(p.url) === repository.toLowerCase()),
+    )
+  );
+}
+
+// Why the changes of an agent cannot be compared with others. `agents` holds
+// every agent, because another project can share the worktree.
+export function notComparable(
+  agent: Agent,
+  agents: Agent[],
+  project: Pick<DuckyProject, "sourceId">,
+) {
+  const { workspace } = agent;
+  if (!workspace) return "Ducky does not know its worktree.";
+  const place = (a: Agent) => a.checkout ?? a.workspace?.id;
+  if ([workspace.id, place(agent)].includes(project.sourceId))
+    return "It works in the main checkout of the project.";
+  if (agents.some((a) => a.id !== agent.id && place(a) === place(agent)))
+    return "It shares its worktree with another agent.";
+}
+
+// The agents of a task as the overview shows them. The data of a project knows
+// more links, but is refreshed less often.
+export function taskAgents(taskId: string, data: Snapshot, live: Snapshot) {
+  const linked = (view: Snapshot) =>
+    view.agents.filter((a) => taskIds(a, view).includes(taskId));
+  const ids = new Set([...linked(data), ...linked(live)].map((a) => a.id));
+  return live.agents.filter((a) => ids.has(a.id));
+}
+
 export type TaskState = { kind: "ready" } | { kind: "blocked"; count: number };
 
 // The tasks that an agent is working on, or may be. One that waits for an
 // answer counts, and so does a launch that is not confirmed. An agent that is
 // done still counts while its pull request is open, in any of the views.
 export function busyTasks(...views: Snapshot[]) {
-  const hasPR = (agent: Agent, data: Snapshot) => {
-    const launched = (data.assignments ?? [])
-      .filter((a) => a.agentId === agent.id)
-      .map((a) => launchBranch(a.requestId));
-    return views.some(
-      ({ prs }) =>
-        !!agentPR(agent, prs) ||
-        prs.some(
-          (p) =>
-            onBranch(agent, p) ||
-            (p.isCrossRepository === false && launched.includes(p.branch)),
-        ),
-    );
-  };
+  const hasPR = (agent: Agent, data: Snapshot) =>
+    views.some(({ prs }) => !!pullOf(agent, data.assignments, prs));
   return new Set(
     views.flatMap((data) => [
       ...data.agents

@@ -14,7 +14,7 @@ import { save } from "../lib/connection.ts";
 import { demoAccounts, saveDemoAccount } from "../lib/demo.ts";
 
 // Where the default account comes from: a checkout, or wherever a run starts.
-type Place = { project: string } | { run: string };
+export type Place = { project: string } | { run: string };
 
 async function readAccounts(
   orchestrator: OrchestratorId,

@@ -53,6 +53,9 @@ export const agent = z.object({
   // The URLs of the open pull requests from `branch`.
   branchPRs: z.array(text).optional(),
   cwd: text.optional(),
+  // The worktree that holds `cwd`, which can be outside the workspace. Absent when
+  // Git does not know it.
+  checkout: text.optional(),
   stage: text.optional(),
   url: text.optional(),
   prNumber: z.number().optional(),
@@ -366,6 +369,20 @@ export const launchSettings = z
 
 export const id = text.regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]{1,120}$/);
 
+const commitId = text.regex(/^[a-f0-9]{40}$/);
+
+// Two launches of one task with the same `id` start from the same commit.
+export const comparison = z.strictObject({ id: z.uuid(), commit: commitId });
+
+// Where both agents of a comparison start.
+export const comparisonStart = z.object({
+  commit: commitId,
+  // False when Git could not fetch, so a newer commit may exist.
+  latest: z.boolean(),
+});
+
+export type ComparisonStart = z.infer<typeof comparisonStart>;
+
 const launchFields = {
   requestId: z.uuid(),
   orchestrator: orchestratorId,
@@ -377,7 +394,8 @@ const launchFields = {
   profile: z.enum(profiles.map((p) => p.id)),
   ...launchSettings.shape,
   prNumber: z.int().positive().optional(),
-  revision: text.regex(/^[a-f0-9]{40}$/).optional(),
+  revision: commitId.optional(),
+  comparison: comparison.optional(),
 };
 
 export const instructionLimit = { project: 4096, global: 8192 };
@@ -418,9 +436,20 @@ export const assignment = z.object({
   // has listed the new one since.
   agentsBefore: z.array(resourceId).optional(),
   listed: z.boolean().optional(),
+  // Only for a comparison, whose missing agent must get the same ones.
+  instructions: text.optional(),
+  includeRelated: z.boolean().optional(),
 });
 
 export type Assignment = z.infer<typeof assignment>;
+
+// The result that the owner chose for a task. null removes the choice.
+export const keptRequest = z.strictObject({
+  taskId,
+  agentId: resourceId.nullable(),
+});
+
+export type KeptRequest = z.infer<typeof keptRequest>;
 
 // A request to an agent to send its work to GitHub.
 export const publishRequest = z.strictObject({
@@ -547,6 +576,8 @@ export type Activity = z.infer<typeof activity>;
 export const snapshot = z.object({
   activity: z.array(activity).optional(),
   assignments: z.array(assignment).optional(),
+  // The ID of the kept agent for each task ID.
+  kept: z.record(text, text).optional(),
   // The latest request of each agent that is not done.
   publications: z.array(publication).optional(),
   sources: z.array(sourceProject).optional(),
@@ -591,6 +622,7 @@ const globalRequest = launchRequest
     worktreeId: true,
     prNumber: true,
     revision: true,
+    comparison: true,
     comments: true,
     includeRelated: true,
   })
@@ -663,8 +695,6 @@ export type AgentChanges = z.infer<typeof agentChanges>;
 export const filePatch = z.object({ patch: z.string(), cut: z.boolean() });
 
 export type FilePatch = z.infer<typeof filePatch>;
-
-const commitId = text.regex(/^[a-f0-9]{40}$/);
 
 const version = z.object({ commit: commitId, date: text.optional() });
 

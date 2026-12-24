@@ -11,6 +11,7 @@ import {
 import { trackerOf } from "../../shared/tasks.ts";
 import { byKey } from "../sources/cache.ts";
 import {
+  NotStarted,
   createTimeout,
   execute,
   notInstalled,
@@ -239,7 +240,14 @@ export function createPaseo(run: typeof paseo = paseo): Orchestrator {
       source.root,
       ...(title ? ["--title", title] : []),
       "--no-background",
-    ]);
+    ]).catch((error: { killed?: boolean }) => {
+      // Without an answer in time, Paseo may still create it.
+      if (error.killed) throw error;
+      // The agent needs a second command, so it cannot have started.
+      throw new NotStarted(
+        "Paseo could not create the worktree, so Ducky started nothing. Check Paseo before retrying.",
+      );
+    });
     const result = z
       .object({
         workspaceId: z.string().min(1),

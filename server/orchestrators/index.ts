@@ -1,12 +1,13 @@
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { realpath } from "node:fs/promises";
-import { isAbsolute } from "node:path";
+import { isAbsolute, sep } from "node:path";
 import { promisify } from "node:util";
 import {
   orchestratorId,
   type Account,
   type Agent,
+  type ComparisonStart,
   type LaunchModel,
   type OrchestratorId,
   type Provider,
@@ -374,6 +375,7 @@ export async function describeAgents(
       }),
     ),
   ]);
+  const known = checkouts.flatMap(({ refs }) => [...refs.keys()]);
   const paths = await Promise.all(rows.map((a) => real(expandHome(a.cwd))));
   return rows.map(({ sourceId: _, parsableTitle, reusable, ...agent }, i) => {
     const path = paths[i];
@@ -382,10 +384,15 @@ export async function describeAgents(
     const checkout = checkouts.find((c) => c.refs.has(path));
     const branch =
       (refs.get(path) ?? checkout?.refs.get(path))?.branch || undefined;
+    // Worktrees can be inside the main checkout, so the longest path wins.
+    const place = known
+      .filter((root) => path === root || path.startsWith(root + sep))
+      .sort((a, b) => b.length - a.length)[0];
     const pr = local && parsableTitle.match(/\bPR\s*#(\d+)\b/i);
     const ids = local ? taskReferences(parsableTitle) : [];
     return {
       ...agent,
+      checkout: place,
       reusable: reusable && !!checkout,
       branch,
       branchRepository:
@@ -407,6 +414,40 @@ export async function defaultBranch(cwd: string) {
     "refs/remotes/origin/HEAD",
   ).catch(() => "");
   return base.startsWith("origin/") ? base : null;
+}
+
+// The latest commit of the default branch, or null without one. `latest` is false
+// when Git could not ask origin for it.
+export async function startCommit(
+  cwd: string,
+): Promise<ComparisonStart | null> {
+  const base = await defaultBranch(cwd);
+  if (!base) return null;
+  const branch = base.slice("origin/".length);
+  const ref = "refs/remotes/origin/" + branch;
+  const latest = await execute(
+    "git",
+    [
+      ...["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "origin"],
+      `+refs/heads/${branch}:${ref}`,
+    ],
+    {
+      ...options,
+      cwd,
+      timeout: 60_000,
+      env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
+    },
+  ).then(
+    () => true,
+    () => false,
+  );
+  const commit = await git(
+    cwd,
+    "rev-parse",
+    "--verify",
+    ref + "^{commit}",
+  ).catch(() => null);
+  return commit ? { commit, latest } : null;
 }
 
 export const uncommitted = (cwd: string) =>

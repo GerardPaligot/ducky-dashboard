@@ -137,6 +137,21 @@ The new agent has its own conversation. Its prompt says that the worktree is sha
 - Until the agent finishes, Ducky refuses to reuse the other agents of this worktree. It cannot stop a message that you send in Paseo or Orca, so do not send one. The panel of an agent names the others that share its worktree.
 - An existing worktree also has files that Git ignores, such as build output. A review there does not prove that a clean copy works. CI does that.
 
+### Compare two agents on one task
+
+Try the [sample comparison](http://127.0.0.1:4179/?demo#projects/browser/tasks/1004) first.
+
+1. Open a task and choose **Start two agents**. Choose the tool, account, model and reasoning of each. Both get the same profile, instructions and task. Only **dstack:auto** and **Custom** are available, because a comparison needs two agents that write code. This uses about twice the tokens of one run.
+2. Choose **Start both agents**. Each gets its own worktree, from the commit that the form shows. Ducky fetches the default branch when the form opens. If it cannot, the form says that a newer commit may exist.
+3. Choose **Compare results** in the task. Each side shows the status, the number of files, the added and removed lines, and the CI of the pull request if there is one. Files that both changed come first. Select a file to see both patches side by side.
+4. Choose **Keep this result** on the better one. The task then shows **Kept** on that agent, also after a restart. You can keep the other one instead or choose **Remove the mark**. The mark deletes, merges and pushes nothing, and both worktrees stay.
+
+If one agent does not start, the other continues. Choose **Start the missing agent** in the form, or **Start it** in the task later. It gets the same commit and instructions. If one agent is enough, choose **Dismiss** in the task. This browser then stops offering the other one. If a launch is not confirmed, Ducky keeps its place for five minutes, in case the agent appears late. **Start it** is hidden while a tool does not answer.
+
+You can compare any two agents of a task, also when you started them one at a time. Each needs its own worktree. Ducky refuses agents that work in the same one, even from different workspaces, or in the main checkout of the project, because Git does not know which agent made a change. While an agent works, its side says that the result is not final and updates after each refresh. If Ducky cannot read one side, the other stays readable.
+
+The second agent has its own saved defaults in this browser. **Reset defaults** restores Claude Code for it.
+
 ## Use Ducky from other devices
 
 Ducky stays on your Mac, next to your agents and credentials. A web server you control forwards its page through an SSH tunnel that the Mac opens, so nothing connects to the Mac from outside. The page shows work data and can start agents. Publish it only on a private network, and check that your employer allows it.
