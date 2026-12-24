@@ -10,7 +10,7 @@ import {
 } from "../components/AgentActions.tsx";
 import { AgentFields, useAgentChoice } from "../components/AgentFields.tsx";
 import { BlockedBy, RelatedOption } from "../components/TaskState.tsx";
-import { demoWorktree } from "../lib/demo.ts";
+import { demoCommenter, demoWorktree } from "../lib/demo.ts";
 import { linkedTasks, projectFor, type Entry } from "../lib/work.ts";
 import {
   canFixFeedback,
@@ -18,14 +18,17 @@ import {
   globalPrompt,
   launchPrompt,
   reviews,
+  unreadCommenter,
 } from "../../shared/launch.ts";
 import { repositoryOf, taskPRs } from "../../shared/links.ts";
 import {
+  commenter,
   instructionLimit,
   orchestratorNames,
   profiles,
   worktreeOffer,
   type Action,
+  type Commenter,
   type DuckyProject,
   type OrchestratorId,
   type ProfileId,
@@ -61,6 +64,13 @@ function initialInstructions(entry?: Entry) {
   }
   return "";
 }
+
+const readers: Record<Commenter["audience"], string> = {
+  public: "Everyone can read them, because this repository is public.",
+  internal:
+    "Everyone in the enterprise that owns this repository can read them.",
+  private: "Only people with access to this repository can read them.",
+};
 
 export function NewAgent(props: AgentProps) {
   const { data, demo, busy, cancel, tools } = props;
@@ -151,6 +161,24 @@ export function NewAgent(props: AgentProps) {
     : offer.data && "reason" in offer.data && offer.data.reason;
   const [separate, setSeparate] = useState(false);
   const worktreeId = separate ? undefined : existing;
+  const [posting, setPosting] = useState(false);
+  const poster = useQuery({
+    enabled: posting,
+    queryKey: ["commenter", project?.id],
+    gcTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+    queryFn: async ({ signal }) => {
+      if (demo) return demoCommenter;
+      const response = await fetch(`/api/projects/${project!.id}/commenter`, {
+        signal,
+      });
+      if (!response.ok) throw new Error();
+      return commenter.parse(await response.json());
+    },
+  });
+  const comments =
+    posting && !poster.isFetching && !poster.isError ? poster.data : undefined;
   const common = {
     requestId,
     ...(agent
@@ -175,6 +203,7 @@ export function NewAgent(props: AgentProps) {
       includeRelated,
       prNumber: pr?.number,
       revision: pr?.headRefOid,
+      comments,
     };
   const bound = entry?.kind === "Task" ? projectFor(entry, data) : undefined;
   const base = project
@@ -195,6 +224,7 @@ export function NewAgent(props: AgentProps) {
     (project && !sourcePR && (!task || (!demo && detail.isPending))) ||
     unsafePR ||
     offer.isFetching ||
+    (posting && !comments) ||
     (!pr && (selected.requiresPR || !!number)) ||
     (required && !instructions.trim());
   function submit() {
@@ -216,6 +246,7 @@ export function NewAgent(props: AgentProps) {
         onChange={(e) => {
           const id = profiles.find((p) => p.id === e.target.value)!.id;
           setProfile(id);
+          setPosting(false);
           choice.load(id);
         }}
       >
@@ -393,6 +424,30 @@ export function NewAgent(props: AgentProps) {
             )}
           </>
         )}
+        {project && profile === "reviewer" && (
+          <label className="related-option">
+            <input
+              type="checkbox"
+              checked={posting}
+              onChange={(e) => setPosting(e.target.checked)}
+            />
+            Post comments on the PR
+          </label>
+        )}
+        {posting &&
+          (comments ? (
+            <p>
+              {comments.account} will post the comments on GitHub.{" "}
+              {readers[comments.audience]}
+            </p>
+          ) : poster.isFetching ? (
+            <small role="status">Checking your GitHub account…</small>
+          ) : (
+            <p role="alert">
+              {unreadCommenter}{" "}
+              <button onClick={() => poster.refetch()}>Retry</button>
+            </p>
+          ))}
         <label>
           Instructions {required ? "(required)" : "(optional)"}
           <textarea

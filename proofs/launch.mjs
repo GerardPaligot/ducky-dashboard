@@ -49,6 +49,7 @@ try {
   let searches = 0;
   let prs = [];
   let offer;
+  let commenter;
   const launches = [];
   await page.clock.install();
   await page.route("**/*", (route) => {
@@ -86,6 +87,10 @@ try {
       return offer
         ? route.fulfill({ json: offer })
         : route.fulfill({ status: 502, json: { error: "Proof" } });
+    if (url.pathname.endsWith("/commenter"))
+      return commenter
+        ? route.fulfill({ json: commenter })
+        : route.fulfill({ status: 502, json: { error: "Proof" } });
     if (url.pathname.includes("/tasks/"))
       return route.fulfill({ json: { task, prs } });
     return route.fulfill({
@@ -104,6 +109,14 @@ try {
   const dialog = page.getByRole("dialog");
   const tool = dialog.getByLabel("Orchestrator");
   const button = (name) => dialog.getByRole("button", { name, exact: true });
+
+  async function eventually(check) {
+    const end = Date.now() + 6000;
+    while (!check()) {
+      assert.ok(Date.now() < end);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+  }
 
   async function losesOrca(submit, name) {
     await tool.selectOption("orca");
@@ -188,6 +201,39 @@ try {
   assert.equal(launches.at(-1).worktreeId, undefined);
   assert.equal(launches.at(-1).requestId, launches.at(-2).requestId);
   assert.doesNotMatch(launches.at(-1).prompt, /shared/);
+  // Comments wait for the account that posts them, and follow a change of it.
+  const posting = dialog.getByLabel("Post comments on the PR");
+  assert(!(await posting.isChecked()));
+  assert.equal(launches.at(-1).comments, undefined);
+  await posting.check();
+  await dialog.getByText("Ducky could not read your GitHub account.").waitFor();
+  assert(await button("Launch agent").isDisabled());
+  await page.screenshot({ path: output + "/launch-commenter-unread.png" });
+  commenter = { account: "sample-owner", audience: "private" };
+  await button("Retry").click();
+  await dialog.getByText("sample-owner will post the comments").waitFor();
+  await dialog.getByText("Only people with access").waitFor();
+  const changed = { account: "sample-other", audience: "internal" };
+  const shown = commenter;
+  commenter = changed;
+  await button("Launch agent").click();
+  await dialog.getByText("sample-other will post the comments").waitFor();
+  await dialog.getByText("Everyone in the enterprise").waitFor();
+  assert.deepEqual(launches.at(-1).comments, shown);
+  assert.match(launches.at(-1).prompt, /prints sample-owner,/);
+  await button("Launch agent").click();
+  await dialog.getByText("Proof", { exact: false }).last().waitFor();
+  await eventually(() => launches.at(-1).comments.account === "sample-other");
+  assert.deepEqual(launches.at(-1).comments, changed);
+  assert.match(launches.at(-1).prompt, /prints sample-other,/);
+  await button("Launch agent").click({ trial: true });
+  await posting.uncheck();
+  await button("Launch agent").click();
+  await eventually(() => !launches.at(-1).comments);
+  assert.doesNotMatch(launches.at(-1).prompt, /You may publish/);
+  console.log(
+    "comments need a known account, and show who posts after a change",
+  );
   console.log(
     "a refused shared launch keeps the form and offers a new worktree",
   );

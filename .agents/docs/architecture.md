@@ -54,6 +54,7 @@ page (browser/) ── GET /api/snapshot every 15 s ──▶ server (server/) �
 - **`DUCKY_REPOSITORY` is the followed checkout**, not this one. It sets the GitHub repository and the project for global runs.
 - **An account is never guessed.** `accountFor` in `shared/launch.ts` chooses it for the page and the server. A lost default gives no account. Names can be email addresses, so only `/api/accounts` returns them. Everything else holds the ID.
 - **Commands, not APIs.** The server runs CLIs that are already signed in, so it holds no credentials.
+- **Ducky never writes to GitHub.** Agents do, with `gh`, when the prompt allows it. `comments` in a launch holds the account and the audience that the form showed, and the server refuses the launch if either changed.
 - **Two listeners.** Port 4179 trusts this Mac. Port 4180 exists only with `DUCKY_PUBLIC_ORIGIN` and requires a paired device. The listener decides the rules, never a header.
 - **A release is a commit.** It comes from GitHub, never from this folder, except with `npm run release -- local`. The Mac service runs `~/.ducky/current`, a link to a folder made by `deploy/release.mjs`. The workspace is only for development. `server/storage/backups.ts` copies the database each day and before each release, on this Mac only.
 - **Ducky stays on the Mac.** The VPS only forwards requests through a tunnel that the Mac opens.

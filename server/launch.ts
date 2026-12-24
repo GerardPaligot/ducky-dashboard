@@ -10,6 +10,7 @@ import {
   launchName,
   launchPrompt,
   reviews,
+  unreadCommenter,
 } from "../shared/launch.ts";
 import { linksTask } from "../shared/links.ts";
 import {
@@ -203,6 +204,7 @@ export async function launch(
     instructions,
     includeRelated,
     comparison,
+    comments,
     prompt,
   } = request;
   const project = projects
@@ -231,6 +233,11 @@ export async function launch(
     return error(400, "Select a linked pull request.");
   if (profile === "custom" && !instructions.trim())
     return error(400, "Enter instructions.");
+  if (comments && (profile !== "reviewer" || !revision))
+    return error(
+      400,
+      "Only a PR reviewer on a known revision can post comments.",
+    );
   const { existingAgentId, worktreeId } = request;
   if (worktreeId && (existingAgentId || !prNumber))
     return error(
@@ -308,6 +315,20 @@ export async function launch(
   });
   if (expected !== prompt)
     return error(409, "Refresh the task and review the updated prompt.");
+  if (comments) {
+    const current = await services
+      .readCommenter(project.repository)
+      .catch(() => null);
+    if (!current) return error(502, unreadCommenter);
+    if (
+      current.account !== comments.account ||
+      current.audience !== comments.audience
+    )
+      return error(
+        409,
+        "Your GitHub account or the visibility of the repository changed. Check who can read the comments, then launch again.",
+      );
+  }
   const orchestrator = services.orchestrators.find(
     (o) => o.id === request.orchestrator,
   );

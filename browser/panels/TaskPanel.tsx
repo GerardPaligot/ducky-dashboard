@@ -18,7 +18,7 @@ import { AgentLink } from "../components/AgentLink.tsx";
 import { Publish } from "../components/Publish.tsx";
 import { TaskRelations, TaskState } from "../components/TaskState.tsx";
 import { Kept } from "../components/ui.tsx";
-import { reviewLabel } from "../lib/labels.ts";
+import { reviewLabel, unresolvedLabel } from "../lib/labels.ts";
 import { type Overlay } from "../lib/navigation.ts";
 import {
   age,
@@ -331,6 +331,7 @@ export function TaskPanel({
                 <small>
                   {pr.branch} · {pr.draft ? "Draft" : reviewLabel[pr.review]}
                 </small>
+                {unresolvedLabel(pr) && <small>{unresolvedLabel(pr)}</small>}
               </b>
               {pr.ci && <span className={pr.ci}>CI {pr.ci}</span>}
             </button>
@@ -354,7 +355,7 @@ export function TaskPanel({
                   Fix CI
                 </button>
               )}
-              {pr.review === "changes" && (
+              {(pr.review === "changes" || !!pr.unresolved) && (
                 <button
                   className="secondary"
                   onClick={() =>
