@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import {
+  accountFor,
   canFixFeedback,
   eligibleAgents,
   launchBranch,
@@ -11,7 +12,9 @@ import {
   launchRequest,
   orchestratorNames,
   profiles,
+  providerNames,
   taskContext,
+  type AccountChoices,
   type Assignment,
   type DuckyProject,
   type GlobalRequest,
@@ -21,6 +24,7 @@ import {
 import { taskErrors, taskLabel } from "../shared/tasks.ts";
 import { toolNames, unknownProject } from "./messages.ts";
 import {
+  NotStarted,
   cleanCheckout,
   defaultBranch,
   describeAgents,
@@ -60,12 +64,51 @@ export async function context(
   return { data, detail: taskContext.parse({ task, ...linked }) };
 }
 
+type Failure = { status: number; body: { error: string } };
+
+export async function readAccounts(
+  orchestrator: Orchestrator,
+  provider: GlobalRequest["provider"],
+): Promise<AccountChoices["accounts"] | Failure> {
+  const accounts = await orchestrator.accounts(provider).catch(() => null);
+  return (
+    accounts ?? {
+      status: 502,
+      body: {
+        error: `Ducky could not read the ${providerNames[provider]} accounts in ${orchestratorNames[orchestrator.id]}. Check that it is running.`,
+      },
+    }
+  );
+}
+
+export async function chooseAccount(
+  orchestrator: Orchestrator,
+  projects: Projects,
+  sourceId: string,
+  request: Pick<GlobalRequest, "orchestrator" | "provider" | "account">,
+): Promise<string | Failure> {
+  const accounts = await readAccounts(orchestrator, request.provider);
+  if (!Array.isArray(accounts)) return accounts;
+  const preferred = projects.preferredAccount(sourceId, request);
+  return (
+    accountFor({ accounts, preferred }, request.account)?.id ?? {
+      status: 409,
+      body: {
+        error: `Choose a ${providerNames[request.provider]} account that is signed in.`,
+      },
+    }
+  );
+}
+
 export async function validateModel(
   orchestrator: Orchestrator,
   { provider, model, reasoning }: GlobalRequest,
+  account?: string,
 ) {
   if (!model && !reasoning) return;
-  const choices = await orchestrator.models(provider).catch(() => null);
+  const choices = await orchestrator
+    .models(provider, account)
+    .catch(() => null);
   if (!choices)
     return {
       status: 502,
@@ -99,9 +142,9 @@ export async function launch(
     status,
     body: { error },
   });
-  const ok = (assignment: Assignment) => ({
+  const ok = (assignment: Assignment, accountChanged?: boolean) => ({
     status: 200,
-    body: { assignment },
+    body: { assignment, accountChanged },
   });
   const parsed = launchRequest
     .extend({ prompt: z.string().min(1).max(8192) })
@@ -146,10 +189,13 @@ export async function launch(
   if (profile === "custom" && !instructions.trim())
     return error(400, "Enter instructions.");
   const { existingAgentId } = request;
-  if (existingAgentId && (request.model || request.reasoning))
+  if (
+    existingAgentId &&
+    (request.account || request.model || request.reasoning)
+  )
     return error(
       400,
-      "Existing agents keep their current model and reasoning.",
+      "Existing agents keep their current account, model and reasoning.",
     );
   let data: Pick<Snapshot, "tasks" | "prs" | "errors">;
   let pr: PR | undefined;
@@ -203,41 +249,63 @@ export async function launch(
   const ref = sourceRef(source, request.orchestrator);
   if (!orchestrator || !ref)
     return error(409, unknownProject(request.orchestrator, catalog));
-  const problem = await validateModel(orchestrator, request);
+  let account: string | undefined;
+  if (!existingAgentId) {
+    const chosen = await chooseAccount(
+      orchestrator,
+      projects,
+      project.sourceId,
+      request,
+    );
+    if (typeof chosen !== "string") return chosen;
+    account = chosen;
+  }
+  const problem = await validateModel(orchestrator, request, account);
   if (problem) return problem;
   let previousUpdate: string | undefined;
   let workspaceId: string | undefined;
-  let start: () => Promise<{ agentId: string; workspaceId?: string }>;
+  let start: () => Promise<{
+    agentId: string;
+    workspaceId?: string;
+    account?: string;
+  }>;
   if (existingAgentId) {
-    const current = await directory();
-    if (
-      !projects
-        .visible(current.sources.map((d) => d.project))
-        .some((p) => p.id === project.id)
-    )
-      return error(404, "Refresh the project before sending.");
-    if (current.errors.length)
-      return error(
-        409,
-        `Ducky could not check ${toolNames(current.errors)}, where this checkout may be busy.`,
-      );
-    const inventory = await describeAgents(current, project.sourceId);
-    const eligible = () =>
-      eligibleAgents(
-        {
-          ...data,
-          projects: [project],
-          assignments: projects.assignments(projectId),
-          agents: inventory,
-          issues: [],
-        },
-        projectId,
-      ).find(
-        (a) =>
-          a.id === existingAgentId &&
-          a.orchestrator === request.orchestrator &&
-          a.provider === request.provider,
-      );
+    const readAgent = async () => {
+      const current = await directory();
+      if (
+        !projects
+          .visible(current.sources.map((d) => d.project))
+          .some((p) => p.id === project.id)
+      )
+        return error(404, "Refresh the project before sending.");
+      if (current.errors.length)
+        return error(
+          409,
+          `Ducky could not check ${toolNames(current.errors)}, where this checkout may be busy.`,
+        );
+      const inventory = await describeAgents(current, project.sourceId);
+      return () =>
+        eligibleAgents(
+          {
+            ...data,
+            projects: [project],
+            // This request must not make its own agent look busy.
+            assignments: projects
+              .assignments(projectId)
+              .filter((a) => a.requestId !== requestId),
+            agents: inventory,
+            issues: [],
+          },
+          projectId,
+        ).find(
+          (a) =>
+            a.id === existingAgentId &&
+            a.orchestrator === request.orchestrator &&
+            a.provider === request.provider,
+        );
+    };
+    const eligible = await readAgent();
+    if (typeof eligible !== "function") return eligible;
     const target = eligible();
     workspaceId = target?.workspace?.id;
     // Another request can claim the workspace during the checkout check. Nothing awaits after this.
@@ -253,17 +321,32 @@ export async function launch(
         error(409, "Select an idle project agent with a clean checkout.")
       );
     previousUpdate = target.updatedAt;
-    start = async () => {
-      await orchestrator.send(target, request.prompt);
-      return { agentId: target.id, workspaceId: target.workspace?.id };
+    account = target.account ?? projects.agentAccount(target.id);
+    const ready = async () => {
+      const again = await readAgent().catch(() => undefined);
+      const now = typeof again === "function" ? again() : undefined;
+      if (now?.updatedAt !== target.updatedAt || !(await cleanCheckout(target)))
+        throw new NotStarted(
+          "This agent or its checkout changed while the message waited. Ducky sent nothing.",
+        );
     };
+    start = async () => ({
+      ...(await orchestrator.send(
+        { ...target, account },
+        request.prompt,
+        ready,
+      )),
+      agentId: target.id,
+      workspaceId: target.workspace?.id,
+    });
   } else {
     const base = await defaultBranch(source.project.id);
     if (!base)
       return error(409, "Set origin/HEAD before launching a worktree.");
+    const input = { ...request, account: account! };
     start = () =>
       orchestrator.launch(ref, base, launchBranch(requestId), {
-        ...request,
+        ...input,
         title:
           (taskId ? taskLabel(taskId) : "PR #" + prNumber) + " · " + profile,
       });
@@ -290,11 +373,16 @@ export async function launch(
     return replay() ?? error(409, "Refresh the launch history.");
   if (workspaceId) sending.add(workspaceId);
   try {
-    const launched = await start();
+    const { account: used, ...launched } = await start();
     const confirmed: Assignment = { ...record, ...launched, status: "started" };
     projects.confirm(confirmed);
-    return ok(confirmed);
-  } catch {
+    projects.rememberAccount(launched.agentId, used);
+    return ok(confirmed, used !== account || undefined);
+  } catch (problem) {
+    if (problem instanceof NotStarted) {
+      projects.release(requestId);
+      return error(409, problem.message);
+    }
     return ok(record);
   } finally {
     if (workspaceId) sending.delete(workspaceId);

@@ -5,6 +5,7 @@ import { isAbsolute } from "node:path";
 import { promisify } from "node:util";
 import {
   orchestratorId,
+  type Account,
   type Agent,
   type LaunchModel,
   type OrchestratorId,
@@ -44,6 +45,7 @@ export type InventoryAgent = Pick<
   | "url"
   | "launchId"
   | "taskId"
+  | "account"
 > & {
   path: string;
   cwd: string;
@@ -61,6 +63,7 @@ export interface SourceRef {
 export interface LaunchInput {
   requestId: string;
   provider: Provider;
+  account: string;
   model?: string;
   reasoning?: string;
   taskId?: string;
@@ -68,24 +71,34 @@ export interface LaunchInput {
   prompt: string;
 }
 
+// Thrown while no agent has received anything, so the request may be sent again.
+export class NotStarted extends Error {}
+
 export interface Orchestrator {
   id: OrchestratorId;
   // null when the CLI is not installed; throws when installed but not answering.
   inventory(): Promise<Inventory | null>;
-  models(provider: Provider): Promise<LaunchModel[]>;
+  accounts(provider: Provider): Promise<Account[]>;
+  models(provider: Provider, account?: string): Promise<LaunchModel[]>;
   createWorkspace(
     source: SourceRef,
     base: string,
     branch: string,
     title: string,
   ): Promise<{ id: string; name: string }>;
+  // `account` is absent from the answers when the tool may have used another one.
   launch(
     source: SourceRef,
     base: string,
     branch: string,
     request: LaunchInput,
-  ): Promise<{ agentId: string; workspaceId: string }>;
-  send(agent: Agent, prompt: string): Promise<void>;
+  ): Promise<{ agentId: string; workspaceId: string; account?: string }>;
+  // `ready` throws when the agent became busy. A tool that waits calls it again.
+  send(
+    agent: Agent,
+    prompt: string,
+    ready: () => Promise<void>,
+  ): Promise<{ account?: string }>;
   stop?(agent: Agent): Promise<void>;
   open?(agent: Agent): Promise<void>;
 }

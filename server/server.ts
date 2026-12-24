@@ -11,6 +11,8 @@ import { visibleActivity } from "../shared/attention.ts";
 import { globalPrompt } from "../shared/launch.ts";
 import { repositoryOf } from "../shared/links.ts";
 import {
+  accountDefault,
+  accountId,
   action,
   notificationChoices,
   orchestratorId,
@@ -39,9 +41,16 @@ import { bindProject, boundProjects } from "./bindings.ts";
 import { readChanges, readPatch } from "./changes.ts";
 import { expandHome } from "./config.ts";
 import { connect, localReferences } from "./connections.ts";
-import { context, launch, validateModel } from "./launch.ts";
+import {
+  chooseAccount,
+  context,
+  launch,
+  readAccounts,
+  validateModel,
+} from "./launch.ts";
 import { toolErrors, unknownProject } from "./messages.ts";
 import {
+  NotStarted,
   cleanCheckout,
   defaultBranch,
   describeAgents,
@@ -113,11 +122,11 @@ export function createDucky(services: Services, publicOrigin?: string) {
     assignments: Assignment[],
     workspaceId?: string,
   ) {
-    const inventory = found.map((agent) =>
-      agent.taskId && !isTask(agent.taskId)
-        ? { ...agent, taskId: undefined }
-        : agent,
-    );
+    const inventory = found.map((agent) => ({
+      ...agent,
+      account: agent.account ?? projects.agentAccount(agent.id),
+      taskId: agent.taskId && isTask(agent.taskId) ? agent.taskId : undefined,
+    }));
     // Every chat in an Orca workspace has its launch id. With several, Ducky
     // cannot tell which one it started, so the launch stays unconfirmed.
     const launched = (
@@ -316,6 +325,45 @@ export function createDucky(services: Services, publicOrigin?: string) {
       activity: visibleActivity(activity.list(), connected),
     });
   }
+  // The checkout where a run from outside a project starts.
+  async function placeRun(
+    catalog: Catalog,
+    orchestrator: OrchestratorId,
+    taskId?: string,
+  ) {
+    const failure = (status: number, error: string) => ({ status, error });
+    const visible = projects.visible(catalog.sources.map((d) => d.project));
+    const bound = taskId
+      ? await boundProjects(
+          services,
+          // A tool that does not answer hides the projects only it knows.
+          catalog.errors.length ? projects.list() : visible,
+          taskId,
+        )
+      : [];
+    if (!bound)
+      return failure(
+        502,
+        "Could not check which project this task belongs to. Retry, or start it from its project.",
+      );
+    if (taskId && issueRepository(taskId) && !bound.length)
+      return failure(409, "Link this repository as a project first.");
+    if (new Set(bound.map((p) => p.sourceId)).size > 1)
+      return failure(
+        409,
+        "This task belongs to several bound projects. Start it from a project.",
+      );
+    if (bound.some((p) => !visible.some((v) => v.id === p.id)))
+      return failure(502, toolErrors(catalog)[catalog.errors[0]]!);
+    const checkouts = catalog.sources.filter((d) =>
+      bound.length ? d.project.id === bound[0].sourceId : d.project.canStart,
+    );
+    const current =
+      checkouts.find((d) => d.handles[orchestrator]) ?? checkouts[0];
+    return current
+      ? { current, bound }
+      : failure(403, "Enable the current repository in Settings first.");
+  }
   const notify = (to: Subscription, message: Message) =>
     services.sendPush(to, message, devices.pushKeys(), publicOrigin!);
   let backupError: string | undefined;
@@ -405,6 +453,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
           "/api/selection",
           "/api/projects",
           "/api/launch",
+          "/api/accounts",
         ].includes(url.pathname)
       ) {
         if (
@@ -498,6 +547,28 @@ export function createDucky(services: Services, publicOrigin?: string) {
           );
           return json(result.status, result.body);
         }
+        if (url.pathname === "/api/accounts") {
+          const parsed = accountDefault.safeParse(value);
+          if (!parsed.success)
+            return json(400, { error: "Choose an account." });
+          const { sourceId, orchestrator: id, provider, account } = parsed.data;
+          if (!projects.enabled().has(sourceId))
+            return json(403, { error: "Enable this project first." });
+          const orchestrator = services.orchestrators.find((o) => o.id === id);
+          if (!orchestrator)
+            return json(400, { error: "Choose a configured orchestrator." });
+          if (account) {
+            const accounts = await readAccounts(orchestrator, provider);
+            if (!Array.isArray(accounts))
+              return json(accounts.status, accounts.body);
+            if (!accounts.some((a) => a.id === account && a.usable))
+              return json(409, {
+                error: "This account was removed or signed out.",
+              });
+          }
+          projects.preferAccount(parsed.data);
+          return json(200, { ok: true });
+        }
         if (url.pathname !== "/api/action") {
           if (writing)
             return json(409, {
@@ -543,44 +614,10 @@ export function createDucky(services: Services, publicOrigin?: string) {
         if (request.data.type === "start") {
           const run = request.data;
           tool = run.orchestrator;
-          const visible = projects.visible(
-            catalog.sources.map((d) => d.project),
-          );
-          const bound = run.taskId
-            ? await boundProjects(
-                services,
-                // A tool that does not answer hides the projects only it knows.
-                catalog.errors.length ? projects.list() : visible,
-                run.taskId,
-              )
-            : [];
-          if (!bound)
-            return json(502, {
-              error:
-                "Could not check which project this task belongs to. Retry, or start it from its project.",
-            });
-          if (run.taskId && issueRepository(run.taskId) && !bound.length)
-            return json(409, {
-              error: "Link this repository as a project first.",
-            });
-          if (new Set(bound.map((p) => p.sourceId)).size > 1)
-            return json(409, {
-              error:
-                "This task belongs to several bound projects. Start it from a project.",
-            });
-          if (bound.some((p) => !visible.some((v) => v.id === p.id)))
-            return json(502, { error: toolErrors(catalog)[catalog.errors[0]] });
-          const checkouts = catalog.sources.filter((d) =>
-            bound.length
-              ? d.project.id === bound[0].sourceId
-              : d.project.canStart,
-          );
-          const current =
-            checkouts.find((d) => d.handles[run.orchestrator]) ?? checkouts[0];
-          if (!current)
-            return json(403, {
-              error: "Enable the current repository in Settings first.",
-            });
+          const place = await placeRun(catalog, tool, run.taskId);
+          if ("error" in place)
+            return json(place.status, { error: place.error });
+          const { current, bound } = place;
           if (profiles.find((p) => p.id === run.profile)?.requiresPR)
             return json(400, {
               error: "Select a linked pull request from a project task.",
@@ -614,7 +651,20 @@ export function createDucky(services: Services, publicOrigin?: string) {
             return json(409, {
               error: unknownProject(run.orchestrator, catalog),
             });
-          const problem = await validateModel(orchestrator, run);
+          if (run.sourceId && run.sourceId !== current.project.id)
+            return json(409, {
+              error:
+                "This task now belongs to another project. Check the account, then start again.",
+            });
+          const account = await chooseAccount(
+            orchestrator,
+            projects,
+            current.project.id,
+            run,
+          );
+          if (typeof account !== "string")
+            return json(account.status, account.body);
+          const problem = await validateModel(orchestrator, run, account);
           if (problem) return json(problem.status, problem.body);
           if (!projects.enabled().has(current.project.id))
             return json(403, { error: "Project disabled." });
@@ -642,17 +692,24 @@ export function createDucky(services: Services, publicOrigin?: string) {
               }
             : undefined;
           if (record) projects.reserve(record, digest);
-          const launched = await orchestrator.launch(
-            source,
-            base,
-            "ducky/global-" + run.requestId,
-            run,
-          );
+          const { account: used, ...launched } = await orchestrator
+            .launch(source, base, "ducky/global-" + run.requestId, {
+              ...run,
+              account,
+            })
+            .catch((error) => {
+              if (error instanceof NotStarted) projects.release(run.requestId);
+              throw error;
+            });
           const { agentId } = launched;
           projects.confirmGlobal(run.requestId, agentId);
           if (record)
             projects.confirm({ ...record, ...launched, status: "started" });
-          return json(200, { id: agentId });
+          projects.rememberAccount(agentId, used);
+          return json(200, {
+            id: agentId,
+            accountChanged: used !== account || undefined,
+          });
         }
         const { type, id } = request.data;
         const target = (await describeAgents(catalog)).find((a) => a.id === id);
@@ -711,7 +768,44 @@ export function createDucky(services: Services, publicOrigin?: string) {
         );
         if (!orchestrator)
           return json(400, { error: "Choose a configured orchestrator." });
-        return json(200, await orchestrator.models(choice.data));
+        const { data: account } = accountId
+          .optional()
+          .safeParse(url.searchParams.get("account") ?? undefined);
+        return json(200, await orchestrator.models(choice.data, account));
+      }
+      if (url.pathname === "/api/accounts") {
+        const params = Object.fromEntries(url.searchParams);
+        const choice = provider.safeParse(params.provider);
+        const orchestrator = services.orchestrators.find(
+          (o) => o.id === params.orchestrator,
+        );
+        if (!choice.success || !orchestrator)
+          return json(400, { error: "Choose a tool and a provider." });
+        // `project` is a checkout. `run` is the task of a run, or empty.
+        let sourceId: string | undefined = params.project;
+        if (params.run !== undefined) {
+          const place = await placeRun(
+            await directory(),
+            orchestrator.id,
+            params.run || undefined,
+          );
+          if ("error" in place)
+            return json(place.status, { error: place.error });
+          sourceId = place.current.project.id;
+        }
+        const accounts = await readAccounts(orchestrator, choice.data);
+        if (!Array.isArray(accounts))
+          return json(accounts.status, accounts.body);
+        return json(200, {
+          accounts,
+          sourceId,
+          preferred:
+            sourceId &&
+            projects.preferredAccount(sourceId, {
+              orchestrator: orchestrator.id,
+              provider: choice.data,
+            }),
+        });
       }
       if (url.pathname === "/api/asana-projects") {
         const q = url.searchParams.get("q")?.trim() ?? "";
@@ -785,6 +879,8 @@ export function createDucky(services: Services, publicOrigin?: string) {
         });
       if (error instanceof IssueProblem)
         return json(error.status, { error: error.message });
+      if (error instanceof NotStarted)
+        return json(409, { error: error.message });
       if (error instanceof RestrictedTask)
         return json(403, { error: error.message });
       const name = tool ? orchestratorNames[tool] : "the agent tool";

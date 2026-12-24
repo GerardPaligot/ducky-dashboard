@@ -2,6 +2,8 @@ import {
   id,
   profiles,
   provider,
+  type Account,
+  type AccountChoices,
   type Agent,
   type GlobalRequest,
   type LaunchRequest,
@@ -35,6 +37,16 @@ export function globalPrompt(request: GlobalRequest): string {
   ]
     .filter(Boolean)
     .join("\n");
+}
+
+// A default that is gone or signed out never falls back to another account.
+export function accountFor(
+  { accounts, preferred }: AccountChoices,
+  picked?: string,
+): Account | undefined {
+  const only = accounts.length === 1 ? accounts[0].id : undefined;
+  const id = picked ?? preferred ?? only;
+  return accounts.find((a) => a.id === id && a.usable);
 }
 
 export function canFixFeedback(pr: PR): boolean {

@@ -95,6 +95,10 @@ try {
       return route.fulfill({ status: 409, json: { error: "Proof." } });
     }
     if (url.pathname === "/api/models") return route.fulfill({ json: [] });
+    if (url.pathname === "/api/accounts")
+      return route.fulfill({
+        json: { accounts: [{ id: "one", name: "One", usable: true }] },
+      });
     if (url.pathname.includes("/tasks/")) {
       opened.push(url.pathname);
       return route.fulfill({
