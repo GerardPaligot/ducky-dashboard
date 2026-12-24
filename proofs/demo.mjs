@@ -666,6 +666,22 @@ try {
   await count.waitFor();
   await noCI.getByText("No agents", { exact: true }).waitFor();
   await shots("pulls-dark");
+  // The feed narrows the list, so the width of the window does not decide.
+  await page.locator("article").waitFor();
+  for (const width of [1220, 1300, 1001]) {
+    await page.setViewportSize({ width, height: 1000 });
+    assert.deepEqual(
+      await map
+        .locator(".pull b")
+        .evaluateAll((titles) =>
+          titles
+            .filter((el) => el.scrollWidth > el.clientWidth)
+            .map((el) => el.textContent),
+        ),
+      [],
+    );
+    if (width === 1220) await shots("pulls-feed");
+  }
   await page.setViewportSize({ width: 390, height: 844 });
   assert(await map.evaluate((el) => el.scrollWidth <= el.clientWidth));
   assert(await count.isVisible());
