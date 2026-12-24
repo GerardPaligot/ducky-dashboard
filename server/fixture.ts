@@ -46,6 +46,7 @@ export const unwatched = {
     state: "OPEN" as const,
     base: "develop",
   }),
+  readBranch: async () => ({ pushed: true }),
   sendPush: async () => true,
 };
 

@@ -40,6 +40,13 @@ page (browser/) ── GET /api/snapshot every 15 s ──▶ server (server/) �
 5. The start is a normal launch with a `gate`. It checks the switch, the limit, the age of the last check and that the plan still exists. It runs just before the ID is reserved, with no wait in between, and again when Orca's turn comes.
 6. The launch record is the only proof of a start. A plan with a confirmed record is deleted. With another record, or with an existing `ducky/` branch after a database restore, it is `unconfirmed` and never starts again.
 
+## A request to send work
+
+1. `server/publish.ts` finds the worktrees with work that GitHub does not have, and the one agent of each that can send it. It reads Git first and asks GitHub only when something is left. Only the overview does this, because a project does not know every agent of a worktree.
+2. The page shows the message of `shared/publish.ts`. `POST /api/publish` reads everything again without the cache, rebuilds the message and refuses a mismatch.
+3. The request is reserved, sent and confirmed like a launch, in the same turn of the worktree. This route is the only one that sends to a checkout with changes.
+4. The request is over when GitHub has the work. Until then, `publicationState` says if it was sent, is not confirmed, or left work that is not pushed.
+
 ## An update
 
 1. `server/sources/main.ts` reads the commits of `main` and their CI with one `gh` call. `server/updates.ts` offers the latest one that passed and is newer than the live release.

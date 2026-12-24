@@ -9,6 +9,7 @@ import {
 } from "../shared/schema.ts";
 import { type Orchestrator } from "./orchestrators/index.ts";
 import { type Send } from "./push.ts";
+import { type Branch } from "./sources/github.ts";
 import { type AgentHints } from "./sources/index.ts";
 import { openProjects } from "./storage/projects.ts";
 import { type Updates } from "./updates.ts";
@@ -26,6 +27,13 @@ export interface Services {
     base: string;
     commit?: string;
   }>;
+  // Whether GitHub has this commit, and the open pull request of the branch.
+  readBranch(
+    repository: string,
+    branch: string,
+    commit: string,
+    fresh?: boolean,
+  ): Promise<Branch>;
   readTaskDetail(id: string, repository: string): Promise<Task>;
   readTaskPRs(
     task: Task,

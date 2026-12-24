@@ -6,6 +6,7 @@ import {
   repositoryOf,
   taskPRs,
 } from "../../shared/links.ts";
+import { publicationLabels, publicationState } from "../../shared/publish.ts";
 import {
   type Agent,
   type DuckyProject,
@@ -273,7 +274,14 @@ export function queue(data: Snapshot) {
     });
   for (const agent of data.agents) {
     const need = agentNeeds(agent);
-    if (need)
+    const state = publicationState(agent, data.publications);
+    if (state === "not-pushed" && need !== "agent-failed")
+      items.push({
+        entry: agentEntry(agent),
+        tone: "waiting",
+        reason: publicationLabels[state],
+      });
+    else if (need)
       items.push({
         entry: agentEntry(agent),
         tone: agent.status,

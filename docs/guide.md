@@ -227,6 +227,22 @@ After 15 minutes without using Ducky, **Overview** starts with **Since you left*
 
 Open an agent and read **Changes**. It lists the files that differ from the default branch in the agent's checkout, including work that is not committed. Select a file to read its changes. Files that Git ignores are never shown. Ducky says so when several agents share the checkout. The CI result appears when the linked pull request has one. Ducky only reads the checkout.
 
+## Send an agent's work to GitHub
+
+When a finished or idle agent has uncommitted changes or commits that are not on GitHub, its panel and its task show a button. **Open PR** is for a branch without an open pull request. **Push to #13** updates the one that is open.
+
+1. Choose the button. Check the branch, the number of changed files and the complete message.
+2. For a new pull request, choose whether to **Open as a draft**. Ducky remembers the choice for this project.
+3. Choose **Send**. The agent runs the checks of the project, commits its own work, pushes its branch and opens or updates the pull request. If a check fails, it stops without pushing. Ducky itself writes nothing to Git or GitHub.
+
+The message allows this action only. It forbids a force push, a merge and a push to the default branch. A new pull request gets a line that links it to the task: `Fixes #12`, or `Asana:` with the address of the task. The task is the one the agent started with, even if you reused the agent later. When Ducky does not know it, or found it only by a matching name, the confirmation says that no task will be linked.
+
+- **Request sent** stays until the agent finishes. If its work is still not on GitHub then, the agent is in **Needs attention** with **Not pushed**. Open it to read why.
+- **Not confirmed** means that Paseo or Orca did not answer. Ducky never sends the message again by itself, and starts no other agent in that worktree until the agent shows new activity.
+- The button is disabled, with the reason, when another agent works in the same worktree, when Paseo, Orca or GitHub does not answer, or when the agent cannot receive a message.
+- When several agents share a worktree, only the last one that could edit it has the button.
+- There is no button for work in the main checkout of the project, on the default branch, or on a detached HEAD.
+
 ## Interpret live results
 
 - Check **Needs attention** for completed sessions that Paseo or Orca marks as unread. Choose **View all** to see the full queue. Reading a failed run there also clears it. Ducky leaves the read state to the tool. Agents waiting on subagents or background work count as running.

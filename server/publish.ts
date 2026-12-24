@@ -1,0 +1,311 @@
+import { createHash } from "node:crypto";
+import { publishPrompt } from "../shared/publish.ts";
+import {
+  id,
+  orchestratorNames,
+  profiles,
+  publishRequest,
+  type Agent,
+  type Assignment,
+  type Publication,
+  type Unsent,
+} from "../shared/schema.ts";
+import { countChanges } from "./changes.ts";
+import { expandHome } from "./config.ts";
+import { toolNames } from "./messages.ts";
+import {
+  NotStarted,
+  defaultBranch,
+  git,
+  real,
+  uncommitted,
+  worktrees,
+  type Catalog,
+} from "./orchestrators/index.ts";
+import { type Projects, type Services } from "./services.ts";
+import { byKey, inBatches } from "./sources/cache.ts";
+import { alone, busy } from "./worktrees.ts";
+
+const settled = (agent: Agent) =>
+  ["idle", "done", "failed"].includes(agent.status);
+
+const canSend = (agent: Agent) => ["idle", "done"].includes(agent.status);
+
+// An agent that Ducky did not start may have written before it was reused.
+const onlyReads = (agent: Agent, assignments: Assignment[]) => {
+  const given = assignments.filter(
+    (a) => a.agentId === agent.id || a.existingAgentId === agent.id,
+  );
+  return (
+    given.some((a) => !a.existingAgentId) &&
+    given.every((a) => !profiles.find((p) => p.id === a.profile)!.edits)
+  );
+};
+
+// The one agent of a worktree that may send its work.
+const ownerOf = (agents: Agent[], assignments: Assignment[]) =>
+  agents
+    .filter((a) => !onlyReads(a, assignments))
+    .sort(
+      (a, b) =>
+        Number(canSend(b)) - Number(canSend(a)) ||
+        Date.parse(b.updatedAt) - Date.parse(a.updatedAt),
+    )
+    .at(0);
+
+function whyBlocked(
+  agent: Agent,
+  path: string,
+  catalog: Catalog,
+  assignments: Assignment[],
+  publications: Publication[],
+) {
+  const tool = orchestratorNames[agent.orchestrator];
+  const last =
+    publications.find(
+      (p) => p.agentId === agent.id && p.previousUpdate === agent.updatedAt,
+    ) ??
+    assignments.find(
+      (a) =>
+        a.existingAgentId === agent.id && a.previousUpdate === agent.updatedAt,
+    );
+  if (last)
+    return last.status === "uncertain"
+      ? `The last message was not confirmed. Check the agent in ${tool}.`
+      : "The agent has not started on the last message yet.";
+  if (busy(catalog, path, assignments, publications))
+    return "Another agent is working in this worktree.";
+  if (!agent.reusable || !id.safeParse(agent.id).success)
+    return agent.orchestrator === "orca"
+      ? "Orca sends messages to chat agents only."
+      : `${tool} cannot send a message to this agent.`;
+}
+
+// Reading the files of a large checkout is slow, and a settled agent rarely has
+// new ones. Its activity and its commit are in the key, so they are never late.
+const knownChanges = byKey(
+  (key) => uncommitted(key.split("\0")[0]),
+  60,
+  undefined,
+  1024,
+);
+
+// Finds the work that GitHub does not have, and the agent that can send it.
+// `sent` holds the agents whose worktree has nothing left. A worktree that could
+// not be read is in neither.
+export async function readWork(
+  services: Pick<Services, "readBranch">,
+  projects: Projects,
+  catalog: Catalog,
+  rows: Agent[],
+  workTaskOf: (agent: Agent) => string | undefined,
+  // For a request that is about to be sent. It must not block itself.
+  sending?: { requestId: string },
+) {
+  const unsent = new Map<string, Unsent>();
+  const sent = new Set<string>();
+  const assignments = projects.allAssignments();
+  const publications = projects
+    .publications()
+    .filter((p) => p.requestId !== sending?.requestId);
+  const places = new Map<string, Agent[]>();
+  await Promise.all(
+    rows.filter(settled).map(async (agent) => {
+      const path = agent.workspace?.id;
+      if (!path || !agent.cwd) return;
+      // An agent that works outside its workspace has no worktree of its own.
+      if ((await real(expandHome(agent.cwd))) !== path) return;
+      places.set(path, [...(places.get(path) ?? []), agent]);
+    }),
+  );
+  const checkouts = new Set(catalog.sources.map((s) => s.project.id));
+  const found = await Promise.all(
+    catalog.sources.map(async ({ project }) => {
+      const { id: sourceId, repository } = project;
+      const paths = [...places.keys()].filter(
+        (path) => catalog.workspaces.get(path)?.root === sourceId,
+      );
+      if (!repository || !paths.length) return [];
+      const [trees, base] = await Promise.all([
+        worktrees(sourceId).catch(() => undefined),
+        defaultBranch(sourceId),
+      ]);
+      if (!trees || !base) return [];
+      return paths.flatMap((path) => {
+        const tree = trees.get(path);
+        return tree?.branch &&
+          !tree.main &&
+          !checkouts.has(path) &&
+          "origin/" + tree.branch !== base
+          ? [{ path, sourceId, repository, base, ...tree }]
+          : [];
+      });
+    }),
+  );
+  await inBatches(
+    found.flat(),
+    async ({ path, sourceId, repository, base, branch, head }) => {
+      const agents = places.get(path)!;
+      const activity = agents.map((a) => a.id + a.updatedAt).sort();
+      const local = await Promise.all([
+        sending
+          ? uncommitted(path)
+          : knownChanges([path, head, ...activity].join("\0")),
+        git(
+          path,
+          ...["rev-list", "--max-count=1", head],
+          ...["--not", "--remotes=origin"],
+        ),
+      ]).catch(() => undefined);
+      if (!local) return;
+      const [changes, ahead] = local;
+      const remote =
+        changes || ahead
+          ? await services
+              .readBranch(repository, branch, head, !!sending)
+              .catch(() => undefined)
+          : { pushed: true };
+      if (!changes && remote?.pushed) {
+        for (const agent of agents) sent.add(agent.id);
+        return;
+      }
+      const agent = ownerOf(agents, assignments);
+      if (!agent) return;
+      const files = await countChanges(path, "origin/" + branch)
+        .catch(() => countChanges(path, base))
+        .catch(() => undefined);
+      if (files === undefined) return;
+      unsent.set(agent.id, {
+        repository,
+        branch,
+        base: base.slice("origin/".length),
+        files,
+        prNumber: remote?.prNumber,
+        taskId: workTaskOf(agent),
+        draft: projects.prefersDraft(sourceId),
+        blocked: catalog.errors.length
+          ? `Ducky could not check ${toolNames(catalog.errors)}.`
+          : !remote
+            ? "Ducky could not check the branch on GitHub."
+            : whyBlocked(agent, path, catalog, assignments, publications),
+      });
+    },
+  );
+  return { unsent, sent };
+}
+
+const nothing = " Ducky sent nothing.";
+
+// Sends one request to the agent that did the work. Its checkout has changes, so
+// the rules of a reused agent do not apply here.
+export async function publish(
+  services: Services,
+  projects: Projects,
+  read: () => Promise<{
+    catalog: Catalog;
+    rows: Agent[];
+    workTaskOf: (agent: Agent) => string | undefined;
+  }>,
+  value: unknown,
+) {
+  const error = (status: number, error: string) => ({
+    status,
+    body: { error },
+  });
+  const ok = (publication: Publication, accountChanged?: boolean) => ({
+    status: 200,
+    body: { publication, accountChanged },
+  });
+  const parsed = publishRequest.safeParse(value);
+  if (!parsed.success) return error(400, "Open the confirmation again.");
+  const request = parsed.data;
+  const { requestId, agentId, updatedAt, draft, prompt } = request;
+  const digest = createHash("sha256")
+    .update(JSON.stringify(request))
+    .digest("hex");
+  const replay = () => {
+    const previous = projects.previousPublication(requestId, digest);
+    if (previous === null)
+      return error(409, "This request ID was already used.");
+    if (previous) return ok(previous);
+  };
+  const check = async () => {
+    const { catalog, rows, workTaskOf } = await read();
+    if (catalog.errors.length)
+      throw new NotStarted(
+        `Ducky could not check ${toolNames(catalog.errors)}.` + nothing,
+      );
+    const agent = rows.find((a) => a.id === agentId);
+    if (!agent?.workspace)
+      throw new NotStarted("This agent is no longer available." + nothing);
+    if (!canSend(agent) || agent.updatedAt !== updatedAt)
+      throw new NotStarted(
+        "This agent worked since you opened the confirmation." + nothing,
+      );
+    const { id: path } = agent.workspace;
+    const work = await readWork(
+      services,
+      projects,
+      catalog,
+      rows.filter((a) => a.workspace?.id === path),
+      workTaskOf,
+      { requestId },
+    );
+    const unsent = work.unsent.get(agentId);
+    if (!unsent)
+      throw new NotStarted("This agent has no work to send." + nothing);
+    if (unsent.blocked) throw new NotStarted(unsent.blocked + nothing);
+    if (publishPrompt(unsent, draft) !== prompt)
+      throw new NotStarted(
+        "The branch or its pull request changed." +
+          nothing +
+          " Check the updated request.",
+      );
+    const { root } = catalog.workspaces.get(path)!;
+    return { agent, sourceId: root, prNumber: unsent.prNumber };
+  };
+  const existing = replay();
+  if (existing) return existing;
+  const begin = async () => {
+    // A repeated request may have waited for the first one.
+    const previous = replay();
+    if (previous) return previous;
+    const { agent, sourceId, prNumber } = await check();
+    const orchestrator = services.orchestrators.find(
+      (o) => o.id === agent.orchestrator,
+    )!;
+    const record: Publication = {
+      requestId,
+      agentId,
+      sourceId,
+      prNumber,
+      draft: prNumber ? undefined : draft,
+      status: "uncertain",
+      createdAt: new Date().toISOString(),
+      previousUpdate: updatedAt,
+    };
+    if (!projects.reservePublication(record, digest))
+      return replay() ?? error(409, "This agent already has a request.");
+    try {
+      const { account } = await orchestrator.send(agent, prompt, async () => {
+        await check();
+      });
+      const confirmed: Publication = { ...record, status: "started" };
+      projects.savePublication(confirmed);
+      projects.rememberAccount(agentId, account);
+      return ok(confirmed, account !== agent.account || undefined);
+    } catch (problem) {
+      if (!(problem instanceof NotStarted)) return ok(record);
+      projects.releasePublication(requestId);
+      throw problem;
+    }
+  };
+  try {
+    // Launches wait for their turn in the same worktree.
+    const agent = (await read()).rows.find((a) => a.id === agentId);
+    return await alone(agent?.workspace?.id ?? agentId, begin);
+  } catch (problem) {
+    if (problem instanceof NotStarted) return error(409, problem.message);
+    throw problem;
+  }
+}
