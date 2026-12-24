@@ -35,6 +35,7 @@ export function Empty({ children }: { children: ReactNode }) {
 }
 
 export function Checks({ pr }: { pr: PR }) {
+  if (!pr.ci) return null;
   const Icon = checkIcon[pr.ci];
   const count = pr.checks?.length;
   return (

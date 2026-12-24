@@ -126,13 +126,9 @@ export async function toPR(
       status: checkStatus(c),
     }));
   const states = new Set(checks.map((c) => c.status));
-  const ci = states.has("failed")
-    ? "failed"
-    : states.has("pending")
-      ? "pending"
-      : states.size === 1 && states.has("passed")
-        ? "passed"
-        : "unknown";
+  const ci = (["failed", "pending", "unknown", "passed"] as const).find(
+    (status) => states.has(status),
+  );
   const decision = row.reviewDecision;
   const changes =
     decision === "CHANGES_REQUESTED" ||

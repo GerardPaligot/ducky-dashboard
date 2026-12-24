@@ -163,7 +163,7 @@ After 15 minutes without using Ducky, **Overview** starts with **Since you left*
 
 ## Review an agent's changes
 
-Open an agent and read **Changes**. It lists the files that differ from the default branch in the agent's checkout, including work that is not committed. Select a file to read its changes. Files that Git ignores are never shown. Ducky says so when several agents share the checkout. CI results appear when a pull request is linked. Ducky only reads the checkout.
+Open an agent and read **Changes**. It lists the files that differ from the default branch in the agent's checkout, including work that is not committed. Select a file to read its changes. Files that Git ignores are never shown. Ducky says so when several agents share the checkout. The CI result appears when the linked pull request has one. Ducky only reads the checkout.
 
 ## Interpret live results
 
@@ -171,7 +171,7 @@ Open an agent and read **Changes**. It lists the files that differ from the defa
 - Check the agent and project before interrupting a run. **Open in Paseo** requires the desktop app and a local session link.
 - Enable the project of `DUCKY_REPOSITORY` to use **New run**. Global runs start independent agents in that project. They use the same profile defaults in a fresh worktree based on `origin/develop`. A task that belongs to a linked project starts in that project from `origin/HEAD` and appears there. If Ducky cannot read a project's tasks or its workspace to check this, it refuses the run. Start the task from its project instead. Start work on another repository's PR from its project. Profiles that require a linked PR are available in projects. Agent instructions can change files.
 - Allow five minutes for changes to your incomplete Asana tasks to appear, and one minute for issues. **My tasks** also lists the open issues that you opened or that are assigned to you, in the repositories of your linked projects. Ducky only reads tasks. Starting a run sends work to the orchestrator.
-- Allow one minute for GitHub updates. Ducky lists up to 50 open PRs you authored and 50 that request your review, in the followed repository and in the repository of each linked project. Ducky reads Asana task URLs on `Asana:` lines. If the PR has no such line, Ducky checks the entire description. A PR is linked to an issue when it closes that issue, for example with `Fixes #12`. Only mentioning an issue does not link it. Ducky checks for reruns when job names repeat. CI totals exclude neutral and skipped checks.
+- Allow one minute for GitHub updates. Ducky lists up to 50 open PRs you authored and 50 that request your review, in the followed repository and in the repository of each linked project. Ducky reads Asana task URLs on `Asana:` lines. If the PR has no such line, Ducky checks the entire description. A PR is linked to an issue when it closes that issue, for example with `Fixes #12`. Only mentioning an issue does not link it. Ducky checks for reruns when job names repeat. CI totals exclude neutral and skipped checks. A pull request without any other check shows no CI result, and it needs only an approval to be in **Approved**.
 - Allow 15 minutes for Play list updates. Each list shows up to ten leading issues in the last 24 complete UTC hours. Use the impact ranges as reported. Expand an issue for a filtered sample. Samples refresh after five minutes.
 - Ducky retries a failed source after 15 seconds. Use **Refresh** to retry without waiting for the next update.
 

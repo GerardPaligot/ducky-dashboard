@@ -237,6 +237,12 @@ export function linked(e: Entry, data: Snapshot) {
   return records;
 }
 
+// A pull request without CI has nothing to wait for.
+export const isApproved = (pr: PR) =>
+  !pr.draft && pr.review === "approved" && (!pr.ci || pr.ci === "passed");
+
+export const approvedFilter = "approved · ready";
+
 export function queue(data: Snapshot) {
   const items: QueueItem[] = [];
   for (const agent of data.agents) {
@@ -288,13 +294,17 @@ export function events(data: Snapshot) {
           ? entry.value.provider +
             " · " +
             (entry.value.stage || entry.value.status)
-          : label(entry, data) + " · CI " + entry.value.ci;
+          : label(entry, data) +
+            (entry.value.ci ? " · CI " + entry.value.ci : "");
       return [
         {
           entry,
           label: text,
           at: entry.value.updatedAt,
-          tone: entry.kind === "Agent" ? entry.value.status : entry.value.ci,
+          tone:
+            entry.kind === "Agent"
+              ? entry.value.status
+              : (entry.value.ci ?? "idle"),
         },
       ];
     })

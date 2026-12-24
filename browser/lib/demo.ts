@@ -9,6 +9,7 @@ import {
   type Agent,
   type AgentChanges,
   type AsanaSource,
+  type CI,
   type DuckyProject,
   type FilePatch,
   type LaunchModel,
@@ -177,7 +178,7 @@ block(asanaTasks[7], asanaTasks[6]);
 asanaTasks[7].relations!.blockedBy.unchecked = 1;
 block(shortcuts[1], shortcuts[0]);
 
-const builds: [PR["ci"], PR["review"]][] = [
+const builds: [CI, PR["review"]][] = [
   ["failed", "approved"],
   ["passed", "changes"],
   ["pending", "requested"],
@@ -223,8 +224,21 @@ prs.push({
   branch: "sync-offline",
   baseRefName: "main",
   taskId: issues[1].id,
-  review: "pending",
+  // This repository has no CI.
+  ci: undefined,
+  checks: [],
+  review: "unknown",
   updatedAt: ago(95),
+});
+prs.push({
+  ...prs[6],
+  number: 16,
+  url: "https://github.com/" + notes + "/pull/16",
+  title: "Write notes as Markdown files",
+  branch: "export-markdown",
+  taskId: issues[2].id,
+  review: "approved",
+  updatedAt: ago(110),
 });
 
 const sessions: [number, string, Agent["status"], string, number][] = [

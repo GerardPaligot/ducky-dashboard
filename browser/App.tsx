@@ -51,7 +51,9 @@ import {
 import {
   agentEntry,
   busyTasks,
+  approvedFilter,
   inProject,
+  isApproved,
   issueEntry,
   key,
   prEntry,
@@ -485,14 +487,7 @@ export function App() {
       prs.filter((p) => p.ci === "failed").length,
       "failed",
     ],
-    [
-      "Pull requests",
-      "Approved · CI passed",
-      prs.filter(
-        (p) => p.ci === "passed" && p.review === "approved" && !p.draft,
-      ).length,
-      "passed",
-    ],
+    ["Pull requests", "Approved", prs.filter(isApproved).length, "passed"],
   ];
   if (live.error instanceof Unpaired)
     return <PairDevice paired={() => live.refetch()} />;
@@ -712,7 +707,7 @@ export function App() {
                       onClick={() => {
                         go(p);
                         if (tone === "failed") setQuery("failed");
-                        if (tone === "passed") setQuery("approved · CI passed");
+                        if (tone === "passed") setQuery(approvedFilter);
                       }}
                     >
                       <Status tone={tone}>{label}</Status>

@@ -136,7 +136,7 @@ export function ProjectTasks({
                   <button key={p.url} onClick={() => open(prEntry(p))}>
                     <GitPullRequest />
                     <code>#{p.number}</code>
-                    <span className={p.ci}>{p.ci}</span>
+                    {p.ci && <span className={p.ci}>{p.ci}</span>}
                   </button>
                 ))}
                 {!prs.length && <small>No linked PR</small>}

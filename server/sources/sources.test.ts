@@ -165,7 +165,6 @@ test("keeps working sources and never echoes provider errors", async () => {
   const data = await readSources();
   assert.ok(data.errors.vitals);
   assert.doesNotMatch(JSON.stringify(data), /private/);
-  assert.equal(data.prs[0]?.ci, "unknown");
   assert.equal(data.prs[0]?.taskId, "42");
   assert.equal(data.tasks[0]?.title, "Search");
 });
@@ -192,6 +191,34 @@ test("tracks review requests and distinguishes skipped checks from unknown resul
   assert.equal(incoming?.reviewRequestedFromMe, true);
   assert.equal(incoming?.ci, "passed");
   assert.equal(incoming?.checks?.length, 1);
+});
+
+test("reports a CI result only when a check counts", async () => {
+  const ci = async (statusCheckRollup: unknown) => {
+    const { readSources } = createSources(async (command, args) =>
+      command === "gh"
+        ? [{ ...pr, statusCheckRollup }]
+        : fixture(command, args),
+    );
+    const { prs } = await readSources();
+    assert.equal(prs.length, 1);
+    return prs[0].ci;
+  };
+  const skipped = [
+    { name: "Lint", conclusion: "SKIPPED" },
+    { name: "Test", conclusion: "NEUTRAL" },
+  ];
+  assert.equal(await ci([]), undefined);
+  assert.equal(await ci(null), undefined);
+  assert.equal(await ci(skipped), undefined);
+  assert.equal(
+    await ci([...skipped, { name: "Build", status: "QUEUED" }]),
+    "pending",
+  );
+  assert.equal(
+    await ci([...skipped, { name: "Build", conclusion: "UNRECOGNIZED" }]),
+    "unknown",
+  );
 });
 
 test("keeps all project memberships, same-repository PR references and multiple Asana links", async () => {
