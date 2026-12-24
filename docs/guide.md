@@ -110,7 +110,7 @@ Ducky stores assignments locally in the project database. If a launch remains pe
 
 ### Post the review on GitHub
 
-With the profile **PR reviewer**, select **Post comments on the PR** to let the agent publish its findings. It is off each time the form opens. The form shows the GitHub account that will post, and who can read the comments. Other people see your name. If the account or the visibility of the repository changed since then, nothing starts.
+With the profile **PR reviewer**, select **Post comments on the PR** to let the agent publish its findings. It is off each time the form opens, except when you change a planned agent that has it. The form shows the GitHub account that will post, and who can read the comments. Other people see your name. If the account or the visibility of the repository changed since then, nothing starts.
 
 - The agent sends one review, with a comment on the line of each finding. It never approves or requests changes. Without a finding, or if the PR has a new commit, it posts nothing.
 - A comment starts with a type such as `fix(tasks):` and ends with 🤖. A robot comment is one that your account wrote and that ends with 🤖.
@@ -118,6 +118,32 @@ With the profile **PR reviewer**, select **Post comments on the PR** to let the 
 - A task and a PR show the number of unresolved comments, from anyone. **Address feedback** appears in the task when there is at least one, or when changes are requested. **Comments not read** means that Ducky could not count them.
 
 Ducky itself only reads GitHub. The agent posts with `gh`, because its prompt allows it. Check its result, since Ducky cannot enforce these rules.
+
+### Plan an agent for later
+
+In the **New agent** form of a project, choose **Start later** to prepare an agent now and let Ducky start it when other work is finished. Choose one condition.
+
+- **An agent finishes.** It ended its turn without a failure. Ducky cannot know if its result is good.
+- **A pull request is merged**, into the default branch of the project's repository.
+- **A task is completed.** An issue that is closed as not planned does not count.
+
+**Overview** lists the planned agents. Select one to see its settings and its prompt. You can start it now, change it or cancel it. Ten can be planned.
+
+Ducky checks the conditions every minute while your Mac is awake, even without an open page. It first gets the default branch from GitHub, so the new worktree has the latest merge. Then it starts the agent with the account, model, reasoning and prompt that you approved. At most three agents started this way run at the same time. One that waits for your input counts.
+
+If GitHub, Asana, Paseo or Orca does not answer, the agent waits and its card says what Ducky cannot check. The same applies when Ducky cannot read every related task whose ID is in the prompt. In these cases it does not start and moves to **Needs attention** with the reason:
+
+- The agent it waited for failed, was stopped or is gone.
+- The pull request was closed, or merged into another branch.
+- Its own task is completed, its pull request has new commits, its project is hidden, its model is not available or its prompt would now be different. Ducky checks the model and the prompt when the condition is met.
+- The default branch on GitHub is not the one in `origin/HEAD` on your Mac.
+- 14 days have passed.
+
+**Start now** then sends the prompt that you approved, even if a new one would be different. If a start is not confirmed, Ducky never tries again. Check the orchestrator, then choose **Dismiss**.
+
+To pause every planned start, open [Settings](http://127.0.0.1:4179/#settings) and turn **Start planned agents** off. **Start now** still works.
+
+Paseo also calls an agent finished when you stop it. Ducky reads Paseo's local record of the conversation to tell the two apart, so it cannot wait for an agent on another host. **Review fixer** cannot be planned, because it can push. Neither can a message to an existing agent. A planned **PR reviewer** can post comments. It does not start if your GitHub account or the visibility of the repository changed. A planned agent always gets a new worktree, also when you give it a pull request.
 
 ### Share the worktree of a pull request
 
@@ -209,19 +235,19 @@ npm run release -- restore                           # lists the copies
 npm run release -- restore daily-2026-01-31.sqlite   # uses that copy
 ```
 
-You lose what changed in Ducky since that copy, such as project links and paired devices. The replaced database stays in `replaced.sqlite` until the next restore. Tasks, issues and pull requests are not affected. The copies are on this Mac only, so they do not help if you lose it. They hold work data, so do not put them on a server or in a cloud folder.
+You lose what changed in Ducky since that copy, such as project links and paired devices. The replaced database stays in `replaced.sqlite` until the next restore. If the copy has planned agents, Ducky pauses them, because some may have started since. Check **Overview**, cancel those, then turn **Start planned agents** on in **Settings**. Tasks, issues and pull requests are not affected. The copies are on this Mac only, so they do not help if you lose it. They hold work data, so do not put them on a server or in a cloud folder.
 
 ### Turn on notifications
 
 1. On an iPhone or iPad, open Ducky in Safari and choose **Share**, then **Add to Home Screen**. Open Ducky from its icon and pair it again, because it does not share Safari's access. Other browsers can skip this step.
 2. On the device, open **Settings** and choose **Turn on notifications**. A first notification confirms that it works.
-3. Choose what to receive. **Agents** covers a run that finishes, fails or needs input. **Pull requests** covers failed CI, new conflicts, requested changes and requests for your review. If Paseo or Orca already notify you about agents, turn **Agents** off.
+3. Choose what to receive. **Agents** covers a run that finishes, fails or needs input, and a planned agent that starts or needs you. **Pull requests** covers failed CI, new conflicts, requested changes and requests for your review. If Paseo or Orca already notify you about agents, turn **Agents** off.
 
 Your Mac must be awake. It checks for changes every minute and sends each notification, encrypted, through Apple's, Google's, Mozilla's or Microsoft's service. Titles are left out unless you choose **Show titles**. Removing a device also stops its notifications.
 
 ## See what changed while you were away
 
-After 15 minutes without using Ducky, **Overview** starts with **Since you left**. It lists the latest change of each agent, pull request and task: finished or failed runs, CI failures, new conflicts, reviews, merged pull requests and new tasks. Linking a project does not list the tasks it already has. Choose **Dismiss** to clear it. Each browser keeps its own list. Ducky keeps seven days of changes, and shows the latest 100.
+After 15 minutes without using Ducky, **Overview** starts with **Since you left**. It lists the latest change of each agent, pull request and task: finished or failed runs, CI failures, new conflicts, reviews, merged pull requests, new tasks, and planned agents that started or need you. Linking a project does not list the tasks it already has. Choose **Dismiss** to clear it. Each browser keeps its own list. Ducky keeps seven days of changes, and shows the latest 100.
 
 ## Review an agent's changes
 

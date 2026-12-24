@@ -15,6 +15,7 @@ import {
   readOpenPR,
   readBranchPRs,
   readPRState,
+  readMerge,
   readPublished,
   readBranch,
   readCommenter,
@@ -22,6 +23,7 @@ import {
   checkIssues,
   getAsanaProject,
   readProjectSources,
+  forgetTasks,
   readSources,
   readTrace,
   searchAsanaProjects,
@@ -68,6 +70,7 @@ const services = {
   readOpenPR,
   readBranchPRs,
   readPRState,
+  readMerge,
   readPublished,
   readBranch,
   readCommenter,
@@ -81,6 +84,7 @@ const services = {
   getAsanaProject,
   searchAsanaProjects,
   readProjectSources,
+  forgetTasks,
   updates: openUpdates({ readMain: () => readMain(run), dbPath, publicOrigin }),
 };
 const { local, remote, watch } = createDucky(services, publicOrigin);

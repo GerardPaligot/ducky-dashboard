@@ -170,6 +170,23 @@ export function openProjects(path: string) {
           assignment.parse(JSON.parse(z.string().parse(row.record))),
         );
     },
+    assignment(requestId: string) {
+      const row = db
+        .prepare("SELECT record FROM assignments WHERE requestId=?")
+        .get(requestId);
+      return row && assignment.parse(JSON.parse(z.string().parse(row.record)));
+    },
+    // Those of hidden projects too, because their agents still run.
+    planned(): Assignment[] {
+      return db
+        .prepare(
+          "SELECT record FROM assignments WHERE json_extract(record, '$.planned')",
+        )
+        .all()
+        .map((row) =>
+          assignment.parse(JSON.parse(z.string().parse(row.record))),
+        );
+    },
     // Two projects can share a repository, and so its worktrees.
     allAssignments(): Assignment[] {
       return this.list().flatMap((p) => this.assignments(p.id));

@@ -1,0 +1,1066 @@
+import { unwatched } from "./fixture.ts";
+import { test, type TestContext } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { once } from "node:events";
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { launchPrompt } from "../shared/launch.ts";
+import {
+  type ApprovedLaunch,
+  type Commenter,
+  type Condition,
+  type LaunchRequest,
+  type PR,
+  type Snapshot,
+  type Task,
+} from "../shared/schema.ts";
+import {
+  NotStarted,
+  type InventoryAgent,
+  type LaunchInput,
+  type Orchestrator,
+} from "./orchestrators/index.ts";
+import { type Message } from "./push.ts";
+import { createDucky } from "./server.ts";
+import { type Services } from "./services.ts";
+import { backUp, restore } from "./storage/backups.ts";
+
+const folder = (name: string) =>
+  realpathSync(mkdtempSync(join(tmpdir(), "ducky-" + name + "-")));
+const git = (cwd: string, ...args: string[]) =>
+  execFileSync(
+    "git",
+    ["-c", "user.name=T", "-c", "user.email=t@example.com", ...args],
+    { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
+  ).trim();
+
+const awaited = "agent-before";
+const phone = "https://ducky.example.com";
+
+// A project whose GitHub is a folder, one agent at work, and a tool that records
+// what it is asked to start.
+async function world(t: TestContext) {
+  const github = folder("github");
+  git(github, "init", "-q", "-b", "main");
+  git(github, "commit", "-q", "--allow-empty", "-m", "base");
+  const root = folder("app");
+  const ssh = join(folder("ssh"), "ssh");
+  writeFileSync(
+    ssh,
+    `#!/bin/sh\necho >> "${ssh}.calls"\nwhile [ -e "${ssh}.hold" ]; do sleep 0.05; done\n[ -e "${ssh}.down" ] && exit 1\nexec git-upload-pack "${github}"\n`,
+  );
+  chmodSync(ssh, 0o755);
+  git(root, "init", "-q", "-b", "main");
+  git(root, "remote", "add", "origin", "git@github.com:example/app.git");
+  git(root, "config", "core.sshCommand", ssh);
+  git(root, "fetch", "-q", "origin");
+  git(root, "remote", "set-head", "origin", "main");
+
+  const agent = (id: string, more: Partial<InventoryAgent> = {}) => ({
+    id,
+    title: "Work of " + id,
+    parsableTitle: "",
+    provider: "codex",
+    updatedAt: "2026-01-01T00:00:00Z",
+    status: "running" as InventoryAgent["status"],
+    cwd: root,
+    path: root,
+    reusable: false,
+    ...more,
+  });
+  const issue = (number: number, more: Partial<Task> = {}): Task => ({
+    id: "example/app#" + number,
+    title: "Issue " + number,
+    url: "",
+    ...more,
+  });
+  const state = {
+    agents: [agent(awaited)],
+    completed: true as boolean | Error,
+    down: false,
+    // The command of the tool is not found.
+    absent: false,
+    // Only some tasks could be read.
+    errors: {} as Snapshot["errors"],
+    // A launch waits for its turn, as in Orca.
+    queue: undefined as (() => Promise<void>) | undefined,
+    accountUnread: false,
+    models: ["gpt-test"],
+    tasks: [1, 2, 3].map((n) => issue(n)),
+    // Set to make the reads of single tasks fail.
+    tasksDown: false,
+    reading: undefined as (() => void) | undefined,
+    merge: { title: "Change", state: "OPEN", base: "main" } as Awaited<
+      ReturnType<Services["readMerge"]>
+    >,
+    githubDown: false,
+    openPR: undefined as PR | undefined,
+    commenter: undefined as Commenter | undefined,
+    answer: undefined as (() => Promise<void>) | undefined,
+    started: [] as (LaunchInput & { head: string })[],
+    sent: [] as Message[],
+  };
+  const tool: Orchestrator = {
+    id: "paseo",
+    async inventory() {
+      if (state.down) throw Error("private");
+      if (state.absent) return null;
+      const worktrees = state.started.map((s) => ({
+        path: "/ducky-test/" + s.requestId,
+        root,
+        name: "New",
+        handle: s.requestId,
+      }));
+      return {
+        projects: [{ root, name: "App", handle: "app", git: true }],
+        workspaces: [
+          { path: root, root, name: "Main", handle: "main" },
+          ...worktrees,
+        ],
+        agents: state.agents,
+        busy: [],
+      };
+    },
+    accounts: async () => [
+      {
+        id: "codex",
+        name: "Codex",
+        usable: !state.accountUnread,
+        unread: state.accountUnread,
+      },
+    ],
+    models: async () =>
+      state.models.map((id) => ({
+        id,
+        model: id,
+        thinkingOptionIds: ["low", "high"],
+      })),
+    createWorkspace: () => Promise.reject(Error()),
+    launchIn: () => Promise.reject(Error()),
+    send: () => Promise.reject(Error()),
+    worktrees: async () => [],
+    removeWorktree: () => Promise.reject(Error()),
+    async launch(_, base, branch, input, ready) {
+      await state.queue?.();
+      await ready?.();
+      state.started.push({ ...input, head: git(root, "rev-parse", base) });
+      await state.answer?.();
+      const path = "/ducky-test/" + input.requestId;
+      state.agents.push(
+        agent("new-" + input.requestId, {
+          path,
+          cwd: path,
+          launchId: input.requestId,
+        }),
+      );
+      return {
+        agentId: "new-" + input.requestId,
+        workspaceId: path,
+        account: input.account,
+      };
+    },
+    async completed() {
+      if (state.completed instanceof Error) throw state.completed;
+      return state.completed;
+    },
+  };
+  const services: Services = {
+    ...unwatched,
+    dbPath: join(folder("db"), "ducky.sqlite"),
+    orchestrators: [tool],
+    async readOpenPR() {
+      if (state.githubDown) throw Error("private");
+      return state.openPR;
+    },
+    async readCommenter() {
+      if (!state.commenter) throw Error("private");
+      return state.commenter;
+    },
+    async readMerge() {
+      if (state.githubDown) throw Error("private");
+      return state.merge;
+    },
+    async readTaskDetail(id) {
+      if (state.tasksDown) throw Error("private");
+      return state.tasks.find((task) => task.id === id)!;
+    },
+    async readTaskPRs() {
+      return { prs: state.openPR ? [state.openPR] : [], partial: false };
+    },
+    async checkIssues() {},
+    getAsanaProject: () => Promise.reject(Error()),
+    searchAsanaProjects: async () => [],
+    async readProjectSources() {
+      state.reading?.();
+      return {
+        tasks: structuredClone(state.tasks),
+        prs: [],
+        errors: state.errors,
+      };
+    },
+    readSources: async () => ({
+      tasks: structuredClone(state.tasks),
+      prs: [],
+      issues: [],
+      errors: {},
+    }),
+    readTrace: async () => "",
+    async sendPush(_, message) {
+      state.sent.push(message);
+      return true;
+    },
+  };
+
+  async function open() {
+    const { local, remote, observe } = createDucky(services, phone);
+    local.listen(0, "127.0.0.1");
+    t.after(() => local.close());
+    await once(local, "listening");
+    const address = local.address();
+    assert.ok(address && typeof address === "object");
+    const origin = "http://127.0.0.1:" + address.port;
+    const read = async (): Promise<Snapshot> =>
+      (await fetch(origin + "/api/snapshot")).json();
+    const { csrf } = await read();
+    const post = async (path: string, body: unknown) => {
+      const response = await fetch(origin + path, {
+        method: "POST",
+        headers: {
+          origin,
+          "content-type": "application/json",
+          "x-ducky-token": csrf!,
+        },
+        body: JSON.stringify(body),
+      });
+      return { status: response.status, body: await response.json() };
+    };
+    return {
+      local,
+      remote,
+      observe,
+      read,
+      post,
+      plans: async () => (await read()).plans!,
+      close: async () => {
+        local.closeAllConnections();
+        local.close();
+        await once(local, "close");
+      },
+    };
+  }
+  const first = await open();
+  await first.post("/api/selection", { ids: [root], listed: [root] });
+  const linked = await first.post("/api/projects", {
+    sourceId: root,
+    tasks: { tracker: "github" },
+    workspaceId: root,
+  });
+  assert.equal(linked.status, 200, JSON.stringify(linked.body));
+  const [project] = (await first.read()).projects!;
+  await first.observe();
+
+  function approved(more: Partial<LaunchRequest> = {}): ApprovedLaunch {
+    const request: LaunchRequest = {
+      requestId: crypto.randomUUID(),
+      orchestrator: "paseo",
+      projectId: project.id,
+      taskId: "example/app#1",
+      profile: "auto",
+      provider: "codex",
+      model: "gpt-test",
+      reasoning: "high",
+      account: "codex",
+      instructions: "Keep it small.",
+      ...more,
+    };
+    const data = {
+      agents: [],
+      issues: [],
+      errors: {},
+      tasks: state.tasks,
+      prs: state.openPR ? [state.openPR] : [],
+      projects: [project],
+    };
+    return { ...request, prompt: launchPrompt(request, data) };
+  }
+  // Moves GitHub's default branch, as a merge does.
+  function merge() {
+    git(github, "commit", "-q", "--allow-empty", "-m", "merge");
+    return git(github, "rev-parse", "main");
+  }
+  const fetches = () =>
+    existsSync(ssh + ".calls") ? readFileSync(ssh + ".calls").length : 0;
+  // Runs the change while a check waits for GitHub's default branch.
+  async function duringFetch(
+    observe: () => Promise<unknown>,
+    change: () => void,
+  ) {
+    const before = fetches();
+    writeFileSync(ssh + ".hold", "");
+    const done = observe();
+    while (fetches() === before)
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    change();
+    rmSync(ssh + ".hold");
+    await done;
+  }
+  const finish = (id = awaited) => {
+    for (const a of state.agents) if (a.id === id) a.status = "done";
+  };
+  return {
+    ...first,
+    open,
+    root,
+    github,
+    ssh,
+    state,
+    agent,
+    issue,
+    approved,
+    merge,
+    fetches,
+    duringFetch,
+    finish,
+    dbPath: services.dbPath!,
+  };
+}
+
+type World = Awaited<ReturnType<typeof world>>;
+
+const onAgent: Condition = { type: "agent", id: awaited };
+const onPR: Condition = { type: "pr", number: 7 };
+const onTask: Condition = { type: "task", id: "example/app#2" };
+
+async function plan(
+  w: Pick<World, "post">,
+  request: ApprovedLaunch,
+  condition = onAgent,
+  replaces?: string,
+) {
+  const answer = await w.post("/api/plans", {
+    type: "create",
+    request,
+    condition,
+    replaces,
+  });
+  assert.equal(answer.status, 200, JSON.stringify(answer.body));
+  return request.requestId;
+}
+
+async function only(w: Pick<World, "plans">) {
+  const { list } = await w.plans();
+  assert.equal(list.length, 1);
+  return list[0];
+}
+
+test("A planned agent starts once with what was approved, after the agent before it", async (t) => {
+  const w = await world(t);
+  const request = w.approved();
+  await plan(w, request);
+  const waiting = await only(w);
+  assert.deepEqual(
+    [waiting.title, waiting.awaited, waiting.state],
+    ["Issue 1", "Work of " + awaited, { kind: "waiting" }],
+  );
+  await w.observe();
+  assert.equal(w.state.started.length, 0);
+
+  const head = w.merge();
+  w.finish();
+  await w.observe();
+  await w.observe();
+  assert.equal(w.state.started.length, 1);
+  const [started] = w.state.started;
+  assert.deepEqual(
+    [started.prompt, started.provider, started.model, started.reasoning],
+    [request.prompt, "codex", "gpt-test", "high"],
+  );
+  assert.equal(started.account, "codex");
+  assert.equal(started.head, head);
+  assert.deepEqual((await w.plans()).list, []);
+
+  const { activity, assignments } = await w.read();
+  assert.deepEqual(
+    activity!.filter((a) => a.kind.startsWith("plan")).map((a) => a.kind),
+    ["plan-started"],
+  );
+  assert.equal(assignments![0].status, "started");
+  await w.close();
+  const again = await w.open();
+  await again.observe();
+  assert.equal(w.state.started.length, 1);
+});
+
+test("A plan survives a restart, and an unconfirmed start is never repeated", async (t) => {
+  const w = await world(t);
+  await plan(w, w.approved());
+  await w.close();
+  const next = await w.open();
+  assert.equal((await only(next)).state.kind, "waiting");
+  w.state.answer = () => Promise.reject(Error("private"));
+  w.finish();
+  await next.observe();
+  const lost = await only(next);
+  assert.equal(lost.state.kind, "unconfirmed");
+  w.state.answer = undefined;
+  assert.equal(
+    (await next.post("/api/plans", { type: "start", id: lost.id })).status,
+    409,
+  );
+  await next.close();
+  const last = await w.open();
+  await last.observe();
+  await last.observe();
+  assert.equal(w.state.started.length, 1);
+  assert.deepEqual(
+    (await last.read())
+      .activity!.map((a) => a.kind)
+      .filter((k) => k.startsWith("plan")),
+    ["plan-attention"],
+  );
+  // The agent appears late, so the plan is over.
+  w.state.agents.push(w.agent("late", { launchId: lost.id }));
+  await last.observe();
+  await last.observe();
+  assert.deepEqual((await last.plans()).list, []);
+  assert.equal(w.state.started.length, 1);
+});
+
+test("A crash between the start and its answer never starts a second agent", async (t) => {
+  const w = await world(t);
+  const request = w.approved();
+  const id = await plan(w, request);
+  await w.close();
+  // What a process that is killed during its launch leaves behind.
+  const db = new DatabaseSync(w.dbPath);
+  db.prepare("INSERT INTO assignments VALUES (?,?,?,?)").run(
+    id,
+    request.projectId,
+    "digest",
+    JSON.stringify({
+      ...request,
+      planned: true,
+      createdAt: new Date().toISOString(),
+      status: "uncertain",
+    }),
+  );
+  db.close();
+  w.finish();
+  const next = await w.open();
+  const refused = await next.post("/api/plans", { type: "cancel", id });
+  assert.equal(refused.status, 409);
+  await next.observe();
+  await next.observe();
+  assert.equal((await only(next)).state.kind, "unconfirmed");
+  assert.equal(w.state.started.length, 0);
+});
+
+test("A plan from a restored database does not repeat its start", async (t) => {
+  const w = await world(t);
+  const id = await plan(w, w.approved());
+  git(w.root, "branch", "ducky/" + id, "origin/main");
+  w.finish();
+  await w.observe();
+  assert.equal(w.state.started.length, 0);
+  assert.equal((await only(w)).state.kind, "unconfirmed");
+});
+
+test("An agent that failed, was stopped or is gone starts nothing", async (t) => {
+  const cases: [string, (w: World) => void][] = [
+    ["failed", (w) => (w.state.agents[0].status = "failed")],
+    [
+      "stopped",
+      (w) => {
+        w.state.agents[0].status = "idle";
+        w.state.completed = false;
+      },
+    ],
+    ["gone", (w) => (w.state.agents = [])],
+  ];
+  await Promise.all(
+    cases.map(async ([word, change]) => {
+      const w = await world(t);
+      await plan(w, w.approved());
+      change(w);
+      await w.observe();
+      const { state } = await only(w);
+      assert.ok(state.kind === "stopped", word);
+      assert.match(state.reason, new RegExp(word));
+      // It does not start later either.
+      w.state.agents = [w.agent(awaited, { status: "done" })];
+      w.state.completed = true;
+      await w.observe();
+      assert.equal(w.state.started.length, 0);
+    }),
+  );
+});
+
+test("A merged pull request starts the agent only when its merge is in the new worktree", async (t) => {
+  const w = await world(t);
+  await plan(w, w.approved(), onPR);
+  await w.observe();
+  assert.equal(w.state.started.length, 0);
+  // GitHub says merged before its branch shows it.
+  const parent = git(w.github, "rev-parse", "main");
+  const commit = git(
+    w.github,
+    ...["commit-tree", parent + "^{tree}", "-p", parent, "-m", "merge"],
+  );
+  w.state.merge = { ...w.state.merge, state: "MERGED", commit };
+  await w.observe();
+  assert.equal(w.state.started.length, 0);
+  assert.ok("note" in (await only(w)).state);
+  git(w.github, "update-ref", "refs/heads/main", commit);
+  await w.observe();
+  assert.deepEqual(
+    w.state.started.map((s) => s.head),
+    [commit],
+  );
+});
+
+test("A pull request that is closed, or merged elsewhere, starts nothing", async (t) => {
+  for (const merge of [
+    { title: "Change", state: "CLOSED", base: "main" },
+    { title: "Change", state: "MERGED", base: "next", commit: "a".repeat(40) },
+  ] as const) {
+    const w = await world(t);
+    await plan(w, w.approved(), onPR);
+    w.state.merge = merge;
+    await w.observe();
+    assert.equal((await only(w)).state.kind, "stopped");
+    assert.equal(w.state.started.length, 0);
+  }
+});
+
+test("Another default branch on GitHub starts nothing", async (t) => {
+  const w = await world(t);
+  await plan(w, w.approved());
+  git(w.github, "checkout", "-q", "-b", "trunk");
+  w.finish();
+  await w.observe();
+  const { state } = await only(w);
+  assert.ok(state.kind === "stopped");
+  assert.match(state.reason, /trunk/);
+  assert.equal(w.state.started.length, 0);
+});
+
+test("A completed task starts the agent, and one closed as not planned does not", async (t) => {
+  for (const abandoned of [undefined, true]) {
+    const w = await world(t);
+    await plan(w, w.approved(), onTask);
+    await w.observe();
+    assert.equal(w.state.started.length, 0);
+    w.state.tasks[1] = w.issue(2, { completed: true, abandoned });
+    await w.observe();
+    assert.equal(w.state.started.length, abandoned ? 0 : 1);
+    if (abandoned) assert.equal((await only(w)).state.kind, "stopped");
+  }
+});
+
+test("A source that does not answer keeps the plan waiting and says so", async (t) => {
+  const w = await world(t);
+  await plan(w, w.approved(), onPR);
+  const commit = w.merge();
+  w.state.merge = { ...w.state.merge, state: "MERGED", commit };
+  const blocked = async () => {
+    await w.observe();
+    assert.equal(w.state.started.length, 0);
+    const { state } = await only(w);
+    assert.ok(state.kind === "waiting" && state.note);
+    assert.doesNotMatch(state.note, /private/);
+  };
+  w.state.githubDown = true;
+  await blocked();
+  w.state.githubDown = false;
+  w.state.tasksDown = true;
+  await blocked();
+  w.state.tasksDown = false;
+  w.state.down = true;
+  await blocked();
+  w.state.down = false;
+  writeFileSync(w.ssh + ".down", "");
+  await blocked();
+  execFileSync("rm", [w.ssh + ".down"]);
+  await w.observe();
+  assert.equal(w.state.started.length, 1);
+});
+
+test("A tool that cannot tell how an agent ended never meets the condition", async (t) => {
+  const w = await world(t);
+  await plan(w, w.approved());
+  w.finish();
+  w.state.completed = Error("private");
+  await w.observe();
+  const { state } = await only(w);
+  assert.ok(state.kind === "waiting" && state.note);
+  assert.equal(w.state.started.length, 0);
+  const refused = await w.post("/api/plans", {
+    type: "create",
+    request: w.approved({ taskId: "example/app#3" }),
+    condition: onAgent,
+  });
+  assert.notEqual(refused.status, 200);
+});
+
+test("Work that changed since the approval needs the owner", async (t) => {
+  const cases: [RegExp, (w: World) => unknown, Partial<LaunchRequest>?][] = [
+    [/completed/, (w) => (w.state.tasks[0].completed = true)],
+    [/hidden/, (w) => w.post("/api/selection", { ids: [], listed: [w.root] })],
+    [/model/, (w) => (w.state.models = ["other"])],
+    [
+      /prompt/,
+      (w) => w.state.tasks.push(w.issue(8, { parentId: "example/app#1" })),
+      { includeRelated: true },
+    ],
+    [
+      /14 days/,
+      (w) => {
+        const db = new DatabaseSync(w.dbPath);
+        db.prepare(
+          "UPDATE plans SET record=json_set(record,'$.createdAt',?)",
+        ).run(new Date(Date.now() - 15 * 86400000).toISOString());
+        db.close();
+      },
+    ],
+  ];
+  await Promise.all(
+    cases.map(async ([reason, change, more]) => {
+      const w = await world(t);
+      await plan(w, w.approved(more), onPR);
+      await change(w);
+      const commit = w.merge();
+      w.state.merge = { ...w.state.merge, state: "MERGED", commit };
+      await w.observe();
+      const { state } = await only(w);
+      assert.ok(state.kind === "stopped", String(reason));
+      assert.match(state.reason, reason);
+      assert.equal(w.state.started.length, 0);
+      const { activity } = await w.read();
+      assert.equal(activity![0].kind, "plan-attention");
+      assert.ok(activity![0].title);
+    }),
+  );
+});
+
+test("The owner can start, change or cancel a plan that needs them", async (t) => {
+  const w = await world(t);
+  const request = w.approved({ includeRelated: true });
+  const id = await plan(w, request);
+  w.state.tasks.push(w.issue(8, { parentId: "example/app#1" }));
+  w.finish();
+  await w.observe();
+  assert.equal((await only(w)).state.kind, "stopped");
+  const started = await w.post("/api/plans", { type: "start", id });
+  assert.equal(started.body.assignment?.status, "started");
+  // They approved this prompt, and nothing else.
+  assert.equal(w.state.started[0].prompt, request.prompt);
+  assert.deepEqual((await w.plans()).list, []);
+  assert.equal((await w.post("/api/plans", { type: "start", id })).status, 404);
+
+  w.state.agents[0].status = "running";
+  const old = await plan(w, w.approved());
+  const next = w.approved({ instructions: "Another way." });
+  await plan(w, next, onTask, old);
+  assert.equal((await only(w)).id, next.requestId);
+  await w.post("/api/plans", { type: "cancel", id: next.requestId });
+  w.state.tasks[1].completed = true;
+  await w.observe();
+  assert.equal(w.state.started.length, 1);
+});
+
+test("Cancelling or pausing while Ducky checks still prevents the start", async (t) => {
+  for (const act of ["cancel", "pause"] as const) {
+    const w = await world(t);
+    const id = await plan(w, w.approved());
+    w.finish();
+    // The models are read last, just before the start.
+    const { models } = w.state;
+    Object.defineProperty(w.state, "models", {
+      get() {
+        const db = new DatabaseSync(w.dbPath);
+        if (act === "cancel")
+          db.prepare("DELETE FROM plans WHERE id=?").run(id);
+        else db.exec("INSERT OR IGNORE INTO plansPaused VALUES (1)");
+        db.close();
+        return models;
+      },
+    });
+    await w.observe();
+    assert.equal(w.state.started.length, 0);
+    const { list } = await w.plans();
+    assert.deepEqual(
+      list.map((p) => p.state.kind),
+      act === "cancel" ? [] : ["waiting"],
+    );
+  }
+});
+
+test("The pause outlives a restart and does not stop a click", async (t) => {
+  const w = await world(t);
+  const first = await plan(w, w.approved());
+  await plan(w, w.approved({ taskId: "example/app#3" }));
+  await w.post("/api/plans", { type: "pause", paused: true });
+  w.finish();
+  await w.close();
+  const next = await w.open();
+  await next.observe();
+  assert.equal((await next.plans()).paused, true);
+  assert.equal(w.state.started.length, 0);
+  await next.post("/api/plans", { type: "start", id: first });
+  assert.equal(w.state.started.length, 1);
+  await next.post("/api/plans", { type: "pause", paused: false });
+  await next.observe();
+  assert.equal(w.state.started.length, 2);
+});
+
+test("Three run at the same time, and ten can be planned", async (t) => {
+  const w = await world(t);
+  const requests = Array.from({ length: 10 }, () => w.approved());
+  for (const request of requests) await plan(w, request);
+  const extra = { type: "create", request: w.approved(), condition: onAgent };
+  assert.equal((await w.post("/api/plans", extra)).status, 409);
+  w.finish();
+  await w.observe();
+  await w.observe();
+  assert.equal(w.state.started.length, 3);
+  const { list } = await w.plans();
+  assert.equal(list.length, 7);
+  for (const { state } of list)
+    assert.ok(state.kind === "waiting" && state.note);
+  w.finish(w.state.agents[1].id);
+  await w.observe();
+  assert.equal(w.state.started.length, 4);
+});
+
+test("A start that certainly failed needs the owner", async (t) => {
+  const w = await world(t);
+  await plan(w, w.approved());
+  w.state.answer = () => Promise.reject(new NotStarted("Nothing was started."));
+  w.finish();
+  await w.observe();
+  await w.observe();
+  assert.equal(w.state.started.length, 1);
+  assert.deepEqual((await only(w)).state, {
+    kind: "stopped",
+    reason: "Nothing was started.",
+  });
+});
+
+test("Review fixer, a message to an agent, a comparison and a finished condition cannot be planned", async (t) => {
+  const w = await world(t);
+  const create = async (request: ApprovedLaunch, condition: Condition) =>
+    (await w.post("/api/plans", { type: "create", request, condition })).status;
+  w.state.openPR = {
+    number: 9,
+    title: "Fix",
+    url: "https://github.com/example/app/pull/9",
+    branch: "fix",
+    baseRefName: "main",
+    headRefOid: "b".repeat(40),
+    isCrossRepository: false,
+    review: "changes",
+    taskId: "example/app#1",
+  };
+  const onNine = { prNumber: 9, revision: "b".repeat(40) };
+  assert.equal(
+    await create(w.approved({ ...onNine, profile: "review-fixer" }), onAgent),
+    400,
+  );
+  assert.equal(
+    await create(w.approved({ ...onNine, profile: "reviewer" }), onAgent),
+    200,
+  );
+  assert.equal(
+    await create(
+      w.approved({
+        existingAgentId: awaited,
+        account: undefined,
+        model: undefined,
+        reasoning: undefined,
+      }),
+      onAgent,
+    ),
+    400,
+  );
+  // It would start from an older commit than the latest one.
+  const comparison = {
+    id: crypto.randomUUID(),
+    commit: git(w.root, "rev-parse", "origin/main"),
+  };
+  assert.equal(await create(w.approved({ comparison }), onAgent), 400);
+  const forged = { ...w.approved(), prompt: "Do something else." };
+  assert.equal(await create(forged, onAgent), 409);
+  w.finish();
+  assert.equal(await create(w.approved(), onAgent), 409);
+  assert.equal(w.state.started.length, 0);
+});
+
+test("What changes while Ducky gets the default branch still prevents the start", async (t) => {
+  const cases: [string, (w: World) => void, string][] = [
+    ["completed", (w) => (w.state.tasks[0].completed = true), "stopped"],
+    ["works again", (w) => (w.state.agents[0].status = "running"), "waiting"],
+  ];
+  await Promise.all(
+    cases.map(async ([name, change, kind]) => {
+      const w = await world(t);
+      await plan(w, w.approved());
+      w.finish();
+      await w.duringFetch(w.observe, () => change(w));
+      assert.equal(w.state.started.length, 0, name);
+      assert.equal((await only(w)).state.kind, kind, name);
+    }),
+  );
+});
+
+test("Plans that are ready together share the update of the default branch", async (t) => {
+  const cost = async (count: number) => {
+    const w = await world(t);
+    for (let i = 0; i < count; i++) await plan(w, w.approved());
+    w.finish();
+    const before = w.fetches();
+    await w.observe();
+    assert.equal(w.state.started.length, count);
+    return w.fetches() - before;
+  };
+  // The first can begin before the others are ready. The rest share the next.
+  assert.ok((await cost(3)) <= 2 * (await cost(1)));
+});
+
+test("A pause, or a long wait, while the tool makes the launch wait prevents the start", async (t) => {
+  const w = await world(t);
+  await plan(w, w.approved());
+  w.finish();
+  w.state.queue = async () => {
+    await w.post("/api/plans", { type: "pause", paused: true });
+  };
+  await w.observe();
+  assert.equal(w.state.started.length, 0);
+  assert.equal((await only(w)).state.kind, "waiting");
+  await w.post("/api/plans", { type: "pause", paused: false });
+
+  const { now } = Date;
+  t.after(() => (Date.now = now));
+  w.state.queue = async () => {
+    Date.now = () => now() + 61_000;
+  };
+  await w.observe();
+  assert.equal(w.state.started.length, 0);
+  assert.equal((await only(w)).state.kind, "waiting");
+  // Nothing was started, so the next check can.
+  w.state.queue = undefined;
+  await w.observe();
+  assert.equal(w.state.started.length, 1);
+});
+
+test("A temporary failure never ends a plan", async (t) => {
+  const cases: [string, (w: World, broken: boolean) => void][] = [
+    ["tool", (w, broken) => (w.state.absent = broken)],
+    ["account", (w, broken) => (w.state.accountUnread = broken)],
+    [
+      "account in Orca",
+      (w, broken) =>
+        (w.state.queue = broken
+          ? () => Promise.reject(new NotStarted("Try again.", true))
+          : undefined),
+    ],
+    [
+      "task list",
+      (w, broken) =>
+        (w.state.errors = broken ? { githubTasks: "GitHub is slow." } : {}),
+    ],
+  ];
+  await Promise.all(
+    cases.map(async ([name, set]) => {
+      const w = await world(t);
+      await plan(w, w.approved({ includeRelated: true }));
+      w.finish();
+      set(w, true);
+      await w.observe();
+      assert.equal(w.state.started.length, 0, name);
+      const { state } = await only(w);
+      assert.ok(state.kind === "waiting" && state.note, name);
+      set(w, false);
+      await w.observe();
+      assert.equal(w.state.started.length, 1, name);
+    }),
+  );
+});
+
+test("Another chat at rest in the same worktree does not free a place", async (t) => {
+  const w = await world(t);
+  for (const _ of [1, 2, 3]) await plan(w, w.approved());
+  w.finish();
+  await w.observe();
+  assert.equal(w.state.started.length, 3);
+  for (const { requestId } of w.state.started)
+    w.state.agents.unshift(
+      w.agent("rest-" + requestId, { status: "done", launchId: requestId }),
+    );
+  await plan(w, w.approved(), onTask);
+  w.state.tasks[1].completed = true;
+  await w.observe();
+  assert.equal(w.state.started.length, 3);
+  assert.equal((await only(w)).state.kind, "waiting");
+});
+
+test("A plan never shares a worktree, and a started one cannot be cancelled", async (t) => {
+  const w = await world(t);
+  const shared = {
+    type: "create",
+    request: w.approved({ worktreeId: w.root }),
+    condition: onAgent,
+  };
+  assert.equal((await w.post("/api/plans", shared)).status, 400);
+  const id = await plan(w, w.approved());
+  w.finish();
+  await w.observe();
+  assert.equal(w.state.started.length, 1);
+  const late = await w.post("/api/plans", { type: "cancel", id });
+  assert.equal(late.status, 409);
+});
+
+test("A task source that is down does not end a plan for a pull request", async (t) => {
+  const w = await world(t);
+  const url = "https://github.com/example/app/pull/9";
+  const revision = "b".repeat(40);
+  w.state.openPR = {
+    number: 9,
+    title: "Fix",
+    url,
+    branch: "fix",
+    baseRefName: "main",
+    headRefOid: revision,
+    isCrossRepository: false,
+    review: "changes",
+  };
+  const request = w.approved({
+    taskId: undefined,
+    prNumber: 9,
+    revision,
+    profile: "reviewer",
+  });
+  const db = new DatabaseSync(w.dbPath);
+  db.exec("UPDATE projects SET taskSource='asana:project:42'");
+  db.close();
+  const linked = [{ id: "42", title: "Task", url: "", prUrls: [url] }];
+  w.state.tasks = linked;
+  await plan(w, request);
+  w.finish();
+  w.state.tasks = [];
+  w.state.errors = { asana: "Asana is slow." };
+  await w.observe();
+  assert.deepEqual((await only(w)).state, {
+    kind: "waiting",
+    note: "Asana is slow.",
+  });
+  w.state.tasks = linked;
+  w.state.errors = {};
+  await w.observe();
+  assert.equal(w.state.started.length, 1);
+});
+
+test("A task list that takes minutes to read does not prevent the start", async (t) => {
+  const w = await world(t);
+  await plan(w, w.approved());
+  w.finish();
+  const { now } = Date;
+  t.after(() => (Date.now = now));
+  // Only the first read is slow, as the next ones use its cache.
+  w.state.reading = () => {
+    w.state.reading = undefined;
+    Date.now = () => now() + 90_000;
+  };
+  await w.observe();
+  assert.equal(w.state.started.length, 1);
+});
+
+test("Agents that finished without a plan left do not hold later ones", async (t) => {
+  const w = await world(t);
+  for (const _ of [1, 2, 3]) await plan(w, w.approved());
+  w.finish();
+  await w.observe();
+  for (const a of w.state.agents) a.status = "done";
+  await w.observe();
+  const db = new DatabaseSync(w.dbPath);
+  const rows = db.prepare("SELECT record FROM assignments").all();
+  db.close();
+  assert.deepEqual(
+    rows.map((row) => JSON.parse(String(row.record)).ended),
+    [true, true, true],
+  );
+});
+
+test("A project without origin/HEAD says what to set", async (t) => {
+  const w = await world(t);
+  await plan(w, w.approved(), onPR);
+  git(w.root, "remote", "set-head", "origin", "-d");
+  const commit = w.merge();
+  w.state.merge = { ...w.state.merge, state: "MERGED", commit };
+  await w.observe();
+  const { state } = await only(w);
+  assert.ok(state.kind === "stopped");
+  assert.match(state.reason, /origin\/HEAD/);
+  assert.equal(w.state.started.length, 0);
+});
+
+test("A restored database keeps its plans but pauses them", async (t) => {
+  const w = await world(t);
+  await plan(w, w.approved());
+  await w.close();
+  backUp(w.dbPath, "copy.sqlite");
+  restore(w.dbPath, "copy.sqlite");
+  w.finish();
+  const next = await w.open();
+  await next.observe();
+  assert.equal((await next.plans()).paused, true);
+  assert.equal(w.state.started.length, 0);
+});
+
+test("A planned review posts comments only from the account that was approved", async (t) => {
+  const w = await world(t);
+  const revision = "b".repeat(40);
+  w.state.openPR = {
+    number: 9,
+    title: "Fix",
+    url: "https://github.com/example/app/pull/9",
+    branch: "fix",
+    baseRefName: "main",
+    headRefOid: revision,
+    isCrossRepository: false,
+    review: "changes",
+    taskId: "example/app#1",
+  };
+  const comments = { account: "sample-owner", audience: "private" } as const;
+  w.state.commenter = comments;
+  const request = w.approved({
+    prNumber: 9,
+    revision,
+    profile: "reviewer",
+    comments,
+  });
+  await plan(w, request);
+  w.finish();
+  w.state.commenter = undefined;
+  await w.observe();
+  assert.equal((await only(w)).state.kind, "waiting");
+  w.state.commenter = { ...comments, audience: "public" };
+  await w.observe();
+  assert.equal((await only(w)).state.kind, "stopped");
+  assert.equal(w.state.started.length, 0);
+  const again = { type: "start", id: request.requestId };
+  assert.equal((await w.post("/api/plans", again)).status, 409);
+  w.state.commenter = comments;
+  assert.equal((await w.post("/api/plans", again)).status, 200);
+  assert.equal(w.state.started[0].prompt, request.prompt);
+});

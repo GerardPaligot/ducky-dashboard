@@ -6,7 +6,8 @@ import {
   type PR,
   type Snapshot,
 } from "../shared/schema.ts";
-import { issueRepository } from "../shared/tasks.ts";
+import { planItem } from "../shared/plans.ts";
+import { issueRepository, taskName } from "../shared/tasks.ts";
 
 // What the previous refresh showed. Stored, so a restart repeats nothing.
 export type Seen = {
@@ -26,6 +27,8 @@ export type Seen = {
   // The task lists that were read before: "asana", or a repository. Absent in
   // what was stored before a project could use GitHub Issues.
   lists?: string[];
+  // The plans that needed the owner, and those that Ducky started.
+  plans?: { attention: string[]; started: string[] };
 };
 
 export type Found = Omit<Activity, "id" | "at">;
@@ -36,6 +39,8 @@ const prKey = (pr: PR) => (repositoryOf(pr.url) ?? "") + "#" + pr.number;
 const recently = 10 * 60 * 1000;
 
 const taskLimit = 5000;
+
+const startLimit = 1000;
 
 const asana = "asana";
 
@@ -135,5 +140,34 @@ export async function compare(
         url: task.url || undefined,
       });
   next.tasks = [...next.tasks, ...added.map((t) => t.id)].slice(-taskLimit);
+  const plans = seen?.plans ?? { attention: [], started: [] };
+  const needing = (data.plans?.list ?? []).filter(
+    (plan) => plan.state.kind !== "waiting",
+  );
+  const started = (data.assignments ?? []).filter(
+    (a) =>
+      a.planned &&
+      a.status === "started" &&
+      !plans.started.includes(a.requestId),
+  );
+  if (seen) {
+    for (const { id, title } of needing)
+      if (!plans.attention.includes(id))
+        found.push({ kind: "plan-attention", item: planItem(id), title });
+    for (const { requestId, taskId, prNumber } of started)
+      found.push({
+        kind: "plan-started",
+        item: planItem(requestId),
+        title:
+          data.tasks.find((t) => t.id === taskId)?.title ??
+          (taskId ? taskName(taskId) : "PR #" + prNumber),
+      });
+  }
+  next.plans = {
+    attention: needing.map((plan) => plan.id),
+    started: [...plans.started, ...started.map((a) => a.requestId)].slice(
+      -startLimit,
+    ),
+  };
   return { seen: next, found };
 }

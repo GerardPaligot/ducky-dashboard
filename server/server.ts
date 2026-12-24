@@ -24,6 +24,7 @@ import {
   orchestratorId,
   orchestratorNames,
   profiles,
+  planRequest,
   projectRequest,
   provider,
   quietRequest,
@@ -71,6 +72,7 @@ import {
   startCommit,
   type Catalog,
 } from "./orchestrators/index.ts";
+import { createPlanner } from "./plans.ts";
 import {
   messageFor,
   subscription,
@@ -86,6 +88,7 @@ import {
 import { inBatches } from "./sources/cache.ts";
 import { IssueProblem } from "./sources/github-issues.ts";
 import { openActivity } from "./storage/activity.ts";
+import { openPlans } from "./storage/plans.ts";
 import { backUpDaily } from "./storage/backups.ts";
 import { openDevices } from "./storage/devices.ts";
 import { openProjects } from "./storage/projects.ts";
@@ -131,6 +134,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
   const projects = openProjects(services.dbPath ?? ":memory:");
   const devices = openDevices(services.dbPath ?? ":memory:");
   const activity = openActivity(services.dbPath ?? ":memory:");
+  const plans = openPlans(services.dbPath ?? ":memory:");
   const pulls = openPulls(services.dbPath ?? ":memory:");
   // Anyone can mention an issue. It is a task only in a repository that is linked.
   const isTask = (id: string) =>
@@ -418,6 +422,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
       ...data,
       prs,
       assignments,
+      plans: { paused: plans.paused(), list: plans.list() },
       kept: projects.kept(),
       publications,
       agents: connected,
@@ -483,6 +488,13 @@ export function createDucky(services: Services, publicOrigin?: string) {
   }
   async function observe() {
     keepCopy();
+    // First, so that what it starts or stops is in this refresh. A source that
+    // fails below must not hold it back either.
+    await planner
+      .tick()
+      .catch(() =>
+        process.stderr.write("Ducky could not check the planned agents.\n"),
+      );
     const data = await overview(await directory());
     const { seen, found } = await compare(
       activity.seen(),
@@ -506,6 +518,13 @@ export function createDucky(services: Services, publicOrigin?: string) {
   let writing = false;
   const directory = () =>
     discover(services.orchestrators, projects.enabled, projects.adoptPaths);
+  const planner = createPlanner(
+    services,
+    projects,
+    plans,
+    directory,
+    projectSnapshot,
+  );
   // Checks that overlap share one answer. Each reads every worktree.
   let checking: Promise<WorktreeList> | undefined;
   const checkWorktrees = () =>
@@ -574,6 +593,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
           "/api/selection",
           "/api/projects",
           "/api/launch",
+          "/api/plans",
           "/api/publish",
           "/api/accounts",
           "/api/kept",
@@ -700,6 +720,13 @@ export function createDucky(services: Services, publicOrigin?: string) {
             value,
           );
           return json(result.status, result.body);
+        }
+        if (url.pathname === "/api/plans") {
+          const parsed = planRequest.safeParse(value);
+          if (!parsed.success)
+            return json(400, { error: "Check the plan and its condition." });
+          const { status, body } = await planner.handle(parsed.data);
+          return json(status, body);
         }
         if (url.pathname === "/api/publish") {
           const result = await publish(
@@ -1148,6 +1175,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
       projects.close();
       devices.close();
       activity.close();
+      plans.close();
       pulls.close();
     },
   );

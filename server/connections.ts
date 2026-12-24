@@ -1,6 +1,4 @@
-import { homedir } from "node:os";
-import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { type DatabaseSync } from "node:sqlite";
 import {
   agentPR,
   linksTask,
@@ -10,6 +8,7 @@ import {
 } from "../shared/links.ts";
 import { type Agent, type PR, type Snapshot } from "../shared/schema.ts";
 import { asanaReferences, issueReferences } from "../shared/tasks.ts";
+import { openTimeline } from "./orchestrators/timeline.ts";
 
 type Reference = { taskId: string } | { prUrl: string };
 
@@ -84,10 +83,7 @@ export function localReferences(
   const known = agents.filter((a) => a.orchestrator === "paseo");
   if (process.env.PASEO_HOST || !known.length) return new Map();
   try {
-    const db = new DatabaseSync(
-      join(process.env.PASEO_HOME || join(homedir(), ".paseo"), "paseo.db"),
-      { readOnly: true },
-    );
+    const db = openTimeline();
     try {
       return requestLinks(db, known, isTask);
     } finally {

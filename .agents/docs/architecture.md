@@ -32,6 +32,15 @@ page (browser/) ── GET /api/snapshot every 15 s ──▶ server (server/) �
    - Two launches with the same `comparison` start from the same commit instead of `origin/HEAD`. `/api/projects/:id/start` gives that commit to the form. `competitors` in `shared/launch.ts` counts who holds the two places, for the page and the server.
 4. The launch is confirmed. Without an answer it stays `uncertain` and is never repeated.
 
+## A planned start
+
+1. `POST /api/plans` checks the request like a launch and stores it with one condition in the table `plans`.
+2. Every minute, before the snapshot of the watch, `server/plans.ts` checks each plan. The answer is wait, stop with a reason, or start. A source that fails means wait. Any other doubt means stop.
+3. `completed` in each orchestrator says whether an agent ended its turn by itself. Paseo reports a stopped agent as finished, so `orchestrators/timeline.ts` looks for the metrics that Paseo adds only to a completed turn.
+4. `fetchDefault` updates `origin/HEAD`. It can take minutes, and so can a new read of the task list. Ducky then reads the agents, the task and the condition again. The merge that the plan waited for must be in `origin/HEAD`.
+5. The start is a normal launch with a `gate`. It checks the switch, the limit, the age of the last check and that the plan still exists. It runs just before the ID is reserved, with no wait in between, and again when Orca's turn comes.
+6. The launch record is the only proof of a start. A plan with a confirmed record is deleted. With another record, or with an existing `ducky/` branch after a database restore, it is `unconfirmed` and never starts again.
+
 ## A cleanup of worktrees
 
 1. The **Worktrees** page asks `/api/worktrees`, apart from the snapshot, because checking many checkouts is slow. `server/cleanup.ts` reads Git, the tools and GitHub, then puts each worktree in one group. A check that fails gives **Unknown**.
@@ -56,7 +65,7 @@ page (browser/) ── GET /api/snapshot every 15 s ──▶ server (server/) �
 ## Decisions
 
 - **Each project names its own task source**: an Asana project or parent task, or the GitHub Issues of its repository. `shared/tasks.ts` holds what differs between the two. The form of a task ID tells them apart: `123` is in Asana, `owner/repo#12` is an issue.
-- **The tools own the data.** Ducky stores only the project selection, project links, launches, kept results, paired devices, seven days of changes, and for each pull request the last known answer about conflicts and what the owner hid.
+- **The tools own the data.** Ducky stores only the project selection, project links, launches, planned agents, kept results, paired devices, seven days of changes, and for each pull request the last known answer about conflicts and what the owner hid.
 - **`DUCKY_REPOSITORY` is the followed checkout**, not this one. It sets the GitHub repository and the project for global runs.
 - **An account is never guessed.** `accountFor` in `shared/launch.ts` chooses it for the page and the server. A lost default gives no account. Names can be email addresses, so only `/api/accounts` returns them. Everything else holds the ID.
 - **Commands, not APIs.** The server runs CLIs that are already signed in, so it holds no credentials.

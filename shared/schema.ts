@@ -103,6 +103,8 @@ export const task = z.object({
   author: text.optional(),
   due: text.optional(),
   completed: z.boolean().optional(),
+  // An issue that was closed for another reason, such as "not planned".
+  abandoned: z.boolean().optional(),
 });
 
 export const pr = z.object({
@@ -421,6 +423,13 @@ export const launchRequest = z.strictObject({
 
 export type LaunchRequest = z.infer<typeof launchRequest>;
 
+// A launch with the exact prompt that the owner saw.
+export const approvedLaunch = launchRequest.extend({
+  prompt: text.min(1).max(8192),
+});
+
+export type ApprovedLaunch = z.infer<typeof approvedLaunch>;
+
 export type ProfileId = LaunchRequest["profile"];
 
 export const assignment = z.object({
@@ -436,12 +445,68 @@ export const assignment = z.object({
   // has listed the new one since.
   agentsBefore: z.array(resourceId).optional(),
   listed: z.boolean().optional(),
+  // Set when Ducky started it from a plan, without a click.
+  planned: z.boolean().optional(),
+  // For a planned one: whether it was seen at rest since.
+  ended: z.boolean().optional(),
   // Only for a comparison, whose missing agent must get the same ones.
   instructions: text.optional(),
   includeRelated: z.boolean().optional(),
 });
 
 export type Assignment = z.infer<typeof assignment>;
+
+// What a planned agent waits for. The pull request is in the project's repository.
+export const condition = z.discriminatedUnion("type", [
+  z.strictObject({ type: z.literal("agent"), id: resourceId }),
+  z.strictObject({ type: z.literal("pr"), number: z.int().positive() }),
+  z.strictObject({ type: z.literal("task"), id: taskId }),
+]);
+
+export type Condition = z.infer<typeof condition>;
+
+export const planState = z.discriminatedUnion("kind", [
+  // The note says what else holds it back, such as a source that does not answer.
+  z.object({ kind: z.literal("waiting"), note: text.optional() }),
+  // It needs the owner. Nothing was started.
+  z.object({ kind: z.literal("stopped"), reason: text }),
+  // An agent may have started, so it must never start again.
+  z.object({ kind: z.literal("unconfirmed"), reason: text }),
+]);
+
+export type PlanState = z.infer<typeof planState>;
+
+export const plan = z.object({
+  // The request ID of its launch.
+  id: z.uuid(),
+  // The title of its task or pull request.
+  title: text,
+  // The title of what it waits for.
+  awaited: text,
+  condition,
+  // The tool of the agent that it waits for.
+  awaitedIn: orchestratorId.optional(),
+  request: approvedLaunch,
+  createdAt: z.iso.datetime(),
+  state: planState,
+});
+
+export type Plan = z.infer<typeof plan>;
+
+export const planRequest = z.discriminatedUnion("type", [
+  z.strictObject({
+    type: z.literal("create"),
+    request: approvedLaunch,
+    condition,
+    // The plan that this one takes the place of.
+    replaces: z.uuid().optional(),
+  }),
+  z.strictObject({ type: z.literal("start"), id: z.uuid() }),
+  z.strictObject({ type: z.literal("cancel"), id: z.uuid() }),
+  z.strictObject({ type: z.literal("pause"), paused: z.boolean() }),
+]);
+
+export type PlanRequest = z.infer<typeof planRequest>;
 
 // The result that the owner chose for a task. null removes the choice.
 export const keptRequest = z.strictObject({
@@ -557,6 +622,8 @@ export const activityKind = z.enum([
   "pr-merged",
   "pr-closed",
   "task-added",
+  "plan-started",
+  "plan-attention",
 ]);
 
 export type ActivityKind = z.infer<typeof activityKind>;
@@ -576,6 +643,7 @@ export type Activity = z.infer<typeof activity>;
 export const snapshot = z.object({
   activity: z.array(activity).optional(),
   assignments: z.array(assignment).optional(),
+  plans: z.object({ paused: z.boolean(), list: z.array(plan) }).optional(),
   // The ID of the kept agent for each task ID.
   kept: z.record(text, text).optional(),
   // The latest request of each agent that is not done.

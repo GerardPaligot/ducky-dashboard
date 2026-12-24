@@ -1,0 +1,286 @@
+import { Dialog } from "@base-ui/react/dialog";
+import { ChevronRight, Play, X } from "lucide-react";
+import {
+  orchestratorNames,
+  profiles,
+  providerNames,
+  type Condition,
+  type DuckyProject,
+  type Plan,
+  type PlanRequest,
+} from "../../shared/schema.ts";
+import { conditionLabel } from "../../shared/plans.ts";
+import { taskLabel } from "../../shared/tasks.ts";
+import { type Open } from "../lib/navigation.ts";
+import { age, planEntry, planStatus } from "../lib/work.ts";
+import { Section, Status } from "./ui.tsx";
+
+const kinds: Record<Condition["type"], [label: string, item: string]> = {
+  agent: ["An agent finishes", "Agent to wait for"],
+  pr: ["A pull request is merged", "Pull request to wait for"],
+  task: ["A task is completed", "Task to wait for"],
+};
+
+export const conditionItem = (condition: Condition) =>
+  condition.type === "pr" ? String(condition.number) : condition.id;
+
+type Choice = { type: Condition["type"]; item: string };
+
+export function ConditionPicker({
+  value,
+  change,
+  options,
+}: {
+  value: Choice;
+  change: (value: Choice) => void;
+  options: { name: string; condition: Condition }[];
+}) {
+  const items = options.map((o) => conditionItem(o.condition));
+  return (
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3">
+      <label>
+        Start when
+        <select
+          value={value.type}
+          onChange={(e) =>
+            change({ type: e.target.value as Condition["type"], item: "" })
+          }
+        >
+          {Object.entries(kinds).map(([type, [label]]) => (
+            <option key={type} value={type}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        {kinds[value.type][1]}
+        <select
+          value={value.item}
+          onChange={(e) => change({ ...value, item: e.target.value })}
+        >
+          <option value="">
+            {options.length ? "Choose" : "Nothing to wait for"}
+          </option>
+          {value.item && !items.includes(value.item) && (
+            <option value={value.item} disabled>
+              No longer available
+            </option>
+          )}
+          {options.map((o, i) => (
+            <option key={items[i]} value={items[i]}>
+              {o.name}
+            </option>
+          ))}
+        </select>
+      </label>
+    </div>
+  );
+}
+
+type Act = (value: PlanRequest) => void;
+
+function PlanButtons({
+  plan,
+  busy,
+  act,
+}: {
+  plan: Plan;
+  busy: boolean;
+  act: Act;
+}) {
+  const unconfirmed = plan.state.kind === "unconfirmed";
+  return (
+    <>
+      {!unconfirmed && (
+        <button
+          className="secondary"
+          disabled={busy}
+          onClick={() => act({ type: "start", id: plan.id })}
+        >
+          <Play />
+          Start now
+        </button>
+      )}
+      <button
+        className="secondary"
+        disabled={busy}
+        onClick={() => act({ type: "cancel", id: plan.id })}
+      >
+        <X />
+        {unconfirmed ? "Dismiss" : "Cancel plan"}
+      </button>
+    </>
+  );
+}
+
+export function PlannedAgents({
+  plans,
+  paused,
+  busy,
+  open,
+  act,
+  settings,
+}: {
+  plans: Plan[];
+  paused: boolean;
+  busy: boolean;
+  open: Open;
+  act: Act;
+  settings: () => void;
+}) {
+  return (
+    <Section title="Planned agents" count={plans.length}>
+      {paused && (
+        <div className="line plan-paused">
+          <span className="waiting">
+            Planned starts are paused. Nothing starts by itself.
+          </span>
+          <button className="textbtn" onClick={settings}>
+            Open Settings
+          </button>
+        </div>
+      )}
+      {plans.map((plan) => {
+        const { tone, label, detail } = planStatus(plan, paused);
+        return (
+          <div className="session plan" key={plan.id}>
+            <button className="row" onClick={() => open(planEntry(plan))}>
+              <Status tone={tone}>{label}</Status>
+              <b>
+                {plan.title}
+                <span className="agent-tasks">
+                  <span>{conditionLabel(plan.condition, plan.awaited)}</span>
+                  {detail && <span className={tone}>{detail}</span>}
+                </span>
+              </b>
+              <ChevronRight />
+            </button>
+            <div className="plan-buttons">
+              <PlanButtons plan={plan} busy={busy} act={act} />
+            </div>
+          </div>
+        );
+      })}
+    </Section>
+  );
+}
+
+export function PlanDetails({
+  plan,
+  paused,
+  project,
+  busy,
+  act,
+  change,
+  meet,
+}: {
+  plan: Plan;
+  paused: boolean;
+  // Absent when the project is hidden.
+  project?: DuckyProject;
+  busy: boolean;
+  act: Act;
+  change: () => void;
+  // Only in the demo.
+  meet?: () => void;
+}) {
+  const { request, state } = plan;
+  const { tone, label, detail } = planStatus(plan, paused);
+  const facts = [
+    ["Project", project?.name ?? "Hidden or unavailable"],
+    ["Task", request.taskId && taskLabel(request.taskId)],
+    ["Pull request", request.prNumber && "#" + request.prNumber],
+    ["Profile", profiles.find((p) => p.id === request.profile)?.label],
+    ["Orchestrator", orchestratorNames[request.orchestrator]],
+    ["Provider", providerNames[request.provider]],
+    ["Model", request.model ?? "Default"],
+    ["Reasoning", request.reasoning ?? "Default"],
+    ["Planned", age(plan.createdAt)],
+  ];
+  return (
+    <>
+      <p className="label">Planned agent</p>
+      <Dialog.Title>{plan.title}</Dialog.Title>
+      <p>{conditionLabel(plan.condition, plan.awaited)}</p>
+      <Status tone={tone}>{label}</Status>
+      {detail && <p className={tone}>{detail}</p>}
+      {state.kind === "unconfirmed" && (
+        <p>
+          An agent may be running. Check{" "}
+          {orchestratorNames[request.orchestrator]} before you start another
+          one.
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2 my-4">
+        <PlanButtons plan={plan} busy={busy} act={act} />
+        {state.kind !== "unconfirmed" && (
+          <button
+            className="secondary"
+            disabled={busy || !project}
+            onClick={change}
+          >
+            Change
+          </button>
+        )}
+        {meet && state.kind === "waiting" && (
+          <button className="secondary" disabled={busy} onClick={meet}>
+            Simulate: condition met
+          </button>
+        )}
+      </div>
+      {!project && state.kind !== "unconfirmed" && (
+        <p className="muted">
+          Its project is hidden or unavailable. Select it in Settings to change
+          this plan.
+        </p>
+      )}
+      {facts.map(
+        ([name, value]) =>
+          value && (
+            <div className="line" key={name}>
+              <small>{name}</small>
+              <span className="break-anywhere">{value}</span>
+            </div>
+          ),
+      )}
+      <h3 className="mt-4">Approved prompt</h3>
+      <pre>{request.prompt}</pre>
+    </>
+  );
+}
+
+export function PlanSwitch({
+  paused,
+  pause,
+}: {
+  paused: boolean;
+  pause?: (paused: boolean) => void;
+}) {
+  return (
+    <>
+      <h2 className="mt-6">
+        Planned agents
+        <code>{paused ? "Paused" : "On"}</code>
+      </h2>
+      <div className="panel notification-choices">
+        <label className="row select-project">
+          <input
+            type="checkbox"
+            role="switch"
+            checked={!paused}
+            disabled={!pause}
+            onChange={(e) => pause?.(!e.target.checked)}
+          />
+          <span>
+            <b>Start planned agents</b>
+            <small>
+              When this is off, planned agents stay listed and none starts by
+              itself. Start now still works.
+            </small>
+          </span>
+        </label>
+      </div>
+    </>
+  );
+}

@@ -76,7 +76,14 @@ export interface LaunchInput {
 }
 
 // Thrown while no agent has received anything, so the request may be sent again.
-export class NotStarted extends Error {}
+// `temporary` when the same request can work later without a change.
+export class NotStarted extends Error {
+  readonly temporary: boolean;
+  constructor(message?: string, temporary = false) {
+    super(message);
+    this.temporary = temporary;
+  }
+}
 
 export interface Orchestrator {
   id: OrchestratorId;
@@ -91,11 +98,14 @@ export interface Orchestrator {
     title: string,
   ): Promise<{ id: string; name: string }>;
   // `account` is absent from the answers when the tool may have used another one.
+  // A tool that makes launches wait calls `ready` when the turn comes. It throws
+  // when the launch must not start any more.
   launch(
     source: SourceRef,
     base: string,
     branch: string,
     request: LaunchInput,
+    ready?: () => Promise<void>,
   ): Promise<{ agentId: string; workspaceId: string; account?: string }>;
   // Starts an agent in the workspace with this handle. `ready` throws when the
   // workspace or the agent became busy. A tool that waits calls it again.
@@ -109,6 +119,9 @@ export interface Orchestrator {
     prompt: string,
     ready: () => Promise<void>,
   ): Promise<{ account?: string }>;
+  // Whether the last turn of an agent at rest ended by itself, not by a stop.
+  // Rejects when the tool cannot tell.
+  completed(agentId: string): Promise<boolean>;
   // The worktrees of this checkout that the tool removes itself, without the main
   // one. Empty when the CLI is not installed.
   worktrees(root: string): Promise<string[]>;
@@ -143,6 +156,8 @@ export async function discover(
   ) => void,
 ) {
   const errors: OrchestratorId[] = [];
+  // The command was not found. An app that is being updated can cause it too.
+  const absent: OrchestratorId[] = [];
   const ordered = [...orchestrators].sort(
     (a, b) =>
       orchestratorId.options.indexOf(a.id) -
@@ -152,7 +167,10 @@ export async function discover(
     ordered.map(async (tool) => {
       try {
         const inventory = await tool.inventory();
-        if (!inventory) return [];
+        if (!inventory) {
+          absent.push(tool.id);
+          return [];
+        }
         const [projects, workspaces, agents, busy] = await Promise.all([
           Promise.all(
             inventory.projects.map(async (p) => ({
@@ -299,6 +317,7 @@ export async function discover(
     working,
     agents: agents.map((a) => ({ ...a, reusable: a.reusable && !busy(a) })),
     errors,
+    absent,
   };
 }
 
@@ -415,6 +434,55 @@ export async function defaultBranch(cwd: string) {
   ).catch(() => "");
   return base.startsWith("origin/") ? base : null;
 }
+
+// Brings the default branch up to date with GitHub, so that a new worktree has
+// the latest merge. Rejects when GitHub does not answer.
+export async function fetchDefault(
+  cwd: string,
+): Promise<{ base: string } | { reason: string }> {
+  const base = await defaultBranch(cwd);
+  if (!base) return { reason: "Set origin/HEAD before launching a worktree." };
+  const remote = {
+    ...options,
+    cwd,
+    timeout: 30_000,
+    // Nobody is there to type a password.
+    env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
+  };
+  const { stdout } = await execute(
+    "git",
+    ["ls-remote", "--symref", "origin", "HEAD"],
+    remote,
+  );
+  const current = stdout.match(/^ref: refs\/heads\/(\S+)\tHEAD$/m)?.[1];
+  if (!current) throw Error("GitHub named no default branch");
+  if ("origin/" + current !== base)
+    return {
+      reason: `The default branch is ${current} on GitHub, but origin/HEAD is ${base} on this Mac. Run git remote set-head origin --auto in the project.`,
+    };
+  await execute(
+    "git",
+    [
+      "fetch",
+      "--no-tags",
+      "--no-write-fetch-head",
+      "--no-recurse-submodules",
+      "origin",
+      `+refs/heads/${current}:refs/remotes/${base}`,
+    ],
+    { ...remote, timeout: 120_000 },
+  );
+  return { base };
+}
+
+export const contains = (cwd: string, branch: string, commit: string) =>
+  git(cwd, "merge-base", "--is-ancestor", commit, branch).then(
+    () => true,
+    () => false,
+  );
+
+export const hasBranch = async (cwd: string, branch: string) =>
+  !!(await git(cwd, "for-each-ref", "refs/heads/" + branch));
 
 // The latest commit of the default branch, or null without one. `latest` is false
 // when Git could not ask origin for it.

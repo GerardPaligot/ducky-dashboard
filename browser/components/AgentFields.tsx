@@ -5,6 +5,7 @@ import {
   launchSettings,
   orchestratorNames,
   profiles,
+  type LaunchRequest,
   type OrchestratorId,
   type ProfileId,
 } from "../../shared/schema.ts";
@@ -33,6 +34,7 @@ export function useAgentChoice({
   place,
   enabled = true,
   side = "first",
+  initial,
 }: {
   demo: boolean;
   // The tools that know the project and are answering.
@@ -41,10 +43,12 @@ export function useAgentChoice({
   place: Place;
   enabled?: boolean;
   side?: keyof typeof standards;
+  // The choices of a plan that is being changed.
+  initial?: LaunchRequest;
 }) {
   const standard: Settings = standards[side];
-  const [orchestrator, setTool] = useState(() =>
-    firstOrchestrator(demo, tools),
+  const [orchestrator, setTool] = useState(
+    () => initial?.orchestrator ?? firstOrchestrator(demo, tools),
   );
   // Name the tool whenever it is not simply the default.
   const [preferred] = useState(() => defaultOrchestrator(demo));
@@ -58,7 +62,11 @@ export function useAgentChoice({
       return standard;
     }
   }
-  const [settings, setSettings] = useState(() => saved(profile, orchestrator));
+  const [settings, setSettings] = useState<Settings>(() => {
+    if (!initial) return saved(profile, orchestrator);
+    const { provider, model, reasoning } = initial;
+    return { provider, model, reasoning };
+  });
   const [message, setMessage] = useState("");
   function change(next: Settings) {
     setSettings(next);
@@ -81,7 +89,14 @@ export function useAgentChoice({
     }
   }
   const { provider, model, reasoning } = settings;
-  const accounts = useAccount({ orchestrator, provider, place, demo, enabled });
+  const accounts = useAccount({
+    orchestrator,
+    provider,
+    place,
+    demo,
+    enabled,
+    initial: initial?.account,
+  });
   const { account } = accounts;
   const catalog = useQuery({
     enabled: enabled && !accounts.query.isPending,

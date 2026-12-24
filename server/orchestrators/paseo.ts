@@ -10,6 +10,7 @@ import {
 } from "../../shared/schema.ts";
 import { trackerOf } from "../../shared/tasks.ts";
 import { byKey } from "../sources/cache.ts";
+import { openTimeline, turnCompleted } from "./timeline.ts";
 import {
   NotStarted,
   createTimeout,
@@ -479,6 +480,16 @@ export function createPaseo(run: typeof paseo = paseo): Orchestrator {
         status: z.enum(["sent", "queued", "delivered"]),
       }).parse(result);
       return { account: agent.account };
+    },
+    async completed(agentId) {
+      if (process.env.PASEO_HOST)
+        throw Error("Another host keeps this conversation");
+      const db = openTimeline();
+      try {
+        return turnCompleted(db, agentId);
+      } finally {
+        db.close();
+      }
     },
     async worktrees(root) {
       // Another host's paths say nothing about this Mac.
