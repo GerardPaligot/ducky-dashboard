@@ -246,7 +246,10 @@ export type Fixture = ReturnType<typeof fixture>;
 export async function serve(t: TestContext, f: Fixture, publicOrigin?: string) {
   const sources = () =>
     structuredClone({
-      tasks: [{ id: "42", title: "Task", url: "" }],
+      tasks: [
+        { id: "42", title: "Task", url: "" },
+        { id: "43", title: "Other", url: "" },
+      ],
       prs: [f.pr],
       issues: [],
       errors: {},

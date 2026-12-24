@@ -150,7 +150,7 @@ const never: [string, (f: Fixture) => unknown][] = [
   ],
   [
     "a folder outside the workspace of the agent",
-    (f) => update(f, "author", { workspaceId: "base" }),
+    (f) => update(f, "author", { cwd: f.root }),
   ],
   [
     "a checkout without a known default branch",
@@ -210,6 +210,49 @@ test("The latest agent that edited a shared worktree sends the work", async (t) 
   assert.deepEqual(await offered(s), ["new-1"]);
   update(f, "new-1", { status: "failed" });
   assert.deepEqual(await offered(s), ["author"]);
+});
+
+// Ducky asks a reused agent to work in a new worktree.
+const reuse = async (s: Server, extra: object) => {
+  const value = await s.request({
+    existingAgentId: "author",
+    worktreeId: undefined,
+    prNumber: undefined,
+    revision: undefined,
+    ...extra,
+  });
+  assert.equal((await s.launch(value)).status, 200);
+};
+
+test("An agent from outside Ducky keeps its work after a request to read", async (t) => {
+  const f = authored();
+  const s = await serve(t, f);
+  await reuse(s, { profile: "investigator" });
+  update(f, "author", { updatedAt: "2026-01-02" });
+  assert.deepEqual(await offered(s), ["author"]);
+});
+
+test("Work keeps its task when its agent is reused for another one", async (t) => {
+  const f = authored();
+  const s = await serve(t, f);
+  await reuse(s, { profile: "auto", taskId: "43" });
+  update(f, "author", { updatedAt: "2026-01-02" });
+  const agent = await read(s, "author");
+  assert.equal(agent.taskId, "43");
+  assert.equal(agent.unsent?.taskId, "42");
+  assert.equal((await s.post("publish", confirm(agent))).status, 200);
+  assert.match(f.state.writes[1].at(-1)!, /^Asana: .*\/42$/m);
+});
+
+test("Work without a known task does not get the task of a later request", async (t) => {
+  const f = authored();
+  update(f, "author", { labels: {} });
+  const s = await serve(t, f);
+  await reuse(s, { profile: "auto", taskId: "43" });
+  update(f, "author", { updatedAt: "2026-01-02" });
+  const { unsent } = await read(s, "author");
+  assert.ok(unsent);
+  assert.equal(unsent.taskId, undefined);
 });
 
 test("Two agents in two worktrees each have their work", async (t) => {
@@ -425,9 +468,16 @@ test("A request that is not confirmed is kept and never sent again", async (t) =
   assert.equal(f.state.writes.length, 1);
 });
 
-test("A request that certainly reached no agent can be sent again", async (t) => {
+// An Orca agent with a known account. `during` runs at each command of a send.
+async function withAccount(t: TestContext) {
   const f = fixture();
   f.orca.accounts.push({ id: "work", email: "work@example.com" });
+  const hook = { during: (_: string[]) => {} };
+  const { run } = f.orca;
+  f.orca.run = async (args) => {
+    hook.during(args);
+    return run(args);
+  };
   const s = await serve(t, f);
   await s.launch(
     await s.request({
@@ -437,7 +487,13 @@ test("A request that certainly reached no agent can be sent again", async (t) =>
     }),
   );
   Object.assign(f.orca.rows[1].agents[0], { state: "done" });
-  const value = confirm(await read(s, "new-1"));
+  const agent = await read(s, "new-1");
+  assert.equal(agent.account, "work");
+  return { f, s, hook, value: confirm(agent) };
+}
+
+test("A request that certainly reached no agent can be sent again", async (t) => {
+  const { f, s, value } = await withAccount(t);
   const accounts = f.orca.accounts.splice(0);
   assert.equal((await s.post("publish", value)).status, 409);
   assert.equal(f.state.writes.length, 1);
@@ -445,6 +501,42 @@ test("A request that certainly reached no agent can be sent again", async (t) =>
   f.orca.accounts.push(...accounts);
   assert.equal((await s.post("publish", value)).status, 200);
   assert.equal(f.state.writes.length, 2);
+});
+
+test("A pull request opened while the message waits for its account stops it", async (t) => {
+  const { f, s, hook, value } = await withAccount(t);
+  hook.during = ([command]) => {
+    if (command === "account") f.github.pulls = [pull];
+  };
+  const { status, body } = await s.post("publish", value);
+  assert.equal(status, 409);
+  assert.match(body.error, /pull request changed/);
+  assert.equal(f.state.writes.length, 1);
+  assert.deepEqual((await snapshot(s)).publications, []);
+});
+
+test("Ducky says when the account changed during a send", async (t) => {
+  const { f, s, hook, value } = await withAccount(t);
+  hook.during = ([, command]) => {
+    if (command === "send") f.orca.active = "another";
+  };
+  const { status, body } = await s.post("publish", value);
+  assert.equal(status, 200);
+  assert.equal(body.accountChanged, true);
+  assert.equal((await read(s, "new-1")).account, undefined);
+});
+
+test("A request stays open until its agent shows new activity", async (t) => {
+  const f = authored();
+  const s = await serve(t, f);
+  await s.post("publish", confirm(await read(s, "author")));
+  push(f);
+  assert.equal((await snapshot(s)).publications?.length, 1);
+  assert.deepEqual(await s.offer("orca"), {
+    reason: "An agent is working there.",
+  });
+  update(f, "author", { updatedAt: "2026-01-02" });
+  assert.deepEqual((await snapshot(s)).publications, []);
 });
 
 test("Work that is still not on GitHub after the request needs attention", async (t) => {
