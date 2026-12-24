@@ -10,7 +10,7 @@ import { type DuckyProject, type Snapshot } from "../../shared/schema.ts";
 import { isParentTask, sourceLink } from "../../shared/tasks.ts";
 import { Attention, Board } from "./Attention.tsx";
 import { ProjectTasks } from "./ProjectTasks.tsx";
-import { Pulls } from "./PullRequests.tsx";
+import { StackedPulls } from "./PullRequests.tsx";
 
 export function ProjectDetail({
   project,
@@ -133,7 +133,7 @@ export function ProjectDetail({
               : "Linked PRs among the 50 latest open repository PRs"}
           </p>
           <div className="panel">
-            <Pulls data={data} list={data.prs} open={open} />
+            <StackedPulls data={data} list={data.prs} open={open} />
           </div>
         </>
       )}

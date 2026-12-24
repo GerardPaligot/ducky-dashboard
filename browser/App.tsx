@@ -29,6 +29,7 @@ import {
   type OrchestratorId,
   type Plan,
   type PlanRequest,
+  type PR,
   type PublishRequest,
   type Snapshot,
 } from "../shared/schema.ts";
@@ -56,6 +57,7 @@ import {
   demoSnapshot,
   simulate,
   simulateCondition,
+  simulateHide,
   simulateLaunch,
   simulatePlan,
   simulatePublish,
@@ -112,6 +114,17 @@ const empty: Snapshot = {
 
 const launchNotice = (status: string, tool: OrchestratorId) =>
   `Launch ${status}. Check ${orchestratorNames[tool]}.`;
+
+const entriesOf = ({ agents, tasks, prs, issues, plans }: Snapshot) => [
+  ...agents.map(agentEntry),
+  ...tasks.map(taskEntry),
+  ...prs.map(prEntry),
+  ...issues.map(issueEntry),
+  ...(plans?.list ?? []).map(planEntry),
+];
+
+const find = (data: Snapshot, item: string) =>
+  entriesOf(data).find((entry) => key(entry) === item);
 
 const accountWarning = (tool: OrchestratorId) =>
   `. Ducky cannot confirm its account, because the account changed or could not be checked in ${orchestratorNames[tool]}`;
@@ -210,6 +223,9 @@ export function App() {
   };
   const projectTasks = projectData.tasks.filter((t) => !t.linkedOnly);
   const task = projectTasks.find((t) => t.id === taskId);
+  // Only a task of the project on screen has an address there.
+  const isHere = (id?: string) =>
+    !!project && projectTasks.some((t) => t.id === id);
   const taskInfo = useTask(project, task?.id, demoMode);
   const unchecked = taskInfo.isError || taskInfo.data?.partial;
   const checked = unchecked
@@ -240,6 +256,13 @@ export function App() {
         ],
       }
     : checked;
+  // A stack can lead from a project to a pull request that only the overview has.
+  // Every project knows the plans, so their panel is the same everywhere.
+  const isElsewhere = (entry: Entry) =>
+    entry.kind !== "Plan" &&
+    !!projectId &&
+    !find(context, key(entry)) &&
+    !!find(data, key(entry));
   const checkout = data.sources?.find((p) => p.enabled && p.canStart);
   const toolsFor = (sourceId?: string) =>
     data.sources?.find((p) => p.id === sourceId)?.orchestrators ?? [];
@@ -304,7 +327,7 @@ export function App() {
     },
     onSuccess: ({ status, accountChanged }, value) => {
       setOverlay(undefined);
-      if (value.taskId && projectId) viewTask(value.taskId);
+      if (isHere(value.taskId)) viewTask(value.taskId);
       setNotice(
         status === "started"
           ? (demoMode ? "Demo · " : "") +
@@ -491,6 +514,20 @@ export function App() {
       ),
     onError: (error) => setNotice(error.message),
   });
+  async function hideQuiet({ url, updatedAt }: PR) {
+    if (demoMode) setExample((old) => simulateHide(old, url));
+    else await save("/api/quiet", data.csrf, { url, updatedAt });
+    setNotice(
+      (demoMode ? "Demo · " : "") +
+        "“No activity” is hidden until this pull request changes",
+    );
+    if (!demoMode)
+      await Promise.all([
+        live.refetch(),
+        project && detail.refetch(),
+        client.invalidateQueries({ queryKey: ["task"] }),
+      ]);
+  }
   function show(o?: Overlay) {
     if (
       !action.isPending &&
@@ -506,7 +543,10 @@ export function App() {
         o?.kind === "launch"
           ? {
               ...o,
-              project: project ?? (o.source && projectFor(o.source, data)),
+              project:
+                project && !(o.source && isElsewhere(o.source))
+                  ? project
+                  : o.source && projectFor(o.source, data),
             }
           : o,
       );
@@ -558,20 +598,14 @@ export function App() {
     else viewTask();
   }
   function open(entry: Entry) {
-    if (project && entry.kind === "Task" && !entry.value.linkedOnly) {
+    if (entry.kind === "Task" && isHere(entry.value.id)) {
       show();
       viewTask(entry.value.id);
     } else show({ kind: "inspect", entry });
   }
   const plans = data.plans?.list ?? [];
-  const cards = [
-    ...plans.map(planEntry),
-    ...agents.map(agentEntry),
-    ...tasks.map(taskEntry),
-    ...prs.map(prEntry),
-  ];
   const card = (item: string) => {
-    const found = cards.find((entry) => key(entry) === item);
+    const found = find(data, item);
     if (found) return found;
     // The plan became an agent.
     const started = agents.find(
@@ -643,15 +677,18 @@ export function App() {
     page === "Crashes" ? crashes : page === "ANRs" ? anrs : issues
   ).filter((i) => matches(i.title + " " + i.version));
   const selected = overlay?.kind === "inspect" ? overlay.entry : undefined;
+  const elsewhere = !!selected && isElsewhere(selected);
   const inspect =
     selected &&
-    [
-      ...context.agents.map(agentEntry),
-      ...context.tasks.map(taskEntry),
-      ...context.prs.map(prEntry),
-      ...context.issues.map(issueEntry),
-      ...plans.map(planEntry),
-    ].find((item) => key(item) === key(selected));
+    find(elsewhere || selected.kind === "Plan" ? data : context, key(selected));
+  const pulls = [
+    ...context.prs,
+    ...prs.filter((p) => !context.prs.some((x) => x.url === p.url)),
+  ];
+  const launchElsewhere =
+    overlay?.kind === "launch" &&
+    !!overlay.source &&
+    isElsewhere(overlay.source);
   const updates = Object.keys(errors).length > 0;
   // A restart for an update is expected, and the page shows its progress.
   const { restarting } = update;
@@ -1067,21 +1104,15 @@ export function App() {
                     tools={toolsFor(launchProject.sourceId)}
                     project={launchProject}
                     data={{
-                      ...context,
+                      ...(launchElsewhere ? data : context),
                       // The project lists only the pull requests of its tasks.
                       prs: overlay.plan
-                        ? [
-                            ...context.prs,
-                            ...prs.filter(
-                              (p) => !context.prs.some((x) => x.url === p.url),
-                            ),
-                          ]
-                        : context.prs,
-                      tasks: project
-                        ? projectTasks
-                        : context.tasks.filter((t) =>
-                            inProject(t, launchProject),
-                          ),
+                        ? pulls
+                        : (launchElsewhere ? data : context).prs,
+                      tasks:
+                        project && !launchElsewhere
+                          ? projectTasks
+                          : tasks.filter((t) => inProject(t, launchProject)),
                     }}
                     demo={demoMode}
                     initialTask={task}
@@ -1158,8 +1189,10 @@ export function App() {
                   }
                   entry={inspect}
                   checkout={checkout?.repository}
-                  project={project}
-                  data={context}
+                  project={elsewhere ? undefined : project}
+                  data={elsewhere ? data : context}
+                  prs={pulls}
+                  hide={hideQuiet}
                   agents={agents}
                   open={open}
                   show={show}

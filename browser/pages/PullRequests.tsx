@@ -1,6 +1,7 @@
 import { reviewLabel } from "../lib/labels.ts";
 import { Checks, Empty } from "../components/ui.tsx";
 import { type Open } from "../lib/navigation.ts";
+import { below, stacks } from "../lib/stacks.ts";
 import {
   approvedFilter,
   isApproved,
@@ -11,36 +12,64 @@ import {
 import { repositoryOf } from "../../shared/links.ts";
 import { type PR, type Snapshot } from "../../shared/schema.ts";
 
-export function Pulls({
-  data,
-  list,
-  open,
-}: {
-  data: Snapshot;
-  list: PR[];
-  open: Open;
-}) {
+type List = { data: Snapshot; list: PR[]; open: Open };
+
+function Pull({ pr, data, list, open, on }: List & { pr: PR; on?: PR }) {
   const several = list.some((p) => pullRepository(repositoryOf(p.url), data));
-  return list.length ? (
-    list.map((p) => (
-      <button
-        key={p.url}
-        className={"row pull" + (several ? " named" : "")}
-        onClick={() => open(prEntry(p))}
-      >
-        <code>
-          <span>{pullRepository(repositoryOf(p.url), data)}</span> #{p.number}
-        </code>
-        <b>{p.title}</b>
-        <Checks pr={p} />
-        <span className={"review " + p.review}>
-          {p.draft ? "Draft" : reviewLabel[p.review]}
-        </span>
-      </button>
-    ))
-  ) : (
-    <Empty>No pull requests here.</Empty>
+  return (
+    <button
+      className={"row pull" + (several ? " named" : "")}
+      onClick={() => open(prEntry(pr))}
+    >
+      <code>
+        <span>{pullRepository(repositoryOf(pr.url), data)}</span> #{pr.number}
+      </code>
+      <b>
+        {pr.title}
+        {on && <small>on #{on.number}</small>}
+      </b>
+      <Checks pr={pr} />
+      <span className={"review " + pr.review}>
+        {pr.draft ? "Draft" : reviewLabel[pr.review]}
+      </span>
+    </button>
   );
+}
+
+const none = <Empty>No pull requests here.</Empty>;
+
+export function Pulls(props: List) {
+  return props.list.length
+    ? props.list.map((pr) => <Pull key={pr.url} pr={pr} {...props} />)
+    : none;
+}
+
+// `list` holds the rows to show. A stack is known from every pull request.
+export function StackedPulls(props: List) {
+  const { data, list } = props;
+  if (!list.length) return none;
+  return stacks(data.prs).map((stack) => {
+    const shown = stack.filter((pr) => list.includes(pr));
+    if (!shown.length) return;
+    const [first] = stack;
+    const rows = shown.map((pr) => (
+      <Pull key={pr.url} pr={pr} on={below(pr, data.prs)} {...props} />
+    ));
+    if (stack.length === 1) return rows;
+    const count =
+      shown.length < stack.length
+        ? `${shown.length} of ${stack.length}`
+        : stack.length;
+    return (
+      <div className="stack" role="group" key={first.url}>
+        <p>
+          Stack · {count} pull requests · Merge{" "}
+          {shown[0] === first ? "from the top" : `#${first.number} first`}
+        </p>
+        {rows}
+      </div>
+    );
+  });
 }
 
 export function PullRequests({
@@ -62,7 +91,7 @@ export function PullRequests({
         Up to 50 authored and 50 review requests for each repository · Open PRs
       </p>
       <div className="panel">
-        <Pulls
+        <StackedPulls
           data={data}
           list={list.filter((p) =>
             query === approvedFilter

@@ -64,7 +64,12 @@ const agentAlerts: ActivityKind[] = [
   "plan-attention",
 ];
 
-const prAlerts: ActivityKind[] = ["pr-failed", "pr-changes", "pr-requested"];
+const prAlerts: ActivityKind[] = [
+  "pr-failed",
+  "pr-conflicts",
+  "pr-changes",
+  "pr-requested",
+];
 
 export function messageFor(
   found: Found[],

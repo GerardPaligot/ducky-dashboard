@@ -27,6 +27,7 @@ import {
   type Entry,
   type QueueItem,
 } from "../lib/work.ts";
+import { activityLabels } from "../../shared/attention.ts";
 import { orchestratorNames, type Snapshot } from "../../shared/schema.ts";
 
 // What a card says under its title.
@@ -126,9 +127,11 @@ export function Board({
         tone: "pending",
         reason: pr.draft
           ? "Draft"
-          : pr.ci === "pending"
-            ? "CI running"
-            : reviewLabel[pr.review],
+          : pr.conflicts
+            ? activityLabels["pr-conflicts"]
+            : pr.ci === "pending"
+              ? "CI running"
+              : reviewLabel[pr.review],
       });
     }
   }

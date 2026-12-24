@@ -19,9 +19,9 @@ import {
   label,
   linked,
   prEntry,
-  queue,
   stateLabel,
   projectFor,
+  queue,
   taskEntry,
   taskIds,
   taskState,
@@ -343,4 +343,64 @@ test("A plan needs attention once Ducky cannot start it by itself", () => {
       ["Fix example/tools", "Changes requested"],
     ],
   );
+});
+
+const quietFor = (days: number, more: Partial<PR> = {}): PR => ({
+  ...tools,
+  review: "pending",
+  mine: true,
+  updatedAt: new Date(Date.now() - days * 86400000).toISOString(),
+  ...more,
+});
+const reasons = (...prs: PR[]) =>
+  queue({ ...data, agents: [], prs }).map(({ reason, tone }) => [reason, tone]);
+
+test("A PR with several reasons is listed once, the most urgent first", () => {
+  const all: Partial<PR> = {
+    ci: "failed",
+    conflicts: true,
+    review: "changes",
+    reviewRequestedFromMe: true,
+  };
+  assert.deepEqual(reasons(quietFor(12, all)), [
+    [
+      "CI failed · Has conflicts · Changes requested · Review requested · No activity for 12 days",
+      "failed",
+    ],
+  ]);
+  assert.deepEqual(reasons(quietFor(0, { conflicts: true })), [
+    ["Has conflicts", "waiting"],
+  ]);
+});
+
+test("Conflicts and silence count for the owner's PRs, also drafts", () => {
+  const stuck = { conflicts: true, draft: true };
+  assert.deepEqual(reasons(quietFor(8, stuck)), [
+    ["Has conflicts · No activity for 8 days", "waiting"],
+  ]);
+  for (const mine of [false, undefined])
+    assert.deepEqual(reasons(quietFor(8, { ...stuck, mine })), []);
+});
+
+test("A PR is quiet from the seventh full day, until the owner hides it", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-03-10") });
+  assert.deepEqual(reasons(quietFor(7 - 1 / 86400)), []);
+  assert.deepEqual(reasons(quietFor(7)), [
+    ["No activity for 7 days", "waiting"],
+  ]);
+  assert.deepEqual(reasons(quietFor(9.9)), [
+    ["No activity for 9 days", "waiting"],
+  ]);
+  assert.deepEqual(reasons(quietFor(9, { quietHidden: true })), []);
+  assert.deepEqual(reasons(quietFor(9, { updatedAt: undefined })), []);
+  assert.deepEqual(
+    reasons(quietFor(9, { quietHidden: true, conflicts: true })),
+    [["Has conflicts", "waiting"]],
+  );
+});
+
+test("An approved PR with conflicts is not ready", () => {
+  const approved: PR = { ...tools, review: "approved" };
+  assert.equal(isApproved({ ...approved, conflicts: false }), true);
+  assert.equal(isApproved({ ...approved, conflicts: true }), false);
 });
