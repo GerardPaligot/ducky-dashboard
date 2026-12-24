@@ -13,6 +13,12 @@ const id = (digit) => digit.repeat(40);
 const at = new Date().toISOString();
 const live = { commit: id("a"), date: at };
 const previous = { commit: id("b"), date: at };
+const source = {
+  ...{ id: "/work/app", name: "App", enabled: true, canStart: true },
+  ...{ repository: "example/app", workspaceCount: 1 },
+  workspaces: [{ id: "/work/app", name: "Base" }],
+  orchestrators: ["paseo"],
+};
 const offer = {
   commit: id("c"),
   date: at,
@@ -53,7 +59,7 @@ try {
     return route.fulfill({
       json: {
         ...{ agents: [], prs: [], issues: [], tasks: [], projects: [] },
-        ...{ sources: [], errors: {}, csrf: "proof" },
+        ...{ sources: [source], errors: {}, csrf: "proof" },
       },
     });
   });
@@ -120,6 +126,12 @@ try {
   await dialog.getByText("You would lose").waitFor();
   await shot("rollback");
   await page.keyboard.press("Escape");
+  status = { ...status, previous: { ...live, services: true } };
+  await page.reload();
+  await button("Return to the previous version").click();
+  await dialog.getByText("another version of the macOS services").waitFor();
+  await shot("rollback-services");
+  await page.keyboard.press("Escape");
   status = { ...status, previous: live };
   await page.reload();
   await button("Return to the previous version").click();
@@ -127,6 +139,28 @@ try {
   await button("Confirm return").click();
   await dialog.waitFor({ state: "detached" });
   assert.deepEqual(sent.at(-1)[1], { type: "rollback", commit: live.commit });
+
+  // A reload would lose a form that is being filled in.
+  await page.goto(base + "/#projects");
+  await page.reload();
+  await button("New project").click();
+  await dialog.getByLabel("Workspace name").fill("Sample draft");
+  const kept = loads;
+  status = { live, offer, sending: 0 };
+  await page.clock.runFor(61000);
+  // The page has read the new version, so a reload would have started.
+  await see("Update available");
+  await page.clock.runFor(61000);
+  assert.equal(loads, kept);
+  assert.equal(
+    await dialog.getByLabel("Workspace name").inputValue(),
+    "Sample draft",
+  );
+  await page.keyboard.press("Escape");
+  await page.clock.runFor(61000);
+  await page.getByRole("status").getByText("aaaaaaa is live").waitFor();
+  assert.equal(loads, kept + 1);
+  await page.goto(base + "/#settings");
 
   // A release from before this feature has no such address.
   status = { live: offer, run: run("restart"), sending: 0 };

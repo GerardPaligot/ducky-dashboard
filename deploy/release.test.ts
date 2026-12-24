@@ -30,6 +30,7 @@ import {
 import { mainAnswer } from "../server/fixture.ts";
 
 const script = fileURLToPath(new URL("release.mjs", import.meta.url));
+const setup = fileURLToPath(new URL("mac-services.mjs", import.meta.url));
 
 // A small app, a home folder and a launchctl that starts the app from them.
 async function world(t: TestContext) {
@@ -89,6 +90,9 @@ esac
     PATH: bin + ":" + process.env.PATH,
     DUCKY_RELEASE_SECONDS: "3",
     DUCKY_RELEASE_WAIT_SECONDS: "3",
+    // For the setup.
+    DUCKY_REPOSITORY: app,
+    DUCKY_PORT: String(port),
   };
   const git = (...args: string[]) =>
     execFileSync(
@@ -99,8 +103,18 @@ esac
   git("init", "-q");
   const write = (
     version: string,
-    { check = "true", snapshot = 200, format = 1, sending = 0 } = {},
+    {
+      check = "true",
+      snapshot = 200,
+      format = 1,
+      sending = 0,
+      services = "",
+      gateway = "gateway",
+    } = {},
   ) => {
+    mkdirSync(join(app, "deploy/gateway"), { recursive: true });
+    writeFileSync(join(app, "deploy/mac-services.mjs"), services);
+    writeFileSync(join(app, "deploy/gateway/gateway.conf"), gateway);
     writeFileSync(
       join(app, "package.json"),
       JSON.stringify({
@@ -144,8 +158,8 @@ createServer((req, res) => {
     return git("rev-parse", "HEAD");
   };
   let last: ReturnType<typeof spawn> | undefined;
-  const run = async (...args: string[]) => {
-    const child = spawn(process.execPath, [script, ...args], { cwd: app, env });
+  const start = async (file: string, args: string[]) => {
+    const child = spawn(process.execPath, [file, ...args], { cwd: app, env });
     last = child;
     let text = "";
     for (const stream of [child.stdout, child.stderr])
@@ -153,6 +167,7 @@ createServer((req, res) => {
     const [status] = await once(child, "close");
     return { ok: status === 0, text };
   };
+  const run = (...args: string[]) => start(script, args);
   const release = async (...args: Parameters<typeof write>) => {
     const id = commit(...args);
     const done = await run("local");
@@ -164,7 +179,14 @@ createServer((req, res) => {
     writeFileSync(
       answer,
       JSON.stringify(
-        mainAnswer(commits.map(([oid, state]) => ({ oid, state }))),
+        mainAnswer(
+          commits.map(([oid, state]) => ({
+            oid,
+            state,
+            services: git("rev-parse", oid + ":deploy/mac-services.mjs"),
+            gateway: git("rev-parse", oid + ":deploy/gateway"),
+          })),
+        ),
       ),
     );
   return {
@@ -172,6 +194,7 @@ createServer((req, res) => {
     write,
     commit,
     run,
+    setup: () => start(setup, ["https://ducky.example.com", "user@server"]),
     release,
     publish,
     plist,
@@ -371,6 +394,59 @@ describe("release", { concurrency: 8, skip }, () => {
     assert.match(silent.text, /GitHub does not answer/);
     assert.equal(await f.page(), "one");
     assert.deepEqual(f.kept(), [one]);
+  });
+
+  test("A change of the macOS services waits for the setup", async (t) => {
+    const f = await world(t);
+    const one = await f.release("one", { services: "old" });
+    const services = readFileSync(setup, "utf8");
+    const two = f.commit("two", { services });
+    f.publish([two, "SUCCESS"], [one, "SUCCESS"]);
+    for (let i = 0; i < 2; i++) {
+      const refused = await f.run();
+      assert.equal(refused.ok, false);
+      assert.match(refused.text, /remote:setup[^]*npm run release/);
+      assert.equal(await f.page(), "one");
+      assert.deepEqual(f.kept(), [one]);
+    }
+    const prepared = await f.setup();
+    assert.ok(prepared.ok, prepared.text);
+    const done = await f.run();
+    assert.ok(done.ok, done.text);
+    assert.doesNotMatch(done.text, /macOS services/);
+    assert.equal(await f.page(), "two");
+    const back = await f.run("rollback");
+    assert.ok(back.ok, back.text);
+    assert.match(back.text, /another version of the macOS services/);
+    assert.equal(await f.page(), "one");
+  });
+
+  test("A change of the gateway is announced and installed", async (t) => {
+    const f = await world(t);
+    const one = await f.release("one");
+    const two = f.commit("two", { gateway: "new" });
+    f.publish([two, "SUCCESS"], [one, "SUCCESS"]);
+    const done = await f.run();
+    assert.ok(done.ok, done.text);
+    assert.match(done.text, /The VPS needs its own release/);
+    assert.equal(await f.page(), "two");
+    assert.doesNotMatch((await f.run()).text, /VPS/);
+  });
+
+  test("A finished job does not run again when the Mac restarts", async (t) => {
+    const f = await world(t);
+    await f.release("one");
+    const job = join(
+      f.app,
+      "../home/Library/LaunchAgents/local.ducky.update.plist",
+    );
+    const two = f.commit("two");
+    writeFileSync(job, "");
+    assert.ok((await f.run("update", two)).ok);
+    assert.equal(existsSync(job), false);
+    writeFileSync(job, "");
+    assert.equal((await f.run("update", "f".repeat(40))).ok, false);
+    assert.equal(existsSync(job), false);
   });
 
   test("Two releases never run together", async (t) => {

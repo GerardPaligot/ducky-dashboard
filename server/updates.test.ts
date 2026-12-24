@@ -3,9 +3,11 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { once } from "node:events";
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   realpathSync,
+  rmSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -19,7 +21,7 @@ import { type Services } from "./services.ts";
 import { readMain } from "./sources/main.ts";
 import { backUp, releaseCopy } from "./storage/backups.ts";
 import { gitId, lockReleases, writeProgress } from "./storage/release.ts";
-import { openUpdates } from "./updates.ts";
+import { openUpdates, startJob } from "./updates.ts";
 
 const id = (digit: string) => digit.repeat(40);
 const [live, older] = [id("a"), id("b")];
@@ -46,6 +48,7 @@ async function world(t: TestContext, launch?: () => Promise<unknown>) {
   type Commit = Parameters<typeof mainAnswer>[0][number];
   let main: Commit[] | undefined = [];
   const started: string[][] = [];
+  let refuse = false;
   const options = {
     folder,
     app,
@@ -55,7 +58,10 @@ async function world(t: TestContext, launch?: () => Promise<unknown>) {
         if (!main) throw Error("secret");
         return mainAnswer(main.map((c) => ({ ...same, ...c })));
       }),
-    start: async (_: string, args: string[]) => started.push(args),
+    start: async (_: string, args: string[]) => {
+      if (refuse) throw Error("secret");
+      started.push(args);
+    },
   };
   const serve = async () => {
     const services = {
@@ -104,6 +110,7 @@ async function world(t: TestContext, launch?: () => Promise<unknown>) {
     options,
     publish: (...commits: Commit[]) => (main = commits),
     silence: () => (main = undefined),
+    refuse: (value: boolean) => (refuse = value),
   };
 }
 
@@ -227,6 +234,81 @@ test("A change of the macOS services gives commands instead", async (t) => {
   assert.equal(refused.status, 409);
   assert.match(refused.body.error, /macOS services/);
   assert.deepEqual(f.started, []);
+  // The setup of that version ran, while the live release stayed.
+  writeFileSync(join(f.folder, "services"), id("8"));
+  assert.equal((await f.status()).offer?.commands, undefined);
+});
+
+test("A rollback says when the macOS services are from another version", async (t) => {
+  const f = await world(t);
+  const deploy = join(f.folder, "releases", older, "deploy");
+  mkdirSync(deploy);
+  writeFileSync(join(deploy, "mac-services.mjs"), "services");
+  assert.equal((await f.status()).previous?.services, undefined);
+  writeFileSync(join(deploy, "mac-services.mjs"), "older services");
+  assert.equal((await f.status()).previous?.services, true);
+});
+
+test("An update that macOS does not start is a failure, and can be tried again", async (t) => {
+  const f = await world(t);
+  f.publish({ oid: id("4"), state: "SUCCESS" }, { oid: live });
+  const ask = () => f.post("/api/update", { type: "update", commit: id("4") });
+  f.refuse(true);
+  const refused = await ask();
+  assert.equal(refused.status, 409);
+  assert.match(refused.body.error, /macOS did not start the update/);
+  const { run } = await f.status();
+  assert.equal(run?.step, "failed");
+  assert.equal(run?.active, false);
+  assert.equal(run?.message, refused.body.error);
+  f.refuse(false);
+  assert.equal((await ask()).status, 200);
+});
+
+const skip = process.platform !== "darwin" && "plutil exists only on macOS";
+test("macOS gets one job, and none that it refused", { skip }, async (t) => {
+  const home = realpathSync(mkdtempSync(join(tmpdir(), "ducky-job-")));
+  const { HOME, PATH } = process.env;
+  t.after(() => {
+    Object.assign(process.env, { HOME, PATH });
+    rmSync(home, { recursive: true });
+  });
+  // A launchctl that knows if the job is loaded, and refuses a second one.
+  const job = join(home, "loaded");
+  const refusing = join(home, "refusing");
+  writeFileSync(
+    join(home, "launchctl"),
+    `#!/bin/sh
+case $1 in
+  print) [ -f "${job}" ] ;;
+  bootout) rm "${job}" ;;
+  bootstrap) [ ! -f "${job}" ] && [ ! -f "${refusing}" ] && cp "$3" "${job}" ;;
+esac
+`,
+    { mode: 0o755 },
+  );
+  Object.assign(process.env, { HOME: home, PATH: home + ":" + PATH });
+  const loaded = () =>
+    JSON.parse(
+      execFileSync("plutil", ["-convert", "json", "-o", "-", job], {
+        encoding: "utf8",
+      }),
+    );
+  const plist = join(home, "Library/LaunchAgents/local.ducky.update.plist");
+  await startJob(home, ["release.mjs", "update", "one"]);
+  // The job of the last update stays loaded after it ends.
+  await startJob(home, ["release.mjs", "update", "two"]);
+  const { ProgramArguments, RunAtLoad, EnvironmentVariables } = loaded();
+  assert.deepEqual(ProgramArguments, [
+    process.execPath,
+    ...["release.mjs", "update", "two"],
+  ]);
+  assert.equal(RunAtLoad, true);
+  assert.equal(EnvironmentVariables.HOME, home);
+  assert.equal(existsSync(plist), true);
+  writeFileSync(refusing, "");
+  await assert.rejects(startJob(home, ["release.mjs", "update", "three"]));
+  assert.equal(existsSync(plist), false);
 });
 
 test("A restart waits for a launch and refuses the next one", async (t) => {
