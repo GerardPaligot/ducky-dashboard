@@ -2,7 +2,7 @@ import { chromium } from "playwright-core";
 import assert from "node:assert/strict";
 import { mkdtemp, mkdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { serveApp } from "./app.mjs";
+import { serveApp, showFailure } from "./app.mjs";
 // The live check reads the running copy. The demo needs only the built page.
 const app = process.env.DUCKY_LIVE_READ === "1" ? undefined : await serveApp();
 const base = app?.base ?? process.env.DUCKY_URL ?? "http://127.0.0.1:4179";
@@ -1101,6 +1101,9 @@ try {
     }
   }
   assert.deepEqual(failures, []);
+} catch (error) {
+  await showFailure(browser, "demo");
+  throw error;
 } finally {
   await browser.close();
   await app?.close();
