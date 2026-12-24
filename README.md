@@ -4,7 +4,7 @@ Ducky shows your coding agents, tasks, GitHub pull requests and Play Console iss
 
 ## Run it
 
-You need Node.js 24 and npm.
+You need npm and the Node.js version in [.nvmrc](.nvmrc).
 
 ```sh
 npm ci
@@ -51,5 +51,7 @@ deploy/             Mac services, releases and VPS gateway
 | `npm run proof`   | Drives the demo in Chrome and saves screenshots     |
 | `npm test`        | Tests with full output                              |
 | `npm run release` | Makes the current commit the live Ducky on this Mac |
+
+GitHub runs the same checks and the proofs on each pull request and on `main`. Each check has its own result. The release tests need macOS, so GitHub skips them. `npm run release` runs them on your Mac.
 
 Coding agents start from [AGENTS.md](AGENTS.md). Claude Code reads the same skills as Codex through `.claude/skills`.

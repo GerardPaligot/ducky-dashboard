@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
-import { serveApp } from "./app.mjs";
+import { serveApp, showFailure } from "./app.mjs";
 
 // Issues as tasks with a live server's answers: links, failures and launches.
 const output = fileURLToPath(new URL("output", import.meta.url));
@@ -177,6 +177,9 @@ try {
   await main.getByText("Could not load GitHub tasks.").waitFor();
   await page.screenshot({ path: output + "/issues-failed.png" });
   console.log("issues link, launch and fail like any other task");
+} catch (error) {
+  await showFailure(browser, "issues");
+  throw error;
 } finally {
   await browser.close();
   await close();

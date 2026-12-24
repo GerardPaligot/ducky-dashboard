@@ -5,6 +5,8 @@
     "start": "tsx --env-file-if-exists=.env server/index.ts",
     "build": "vite build",
     "check": "node scripts/check.mjs",
+    "format": "prettier --check .",
+    "types": "tsc --noEmit",
     "test": "node --import tsx --test \"{browser,deploy,server,shared}/**/*.test.ts\"",
     "proof": "node --import tsx proofs/demo.mjs && node --import tsx proofs/attention.mjs && node --import tsx proofs/launch.mjs && node --import tsx proofs/accounts.mjs && node --import tsx proofs/issues.mjs && node --import tsx proofs/away.mjs",
     "remote:setup": "node --env-file-if-exists=.env deploy/mac-services.mjs",

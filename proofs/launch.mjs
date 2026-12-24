@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
-import { serveApp } from "./app.mjs";
+import { serveApp, showFailure } from "./app.mjs";
 
 // A form must never start work in a tool that the user did not choose.
 const output = fileURLToPath(new URL("output", import.meta.url));
@@ -126,6 +126,9 @@ try {
   ]);
   assert.equal(searches, 0);
   console.log("forms keep the chosen tool while it does not answer");
+} catch (error) {
+  await showFailure(browser, "launch");
+  throw error;
 } finally {
   await browser.close();
   await close();

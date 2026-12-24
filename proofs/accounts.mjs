@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
-import { serveApp } from "./app.mjs";
+import { serveApp, showFailure } from "./app.mjs";
 
 // A form must never start work on an account that the user did not choose.
 const output = fileURLToPath(new URL("output", import.meta.url));
@@ -323,6 +323,9 @@ try {
   assert.equal(await field.inputValue(), "");
   assert.ok(await button("Launch agent").isDisabled());
   console.log("forms never choose an account for the user");
+} catch (error) {
+  await showFailure(browser, "accounts");
+  throw error;
 } finally {
   await browser.close();
   await close();

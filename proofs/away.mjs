@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import { createDucky } from "../server/server.ts";
+import { showFailure } from "./app.mjs";
 
 // A paired phone hears about a change, opens it and reads an agent's edits.
 const output = fileURLToPath(new URL("output", import.meta.url));
@@ -229,6 +230,9 @@ try {
   assert.deepEqual(await history(), ["example/app#7"]);
   assert.deepEqual(failures, []);
   console.log("notification, since you left, Paseo link and changes work");
+} catch (error) {
+  await showFailure(browser, "away");
+  throw error;
 } finally {
   await browser.close();
   for (const server of [local, remote]) server.closeAllConnections();

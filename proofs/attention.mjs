@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
-import { serveApp } from "./app.mjs";
+import { serveApp, showFailure } from "./app.mjs";
 
 const { base, close } = await serveApp();
 const browser = await chromium.launch({ channel: "chrome" });
@@ -46,6 +46,9 @@ try {
   console.log(
     "global attention offers New/Reuse agent and the review-fixer prompt",
   );
+} catch (error) {
+  await showFailure(browser, "attention");
+  throw error;
 } finally {
   await browser.close();
   await close();
