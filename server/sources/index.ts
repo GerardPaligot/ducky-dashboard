@@ -48,6 +48,8 @@ import {
   prFields,
   readBranch as fetchBranch,
   pullRequest,
+  readCommenter as commenterOf,
+  readUnresolved,
   repository,
   resolvePRs,
   toPR,
@@ -254,7 +256,9 @@ export function createSources(read: Read) {
       row.number === number &&
       matchesRepo(row, repository)
     )
-      return toPR(read, repository, row, false);
+      return toPR(read, repository, row, false, () =>
+        readUnresolved(read, repository, [number]),
+      );
   }
   async function readPRState(url: string) {
     const row = z
@@ -636,6 +640,7 @@ export function createSources(read: Read) {
   }
   return {
     checkIssues: (repository: string) => requireIssues(read, repository),
+    readCommenter: (repository: string) => commenterOf(read, repository),
     readSources,
     readTrace,
     searchAsanaProjects,
@@ -651,6 +656,7 @@ export function createSources(read: Read) {
 
 export const {
   checkIssues,
+  readCommenter,
   readSources,
   readTrace,
   searchAsanaProjects,

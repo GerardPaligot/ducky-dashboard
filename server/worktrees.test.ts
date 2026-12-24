@@ -503,3 +503,62 @@ test("An offer needs an open pull request and a known tool", async (t) => {
       String(query),
     );
 });
+
+test("The form learns which account posts, and who can read it", async (t) => {
+  const f = fixture();
+  const s = await serve(t, f);
+  const route = `projects/${s.projectId}/commenter`;
+  assert.deepEqual(await s.get(route), f.state.commenter);
+  f.state.commenter = undefined;
+  const failed = await s.read(route);
+  assert.equal(failed.status, 502);
+  assert.deepEqual(await failed.json(), {
+    error: "Ducky could not read your GitHub account. Check gh auth status.",
+  });
+  assert.equal(
+    (await s.read(`projects/${crypto.randomUUID()}/commenter`)).status,
+    404,
+  );
+});
+
+test("A review is posted only as the account and to the readers of the form", async (t) => {
+  const f = fixture();
+  const s = await serve(t, f);
+  const shown = f.state.commenter!;
+  const value = await s.request({ comments: shown });
+  const refused = async (body: unknown, status: number, error: RegExp) => {
+    const answer = await s.launch(body);
+    assert.equal(answer.status, status);
+    assert.match(answer.body.error, error);
+  };
+  for (const change of [
+    { profile: "challenger" },
+    { profile: "review-fixer" },
+    { revision: undefined },
+  ] as const)
+    await refused(
+      await s.request({ comments: shown, ...change }),
+      400,
+      /Only a PR reviewer/,
+    );
+  f.state.commenter = undefined;
+  await refused(value, 502, /Check gh auth status/);
+  for (const change of [
+    { account: "sample-other" },
+    { audience: "public" },
+  ] as const) {
+    f.state.commenter = { ...shown, ...change };
+    await refused(value, 409, /account or the visibility.*changed/);
+  }
+  assert.equal(f.state.writes.length, 0);
+  f.state.commenter = shown;
+  const { status, body } = await s.launch(value);
+  assert.equal(status, 200);
+  assert.equal(body.assignment.status, "started");
+  assert.equal(f.state.writes.length, 1);
+  assert.equal(f.state.writes[0].at(-1), value.prompt);
+  // The answer of a launch that started does not depend on the account.
+  f.state.commenter = undefined;
+  assert.equal((await s.launch(value)).status, 200);
+  assert.equal(f.state.writes.length, 1);
+});
