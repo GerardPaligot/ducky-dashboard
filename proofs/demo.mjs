@@ -529,7 +529,7 @@ try {
   await page.setViewportSize({ width: 1500, height: 1000 });
   await tabs.getByText("Pull requests").click();
   await map.getByText("Merge edits made offline").waitFor();
-  assert.equal(await map.locator(".pull").count(), 1);
+  assert.equal(await map.locator(".pull").count(), 2);
   await tabs.getByText("Tasks").click();
   await map.getByText("Export a note as Markdown").click();
   await dialog.getByText(/Opened by sample-reader/).waitFor();
@@ -544,6 +544,9 @@ try {
   await dialog.getByText("Merge edits made offline").first().waitFor();
   await dialog.getByText("Sync notes between devices").first().waitFor();
   await dialog.getByText("Blocked by 1 task").waitFor();
+  // Its pull request has no CI and no review.
+  await dialog.getByText("sync-offline · No review").waitFor();
+  assert.equal(await dialog.getByText(/\bCI\b|unknown/).count(), 0);
   await shots("issue-panel-dark");
   await dialog.getByText("New agent").click();
   assert.equal(await taskChoice.inputValue(), "example/notes#13");
@@ -599,6 +602,14 @@ try {
   await button("Pull requests").click();
   await map.locator(".pull").filter({ hasText: "notes #15" }).waitFor();
   await map.locator(".pull").filter({ hasText: "android #8431" }).waitFor();
+  const noCI = map.locator(".pull").filter({ hasText: "notes #16" });
+  assert.equal(await noCI.locator(".checks").count(), 0);
+  const review = (row) =>
+    row.locator(".review").evaluate((el) => el.getBoundingClientRect().left);
+  assert.equal(
+    await review(noCI),
+    await review(map.locator(".pull").filter({ hasText: "android #8431" })),
+  );
   await shots("pulls-dark");
   await page.setViewportSize({ width: 390, height: 844 });
   assert(await map.evaluate((el) => el.scrollWidth <= el.clientWidth));
@@ -608,6 +619,24 @@ try {
   await dialog.getByText("notes #15", { exact: true }).waitFor();
   await dialog.getByText("Address feedback", { exact: true }).waitFor();
   await page.keyboard.press("Escape");
+
+  // Approval is enough without CI, on the board, in the total and in the list.
+  await button("Attention").click();
+  const lane = board
+    .locator(":scope > div")
+    .filter({ has: page.getByRole("heading", { name: /^Approved/ }) });
+  const ready = lane.getByRole("button").filter({ hasText: "notes #16" });
+  await ready.getByText("Approved", { exact: true }).waitFor();
+  assert.equal(await ready.locator(".checks").count(), 0);
+  const total = await lane.getByRole("button").count();
+  await shots("approved-dark");
+  await button("Overview").click();
+  await map
+    .locator(".summaries")
+    .getByRole("button", { name: "Approved " + total })
+    .click();
+  await map.locator(".pull").filter({ hasText: "notes #16" }).waitFor();
+  assert.equal(await map.locator(".pull").count(), total);
 
   await button("Projects").click();
   await newProject("GitHub Issues");

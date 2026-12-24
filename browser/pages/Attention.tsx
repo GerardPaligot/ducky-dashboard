@@ -9,6 +9,7 @@ import { type Open } from "../lib/navigation.ts";
 import {
   agentEntry,
   assignedTaskIds,
+  isApproved,
   key,
   label,
   prEntry,
@@ -95,8 +96,12 @@ export function Board({
   for (const pr of data.prs) {
     const entry = prEntry(pr);
     if (needsAction.has(key(entry))) continue;
-    if (!pr.draft && pr.ci === "passed" && pr.review === "approved") {
-      ready.push({ entry, tone: "passed", reason: "Approved · CI passed" });
+    if (isApproved(pr)) {
+      ready.push({
+        entry,
+        tone: "passed",
+        reason: pr.ci ? "Approved · CI passed" : "Approved",
+      });
     } else {
       waiting.push({
         entry,

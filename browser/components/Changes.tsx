@@ -123,12 +123,13 @@ export function Changes({
         Changes
         {changes.data && <code>{files.length + hidden} files</code>}
       </h2>
-      {pr ? (
+      {pr?.ci && (
         <button className="row" onClick={() => open(prEntry(pr))}>
           <Checks pr={pr} />
           <b>CI on #{pr.number}</b>
         </button>
-      ) : (
+      )}
+      {!pr && (
         <p className="muted">No linked pull request, so no CI results yet.</p>
       )}
       {changes.isPending ? (

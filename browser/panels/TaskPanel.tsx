@@ -8,6 +8,7 @@ import {
 } from "../components/AgentActions.tsx";
 import { AgentLink } from "../components/AgentLink.tsx";
 import { TaskRelations, TaskState } from "../components/TaskState.tsx";
+import { reviewLabel } from "../lib/labels.ts";
 import {
   age,
   agentEntry,
@@ -177,15 +178,10 @@ export function TaskPanel({
               <b>
                 <span>#{pr.number}</span> {pr.title}
                 <small>
-                  {pr.branch} ·{" "}
-                  {pr.draft
-                    ? "Draft"
-                    : pr.review === "changes"
-                      ? "Changes requested"
-                      : pr.review}
+                  {pr.branch} · {pr.draft ? "Draft" : reviewLabel[pr.review]}
                 </small>
               </b>
-              <span className={pr.ci}>CI {pr.ci}</span>
+              {pr.ci && <span className={pr.ci}>CI {pr.ci}</span>}
             </button>
             <div className="flex flex-wrap gap-2">
               <button

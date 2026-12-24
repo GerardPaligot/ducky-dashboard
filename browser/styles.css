@@ -444,6 +444,9 @@ section {
 .pull code {
   color: var(--accent);
 }
+.pull .review {
+  grid-column: 4;
+}
 @media (min-width: 671px) {
   .pull.named {
     grid-template-columns: 132px minmax(0, 1fr) 91px 135px;

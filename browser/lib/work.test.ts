@@ -11,6 +11,8 @@ import {
   agentEntry,
   assignedTaskIds,
   busyTasks,
+  events,
+  isApproved,
   key,
   label,
   linked,
@@ -274,4 +276,23 @@ test("A task whose agent has an open pull request is not ready, even if the pull
   const project = { ...view({ branch: "fix-search" }, "x"), prs: [] };
   const overview = { ...view({}, "fix-search"), agents: [] };
   assert.equal(state(project, overview), undefined);
+});
+
+test("An approved PR is ready when its CI passed or it has none", () => {
+  const approved: PR = { ...tools, review: "approved" };
+  assert.equal(isApproved(approved), true);
+  assert.equal(isApproved({ ...approved, ci: undefined }), true);
+  for (const ci of ["pending", "failed", "unknown"] as const)
+    assert.equal(isApproved({ ...approved, ci }), false);
+  assert.equal(isApproved({ ...approved, ci: undefined, draft: true }), false);
+  assert.equal(isApproved({ ...tools, ci: undefined }), false);
+});
+
+test("An update names the CI result only when the PR has one", () => {
+  const updatedAt = "2026-01-01T00:00:00Z";
+  const text = (ci: PR["ci"]) =>
+    events({ ...data, agents: [], prs: [{ ...tools, ci, updatedAt }] })[0]
+      .label;
+  assert.equal(text("passed"), "#7 · CI passed");
+  assert.equal(text(undefined), "#7");
 });

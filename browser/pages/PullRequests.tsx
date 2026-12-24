@@ -1,7 +1,13 @@
 import { reviewLabel } from "../lib/labels.ts";
 import { Checks, Empty } from "../components/ui.tsx";
 import { type Open } from "../lib/navigation.ts";
-import { label, prEntry, pullRepository } from "../lib/work.ts";
+import {
+  approvedFilter,
+  isApproved,
+  label,
+  prEntry,
+  pullRepository,
+} from "../lib/work.ts";
 import { repositoryOf } from "../../shared/links.ts";
 import { type PR, type Snapshot } from "../../shared/schema.ts";
 
@@ -59,14 +65,14 @@ export function PullRequests({
         <Pulls
           data={data}
           list={list.filter((p) =>
-            query === "approved · CI passed"
-              ? p.ci === "passed" && p.review === "approved" && !p.draft
+            query === approvedFilter
+              ? isApproved(p)
               : matches(
                   label(prEntry(p), data) +
                     " " +
                     p.title +
                     " " +
-                    p.ci +
+                    (p.ci ?? "") +
                     " " +
                     reviewLabel[p.review],
                 ),

@@ -86,7 +86,8 @@ export const pr = z.object({
   taskId: text.optional(),
   taskIds: z.array(text).optional(),
   isCrossRepository: z.boolean().optional(),
-  ci,
+  // Absent when no check counts: none exists, or all were skipped or neutral.
+  ci: ci.optional(),
   checks: z.array(z.object({ name: text, status: ci })).optional(),
   review: z.enum(["approved", "requested", "changes", "pending", "unknown"]),
   reviewRequestedFromMe: z.boolean().optional(),
