@@ -13,6 +13,7 @@ import {
   type PR,
   type ProfileId,
   type Provider,
+  type Publication,
   type Snapshot,
 } from "./schema.ts";
 import { taskInstruction, trackerNames, trackerOf } from "./tasks.ts";
@@ -97,9 +98,11 @@ export function occupied(
   {
     agents,
     assignments = [],
+    publications = [],
   }: {
     agents: Pick<Agent, "id" | "status" | "updatedAt" | "workspace">[];
     assignments?: Assignment[];
+    publications?: Publication[];
   },
   workspaceId: string,
 ): boolean {
@@ -113,6 +116,10 @@ export function occupied(
             (a) =>
               a.existingAgentId === agent.id &&
               a.previousUpdate === agent.updatedAt,
+          ) ||
+          publications.some(
+            (p) =>
+              p.agentId === agent.id && p.previousUpdate === agent.updatedAt,
           )),
     ) ||
     assignments.some(
