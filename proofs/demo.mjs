@@ -295,7 +295,7 @@ try {
     .locator(".blocked-by")
     .getByText("Add a shortcut for new tabs")
     .waitFor();
-  assert(await button("Launch agent").isEnabled());
+  await button("Launch agent").click({ trial: true });
   await dialog.getByText(/Prompt preview/).click();
   assert.doesNotMatch(await preview.innerText(), /block/i);
   await shots("blocked-launch-dark");
@@ -686,6 +686,10 @@ try {
     const req = route.request();
     if (req.url().endsWith("/api/snapshot"))
       return route.fulfill({ json: synthetic });
+    if (req.url().includes("/api/accounts?"))
+      return route.fulfill({
+        json: { accounts: [{ id: "one", name: "One", usable: true }] },
+      });
     if (req.url().includes("/api/models?"))
       return route.fulfill({
         json: [
@@ -736,6 +740,7 @@ try {
         type: "start",
         taskId: "123",
         orchestrator: "paseo",
+        account: "one",
         requestId: mutations[1][1].requestId,
         instructions: "",
         provider: "codex",

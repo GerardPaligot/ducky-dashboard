@@ -1,8 +1,15 @@
 import { existsSync } from "node:fs";
 import { basename } from "node:path";
 import { z } from "zod";
-import { launchModels, type Agent } from "../../shared/schema.ts";
 import {
+  launchModels,
+  provider as knownProvider,
+  providerNames,
+  type Agent,
+  type Provider,
+} from "../../shared/schema.ts";
+import {
+  NotStarted,
   createTimeout,
   execute,
   notInstalled,
@@ -26,7 +33,12 @@ export async function orca(args: string[]): Promise<unknown> {
   const creates = args[0] === "worktree" && args[1] === "create";
   const { stdout } = await execute(
     process.env.ORCA_CLI_COMMAND || "orca",
-    [...args, "--environment", "local", "--json"],
+    [
+      ...args,
+      // Orca refuses this option here, because accounts are always local.
+      ...(args[0] === "account" ? [] : ["--environment", "local"]),
+      "--json",
+    ],
     {
       ...options,
       env,
@@ -84,6 +96,66 @@ const created = z.object({
   displayName: z.string().nullish(),
 });
 
+const accountState = z.object({
+  accounts: z.array(
+    z.object({
+      id: z.string().min(1),
+      email: z.string(),
+      displayName: z.string().nullish(),
+      organizationName: z.string().nullish(),
+      workspaceLabel: z.string().nullish(),
+      needsSignIn: z.boolean().optional(),
+    }),
+  ),
+  activeAccountId: z.string().nullable(),
+  // Claude Code.
+  systemDefaultEmail: z.string().nullish(),
+  systemDefaultNeedsSignIn: z.string().optional(),
+  // Codex.
+  systemDefault: z
+    .object({ authKind: z.string(), email: z.string().nullish() })
+    .optional(),
+});
+
+// The provider's own sign-in, outside the accounts that Orca manages.
+const system = "system";
+
+const named = (name: string | null | undefined, email: string) =>
+  name && name !== email ? `${name} (${email})` : email;
+
+function describeAccounts(state: z.infer<typeof accountState>) {
+  const active = state.activeAccountId ?? system;
+  const managed = state.accounts.map((a) => ({
+    id: a.id,
+    name: named(a.displayName, a.email),
+    usable: !a.needsSignIn,
+    owner: a.organizationName || a.workspaceLabel || a.id.slice(0, 8),
+  }));
+  // One email can hold several subscriptions.
+  const accounts = managed.map(({ owner, ...a }) => ({
+    ...a,
+    name:
+      managed.filter((b) => b.name === a.name).length > 1
+        ? `${a.name} · ${owner}`
+        : a.name,
+  }));
+  const codex = state.systemDefault;
+  const email = codex ? codex.email : state.systemDefaultEmail;
+  const signedIn = codex
+    ? codex.authKind !== "none"
+    : active === system
+      ? !state.systemDefaultNeedsSignIn
+      : !!email;
+  // Nobody can choose a sign-in that does not exist, unless Orca uses it now.
+  if (signedIn || active === system)
+    accounts.unshift({
+      id: system,
+      name: email ? `System default (${email})` : "System default",
+      usable: signedIn,
+    });
+  return { active, accounts };
+}
+
 function statusOf(agent: z.infer<typeof agentRow>): Agent["status"] {
   if (agent.state === "blocked" || agent.state === "waiting") return "waiting";
   if (agent.state === "done")
@@ -92,12 +164,80 @@ function statusOf(agent: z.infer<typeof agentRow>): Agent["status"] {
   return "running";
 }
 
+// How long an unanswered launch may still read the active account.
+const settleTime = 5 * 60_000;
+
 // Orca has no labels, so the branch Ducky named carries the launch id.
 // Launches made before the rename use "factory".
 const launchBranch =
   /^(?:refs\/heads\/)?(?:ducky|factory)\/(?:global-)?([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?:-\d+)?$/;
 
 export function createOrca(run: typeof orca = orca): Orchestrator {
+  const readAccounts = async (provider: Provider) =>
+    describeAccounts(
+      accountState.parse(await run(["account", "list", "--agent", provider])),
+    );
+
+  // Orca has one active account per provider and no option for a single launch.
+  // Each launch has to finish before the next one may change it.
+  const turns = new Map<Provider, Promise<unknown>>();
+  // Orca can go on with a launch after its command failed or timed out.
+  const unsettled = new Map<Provider, number>();
+  function withAccount<T extends object>(
+    provider: Provider,
+    account: string,
+    start: () => Promise<T>,
+  ): Promise<T & { account?: string }> {
+    const name = providerNames[provider];
+    const turn = (turns.get(provider) ?? Promise.resolve()).then(async () => {
+      const before = await readAccounts(provider).catch(() => {
+        throw new NotStarted(
+          `Ducky could not read the ${name} accounts in Orca, so it started nothing.`,
+        );
+      });
+      if (!before.accounts.some((a) => a.id === account && a.usable))
+        throw new NotStarted(
+          `This ${name} account was removed or signed out in Orca. Ducky started nothing.`,
+        );
+      if (before.active !== account) {
+        if (Date.now() < (unsettled.get(provider) ?? 0))
+          throw new NotStarted(
+            `An earlier ${name} agent may still be starting on another account in Orca, so Ducky started nothing. Try again in a few minutes.`,
+          );
+        const active = await run([
+          "account",
+          "select",
+          "--agent",
+          provider,
+          "--account",
+          account,
+        ])
+          .then(() => readAccounts(provider))
+          .then((now) => now.active)
+          .catch(() => undefined);
+        if (active !== account)
+          throw new NotStarted(
+            `Orca did not confirm the ${name} account, so Ducky started nothing.`,
+          );
+      }
+      const result = await start().catch((error) => {
+        if (!(error instanceof NotStarted))
+          unsettled.set(provider, Date.now() + settleTime);
+        throw error;
+      });
+      const after = await readAccounts(provider).catch(() => undefined);
+      return {
+        ...result,
+        account: after?.active === account ? account : undefined,
+      };
+    });
+    turns.set(
+      provider,
+      turn.catch(() => {}),
+    );
+    return turn;
+  }
+
   async function inventory(): Promise<Inventory> {
     const [worktrees, sessions] = await Promise.all([
       run(["worktree", "ps", "--limit", "10000"]).then((v) =>
@@ -205,6 +345,7 @@ export function createOrca(run: typeof orca = orca): Orchestrator {
         if (notInstalled(error)) return null;
         throw error;
       }),
+    accounts: async (provider) => (await readAccounts(provider)).accounts,
     async models(provider) {
       const { models } = z
         .object({
@@ -234,42 +375,60 @@ export function createOrca(run: typeof orca = orca): Orchestrator {
         name: worktree.displayName || basename(worktree.path),
       };
     },
-    async launch(source, base, branch, request) {
-      // Orca can omit the worktree here, but the launch always names it as repo::path.
-      const { launch } = z
-        .object({
-          launch: z.object({
-            worktreeId: z.string().startsWith(source.handle + "::"),
-            outcome: z.object({
-              kind: z.literal("structured"),
-              sessionId: z.string().min(1),
+    launch: (source, base, branch, request) =>
+      withAccount(request.provider, request.account, async () => {
+        // Orca can omit the worktree here, but the launch always names it as repo::path.
+        const { launch } = z
+          .object({
+            launch: z.object({
+              worktreeId: z.string().startsWith(source.handle + "::"),
+              outcome: z.object({
+                kind: z.literal("structured"),
+                sessionId: z.string().min(1),
+              }),
             }),
-          }),
-        })
-        .parse(
-          await run([
-            ...create(source, base, branch, request.title ?? basename(branch)),
-            "--agent",
-            request.provider,
-            "--surface",
-            "chat",
-            ...(request.model ? ["--model", request.model] : []),
-            ...(request.reasoning ? ["--effort", request.reasoning] : []),
-            "--prompt",
-            request.prompt,
-          ]),
+          })
+          .parse(
+            await run([
+              ...create(
+                source,
+                base,
+                branch,
+                request.title ?? basename(branch),
+              ),
+              "--agent",
+              request.provider,
+              "--surface",
+              "chat",
+              ...(request.model ? ["--model", request.model] : []),
+              ...(request.reasoning ? ["--effort", request.reasoning] : []),
+              "--prompt",
+              request.prompt,
+            ]),
+          );
+        return {
+          agentId: launch.outcome.sessionId,
+          workspaceId: await real(
+            launch.worktreeId.slice(source.handle.length + 2),
+          ),
+        };
+      }),
+    async send(agent, prompt, ready) {
+      const deliver = async () => {
+        z.object({ status: z.literal("accepted") }).parse(
+          await run(["agent", "send", "orca_session_id:" + agent.id, prompt]),
         );
-      return {
-        agentId: launch.outcome.sessionId,
-        workspaceId: await real(
-          launch.worktreeId.slice(source.handle.length + 2),
-        ),
+        return {};
       };
-    },
-    async send(agent, prompt) {
-      z.object({ status: z.literal("accepted") }).parse(
-        await run(["agent", "send", "orca_session_id:" + agent.id, prompt]),
-      );
+      const provider = knownProvider.safeParse(agent.provider).data;
+      // Orca may restart an idle chat, and a restart can use the active account.
+      return provider && agent.account
+        ? withAccount(provider, agent.account, async () => {
+            // Another launch can take minutes before this turn.
+            await ready();
+            return deliver();
+          })
+        : deliver();
     },
     async open(agent) {
       await run([

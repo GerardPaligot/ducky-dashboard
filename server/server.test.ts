@@ -1,4 +1,4 @@
-import { checkout as path, unwatched } from "./fixture.ts";
+import { checkout as path, paseoProviders, unwatched } from "./fixture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
@@ -94,6 +94,7 @@ test("Only a same-origin dashboard can launch or stop exact Paseo agents", async
       createPaseo(async (args) => {
         if (offline) throw Error("secret");
         if (args[0] === "provider") {
+          if (args[1] !== "models") return paseoProviders(args);
           if (modelFailure) throw Error("secret");
           assert.deepEqual(args, ["provider", "models", "codex", "--json"]);
           return [{ ...model, description: "secret" }];
@@ -565,7 +566,13 @@ test("Task launches survive restart, retries, missing confirmations and project 
     orchestrators: [
       createPaseo(async (args: string[]) => {
         if (args[0] === "provider") {
-          assert.deepEqual(args, ["provider", "models", "claude", "--json"]);
+          if (args[1] !== "models") return paseoProviders(args);
+          assert.deepEqual(args, [
+            "provider",
+            "models",
+            "claude-personal",
+            "--json",
+          ]);
           return [
             {
               id: "opus[1m]",
@@ -639,6 +646,7 @@ test("Task launches survive restart, retries, missing confirmations and project 
     taskId: "456",
     orchestrator: "paseo",
     provider: "claude",
+    account: "claude-personal",
     profile: "reviewer",
     model: "opus[1m]",
     reasoning: "off",
@@ -699,7 +707,7 @@ test("Task launches survive restart, retries, missing confirmations and project 
   assert.equal(runs.length, 1);
   const run = runs[0];
   assert.equal(run.at(-1), launch.prompt);
-  assert.equal(run[run.indexOf("--provider") + 1], "claude");
+  assert.equal(run[run.indexOf("--provider") + 1], "claude-personal");
   assert.equal(run[run.indexOf("--model") + 1], request.model);
   assert.equal(run[run.indexOf("--thinking") + 1], "off");
   assert.equal(creates.length, 1);
@@ -717,6 +725,7 @@ test("Task launches survive restart, retries, missing confirmations and project 
   const second = {
     ...request,
     provider: "codex" as const,
+    account: undefined,
     model: undefined,
     reasoning: undefined,
     profile: "auto" as const,
@@ -839,6 +848,8 @@ test("PR-only feedback uses the exact preview for a fresh or eligible existing a
     orchestrators: [
       createPaseo(async (args) => {
         switch (args[0]) {
+          case "provider":
+            return paseoProviders(args);
           case "project":
             return [{ ...project, path: cwd }];
           case "workspace":
@@ -1068,6 +1079,7 @@ async function bound(tools: Orchestrator[] = [], others: string[] = []) {
     orchestrators: [
       createPaseo(async (args) => {
         const option = (name: string) => args[args.indexOf(name) + 1];
+        if (args[0] === "provider") return paseoProviders(args);
         if (args[0] === "project") return projects;
         if (args[0] === "workspace" && args[1] === "ls") return workspaces;
         if (args[0] === "ls") return inventory;
@@ -1560,6 +1572,7 @@ function withOrca() {
   const tool = createOrca(async (args) => {
     if (state.down) throw Error("private");
     if (args[1] === "ps") return { truncated: false, worktrees: rows };
+    if (args[0] === "account") return { accounts: [], activeAccountId: null };
     if (args[1] === "list") return { truncated: false, agents: [] };
     const cwd = realpathSync(mkdtempSync(join(tmpdir(), "orca-new-")));
     const branch = args[args.indexOf("--branch") + 1];

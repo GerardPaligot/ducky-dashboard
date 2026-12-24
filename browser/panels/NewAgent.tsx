@@ -3,6 +3,12 @@ import { useQuery } from "@tanstack/react-query";
 import { Rocket } from "lucide-react";
 import { useState } from "react";
 import {
+  AccountField,
+  AgentAccount,
+  OrcaNote,
+  useAccount,
+} from "../components/Accounts.tsx";
+import {
   feedback,
   type Draft,
   type Launch,
@@ -138,15 +144,30 @@ export function NewAgent(props: AgentProps) {
     }
   }
   const { provider, model, reasoning } = settings;
-  const catalog = useQuery({
+  const accounts = useAccount({
+    orchestrator,
+    provider,
+    place: project
+      ? { project: project.sourceId }
+      : { run: entry?.kind === "Task" ? entry.value.id : "" },
+    demo,
     enabled: !reuse,
-    queryKey: ["models", orchestrator, provider, demo],
+  });
+  const { account } = accounts;
+  const catalog = useQuery({
+    enabled: !reuse && !accounts.query.isPending,
+    queryKey: ["models", orchestrator, provider, account?.id, demo],
     staleTime: 60000,
     retry: false,
     queryFn: async ({ signal }) => {
       if (demo) return demoModels[provider];
       const response = await fetch(
-        "/api/models?" + new URLSearchParams({ orchestrator, provider }),
+        "/api/models?" +
+          new URLSearchParams({
+            orchestrator,
+            provider,
+            ...(account && { account: account.id }),
+          }),
         { signal },
       );
       if (!response.ok)
@@ -184,7 +205,7 @@ export function NewAgent(props: AgentProps) {
     requestId,
     ...(agent
       ? { provider: agent.provider, orchestrator: agent.orchestrator }
-      : { ...settings, orchestrator }),
+      : { ...settings, orchestrator, account: account?.id }),
     profile,
     instructions,
   };
@@ -219,7 +240,9 @@ export function NewAgent(props: AgentProps) {
     : globalPrompt(global);
   const required = profile === "custom" || (!project && !global.taskId);
   const blocked =
-    (reuse ? !agent : unavailable || !tools.includes(orchestrator)) ||
+    (reuse
+      ? !agent
+      : unavailable || !account || !tools.includes(orchestrator)) ||
     (project && !feedbackPR && (!task || (!demo && detail.isPending))) ||
     unsafePR ||
     (!pr && (selected.requiresPR || !!number)) ||
@@ -227,7 +250,13 @@ export function NewAgent(props: AgentProps) {
   function submit() {
     if ("project" in props) {
       if (request) props.submit({ ...request, prompt });
-    } else props.submit({ ...global, type: "start", prompt });
+    } else
+      props.submit({
+        ...global,
+        type: "start",
+        sourceId: accounts.query.data?.sourceId,
+        prompt,
+      });
   }
   return (
     <>
@@ -370,6 +399,14 @@ export function NewAgent(props: AgentProps) {
           />
         )}
         {!reuse && (
+          <AccountField
+            key={accounts.scope}
+            choice={accounts}
+            csrf={data.csrf}
+            demo={demo}
+          />
+        )}
+        {!reuse && (
           <>
             <div className="grid grid-cols-2 gap-3">
               <label>
@@ -507,6 +544,23 @@ export function NewAgent(props: AgentProps) {
           />
         </label>
         {profile === "review-fixer" && <p>{feedback}</p>}
+        {(account || agent) && (
+          <small className="wrap-anywhere">
+            {agent ? (
+              <>
+                <AgentAccount agent={agent} demo={demo} />
+                {agent.orchestrator === "orca" &&
+                  !agent.account &&
+                  ". Orca may use its active account."}
+              </>
+            ) : (
+              <>Account · {account?.name}</>
+            )}
+          </small>
+        )}
+        {agent?.orchestrator === "orca" && agent.account && (
+          <OrcaNote provider={agent.provider} />
+        )}
         <details>
           <summary>
             Prompt preview <code>{prompt.length} characters</code>
