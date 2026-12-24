@@ -232,3 +232,46 @@ test("A task is ready, blocked, or says nothing when Ducky cannot tell", () => {
     assert.equal(state(held, failed), "Blocked by 1 task");
   }
 });
+
+test("A task whose agent has an open pull request is not ready, even if the pull request does not name it", () => {
+  const none = { tasks: [], unchecked: 0 };
+  const free = {
+    ...task("42"),
+    relations: { blockedBy: none, blocking: none },
+  };
+  const pull = { ...pr("example/tools", "99"), isCrossRepository: false };
+  const { prNumber: _, prRepository: __, ...bare } = agent;
+  const done: Agent = { ...bare, status: "done", taskId: "42" };
+  const requestId = crypto.randomUUID();
+  const view = (more: Partial<Agent>, branch: string): Snapshot => ({
+    ...data,
+    agents: [{ ...done, ...more }],
+    prs: [{ ...pull, branch }],
+    assignments: [
+      {
+        requestId,
+        projectId: crypto.randomUUID(),
+        orchestrator: "paseo",
+        provider: "codex",
+        profile: "auto",
+        createdAt: "",
+        taskId: "42",
+        agentId: done.id,
+        status: "started",
+      },
+    ],
+  });
+  const state = (...views: Snapshot[]) =>
+    taskState(free, views[0], busyTasks(...views))?.kind;
+  const { number } = pull;
+  const known = { prNumber: number, prRepository: "example/tools" };
+  assert.equal(state(view(known, "other")), undefined);
+  assert.equal(state(view({ branch: "fix-search" }, "fix-search")), undefined);
+  // The branch that Ducky gave to the launch.
+  assert.equal(state(view({}, "ducky/" + requestId)), undefined);
+  assert.equal(state(view({ branch: "fix-search" }, "other")), "ready");
+  // A project's own data may lack the pull request that the overview has.
+  const project = { ...view({ branch: "fix-search" }, "x"), prs: [] };
+  const overview = { ...view({}, "fix-search"), agents: [] };
+  assert.equal(state(project, overview), undefined);
+});

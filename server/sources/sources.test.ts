@@ -1348,3 +1348,127 @@ test("linked Asana tasks share one read of what blocks them, and retry a failed 
   assert.deepEqual(await unchecked(), [0, 0]);
   assert.equal(reads, 2);
 });
+
+test("a related task that cannot be read does not reload the list or the other related tasks", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const refs = Array.from({ length: 40 }, (_, i) => ({ gid: String(100 + i) }));
+  let reads: string[] = [];
+  const { readSources } = createSources(async (command, args) => {
+    if (args[0] !== "tasks") return fixture(command, args);
+    if (args[1] !== "get") {
+      reads.push("list");
+      return { data: [{ ...task, dependencies: refs, dependents: [] }] };
+    }
+    const gid = args[args.indexOf("--task") + 1]!;
+    reads.push(gid);
+    if (gid === "100") throw Error("private");
+    return { data: { ...task, gid, completed: false } };
+  });
+  const unchecked = async () =>
+    (await readSources()).tasks[0]?.relations?.blockedBy.unchecked;
+  assert.equal(await unchecked(), 1);
+  assert.equal(reads.length, 41);
+  reads = [];
+  t.mock.timers.tick(15_000);
+  assert.equal(await unchecked(), 1);
+  assert.deepEqual(reads, ["100"]);
+});
+
+test("reads at most 64 related tasks, first the ones that block an open task", async () => {
+  const refs = (from: number, length: number) =>
+    Array.from({ length }, (_, i) => ({ gid: String(from + i) }));
+  const reads: string[] = [];
+  const { readSources } = createSources(async (command, args) => {
+    if (args[0] !== "tasks") return fixture(command, args);
+    if (args[1] !== "get")
+      return {
+        data: [
+          { ...task, dependencies: [], dependents: refs(100, 70) },
+          { ...task, gid: "43", dependencies: refs(300, 2), dependents: [] },
+        ],
+      };
+    const gid = args[args.indexOf("--task") + 1]!;
+    reads.push(gid);
+    return { data: { ...task, gid, completed: true } };
+  });
+  const { tasks } = await readSources();
+  assert.equal(reads.length, 64);
+  assert.equal(tasks[1]?.relations?.blockedBy.unchecked, 0);
+  assert.equal(tasks[0]?.relations?.blocking.unchecked, 8);
+});
+
+test("what a linked Asana task relates to is read several at a time", async () => {
+  const dependents = Array.from({ length: 24 }, (_, i) => ({
+    gid: String(100 + i),
+  }));
+  let now = 0;
+  let most = 0;
+  const { readSources } = createSources(async (command, args) => {
+    if (args[1] !== "get") return fixture(command, args);
+    const gid = args[args.indexOf("--task") + 1]!;
+    const row = { ...task, gid, workspace: { gid: "1" }, completed: false };
+    if (gid === "81") return { data: { ...row, dependencies: [], dependents } };
+    most = Math.max(most, ++now);
+    await new Promise((resolve) => setImmediate(resolve));
+    now--;
+    return { data: row };
+  });
+  const { tasks } = await readSources(["81"]);
+  const linked = tasks.find((x) => x.id === "81");
+  assert.equal(linked?.relations?.blocking.tasks.length, 24);
+  assert.equal(most, 8);
+});
+
+test("a project's tasks say what blocks them", async () => {
+  const { readProjectSources } = createSources(async (command, args) => {
+    if (args[0] === "projects")
+      return { data: { ...project, workspace: { gid: "1" } } };
+    if (args[0] !== "tasks") return fixture(command, args);
+    if (args[1] === "get")
+      return { data: { ...task, gid: "50", completed: false } };
+    return {
+      data: [{ ...task, dependencies: [{ gid: "50" }], dependents: [] }],
+    };
+  });
+  const { tasks } = await readProjectSources(android, "example/app");
+  assert.deepEqual(
+    tasks[0]?.relations?.blockedBy.tasks.map((x) => x.id),
+    ["50"],
+  );
+});
+
+test("drops a task's link to a pull request that is no longer open", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const link = (number: number) =>
+    "https://github.com/example/app/pull/" + number;
+  const states: Record<string, string> = {
+    [link(11)]: "MERGED",
+    [link(12)]: "CLOSED",
+    [link(13)]: "OPEN",
+  };
+  const row = { ...task, notes: [5, 11, 12, 13, 14].map(link).join(" ") };
+  let reads: string[] = [];
+  const { readSources, readProjectSources } = createSources(
+    async (command, args) => {
+      if (command === "gh" && args[1] === "view") {
+        reads.push(args[2]!);
+        const state = states[args[2]!];
+        if (!state) throw Error("private");
+        return { state };
+      }
+      if (args[0] === "projects")
+        return { data: { ...project, workspace: { gid: "1" } } };
+      return args[0] === "tasks" ? { data: [row] } : fixture(command, args);
+    },
+  );
+  // 5 is in the list. 13 is open, and 14 could be.
+  const left = [5, 13, 14].map(link);
+  assert.deepEqual((await readSources()).tasks[0]?.prUrls, left);
+  assert.deepEqual(reads.sort(), [11, 12, 13, 14].map(link));
+  reads = [];
+  const { tasks } = await readProjectSources(android, "example/app");
+  assert.deepEqual(tasks[0]?.prUrls, left);
+  t.mock.timers.tick(15_000);
+  await readSources();
+  assert.ok(reads.every((url) => url === link(14)));
+});
