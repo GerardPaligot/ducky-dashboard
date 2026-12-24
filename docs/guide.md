@@ -93,10 +93,9 @@ Ducky stores assignments locally in the project database. If a launch remains pe
 
 Ducky stays on your Mac, next to your agents and credentials. A web server you control forwards its page through an SSH tunnel that the Mac opens, so nothing connects to the Mac from outside. The page shows work data and can start agents. Publish it only on a private network, and check that your employer allows it.
 
-1. Run the setup from the folder that will keep serving Ducky. The services stop working if you move it.
+1. Run the setup.
 
    ```sh
-   npm run build
    npm run remote:setup -- https://ducky.example.com user@server
    ```
 
@@ -107,6 +106,19 @@ Ducky stays on your Mac, next to your agents and credentials. A web server you c
 4. On the Mac, open [Settings](http://127.0.0.1:4179/#settings) and choose **Pair a device**. Enter the key on the other device. A key works once, for ten minutes. The device stays paired until you choose **Remove**.
 
 The local address keeps working without pairing. Keys and paired devices can only be managed there. **Open in Paseo** opens the agent in the Paseo app of the device, if the app is connected to your Mac. **Open in Orca** is hidden there, because Orca's phone app has no link that Ducky can build. Logs are in `~/.ducky/server.log` and `~/.ducky/tunnel.log`.
+
+### Update Ducky
+
+The service runs a copy of one commit, in `~/.ducky/releases`. Nothing you edit or build in this folder reaches it before a release.
+
+```sh
+npm run release               # makes the current commit live
+npm run release -- rollback   # returns to the previous release
+```
+
+A release refuses uncommitted changes. It installs, checks and builds the commit first, then restarts Ducky, which is away for a few seconds. If the new release does not answer within a minute, the previous one returns. Ducky keeps the live release and the previous one.
+
+A rollback does not change the database. If the newer release changed its format, also restore the copy it made in `~/.ducky`. After a change in `.env`, run the setup again, then the release.
 
 ### Turn on notifications
 

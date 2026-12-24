@@ -18,9 +18,4 @@ description: Run, test and visually check Ducky. Use before calling any code cha
 
 ## The owner's running copy
 
-It listens on port 4179. It serves `dist/` directly, so a build reaches it on reload. Server edits need a restart, which you do only if the owner asks:
-
-```sh
-kill $(lsof -tiTCP:4179 -sTCP:LISTEN)
-nohup npm start > ~/.ducky/server.log 2>&1 &
-```
+It listens on port 4179 and runs the commit that `~/.ducky/current` links to, so your edits and builds do not reach it. Only if the owner asks, commit and run `npm run release`. `npm run release -- rollback` returns to the previous release.

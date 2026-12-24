@@ -3,7 +3,6 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 
 const [origin, server] = process.argv.slice(2);
 if (
@@ -27,8 +26,9 @@ if (!process.env.DUCKY_REPOSITORY) {
 const port = 4180;
 const localPort = process.env.DUCKY_REMOTE_PORT || String(port);
 const silence = 20;
-const folder = fileURLToPath(new URL("..", import.meta.url));
 const state = join(homedir(), ".ducky");
+// npm run release puts the live release there.
+const current = join(state, "current");
 const agents = join(homedir(), "Library", "LaunchAgents");
 const key = join(homedir(), ".ssh", "ducky_tunnel");
 for (const path of [state, agents, dirname(key)])
@@ -82,10 +82,10 @@ const passed = [
 const paths = [
   agent(
     "server",
-    folder,
+    current,
     [
       process.execPath,
-      join(folder, "node_modules/tsx/dist/cli.mjs"),
+      join(current, "node_modules/tsx/dist/cli.mjs"),
       "server/index.ts",
     ],
     {
@@ -133,9 +133,10 @@ ${[key, ...paths].map((p) => "  " + p).join("\n")}
 
 ${limits} ${readFileSync(key + ".pub", "utf8").trim()}
 
-2. Stop any Ducky you started by hand, then run:
+2. Stop any Ducky you started by hand, commit your changes, then run:
 
-${paths.map((p) => `launchctl bootstrap gui/$(id -u) '${p}'`).join("\n")}
+npm run release
+launchctl bootstrap gui/$(id -u) '${paths[1]}'
 
 To turn remote access off:
 

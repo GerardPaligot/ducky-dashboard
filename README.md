@@ -37,7 +37,7 @@ server/             The local server (Node)
   storage/            SQLite: projects, launches, devices
 shared/             Schemas, prompts and link rules used by both sides
 proofs/             Browser checks with sample data
-deploy/             Mac services and VPS gateway, not deployed
+deploy/             Mac services, releases and VPS gateway
 .agents/            Docs and skills for Claude Code and Codex
 ```
 
@@ -45,10 +45,11 @@ deploy/             Mac services and VPS gateway, not deployed
 
 ## Change it
 
-| Command         | What it does                                    |
-| --------------- | ----------------------------------------------- |
-| `npm run check` | Formatting, types, tests and build, all at once |
-| `npm run proof` | Drives the demo in Chrome and saves screenshots |
-| `npm test`      | Tests with full output                          |
+| Command           | What it does                                        |
+| ----------------- | --------------------------------------------------- |
+| `npm run check`   | Formatting, types, tests and build, all at once     |
+| `npm run proof`   | Drives the demo in Chrome and saves screenshots     |
+| `npm test`        | Tests with full output                              |
+| `npm run release` | Makes the current commit the live Ducky on this Mac |
 
 Coding agents start from [AGENTS.md](AGENTS.md). Claude Code reads the same skills as Codex through `.claude/skills`.

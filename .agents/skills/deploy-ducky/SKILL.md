@@ -13,7 +13,8 @@ Ducky is not hosted on the VPS. It stays on the Mac, beside the agents and crede
 
 | What                     | Source                                      | Goes to                       |
 | ------------------------ | ------------------------------------------- | ----------------------------- |
-| Page, server, services   | this workspace, `deploy/mac-services.mjs`   | the Mac                       |
+| Page and server          | a commit, `npm run release`                 | the Mac, `~/.ducky/releases`  |
+| Services                 | `deploy/mac-services.mjs`                   | the Mac                       |
 | Gateway and offline page | `deploy/gateway/`, listed in `vps-app.json` | VPS, `~/apps/ducky`           |
 | Route and portal tile    | `ops/private-apps/` in the `vps` repository | VPS, relay and edge           |
 | Tunnel key line          | printed by `npm run remote:setup`           | VPS, `~/.ssh/authorized_keys` |
@@ -32,7 +33,7 @@ The gateway releases itself with the `vps:app-release` skill. The archive holds 
 1. On the Mac, run `npm run check`, then `npm run remote:setup -- https://ducky.gerard.paligot.com hermes@vps-0bf2916c.vps.ovh.net`. It creates a key and two services, starts nothing and prints the next commands.
 2. On the VPS, back up `~/.ssh/authorized_keys` and append the printed line. Keep your session open and confirm that a new normal login works.
 3. Commit, then release the gateway with `vps:app-release`. The VPS firewall drops port 4181 by default, so the owner must run this once, with `sudo`: `sudo ufw allow from 172.21.0.3 to 172.17.0.1 port 4181 proto tcp`.
-4. On the Mac, stop the running copy, then run the two printed `launchctl bootstrap` commands. macOS may ask to let `node` read Documents. If `~/.ducky/server.log` shows `Operation not permitted`, the owner must allow it in System Settings.
+4. On the Mac, stop the running copy. Run `npm run release`, which starts the server, then the printed `launchctl bootstrap` command for the tunnel. macOS may ask to let `node` read Documents. If `~/.ducky/server.log` shows `Operation not permitted`, the owner must allow it in System Settings.
 5. On the VPS, `ss -ltn` must show `127.0.0.1:4180` and `172.17.0.1:4181`, and neither port on a public address.
 6. From the relay, `docker exec isaac-private-obsidian-relay wget -qO- http://172.17.0.1:4181/` returns the page. A timeout means the firewall rule is missing. From the host, `curl` to the same address returns 403.
 7. In the `vps` checkout, run `python3 generate.py --check` and `python3 -m unittest` in `ops/private-apps`. Apply the relay, then the edge, then the portal assets.
@@ -42,8 +43,8 @@ The gateway releases itself with the `vps:app-release` skill. The archive holds 
 
 ## Update
 
-A change to the page needs `npm run build`. A change to the server also needs `launchctl kickstart -k gui/$(id -u)/local.ducky.server`. Neither touches the VPS. If `deploy/gateway/` changed, commit and release it with `vps:app-release`. `vps-app rollback ducky` returns to the previous gateway.
+For the page and the server, commit, then run `npm run release` on the Mac. It checks the commit, restarts Ducky and returns to the previous release if the new one does not answer. `npm run release -- rollback` returns to it later. Neither touches the VPS. If `deploy/gateway/` changed, commit and release it with `vps:app-release`. `vps-app rollback ducky` returns to the previous gateway.
 
 ## Roll back
 
-Restore the edge, then the relay, and remove the DNS record. Run `docker compose -p ducky-gateway down`. The owner removes the firewall rule with `sudo ufw delete allow from 172.21.0.3 to 172.17.0.1 port 4181 proto tcp`. Remove the `ducky-tunnel` line from `~/.ssh/authorized_keys`. On the Mac, run the two printed `launchctl bootout` commands, then `npm start`.
+Restore the edge, then the relay, and remove the DNS record. Run `docker compose -p ducky-gateway down`. The owner removes the firewall rule with `sudo ufw delete allow from 172.21.0.3 to 172.17.0.1 port 4181 proto tcp`. Remove the `ducky-tunnel` line from `~/.ssh/authorized_keys`. On the Mac, run the two printed `launchctl bootout` commands, then `npm start`. `npm start` uses the workspace, not the live release.

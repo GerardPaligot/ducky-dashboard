@@ -9,10 +9,10 @@ A dashboard for coding agents, tasks (Asana or GitHub Issues), GitHub pull reque
 
 ## Rules
 
-- Never send a POST to port 4179 or write to `~/.ducky`. That is the owner's live copy, and it can start agents. Use `/?demo` or a scratch database.
+- Never send a POST to port 4179 or write to `~/.ducky`. That is the owner's live copy, and it can start agents. Only `npm run release` changes it. Use `/?demo` or a scratch database.
 - Never put real task titles, names or IDs in code, tests or logs.
 - Run `npm run check` before you finish. After a visible change, also run `npm run proof`.
-- Commit, deploy or contact the VPS only when the owner asks.
+- Commit, release, deploy or contact the VPS only when the owner asks.
 
 ## Read when needed
 
