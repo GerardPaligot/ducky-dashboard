@@ -148,6 +148,8 @@ try {
   );
   await dialog.getByRole("heading", { name: mine.title }).waitFor();
   assert.equal(await href(dialog, "Open GitHub"), mine.url);
+  // Ducky could not count the comments, which is not the same as none.
+  await dialog.getByText("Comments not read", { exact: true }).waitFor();
   assert.deepEqual(
     [...new Set(opened)],
     ["/api/projects/" + notes.id + "/tasks/example%2Fnotes%2312"],
@@ -171,6 +173,7 @@ try {
   await main.getByText("Change of example/notes").click();
 
   await dialog.getByText("Address feedback", { exact: true }).waitFor();
+  await dialog.getByText("Comments not read", { exact: true }).waitFor();
   await page.keyboard.press("Escape");
   await button("My tasks").click();
   assert.equal(await main.getByText(/^Task of/).count(), 2);

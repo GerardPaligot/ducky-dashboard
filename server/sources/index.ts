@@ -48,6 +48,8 @@ import {
   prFields,
   readBranch as fetchBranch,
   pullRequest,
+  readCommenter as commenterOf,
+  readUnresolved,
   repository,
   resolvePRs,
   toPR,
@@ -264,6 +266,7 @@ export function createSources(read: Read) {
           row.author?.login,
           row.author ? await me().catch(() => undefined) : undefined,
         ),
+        () => readUnresolved(read, repository, [number]),
       );
   }
   async function readPRState(url: string) {
@@ -656,6 +659,7 @@ export function createSources(read: Read) {
   }
   return {
     checkIssues: (repository: string) => requireIssues(read, repository),
+    readCommenter: (repository: string) => commenterOf(read, repository),
     readSources,
     readTrace,
     searchAsanaProjects,
@@ -671,6 +675,7 @@ export function createSources(read: Read) {
 
 export const {
   checkIssues,
+  readCommenter,
   readSources,
   readTrace,
   searchAsanaProjects,

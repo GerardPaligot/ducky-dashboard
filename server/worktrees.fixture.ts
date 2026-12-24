@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { launchPrompt } from "../shared/launch.ts";
 import {
+  type Commenter,
   type LaunchRequest,
   type OrchestratorId,
   type PR,
@@ -69,6 +70,11 @@ export function fixture(followed?: string) {
     // A tool can take a moment to list the agent it started.
     lists: true,
     fails: false,
+    // Absent when gh cannot read it.
+    commenter: {
+      account: "sample-owner",
+      audience: "private",
+    } as Commenter | undefined,
     // Holds each start until it resolves.
     gate: undefined as Promise<void> | undefined,
     writes: [] as string[][],
@@ -274,6 +280,11 @@ export async function serve(t: TestContext, f: Fixture, publicOrigin?: string) {
       readProjectSources: async () => sources(),
       readSources: async () => sources(),
       ...unwatched,
+      readCommenter: async (repository) => {
+        assert.equal(repository, "example/app");
+        if (!f.state.commenter) throw Error("secret");
+        return f.state.commenter;
+      },
       readBranch: createSources(f.github.run).readBranch,
       readTrace: async () => "",
     },

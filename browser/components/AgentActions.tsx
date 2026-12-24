@@ -25,7 +25,7 @@ export type Draft = {
 export type Launch = LaunchRequest & { prompt: string };
 
 export const feedback =
-  "Read the latest PR comments, apply valid fixes and push to the PR branch only if verification passes.";
+  "The agent reads the latest PR comments and applies valid fixes. It can push to the PR branch only if verification passes. Then it can answer and resolve robot comments with your GitHub account. It never answers a person.";
 
 export function ReviewButtons({
   start,

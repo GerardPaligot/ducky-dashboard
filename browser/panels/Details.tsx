@@ -10,7 +10,7 @@ import { AgentLink } from "../components/AgentLink.tsx";
 import { Publish } from "../components/Publish.tsx";
 import { TaskRelations, TaskState } from "../components/TaskState.tsx";
 import { Checks, Status } from "../components/ui.tsx";
-import { reviewLabel } from "../lib/labels.ts";
+import { reviewLabel, unresolvedLabel } from "../lib/labels.ts";
 import { type Open, type Overlay } from "../lib/navigation.ts";
 import { above, below } from "../lib/stacks.ts";
 import {
@@ -98,6 +98,7 @@ function PullDetails({
         {pr.draft ? "Draft · " : ""}
         {reviewLabel[pr.review]}
       </div>
+      {unresolvedLabel(pr) && <p>{unresolvedLabel(pr)}</p>}
       {neighbours.map(([relation, p]) => (
         <button
           className="row neighbour"
@@ -346,7 +347,14 @@ export function Details({
             <Fragment key={key(e)}>
               <button className="row" onClick={() => open(e)}>
                 <code>{e.kind === "PR" ? label(e, data) : e.kind}</code>
-                <b>{e.value.title}</b>
+                <b>
+                  {e.value.title}
+                  {e.kind === "PR" && unresolvedLabel(e.value) && (
+                    <small className="mt-1 block text-xs font-normal text-(--dim)">
+                      {unresolvedLabel(e.value)}
+                    </small>
+                  )}
+                </b>
                 <ChevronRight />
               </button>
               {entry.kind === "Task" && e.kind === "Agent" && publish(e.value)}

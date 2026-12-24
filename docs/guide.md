@@ -88,8 +88,8 @@ Open **Projects**, choose a project, then open **Attention**. Select a task, pul
 
 - Choose **New agent** to start an independent session in a visible worktree under the linked project. It is a new worktree, unless you share [the one of a pull request](#share-the-worktree-of-a-pull-request). Starting Ducky from a Paseo or Orca chat does not make the new agent a child of that chat.
 - Choose **Reuse agent** to continue an existing conversation in its current workspace with its current model. Select an idle or finished agent. Ducky checks for a clean checkout before sending. If a message was not confirmed, Ducky refuses to reuse any agent in that checkout until the first agent shows new activity.
-- On a PR, **Review PR** starts one agent that reads the change. **Interrogate** starts the **dstack:interrogate** profile, which runs at least two more reviewers, by default one Codex and one Claude, and uses more of both subscriptions. Both open the form first and leave the PR unchanged. The findings stay with the agent. The panel of a task shows the same buttons for each linked PR.
-- On a PR, **Address feedback** asks the agent to read the conversation and review threads, fix valid issues, and verify the changes. The prompt authorizes a push to the PR branch only if checks pass and the head still matches the selected revision. Ducky requires a branch in the same repository.
+- On a PR, **Review PR** starts one agent that reads the change. **Interrogate** starts the **dstack:interrogate** profile, which runs at least two more reviewers, by default one Codex and one Claude, and uses more of both subscriptions. Both open the form first and leave the code of the PR unchanged. The findings stay with the agent, unless you let **Review PR** [post them on GitHub](#post-the-review-on-github). The panel of a task shows the same buttons for each linked PR.
+- On a PR, **Address feedback** asks the agent to read the conversation and review threads, fix valid issues, and verify the changes. The prompt authorizes a push to the PR branch only if checks pass and the head still matches the selected revision. After a push, the agent answers and resolves the robot comments that it fixed, with your GitHub account. It gives the reason for each one that it does not fix, and leaves it open. It never answers a person, and lists those comments in its result. Ducky requires a branch in the same repository.
 - Expand **Prompt preview** before you choose **Launch agent** or **Send to agent**. Both actions send work to the orchestrator.
 - Check **Working** for each running agent. The PR keeps its own card. Choose **Open in Paseo** on an agent card when a local session link is available, or **Open in Orca**.
 
@@ -100,13 +100,24 @@ Try the [sample task](http://127.0.0.1:4179/?demo#projects/browser/tasks/1000) f
 1. In a linked project, open a task and choose **New agent**. You can also start from the project header and select a task.
 2. Choose a profile. **dstack:auto** implements and checks the task. **dstack:architect** compares designs. **dstack:interrogate** challenges a task or a design. With a linked open PR, it reviews that change and reports only proven findings. **Investigator** looks for a cause. **Custom** requires instructions.
 3. Choose **Codex** or **Claude Code**. Keep the provider defaults or select a model and a supported reasoning level from the orchestrator.
-4. For **PR reviewer**, **CI fixer**, or **Review fixer**, select a linked open PR. The prompt asks the agent to stop if the selected revision has changed. **Review fixer** can push verified fixes to that PR.
+4. For **PR reviewer**, **CI fixer**, or **Review fixer**, select a linked open PR. The prompt asks the agent to stop if the selected revision has changed. **Review fixer** can push verified fixes to that PR, then answer and resolve robot comments. **PR reviewer** can [post its findings](#post-the-review-on-github).
 5. Add any file paths, links or constraints in **Instructions**. Select the checkbox to include parent and subtask IDs. Expand **Prompt preview** to check what the agent will receive.
 6. Choose **Launch agent** to create an isolated worktree from `origin/HEAD`, or to use the worktree of the pull request if you selected it. Setup scripts and agent instructions can change local files. The task panel lists multiple agents, their status, linked PRs and recent activity. Choose **Open in Paseo** or **Open in Orca** to continue the session in the desktop app. Select a running Paseo agent to request a stop.
 
 **Save defaults** stores the provider, model and reasoning for this profile and orchestrator in this browser. Switching profiles loads that profile's defaults. Changes apply to one run unless you save them. **Reset defaults** restores Codex with provider defaults for the selected profile. Demo settings stay separate.
 
 Ducky stores assignments locally in the project database. If a launch remains pending or unconfirmed, check the orchestrator before starting another agent. Retrying in the same form uses the same launch ID. Opening a new form creates a new ID.
+
+### Post the review on GitHub
+
+With the profile **PR reviewer**, select **Post comments on the PR** to let the agent publish its findings. It is off each time the form opens. The form shows the GitHub account that will post, and who can read the comments. Other people see your name. If the account or the visibility of the repository changed since then, nothing starts.
+
+- The agent sends one review, with a comment on the line of each finding. It never approves or requests changes. Without a finding, or if the PR has a new commit, it posts nothing.
+- A comment starts with a type such as `fix(tasks):` and ends with 🤖. A robot comment is one that your account wrote and that ends with 🤖.
+- A new review leaves out what an open comment already says.
+- A task and a PR show the number of unresolved comments, from anyone. **Address feedback** appears in the task when there is at least one, or when changes are requested. **Comments not read** means that Ducky could not count them.
+
+Ducky itself only reads GitHub. The agent posts with `gh`, because its prompt allows it. Check its result, since Ducky cannot enforce these rules.
 
 ### Share the worktree of a pull request
 
