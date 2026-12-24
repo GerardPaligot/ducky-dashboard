@@ -292,9 +292,12 @@ export function App() {
           status: saved.data.status,
           accountChanged: result.accountChanged === true,
         };
-      // The server refused, so the form must show where the agent can work now.
-      if (response.status === 409)
+      // The server refused, so the form must show where the agent can work and
+      // who posts now.
+      if (response.status === 409) {
         client.invalidateQueries({ queryKey: ["worktree"] });
+        client.invalidateQueries({ queryKey: ["commenter"] });
+      }
       throw new Error(
         typeof result.error === "string" ? result.error : "Launch unconfirmed.",
       );

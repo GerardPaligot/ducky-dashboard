@@ -1,6 +1,7 @@
 import {
   type AsanaKind,
   type AsanaSource,
+  type Commenter,
   type DuckyProject,
   type PR,
   type Snapshot,
@@ -16,6 +17,7 @@ import { type Updates } from "./updates.ts";
 
 export interface Services {
   readOpenPR(repository: string, number: number): Promise<PR | undefined>;
+  readCommenter(repository: string): Promise<Commenter>;
   readPRState(url: string): Promise<"MERGED" | "CLOSED" | "OPEN">;
   // `base` is a branch name. `commit` is what the merge added to it.
   readMerge(

@@ -1,4 +1,4 @@
-import { orchestratorNames } from "../../shared/schema.ts";
+import { orchestratorNames, type PR } from "../../shared/schema.ts";
 
 export const sources = {
   ...orchestratorNames,
@@ -16,3 +16,11 @@ export const reviewLabel = {
   pending: "Pending",
   unknown: "No review",
 };
+
+// Empty when every comment is resolved.
+export const unresolvedLabel = ({ unresolved }: PR) =>
+  unresolved === undefined
+    ? "Comments not read"
+    : unresolved > 0
+      ? `${unresolved} unresolved comment${unresolved > 1 ? "s" : ""}`
+      : "";

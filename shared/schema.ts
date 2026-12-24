@@ -116,6 +116,8 @@ export const pr = z.object({
   reviewRequestedFromMe: z.boolean().optional(),
   draft: z.boolean().optional(),
   updatedAt: text.optional(),
+  // Review threads from anyone. Absent when Ducky could not read them.
+  unresolved: z.number().optional(),
 });
 
 export const taskContext = z.object({
@@ -366,8 +368,18 @@ export const instructionLimit = { project: 4096, global: 8192 };
 
 export const instructions = text.regex(/^[^\0]*$/u);
 
+// The GitHub account that posts comments, and who can read them.
+export const commenter = z.strictObject({
+  account: text.regex(/^[a-zA-Z0-9_-]{1,64}$/),
+  audience: z.enum(["public", "internal", "private"]),
+});
+
+export type Commenter = z.infer<typeof commenter>;
+
 export const launchRequest = z.strictObject({
   ...launchFields,
+  // What the form showed. Its presence lets the reviewer post comments.
+  comments: commenter.optional(),
   account: accountId.optional(),
   includeRelated: z.boolean().optional(),
   instructions: instructions.max(instructionLimit.project),
@@ -569,6 +581,7 @@ const globalRequest = launchRequest
     worktreeId: true,
     prNumber: true,
     revision: true,
+    comments: true,
     includeRelated: true,
   })
   .extend({ instructions: instructions.max(instructionLimit.global) });

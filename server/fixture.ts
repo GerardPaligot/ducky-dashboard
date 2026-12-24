@@ -47,6 +47,10 @@ export const unwatched = {
     base: "develop",
   }),
   readBranch: async () => ({ pushed: true }),
+  readCommenter: async () => ({
+    account: "sample-owner",
+    audience: "public" as const,
+  }),
   sendPush: async () => true,
 };
 

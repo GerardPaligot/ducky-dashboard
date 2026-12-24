@@ -20,7 +20,7 @@ import {
 } from "../components/OrchestratorSelect.tsx";
 import { ConditionPicker, conditionItem } from "../components/Plans.tsx";
 import { uncheckedNote } from "../components/TaskState.tsx";
-import { demoModels, demoWorktree } from "../lib/demo.ts";
+import { demoCommenter, demoModels, demoWorktree } from "../lib/demo.ts";
 import { blockers, linkedTasks, projectFor, type Entry } from "../lib/work.ts";
 import {
   canFixFeedback,
@@ -28,10 +28,12 @@ import {
   globalPrompt,
   launchPrompt,
   reviews,
+  unreadCommenter,
 } from "../../shared/launch.ts";
 import { repositoryOf, taskPRs } from "../../shared/links.ts";
 import { canPlan, planLimits } from "../../shared/plans.ts";
 import {
+  commenter,
   instructionLimit,
   launchModels,
   launchSettings,
@@ -41,6 +43,7 @@ import {
   type Action,
   type Agent,
   type Condition,
+  type Commenter,
   type DuckyProject,
   type OrchestratorId,
   type ProfileId,
@@ -79,6 +82,13 @@ function initialInstructions(entry?: Entry) {
   }
   return "";
 }
+
+const readers: Record<Commenter["audience"], string> = {
+  public: "Everyone can read them, because this repository is public.",
+  internal:
+    "Everyone in the enterprise that owns this repository can read them.",
+  private: "Only people with access to this repository can read them.",
+};
 
 type Settings = ReturnType<typeof launchSettings.parse>;
 
@@ -267,6 +277,24 @@ export function NewAgent(props: AgentProps) {
     !!plan?.request.prNumber && !plan.request.worktreeId,
   );
   const worktreeId = separate || planning ? undefined : existing;
+  const [posting, setPosting] = useState(!!plan?.request.comments);
+  const poster = useQuery({
+    enabled: posting,
+    queryKey: ["commenter", project?.id],
+    gcTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+    queryFn: async ({ signal }) => {
+      if (demo) return demoCommenter;
+      const response = await fetch(`/api/projects/${project!.id}/commenter`, {
+        signal,
+      });
+      if (!response.ok) throw new Error();
+      return commenter.parse(await response.json());
+    },
+  });
+  const comments =
+    posting && !poster.isFetching && !poster.isError ? poster.data : undefined;
   const common = {
     requestId,
     ...(agent
@@ -291,6 +319,7 @@ export function NewAgent(props: AgentProps) {
       includeRelated,
       prNumber: pr?.number,
       revision: pr?.headRefOid,
+      comments,
     };
   const bound = entry?.kind === "Task" ? projectFor(entry, data) : undefined;
   const base = project
@@ -348,6 +377,7 @@ export function NewAgent(props: AgentProps) {
     (project && !sourcePR && (!task || (!demo && detail.isPending))) ||
     unsafePR ||
     offer.isFetching ||
+    (posting && !comments) ||
     (!pr && (selected.requiresPR || !!number)) ||
     (required && !instructions.trim());
   function submit() {
@@ -471,6 +501,7 @@ export function NewAgent(props: AgentProps) {
                 onChange={(e) => {
                   const id = profiles.find((p) => p.id === e.target.value)!.id;
                   setProfile(id);
+                  setPosting(false);
                   changeSettings(savedSettings(settingsKey(id)));
                 }}
               >
@@ -681,6 +712,30 @@ export function NewAgent(props: AgentProps) {
             )}
           </>
         )}
+        {project && profile === "reviewer" && (
+          <label className="related-option">
+            <input
+              type="checkbox"
+              checked={posting}
+              onChange={(e) => setPosting(e.target.checked)}
+            />
+            Post comments on the PR
+          </label>
+        )}
+        {posting &&
+          (comments ? (
+            <p>
+              {comments.account} will post the comments on GitHub.{" "}
+              {readers[comments.audience]}
+            </p>
+          ) : poster.isFetching ? (
+            <small role="status">Checking your GitHub account…</small>
+          ) : (
+            <p role="alert">
+              {unreadCommenter}{" "}
+              <button onClick={() => poster.refetch()}>Retry</button>
+            </p>
+          ))}
         <label>
           Instructions {required ? "(required)" : "(optional)"}
           <textarea

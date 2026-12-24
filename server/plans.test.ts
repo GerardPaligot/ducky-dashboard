@@ -18,6 +18,7 @@ import { DatabaseSync } from "node:sqlite";
 import { launchPrompt } from "../shared/launch.ts";
 import {
   type ApprovedLaunch,
+  type Commenter,
   type Condition,
   type LaunchRequest,
   type PR,
@@ -105,6 +106,7 @@ async function world(t: TestContext) {
     >,
     githubDown: false,
     openPR: undefined as PR | undefined,
+    commenter: undefined as Commenter | undefined,
     answer: undefined as (() => Promise<void>) | undefined,
     started: [] as (LaunchInput & { head: string })[],
     sent: [] as Message[],
@@ -178,6 +180,10 @@ async function world(t: TestContext) {
     async readOpenPR() {
       if (state.githubDown) throw Error("private");
       return state.openPR;
+    },
+    async readCommenter() {
+      if (!state.commenter) throw Error("private");
+      return state.commenter;
     },
     async readMerge() {
       if (state.githubDown) throw Error("private");
@@ -1011,4 +1017,42 @@ test("A restored database keeps its plans but pauses them", async (t) => {
   await next.observe();
   assert.equal((await next.plans()).paused, true);
   assert.equal(w.state.started.length, 0);
+});
+
+test("A planned review posts comments only from the account that was approved", async (t) => {
+  const w = await world(t);
+  const revision = "b".repeat(40);
+  w.state.openPR = {
+    number: 9,
+    title: "Fix",
+    url: "https://github.com/example/app/pull/9",
+    branch: "fix",
+    baseRefName: "main",
+    headRefOid: revision,
+    isCrossRepository: false,
+    review: "changes",
+    taskId: "example/app#1",
+  };
+  const comments = { account: "sample-owner", audience: "private" } as const;
+  w.state.commenter = comments;
+  const request = w.approved({
+    prNumber: 9,
+    revision,
+    profile: "reviewer",
+    comments,
+  });
+  await plan(w, request);
+  w.finish();
+  w.state.commenter = undefined;
+  await w.observe();
+  assert.equal((await only(w)).state.kind, "waiting");
+  w.state.commenter = { ...comments, audience: "public" };
+  await w.observe();
+  assert.equal((await only(w)).state.kind, "stopped");
+  assert.equal(w.state.started.length, 0);
+  const again = { type: "start", id: request.requestId };
+  assert.equal((await w.post("/api/plans", again)).status, 409);
+  w.state.commenter = comments;
+  assert.equal((await w.post("/api/plans", again)).status, 200);
+  assert.equal(w.state.started[0].prompt, request.prompt);
 });
