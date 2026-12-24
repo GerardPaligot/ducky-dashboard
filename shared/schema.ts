@@ -523,8 +523,14 @@ export type Progress = z.infer<typeof progress>;
 
 export const updateStatus = z.object({
   live: version,
-  // `restores` is the date of the database copy that a rollback may have to use.
-  previous: version.extend({ restores: text.optional() }).optional(),
+  previous: version
+    .extend({
+      // The date of the database copy that a rollback may have to use.
+      restores: text.optional(),
+      // Set when another version set up the macOS services.
+      services: z.boolean().optional(),
+    })
+    .optional(),
   offer: version
     .extend({
       changes: z.array(z.object({ title: text, url: text.optional() })),

@@ -3,6 +3,8 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { recordServices } from "../server/storage/release.ts";
 
 const [origin, server] = process.argv.slice(2);
 if (
@@ -122,6 +124,9 @@ const paths = [
     server,
   ]),
 ];
+
+// A release checks that this version of the services is set up.
+recordServices(state, fileURLToPath(import.meta.url));
 
 const watchdog = `exec bash -c 'while read -r -t ${silence} _; do :; done; kill $PPID'`;
 // permitopen has no "none" here, so it names a port nothing listens on.

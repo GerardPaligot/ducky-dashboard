@@ -214,6 +214,13 @@ export function ConfirmUpdate({
         ) : (
           <p>The changes that you made in Ducky since then are kept.</p>
         ))}
+      {type === "rollback" && status?.previous?.services && (
+        <p className="waiting">
+          The previous version was made for another version of the macOS
+          services. Ducky keeps the current services. If something does not
+          work, update again.
+        </p>
+      )}
       <button
         className="primary"
         disabled={request.isPending}

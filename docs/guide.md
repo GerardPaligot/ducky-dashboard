@@ -153,7 +153,7 @@ The terminal shows the details itself. If the Mac restarts during one of these c
 
 Two kinds of update need more:
 
-- **The macOS services change.** The page shows the commands to run on your Mac instead of **Update**. After a change in `.env`, run the setup again too, then the release.
+- **The macOS services change.** Ducky does not install this update, from the page or with `npm run release`, until you run the setup of that version. Both show the commands to run on your Mac. A rollback keeps the current services and tells you when the older version was made for others. After a change in `.env`, run the setup again too, then the release.
 - **`deploy/gateway/` changes.** The page says that the VPS needs its own release.
 
 ### Restore the database

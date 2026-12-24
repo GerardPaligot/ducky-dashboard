@@ -16,11 +16,14 @@ import { type MainCommit } from "./sources/main.ts";
 import { copyNeeded } from "./storage/backups.ts";
 import {
   gitId,
+  installedServices,
   linked,
   lockReleases,
+  otherServices,
   readProgress,
   releaseDate,
   servicePlist,
+  servicesCommands,
   updateLabel,
   writeProgress,
 } from "./storage/release.ts";
@@ -100,7 +103,6 @@ export function openUpdates({
     return;
   }
   const live = current;
-  const services = gitId(join(root, "deploy/mac-services.mjs"));
   const gateway = gitId(join(root, "deploy/gateway"));
   const main = cached(readMain, 120);
   let sending = 0;
@@ -155,13 +157,9 @@ export function openUpdates({
         })),
         gateway: found.gateway !== gateway,
         commands:
-          found.services === services
+          found.services === installedServices(folder)
             ? undefined
-            : [
-                "git switch main && git pull && npm ci",
-                `npm run remote:setup -- ${publicOrigin ?? "https://ducky.example.com"} user@server`,
-                "npm run release",
-              ],
+            : servicesCommands(publicOrigin),
       },
     };
   }
@@ -182,6 +180,7 @@ export function openUpdates({
             commit: before,
             date: releaseDate(folder, before),
             restores: copyNeeded(dbPath, before),
+            services: otherServices(folder, before) || undefined,
           }
         : undefined;
     try {

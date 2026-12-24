@@ -110,3 +110,33 @@ export function gitId(path: string): string {
     .update(content)
     .digest("hex");
 }
+
+// The ID of the script that set up the macOS services, as Git gives it.
+function releaseServices(folder: string, commit?: string) {
+  if (!commit) return;
+  const file = join(folder, "releases", commit, "deploy/mac-services.mjs");
+  return existsSync(file) ? gitId(file) : undefined;
+}
+
+const record = (folder: string) => join(folder, "services");
+
+export const recordServices = (folder: string, script: string) =>
+  writeFileSync(record(folder), gitId(script), { mode: 0o600 });
+
+// A setup made before this record existed was the one of the live release.
+export const installedServices = (folder: string) =>
+  existsSync(record(folder))
+    ? readFileSync(record(folder), "utf8")
+    : releaseServices(folder, linked(folder, "current"));
+
+// A rollback changes the release, not the services.
+export function otherServices(folder: string, commit: string) {
+  const own = releaseServices(folder, commit);
+  return !!own && own !== installedServices(folder);
+}
+
+export const servicesCommands = (origin = "https://ducky.example.com") => [
+  "git switch main && git pull && npm ci",
+  `npm run remote:setup -- ${origin} user@server`,
+  "npm run release",
+];

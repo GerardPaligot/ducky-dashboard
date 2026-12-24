@@ -26,10 +26,13 @@ import {
 } from "../server/storage/backups.ts";
 import {
   gitId,
+  installedServices,
   linked as linkedIn,
   lockReleases,
+  otherServices,
   readProgress,
   servicePlist,
+  servicesCommands,
   updateLabel,
   writeProgress,
 } from "../server/storage/release.ts";
@@ -120,17 +123,21 @@ async function latestPassed() {
     console.log(
       `${short(main[0].commit)} is newer, but its CI ${{ pending: "is running", failed: "failed", none: "has no result" }[main[0].ci]}.`,
     );
-  const now = join(live, "current/deploy");
-  if (existsSync(now)) {
-    if (gitId(join(now, "mac-services.mjs")) !== found.services)
-      console.log(
-        "This release changes the macOS services. Run npm run remote:setup from it, then npm run release again.",
-      );
-    if (gitId(join(now, "gateway")) !== found.gateway)
-      console.log(
-        "This release changes deploy/gateway. The VPS needs its own release.",
-      );
-  }
+  const services = installedServices(live);
+  if (services && services !== found.services)
+    throw new Problem(
+      [
+        `${short(found.commit)} changes the macOS services. Nothing changed. Run these commands in the Ducky folder, with the address of your server:`,
+        ...servicesCommands(
+          readService().EnvironmentVariables?.DUCKY_PUBLIC_ORIGIN,
+        ),
+      ].join("\n"),
+    );
+  const gateway = join(live, "current/deploy/gateway");
+  if (existsSync(gateway) && gitId(gateway) !== found.gateway)
+    console.log(
+      "This release changes deploy/gateway. The VPS needs its own release.",
+    );
   return fromGitHub(found.commit, found.date);
 }
 
@@ -338,14 +345,15 @@ const commands = {
   // The page asks for the version that it showed.
   update: fromGitHub,
   rollback(wanted) {
-    if (wanted) {
-      if (!existsSync(join(releases, wanted)))
-        throw new Problem("This release is gone. Nothing changed.");
-      return { commit: wanted };
-    }
-    const commit = linked("previous");
-    if (!commit || commit === linked("current"))
+    const commit = wanted ?? linked("previous");
+    if (wanted && !existsSync(join(releases, wanted)))
+      throw new Problem("This release is gone. Nothing changed.");
+    if (!wanted && (!commit || commit === linked("current")))
       throw new Problem("There is no previous release.");
+    if (otherServices(live, commit))
+      console.log(
+        "This release was made for another version of the macOS services. The current services stay.",
+      );
     return { commit };
   },
   restore(copy) {
