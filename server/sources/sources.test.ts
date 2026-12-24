@@ -1581,6 +1581,61 @@ test("drops a task's link to a pull request that is no longer open", async (t) =
   assert.ok(reads.every((url) => url === link(14)));
 });
 
+test("reads which commits and branches GitHub has, in batches", async () => {
+  const row = {
+    ...{ number: 5, title: "Search", state: "MERGED" },
+    url: "https://github.com/example/app/pull/5",
+    headRefOid: "a".repeat(40),
+    isCrossRepository: false,
+  };
+  const heads = Array.from({ length: 30 }, (_, i) =>
+    i.toString(16).padStart(40, "0"),
+  );
+  // Git allows quotes in a branch name.
+  const branches = ['say-"hi"', "gone"];
+  const queries: string[] = [];
+  let answers = true;
+  const { readPublished } = createSources(async (command, args) => {
+    assert.equal(command, "gh");
+    assert.deepEqual(args.slice(0, 6), [
+      ...["api", "graphql", "-f", "owner=example", "-f", "name=app"],
+    ]);
+    const query = args.at(-1)!;
+    queries.push(query);
+    if (!answers) return { data: { repository: null } };
+    const repository: Record<string, unknown> = {};
+    for (const [, key] of query.matchAll(/(h\d+): object/g))
+      repository[key] = query.includes(heads[29])
+        ? { associatedPullRequests: { nodes: [row] } }
+        : null;
+    if (query.includes("b0:"))
+      Object.assign(repository, {
+        b0: { target: { oid: "e".repeat(40) } },
+        p0: { nodes: [{ ...row, state: "OPEN" }] },
+        b1: null,
+        p1: { nodes: [] },
+      });
+    return { data: { repository } };
+  });
+  const found = await readPublished("example/app", {
+    heads,
+    branches,
+    pushes: [],
+  });
+  assert.equal(queries.length, 3);
+  assert.ok(queries[2].includes('qualifiedName: "refs/heads/say-\\"hi\\""'));
+  assert.deepEqual(found.heads.get(heads[0]), []);
+  assert.deepEqual(found.heads.get(heads[29]), [row]);
+  assert.deepEqual(found.branches.get(branches[0]), [
+    { ...row, state: "OPEN" },
+  ]);
+  assert.deepEqual(found.branches.get("gone"), []);
+  answers = false;
+  await assert.rejects(
+    readPublished("example/app", { heads, branches: [], pushes: [] }),
+  );
+});
+
 // GitHub's answer about the review threads of some pull requests.
 const threads = (pages: Record<string, [boolean[], string?]>) => ({
   data: {

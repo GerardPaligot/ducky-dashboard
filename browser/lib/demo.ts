@@ -29,6 +29,7 @@ import {
   type Task,
   type UpdateRequest,
   type UpdateStatus,
+  type Worktree,
   type WorktreeOffer,
 } from "../../shared/schema.ts";
 import { isParentTask, issueRepository, taskName } from "../../shared/tasks.ts";
@@ -855,4 +856,149 @@ export function simulateUpdate(
       }),
     steps.length * 900,
   );
+}
+
+const days = (count: number) => ago(count * 1440);
+
+// Its files change between the check and the removal.
+const busyWorktree = "/work/worktrees/android-tab-colors";
+
+export const demoWorktrees: Worktree[] = (
+  [
+    {
+      id: "/work/worktrees/android-privacy",
+      branch: "ui/privacy-settings",
+      group: "risk",
+      activeAt: days(16),
+      files: 3,
+      commits: 2,
+    },
+    {
+      id: "/work/worktrees/notes-import",
+      project: "Notes",
+      branch: "import-from-html",
+      group: "risk",
+      activeAt: days(41),
+      files: 0,
+      commits: 1,
+    },
+    {
+      id: "/work/worktrees/android-tracker-rules",
+      branch: "update/tracker-rules",
+      group: "unknown",
+      note: "Ducky could not read its files.",
+      activeAt: days(12),
+      commits: 0,
+    },
+    {
+      id: "/work/old/android-startup",
+      branch: "perf/startup-trace",
+      group: "missing",
+      removable: true,
+      activeAt: days(63),
+    },
+    {
+      id: "/work/old/android-experiment",
+      branch: undefined,
+      group: "missing",
+      note: "It has no branch, and its commits may not be on GitHub.",
+      activeAt: days(70),
+    },
+    {
+      id: "/work/worktrees/android-downloads",
+      branch: "fix/download-progress",
+      group: "safe",
+      removable: true,
+      activeAt: days(9),
+      files: 0,
+      commits: 0,
+      agents: [{ id: "demo-old", title: "Show progress", status: "done" }],
+      manager: "paseo",
+    },
+    {
+      id: busyWorktree,
+      branch: "ui/tab-colors",
+      group: "safe",
+      removable: true,
+      activeAt: days(14),
+      files: 0,
+      commits: 0,
+      manager: "orca",
+    },
+    {
+      id: "/work/worktrees/notes-search",
+      project: "Notes",
+      branch: "search-in-notes",
+      group: "safe",
+      removable: true,
+      activeAt: days(22),
+      files: 0,
+      commits: 0,
+    },
+    {
+      id: "/work/worktrees/notes-export",
+      project: "Notes",
+      branch: "export-markdown",
+      group: "waiting",
+      activeAt: days(8),
+      files: 0,
+      commits: 0,
+      pr: {
+        number: 16,
+        title: "Write notes as Markdown files",
+        url: "https://github.com/" + notes + "/pull/16",
+      },
+    },
+    {
+      id: "/work/worktrees/android-input-focus",
+      branch: "fix/input-focus",
+      group: "active",
+      activeAt: ago(4),
+      files: 2,
+      commits: 0,
+      agents: [
+        { id: "demo-0", title: "Restore focus on reopen", status: "running" },
+      ],
+      pr: { number: 8431, title: titles[0], url: pullUrl(8431) },
+      manager: "orca",
+    },
+    {
+      id: "/work/android",
+      branch: "develop",
+      group: "kept",
+      note: "This is the main checkout.",
+      activeAt: days(11),
+      files: 0,
+      commits: 0,
+    },
+  ] satisfies Partial<Worktree>[]
+).map((worktree, i) => ({
+  project: "Android",
+  head: String(i % 10).repeat(40),
+  removable: false,
+  agents: [],
+  ...worktree,
+}));
+
+export async function simulateRemoval(
+  id: string,
+  update: (change: (old: Worktree[]) => Worktree[]) => void,
+) {
+  await new Promise((resolve) => setTimeout(resolve, 900));
+  if (id !== busyWorktree)
+    return update((old) => old.filter((w) => w.id !== id));
+  update((old) =>
+    old.map((w) =>
+      w.id === id
+        ? {
+            ...w,
+            group: "active",
+            removable: false,
+            files: 1,
+            activeAt: ago(0),
+          }
+        : w,
+    ),
+  );
+  throw new Error("It has a new file that is not committed.", { cause: 409 });
 }

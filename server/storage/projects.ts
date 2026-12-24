@@ -375,6 +375,15 @@ export function openProjects(path: string) {
         .all()
         .map(fromRow);
     },
+    // Those of disabled projects too, which `list` leaves out.
+    linkedWorkspaces() {
+      return new Set(
+        db
+          .prepare("SELECT workspaceId FROM projects")
+          .all()
+          .map((row) => z.string().parse(row.workspaceId)),
+      );
+    },
     visible(catalog: SourceProject[]) {
       return this.list().flatMap((project) => {
         const current = catalog.find(

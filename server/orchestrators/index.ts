@@ -25,6 +25,9 @@ export const options = {
 
 export const createTimeout = 120_000;
 
+// A deletion that is stopped halfway leaves a part of the folder.
+export const removeTimeout = 600_000;
+
 export interface Inventory {
   // `handle` is the tool's own id and never reaches the browser.
   projects: { root: string; name: string; handle: string; git: boolean }[];
@@ -105,6 +108,11 @@ export interface Orchestrator {
     prompt: string,
     ready: () => Promise<void>,
   ): Promise<{ account?: string }>;
+  // The worktrees of this checkout that the tool removes itself, without the main
+  // one. Empty when the CLI is not installed.
+  worktrees(root: string): Promise<string[]>;
+  // Never forces. The tool can answer that it did it and still leave the folder.
+  removeWorktree(path: string): Promise<void>;
   stop?(agent: Agent): Promise<void>;
   open?(agent: Agent): Promise<void>;
 }
@@ -243,7 +251,7 @@ export async function discover(
           : [],
         canStart: !!common && dir === common,
       };
-      return { project, handles };
+      return { project, handles, git: isGit };
     }),
   );
   const agents = answers.flatMap(({ tool, agents }) =>
@@ -305,7 +313,10 @@ export const sourceRef = (
   return known && { root: source.project.id, ...known };
 };
 
-type Worktrees = Map<string, { branch: string; head: string; main: boolean }>;
+type Worktrees = Map<
+  string,
+  { branch: string; head: string; main: boolean; locked: boolean }
+>;
 
 // The first worktree that Git lists is the main checkout.
 export async function worktrees(cwd: string) {
@@ -315,12 +326,23 @@ export async function worktrees(cwd: string) {
     { ...options, cwd },
   );
   const found: Worktrees = new Map();
-  let current = { branch: "", head: "", main: true };
+  const entry = (main: boolean) => ({
+    branch: "",
+    head: "",
+    main,
+    locked: false,
+  });
+  let current = entry(true);
+  let path = "";
   for (const field of stdout.split("\0")) {
     if (field.startsWith("worktree ")) {
-      current = { branch: "", head: "", main: !found.size };
-      found.set(field.slice("worktree ".length), current);
+      current = entry(!path);
+      path = field.slice("worktree ".length);
+      found.set(path, current);
     }
+    // A bare repository has no files of its own.
+    if (field === "bare") found.delete(path);
+    if (/^locked\b/.test(field)) current.locked = true;
     if (field.startsWith("HEAD ")) current.head = field.slice("HEAD ".length);
     if (field.startsWith("branch refs/heads/"))
       current.branch = field.slice("branch refs/heads/".length);

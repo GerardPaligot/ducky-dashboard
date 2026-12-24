@@ -15,6 +15,7 @@ import {
   notInstalled,
   options,
   real,
+  removeTimeout,
   type Inventory,
   type LaunchInput,
   type Orchestrator,
@@ -34,6 +35,7 @@ export async function orca(args: string[]): Promise<unknown> {
   const creates =
     (args[0] === "worktree" && args[1] === "create") ||
     (args[0] === "agent" && args[1] === "launch");
+  const removes = args[0] === "worktree" && args[1] === "rm";
   const { stdout } = await execute(
     process.env.ORCA_CLI_COMMAND || "orca",
     [
@@ -45,7 +47,11 @@ export async function orca(args: string[]): Promise<unknown> {
     {
       ...options,
       env,
-      timeout: creates ? createTimeout : options.timeout,
+      timeout: removes
+        ? removeTimeout
+        : creates
+          ? createTimeout
+          : options.timeout,
       // Every workspace row carries each agent's last message.
       maxBuffer: 32 * 1024 * 1024,
     },
@@ -258,11 +264,14 @@ export function createOrca(run: typeof orca = orca): Orchestrator {
     return turn;
   }
 
+  const listWorktrees = async () =>
+    worktreeList.parse(await run(["worktree", "ps", "--limit", "10000"]));
+  const usable = (w: z.infer<typeof worktreeList>["worktrees"][number]) =>
+    w.hostId === "local" && !w.isArchived && w.workspaceKind === "git";
+
   async function inventory(): Promise<Inventory> {
     const [worktrees, sessions] = await Promise.all([
-      run(["worktree", "ps", "--limit", "10000"]).then((v) =>
-        worktreeList.parse(v),
-      ),
+      listWorktrees(),
       run(["agent", "list"]).then((v) => sessionList.parse(v)),
     ]);
     const chats = new Set(
@@ -271,11 +280,7 @@ export function createOrca(run: typeof orca = orca): Orchestrator {
       ),
     );
     const rows = worktrees.worktrees.filter(
-      (w) =>
-        w.hostId === "local" &&
-        !w.isArchived &&
-        w.workspaceKind === "git" &&
-        existsSync(w.path),
+      (w) => usable(w) && existsSync(w.path),
     );
     const roots = new Map(
       rows.filter((w) => w.isMainWorktree).map((w) => [w.repoId, w]),
@@ -459,6 +464,24 @@ export function createOrca(run: typeof orca = orca): Orchestrator {
             return deliver();
           })
         : deliver();
+    },
+    async worktrees(root) {
+      const listed = await listWorktrees().catch((error) => {
+        if (notInstalled(error)) return { worktrees: [] };
+        throw error;
+      });
+      const rows = await Promise.all(
+        listed.worktrees
+          .filter(usable)
+          .map(async (w) => ({ ...w, isRoot: (await real(w.path)) === root })),
+      );
+      const main = rows.find((w) => w.isMainWorktree && w.isRoot);
+      return rows
+        .filter((w) => !w.isMainWorktree && w.repoId === main?.repoId)
+        .map((w) => w.path);
+    },
+    async removeWorktree(path) {
+      await run(["worktree", "rm", "--worktree", "path:" + path]);
     },
     async open(agent) {
       await run([
