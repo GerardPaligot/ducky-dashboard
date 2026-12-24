@@ -1,7 +1,12 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
-import { type AsanaKind, type Task } from "../../shared/schema.ts";
+import {
+  type AsanaKind,
+  type Relation,
+  type Task,
+} from "../../shared/schema.ts";
+import { inBatches } from "./cache.ts";
 import { type Read } from "./run.ts";
 
 export const asana = join(
@@ -14,9 +19,11 @@ export const gid = z.string().regex(/^\d+$/);
 export const namedResource = z.object({ gid, name: z.string() });
 
 export const taskFields =
-  "name,due_on,completed,is_rendered_as_separator,memberships.project.gid,memberships.section.name,permalink_url,projects.gid,projects.name,parent.gid,parent.projects.gid,parent.projects.name,html_notes,workspace.gid";
+  "name,due_on,completed,is_rendered_as_separator,memberships.project.gid,memberships.section.name,permalink_url,projects.gid,projects.name,parent.gid,parent.projects.gid,parent.projects.name,html_notes,workspace.gid,dependencies.gid,dependents.gid";
 
 export const projects = z.array(namedResource).nullish();
+
+const references = z.array(z.object({ gid })).nullish();
 
 export const taskSchema = z.object({
   gid,
@@ -39,6 +46,8 @@ export const taskSchema = z.object({
     )
     .nullish(),
   workspace: z.object({ gid }).optional(),
+  dependencies: references,
+  dependents: references,
 });
 
 export function isMissing(error: unknown) {
@@ -145,7 +154,7 @@ export async function myTasks(read: Read, id: string, repo?: string) {
   return {
     workspaceId: id,
     repository: repo,
-    rows: rows.map((t) => toTask(t, repo)),
+    listed: rows.map((row) => toListed(row, repo)),
     partial,
   };
 }
@@ -218,6 +227,99 @@ export function toTask(t: z.infer<typeof taskSchema>, repo?: string): Task {
 }
 
 type AsanaRow = z.infer<typeof taskSchema>;
+
+export type Related = Relation["tasks"][number];
+
+// A task with the IDs of the related ones, which is all that Asana gives.
+export type Listed = {
+  task: Task;
+  row?: Pick<AsanaRow, "dependencies" | "dependents">;
+};
+
+export const toListed = (row: AsanaRow, repo?: string): Listed => ({
+  task: toTask(row, repo),
+  row,
+});
+
+const relatedLimit = 64;
+
+// Undefined when this account cannot see the task.
+export async function readRelated(
+  read: Read,
+  id: string,
+): Promise<Related | undefined> {
+  const raw = await read(asana, [
+    "tasks",
+    "get",
+    "--task",
+    id,
+    "--opt-fields",
+    taskFields,
+  ]).catch((error: unknown) => {
+    if (!isMissing(error)) throw error;
+  });
+  if (raw === undefined) return;
+  const { data } = z
+    .object({ data: taskSchema.extend({ completed: z.boolean() }) })
+    .parse(raw);
+  if (data.gid !== id) throw Error("Another task answered");
+  let title = data.name;
+  try {
+    checkTask(data);
+  } catch (error) {
+    if (!(error instanceof RestrictedTask)) throw error;
+    title = "Sensitive task · Title withheld";
+  }
+  return { id, title, url: data.permalink_url, completed: data.completed };
+}
+
+// `related` reads a task that is not among these ones.
+export async function withRelations(
+  related: (id: string) => Promise<Related | undefined>,
+  listed: Listed[],
+  others: Task[] = [],
+): Promise<Task[]> {
+  const known = new Map<string, Related>(
+    [...others, ...listed.map(({ task }) => task)].map(
+      ({ id, title, url, completed }) => [
+        id,
+        { id, title, url, completed: !!completed },
+      ],
+    ),
+  );
+  // What decides the state of an open task comes first, in case of the limit.
+  const wanted = new Set(
+    [
+      ...listed.flatMap(({ task, row }) =>
+        task.completed ? [] : (row?.dependencies ?? []),
+      ),
+      ...listed.flatMap(({ row }) => [
+        ...(row?.dependencies ?? []),
+        ...(row?.dependents ?? []),
+      ]),
+    ].map((r) => r.gid),
+  );
+  const ids = [...wanted].filter((id) => !known.has(id)).slice(0, relatedLimit);
+  await inBatches(ids, async (id) => {
+    const found = await related(id).catch(() => undefined);
+    if (found) known.set(id, found);
+  });
+  const relation = (references: { gid: string }[]): Relation => {
+    const found = references.flatMap((r) => known.get(r.gid) ?? []);
+    return { tasks: found, unchecked: references.length - found.length };
+  };
+  return listed.map(({ task, row }) =>
+    row?.dependencies && row.dependents
+      ? {
+          ...task,
+          relations: {
+            blockedBy: relation(row.dependencies),
+            blocking: relation(row.dependents),
+          },
+        }
+      : task,
+  );
+}
 
 function isMeta(name: string) {
   return /^meta\s*:?$/i.test(name.trim());
@@ -312,11 +414,11 @@ export async function readTree(
       children.get(parent)!.push(row);
     }
   }
-  const tasks: Task[] = [];
+  const listed: Listed[] = [];
   function append(row: AsanaRow) {
-    tasks.push(toTask(row, repository));
+    listed.push(toListed(row, repository));
     for (const child of children.get(row.gid) ?? []) append(child);
   }
   for (const root of roots) append(root);
-  return { tasks, partial };
+  return { listed, partial };
 }

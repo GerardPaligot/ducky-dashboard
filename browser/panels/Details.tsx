@@ -6,6 +6,7 @@ import { AgentAccount } from "../components/Accounts.tsx";
 import { AgentActions } from "../components/AgentActions.tsx";
 import { Changes } from "../components/Changes.tsx";
 import { AgentLink } from "../components/AgentLink.tsx";
+import { TaskRelations, TaskState } from "../components/TaskState.tsx";
 import { Checks, Status } from "../components/ui.tsx";
 import { reviewLabel } from "../lib/labels.ts";
 import { type Open, type Overlay } from "../lib/navigation.ts";
@@ -137,7 +138,9 @@ export function Details({
               "No project"}{" "}
             · {entry.value.due || "No due date"}
             {entry.value.author && " · Opened by " + entry.value.author}
+            <TaskState task={entry.value} data={data} />
           </p>
+          <TaskRelations task={entry.value} data={data} open={open} />
           {data.tasks
             .filter(
               (t) =>

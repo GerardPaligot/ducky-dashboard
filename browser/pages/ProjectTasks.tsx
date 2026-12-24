@@ -5,6 +5,7 @@ import {
   GitPullRequest,
 } from "lucide-react";
 import { useState } from "react";
+import { TaskState } from "../components/TaskState.tsx";
 import {
   assignedTaskIds,
   prEntry,
@@ -111,6 +112,7 @@ export function ProjectTasks({
                   )}
                   <span>
                     <span>{task.title}</span>
+                    <TaskState task={task} data={data} />
                     {!tree && parent && <small>Under {parent.title}</small>}
                     {!task.completed && task.due && (
                       <small>Due {task.due}</small>

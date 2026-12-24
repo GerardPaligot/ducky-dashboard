@@ -4,6 +4,7 @@ import {
   accountFor,
   canFixFeedback,
   eligibleAgents,
+  launchBranch,
   launchPrompt,
 } from "../shared/launch.ts";
 import { linksTask } from "../shared/links.ts";
@@ -325,7 +326,7 @@ export async function launch(
       return error(409, "Set origin/HEAD before launching a worktree.");
     const input = { ...request, account: account! };
     start = () =>
-      orchestrator.launch(ref, base, "ducky/" + requestId, {
+      orchestrator.launch(ref, base, launchBranch(requestId), {
         ...input,
         title:
           (taskId ? taskLabel(taskId) : "PR #" + prNumber) + " · " + profile,

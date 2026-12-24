@@ -17,8 +17,9 @@ import {
   defaultOrchestrator,
   firstOrchestrator,
 } from "../components/OrchestratorSelect.tsx";
+import { uncheckedNote } from "../components/TaskState.tsx";
 import { demoModels } from "../lib/demo.ts";
-import { linkedTasks, projectFor, type Entry } from "../lib/work.ts";
+import { blockers, linkedTasks, projectFor, type Entry } from "../lib/work.ts";
 import {
   canFixFeedback,
   eligibleAgents,
@@ -187,6 +188,8 @@ export function NewAgent(props: AgentProps) {
   const [requestId] = useState(() => crypto.randomUUID());
   const detail = useTask(project, taskId, demo);
   const task = data.tasks.find((t) => t.id === taskId);
+  const target = entry?.kind === "Task" ? entry.value : task;
+  const waitsFor = target && blockers(target);
   const selected = profiles.find((p) => p.id === profile)!;
   const prs = (
     feedbackPR ? data.prs : (detail.data?.prs ?? taskPRs(taskId, data))
@@ -322,6 +325,17 @@ export function NewAgent(props: AgentProps) {
               ))}
             </select>
           </label>
+        )}
+        {waitsFor && (
+          <div className="blocked-by">
+            Blocked by
+            <ul>
+              {waitsFor.open.map((t) => (
+                <li key={t.id}>{t.title}</li>
+              ))}
+            </ul>
+            {waitsFor.unchecked > 0 && uncheckedNote(waitsFor.unchecked)}
+          </div>
         )}
         {task &&
           (task.parentId || data.tasks.some((t) => t.parentId === task.id)) && (

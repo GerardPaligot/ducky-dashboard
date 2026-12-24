@@ -34,15 +34,25 @@ export function byKey<T>(
   load: (key: string) => Promise<T>,
   seconds: number,
   partial?: (value: T) => boolean,
+  limit = 32,
 ) {
   const entries = new Map<string, () => Promise<T>>();
   return (key: string) => {
     let get = entries.get(key);
     if (!get) {
-      if (entries.size >= 32) entries.delete(entries.keys().next().value!);
+      if (entries.size >= limit) entries.delete(entries.keys().next().value!);
       get = cached(() => load(key), seconds, partial);
       entries.set(key, get);
     }
     return get();
   };
+}
+
+// Each item can start a command, so only a few run together.
+export async function inBatches<T>(
+  items: T[],
+  run: (item: T) => Promise<void>,
+) {
+  for (let i = 0; i < items.length; i += 8)
+    await Promise.all(items.slice(i, i + 8).map(run));
 }

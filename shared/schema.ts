@@ -47,7 +47,19 @@ export const agent = z.object({
     .optional(),
 });
 
+const relation = z.object({
+  tasks: z.array(
+    z.object({ id: text, title: text, url: text, completed: z.boolean() }),
+  ),
+  // How many more there are that Ducky could not read.
+  unchecked: z.number(),
+});
+
+export type Relation = z.infer<typeof relation>;
+
 export const task = z.object({
+  // Absent when Ducky could not read which tasks block which.
+  relations: z.object({ blockedBy: relation, blocking: relation }).optional(),
   parentId: text.optional(),
   id: text,
   title: text,
