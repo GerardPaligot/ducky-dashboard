@@ -30,12 +30,14 @@ import {
   snapshot,
   updateRequest,
   worktreeOffer,
+  worktreeRemoval,
   type Agent,
   type Assignment,
   type DuckyProject,
   type OrchestratorId,
   type PR,
   type Snapshot,
+  type WorktreeList,
 } from "../shared/schema.ts";
 import {
   issueRepository,
@@ -47,6 +49,7 @@ import {
 import { compare } from "./activity.ts";
 import { bindProject, boundProjects } from "./bindings.ts";
 import { readChanges, readPatch } from "./changes.ts";
+import { listWorktrees, removeWorktree } from "./cleanup.ts";
 import { expandHome } from "./config.ts";
 import { connect, localReferences } from "./connections.ts";
 import {
@@ -505,6 +508,12 @@ export function createDucky(services: Services, publicOrigin?: string) {
     directory,
     projectSnapshot,
   );
+  // Checks that overlap share one answer. Each reads every worktree.
+  let checking: Promise<WorktreeList> | undefined;
+  const checkWorktrees = () =>
+    (checking ??= listWorktrees(services, projects, directory).finally(() => {
+      checking = undefined;
+    }));
   const serve = async (
     req: IncomingMessage,
     res: ServerResponse,
@@ -545,6 +554,8 @@ export function createDucky(services: Services, publicOrigin?: string) {
           return json(401, { error: "Pair this device first." });
         if (url.pathname.startsWith("/api/devices"))
           return json(403, { error: "Manage devices on your Mac." });
+        if (url.pathname === "/api/worktrees/remove")
+          return json(403, { error: "Remove worktrees on your Mac." });
         if (url.pathname === "/api/snapshot") rememberDevice(res, token);
       }
       if (
@@ -552,7 +563,11 @@ export function createDucky(services: Services, publicOrigin?: string) {
         [
           ...(remote
             ? ["/api/pair", "/api/notifications"]
-            : ["/api/devices/key", "/api/devices/remove"]),
+            : [
+                "/api/devices/key",
+                "/api/devices/remove",
+                "/api/worktrees/remove",
+              ]),
           "/api/action",
           "/api/selection",
           "/api/projects",
@@ -660,6 +675,18 @@ export function createDucky(services: Services, publicOrigin?: string) {
             return json(400, { error: "Choose a paired device." });
           devices.remove(parsed.data.id);
           return json(200, { ok: true });
+        }
+        if (url.pathname === "/api/worktrees/remove") {
+          const parsed = worktreeRemoval.safeParse(value);
+          if (!parsed.success)
+            return json(400, { error: "Choose a worktree from the list." });
+          const result = await removeWorktree(
+            services,
+            projects,
+            directory,
+            parsed.data,
+          );
+          return json(result.status, result.body);
         }
         if (url.pathname === "/api/launch") {
           const result = await launch(
@@ -883,6 +910,8 @@ export function createDucky(services: Services, publicOrigin?: string) {
         return json(405, { error: "Method not allowed." });
       if (url.pathname === "/api/update")
         return json(200, (await services.updates?.status()) ?? null);
+      if (url.pathname === "/api/worktrees")
+        return json(200, await checkWorktrees());
       if (url.pathname === "/api/devices")
         return json(200, { origin: publicOrigin, devices: devices.list() });
       if (url.pathname === "/api/notifications" && deviceId)

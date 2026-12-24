@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { createPaseo, paseo } from "./paseo.ts";
 import { describeAgents, discover } from "./index.ts";
@@ -207,4 +207,43 @@ test("Launches tagged before the rename keep their launch id", async () => {
     found.map((agent) => agent.launchId),
     ["one", "two"],
   );
+});
+
+test("Paseo lists and archives its own worktrees on this Mac", async (t) => {
+  const host = process.env.PASEO_HOST;
+  t.after(() => {
+    if (host === undefined) delete process.env.PASEO_HOST;
+    else process.env.PASEO_HOST = host;
+  });
+  delete process.env.PASEO_HOST;
+  const calls: string[][] = [];
+  const tool = createPaseo(async (args) => {
+    calls.push(args);
+    return args[1] === "ls"
+      ? [
+          { name: "One", branch: "one", cwd: "~/ducky-test/one", agent: null },
+          { name: "Two", branch: "two", cwd: "/ducky-test/two", agent: "a" },
+        ]
+      : {};
+  });
+  assert.deepEqual(await tool.worktrees(root), [
+    join(homedir(), "ducky-test/one"),
+    "/ducky-test/two",
+  ]);
+  await tool.removeWorktree("/ducky-test/two");
+  assert.deepEqual(calls, [
+    ["worktree", "ls", "--cwd", root, "--json"],
+    ["worktree", "archive", "/ducky-test/two", "--json"],
+  ]);
+  process.env.PASEO_HOST = "remote";
+  assert.deepEqual(await tool.worktrees(root), []);
+  assert.equal(calls.length, 2);
+  delete process.env.PASEO_HOST;
+  const failing = (error: Error) =>
+    createPaseo(() => Promise.reject(error)).worktrees(root);
+  assert.deepEqual(
+    await failing(Object.assign(Error(), { code: "ENOENT" })),
+    [],
+  );
+  await assert.rejects(failing(Error("down")));
 });

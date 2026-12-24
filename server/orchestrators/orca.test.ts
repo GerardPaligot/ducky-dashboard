@@ -1188,3 +1188,32 @@ test("A launch that waited in Orca starts nothing when it is no longer wanted", 
   await refused;
   assert.equal(f.state.writes.length, 1);
 });
+
+test("Orca lists the local worktrees of one repository and removes one by its path", async () => {
+  const f = fixture();
+  const other = { repoId: "repo-2" };
+  f.state.rows.push(
+    f.row("/ducky-test/one"),
+    f.row("/ducky-test/archived", { isArchived: true }),
+    f.row("/ducky-test/far", { hostId: "server" }),
+    f.row("/ducky-test/folder", { workspaceKind: "folder" }),
+    f.row("/ducky-test/app", { ...other, isMainWorktree: true }),
+    f.row("/ducky-test/two", other),
+  );
+  const tool = createOrca(async (args) => {
+    if (args[1] !== "rm") return f.state.run(args);
+    f.state.writes.push(args);
+    return {};
+  });
+  assert.deepEqual(await tool.worktrees(f.root), ["/ducky-test/one"]);
+  assert.deepEqual(await tool.worktrees("/ducky-test/unknown"), []);
+  await tool.removeWorktree("/ducky-test/one");
+  assert.deepEqual(f.state.writes, [
+    ["worktree", "rm", "--worktree", "path:/ducky-test/one"],
+  ]);
+  // A cut list could hide the tool that owns a worktree.
+  f.state.truncated = true;
+  await assert.rejects(tool.worktrees(f.root));
+  f.state.down = notInstalled();
+  assert.deepEqual(await tool.worktrees(f.root), []);
+});

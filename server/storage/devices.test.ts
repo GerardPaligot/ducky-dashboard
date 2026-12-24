@@ -197,6 +197,8 @@ test("Only a paired device can save the default account of a project", async (t)
         launchIn: () => Promise.reject(),
         send: () => Promise.reject(),
         completed: () => Promise.reject(),
+        worktrees: async () => [],
+        removeWorktree: () => Promise.reject(),
       },
     ],
   });
@@ -487,4 +489,27 @@ test("A paired device can update Ducky, and nobody else on that address", async 
   const headers = { ...token, cookie };
   assert.equal((await device.post("/api/update", body, headers)).status, 200);
   assert.deepEqual(asked, [body]);
+});
+
+test("A paired device sees the worktrees, but only the Mac removes them", async (t) => {
+  const { mac, device, csrf } = await start(t);
+  const { key } = (await mac.post("/api/devices/key")).json();
+  const cookie = cookieOf((await device.post("/api/pair", { key })).cookie);
+  assert.equal((await device.get("/api/worktrees")).status, 401);
+  const list = await device.get("/api/worktrees", { cookie });
+  assert.equal(list.status, 200);
+  assert.deepEqual(list.json(), { worktrees: [], errors: [] });
+  const request = {
+    id: "/ducky-test/topic",
+    head: "a".repeat(40),
+    missing: false,
+  };
+  const refused = await device.post("/api/worktrees/remove", request, {
+    cookie,
+    "x-ducky-token": csrf,
+  });
+  assert.equal(refused.status, 403);
+  assert.deepEqual(refused.json(), { error: "Remove worktrees on your Mac." });
+  // The Mac gets past that rule. This worktree does not exist.
+  assert.equal((await mac.post("/api/worktrees/remove", request)).status, 409);
 });

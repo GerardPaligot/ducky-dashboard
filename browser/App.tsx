@@ -73,6 +73,7 @@ import {
 } from "./lib/navigation.ts";
 import { planItem } from "../shared/plans.ts";
 import { useUpdate } from "./lib/update.ts";
+import { useWorktrees } from "./lib/worktrees.ts";
 import {
   agentEntry,
   busyTasks,
@@ -96,6 +97,7 @@ import { PullRequests, Pulls } from "./pages/PullRequests.tsx";
 import { Issues } from "./pages/Issues.tsx";
 import { MyTasks } from "./pages/MyTasks.tsx";
 import { Settings } from "./pages/Settings.tsx";
+import { ConfirmRemoval, Worktrees } from "./pages/Worktrees.tsx";
 import { ConfirmPublish } from "./panels/ConfirmPublish.tsx";
 import { Details } from "./panels/Details.tsx";
 import { NewAgent } from "./panels/NewAgent.tsx";
@@ -184,7 +186,13 @@ export function App() {
     },
   });
   const data = demoMode ? demoSnapshot(example) : (live.data ?? empty);
-  const update = useUpdate(demoMode, data.csrf, setNotice);
+  const worktrees = useWorktrees(
+    demoMode,
+    page === "Worktrees",
+    data,
+    setNotice,
+  );
+  const update = useUpdate(demoMode, data.csrf, setNotice, worktrees.removing);
   const updating = update.status?.run?.active;
   const project = data.projects?.find((p) => p.id === projectId);
   const launchProject =
@@ -566,8 +574,8 @@ export function App() {
           ? id
             ? projectHash(id)
             : "#projects"
-          : p === "Settings"
-            ? "#settings"
+          : p === "Settings" || p === "Worktrees"
+            ? "#" + p.toLowerCase()
             : ""),
     );
     setQuery("");
@@ -667,6 +675,7 @@ export function App() {
     "My tasks": mine.length,
     "Pull requests": prs.length,
     Reviews: reviewing.length,
+    Worktrees: 0,
     Crashes: crashes.length,
     ANRs: anrs.length,
   };
@@ -692,6 +701,10 @@ export function App() {
   const updates = Object.keys(errors).length > 0;
   // A restart for an update is expected, and the page shows its progress.
   const { restarting } = update;
+  const refreshing =
+    live.isFetching ||
+    detail.isFetching ||
+    (page === "Worktrees" && worktrees.checking);
   const failed = live.isError && !demoMode && !restarting;
   const loading = live.isPending && !demoMode;
   const summaries: [Page, string, number, string][] = [
@@ -778,17 +791,14 @@ export function App() {
             {!demoMode && (
               <button
                 aria-label="Refresh"
-                disabled={live.isFetching || detail.isFetching}
+                disabled={refreshing}
                 onClick={() => {
                   live.refetch();
                   if (project) detail.refetch();
+                  if (page === "Worktrees") worktrees.refresh();
                 }}
               >
-                <RefreshCw
-                  className={
-                    live.isFetching || detail.isFetching ? "animate-spin" : ""
-                  }
-                />
+                <RefreshCw className={refreshing ? "animate-spin" : ""} />
               </button>
             )}
             <button
@@ -1036,6 +1046,18 @@ export function App() {
                   />
                 )
               )}
+              {page === "Worktrees" && (
+                <Worktrees
+                  worktrees={worktrees}
+                  agents={agents}
+                  matches={matches}
+                  open={open}
+                  canRemove={demoMode || !!data.csrf}
+                  ask={() =>
+                    show({ kind: "worktrees", worktrees: worktrees.selected })
+                  }
+                />
+              )}
               {(overview || page === "Crashes" || page === "ANRs") && (
                 <Issues list={relevant} overview={overview} open={open} />
               )}
@@ -1221,6 +1243,16 @@ export function App() {
                   type={overlay.type}
                   update={update}
                   close={close}
+                />
+              )}
+              {overlay?.kind === "worktrees" && (
+                <ConfirmRemoval
+                  list={overlay.worktrees}
+                  confirm={() => {
+                    worktrees.remove(overlay.worktrees);
+                    show();
+                    document.querySelector("main")?.scrollTo(0, 0);
+                  }}
                 />
               )}
               {overlay?.kind === "publish" && (

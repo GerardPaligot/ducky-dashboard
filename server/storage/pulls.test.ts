@@ -41,6 +41,8 @@ async function world(t: TestContext) {
           }),
           accounts: async () => [],
           models: async () => [],
+          worktrees: async () => [],
+          removeWorktree: () => Promise.reject(),
           createWorkspace: () => Promise.reject(),
           launch: () => Promise.reject(),
           launchIn: () => Promise.reject(),

@@ -40,6 +40,12 @@ page (browser/) ── GET /api/snapshot every 15 s ──▶ server (server/) �
 5. The start is a normal launch with a `gate`. It checks the switch, the limit, the age of the last check and that the plan still exists. It runs just before the ID is reserved, with no wait in between, and again when Orca's turn comes.
 6. The launch record is the only proof of a start. A plan with a confirmed record is deleted. With another record, or with an existing `ducky/` branch after a database restore, it is `unconfirmed` and never starts again.
 
+## A cleanup of worktrees
+
+1. The **Worktrees** page asks `/api/worktrees`, apart from the snapshot, because checking many checkouts is slow. `server/cleanup.ts` reads Git, the tools and GitHub, then puts each worktree in one group. A check that fails gives **Unknown**.
+2. The page sends one removal per request, with the commit it showed. The server checks that worktree again without a cache, inside `alone`, and refuses if anything changed. GitHub can take seconds to answer, so the server reads the commit and the agents once more after it.
+3. The tool that manages the worktree removes it, or Git does. Nothing is ever forced. The result comes from what Git and the disk show after, not from the answer of the tool.
+
 ## A request to send work
 
 1. `server/publish.ts` finds the worktrees with work that GitHub does not have, and the one agent of each that can send it. It reads Git first and asks GitHub only when something is left. Only the overview does this, because a project does not know every agent of a worktree.

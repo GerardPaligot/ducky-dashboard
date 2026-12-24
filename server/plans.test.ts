@@ -149,6 +149,8 @@ async function world(t: TestContext) {
     createWorkspace: () => Promise.reject(Error()),
     launchIn: () => Promise.reject(Error()),
     send: () => Promise.reject(Error()),
+    worktrees: async () => [],
+    removeWorktree: () => Promise.reject(Error()),
     async launch(_, base, branch, input, ready) {
       await state.queue?.();
       await ready?.();
