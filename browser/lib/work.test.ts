@@ -20,6 +20,7 @@ import {
   stateLabel,
   projectFor,
   queue,
+  reusableAgents,
   taskCheckout,
   taskEntry,
   taskNote,
@@ -80,6 +81,56 @@ test("A PR lists only the agents bound to its repository", () => {
     linked(prEntry(tools), data).filter((e) => e.kind === "Agent").length,
     1,
   );
+});
+
+test("A task offers only its own agents that can get a message now", () => {
+  const project: DuckyProject = {
+    id: "5a0c8c0e-6d3b-4c56-9d0c-0d8f6d3f7a11",
+    name: "Tools",
+    repository: "example/tools",
+    workspaceName: "Main",
+    workspaceId: "main",
+    sourceId: "p1",
+    tasks: { tracker: "asana", kind: "project", id: "345" },
+  };
+  const on = (id: string, taskId: string, status: Agent["status"]): Agent => ({
+    ...agent,
+    id,
+    status,
+    taskLinks: [{ taskId, via: "agent" }],
+    workspace: { id: "tree-" + id, name: id },
+  });
+  const agents = [
+    on("idle", "42", "idle"),
+    on("finished", "42", "done"),
+    on("busy", "42", "running"),
+    on("other", "99", "done"),
+  ];
+  const view: Snapshot = {
+    ...data,
+    agents,
+    projects: [project],
+    assignments: agents.map((a) => ({
+      requestId: a.id,
+      projectId: project.id,
+      profile: "auto",
+      provider: "codex",
+      orchestrator: "paseo",
+      instructions: "",
+      includeRelated: false,
+      prompt: "",
+      status: "started",
+      agentId: a.id,
+      workspaceId: a.workspace?.id,
+      createdAt: "",
+    })),
+  };
+  const ids = (taskId?: string) =>
+    reusableAgents(view, project.id, taskId).map((a) => a.id);
+  assert.deepEqual(ids("42"), ["idle", "finished"]);
+  assert.deepEqual(ids("99"), ["other"]);
+  assert.deepEqual(ids("7"), []);
+  assert.deepEqual(ids(), ["idle", "finished", "other"]);
 });
 
 test("Agents on two PRs of one task stay on their own, and the task lists both", () => {
@@ -677,4 +728,69 @@ test("A workflow needs attention once, and its agents again only for later work"
   const waiting = view({ kind: "waiting", step: "review" });
   assert.deepEqual(keys(waiting), ["Agent:agent"]);
   assert.ok(busyTasks({ ...waiting, agents: [] }).has("42"));
+});
+
+test("Conflicts that a workflow handles need nobody, and the other ones do", () => {
+  const id = "00000000-0000-4000-8000-000000000001";
+  const stuck: PR = {
+    ...{ ...tools, mine: true, conflicts: true },
+    review: "pending",
+  };
+  const shown = (
+    state: RunState,
+    {
+      on = true,
+      paused = false,
+      pull = stuck,
+      dismissed = false,
+      saved = true,
+    } = {},
+  ) => {
+    const view: Snapshot = {
+      ...{ agents: [], issues: [], errors: {}, tasks: [task("42")] },
+      prs: [pull],
+      plans: { paused, list: [] },
+      projects: [{ id: "p", sourceId: "/app" } as DuckyProject],
+      workflows: {
+        saved: [{ sourceId: "/app", on, openPR: false }],
+        runs: [
+          {
+            ...{ id, projectId: "p", taskId: "42", title: "Task", steps: [] },
+            ...{ createdAt: "2026-01-01T00:00:00.000Z", state },
+            ...(saved && { pull: { number: pull.number, url: pull.url } }),
+            conflicts: { by: "author", requestIds: [] },
+            ...(dismissed && { dismissed }),
+          },
+        ],
+      },
+    };
+    return {
+      needs: queue(view).map((i) => i.entry.kind + " " + i.reason),
+      note: taskNote(view.tasks[0], view, new Set())!,
+    };
+  };
+  const waiting = { kind: "waiting", step: "conflicts" } as const;
+  const { needs, note } = shown(waiting);
+  assert.deepEqual(needs, []);
+  assert.deepEqual([note.text, note.tone], ["Fixing conflicts", "running"]);
+  const ready = { kind: "ready", at: "2026-01-02T00:00:00.000Z" } as const;
+  assert.deepEqual(shown(ready).needs, ["Workflow Ready for you"]);
+  const left = ["PR Has conflicts"];
+  assert.deepEqual(shown(waiting, { on: false }).needs, left);
+  assert.deepEqual(shown(waiting, { paused: true }).needs, left);
+  assert.deepEqual(shown(ready, { dismissed: true }).needs, left);
+  const draft = { ...stuck, draft: true };
+  assert.deepEqual(shown(waiting, { pull: draft }).needs, left);
+  // Before the workflow keeps the pull request, only its own branch leads to it.
+  const opening = { kind: "waiting", step: "open" } as const;
+  const own = { ...stuck, branch: "ducky/" + id, isCrossRepository: false };
+  const early = (pull: PR) => shown(opening, { pull, saved: false }).needs;
+  assert.deepEqual(early(own), []);
+  assert.deepEqual(early({ ...own, isCrossRepository: true }), left);
+  assert.deepEqual(early(stuck), left);
+  const stopped = { ...waiting, kind: "stopped", reason: "No." } as const;
+  assert.deepEqual(shown(stopped).needs, [
+    "Workflow Workflow stopped",
+    ...left,
+  ]);
 });

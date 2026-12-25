@@ -41,6 +41,9 @@ aside {
 nav {
   padding: 0 10px 24px;
 }
+nav button {
+  position: relative;
+}
 nav button,
 .mode {
   width: 100%;
@@ -51,6 +54,13 @@ nav button,
 nav code,
 .mode svg:last-child {
   margin-left: auto;
+}
+.mark {
+  width: 7px;
+  height: 7px;
+  margin-left: auto;
+  border-radius: 50%;
+  background: var(--accent);
 }
 [aria-current="page"] {
   background: var(--select);
@@ -132,6 +142,11 @@ article .status {
 .collapsed aside :is(strong, span, code, .sources, .mode svg:last-child) {
   display: none;
 }
+.collapsed .mark {
+  position: absolute;
+  top: 5px;
+  left: 22px;
+}
 .collapsed .label {
   visibility: hidden;
   margin-top: 8px;
@@ -152,6 +167,11 @@ article .status {
   aside :is(strong, span, code, .sources, .mode svg:last-child),
   header > button:first-child {
     display: none;
+  }
+  .mark {
+    position: absolute;
+    top: 5px;
+    left: 22px;
   }
   aside .label {
     visibility: hidden;

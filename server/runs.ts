@@ -58,7 +58,7 @@ export async function placeRun(
       )
     : notListed(
         catalog,
-        "Enable the current repository in Settings first.",
+        "Enable the current repository in Local projects first.",
         403,
       );
 }

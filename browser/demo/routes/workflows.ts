@@ -6,7 +6,12 @@ import {
   type ShownRun,
   type WorkflowRequest,
 } from "../../../shared/schema/workflows.ts";
-import { misfit, showRun, triggers } from "../../../shared/workflows.ts";
+import {
+  canStop,
+  misfit,
+  showRun,
+  triggers,
+} from "../../../shared/workflows.ts";
 import { withWorkflow } from "../../lib/work.ts";
 import { ago, repository } from "../data/basics.ts";
 import { shortcuts } from "../data/tasks.ts";
@@ -45,7 +50,7 @@ function check(request: WorkflowRequest) {
   if (request.type !== "save") {
     const run = workflows?.runs.find((r) => r.id === request.id);
     if (!run) throw new Refusal(404, "This workflow is no longer available.");
-    if ((run.state.kind === "waiting") !== (request.type === "stop"))
+    if (request.type === "stop" ? !canStop(run) : run.state.kind === "waiting")
       throw new Refusal(409, "This workflow changed. Check it again.");
     return;
   }

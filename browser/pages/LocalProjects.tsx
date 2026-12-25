@@ -1,29 +1,16 @@
 import { useMutation } from "@tanstack/react-query";
-import { Settings2 } from "lucide-react";
+import { FolderCog } from "lucide-react";
 import { useState } from "react";
-import { Devices } from "../components/Devices.tsx";
-import { PlanSwitch } from "../components/Plans.tsx";
-import { Notifications } from "../components/Notifications.tsx";
-import {
-  OrchestratorSelect,
-  defaultOrchestrator,
-  saveDefaultOrchestrator,
-} from "../components/OrchestratorSelect.tsx";
-import { Version } from "../components/Version.tsx";
-import { demoMode, remote, send } from "../lib/connection.ts";
+import { send } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useSaved } from "../lib/saved.ts";
 import { type View } from "../lib/view.ts";
-import {
-  orchestratorId,
-  orchestratorNames,
-} from "../../shared/schema/tools.ts";
+import { orchestratorNames } from "../../shared/schema/tools.ts";
 
-function Settings() {
+function LocalProjects() {
   const { data } = useDucky();
   const saved = useSaved();
   const all = data.sources ?? [];
-  const [preferred, setPreferred] = useState(defaultOrchestrator);
   const enabled = all.filter((p) => p.enabled).map((p) => p.id);
   const [draft, setDraft] = useState<string[]>();
   const ids = draft ?? enabled;
@@ -41,8 +28,9 @@ function Settings() {
         </code>
       </h2>
       <p className="muted">
-        Choose which projects supply agents to Ducky. New projects stay hidden
-        until you select them. Hiding a project preserves its workspace links.
+        Choose which projects supply agents to Ducky. The list comes from Paseo
+        and Orca. A project that you add there stays hidden until you select it.
+        Hiding a project preserves its workspace links.
       </p>
       <div className="panel">
         {all.map((p) => (
@@ -99,28 +87,15 @@ function Settings() {
           {mutation.isPending ? "Saving…" : "Save selection"}
         </button>
       </div>
-      <OrchestratorSelect
-        label="Default orchestrator"
-        options={orchestratorId.options}
-        value={preferred}
-        onChange={(value) => {
-          setPreferred(value);
-          saveDefaultOrchestrator(value);
-        }}
-      />
-      {data.plans && <PlanSwitch paused={data.plans.paused} />}
-      {!remote && <Devices />}
-      {(demoMode || remote) && <Notifications />}
-      <Version />
     </>
   );
 }
 
-export const settings: View<"Settings"> = {
-  name: "Settings",
-  icon: Settings2,
+export const localProjects: View<"Local projects"> = {
+  name: "Local projects",
+  icon: FolderCog,
   group: "Configuration",
   hasAddress: true,
   noRun: true,
-  Content: Settings,
+  Content: LocalProjects,
 };

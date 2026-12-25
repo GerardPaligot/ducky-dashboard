@@ -69,3 +69,14 @@
     gap: 4px;
   }
 }
+.add-steps {
+  margin-top: 16px;
+  padding: 12px;
+  border-radius: 6px;
+  background: var(--bg);
+}
+.add-steps ul {
+  margin: 6px 0;
+  padding-left: 18px;
+  list-style: disc;
+}

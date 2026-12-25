@@ -4,7 +4,7 @@ const refuse = () => {
   throw new Refusal(409, "The demo cannot pair devices.");
 };
 
-// Without an address for other devices, the page shows none.
+// Without an address for other devices, the page says how to get one.
 export const devices: Route[] = [
   {
     method: "GET",

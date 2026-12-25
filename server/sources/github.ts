@@ -108,7 +108,9 @@ async function currentChecks(
 }
 
 // An issue that the description only mentions is not a link.
-function prTaskIds(row: z.infer<typeof pullRequest>) {
+export function prTaskIds(
+  row: Pick<z.infer<typeof pullRequest>, "body" | "closingIssuesReferences">,
+) {
   const body = row.body ?? "";
   const headers = body.match(/^[ \t]*[*_]*asana[*_]*[ \t]*:.*$/gim);
   const closing = row.closingIssuesReferences?.map((issue) => issue.url) ?? [];
@@ -176,8 +178,9 @@ const detailPages = z.object({
 
 // What gh pr list does not say: the open review threads of a pull request, and
 // whether its base branch has a merge queue, is left over from a merge or is the
-// default branch.
+// default branch, and the commit of that branch.
 export type Details = {
+  base?: string;
   unresolved: number;
   queue: boolean;
   leftover: boolean;
@@ -230,6 +233,7 @@ export async function readDetails(
       const open = nodes.filter((thread) => !thread.isResolved).length;
       const unresolved = (details.get(number)?.unresolved ?? 0) + open;
       details.set(number, {
+        base: page.baseRef?.target?.oid,
         unresolved,
         queue: page.isMergeQueueEnabled,
         leftover: isLeftover(page),
@@ -342,6 +346,7 @@ export async function toPR(
     branch: row.headRefName,
     headRefOid: row.headRefOid,
     baseRefName: row.baseRefName,
+    baseRefOid: detail?.base,
     intoDefault: detail?.intoDefault,
     taskId: taskIds[0],
     taskIds,

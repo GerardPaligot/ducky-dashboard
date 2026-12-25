@@ -5,7 +5,8 @@
   gap: 24px;
   margin-top: 16px;
 }
-.workflow h3 {
+.workflow h3,
+h4.any-time {
   font-weight: 600;
 }
 .workflow small {
@@ -23,6 +24,12 @@
 .workflow p:not(.muted) {
   margin-top: 8px;
   font-size: 12px;
+}
+.workflow .any-time {
+  margin-top: 24px;
+}
+.workflow .any-time ul {
+  margin-top: 8px;
 }
 /* A line joins each step to the next one. */
 .workflow ol > li {
@@ -113,7 +120,7 @@
 .popup .task-workflow p {
   margin-block: 6px;
 }
-.task-workflow ol {
+.task-workflow :is(ol, ul) {
   margin-block: 10px;
 }
 .task-workflow li {
@@ -152,6 +159,9 @@
   margin-block: 14px;
   padding-top: 2px;
   border-top: 1px solid var(--stroke);
+}
+.follow .any-time {
+  margin-top: 14px;
 }
 .next-steps {
   margin-block: 10px;

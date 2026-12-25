@@ -50,18 +50,21 @@ export function openWorkflows(path: string) {
         .all()
         .map((row) => workflow.parse(recordOf(row))),
     save(value: Workflow) {
+      // Older releases cannot read this trigger, so a rollback must offer its copy.
+      if (value.conflicts) db.exec("PRAGMA user_version = 1");
       db.prepare(
         "INSERT INTO workflows VALUES (?,?) ON CONFLICT(sourceId) DO UPDATE SET record=excluded.record",
       ).run(value.sourceId, JSON.stringify(value));
     },
     // Leaves its triggers empty.
     removeBot(id: string) {
-      for (const { review, fix, ...others } of this.list())
-        if (review === id || fix === id)
+      for (const { review, fix, conflicts, ...others } of this.list())
+        if ([review, fix, conflicts].includes(id))
           this.save({
             ...others,
             ...(review !== id && { review }),
             ...(fix !== id && { fix }),
+            ...(conflicts !== id && { conflicts }),
           });
     },
     // The latest one of each task and those that still need something, the latest first.
@@ -113,18 +116,21 @@ export function openWorkflows(path: string) {
           others.forEach(replace);
         });
     },
-    // Only while it waits, so nothing brings back one that the owner stopped.
-    change(
-      id: string,
-      value: Partial<Pick<Run, "state" | "pull" | "done" | "dismissed">>,
-    ) {
+    // Never one that ended, so nothing brings back one that the owner stopped.
+    change(id: string, value: Omit<Partial<Run>, "id">) {
       const known = get(id);
-      if (known?.state.kind === "waiting") replace({ ...known, ...value });
+      if (known && !known.dismissed && known.state.kind !== "stopped")
+        replace({ ...known, ...value });
     },
     dismiss(id: string) {
       const known = get(id);
       if (known && known.state.kind !== "waiting")
         replace({ ...known, dismissed: true });
+    },
+    // Takes a ready one out of what needs the owner. It still watches for conflicts.
+    see(id: string) {
+      const known = get(id);
+      if (known?.state.kind === "ready") replace({ ...known, seen: true });
     },
     close: () => db.close(),
   };

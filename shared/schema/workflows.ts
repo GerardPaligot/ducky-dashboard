@@ -4,7 +4,7 @@ import { nextSteps } from "./launch.ts";
 import { taskId } from "./tasks.ts";
 
 // What starts a bot. Each one is a line of `triggers` in `shared/workflows.ts`.
-const triggerId = z.enum(["review", "fix"]);
+const triggerId = z.enum(["review", "fix", "conflicts"]);
 
 export type TriggerId = z.infer<typeof triggerId>;
 
@@ -24,6 +24,7 @@ export const workflow = z.strictObject({
   // An absent one starts nothing.
   review: z.uuid().optional(),
   fix: worker.optional(),
+  conflicts: worker.optional(),
 });
 
 export type Workflow = z.infer<typeof workflow>;
@@ -31,6 +32,19 @@ export type Workflow = z.infer<typeof workflow>;
 export const stepId = z.enum(["code", "open", ...triggerId.options]);
 
 export type StepId = z.infer<typeof stepId>;
+
+// What the steps ended with, up to the review and the fix of its findings.
+const result = z.object({
+  // How many findings stay open. Absent when no review was posted.
+  open: z.number().optional(),
+  // Somebody was asked to fix them.
+  fixed: z.literal(true).optional(),
+  // Ducky solved conflicts since.
+  solved: z.literal(true).optional(),
+  note: text.optional(),
+});
+
+export type Result = z.infer<typeof result>;
 
 export const runState = z.discriminatedUnion("kind", [
   z.object({
@@ -44,11 +58,7 @@ export const runState = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("ready"),
     at: z.iso.datetime(),
-    // How many findings stay open. Absent when no review was posted.
-    open: z.number().optional(),
-    // Somebody was asked to fix them.
-    fixed: z.literal(true).optional(),
-    note: text.optional(),
+    ...result.shape,
   }),
   z.object({
     kind: z.literal("stopped"),
@@ -75,32 +85,45 @@ export const run = z.object({
   next: nextSteps,
   pull: z.object({ number: z.number(), url: text }).optional(),
   state: runState,
+  // Present once every step ended. Only conflicts can keep it from being ready then.
+  result: result.optional(),
+  // How many fixes of conflicts are over. A launch after them still goes on.
+  settled: z.number().optional(),
   // The steps whose agent ended well. It can be archived since.
   done: z.array(stepId).optional(),
-  // It needs nobody any more.
+  // It needs nobody any more, and starts nothing.
   dismissed: z.literal(true).optional(),
+  // The owner took it out of what needs them, and Ducky still watches for conflicts.
+  seen: z.literal(true).optional(),
 });
 
 export type Run = z.infer<typeof run>;
 
 // What the page shows of it, without the prompts.
-export const shownRun = run.omit({ next: true, done: true }).extend({
-  steps: z.array(
-    z.object({
-      id: stepId,
-      // Absent when no bot started the implementer.
-      by: z.union([z.literal("you"), worker]).optional(),
-      // The launch of the step, or its message to the author.
-      requestId: z.uuid().optional(),
-    }),
-  ),
-});
+export const shownRun = run
+  .omit({ next: true, done: true, settled: true })
+  .extend({
+    // Who fixes its conflicts, and the launches that did or do it. Absent when nobody
+    // does.
+    conflicts: z
+      .object({ by: worker, requestIds: z.array(z.uuid()) })
+      .optional(),
+    steps: z.array(
+      z.object({
+        id: stepId,
+        // Absent when no bot started the implementer.
+        by: z.union([z.literal("you"), worker]).optional(),
+        // The launch of the step, or its message to the author.
+        requestId: z.uuid().optional(),
+      }),
+    ),
+  });
 
 export type ShownRun = z.infer<typeof shownRun>;
 
 export const workflowRequest = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("save"), workflow }),
-  // Ends the workflow of a task. Its agent goes on.
+  // Ends the workflow of a task, also one that is ready. Its agent goes on.
   z.strictObject({ type: z.literal("stop"), id: z.uuid() }),
   // Takes a finished or stopped one out of what needs the owner.
   z.strictObject({ type: z.literal("dismiss"), id: z.uuid() }),

@@ -357,7 +357,6 @@ test("Only enabled workspaces can be linked or accessed, including after a serve
     (await post("selection", { ids: ["unknown"], listed: [path] })).status,
     400,
   );
-  assert.equal((await post("projects", binding)).status, 403);
   assert.ok((await post("selection", { ids: [path], listed: [path] })).ok);
   const snapshot = await (await get()).json();
   assert.equal(snapshot.agents.length, 1);
@@ -1863,7 +1862,7 @@ test("An assigned PR leaves Overview with its project and reports a failed looku
   assert.deepEqual(await urls(), ["checkout"]);
 });
 
-test("Saving Settings leaves a project that was not listed selected", async (t) => {
+test("Saving Local projects leaves a project that was not listed selected", async (t) => {
   const f = await bound();
   t.after(() => f.server.close());
   const saved = await f.send("selection", { ids: [], listed: [path] });

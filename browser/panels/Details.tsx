@@ -25,6 +25,7 @@ import {
 import { MergeButton, MergeState } from "../components/Merge.tsx";
 import { Publish } from "../components/Publish.tsx";
 import { TaskRelations, TaskState } from "../components/TaskState.tsx";
+import { TaskCleanup } from "../components/TaskCleanup.tsx";
 import { RunDetails, TaskWorkflow } from "../components/TaskWorkflow.tsx";
 import { Checks, Status } from "../components/ui.tsx";
 import { reviewLabel, unresolvedLabel } from "../lib/labels.ts";
@@ -60,6 +61,7 @@ import { type PR } from "../../shared/schema/pulls.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
+import { handlesConflicts } from "../../shared/workflows.ts";
 import {
   issueRepository,
   trackerNames,
@@ -67,7 +69,7 @@ import {
 } from "../../shared/tasks.ts";
 
 function PullDetails({ pr, data }: { pr: PR; data: Snapshot }) {
-  const { open, pulls: prs, refresh, report } = useDucky();
+  const { data: overview, open, pulls: prs, refresh, report } = useDucky();
   const hiding = useMutation({
     mutationFn: async () => {
       const { url, updatedAt } = pr;
@@ -84,7 +86,7 @@ function PullDetails({ pr, data }: { pr: PR; data: Snapshot }) {
     ...(parent ? [["Builds on", parent] as const] : []),
     ...above(pr, prs).map((p) => ["Next in the stack", p] as const),
   ];
-  const reasons = prReasons(pr, parent);
+  const reasons = prReasons(pr, parent, handlesConflicts(pr, overview));
   const quiet = quietDays(pr) === undefined ? undefined : reasons.at(-1);
   return (
     <>
@@ -360,6 +362,7 @@ function Details({
             {entry.value.author && " · Opened by " + entry.value.author}
             <TaskState task={entry.value} data={data} />
           </p>
+          <TaskCleanup task={entry.value} />
           <TaskWorkflow taskId={entry.value.id} />
           <Conflicts
             prs={taskPRs(entry.value.id, data)}
@@ -451,10 +454,6 @@ function Details({
             <Status tone={check.status}>{check.status}</Status>
           </div>
         ))}
-      {entry.kind === "Agent" && <Answer agent={entry.value} />}
-      {entry.kind === "Agent" && (
-        <Changes agent={entry.value} data={data} open={open} />
-      )}
       {related.length > 0 && (
         <>
           <h2>Linked work</h2>
@@ -462,6 +461,10 @@ function Details({
           {left.map((a) => row(agentEntry(a)))}
           <FinishedAgents agents={finished} row={(a) => row(agentEntry(a))} />
         </>
+      )}
+      {entry.kind === "Agent" && <Answer agent={entry.value} />}
+      {entry.kind === "Agent" && (
+        <Changes agent={entry.value} data={data} open={open} />
       )}
       {!readOnly && foreign && <p>{foreign}</p>}
       {readOnly ||

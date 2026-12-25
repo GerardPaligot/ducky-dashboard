@@ -1,12 +1,17 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import {
+  conflictLimit,
   promptLimit,
   type LaunchRequest,
   type NextSteps,
 } from "../../shared/schema/launch.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
-import { author, projectStart } from "../../shared/schema/workflows.ts";
+import {
+  author,
+  projectStart,
+  type StepId,
+} from "../../shared/schema/workflows.ts";
 import {
   blanks,
   botAt,
@@ -37,6 +42,7 @@ export function useNextSteps(
     open: crypto.randomUUID(),
     review: crypto.randomUUID(),
     fix: crypto.randomUUID(),
+    conflicts: Array.from({ length: conflictLimit }, () => crypto.randomUUID()),
   }));
   const workflow =
     project && workflowOf(data.workflows?.saved, project.sourceId);
@@ -115,7 +121,8 @@ export function FollowOption({
           {steps && <StepList steps={steps} />}
           {steps && data.plans?.paused && (
             <p className="waiting">
-              Starts are paused in Settings, so the next steps wait.
+              Planned starts are paused on the Agents page, so the next steps
+              wait.
             </p>
           )}
         </>
@@ -126,7 +133,7 @@ export function FollowOption({
 
 // The steps after the code, with the exact prompt of each one.
 export function StepList({
-  steps: { open, review, fix },
+  steps: { open, review, fix, conflicts },
 }: {
   steps: NextSteps;
 }) {
@@ -142,35 +149,66 @@ export function StepList({
   return (
     <>
       <ol className="next-steps" aria-label="Next steps">
-        {list.map(({ id, by, prompt }) => (
-          <li key={id}>
-            <b>{stepNames[id]}</b>
-            <span className="muted">
-              <StepBot by={by} />
-              {!prompt && ", with Open PR"}
-            </span>
-            {prompt && (
-              <details>
-                <summary>
-                  Prompt <code>{prompt.length} characters</code>
-                </summary>
-                <pre>
-                  <Blanks text={prompt} />
-                </pre>
-              </details>
-            )}
-            {prompt && (
-              <TooLong length={prompt.length} limit={promptLimit.project} />
-            )}
-          </li>
+        {list.map((step) => (
+          <Step key={step.id} {...step} />
         ))}
       </ol>
-      <small>
-        Then the task is ready for you.
-        {(review || fix) &&
-          " Ducky adds only what is marked in the prompts: the number of the pull request, its commit and the findings."}
-      </small>
+      <small>Then the task is ready for you.</small>
+      {conflicts && (
+        <>
+          <h4 className="any-time">If it gets conflicts</h4>
+          <ul className="next-steps" aria-label="If it gets conflicts">
+            <Step
+              id="conflicts"
+              by={conflicts.bot?.id ?? author}
+              prompt={conflicts.prompt}
+            />
+          </ul>
+          <small>
+            At any time until the pull request is merged or closed, at most{" "}
+            {conflictLimit} times.
+          </small>
+        </>
+      )}
+      {(review || fix || conflicts) && (
+        <small>
+          Ducky adds only what is marked in the prompts: the number of the pull
+          request, its commit and the findings.
+        </small>
+      )}
     </>
+  );
+}
+
+function Step({
+  id,
+  by,
+  prompt,
+}: {
+  id: StepId;
+  by?: string;
+  // Absent when the owner does it.
+  prompt?: string;
+}) {
+  return (
+    <li>
+      <b>{stepNames[id]}</b>
+      <span className="muted">
+        <StepBot by={by} />
+        {!prompt && ", with Open PR"}
+      </span>
+      {prompt && (
+        <details>
+          <summary>
+            Prompt <code>{prompt.length} characters</code>
+          </summary>
+          <pre>
+            <Blanks text={prompt} />
+          </pre>
+        </details>
+      )}
+      {prompt && <TooLong length={prompt.length} limit={promptLimit.project} />}
+    </li>
   );
 }
 

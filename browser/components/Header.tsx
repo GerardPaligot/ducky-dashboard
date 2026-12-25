@@ -11,6 +11,7 @@ import {
 import { useEffect, useState } from "react";
 import { demoMode } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
+import { updateLabel } from "../lib/update.ts";
 import { checkoutOf, projectProblem, sourceProblem } from "../lib/work.ts";
 import { Status } from "./ui.tsx";
 
@@ -31,15 +32,11 @@ function State({ failed, loading }: { failed: boolean; loading: boolean }) {
 
 function UpdateButton() {
   const { go, update } = useDucky();
-  const { offer, run } = update.status ?? {};
-  if (!run?.active && !offer) return null;
+  const label = updateLabel(update.status);
+  if (!label) return null;
   return (
-    <button className="secondary" onClick={() => go("Settings")}>
-      {run?.active
-        ? "Updating…"
-        : run?.step === "failed" && run.commit === offer?.commit
-          ? "Update failed"
-          : "Update available"}
+    <button className="secondary" onClick={() => go("Updates")}>
+      {label}
     </button>
   );
 }

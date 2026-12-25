@@ -5,7 +5,7 @@ import {
 } from "../../shared/schema/updates.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { short } from "../lib/update.ts";
-import { Status } from "./ui.tsx";
+import { Empty, Status } from "./ui.tsx";
 
 const steps: Record<Progress["step"], string> = {
   start: "Starting",
@@ -31,12 +31,26 @@ export const gatewayNote =
 
 export function Version() {
   const { show, update } = useDucky();
-  const { restarting, status } = update;
-  if (!status) return null;
+  const { restarting, status, unread } = update;
+  if (status === null)
+    return (
+      <p className="muted">
+        This copy of Ducky does not run from a release, so this page cannot
+        update it.
+      </p>
+    );
+  if (!status)
+    return unread ? (
+      <p role="alert" className="failed">
+        Cannot read the version of Ducky. This page tries again every minute.
+      </p>
+    ) : (
+      <Empty>Reading the version…</Empty>
+    );
   const { live, previous, offer, held, problem, run, sending } = status;
   return (
     <>
-      <h2 className="mt-6">
+      <h2>
         Version
         <code>{short(live.commit)}</code>
       </h2>

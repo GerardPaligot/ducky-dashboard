@@ -358,7 +358,9 @@ export function createSnapshots(
       unchecked,
       !catalog.errors.length && !catalog.older.length,
     );
-    const runs = workflows.runs().map(showRun);
+    const runs = workflows
+      .runs()
+      .map((run) => showRun(run, (id) => !!projects.assignment(id)));
     return snapshot.parse({
       ...result,
       agents: progress.apply({ ...result, agents }, checked, runs),

@@ -2,6 +2,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { KeyRound } from "lucide-react";
 import { read, send } from "../lib/connection.ts";
 import { deviceSettings, pairingKey } from "../../shared/schema/devices.ts";
+import { Empty } from "./ui.tsx";
 
 export function Devices() {
   const settings = useQuery({
@@ -18,13 +19,30 @@ export function Devices() {
     onSettled: () => settings.refetch(),
   });
   const failure = offer.error ?? remove.error;
-  if (!settings.data?.origin) return null;
+  if (!settings.data)
+    return settings.isFetched ? (
+      <p role="alert" className="failed">
+        Cannot read the paired devices. This page tries again every few seconds.
+      </p>
+    ) : (
+      <Empty>Reading the paired devices…</Empty>
+    );
+  if (!settings.data.origin)
+    return (
+      <>
+        <h2>Paired devices</h2>
+        <p className="muted">
+          Ducky has no address for other devices yet. The user guide explains
+          how to set one up under “Use Ducky from other devices”.
+        </p>
+      </>
+    );
   const { origin, devices } = settings.data;
   return (
     <>
-      <h2 className="mt-6">
-        Devices
-        <code>{devices.length} paired</code>
+      <h2>
+        Paired devices
+        <code>{devices.length}</code>
       </h2>
       <p className="muted">
         Paired devices can use Ducky at {origin}, including starting agents.

@@ -103,6 +103,14 @@ export interface Orchestrator {
   inventory(late?: Late): Promise<Inventory | null>;
   accounts(provider: Provider): Promise<Account[]>;
   models(provider: Provider, account?: string): Promise<LaunchModel[]>;
+  // Registers a main checkout, given as a real path. The tool can do it and still
+  // reject, so read its list after a failure. Absent when it runs on another host.
+  addProject?(root: string): Promise<void>;
+  // Two projects with the same name hide the workspaces of both.
+  uniqueNames?: boolean;
+  // Opens the main checkout as a workspace. Each call opens another one. Absent when
+  // the tool always lists it.
+  openCheckout?(source: SourceRef): Promise<{ id: string; name: string }>;
   createWorkspace(
     source: SourceRef,
     base: string,
@@ -194,7 +202,7 @@ async function withRealPaths(inventory: Inventory): Promise<Inventory> {
 const gitFolder = (cwd: string) =>
   git(cwd, "rev-parse", "--path-format=absolute", "--git-common-dir");
 
-async function readOrigin(root: string): Promise<Origin> {
+export async function readOrigin(root: string): Promise<Origin> {
   const [remote, folder] = await Promise.all([
     git(root, "remote", "get-url", "origin").catch((error) => {
       // Git has this code for a checkout without an origin.

@@ -1,44 +1,28 @@
-import { fakeServices } from "./services.fixture.ts";
-import { test, type TestContext } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { once } from "node:events";
-import { chmodSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
-import { type Thread } from "../shared/findings.ts";
-import { launchBranch, launchPrompt } from "../shared/launch.ts";
 import { publishPrompt } from "../shared/publish.ts";
-import { type Bot } from "../shared/schema/bots.ts";
-import {
-  type ApprovedLaunch,
-  type LaunchRequest,
-} from "../shared/schema/launch.ts";
-import { type PR } from "../shared/schema/pulls.ts";
-import { type Snapshot } from "../shared/schema/snapshot.ts";
-import { type OrchestratorId } from "../shared/schema/tools.ts";
+import { type ApprovedLaunch } from "../shared/schema/launch.ts";
 import {
   type Run,
   type RunState,
   type StepId,
   type Workflow,
 } from "../shared/schema/workflows.ts";
-import { firstWorkflow, stepsAfter } from "../shared/workflows.ts";
-import {
-  NotStarted,
-  type InventoryAgent,
-  type LaunchInput,
-  type Orchestrator,
-} from "./orchestrators/index.ts";
-import { type Message } from "./push.ts";
-import { createDucky } from "./server.ts";
-import { type Services } from "./services.ts";
+import { NotStarted } from "./orchestrators/index.ts";
 import { backUp, restore } from "./storage/backups.ts";
 import { decide, type Facts, type Turn } from "./workflows.ts";
+import {
+  automatic,
+  git,
+  noteOf,
+  reasonOf,
+  review,
+  thread,
+  uuid,
+  world,
+  type World,
+} from "./workflows.fixture.ts";
 
-const uuid = (n: number) =>
-  `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const head = "a".repeat(40);
 const start = Date.parse("2026-01-01T00:00:00.000Z");
 
@@ -58,6 +42,7 @@ const aRun = (state: Partial<RunState> = {}, next: Partial<Run["next"]> = {}) =>
       open: { requestId: uuid(1), prompt: "Open" },
       review: step(2, { comments: { account: "robot", audience: "public" } }),
       fix: step(3, { profile: "findings-fixer" }),
+      conflicts: undefined,
       ...next,
     },
     state: { kind: "waiting", step: "code", ...state },
@@ -81,14 +66,17 @@ const facts = (
   more: Partial<Facts> = {},
 ): Facts => ({
   now: start,
-  turns: { code: done, open: none, review: none, fix: none, ...turns },
+  turns: {
+    ...{ code: done, open: none, review: none, fix: none, conflicts: none },
+    ...turns,
+  },
   reviewed: head,
   ...more,
 });
 
 // What a decision is, in one line.
 const said = (run: Run, given: Facts) => {
-  const next = decide(run, given);
+  const next = decide(run, given).decision;
   const text =
     "reason" in next ? next.reason : "note" in next ? next.note : undefined;
   return [
@@ -198,7 +186,7 @@ const cases: [string, Run, Facts, RegExp][] = [
     "it is merged",
     aRun(at("review")),
     facts({ review: working }, { pull: { ...open, state: "MERGED" } }),
-    /^merged review$/,
+    /^over review The pull request was merged/,
   ],
   [
     "the review runs",
@@ -361,383 +349,261 @@ const cases: [string, Run, Facts, RegExp][] = [
   ],
 ];
 
+const base = "c".repeat(40);
+const newBase = "d".repeat(40);
+const pushed = "b".repeat(40);
+const stuck = { ...open, conflicts: true, base, intoDefault: true };
+const clean = { ...stuck, conflicts: false };
+const { requestId: _, ...solver } = step(4, { profile: "conflict-fixer" });
+const solvers = {
+  conflicts: { ...solver, requestIds: [uuid(4), uuid(5), uuid(6)] },
+};
+const readyState = { kind: "ready", at: "", open: 1 } as Partial<RunState>;
+// Whose steps ended, with one finding left.
+const ended = (
+  state: Partial<RunState> = readyState,
+  more: Partial<Run> = {},
+): Run => ({
+  ...aRun({}, solvers),
+  ...{ result: { open: 1 }, state: state as RunState, ...more },
+});
+const solving = { kind: "waiting", step: "conflicts" } as const;
+const tried = { fixes: [{ head, base }] };
+
+cases.push(
+  [
+    "a pull request opens with conflicts",
+    aRun({}, solvers),
+    facts({}, { pull: stuck }),
+    /^start conflicts$/,
+  ],
+  [
+    "a pull request opens without conflicts",
+    aRun({}, solvers),
+    facts({}, { pull: clean }),
+    /^start review$/,
+  ],
+  [
+    "nobody solves conflicts",
+    aRun(),
+    facts({}, { pull: stuck }),
+    /^start review$/,
+  ],
+  [
+    "GitHub has not decided before the review",
+    aRun({}, solvers),
+    facts({}, { pull: { ...stuck, conflicts: undefined } }),
+    /^waiting code GitHub has not decided/,
+  ],
+  [
+    "a draft has conflicts",
+    aRun({}, solvers),
+    facts({}, { pull: { ...stuck, draft: true } }),
+    /^waiting open you #7 is a draft/,
+  ],
+  [
+    "conflicts come during the review",
+    aRun(at("review"), solvers),
+    facts({ review: working }, { pull: stuck }),
+    /^waiting review$/,
+  ],
+  [
+    "a review with conflicts has findings",
+    aRun(at("review"), solvers),
+    facts(reviewed, { pull: stuck, findings: found }),
+    /^start fix$/,
+  ],
+  [
+    "conflicts come during the fix",
+    aRun(at("fix"), solvers),
+    facts({ ...reviewed, fix: working }, { pull: stuck }),
+    /^waiting fix$/,
+  ],
+  [
+    "the steps end with conflicts",
+    aRun(at("fix"), solvers),
+    facts(
+      { ...reviewed, fix: done },
+      { pull: stuck, findings: { ...found, open: [] } },
+    ),
+    /^start conflicts$/,
+  ],
+  [
+    "a ready task gets conflicts",
+    ended(),
+    facts({}, { pull: stuck }),
+    /^start conflicts$/,
+  ],
+  [
+    "a ready task gets conflicts after a month",
+    ended(),
+    facts({}, { pull: stuck, now: start + 30 * 86_400_000 }),
+    /^start conflicts$/,
+  ],
+  ["a ready task has none", ended(), facts({}, { pull: clean }), /^same$/],
+  [
+    "GitHub has not decided about a ready task",
+    ended(),
+    facts({}, { pull: { ...stuck, conflicts: undefined } }),
+    /^same$/,
+  ],
+  [
+    "a ready task becomes a draft",
+    ended(),
+    facts({}, { pull: { ...stuck, draft: true } }),
+    /^same$/,
+  ],
+  [
+    "the pull request of a ready task builds on another one",
+    ended(),
+    facts({}, { pull: { ...stuck, intoDefault: false } }),
+    /^same$/,
+  ],
+  [
+    "the project of a ready task with conflicts cannot be checked",
+    ended(),
+    facts({}, { project: { gone: false, reason: "Git." } }),
+    /^waiting conflicts Git/,
+  ],
+  [
+    "GitHub does not answer about a ready task with conflicts",
+    ended(),
+    facts({}, { pull: "unread" }),
+    /^waiting conflicts Ducky cannot check GitHub/,
+  ],
+  [
+    "the commit of the base branch is not known",
+    ended(),
+    facts({}, { pull: { ...stuck, base: undefined } }),
+    /^waiting conflicts Ducky cannot check GitHub/,
+  ],
+  [
+    "a ready task is closed",
+    ended(),
+    facts({}, { pull: { ...stuck, state: "CLOSED" } }),
+    /^over conflicts #7 was closed/,
+  ],
+  [
+    "the author is busy when conflicts come",
+    ended(),
+    facts({ code: working }, { pull: stuck }),
+    /^waiting conflicts The agent that wrote the code is working/,
+  ],
+  [
+    "the owner chose Fix conflicts",
+    ended(),
+    facts({}, { pull: stuck, byHand: "working" }),
+    /^same$/,
+  ],
+  [
+    "the fix of the owner solved nothing",
+    ended(),
+    facts({}, { pull: stuck, byHand: "ended" }),
+    /^stopped conflicts .*fix that you started/,
+  ],
+  [
+    "the fix of conflicts runs",
+    ended(solving),
+    facts({ conflicts: working }, { pull: stuck, ...tried }),
+    /^waiting conflicts$/,
+  ],
+  [
+    "the state was lost while a fix of conflicts runs",
+    ended(),
+    facts({ conflicts: working }, { pull: stuck, ...tried }),
+    /^waiting conflicts$/,
+  ],
+  [
+    "the fix of conflicts fails",
+    ended(solving),
+    facts({ conflicts: lost }, { pull: stuck, ...tried }),
+    /^stopped conflicts The agent failed/,
+  ],
+  [
+    "GitHub may not show the merge yet",
+    ended(solving),
+    facts({ conflicts: justDone }, { pull: stuck, ...tried }),
+    /^waiting conflicts$/,
+  ],
+  [
+    "the conflicts of a ready task are solved",
+    ended(solving),
+    facts(
+      { conflicts: justDone },
+      { pull: { ...clean, head: pushed }, ...tried },
+    ),
+    /^ready 1$/,
+  ],
+  [
+    "the conflicts are solved before the review",
+    aRun(at("conflicts"), solvers),
+    facts(
+      { conflicts: justDone },
+      { pull: { ...clean, head: pushed }, ...tried },
+    ),
+    /^start review$/,
+  ],
+  [
+    "GitHub has not decided about the merge",
+    ended(solving),
+    facts(
+      { conflicts: done },
+      { pull: { ...stuck, head: pushed, conflicts: undefined }, ...tried },
+    ),
+    /^waiting conflicts GitHub has not decided/,
+  ],
+  [
+    "the agent pushes nothing",
+    ended(solving),
+    facts({ conflicts: done }, { pull: stuck, ...tried }),
+    /^stopped conflicts .*pushed nothing/,
+  ],
+  [
+    "the same conflicts stay after the push",
+    ended(solving),
+    facts({ conflicts: done }, { pull: { ...stuck, head: pushed }, ...tried }),
+    /^stopped conflicts The conflicts are still there after the fix/,
+  ],
+  [
+    "a new base branch gives conflicts after the push",
+    ended(solving),
+    facts(
+      { conflicts: done },
+      { pull: { ...stuck, head: pushed, base: newBase }, ...tried },
+    ),
+    /^start conflicts$/,
+  ],
+  [
+    "conflicts come back later",
+    ended(readyState, { settled: 1 }),
+    facts({}, { pull: { ...stuck, head: pushed }, ...tried }),
+    /^start conflicts$/,
+  ],
+  [
+    "only the base branch moved since a fix",
+    ended(readyState, { settled: 1 }),
+    facts({}, { pull: { ...stuck, base: newBase }, ...tried }),
+    /^start conflicts$/,
+  ],
+  [
+    "the same two commits conflict again",
+    ended(readyState, { settled: 1 }),
+    facts({}, { pull: stuck, ...tried }),
+    /^stopped conflicts Ducky already tried/,
+  ],
+  [
+    "conflicts come a fourth time",
+    ended(readyState, { settled: 3 }),
+    facts(
+      {},
+      { pull: stuck, fixes: [1, 2, 3].map((n) => ({ head: String(n), base })) },
+    ),
+    /^stopped conflicts Ducky already started 3 fixes/,
+  ],
+);
+
 for (const [name, run, given, expected] of cases)
   test("Decides when " + name, () => assert.match(said(run, given), expected));
-
-const folder = (name: string) =>
-  realpathSync(mkdtempSync(join(tmpdir(), "ducky-" + name + "-")));
-const git = (cwd: string, ...args: string[]) =>
-  execFileSync(
-    "git",
-    ["-c", "user.name=T", "-c", "user.email=t@example.com", ...args],
-    { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
-  ).trim();
-
-const taskId = "example/app#1";
-const minute = 60_000;
-
-const thread = (id: number, more: Partial<Thread> = {}): Thread => ({
-  ...{ id, resolved: false, comments: 1, answered: false, robot: true },
-  ...more,
-});
-
-// A project with three bots and a workflow. Its tools make real worktrees, and record
-// what they are asked.
-async function world(
-  t: TestContext,
-  settings: Partial<Workflow> = {},
-  tool: OrchestratorId = "paseo",
-) {
-  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
-  const now = () => new Date().toISOString();
-  const github = folder("github");
-  git(github, "init", "-q", "-b", "main");
-  git(github, "commit", "-q", "--allow-empty", "-m", "base");
-  const root = folder("app");
-  const ssh = join(folder("ssh"), "ssh");
-  writeFileSync(ssh, `#!/bin/sh\nexec git-upload-pack "${github}"\n`);
-  chmodSync(ssh, 0o755);
-  git(root, "init", "-q", "-b", "main");
-  git(root, "remote", "add", "origin", "git@github.com:example/app.git");
-  git(root, "config", "core.sshCommand", ssh);
-  git(root, "fetch", "-q", "origin");
-  git(root, "remote", "set-head", "origin", "main");
-  const trees = folder("trees");
-
-  type Row = InventoryAgent & { tool: OrchestratorId };
-  const state = {
-    agents: [] as Row[],
-    workspaces: [{ path: root, root, name: "Main", handle: "main" }],
-    down: [] as OrchestratorId[],
-    completed: true as boolean | Error,
-    accounts: true,
-    // Runs before a tool answers a start or a message.
-    answer: undefined as (() => Promise<void>) | undefined,
-    // Runs while a start or a message waits for its turn, as in Orca.
-    queue: undefined as (() => Promise<unknown>) | undefined,
-    pull: undefined as PR | undefined,
-    pullState: "OPEN" as "OPEN" | "CLOSED" | "MERGED",
-    githubDown: false,
-    threads: [] as Thread[],
-    inText: [] as string[],
-    started: [] as LaunchInput[],
-    sent: [] as { id: string; prompt: string }[],
-    pushed: [] as Message[],
-  };
-  const online = <T>(value: T) => {
-    if (state.githubDown) throw Error("private");
-    return value;
-  };
-  const create = (id: OrchestratorId): Orchestrator => ({
-    id,
-    async inventory() {
-      if (state.down.includes(id)) throw Error("private");
-      return {
-        projects: [{ root, name: "App", handle: "app", git: true }],
-        workspaces: state.workspaces,
-        agents: state.agents
-          .filter((a) => a.tool === id)
-          .map(({ tool: _, ...agent }) => agent),
-        busy: [],
-      };
-    },
-    accounts: async () => [
-      { id: "codex", name: "Codex", usable: state.accounts },
-    ],
-    models: async () => [],
-    createWorkspace: () => Promise.reject(Error()),
-    launchIn: () => Promise.reject(Error()),
-    // Only Orca makes a start wait for its turn.
-    async launch(_, base, branch, input, ready) {
-      await state.queue?.();
-      if (id === "orca") await ready?.();
-      state.started.push(input);
-      const path = join(trees, input.requestId);
-      git(root, "worktree", "add", "-q", "-b", branch, path, base);
-      await state.answer?.();
-      state.workspaces.push({ path, root, name: "New", handle: path });
-      state.agents.push({
-        ...{ id: "agent-" + input.requestId, tool: id, provider: "codex" },
-        ...{ title: "Work", parsableTitle: "", status: "running" },
-        ...{ updatedAt: now(), cwd: path, path, reusable: true, unread: false },
-        launchId: input.requestId,
-        account: "codex",
-      });
-      return {
-        agentId: "agent-" + input.requestId,
-        workspaceId: path,
-        account: input.account,
-      };
-    },
-    async send(agent, prompt, ready) {
-      await state.queue?.();
-      if (id === "orca") await ready();
-      state.sent.push({ id: agent.id, prompt });
-      await state.answer?.();
-      set(agent.id, { status: "running" });
-      return { account: "codex" };
-    },
-    worktrees: async () => [],
-    removeWorktree: () => Promise.reject(Error()),
-    answer: () => Promise.reject(Error()),
-    async completed() {
-      if (state.completed instanceof Error) throw state.completed;
-      return state.completed;
-    },
-  });
-  const set = (id: string, change: Partial<InventoryAgent>) =>
-    Object.assign(
-      state.agents.find((a) => a.id === id)!,
-      {
-        updatedAt: now(),
-        ...change,
-      },
-    );
-  const tasks = [1, 2, 3, 4].map((n) => ({
-    ...{ id: "example/app#" + n, title: "Issue " + n, url: "" },
-  }));
-  const sources = async () => ({
-    ...{ tasks: structuredClone(tasks), prs: [], issues: [], errors: {} },
-  });
-  const services: Services = {
-    ...fakeServices,
-    dbPath: join(folder("db"), "ducky.sqlite"),
-    orchestrators: [create("paseo"), create("orca")],
-    readOutcomes: (_, wanted) =>
-      new Map(
-        wanted.map((item) => {
-          const { pull } = state;
-          const mine = pull && [pull.branch, pull.number].includes(item);
-          const known = state.githubDown
-            ? Promise.reject(Error("private"))
-            : Promise.resolve(
-                mine
-                  ? [
-                      {
-                        ...{ number: pull.number, url: pull.url },
-                        ...{ state: state.pullState, isCrossRepository: false },
-                      },
-                    ]
-                  : [],
-              );
-          known.catch(() => {});
-          return [item, known];
-        }),
-      ),
-    readOpenPR: async (_, number) =>
-      online(
-        state.pull?.number === number && state.pullState === "OPEN"
-          ? structuredClone(state.pull)
-          : undefined,
-      ),
-    readPRState: async () => online(state.pullState),
-    readBranch: async (_, branch) =>
-      online(
-        state.pull?.branch === branch
-          ? { pushed: true, prNumber: state.pull.number }
-          : { pushed: false },
-      ),
-    readFindings: async () =>
-      online({
-        head: state.pull!.headRefOid!,
-        threads: structuredClone(state.threads),
-        inText: state.inText,
-      }),
-    readTaskDetail: async (id) => tasks.find((task) => task.id === id)!,
-    readTaskPRs: async () => ({ prs: [], partial: false }),
-    checkIssues: async () => {},
-    readProjectSources: sources,
-    readSources: sources,
-    async sendPush(_, message) {
-      state.pushed.push(message);
-      return true;
-    },
-  };
-
-  async function serve() {
-    const { local, observe } = createDucky(
-      services,
-      "https://ducky.example.com",
-    );
-    local.listen(0, "127.0.0.1");
-    t.after(() => local.close());
-    await once(local, "listening");
-    const address = local.address();
-    assert.ok(address && typeof address === "object");
-    const origin = "http://127.0.0.1:" + address.port;
-    const read = async (): Promise<Snapshot> =>
-      (await fetch(origin + "/api/snapshot")).json();
-    const { csrf } = await read();
-    return {
-      observe,
-      read,
-      async post(path: string, body: unknown) {
-        const response = await fetch(origin + "/api/" + path, {
-          method: "POST",
-          headers: {
-            ...{ origin, "content-type": "application/json" },
-            "x-ducky-token": csrf!,
-          },
-          body: JSON.stringify(body),
-        });
-        return { status: response.status, body: await response.json() };
-      },
-      async get(path: string) {
-        const response = await fetch(origin + "/api/" + path);
-        return { status: response.status, body: await response.json() };
-      },
-      async close() {
-        local.closeAllConnections();
-        local.close();
-        await once(local, "close");
-      },
-    };
-  }
-  let ducky = await serve();
-  const post = async (path: string, body: unknown) => {
-    const answer = await ducky.post(path, body);
-    assert.equal(answer.status, 200, JSON.stringify(answer.body));
-  };
-  await post("selection", { ids: [root], listed: [root] });
-  await post("projects", {
-    ...{ sourceId: root, workspaceId: root, tasks: { tracker: "github" } },
-  });
-  const [project] = (await ducky.read()).projects!;
-  const bot = (n: number, job: Bot["job"]): Bot => ({
-    ...{ id: uuid(n), sourceId: root, name: "Bot " + n, picture: "cat", job },
-    settings: { orchestrator: tool, account: "codex", provider: "codex" },
-    ...{ instructions: "Be brief.", comments: job === "reviewer" },
-  });
-  const bots = [bot(1, "auto"), bot(2, "reviewer"), bot(3, "review-fixer")];
-  await post("bots", { type: "save", bots });
-  const workflow: Workflow = {
-    ...firstWorkflow(root),
-    ...{ on: true, review: uuid(2) },
-    ...settings,
-  };
-  await post("workflows", { type: "save", workflow });
-  // Reported agents are only news after a first look.
-  await ducky.observe();
-
-  const w = {
-    ...{ state, set, tool, github, root, project, bots, workflow },
-    dbPath: services.dbPath!,
-    pass: (minutes: number) => t.mock.timers.tick(minutes * minute),
-    observe: () => ducky.observe(),
-    read: () => ducky.read(),
-    post: (path: string, body: unknown) => ducky.post(path, body),
-    get: (path: string) => ducky.get(path),
-    async restart(during = () => {}) {
-      await ducky.close();
-      during();
-      ducky = await serve();
-    },
-    // What the form sends for what it shows.
-    approved(more: Partial<LaunchRequest> = {}): ApprovedLaunch {
-      const request: LaunchRequest = {
-        ...{ requestId: crypto.randomUUID(), orchestrator: tool, taskId },
-        ...{ projectId: project.id, profile: "auto", provider: "codex" },
-        ...{ account: "codex", instructions: "" },
-        bot: { id: uuid(1), instructions: "Be brief." },
-        ...more,
-      };
-      const ids = {
-        open: crypto.randomUUID(),
-        review: crypto.randomUUID(),
-        fix: crypto.randomUUID(),
-      };
-      return {
-        ...request,
-        prompt: launchPrompt(request, {
-          ...{ agents: [], issues: [], errors: {}, tasks, prs: [] },
-          projects: [project],
-        }),
-        workflow: stepsAfter(request, {
-          ...{ workflow, bots, project, base: "main", ids },
-          comments: { account: "sample-owner", audience: "public" },
-        }),
-      };
-    },
-    async launch(
-      request: ApprovedLaunch = w.approved(),
-    ): Promise<ApprovedLaunch> {
-      await post("launch", request);
-      return request;
-    },
-    agent: (requestId: string) => "agent-" + requestId,
-    // The agent ends, some minutes after it began.
-    end(id: string, change: Partial<InventoryAgent> = {}) {
-      this.pass(1);
-      set(id, { status: "done", unread: true, ...change });
-    },
-    // The agent of a launch leaves a commit in its worktree, and ends.
-    write({ requestId }: ApprovedLaunch) {
-      const path = join(trees, requestId);
-      git(path, "commit", "-q", "--allow-empty", "-m", "Work " + requestId);
-      this.end(this.agent(requestId));
-    },
-    openPull({ requestId }: ApprovedLaunch, more: Partial<PR> = {}) {
-      const branch = launchBranch(requestId);
-      git(root, "update-ref", "refs/remotes/origin/" + branch, branch);
-      state.pull = {
-        ...{ number: 7, title: "Change", branch, baseRefName: "main" },
-        url: "https://github.com/example/app/pull/7",
-        headRefOid: git(root, "rev-parse", branch),
-        ...{ isCrossRepository: false, review: "unknown", draft: false },
-        ...more,
-      };
-    },
-    async run(id?: string) {
-      const { runs } = (await ducky.read()).workflows!;
-      return id ? runs.find((r) => r.id === id)! : runs[0];
-    },
-    async at() {
-      const { state } = await this.run();
-      return state.kind === "ready"
-        ? state.kind
-        : state.kind + " " + state.step;
-    },
-    news: async () =>
-      (await ducky.read())
-        .activity!.map((a) => a.kind)
-        .filter((kind) => !kind.startsWith("pr-") && kind !== "task-added")
-        .reverse(),
-    sql(command: string, ...values: string[]) {
-      const db = new DatabaseSync(services.dbPath!);
-      db.prepare(command).run(...values);
-      db.close();
-    },
-    // Until the review runs.
-    async reviewing() {
-      const request = await this.launch();
-      this.write(request);
-      await ducky.observe();
-      if (request.workflow!.open) this.end(this.agent(request.requestId));
-      this.openPull(request);
-      await ducky.observe();
-      assert.equal(state.started.length, 2);
-      return request;
-    },
-  };
-  return w;
-}
-
-type World = Awaited<ReturnType<typeof world>>;
-
-const automatic = { openPR: true };
-
-const reasonOf = async (w: World, id?: string) => {
-  const { state } = await w.run(id);
-  assert.ok(state.kind === "stopped", JSON.stringify(state));
-  assert.ok(state.at);
-  return state.reason;
-};
-
-const noteOf = async (w: World) => {
-  const { state } = await w.run();
-  assert.ok(state.kind === "waiting", JSON.stringify(state));
-  return state.note ?? "";
-};
 
 for (const tool of ["paseo", "orca"] as const)
   test(`A task goes from its code to a fixed pull request in ${tool}, with one notification`, async (t) => {
@@ -877,7 +743,7 @@ test("A bot that fixes reviews gets the findings in a new worktree, once", async
 test("An empty trigger starts nothing", async (t) => {
   const w = await world(t, { ...automatic, review: undefined });
   const request = await w.launch();
-  assert.deepEqual(Object.keys(request.workflow!).length, 3);
+  assert.deepEqual(Object.keys(request.workflow!).length, 4);
   w.write(request);
   await w.observe();
   w.end(w.agent(request.requestId));
@@ -899,9 +765,6 @@ test("A reviewer without comments leaves its answer to the owner", async (t) => 
   assert.ok(state.kind === "ready" && state.open === undefined);
   assert.match(state.note!, /answer of its agent/);
 });
-
-const review = ({ workflow }: ApprovedLaunch) =>
-  "agent-" + workflow!.review!.requestId;
 
 const stops: [string, RegExp, (w: World, r: ApprovedLaunch) => unknown][] = [
   [
@@ -1093,7 +956,7 @@ test("The pause of planned starts holds every step", async (t) => {
   w.write(request);
   await w.post("plans", { type: "pause", paused: true });
   await w.observe();
-  assert.match(await noteOf(w), /paused in Settings/);
+  assert.match(await noteOf(w), /paused on the Agents page/);
   assert.equal(w.state.sent.length, 0);
   await w.post("plans", { type: "pause", paused: false });
   await w.observe();
@@ -1237,7 +1100,7 @@ test("A restored database pauses the workflows and repeats no step", async (t) =
   assert.equal(w.state.started.length, 2);
   await w.restart(() => restore(w.dbPath, "before.sqlite"));
   await w.observe();
-  assert.match(await noteOf(w), /paused in Settings/);
+  assert.match(await noteOf(w), /paused on the Agents page/);
   await w.post("plans", { type: "pause", paused: false });
   await w.observe();
   assert.match(await reasonOf(w), /already started/);

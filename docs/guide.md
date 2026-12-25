@@ -30,7 +30,7 @@ Put these in `.env`, then restart Ducky. Variables set in the shell win.
 
 Ducky uses both Paseo and Orca by default. A tool whose CLI is not installed is skipped. A tool that is installed but not running shows its own notice, and the other keeps working. [Your projects stay](#when-a-tool-does-not-answer). Ducky then refuses to reuse an agent, because the silent tool may be working in the same checkout. Set `DUCKY_ORCHESTRATORS=paseo` or `DUCKY_ORCHESTRATORS=orca` to use one only.
 
-Both tools show up in the same projects and workspaces, which Ducky identifies by their Git checkout path. When a project is known to both, the launch forms have an **Orchestrator** choice. If the chosen tool stops answering, the form keeps your choice and waits until it returns or you choose another tool. **Settings** holds the **Default orchestrator**, which starts as Paseo and is stored in this browser. Each bot has its own orchestrator.
+Both tools show up in the same projects and workspaces, which Ducky identifies by their Git checkout path. When a project is known to both, the launch forms have an **Orchestrator** choice. If the chosen tool stops answering, the form keeps your choice and waits until it returns or you choose another tool. **Agents** in the sidebar holds the **Default orchestrator**, which starts as Paseo and is stored in this browser. Each bot has its own orchestrator.
 
 Orca agents lack some features.
 
@@ -61,14 +61,21 @@ Paseo does not tell whether a Codex account is signed out, and neither does Orca
 
 ## Choose projects
 
-1. Open [Settings](http://127.0.0.1:4179/#settings). Choose which projects to include, then choose **Save selection**. New projects stay hidden. The list controls agent visibility across Ducky. Your Asana tasks, the PRs of the followed repository and Android vitals remain available independently.
-2. Open [Projects](http://127.0.0.1:4179/#projects). Choose **New project**, then an enabled local project. Ducky derives the GitHub repository from its Git origin. Use unique Paseo project names. Paseo reports only names for workspaces, so Ducky ignores the workspaces of a duplicated name.
+The projects come from Paseo and Orca. Ducky keeps no list of its own, so a project that you add in Ducky is also in the tools that you choose.
+
+1. Open [Projects](http://127.0.0.1:4179/#projects) and choose **Add project**. Then choose a project that Paseo or Orca already knows, or **Another folder on this Mac**.
+   - For another folder, select one of the Git folders that Ducky found beside your projects, or enter a path. It must be the main checkout of a repository with a GitHub origin. Ducky says what to do about any other folder, and changes nothing.
+   - From a paired device, you can choose only a project that Paseo or Orca already knows. Ducky does not show the folders of your Mac to other devices.
+2. Under **Agent tools**, choose where to add the project: Paseo, Orca or both. A tool that already has it does not get it again. A tool that is not installed or does not answer is disabled, with the reason. Paseo projects need unique names, because Paseo reports only the project name of a workspace. Ducky does not add a second project with the same name there.
 3. Under **Tasks**, choose where this project keeps its tasks. Ducky suggests Asana for DuckDuckGo repositories and GitHub Issues for others.
    - **Asana**. Search projects by name or paste an Asana project or task ID or URL. Select the result labeled **Project** or **Parent task**. A link containing both a project and a task selects the task.
    - **GitHub Issues**. The tasks are the issues of the project's own repository. Turn Issues on in the repository's settings on GitHub first. Everyone who can see the repository can read its issues, so keep private notes out of the issues of a public one.
-4. Choose **Use existing workspace** and **Import project** to store a link locally. To create a worktree instead, check the repository's workspace setup first. **Create project** creates a visible worktree from `origin/HEAD` with the chosen orchestrator, which may run setup commands. Neither option starts an agent or edits Asana or GitHub.
-5. Select the project. Open **Attention** to see agents in its workspace and pull requests linked to its tasks. The **Tasks** or **Subtasks** tab shows the hierarchy under the linked project or parent task, or the issues of the repository with their sub-issues. In Asana, Ducky skips section headings and work in the **Meta** section.
-6. Use **All** to see open and completed work together. Use the chevrons to collapse or expand subtasks. **Open** and **Completed** show matching tasks with their parent names, even when the parent has a different status. Select a task to inspect its parent, subtasks, agents and pull requests.
+4. Under **Workspace**, keep **Use main checkout**, or choose **Use existing workspace**. **Create worktree** creates a visible worktree from `origin/HEAD` with the chosen tool, which may run the setup commands of the repository. Check them first.
+5. Read **What Ducky will do**, then choose **Add to Ducky**. Ducky adds the folder to the tools, enables it and opens the new project. It starts no agent, and edits no file of the project, Asana or GitHub. If one tool fails, the form says which one and keeps your choices. **Try again** asks only for what is missing.
+6. Select the project. Open **Attention** to see agents in its workspace and pull requests linked to its tasks. The **Tasks** or **Subtasks** tab shows the hierarchy under the linked project or parent task, or the issues of the repository with their sub-issues. In Asana, Ducky skips section headings and work in the **Meta** section.
+7. Use **All** to see open and completed work together. Use the chevrons to collapse or expand subtasks. **Open** and **Completed** show matching tasks with their parent names, even when the parent has a different status. Select a task to inspect its parent, subtasks, agents and pull requests.
+
+To hide a project, or to show one without its tasks, open [Local projects](http://127.0.0.1:4179/#local-projects), choose which projects to include, then choose **Save selection**. A project that you add in Paseo or Orca stays hidden until you select it here or add it in Ducky. The list controls agent visibility across Ducky. Your Asana tasks, the PRs of the followed repository and Android vitals remain available independently.
 
 Ducky checks for links among the 50 latest open PRs in that repository. Asana tasks refresh after five minutes, issues and PRs after one minute. Opening a task checks up to four additional PR links. Choose **Open Asana** or **Open GitHub** to read the description.
 
@@ -82,14 +89,14 @@ An open task says **Ready** or **Blocked by 1 task** in the lists, in its panel 
 
 Ducky stores selections and associations in `~/.ducky/projects.sqlite`. The first start after an upgrade copies an older database to `projects.sqlite.before-orca`, then replaces Paseo ids with checkout paths. The first start with GitHub Issues copies it to `projects.sqlite.before-github` and keeps every project on Asana. An older Ducky cannot read the new database, so restore that copy if you go back. Override the path with `DUCKY_DB` or change the loopback port with `DUCKY_PORT`. Hiding a project preserves its bindings. Re-enable it to restore access. If its repository is renamed or its workspace is archived, link the same tasks again to restore it. Each Asana project, parent task or repository's issues can have one workspace per project, and each workspace can have one link.
 
-Try the [sample project](http://127.0.0.1:4179/?demo#projects/browser), or the one that uses [GitHub Issues](http://127.0.0.1:4179/?demo#projects/notes). To try a parent task, open **New project** in the [demo](http://127.0.0.1:4179/?demo#projects) and enter `9001`. Select **Use existing workspace** and choose **Privacy**. Demo choices reset on reload.
+Try the [sample project](http://127.0.0.1:4179/?demo#projects/browser), or the one that uses [GitHub Issues](http://127.0.0.1:4179/?demo#projects/notes). To try a parent task, open **Add project** in the [demo](http://127.0.0.1:4179/?demo#projects) and enter `9001`. Select **Use existing workspace** and choose **Privacy**. To try another folder, choose **Another folder on this Mac**, then **garden**. Demo choices reset on reload.
 
 ## Start work from Attention
 
 Open **Projects**, choose a project, then open **Attention**. Select a task, pull request, or agent card to open its panel.
 
 - Choose **New agent** to start an independent session in a visible worktree under the linked project. It is a new worktree, unless you share [the one of a pull request](#share-the-worktree-of-a-pull-request). Starting Ducky from a Paseo or Orca chat does not make the new agent a child of that chat.
-- Choose **Reuse agent** to continue an existing conversation in its current workspace with its current model. Select an idle or finished agent. If no bot of the project can do the work, choose a job instead. Ducky checks for a clean checkout before sending. If a message was not confirmed, Ducky refuses to reuse any agent in that checkout until the first agent shows new activity.
+- Choose **Reuse agent** to continue an existing conversation in its current workspace with its current model. Select an idle or finished agent. From a task, the list has only the agents of the task, and the only one is already chosen. To use another agent, open its own panel, choose **Reuse agent** there and select the task. If no bot of the project can do the work, choose a job instead. Ducky checks for a clean checkout before sending. If a message was not confirmed, Ducky refuses to reuse any agent in that checkout until the first agent shows new activity.
 - On a PR, **Review PR** starts one agent that reads the change. **Interrogate** runs at least two more reviewers, by default one Codex and one Claude, and uses more of both subscriptions. Each asks for a [bot](#create-the-bots-of-a-project) with that job, opens the form first and leaves the code of the PR unchanged. The findings of **Interrogate** stay with the agent. A review bot can [post its findings on GitHub](#post-the-review-on-github). The panel of a task shows the same buttons for each linked PR.
 - On a PR, **Address feedback** asks the agent to read the conversation and review threads, fix valid issues, and verify the changes. The prompt authorizes a push to the PR branch only if checks pass and the head still matches the selected revision. After a push, the agent answers and resolves the robot comments that it fixed, with your GitHub account. It gives the reason for each one that it does not fix, and leaves it open. It never answers a person, and lists those comments in its result. Ducky requires a branch in the same repository.
 - Expand **Prompt preview** before you choose **Launch agent** or **Send to agent**. Both actions send work to the orchestrator.
@@ -172,7 +179,7 @@ If GitHub, Asana, Paseo or Orca does not answer, the agent waits and its card sa
 
 **Start now** then sends the prompt that you approved, even if a new one would be different. If a start is not confirmed, Ducky never tries again. Check the orchestrator, then choose **Dismiss**.
 
-To pause every planned start, open [Settings](http://127.0.0.1:4179/#settings) and turn **Start planned agents** off. **Start now** still works. This also pauses every [workflow](#let-the-bots-continue-the-work-of-each-other).
+To pause every planned start, open [Agents](http://127.0.0.1:4179/#agents) and turn **Start planned agents** off. **Start now** still works. This also pauses every [workflow](#let-the-bots-continue-the-work-of-each-other).
 
 Paseo also calls an agent finished when you stop it. Ducky reads Paseo's local record of the conversation to tell the two apart, so it cannot wait for an agent on another host. **Review fixer**, a [fix of conflicts](#fix-the-conflicts-of-a-pull-request) and a [send of findings](#send-the-findings-of-a-review-to-the-author) cannot be planned, because they can push. Neither can a message to an existing agent. A planned **PR reviewer** can post comments. It does not start if your GitHub account or the visibility of the repository changed. A planned agent always gets a new worktree, also when you give it a pull request.
 
@@ -229,10 +236,11 @@ A workflow says once which bot continues when another one finishes. A task then 
 1. Open a project and choose **Workflow**. Drag a bot to a trigger, or choose it in the menu of the trigger.
    - **A pull request opens** takes a bot that reviews a pull request.
    - **A review has findings** takes **The bot that wrote the code**, or a bot that addresses feedback. It needs a reviewer that can [post its findings on GitHub](#post-the-review-on-github).
+   - **A pull request has conflicts** takes **The bot that wrote the code**, or a bot with the job **Fix conflicts**. It is not a step, because conflicts can come at any time. It is empty at first.
    - An empty trigger starts nothing.
 2. To let Ducky ask for the pull request, select **Open the pull request without asking me**. Otherwise the workflow waits until you choose **Open PR**. The agent opens nothing if its work is not finished, if it has a question or if a check fails. The task then needs you.
 3. Turn the workflow of the project on. It is off at first.
-4. Start a bot that writes code on a task. **Follow the workflow** is on, and you can turn it off for this task. The form lists the next steps with their bots and prompts. Ducky adds only the number of the pull request, its commit and the findings, because they are not known yet.
+4. Start a bot that writes code on a task. **Follow the workflow** is on, and you can turn it off for this task. The form lists the next steps with their bots and prompts, and apart from them what happens **If it gets conflicts**. Ducky adds only the number of the pull request, its commit and the findings, because they are not known yet.
 
 The task shows its steps, the step it is at and what it waits for. The steps continue without an open page.
 
@@ -240,10 +248,19 @@ The task shows its steps, the step it is at and what it waits for. The steps con
 - If the review posted findings, they are sent once. After the fix, the task is ready for you, with the number of findings that stay open. Ducky never starts a second round and never merges.
 - You receive one notification, when the task is ready or when the workflow stops. An agent that finished does not need you while the next step can start.
 - The workflow stops and says why if an agent fails or is stopped, if the pull request is closed, if someone else pushes to it, if an account or a model is not available, or after 14 days. You can then do the next step by hand. If GitHub, Asana, Paseo or Orca does not answer, it waits.
-- **Stop the workflow** ends it for one task. The agent that is working continues.
+- **Stop the workflow** ends it for one task, also when the task is ready. The agent that is working continues. **Dismiss** only takes a ready task out of **Needs attention**. Ducky still watches its pull request for conflicts.
 - A change of the workflow or of a bot applies to the next tasks. If you delete a bot, its trigger becomes empty.
-- At most three agents that Ducky starts by itself run at the same time, planned ones included. **Start planned agents** in [Settings](http://127.0.0.1:4179/#settings) also pauses every workflow.
+- At most three agents that Ducky starts by itself run at the same time, planned ones included. **Start planned agents** in [Agents](http://127.0.0.1:4179/#agents) also pauses every workflow.
 - The workflow acts only on a task that you started with **Follow the workflow**, and only on its own pull request.
+
+If the workflow has a bot for conflicts, the pull request is watched from the moment it opens until it is merged or closed, also after 14 days and after the task is ready:
+
+- Ducky starts the bot when GitHub says that there are conflicts. Conflicts before the review are solved first. During a review or a fix of its findings, Ducky waits for the end. The bot works with the same rules as [**Fix conflicts**](#fix-the-conflicts-of-a-pull-request).
+- The task shows **Fixing conflicts**, the bot and how many times it started. Meanwhile, the task and the pull request do not need you, and you get no notification about the conflicts. Then the task is ready again and says that conflicts were solved after the review. There is no second review.
+- The workflow stops, and the task needs you, if the agent pushes nothing, if a check fails, or if the conflicts are still there two minutes after its end. A workflow that stopped never starts again. You can choose **Fix conflicts** yourself.
+- Ducky starts it at most three times for one pull request, and never twice for the same commits of the pull request and the base branch.
+- Ducky does not start it while an agent that you asked for solves the conflicts, while another agent works on the branch, for a draft, or for a pull request that builds on another one.
+- If you turn off the workflow of the project, or **Start planned agents**, no new fix starts, also for a task that already started. The conflicts then need you as before.
 
 ## Use Ducky from other devices
 
@@ -259,7 +276,7 @@ Ducky stays on your Mac, next to your agents and credentials. A web server you c
 
 2. On the server, forward the address to `127.0.0.1:4180` over HTTPS. Pass the public name as `Host`. When the Mac does not answer, return status 503, with an offline page for page requests. Ducky's own page then shows that the Mac is offline and recovers when it returns.
 3. Follow the printed steps. Allow access if macOS asks whether `node` can read your folders.
-4. On the Mac, open [Settings](http://127.0.0.1:4179/#settings) and choose **Pair a device**. Enter the key on the other device. A key works once, for ten minutes. The device stays paired until you choose **Remove**.
+4. On the Mac, open [Devices](http://127.0.0.1:4179/#devices) and choose **Pair a device**. Enter the key on the other device. A key works once, for ten minutes. The device stays paired until you choose **Remove**.
 
 The local address keeps working without pairing. Keys and paired devices can only be managed there. **Open in Paseo** opens the agent in the Paseo app of the device, if the app is connected to your Mac. **Open in Orca** is hidden there, because Orca's phone app has no link that Ducky can build. Logs are in `~/.ducky/server.log` and `~/.ducky/tunnel.log`.
 
@@ -267,9 +284,9 @@ The local address keeps working without pairing. Keys and paired devices can onl
 
 The service runs a copy of one commit, in `~/.ducky/releases`. Nothing you edit or build in this folder reaches it.
 
-When a newer commit of `main` on GitHub has passed its CI, **Update available** appears within five minutes. Nothing is installed until you confirm.
+When a newer commit of `main` on GitHub has passed its CI, **Update available** appears within five minutes. A mark beside **Updates** in the sidebar also shows it. Nothing is installed until you confirm.
 
-1. Open **Settings**. **Version** shows the live version, its date and the pull requests that the update brings. If the CI of the latest commit is running, failed or has no result, Ducky says so and does not offer that commit.
+1. Open [Updates](http://127.0.0.1:4179/#updates). **Version** shows the live version, its date and the pull requests that the update brings. If the CI of the latest commit is running, failed or has no result, Ducky says so and does not offer that commit.
 2. Choose **Update**, then **Confirm update**. This also works from a paired device.
 3. Keep using Ducky while it downloads, checks and builds the new version. It then waits for any launch or message that is being sent, refuses new ones, and restarts. Running agents are not affected.
 4. The page reloads and says which version is live. If a form is open, it reloads after you close the form.
@@ -302,12 +319,12 @@ npm run release -- restore                           # lists the copies
 npm run release -- restore daily-2026-01-31.sqlite   # uses that copy
 ```
 
-You lose what changed in Ducky since that copy, such as project links and paired devices. The replaced database stays in `replaced.sqlite` until the next restore. If the copy has planned agents or workflows that continue, Ducky pauses them, because some agents may have started since. Check **Overview**, cancel those, then turn **Start planned agents** on in **Settings**. Tasks, issues and pull requests are not affected. The copies are on this Mac only, so they do not help if you lose it. They hold work data, so do not put them on a server or in a cloud folder.
+You lose what changed in Ducky since that copy, such as project links and paired devices. The replaced database stays in `replaced.sqlite` until the next restore. If the copy has planned agents or workflows that continue, Ducky pauses them, because some agents may have started since. Check **Overview**, cancel those, then turn **Start planned agents** on in **Agents**. Tasks, issues and pull requests are not affected. The copies are on this Mac only, so they do not help if you lose it. They hold work data, so do not put them on a server or in a cloud folder.
 
 ### Turn on notifications
 
 1. On an iPhone or iPad, open Ducky in Safari and choose **Share**, then **Add to Home Screen**. Open Ducky from its icon and pair it again, because it does not share Safari's access. Other browsers can skip this step.
-2. On the device, open **Settings** and choose **Turn on notifications**. A first notification confirms that it works.
+2. On the device, open **Devices** and choose **Turn on notifications**. A first notification confirms that it works.
 3. Choose what to receive. **Agents** covers a run that finishes, fails or needs input, a planned agent that starts or needs you, and a workflow that is ready or stops. **Pull requests** covers failed CI, new conflicts, requested changes and requests for your review. If Paseo or Orca already notify you about agents, turn **Agents** off.
 
 Your Mac must be awake. It checks for changes every minute and sends each notification, encrypted, through Apple's, Google's, Mozilla's or Microsoft's service. Titles are left out unless you choose **Show titles**. Removing a device also stops its notifications.
@@ -318,7 +335,7 @@ After 15 minutes without using Ducky, **Overview** starts with **Since you left*
 
 ## Read an agent's answer
 
-Open an agent and read **Last message**. It shows the last thing that the agent wrote to you, without its reasoning, its tool calls and your own messages. While the agent works, the panel says that this is not its final answer, and reads it again after each refresh. Try it in the [demo](http://127.0.0.1:4179/?demo), with the agent **Review tab restoration**.
+Open an agent and read **Last message**. It shows the last thing that the agent wrote to you, without its reasoning, its tool calls and your own messages. While the agent works, the panel says that this is not its final answer, and reads it again after each refresh. **Linked work**, with the tasks and pull requests of the agent, is just above the message. When the agent has written nothing, there is no **Last message**. Try it in the [demo](http://127.0.0.1:4179/?demo), with the agent **Review tab restoration**.
 
 - A long message starts shortened. Choose **Show all** to read the rest, or **Copy** to copy all of it as Markdown.
 - An answer can quote a stranger. Ducky shows HTML as text, loads no image and opens only `https` links.
@@ -336,15 +353,17 @@ Open an agent and read **Changes**. It lists the files that differ from the defa
 
 Open **Worktrees**. It lists every worktree of the enabled projects, including the ones without an agent. Ducky checks them when you open the page, then every five minutes. Checking many worktrees can take a while, and the other pages keep refreshing. Try it in the [demo](http://127.0.0.1:4179/?demo#worktrees).
 
-| Group              | What it holds                                                                                   |
-| ------------------ | ----------------------------------------------------------------------------------------------- |
-| **At risk**        | No activity for seven days, with files that are not committed or commits that are not on GitHub |
-| **Unknown**        | Ducky could not check everything. The row says why                                              |
-| **Folder missing** | Git still lists the worktree, but its folder is gone                                            |
-| **Safe to remove** | Nothing at risk, no running agent, no open pull request and no activity for seven days          |
-| **Waiting**        | No activity for seven days, nothing at risk, and an open pull request                           |
-| **In progress**    | An agent is running or waiting there, or there was activity in the last seven days              |
-| **Kept**           | Nothing at risk, but Ducky does not remove it, for example because it is the main checkout      |
+| Group              | What it holds                                                                                                              |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------- |
+| **At risk**        | Files that are not committed or commits that are not on GitHub, and its work is finished or had no activity for seven days |
+| **Unknown**        | Ducky could not check everything. The row says why                                                                         |
+| **Folder missing** | Git still lists the worktree, but its folder is gone                                                                       |
+| **Safe to remove** | Nothing at risk, no running agent, and its task or pull request is finished                                                |
+| **Waiting**        | No activity for seven days, nothing at risk, and an open task or pull request                                              |
+| **In progress**    | An agent is running or waiting there, or there was activity in the last seven days                                         |
+| **Kept**           | Nothing at risk, but Ducky does not remove it, for example because it is the main checkout                                 |
+
+The work of a worktree is finished when its task is complete, or when its pull request is merged or closed. This includes the worktrees of the reviewers and fixers. A worktree with several tasks waits until all of them are complete, and an open pull request always keeps it. A commit that is newer than the merge is new work, so that pull request does not count. When Ducky cannot read a task, it keeps the worktree. When it knows no task and no pull request, the worktree is safe after seven days without activity.
 
 Activity is the last commit or checkout, the last change of an uncommitted file, or the last update of an agent. Commits count as published when a branch on GitHub or an open pull request has them, or when a merged pull request ended on the same commit.
 
@@ -352,16 +371,18 @@ Ducky also looks for work that no file shows. Commits that are only in `git refl
 
 To clean up, on your Mac:
 
-1. Select worktrees under **Safe to remove** or **Folder missing**, then choose **Remove**.
-2. Read the list and confirm. Everything in the folders is deleted, including the files that Git ignores, such as build output and local settings.
-3. Read the result of each worktree. Ducky checks each one again just before it removes it. If something changed, it keeps the worktree and says why.
+1. Choose **Clean up**. The list has every worktree that is safe to remove, with the reason, the last activity and the size. A completed task has **Remove its worktrees**, which opens the list with only its own.
+2. Clear the ones to keep, then choose **Remove**. Nothing is deleted before. Everything in the folders is deleted, including the files that Git ignores, such as build output and local settings.
+3. Read the result of each worktree and the space that was freed. Ducky checks each one again just before it removes it. If something changed, it keeps the worktree and says why.
+
+You can also select worktrees in the page, under **Safe to remove** or **Folder missing**, and choose **Remove**. Ducky measures the sizes in the background, and you can remove a worktree before its size is known. The freed space is an estimate, because folders can share files on the disk.
 
 Paseo or Orca removes the worktrees that it manages, and also closes their agents and terminals. Paseo may run the teardown commands of the project. Git removes the others. Ducky never forces a removal, and the branches stay.
 
 - Ducky never removes the main checkout, the workspace of a linked project, or a worktree that contains another one.
 - Git and Orca remove a worktree with submodules only by force, so Ducky keeps it unless Paseo manages it.
 - For a missing folder, Git only forgets the entry. Ducky keeps the entry if it still holds staged changes or commits that are nowhere else. If you moved the folder, run `git worktree repair <new path>` in the project instead.
-- A paired device shows the page but cannot remove anything.
+- A paired device shows the page and the list, but cannot remove anything.
 
 ## Send an agent's work to GitHub
 
@@ -391,7 +412,7 @@ If Paseo, Orca or Git does not answer, your linked projects stay in the list and
 
 **Project unavailable** appears only when Ducky is certain, and gives the reason:
 
-- The project is disabled in **Settings**.
+- The project is disabled in **Local projects**.
 - Every tool answered and none knows its workspace.
 - Several projects in Paseo have the same name, so Ducky cannot tell which one has the workspace.
 - The checkout now has another GitHub repository.

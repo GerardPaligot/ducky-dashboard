@@ -45,7 +45,7 @@ import {
 } from "../../shared/progress.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
-import { runLabel } from "../../shared/workflows.ts";
+import { handlesConflicts, runLabel } from "../../shared/workflows.ts";
 
 // What a card says under its title.
 function Subtitle({ entry, data }: { entry: Entry; data: Snapshot }) {
@@ -160,7 +160,9 @@ export function Board({
         reason: pr.draft
           ? "Draft"
           : pr.conflicts
-            ? activityLabels["pr-conflicts"]
+            ? handlesConflicts(pr, data)
+              ? "Fixing conflicts"
+              : activityLabels["pr-conflicts"]
             : pr.ci === "pending"
               ? "CI running"
               : reviewLabel[pr.review],

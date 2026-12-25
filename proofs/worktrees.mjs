@@ -41,6 +41,7 @@ try {
     ],
     errors: [],
   };
+  let sizes = { sizes: {}, measuring: true };
   let online = true;
   let reads = 0;
   const sent = [];
@@ -68,6 +69,8 @@ try {
         ? route.fulfill({ json: list })
         : route.fulfill({ status: 502, json: { error: "Proof." } });
     }
+    if (pathname === "/api/worktrees/sizes")
+      return route.fulfill({ json: sizes });
     if (pathname === "/api/update")
       return route.fulfill({ status: 404, json: {} });
     return route.fulfill({ json: snapshot });
@@ -144,7 +147,7 @@ try {
 
   // The removal continues on another page.
   await button("Reviews").click();
-  await answer(1, 200, { removed: true });
+  await answer(1, 200, { removed: true, freed: 1_500_000_000 });
   const reason = "It has 1 file that is not committed.";
   await answer(2, 409, { error: reason });
   const unknown = "Ducky cannot tell if the folder is gone.";
@@ -163,6 +166,8 @@ try {
   ])
     await result(name).getByText(state, { exact: true }).waitFor();
   await result("two").getByText(reason).waitFor();
+  // The entry of a missing folder had no size.
+  await main.getByText("About 1.5 GB freed.").waitFor();
   await result("three").getByText(unknown).waitFor();
   await main.getByLabel("topic/one").waitFor({ state: "detached" });
   await shot("result");
@@ -179,6 +184,42 @@ try {
   list = { worktrees: [], errors: [] };
   await page.reload();
   await main.getByText("No worktrees to display.").waitFor();
+  await main.getByText("No worktree is safe to remove.").waitFor();
+  assert.equal(await main.getByRole("button", { name: /Clean up/ }).count(), 0);
+
+  // The list opens at once. A size that is missing does not stop the removal.
+  list = {
+    worktrees: [
+      worktree("one", "a", { reason: "task-complete" }),
+      worktree("two", "b", { reason: "pr-merged" }),
+      worktree("three", "c", { reason: "inactive" }),
+      worktree("gone", "d", { group: "missing" }),
+    ],
+    errors: [],
+  };
+  await page.reload();
+  await button("Clean up 3").click();
+  const row = (name) =>
+    dialog.locator(".row").filter({ hasText: "topic/" + name });
+  assert.equal(await dialog.locator(".row").count(), 3);
+  assert.equal(await dialog.getByText("Measuring…").count(), 3);
+  sizes = { sizes: { "/work/one": 96e6, "/work/two": null }, measuring: true };
+  await row("one").getByText("96 MB", { exact: true }).waitFor();
+  await row("two").getByText("Size unknown").waitFor();
+  await row("three").getByText("Measuring…").waitFor();
+  for (const name of ["one", "two", "three"])
+    await dialog.getByLabel("topic/" + name).uncheck();
+  assert(await button("Remove 0 worktrees").isDisabled());
+  await page.keyboard.press("Escape");
+  assert.equal(sent.length, 4);
+  await button("Clean up 3").click();
+  await dialog.getByLabel("topic/one").uncheck();
+  await dialog.getByLabel("topic/two").uncheck();
+  await button("Remove 1 worktree").click();
+  await answer(5, 200, { removed: true });
+  await main.getByText(/did not measure the space/).waitFor();
+  assert.equal(sent[4][1].id, "/work/three");
+  await button("Dismiss").click();
 
   // A paired device reads the page and removes nothing.
   list = {
@@ -193,10 +234,16 @@ try {
   await main.getByText("topic/one").waitFor();
   await main.getByText("topic/gone").waitFor();
   assert.equal(await main.getByRole("checkbox").count(), 0);
-  assert.equal(await main.getByRole("button").count(), 0);
+  await button("Clean up 1").click();
+  await dialog.getByText("topic/one").waitFor();
+  await dialog.getByText("Remove worktrees on your Mac.").waitFor();
+  assert.equal(await dialog.getByRole("checkbox").count(), 0);
+  assert.equal(await dialog.getByRole("button", { name: /Remove/ }).count(), 0);
+  await shot("phone-clean-up");
+  await page.keyboard.press("Escape");
   assert(await main.evaluate((el) => el.scrollWidth <= el.clientWidth));
   await shot("phone");
-  assert.equal(sent.length, 4);
+  assert.equal(sent.length, 5);
   console.log("worktrees are removed one by one, and a failure stops nothing");
 } catch (error) {
   await showFailure(browser, "worktrees");
@@ -219,10 +266,10 @@ await proveDemo(async (demo) => {
   assert.deepEqual(
     await map.getByRole("heading", { level: 2 }).allInnerTexts(),
     [
-      "At risk\n2",
+      "At risk\n3",
       "Unknown\n1",
       "Folder missing\n2",
-      "Safe to remove\n3",
+      "Safe to remove\n4",
       "Waiting\n1",
       "In progress\n1",
       "Kept\n1",
@@ -237,7 +284,7 @@ await proveDemo(async (demo) => {
   await inGroup("Waiting", "#16 Write notes as Markdown files");
   await inGroup("Kept", "This is the main checkout.");
   // Only the removable rows and the two "Select all" have a checkbox.
-  assert.equal(await map.getByRole("checkbox").count(), 6);
+  assert.equal(await map.getByRole("checkbox").count(), 7);
   await shot("worktrees-dark");
   await group("In progress").getByText("Restore focus on reopen").click();
   await dialog.getByText("Restore focus on reopen").first().waitFor();
@@ -250,9 +297,9 @@ await proveDemo(async (demo) => {
   await group("Safe to remove").getByLabel("Select all").check();
   await group("Folder missing").getByLabel("perf/startup-trace").check();
   await shot("worktrees-selected-dark");
-  await button("Remove 4 worktrees").click();
+  await button("Remove 5 worktrees").click();
   for (const text of [
-    "Remove 4 worktrees?",
+    "Remove 5 worktrees?",
     "/work/worktrees/notes-search",
     "/work/old/android-startup",
     /Everything in these folders is deleted, with the files that Git ignores/,
@@ -263,23 +310,23 @@ await proveDemo(async (demo) => {
     await dialog.getByText(text).waitFor();
   await shot("worktrees-confirm-dark");
   await page.keyboard.press("Escape");
-  assert.equal(await map.locator(".worktree b").count(), 11);
+  assert.equal(await map.locator(".worktree b").count(), 13);
   await narrow();
   assert(await fits(map));
   await shot("worktrees-mobile");
   await group("Safe to remove").scrollIntoViewIfNeeded();
   await shot("worktrees-selected-mobile");
-  await button("Remove 4 worktrees").click();
+  await button("Remove 5 worktrees").click();
   assert(await fits(dialog));
   await shot("worktrees-confirm-mobile");
   await wide();
   await button("Confirm removal").click();
   await map.getByText("Removing…").waitFor();
-  await page.getByText("Demo · 3 of 4 worktrees removed").waitFor();
+  await page.getByText("Demo · 4 of 5 worktrees removed").waitFor();
   const result = map
     .locator("section")
     .filter({ has: page.getByRole("heading", { name: /^Result/ }) });
-  assert.equal(await result.getByText("Removed", { exact: true }).count(), 3);
+  assert.equal(await result.getByText("Removed", { exact: true }).count(), 4);
   await result
     .locator(".row")
     .filter({ hasText: "ui/tab-colors" })
@@ -299,7 +346,7 @@ await proveDemo(async (demo) => {
   await page.reload();
   await group("Safe to remove").getByLabel("Select all").check();
   await shot("worktrees-light");
-  await button("Remove 3 worktrees").click();
+  await button("Remove 4 worktrees").click();
   await shot("worktrees-confirm-light");
   await page.keyboard.press("Escape");
 });

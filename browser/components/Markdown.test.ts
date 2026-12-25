@@ -30,8 +30,8 @@ test("Only https links can be opened", () => {
     "http://example.com",
     "javascript:alert(1)",
     "//example.com",
-    "/#settings",
-    "#settings",
+    "/#devices",
+    "#devices",
     "paseo://h/a",
     "mailto:a@example.com",
   ])

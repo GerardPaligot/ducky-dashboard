@@ -1,5 +1,5 @@
 import { prReasons, readyLabel } from "../../shared/attention.ts";
-import { launchBranch } from "../../shared/launch.ts";
+import { eligibleAgents, launchBranch } from "../../shared/launch.ts";
 import {
   agentPR,
   assignedTaskIds,
@@ -36,7 +36,13 @@ import {
   type WorkflowRequest,
 } from "../../shared/schema/workflows.ts";
 import { ownsIssue, shortName } from "../../shared/tasks.ts";
-import { agentsOf, runLabel } from "../../shared/workflows.ts";
+import {
+  agentsOf,
+  handlesConflicts,
+  isWatching,
+  needsLook,
+  runLabel,
+} from "../../shared/workflows.ts";
 import { below } from "./stacks.ts";
 
 // The open pull request of an agent: the one that names it, or one from its
@@ -54,6 +60,17 @@ function pullOf(agent: Agent, assignments: Assignment[] = [], prs: PR[]) {
     )
   );
 }
+
+// The agents that can get a message now: those of the task, or of the whole project
+// without one.
+export const reusableAgents = (
+  data: Snapshot,
+  projectId: string,
+  taskId?: string,
+) =>
+  eligibleAgents(data, projectId).filter(
+    (a) => !taskId || taskIds(a, data).includes(taskId),
+  );
 
 // The agents that need the owner first, then those that work. The finished ones
 // are apart.
@@ -151,9 +168,7 @@ export const runOf = (taskId: string, { workflows }: Snapshot) =>
 
 // The workflows that need the owner.
 const endedRuns = ({ workflows }: Snapshot) =>
-  (workflows?.runs ?? []).filter(
-    (r) => !r.dismissed && r.state.kind !== "waiting",
-  );
+  (workflows?.runs ?? []).filter(needsLook);
 
 // What Ducky knows once it accepted a change of the workflows.
 export function withWorkflow(
@@ -170,6 +185,8 @@ export function withWorkflow(
     runs: runs.map((run): ShownRun => {
       if (run.id !== request.id) return run;
       const { state } = run;
+      if (request.type === "dismiss" && isWatching(run))
+        return { ...run, seen: true };
       return {
         ...run,
         state:
@@ -194,7 +211,9 @@ export function taskNote(task: Task, data: Snapshot, busy: Set<string>) {
   const prs = taskPRs(task.id, data);
   const stuck = prs.filter((p) => p.conflicts);
   const fixing = stuck.filter((p) => fixOf(p, data)?.state === "fixing");
-  const conflicts = stuck.length > fixing.length;
+  const conflicts = stuck.some(
+    (p) => !fixing.includes(p) && !handlesConflicts(p, data),
+  );
   const ignored = prs.some((p) => unhandled(p, data));
   const answering = prs.some(
     (p) => findingOf(p, data)?.sent?.state === "working",
@@ -222,7 +241,7 @@ export function taskNote(task: Task, data: Snapshot, busy: Set<string>) {
         : fixing.length || answering || at?.tone === "running"
           ? "running"
           : "done",
-    stuck: stuck.length > 0,
+    stuck: stuck.some((p) => !handlesConflicts(p, data)),
   };
 }
 
@@ -428,9 +447,10 @@ export function queue(data: Snapshot) {
   // A workflow speaks for its agents, also after the owner dismissed it. What they do
   // later is other work.
   const told = (agent: Agent) =>
-    data.workflows?.runs.some(({ steps, state, dismissed }) => {
+    data.workflows?.runs.some((run) => {
+      const { state, dismissed } = run;
       if (state.kind === "waiting") return false;
-      if (!agentsOf({ steps }, data.assignments).has(agent.id)) return false;
+      if (!agentsOf(run, data.assignments).has(agent.id)) return false;
       return state.at
         ? Date.parse(agent.updatedAt) <= Date.parse(state.at)
         : !dismissed;
@@ -450,14 +470,19 @@ export function queue(data: Snapshot) {
   for (const task of data.tasks) {
     const prs = taskPRs(task.id, data);
     for (const p of prs) owned.add(p);
+    // The workflow says it for its task.
+    const said = ended.some((r) => r.taskId === task.id);
     const reasons = [
-      ...(prs.some((p) => p.conflicts && fixOf(p, data)?.state === "remain")
+      ...(!said &&
+      prs.some(
+        (p) =>
+          p.conflicts &&
+          fixOf(p, data)?.state === "remain" &&
+          !handlesConflicts(p, data),
+      )
         ? ["Conflicts remain"]
         : []),
-      ...(prs.some((p) => unhandled(p, data)) &&
-      !ended.some((r) => r.taskId === task.id)
-        ? [unhandledLabel]
-        : []),
+      ...(!said && prs.some((p) => unhandled(p, data)) ? [unhandledLabel] : []),
     ];
     if (reasons.length)
       items.push({
@@ -469,7 +494,7 @@ export function queue(data: Snapshot) {
   for (const p of data.prs) {
     const reasons = [
       ...(!owned.has(p) && unhandled(p, data) ? [unhandledLabel] : []),
-      ...prReasons(p, below(p, data.prs)),
+      ...prReasons(p, below(p, data.prs), handlesConflicts(p, data)),
     ];
     if (reasons.length)
       items.push({

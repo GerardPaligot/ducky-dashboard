@@ -1,6 +1,6 @@
 import { checkout } from "./fixture.ts";
 import { fakeServices } from "./services.fixture.ts";
-import { folder, prepared } from "./prepared.fixture.ts";
+import { folder, link, prepared } from "./prepared.fixture.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -17,13 +17,20 @@ import {
 import { join } from "node:path";
 import {
   worktreeList,
+  worktreeSizes,
   type Worktree,
   type WorktreeRemoval,
+  type WorktreeSizes,
 } from "../shared/schema/worktrees.ts";
+import { launchBranch } from "../shared/launch.ts";
+import { type Assignment } from "../shared/schema/launch.ts";
 import { createOrca } from "./orchestrators/orca.ts";
 import { createPaseo } from "./orchestrators/paseo.ts";
 import { createDucky } from "./server.ts";
+import { type Services } from "./services.ts";
+import { type Outcome } from "./sources/outcomes.ts";
 import { createSources } from "./sources/index.ts";
+import { openProgress } from "./storage/progress.ts";
 import { openProjects } from "./storage/projects.ts";
 
 process.env.PASEO_HOME = folder("paseo-home");
@@ -247,6 +254,7 @@ async function serve(
   f: Fixture,
   enabled = [f.root],
   dbPath = join(f.tmp, "db.sqlite"),
+  more: Partial<Services> = {},
 ) {
   const none = { tasks: [], prs: [], issues: [], errors: {} };
   const server = createDucky({
@@ -263,6 +271,7 @@ async function serve(
     readPublished: createSources(f.github.run).readPublished,
     readTrace: async () => "",
     dbPath,
+    ...more,
   }).local.listen(0, "127.0.0.1");
   t.after(() => server.close());
   await once(server, "listening");
@@ -300,9 +309,13 @@ async function serve(
     });
   };
   const find = async (id: string) => (await findAll(id))[0];
+  const sizes = async () => {
+    const response = await fetch(origin + "/api/worktrees/sizes");
+    return worktreeSizes.parse(await response.json());
+  };
   const remove = (request: WorktreeRemoval) =>
     post("worktrees/remove", request);
-  return { post, list, find, findAll, remove };
+  return { post, list, find, findAll, sizes, remove };
 }
 
 const confirm = ({ id, head, group }: Worktree): WorktreeRemoval => ({
@@ -1132,5 +1145,329 @@ test("A removal needs the exact request", async (t) => {
   const request = confirm(await find(path));
   for (const body of [{ id: path }, { ...request, force: true }])
     assert.equal((await post("worktrees/remove", body)).status, 400);
+  kept(f, path);
+});
+
+// Worktrees with recent activity, whose tasks and pull requests the test chooses.
+function owned(t: TestContext) {
+  const f = fixture();
+  const dbPath = join(f.tmp, "db.sqlite");
+  const [project] = link(dbPath, [
+    {
+      sourceId: f.root,
+      workspaceId: f.root,
+      name: "App",
+      workspaceName: "Base",
+      repository: "example/app",
+      tasks: { tracker: "asana", kind: "project", id: "7" },
+    },
+  ]);
+  // Without a state, the task cannot be read.
+  const tasks = new Map<string, "open" | "complete" | undefined>();
+  const pulls = new Map<string | number, Outcome["state"]>();
+  const details = new Map<string | number, Partial<Outcome>>();
+  const failing = new Set<string | number>();
+  // As the real one, it gives an old answer unless it is asked for a fresh one.
+  const answered = new Map<string | number, Outcome["state"] | undefined>();
+  // After the worktrees are made: a connection that waits for Git too long is closed.
+  const start = () =>
+    serve(t, f, [f.root], dbPath, {
+      readTaskState: async (id) => {
+        if (!tasks.has(id)) throw Error("secret");
+        return tasks.get(id);
+      },
+      readOutcomes: (_repository, wanted, late) =>
+        new Map(
+          wanted.map((item) => {
+            if (failing.has(item))
+              return [item, Promise.reject(Error("secret"))];
+            if (late === "fresh" || !answered.has(item))
+              answered.set(item, pulls.get(item));
+            const state = answered.get(item);
+            const number =
+              typeof item === "number"
+                ? item
+                : 100 + [...pulls.keys()].indexOf(item);
+            const url = "https://github.com/example/app/pull/" + number;
+            return [
+              item,
+              Promise.resolve(
+                state
+                  ? [
+                      {
+                        ...{ number, url, state, isCrossRepository: false },
+                        closedAt: new Date().toISOString(),
+                        ...details.get(item),
+                      },
+                    ]
+                  : [],
+              ),
+            ];
+          }),
+        ),
+    });
+  const store = openProjects(dbPath);
+  t.after(() => store.close());
+  // A launch whose agent is not in its tool any more.
+  const launched = (id: string, more: Partial<Assignment>) => {
+    const requestId = crypto.randomUUID();
+    const record: Assignment = {
+      requestId,
+      projectId: project.id,
+      workspaceId: id,
+      profile: "auto",
+      orchestrator: "paseo",
+      provider: "codex",
+      agentId: "agent-" + requestId,
+      status: "started",
+      createdAt: old.toISOString(),
+      ...more,
+    };
+    assert.ok(store.reserve(record, requestId));
+    return record;
+  };
+  // Something happened there now.
+  const add = (name: string, commits = 0, at?: string) => {
+    const path = f.add(name, commits, at);
+    f.paseo.agents.push(
+      f.agent("at-" + name, path, { updatedAt: new Date().toISOString() }),
+    );
+    return path;
+  };
+  return {
+    ...{ ...f, dbPath, store, start, add, launched },
+    ...{ tasks, pulls, details, failing },
+  };
+}
+
+test("A finished task or pull request makes its worktrees safe at once", async (t) => {
+  const f = owned(t);
+  f.tasks.set("1", "complete").set("2", "open").set("3", undefined);
+  f.pulls.set("merged", "MERGED").set("closed", "CLOSED").set(5, "MERGED");
+  f.pulls.set(6, "OPEN").set("several", "MERGED");
+  f.pulls.set("named", "MERGED").set("later", "MERGED");
+  f.details.set("named", { taskIds: ["1", "2"] });
+  // The branch went on after this merge.
+  const before = new Date(old.getTime() - 86_400_000).toISOString();
+  f.details.set("later", { closedAt: before });
+  const expected: [string, Partial<Assignment>[], unknown[]][] = [
+    ["complete", [{ taskId: "1" }], ["safe", "task-complete", ["1"]]],
+    ["merged", [{ taskId: "2" }], ["safe", "pr-merged", ["2"]]],
+    ["closed", [], ["safe", "pr-closed", []]],
+    // Only its pull request names the tasks.
+    ["named", [], ["safe", "pr-merged", ["1", "2"]]],
+    ["later", [{ taskId: "2" }], ["active", undefined, ["2"]]],
+    // It shares the task of the author through the pull request.
+    ["reviewer", [{ prNumber: 5 }], ["safe", "pr-merged", ["1"]]],
+    ["fixer", [{ prNumber: 5, taskId: "1" }], ["safe", "task-complete", ["1"]]],
+    ["open", [{ taskId: "2" }], ["active", undefined, ["2"]]],
+    // The pull request of one task says nothing about the other.
+    [
+      "several",
+      [{ taskId: "1" }, { taskId: "2" }],
+      ["active", undefined, ["1", "2"]],
+    ],
+    ["both", [{ taskId: "1", prNumber: 6 }], ["active", undefined, ["1"]]],
+    ["unknown", [], ["active", undefined, []]],
+    ["hidden", [{ taskId: "3" }], ["active", undefined, ["3"]]],
+    ["unread", [{ taskId: "4" }], ["active", undefined, ["4"]]],
+    ["failed", [{ taskId: "1", status: "failed" }], ["active", undefined, []]],
+  ];
+  const paths = expected.map(([name, launches]) => {
+    const path = f.add(name);
+    for (const launch of launches) f.launched(path, launch);
+    return path;
+  });
+  const { findAll } = await f.start();
+  const rows = await findAll(...paths);
+  for (const [i, [name, , wanted]] of expected.entries()) {
+    const { group, reason, taskIds } = rows[i];
+    assert.deepEqual([group, reason, taskIds?.sort()], wanted, name);
+  }
+});
+
+test("A finished task does not hide work that would be lost", async (t) => {
+  const f = owned(t);
+  f.tasks.set("1", "complete");
+  const files = f.add("files");
+  f.write(files, "new", new Date());
+  const commits = f.add("commits", 2);
+  const busy = f.add("busy");
+  f.paseo.agents.push(f.agent("one", busy, { status: "waiting" }));
+  const reviewed = f.add("reviewed", 1);
+  f.push("reviewed");
+  f.github.prs.set("reviewed", [pull(f.head(reviewed))]);
+  const paths = [files, commits, busy, reviewed];
+  for (const path of paths) f.launched(path, { taskId: "1" });
+  const { findAll, remove } = await f.start();
+  const rows = await findAll(...paths);
+  assert.deepEqual(
+    rows.map((w) => [w.group, w.removable]),
+    [
+      ["risk", false],
+      ["risk", false],
+      ["active", false],
+      ["waiting", false],
+    ],
+  );
+  for (const row of rows)
+    assert.equal((await remove(confirm(row))).status, 409);
+  kept(f, files);
+});
+
+test("After a week, an open or unread task still keeps its worktree", async (t) => {
+  const f = owned(t);
+  f.tasks.set("2", "open").set("3", undefined);
+  f.pulls.set(6, "OPEN");
+  f.failing.add("offline");
+  const expected: [string, Partial<Assignment>, RegExp | undefined][] = [
+    ["open", { taskId: "2" }, /task is not complete/],
+    ["unread", { taskId: "4" }, /could not check if its task/],
+    ["reviewer", { prNumber: 6 }, /pull request is still open/],
+    ["offline", {}, /could not check if its pull request/],
+    // This account cannot see it, so it may be open.
+    ["hidden", { taskId: "3" }, /could not check if its task/],
+    ["free", {}, undefined],
+  ];
+  // No agent, and all commits are a month old.
+  const paths = expected.map(([name, launch]) => {
+    const path = join(f.tmp, name);
+    f.git(f.root, "worktree", "add", "-q", "-b", name, path);
+    if (Object.keys(launch).length) f.launched(path, launch);
+    return path;
+  });
+  const { findAll } = await f.start();
+  const rows = await findAll(...paths);
+  assert.deepEqual(
+    rows.map((w) => w.group),
+    ["waiting", "unknown", "waiting", "unknown", "unknown", "safe"],
+  );
+  assert.equal(rows[5].reason, "inactive");
+  for (const [i, [name, , note]] of expected.entries())
+    if (note) assert.match(rows[i].note ?? "", note, name);
+  assert.doesNotMatch(JSON.stringify(rows), /secret/);
+});
+
+test("The branch of a launch names its task when its folder has another path", async (t) => {
+  const f = owned(t);
+  f.tasks.set("1", "complete");
+  const { requestId } = f.launched("/elsewhere", { taskId: "1" });
+  const path = join(f.tmp, "moved");
+  const branch = launchBranch(requestId);
+  f.git(f.root, "worktree", "add", "-q", "-b", branch, path);
+  assert.deepEqual(
+    (await (await f.start()).find(path)).reason,
+    "task-complete",
+  );
+});
+
+test("A removal reads the task again, and says how much space it freed", async (t) => {
+  const f = owned(t);
+  f.tasks.set("1", "complete");
+  const path = f.add("topic");
+  writeFileSync(join(path, "ignored"), Buffer.alloc(300_000, 1));
+  f.launched(path, { taskId: "1" });
+  const { find, remove, sizes: readSizes } = await f.start();
+  const row = await find(path);
+  assert.equal(row.group, "safe");
+  let sizes: WorktreeSizes;
+  do sizes = await readSizes();
+  while (sizes.measuring);
+  const size = sizes.sizes[path]!;
+  assert.ok(size >= 300_000 && size < 600_000, String(size));
+
+  f.tasks.set("1", "open");
+  const { status, body } = await remove(confirm(row));
+  assert.equal(status, 409);
+  assert.match(body.error, /task is not complete.*kept/);
+  kept(f, path);
+
+  f.tasks.set("1", "complete");
+  assert.deepEqual(await remove(confirm(row)), {
+    status: 200,
+    body: { removed: true, freed: size },
+  });
+  assert.ok(!existsSync(path));
+});
+
+test("The first task of a reused agent still counts", async (t) => {
+  const f = owned(t);
+  f.tasks.set("1", "complete").set("2", "open");
+  // Ducky did not launch these agents, so only their tool names the first task.
+  const paths = ["1", "2"].map((first) => {
+    const path = f.add("first-" + first);
+    const id = "reused-" + first;
+    const row = { workspaceId: id, name: id, project: "App", cwd: path };
+    f.paseo.workspaces.push(row);
+    f.paseo.agents.push(
+      f.agent(id, path, { workspaceId: id, labels: { asana: first } }),
+    );
+    f.launched(path, { agentId: id, existingAgentId: id, taskId: "1" });
+    return path;
+  });
+  const rows = await (await f.start()).findAll(...paths);
+  assert.deepEqual(
+    rows.map((w) => [w.group, w.reason, w.taskIds?.sort()]),
+    [
+      ["safe", "task-complete", ["1"]],
+      ["active", undefined, ["1", "2"]],
+    ],
+  );
+});
+
+test("The branch of a run from outside a project names its task", async (t) => {
+  const f = owned(t);
+  f.tasks.set("1", "complete");
+  const requestId = crypto.randomUUID();
+  const run = {
+    ...{ requestId, taskId: "1", profile: "auto" as const },
+    ...{ orchestrator: "paseo" as const, provider: "codex" as const },
+    instructions: "",
+  };
+  assert.ok(f.store.reserveGlobal(run, "digest", old.toISOString()));
+  const path = f.add(launchBranch(requestId), 0, join(f.tmp, "run"));
+  const row = await (await f.start()).find(path);
+  assert.deepEqual([row.reason, row.taskIds], ["task-complete", ["1"]]);
+});
+
+test("A pull request that an agent had before still counts", async (t) => {
+  const f = owned(t);
+  f.pulls.set(8, "MERGED").set(9, "OPEN");
+  const progress = openProgress(f.dbPath);
+  t.after(() => progress.close());
+  const paths = [8, 9].map((number) => {
+    const url = "https://github.com/example/app/pull/" + number;
+    progress.rememberPull("at-had-" + number, url);
+    return f.add("had-" + number);
+  });
+  const rows = await (await f.start()).findAll(...paths);
+  assert.deepEqual(
+    rows.map((w) => [w.group, w.reason]),
+    [
+      ["safe", "pr-merged"],
+      ["active", undefined],
+    ],
+  );
+});
+
+test("The release of a long-lived branch does not finish its worktree", async (t) => {
+  const f = owned(t);
+  f.pulls.set("develop", "MERGED");
+  const path = f.add("develop");
+  const row = await (await f.start()).find(path);
+  assert.deepEqual([row.group, row.reason], ["active", undefined]);
+});
+
+test("A removal reads the pull request again", async (t) => {
+  const f = owned(t);
+  f.pulls.set("topic", "CLOSED");
+  const path = f.add("topic");
+  const { find, remove } = await f.start();
+  const row = await find(path);
+  assert.deepEqual([row.group, row.reason], ["safe", "pr-closed"]);
+  f.pulls.set("topic", "OPEN");
+  const { status, body } = await remove(confirm(row));
+  assert.equal(status, 409);
+  assert.match(body.error, /pull request is still open/);
   kept(f, path);
 });

@@ -42,7 +42,7 @@ export function PairDevice({ paired }: { paired: () => void }) {
         <KeyRound />
         <h1>Pair this device</h1>
         <p>
-          On your Mac, open Ducky, go to Settings and choose Pair a device. You
+          On your Mac, open Ducky, go to Devices and choose Pair a device. You
           only do this once per device.
         </p>
         <input

@@ -1847,6 +1847,26 @@ test("a pull request read alone counts its own comments", async () => {
   assert.equal((await readOpenPR("example/app", 5))?.unresolved, 1);
 });
 
+test("a pull request read alone has the latest commit of its base branch", async () => {
+  const oid = "e".repeat(40);
+  const answer = threads({ p5: [[]] });
+  Object.assign(answer.data.repository.p5, {
+    baseRepository: {
+      defaultBranchRef: { name: "main" },
+      pullRequests: { totalCount: 0 },
+    },
+    baseRef: {
+      ...{ name: "main", target: { oid } },
+      associatedPullRequests: { nodes: [] },
+    },
+  });
+  const { readOpenPR } = createSources(async (_, args) =>
+    args[1] === "graphql" ? answer : { ...pr, state: "OPEN" },
+  );
+  const found = await readOpenPR("example/app", 5);
+  assert.deepEqual([found?.baseRefOid, found?.intoDefault], [oid, true]);
+});
+
 test("reads the account that posts and who can read the repository", async () => {
   let visibility = "INTERNAL";
   const { readCommenter } = createSources(async (command, args) => {
@@ -1863,4 +1883,37 @@ test("reads the account that posts and who can read the repository", async () =>
   // An audience that the form cannot explain is a failure.
   visibility = "OTHER";
   await assert.rejects(readCommenter("example/app"));
+});
+
+test("The state of a task is read again when a decision needs it", async () => {
+  const states: Record<string, string> = { "12": "OPEN" };
+  let completed = false;
+  let reads = 0;
+  const { readTaskState } = createSources(async (command, args) => {
+    reads++;
+    if (command.endsWith("/asana-agent"))
+      // Its title is withheld, but not its state.
+      return { data: { ...task, name: "SILO private", completed } };
+    const state = states[args[2]];
+    if (!state)
+      throw Object.assign(Error(), { stderr: "Could not resolve to an Issue" });
+    return {
+      number: Number(args[2]),
+      title: "Sync",
+      url: "https://github.com/example/app/issues/" + args[2],
+      state,
+      assignees: [],
+    };
+  });
+  assert.equal(await readTaskState("example/app#404"), undefined);
+  for (const id of ["example/app#12", "42"])
+    assert.equal(await readTaskState(id), "open");
+  states["12"] = "CLOSED";
+  completed = true;
+  const before = reads;
+  for (const id of ["example/app#12", "42"]) {
+    assert.equal(await readTaskState(id), "open");
+    assert.equal(await readTaskState(id, true), "complete");
+  }
+  assert.equal(reads, before + 2);
 });

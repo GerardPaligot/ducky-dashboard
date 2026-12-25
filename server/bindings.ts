@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import {
+  unavailableReasons,
   type DuckyProject,
   type ProjectRequest,
 } from "../shared/schema/projects.ts";
@@ -9,12 +10,23 @@ import {
   sameSource,
   shortName,
 } from "../shared/tasks.ts";
-import { notListed, unknownProject, unreadOrigin } from "./messages.ts";
+import {
+  examine,
+  isGone,
+  register,
+  toolsFor,
+  workspacesOf,
+} from "./folders.ts";
+import { notListed, toolNames, unknownProject } from "./messages.ts";
 import {
   defaultBranch,
   sourceRef,
   type Catalog,
+  type Orchestrator,
+  type Source,
 } from "./orchestrators/index.ts";
+import { Refusal } from "./refusal.ts";
+import { ok, refuse } from "./route.ts";
 import { type Projects, type Services } from "./services.ts";
 
 // Undefined when a project that could also hold the task cannot be read.
@@ -41,122 +53,169 @@ export async function boundProjects<P extends DuckyProject>(
   return unread ? undefined : matches.filter((p) => !!p);
 }
 
+// Links tasks to a workspace of a folder. It first adds the folder to the tools that
+// were chosen, and enables it. Everything that can be refused is checked before the
+// first change, and a second try does only what is missing.
 export async function bindProject(
   services: Services,
   projects: Projects,
   directory: () => Promise<Catalog>,
   data: ProjectRequest,
+  knownOnly: boolean,
 ) {
-  const response = (status: number, body: unknown) => ({ status, body });
-  const catalog = await directory();
-  const source = catalog.sources.find(
-    (d) => d.project.enabled && d.project.id === data.sourceId,
+  const { orchestrators } = services;
+  const { tasks } = data;
+  let catalog = await directory();
+  const folder = await examine(catalog, data.sourceId, knownOnly);
+  const { root, repository } = folder;
+  const tools = toolsFor(catalog, orchestrators, folder);
+  const missing = tools.filter(
+    (t) => !t.known && data.orchestrators.includes(t.id),
   );
-  if (!source) return notListed(catalog, "Enable this project first.", 403);
-  if (source.unread)
-    return response(502, { error: unreadOrigin + " Try again." });
-  const { repository, workspaces } = source.project;
-  if (!repository)
-    return response(400, { error: "This project needs a GitHub origin." });
-  const current = projects.list();
+  const problem = missing.find((t) => t.problem)?.problem;
+  if (problem) return refuse(409, problem + " Nothing was changed.");
+  if (!missing.length && !tools.some((t) => t.known))
+    return notListed(catalog, "Choose Paseo, Orca or both.", 400);
+  const usable = tools
+    .filter((t) => !t.problem && (t.known || missing.includes(t)))
+    .map((t) => t.id);
+  const workspaces = workspacesOf(catalog, root);
+  const current = projects.all();
   const existing = current.find(
-    (p) => p.sourceId === data.sourceId && sameSource(p.tasks, data.tasks),
+    (p) => p.sourceId === root && sameSource(p.tasks, tasks),
   );
   const stale =
-    existing &&
-    (existing.repository !== repository ||
-      !workspaces.some((w) => w.id === existing.workspaceId))
-      ? existing
-      : undefined;
+    existing && isGone(existing, repository, workspaces) ? existing : undefined;
   // A missing workspace may only be hidden by the tool that did not answer.
   if (stale && catalog.errors.length) return notListed(catalog, "");
+  const add = async () => {
+    if (!missing.length) return folder.source!;
+    const added = await register(
+      directory,
+      orchestrators,
+      root,
+      missing.map((t) => t.id),
+    );
+    catalog = added.catalog;
+    return added.source;
+  };
   if (existing && !stale) {
     const same =
       "workspaceId" in data
         ? existing.workspaceId === data.workspaceId
         : existing.workspaceName === data.workspaceName;
     if (!same)
-      return response(409, {
-        error:
-          data.tasks.tracker === "asana"
-            ? "This Asana project or task already has a workspace binding."
-            : "The GitHub Issues of this repository already have a workspace.",
-      });
-    return response(200, { project: existing });
+      return refuse(
+        409,
+        tasks.tracker === "asana"
+          ? "This Asana project or task already has a workspace binding."
+          : "The GitHub Issues of this repository already have a workspace.",
+      );
+    await add();
+    projects.enable(root);
+    return ok({ project: existing });
   }
   if ("workspaceId" in data) {
-    if (!workspaces.some((w) => w.id === data.workspaceId))
-      return response(400, {
-        error: "Choose a workspace in this project.",
-      });
+    // The main checkout may not be open in a tool yet.
+    if (
+      data.workspaceId !== root &&
+      !workspaces.some((w) => w.id === data.workspaceId)
+    )
+      return refuse(400, "Choose a workspace in this project.");
+    const listed = workspaces.some((w) => w.id === data.workspaceId);
+    if (!listed && catalog.ambiguous.has(data.workspaceId))
+      return refuse(409, unavailableReasons.name);
+    if (!listed && !usable.length)
+      return refuse(409, tools.find((t) => t.known)!.problem!);
     if (
       current.some(
         (p) => p.workspaceId === data.workspaceId && p.id !== stale?.id,
       )
     )
-      return response(409, {
-        error: "This workspace already has a project.",
-      });
-  } else if (workspaces.some((w) => w.name === data.workspaceName)) {
-    return response(409, {
-      error: "Choose the existing workspace or use another name.",
-    });
+      return refuse(409, "This workspace already has a project.");
+  } else {
+    if (workspaces.some((w) => w.name === data.workspaceName))
+      return refuse(409, "Choose the existing workspace or use another name.");
+    if (!usable.includes(data.orchestrator))
+      return refuse(
+        409,
+        tools.find((t) => t.id === data.orchestrator)?.problem ??
+          unknownProject(data.orchestrator, catalog),
+      );
   }
-  let create;
-  if (!("workspaceId" in data)) {
-    const orchestrator = services.orchestrators.find(
-      (o) => o.id === data.orchestrator,
-    );
-    const ref = sourceRef(source, data.orchestrator);
-    if (!orchestrator || !ref)
-      return response(409, {
-        error: unknownProject(data.orchestrator, catalog),
-      });
-    create = { orchestrator, ref, title: data.workspaceName };
-  }
-  const { tasks } = data;
+  const base = "workspaceId" in data ? undefined : await defaultBranch(root);
+  if (base === null)
+    return refuse(400, "Set origin/HEAD or use the main checkout.");
   let name = shortName(repository);
   if (tasks.tracker === "asana")
     ({ name } = await services.getAsanaProject(tasks.id, tasks.kind));
   else await services.checkIssues(repository);
+
+  const source = await add();
   let workspace;
   if ("workspaceId" in data)
-    workspace = workspaces.find((w) => w.id === data.workspaceId);
-  else if (create) {
-    const base = await defaultBranch(source.project.id);
+    workspace =
+      workspacesOf(catalog, root).find((w) => w.id === data.workspaceId) ??
+      (await openMain(
+        orchestrators.filter((o) => usable.includes(o.id)),
+        source,
+        directory,
+      ));
+  else {
     const slug = createHash("sha256")
       // Paseo starts from an existing branch of the same name instead of the base.
       .update(
         [
-          source.project.id,
+          root,
           tasks.tracker === "asana" ? tasks.id : tasks.tracker,
           stale?.workspaceId ?? "",
         ].join("\0"),
       )
       .digest("hex")
       .slice(0, 20);
-    if (base)
-      workspace = await create.orchestrator.createWorkspace(
-        create.ref,
-        base,
+    workspace = await orchestrators
+      .find((o) => o.id === data.orchestrator)!
+      .createWorkspace(
+        sourceRef(source, data.orchestrator)!,
+        base!,
         "ducky/" + slug,
-        create.title,
+        data.workspaceName,
       );
   }
-  if (!workspace)
-    return response(400, {
-      error: "Set origin/HEAD or import an existing workspace.",
-    });
   const project = {
     id: stale?.id ?? randomUUID(),
     name,
     tasks,
-    sourceId: source.project.id,
+    sourceId: root,
     workspaceId: workspace.id,
     workspaceName: workspace.name,
     repository,
   };
   if (stale) projects.rebind(project);
   else projects.save(project);
-  return response(200, { project });
+  projects.enable(root);
+  return ok({ project });
+}
+
+// Opens the main checkout in a tool that has the project and does not list it.
+async function openMain(
+  orchestrators: Orchestrator[],
+  source: Source,
+  directory: () => Promise<Catalog>,
+) {
+  const root = source.project.id;
+  for (const tool of orchestrators) {
+    const ref = sourceRef(source, tool.id);
+    if (!ref || !tool.openCheckout) continue;
+    const opened = await tool.openCheckout(ref).catch(() => undefined);
+    // It can open the workspace and still fail to answer.
+    const found =
+      opened ??
+      workspacesOf(await directory(), root).find((w) => w.id === root);
+    if (found) return found;
+  }
+  throw new Refusal(
+    502,
+    `${toolNames(source.project.orchestrators)} has the project, but does not list its main checkout yet. Nothing is linked. Try again.`,
+  );
 }
