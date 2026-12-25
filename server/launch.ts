@@ -26,7 +26,12 @@ import { taskContext } from "../shared/schema/tasks.ts";
 import { orchestratorNames, providerNames } from "../shared/schema/tools.ts";
 import { taskErrors, taskLabel } from "../shared/tasks.ts";
 import { expandHome } from "./config.ts";
-import { toolErrors, toolNames, unknownProject } from "./messages.ts";
+import {
+  toolErrors,
+  toolNames,
+  uncheckedTools,
+  unknownProject,
+} from "./messages.ts";
 import {
   NotStarted,
   cleanCheckout,
@@ -39,8 +44,12 @@ import {
   type Orchestrator,
 } from "./orchestrators/index.ts";
 import { notOnOrigin, ownerOf } from "./publish.ts";
+import { Refusal } from "./refusal.ts";
 import { type Projects, type Services } from "./services.ts";
+import { explain } from "./sources/problems.ts";
 import { alone, busy, findWorktree } from "./worktrees.ts";
+
+const trackerServices = { asana: "Asana", github: "GitHub" } as const;
 
 export async function context(
   services: Services,
@@ -56,7 +65,18 @@ export async function context(
   const missing = { status: 404, error: "Task unavailable in this project." };
   if (!data.tasks.some((t) => t.id === taskId && !t.linkedOnly))
     return unread ? { status: 502, error: unread } : missing;
-  const task = await services.readTaskDetail(taskId, project.repository);
+  const tracker = project.tasks.tracker;
+  const task = await services
+    .readTaskDetail(taskId, project.repository)
+    .catch((error: unknown) => {
+      throw error instanceof Refusal
+        ? error
+        : new Refusal(
+            502,
+            "Ducky could not read this task. " +
+              explain(trackerServices[tracker], error),
+          );
+    });
   if (task.id !== taskId) return missing;
   const linked = selected
     ? await services.readTaskPRs(
@@ -65,9 +85,16 @@ export async function context(
         data.prs,
         selected === "all" ? undefined : selected,
       )
-    : { prs: [] };
-  return { data, detail: taskContext.parse({ task, ...linked }) };
+    : { prs: [], problem: undefined };
+  return {
+    data,
+    detail: taskContext.parse({ task, ...linked }),
+    problem: linked.problem,
+  };
 }
+
+const unreadPull = (problem = "") =>
+  `Ducky could not read the pull request on GitHub. ${problem}`.trim();
 
 type Failure = { status: number; body: { error: string } };
 
@@ -172,8 +199,7 @@ export async function findAuthor(
   catalog: Catalog,
   { branch }: PR,
 ): Promise<AuthorOffer> {
-  if (catalog.errors.length)
-    return { reason: `Ducky could not check ${toolNames(catalog.errors)}.` };
+  if (catalog.errors.length) return { reason: uncheckedTools(catalog) };
   const agents = await describeAgents(catalog, project.sourceId);
   const assignments = projects.allAssignments();
   const first = assignments.find(
@@ -203,7 +229,7 @@ export async function findAuthor(
     const head = await git(cwd, "rev-parse", "HEAD");
     if (
       (await notOnOrigin(cwd, head)) &&
-      !(await services.readBranch(project.repository, branch, head, true))
+      !(await services.readBranch(project.repository, branch, head, "fresh"))
         .pushed
     )
       return { reason: authorReasons.unsent };
@@ -367,7 +393,7 @@ export async function launch(
     if ("error" in result) return error(result.status, result.error);
     data = result.data;
     if (prNumber && !result.detail.prs.length && result.detail.partial)
-      return error(502, "Ducky could not read the pull request on GitHub.");
+      return error(502, unreadPull(result.problem));
     pr = result.detail.prs.find((p) => p.number === prNumber);
   } else {
     if (
@@ -378,12 +404,14 @@ export async function launch(
     )
       return error(400, "Choose a project PR to review or fix.");
     data = await projectSnapshot(project, catalog);
+    let problem: string | undefined;
     const found = await services
       .readOpenPR(project.repository, prNumber)
-      .catch(() => null);
-    // A plan waits for GitHub. A click on a listed one is refused below.
-    if (found === null && planning.planned)
-      return error(502, "Ducky could not read the pull request on GitHub.");
+      .catch((error: unknown) => {
+        problem = explain("GitHub", error);
+      });
+    // An older list must not decide what a change does.
+    if (problem) return error(502, unreadPull(problem));
     if (
       !data.prs.some((p) => p.number === prNumber) &&
       !(
@@ -445,10 +473,13 @@ export async function launch(
       "The prompt would now be different. Refresh the task and review it.",
     );
   if (comments) {
+    let problem = "";
     const current = await services
       .readCommenter(project.repository)
-      .catch(() => null);
-    if (!current) return error(502, unreadCommenter);
+      .catch((error: unknown) => {
+        problem = explain("GitHub", error);
+      });
+    if (!current) return error(502, unreadCommenter + " " + problem);
     if (
       current.account !== comments.account ||
       current.audience !== comments.audience
@@ -485,15 +516,17 @@ export async function launch(
   // Reads the pull request again, because it can change while the start waits.
   const checkConflicts = async () => {
     if (!conflicts) return;
+    let unread = "";
     const now = await services
       .readOpenPR(project.repository, prNumber!)
-      .catch(() => null);
-    const problem =
-      now === null
-        ? "Ducky could not check the pull request."
-        : now?.headRefOid !== revision || now?.baseRefName !== pr!.baseRefName
-          ? "The pull request changed."
-          : now?.conflicts === false && "GitHub reports no conflict any more.";
+      .catch((error: unknown) => {
+        unread = explain("GitHub", error);
+      });
+    const problem = unread
+      ? "Ducky could not check the pull request. " + unread
+      : now?.headRefOid !== revision || now?.baseRefName !== pr!.baseRefName
+        ? "The pull request changed."
+        : now?.conflicts === false && "GitHub reports no conflict any more.";
     if (problem)
       throw new NotStarted(
         `Nothing was started. ${problem} Refresh the project and check the pull request.`,
@@ -545,7 +578,7 @@ export async function launch(
         if (current.errors.length)
           return error(
             409,
-            `Ducky could not check ${toolNames(current.errors)}, where this checkout may be busy.`,
+            uncheckedTools(current, ", where this checkout may be busy"),
           );
         const target = (
           await readyAgents(projects, project, current, others())

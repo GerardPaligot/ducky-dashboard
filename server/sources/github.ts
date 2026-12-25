@@ -3,6 +3,7 @@ import { commenter, type Commenter } from "../../shared/schema/comments.ts";
 import { type CI, type PR } from "../../shared/schema/pulls.ts";
 import { longLived } from "../../shared/links.ts";
 import { asanaReferences, issueReferences } from "../../shared/tasks.ts";
+import { Refusal } from "../refusal.ts";
 import { cached } from "./cache.ts";
 import { type Read } from "./run.ts";
 
@@ -365,7 +366,11 @@ export async function repository(read: Read) {
   const repo = remote.match(
     /^(?:https:\/\/github\.com\/|(?:ssh:\/\/)?git@github\.com[:/])([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/,
   )?.[1];
-  if (!repo) throw Error("No GitHub origin");
+  if (!repo)
+    throw new Refusal(
+      409,
+      "The checkout that Ducky follows has no GitHub origin.",
+    );
   return repo;
 }
 
@@ -378,9 +383,6 @@ export function validRepository(repository: string) {
     !/\/\.{1,2}$/.test(repository)
   );
 }
-
-export const noAccess = (repository: string) =>
-  `Check access to ${repository} with gh auth status.`;
 
 const published = z.object({
   number: z.number().int(),
@@ -542,7 +544,11 @@ export async function github(read: Read, repo: string, team = false) {
   const requested = new Set(requests.map((row) => row.number));
   const authored = new Set(mine.map((row) => row.number));
   // One call for all of them, only when one is resolved.
-  const details = cached(() => readDetails(read, repo, [...rows.values()]), 60);
+  // They last as long as the list, so an older list asks for nothing.
+  const details = cached(
+    () => readDetails(read, repo, [...rows.values()]),
+    Infinity,
+  );
   return [...rows.values()].map((row) => {
     const taskIds = prTaskIds(row);
     return {
@@ -563,7 +569,7 @@ export async function github(read: Read, repo: string, team = false) {
             details,
             taskIds,
           ),
-        60,
+        Infinity,
       ),
     };
   });

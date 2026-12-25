@@ -559,7 +559,7 @@ export function NewAgent(props: AgentProps) {
             <small role="status">Checking your GitHub account…</small>
           ) : (
             <p role="alert">
-              {unreadCommenter}{" "}
+              {poster.error?.message ?? unreadCommenter}{" "}
               <button onClick={() => poster.refetch()}>Retry</button>
             </p>
           ))}

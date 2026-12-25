@@ -8,21 +8,25 @@ import {
 } from "../shared/cleared.ts";
 import { fixesOf, settledFix } from "../shared/conflicts.ts";
 import { assignedTaskIds, repositoryOf, taskPRs } from "../shared/links.ts";
+import { type Agent } from "../shared/schema/agents.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import { snapshot, type Snapshot } from "../shared/schema/snapshot.ts";
 import { type Agents } from "./agents.ts";
 import { connect, localReferences } from "./connections.ts";
-import { toolErrors } from "./messages.ts";
+import { toolErrors, unsureTools } from "./messages.ts";
 import {
   cleanCheckout,
   describeAgents,
+  originState,
+  worktrees,
   type Catalog,
 } from "./orchestrators/index.ts";
 import { createProgress } from "./progress.ts";
-import { readWork } from "./publish.ts";
+import { changesIn, readWork } from "./publish.ts";
 import { type Services } from "./services.ts";
-import { inBatches } from "./sources/cache.ts";
+import { inBatches, type Late } from "./sources/cache.ts";
+import { explain } from "./sources/problems.ts";
 import { type Stores } from "./storage/index.ts";
 
 // What the page shows, with the page token.
@@ -60,21 +64,28 @@ export function createSnapshots(
       )
         return;
       try {
-        const urls = await services.readBranchPRs(branchRepository, branch);
+        const urls = await services.readBranchPRs(
+          branchRepository,
+          branch,
+          (error, readAt) => {
+            errors.github ??= explain("GitHub", error, { readAt });
+          },
+        );
         if (urls.length) agents[i] = { ...agent, branchPRs: urls };
-      } catch {
+      } catch (error) {
         unchecked.add(agent.id);
         errors.github ??=
-          "Could not check the pull requests of some agents. Check gh auth status.";
+          "Could not check the pull requests of some agents. " +
+          explain("GitHub", error);
       }
     });
     return { data: { ...data, agents, errors }, unchecked };
   }
   // Clears the agents that ended before newer work. The page takes this from the
   // overview for a project too, so that every number agrees.
-  function clear(data: Snapshot, unchecked: Set<string>) {
+  function clear(data: Snapshot, unchecked: Set<string>, sure: boolean) {
     // What was cleared stays, but a missing agent could change what is next.
-    if (!data.errors.paseo && !data.errors.orca) {
+    if (sure) {
       const assignments = projects.allAssignments();
       cleared.clear(
         findCleared({ ...data, assignments }, [
@@ -97,13 +108,31 @@ export function createSnapshots(
     }
     return withCleared(data.agents, cleared.list());
   }
+  // Tells whether each checkout is clean, as the last examination found it.
+  async function readClean(sourceId: string, rows: Agent[]) {
+    const [trees, origin] = await Promise.all([
+      worktrees(sourceId),
+      originState(sourceId),
+    ]);
+    return async (agent: Agent) => {
+      const path = agent.checkout ?? "";
+      const tree = trees.get(path);
+      if (!tree) return cleanCheckout(agent.cwd!);
+      return !(await changesIn({ path, head: tree.head, origin }, rows));
+    };
+  }
+  // Only a page may set `older`, as in readProjectSources.
   async function projectSnapshot(
     project: DuckyProject,
     catalog: Catalog,
+    older = false,
   ): Promise<Snapshot> {
     const inventory = await describeAgents(catalog, project.sourceId);
     const assignments = projects.assignments(project.id);
     const rows = assignedAgents(inventory, assignments, project.workspaceId);
+    const isClean = older
+      ? await readClean(project.sourceId, rows).catch(() => undefined)
+      : undefined;
     const clean = new Map<string, Promise<boolean>>();
     await Promise.all(
       rows.map(async (agent) => {
@@ -113,7 +142,9 @@ export function createSnapshots(
           !["idle", "done"].includes(agent.status)
         )
           return;
-        const check = clean.get(agent.cwd) ?? cleanCheckout(agent.cwd);
+        const check =
+          clean.get(agent.cwd) ??
+          (isClean?.(agent) ?? cleanCheckout(agent.cwd)).catch(() => false);
         clean.set(agent.cwd, check);
         agent.reusable = await check;
       }),
@@ -135,6 +166,7 @@ export function createSnapshots(
           a.branchRepository && a.branch ? [a.branch] : [],
         ),
       },
+      older,
     );
     const result = {
       ...data,
@@ -178,9 +210,13 @@ export function createSnapshots(
       },
       visible,
     );
+    let lateOutcomes: string | undefined;
+    const late: Late = (error, readAt) => {
+      lateOutcomes ??= explain("GitHub", error, { readAt });
+    };
     const [data, { unsent, sent }, checked] = await Promise.all([
       reading,
-      readWork(services, projects, catalog, rows, workTaskOf),
+      readWork(services, projects, catalog, rows, workTaskOf, undefined, late),
       progress.check(
         catalog,
         rows,
@@ -189,6 +225,7 @@ export function createSnapshots(
             "prUrl" in r ? [[id, r.prUrl] as const] : [],
           ),
         ),
+        late,
       ),
     ]);
     const wanted = new Map(
@@ -207,12 +244,16 @@ export function createSnapshots(
           (a) => !have.has(a.prRepository!.toLowerCase() + "#" + a.prNumber),
         )
         .map((a) =>
-          services.readOpenPR(a.prRepository!, a.prNumber!).catch(() => {
-            data.errors.github ??=
-              "Some pull requests assigned to agents could not be loaded.";
-          }),
+          services
+            .readAssignedPR(a.prRepository!, a.prNumber!, late)
+            .catch((error: unknown) => {
+              data.errors.github ??=
+                "Some pull requests assigned to agents could not be loaded. " +
+                explain("GitHub", error);
+            }),
         ),
     );
+    data.errors.github ??= lateOutcomes;
     const current = [...fetched.filter((p): p is PR => !!p), ...data.prs];
     pulls.remember(current);
     overviewed = new Set(current.map((p) => p.url.toLowerCase()));
@@ -235,7 +276,7 @@ export function createSnapshots(
       agents: rows,
       assignments: projects.allAssignments(),
       projects: projects.list(),
-      errors: toolErrors(catalog),
+      errors: unsureTools(catalog),
     };
     for (const pr of current) {
       const settled = settledFix(pr, work);
@@ -260,7 +301,11 @@ export function createSnapshots(
       csrf,
       activity: visibleActivity(activity.list(), connected),
     });
-    const agents = clear(result, unchecked);
+    const agents = clear(
+      result,
+      unchecked,
+      !catalog.errors.length && !catalog.older.length,
+    );
     return snapshot.parse({
       ...result,
       agents: progress.apply({ ...result, agents }, checked),

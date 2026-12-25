@@ -3,6 +3,7 @@ import { type Issue } from "../../shared/schema/issues.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { Empty } from "../components/ui.tsx";
 import { useDucky } from "../lib/ducky.ts";
+import { emptyLabel } from "../lib/labels.ts";
 import { type View } from "../lib/view.ts";
 import { issueEntry } from "../lib/work.ts";
 
@@ -16,7 +17,7 @@ export function Issues({
   list: Issue[];
   overview?: boolean;
 }) {
-  const { filter, open } = useDucky();
+  const { data, filter, open } = useDucky();
   const list = all.filter((i) => filter.matches(i.title + " " + i.version));
   return (
     <section>
@@ -39,7 +40,11 @@ export function Issues({
             </button>
           ))
         ) : (
-          <Empty>No issues to display.</Empty>
+          <Empty>
+            {data.issues.length
+              ? "No issues to display."
+              : emptyLabel("No issues to display.", data, "vitals")}
+          </Empty>
         )}
       </div>
     </section>

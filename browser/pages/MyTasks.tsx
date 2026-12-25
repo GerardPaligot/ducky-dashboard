@@ -2,6 +2,7 @@ import { CircleCheck, CircleDashed, ListChecks } from "lucide-react";
 import { TaskState } from "../components/TaskState.tsx";
 import { Empty } from "../components/ui.tsx";
 import { useDucky } from "../lib/ducky.ts";
+import { emptyLabel } from "../lib/labels.ts";
 import { type View } from "../lib/view.ts";
 import { mine, taskEntry } from "../lib/work.ts";
 
@@ -29,7 +30,11 @@ function MyTasks() {
           </button>
         ))}
       {!list.some((t) => matches(t.title + " " + t.project)) && (
-        <Empty>No matching tasks.</Empty>
+        <Empty>
+          {list.length
+            ? "No matching tasks."
+            : emptyLabel("No matching tasks.", data, "asana", "githubTasks")}
+        </Empty>
       )}
     </div>
   );

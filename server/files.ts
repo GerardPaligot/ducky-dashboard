@@ -19,5 +19,6 @@ export async function readPage(address: string) {
   const content = await readFile(
     new URL("../dist" + path, import.meta.url),
   ).catch(() => undefined);
-  return content && { type, content };
+  // The build puts a digest of the content in the name of these files.
+  return content && { type, content, lasts: path.startsWith("/assets/") };
 }

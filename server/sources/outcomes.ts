@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { remember, type Cached } from "./cache.ts";
+import { byKey, quietly, type Late } from "./cache.ts";
 import { matchesRepo, validRepository } from "./github.ts";
 import { type Read } from "./run.ts";
 
@@ -17,11 +17,12 @@ const fields = "number url state closedAt isCrossRepository";
 
 const size = 40;
 
-// Shorter than the time between two refreshes, so each one sees a merge.
-const openSeconds = 10;
+// One that is open, or will be, changes sooner than one that ended. Only a merge is
+// final, so a closed one is read again too.
+const openSeconds = 60;
+const endedSeconds = 300;
 
-// Only a merge is final. A closed one can open again.
-const mergedSeconds = 300;
+type Item = string | number;
 
 const answered = z.object({
   data: z.object({
@@ -56,10 +57,9 @@ function partial(error: unknown): unknown {
 }
 
 // The pull requests from a branch, or the one with a number, also when they are
-// merged or closed.
+// merged or closed. The ones that are wanted together share a call.
 export function createOutcomes(read: Read) {
-  const known = new Map<string, Cached<Outcome[]>>();
-  async function ask(repository: string, wanted: (string | number)[]) {
+  async function ask(repository: string, wanted: Item[]) {
     const [owner, name] = repository.split("/");
     const parts = wanted.map((item, i) =>
       typeof item === "number"
@@ -74,54 +74,75 @@ export function createOutcomes(read: Read) {
       ]).catch(partial),
     ).data.repository;
   }
-  function load(repository: string, wanted: (string | number)[]) {
-    for (let i = 0; i < wanted.length; i += size) {
-      const batch = wanted.slice(i, i + size);
-      const answer = ask(repository, batch);
-      batch.forEach((item, n) => {
-        const value = answer.then((rows) => {
-          const found = rows["p" + n];
-          // GitHub answers with the new name of a repository that was renamed.
-          if (!found?.every((p) => matchesRepo(p, repository)))
-            throw Error("Incomplete answer");
-          // Branch names repeat in forks.
-          return found.filter(
-            (p) => typeof item === "number" || !p.isCrossRepository,
-          );
-        });
-        const entry = remember(value, openSeconds);
-        value.then(
-          (list) => {
-            if (list.length && list.every((p) => p.state === "MERGED"))
-              entry.expires = Date.now() + mergedSeconds * 1000;
-          },
-          () => {},
-        );
-        known.set(repository + " " + item, entry);
-      });
+  type Wanted = {
+    item: Item;
+    resolve(found: Outcome[] | Promise<Outcome[]>): void;
+  };
+  const queues = new Map<string, Wanted[]>();
+  function flush(repository: string) {
+    const queue = queues.get(repository)!;
+    queues.delete(repository);
+    for (let i = 0; i < queue.length; i += size) {
+      const batch = queue.slice(i, i + size);
+      const answer = ask(
+        repository,
+        batch.map(({ item }) => item),
+      );
+      batch.forEach(({ item, resolve }, n) =>
+        resolve(
+          answer.then((rows) => {
+            const found = rows["p" + n];
+            // GitHub answers with the new name of a repository that was renamed.
+            if (!found?.every((p) => matchesRepo(p, repository)))
+              throw Error("Incomplete answer");
+            // Branch names repeat in forks.
+            return found.filter(
+              (p) => typeof item === "number" || !p.isCrossRepository,
+            );
+          }),
+        ),
+      );
     }
   }
-  return function readOutcomes(
+  const keyOf = (repository: string, item: Item) =>
+    repository.toLowerCase() + " " + JSON.stringify(item);
+  const known = byKey(
+    (key) => {
+      const [repository] = key.split(" ", 1);
+      const item: Item = JSON.parse(key.slice(repository.length + 1));
+      return new Promise<Outcome[]>((resolve) => {
+        const queue = queues.get(repository);
+        if (queue) queue.push({ item, resolve });
+        else {
+          queues.set(repository, [{ item, resolve }]);
+          queueMicrotask(() => flush(repository));
+        }
+      });
+    },
+    (found) =>
+      found.length && found.every((p) => p.state !== "OPEN")
+        ? endedSeconds
+        : openSeconds,
+    undefined,
+    4096,
+  );
+  // Shows an older answer while a new one is read, and tells `late` when it cannot
+  // be read.
+  const readOutcomes = (
     repository: string,
-    wanted: (string | number)[],
-  ): Map<string | number, Promise<Outcome[]>> {
-    const now = Date.now();
-    for (const [key, entry] of known)
-      if (entry.expires <= now) known.delete(key);
-    const items = [...new Set(wanted)];
-    if (!validRepository(repository))
-      return new Map(
-        items.map((item) => [
-          item,
-          Promise.reject(Error("Invalid repository")),
-        ]),
-      );
-    load(
-      repository,
-      items.filter((item) => !known.has(repository + " " + item)),
+    wanted: Item[],
+    late: Late = quietly,
+  ): Map<Item, Promise<Outcome[]>> =>
+    new Map(
+      [...new Set(wanted)].map((item) => [
+        item,
+        validRepository(repository)
+          ? known(keyOf(repository, item), late)
+          : Promise.reject(Error("Invalid repository")),
+      ]),
     );
-    return new Map(
-      items.map((item) => [item, known.get(repository + " " + item)!.value]),
-    );
-  };
+  return Object.assign(readOutcomes, {
+    forget: (repository: string) =>
+      known.forgetAll((key) => key.startsWith(repository.toLowerCase() + " ")),
+  });
 }

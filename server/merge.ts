@@ -8,6 +8,7 @@ import {
 import { Refusal } from "./refusal.ts";
 import { type Services } from "./services.ts";
 import { mergeRefused } from "./sources/merges.ts";
+import { explain } from "./sources/problems.ts";
 import { type Stores } from "./storage/index.ts";
 import { alone } from "./worktrees.ts";
 
@@ -46,10 +47,12 @@ async function check(services: Services, url: string, facts: Facts) {
   return pr;
 }
 
-function unreadable(): never {
+function unreadable(error: unknown): never {
   throw new Refusal(
     502,
-    "Ducky could not read this pull request on GitHub. Check gh auth status, then try again.",
+    "Ducky could not read this pull request on GitHub. " +
+      explain("GitHub", error) +
+      nothing,
   );
 }
 

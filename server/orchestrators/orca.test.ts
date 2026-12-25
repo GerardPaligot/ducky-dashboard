@@ -406,9 +406,13 @@ test("One tool down leaves the other usable, except for reuse", async (t) => {
   f.main.agents.push(f.orcaAgent("two"));
   const s = await serve(t, f);
   const project = await s.bind();
+  await s.get("snapshot");
   f.paseo.down = Error("secret");
+  // One failure says nothing, and the agents of the tool stay.
+  const once: Snapshot = await s.get("snapshot");
+  assert.deepEqual([ids(once), once.errors], [["one", "two"], {}]);
   const snapshot: Snapshot = await s.get("snapshot");
-  assert.deepEqual(ids(snapshot), ["two"]);
+  assert.deepEqual(ids(snapshot), ["one", "two"]);
   assert.deepEqual(Object.keys(snapshot.errors), ["paseo"]);
   assert.ok(!JSON.stringify(snapshot).includes("secret"));
   const reuse = await s.post(
@@ -422,8 +426,8 @@ test("One tool down leaves the other usable, except for reuse", async (t) => {
   assert.equal((await launched.json()).assignment.status, "started");
   f.paseo.down = notInstalled();
   const absent: Snapshot = await s.get("snapshot");
-  assert.deepEqual(absent.errors, {});
-  assert.deepEqual(absent.sources?.[0].orchestrators, ["orca"]);
+  assert.match(absent.errors.paseo ?? "", /paseo was not found/);
+  assert.deepEqual(ids(absent), ["one", "two"]);
 });
 
 test("An Orca launch runs once with the requested repository, model and prompt", async (t) => {
@@ -572,6 +576,7 @@ test("Orca rows map to statuses and leave out checkouts Ducky cannot use", async
   );
   assert.equal(snapshot.sources?.[0].workspaceCount, 2);
   f.state.truncated = true;
+  await s.get("snapshot");
   assert.deepEqual(Object.keys((await s.get("snapshot")).errors), ["orca"]);
 });
 

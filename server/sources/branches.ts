@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { byKey, remember, type Cached } from "./cache.ts";
+import { byKey, quietly, type Late } from "./cache.ts";
 import {
   readBranch as fetchBranch,
   readPublished as fetchPublished,
@@ -11,7 +11,16 @@ import {
 import { type Read } from "./run.ts";
 
 export function createBranches(read: Read) {
-  const branches = new Map<string, Cached<Branch>>();
+  // Neither part can contain a space.
+  const branches = byKey(
+    (key) => {
+      const [repository, branch, commit] = key.split(" ");
+      return fetchBranch(read, repository, branch, commit);
+    },
+    60,
+    undefined,
+    1024,
+  );
   const branchLists = byKey(
     async (key) => {
       // Neither part can contain a colon.
@@ -38,33 +47,41 @@ export function createBranches(read: Read) {
     },
     300,
     undefined,
-    256,
+    1024,
   );
   // The URLs of the open pull requests from a branch, whoever opened them.
   const readBranchPRs = async (
     repository: string,
     branch: string,
+    late: Late = quietly,
   ): Promise<string[]> =>
-    validRepository(repository) ? branchLists(repository + ":" + branch) : [];
+    validRepository(repository)
+      ? branchLists(repository + ":" + branch, late)
+      : [];
   // Whether GitHub has this commit, and the open pull request of the branch.
-  // `fresh` is for a decision that must not rest on an old answer.
+  // "fresh" is for a decision that must not rest on an old answer.
   function readBranch(
     repository: string,
     branch: string,
     commit: string,
-    fresh = false,
+    late: Late | "fresh" = quietly,
   ): Promise<Branch> {
-    const now = Date.now();
-    for (const [key, entry] of branches)
-      if (entry.expires <= now) branches.delete(key);
     const key = [repository, branch, commit].join(" ");
-    const known = fresh ? undefined : branches.get(key);
-    if (known) return known.value;
-    const value = fetchBranch(read, repository, branch, commit);
-    branches.set(key, remember(value, 60));
-    return value;
+    if (late !== "fresh") return branches(key, late);
+    branches.forget(key);
+    return branches(key);
   }
   return {
+    // After a merge, which can also delete the branch.
+    forgetBranches(repository: string) {
+      const name = repository.toLowerCase();
+      const matches = (key: string) =>
+        [name + " ", name + ":"].some((start) =>
+          key.toLowerCase().startsWith(start),
+        );
+      branches.forgetAll(matches);
+      branchLists.forgetAll(matches);
+    },
     readBranchPRs,
     readBranch,
     readPublished: (

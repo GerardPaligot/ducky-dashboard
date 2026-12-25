@@ -1,56 +1,135 @@
-// Long enough to share one failure between open tabs, short enough for the next refresh to retry.
-const failureSeconds = 15;
+import { Refusal } from "../refusal.ts";
 
-export type Cached<T> = { value: Promise<T>; expires: number };
+// Long enough to share one failure between callers, short enough for the next
+// refresh to try again.
+const failureSeconds = 10;
 
-// `partial` marks an answer that lacks something a later read could find.
-export function remember<T>(
-  value: Promise<T>,
-  seconds: number,
-  partial: (value: T) => boolean = () => false,
-) {
-  const entry: Cached<T> = { value, expires: Date.now() + seconds * 1000 };
-  const retry = () => {
-    entry.expires = Math.min(entry.expires, Date.now() + failureSeconds * 1000);
-  };
-  value.then((v) => partial(v) && retry(), retry);
-  return entry;
-}
+// For an answer that lacks something again.
+const lackingSeconds = 60;
 
+// Told why the last reads failed, when an older answer stands for them.
+export type Late = (error: unknown, readAt: number) => void;
+
+// For a caller that shows an older answer without saying so.
+export const quietly: Late = () => {};
+
+// How long an answer is good for.
+type Seconds<T> = number | ((value: T) => number);
+
+// Keeps the answer of a read. Without `late`, a caller gets an answer that has not
+// expired, or the failure. A change relies on that. With `late`, it gets the last
+// good answer at once while a new one is read, and hears of the second failure.
 export function cached<T>(
   load: () => Promise<T>,
-  seconds: number,
-  partial?: (value: T) => boolean,
+  seconds: Seconds<T>,
+  // Marks an answer that lacks something a later read could find.
+  partial: (value: T) => boolean = () => false,
 ) {
-  let entry: Cached<T> | undefined;
-  return () => {
-    if (!entry || Date.now() >= entry.expires)
-      entry = remember(load(), seconds, partial);
+  // The last read. It can still run, or have failed.
+  let last: { value: Promise<T>; expires: number } | undefined;
+  let good: { value: T; readAt: number } | undefined;
+  let failures = 0;
+  let problem: unknown;
+  // How many answers in a row lacked something.
+  let lacking = 0;
+  // Something changed since `good` was read.
+  let outdated = false;
+  const due = () => !last || Date.now() >= last.expires;
+  function read() {
+    if (last && !due()) return last.value;
+    const readAt = Date.now();
+    const entry = { value: load(), expires: Infinity };
+    last = entry;
+    entry.value.then(
+      (value) => {
+        // It started before a change.
+        if (last !== entry) return;
+        lacking = partial(value) ? lacking + 1 : 0;
+        const lasts = typeof seconds === "function" ? seconds(value) : seconds;
+        entry.expires =
+          readAt +
+          1000 *
+            (lacking > 1
+              ? Math.min(lasts, lackingSeconds)
+              : lacking
+                ? failureSeconds
+                : lasts);
+        // One failed part must not hide what the complete answer had.
+        if (lacking === 1 && good && !outdated) {
+          failures++;
+          problem = Error("Incomplete answer");
+          return;
+        }
+        good = { value, readAt };
+        failures = 0;
+        outdated = false;
+      },
+      (error: unknown) => {
+        if (last !== entry) return;
+        entry.expires = Date.now() + failureSeconds * 1000;
+        failures++;
+        problem = error;
+        // A refusal is an answer, so the older one is wrong.
+        if (error instanceof Refusal) good = undefined;
+      },
+    );
     return entry.value;
-  };
+  }
+  async function get(late?: Late): Promise<T> {
+    if (!late) return read();
+    if (good && !outdated) {
+      if (due()) read().catch(() => {});
+    } else {
+      try {
+        // Another call can forget it meanwhile, so `good` may not hold it.
+        return await read();
+      } catch (error) {
+        if (!good) throw error;
+      }
+    }
+    if (failures > 1) late(problem, good.readAt);
+    return good.value;
+  }
+  return Object.assign(get, {
+    // Whether a call starts a read.
+    due,
+    // Whether the last read failed.
+    failing: () => failures > 0,
+    // The last good answer, without a read.
+    peek: () => good?.value,
+    // The next call waits for a new answer. The older one only stands for a failure.
+    forget() {
+      last = undefined;
+      outdated = true;
+    },
+  });
 }
 
 export function byKey<T>(
   load: (key: string) => Promise<T>,
-  seconds: number,
+  seconds: Seconds<T>,
   partial?: (value: T) => boolean,
   limit = 32,
 ) {
-  const entries = new Map<string, () => Promise<T>>();
-  const read = (key: string) => {
-    let get = entries.get(key);
-    if (!get) {
-      if (entries.size >= limit) entries.delete(entries.keys().next().value!);
-      get = cached(() => load(key), seconds, partial);
-      entries.set(key, get);
-    }
-    return get();
-  };
-  return Object.assign(read, {
-    // The next read then asks again. GitHub names ignore case.
+  const entries = new Map<string, ReturnType<typeof cached<T>>>();
+  function entry(key: string) {
+    const get = entries.get(key) ?? cached(() => load(key), seconds, partial);
+    // The one that was not used for the longest time goes first.
+    entries.delete(key);
+    if (entries.size >= limit) entries.delete(entries.keys().next().value!);
+    entries.set(key, get);
+    return get;
+  }
+  return Object.assign((key: string, late?: Late) => entry(key)(late), {
+    due: (key: string) => entries.get(key)?.due() ?? true,
+    peek: (key: string) => entries.get(key)?.peek(),
+    // GitHub names ignore case.
     forget(key: string) {
-      for (const known of entries.keys())
-        if (known.toLowerCase() === key.toLowerCase()) entries.delete(known);
+      for (const [known, get] of entries)
+        if (known.toLowerCase() === key.toLowerCase()) get.forget();
+    },
+    forgetAll(matches: (key: string) => boolean) {
+      for (const [known, get] of entries) if (matches(known)) get.forget();
     },
   });
 }

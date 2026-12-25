@@ -381,7 +381,11 @@ A pull request is ready when its CI passed, it has no conflicts, nobody requeste
 - Allow five minutes for changes to your incomplete Asana tasks to appear, and one minute for issues. **My tasks** also lists the open issues that you opened or that are assigned to you, in the repositories of your linked projects. Ducky only reads tasks. Starting a run sends work to the orchestrator.
 - Allow one minute for GitHub updates. Ducky lists up to 50 open PRs you authored and 50 that request your review, in the followed repository and in the repository of each linked project. Ducky reads Asana task URLs on `Asana:` lines. If the PR has no such line, Ducky checks the entire description. A PR is linked to an issue when it closes that issue, for example with `Fixes #12`. Only mentioning an issue does not link it. Ducky checks for reruns when job names repeat. CI totals exclude neutral and skipped checks. A pull request without any other check shows no CI result, and it needs only an approval to be in **Approved**.
 - Allow 15 minutes for Play list updates. Each list shows up to ten leading issues in the last 24 complete UTC hours. Use the impact ranges as reported. Expand an issue for a filtered sample. Samples refresh after five minutes.
-- Ducky retries a failed source after 15 seconds. Use **Refresh** to retry without waiting for the next update.
+- All your tabs and devices share one refresh. It starts at most 15 seconds after the last one while a page is open, and every minute without one. The page shows the last result at once. If that is more than a minute old, the page says how old it is. **Refresh** starts a new one.
+- When a list has expired, Ducky reads it in the background and shows the older one until the new one arrives.
+- If a source fails once, Ducky keeps its last data and tries again. If it fails again, a notice gives the reason and the age of the data. The other sources stay up to date.
+- When GitHub's request limit is reached, Ducky stops asking until the limit ends. The notice says when, if GitHub gives the time.
+- `~/.ducky/server.log` has one line when a source starts to fail and one when it works again, with the reason and the duration. It holds no titles, names or IDs.
 
 ## Know what an agent still needs
 

@@ -1,6 +1,7 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { ArrowLeft, Check, TriangleAlert, X } from "lucide-react";
 import { useEffect, useState } from "react";
+import { Age } from "./components/Age.tsx";
 import { Header } from "./components/Header.tsx";
 import { LatestUpdates } from "./components/LatestUpdates.tsx";
 import { Sidebar } from "./components/Sidebar.tsx";
@@ -195,7 +196,7 @@ export function App() {
               (page === "Worktrees" && worktrees.checking)
             }
             refresh={() => {
-              void refresh();
+              void refresh(true);
               if (page === "Worktrees") worktrees.refresh();
             }}
             toggleSidebar={() => setCollapsed(!collapsed)}
@@ -224,6 +225,7 @@ export function App() {
                 <button onClick={() => live.refetch()}>Retry</button>
               </div>
             )}
+            {live.data && <Age readAt={snapshots.oldest} />}
             {errors.length > 0 && (
               <details className="warning">
                 <summary>

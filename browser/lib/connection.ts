@@ -57,8 +57,11 @@ export async function read<Schema extends z.ZodType>(
   return demoMode ? body : schema.parse(body);
 }
 
-export async function readSnapshot(signal: AbortSignal) {
-  const data = await read("/api/snapshot", snapshot, { signal });
+// With `now`, Ducky reads its sources again before it answers.
+export async function readSnapshot(signal: AbortSignal, now: boolean) {
+  const data = await read("/api/snapshot" + (now ? "?now" : ""), snapshot, {
+    signal,
+  });
   token = data.csrf ?? "";
   return data;
 }

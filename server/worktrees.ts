@@ -9,7 +9,7 @@ import { type Assignment } from "../shared/schema/launch.ts";
 import { type Publication } from "../shared/schema/publish.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import { type OrchestratorId } from "../shared/schema/tools.ts";
-import { toolNames } from "./messages.ts";
+import { uncheckedTools } from "./messages.ts";
 import {
   cleanCheckout,
   worktrees,
@@ -44,8 +44,7 @@ export async function findWorktree(
   if (!found) return { reason: worktreeReasons.none };
   const [id, { head, main }] = found;
   if (main || id === sourceId) return { reason: worktreeReasons.main };
-  if (catalog.errors.length)
-    return { reason: `Ducky could not check ${toolNames(catalog.errors)}.` };
+  if (catalog.errors.length) return { reason: uncheckedTools(catalog) };
   if (busy(catalog, id, assignments, publications))
     return { reason: worktreeReasons.occupied };
   const handle = catalog.workspaces.get(id)?.handles[tool];

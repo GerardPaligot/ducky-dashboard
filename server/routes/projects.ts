@@ -2,11 +2,11 @@ import { projectRequest, selection } from "../../shared/schema/projects.ts";
 import { trackerNames } from "../../shared/tasks.ts";
 import { bindProject } from "../bindings.ts";
 import { ok, refuse, type Answer, type Call, type Routes } from "../route.ts";
+import { isNow, shown } from "./snapshot.ts";
 
 export const projects: Routes = ({
   directory,
-  findProject,
-  projectSnapshot,
+  projectView,
   projects,
   services,
 }) => {
@@ -36,10 +36,11 @@ export const projects: Routes = ({
     {
       method: "GET",
       path: "/api/projects/:id",
-      async answer({ params }) {
-        const found = await findProject(params.id);
-        if ("status" in found) return found;
-        return ok(await projectSnapshot(found.project, found.catalog));
+      async answer({ params, query }) {
+        const { value, ...state } = await projectView(params.id).show(
+          isNow(query),
+        );
+        return "status" in value ? value : shown({ value, ...state });
       },
     },
     {

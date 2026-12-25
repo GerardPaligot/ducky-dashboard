@@ -115,7 +115,11 @@ export async function asanaWorkspace(read: Read) {
       data.length === 1
         ? data
         : data.filter((x) => /^(duckduckgo|duckduckgo\.com)$/i.test(x.name));
-    if (matches.length !== 1) throw Error("Ambiguous workspace");
+    if (matches.length !== 1)
+      throw new Refusal(
+        409,
+        "Ducky cannot tell which Asana workspace to read. Set DUCKY_ASANA_WORKSPACE.",
+      );
     id = matches[0].gid;
   }
   return gid.parse(id);
@@ -169,8 +173,14 @@ export async function myTasks(read: Read, id: string, repo?: string) {
     return siblings.get(parent)!;
   };
   const rows: AsanaRow[] = [];
-  for (const t of data) {
-    if (t.is_rendered_as_separator || inMeta(t)) continue;
+  const candidates = data.filter(
+    (t) => !t.is_rendered_as_separator && !inMeta(t),
+  );
+  const parents = candidates.flatMap((t) => t.parent?.gid ?? []);
+  await inBatches([...new Set(parents)], async (parent) => {
+    await underMeta(parent);
+  });
+  for (const t of candidates) {
     const parent = t.parent?.gid;
     if (parent && (await underMeta(parent)).has(t.gid)) continue;
     rows.push(t);
