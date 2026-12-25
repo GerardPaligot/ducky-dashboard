@@ -8,7 +8,7 @@
     "check": "node scripts/check.mjs",
     "format": "prettier --check .",
     "types": "tsc --noEmit",
-    "test": "node --import tsx --test \"{browser,deploy,server,shared}/**/*.test.ts\"",
+    "test": "node scripts/test.mjs",
     "proof": "node scripts/proof.mjs",
     "remote:setup": "node --env-file-if-exists=.env deploy/mac-services.mjs",
     "release": "node deploy/release.mjs"

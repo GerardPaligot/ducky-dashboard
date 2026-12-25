@@ -15,12 +15,9 @@ import { expandHome } from "./config.ts";
 import { uncheckedTools, unreadOrigin } from "./messages.ts";
 import {
   NotStarted,
-  defaultBranch,
   git,
-  originState,
   real,
   uncommitted,
-  worktrees,
   type Catalog,
 } from "./orchestrators/index.ts";
 import { type Projects, type Services } from "./services.ts";
@@ -203,9 +200,9 @@ export async function readWork(
       );
       if (!repository || !paths.length) return [];
       const [trees, base, origin] = await Promise.all([
-        worktrees(sourceId).catch(() => undefined),
-        defaultBranch(sourceId).catch(() => null),
-        originState(sourceId).catch(() => undefined),
+        catalog.git.worktrees(sourceId).catch(() => undefined),
+        catalog.git.defaultBranch(sourceId).catch(() => null),
+        catalog.git.originState(sourceId).catch(() => undefined),
       ]);
       if (!trees || !base || origin === undefined) return [];
       return paths.flatMap((path) => {

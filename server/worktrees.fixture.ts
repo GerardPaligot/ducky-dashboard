@@ -1,11 +1,11 @@
 import { paseoProviders } from "./fixture.ts";
+import { folder, link, prepared } from "./prepared.fixture.ts";
 import { fakeServices } from "./services.fixture.ts";
 import { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { once } from "node:events";
-import { mkdirSync, mkdtempSync, realpathSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { launchPrompt } from "../shared/launch.ts";
 import { type Thread } from "../shared/findings.ts";
@@ -21,24 +21,22 @@ import { createFindings } from "./sources/findings.ts";
 import { createSources } from "./sources/index.ts";
 import { type Outcome } from "./sources/outcomes.ts";
 
-process.env.PASEO_HOME = mkdtempSync(join(tmpdir(), "ducky-paseo-home-"));
+process.env.PASEO_HOME = folder("paseo-home");
 delete process.env.PASEO_HOST;
 
-// A real checkout with a worktree on the branch of a pull request, that both tools know.
-export function fixture(followed?: string) {
-  const tmp = realpathSync(mkdtempSync(join(tmpdir(), "ducky-worktrees-")));
-  const root = followed ?? join(tmp, "app");
+const git = (cwd: string, ...args: string[]) =>
+  execFileSync(
+    "git",
+    ["-c", "user.name=Test", "-c", "user.email=test@example.com", ...args],
+    { cwd, stdio: "pipe", encoding: "utf8" },
+  ).trim();
+
+const work = ["commit", "-q", "--allow-empty", "-m", "Work"];
+
+function build(tmp: string, root = join(tmp, "app")) {
   const tree = join(tmp, "topic");
-  const hidden = join(tmp, "hidden");
-  const git = (cwd: string, ...args: string[]) =>
-    execFileSync(
-      "git",
-      ["-c", "user.name=Test", "-c", "user.email=test@example.com", ...args],
-      { cwd, stdio: "pipe", encoding: "utf8" },
-    ).trim();
-  const commit = () => git(tree, "commit", "-q", "--allow-empty", "-m", "Work");
-  execFileSync("git", ["init", "-q", "-b", "main", root]);
-  mkdirSync(hidden);
+  git(tmp, "init", "-q", "-b", "main", root);
+  mkdirSync(join(tmp, "hidden"));
   git(
     root,
     "config",
@@ -54,22 +52,53 @@ export function fixture(followed?: string) {
     "refs/remotes/origin/main",
   );
   git(root, "worktree", "add", "-q", "-b", "topic", tree);
-  commit();
+  git(tree, ...work);
+}
+
+const newWorktrees = prepared("worktrees", build);
+
+// The branch of the worktree is on GitHub.
+export const pushedWorktrees = prepared("worktrees", (tmp) => {
+  build(tmp);
+  git(
+    join(tmp, "topic"),
+    ...["update-ref", "refs/remotes/origin/topic"],
+    "HEAD",
+  );
+});
+
+// A real checkout with a worktree on the branch of a pull request, that both tools know.
+export function fixture(followed?: string, copy = newWorktrees) {
+  const tmp = followed ? folder("worktrees") : copy();
+  const root = followed ?? join(tmp, "app");
+  const tree = join(tmp, "topic");
+  const hidden = join(tmp, "hidden");
+  if (followed) build(tmp, root);
+  // The copies still name each other's first place.
+  else {
+    const link = join(root, ".git/worktrees/topic");
+    writeFileSync(join(tree, ".git"), `gitdir: ${link}\n`);
+    writeFileSync(join(link, "gitdir"), join(tree, ".git\n"));
+  }
+  const commit = () => git(tree, ...work);
   const pr: PR = {
     number: 7,
     title: "Topic",
     url: "https://github.com/example/app/pull/7",
     branch: "topic",
     baseRefName: "main",
-    headRefOid: git(tree, "rev-parse", "HEAD"),
+    // The branch has just been made, so Git keeps its commit in this file.
+    headRefOid: readFileSync(
+      join(root, ".git/refs/heads/topic"),
+      "utf8",
+    ).trim(),
     isCrossRepository: false,
     ci: "failed",
     review: "changes",
     taskIds: ["42"],
   };
   const state = {
-    // Absent when nothing outlives the server.
-    dbPath: undefined as string | undefined,
+    dbPath: join(tmp, "db.sqlite"),
     paseoDown: false,
     orcaDown: false,
     // A tool can take a moment to list the agent it started.
@@ -363,7 +392,6 @@ export async function serve(t: TestContext, f: Fixture, publicOrigin?: string) {
     });
     return { status: response.status, body: await response.json() };
   };
-  await post("selection", { ids: [f.root], listed: [f.root] });
   const bind = async (workspaceId: string, id: string): Promise<string> => {
     const { body } = await post("projects", {
       sourceId: f.root,
@@ -372,7 +400,16 @@ export async function serve(t: TestContext, f: Fixture, publicOrigin?: string) {
     });
     return body.project.id;
   };
-  const projectId = await bind(f.tree, "7");
+  const [{ id: projectId }] = link(f.state.dbPath, [
+    {
+      name: "Input",
+      repository: "example/app",
+      sourceId: f.root,
+      workspaceId: f.tree,
+      workspaceName: "Topic",
+      tasks: { tracker: "asana", kind: "project", id: "7" },
+    },
+  ]);
   const project = (id = projectId): Promise<Snapshot> => get("projects/" + id);
   const offer = (tool: OrchestratorId, id = projectId) =>
     get(`projects/${id}/worktree?pr=7&orchestrator=${tool}`);

@@ -186,10 +186,8 @@ async function findRepositories(catalog: Catalog, projects: Projects) {
 }
 
 // The folder that Git deletes with a worktree. It exists even when the worktree is gone.
-async function privateFolder(root: string, { main, path }: Row) {
-  const common = (
-    await read(root, "rev-parse", "--path-format=absolute", "--git-common-dir")
-  ).replace(/\n$/, "");
+async function privateFolder(shared: Promise<string>, { main, path }: Row) {
+  const common = await shared;
   if (main) return real(common);
   const parent = join(common, "worktrees");
   for (const name of await readdir(parent)) {
@@ -274,7 +272,7 @@ async function readPrivate(root: string, dir: string, facts: Facts) {
 }
 
 // What the folder itself can tell. Facts that were read stay when a later one fails.
-async function readFolder(root: string, facts: Facts) {
+async function readFolder(root: string, common: Promise<string>, facts: Facts) {
   const { id } = facts;
   if (await isGone(join(id, ".git"))) {
     facts.problem ??=
@@ -293,7 +291,7 @@ async function readFolder(root: string, facts: Facts) {
   );
   // With a broken .git, Git could answer for the repository around it.
   if ((await real(top)) !== id || head !== facts.head) throw Error();
-  const own = await privateFolder(root, facts);
+  const own = await privateFolder(common, facts);
   if ((await real(dir)) !== own) {
     facts.problem ??= "Another repository is in its folder. Look at it first.";
     return;
@@ -339,10 +337,14 @@ async function readFolder(root: string, facts: Facts) {
 }
 
 // What stays in Git when the folder is gone.
-async function readMissing(root: string, facts: Facts) {
+async function readMissing(
+  root: string,
+  common: Promise<string>,
+  facts: Facts,
+) {
   facts.activeAt =
     Number(await read(root, "log", "-1", "--format=%ct", facts.head)) * 1000;
-  const dir = await privateFolder(root, facts);
+  const dir = await privateFolder(common, facts);
   // Reasons about the tools do not count, because Git removes this entry itself.
   facts.problem = undefined;
   await readPrivate(root, dir, facts);
@@ -354,21 +356,17 @@ async function readMissing(root: string, facts: Facts) {
 }
 
 // How many commits the last fetch did not see. GitHub decides later.
-async function readCommits(root: string, base: string | null, facts: Facts) {
+async function readCommits(
+  root: string,
+  base: string | null,
+  upstreams: Promise<Map<string, string>>,
+  facts: Facts,
+) {
   const { head, branch } = facts;
   const count = async (...known: string[]) =>
     Number(await read(root, "rev-list", "--count", head, "--not", ...known));
   if (branch) {
-    const upstream = (
-      await read(
-        root,
-        "for-each-ref",
-        "--format=%(upstream:remoteref)",
-        "refs/heads/" + branch,
-      )
-    )
-      .trim()
-      .replace("refs/heads/", "");
+    const upstream = (await upstreams).get(branch);
     facts.names = [branch];
     // A new branch can follow the default one, whose pull requests are not its own.
     if (upstream && "origin/" + upstream !== base) facts.names.push(upstream);
@@ -500,6 +498,29 @@ async function checkRepository(
   );
   const base = await defaultBranch(root).catch(() => null);
   const own = await real(followed);
+  // The Git folder that every worktree shares.
+  const common = read(
+    root,
+    ...["rev-parse", "--path-format=absolute", "--git-common-dir"],
+  ).then((path) => path.replace(/\n$/, ""));
+  // The branch that each local one follows on GitHub.
+  const upstreams = read(
+    root,
+    ...["for-each-ref", "--format=%(refname) %(upstream:remoteref)"],
+    "refs/heads",
+  ).then(
+    (refs) =>
+      new Map(
+        lines(refs).map((line) => {
+          const [branch, upstream = ""] = line
+            .split(" ")
+            .map((ref) => ref.replace("refs/heads/", ""));
+          return [branch, upstream] as const;
+        }),
+      ),
+  );
+  // Each worktree that needs one of them reports its failure.
+  for (const shared of [common, upstreams]) shared.catch(() => {});
   const all: Facts[] = [];
   await inBatches(rows, async (row) => {
     const { id } = row;
@@ -539,16 +560,18 @@ async function checkRepository(
         facts.problem = "Its disk is not connected.";
       else facts.missing = gone;
       if (/^0+$/.test(row.head)) facts.problem ??= "It has no commit yet.";
-      else if (facts.missing) await readMissing(root, facts);
-      else if (!gone) await readFolder(root, facts);
+      else if (facts.missing) await readMissing(root, common, facts);
+      else if (!gone) await readFolder(root, common, facts);
     } catch {
       facts.problem ??= unreadable;
     }
     if (!/^0+$/.test(row.head))
-      facts.commits = await readCommits(root, base, facts).catch(() => {
-        facts.problem ??= unreadable;
-        return undefined;
-      });
+      facts.commits = await readCommits(root, base, upstreams, facts).catch(
+        () => {
+          facts.problem ??= unreadable;
+          return undefined;
+        },
+      );
     const updates = facts.agents
       .map((a) => Date.parse(a.updatedAt))
       .filter(Number.isFinite);

@@ -371,9 +371,23 @@ export async function discover(
         failed: true,
       }),
     );
-  const followed = await recall(memory.followed, "", () =>
-    gitFolder(repository),
-  );
+  // A page shows one moment, so its refresh asks Git each question once. An action can
+  // hold its catalog while it waits, so it always asks again.
+  const once = <T>(read: (root: string) => Promise<T>) => {
+    if (!saved) return read;
+    const asked = new Map<string, Promise<T>>();
+    return (root: string) => {
+      const answer = asked.get(root) ?? read(root);
+      asked.set(root, answer);
+      return answer;
+    };
+  };
+  const reads = {
+    worktrees: once(worktrees),
+    defaultBranch: once(defaultBranch),
+    originState: once(originState),
+  };
+  memory.followed ??= await gitFolder(repository).catch(() => undefined);
   const sources = await Promise.all(
     [...projects].map(async ([id, { name, git: isGit, handles }]) => {
       const enabled = active.has(id);
@@ -398,7 +412,7 @@ export async function discover(
         workspaces: enabled
           ? matches.map(([id, { name }]) => ({ id, name }))
           : [],
-        canStart: !!followed.value && origin?.folder === followed.value,
+        canStart: !!memory.followed && origin?.folder === memory.followed,
       };
       // `unread` when Git could not read its origin.
       return { project, handles, git: isGit, unread };
@@ -459,13 +473,17 @@ export async function discover(
     absent,
     ambiguous: new Set(answers.flatMap((a) => a.ambiguous ?? [])),
     // Git could not tell which checkout Ducky follows.
-    unfollowed: followed.failed,
+    unfollowed: !memory.followed,
     memory,
+    // What Git answers now, or its failure.
+    git: reads,
+    // Its last answer replaces a missing one.
     worktrees: async (root: string) =>
-      (await recall(memory.worktrees, root, () => worktrees(root))).value,
+      (await recall(memory.worktrees, root, () => reads.worktrees(root))).value,
     // Null without a default branch, and undefined when Git did not answer.
     defaultBranch: async (root: string) =>
-      (await recall(memory.branches, root, () => defaultBranch(root))).value,
+      (await recall(memory.branches, root, () => reads.defaultBranch(root)))
+        .value,
   };
 }
 
@@ -543,22 +561,21 @@ export async function describeAgents(
   const rows = catalog.agents.filter((a) =>
     sources.some((s) => s.project.id === a.sourceId),
   );
-  const [refs, checkouts] = await Promise.all([
-    catalog
-      .worktrees(projectId ?? repository)
-      .then((found): Worktrees => found ?? new Map()),
+  const list = async (root: string): Promise<Worktrees> =>
+    (await catalog.worktrees(root)) ?? new Map();
+  const [followed, checkouts] = await Promise.all([
+    projectId ? undefined : list(repository),
     Promise.all(
       sources.map(async ({ project }) => {
         const [refs, base] = await Promise.all([
-          catalog
-            .worktrees(project.id)
-            .then((found): Worktrees => found ?? new Map()),
+          list(project.id),
           catalog.defaultBranch(project.id),
         ]);
         return { refs, base, repository: project.repository };
       }),
     ),
   ]);
+  const refs = followed ?? checkouts[0].refs;
   const known = checkouts.flatMap(({ refs }) => [...refs.keys()]);
   const paths = await Promise.all(rows.map((a) => real(expandHome(a.cwd))));
   return rows.map(({ sourceId: _, parsableTitle, reusable, ...agent }, i) => {

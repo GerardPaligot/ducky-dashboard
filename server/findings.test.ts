@@ -10,7 +10,13 @@ import { needsOwner } from "../shared/progress.ts";
 import { type Finding } from "../shared/schema/findings.ts";
 import { type LaunchRequest } from "../shared/schema/launch.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
-import { fixture, serve, type Fixture } from "./worktrees.fixture.ts";
+import { openProjects } from "./storage/projects.ts";
+import {
+  fixture,
+  pushedWorktrees,
+  serve,
+  type Fixture,
+} from "./worktrees.fixture.ts";
 
 const minute = 60_000;
 
@@ -26,11 +32,10 @@ const thread = (id: number, more: Partial<Thread> = {}): Thread => ({
 // A pull request with three robot comments, whose author waits in its worktree.
 async function world(t: TestContext, change: (f: Fixture) => void = () => {}) {
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
-  const f = fixture();
+  const f = fixture(undefined, pushedWorktrees);
   f.pr.unresolved = 3;
   f.state.threads = [thread(503), thread(501), thread(502)];
   f.paseo.agents.push(f.paseoAgent("author", { labels: { asana: "42" } }));
-  f.git(f.tree, "update-ref", "refs/remotes/origin/topic", "HEAD");
   change(f);
   const s = await serve(t, f);
   const overview = (): Promise<Snapshot> => s.get("snapshot");
@@ -61,6 +66,11 @@ async function world(t: TestContext, change: (f: Fixture) => void = () => {}) {
     send,
     finding,
     overview,
+    // Both from one refresh.
+    async result() {
+      const data = await overview();
+      return { sent: data.findings![0]?.sent, needs: needsIn(data) };
+    },
     set: (id: string, value: object) =>
       Object.assign(
         f.paseo.agents.find((a) => "id" in a && a.id === id)!,
@@ -74,12 +84,13 @@ async function world(t: TestContext, change: (f: Fixture) => void = () => {}) {
       this.set("author", { status: "idle", updatedAt: this.now() });
     },
     sent: async () => (await finding())?.sent,
-    needs: async () =>
-      queue(await overview())
-        .filter(({ entry }) => entry.kind !== "Agent")
-        .map(({ entry, reason }) => [entry.kind, reason]),
   };
 }
+
+const needsIn = (data: Snapshot) =>
+  queue(data)
+    .filter(({ entry }) => entry.kind !== "Agent")
+    .map(({ entry, reason }) => [entry.kind, reason]);
 
 test("The overview names the robot comments that no person answered, in every order", async (t) => {
   const { f, s, finding } = await world(t);
@@ -156,15 +167,13 @@ test("The author gets the previewed message in its conversation, and the task sh
   ];
   assert.deepEqual(await sent(), { state: "working", agentId: "author" });
   w.ends();
-  assert.deepEqual(await sent(), {
+  const data = await w.overview();
+  const after = data.findings![0];
+  assert.deepEqual(after.sent, {
     ...{ state: "done", agentId: "author" },
     ...{ resolved: 1, answered: 1, unanswered: 1 },
   });
-  assert.equal(
-    (await w.needs()).flat().includes("Findings not handled"),
-    false,
-  );
-  const after = (await finding())!;
+  assert.equal(needsIn(data).flat().includes("Findings not handled"), false);
   assert.deepEqual(after.open, [502, 503]);
   assert.notEqual(after.requestId, before!.requestId);
   // Every comment is resolved, and the task still says what became of them.
@@ -181,11 +190,12 @@ test("An agent that pushed nothing and answered nothing needs the owner, after t
   w.ends();
   assert.deepEqual(await w.sent(), { state: "working", agentId: "author" });
   w.pass(3);
-  assert.deepEqual(await w.sent(), {
+  const { sent, needs } = await w.result();
+  assert.deepEqual(sent, {
     ...{ state: "nothing", agentId: "author" },
     ...{ resolved: 0, answered: 0, unanswered: 3 },
   });
-  assert.deepEqual((await w.needs())[0], ["Task", "Findings not handled"]);
+  assert.deepEqual(needs[0], ["Task", "Findings not handled"]);
   // What the agent does later is other work.
   w.pass(60);
   w.set("author", { status: "running", updatedAt: w.now() });
@@ -208,14 +218,12 @@ test("An agent that leaves its earlier answers as they are did what it was asked
   w.ends();
   assert.deepEqual(await w.sent(), { state: "working", agentId: "author" });
   w.pass(3);
-  assert.deepEqual(await w.sent(), {
+  const { sent, needs } = await w.result();
+  assert.deepEqual(sent, {
     ...{ state: "done", agentId: "author" },
     ...{ resolved: 0, answered: 2, unanswered: 0 },
   });
-  assert.equal(
-    (await w.needs()).flat().includes("Findings not handled"),
-    false,
-  );
+  assert.equal(needs.flat().includes("Findings not handled"), false);
 });
 
 test("A comment that never got an answer needs the owner, whatever the others have", async (t) => {
@@ -507,9 +515,12 @@ async function queued(t: TestContext) {
   f.state.gate = new Promise((resolve) => (release = resolve));
   // The other agent must not make the worktree look busy.
   f.state.lists = false;
-  const launches = async () => (await s.project()).assignments!.length;
+  // Asked every few milliseconds, so without a refresh of the page.
+  const store = openProjects(f.state.dbPath);
+  t.after(() => store.close());
+  const launches = () => store.assignments(s.projectId).length;
   const reserved = async (count: number) => {
-    while ((await launches()) !== count)
+    while (launches() !== count)
       await new Promise((resolve) => setTimeout(resolve, 5));
   };
   const running = s.launch(other);
@@ -545,5 +556,6 @@ for (const [name, change] of [
     assert.equal(status, 409);
     assert.match(body.error, /Nothing was sent/);
     assert.equal(w.f.state.writes.length, writes);
-    assert.equal(await w.launches(), 2);
+    assert.equal(w.launches(), 2);
+    assert.equal((await w.s.project()).assignments!.length, 2);
   });

@@ -54,7 +54,7 @@ deploy/             Mac services, releases and VPS gateway
 | ----------------- | -------------------------------------------------------- |
 | `npm run check`   | Formatting, types, tests and build, all at once          |
 | `npm run proof`   | Drives the demo in Chrome and saves screenshots          |
-| `npm test`        | Tests with full output                                   |
+| `npm test`        | Tests with full output, or `npm test -- <file>` for one  |
 | `npm run release` | Makes the latest checked commit of `main` the live Ducky |
 
 GitHub runs the same checks and the proofs on each pull request and on `main`. Each check has its own result. The release tests need macOS, so GitHub skips them. `npm run release` runs them on your Mac.

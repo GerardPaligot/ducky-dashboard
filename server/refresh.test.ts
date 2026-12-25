@@ -368,6 +368,17 @@ test("A refresh where nothing changed asks GitHub and Asana nothing, and more ag
   assert.ok(!asksAgents());
 });
 
+test("One refresh asks Git each question once", async (t) => {
+  const git = watchGit(t);
+  const s = await world(t, 2);
+  await s.get();
+  git();
+  await s.get();
+  const asked = git();
+  assert.ok(asked.length);
+  assert.deepEqual(asked, [...new Set(asked)]);
+});
+
 test("An address without a project starts one refresh", async (t) => {
   const s = await world(t, 2, { shared: true });
   await s.get();
