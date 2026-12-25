@@ -12,6 +12,7 @@ import {
   key,
   planEntry,
   prEntry,
+  runEntry,
   taskEntry,
   type Entry,
 } from "./work.ts";
@@ -24,12 +25,20 @@ const empty: Snapshot = {
   errors: {},
 };
 
-export const entriesOf = ({ agents, tasks, prs, issues, plans }: Snapshot) => [
+export const entriesOf = ({
+  agents,
+  tasks,
+  prs,
+  issues,
+  plans,
+  workflows,
+}: Snapshot) => [
   ...agents.map(agentEntry),
   ...tasks.map(taskEntry),
   ...prs.map(prEntry),
   ...issues.map(issueEntry),
   ...(plans?.list ?? []).map(planEntry),
+  ...(workflows?.runs ?? []).map(runEntry),
 ];
 
 // Ducky starts a refresh 14 seconds after the last one. This asks for its result as
@@ -101,6 +110,15 @@ export function useSnapshots(projectId?: string, taskId?: string) {
     publications: data.publications,
     findings: data.findings,
     fixes: data.fixes,
+    workflows: data.workflows && {
+      ...data.workflows,
+      runs: data.workflows.runs.filter(
+        (r) =>
+          !projectId ||
+          r.projectId === projectId ||
+          listed.tasks.some((t) => t.id === r.taskId),
+      ),
+    },
     agents: listed.agents.map((a) => {
       const latest = data.agents.find((b) => b.id === a.id);
       if (!latest) return a;
@@ -184,8 +202,9 @@ export function useSnapshots(projectId?: string, taskId?: string) {
     locate(old: Entry) {
       const here = findEntry(shown, key(old));
       const everywhere = findEntry(data, key(old));
-      // Every project knows the plans, so their panel is the same everywhere.
-      if (old.kind === "Plan")
+      // The overview knows every plan and workflow, so their panel is the same
+      // everywhere.
+      if (old.kind === "Plan" || old.kind === "Workflow")
         return { entry: everywhere, data, elsewhere: false };
       // A stack can lead from a project to a pull request that only the
       // overview has.

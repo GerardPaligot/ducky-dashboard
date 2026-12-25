@@ -9,6 +9,9 @@ export const comparedCommit = commitId("4c5d6e7");
 
 const pair = { id: crypto.randomUUID(), commit: comparedCommit };
 
+// Read once: the clock can move between two agents, and that would change their order.
+const pairedAt = ago(60);
+
 export const assignments: Assignment[] = [
   {
     requestId: crypto.randomUUID(),
@@ -39,7 +42,7 @@ export const assignments: Assignment[] = [
     provider,
     model: "demo-" + provider,
     agentId,
-    createdAt: ago(60),
+    createdAt: pairedAt,
     status: "started" as const,
     comparison: pair,
     instructions: "",

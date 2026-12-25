@@ -3,6 +3,7 @@ import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createServer, request, type Server } from "node:http";
+import { instructionLimit, promptLimit } from "../shared/schema/launch.ts";
 import { admit } from "./access.ts";
 import { ok, type Route } from "./route.ts";
 import { createDucky } from "./server.ts";
@@ -185,9 +186,18 @@ test("Every route checks the address and the origin, and every change its body",
     });
     assert.equal(error, noToken, name(route));
     assert.equal(await status({ "content-type": "text/plain" }), 415);
-    assert.equal(await status({}, '"' + "a".repeat(32768) + '"'), 413);
+    assert.equal(await status({}, '"' + "a".repeat(131_072) + '"'), 413);
     assert.equal(await status({}, "{"), 400);
   }
+});
+
+test("A launch can hold the longest prompts of its next steps", async (t) => {
+  const { routes, send, token } = await start(t);
+  const route = routes.find((r) => r.path === "/api/launch")!;
+  const longest = 4 * promptLimit.project + 4 * instructionLimit.project;
+  // A line break takes two characters in JSON.
+  const body = JSON.stringify("\n".repeat(longest));
+  assert.equal((await send("mac", route, token, body)).status, 400);
 });
 
 test("Only these routes have rules of their own", async (t) => {

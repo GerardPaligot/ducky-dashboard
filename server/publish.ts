@@ -73,9 +73,8 @@ function whyBlocked(
   if (last)
     return last.status === "uncertain"
       ? `The last message was not confirmed. Check the agent in ${tool}.`
-      : "The agent has not started on the last message yet.";
-  if (busy(catalog, path, assignments, publications))
-    return "Another agent is working in this worktree.";
+      : unread;
+  if (busy(catalog, path, assignments, publications)) return occupied;
   if (!agent.reusable || !id.safeParse(agent.id).success)
     return agent.orchestrator === "orca"
       ? "Orca sends messages to chat agents only."
@@ -258,7 +257,7 @@ export async function readWork(
         blocked: catalog.errors.length
           ? uncheckedTools(catalog)
           : !remote
-            ? "Ducky could not check the branch on GitHub."
+            ? unreadBranch
             : whyBlocked(agent, path, catalog, assignments, publications),
       });
     },
@@ -267,6 +266,14 @@ export async function readWork(
 }
 
 const nothing = " Ducky sent nothing.";
+
+export const nothingToSend = "This agent has no work to send." + nothing;
+
+const unreadBranch = "Ducky could not check the branch on GitHub.";
+
+const occupied = "Another agent is working in this worktree.";
+
+const unread = "The agent has not started on the last message yet.";
 
 // Sends one request to the agent that did the work. Its checkout has changes, so
 // the rules of a reused agent do not apply here.
@@ -279,6 +286,10 @@ export async function publish(
     workTaskOf: (agent: Agent) => string | undefined;
   }>,
   value: unknown,
+  // Only for a workflow, which sends it without a click, with the prompt that the owner
+  // approved for this branch. The gate runs just before the message, with no wait in
+  // between. A reason refuses it.
+  workflow?: { branch: string; gate: () => string | undefined },
 ) {
   const error = (status: number, error: string) => ({
     status,
@@ -305,18 +316,19 @@ export async function publish(
   const check = async () => {
     const { catalog, rows, workTaskOf } = await read();
     if (catalog.errors.length)
-      throw new NotStarted(uncheckedTools(catalog) + nothing);
+      throw new NotStarted(uncheckedTools(catalog) + nothing, true);
     const agent = rows.find((a) => a.id === agentId);
     if (!agent?.workspace)
       throw new NotStarted("This agent is no longer available." + nothing);
     if (!canSend(agent) || agent.updatedAt !== updatedAt)
       throw new NotStarted(
         "This agent worked since you opened the confirmation." + nothing,
+        true,
       );
     const { id: path } = agent.workspace;
     const { root } = catalog.workspaces.get(path)!;
     if (catalog.sources.find((s) => s.project.id === root)?.unread)
-      throw new NotStarted(unreadOrigin + nothing);
+      throw new NotStarted(unreadOrigin + nothing, true);
     const work = await readWork(
       services,
       projects,
@@ -327,16 +339,34 @@ export async function publish(
     );
     const unsent = work.unsent.get(agentId);
     if (!unsent)
-      throw new NotStarted("This agent has no work to send." + nothing);
-    if (unsent.blocked) throw new NotStarted(unsent.blocked + nothing);
-    if (publishPrompt(unsent, draft) !== prompt)
+      throw new NotStarted(
+        nothingToSend,
+        // Git could not read the worktree when nobody has the work.
+        !work.sent.has(agentId) && !work.unsent.size,
+      );
+    if (unsent.blocked)
+      throw new NotStarted(
+        unsent.blocked + nothing,
+        [unreadBranch, occupied, unread].includes(unsent.blocked),
+      );
+    if (
+      workflow
+        ? unsent.prNumber || unsent.branch !== workflow.branch
+        : publishPrompt(unsent, draft) !== prompt
+    )
       throw new NotStarted(
         "The branch or its pull request changed." +
           nothing +
           " Check the updated request.",
+        // The workflow finds the pull request that is open now.
+        !!unsent.prNumber,
       );
     const { prNumber, taskId } = unsent;
     return { agent, sourceId: root, prNumber, taskId };
+  };
+  const pass = () => {
+    const refusal = workflow?.gate();
+    if (refusal) throw new NotStarted(refusal);
   };
   const existing = replay();
   if (existing) return existing;
@@ -345,6 +375,7 @@ export async function publish(
     const previous = replay();
     if (previous) return previous;
     const { agent, sourceId, prNumber, taskId } = await check();
+    pass();
     const orchestrator = services.orchestrators.find(
       (o) => o.id === agent.orchestrator,
     )!;
@@ -354,7 +385,8 @@ export async function publish(
       sourceId,
       taskId,
       prNumber,
-      draft: prNumber ? undefined : draft,
+      // Only a choice of the owner is remembered.
+      draft: prNumber || workflow ? undefined : draft,
       status: "uncertain",
       createdAt,
       previousUpdate: updatedAt,
@@ -364,6 +396,7 @@ export async function publish(
     try {
       const { account } = await orchestrator.send(agent, prompt, async () => {
         await check();
+        pass();
       });
       const confirmed: Publication = { ...record, status: "started" };
       projects.savePublication(confirmed);
@@ -380,7 +413,8 @@ export async function publish(
     const agent = (await read()).rows.find((a) => a.id === agentId);
     return await alone(agent?.workspace?.id ?? agentId, begin);
   } catch (problem) {
-    if (problem instanceof NotStarted) return error(409, problem.message);
+    if (problem instanceof NotStarted)
+      return error(workflow && problem.temporary ? 502 : 409, problem.message);
     throw problem;
   }
 }

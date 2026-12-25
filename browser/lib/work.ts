@@ -31,7 +31,12 @@ import {
   orchestratorNames,
   type OrchestratorId,
 } from "../../shared/schema/tools.ts";
+import {
+  type ShownRun,
+  type WorkflowRequest,
+} from "../../shared/schema/workflows.ts";
 import { ownsIssue, shortName } from "../../shared/tasks.ts";
+import { agentsOf, runLabel } from "../../shared/workflows.ts";
 import { below } from "./stacks.ts";
 
 // The open pull request of an agent: the one that names it, or one from its
@@ -99,8 +104,9 @@ export const mine = (data: Snapshot) => data.tasks.filter((t) => !t.linkedOnly);
 export type TaskState = { kind: "ready" } | { kind: "blocked"; count: number };
 
 // The tasks that an agent is working on, or may be. One that waits for an
-// answer counts, and so does a launch that is not confirmed. An agent that is
-// done still counts while its pull request is open, in any of the views.
+// answer counts, and so does a launch that is not confirmed or a workflow that goes
+// on. An agent that is done still counts while its pull request is open, in any of
+// the views.
 export function busyTasks(...views: Snapshot[]) {
   const hasPR = (agent: Agent, data: Snapshot) =>
     views.some(({ prs }) => !!pullOf(agent, data.assignments, prs));
@@ -116,6 +122,9 @@ export function busyTasks(...views: Snapshot[]) {
         a.taskId && (a.status === "pending" || a.status === "uncertain")
           ? [a.taskId]
           : [],
+      ),
+      ...(data.workflows?.runs ?? []).flatMap((r) =>
+        r.state.kind === "waiting" ? [r.taskId] : [],
       ),
     ]),
   );
@@ -165,8 +174,52 @@ const unhandled = (pr: PR, data: Snapshot) =>
 
 const unhandledLabel = "Findings not handled";
 
-// What the lists say about a task: if it is ready or blocked, and what its pull
-// requests need.
+// The workflow of a task: the one that goes on, or the last one.
+export const runOf = (taskId: string, { workflows }: Snapshot) =>
+  workflows?.runs
+    .filter((r) => r.taskId === taskId)
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0];
+
+// The workflows that need the owner.
+const endedRuns = ({ workflows }: Snapshot) =>
+  (workflows?.runs ?? []).filter(
+    (r) => !r.dismissed && r.state.kind !== "waiting",
+  );
+
+// What Ducky knows once it accepted a change of the workflows.
+export function withWorkflow(
+  { saved, runs }: NonNullable<Snapshot["workflows"]> = { saved: [], runs: [] },
+  request: WorkflowRequest,
+): NonNullable<Snapshot["workflows"]> {
+  if (request.type === "save") {
+    const { workflow } = request;
+    const others = saved.filter((w) => w.sourceId !== workflow.sourceId);
+    return { saved: [...others, workflow], runs };
+  }
+  return {
+    saved,
+    runs: runs.map((run): ShownRun => {
+      if (run.id !== request.id) return run;
+      const { state } = run;
+      return {
+        ...run,
+        state:
+          request.type === "stop" && state.kind === "waiting"
+            ? {
+                kind: "stopped",
+                step: state.step,
+                reason: "You stopped it.",
+                at: new Date().toISOString(),
+              }
+            : state,
+        dismissed: true,
+      };
+    }),
+  };
+}
+
+// What the lists say about a task: if it is ready or blocked, where its workflow is,
+// and what its pull requests need.
 export function taskNote(task: Task, data: Snapshot, busy: Set<string>) {
   const state = taskState(task, data, busy);
   const prs = taskPRs(task.id, data);
@@ -177,8 +230,11 @@ export function taskNote(task: Task, data: Snapshot, busy: Set<string>) {
   const answering = prs.some(
     (p) => findingOf(p, data)?.sent?.state === "working",
   );
+  const run = runOf(task.id, data);
+  const at = run && !run.dismissed ? runLabel(run) : undefined;
   const texts = [
     ...(state ? [stateLabel(state)] : []),
+    ...(at ? [at.label] : []),
     ...(conflicts ? ["Conflicts"] : []),
     ...(fixing.length ? ["Fixing conflicts"] : []),
     ...(ignored ? [unhandledLabel] : []),
@@ -186,11 +242,15 @@ export function taskNote(task: Task, data: Snapshot, busy: Set<string>) {
   ];
   if (!texts.length) return;
   return {
-    text: texts.join(" · "),
+    // The workflow and its pull request can say the same.
+    text: [...new Set(texts)].join(" · "),
     tone:
-      conflicts || ignored || state?.kind === "blocked"
+      conflicts ||
+      ignored ||
+      state?.kind === "blocked" ||
+      at?.tone === "waiting"
         ? "waiting"
-        : fixing.length || answering
+        : fixing.length || answering || at?.tone === "running"
           ? "running"
           : "done",
     stuck: stuck.length > 0,
@@ -202,7 +262,8 @@ export type Entry =
   | { kind: "PR"; value: PR }
   | { kind: "Task"; value: Task }
   | { kind: "Issue"; value: Issue }
-  | { kind: "Plan"; value: Plan };
+  | { kind: "Plan"; value: Plan }
+  | { kind: "Workflow"; value: ShownRun };
 
 export type QueueItem = { entry: Entry; reason: string; tone: string };
 
@@ -215,6 +276,12 @@ export const taskEntry = (value: Task): Entry => ({ kind: "Task", value });
 export const issueEntry = (value: Issue): Entry => ({ kind: "Issue", value });
 
 export const planEntry = (value: Plan): Entry => ({ kind: "Plan", value });
+
+// Its key is the item of its notification.
+export const runEntry = (value: ShownRun): Entry => ({
+  kind: "Workflow",
+  value,
+});
 
 export function planStatus({ state }: Plan, paused: boolean) {
   switch (state.kind) {
@@ -325,6 +392,8 @@ export function projectFor(e: Entry, data: Snapshot) {
   const projects = data.projects ?? [];
   if (e.kind === "Plan")
     return projects.find((p) => p.id === e.value.request.projectId);
+  if (e.kind === "Workflow")
+    return projects.find((p) => p.id === e.value.projectId);
   const byWorkspace =
     e.kind === "Agent"
       ? projects.filter((p) => p.workspaceId === e.value.workspace?.id)
@@ -346,7 +415,8 @@ export function projectFor(e: Entry, data: Snapshot) {
 
 export function linked(e: Entry, data: Snapshot) {
   const records: Entry[] = [];
-  if (e.kind === "Issue" || e.kind === "Plan") return records;
+  if (e.kind === "Issue" || e.kind === "Plan" || e.kind === "Workflow")
+    return records;
   if (e.kind === "Agent") {
     const agents = prAgents(data);
     records.push(...linkedTasks(e, data).map(taskEntry));
@@ -385,12 +455,27 @@ export function queue(data: Snapshot) {
       const { tone, label } = planStatus(plan, false);
       return { entry: planEntry(plan), tone, reason: "Plan · " + label };
     });
-  for (const agent of data.agents.filter(needsOwner))
+  const ended = endedRuns(data);
+  // A workflow speaks for its agents, also after the owner dismissed it. What they do
+  // later is other work.
+  const told = (agent: Agent) =>
+    data.workflows?.runs.some(({ steps, state, dismissed }) => {
+      if (state.kind === "waiting") return false;
+      if (!agentsOf({ steps }, data.assignments).has(agent.id)) return false;
+      return state.at
+        ? Date.parse(agent.updatedAt) <= Date.parse(state.at)
+        : !dismissed;
+    });
+  for (const agent of data.agents.filter((a) => needsOwner(a) && !told(a)))
     items.push({
       entry: agentEntry(agent),
       tone: progressTone(agent),
       reason: progressLabel(agent),
     });
+  for (const run of ended) {
+    const { tone, label } = runLabel(run);
+    items.push({ entry: runEntry(run), tone, reason: label });
+  }
   // The pull requests that have a task in the list.
   const owned = new Set<PR>();
   for (const task of data.tasks) {
@@ -400,7 +485,10 @@ export function queue(data: Snapshot) {
       ...(prs.some((p) => p.conflicts && fixOf(p, data)?.state === "remain")
         ? ["Conflicts remain"]
         : []),
-      ...(prs.some((p) => unhandled(p, data)) ? [unhandledLabel] : []),
+      ...(prs.some((p) => unhandled(p, data)) &&
+      !ended.some((r) => r.taskId === task.id)
+        ? [unhandledLabel]
+        : []),
     ];
     if (reasons.length)
       items.push({

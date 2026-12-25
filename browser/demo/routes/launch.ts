@@ -1,7 +1,7 @@
 import { type Agent } from "../../../shared/schema/agents.ts";
 import {
+  type ApprovedLaunch,
   type LaunchModel,
-  type LaunchRequest,
 } from "../../../shared/schema/launch.ts";
 import { profileOf } from "../../../shared/schema/profiles.ts";
 import { type Snapshot } from "../../../shared/schema/snapshot.ts";
@@ -12,6 +12,7 @@ import { type Call, type Route } from "../route.ts";
 import { change, read } from "../state.ts";
 import { finishPush } from "./conflicts.ts";
 import { pullOf } from "./pulls.ts";
+import { followLaunch } from "./workflows.ts";
 
 const models: Record<Provider, LaunchModel[]> = {
   codex: [
@@ -32,7 +33,7 @@ const models: Record<Provider, LaunchModel[]> = {
 };
 
 // Adds the agent of a launch, or sends the work to one that exists.
-export function startAgent(data: Snapshot, launch: LaunchRequest): Snapshot {
+export function startAgent(data: Snapshot, launch: ApprovedLaunch): Snapshot {
   const {
     requestId,
     taskId,
@@ -77,7 +78,7 @@ export function startAgent(data: Snapshot, launch: LaunchRequest): Snapshot {
     },
   };
   return {
-    ...data,
+    ...followLaunch(data, launch),
     agents: [run, ...data.agents.filter((agent) => agent.id !== agentId)],
     assignments: [
       {
@@ -120,7 +121,7 @@ export const launch: Route[] = [
   {
     method: "POST",
     path: "/api/launch",
-    answer({ value }: Call<LaunchRequest>) {
+    answer({ value }: Call<ApprovedLaunch>) {
       change((old) => startAgent(old, value));
       if (value.profile === "conflict-fixer")
         setTimeout(finishPush, 4000, value, { conflicts: false });

@@ -64,4 +64,6 @@ export const activityLabels: Record<ActivityKind, string> = {
   "task-added": "New task",
   "plan-started": "Planned agent started",
   "plan-attention": "Planned agent needs you",
+  "workflow-ready": "Ready for you",
+  "workflow-stopped": "Workflow stopped",
 };

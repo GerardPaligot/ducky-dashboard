@@ -224,7 +224,7 @@ async function live(state) {
     errors: {},
     kept: {},
     launch: () => ({ status: 500, json: { error: "Proof" } }),
-    start: { commit, latest: true },
+    start: { commit, latest: true, base: "main" },
     posts: [],
     ...state,
   };
@@ -324,7 +324,7 @@ async function refused() {
   const held = new Promise((resolve) => (release = resolve));
   let refuse = true;
   const view = await live({
-    start: { commit, latest: false },
+    start: { commit, latest: false, base: "main" },
     launch: async (body) => {
       if (body.provider === "claude" && refuse) {
         await held;

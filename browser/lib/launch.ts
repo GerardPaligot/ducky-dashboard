@@ -1,13 +1,11 @@
 import { z } from "zod";
-import { assignment, type LaunchRequest } from "../../shared/schema/launch.ts";
+import { assignment, type ApprovedLaunch } from "../../shared/schema/launch.ts";
 import {
   orchestratorNames,
   type OrchestratorId,
 } from "../../shared/schema/tools.ts";
 import { client } from "./client.ts";
 import { Refused, send } from "./connection.ts";
-
-export type Launch = LaunchRequest & { prompt: string };
 
 const launched = z.object({
   assignment: assignment.pick({ status: true, orchestrator: true }),
@@ -26,11 +24,11 @@ export function launchedOf(answer: unknown): Launched | undefined {
 
 const refused = "Launch unconfirmed.";
 
-export async function launch(value: Launch): Promise<Launched> {
+export async function launch(value: ApprovedLaunch): Promise<Launched> {
   const answer = await send("/api/launch", value, refused).catch((error) => {
     // The form must show where the agent can work and who posts now.
     if (error instanceof Refused && error.status === 409)
-      for (const name of ["worktree", "author", "commenter"])
+      for (const name of ["worktree", "author", "commenter", "base"])
         client.invalidateQueries({ queryKey: [name] });
     throw error;
   });

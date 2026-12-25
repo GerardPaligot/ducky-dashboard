@@ -6,6 +6,7 @@ import {
   Clock,
   GitPullRequest,
   Inbox,
+  Workflow,
 } from "lucide-react";
 import { useContext } from "react";
 import { AgentLink } from "../components/AgentLink.tsx";
@@ -13,6 +14,7 @@ import { AgentTasks } from "../components/Agents.tsx";
 import { AgentBot } from "../components/BotTag.tsx";
 import { MergeButton } from "../components/Merge.tsx";
 import { Busy } from "../components/TaskState.tsx";
+import { DismissRun } from "../components/TaskWorkflow.tsx";
 import { Checks, Empty, Status } from "../components/ui.tsx";
 import { Welcome } from "../components/Welcome.tsx";
 import { useDucky } from "../lib/ducky.ts";
@@ -26,6 +28,7 @@ import {
   key,
   label,
   prEntry,
+  projectFor,
   queue,
   planStatus,
   pullLabel,
@@ -42,6 +45,7 @@ import {
 } from "../../shared/progress.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
+import { runLabel } from "../../shared/workflows.ts";
 
 // What a card says under its title.
 function Subtitle({ entry, data }: { entry: Entry; data: Snapshot }) {
@@ -52,9 +56,11 @@ function Subtitle({ entry, data }: { entry: Entry; data: Snapshot }) {
         <AgentTasks agent={entry.value} data={data} />
       </>
     );
-  return entry.kind === "Plan" ? (
-    <span className="agent-tasks">{planStatus(entry.value, false).detail}</span>
-  ) : null;
+  const detail =
+    entry.kind === "Plan"
+      ? planStatus(entry.value, false).detail
+      : entry.kind === "Workflow" && runLabel(entry.value).detail;
+  return detail ? <span className="agent-tasks">{detail}</span> : null;
 }
 
 export function Attention({
@@ -77,7 +83,9 @@ export function Attention({
               ? CircleDashed
               : entry.kind === "Plan"
                 ? Clock
-                : GitPullRequest;
+                : entry.kind === "Workflow"
+                  ? Workflow
+                  : GitPullRequest;
       return (
         <div className="session" key={key(entry)}>
           <button className="row attention" onClick={() => open(entry)}>
@@ -98,6 +106,7 @@ export function Attention({
           </button>
           {entry.kind === "Agent" && <AgentLink agent={entry.value} />}
           {entry.kind === "PR" && <MergeButton pr={entry.value} />}
+          {entry.kind === "Workflow" && <DismissRun run={entry.value} />}
         </div>
       );
     })
@@ -109,6 +118,8 @@ export function Attention({
 function cardLabel(entry: Entry, data: Snapshot) {
   if (entry.kind === "Plan")
     return orchestratorNames[entry.value.request.orchestrator];
+  if (entry.kind === "Workflow")
+    return projectFor(entry, data)?.name ?? "Workflow";
   if (entry.kind !== "Agent") return label(entry, data);
   const { provider, prNumber, prRepository } = entry.value;
   return prNumber
@@ -234,6 +245,11 @@ export function Board({
                 {entry.kind === "PR" && (
                   <footer>
                     <MergeButton pr={entry.value} />
+                  </footer>
+                )}
+                {entry.kind === "Workflow" && (
+                  <footer>
+                    <DismissRun run={entry.value} />
                   </footer>
                 )}
               </div>

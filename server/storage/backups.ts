@@ -94,14 +94,34 @@ export function copyNeeded(dbPath: string, commit: string) {
   return statSync(copy).mtime.toISOString();
 }
 
-// An older copy can hold a plan that has started since. Only the owner can tell.
-function pausePlans(path: string) {
+// An older copy can hold a plan, or a step of a workflow, that has started since.
+// Only the owner can tell.
+function holdStarts(path: string) {
   const db = new DatabaseSync(path);
+  const has = (table: string, rows: string) =>
+    db.prepare("SELECT 1 FROM sqlite_master WHERE name=?").get(table) &&
+    db.prepare(rows).get();
   try {
-    const known = db
-      .prepare("SELECT 1 FROM sqlite_master WHERE name='plansPaused'")
-      .get();
-    if (known && db.prepare("SELECT 1 FROM plans").get())
+    // A message to the author leaves no branch, so nothing shows that it was already
+    // sent. The owner does that step.
+    for (const [step, sent] of [
+      ["open", "publications"],
+      ["fix", "assignments"],
+    ])
+      if (has("workflowRuns", "SELECT 1") && has(sent, "SELECT 1"))
+        db.exec(`
+          UPDATE workflowRuns SET record = json_remove(record, '$.next.${step}')
+          WHERE json_extract(record, '$.state.kind') = 'waiting'
+            AND json_extract(record, '$.next.${step}.bot') IS NULL
+            AND json_extract(record, '$.next.${step}.requestId')
+              NOT IN (SELECT requestId FROM ${sent})`);
+    if (
+      has("plansPaused", "SELECT 1 FROM plans") ||
+      has(
+        "workflowRuns",
+        "SELECT 1 FROM workflowRuns WHERE json_extract(record, '$.state.kind')='waiting'",
+      )
+    )
       db.exec("INSERT OR IGNORE INTO plansPaused VALUES (1)");
   } finally {
     db.close();
@@ -113,7 +133,7 @@ export function restore(dbPath: string, name: string) {
   const folder = backupFolder(dbPath);
   const draft = dbPath + ".new";
   copyFileSync(join(folder, name), draft);
-  pausePlans(draft);
+  holdStarts(draft);
   const replaced = join(folder, "replaced.sqlite");
   // An unfinished write must stay with the database that it belongs to.
   for (const end of ["", "-journal"]) {

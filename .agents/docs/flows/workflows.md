@@ -1,0 +1,11 @@
+# A workflow
+
+1. `POST /api/workflows` saves which bot reviews and which one fixes, for each checkout. `triggers` in `shared/workflows.ts` is the list of what can start a bot. A new trigger is a new line there and a step in `decide`.
+2. The form shows the prompts of the next steps, and [the launch](launch.md) of the implementer carries them. `stepsAfter` builds them for the page and for the check of the server. The number of the pull request, its commit and the findings are blanks that `fillBlanks` fills. Each step gets its request ID there, once.
+3. The launch creates the run in the table `workflowRuns` when it reserves its ID, and removes it if nothing started. A [planned start](plans.md) creates it when it starts, with the steps that were approved. A run takes the place of the earlier ones of its task.
+4. Every minute, after the plans, `server/workflows.ts` reads the facts of each run. `decide` has no side effect. It answers wait, start, ready or stop. The run remembers which agents ended well, because the owner can archive them. A tool that does not answer means wait. A refusal means stop.
+5. A step is a normal launch, or a normal [request to send work](publish.md), with a `gate`. The gate checks the switch, the limit, the age of the facts and that the owner did not stop the run. It runs just before the ID is reserved, and again when Orca's turn comes. The prompt is the approved one, also when an update of Ducky would word it in another way.
+6. The launch record, or the request, is the only proof that a step started. The state of the run says nothing about it, so a crash repeats no step. After a database restore, the `ducky/` branch of a step or an answer in the comments stops the run, and planned starts are paused. A message to the author leaves no such trace, so the restore gives those steps back to the owner.
+7. Only the branch of the implementer leads to the pull request. A new commit during the review, or before the fix, stops the run. After the fix, new commits are those of the fixer.
+8. `server/slots.ts` counts the agents that Ducky started without a click, for the plans and the workflows together. An agent with several messages counts once.
+9. While the next step can start, the agent that ended does not need the owner. When a run ends, it speaks for its agents until then, and `server/activity.ts` reports it once.

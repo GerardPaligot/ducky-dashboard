@@ -7,6 +7,7 @@ import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
+import { type RunState } from "../../shared/schema/workflows.ts";
 import { assignedTaskIds, prAgents, taskIds } from "../../shared/links.ts";
 import {
   agentEntry,
@@ -27,6 +28,7 @@ import {
   taskEntry,
   taskNote,
   taskState,
+  withWorkflow,
 } from "./work.ts";
 
 const pr = (repository: string, taskId: string): PR => ({
@@ -700,4 +702,49 @@ test("A task says that an agent fixes the findings, or left them", () => {
   };
   assert.deepEqual(note("working"), ["Fixing the findings", "running"]);
   assert.deepEqual(note("nothing"), ["Findings not handled", "waiting"]);
+});
+
+test("A workflow needs attention once, and its agents again only for later work", () => {
+  const id = "00000000-0000-4000-8000-000000000001";
+  const at = "2026-01-01T12:00:00.000Z";
+  const view = (state: RunState, updatedAt = at): Snapshot => ({
+    ...{ prs: [], issues: [], errors: {}, tasks: [task("42")] },
+    agents: [{ ...agent, status: "failed", taskId: "42", updatedAt }],
+    assignments: [
+      {
+        ...{ requestId: id, projectId: id, agentId: agent.id, taskId: "42" },
+        ...{ profile: "auto", orchestrator: "paseo", provider: "codex" },
+        ...{ createdAt: at, status: "started" },
+      },
+    ],
+    workflows: {
+      saved: [],
+      runs: [
+        {
+          ...{ id, projectId: id, taskId: "42", title: "Task 42", state },
+          ...{ createdAt: at, steps: [{ id: "code", requestId: id }] },
+        },
+      ],
+    },
+  });
+  const keys = (data: Snapshot) => queue(data).map(({ entry }) => key(entry));
+  const dismissed = (data: Snapshot): Snapshot => ({
+    ...data,
+    workflows: withWorkflow(data.workflows, { type: "dismiss", id }),
+  });
+  const later = "2026-01-01T13:00:00.000Z";
+  const run = "Workflow:" + id;
+  for (const state of [
+    { kind: "stopped", step: "code", reason: "It failed.", at },
+    { kind: "ready", at },
+  ] as const) {
+    assert.deepEqual(keys(view(state)), [run]);
+    assert.deepEqual(keys(dismissed(view(state))), []);
+    assert.deepEqual(keys(dismissed(view(state, later))), ["Agent:agent"]);
+  }
+  // While it goes on, only an agent that asks for something is listed, and nobody
+  // is told to start the task.
+  const waiting = view({ kind: "waiting", step: "review" });
+  assert.deepEqual(keys(waiting), ["Agent:agent"]);
+  assert.ok(busyTasks({ ...waiting, agents: [] }).has("42"));
 });

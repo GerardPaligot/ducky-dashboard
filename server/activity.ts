@@ -5,6 +5,7 @@ import { type PR } from "../shared/schema/pulls.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { planItem } from "../shared/plans.ts";
 import { issueRepository, taskName } from "../shared/tasks.ts";
+import { followedAs, runItem } from "../shared/workflows.ts";
 
 // What the previous refresh showed. Stored, so a restart repeats nothing.
 export type Seen = {
@@ -26,6 +27,8 @@ export type Seen = {
   lists?: string[];
   // The plans that needed the owner, and those that Ducky started.
   plans?: { attention: string[]; started: string[] };
+  // The workflows that ended.
+  workflows?: string[];
 };
 
 export type Found = Omit<Activity, "id" | "at">;
@@ -66,6 +69,16 @@ export async function compare(
   for (const agent of data.agents) {
     // Stored even when it is cleared, so showing the agent again is not news.
     const need = agentOutcome(agent);
+    // A question needs the owner, also in a workflow.
+    const followed =
+      need === "agent-waiting"
+        ? undefined
+        : followedAs(agent, data.workflows?.runs, data.assignments);
+    if (followed === "next") {
+      // Still news if the workflow then waits for the owner.
+      next.agents[agent.id] = "";
+      continue;
+    }
     const before = seen?.agents[agent.id];
     next.agents[agent.id] = need ?? "";
     // Enabling a project reveals agents that finished long ago.
@@ -73,7 +86,7 @@ export async function compare(
       before === undefined
         ? Date.now() - Date.parse(agent.updatedAt) < recently
         : before !== need;
-    if (seen && need && news && !agent.cleared)
+    if (seen && need && news && !followed && !agent.cleared)
       found.push({ kind: need, item: "Agent:" + agent.id, title: agent.title });
   }
   for (const pr of data.prs) {
@@ -172,5 +185,18 @@ export async function compare(
       -startLimit,
     ),
   };
+  const ended = (data.workflows?.runs ?? []).filter(
+    (run) => run.state.kind !== "waiting",
+  );
+  next.workflows = ended.map((run) => run.id);
+  if (seen)
+    for (const { dismissed, id, pull, state, title } of ended)
+      if (!dismissed && !seen.workflows?.includes(id))
+        found.push({
+          kind: state.kind === "ready" ? "workflow-ready" : "workflow-stopped",
+          item: runItem(id),
+          title,
+          url: pull?.url,
+        });
   return { seen: next, found };
 }

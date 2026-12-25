@@ -14,7 +14,15 @@ export type Unpushed = z.infer<typeof unpushed>;
 // What remains to do about an agent. `note` says what Ducky could not check.
 export const progress = z.discriminatedUnion("kind", [
   z.object({
-    kind: z.enum(["working", "answer", "not-pushed", "unread", "unchecked"]),
+    kind: z.enum([
+      "working",
+      "answer",
+      // The next step of its workflow takes over.
+      "followed",
+      "not-pushed",
+      "unread",
+      "unchecked",
+    ]),
     note: text.optional(),
   }),
   z.object({

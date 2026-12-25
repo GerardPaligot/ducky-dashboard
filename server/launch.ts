@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { botProblem } from "../shared/bots.ts";
 import { isFixing } from "../shared/conflicts.ts";
 import {
@@ -18,7 +19,11 @@ import {
 import { linksTask } from "../shared/links.ts";
 import { type AccountChoices } from "../shared/schema/accounts.ts";
 import { type AuthorOffer } from "../shared/schema/conflicts.ts";
-import { approvedLaunch, type Assignment } from "../shared/schema/launch.ts";
+import {
+  approvedLaunch,
+  type ApprovedLaunch,
+  type Assignment,
+} from "../shared/schema/launch.ts";
 import { profiles } from "../shared/schema/profiles.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type PR } from "../shared/schema/pulls.ts";
@@ -27,6 +32,7 @@ import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { taskContext } from "../shared/schema/tasks.ts";
 import { orchestratorNames, providerNames } from "../shared/schema/tools.ts";
 import { taskErrors, taskLabel } from "../shared/tasks.ts";
+import { canFollow, stepsAfter, workflowOf } from "../shared/workflows.ts";
 import { expandHome } from "./config.ts";
 import { findLinked } from "./linked.ts";
 import {
@@ -58,6 +64,7 @@ import { Refusal } from "./refusal.ts";
 import { type Projects, type Services } from "./services.ts";
 import { explain } from "./sources/problems.ts";
 import { type Bots } from "./storage/bots.ts";
+import { type Workflows } from "./storage/workflows.ts";
 import { alone, busy, findWorktree } from "./worktrees.ts";
 
 const trackerServices = { asana: "Asana", github: "GitHub" } as const;
@@ -265,11 +272,60 @@ export type Planning = {
   asApproved?: true;
   // The bot was checked when the owner approved it. It may have changed since.
   approvedBot?: boolean;
+  // The steps that follow it were checked then too.
+  approvedSteps?: true;
   // Ducky starts it without a click.
   planned?: true;
+  // The workflow that starts it, and the branch of its pull request. No task has to
+  // link it yet, and one from another branch is refused.
+  workflow?: string;
+  branch?: string;
+  // The robot comments that its prompt names.
+  sending?: number[];
   // When the owner clicked.
   askedAt?: string;
 };
+
+const newSteps = "The workflow changed. Check the next steps again.";
+
+// Why the steps that follow this launch are not the ones that the owner saw.
+async function checkSteps(
+  services: Services,
+  projects: Projects,
+  bots: Bots,
+  workflows: Workflows,
+  project: DuckyProject,
+  request: ApprovedLaunch,
+): Promise<{ status: number; error: string } | undefined> {
+  const { open, review, fix } = request.workflow!;
+  const refuse = (status: number, error: string) => ({ status, error });
+  const base = await defaultBranch(project.sourceId);
+  if (!base) return refuse(409, "Set origin/HEAD before launching a worktree.");
+  let comments;
+  if (review?.comments)
+    try {
+      comments = await services.readCommenter(project.repository);
+    } catch (error) {
+      return refuse(502, unreadCommenter + " " + explain("GitHub", error));
+    }
+  const workflow = workflowOf(workflows.list(), project.sourceId);
+  const expected = stepsAfter(request, {
+    ...{ workflow, bots: bots.list(), project, comments },
+    base: base.slice("origin/".length),
+    ids: {
+      open: open?.requestId ?? "",
+      review: review?.requestId ?? "",
+      fix: fix?.requestId ?? "",
+    },
+  });
+  // Without the fields that are absent.
+  const plain = (value: unknown): unknown => JSON.parse(JSON.stringify(value));
+  if (
+    !workflow.on ||
+    !isDeepStrictEqual(plain(expected), plain(request.workflow))
+  )
+    return refuse(409, newSteps);
+}
 
 // Requests that this process still runs. One can wait minutes for its turn.
 const running = new Set<string>();
@@ -315,6 +371,7 @@ export async function launch(
   services: Services,
   projects: Projects,
   bots: Bots,
+  workflows: Workflows,
   catalog: Catalog,
   directory: () => Promise<Catalog>,
   projectSnapshot: (
@@ -411,15 +468,53 @@ export async function launch(
       400,
       "A comparison needs a task, a job that writes code, and two new agents.",
     );
+  if (request.workflow) {
+    if (!canFollow(request))
+      return error(
+        400,
+        "Only a new agent that writes code from a task can follow the workflow.",
+      );
+    const { open, review, fix } = request.workflow;
+    const ids = [open, review, fix].flatMap((step) => step?.requestId ?? []);
+    const others = workflows
+      .runs()
+      .flatMap(({ next }) => [next.open, next.review, next.fix]);
+    if (
+      new Set([requestId, ...ids]).size <= ids.length ||
+      others.some((step) => step && ids.includes(step.requestId)) ||
+      ids.some((id) => projects.assignment(id) ?? projects.publication(id))
+    )
+      return error(409, "This launch ID was already used.");
+    const refused =
+      !planning.approvedSteps &&
+      (await checkSteps(services, projects, bots, workflows, project, request));
+    if (refused) return error(refused.status, refused.error);
+  }
+  const { branch } = planning;
+  const isOurs = (found?: PR) =>
+    found?.branch === branch && found?.isCrossRepository === false;
   let data: Pick<Snapshot, "tasks" | "prs" | "errors">;
   let pr: PR | undefined;
+  let title = "";
   if (taskId) {
-    const result = await context(services, project, taskId, prNumber ?? null);
+    const result = await context(
+      services,
+      project,
+      taskId,
+      branch ? null : (prNumber ?? null),
+    );
     if ("error" in result) return error(result.status, result.error);
     data = result.data;
+    title = result.detail.task.title;
     if (prNumber && !result.detail.prs.length && result.detail.partial)
       return error(502, unreadPull(result.problem));
     pr = result.detail.prs.find((p) => p.number === prNumber);
+    if (branch)
+      try {
+        pr = await services.readOpenPR(project.repository, prNumber!);
+      } catch (problem) {
+        return error(502, unreadPull(explain("GitHub", problem)));
+      }
   } else {
     if (
       !prNumber ||
@@ -440,6 +535,7 @@ export async function launch(
     // An older list must not decide what a change does.
     if (problem) return error(502, unreadPull(problem));
     if (
+      !(branch && isOurs(found ?? undefined)) &&
       !data.prs.some((p) => p.number === prNumber) &&
       !(
         found &&
@@ -455,6 +551,8 @@ export async function launch(
     }
     pr = found ?? undefined;
   }
+  if (branch && !isOurs(pr))
+    return error(409, "The pull request of this task is no longer open.");
   if (findings && pr && pr.headRefOid !== revision)
     return error(409, newCommit);
   if (
@@ -508,7 +606,11 @@ export async function launch(
     issues: [],
     projects: [project],
   });
-  if (expected !== prompt && !planning.asApproved)
+  if (planning.workflow) {
+    // Only Ducky filled in the approved prompt. An update can word it in another way.
+    if (findings && open!.join() !== planning.sending?.join())
+      return error(502, changed);
+  } else if (expected !== prompt && !planning.asApproved)
     return error(
       409,
       findings
@@ -575,6 +677,7 @@ export async function launch(
     if (problem)
       throw new NotStarted(
         `Nothing was ${findings ? "sent" : "started"}. ${problem} Refresh the project and check the pull request.`,
+        !!unread,
       );
     if (!findings) return;
     const checked = await checkFindings(
@@ -584,12 +687,13 @@ export async function launch(
       revision!,
       open,
     );
-    if ("error" in checked) throw new NotStarted(checked.error);
+    if ("error" in checked)
+      throw new NotStarted(checked.error, checked.status === 502);
     sent = toSend(checked.found);
   };
   // Only the author gets the findings, and only once.
   const checkAuthor = async () => {
-    if (!findings) return;
+    if (!findings && !(planning.workflow && profile === "review-fixer")) return;
     const current = await directory();
     const problem = sendProblem(pr!, {
       agents: current.agents,
@@ -599,7 +703,8 @@ export async function launch(
       projects: projects.list(),
       errors: toolErrors(current),
     });
-    if (problem) throw new NotStarted(problem);
+    if (problem) throw new NotStarted(problem, true);
+    if (!findings) return;
     const author = await findAuthor(
       services,
       projects,
@@ -611,6 +716,12 @@ export async function launch(
     if ("reason" in author)
       throw new NotStarted(
         `The agent that wrote this pull request cannot take the findings now. ${author.reason} Nothing was sent. Try again later, or start a new agent.`,
+        !!current.errors.length ||
+          [
+            authorReasons.unreadable,
+            authorReasons.working,
+            authorReasons.occupied,
+          ].includes(author.reason),
       );
     if (author.id !== existingAgentId)
       throw new NotStarted(
@@ -645,6 +756,10 @@ export async function launch(
         " · " +
         launchName(profile),
     };
+    const pass = () => {
+      const refusal = planning.gate?.();
+      if (refusal) throw new NotStarted(refusal);
+    };
     let previousUpdate: string | undefined;
     let agentsBefore: string[] | undefined;
     let start: () => Promise<{
@@ -659,7 +774,7 @@ export async function launch(
         if ("status" in now) return now;
         if (current.errors.length)
           return error(
-            409,
+            planning.planned ? 502 : 409,
             uncheckedTools(current, ", where this checkout may be busy"),
           );
         const target = (
@@ -687,9 +802,11 @@ export async function launch(
         if (!now || "body" in now || now.updatedAt !== target.updatedAt)
           throw new NotStarted(
             "This agent or its checkout changed while the message waited. Ducky sent nothing.",
+            !now || ("body" in now && now.status === 502),
           );
         await checkAuthor();
         await checkPull();
+        pass();
         record.findings = sent;
         restartClock();
       };
@@ -725,6 +842,7 @@ export async function launch(
       const ready = async () => {
         record.agentsBefore = (await find()).agents;
         await checkPull();
+        pass();
         restartClock();
       };
       start = async () => ({
@@ -756,9 +874,9 @@ export async function launch(
           launchBranch(requestId),
           input,
           async () => {
+            await checkAuthor();
             await checkPull();
-            const refusal = planning.gate?.();
-            if (refusal) throw new NotStarted(refusal);
+            pass();
             restartClock();
           },
         );
@@ -766,8 +884,7 @@ export async function launch(
     await checkPull();
     if (!projects.enabled().has(project.sourceId))
       return error(404, "Project disabled.");
-    const refusal = planning.gate?.();
-    if (refusal) return error(409, refusal);
+    pass();
     const record: Assignment = {
       requestId,
       projectId,
@@ -788,7 +905,8 @@ export async function launch(
       createdAt: new Date().toISOString(),
       askedAt: planning.askedAt,
       status: "uncertain",
-      planned: planning.planned,
+      planned: planning.workflow ? undefined : planning.planned,
+      workflow: planning.workflow,
       findings: sent,
     };
     // The wait does not count in the time that a tool has to list the agent.
@@ -809,6 +927,15 @@ export async function launch(
     if (conflict) return error(409, conflict);
     if (!projects.reserve(record, digest))
       return replay() ?? error(409, "Refresh the launch history.");
+    const forget =
+      request.workflow &&
+      workflows.add({
+        ...{ id: requestId, projectId, taskId: taskId!, title },
+        botId: request.bot?.id,
+        createdAt: record.createdAt,
+        next: request.workflow,
+        state: { kind: "waiting", step: "code" },
+      });
     running.add(requestId);
     try {
       const { account: used, ...launched } = await start();
@@ -823,6 +950,7 @@ export async function launch(
     } catch (problem) {
       if (problem instanceof NotStarted) {
         projects.release(requestId);
+        forget?.();
         throw problem;
       }
       if (!comparison) return ok(record);

@@ -8,21 +8,23 @@ import { plans } from "./data/plans.ts";
 import { projects, sources } from "./data/projects.ts";
 import { prs } from "./data/pulls.ts";
 import { tasks } from "./data/tasks.ts";
+import * as recipes from "./data/workflows.ts";
 
 // What the demo knows, until the page is loaded again.
 let data: Snapshot = {
   activity,
-  agents,
-  assignments,
-  bots,
+  agents: [...agents, ...recipes.agents],
+  assignments: [...assignments, ...recipes.assignments],
+  bots: [...bots, ...recipes.bots],
   errors: {},
   issues,
   plans,
-  projects,
-  prs,
-  sources,
+  projects: [...projects, recipes.project],
+  prs: [...prs, ...recipes.prs],
+  sources: [...sources, recipes.source],
   suggestions,
-  tasks,
+  tasks: [...tasks, ...recipes.tasks],
+  workflows: recipes.workflows,
 };
 
 let reread = () => {};

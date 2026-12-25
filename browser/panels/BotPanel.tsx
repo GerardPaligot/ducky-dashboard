@@ -13,6 +13,7 @@ import { agentEntry } from "../lib/work.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
 import { profileOf } from "../../shared/schema/profiles.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
+import { botAt, triggers, workflowOf } from "../../shared/workflows.ts";
 
 type Props = { project: DuckyProject; id: string };
 
@@ -42,6 +43,10 @@ function Details({ project, bot }: { project: DuckyProject; bot: Bot }) {
   const planned = (data.plans?.list ?? []).filter(
     (p) => p.request.bot?.id === bot.id,
   ).length;
+  const workflow = workflowOf(data.workflows?.saved, bot.sourceId);
+  const used = triggers.filter(
+    ({ id }) => botAt(id, workflow, [bot])?.id === bot.id,
+  );
   const change = useBotChange(() => {
     finish();
     report("Bot deleted");
@@ -86,6 +91,12 @@ function Details({ project, bot }: { project: DuckyProject; bot: Bot }) {
             Delete {bot.name}? {plannedNote(planned)} Its older agents keep its
             name.
           </p>
+          {used.map(({ id, title }) => (
+            <p key={id} className="waiting">
+              The trigger “{title}” of the workflow becomes empty and starts
+              nothing.
+            </p>
+          ))}
           <div className="flex flex-wrap gap-2">
             <button
               autoFocus

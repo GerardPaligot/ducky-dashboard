@@ -10,6 +10,8 @@ import { withProgress, type Facts } from "../shared/progress.ts";
 import { type Agent } from "../shared/schema/agents.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
+import { type ShownRun } from "../shared/schema/workflows.ts";
+import { followedAs } from "../shared/workflows.ts";
 import { isGone } from "./cleanup.ts";
 import { expandHome } from "./config.ts";
 import {
@@ -305,7 +307,11 @@ export function createProgress(
       ]);
       return { marked: readMarks(rows, work), work, pulls };
     },
-    apply(data: Snapshot, { marked, work, pulls }: Checked): Agent[] {
+    apply(
+      data: Snapshot,
+      { marked, work, pulls }: Checked,
+      runs: ShownRun[],
+    ): Agent[] {
       const linked = new Map<string, string[]>();
       for (const [url, agents] of prAgents(data))
         for (const { id } of agents)
@@ -347,6 +353,7 @@ export function createProgress(
         const { unpushed, worktreeProblem } = work.get(id) ?? {};
         return withProgress(agent, {
           marked: marked.has(id),
+          followed: followedAs(agent, runs, data.assignments),
           unpushed,
           worktreeProblem,
           completed: tasks.length > 0 && tasks.every((t) => t?.completed),

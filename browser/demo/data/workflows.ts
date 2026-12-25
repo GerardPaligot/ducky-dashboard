@@ -1,0 +1,244 @@
+import { type Thread } from "../../../shared/findings.ts";
+import { type Agent } from "../../../shared/schema/agents.ts";
+import { type Bot } from "../../../shared/schema/bots.ts";
+import { type Assignment } from "../../../shared/schema/launch.ts";
+import { type ProfileId } from "../../../shared/schema/profiles.ts";
+import {
+  type DuckyProject,
+  type SourceProject,
+} from "../../../shared/schema/projects.ts";
+import { type PR } from "../../../shared/schema/pulls.ts";
+import { type Snapshot } from "../../../shared/schema/snapshot.ts";
+import { type Task } from "../../../shared/schema/tasks.ts";
+import { type RunState } from "../../../shared/schema/workflows.ts";
+import { ago, commitId } from "./basics.ts";
+
+// A project whose bots continue the work of each other. Nothing here is in the other
+// projects of the demo.
+const repository = "example/recipes";
+
+export const source: SourceProject = {
+  orchestrators: ["paseo"],
+  id: "recipes",
+  name: "Recipes",
+  repository,
+  workspaceCount: 1,
+  enabled: true,
+  canStart: false,
+  workspaces: [{ id: "ws-6", name: "Main" }],
+};
+
+export const project: DuckyProject = {
+  id: "recipes",
+  sourceId: source.id,
+  workspaceId: "ws-6",
+  workspaceName: "Main",
+  tasks: { tracker: "github" },
+  name: "recipes",
+  repository,
+};
+
+const bot = (name: string, more: Partial<Bot>): Bot => ({
+  id: crypto.randomUUID(),
+  sourceId: source.id,
+  name,
+  picture: "bird",
+  job: "auto",
+  settings: { orchestrator: "paseo", account: "codex", provider: "codex" },
+  instructions: "",
+  comments: false,
+  ...more,
+});
+
+const claude = {
+  orchestrator: "paseo",
+  account: "claude",
+  provider: "claude",
+} as const;
+
+export const bots = [
+  bot("Cook", { instructions: "Keep each change small." }),
+  bot("Taster", {
+    picture: "cat",
+    job: "reviewer",
+    settings: claude,
+    comments: true,
+  }),
+  bot("Quiet taster", { picture: "fish", job: "reviewer", settings: claude }),
+  bot("Mender", { picture: "snail", job: "review-fixer" }),
+];
+
+const [writer, reviewer] = bots;
+
+const none = { tasks: [], unchecked: 0 };
+
+const task = (number: number, title: string, more?: Partial<Task>): Task => ({
+  id: repository + "#" + number,
+  title,
+  url: "",
+  project: project.name,
+  projects: [{ id: repository, name: project.name }],
+  relations: { blockedBy: none, blocking: none },
+  ...more,
+});
+
+const link = (number: number) =>
+  "https://github.com/" + repository + "/pull/" + number;
+
+// Where each task of the workflow is.
+const stages: {
+  id: string;
+  task: Task;
+  pull: number;
+  state: RunState;
+  reviewed: Agent["status"];
+}[] = [
+  {
+    id: "10000000-0000-4000-8000-000000000001",
+    task: task(32, "Print a shopping list"),
+    pull: 42,
+    state: { kind: "waiting", step: "review" },
+    reviewed: "running",
+  },
+  {
+    id: "10000000-0000-4000-8000-000000000002",
+    task: task(33, "Convert cups to grams"),
+    pull: 43,
+    state: { kind: "ready", at: ago(12), open: 1, fixed: true },
+    reviewed: "done",
+  },
+  {
+    id: "10000000-0000-4000-8000-000000000003",
+    task: task(34, "Keep the screen on while cooking"),
+    pull: 44,
+    state: {
+      kind: "stopped",
+      step: "review",
+      reason: "The agent of the review failed.",
+      at: ago(28),
+    },
+    reviewed: "failed",
+  },
+];
+
+export const tasks = [
+  // Nobody started it. It is the issue of somebody else, so only its project lists it.
+  task(31, "Scale a recipe for more people", { author: "sample-reader" }),
+  ...stages.map((s) => s.task),
+];
+
+export const prs = stages.map(({ task, pull }): PR => ({
+  number: pull,
+  headRefOid: commitId("c0" + pull),
+  baseRefName: "main",
+  isCrossRepository: false,
+  title: task.title,
+  url: link(pull),
+  branch: "recipes-" + pull,
+  taskId: task.id,
+  ci: "passed",
+  checks: [{ name: "Unit tests", status: "passed" }],
+  review: "pending",
+  mine: true,
+  conflicts: false,
+  mergeState: "approval",
+  unresolved: pull === 43 ? 1 : 0,
+  updatedAt: ago(15),
+}));
+
+export const threads: Record<string, Thread[]> = {
+  [link(43)]: [true, false].map((resolved, i) => ({
+    id: 701 + i,
+    resolved,
+    comments: 2,
+    answered: true,
+    robot: true,
+  })),
+};
+
+// The two agents of each task, and their launches.
+const workers = stages.flatMap(({ id, task, pull, reviewed }) =>
+  (
+    [
+      ["code", id, writer, "auto", "done", 95],
+      ["review", crypto.randomUUID(), reviewer, "reviewer", reviewed, 30],
+    ] as const
+  ).map(([step, requestId, bot, profile, status, minutes]) => ({
+    run: id,
+    step,
+    agent: {
+      id: `demo-recipes-${pull}-${step}`,
+      orchestrator: "paseo",
+      canStop: true,
+      canOpen: false,
+      launchId: requestId,
+      title: step === "code" ? task.title : "Review #" + pull,
+      workspace: { id: `recipes-${pull}-${step}`, name: task.title },
+      branch: step === "code" ? "recipes-" + pull : undefined,
+      prNumber: pull,
+      prRepository: repository,
+      prVia: "branch",
+      branchPRs: [link(pull)],
+      provider: bot.settings.provider,
+      account: bot.settings.account,
+      taskId: task.id,
+      taskLinks: [{ taskId: task.id, via: "agent" }],
+      status,
+      unread: status !== "running",
+      stage: status === "running" ? "Reading the change" : undefined,
+      updatedAt: ago(status === "running" ? 2 : minutes),
+    } satisfies Agent,
+    assignment: {
+      requestId,
+      projectId: project.id,
+      workspaceId: `recipes-${pull}-${step}`,
+      taskId: task.id,
+      botId: bot.id,
+      profile: profile as ProfileId,
+      orchestrator: "paseo",
+      provider: bot.settings.provider,
+      prNumber: step === "code" ? undefined : pull,
+      agentId: `demo-recipes-${pull}-${step}`,
+      createdAt: ago(minutes + 10),
+      status: "started",
+      workflow: step === "code" ? undefined : id,
+    } satisfies Assignment,
+  })),
+);
+
+export const agents: Agent[] = workers.map((w) => w.agent);
+
+export const assignments: Assignment[] = workers.map((w) => w.assignment);
+
+export const workflows: NonNullable<Snapshot["workflows"]> = {
+  saved: [
+    {
+      sourceId: source.id,
+      on: true,
+      openPR: true,
+      review: reviewer.id,
+      fix: "author",
+    },
+  ],
+  runs: stages.map(({ id, task, pull, state }) => ({
+    id,
+    projectId: project.id,
+    taskId: task.id,
+    title: task.title,
+    botId: writer.id,
+    createdAt: ago(105),
+    pull: { number: pull, url: link(pull) },
+    state,
+    steps: [
+      { id: "code", by: writer.id, requestId: id },
+      { id: "open", by: "author", requestId: crypto.randomUUID() },
+      {
+        id: "review",
+        by: reviewer.id,
+        requestId: workers.find((w) => w.run === id && w.step === "review")!
+          .assignment.requestId,
+      },
+      { id: "fix", by: "author", requestId: crypto.randomUUID() },
+    ],
+  })),
+};

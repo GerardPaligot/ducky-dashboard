@@ -94,7 +94,8 @@ export async function admit(
   req.setEncoding("utf8");
   for await (const part of req) {
     body += part;
-    if (body.length > 32768) return refuse(413, "Shorten the instruction.");
+    // A launch can hold four prompts, with the instructions of their bots.
+    if (body.length > 131_072) return refuse(413, "Shorten the instruction.");
   }
   try {
     return { url, route, params, device, value: JSON.parse(body) };

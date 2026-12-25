@@ -642,13 +642,13 @@ test("The start of a comparison is the latest commit of origin", async (t) => {
   const commit = f.push();
   assert.deepEqual(await s.start(), {
     status: 200,
-    body: { commit, latest: true },
+    body: { commit, base: "main", latest: true },
   });
   f.push();
   f.online(false);
   assert.deepEqual(await s.start(), {
     status: 200,
-    body: { commit, latest: false },
+    body: { commit, base: "main", latest: false },
   });
   git(f.root, "symbolic-ref", "--delete", "refs/remotes/origin/HEAD");
   assert.deepEqual(await s.start(), {

@@ -13,15 +13,18 @@ import { type Message, type Subscription } from "./push.ts";
 import { createChanges, share } from "./refresh.ts";
 import { type Answer } from "./route.ts";
 import { type Services } from "./services.ts";
+import { createSlots } from "./slots.ts";
 import { createSnapshots } from "./snapshots.ts";
 import { openStores } from "./storage/index.ts";
+import { createWorkflows } from "./workflows.ts";
 
 // What the routes share.
 export function createContext(services: Services, publicOrigin?: string) {
   // The page token.
   const csrf = randomBytes(32).toString("hex");
   const stores = openStores(services.dbPath);
-  const { bots, devices, plans, projects, tools } = stores;
+  const { bots, devices, plans, projects, tools, workflows } = stores;
+  const slots = createSlots(stores);
   const memory = createMemory();
   const read = (
     orchestrators: Orchestrator[],
@@ -101,6 +104,16 @@ export function createContext(services: Services, publicOrigin?: string) {
       projects,
       bots,
       plans,
+      workflows,
+      slots,
+      directory,
+      snapshots.projectSnapshot,
+    ),
+    workflowEngine: createWorkflows(
+      services,
+      stores,
+      slots,
+      agents.linkedAgents,
       directory,
       snapshots.projectSnapshot,
     ),

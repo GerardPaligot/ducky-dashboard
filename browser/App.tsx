@@ -25,7 +25,7 @@ import { type Popup } from "./lib/popup.ts";
 import { useSnapshots } from "./lib/snapshots.ts";
 import { useUpdate } from "./lib/update.ts";
 import { type View } from "./lib/view.ts";
-import { type Entry } from "./lib/work.ts";
+import { taskEntry, type Entry } from "./lib/work.ts";
 import { useWorktrees } from "./lib/worktrees.ts";
 import { pages } from "./pages/index.ts";
 import { Offline, PairDevice } from "./pages/Pairing.tsx";
@@ -103,7 +103,12 @@ export function App() {
     else history.replaceState(null, "", url);
     setTaskId(id);
   }
-  function open(entry: Entry) {
+  function open(asked: Entry) {
+    // A workflow is shown on its task.
+    const followed =
+      asked.kind === "Workflow" &&
+      [...tasks, ...data.tasks].find((t) => t.id === asked.value.taskId);
+    const entry = followed ? taskEntry(followed) : asked;
     const task = entry.kind === "Task" ? entry.value.id : undefined;
     // Only a task of the project on screen has an address there.
     if (project && tasks.some((t) => t.id === task)) {
@@ -132,7 +137,7 @@ export function App() {
     }
     setWanted(undefined);
     history.replaceState(null, "", location.pathname + location.search);
-    if (entry) show({ kind: "inspect", entry });
+    if (entry) open(entry);
     else notice.notify("This item is no longer open");
   }, [wanted, live.dataUpdatedAt]);
   useEffect(() => {
