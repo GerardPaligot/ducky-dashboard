@@ -83,6 +83,20 @@ await prove(async ({ page, map, base, shot }) => {
   await page.reload();
   await warning.waitFor();
   await shot("incomplete");
+  const ready = { blockedBy: related(), blocking: related() };
+  synthetic.tasks = Array.from({ length: 6 }, (_, i) => ({
+    ...synthetic.tasks[0],
+    id: String(200 + i),
+    title: `Ready task ${i + 1}`,
+    relations: ready,
+  }));
+  synthetic.errors = {};
+  await page.reload();
+  // The five first ones, and no more.
+  await next.getByText("Ready task 5").waitFor();
+  assert.equal(await next.locator(".row.task").count(), 5);
+  assert.equal(await next.getByText("Ready task 6").count(), 0);
+  synthetic.errors = { github: "Unavailable" };
   synthetic.tasks = [];
   await page.reload();
   await next.getByText("No task is ready to start.", { exact: true }).waitFor();

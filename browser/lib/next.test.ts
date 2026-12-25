@@ -120,6 +120,25 @@ test("The list says when Ducky could not check everything", () => {
   // It could not be suggested anyway.
   assert.equal(incomplete([unknown], {}, ["1"]), false);
   assert.equal(incomplete([task("1", { relations: undefined })]), true);
+  // A task that it could not read may be all that blocks this one.
+  const unread = (open: number): Partial<Task> => ({
+    relations: { blockedBy: relation(open, 1, 1), blocking: relation(0) },
+  });
+  assert.deepEqual(ids([task("1", unread(0))]), []);
+  assert.equal(incomplete([task("1", unread(0))]), true);
+  assert.equal(incomplete([task("1", unread(1))]), false);
+  assert.equal(incomplete([task("1", unread(0))], {}, ["1"]), false);
+  assert.equal(
+    incomplete([task("1", { ...unread(0), openSubtasks: 1 })]),
+    false,
+  );
+  // So may a linked pull request, unless it is known to be open.
+  const linked = { prUrls: ["https://github.com/example/tools/pull/9"] };
+  assert.equal(incomplete([task("1", linked)]), false);
+  const unsure = task("1", { ...linked, prsUnchecked: true });
+  assert.deepEqual(ids([unsure]), []);
+  assert.equal(incomplete([unsure]), true);
+  assert.equal(incomplete([{ ...unsure, ...blocked }]), false);
   const failed = ["asana", "githubTasks", "paseo", "orca", "github"] as const;
   for (const source of failed)
     assert.equal(incomplete([], { errors: { [source]: "Failed" } }), true);

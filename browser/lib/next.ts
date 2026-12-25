@@ -1,6 +1,7 @@
+import { taskPRs } from "../../shared/links.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
-import { mine, taskState } from "./work.ts";
+import { blockers, mine, taskState } from "./work.ts";
 
 export type Suggestion = { task: Task; reason: string; overdue: boolean };
 
@@ -19,13 +20,29 @@ function dueReason(left: number) {
   return left === 1 ? "Due tomorrow" : "Due in " + count(left, "day");
 }
 
+// Ducky could not read something about the task, and nothing that it knows keeps
+// the task from starting.
+function mayBeReady(task: Task, data: Snapshot, busy: Set<string>) {
+  const started =
+    busy.has(task.id) ||
+    taskPRs(task.id, data).length > 0 ||
+    (!!task.prUrls?.length && !task.prsUnchecked);
+  const blocked = blockers(task);
+  if (started || blocked?.open.length || task.openSubtasks) return false;
+  return (
+    !task.relations ||
+    !!blocked ||
+    task.openSubtasks === undefined ||
+    !!task.prsUnchecked
+  );
+}
+
 // The tasks to start first, and why.
 export function upNext(data: Snapshot, busy: Set<string>, now = new Date()) {
   const open = mine(data).filter((t) => !t.completed);
   const inState = (kind: "ready" | "blocked") =>
     open.filter((t) => taskState(t, data, busy)?.kind === kind);
-  const startable = inState("ready");
-  const ready = startable
+  const ready = inState("ready")
     .filter((t) => t.openSubtasks === 0)
     .map((task) => ({
       task,
@@ -53,7 +70,6 @@ export function upNext(data: Snapshot, busy: Set<string>, now = new Date()) {
     blocked: inState("blocked").length,
     incomplete:
       !!(asana || githubTasks || paseo || orca || github) ||
-      open.some((t) => !t.relations) ||
-      startable.some((t) => t.openSubtasks === undefined),
+      open.some((t) => mayBeReady(t, data, busy)),
   };
 }

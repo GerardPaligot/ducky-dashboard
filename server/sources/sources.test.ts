@@ -1622,6 +1622,29 @@ test("drops a task's link to a pull request that is no longer open", async (t) =
   assert.ok(reads.every((url) => url === link(14)));
 });
 
+test("says when a linked pull request could not be read and none is known to be open", async () => {
+  const link = (number: number) =>
+    "https://github.com/example/app/pull/" + number;
+  const unchecked = async (...numbers: number[]) => {
+    const row = { ...task, notes: numbers.map(link).join(" ") };
+    const { readSources } = createSources(async (command, args) => {
+      if (command === "gh" && args[1] === "view") {
+        if (args[2] === link(14)) throw Error("private");
+        return { state: args[2] === link(13) ? "OPEN" : "CLOSED" };
+      }
+      return args[0] === "tasks" ? { data: [row] } : fixture(command, args);
+    });
+    return !!(await readSources()).tasks[0]?.prsUnchecked;
+  };
+  assert.equal(await unchecked(14), true);
+  assert.equal(await unchecked(12, 14), true);
+  assert.equal(await unchecked(12), false);
+  assert.equal(await unchecked(13), false);
+  // 5 is in the list, so the task has started anyway.
+  assert.equal(await unchecked(5, 14), false);
+  assert.equal(await unchecked(13, 14), false);
+});
+
 test("A branch gives the open pull requests of its repository, not those of forks", async () => {
   const url = "https://github.com/team/mobile/pull/";
   const calls: string[][] = [];

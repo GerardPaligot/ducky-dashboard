@@ -28,6 +28,8 @@ export const task = z.object({
     )
     .optional(),
   prUrls: z.array(text).optional(),
+  // Ducky could not read a linked pull request, and knows no open one.
+  prsUnchecked: z.boolean().optional(),
   linkedOnly: z.boolean().optional(),
   // The GitHub login of whoever wrote the issue, unless it is the owner.
   author: text.optional(),
