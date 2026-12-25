@@ -70,6 +70,10 @@ test("PRs do not build on one that merges a long-lived branch", () => {
   assert.deepEqual(numbers([a, b, release, onA]), [[1, 3], [2], [8]]);
   assert.equal(below(a, [a, release]), undefined);
   assert.deepEqual(above(release, [a, b, release]), []);
+  // The default branch of the repository can have any name.
+  const fromTrunk = pr(9, "trunk", "production");
+  const change = pr(4, "d", "trunk", { intoDefault: true });
+  assert.deepEqual(numbers([change, fromTrunk]), [[4], [9]]);
 });
 
 test("Two PRs can build on the same one", () => {

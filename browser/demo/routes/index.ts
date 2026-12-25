@@ -8,6 +8,7 @@ export { conflicts } from "./conflicts.ts";
 export { devices } from "./devices.ts";
 export { issues } from "./issues.ts";
 export { launch } from "./launch.ts";
+export { merge } from "./merge.ts";
 export { notifications } from "./notifications.ts";
 export { plans } from "./plans.ts";
 export { projects } from "./projects.ts";

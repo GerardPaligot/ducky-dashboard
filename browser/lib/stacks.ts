@@ -1,13 +1,11 @@
-import { repositoryOf } from "../../shared/links.ts";
+import { longLived, repositoryOf } from "../../shared/links.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
-
-// One that merges such a branch is a release, not a change to build on.
-const longLived = new Set(["main", "master", "develop"]);
 
 // The pull request to merge before this one. A fork can use the same branch name.
 export const below = (pr: PR, prs: PR[]) =>
   prs.find(
     (p) =>
+      !pr.intoDefault &&
       p.branch === pr.baseRefName &&
       !longLived.has(p.branch) &&
       p.isCrossRepository === false &&

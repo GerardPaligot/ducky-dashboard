@@ -8,6 +8,9 @@ export const repositoryOf = (url: string) =>
     .match(/^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\//i)?.[1]
     ?.toLowerCase();
 
+// One that merges such a branch is a release, not a change to build on.
+export const longLived = new Set(["main", "master", "develop"]);
+
 // The PR an agent's number refers to. A bare number is only trusted when no other
 // repository's PR shares it, so list order never decides the match.
 export function agentPR<P extends Pick<PR, "number" | "url">>(

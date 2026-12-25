@@ -1665,6 +1665,9 @@ const threads = (pages: Record<string, [boolean[], string?]>) => ({
       Object.entries(pages).map(([name, [resolved, endCursor]]) => [
         name,
         {
+          isMergeQueueEnabled: false,
+          baseRepository: null,
+          baseRef: null,
           reviewThreads: {
             nodes: resolved.map((isResolved) => ({ isResolved })),
             pageInfo: {

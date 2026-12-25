@@ -13,6 +13,7 @@ import { Changes } from "../components/Changes.tsx";
 import { PlanDetails } from "../components/Plans.tsx";
 import { Conflicts } from "../components/Conflicts.tsx";
 import { AgentLink } from "../components/AgentLink.tsx";
+import { MergeButton, MergeState } from "../components/Merge.tsx";
 import { Publish } from "../components/Publish.tsx";
 import { TaskRelations, TaskState } from "../components/TaskState.tsx";
 import { Checks, Kept, Status } from "../components/ui.tsx";
@@ -104,6 +105,7 @@ function PullDetails({ pr, data }: { pr: PR; data: Snapshot }) {
         {reviewLabel[pr.review]}
       </div>
       {unresolvedLabel(pr) && <p>{unresolvedLabel(pr)}</p>}
+      <MergeState pr={pr} source={prEntry(pr)} />
       {neighbours.map(([relation, p]) => (
         <button
           className="row neighbour"
@@ -398,6 +400,11 @@ function Details({
                 )}
               </button>
               {entry.kind === "Task" && e.kind === "Agent" && publish(e.value)}
+              {entry.kind === "Task" && e.kind === "PR" && (
+                <div className="mb-3 empty:hidden">
+                  <MergeButton pr={e.value} source={entry} />
+                </div>
+              )}
             </Fragment>
           ))}
         </>

@@ -1,0 +1,79 @@
+import { linksTask } from "../../../shared/links.ts";
+import { mergeRefusal } from "../../../shared/merge.ts";
+import {
+  type MergeMethod,
+  type MergeOffer,
+  type MergeRequest,
+} from "../../../shared/schema/merges.ts";
+import { trackerOf } from "../../../shared/tasks.ts";
+import { below } from "../../lib/stacks.ts";
+import { notes } from "../data/basics.ts";
+import { Refusal, type Call, type Route } from "../route.ts";
+import { change, read } from "../state.ts";
+
+// Whether a pull request is in the notes, whose repository has its own rules.
+const inNotes = (url: string) => url.includes("/" + notes + "/");
+
+// The last method of each repository.
+const remembered = new Map<boolean, MergeMethod>();
+
+function offerOf(url: string | null): MergeOffer {
+  const { prs, tasks } = read();
+  const pr = prs.find((p) => p.url === url);
+  if (!pr) throw new Refusal(409, "This pull request is not open.");
+  const reason = mergeRefusal(pr, below(pr, prs));
+  if (reason) throw new Refusal(409, reason + ". Nothing was merged.");
+  const own = inNotes(pr.url);
+  return {
+    url: pr.url,
+    number: pr.number,
+    title: pr.title,
+    head: pr.headRefOid!,
+    base: pr.baseRefName!,
+    commits: 2,
+    files: 5,
+    closes: tasks
+      .filter(
+        (t) => !t.completed && trackerOf(t.id) === "github" && linksTask(pr, t),
+      )
+      .map(({ id, title }) => ({ id, title })),
+    unresolved: pr.unresolved,
+    methods: own ? ["squash"] : ["merge", "squash", "rebase"],
+    preferred: remembered.get(own) ?? (own ? "squash" : "merge"),
+    deletesBranch: !own,
+  };
+}
+
+export const merge: Route[] = [
+  {
+    method: "GET",
+    path: "/api/merge",
+    answer: ({ query }) => offerOf(query.get("url")),
+  },
+  {
+    method: "POST",
+    path: "/api/merge",
+    answer({ value: { url, head, base, method } }: Call<MergeRequest>) {
+      const offer = offerOf(url);
+      if (head !== offer.head || base !== offer.base)
+        throw new Refusal(
+          409,
+          "This pull request changed. Nothing was merged. Check it again.",
+        );
+      if (!offer.methods.includes(method))
+        throw new Refusal(
+          409,
+          "The repository does not allow this method. Nothing was merged.",
+        );
+      remembered.set(inNotes(url), method);
+      const closed = offer.closes.map(({ id }) => id);
+      change((old) => ({
+        ...old,
+        prs: old.prs.filter((p) => p.url !== url),
+        tasks: old.tasks.map((t) =>
+          closed.includes(t.id) ? { ...t, completed: true } : t,
+        ),
+      }));
+    },
+  },
+];
