@@ -9,6 +9,7 @@ import { withProgress } from "../../../shared/progress.ts";
 import { type Agent } from "../../../shared/schema/agents.ts";
 import { type Snapshot } from "../../../shared/schema/snapshot.ts";
 import { issueRepository } from "../../../shared/tasks.ts";
+import { followedAs } from "../../../shared/workflows.ts";
 import { merged, unreadable } from "../data/agents.ts";
 import { notes } from "../data/basics.ts";
 import { findingsIn } from "../findings.ts";
@@ -28,6 +29,7 @@ function labelled(data: Snapshot): Agent[] {
     );
     return withProgress(agent, {
       marked: marks.get(id) === updatedAt,
+      followed: followedAs(agent, data.workflows?.runs, data.assignments),
       unpushed: unsent && {
         files: unsent.files,
         commits: 0,

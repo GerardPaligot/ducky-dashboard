@@ -1,10 +1,6 @@
-import { sep } from "node:path";
-import { justLaunched, launchBranch } from "../shared/launch.ts";
+import { launchBranch } from "../shared/launch.ts";
 import { canPlan, planLimits } from "../shared/plans.ts";
-import {
-  type ApprovedLaunch,
-  type Assignment,
-} from "../shared/schema/launch.ts";
+import { type ApprovedLaunch } from "../shared/schema/launch.ts";
 import {
   type Condition,
   type Plan,
@@ -30,10 +26,12 @@ import {
   type Catalog,
 } from "./orchestrators/index.ts";
 import { type Projects, type Services } from "./services.ts";
+import { silent, type Slots } from "./slots.ts";
 import { RestrictedTask, UnknownAsanaSource } from "./sources/asana.ts";
 import { IssueProblem } from "./sources/github-issues.ts";
 import { type Bots } from "./storage/bots.ts";
 import { type Plans } from "./storage/plans.ts";
+import { type Workflows } from "./storage/workflows.ts";
 import { alone } from "./worktrees.ts";
 
 // `commit` is a merge that the new worktree must contain.
@@ -61,6 +59,8 @@ export function createPlanner(
   projects: Projects,
   bots: Bots,
   plans: Plans,
+  workflows: Workflows,
+  slots: Slots,
   directory: () => Promise<Catalog>,
   projectSnapshot: (
     project: DuckyProject,
@@ -86,15 +86,13 @@ export function createPlanner(
       services,
       projects,
       bots,
+      workflows,
       catalog,
       directory,
       projectSnapshot,
       value,
       how,
     );
-
-  const silent = (catalog: Catalog, tool: OrchestratorId) =>
-    catalog.errors.includes(tool) || catalog.absent.includes(tool);
 
   async function readTask(id: string, repository: string) {
     try {
@@ -271,37 +269,6 @@ export function createPlanner(
     return true;
   }
 
-  // Whether an agent that Ducky started by itself still takes a place.
-  function busy(record: Assignment, catalog: Catalog) {
-    const { requestId, agentId, workspaceId, orchestrator } = record;
-    // Every chat in the same Orca worktree has the same launch ID.
-    const agents = catalog.agents.filter(
-      (a) => a.id === agentId || a.launchId === requestId,
-    );
-    if (agents.some((a) => ["running", "waiting"].includes(a.status)))
-      return true;
-    if (agents.some((a) => !agentId || a.id === agentId)) return false;
-    // Agents of hidden projects are only here.
-    if (
-      workspaceId &&
-      catalog.working.some(
-        (path) => path === workspaceId || path.startsWith(workspaceId + sep),
-      )
-    )
-      return true;
-    if (silent(catalog, orchestrator)) return !record.ended;
-    return justLaunched(record) || (!agentId && !!plans.get(requestId));
-  }
-
-  // What holds back every start, however ready the plan is.
-  const held = (catalog: Catalog, id: string) =>
-    plans.paused()
-      ? "Planned starts are paused in Settings."
-      : projects.planned().filter((a) => a.requestId !== id && busy(a, catalog))
-            .length >= planLimits.running
-        ? `${planLimits.running} planned agents are running, or cannot be checked.`
-        : undefined;
-
   async function judge(
     plan: Plan,
     catalog: Catalog,
@@ -326,7 +293,7 @@ export function createPlanner(
   ): Promise<Verdict | undefined> {
     const early = await judge(plan, first);
     if (early.verdict.kind !== "ready" || !early.project) return early.verdict;
-    const note = held(first, plan.id);
+    const note = slots.held(first, plan.id);
     if (note) return wait(note);
     const prepared = await prepare(plan, early.project, first);
     if (prepared.kind !== "ready") return prepared;
@@ -361,9 +328,10 @@ export function createPlanner(
         start(plan.request, catalog, {
           planned: true,
           approvedBot: true,
+          approvedSteps: true,
           gate: () => {
             late =
-              held(catalog, plan.id) ??
+              slots.held(catalog, plan.id) ??
               (Date.now() - checkedAt > fresh
                 ? "The start took too long, so Ducky checks again."
                 : undefined);
@@ -517,6 +485,7 @@ export function createPlanner(
         start(plan.request, catalog, {
           asApproved: true,
           approvedBot: true,
+          approvedSteps: true,
           askedAt,
           gate: () => (plans.get(id) ? undefined : "This plan was cancelled."),
         }),
@@ -530,13 +499,9 @@ export function createPlanner(
     async tick() {
       const list = plans.list();
       // A start counts until Ducky saw its agent at rest, also without a plan.
-      if (!list.length && projects.planned().every((a) => a.ended)) return;
+      if (!list.length && !slots.inUse()) return;
       const catalog = await directory();
-      for (const record of projects.planned()) {
-        const ended = !busy(record, catalog);
-        if (!silent(catalog, record.orchestrator) && ended !== !!record.ended)
-          projects.confirm({ ...record, ended });
-      }
+      slots.settle(catalog);
       await Promise.all(
         list.map(({ id }) =>
           turn(id, async () => {

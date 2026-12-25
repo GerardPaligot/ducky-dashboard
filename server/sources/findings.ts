@@ -9,6 +9,17 @@ const answer = z.object({
     repository: z.object({
       pullRequest: z.object({
         headRefOid: z.string(),
+        reviews: z
+          .object({
+            nodes: z.array(
+              z.object({
+                viewerDidAuthor: z.boolean(),
+                body: z.string(),
+                commit: z.object({ oid: z.string() }).nullable(),
+              }),
+            ),
+          })
+          .optional(),
         reviewThreads: z.object({
           nodes: z.array(
             z.object({
@@ -44,6 +55,7 @@ export async function readThreads(
 ): Promise<Findings> {
   if (!validRepository(repository)) throw Error("Invalid GitHub repository");
   const threads: Thread[] = [];
+  const inText: string[] = [];
   let head: string | undefined;
   let after = "";
   for (;;) {
@@ -51,12 +63,15 @@ export async function readThreads(
       await graphql(
         read,
         repository,
-        `repository(owner: $owner, name: $name) { pullRequest(number: ${number}) { headRefOid reviewThreads(first: 100${after && ", after: " + JSON.stringify(after)}) { nodes { isResolved comments(first: 50) { totalCount nodes { fullDatabaseId viewerDidAuthor body } } } pageInfo { hasNextPage endCursor } } } }`,
+        `repository(owner: $owner, name: $name) { pullRequest(number: ${number}) { headRefOid ${after ? "" : "reviews(last: 100) { nodes { viewerDidAuthor body commit { oid } } } "}reviewThreads(first: 100${after && ", after: " + JSON.stringify(after)}) { nodes { isResolved comments(first: 50) { totalCount nodes { fullDatabaseId viewerDidAuthor body } } } pageInfo { hasNextPage endCursor } } } }`,
       ),
     ).data.repository;
     head ??= pr.headRefOid;
     // The pages must be about one commit.
     if (head !== pr.headRefOid) throw Error("The pull request changed");
+    for (const { viewerDidAuthor, body, commit } of pr.reviews?.nodes ?? [])
+      if (viewerDidAuthor && body.trim().endsWith("🤖") && commit)
+        inText.push(commit.oid);
     for (const { isResolved, comments } of pr.reviewThreads.nodes) {
       const robots = comments.nodes.map(
         (c) => c.viewerDidAuthor && c.body.trim().endsWith("🤖"),
@@ -74,7 +89,7 @@ export async function readThreads(
       });
     }
     const { hasNextPage, endCursor } = pr.reviewThreads.pageInfo;
-    if (!hasNextPage) return { head, threads };
+    if (!hasNextPage) return { head, threads, inText };
     if (!endCursor) throw Error("Incomplete review threads");
     after = endCursor;
   }

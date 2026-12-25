@@ -9,6 +9,7 @@ import { openProgress } from "./progress.ts";
 import { openProjects } from "./projects.ts";
 import { openPulls } from "./pulls.ts";
 import { openTools } from "./tools.ts";
+import { openWorkflows } from "./workflows.ts";
 
 // Without a path, nothing outlives the server.
 export function openStores(dbPath?: string) {
@@ -26,6 +27,7 @@ export function openStores(dbPath?: string) {
     projects: openProjects(path),
     pulls: openPulls(path),
     tools: openTools(path),
+    workflows: openWorkflows(path),
   };
   return {
     ...stores,

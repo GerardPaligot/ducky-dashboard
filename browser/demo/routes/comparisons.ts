@@ -2,15 +2,21 @@ import {
   type ComparisonStart,
   type KeptRequest,
 } from "../../../shared/schema/comparisons.ts";
+import { repository } from "../data/basics.ts";
 import { comparedCommit } from "../data/launches.ts";
 import { type Call, type Route } from "../route.ts";
 import { change } from "../state.ts";
+import { projectOf } from "./projects.ts";
 
 export const comparisons: Route[] = [
   {
     method: "GET",
     path: "/api/projects/:id/start",
-    answer: (): ComparisonStart => ({ commit: comparedCommit, latest: true }),
+    answer: ({ params }): ComparisonStart => ({
+      commit: comparedCommit,
+      latest: true,
+      base: projectOf(params.id).repository === repository ? "develop" : "main",
+    }),
   },
   {
     method: "POST",

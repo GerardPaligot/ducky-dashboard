@@ -4,6 +4,7 @@ import { toggleOutage } from "../demo/routes/projects.ts";
 import { demoMode } from "../lib/connection.ts";
 import { botsOf } from "../../shared/bots.ts";
 import { ProjectBots } from "../components/ProjectBots.tsx";
+import { ProjectWorkflow } from "../components/ProjectWorkflow.tsx";
 import { useDucky } from "../lib/ducky.ts";
 import { Agents } from "../components/Agents.tsx";
 import { Empty, Section, Status } from "../components/ui.tsx";
@@ -42,6 +43,7 @@ export function ProjectDetail({
     [taskTab, tasks.length],
     ["Agents", data.agents.length],
     ["Bots", botsOf(overview.bots, project.sourceId).length],
+    ["Workflow", undefined],
     ["Pull requests", data.prs.length],
     ["Activity", recent.length],
   ] as const;
@@ -140,6 +142,9 @@ export function ProjectDetail({
         </div>
       )}
       {tab === "Bots" && <ProjectBots project={project} />}
+      {tab === "Workflow" && (
+        <ProjectWorkflow project={project} showBots={() => setTab("Bots")} />
+      )}
       {tab === "Pull requests" && (
         <>
           <p className="muted">

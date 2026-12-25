@@ -172,7 +172,7 @@ If GitHub, Asana, Paseo or Orca does not answer, the agent waits and its card sa
 
 **Start now** then sends the prompt that you approved, even if a new one would be different. If a start is not confirmed, Ducky never tries again. Check the orchestrator, then choose **Dismiss**.
 
-To pause every planned start, open [Settings](http://127.0.0.1:4179/#settings) and turn **Start planned agents** off. **Start now** still works.
+To pause every planned start, open [Settings](http://127.0.0.1:4179/#settings) and turn **Start planned agents** off. **Start now** still works. This also pauses every [workflow](#let-the-bots-continue-the-work-of-each-other).
 
 Paseo also calls an agent finished when you stop it. Ducky reads Paseo's local record of the conversation to tell the two apart, so it cannot wait for an agent on another host. **Review fixer**, a [fix of conflicts](#fix-the-conflicts-of-a-pull-request) and a [send of findings](#send-the-findings-of-a-review-to-the-author) cannot be planned, because they can push. Neither can a message to an existing agent. A planned **PR reviewer** can post comments. It does not start if your GitHub account or the visibility of the repository changed. A planned agent always gets a new worktree, also when you give it a pull request.
 
@@ -221,6 +221,29 @@ When the agent ended, the panel says how many comments are resolved, how many it
 If the author cannot take them, the page says why and offers **Start another agent**, which opens [the form for feedback](#post-the-review-on-github). This is the case when it is working, unknown, on another branch, or when its worktree has changes or commits that GitHub lacks. The button is not offered while a review of the pull request is running, while another agent addresses its feedback or solves its conflicts, or for the branch of a fork.
 
 Ducky reads the pull request again before it sends. If it has a new commit or other robot comments, nothing is sent. Look at the pull request again first. Two clicks, or two devices, send the message once. If a message is not confirmed, Ducky never sends it again. Check the agent in Paseo or Orca.
+
+### Let the bots continue the work of each other
+
+A workflow says once which bot continues when another one finishes. A task then goes from its start to a reviewed and fixed pull request without messages from you. Try the [sample project](http://127.0.0.1:4179/?demo#projects/recipes).
+
+1. Open a project and choose **Workflow**. Drag a bot to a trigger, or choose it in the menu of the trigger.
+   - **A pull request opens** takes a bot that reviews a pull request.
+   - **A review has findings** takes **The bot that wrote the code**, or a bot that addresses feedback. It needs a reviewer that can [post its findings on GitHub](#post-the-review-on-github).
+   - An empty trigger starts nothing.
+2. To let Ducky ask for the pull request, select **Open the pull request without asking me**. Otherwise the workflow waits until you choose **Open PR**. The agent opens nothing if its work is not finished, if it has a question or if a check fails. The task then needs you.
+3. Turn the workflow of the project on. It is off at first.
+4. Start a bot that writes code on a task. **Follow the workflow** is on, and you can turn it off for this task. The form lists the next steps with their bots and prompts. Ducky adds only the number of the pull request, its commit and the findings, because they are not known yet.
+
+The task shows its steps, the step it is at and what it waits for. The steps continue without an open page.
+
+- The review starts when the pull request of this task opens, also when you open it by hand. A draft waits until it is ready for review. The reviewer gets a new worktree.
+- If the review posted findings, they are sent once. After the fix, the task is ready for you, with the number of findings that stay open. Ducky never starts a second round and never merges.
+- You receive one notification, when the task is ready or when the workflow stops. An agent that finished does not need you while the next step can start.
+- The workflow stops and says why if an agent fails or is stopped, if the pull request is closed, if someone else pushes to it, if an account or a model is not available, or after 14 days. You can then do the next step by hand. If GitHub, Asana, Paseo or Orca does not answer, it waits.
+- **Stop the workflow** ends it for one task. The agent that is working continues.
+- A change of the workflow or of a bot applies to the next tasks. If you delete a bot, its trigger becomes empty.
+- At most three agents that Ducky starts by itself run at the same time, planned ones included. **Start planned agents** in [Settings](http://127.0.0.1:4179/#settings) also pauses every workflow.
+- The workflow acts only on a task that you started with **Follow the workflow**, and only on its own pull request. A comparison has no workflow.
 
 ### Compare two agents on one task
 
@@ -294,19 +317,19 @@ npm run release -- restore                           # lists the copies
 npm run release -- restore daily-2026-01-31.sqlite   # uses that copy
 ```
 
-You lose what changed in Ducky since that copy, such as project links and paired devices. The replaced database stays in `replaced.sqlite` until the next restore. If the copy has planned agents, Ducky pauses them, because some may have started since. Check **Overview**, cancel those, then turn **Start planned agents** on in **Settings**. Tasks, issues and pull requests are not affected. The copies are on this Mac only, so they do not help if you lose it. They hold work data, so do not put them on a server or in a cloud folder.
+You lose what changed in Ducky since that copy, such as project links and paired devices. The replaced database stays in `replaced.sqlite` until the next restore. If the copy has planned agents or workflows that continue, Ducky pauses them, because some agents may have started since. Check **Overview**, cancel those, then turn **Start planned agents** on in **Settings**. Tasks, issues and pull requests are not affected. The copies are on this Mac only, so they do not help if you lose it. They hold work data, so do not put them on a server or in a cloud folder.
 
 ### Turn on notifications
 
 1. On an iPhone or iPad, open Ducky in Safari and choose **Share**, then **Add to Home Screen**. Open Ducky from its icon and pair it again, because it does not share Safari's access. Other browsers can skip this step.
 2. On the device, open **Settings** and choose **Turn on notifications**. A first notification confirms that it works.
-3. Choose what to receive. **Agents** covers a run that finishes, fails or needs input, and a planned agent that starts or needs you. **Pull requests** covers failed CI, new conflicts, requested changes and requests for your review. If Paseo or Orca already notify you about agents, turn **Agents** off.
+3. Choose what to receive. **Agents** covers a run that finishes, fails or needs input, a planned agent that starts or needs you, and a workflow that is ready or stops. **Pull requests** covers failed CI, new conflicts, requested changes and requests for your review. If Paseo or Orca already notify you about agents, turn **Agents** off.
 
 Your Mac must be awake. It checks for changes every minute and sends each notification, encrypted, through Apple's, Google's, Mozilla's or Microsoft's service. Titles are left out unless you choose **Show titles**. Removing a device also stops its notifications.
 
 ## See what changed while you were away
 
-After 15 minutes without using Ducky, **Overview** starts with **Since you left**. It lists the latest change of each agent, pull request and task: finished or failed runs, CI failures, new conflicts, reviews, merged pull requests, new tasks, and planned agents that started or need you. Linking a project does not list the tasks it already has. Choose **Dismiss** to clear it. Each browser keeps its own list. Ducky keeps seven days of changes, and shows the latest 100.
+After 15 minutes without using Ducky, **Overview** starts with **Since you left**. It lists the latest change of each agent, pull request and task: finished or failed runs, CI failures, new conflicts, reviews, merged pull requests, new tasks, planned agents that started or need you, and workflows that are ready or stopped. Linking a project does not list the tasks it already has. Choose **Dismiss** to clear it. Each browser keeps its own list. Ducky keeps seven days of changes, and shows the latest 100.
 
 ## Read an agent's answer
 
@@ -377,7 +400,7 @@ If Paseo, Orca or Git does not answer, your linked projects stay in the list and
 
 - You can still read the last known tasks, agents and pull requests. If Ducky restarted since the last answer, it shows the saved name and repository, and agents can be missing.
 - Actions that need the silent tool are disabled and give the reason. If the other tool also knows the project, you can start a new agent there.
-- A planned agent waits. It is not cancelled.
+- A planned agent waits. It is not cancelled. A workflow waits too, and says for what.
 - You get no notification, and nothing appears in **Since you left**, because a tool stopped or came back.
 - The same applies to a tool that answered before and is not found now, for example while it updates. If you removed it for good, take it out of `DUCKY_ORCHESTRATORS` and restart Ducky.
 

@@ -14,6 +14,7 @@ import {
 } from "./BotChoice.tsx";
 import { BotForm } from "./BotForm.tsx";
 import { useCommenter } from "./Commenter.tsx";
+import { FollowOption, useNextSteps } from "./NextSteps.tsx";
 import { firstOrchestrator } from "./OrchestratorSelect.tsx";
 import { ConditionPicker, conditionItem } from "./Plans.tsx";
 import { RunDefaults, startOfRun } from "./RunDefaults.tsx";
@@ -21,7 +22,6 @@ import { BlockedBy, RelatedOption } from "./TaskState.tsx";
 import { TooLong } from "./TooLong.tsx";
 import { demoMode, read } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { type Launch } from "../lib/launch.ts";
 import { useTask } from "../lib/task.ts";
 import { blockers, linkedTasks, projectFor, type Entry } from "../lib/work.ts";
 import {
@@ -36,7 +36,11 @@ import { canPlan, planLimits } from "../../shared/plans.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
 import { authorOffer } from "../../shared/schema/conflicts.ts";
-import { instructionLimit, promptLimit } from "../../shared/schema/launch.ts";
+import {
+  instructionLimit,
+  promptLimit,
+  type ApprovedLaunch,
+} from "../../shared/schema/launch.ts";
 import { type Condition } from "../../shared/schema/plans.ts";
 import {
   profileOf,
@@ -68,7 +72,7 @@ type AgentProps = {
       // The agents of every project, and how many are planned.
       agents: Agent[];
       planned: number;
-      submit: (value: Launch, condition?: Condition) => void;
+      submit: (value: ApprovedLaunch, condition?: Condition) => void;
     }
   | {
       entry?: Entry;
@@ -283,6 +287,11 @@ export function NewAgent(props: AgentProps) {
       revision: pr?.headRefOid,
       comments,
     };
+  const next = useNextSteps(
+    project,
+    request || undefined,
+    !plan || !!plan.request.workflow,
+  );
   const bound = entry?.kind === "Task" ? projectFor(entry, data) : undefined;
   const base = project
     ? "origin/HEAD"
@@ -346,12 +355,16 @@ export function NewAgent(props: AgentProps) {
     author.isFetching ||
     offer.isFetching ||
     (posting && !comments) ||
+    next.blocked ||
     (!pr && (!!selected?.requiresPR || !!number)) ||
     (required && !instructions.trim());
   function submit() {
     if ("project" in props) {
       if (request)
-        props.submit({ ...request, prompt }, planning ? awaited : undefined);
+        props.submit(
+          { ...request, prompt, workflow: next.steps },
+          planning ? awaited : undefined,
+        );
     } else
       props.submit({
         ...global,
@@ -648,6 +661,7 @@ export function NewAgent(props: AgentProps) {
             )}
           </fieldset>
         )}
+        <FollowOption next={next} />
         {profile === "review-fixer" && <p>{feedback}</p>}
         {profile === "challenger" && (
           <p>

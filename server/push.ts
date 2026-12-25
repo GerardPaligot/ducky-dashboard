@@ -60,6 +60,8 @@ const agentAlerts: ActivityKind[] = [
   "agent-finished",
   "plan-started",
   "plan-attention",
+  "workflow-ready",
+  "workflow-stopped",
 ];
 
 const prAlerts: ActivityKind[] = [

@@ -688,7 +688,7 @@ export async function startCommit(
     "--verify",
     ref + "^{commit}",
   ).catch(() => null);
-  return commit ? { commit, latest } : null;
+  return commit ? { commit, latest, base: branch } : null;
 }
 
 export const uncommitted = (cwd: string) =>

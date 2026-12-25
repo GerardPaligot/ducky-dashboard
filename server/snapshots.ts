@@ -14,6 +14,7 @@ import { type LinkedProject } from "../shared/schema/projects.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import { type Unsent } from "../shared/schema/publish.ts";
 import { snapshot, type Snapshot } from "../shared/schema/snapshot.ts";
+import { showRun } from "../shared/workflows.ts";
 import { type Agents } from "./agents.ts";
 import { connect, localReferences } from "./connections.ts";
 import { readFindings } from "./findings.ts";
@@ -40,7 +41,16 @@ export function createSnapshots(
   { isTask, assignedAgents, linkedAgents }: Agents,
   csrf: string,
 ) {
-  const { activity, backups, bots, cleared, plans, projects, pulls } = stores;
+  const {
+    activity,
+    backups,
+    bots,
+    cleared,
+    plans,
+    projects,
+    pulls,
+    workflows,
+  } = stores;
   const progress = createProgress(services, stores);
   // The work to send of each agent, until Git reads its project again.
   const lastUnsent = new Map<string, Unsent | undefined>();
@@ -92,10 +102,16 @@ export function createSnapshots(
     // What was cleared stays, but a missing agent could change what is next.
     if (sure) {
       const assignments = projects.allAssignments();
+      const opened = new Set(
+        workflows.runs().map(({ next }) => next.open?.requestId),
+      );
       cleared.clear(
         findCleared({ ...data, assignments }, [
           ...launchStarts(assignments, projects.list()),
-          ...publicationStarts(projects.lastPublications()),
+          // The owner did not send the message of a workflow.
+          ...publicationStarts(
+            projects.lastPublications().filter((p) => !opened.has(p.requestId)),
+          ),
           ...projects.taskRuns().flatMap(({ agentId, ...run }) =>
             agentId && run.askedAt && run.profile
               ? [
@@ -346,9 +362,11 @@ export function createSnapshots(
       unchecked,
       !catalog.errors.length && !catalog.older.length,
     );
+    const runs = workflows.runs().map(showRun);
     return snapshot.parse({
       ...result,
-      agents: progress.apply({ ...result, agents }, checked),
+      agents: progress.apply({ ...result, agents }, checked, runs),
+      workflows: { saved: workflows.list(), runs },
       // Read last, so that a refresh after a change has them.
       bots: bots.list(),
       suggestions: bots.suggestions(),

@@ -184,11 +184,12 @@ export function openProjects(path: string) {
         .get(requestId);
       return row && assignment.parse(JSON.parse(z.string().parse(row.record)));
     },
-    // Those of hidden projects too, because their agents still run.
-    planned(): Assignment[] {
+    // What Ducky started without a click, from a plan or a workflow. Those of hidden
+    // projects too, because their agents still run.
+    unattended(): Assignment[] {
       return db
         .prepare(
-          "SELECT record FROM assignments WHERE json_extract(record, '$.planned')",
+          "SELECT record FROM assignments WHERE json_extract(record, '$.planned') OR json_extract(record, '$.workflow') IS NOT NULL",
         )
         .all()
         .map((row) =>
@@ -249,6 +250,12 @@ export function openProjects(path: string) {
     // The same, unless GitHub has its work since.
     publications(): Publication[] {
       return this.lastPublications().filter((p) => !p.done);
+    },
+    publication(requestId: string): Publication | undefined {
+      const row = db
+        .prepare("SELECT record FROM publications WHERE requestId=?")
+        .get(requestId);
+      return row && toPublication(row);
     },
     // Null when the ID belongs to another request.
     previousPublication(requestId: string, digest: string) {

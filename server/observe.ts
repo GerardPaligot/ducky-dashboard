@@ -13,10 +13,13 @@ export async function observe(ducky: Context) {
     plans,
     projects,
     services,
+    workflowEngine,
+    workflows,
   } = ducky;
   backups.keepDaily();
-  const planned = () => JSON.stringify([plans.list(), projects.planned()]);
-  const before = planned();
+  const started = () =>
+    JSON.stringify([plans.list(), projects.unattended(), workflows.runs()]);
+  const before = started();
   // First, so that what it starts or stops is in this refresh. A source that
   // fails below must not hold it back either.
   await planner
@@ -24,8 +27,13 @@ export async function observe(ducky: Context) {
     .catch(() =>
       process.stderr.write("Ducky could not check the planned agents.\n"),
     );
-  // A plan can wait for days, and pages keep their result meanwhile.
-  if (planned() !== before) ducky.changed();
+  await workflowEngine
+    .tick()
+    .catch(() =>
+      process.stderr.write("Ducky could not check the workflows.\n"),
+    );
+  // Both can wait for days, and pages keep their result meanwhile.
+  if (started() !== before) ducky.changed();
   let data = await overview.recent();
   // This refresh may have found lists that expired. The news is in the new ones.
   if (await services.arrived()) data = await overview.next();

@@ -24,6 +24,8 @@ export function publishPrompt(
   return [
     `Send your work to GitHub. This is explicit permission for this action only: commit your work, push \`${branch}\` to origin and ${goal}. It replaces the earlier instruction not to publish.`,
     `Before anything else, check that this worktree is on \`${branch}\`, that origin fetches from and pushes to ${repository}, and that \`${branch}\` is not the default branch. Stop on any mismatch.`,
+    !prNumber &&
+      "If your work is not finished, or if you have a question, open nothing and say so in your answer.",
     "Run the checks of the project first. If one fails or cannot run, stop without pushing and report it.",
     "Commit only your own work. Leave other changes uncommitted and name them in your report. Stop if the branch has unpushed commits that are not yours.",
     prNumber

@@ -83,6 +83,27 @@ test("reads the threads that a robot started, and who wrote in them", async () =
   assert.match(queries[1], /number: 7\).*after: "next"/);
 });
 
+test("names the commits whose review has a robot finding in its text", async () => {
+  const review = (body: string, oid: string, viewerDidAuthor = true) => ({
+    ...{ body, viewerDidAuthor, commit: { oid } },
+  });
+  const answer = page([]);
+  Object.assign(answer.data.repository.pullRequest, {
+    reviews: {
+      nodes: [
+        review("fix(app): close it 🤖\n", "one"),
+        review("A note of the owner", "two"),
+        review("fix: a stranger 🤖", "three", false),
+        review("", "four"),
+      ],
+    },
+  });
+  const { readFindings } = createSources(async () => answer);
+  const found = await readFindings("example/app", 7, "", quiet);
+  assert.deepEqual(found.inText, ["one"]);
+  assert.doesNotMatch(JSON.stringify(found), /close it/);
+});
+
 test("reads the threads again only for a change or a decision", async () => {
   let calls = 0;
   const { readFindings } = createSources(async () => {

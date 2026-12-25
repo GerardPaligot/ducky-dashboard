@@ -9,6 +9,7 @@ export const launch: Routes = ({
   projectSnapshot,
   projects,
   services,
+  workflows,
 }) => [
   {
     method: "GET",
@@ -37,6 +38,7 @@ export const launch: Routes = ({
         services,
         projects,
         bots,
+        workflows,
         await directory(),
         directory,
         projectSnapshot,

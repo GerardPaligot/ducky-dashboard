@@ -2,7 +2,7 @@ import { nameTaken } from "../../shared/bots.ts";
 import { botRequest } from "../../shared/schema/bots.ts";
 import { ok, refuse, type Routes } from "../route.ts";
 
-export const bots: Routes = ({ bots, projects }) => [
+export const bots: Routes = ({ bots, projects, workflows }) => [
   {
     method: "POST",
     path: "/api/bots",
@@ -14,6 +14,7 @@ export const bots: Routes = ({ bots, projects }) => [
       const request = parsed.data;
       if (request.type === "delete") {
         bots.remove(request.id);
+        workflows.removeBot(request.id);
         return ok();
       }
       const enabled = projects.enabled();

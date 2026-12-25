@@ -25,7 +25,12 @@ export type Thread = {
   robot: boolean;
 };
 
-export type Findings = { head: string; threads: Thread[] };
+export type Findings = {
+  head: string;
+  threads: Thread[];
+  // The commits with a robot review whose text has a finding, which has no thread.
+  inText?: string[];
+};
 
 export const openThreads = ({ threads }: Findings) =>
   threads.filter((t) => t.robot && !t.resolved).sort((a, b) => a.id - b.id);

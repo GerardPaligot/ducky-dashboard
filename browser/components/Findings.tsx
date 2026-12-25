@@ -25,6 +25,7 @@ import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { orchestratorNames, provider } from "../../shared/schema/tools.ts";
+import { goesOn } from "../../shared/workflows.ts";
 import { Status } from "./ui.tsx";
 
 const comments = (count: number) =>
@@ -219,14 +220,23 @@ export function Findings({
     const source = { kind: "PR" as const, value: pr };
     const home = project ?? projectFor(source, data);
     const pending = sent?.state === "working" || sent?.state === "uncertain";
+    // Two agents must not get the same findings.
+    const followed = overview.workflows?.runs.some(
+      (r) =>
+        r.pull?.url.toLowerCase() === pr.url.toLowerCase() &&
+        goesOn(r) &&
+        r.steps.some((s) => s.id === "fix"),
+    );
     const refusal = reviewing
       ? "A review is still running. You can send them when it ends."
       : fixing
         ? "An agent is already fixing this pull request. You can send them when it ends."
-        : !canFixFeedback(pr)
-          ? worktreeReasons.branch
-          : home?.repository.toLowerCase() !== repository &&
-            "To send them, link its repository as a project or open it from its project.";
+        : followed
+          ? "The workflow of its task sends them."
+          : !canFixFeedback(pr)
+            ? worktreeReasons.branch
+            : home?.repository.toLowerCase() !== repository &&
+              "To send them, link its repository as a project or open it from its project.";
     return (
       <div className="findings" key={pr.url}>
         <p>

@@ -16,6 +16,7 @@ import { Findings } from "../components/Findings.tsx";
 import { MergeButton } from "../components/Merge.tsx";
 import { Publish } from "../components/Publish.tsx";
 import { TaskRelations, TaskState } from "../components/TaskState.tsx";
+import { TaskWorkflow } from "../components/TaskWorkflow.tsx";
 import {
   FinishedAgents,
   Progress,
@@ -190,6 +191,7 @@ function TaskPanel({ project, task }: { project: DuckyProject; task: Task }) {
           </a>
         )}
       </div>
+      <TaskWorkflow taskId={task.id} />
       <Conflicts
         prs={prs}
         data={data}

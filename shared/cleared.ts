@@ -36,14 +36,14 @@ export const startedProfile = (id: ProfileId) =>
     ? "you sent the findings of a review"
     : "you started " + profiles.find((p) => p.id === id)!.label;
 
-// A planned agent starts without a click, so the owner may not have seen the
-// result before it.
+// A plan or a workflow starts an agent without a click, so the owner may not have seen
+// the result before it.
 export const launchStarts = (
   assignments: Assignment[],
   projects: Pick<DuckyProject, "id" | "repository">[],
 ): Start[] =>
   assignments.flatMap((a): Start[] => {
-    if (a.status !== "started" || a.planned) return [];
+    if (a.status !== "started" || a.planned || a.workflow) return [];
     const start = {
       at: a.askedAt ?? a.createdAt,
       what: a.botId ? "you started a bot" : startedProfile(a.profile),

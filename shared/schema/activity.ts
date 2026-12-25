@@ -15,6 +15,8 @@ export const activityKind = z.enum([
   "task-added",
   "plan-started",
   "plan-attention",
+  "workflow-ready",
+  "workflow-stopped",
 ]);
 
 export type ActivityKind = z.infer<typeof activityKind>;

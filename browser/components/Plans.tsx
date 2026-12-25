@@ -18,6 +18,7 @@ import {
   toolProblem,
 } from "../lib/work.ts";
 import { unavailableReasons } from "../../shared/schema/projects.ts";
+import { StepList } from "./NextSteps.tsx";
 import { Section, Status } from "./ui.tsx";
 
 const kinds: Record<Condition["type"], [label: string, item: string]> = {
@@ -250,6 +251,12 @@ export function PlanDetails({
       )}
       <h3 className="mt-4">Approved prompt</h3>
       <pre>{request.prompt}</pre>
+      {request.workflow && (
+        <>
+          <h3>Next steps</h3>
+          <StepList steps={request.workflow} />
+        </>
+      )}
     </>
   );
 }
@@ -275,7 +282,7 @@ export function PlanSwitch({ paused }: { paused: boolean }) {
             <b>Start planned agents</b>
             <small>
               When this is off, planned agents stay listed and none starts by
-              itself. Start now still works.
+              itself. Start now still works. It also pauses every workflow.
             </small>
           </span>
         </label>

@@ -25,6 +25,7 @@ import {
 import { MergeButton, MergeState } from "../components/Merge.tsx";
 import { Publish } from "../components/Publish.tsx";
 import { TaskRelations, TaskState } from "../components/TaskState.tsx";
+import { RunDetails, TaskWorkflow } from "../components/TaskWorkflow.tsx";
 import { Checks, Kept, Status } from "../components/ui.tsx";
 import { reviewLabel, unresolvedLabel } from "../lib/labels.ts";
 import { usePlanning } from "../lib/plans.ts";
@@ -171,6 +172,7 @@ function Inspect({ entry: asked }: Props) {
         {refusal}
       </>
     );
+  if (entry.kind === "Workflow") return <RunDetails run={entry.value} />;
   return (
     <Details
       key={key(entry)}
@@ -186,7 +188,7 @@ function Details({
   data,
   project,
 }: {
-  entry: Exclude<Entry, { kind: "Plan" }>;
+  entry: Exclude<Entry, { kind: "Plan" | "Workflow" }>;
   data: Snapshot;
   // The project on screen, when it has this item.
   project?: DuckyProject;
@@ -361,6 +363,7 @@ function Details({
             {entry.value.author && " · Opened by " + entry.value.author}
             <TaskState task={entry.value} data={data} />
           </p>
+          <TaskWorkflow taskId={entry.value.id} />
           <Conflicts
             prs={taskPRs(entry.value.id, data)}
             data={data}

@@ -5,6 +5,8 @@ import { type Progress, type Unpushed } from "./schema/progress.ts";
 export interface Facts {
   marked?: boolean;
   unpushed?: Unpushed;
+  // The next step of its workflow takes over, or the workflow made its task ready.
+  followed?: "next" | "ready";
   // Every task of the agent is completed.
   completed?: boolean;
   // The number of its open pull request, or "closed" when none is left open.
@@ -27,13 +29,15 @@ export function decide(
   if (facts.marked) return { kind: "finished", marked: true };
   if (status === "waiting" || (status === "failed" && !cleared))
     return { kind: "answer", note };
+  if (facts.followed === "next") return { kind: "followed", note };
   if (facts.unpushed) return { kind: "not-pushed", note };
   if (
     !worktreeProblem &&
     (facts.completed || (pull === "closed" && !facts.pullProblem))
   )
     return { kind: "finished" };
-  if (status === "done" && unread && !cleared) return { kind: "unread", note };
+  if (status === "done" && unread && !cleared && !facts.followed)
+    return { kind: "unread", note };
   if (typeof pull === "number") return { kind: "pull", prNumber: pull, note };
   return note ? { kind: "unchecked", note } : { kind: "finished" };
 }
@@ -59,6 +63,7 @@ export const progressOf = (agent: Agent): Progress =>
 const labels = {
   working: "Working",
   answer: "Needs an answer",
+  followed: "In a workflow",
   "not-pushed": "Not pushed",
   unread: "To read",
   unchecked: "Not checked",
@@ -75,6 +80,7 @@ export function progressLabel(agent: Agent) {
 const tones = {
   working: "running",
   answer: "waiting",
+  followed: "blue",
   "not-pushed": "waiting",
   unread: "done",
   pull: "blue",

@@ -69,9 +69,24 @@ export const launchRequest = z.strictObject({
 
 export type LaunchRequest = z.infer<typeof launchRequest>;
 
-// A launch with the exact prompt that the owner saw.
+const prompt = text.min(1).max(promptLimit.project);
+
+// What continues the work of a launch. Its prompts have blanks for what is not known
+// yet: the number of the pull request, its commit and the findings.
+export const nextSteps = z.strictObject({
+  // The message that asks for the pull request. Absent when the owner asks for it.
+  open: z.strictObject({ requestId: z.uuid(), prompt }).optional(),
+  review: launchRequest.extend({ prompt }).optional(),
+  // Without a bot, it goes to the agent that wrote the code.
+  fix: launchRequest.extend({ prompt }).optional(),
+});
+
+export type NextSteps = z.infer<typeof nextSteps>;
+
+// A launch with the exact prompts that the owner saw.
 export const approvedLaunch = launchRequest.extend({
-  prompt: text.min(1).max(promptLimit.project),
+  prompt,
+  workflow: nextSteps.optional(),
 });
 
 export type ApprovedLaunch = z.infer<typeof approvedLaunch>;
@@ -96,6 +111,8 @@ export const assignment = z.object({
   done: z.boolean().optional(),
   // Set when Ducky started it from a plan, without a click.
   planned: z.boolean().optional(),
+  // The workflow that started it, without a click.
+  workflow: z.uuid().optional(),
   // The robot comments that were sent, and how many comments each thread had.
   findings: z
     .array(z.object({ id: z.number(), comments: z.number() }))
