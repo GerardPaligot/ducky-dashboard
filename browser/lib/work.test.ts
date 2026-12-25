@@ -1,7 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { type Agent } from "../../shared/schema/agents.ts";
-import { type Assignment } from "../../shared/schema/launch.ts";
 import { type Plan, type PlanState } from "../../shared/schema/plans.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
@@ -17,14 +16,11 @@ import {
   key,
   label,
   linked,
-  notComparable,
   prEntry,
-  pullOf,
   stateLabel,
   projectFor,
   queue,
   reusableAgents,
-  taskAgents,
   taskCheckout,
   taskEntry,
   taskNote,
@@ -427,6 +423,11 @@ test("A task whose agent has an open pull request is not ready, even if the pull
   // The branch that Ducky gave to the launch.
   assert.equal(state(view({}, "ducky/" + requestId)), undefined);
   assert.equal(state(view(search, "other")), "ready");
+  // A fork can have a branch of the same name.
+  for (const branch of ["fix-search", "ducky/" + requestId]) {
+    const prs = [{ ...pull, branch, isCrossRepository: true }];
+    assert.equal(state({ ...view(search, branch), prs }), "ready");
+  }
   // The same name in another repository, or on the default branch, is not its own.
   const elsewhere = { ...search, branchRepository: "example/checkout" };
   assert.equal(state(view(elsewhere, "fix-search")), "ready");
@@ -499,77 +500,6 @@ test("A plan needs attention once Ducky cannot start it by itself", () => {
       ["Fix example/tools", "Changes requested"],
     ],
   );
-});
-
-test("Only an agent that is alone in its own worktree can be compared", () => {
-  const project = { sourceId: "/work/app" };
-  const at = (id: string, path?: string): Agent => ({
-    ...agent,
-    id,
-    workspace: path ? { id: path, name: "W" } : undefined,
-  });
-  const alone = at("alone", "/work/one");
-  const shared = at("shared", "/work/two");
-  // It can belong to another project or task.
-  const guest = at("guest", "/work/two");
-  const main = at("main", "/work/app");
-  const lost = at("lost");
-  const all = [alone, shared, guest, main, lost];
-  assert.equal(notComparable(alone, all, project), undefined);
-  assert.match(notComparable(shared, all, project)!, /shares its worktree/);
-  assert.match(notComparable(main, all, project)!, /main checkout/);
-  assert.match(notComparable(lost, all, project)!, /does not know/);
-  assert.equal(notComparable(shared, [shared], project), undefined);
-});
-
-test("The agents of a task come from both views, as the overview shows them", () => {
-  const { taskId: _, ...bare } = agent;
-  const view = (...agents: Agent[]) =>
-    ({ agents, assignments: [] }) as unknown as Snapshot;
-  const old = { ...bare, status: "running" as const };
-  const now = { ...bare, status: "done" as const };
-  const own = { ...bare, id: "own", taskId: "42" };
-  const gone = { ...bare, id: "gone", taskId: "42" };
-  assert.deepEqual(
-    taskAgents("42", view({ ...old, taskId: "42" }, gone), view(now, own)),
-    [now, own],
-  );
-  assert.deepEqual(taskAgents("43", view(gone), view(now, own)), []);
-});
-
-test("The pull request of an agent comes from its branch, in the project's repository and never from a fork", () => {
-  const { prNumber: _, prRepository: __, ...bare } = agent;
-  const working = {
-    ...bare,
-    branch: "topic",
-    branchRepository: "Example/Tools",
-  };
-  const own = { ...tools, isCrossRepository: false };
-  const other = { ...checkout, isCrossRepository: false };
-  const find = (...prs: PR[]) => pullOf(working, [], prs, "Example/Tools")?.url;
-  assert.equal(find(other, own), own.url);
-  assert.equal(find(other), undefined);
-  assert.equal(find({ ...own, isCrossRepository: true }), undefined);
-  // Without its repository, such as on the default branch, a branch links nothing.
-  const unknown = { ...working, branchRepository: undefined };
-  assert.equal(pullOf(unknown, [], [own], "Example/Tools"), undefined);
-  // The branch that Ducky gave to the launch, which the agent may have left.
-  const requestId = crypto.randomUUID();
-  const launch: Assignment = {
-    requestId,
-    projectId: crypto.randomUUID(),
-    orchestrator: "paseo",
-    provider: "codex",
-    profile: "auto",
-    createdAt: "",
-    agentId: bare.id,
-    status: "started",
-  };
-  const branch = "ducky/" + requestId;
-  const launched = (value: PR) =>
-    pullOf(bare, [launch], [{ ...value, branch }], "Example/Tools")?.url;
-  assert.equal(launched(own), own.url);
-  assert.equal(launched(other), undefined);
 });
 
 const quietFor = (days: number, more: Partial<PR> = {}): PR => ({

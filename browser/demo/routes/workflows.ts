@@ -2,6 +2,7 @@ import { type ApprovedLaunch } from "../../../shared/schema/launch.ts";
 import { type Snapshot } from "../../../shared/schema/snapshot.ts";
 import {
   author,
+  type ProjectStart,
   type ShownRun,
   type WorkflowRequest,
 } from "../../../shared/schema/workflows.ts";
@@ -12,10 +13,11 @@ import {
   triggers,
 } from "../../../shared/workflows.ts";
 import { withWorkflow } from "../../lib/work.ts";
-import { ago } from "../data/basics.ts";
+import { ago, repository } from "../data/basics.ts";
 import { shortcuts } from "../data/tasks.ts";
 import { Refusal, type Call, type Route } from "../route.ts";
 import { change, read } from "../state.ts";
+import { projectOf } from "./projects.ts";
 
 // Adds the workflow of a launch. It takes the place of the earlier ones of its task.
 export function followLaunch(data: Snapshot, launch: ApprovedLaunch): Snapshot {
@@ -67,6 +69,13 @@ function check(request: WorkflowRequest) {
 }
 
 export const workflows: Route[] = [
+  {
+    method: "GET",
+    path: "/api/projects/:id/start",
+    answer: ({ params }): ProjectStart => ({
+      base: projectOf(params.id).repository === repository ? "develop" : "main",
+    }),
+  },
   {
     method: "POST",
     path: "/api/workflows",

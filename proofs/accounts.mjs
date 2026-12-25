@@ -289,6 +289,7 @@ try {
     .waitFor({ state: "attached" });
   server.fails = true;
   await open();
+  await provider.selectOption("claude");
   await dialog.getByText("Ducky could not read the accounts.").waitFor();
   assert.ok(await button("Create bot").isDisabled());
   server.fails = false;

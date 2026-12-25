@@ -99,9 +99,6 @@ export function startAgent(data: Snapshot, launch: ApprovedLaunch): Snapshot {
         workspaceId: run.workspace?.id,
         createdAt,
         status: "started",
-        comparison: launch.comparison,
-        instructions: launch.instructions,
-        includeRelated: launch.includeRelated,
         findings:
           profile === "findings-fixer"
             ? toSend(pullOf(projectId, String(prNumber)))

@@ -392,10 +392,14 @@ describe("Outages", { concurrency: 5 }, () => {
       w.state.orca = failure;
       await w.snapshot();
       const launch = w.launchOf("orca");
+      const finished = {
+        ...{ agentId: "orca-orca", updatedAt: w.state.updatedAt },
+        finished: true,
+      };
       for (const [path, body] of [
         ["launch", launch],
         ["action", { type: "stop", id: "orca-orca" }],
-        ["kept", { taskId: "1", agentId: "orca-orca" }],
+        ["finished", finished],
         [
           "plans",
           {

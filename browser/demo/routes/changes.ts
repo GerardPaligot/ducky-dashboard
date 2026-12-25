@@ -36,7 +36,7 @@ const downloads = "app/src/main/java/com/example/downloads/";
 const strings = "app/src/main/res/values/strings.xml";
 
 // Two results for the same task.
-const comparedPatches: Record<string, Patches> = {
+const downloadsPatches: Record<string, Patches> = {
   "demo-4": {
     [downloads + "DownloadsActivity.kt"]:
       `@@ -31,5 +31,9 @@ class DownloadsActivity : AppCompatActivity() {
@@ -128,7 +128,7 @@ export const changes: Route[] = [
       const file = query.get("file");
       if (!read().agents.some((a) => a.id === id))
         throw new Refusal(404, "This agent is no longer available.");
-      const patches = comparedPatches[id] ?? tabPatches;
+      const patches = downloadsPatches[id] ?? tabPatches;
       return file ? { patch: patches[file] ?? "", cut: false } : list(patches);
     },
   },

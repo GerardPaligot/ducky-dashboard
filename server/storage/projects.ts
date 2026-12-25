@@ -2,7 +2,6 @@ import { existsSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import { type AccountDefault } from "../../shared/schema/accounts.ts";
-import { type KeptRequest } from "../../shared/schema/comparisons.ts";
 import { assignment, type Assignment } from "../../shared/schema/launch.ts";
 import {
   duckyProject,
@@ -99,9 +98,6 @@ export function openProjects(path: string) {
     ) STRICT;
     CREATE TABLE IF NOT EXISTS agentAccounts (
       agentId TEXT PRIMARY KEY, account TEXT NOT NULL
-    ) STRICT;
-    CREATE TABLE IF NOT EXISTS kept (
-      taskId TEXT PRIMARY KEY, agentId TEXT NOT NULL
     ) STRICT;
     CREATE TABLE IF NOT EXISTS publications (
       requestId TEXT PRIMARY KEY, agentId TEXT NOT NULL,
@@ -337,23 +333,6 @@ export function openProjects(path: string) {
           account,
         );
       else db.prepare("DELETE FROM agentAccounts WHERE agentId=?").run(agentId);
-    },
-    // The result that the owner chose for each task.
-    kept() {
-      return Object.fromEntries(
-        z
-          .array(z.object({ taskId: z.string(), agentId: z.string() }))
-          .parse(db.prepare("SELECT taskId,agentId FROM kept").all())
-          .map((row) => [row.taskId, row.agentId]),
-      );
-    },
-    keep({ taskId, agentId }: KeptRequest) {
-      if (agentId)
-        db.prepare("INSERT OR REPLACE INTO kept VALUES (?,?)").run(
-          taskId,
-          agentId,
-        );
-      else db.prepare("DELETE FROM kept WHERE taskId=?").run(taskId);
     },
     close: () => db.close(),
     enabled() {

@@ -2,7 +2,6 @@ import { z } from "zod";
 import { accountId } from "./accounts.ts";
 import { commitId, id, resourceId, text } from "./basics.ts";
 import { commenter } from "./comments.ts";
-import { comparison } from "./comparisons.ts";
 import { profiles } from "./profiles.ts";
 import { taskId } from "./tasks.ts";
 import { orchestratorId, provider } from "./tools.ts";
@@ -40,7 +39,6 @@ const launchFields = {
   ...launchSettings.shape,
   prNumber: z.int().positive().optional(),
   revision: commitId.optional(),
-  comparison: comparison.optional(),
 };
 
 export const instructionLimit = { project: 4096, global: 8192 };
@@ -130,9 +128,6 @@ export const assignment = z.object({
     .optional(),
   // For a planned one, a fix of conflicts or a send of findings: whether it was seen at rest since.
   ended: z.boolean().optional(),
-  // Only for a comparison, whose missing agent must get the same ones.
-  instructions: text.optional(),
-  includeRelated: z.boolean().optional(),
 });
 
 export type Assignment = z.infer<typeof assignment>;

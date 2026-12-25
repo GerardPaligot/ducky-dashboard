@@ -13,6 +13,7 @@ import { backUp, restore } from "./storage/backups.ts";
 import { decide, type Facts, type Turn } from "./workflows.ts";
 import {
   automatic,
+  git,
   noteOf,
   reasonOf,
   review,
@@ -1462,6 +1463,26 @@ test("A launch with steps that the owner did not see is refused", async (t) => {
   assert.deepEqual((await w.read()).workflows!.runs, []);
 });
 
+test("The form gets the default branch, with its latest commit if GitHub answers", async (t) => {
+  const w = await world(t);
+  const read = () => w.get(`projects/${w.project.id}/start`);
+  const found = { status: 200, body: { base: "main" } };
+  git(w.github, "commit", "-q", "--allow-empty", "-m", "Newer");
+  assert.deepEqual(await read(), found);
+  const latest = git(w.github, "rev-parse", "main");
+  assert.equal(git(w.root, "rev-parse", "origin/main"), latest);
+  git(w.root, "config", "core.sshCommand", "false");
+  assert.deepEqual(await read(), found);
+  const missing = {
+    status: 409,
+    body: { error: "Set origin/HEAD before launching a worktree." },
+  };
+  git(w.root, "update-ref", "-d", "refs/remotes/origin/main");
+  assert.deepEqual(await read(), missing);
+  git(w.root, "symbolic-ref", "--delete", "refs/remotes/origin/HEAD");
+  assert.deepEqual(await read(), missing);
+});
+
 test("A trigger refuses a bot that does not fit or is not in the project", async (t) => {
   const w = await world(t);
   const save = (change: Partial<Workflow>) =>
@@ -1477,7 +1498,7 @@ test("A trigger refuses a bot that does not fit or is not in the project", async
   assert.equal((await w.post("workflows", { type: "save" })).status, 400);
   assert.equal((await save({ fix: uuid(3) })).status, 200);
   assert.equal((await w.read()).workflows!.saved[0].fix, uuid(3));
-  const { base } = await w.get(`projects/${w.project.id}/start`);
+  const { base } = (await w.get(`projects/${w.project.id}/start`)).body;
   assert.equal(base, "main");
 });
 

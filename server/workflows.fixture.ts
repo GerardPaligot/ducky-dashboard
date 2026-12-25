@@ -33,7 +33,7 @@ export const uuid = (n: number) =>
 
 const folder = (name: string) =>
   realpathSync(mkdtempSync(join(tmpdir(), "ducky-" + name + "-")));
-const git = (cwd: string, ...args: string[]) =>
+export const git = (cwd: string, ...args: string[]) =>
   execFileSync(
     "git",
     ["-c", "user.name=T", "-c", "user.email=t@example.com", ...args],
@@ -265,8 +265,10 @@ export async function world(
         });
         return { status: response.status, body: await response.json() };
       },
-      get: async (path: string) =>
-        (await fetch(origin + "/api/" + path)).json(),
+      async get(path: string) {
+        const response = await fetch(origin + "/api/" + path);
+        return { status: response.status, body: await response.json() };
+      },
       async close() {
         local.closeAllConnections();
         local.close();
@@ -304,7 +306,7 @@ export async function world(
   await ducky.observe();
 
   const w = {
-    ...{ state, set, tool, root, project, bots, workflow },
+    ...{ state, set, tool, github, root, project, bots, workflow },
     dbPath: services.dbPath!,
     pass: (minutes: number) => t.mock.timers.tick(minutes * minute),
     observe: () => ducky.observe(),

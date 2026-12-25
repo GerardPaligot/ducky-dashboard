@@ -171,7 +171,6 @@ test("Only a new agent that writes code from a task has next steps", () => {
     { prNumber: 13 },
     { existingAgentId: "a" },
     { profile: "reviewer" as const },
-    { comparison: { id: uuid(5), commit: "a".repeat(40) } },
   ])
     assert.equal(canFollow({ ...request, ...extra } as LaunchRequest), false);
 });

@@ -236,17 +236,14 @@ export function BotSetup({
 // Offers to create the bot that the work needs.
 export const MissingBot = ({
   job,
-  second,
   create,
 }: {
   job?: ProfileId;
-  // The project has one, but the work needs two.
-  second?: boolean;
   create: () => void;
 }) => (
   <p className="missing-bot">
     {job
-      ? `No ${second ? "other " : ""}bot of this project has the job “${profileOf(job).job}”.`
+      ? `No bot of this project has the job “${profileOf(job).job}”.`
       : "No bot of this project can do this."}{" "}
     <button className="secondary" onClick={create}>
       Create a bot

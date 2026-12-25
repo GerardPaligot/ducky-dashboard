@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import { deletedBot, namesake, withBots } from "../../shared/bots.ts";
-import { comparable } from "../../shared/launch.ts";
+import { taskWriters } from "../../shared/launch.ts";
 import {
   bot,
   suggestion,
@@ -49,9 +49,12 @@ export function openBots(path: string) {
       .run(value.id, JSON.stringify(value));
   return {
     list,
+    // The second side was for a comparison. Its rows stay for an older version.
     suggestions: (): Suggestion[] =>
       db
-        .prepare("SELECT * FROM botSuggestions ORDER BY rowid")
+        .prepare(
+          "SELECT sourceId,job,settings FROM botSuggestions WHERE side='first' ORDER BY rowid",
+        )
         .all()
         .map((row) =>
           suggestion.parse({
@@ -117,7 +120,7 @@ function adoptConfigurations(
       (r) => r.profile === "all",
     ))
       // Only a comparison had a second side.
-      for (const { id } of side === "first" ? profiles : comparable)
+      for (const { id } of side === "first" ? profiles : taskWriters)
         add.run(sourceId, id, side, settings);
     for (const { sourceId, side, profile, settings } of rows)
       if (profile !== "all") add.run(sourceId, profile, side, settings);

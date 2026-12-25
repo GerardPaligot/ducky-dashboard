@@ -21,13 +21,13 @@ test("the demo answers the same requests as the server", () => {
 });
 
 test("the demo remembers a change and refuses what it cannot do", async () => {
-  const kept = { taskId: "1004", agentId: "demo-4" };
-  assert.deepEqual(await ask("/api/kept", kept), {
+  const pause = { type: "pause", paused: true };
+  assert.deepEqual(await ask("/api/plans", pause), {
     status: 200,
     body: { ok: true },
   });
   const { body } = await ask("/api/snapshot");
-  assert.deepEqual(body.kept, { "1004": "demo-4" });
+  assert.equal(body.plans.paused, true);
   const refused = await ask("/api/projects/missing");
   assert.equal(refused.status, 404);
   assert.equal(typeof refused.body.error, "string");

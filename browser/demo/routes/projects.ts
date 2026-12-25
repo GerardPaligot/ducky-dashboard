@@ -101,7 +101,6 @@ function view(project: DuckyProject): Snapshot {
   return {
     projects: data.projects?.filter((p) => p.id === project.id),
     assignments,
-    kept: data.kept,
     agents: data.agents.filter(
       (a) =>
         a.workspace?.id === project.workspaceId ||

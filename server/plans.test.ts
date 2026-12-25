@@ -817,7 +817,7 @@ test("A start that certainly failed needs the owner", async (t) => {
   });
 });
 
-test("Review fixer, a fix of conflicts, a message to an agent, a comparison and a finished condition cannot be planned", async (t) => {
+test("Review fixer, a fix of conflicts, a message to an agent and a finished condition cannot be planned", async (t) => {
   const w = await world(t);
   const create = async (request: ApprovedLaunch, condition: Condition) =>
     (await w.post("/api/plans", { type: "create", request, condition })).status;
@@ -861,12 +861,6 @@ test("Review fixer, a fix of conflicts, a message to an agent, a comparison and 
     ),
     400,
   );
-  // It would start from an older commit than the latest one.
-  const comparison = {
-    id: crypto.randomUUID(),
-    commit: git(w.root, "rev-parse", "origin/main"),
-  };
-  assert.equal(await create(w.approved({ comparison }), onAgent), 400);
   const forged = { ...w.approved(), prompt: "Do something else." };
   assert.equal(await create(forged, onAgent), 409);
   w.finish();

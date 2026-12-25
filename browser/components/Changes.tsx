@@ -18,7 +18,7 @@ const address = (query: { id: string; file?: string }) =>
 
 const failure = "Cannot read the changes.";
 
-export const readChanges = ({ id }: Agent) =>
+const readChanges = ({ id }: Agent) =>
   read(address({ id }), agentChanges, { failure });
 
 const tone = (line: string) =>
@@ -30,18 +30,9 @@ const tone = (line: string) =>
         ? "place"
         : undefined;
 
-export function Patch({
-  agent,
-  path,
-  version = agent.updatedAt,
-}: {
-  agent: Agent;
-  path: string;
-  // Reads the patch again when it changes.
-  version?: string | number;
-}) {
+function Patch({ agent, path }: { agent: Agent; path: string }) {
   const patch = useQuery({
-    queryKey: ["patch", agent.id, version, path],
+    queryKey: ["patch", agent.id, agent.updatedAt, path],
     placeholderData: (old) => old,
     retry: false,
     queryFn: () =>
@@ -74,7 +65,7 @@ export function Patch({
   );
 }
 
-export const FileCounts = ({
+const FileCounts = ({
   file,
 }: {
   file: Pick<AgentChanges["files"][number], "added" | "removed">;

@@ -1,6 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { comparisonStart } from "../../shared/schema/comparisons.ts";
 import {
   conflictLimit,
   promptLimit,
@@ -8,7 +7,11 @@ import {
   type NextSteps,
 } from "../../shared/schema/launch.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
-import { author, type StepId } from "../../shared/schema/workflows.ts";
+import {
+  author,
+  projectStart,
+  type StepId,
+} from "../../shared/schema/workflows.ts";
 import {
   blanks,
   botAt,
@@ -57,7 +60,7 @@ export function useNextSteps(
     retry: false,
     refetchOnWindowFocus: false,
     queryFn: ({ signal }) =>
-      read(`/api/projects/${project!.id}/start`, comparisonStart, {
+      read(`/api/projects/${project!.id}/start`, projectStart, {
         signal,
         failure: "Ducky could not read the default branch.",
       }),

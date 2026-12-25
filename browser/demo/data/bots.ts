@@ -56,7 +56,6 @@ const shared: Suggestion["settings"] = {
 export const suggestions: Suggestion[] = profiles.map(({ id }) => ({
   sourceId: "notes",
   job: id,
-  side: "first",
   settings:
     id === "investigator"
       ? {

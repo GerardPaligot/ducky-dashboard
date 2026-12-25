@@ -371,9 +371,6 @@ export function createPlanner(
       return failure(400, "Only a new agent can be planned.");
     if (request.worktreeId)
       return failure(400, "A planned agent always gets a new worktree.");
-    // It would start from the commit of the comparison, not from the latest one.
-    if (request.comparison)
-      return failure(400, "An agent of a comparison cannot be planned.");
     if (!request.account) return failure(400, "Choose an account.");
     if (
       condition.type === "task"

@@ -1,5 +1,5 @@
 import { type Findings } from "./findings.ts";
-import { comparable, launchBranch, launchPrompt } from "./launch.ts";
+import { launchBranch, launchPrompt, taskWriters } from "./launch.ts";
 import { publishPrompt } from "./publish.ts";
 import { type Agent } from "./schema/agents.ts";
 import { type Bot } from "./schema/bots.ts";
@@ -100,16 +100,14 @@ export const canFollow = ({
   taskId,
   prNumber,
   existingAgentId,
-  comparison,
 }: Pick<
   LaunchRequest,
-  "profile" | "taskId" | "prNumber" | "existingAgentId" | "comparison"
+  "profile" | "taskId" | "prNumber" | "existingAgentId"
 >) =>
   !!taskId &&
   !prNumber &&
   !existingAgentId &&
-  !comparison &&
-  comparable.some((p) => p.id === profile);
+  taskWriters.some((p) => p.id === profile);
 
 // These stand for what is not known yet, and no real one looks like them.
 const unknown = {

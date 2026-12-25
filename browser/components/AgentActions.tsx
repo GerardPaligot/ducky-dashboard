@@ -1,5 +1,4 @@
 import { Bot, Plus } from "lucide-react";
-import { type ReactNode } from "react";
 import { useDucky } from "../lib/ducky.ts";
 import { projectProblem, reusableAgents, type Entry } from "../lib/work.ts";
 import { Reason } from "./ui.tsx";
@@ -65,12 +64,9 @@ export function AgentActions({
   project,
   source,
   task,
-  children,
 }: {
   data: Snapshot;
   project: DuckyProject;
-  // More buttons.
-  children?: ReactNode;
   source?: Source;
   // Only its agents can be reused.
   task?: Task;
@@ -129,7 +125,6 @@ export function AgentActions({
           <Bot />
           Reuse agent
         </button>
-        {children}
       </div>
       <Reason>{problem}</Reason>
       {!reusable && !problem && (

@@ -14,7 +14,6 @@ const globalRequest = launchRequest
     worktreeId: true,
     prNumber: true,
     revision: true,
-    comparison: true,
     comments: true,
     includeRelated: true,
   })

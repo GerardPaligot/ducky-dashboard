@@ -130,26 +130,11 @@ await proveDemo(async (demo) => {
     "Implementer",
     "Reviewer",
   ]);
-  // A task without a pull request leaves one bot, so it is chosen. A comparison
-  // needs a second one, which starts with the other provider.
+  // A task without a pull request leaves one bot, so it is chosen.
   await tabs.getByText("Tasks").click();
   await map.getByText("Paste text without its style").click();
   await button("New agent").last().click();
   await dialog.getByText(/Implement a task · Paseo · Codex/).waitFor();
-  await button("Cancel").click();
-  await button("Start two agents").click();
-  await dialog.getByText("No other bot of this project has the job").waitFor();
-  await shot("second-dark");
-  await button("Create a bot").click();
-  assert.equal(await name.inputValue(), "Implementer 2");
-  assert.equal(await field("Provider").inputValue(), "claude");
-  await field("Account").selectOption("claude");
-  await button("Create bot").click();
-  await dialog
-    .getByRole("group", { name: "Agent B", exact: true })
-    .getByText(/Implement a task · Paseo · Claude Code/)
-    .waitFor();
-  await button("Start both agents").click({ trial: true });
   await button("Cancel").click();
   await page.keyboard.press("Escape");
   await tabs.getByText("Bots").click();

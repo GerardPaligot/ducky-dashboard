@@ -130,3 +130,8 @@ export const workflowRequest = z.discriminatedUnion("type", [
 ]);
 
 export type WorkflowRequest = z.infer<typeof workflowRequest>;
+
+// The default branch, where new work starts in a project.
+export const projectStart = z.object({ base: text });
+
+export type ProjectStart = z.infer<typeof projectStart>;
