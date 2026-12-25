@@ -1190,3 +1190,27 @@ test("A launch is refused when its bot is not the one that the form showed", asy
   assert.equal((await w.post("/api/launch", good)).status, 200);
   assert.equal(w.state.started.length, 1);
 });
+
+test("A bot that follows instructions needs its own or those of the owner", async (t) => {
+  const w = await world(t);
+  const helper = botOf(w, { name: "Helper", job: "custom" });
+  const silent = botOf(w, { name: "Silent", job: "custom", instructions: " " });
+  assert.equal((await save(w, helper, silent)).status, 200);
+  const launch = async ({ id }: Bot, instructions: string) => {
+    const bot = (await w.read()).bots!.find((b) => b.id === id)!;
+    return w.post(
+      "/api/launch",
+      w.approved({
+        profile: "custom",
+        bot: { id, instructions: bot.instructions },
+        instructions,
+      }),
+    );
+  };
+  const empty = await launch(silent, " ");
+  assert.equal(empty.status, 400);
+  assert.match(empty.body.error, /Enter instructions/);
+  assert.equal(w.state.started.length, 0);
+  assert.equal((await launch(helper, "")).status, 200);
+  assert.match(w.state.started[0].prompt, /Write the test first\.$/);
+});

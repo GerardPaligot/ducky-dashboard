@@ -8,7 +8,7 @@ await prove(async (tools) => {
   const { page, base, map, dialog, button, shot } = tools;
   const { tabs, rows, unread, board, card, working } = tools;
   const { inspectCard, feedback } = tools;
-  const { taskChoice, model, reasoning, preview, pickBot, adjust } = tools;
+  const { taskChoice, job, model, reasoning, preview, pickBot, adjust } = tools;
   const { synthetic, scoped, projectId } = await answerProject(page);
   const launches = [];
   await page.route("**/api/launch", (route) => {
@@ -167,4 +167,24 @@ await prove(async (tools) => {
   await map.getByText("Linked only").waitFor();
   await map.getByText("Example task").waitFor();
   await shot("linked-agents");
+
+  // An agent keeps its own setup, so a project without bots can still reuse it.
+  synthetic.bots = [];
+  Object.assign(scoped.agents[0], { status: "done" });
+  await page.goto("about:blank");
+  await page.goto(base + "/#projects/" + projectId + "/tasks/123");
+  await button("Reuse agent").click();
+  await existing.selectOption("sample1");
+  await job.selectOption("investigator");
+  assert.equal(await button("Create a bot").count(), 0);
+  assert.match(await preview.textContent(), /Investigate the cause/);
+  await shot("reuse-without-bot");
+  await button("Send to agent").click();
+  await dialog.getByRole("link", { name: "Open Asana" }).waitFor();
+  assert.equal(launches.length, 5);
+  assert.equal(launches[4].existingAgentId, "sample1");
+  assert.equal(launches[4].profile, "investigator");
+  assert.equal(launches[4].taskId, "123");
+  assert.equal(launches[4].bot, undefined);
+  assert.equal(launches[4].model, undefined);
 });

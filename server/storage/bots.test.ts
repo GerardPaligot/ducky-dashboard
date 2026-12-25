@@ -3,7 +3,7 @@ import { fakeServices } from "../services.fixture.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { existsSync, mkdtempSync } from "node:fs";
+import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -198,6 +198,9 @@ test("The saved configurations of an older version become what new bots start wi
   add("second", "all", "rival");
   add("second", "custom", "rival-custom");
   db.close();
+  // An earlier start stopped while it made the copy.
+  const draft = dbPath + ".before-bots.new";
+  writeFileSync(draft, "partial");
 
   let ducky = await start(t, dbPath);
   await ducky.stop();
@@ -225,6 +228,7 @@ test("The saved configurations of an older version become what new bots start wi
   );
   // The older version can still be restored with its own data.
   assert.ok(existsSync(dbPath + ".before-bots"));
+  assert.ok(!existsSync(draft));
   const copy = new DatabaseSync(dbPath + ".before-bots");
   assert.equal(copy.prepare("SELECT * FROM configurations").all().length, 4);
   copy.close();

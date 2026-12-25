@@ -10,6 +10,7 @@ import {
   type Suggestion,
 } from "../../shared/schema/bots.ts";
 import { profiles } from "../../shared/schema/profiles.ts";
+import { copyDatabase } from "./backups.ts";
 
 // The bots of each project, and what a new one starts with.
 export function openBots(path: string) {
@@ -106,7 +107,7 @@ function adoptConfigurations(
     .parse(db.prepare("SELECT * FROM configurations ORDER BY rowid").all());
   const copy = path + ".before-bots";
   if (rows.length && path !== ":memory:" && !existsSync(copy))
-    db.prepare("VACUUM INTO ?").run(copy);
+    copyDatabase(db, copy);
   transaction(() => {
     const add = db.prepare(
       "INSERT OR REPLACE INTO botSuggestions VALUES (?,?,?,?)",

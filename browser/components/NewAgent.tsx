@@ -187,7 +187,6 @@ export function NewAgent(props: AgentProps) {
     initial: () => startOfRun(job, opening),
   });
   const choice = home ? chosen.choice : run;
-  const profile = home ? (chosen.picked?.job ?? wanted) : job;
   const { orchestrator } = choice.value;
   const { account } = choice.accounts;
   const [number, setNumber] = useState(
@@ -203,10 +202,15 @@ export function NewAgent(props: AgentProps) {
   const detail = useTask(project, taskId);
   const task = data.tasks.find((t) => t.id === taskId);
   const target = entry?.kind === "Task" ? entry.value : task;
-  const selected = profile && profileOf(profile);
   const prs = (
     sourcePR ? data.prs : (detail.data?.prs ?? taskPRs(taskId, data))
   ).filter((p) => repositoryOf(p.url) === project?.repository.toLowerCase());
+  const usable = (job: ProfileId) => able(job, task?.id ?? "", prs.length > 0);
+  const offered = chosen.bots.filter((b) => usable(b.job));
+  // An agent that is reused has its own setup, so without a bot it needs only a job.
+  const asksJob = !!reuse && !wanted && !offered.length && !chosen.picked;
+  const profile = home && !asksJob ? (chosen.picked?.job ?? wanted) : job;
+  const selected = profile && profileOf(profile);
   const pr = prs.find((p) => p.number === number);
   const unsafePR =
     pr &&
@@ -297,9 +301,7 @@ export function NewAgent(props: AgentProps) {
     lacksInstructions({ ...common, instructions: "" });
   const limit = project ? promptLimit.project : promptLimit.global;
   // A message to an agent needs only its job.
-  const optional = reuse && !!wanted;
-  const usable = (job: ProfileId) => able(job, task?.id ?? "", prs.length > 0);
-  const offered = chosen.bots.filter((b) => usable(b.job));
+  const optional = reuse && (!!wanted || !offered.length);
   const [condition, setCondition] = useState({
     type: plan?.condition.type ?? ("agent" as const),
     item: plan ? conditionItem(plan.condition) : "",
@@ -493,6 +495,7 @@ export function NewAgent(props: AgentProps) {
             {!offered.length && !optional && !chosen.kept && (
               <MissingBot job={wanted} create={() => setCreating(true)} />
             )}
+            {asksJob && <JobSelect job={job} change={setJob} />}
             <BotSetup
               choice={chosen}
               setup={!reuse}
@@ -505,27 +508,13 @@ export function NewAgent(props: AgentProps) {
               choice={choice}
               setTool={(tool) => run.fill(startOfRun(job, tool), true)}
             >
-              <label>
-                Job
-                <select
-                  value={job}
-                  onChange={(e) => {
-                    const { id } = profiles.find(
-                      (p) => p.id === e.target.value,
-                    )!;
-                    setJob(id);
-                    run.fill(startOfRun(id, orchestrator), true);
-                  }}
-                >
-                  {profiles
-                    .filter((p) => canDo(p.id, false))
-                    .map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.job}
-                      </option>
-                    ))}
-                </select>
-              </label>
+              <JobSelect
+                job={job}
+                change={(id) => {
+                  setJob(id);
+                  run.fill(startOfRun(id, orchestrator), true);
+                }}
+              />
             </AgentFields>
             <RunDefaults job={job} choice={run} />
           </>
@@ -743,6 +732,33 @@ export function NewAgent(props: AgentProps) {
     </>
   );
 }
+
+// The jobs that need no pull request.
+const JobSelect = ({
+  job,
+  change,
+}: {
+  job: ProfileId;
+  change: (job: ProfileId) => void;
+}) => (
+  <label>
+    Job
+    <select
+      value={job}
+      onChange={(e) =>
+        change(profiles.find((p) => p.id === e.target.value)!.id)
+      }
+    >
+      {profiles
+        .filter((p) => canDo(p.id, false))
+        .map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.job}
+          </option>
+        ))}
+    </select>
+  </label>
+);
 
 // Only "Fix conflicts" asks for its job, and a run has no pull request.
 const canDo = (job: ProfileId, inProject: boolean) =>
