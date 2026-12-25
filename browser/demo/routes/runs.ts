@@ -1,9 +1,11 @@
+import { startedProfile } from "../../../shared/cleared.ts";
 import { type Agent } from "../../../shared/schema/agents.ts";
 import { type Action } from "../../../shared/schema/runs.ts";
 import { taskName } from "../../../shared/tasks.ts";
 import { ago } from "../data/basics.ts";
 import { type Call, type Route } from "../route.ts";
 import { change } from "../state.ts";
+import { runs as started } from "./cleared.ts";
 import { settle } from "./plans.ts";
 
 function start(action: Extract<Action, { type: "start" }>) {
@@ -22,6 +24,12 @@ function start(action: Extract<Action, { type: "start" }>) {
     stage: "Starting",
     updatedAt: ago(0),
   };
+  if (taskId)
+    started.push({
+      at: run.updatedAt,
+      what: startedProfile(action.profile),
+      on: { taskId },
+    });
   change((old) => ({ ...old, agents: [run, ...old.agents] }));
 }
 

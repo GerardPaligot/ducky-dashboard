@@ -8,6 +8,7 @@ import { demoMode, read, send } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { AgentAccount } from "../components/Accounts.tsx";
 import { AgentActions, ReviewButtons } from "../components/AgentActions.tsx";
+import { Cleared } from "../components/Cleared.tsx";
 import { Changes } from "../components/Changes.tsx";
 import { PlanDetails } from "../components/Plans.tsx";
 import { Conflicts } from "../components/Conflicts.tsx";
@@ -249,6 +250,7 @@ function Details({
             </span>
             <Status tone={entry.value.status}>{entry.value.status}</Status>
           </div>
+          <Cleared agent={entry.value} />
           <p className="wrap-anywhere">
             <AgentAccount agent={entry.value} />
           </p>

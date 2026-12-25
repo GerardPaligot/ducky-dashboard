@@ -1,5 +1,6 @@
 import { openActivity } from "./activity.ts";
 import { openBackups } from "./backups.ts";
+import { openCleared } from "./cleared.ts";
 import { openDevices } from "./devices.ts";
 import { openPlans } from "./plans.ts";
 import { openProjects } from "./projects.ts";
@@ -12,6 +13,7 @@ export function openStores(dbPath?: string) {
   const stores = {
     activity: openActivity(path),
     backups: openBackups(dbPath),
+    cleared: openCleared(path),
     devices: openDevices(path),
     plans: openPlans(path),
     projects: openProjects(path),

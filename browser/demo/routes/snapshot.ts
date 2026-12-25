@@ -6,12 +6,13 @@ import { issueRepository } from "../../../shared/tasks.ts";
 import { notes } from "../data/basics.ts";
 import { type Route } from "../route.ts";
 import { read } from "../state.ts";
+import { clear } from "./cleared.ts";
 
 // What the overview shows of the projects that are selected.
 function overview(): Snapshot {
   const data = read();
   const enabled = data.sources!.filter((p) => p.enabled);
-  const agents = enabled.some((p) => p.id === "mobile") ? data.agents : [];
+  const agents = enabled.some((p) => p.id === "mobile") ? clear(data) : [];
   const shown = (repository?: string) =>
     repository !== notes || enabled.some((p) => p.repository === notes);
   return {

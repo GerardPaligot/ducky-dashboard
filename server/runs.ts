@@ -65,6 +65,7 @@ export async function startRun(
   ducky: Context,
   catalog: Catalog,
   run: Extract<Action, { type: "start" }>,
+  askedAt: string,
 ): Promise<Answer> {
   const { projects, services } = ducky;
   const place = await placeRun(ducky, catalog, run.orchestrator, run.taskId);
@@ -115,7 +116,7 @@ export async function startRun(
     ? await defaultBranch(current.project.id)
     : "origin/develop";
   if (!base) return refuse(409, "Set origin/HEAD before launching a worktree.");
-  if (!projects.reserveGlobal(run.requestId, digest, run.taskId))
+  if (!projects.reserveGlobal(run, digest, askedAt))
     return replay(projects.globalRun(run.requestId));
   const record: Assignment | undefined = bound.length
     ? {
@@ -128,6 +129,7 @@ export async function startRun(
         model: run.model,
         reasoning: run.reasoning,
         createdAt: new Date().toISOString(),
+        askedAt,
         status: "uncertain",
       }
     : undefined;

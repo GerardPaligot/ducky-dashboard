@@ -316,6 +316,12 @@ The message allows this action only. It forbids a force push, a merge and a push
 ## Interpret live results
 
 - Check **Needs attention** for completed sessions that Paseo or Orca marks as unread. Choose **View all** to see the full queue. Reading a failed run there also clears it. Ducky leaves the read state to the tool. Agents waiting on subagents or background work count as running.
+- When you start new work on a task, its agents that ended before leave **Needs attention** and **Needs you**. The same happens when you reuse an agent, or ask one to push its work, open a pull request or fix conflicts. If the work is about a pull request without a task, it applies to the agents of that pull request. The panel of the agent says why, for example **Cleared: you started PR reviewer on this task after it**. Choose **Show again** to put it back, until you open it in its tool or start something new. The agent stays unread in Paseo and Orca. These agents stay in the list:
+  - An agent that waits for your input, or that ended after you started the new work.
+  - Two agents that you compare, until you keep one result or one of them is gone. A result that you keep from a later comparison counts too.
+  - An agent that is linked to the task only by a matching name.
+  - An agent whose task got only a planned agent that started by itself, or a launch that is not confirmed.
+  - An agent whose branch Ducky could not check on GitHub, until it can.
 - A pull request in **Needs attention** shows all its reasons, the most urgent first: failed CI, conflicts, changes requested, review requested, no activity. **Has conflicts** and **No activity** are only for pull requests that you wrote, drafts included. **No activity** starts seven days after the last update on GitHub, and a comment counts as an update. It sends no notification. To remove it, open the pull request and choose **Hide**. It returns only after the pull request changes and is then quiet for seven days again.
 - GitHub can need time to decide if there are conflicts. Until then, Ducky keeps the last known answer, or shows nothing.
 - **Pull requests** groups a stack, which is a set of pull requests that build on each other's branches in one repository. Merge from the top. A pull request that merges `main`, `master` or `develop` starts no stack. The panel of a pull request opens the one it builds on and the next ones. Ducky only knows the pull requests it lists, so the one it builds on can be missing when someone else wrote it.
