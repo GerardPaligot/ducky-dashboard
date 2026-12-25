@@ -1,5 +1,6 @@
 import { ArrowRight, Boxes, FolderGit2 } from "lucide-react";
 import { orchestratorId } from "../../shared/schema/tools.ts";
+import { taskErrors } from "../../shared/tasks.ts";
 import { demoMode } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { sources } from "../lib/labels.ts";
@@ -20,11 +21,11 @@ export function Sidebar({
   const { errors } = data;
   // A tool that is not installed reports nothing, so it has no status.
   const shownSources = Object.entries(sources).filter(([id]) => {
-    if (id === "githubTasks")
+    if (id === "asana" || id === "githubTasks")
       return (
         demoMode ||
-        !!errors.githubTasks ||
-        data.projects?.some((p) => p.tasks.tracker === "github")
+        !!errors[id] ||
+        data.projects?.some((p) => taskErrors[p.tasks.tracker] === id)
       );
     if (id === "backup" || id === "githubAccount" || id === "findings")
       return !!errors[id];

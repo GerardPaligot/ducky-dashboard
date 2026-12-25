@@ -58,8 +58,9 @@ export const snapshot = z.object({
   suggestions: z.array(suggestion).optional(),
   // How old this result is, in milliseconds, and whether a new one is on its way.
   refresh: z.object({ age: z.number(), running: z.boolean() }).optional(),
-  // The repositories whose issues this refresh read. A failed one is missing.
-  taskRepositories: z.array(text).optional(),
+  // The open tasks of the owner in each list of a linked project. One that this
+  // refresh could not read completely is missing.
+  taskLists: z.record(text, z.array(text)).optional(),
   tasks: z.array(task),
   // The linked projects that are not in `projects`.
   unavailable: z.array(unavailableProject).optional(),

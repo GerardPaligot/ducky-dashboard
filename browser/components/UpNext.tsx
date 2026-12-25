@@ -1,4 +1,4 @@
-import { ChevronRight, CircleDashed } from "lucide-react";
+import { ArrowRight, ChevronRight, CircleDashed } from "lucide-react";
 import { useContext } from "react";
 import { useDucky } from "../lib/ducky.ts";
 import { upNext } from "../lib/next.ts";
@@ -17,6 +17,17 @@ const blockedNote = (count: number) =>
 export function UpNext() {
   const { data, go, open } = useDucky();
   const { ready, blocked, incomplete } = upNext(data, useContext(Busy));
+  if (!data.projects?.length && !data.unavailable?.length)
+    return (
+      <Section title="Up next" count={0}>
+        <Empty>
+          Link a project to see which of its tasks to start first.
+          <button className="textbtn mx-auto" onClick={() => go("Projects")}>
+            Open Projects <ArrowRight />
+          </button>
+        </Empty>
+      </Section>
+    );
   return (
     <Section
       title="Up next"
@@ -26,7 +37,6 @@ export function UpNext() {
           ? "Ducky could not check everything, so this list may be incomplete."
           : undefined
       }
-      go={() => go("My tasks")}
     >
       {ready.slice(0, 5).map(({ task, reason, overdue }) => (
         <button

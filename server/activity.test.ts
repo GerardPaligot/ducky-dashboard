@@ -226,19 +226,6 @@ test("A failed source reports nothing, then nothing twice", async () => {
   );
 });
 
-test("Only new tasks of the owner are reported", async () => {
-  assert.deepEqual(
-    await play([
-      { errors: { asana: "x" } },
-      { tasks: [task("1")] },
-      { tasks: [task("1"), task("2"), task("3", { linkedOnly: true })] },
-      { tasks: [task("2")] },
-      { tasks: [task("1"), task("2")] },
-    ]),
-    [[], [], ["task-added Task:2"], [], []],
-  );
-});
-
 const repository = (name: string): DuckyProject => ({
   id: name,
   name,
@@ -249,67 +236,106 @@ const repository = (name: string): DuckyProject => ({
   tasks: { tracker: "github" },
 });
 
-test("Each task list starts silent, and a failed one keeps what it knew", async () => {
-  const [asana, app] = [task("1"), task("example/app#1")];
-  const projects = [repository("App")];
-  const taskRepositories = ["example/app"];
-  const both = { projects, taskRepositories, tasks: [asana, app] };
-  const more = {
-    ...both,
-    tasks: [...both.tasks, task("2"), task("example/app#2")],
-  };
+const board: DuckyProject = {
+  ...repository("Board"),
+  tasks: { tracker: "asana", kind: "project", id: "70" },
+};
+const onBoard = (...ids: string[]): Partial<Snapshot> => ({
+  projects: [board],
+  tasks: ids.map((id) => task(id)),
+  taskLists: { "project:70": ids },
+});
+
+test("Only new tasks of the owner are reported", async () => {
   assert.deepEqual(
     await play([
-      { tasks: [asana] },
-      both,
+      { projects: [board], errors: { asana: "x" } },
+      onBoard("1"),
+      {
+        ...onBoard("1", "2"),
+        tasks: [task("1"), task("2"), task("3", { linkedOnly: true })],
+      },
+      onBoard("2"),
+      onBoard("1", "2"),
+    ]),
+    [[], [], ["task-added Task:2"], [], []],
+  );
+});
+
+test("Each task list starts silent, and a failed one keeps what it knew", async () => {
+  const projects = [board, repository("App")];
+  const lists = (asana?: string[], app?: string[]): Partial<Snapshot> => ({
+    projects,
+    tasks: [...(asana ?? []), ...(app ?? [])].map((id) => task(id)),
+    taskLists: {
+      ...(asana && { "project:70": asana }),
+      ...(app && { "example/app": app }),
+    },
+  });
+  const [first, second] = ["example/app#1", "example/app#2"];
+  const more = lists(["1", "2"], [first, second]);
+  assert.deepEqual(
+    await play([
+      onBoard("1"),
+      lists(["1"], [first]),
       // Asana fails while an issue arrives, then the reverse.
-      {
-        ...both,
-        errors: { asana: "x" },
-        tasks: [app, task("example/app#2")],
-      },
-      {
-        projects,
-        errors: { githubTasks: "x" },
-        tasks: [asana, task("2")],
-      },
+      lists(undefined, [first, second]),
+      lists(["1", "2"], undefined),
       more,
     ]),
-    [[], [], ["task-added Task:example/app#2"], ["task-added Task:2"], []],
+    [[], [], ["task-added Task:" + second], ["task-added Task:2"], []],
   );
   // Unlinked, given an issue, and linked again.
-  assert.deepEqual(await play([both, { tasks: [asana] }, more]), [
+  assert.deepEqual(await play([lists(["1"], [first]), onBoard("1"), more]), [
     [],
     [],
     ["task-added Task:2"],
   ]);
   // A project whose tool does not answer is still linked.
-  const outage = { projects, tasks: [asana], errors: { orca: "x" } };
-  assert.deepEqual(await play([both, outage, more]), [
+  const outage = { projects, errors: { orca: "x" } };
+  assert.deepEqual(await play([lists(["1"], [first]), outage, more]), [
     [],
     [],
-    ["task-added Task:2", "task-added Task:example/app#2"],
+    ["task-added Task:2", "task-added Task:" + second],
   ]);
 });
 
-test("What was stored before GitHub Issues still tells old Asana tasks from new ones", async () => {
-  const stored: Seen = { agents: {}, prs: {}, tasks: ["1"] };
-  const now = data({
-    projects: [repository("App")],
-    taskRepositories: ["example/app"],
-    tasks: [task("1"), task("2"), task("example/app#1")],
+test("Linking another Asana project says nothing about the tasks that it already has", async () => {
+  const other: DuckyProject = {
+    ...board,
+    id: "Other",
+    tasks: { tracker: "asana", kind: "task", id: "80" },
+  };
+  const both = (...ids: string[]): Partial<Snapshot> => ({
+    projects: [board, other],
+    tasks: ["1", ...ids].map((id) => task(id)),
+    taskLists: { "project:70": ["1"], "task:80": ids },
   });
-  const { found } = await compare(stored, now, async () => "OPEN");
   assert.deepEqual(
-    found.map((f) => f.item),
-    ["Task:2"],
+    await play([onBoard("1"), both("5", "6"), both("5", "6", "7")]),
+    [[], [], ["task-added Task:7"]],
   );
-  const empty = await compare(
-    { ...stored, tasks: [] },
-    now,
-    async () => "OPEN",
-  );
-  assert.deepEqual(empty.found, []);
+});
+
+test("What an older version stored makes no old task look new", async () => {
+  for (const lists of [undefined, ["asana"]]) {
+    const stored: Seen = { agents: {}, prs: {}, tasks: ["1"], lists };
+    const first = await compare(
+      stored,
+      data(onBoard("1", "2")),
+      async () => "OPEN",
+    );
+    assert.deepEqual(first.found, []);
+    const next = await compare(
+      first.seen,
+      data(onBoard("1", "2", "3")),
+      async () => "OPEN",
+    );
+    assert.deepEqual(
+      next.found.map((f) => f.item),
+      ["Task:3"],
+    );
+  }
 });
 
 test("A restart keeps the history and repeats nothing", async (t) => {

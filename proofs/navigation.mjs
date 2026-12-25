@@ -24,7 +24,6 @@ await proveDemo(async ({ page, base, map, nav, button, shot, unread }) => {
       "Overview",
       "Attention",
       "Projects",
-      "My tasks",
       "Pull requests",
       "Reviews",
       "Worktrees",
@@ -35,6 +34,13 @@ await proveDemo(async ({ page, base, map, nav, button, shot, unread }) => {
       "Devices",
       "Updates",
     ],
+  );
+  // The first page after the title of its group.
+  assert.equal(
+    await nav
+      .locator(".label", { hasText: "Delivery" })
+      .evaluate((title) => title.nextElementSibling.getAttribute("aria-label")),
+    "Pull requests",
   );
   await page.keyboard.press("Control+k");
   const jump = page.getByRole("dialog");
@@ -53,7 +59,7 @@ await proveDemo(async ({ page, base, map, nav, button, shot, unread }) => {
   await map.getByText("Running", { exact: true }).first().click();
   await map.getByRole("heading", { name: /^Working/ }).waitFor();
   await button("Overview").click();
-  for (const name of ["My tasks", "Reviews", "ANRs", "Crashes"]) {
+  for (const name of ["Pull requests", "Reviews", "ANRs", "Crashes"]) {
     await button(name).click();
     await page.getByRole("heading", { name, exact: true }).waitFor();
   }

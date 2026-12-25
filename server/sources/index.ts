@@ -14,6 +14,7 @@ import {
 import {
   issueReferences,
   issueRepository,
+  listKey,
   taskErrors,
   trackerOf,
   type Tracker,
@@ -29,9 +30,10 @@ import {
   checkTask,
   gid,
   inMeta,
+  isMine as isMyTask,
   isMissing,
-  myTasks,
   namedResource,
+  readMe,
   readRelated,
   readTree,
   taskFields,
@@ -42,7 +44,7 @@ import {
   type Listed,
 } from "./asana.ts";
 import { createBranches } from "./branches.ts";
-import { byKey, cached, quietly, type Late } from "./cache.ts";
+import { atMost, byKey, cached, quietly, type Late } from "./cache.ts";
 import { createFindings, readThreads } from "./findings.ts";
 import {
   github,
@@ -91,6 +93,9 @@ const distinct = (repositories: string[]) => {
 const limited = (repository: string) =>
   `Only the ${openLimit} latest open issues of ${repository} are read.`;
 
+const missingPart =
+  "Some subtasks could not be loaded. The list is incomplete.";
+
 // Where the page shows the problems of each service.
 const serviceOf = {
   asana: "Asana",
@@ -138,12 +143,9 @@ export function createSources(read: Read, log?: FailureLog) {
     300,
   );
   const repo = cached(() => repository(read), 60);
-  const assigned = cached(
-    watched("Asana", "assigned", async () =>
-      myTasks(read, await workspace(), await repo().catch(() => undefined)),
-    ),
-    300,
-    (list) => list.partial,
+  const asanaMe = cached(
+    watched("Asana", "user", () => readMe(read)),
+    3600,
   );
   const me = cached(
     watched("GitHub", "login", () => readLogin(read)),
@@ -535,7 +537,13 @@ export function createSources(read: Read, log?: FailureLog) {
             if (isMine(row, login)) mine.add(task.id);
             return task;
           });
-          return { repository, tasks, mine, partial };
+          return {
+            key: repository.toLowerCase(),
+            repository,
+            tasks,
+            mine,
+            partial,
+          };
         } catch (error) {
           errors.githubTasks ??= listProblem(error, repository);
         }
@@ -543,18 +551,45 @@ export function createSources(read: Read, log?: FailureLog) {
     );
     return lists.filter((list) => !!list);
   }
+  // The tasks of the linked projects that use Asana, in the order of each list.
+  // Undefined when one of them is restricted, which hides all of Asana.
+  async function readAsanaLists(
+    projects: Pick<DuckyProject, "tasks" | "repository">[],
+    errors: Snapshot["errors"],
+  ) {
+    const late = lateIn(errors, "asana");
+    let restricted: string | undefined;
+    const lists = await Promise.all(
+      projects.map(async (project) => {
+        const { tasks: source, repository } = project;
+        if (source.tracker !== "asana") return;
+        try {
+          const [{ listed, partial }, user] = await Promise.all([
+            projectTasks(treeKey(source, repository), late),
+            asanaMe(late),
+          ]);
+          const mine = new Set(
+            listed.filter((x) => isMyTask(x, user)).map((x) => x.task.id),
+          );
+          return { key: listKey(project), listed, mine, partial };
+        } catch (error) {
+          if (error instanceof RestrictedTask) restricted = error.message;
+          errors.asana ??= explain("Asana", error);
+        }
+      }),
+    );
+    if (!restricted) return lists.filter((list) => !!list);
+    errors.asana = restricted;
+  }
   async function readSources(
     agentTaskIds: string[] = [],
     hints?: AgentHints,
     projects: Pick<DuckyProject, "tasks" | "repository">[] = [],
   ): Promise<Omit<Snapshot, "agents">> {
     const errors: Snapshot["errors"] = {};
-    const [assignments, githubRows, issueRows, crashRows, anrRows] =
+    const [asanaRows, githubRows, issueRows, crashRows, anrRows] =
       await Promise.all([
-        assigned(lateIn(errors, "asana")).catch((error: unknown) => {
-          errors.asana = explain("Asana", error);
-          return undefined;
-        }),
+        readAsanaLists(projects, errors),
         readPersonalPRs(
           projects.map((p) => p.repository),
           errors,
@@ -590,9 +625,37 @@ export function createSources(read: Read, log?: FailureLog) {
       ...prTasks,
     ];
     const referenced = new Set(candidates);
+    // Two projects can hold the same task, each with the links to its repository.
+    const listed = new Map<string, Listed>();
+    for (const list of asanaRows ?? [])
+      for (const { task, row } of list.listed) {
+        const same = listed.get(task.id)?.task.prUrls ?? [];
+        listed.set(task.id, {
+          task: {
+            ...task,
+            prUrls: [...new Set([...same, ...(task.prUrls ?? [])])],
+            linkedOnly: list.mine.has(task.id) ? undefined : true,
+          },
+          row,
+        });
+      }
+    const asanaTasks = [...listed.values()];
+    // Without a project or a link that uses Asana, there is nothing to ask.
+    const workspaceId =
+      asanaRows && candidates.some((id) => trackerOf(id) === "asana")
+        ? await workspace(lateIn(errors, "asana")).catch((error: unknown) => {
+            errors.asana ??= explain("Asana", error);
+          })
+        : undefined;
     const tasks = await withLinked(
       [
-        ...(await withRelations(relatedFor(true), assignments?.listed ?? [])),
+        ...(await withRelations(
+          relatedFor(true),
+          asanaTasks.filter(
+            ({ task }) => !task.linkedOnly || referenced.has(task.id),
+          ),
+          asanaTasks.map(({ task }) => task),
+        )),
         ...issueRows.flatMap((list) =>
           list.tasks.flatMap((task) =>
             list.mine.has(task.id)
@@ -604,13 +667,16 @@ export function createSources(read: Read, log?: FailureLog) {
         ),
       ],
       candidates,
-      assignments,
+      workspaceId
+        ? {
+            workspaceId,
+            repository: await repo(quietly).catch(() => undefined),
+          }
+        : undefined,
       errors,
       true,
     );
-    if (assignments?.partial)
-      errors.asana ??=
-        "Some sections could not be read. The list may include Meta tasks.";
+    if (asanaRows?.some((list) => list.partial)) errors.asana ??= missingPart;
     const long = issueRows.find((list) => list.partial);
     if (long) errors.githubTasks ??= limited(long.repository);
     const issues = [...crashRows, ...anrRows];
@@ -622,12 +688,20 @@ export function createSources(read: Read, log?: FailureLog) {
           issue.id,
           cached(() => summary(read, issue), 300),
         );
+    const shown = new Set(tasks.map((t) => t.id));
+    // Not the ones that lack something, because the rest would later look new.
+    const complete = [
+      ...(asanaRows ?? []).filter((list) => !list.partial),
+      ...issueRows,
+    ].filter(({ mine }) => [...mine].every((id) => shown.has(id)));
     return {
       tasks: await withoutClosedPRs(tasks, githubRows),
       prs: githubRows,
       issues,
       errors,
-      taskRepositories: issueRows.map((list) => list.repository.toLowerCase()),
+      taskLists: Object.fromEntries(
+        complete.map(({ key, mine }) => [key, [...mine]]),
+      ),
     };
   }
   async function readTrace(id: string) {
@@ -727,16 +801,29 @@ export function createSources(read: Read, log?: FailureLog) {
     ),
     60,
   );
-  const projectTasks = byKey(
-    watched("Asana", "project", async (key) => {
-      const [source, id, repository] = key.split(":");
-      const kind = asanaKind.parse(source);
-      await getAsanaProject(id, kind);
-      return readTree(read, kind, id, await workspace(), repository);
-    }),
+  // Every linked project is read at once, so they share this limit.
+  const treeRead = atMost(8, read);
+  const loadTree = watched("Asana", "project", async (key: string) => {
+    const [source, id, repository] = key.split(":");
+    const kind = asanaKind.parse(source);
+    await getAsanaProject(id, kind);
+    return readTree(treeRead, kind, id, await workspace(), repository);
+  });
+  // A restricted project costs a whole read to find, so it is kept like a list.
+  const trees = byKey(
+    (key) =>
+      loadTree(key).catch((error: unknown) => {
+        if (error instanceof RestrictedTask) return error;
+        throw error;
+      }),
     300,
-    (tree) => tree.partial,
+    (tree) => !(tree instanceof RestrictedTask) && tree.partial,
   );
+  async function projectTasks(key: string, late?: Late) {
+    const tree = await trees(key, late);
+    if (tree instanceof RestrictedTask) throw tree;
+    return tree;
+  }
 
   const treeKey = (
     { kind, id }: Extract<TaskSource, { tracker: "asana" }>,
@@ -746,8 +833,7 @@ export function createSources(read: Read, log?: FailureLog) {
   // For a planned start, which must not rely on an older list. The next read of
   // these tasks waits for a new one.
   function forgetTasks(source: TaskSource, repository: string) {
-    if (source.tracker === "asana")
-      projectTasks.forget(treeKey(source, repository));
+    if (source.tracker === "asana") trees.forget(treeKey(source, repository));
     else issueLists.forget(repository);
   }
 
@@ -826,9 +912,7 @@ export function createSources(read: Read, log?: FailureLog) {
     const tasks = await withoutClosedPRs(all, prs);
     if (list?.partial)
       errors[taskPlace] ??=
-        source.tracker === "asana"
-          ? "Some subtasks could not be loaded. The list is incomplete."
-          : limited(repository);
+        source.tracker === "asana" ? missingPart : limited(repository);
     const taskIds = new Set(tasks.map((t) => t.id));
     const urls = new Set(tasks.flatMap((t) => t.prUrls ?? []));
     const numbers = new Set(hints?.prNumbers);

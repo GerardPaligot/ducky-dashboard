@@ -55,8 +55,7 @@ await proveDemo(async (demo) => {
   await dialog.getByText("Address feedback", { exact: true }).waitFor();
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "hidden" });
-  await button("My tasks").click();
-  await map.getByText("Search inside a note").click();
+  await demo.openTask("Search inside a note");
   await send.waitFor();
   await page.goto(base + "/?demo#projects/notes/tasks/example%2Fnotes%2311");
   await send.waitFor();
@@ -183,10 +182,9 @@ await prove(async (tools) => {
     await button("Refresh").click();
     await openTask();
   };
-  const openTask = () => map.getByText("Sample task").first().click();
+  const openTask = () => tools.openTask("Sample task");
   const send = dialog.getByRole("button", { name: /^Send to/ });
   await page.goto(base + "/");
-  await button("My tasks").click();
 
   // One click sends the message that the page shows, and nothing else.
   await openTask();
@@ -326,7 +324,6 @@ await prove(async (tools) => {
   await views("attention");
 
   // Every comment is resolved, and nothing is left to send.
-  await button("My tasks").click();
   await openTask();
   await refresh({
     open: [],

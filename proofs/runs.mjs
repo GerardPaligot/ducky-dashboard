@@ -97,9 +97,7 @@ await prove(async (tools) => {
   await button("Stop").click();
   assert.equal(mutations.length, 0);
   await button("Confirm stop").click();
-  await button("My tasks").click();
-  assert.equal(await map.getByText("Linked only").count(), 0);
-  await map.getByText("Synthetic task").click();
+  await tools.openTask("Synthetic task");
   await button("Run with dstack").click();
   await model.selectOption("sample-model");
   await reasoning.selectOption("low");

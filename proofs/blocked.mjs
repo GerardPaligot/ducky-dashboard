@@ -47,6 +47,10 @@ await proveDemo(async (demo) => {
   assert.match(page.url(), /tasks\/2000$/);
   await page.keyboard.press("Escape");
   await working.getByText("Implement a task", { exact: true }).waitFor();
-  assert.equal(await board.getByText("Ready", { exact: true }).count(), 0);
-  await board.getByText("Blocked by 1 task").waitFor();
+  // It has left the open tasks, and still blocks the other one.
+  assert.equal(
+    await card("Add a shortcut for new tabs").getByText("Ready").count(),
+    0,
+  );
+  await board.getByText("Blocked by 1 task", { exact: true }).waitFor();
 });

@@ -4,7 +4,7 @@ import { type Activity, type ActivityKind } from "../shared/schema/activity.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { planItem } from "../shared/plans.ts";
-import { issueRepository, taskName } from "../shared/tasks.ts";
+import { listKey, taskName } from "../shared/tasks.ts";
 import {
   followedAs,
   handlesConflicts,
@@ -27,8 +27,8 @@ export type Seen = {
     }
   >;
   tasks: string[];
-  // The task lists that were read before: "asana", or a repository. Absent in
-  // what was stored before a project could use GitHub Issues.
+  // The task lists that were read before. Older versions stored none, or "asana"
+  // for all of Asana.
   lists?: string[];
   // The plans that needed the owner, and those that Ducky started.
   plans?: { attention: string[]; started: string[] };
@@ -50,10 +50,6 @@ const startLimit = 1000;
 
 // Only for the agents that no tool lists now.
 const agentLimit = 1000;
-
-const asana = "asana";
-
-const listOf = (taskId: string) => issueRepository(taskId) ?? asana;
 
 // A source that failed says nothing about its items, so they stay as they were.
 export async function compare(
@@ -161,25 +157,24 @@ export async function compare(
       });
   }
   // The first list of a source says nothing new, even when it is empty.
-  const before = seen?.lists ?? (next.tasks.length ? [asana] : []);
-  const read = [
-    ...(data.errors.asana ? [] : [asana]),
-    ...(data.taskRepositories ?? []),
+  const before = seen?.lists ?? [];
+  const lists = Object.entries(data.taskLists ?? {});
+  const listsOf = (taskId: string) =>
+    lists.flatMap(([list, ids]) => (ids.includes(taskId) ? [list] : []));
+  // Linking a project again starts over.
+  const linked = new Set(data.projects?.map(listKey));
+  next.lists = [
+    ...new Set([
+      ...before.filter((list) => linked.has(list)),
+      ...lists.map(([list]) => list),
+    ]),
   ];
-  // Linking a repository again starts over.
-  const linked = (list: string) =>
-    list === asana ||
-    data.projects?.some(
-      (p) =>
-        p.tasks.tracker === "github" && p.repository.toLowerCase() === list,
-    );
-  next.lists = [...new Set([...before.filter(linked), ...read])];
   const known = new Set(next.tasks);
   const added = data.tasks.filter(
-    (t) => !t.linkedOnly && !known.has(t.id) && read.includes(listOf(t.id)),
+    (t) => !known.has(t.id) && listsOf(t.id).length,
   );
   for (const task of added)
-    if (before.includes(listOf(task.id)))
+    if (listsOf(task.id).some((list) => before.includes(list)))
       found.push({
         kind: "task-added",
         item: "Task:" + task.id,

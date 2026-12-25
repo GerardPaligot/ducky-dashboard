@@ -4,6 +4,7 @@ import {
   assignedTaskIds,
   prAgents,
   repositoryOf,
+  taskIds,
 } from "../../../shared/links.ts";
 import { withProgress } from "../../../shared/progress.ts";
 import { type Agent } from "../../../shared/schema/agents.ts";
@@ -17,7 +18,7 @@ import { type Route } from "../route.ts";
 import { read } from "../state.ts";
 import { clear } from "./cleared.ts";
 import { marks } from "./finished.ts";
-import { withOutage } from "./projects.ts";
+import { tasksOf, withOutage } from "./projects.ts";
 
 // What the server reads from Git and GitHub.
 function labelled(data: Snapshot): Agent[] {
@@ -54,26 +55,39 @@ function overview(): Snapshot {
   const agents = enabled.some((p) => p.id === "mobile") ? labelled(data) : [];
   const shown = (repository?: string) =>
     repository !== notes || enabled.some((p) => p.repository === notes);
+  const prs = data.prs.filter((p) => shown(repositoryOf(p.url)));
+  const projects = data.projects!.filter((p) =>
+    enabled.some((e) => e.id === p.sourceId),
+  );
+  const own = new Set(projects.flatMap(tasksOf).map((t) => t.id));
+  const linked = new Set([
+    ...agents.flatMap((a) => taskIds(a, data)),
+    ...prs.flatMap((p) => p.taskIds ?? p.taskId ?? []),
+  ]);
   return {
     ...data,
     csrf: "demo",
     agents,
     findings: findingsIn(data),
     fixes: fixesOf(data.prs, data),
-    prs: data.prs.filter((p) => shown(repositoryOf(p.url))),
+    prs,
     // Other people's issues are only in their project.
     tasks: data.tasks
-      .filter((t) => !(t.author || t.completed) && shown(issueRepository(t.id)))
+      .filter(
+        (t) =>
+          !(t.author || t.completed) &&
+          shown(issueRepository(t.id)) &&
+          (own.has(t.id) || linked.has(t.id)),
+      )
       .map((t) => ({
         ...t,
+        linkedOnly: !own.has(t.id) || undefined,
         openSubtasks: data.tasks.filter(
           (s) => s.parentId === t.id && !s.completed,
         ).length,
       })),
     activity: visibleActivity(data.activity ?? [], agents),
-    projects: data.projects?.filter((p) =>
-      enabled.some((e) => e.id === p.sourceId),
-    ),
+    projects,
     unavailable: data.projects
       ?.filter((p) => !enabled.some((e) => e.id === p.sourceId))
       .map(({ id, name }) => ({ id, name, reason: "disabled" })),

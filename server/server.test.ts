@@ -1233,7 +1233,7 @@ async function bound(tools: Orchestrator[] = [], others: string[] = []) {
   };
 }
 
-test("A My tasks launch runs in the project its task is bound to", async (t) => {
+test("A run from outside a project runs in the project its task is bound to", async (t) => {
   const f = await bound();
   t.after(() => f.server.close());
   assert.equal((await f.send("projects", f.binding)).status, 200);
@@ -1271,7 +1271,7 @@ test("A My tasks launch runs in the project its task is bound to", async (t) => 
   assert.equal(f.creates.at(-1), "checkout");
 });
 
-test("A run from My tasks keeps the bot of the project", async (t) => {
+test("A run from outside a project keeps the bot of the project", async (t) => {
   const f = await bound();
   t.after(() => f.server.close());
   await f.send("projects", f.binding);
@@ -1436,7 +1436,7 @@ test("A run is refused, not sent to this checkout, when a binding cannot be read
   assert.deepEqual(f.creates, ["checkout"]);
 });
 
-test("A My tasks run appears in its bound project, even when Paseo did not confirm it", async (t) => {
+test("A run from outside a project appears in the one of its task, even when Paseo did not confirm it", async (t) => {
   for (const runFails of [false, true]) {
     const f = await bound();
     t.after(() => f.server.close());
@@ -1750,7 +1750,7 @@ test("A task bound in a tool that is down does not start in this checkout", asyn
   assert.deepEqual(f.creates, ["checkout"]);
 });
 
-test("An Orca run from My tasks stays linked to its task", async (t) => {
+test("An Orca run from outside a project stays linked to its task", async (t) => {
   for (const confirms of [true, false]) {
     const orca = withOrca();
     orca.state.confirms = confirms;

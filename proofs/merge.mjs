@@ -26,7 +26,7 @@ function viewsOf({ page, map, dialog, shot, wide, narrow, fits }) {
 const closed = (dialog) => dialog.waitFor({ state: "hidden" });
 
 await proveDemo(async (demo) => {
-  const { page, base, map, dialog, nav, button, card, shot } = demo;
+  const { page, base, map, dialog, nav, button, card, openTask, shot } = demo;
   const views = viewsOf(demo);
   const pull = (text) => map.locator(".pull").filter({ hasText: text });
   const mergeOf = (name) => button("Merge " + name);
@@ -154,8 +154,7 @@ await proveDemo(async (demo) => {
 
   // The panel of a task outside its project.
   await page.goto(base + "/?demo&again");
-  await nav.getByRole("button", { name: "My tasks" }).click();
-  await map.getByText("Migrate privacy settings to Compose").first().click();
+  await openTask("Migrate privacy settings to Compose");
   await dialog.getByRole("button", { name: "Merge android #8428" }).waitFor();
   await views("inspect-task", mergeOf("android #8428").last());
   await dialog.getByRole("button", { name: "Merge android #8428" }).click();

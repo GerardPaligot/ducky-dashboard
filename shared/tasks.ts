@@ -88,6 +88,15 @@ export const ownsIssue = (
   tasks.tracker === "github" &&
   issueRepository(id) === repository.toLowerCase();
 
+// Projects that share their tasks have the same one.
+export const listKey = ({
+  tasks,
+  repository,
+}: Pick<DuckyProject, "tasks" | "repository">) =>
+  tasks.tracker === "asana"
+    ? tasks.kind + ":" + tasks.id
+    : repository.toLowerCase();
+
 export function sourceLink({
   tasks,
   repository,
