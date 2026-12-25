@@ -1,5 +1,5 @@
 import { prReasons, readyLabel } from "../../shared/attention.ts";
-import { launchBranch } from "../../shared/launch.ts";
+import { eligibleAgents, launchBranch } from "../../shared/launch.ts";
 import {
   agentPR,
   assignedTaskIds,
@@ -85,6 +85,17 @@ export function taskAgents(taskId: string, data: Snapshot, live: Snapshot) {
   const ids = new Set([...linked(data), ...linked(live)].map((a) => a.id));
   return live.agents.filter((a) => ids.has(a.id));
 }
+
+// The agents that can get a message now: those of the task, or of the whole project
+// without one.
+export const reusableAgents = (
+  data: Snapshot,
+  projectId: string,
+  taskId?: string,
+) =>
+  eligibleAgents(data, projectId).filter(
+    (a) => !taskId || taskIds(a, data).includes(taskId),
+  );
 
 // The agents that need the owner first, then those that work. The finished ones
 // are apart.

@@ -1,13 +1,15 @@
 import { Bot, Plus } from "lucide-react";
 import { type ReactNode } from "react";
 import { useDucky } from "../lib/ducky.ts";
-import { projectProblem, type Entry } from "../lib/work.ts";
+import { projectProblem, reusableAgents, type Entry } from "../lib/work.ts";
 import { Reason } from "./ui.tsx";
-import { canFixFeedback, eligibleAgents } from "../../shared/launch.ts";
+import { canFixFeedback } from "../../shared/launch.ts";
+import { taskIds } from "../../shared/links.ts";
 import { type Plan } from "../../shared/schema/plans.ts";
 import { type ProfileId } from "../../shared/schema/profiles.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
+import { type Task } from "../../shared/schema/tasks.ts";
 import {
   orchestratorId,
   orchestratorNames,
@@ -62,6 +64,7 @@ export function AgentActions({
   data,
   project,
   source,
+  task,
   children,
 }: {
   data: Snapshot;
@@ -69,6 +72,8 @@ export function AgentActions({
   // More buttons.
   children?: ReactNode;
   source?: Source;
+  // Only its agents can be reused.
+  task?: Task;
 }) {
   const { data: overview, show } = useDucky();
   const problem = projectProblem(project, overview);
@@ -78,7 +83,13 @@ export function AgentActions({
   const reusable =
     !problem &&
     !unchecked.length &&
-    eligibleAgents(data, project.id).length > 0;
+    reusableAgents(data, project.id, task?.id).length > 0;
+  const none = !task
+    ? "No agents available to reuse in this project."
+    : data.agents.some((a) => taskIds(a, data).includes(task.id)) ||
+        data.assignments?.some((a) => a.taskId === task.id)
+      ? "The agents of this task cannot be reused now."
+      : "This task has no agent yet.";
   function choose(reuse: boolean) {
     show({
       kind: "launch",
@@ -125,7 +136,7 @@ export function AgentActions({
         <small className="muted">
           {unchecked.length
             ? `Reuse is unavailable while Ducky cannot check ${unchecked.map((id) => orchestratorNames[id]).join(" and ")}.`
-            : "No agents available to reuse in this project."}
+            : none}
         </small>
       )}
     </div>
