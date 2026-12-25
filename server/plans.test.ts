@@ -679,6 +679,25 @@ test("The owner can start, change or cancel a plan that needs them", async (t) =
   assert.equal(w.state.started.length, 1);
 });
 
+test("Starting a plan clears only the agents that ended before the click", async (t) => {
+  const w = await world(t);
+  const id = await plan(w, w.approved());
+  const failed = { status: "failed", taskId: "example/app#1" } as const;
+  const during = w.agent("during", failed);
+  w.state.agents.push(w.agent("before", failed), during);
+  w.state.queue = async () => {
+    during.updatedAt = new Date().toISOString();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  };
+  const started = await w.post("/api/plans", { type: "start", id });
+  assert.equal(started.body.assignment?.status, "started");
+  const { agents } = await w.read();
+  assert.deepEqual(
+    agents.flatMap((a) => (a.cleared ? [a.id] : [])),
+    ["before"],
+  );
+});
+
 test("Cancelling or pausing while Ducky checks still prevents the start", async (t) => {
   for (const act of ["cancel", "pause"] as const) {
     const w = await world(t);

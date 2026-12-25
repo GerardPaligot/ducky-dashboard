@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { queue } from "../browser/lib/work.ts";
 import { globalPrompt } from "../shared/launch.ts";
 import { publishPrompt } from "../shared/publish.ts";
+import { type LaunchRequest } from "../shared/schema/launch.ts";
 import { type GlobalRequest } from "../shared/schema/runs.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { fixture, serve, type Fixture } from "./worktrees.fixture.ts";
@@ -45,6 +46,39 @@ const needs = async (s: Server) =>
 const both = ["failed", "finished"];
 
 const reason = "you started PR reviewer on this task after it";
+
+const noPR = {
+  worktreeId: undefined,
+  prNumber: undefined,
+  revision: undefined,
+};
+
+async function askToPublish(s: Server, before = () => {}) {
+  const author = (await snapshot(s)).agents.find((a) => a.id === "author")!;
+  before();
+  return s.post("publish", {
+    requestId: crypto.randomUUID(),
+    agentId: "author",
+    updatedAt: author.updatedAt,
+    draft: false,
+    prompt: publishPrompt(author.unsent!, false),
+  });
+}
+
+// The agent ends once Ducky has the request, before Ducky sends anything.
+function endsMeanwhile(f: Fixture, id: string) {
+  const { run } = f.paseo;
+  let armed = false;
+  f.paseo.run = async (args) => {
+    if (armed && args[0] === "ls") {
+      armed = false;
+      update(f.paseo.agents, id, { updatedAt: new Date().toISOString() });
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    return run(args);
+  };
+  return () => (armed = true);
+}
 
 test("Starting an agent on a task clears those that ended before", async (t) => {
   const f = ended();
@@ -187,16 +221,8 @@ test("Asking an agent to push its work clears the others of the task", async (t)
   f.paseo.agents.push(f.paseoAgent("author", { labels: { asana: "42" } }));
   f.commit();
   const s = await serve(t, f);
-  const author = (await snapshot(s)).agents.find((a) => a.id === "author")!;
   assert.deepEqual(await needs(s), both);
-  const { status } = await s.post("publish", {
-    requestId: crypto.randomUUID(),
-    agentId: "author",
-    updatedAt: author.updatedAt,
-    draft: false,
-    prompt: publishPrompt(author.unsent!, false),
-  });
-  assert.equal(status, 200);
+  assert.equal((await askToPublish(s)).status, 200);
   assert.deepEqual(await needs(s), []);
   assert.equal(
     (await snapshot(s)).agents[0].cleared,
@@ -260,4 +286,90 @@ test("Nothing is cleared while a tool cannot be read", async (t) => {
   assert.deepEqual(await needs(s), ["finished"]);
   f.state.paseoDown = false;
   assert.deepEqual(await needs(s), []);
+});
+
+test("A reused agent is not on the pull request of its old worktree", async (t) => {
+  const f = fixture();
+  f.pr.taskIds = [];
+  f.paseo.agents.push(f.paseoAgent("author"));
+  const s = await serve(t, f);
+  const reuse = { existingAgentId: "author", taskId: "43" };
+  const value = await s.request({ ...noPR, ...reuse, profile: "auto" });
+  assert.equal((await s.launch(value)).status, 200);
+  const at = new Date().toISOString();
+  update(f.paseo.agents, "author", { status: "failed", updatedAt: at });
+  const review = await s.request({ taskId: undefined });
+  assert.equal((await s.launch(review)).status, 200);
+  assert.deepEqual(await needs(s), ["author"]);
+});
+
+test("Feedback on a pull request is about the tasks of that one", async (t) => {
+  for (const [taskIds, left] of [
+    [[], ["author"]],
+    [["42"], []],
+  ]) {
+    const f = fixture();
+    f.pr.taskIds = taskIds;
+    f.paseo.agents.push(f.paseoAgent("author", { labels: { asana: "42" } }));
+    const s = await serve(t, f);
+    const reuse = { existingAgentId: "author", taskId: undefined };
+    const fix = { ...reuse, worktreeId: undefined, profile: "review-fixer" };
+    const value = await s.request(fix as Partial<LaunchRequest>);
+    assert.equal((await s.launch(value)).status, 200);
+    const at = new Date().toISOString();
+    update(f.paseo.agents, "author", { status: "failed", updatedAt: at });
+    const next = await s.request({ ...noPR, profile: "investigator" });
+    assert.equal((await s.launch(next)).status, 200);
+    assert.deepEqual(await needs(s), left);
+  }
+});
+
+test("An agent whose branch GitHub could not check is not cleared", async (t) => {
+  const f = fixture();
+  f.git(f.root, "checkout", "-q", "-b", "colleague");
+  f.paseo.agents.push(
+    f.paseoAgent("elsewhere", {
+      status: "failed",
+      workspaceId: "base",
+      cwd: f.root,
+      labels: { asana: "42" },
+    }),
+  );
+  f.state.branchPRs = async () => {
+    throw Error("secret");
+  };
+  const s = await serve(t, f);
+  const review = await s.request({ taskId: undefined });
+  assert.equal((await s.launch(review)).status, 200);
+  assert.deepEqual(await needs(s), ["elsewhere"]);
+  // It is on the pull request of a colleague.
+  f.state.branchPRs = async () => ["https://github.com/example/app/pull/9"];
+  assert.deepEqual(await needs(s), ["elsewhere"]);
+  // It has none, so it works on the only one of its task.
+  f.state.branchPRs = async () => [];
+  assert.deepEqual(await needs(s), []);
+});
+
+test("An agent that ends after the click on a push is shown", async (t) => {
+  const f = ended();
+  f.paseo.agents.push(f.paseoAgent("author", { labels: { asana: "42" } }));
+  const arm = endsMeanwhile(f, "failed");
+  const s = await serve(t, f);
+  assert.equal((await askToPublish(s, arm)).status, 200);
+  assert.deepEqual(await needs(s), ["failed"]);
+});
+
+test("A push without a task clears the agents of its pull request", async (t) => {
+  const f = ended();
+  f.pr.taskIds = [];
+  f.paseo.agents.push(f.paseoAgent("author"));
+  const s = await serve(t, f);
+  // The failed one has a task, but works on the same branch.
+  assert.deepEqual(await needs(s), both);
+  assert.equal((await askToPublish(s)).status, 200);
+  assert.deepEqual(await needs(s), []);
+  assert.equal(
+    (await snapshot(s)).agents.find((a) => a.id === "finished")!.cleared,
+    "you asked an agent to open a pull request on this pull request after it",
+  );
 });
