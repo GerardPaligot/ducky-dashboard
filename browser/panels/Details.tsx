@@ -457,10 +457,6 @@ function Details({
             <Status tone={check.status}>{check.status}</Status>
           </div>
         ))}
-      {entry.kind === "Agent" && <Answer agent={entry.value} />}
-      {entry.kind === "Agent" && (
-        <Changes agent={entry.value} data={data} open={open} />
-      )}
       {related.length > 0 && (
         <>
           <h2>Linked work</h2>
@@ -468,6 +464,10 @@ function Details({
           {left.map((a) => row(agentEntry(a)))}
           <FinishedAgents agents={finished} row={(a) => row(agentEntry(a))} />
         </>
+      )}
+      {entry.kind === "Agent" && <Answer agent={entry.value} />}
+      {entry.kind === "Agent" && (
+        <Changes agent={entry.value} data={data} open={open} />
       )}
       {!readOnly && foreign && <p>{foreign}</p>}
       {readOnly ||

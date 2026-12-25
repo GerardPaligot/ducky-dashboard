@@ -4,6 +4,13 @@ import { answerOverview } from "./lib/server.mjs";
 
 const again = "Try again";
 
+// The parts of the panel of an agent, from top to bottom.
+async function parts(dialog) {
+  const all = await dialog.getByRole("heading").allInnerTexts();
+  const part = /^(Linked work|Last message|Changes)/;
+  return all.flatMap((heading) => heading.match(part)?.[0] ?? []);
+}
+
 // What an agent last wrote, from the demo.
 await proveDemo(async (demo) => {
   const { page, base, dialog, button, nav, map } = demo;
@@ -23,9 +30,11 @@ await proveDemo(async (demo) => {
   await open("Review tab restoration");
   await button("Show all").waitFor();
   const short = await height();
-  // The message comes before the changes.
-  const titles = await dialog.locator("section > h2").allInnerTexts();
-  assert.match(titles.join("|"), /^Last message.*\|Changes/s);
+  assert.deepEqual(await parts(dialog), [
+    "Linked work",
+    "Last message",
+    "Changes",
+  ]);
   await button("Show all").click();
   assert((await height()) > short);
   await message.getByRole("heading", { name: "What to fix" }).waitFor();
@@ -64,8 +73,12 @@ await proveDemo(async (demo) => {
   assert.equal(await button("Show all").count(), 0);
   await page.goto(base + "/?demo#projects/notes/tasks/example%2Fnotes%2319");
   await dialog.getByText("Search while typing").first().click();
-  await dialog.getByText("No answer yet", { exact: true }).waitFor();
-  assert.equal(await button("Copy").count(), 0);
+  await dialog.getByRole("heading", { name: "Search while typing" }).waitFor();
+  await dialog.getByRole("heading", { name: /^Changes/ }).waitFor();
+  const last = dialog.getByRole("heading", { name: "Last message" });
+  await last.waitFor({ state: "detached" });
+  assert.deepEqual(await parts(dialog), ["Linked work", "Changes"]);
+  await shot("no-message");
 });
 
 // A server that fails, then sends a message written by a stranger.
@@ -92,6 +105,8 @@ await prove(async (demo) => {
   // The rest of the panel still works.
   await dialog.getByRole("heading", { name: /^Changes/ }).waitFor();
   await dialog.getByRole("link", { name: "Open in Paseo" }).waitFor();
+  // Nothing is linked to this agent.
+  assert.deepEqual(await parts(dialog), ["Last message", "Changes"]);
   await shot("failed");
   const text = [
     '<img src="https://evil.example/a.png" onerror="alert(1)">',
@@ -132,5 +147,16 @@ await prove(async (demo) => {
   await page.clock.fastForward(15000);
   await message.locator("pre").getByText("deep").waitFor();
   await dialog.getByRole("heading", { name: /^Changes/ }).waitFor();
+  // A partial read can miss a message. A whole one without a message has none.
+  reply = { json: { whole: false, working: true } };
+  await page.clock.fastForward(15000);
+  await dialog.getByText(/gave only a part of the conversation/).waitFor();
+  assert.deepEqual(await parts(dialog), ["Last message", "Changes"]);
+  reply = { json: { whole: true, working: true } };
+  await page.clock.fastForward(15000);
+  await dialog
+    .getByRole("heading", { name: "Last message" })
+    .waitFor({ state: "detached" });
+  assert.deepEqual(await parts(dialog), ["Changes"]);
   assert.deepEqual(outside, []);
 });

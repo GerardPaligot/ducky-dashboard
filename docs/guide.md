@@ -343,7 +343,7 @@ After 15 minutes without using Ducky, **Overview** starts with **Since you left*
 
 ## Read an agent's answer
 
-Open an agent and read **Last message**. It shows the last thing that the agent wrote to you, without its reasoning, its tool calls and your own messages. While the agent works, the panel says that this is not its final answer, and reads it again after each refresh. Try it in the [demo](http://127.0.0.1:4179/?demo), with the agent **Review tab restoration**.
+Open an agent and read **Last message**. It shows the last thing that the agent wrote to you, without its reasoning, its tool calls and your own messages. While the agent works, the panel says that this is not its final answer, and reads it again after each refresh. **Linked work**, with the tasks and pull requests of the agent, is just above the message. When the agent has written nothing, there is no **Last message**. Try it in the [demo](http://127.0.0.1:4179/?demo), with the agent **Review tab restoration**.
 
 - A long message starts shortened. Choose **Show all** to read the rest, or **Copy** to copy all of it as Markdown.
 - An answer can quote a stranger. Ducky shows HTML as text, loads no image and opens only `https` links.

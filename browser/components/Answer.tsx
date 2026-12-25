@@ -67,6 +67,8 @@ export function Answer({ agent }: { agent: Agent }) {
     onSuccess: () => report("Answer copied"),
     onError: () => notify("This browser did not allow the copy.", true),
   });
+  // A failure or a partial read still shows, because a message may exist.
+  if (answer.isSuccess && !text && answer.data.whole) return null;
   return (
     <section>
       <h2>
@@ -111,7 +113,6 @@ export function Answer({ agent }: { agent: Agent }) {
               Open the agent in {tool} to read all of it.
             </p>
           )}
-          {!text && answer.data.whole && <p className="muted">No answer yet</p>}
         </>
       )}
     </section>
