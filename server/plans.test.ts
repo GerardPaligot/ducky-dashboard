@@ -271,9 +271,9 @@ async function world(
       // Without a refresh for the page. The page is read where a test is about it.
       plans: () => {
         const store = openPlans(services.dbPath!);
-        const plans = { paused: store.paused(), list: store.list() };
+        const list = store.list();
         store.close();
-        return plans;
+        return { list };
       },
       close: async () => {
         local.closeAllConnections();
@@ -775,7 +775,7 @@ test("The pause outlives a restart and does not stop a click", async (t) => {
   await w.close();
   const next = await w.open();
   await next.observe();
-  assert.equal(next.plans().paused, true);
+  assert.equal((await next.read()).plans!.paused, true);
   assert.equal(w.state.started.length, 0);
   await next.post("/api/plans", { type: "start", id: first });
   assert.equal(w.state.started.length, 1);
@@ -1100,7 +1100,7 @@ test("A restored database keeps its plans but pauses them", async (t) => {
   w.finish();
   const next = await w.open();
   await next.observe();
-  assert.equal(next.plans().paused, true);
+  assert.equal((await next.read()).plans!.paused, true);
   assert.equal(w.state.started.length, 0);
 });
 

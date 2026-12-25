@@ -440,6 +440,22 @@ test("A pull request from a fork counts only at the same commit", async (t) => {
   assert.equal((await find(path)).group, "waiting");
 });
 
+test("A pull request of the branch that a local one follows counts, also with another name", async (t) => {
+  const f = fixture();
+  const path = f.add("topic");
+  f.github.prs.set("renamed", [pull("a".repeat(40))]);
+  const { find } = await serve(t, f);
+  assert.equal((await find(path)).group, "safe");
+  // As in a clone. Without it, Git does not know what a branch follows.
+  const refs = "+refs/heads/*:refs/remotes/origin/*";
+  f.git(path, "config", "remote.origin.fetch", refs);
+  f.git(path, "config", "branch.topic.remote", "origin");
+  f.git(path, "config", "branch.topic.merge", "refs/heads/renamed");
+  const row = await find(path);
+  assert.deepEqual([row.group, row.removable], ["waiting", false]);
+  assert.equal(row.pr?.number, 7);
+});
+
 const doubts: [string, RegExp, (f: Fixture, path: string) => unknown][] = [
   [
     "GitHub is down",
