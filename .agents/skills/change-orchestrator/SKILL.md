@@ -10,7 +10,7 @@ description: Fix or extend how Ducky lists, launches, messages, opens or stops P
 - Check the real CLI output first with a read-only command, such as `paseo ls --global --background --json` or `orca agent list --json`. Show its shape, not its content.
 - Parse only the fields you use, with zod.
 - Leave out `stop` or `open` if the tool lacks it. The page hides the button. Do not emulate a missing feature.
-- Throw when the tool is installed but fails, so its source shows an error and agent reuse is refused. Return `null` from `inventory` when the CLI is not installed.
+- Throw when the tool is installed but fails, so its source shows an error and agent reuse is refused. Return `null` from `inventory` when the CLI is not found. Never return an empty list for a failure, because linked projects would disappear.
 - Never let a launch inherit the calling chat's identity. See the environment cleanup at the top of `orca.ts`.
 - Keep recognizing earlier launches: the label `ducky` in Paseo, the `ducky/` branch in Orca, and `factory` in both from before the rename.
 

@@ -44,14 +44,60 @@ export function tasksOf(project: DuckyProject) {
     : children;
 }
 
+const silent = "paseo";
+
+// Makes Paseo stop answering in the demo, or answer again.
+export const toggleOutage = () =>
+  change((old) => {
+    if (old.errors[silent]) {
+      const { [silent]: _, ...errors } = old.errors;
+      return { ...old, errors };
+    }
+    stoppedAt = new Date().toISOString();
+    const reason = "Check the local Paseo daemon and CLI.";
+    return { ...old, errors: { ...old.errors, [silent]: reason } };
+  });
+
+let stoppedAt = "";
+
+// What the server says about the checkouts, the projects and the agents of a tool
+// that does not answer.
+export function withOutage(data: Snapshot): Snapshot {
+  if (!data.errors[silent]) return data;
+  const sources = data.sources?.map((source) => {
+    if (!source.orchestrators.includes(silent)) return source;
+    const orchestrators = source.orchestrators.filter((id) => id !== silent);
+    return {
+      ...source,
+      orchestrators,
+      outage: {
+        reason: "Paseo did not answer.",
+        readAt: stoppedAt,
+        blocked: !orchestrators.length,
+      },
+    };
+  });
+  return {
+    ...data,
+    sources,
+    projects: data.projects?.map((project) => ({
+      ...project,
+      outage: sources?.find((s) => s.id === project.sourceId)?.outage,
+    })),
+    agents: data.agents.map((agent) =>
+      agent.orchestrator === silent ? { ...agent, reusable: false } : agent,
+    ),
+  };
+}
+
 function view(project: DuckyProject): Snapshot {
-  const data = read();
+  const data = withOutage(read());
   const tasks = tasksOf(project);
   const assignments = data.assignments?.filter(
     (a) => a.projectId === project.id,
   );
   return {
-    projects: [project],
+    projects: data.projects?.filter((p) => p.id === project.id),
     assignments,
     kept: data.kept,
     agents: data.agents.filter(
@@ -67,7 +113,7 @@ function view(project: DuckyProject): Snapshot {
           tasks.some((t) => taskPRs(t.id, data).includes(p))),
     ),
     issues: [],
-    errors: {},
+    errors: data.errors,
   };
 }
 

@@ -660,3 +660,31 @@ test("A review is posted only as the account and to the readers of the form", as
   assert.equal((await s.launch(value)).status, 200);
   assert.equal(f.state.writes.length, 1);
 });
+
+test("An old answer does not confirm a launch", async (t) => {
+  const f = fixture();
+  const { agents } = f.orca.rows[1];
+  agents.push(f.orcaAgent("ended"));
+  const s = await serve(t, f);
+  // The page read this agent, which ends before the launch.
+  const value = await s.request({ orchestrator: "orca" });
+  await s.get("snapshot");
+  agents.pop();
+  f.state.lists = false;
+  f.state.fails = true;
+  const { body } = await s.launch(value);
+  assert.equal(body.assignment.status, "uncertain");
+  f.state.orcaDown = true;
+  for (let failures = 0; failures < 2; failures++) {
+    const { agents } = await s.get("snapshot");
+    assert.deepEqual(
+      agents.map((a: { id: string }) => a.id),
+      ["ended"],
+    );
+    await s.project();
+  }
+  f.state.orcaDown = false;
+  agents.push(f.orcaAgent("real"));
+  const [saved] = (await s.project()).assignments!;
+  assert.deepEqual([saved.agentId, saved.status], ["real", "started"]);
+});

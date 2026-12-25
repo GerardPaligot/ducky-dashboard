@@ -9,12 +9,14 @@ import {
 import { fixesOf, settledFix } from "../shared/conflicts.ts";
 import { assignedTaskIds, repositoryOf, taskPRs } from "../shared/links.ts";
 import { type Agent } from "../shared/schema/agents.ts";
-import { type DuckyProject } from "../shared/schema/projects.ts";
+import { type LinkedProject } from "../shared/schema/projects.ts";
 import { type PR } from "../shared/schema/pulls.ts";
+import { type Unsent } from "../shared/schema/publish.ts";
 import { snapshot, type Snapshot } from "../shared/schema/snapshot.ts";
 import { type Agents } from "./agents.ts";
 import { connect, localReferences } from "./connections.ts";
-import { toolErrors, unsureTools } from "./messages.ts";
+import { linkableSources } from "./linked.ts";
+import { toolErrors, unreadOrigin, unsureTools } from "./messages.ts";
 import {
   cleanCheckout,
   describeAgents,
@@ -38,6 +40,8 @@ export function createSnapshots(
 ) {
   const { activity, backups, bots, cleared, plans, projects, pulls } = stores;
   const progress = createProgress(services, stores);
+  // The work to send of each agent, until Git reads its project again.
+  const lastUnsent = new Map<string, Unsent | undefined>();
   // The pull requests of the last overview.
   let overviewed = new Set<string>();
   // The other lists have their own caches, which can be older than the one of the
@@ -122,13 +126,18 @@ export function createSnapshots(
   }
   // Only a page may set `older`, as in readProjectSources.
   async function projectSnapshot(
-    project: DuckyProject,
+    project: LinkedProject,
     catalog: Catalog,
     older = false,
   ): Promise<Snapshot> {
     const inventory = await describeAgents(catalog, project.sourceId);
     const assignments = projects.assignments(project.id);
-    const rows = assignedAgents(inventory, assignments, project.workspaceId);
+    const rows = assignedAgents(
+      inventory,
+      assignments,
+      catalog,
+      project.workspaceId,
+    );
     const isClean = older
       ? await readClean(project.sourceId, rows).catch(() => undefined)
       : undefined;
@@ -185,9 +194,16 @@ export function createSnapshots(
     return snapshot.parse(complete);
   }
   async function overview(catalog: Catalog): Promise<Snapshot> {
-    const sources = catalog.sources.map((d) => d.project);
-    const { visible, assignments, rows, refs, taskOf, workTaskOf } =
-      await linkedAgents(catalog);
+    const sources = linkableSources(catalog);
+    const {
+      visible,
+      unavailable,
+      assignments,
+      rows,
+      refs,
+      taskOf,
+      workTaskOf,
+    } = await linkedAgents(catalog);
     const requests = projects.publications();
     const references = [...refs.values()];
     const priority: string[] = [];
@@ -260,7 +276,15 @@ export function createSnapshots(
     const connected = connect(
       { ...data, prs, agents: rows, sources },
       refs,
-    ).map((a) => ({ ...a, unsent: unsent.get(a.id) }));
+    ).map((a) => {
+      const root = catalog.workspaces.get(a.workspace?.id ?? "")?.root;
+      if (!catalog.sources.some((s) => s.unread && s.project.id === root)) {
+        lastUnsent.set(a.id, unsent.get(a.id));
+        return { ...a, unsent: unsent.get(a.id) };
+      }
+      const known = unsent.get(a.id) ?? lastUnsent.get(a.id);
+      return { ...a, unsent: known && { ...known, blocked: unreadOrigin } };
+    });
     const publications = requests.filter((p) => {
       const agent = rows.find((a) => a.id === p.agentId);
       if (!agent) return false;
@@ -270,7 +294,6 @@ export function createSnapshots(
       projects.savePublication({ ...p, done: true });
       return false;
     });
-    // Not only the visible projects, because a tool that is down hides some.
     const work = {
       agents: rows,
       assignments: projects.allAssignments(),
@@ -292,6 +315,7 @@ export function createSnapshots(
       agents: connected,
       sources,
       projects: visible,
+      unavailable,
       errors: {
         ...data.errors,
         ...toolErrors(catalog),

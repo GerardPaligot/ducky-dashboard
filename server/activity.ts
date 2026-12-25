@@ -39,6 +39,9 @@ const taskLimit = 5000;
 
 const startLimit = 1000;
 
+// Only for the agents that no tool lists now.
+const agentLimit = 1000;
+
 const asana = "asana";
 
 const listOf = (taskId: string) => issueRepository(taskId) ?? asana;
@@ -50,8 +53,13 @@ export async function compare(
   closedAs: (url: string) => Promise<"MERGED" | "CLOSED" | "OPEN">,
 ): Promise<{ seen: Seen; found: Found[] }> {
   const found: Found[] = [];
+  const listed = new Set(data.agents.map((a) => a.id));
+  const missing = Object.entries(seen?.agents ?? {}).filter(
+    ([id]) => !listed.has(id),
+  );
+  const silent = !!data.errors.paseo || !!data.errors.orca;
   const next: Seen = {
-    agents: data.errors.paseo || data.errors.orca ? { ...seen?.agents } : {},
+    agents: silent ? Object.fromEntries(missing.slice(-agentLimit)) : {},
     prs: {},
     tasks: seen?.tasks ?? [],
   };
@@ -114,12 +122,9 @@ export async function compare(
     ...(data.errors.asana ? [] : [asana]),
     ...(data.taskRepositories ?? []),
   ];
-  // Linking a repository again starts over. A tool that fails hides projects,
-  // which are then still linked.
+  // Linking a repository again starts over.
   const linked = (list: string) =>
     list === asana ||
-    !!data.errors.paseo ||
-    !!data.errors.orca ||
     data.projects?.some(
       (p) =>
         p.tasks.tracker === "github" && p.repository.toLowerCase() === list,

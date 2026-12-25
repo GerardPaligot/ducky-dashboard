@@ -11,7 +11,7 @@ import {
 import { useEffect, useState } from "react";
 import { demoMode } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { checkoutOf } from "../lib/work.ts";
+import { checkoutOf, projectProblem, sourceProblem } from "../lib/work.ts";
 import { Status } from "./ui.tsx";
 
 // How fresh the page is.
@@ -79,6 +79,9 @@ export function Header({
   toggleActivity: () => void;
 }) {
   const { data, project, projectId, show, tasks } = useDucky();
+  const problem = projectId
+    ? projectProblem(project, data)
+    : sourceProblem(checkoutOf(data));
   return (
     <header>
       <button
@@ -117,7 +120,12 @@ export function Header({
           <PanelRight />
         </button>
         {project && tasks.length > 0 && (
-          <button className="primary" onClick={() => show({ kind: "launch" })}>
+          <button
+            className="primary"
+            disabled={!!problem}
+            title={problem}
+            onClick={() => show({ kind: "launch" })}
+          >
             <Plus />
             New agent
           </button>
@@ -125,7 +133,8 @@ export function Header({
         {!projectId && checkoutOf(data) && !noRun && (
           <button
             className="primary"
-            disabled={!data.csrf}
+            disabled={!data.csrf || !!problem}
+            title={problem}
             onClick={() => show({ kind: "start" })}
           >
             <Plus />

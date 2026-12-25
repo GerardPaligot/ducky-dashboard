@@ -21,6 +21,8 @@ import { expandHome, repository } from "../config.ts";
 import { Refusal } from "../refusal.ts";
 import { type Late } from "../sources/cache.ts";
 import { explain, type FailureLog } from "../sources/problems.ts";
+import { type Tools } from "../storage/tools.ts";
+import { createMemory, remember, type Memory } from "./memory.ts";
 
 export const execute = promisify(execFile);
 
@@ -42,6 +44,8 @@ export interface Inventory {
   agents: InventoryAgent[];
   // The tool did not answer now, so this is what it said before.
   older?: boolean;
+  // The workspaces of projects that have the same name, so their owner is not known.
+  ambiguous?: string[];
   // Every folder an agent works in that `agents` may not show.
   busy: string[];
 }
@@ -159,6 +163,57 @@ type Handles = Partial<
   Record<OrchestratorId, { handle: string; name: string }>
 >;
 
+export interface Origin {
+  // Undefined when the checkout has no origin on GitHub.
+  repository?: string;
+  // Its Git folder, which its worktrees share.
+  folder: string;
+}
+
+// The inventory with real paths.
+async function withRealPaths(inventory: Inventory): Promise<Inventory> {
+  const [projects, workspaces, agents, ambiguous, busy] = await Promise.all([
+    Promise.all(
+      inventory.projects.map(async (p) => ({ ...p, root: await real(p.root) })),
+    ),
+    Promise.all(
+      inventory.workspaces.map(async (w) => ({
+        ...w,
+        path: await real(w.path),
+        root: await real(w.root),
+      })),
+    ),
+    Promise.all(
+      inventory.agents.map(async (a) => ({ ...a, path: await real(a.path) })),
+    ),
+    Promise.all((inventory.ambiguous ?? []).map(real)),
+    Promise.all(inventory.busy.map(real)),
+  ]);
+  return { ...inventory, projects, workspaces, agents, ambiguous, busy };
+}
+
+const gitFolder = (cwd: string) =>
+  git(cwd, "rev-parse", "--path-format=absolute", "--git-common-dir");
+
+async function readOrigin(root: string): Promise<Origin> {
+  const [remote, folder] = await Promise.all([
+    git(root, "remote", "get-url", "origin").catch((error) => {
+      // Git has this code for a checkout without an origin.
+      if (error.code === 2) return "";
+      throw error;
+    }),
+    gitFolder(root),
+  ]);
+  return {
+    repository: remote.match(
+      /^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/i,
+    )?.[1],
+    folder,
+  };
+}
+
+const notFound = () => Object.assign(Error("Not found"), { code: "ENOENT" });
+
 // The same tools for a page. One that fails keeps its last agents on the screen, and
 // is a problem only when it fails again.
 export function keepInventories(
@@ -181,8 +236,7 @@ export function keepInventories(
         try {
           const inventory = await tool.inventory();
           // An update of the app can remove the command for a moment.
-          if (!inventory && good)
-            throw Object.assign(Error("Not found"), { code: "ENOENT" });
+          if (!inventory && good) throw notFound();
           failures?.worked(name, "inventory");
           failed = undefined;
           if (inventory && start > (good?.start ?? 0))
@@ -201,23 +255,36 @@ export function keepInventories(
   });
 }
 
+// With `saved`, what Git did not answer is replaced with what it said last. That is
+// only for reading: an action needs a fresh answer.
 export async function discover(
   orchestrators: Orchestrator[],
   enabled: () => Set<string>,
-  adopt?: (
-    projects: Map<string, string>,
-    workspaces: Map<string, string>,
-  ) => void,
+  {
+    adopt,
+    memory = createMemory(),
+    saved,
+    tools,
+  }: {
+    adopt?: (
+      projects: Map<string, string>,
+      workspaces: Map<string, string>,
+    ) => void;
+    memory?: Memory;
+    // The repository that a project was linked with.
+    saved?: (root: string) => string | undefined;
+    tools?: Pick<Tools, "use" | "used">;
+  } = {},
 ) {
+  // The tools that did not answer.
   const errors: OrchestratorId[] = [];
   const reasons: Partial<Record<OrchestratorId, string>> = {};
-  const fail = (id: OrchestratorId, error: unknown, readAt?: number) => {
-    if (!errors.includes(id)) errors.push(id);
-    reasons[id] = explain(orchestratorNames[id], error, { readAt });
-  };
   // These gave an older answer. It is shown, but nothing may be decided from it.
   const older: OrchestratorId[] = [];
-  // The command was not found. An app that is being updated can cause it too.
+  // What the tools in `errors` knew, and when.
+  const known = new Map<OrchestratorId, { roots: Set<string>; at: number }>();
+  // The command was not found. An app that is being updated can cause it too, so one
+  // that ever answered is also in `errors`. Any other is not installed.
   const absent: OrchestratorId[] = [];
   const ordered = [...orchestrators].sort(
     (a, b) =>
@@ -226,47 +293,41 @@ export async function discover(
   );
   const answers = await Promise.all(
     ordered.map(async (tool) => {
+      let readAt: number | undefined;
+      const fail = (error: unknown, at?: number) => {
+        readAt = at;
+        errors.push(tool.id);
+        reasons[tool.id] = explain(orchestratorNames[tool.id], error, {
+          readAt,
+        });
+        if (notInstalled(error)) absent.push(tool.id);
+      };
       try {
-        const inventory = await tool.inventory((error, readAt) =>
-          fail(tool.id, error, readAt),
-        );
-        if (!inventory) {
-          absent.push(tool.id);
+        const found = await tool.inventory(fail);
+        if (!found) {
+          if (tools?.used(tool.id)) fail(notFound());
+          else absent.push(tool.id);
           return [];
         }
+        const inventory = await withRealPaths(found);
         if (inventory.older) older.push(tool.id);
-        const [projects, workspaces, agents, busy] = await Promise.all([
-          Promise.all(
-            inventory.projects.map(async (p) => ({
-              ...p,
-              root: await real(p.root),
-            })),
-          ),
-          Promise.all(
-            inventory.workspaces.map(async (w) => ({
-              ...w,
-              path: await real(w.path),
-              root: await real(w.root),
-            })),
-          ),
-          Promise.all(
-            inventory.agents.map(async (a) => ({
-              ...a,
-              path: await real(a.path),
-            })),
-          ),
-          Promise.all(inventory.busy.map(real)),
-        ]);
-        return [{ tool, projects, workspaces, agents, busy }];
+        else tools?.use(tool.id);
+        if (readAt !== undefined)
+          known.set(tool.id, {
+            roots: new Set(inventory.projects.map((p) => p.root)),
+            at: readAt,
+          });
+        // After one failure, the page still trusts the last answer.
+        return [{ tool, ...inventory, old: readAt !== undefined }];
       } catch (error) {
-        fail(tool.id, error);
+        fail(error);
         return [];
       }
     }),
   ).then((v) => v.flat());
   // Older databases hold Paseo ids. Rewrite them before reading the selection.
   for (const answer of answers)
-    if (answer.tool.id === "paseo")
+    if (answer.tool.id === "paseo" && !answer.older)
       adopt?.(
         new Map(answer.projects.map((p) => [p.handle, p.root])),
         new Map(answer.workspaces.map((w) => [w.handle, w.path])),
@@ -284,39 +345,42 @@ export async function discover(
       handles: Partial<Record<OrchestratorId, string>>;
     }
   >();
+  // Only a tool that answered gives a handle, because a handle is for an action.
   for (const answer of answers) {
     for (const { root, name, handle, git } of answer.projects) {
       const project = projects.get(root) ?? { name, git, handles: {} };
-      project.handles[answer.tool.id] ??= { handle, name };
+      if (!answer.old) project.handles[answer.tool.id] ??= { handle, name };
       projects.set(root, project);
     }
     for (const { path, root, name, handle } of answer.workspaces) {
       const workspace = workspaces.get(path) ?? { root, name, handles: {} };
-      workspace.handles[answer.tool.id] ??= handle;
+      if (!answer.old) workspace.handles[answer.tool.id] ??= handle;
       workspaces.set(path, workspace);
     }
   }
-  const common = await git(
-    repository,
-    "rev-parse",
-    "--path-format=absolute",
-    "--git-common-dir",
-  ).catch(() => "");
+  // The last answer when `read` fails, if the caller accepts it.
+  const recall = async <K, T>(
+    known: Parameters<typeof remember<K, T>>[0],
+    key: K,
+    read: () => Promise<T>,
+  ) =>
+    remember(known, key, read).then(
+      (value) => ({ value, failed: false }),
+      () => ({
+        value: saved ? known.get(key)?.value : undefined,
+        failed: true,
+      }),
+    );
+  const followed = await recall(memory.followed, "", () =>
+    gitFolder(repository),
+  );
   const sources = await Promise.all(
     [...projects].map(async ([id, { name, git: isGit, handles }]) => {
       const enabled = active.has(id);
       const local = enabled && isGit && isAbsolute(id);
-      const [remote, dir] = local
-        ? await Promise.all([
-            git(id, "remote", "get-url", "origin").catch(() => ""),
-            git(
-              id,
-              "rev-parse",
-              "--path-format=absolute",
-              "--git-common-dir",
-            ).catch(() => ""),
-          ])
-        : ["", ""];
+      const { value: origin, failed: unread } = local
+        ? await recall(memory.origins, id, () => readOrigin(id))
+        : { value: undefined, failed: false };
       const matches = [...workspaces].filter(([, w]) => w.root === id);
       const project: SourceProject = {
         id,
@@ -325,25 +389,32 @@ export async function discover(
         orchestrators: answers
           .map((a) => a.tool.id)
           .filter((tool) => handles[tool]),
-        repository: remote.match(
-          /^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/i,
-        )?.[1],
+        repository: origin
+          ? origin.repository
+          : unread
+            ? saved?.(id)
+            : undefined,
         workspaceCount: matches.length,
         workspaces: enabled
           ? matches.map(([id, { name }]) => ({ id, name }))
           : [],
-        canStart: !!common && dir === common,
+        canStart: !!followed.value && origin?.folder === followed.value,
       };
-      return { project, handles, git: isGit };
+      // `unread` when Git could not read its origin.
+      return { project, handles, git: isGit, unread };
     }),
   );
-  const agents = answers.flatMap(({ tool, agents }) =>
+  const unread = new Set(
+    sources.filter((s) => s.unread).map((s) => s.project.id),
+  );
+  const agents = answers.flatMap(({ tool, agents, old }) =>
     agents.flatMap(({ path, ...agent }) => {
       const workspace = workspaces.get(path);
       if (!workspace || !active.has(workspace.root)) return [];
       return [
         {
           ...agent,
+          reusable: agent.reusable && !old && !unread.has(workspace.root),
           sourceId: workspace.root,
           workspace: { id: path, name: workspace.name },
           orchestrator: tool.id,
@@ -384,7 +455,17 @@ export async function discover(
     // Why each of them did not answer.
     reasons,
     older,
+    known,
     absent,
+    ambiguous: new Set(answers.flatMap((a) => a.ambiguous ?? [])),
+    // Git could not tell which checkout Ducky follows.
+    unfollowed: followed.failed,
+    memory,
+    worktrees: async (root: string) =>
+      (await recall(memory.worktrees, root, () => worktrees(root))).value,
+    // Null without a default branch, and undefined when Git did not answer.
+    defaultBranch: async (root: string) =>
+      (await recall(memory.branches, root, () => defaultBranch(root))).value,
   };
 }
 
@@ -413,7 +494,7 @@ export const originState = async (cwd: string) =>
     )
     .digest("base64");
 
-type Worktrees = Map<
+export type Worktrees = Map<
   string,
   { branch: string; head: string; main: boolean; locked: boolean }
 >;
@@ -463,12 +544,16 @@ export async function describeAgents(
     sources.some((s) => s.project.id === a.sourceId),
   );
   const [refs, checkouts] = await Promise.all([
-    worktrees(projectId ?? repository).catch((): Worktrees => new Map()),
+    catalog
+      .worktrees(projectId ?? repository)
+      .then((found): Worktrees => found ?? new Map()),
     Promise.all(
       sources.map(async ({ project }) => {
         const [refs, base] = await Promise.all([
-          worktrees(project.id).catch((): Worktrees => new Map()),
-          defaultBranch(project.id),
+          catalog
+            .worktrees(project.id)
+            .then((found): Worktrees => found ?? new Map()),
+          catalog.defaultBranch(project.id),
         ]);
         return { refs, base, repository: project.repository };
       }),
@@ -495,8 +580,10 @@ export async function describeAgents(
       reusable: reusable && !!checkout,
       branch,
       branchRepository:
-        branch && checkout?.base !== "origin/" + branch
-          ? checkout?.repository
+        branch &&
+        checkout?.base !== undefined &&
+        checkout.base !== "origin/" + branch
+          ? checkout.repository
           : undefined,
       taskId: agent.taskId ?? (ids.length === 1 ? ids[0] : undefined),
       prNumber: pr ? Number(pr[1]) : undefined,
@@ -505,13 +592,19 @@ export async function describeAgents(
   });
 }
 
+// Null when origin/HEAD is not set. Rejects when Git does not answer.
 export async function defaultBranch(cwd: string) {
   const base = await git(
     cwd,
-    "symbolic-ref",
-    "--short",
-    "refs/remotes/origin/HEAD",
-  ).catch(() => "");
+    ...["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"],
+  ).catch((error) => {
+    // Git has this code for a name that does not exist.
+    if (error.code === 1) return "";
+    throw new NotStarted(
+      "Git could not read the default branch of the project, so Ducky started nothing. Try again.",
+      true,
+    );
+  });
   return base.startsWith("origin/") ? base : null;
 }
 
