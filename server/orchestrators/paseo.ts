@@ -168,7 +168,13 @@ const providerList = z.array(
 );
 
 const conversation = z.object({
-  items: z.array(z.object({ type: z.string(), text: z.string().optional() })),
+  items: z.array(
+    z.object({
+      type: z.string(),
+      text: z.string().optional(),
+      messageId: z.string().optional(),
+    }),
+  ),
 });
 
 // The first line of a diagnostic names the tool that a provider is based on.
@@ -515,10 +521,12 @@ export function createPaseo(run: typeof paseo = paseo): Orchestrator {
       const { items } = conversation.parse(
         await run(["logs", agentId, "--filter", "text", "--json"]),
       );
-      const last = items.findLast(
-        (i) => i.type === "assistant_message" && i.text?.trim(),
-      );
-      return { text: last?.text, whole: true };
+      const written = items.filter((i) => i.type === "assistant_message");
+      const last = written.findLast((i) => i.text?.trim());
+      if (!last?.messageId) return { text: last?.text, whole: true };
+      // Paseo can cut one message anywhere, even in a word, into several items.
+      const parts = written.filter((i) => i.messageId === last.messageId);
+      return { text: parts.map((i) => i.text ?? "").join(""), whole: true };
     },
     async worktrees(root) {
       // Another host's paths say nothing about this Mac.

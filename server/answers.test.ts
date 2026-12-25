@@ -36,6 +36,7 @@ async function world(t: TestContext) {
   `);
   const state = {
     db,
+    root,
     status: "idle",
     items: [] as Entry[],
     entries: [] as Entry[],
@@ -166,6 +167,23 @@ test("The answer is only what the agent wrote last", async (t) => {
   ]);
 });
 
+test("A Paseo answer returned in several parts is shown whole", async (t) => {
+  const w = await world(t);
+  w.items = [
+    { type: "assistant_message", text: "Earlier", messageId: "a" },
+    { type: "assistant_message", text: "# Done\n\nAll", messageId: "b" },
+    { type: "reasoning", text: "Private thought" },
+    { type: "user_message", text: "Thanks", messageId: "b" },
+    { type: "assistant_message", text: " tests pass.", messageId: "b" },
+    { type: "assistant_message", text: "\n", messageId: "b" },
+  ];
+  assert.deepEqual((await w.ask("one")).body, {
+    text: "# Done\n\nAll tests pass.\n",
+    whole: true,
+    working: false,
+  });
+});
+
 test("An agent that works has no final answer yet, or no answer at all", async (t) => {
   const w = await world(t);
   w.status = "running";
@@ -221,6 +239,16 @@ test("Ducky does not ask Paseo when that would start the agent", async (t) => {
   w.db.exec("UPDATE timeline_scopes SET subagent_id = NULL");
   assert.equal((await w.ask("one")).status, 200);
   assert.equal(w.reads.length, 1);
+});
+
+test("Ducky does not read the answer of a Paseo agent on another host", async (t) => {
+  const w = await world(t);
+  process.env.PASEO_HOST = "elsewhere";
+  await w.select(["elsewhere:" + w.root]);
+  const { status, body } = await w.ask("one");
+  assert.equal(status, 409);
+  assert.match(body.error, /on another host.*Open it in Paseo/);
+  assert.deepEqual(w.reads, []);
 });
 
 test("The agent of a hidden project cannot be read", async (t) => {
