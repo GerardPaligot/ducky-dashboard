@@ -214,17 +214,19 @@ export function Findings({
   return prs.map((pr) => {
     const finding = findingOf(pr, data);
     if (!finding) return null;
-    const { open, reviewing, sent } = finding;
+    const { fixing, open, reviewing, sent } = finding;
     const repository = repositoryOf(pr.url);
     const source = { kind: "PR" as const, value: pr };
     const home = project ?? projectFor(source, data);
     const pending = sent?.state === "working" || sent?.state === "uncertain";
     const refusal = reviewing
       ? "A review is still running. You can send them when it ends."
-      : !canFixFeedback(pr)
-        ? worktreeReasons.branch
-        : home?.repository.toLowerCase() !== repository &&
-          "To send them, link its repository as a project or open it from its project.";
+      : fixing
+        ? "An agent is already fixing this pull request. You can send them when it ends."
+        : !canFixFeedback(pr)
+          ? worktreeReasons.branch
+          : home?.repository.toLowerCase() !== repository &&
+            "To send them, link its repository as a project or open it from its project.";
     return (
       <div className="findings" key={pr.url}>
         <p>

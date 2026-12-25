@@ -216,9 +216,9 @@ The panel of a task and of a pull request shows how many robot comments are not 
 - It also reads the findings in the text of your reviews, which have no line. It reports on those in its own answer only.
 - It runs the checks of the project first. If they fail, it pushes nothing. The message forbids a force push, a merge and an approval.
 
-When the agent ended, the panel says how many comments are resolved, how many it answered and left open, and how many have no answer. If it pushed nothing and answered nothing, the task is in **Needs attention** with **Findings not handled** after two minutes. Read the answer of the agent, then send the comments again if you want.
+When the agent ended, the panel says how many comments are resolved, how many it answered and left open, and how many have no answer. If it pushed nothing and answered nothing, the task is in **Needs attention** with **Findings not handled** after two minutes. This is not the case when every comment that is left already had an answer, because the agent does not repeat one. Read the answer of the agent, then send the comments again if you want.
 
-If the author cannot take them, the page says why and offers **Start another agent**, which opens [the form for feedback](#post-the-review-on-github). This is the case when it is working, unknown, on another branch, or when its worktree has changes or commits that GitHub lacks. The button is not offered while a review of the pull request is running, or for the branch of a fork.
+If the author cannot take them, the page says why and offers **Start another agent**, which opens [the form for feedback](#post-the-review-on-github). This is the case when it is working, unknown, on another branch, or when its worktree has changes or commits that GitHub lacks. The button is not offered while a review of the pull request is running, while another agent addresses its feedback or solves its conflicts, or for the branch of a fork.
 
 Ducky reads the pull request again before it sends. If it has a new commit or other robot comments, nothing is sent. Look at the pull request again first. Two clicks, or two devices, send the message once. If a message is not confirmed, Ducky never sends it again. Check the agent in Paseo or Orca.
 

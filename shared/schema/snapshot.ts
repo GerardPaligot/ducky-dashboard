@@ -35,6 +35,8 @@ export const snapshot = z.object({
     github: text.optional(),
     // The lists were read, but not whose pull requests they hold.
     githubAccount: text.optional(),
+    // The robot comments. The lists of pull requests are complete without them.
+    findings: text.optional(),
     vitals: text.optional(),
     backup: text.optional(),
   }),

@@ -112,8 +112,25 @@ test("Comments that GitHub cannot give are a problem, not an empty list", async 
   });
   const { errors, findings } = await overview();
   assert.deepEqual(findings, []);
-  assert.match(errors.github!, /robot comments of some pull requests/);
-  assert.doesNotMatch(errors.github!, /secret/);
+  assert.match(errors.findings!, /robot comments of some pull requests/);
+  assert.doesNotMatch(errors.findings!, /secret/);
+  // The lists of pull requests are complete.
+  assert.equal(errors.github, undefined);
+});
+
+test("Older comments are a problem of the comments only", async (t) => {
+  const { f, finding, overview, pass } = await world(t);
+  await finding();
+  f.state.threads = undefined;
+  // One failure alone is not worth a notice.
+  for (const _ of [1, 2]) {
+    pass(24 * 60);
+    await overview();
+  }
+  const { errors, findings } = await overview();
+  assert.deepEqual(findings![0].open, [501, 502, 503]);
+  assert.ok(errors.findings);
+  assert.equal(errors.github, undefined);
 });
 
 test("The author gets the previewed message in its conversation, and the task shows what became of each comment", async (t) => {
@@ -178,6 +195,40 @@ test("An agent that pushed nothing and answered nothing needs the owner, after t
   assert.equal((await w.s.launch(await w.send())).status, 200);
   assert.equal(w.f.state.writes.length, 2);
   assert.equal((await w.sent())!.state, "working");
+});
+
+test("An agent that leaves its earlier answers as they are did what it was asked", async (t) => {
+  const refused = [501, 502].map((id) =>
+    thread(id, { comments: 2, answered: true }),
+  );
+  const w = await world(t, (f) => {
+    f.state.threads = refused;
+  });
+  await w.s.launch(await w.send());
+  w.ends();
+  assert.deepEqual(await w.sent(), { state: "working", agentId: "author" });
+  w.pass(3);
+  assert.deepEqual(await w.sent(), {
+    ...{ state: "done", agentId: "author" },
+    ...{ resolved: 0, answered: 2, unanswered: 0 },
+  });
+  assert.equal(
+    (await w.needs()).flat().includes("Findings not handled"),
+    false,
+  );
+});
+
+test("A comment that never got an answer needs the owner, whatever the others have", async (t) => {
+  const w = await world(t, (f) => {
+    f.state.threads![0] = thread(503, { comments: 2, answered: true });
+  });
+  await w.s.launch(await w.send());
+  w.ends();
+  w.pass(3);
+  assert.deepEqual(await w.sent(), {
+    ...{ state: "nothing", agentId: "author" },
+    ...{ resolved: 0, answered: 1, unanswered: 2 },
+  });
 });
 
 test("A comment of a person is not an answer of the agent", async (t) => {
@@ -282,6 +333,36 @@ for (const [profile, taskId] of [
       agents.find((a) => a.id === id)!.cleared,
       "you sent the findings of a review on this pull request after it",
     );
+  });
+
+for (const profile of ["review-fixer", "conflict-fixer"] as const)
+  test(`Nothing is sent while a ${profile} works in another worktree`, async (t) => {
+    const w = await world(t, (f) => {
+      f.pr.conflicts = true;
+      // The new agent does not make the worktree of the author busy.
+      f.state.lists = false;
+    });
+    const fixer = await w.s.request({
+      ...{ profile, taskId: undefined, worktreeId: undefined },
+    });
+    const started = await w.s.launch(fixer);
+    assert.equal(started.status, 200, started.body.error);
+    const writes = w.f.state.writes.length;
+    const agent = w.f.paseoAgent(started.body.assignment.agentId, {
+      ...{ status: "running", workspaceId: "base", cwd: w.f.root },
+      updatedAt: w.now(),
+    });
+    w.f.paseo.agents.push(agent);
+    w.pass(10);
+    assert.equal((await w.finding())!.fixing, true);
+    const early = await w.s.launch(await w.send());
+    assert.equal(early.status, 409);
+    assert.match(early.body.error, /already fixing.*Nothing was sent/);
+    assert.equal(w.f.state.writes.length, writes);
+    w.set(agent.id, { status: "idle", updatedAt: w.now() });
+    assert.equal((await w.finding())!.fixing, undefined);
+    const { status, body } = await w.s.launch(await w.send());
+    assert.equal(status, 200, body.error);
   });
 
 test("A review of the past does not run while its tool is down", async (t) => {

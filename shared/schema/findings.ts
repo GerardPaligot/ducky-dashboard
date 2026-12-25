@@ -5,7 +5,8 @@ import { resourceId, text } from "./basics.ts";
 const sent = z.discriminatedUnion("state", [
   z.object({ state: z.enum(["working", "uncertain"]), agentId: resourceId }),
   z.object({
-    // "nothing" when the agent pushed nothing and answered nothing.
+    // "nothing" when the agent pushed nothing and answered nothing, and a comment
+    // has no answer.
     state: z.enum(["done", "nothing"]),
     agentId: resourceId,
     resolved: z.number(),
@@ -24,6 +25,8 @@ export const finding = z.object({
   open: z.array(z.number()),
   // A review is still running, so there can be more.
   reviewing: z.literal(true).optional(),
+  // An agent addresses feedback or solves conflicts, and can push.
+  fixing: z.literal(true).optional(),
   // The launch ID to send them with. Two devices that show the same have the same.
   requestId: z.uuid(),
   sent: sent.optional(),

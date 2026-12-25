@@ -171,7 +171,13 @@ await prove(async (tools) => {
       : route.fulfill({ status: 404, json: { error: "Proof" } });
   });
   const refresh = async (change) => {
-    finding = { ...finding, sent: undefined, reviewing: undefined, ...change };
+    finding = {
+      ...finding,
+      sent: undefined,
+      reviewing: undefined,
+      fixing: undefined,
+      ...change,
+    };
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "hidden" });
     await button("Refresh").click();
@@ -267,6 +273,12 @@ await prove(async (tools) => {
   await block.getByText("A review is still running.").waitFor();
   assert.equal(await send.count(), 0);
   await views("reviewing");
+
+  // Two agents must not push to one branch.
+  await refresh({ fixing: true });
+  await block.getByText("An agent is already fixing").waitFor();
+  assert.equal(await send.count(), 0);
+  await views("fixing");
 
   // The author cannot take them, or Ducky cannot tell.
   written = { reason: "Its worktree is on another branch." };

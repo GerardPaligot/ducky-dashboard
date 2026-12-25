@@ -304,17 +304,21 @@ export function createSnapshots(
     for (const pr of current)
       for (const settled of [settledFix(pr, work), settledSend(pr, work)])
         if (settled) projects.confirm(settled);
+    let lateFindings: string | undefined;
     const findings = await readFindings(
       services,
       current,
       work,
-      late,
+      (error, readAt) => {
+        lateFindings ??= explain("GitHub", error, { readAt });
+      },
       (error) => {
-        data.errors.github ??=
+        data.errors.findings ??=
           "The robot comments of some pull requests could not be read. " +
           explain("GitHub", error);
       },
     );
+    data.errors.findings ??= lateFindings;
     data.errors.github ??= lateOutcomes;
     const { data: result, unchecked } = await withUnlistedPRs({
       ...data,

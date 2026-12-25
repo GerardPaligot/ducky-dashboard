@@ -11,6 +11,7 @@ import {
 } from "./launches.ts";
 import { type Finding, type Sent } from "./schema/findings.ts";
 import { type Assignment } from "./schema/launch.ts";
+import { type ProfileId } from "./schema/profiles.ts";
 
 // A review thread that starts with a robot comment.
 export type Thread = {
@@ -32,11 +33,16 @@ export const openThreads = ({ threads }: Findings) =>
 export const latestSend = (pr: Pull, work: Work): Assignment | undefined =>
   launchesOn(pr, ["findings-fixer"], work).find((a) => a.status !== "failed");
 
-// A tool that does not answer says nothing about the reviews of the past.
-export const isReviewing = (pr: Pull, work: Work) =>
-  launchesOn(pr, reviews, work).some(
+// A tool that does not answer says nothing about the launches of the past.
+const isRunning = (profiles: ProfileId[]) => (pr: Pull, work: Work) =>
+  launchesOn(pr, profiles, work).some(
     (a) => endOf(a, { ...work, errors: {} }) === undefined,
   );
+
+export const isReviewing = isRunning(reviews);
+
+// An agent that can push to the branch, in any worktree.
+export const isBeingFixed = isRunning(["review-fixer", "conflict-fixer"]);
 
 // However old it is, because the message may have arrived.
 function isUncertain(send: Assignment, work: Work) {
@@ -73,12 +79,14 @@ function resultOf(
   if (!live.length) return;
   const open = live.filter((t) => !t.resolved);
   const answered = open.filter((t) => t.answered);
-  const nothing =
+  const unchanged =
     head === send.revision &&
     open.length === live.length &&
     !answered.some((t) => t.more);
   // An agent can rest for a moment before it answers.
-  if (nothing && !hasRested(end)) return { state: "working", agentId };
+  if (unchanged && !hasRested(end)) return { state: "working", agentId };
+  // The message says not to repeat an answer from before the send.
+  const nothing = unchanged && answered.length < open.length;
   return {
     state: nothing ? "nothing" : "done",
     agentId,
@@ -102,6 +110,7 @@ export function findingOf(
     url: pr.url,
     open,
     reviewing: isReviewing(pr, work) || undefined,
+    fixing: isBeingFixed(pr, work) || undefined,
     sent,
   };
 }

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import {
   findingOf,
+  isBeingFixed,
   isReviewing,
   isSending,
   latestSend,
@@ -109,6 +110,8 @@ export async function checkFindings(
 export function sendProblem(pr: PR, work: Work) {
   if (isReviewing(pr, work))
     return "A review of this pull request is still running. Nothing was sent. Wait until it ends.";
+  if (isBeingFixed(pr, work))
+    return "An agent is already fixing this pull request. Nothing was sent. Wait until it ends.";
   const send = latestSend(pr, work);
   if (send && isSending(send, work))
     return "An agent already has the findings of this pull request. Nothing was sent. Check its answer first.";
