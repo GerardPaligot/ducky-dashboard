@@ -82,7 +82,7 @@ function judge(
 // an old answer. The pull requests share a few calls, so they are always read again.
 export async function readOwners(
   { progress, projects, services }: Ducky,
-  { rows, taskOf }: Linked,
+  { rows, taskOf, workTaskOf }: Linked,
   places: Place[],
   fresh: boolean,
 ): Promise<Map<string, Owners>> {
@@ -111,7 +111,8 @@ export async function readOwners(
       );
       const tasks = new Set(
         [
-          ...here.map(taskOf),
+          // A reused agent stays in its workspace, so its first task counts too.
+          ...here.flatMap((a) => [workTaskOf(a), taskOf(a)]),
           ...started.map((a) => a.taskId),
           ...runs
             .filter((run) => launchBranch(run.requestId) === branch)

@@ -30,6 +30,7 @@ import { createDucky } from "./server.ts";
 import { type Services } from "./services.ts";
 import { type Outcome } from "./sources/outcomes.ts";
 import { createSources } from "./sources/index.ts";
+import { openProgress } from "./storage/progress.ts";
 import { openProjects } from "./storage/projects.ts";
 
 process.env.PASEO_HOME = folder("paseo-home");
@@ -1166,6 +1167,8 @@ function owned(t: TestContext) {
   const pulls = new Map<string | number, Outcome["state"]>();
   const details = new Map<string | number, Partial<Outcome>>();
   const failing = new Set<string | number>();
+  // As the real one, it gives an old answer unless it is asked for a fresh one.
+  const answered = new Map<string | number, Outcome["state"] | undefined>();
   // After the worktrees are made: a connection that waits for Git too long is closed.
   const start = () =>
     serve(t, f, [f.root], dbPath, {
@@ -1173,12 +1176,14 @@ function owned(t: TestContext) {
         if (!tasks.has(id)) throw Error("secret");
         return tasks.get(id);
       },
-      readOutcomes: (_repository, wanted) =>
+      readOutcomes: (_repository, wanted, late) =>
         new Map(
           wanted.map((item) => {
             if (failing.has(item))
               return [item, Promise.reject(Error("secret"))];
-            const state = pulls.get(item);
+            if (late === "fresh" || !answered.has(item))
+              answered.set(item, pulls.get(item));
+            const state = answered.get(item);
             const number =
               typeof item === "number"
                 ? item
@@ -1222,14 +1227,17 @@ function owned(t: TestContext) {
     return record;
   };
   // Something happened there now.
-  const add = (name: string, commits = 0) => {
-    const path = f.add(name, commits);
+  const add = (name: string, commits = 0, at?: string) => {
+    const path = f.add(name, commits, at);
     f.paseo.agents.push(
       f.agent("at-" + name, path, { updatedAt: new Date().toISOString() }),
     );
     return path;
   };
-  return { ...f, start, add, launched, tasks, pulls, details, failing };
+  return {
+    ...{ ...f, dbPath, store, start, add, launched },
+    ...{ tasks, pulls, details, failing },
+  };
 }
 
 test("A finished task or pull request makes its worktrees safe at once", async (t) => {
@@ -1380,4 +1388,86 @@ test("A removal reads the task again, and says how much space it freed", async (
     body: { removed: true, freed: size },
   });
   assert.ok(!existsSync(path));
+});
+
+test("The first task of a reused agent still counts", async (t) => {
+  const f = owned(t);
+  f.tasks.set("1", "complete").set("2", "open");
+  // Ducky did not launch these agents, so only their tool names the first task.
+  const paths = ["1", "2"].map((first) => {
+    const path = f.add("first-" + first);
+    const id = "reused-" + first;
+    const row = { workspaceId: id, name: id, project: "App", cwd: path };
+    f.paseo.workspaces.push(row);
+    f.paseo.agents.push(
+      f.agent(id, path, { workspaceId: id, labels: { asana: first } }),
+    );
+    f.launched(path, { agentId: id, existingAgentId: id, taskId: "1" });
+    return path;
+  });
+  const rows = await (await f.start()).findAll(...paths);
+  assert.deepEqual(
+    rows.map((w) => [w.group, w.reason, w.taskIds?.sort()]),
+    [
+      ["safe", "task-complete", ["1"]],
+      ["active", undefined, ["1", "2"]],
+    ],
+  );
+});
+
+test("The branch of a run from outside a project names its task", async (t) => {
+  const f = owned(t);
+  f.tasks.set("1", "complete");
+  const requestId = crypto.randomUUID();
+  const run = {
+    ...{ requestId, taskId: "1", profile: "auto" as const },
+    ...{ orchestrator: "paseo" as const, provider: "codex" as const },
+    instructions: "",
+  };
+  assert.ok(f.store.reserveGlobal(run, "digest", old.toISOString()));
+  const path = f.add(launchBranch(requestId), 0, join(f.tmp, "run"));
+  const row = await (await f.start()).find(path);
+  assert.deepEqual([row.reason, row.taskIds], ["task-complete", ["1"]]);
+});
+
+test("A pull request that an agent had before still counts", async (t) => {
+  const f = owned(t);
+  f.pulls.set(8, "MERGED").set(9, "OPEN");
+  const progress = openProgress(f.dbPath);
+  t.after(() => progress.close());
+  const paths = [8, 9].map((number) => {
+    const url = "https://github.com/example/app/pull/" + number;
+    progress.rememberPull("at-had-" + number, url);
+    return f.add("had-" + number);
+  });
+  const rows = await (await f.start()).findAll(...paths);
+  assert.deepEqual(
+    rows.map((w) => [w.group, w.reason]),
+    [
+      ["safe", "pr-merged"],
+      ["active", undefined],
+    ],
+  );
+});
+
+test("The release of a long-lived branch does not finish its worktree", async (t) => {
+  const f = owned(t);
+  f.pulls.set("develop", "MERGED");
+  const path = f.add("develop");
+  const row = await (await f.start()).find(path);
+  assert.deepEqual([row.group, row.reason], ["active", undefined]);
+});
+
+test("A removal reads the pull request again", async (t) => {
+  const f = owned(t);
+  f.pulls.set("topic", "CLOSED");
+  const path = f.add("topic");
+  const { find, remove } = await f.start();
+  const row = await find(path);
+  assert.deepEqual([row.group, row.reason], ["safe", "pr-closed"]);
+  f.pulls.set("topic", "OPEN");
+  const { status, body } = await remove(confirm(row));
+  assert.equal(status, 409);
+  assert.match(body.error, /pull request is still open/);
+  kept(f, path);
 });
