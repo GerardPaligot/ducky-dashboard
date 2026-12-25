@@ -12,6 +12,12 @@ import { Changes } from "../components/Changes.tsx";
 import { PlanDetails } from "../components/Plans.tsx";
 import { Conflicts } from "../components/Conflicts.tsx";
 import { AgentLink } from "../components/AgentLink.tsx";
+import {
+  FinishedAgents,
+  MarkFinished,
+  Progress,
+  ProgressNote,
+} from "../components/Progress.tsx";
 import { Publish } from "../components/Publish.tsx";
 import { TaskRelations, TaskState } from "../components/TaskState.tsx";
 import { Checks, Kept, Status } from "../components/ui.tsx";
@@ -20,6 +26,8 @@ import { usePlanning } from "../lib/plans.ts";
 import { type Popup } from "../lib/popup.ts";
 import { above, below } from "../lib/stacks.ts";
 import {
+  agentEntry,
+  byProgress,
   checkoutOf,
   inProject,
   key,
@@ -34,6 +42,7 @@ import {
   activityLabels,
   prReasons,
   quietDays,
+  readyLabel,
 } from "../../shared/attention.ts";
 import { repositoryOf, taskPRs } from "../../shared/links.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
@@ -76,7 +85,13 @@ function PullDetails({ pr, data }: { pr: PR; data: Snapshot }) {
       {reasons.map((reason) => (
         <div className="line" key={reason}>
           <Status
-            tone={reason === activityLabels["pr-failed"] ? "failed" : "waiting"}
+            tone={
+              reason === activityLabels["pr-failed"]
+                ? "failed"
+                : reason === readyLabel
+                  ? "passed"
+                  : "waiting"
+            }
           >
             {reason}
           </Status>
@@ -205,6 +220,32 @@ function Details({
             a.workspace?.id === entry.value.workspace?.id,
         )
       : [];
+  const workers = related.flatMap((e) => (e.kind === "Agent" ? [e.value] : []));
+  // Only a task puts its finished agents apart.
+  const { left, finished } =
+    entry.kind === "Task"
+      ? byProgress(workers)
+      : { left: workers, finished: [] };
+  const row = (e: Entry) => (
+    <Fragment key={key(e)}>
+      <button className="row" onClick={() => open(e)}>
+        <code>{e.kind === "PR" ? label(e, data) : e.kind}</code>
+        <b>
+          {e.value.title}{" "}
+          {entry.kind === "Task" &&
+            e.kind === "Agent" &&
+            data.kept?.[entry.value.id] === e.value.id && <Kept />}
+          {e.kind === "PR" && unresolvedLabel(e.value) && (
+            <small className="mt-1 block text-xs font-normal text-(--dim)">
+              {unresolvedLabel(e.value)}
+            </small>
+          )}
+        </b>
+        {e.kind === "Agent" ? <Progress agent={e.value} /> : <ChevronRight />}
+      </button>
+      {entry.kind === "Task" && e.kind === "Agent" && publish(e.value)}
+    </Fragment>
+  );
   // Global runs start in this checkout, so they cannot work on another
   // repository's PR or issue.
   const foreign =
@@ -247,8 +288,9 @@ function Details({
               <strong>{entry.value.provider}</strong>{" "}
               <small>{orchestratorNames[entry.value.orchestrator]}</small>
             </span>
-            <Status tone={entry.value.status}>{entry.value.status}</Status>
+            <Progress agent={entry.value} />
           </div>
+          <ProgressNote agent={entry.value} />
           <p className="wrap-anywhere">
             <AgentAccount agent={entry.value} />
           </p>
@@ -271,7 +313,7 @@ function Details({
                   <span className="break-anywhere">
                     {a.title} <small>{orchestratorNames[a.orchestrator]}</small>
                   </span>
-                  <Status tone={a.status}>{a.status}</Status>
+                  <Progress agent={a} />
                 </div>
               ))}
             </>
@@ -349,6 +391,9 @@ function Details({
         </>
       )}
       {entry.kind === "Agent" && publish(entry.value)}
+      {entry.kind === "Agent" && (
+        <MarkFinished agent={entry.value} from={entry} />
+      )}
       {bound && entry.kind === "PR" && (
         <div className="mb-4 flex flex-wrap gap-2">
           <ReviewButtons
@@ -374,30 +419,9 @@ function Details({
       {related.length > 0 && (
         <>
           <h2>Linked work</h2>
-          {related.map((e) => (
-            <Fragment key={key(e)}>
-              <button className="row" onClick={() => open(e)}>
-                <code>{e.kind === "PR" ? label(e, data) : e.kind}</code>
-                <b>
-                  {e.value.title}{" "}
-                  {entry.kind === "Task" &&
-                    e.kind === "Agent" &&
-                    data.kept?.[entry.value.id] === e.value.id && <Kept />}
-                  {e.kind === "PR" && unresolvedLabel(e.value) && (
-                    <small className="mt-1 block text-xs font-normal text-(--dim)">
-                      {unresolvedLabel(e.value)}
-                    </small>
-                  )}
-                </b>
-                {e.kind === "Agent" ? (
-                  <Status tone={e.value.status}>{e.value.status}</Status>
-                ) : (
-                  <ChevronRight />
-                )}
-              </button>
-              {entry.kind === "Task" && e.kind === "Agent" && publish(e.value)}
-            </Fragment>
-          ))}
+          {related.filter((e) => e.kind !== "Agent").map(row)}
+          {left.map((a) => row(agentEntry(a)))}
+          <FinishedAgents agents={finished} row={(a) => row(agentEntry(a))} />
         </>
       )}
       {!readOnly && foreign && <p>{foreign}</p>}

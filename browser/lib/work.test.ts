@@ -7,7 +7,7 @@ import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
-import { assignedTaskIds, taskIds } from "../../shared/links.ts";
+import { assignedTaskIds, prAgents, taskIds } from "../../shared/links.ts";
 import {
   agentEntry,
   busyTasks,
@@ -17,7 +17,6 @@ import {
   label,
   linked,
   notComparable,
-  prAgents,
   prEntry,
   pullOf,
   stateLabel,

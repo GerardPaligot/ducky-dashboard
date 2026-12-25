@@ -1,0 +1,356 @@
+import { isAbsolute } from "node:path";
+import { launchBranch } from "../shared/launch.ts";
+import {
+  agentPR,
+  assignedTaskIds,
+  prAgents,
+  repositoryOf,
+} from "../shared/links.ts";
+import { decide, type Facts } from "../shared/progress.ts";
+import { type Agent } from "../shared/schema/agents.ts";
+import { type Assignment } from "../shared/schema/launch.ts";
+import { type Snapshot } from "../shared/schema/snapshot.ts";
+import { isGone } from "./cleanup.ts";
+import { expandHome } from "./config.ts";
+import { git, real, worktrees, type Catalog } from "./orchestrators/index.ts";
+import { changesIn, notOnOrigin, onlyReads } from "./publish.ts";
+import { type Services } from "./services.ts";
+import { inBatches } from "./sources/cache.ts";
+import { type Outcome } from "./sources/outcomes.ts";
+import { type Stores } from "./storage/index.ts";
+
+// `state` changes when the work in the worktree does.
+type Work = Pick<Facts, "unpushed" | "worktreeProblem"> & { state?: string };
+
+type Pulls = { found: Outcome[]; past: Outcome[]; failed: boolean };
+
+export type Checked = {
+  marked: Set<string>;
+  work: Map<string, Work>;
+  pulls: Map<string, Pulls>;
+};
+
+const unreadable = "Ducky could not read its worktree.";
+
+// The agent that worked last in a worktree, among those that may write there.
+const lastIn = (agents: Agent[], assignments: Assignment[]) =>
+  agents
+    .filter((a) => !onlyReads(a, assignments))
+    .sort(
+      (a, b) =>
+        Number(b.status === "running") - Number(a.status === "running") ||
+        Date.parse(b.updatedAt) - Date.parse(a.updatedAt),
+    )
+    .at(0);
+
+// A folder on a disk that is not connected may come back.
+async function isRemoved(path: string) {
+  const disk = path.match(/^\/Volumes\/[^/]+/)?.[0];
+  if (!isAbsolute(path) || (disk && (await isGone(disk)))) return false;
+  return isGone(path);
+}
+
+// Reads what the worktree of each agent has and GitHub does not. An agent that is
+// not in the result did not work last in one.
+async function readWorktrees(
+  services: Pick<Services, "readBranch">,
+  catalog: Catalog,
+  rows: Agent[],
+  assignments: Assignment[],
+) {
+  const work = new Map<string, Work>();
+  const failed = new Set<string>();
+  const trees = new Map<
+    string,
+    { branch: string; head: string; repository?: string }
+  >();
+  await Promise.all(
+    catalog.sources.map(async ({ git: isGit, project }) => {
+      if (!isGit || !project.enabled) return;
+      try {
+        for (const [path, tree] of await worktrees(project.id))
+          trees.set(path, { ...tree, repository: project.repository });
+      } catch {
+        failed.add(project.id);
+      }
+    }),
+  );
+  const places = new Map<string, Agent[]>();
+  await inBatches(rows, async (agent) => {
+    const cwd = expandHome(agent.cwd ?? "");
+    const place = agent.checkout;
+    const removed = await isRemoved(cwd).catch(() => false);
+    // Git lists a worktree whose folder was deleted by hand, and it can be locked or
+    // on a disk that is away. A folder that was inside another checkout is not in it.
+    if (
+      place &&
+      trees.has(place) &&
+      (!removed || (await real(cwd)) === place)
+    ) {
+      places.set(place, [...(places.get(place) ?? []), agent]);
+      return;
+    }
+    const root = catalog.workspaces.get(agent.workspace?.id ?? "")?.root;
+    const source = catalog.sources.find((s) => s.project.id === root);
+    // A folder without Git has nothing to push.
+    if (source && !source.git) return;
+    // The whole project can be gone too.
+    const listed =
+      !!root &&
+      (!failed.has(root) || (await isRemoved(root).catch(() => false)));
+    if (!removed || !listed)
+      work.set(agent.id, { worktreeProblem: unreadable });
+  });
+  await inBatches([...places], async ([path, agents]) => {
+    const last = lastIn(agents, assignments);
+    if (!last || last.status === "running") return;
+    const { branch, head, repository } = trees.get(path)!;
+    try {
+      const [changes, ahead] = await Promise.all([
+        changesIn(path, head, rows),
+        notOnOrigin(path, head),
+      ]);
+      const files = changes ? changes.split("\n").length : 0;
+      // GitHub can have a commit whose branch was deleted after the merge.
+      const pushed =
+        !ahead ||
+        (repository
+          ? await services.readBranch(repository, branch, head).then(
+              (remote) => remote.pushed,
+              () => undefined,
+            )
+          : undefined);
+      const commits =
+        pushed === false
+          ? Number(
+              await git(
+                path,
+                ...["rev-list", "--count", head],
+                ...["--not", "--remotes=origin"],
+              ),
+            )
+          : 0;
+      work.set(last.id, {
+        state: [head, changes].join("\n"),
+        unpushed:
+          files || commits
+            ? { files, commits, branch: branch || undefined }
+            : undefined,
+        worktreeProblem:
+          pushed === undefined
+            ? "Ducky could not check on GitHub the commits of its worktree."
+            : undefined,
+      });
+    } catch {
+      work.set(last.id, { worktreeProblem: unreadable });
+    }
+  });
+  return work;
+}
+
+// Works out what remains to do about each agent.
+export function createProgress(
+  services: Services,
+  { progress, projects }: Pick<Stores, "progress" | "projects">,
+) {
+  // The marks that still count. Opening a conversation can change `updatedAt`, so
+  // only new work ends a mark: a run, a new question, a new result to read, or a
+  // change in the worktree for a run that nobody saw.
+  function readMarks(rows: Agent[], work: Map<string, Work>) {
+    const marks = progress.marks();
+    const marked = new Set<string>();
+    for (const { id, status, unread, updatedAt } of rows) {
+      const mark = marks.get(id);
+      if (!mark) continue;
+      const changed = mark.updatedAt !== updatedAt;
+      const state = work.get(id)?.state ?? mark.worktree ?? undefined;
+      if (
+        status === "running" ||
+        (changed &&
+          (status === "waiting" ||
+            unread !== false ||
+            (mark.worktree !== null && state !== mark.worktree)))
+      ) {
+        progress.unmark(id);
+        continue;
+      }
+      marked.add(id);
+      if (changed || state !== (mark.worktree ?? undefined))
+        progress.mark(id, updatedAt, state);
+    }
+    return marked;
+  }
+
+  // Every pull request that an agent has or had, whatever its state.
+  async function readPulls(
+    rows: Agent[],
+    assignments: Assignment[],
+    requested: Map<string, string>,
+    catalog: Catalog,
+  ) {
+    // A title names a number only.
+    const repositoryFor = (agent: Agent) =>
+      agent.prRepository ??
+      catalog.sources.find(
+        ({ project }) =>
+          project.id ===
+          catalog.workspaces.get(agent.workspace?.id ?? "")?.root,
+      )?.project.repository;
+    const repositories = new Map(
+      projects.list().map((p) => [p.id, p.repository]),
+    );
+    const past = progress.knownPulls();
+    const wanted = new Map<string, Set<string | number>>();
+    const want = (repository: string, item: string | number) => {
+      const key = repository.toLowerCase();
+      wanted.set(key, (wanted.get(key) ?? new Set()).add(item));
+      return [key, item] as const;
+    };
+    const wantUrl = (url: string) => {
+      const repository = repositoryOf(url);
+      const number = Number(url.split("/").at(-1));
+      return repository && number ? [want(repository, number)] : [];
+    };
+    const asked = rows.map((agent) => ({
+      id: agent.id,
+      own: [
+        ...(agent.branch && agent.branchRepository
+          ? [want(agent.branchRepository, agent.branch)]
+          : []),
+        ...[agent.prNumber && repositoryFor(agent)].flatMap((repository) =>
+          repository ? [want(repository, agent.prNumber!)] : [],
+        ),
+        ...(requested.has(agent.id) ? wantUrl(requested.get(agent.id)!) : []),
+        // Its worktree can be gone, or on another branch.
+        ...assignments
+          .filter(
+            (a) =>
+              a.agentId === agent.id && !a.existingAgentId && !a.worktreeId,
+          )
+          .flatMap((a) => {
+            const repository = repositories.get(a.projectId);
+            return repository
+              ? [want(repository, launchBranch(a.requestId))]
+              : [];
+          }),
+      ],
+      past: (past.get(agent.id) ?? []).flatMap(wantUrl),
+    }));
+    const answers = new Map(
+      [...wanted].map(([repository, items]) => [
+        repository,
+        services.readOutcomes(repository, [...items]),
+      ]),
+    );
+    const pulls = new Map<string, Pulls>();
+    await Promise.all(
+      asked.map(async ({ id, own, past }) => {
+        let failed = false;
+        const read = async (items: (readonly [string, string | number])[]) =>
+          (
+            await Promise.all(
+              items.map(([repository, item]) =>
+                answers
+                  .get(repository)!
+                  .get(item)!
+                  .catch(() => {
+                    failed = true;
+                    return [];
+                  }),
+              ),
+            )
+          ).flat();
+        const [found, before] = await Promise.all([read(own), read(past)]);
+        pulls.set(id, { found, past: before, failed });
+      }),
+    );
+    return pulls;
+  }
+
+  return {
+    // Starts with the other sources, so that a refresh does not wait for it.
+    // `requested` holds the pull request that the first message of an agent names.
+    async check(
+      catalog: Catalog,
+      rows: Agent[],
+      requested: Map<string, string>,
+    ): Promise<Checked> {
+      const assignments = projects.allAssignments();
+      // The label of the others does not depend on it.
+      const settled = rows.filter((a) => ["idle", "done"].includes(a.status));
+      const [work, pulls] = await Promise.all([
+        readWorktrees(services, catalog, rows, assignments),
+        readPulls(settled, assignments, requested, catalog),
+      ]);
+      return { marked: readMarks(rows, work), work, pulls };
+    },
+    apply(data: Snapshot, { marked, work, pulls }: Checked): Agent[] {
+      const linked = new Map<string, string[]>();
+      for (const [url, agents] of prAgents(data))
+        for (const { id } of agents)
+          linked.set(id, [...(linked.get(id) ?? []), url]);
+      return data.agents.map((agent): Agent => {
+        const { id } = agent;
+        const known = pulls.get(id) ?? { found: [], past: [], failed: false };
+        const closed = new Set(
+          [...known.found, ...known.past]
+            .filter((p) => p.state !== "OPEN")
+            .map((p) => p.url.toLowerCase()),
+        );
+        // The lists can be older than what was just read.
+        const listed = data.prs.filter(
+          (p) =>
+            linked.get(id)?.includes(p.url) && !closed.has(p.url.toLowerCase()),
+        );
+        const open = [
+          ...listed,
+          ...known.found.filter((p) => p.state === "OPEN"),
+        ];
+        for (const { url } of open) progress.rememberPull(id, url);
+        // A request after the merge is new work.
+        const since = Math.max(
+          0,
+          ...(data.assignments ?? [])
+            .filter((a) => a.agentId === id)
+            .map((a) => Date.parse(a.createdAt)),
+        );
+        const ended = (p: Outcome, after: number) =>
+          p.state !== "OPEN" && Date.parse(p.closedAt ?? "") >= after;
+        // Nothing links the agent to a past one now, so it counts only for an
+        // agent that has not worked since.
+        const done =
+          known.found.some((p) => ended(p, since)) ||
+          known.past.some((p) =>
+            ended(p, Math.max(since, Date.parse(agent.updatedAt))),
+          );
+        const pull = open.length
+          ? (
+              agentPR(agent, open) ??
+              open.sort((a, b) => b.number - a.number)[0]
+            ).number
+          : done
+            ? "closed"
+            : undefined;
+        const tasks = assignedTaskIds(agent, data).map((taskId) =>
+          data.tasks.find((t) => t.id === taskId),
+        );
+        const { unpushed, worktreeProblem } = work.get(id) ?? {};
+        return {
+          ...agent,
+          unpushed,
+          progress: decide(agent, {
+            marked: marked.has(id),
+            unpushed,
+            worktreeProblem,
+            completed: tasks.length > 0 && tasks.every((t) => t?.completed),
+            pull,
+            pullProblem:
+              !open.length && (known.failed || (!pull && data.errors.github))
+                ? "Ducky could not check its pull requests."
+                : undefined,
+          }),
+        };
+      });
+    },
+  };
+}

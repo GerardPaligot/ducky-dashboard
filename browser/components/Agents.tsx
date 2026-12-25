@@ -7,7 +7,8 @@ import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
 import { taskName } from "../../shared/tasks.ts";
 import { AgentLink } from "./AgentLink.tsx";
-import { Empty, Status } from "./ui.tsx";
+import { Progress } from "./Progress.tsx";
+import { Empty } from "./ui.tsx";
 
 export function AgentTasks({ agent, data }: { agent: Agent; data: Snapshot }) {
   const ids = taskIds(agent, data);
@@ -60,7 +61,7 @@ export function Agents({
             </span>
             <b>{a.title}</b>
             <AgentTasks agent={a} data={data} />
-            <Status tone={a.status}>{a.status}</Status>
+            <Progress agent={a} />
           </button>
           <AgentLink agent={a} />
         </div>

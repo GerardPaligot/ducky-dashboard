@@ -13,6 +13,11 @@ import { AgentLink } from "../components/AgentLink.tsx";
 import { Conflicts } from "../components/Conflicts.tsx";
 import { Publish } from "../components/Publish.tsx";
 import { TaskRelations, TaskState } from "../components/TaskState.tsx";
+import {
+  FinishedAgents,
+  Progress,
+  ProgressNote,
+} from "../components/Progress.tsx";
 import { Kept } from "../components/ui.tsx";
 import { demoMode } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
@@ -22,6 +27,7 @@ import { type Popup } from "../lib/popup.ts";
 import {
   age,
   agentEntry,
+  byProgress,
   events,
   key,
   notComparable,
@@ -31,6 +37,7 @@ import {
 } from "../lib/work.ts";
 import { competitors } from "../../shared/launch.ts";
 import { assignedTaskIds, taskIds, taskPRs } from "../../shared/links.ts";
+import { type Agent } from "../../shared/schema/agents.ts";
 import { profiles } from "../../shared/schema/profiles.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
@@ -115,6 +122,41 @@ function TaskPanel({ project, task }: { project: DuckyProject; task: Task }) {
           holding[0] ?? compared.find((a) => a.comparison!.id === id)!;
         return holding.length < 2 ? [{ known, none: !holding.length }] : [];
       });
+  const { left, finished } = byProgress(agents);
+  const row = (a: Agent) => {
+    const assignment = assignments.find((x) => x.agentId === a.id);
+    const profile = profiles.find((p) => p.id === assignment?.profile)?.label;
+    return (
+      <Fragment key={a.id}>
+        <div className="session">
+          <button className="row" onClick={() => open(agentEntry(a))}>
+            <Bot />
+            <b>
+              <span>{a.title}</span> {a.id === kept && <Kept />}
+              <small>
+                {a.provider} · {orchestratorNames[a.orchestrator]} ·{" "}
+                {profile === a.title
+                  ? "Assigned"
+                  : (profile ??
+                    (assignedTaskIds(a, data).includes(task.id)
+                      ? "Linked"
+                      : "Same name"))}{" "}
+                {assignment?.prNumber && "· #" + assignment.prNumber}
+              </small>
+            </b>
+            <Progress agent={a} />
+          </button>
+          <AgentLink agent={a} />
+        </div>
+        <ProgressNote agent={a} />
+        <Publish
+          agent={a}
+          data={data}
+          ask={(agent) => show({ kind: "publish", agent })}
+        />
+      </Fragment>
+    );
+  };
   return (
     <>
       <p className="label">
@@ -170,44 +212,7 @@ function TaskPanel({ project, task }: { project: DuckyProject; task: Task }) {
         <h3>
           Agents <code>{agents.length + missing.length}</code>
         </h3>
-        {agents.map((a) => {
-          const assignment = assignments.find((x) => x.agentId === a.id);
-          const profile = profiles.find(
-            (p) => p.id === assignment?.profile,
-          )?.label;
-          return (
-            <Fragment key={a.id}>
-              <div className="session">
-                <button className="row" onClick={() => open(agentEntry(a))}>
-                  <Bot />
-                  <b>
-                    <span>{a.title}</span> {a.id === kept && <Kept />}
-                    <small>
-                      {a.provider} · {orchestratorNames[a.orchestrator]} ·{" "}
-                      {profile === a.title
-                        ? "Assigned"
-                        : (profile ??
-                          (assignedTaskIds(a, data).includes(task.id)
-                            ? "Linked"
-                            : "Same name"))}{" "}
-                      {assignment?.prNumber && "· #" + assignment.prNumber}
-                    </small>
-                  </b>
-                  <span className={"status " + a.status}>
-                    <i />
-                    {a.status}
-                  </span>
-                </button>
-                <AgentLink agent={a} />
-              </div>
-              <Publish
-                agent={a}
-                data={data}
-                ask={(agent) => show({ kind: "publish", agent })}
-              />
-            </Fragment>
-          );
-        })}
+        {left.map(row)}
         {missing.map((x) => (
           <div key={x.requestId} className="line">
             <span>
@@ -224,6 +229,7 @@ function TaskPanel({ project, task }: { project: DuckyProject; task: Task }) {
             </span>
           </div>
         ))}
+        <FinishedAgents agents={finished} row={row} />
         {!agents.length && !missing.length && <p>No agents assigned.</p>}
         {incomplete.map(({ known, none }) => (
           <div key={known.comparison!.id} className="line">

@@ -58,7 +58,7 @@ await proveDemo(async (demo) => {
         "Trace the first frame",
         "Record a startup baseline",
       ],
-      ["running", "running", "idle"],
+      ["Working", "Working", "PR #8429 open"],
     ],
   );
   await shot("pull-agents-dark");

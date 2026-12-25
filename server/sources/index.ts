@@ -68,6 +68,7 @@ import {
   toTask as toIssueTask,
 } from "./github-issues.ts";
 import { createMerges } from "./merges.ts";
+import { createOutcomes } from "./outcomes.ts";
 import { issues, summary } from "./play-console.ts";
 import { type Read } from "./run.ts";
 
@@ -654,6 +655,7 @@ export function createSources(read: Read) {
     ...merges,
     readCommenter: (repository: string) => commenterOf(read, repository),
     readOpenPR,
+    readOutcomes: createOutcomes(read),
     readProjectSources,
     readSources,
     readTaskDetail,

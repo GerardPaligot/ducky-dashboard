@@ -139,7 +139,7 @@ test("A just-launched agent that Paseo reports as initializing counts as running
   );
 });
 
-test("Reading a failure in Paseo clears it from attention without hiding that the run failed", async () => {
+test("Reading a failure in Paseo does not hide that the agent needs an answer", async () => {
   const home = mkdtempSync(join(tmpdir(), "ducky-paseo-"));
   const folder = join(home, "agents", "tmp-test");
   mkdirSync(folder, { recursive: true });
@@ -169,10 +169,7 @@ test("Reading a failure in Paseo clears it from attention without hiding that th
   delete process.env.PASEO_HOST;
   try {
     assert.deepEqual(await read(), { status: "failed", queued: 1 });
-    for (const [requiresAttention, queued] of [
-      [true, 1],
-      [false, 0],
-    ] as const) {
+    for (const requiresAttention of [true, false]) {
       writeFileSync(
         join(folder, "a.json"),
         JSON.stringify({
@@ -181,7 +178,7 @@ test("Reading a failure in Paseo clears it from attention without hiding that th
           attentionReason: requiresAttention ? "error" : null,
         }),
       );
-      assert.deepEqual(await read(), { status: "failed", queued });
+      assert.deepEqual(await read(), { status: "failed", queued: 1 });
     }
   } finally {
     if (host !== undefined) process.env.PASEO_HOST = host;

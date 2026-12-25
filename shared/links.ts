@@ -81,6 +81,29 @@ export const assignedTaskIds = (
     data,
   );
 
+// The agents of each pull request, by its URL. The running ones come first,
+// then the most recent.
+export function prAgents(data: Snapshot) {
+  const found = new Map<string, Agent[]>();
+  const running = (agent: Agent) => Number(agent.status === "running");
+  const updated = (agent: Agent) => Date.parse(agent.updatedAt) || 0;
+  const agents = [...data.agents].sort(
+    (a, b) => running(b) - running(a) || updated(b) - updated(a),
+  );
+  for (const agent of agents) {
+    let prs = agentPRs(agent, data.prs);
+    // One of its own that is not listed must not send it to another.
+    if (!prs.length && !agent.prNumber && !agent.branchPRs?.length)
+      prs = assignedTaskIds(agent, data).flatMap((id) => {
+        const all = taskPRs(id, data);
+        return all.length === 1 ? all : [];
+      });
+    for (const url of new Set(prs.map((p) => p.url)))
+      found.set(url, [...(found.get(url) ?? []), agent]);
+  }
+  return found;
+}
+
 type Project = NonNullable<Task["projects"]>[number];
 
 export type WorkspaceLink = {

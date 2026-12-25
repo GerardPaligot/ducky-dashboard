@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { prAgents } from "../browser/lib/work.ts";
+import { prAgents } from "../shared/links.ts";
 import { type LaunchRequest } from "../shared/schema/launch.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type OrchestratorId } from "../shared/schema/tools.ts";

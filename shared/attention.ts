@@ -20,6 +20,17 @@ export const prNeeds = (pr: PR): ActivityKind[] => [
   ...(pr.reviewRequestedFromMe ? (["pr-requested"] as const) : []),
 ];
 
+export const readyLabel = "Ready to merge";
+
+// Nothing is left to do but to merge it. CI must have passed, and GitHub must have
+// said that there is no conflict.
+export const isReady = (pr: PR) =>
+  !!pr.mine &&
+  !pr.draft &&
+  pr.ci === "passed" &&
+  pr.conflicts === false &&
+  pr.review !== "changes";
+
 const quietAfter = 7;
 
 // How long a pull request of the owner has been quiet, once that is too long.
@@ -33,6 +44,7 @@ export function prReasons(pr: PR) {
   const days = quietDays(pr);
   return [
     ...prNeeds(pr).map((need) => activityLabels[need]),
+    ...(isReady(pr) ? [readyLabel] : []),
     ...(days === undefined ? [] : [`No activity for ${days} days`]),
   ];
 }

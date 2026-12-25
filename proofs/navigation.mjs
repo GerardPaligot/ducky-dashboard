@@ -49,7 +49,7 @@ await proveDemo(async ({ page, base, map, nav, button, shot, unread }) => {
     assert.equal(await button("Overview").getAttribute("aria-current"), "page");
   }
   await map.getByText("Running", { exact: true }).first().click();
-  await map.getByText("Working").waitFor();
+  await map.getByRole("heading", { name: /^Working/ }).waitFor();
   await button("Overview").click();
   for (const name of ["My tasks", "Reviews", "ANRs", "Crashes"]) {
     await button(name).click();

@@ -6,6 +6,7 @@ import { type Open } from "../lib/navigation.ts";
 import { type View } from "../lib/view.ts";
 import { agentEntry, age } from "../lib/work.ts";
 import { plural, worktreeName as name, type Result } from "../lib/worktrees.ts";
+import { progressTone } from "../../shared/progress.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import {
   worktreeGroup,
@@ -217,7 +218,8 @@ function Facts({
       )}
       {here.map(({ id, title, status }) => {
         const agent = agents.find((a) => a.id === id);
-        const label = <Status tone={status}>{title}</Status>;
+        const tone = agent ? progressTone(agent) : status;
+        const label = <Status tone={tone}>{title}</Status>;
         return agent ? (
           <button key={id} onClick={() => open(agentEntry(agent))}>
             {label}

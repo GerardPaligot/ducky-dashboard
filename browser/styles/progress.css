@@ -1,0 +1,9 @@
+.finished-agents {
+  border-top: 1px solid var(--stroke);
+}
+.finished-agents > summary {
+  padding: 10px 6px;
+  color: var(--dim);
+  font-size: 12px;
+  cursor: pointer;
+}

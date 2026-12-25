@@ -544,7 +544,8 @@ test("Work that is still not on GitHub after the request needs attention", async
   const f = authored();
   const s = await serve(t, f);
   await s.post("publish", confirm(await read(s, "author")));
-  assert.deepEqual(await needs(s), []);
+  // Until the agent starts, its work is still only on this Mac.
+  assert.deepEqual(await needs(s), ["Not pushed"]);
   update(f, "author", { status: "running", updatedAt: "2026-01-02" });
   assert.deepEqual(await needs(s), []);
   update(f, "author", { status: "idle", updatedAt: "2026-01-03" });
@@ -552,10 +553,9 @@ test("Work that is still not on GitHub after the request needs attention", async
   // A new request replaces the first one.
   const again = confirm(await read(s, "author"));
   assert.equal((await s.post("publish", again)).status, 200);
-  assert.deepEqual(await needs(s), []);
 });
 
-test("Pushed work ends the request, and later work is not reported", async (t) => {
+test("Pushed work ends the request, and later work needs attention again", async (t) => {
   const f = authored();
   const s = await serve(t, f);
   const value = confirm(await read(s, "author"));
@@ -569,7 +569,7 @@ test("Pushed work ends the request, and later work is not reported", async (t) =
   write(f);
   update(f, "author", { updatedAt: "2026-01-03" });
   assert.ok((await read(s, "author")).unsent);
-  assert.deepEqual(await needs(s), []);
+  assert.deepEqual(await needs(s), ["Not pushed"]);
   // The first request is still known.
   assert.deepEqual(
     (await s.post("publish", value)).body.publication.requestId,

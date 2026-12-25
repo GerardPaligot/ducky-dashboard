@@ -17,6 +17,7 @@ import { createOrca } from "./orchestrators/orca.ts";
 import { createPaseo } from "./orchestrators/paseo.ts";
 import { createDucky } from "./server.ts";
 import { createSources } from "./sources/index.ts";
+import { type Outcome } from "./sources/outcomes.ts";
 
 process.env.PASEO_HOME = mkdtempSync(join(tmpdir(), "ducky-paseo-home-"));
 delete process.env.PASEO_HOST;
@@ -79,6 +80,10 @@ export function fixture(followed?: string) {
     writes: [] as string[][],
     // The pull requests of a branch, listed or not.
     branchPRs: async (_repository: string, _branch: string) => [] as string[],
+    // The pull requests of every branch and number. Absent when gh cannot tell.
+    outcomes: [] as Outcome[] | undefined,
+    // What the last read asked for.
+    wanted: [] as (string | number)[],
     // The branches that the last read of each view asked for.
     asked: { project: [] as string[], overview: [] as string[] },
   };
@@ -288,6 +293,18 @@ export async function serve(t: TestContext, f: Fixture, publicOrigin?: string) {
       readSources: async (_ids, hints) => {
         f.state.asked.overview = hints?.branches ?? [];
         return sources();
+      },
+      readOutcomes: (_repository, wanted) => {
+        f.state.wanted = wanted;
+        const { outcomes } = f.state;
+        return new Map(
+          wanted.map((item) => [
+            item,
+            outcomes
+              ? Promise.resolve(outcomes)
+              : Promise.reject(Error("secret")),
+          ]),
+        );
       },
       readBranchPRs: (...args) => f.state.branchPRs(...args),
       readCommenter: async (repository) => {

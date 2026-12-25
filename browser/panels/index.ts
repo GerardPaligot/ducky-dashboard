@@ -1,5 +1,6 @@
 // One line for each dialog, in alphabetical order.
 export { compare } from "./Compare.tsx";
+export { finish } from "./ConfirmFinished.tsx";
 export { publish } from "./ConfirmPublish.tsx";
 export { worktrees } from "./ConfirmRemoval.tsx";
 export { version } from "./ConfirmUpdate.tsx";

@@ -33,6 +33,7 @@ export const githubTasks: Task[] = (
     [12, "Sync notes between devices", {}],
     [13, "Resolve edits made offline", { parentId: notes + "#12" }],
     [14, "Export a note as Markdown", { author: "sample-reader" }],
+    [17, "Search in every note", {}],
     [9, "Keep the cursor after a sync", { completed: true }],
   ] as const
 ).map(([number, title, more]) => ({

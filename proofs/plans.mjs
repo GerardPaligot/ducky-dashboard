@@ -111,7 +111,7 @@ await proveDemo(async (demo) => {
   await button("Settings").click();
   await toggle.click();
   await overview();
-  await agentRow("dstack:auto").getByText("running").waitFor();
+  await agentRow("dstack:auto").getByText("Working").waitFor();
   assert.equal(await waiting.locator(".plan").count(), 1);
 
   // An agent that was stopped did not finish, so its plan needs the owner.

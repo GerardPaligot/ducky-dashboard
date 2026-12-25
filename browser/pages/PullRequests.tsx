@@ -9,11 +9,10 @@ import {
   approvedFilter,
   isApproved,
   label,
-  prAgents,
   prEntry,
   pullRepository,
 } from "../lib/work.ts";
-import { repositoryOf } from "../../shared/links.ts";
+import { prAgents, repositoryOf } from "../../shared/links.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
