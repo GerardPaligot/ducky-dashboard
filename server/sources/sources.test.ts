@@ -1215,6 +1215,73 @@ test("a task of two linked projects keeps its pull requests in both repositories
   );
 });
 
+test("a restricted project is not read again at each refresh, and comes back once it is allowed", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  let name = "SILO private";
+  let reads = 0;
+  const { arrived, readProjectSources, readSources } = linkedSources(
+    async (command, args) => {
+      if (command === "gh") return [];
+      if (args[0] === "tasks") reads++;
+      return args[0] === "tasks"
+        ? { data: [{ ...task, name }] }
+        : fixture(command, args);
+    },
+  );
+  const refused = async () => {
+    const { errors, tasks } = await readSources();
+    assert.deepEqual(tasks, []);
+    assert.match(errors.asana ?? "", /Legal.*SILO/);
+  };
+  await refused();
+  t.mock.timers.tick(15_000);
+  await refused();
+  // The page of the project and a launch say the same.
+  const project = await readProjectSources(android, "example/app");
+  assert.match(project.errors.asana ?? "", /Legal.*SILO/);
+  assert.equal(reads, 1);
+  name = "Search";
+  t.mock.timers.tick(300_000);
+  // This one does not wait for the new list.
+  await refused();
+  await arrived();
+  const { errors, tasks } = await readSources();
+  assert.deepEqual([errors, tasks.map((x) => x.id)], [{}, ["42"]]);
+  assert.equal(reads, 2);
+});
+
+test("the linked projects share one limit of Asana commands", async () => {
+  let now = 0;
+  let most = 0;
+  let reads = 0;
+  const { readSources } = createSources(async (command, args) => {
+    if (command === "gh") return [];
+    if (args[0] !== "tasks") return fixture(command, args);
+    most = Math.max(most, ++now);
+    reads++;
+    await new Promise((resolve) => setImmediate(resolve));
+    now--;
+    // One that fails must leave its place to the next.
+    if (args.includes("105")) throw Error("private");
+    return {
+      data: args.includes("--subtasks")
+        ? []
+        : Array.from({ length: 20 }, (_, i) => ({
+            ...task,
+            gid: String(100 + i),
+            num_subtasks: 1,
+          })),
+    };
+  });
+  const projects = ["one", "two", "three"].map((name) => ({
+    tasks: android,
+    repository: "example/" + name,
+  }));
+  assert.equal((await readSources([], undefined, projects)).tasks.length, 20);
+  assert.equal(reads, 63);
+  assert.equal(most, 8);
+});
+
 test("Asana is not asked without a project or a link that uses it", async () => {
   const asked: string[] = [];
   const { readSources } = createSources(async (command, args) => {

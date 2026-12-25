@@ -142,3 +142,23 @@ export async function inBatches<T>(
   for (let i = 0; i < items.length; i += 8)
     await Promise.all(items.slice(i, i + 8).map(run));
 }
+
+// Runs only a few calls at the same time, whoever makes them. The others wait.
+export function atMost<Args extends unknown[], T>(
+  limit: number,
+  run: (...args: Args) => Promise<T>,
+) {
+  let free = limit;
+  const waiting: (() => void)[] = [];
+  return async (...args: Args) => {
+    if (free > 0) free--;
+    else await new Promise<void>((resolve) => waiting.push(resolve));
+    try {
+      return await run(...args);
+    } finally {
+      const next = waiting.shift();
+      if (next) next();
+      else free++;
+    }
+  };
+}

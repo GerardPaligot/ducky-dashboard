@@ -44,7 +44,7 @@ import {
   type Listed,
 } from "./asana.ts";
 import { createBranches } from "./branches.ts";
-import { byKey, cached, quietly, type Late } from "./cache.ts";
+import { atMost, byKey, cached, quietly, type Late } from "./cache.ts";
 import { createFindings, readThreads } from "./findings.ts";
 import {
   github,
@@ -778,16 +778,29 @@ export function createSources(read: Read, log?: FailureLog) {
     ),
     60,
   );
-  const projectTasks = byKey(
-    watched("Asana", "project", async (key) => {
-      const [source, id, repository] = key.split(":");
-      const kind = asanaKind.parse(source);
-      await getAsanaProject(id, kind);
-      return readTree(read, kind, id, await workspace(), repository);
-    }),
+  // Every linked project is read at once, so they share this limit.
+  const treeRead = atMost(8, read);
+  const loadTree = watched("Asana", "project", async (key: string) => {
+    const [source, id, repository] = key.split(":");
+    const kind = asanaKind.parse(source);
+    await getAsanaProject(id, kind);
+    return readTree(treeRead, kind, id, await workspace(), repository);
+  });
+  // A restricted project costs a whole read to find, so it is kept like a list.
+  const trees = byKey(
+    (key) =>
+      loadTree(key).catch((error: unknown) => {
+        if (error instanceof RestrictedTask) return error;
+        throw error;
+      }),
     300,
-    (tree) => tree.partial,
+    (tree) => !(tree instanceof RestrictedTask) && tree.partial,
   );
+  async function projectTasks(key: string, late?: Late) {
+    const tree = await trees(key, late);
+    if (tree instanceof RestrictedTask) throw tree;
+    return tree;
+  }
 
   const treeKey = (
     { kind, id }: Extract<TaskSource, { tracker: "asana" }>,
@@ -797,8 +810,7 @@ export function createSources(read: Read, log?: FailureLog) {
   // For a planned start, which must not rely on an older list. The next read of
   // these tasks waits for a new one.
   function forgetTasks(source: TaskSource, repository: string) {
-    if (source.tracker === "asana")
-      projectTasks.forget(treeKey(source, repository));
+    if (source.tracker === "asana") trees.forget(treeKey(source, repository));
     else issueLists.forget(repository);
   }
 

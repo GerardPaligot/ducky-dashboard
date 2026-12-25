@@ -66,6 +66,18 @@ await prove(async ({ page, map, base, shot }) => {
   await page.goto(base);
   // Without a project, there is nothing to suggest.
   await next.getByText("Link a project to see").waitFor();
+  // The menu says how Asana is only when something asks it.
+  const sources = page.locator(".sources");
+  const asana = sources.getByText("Asana", { exact: true });
+  await sources.getByText("GitHub", { exact: true }).waitFor();
+  assert.equal(await asana.count(), 0);
+  synthetic.errors = { asana: "Unavailable" };
+  await page.reload();
+  await asana.and(page.locator(".failed")).waitFor();
+  synthetic.errors = {};
+  await page.reload();
+  await next.getByText("Link a project to see").waitFor();
+  assert.equal(await asana.count(), 0);
   assert.equal(await warning.count(), 0);
   await shot("unlinked");
   await next.getByRole("button", { name: "Open Projects" }).click();
@@ -95,6 +107,7 @@ await prove(async ({ page, map, base, shot }) => {
   await next
     .getByText("No task is ready to start. 1 task is blocked.")
     .waitFor();
+  await asana.and(page.locator(".passed")).waitFor();
   assert.equal(await warning.count(), 0);
   await shot("empty");
   synthetic.errors = { github: "Unavailable" };
