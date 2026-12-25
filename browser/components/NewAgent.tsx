@@ -23,10 +23,15 @@ import { TooLong } from "./TooLong.tsx";
 import { demoMode, read } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useTask } from "../lib/task.ts";
-import { blockers, linkedTasks, projectFor, type Entry } from "../lib/work.ts";
+import {
+  blockers,
+  linkedTasks,
+  projectFor,
+  reusableAgents,
+  type Entry,
+} from "../lib/work.ts";
 import {
   canFixFeedback,
-  eligibleAgents,
   globalPrompt,
   lacksInstructions,
   launchPrompt,
@@ -121,13 +126,23 @@ export function NewAgent(props: AgentProps) {
       ? props.initialTask?.id
       : undefined;
   const fixing = draft?.profile === "conflict-fixer";
-  const agents =
-    (fixing || draft?.reuse) && project ? eligibleAgents(data, project.id) : [];
-  const [picked, setAgentId] = useState(() =>
-    source?.kind === "Agent" && agents.some((a) => a.id === source.value.id)
-      ? source.value.id
-      : undefined,
+  const [taskId, setTaskId] = useState(
+    plan ? (plan.request.taskId ?? "") : (initialId ?? ""),
   );
+  // Opened from a task, the form offers only the agents of the selected one.
+  const scoped = !!draft?.reuse && !source;
+  const agentsFor = (id: string) =>
+    (fixing || draft?.reuse) && project
+      ? reusableAgents(data, project.id, scoped ? id : undefined)
+      : [];
+  const agents = agentsFor(taskId);
+  const [picked, setAgentId] = useState(() => {
+    if (scoped) return agents.length === 1 ? agents[0].id : undefined;
+    return source?.kind === "Agent" &&
+      agents.some((a) => a.id === source.value.id)
+      ? source.value.id
+      : undefined;
+  });
   const author = useQuery({
     enabled: fixing && !!project && !!sourcePR,
     queryKey: ["author", project?.id, sourcePR?.number, sourcePR?.headRefOid],
@@ -152,9 +167,6 @@ export function NewAgent(props: AgentProps) {
   const agentId = picked ?? authorId ?? "";
   const reuse = fixing ? !!agentId : draft?.reuse;
   const agent = agents.find((a) => a.id === agentId);
-  const [taskId, setTaskId] = useState(
-    plan ? (plan.request.taskId ?? "") : (initialId ?? ""),
-  );
   // The only job that this action accepts, if there is one.
   const wanted = draft?.profile;
   const place = project
@@ -474,6 +486,8 @@ export function NewAgent(props: AgentProps) {
                 setNumber(undefined);
                 setIncludeRelated(false);
                 const next = e.target.value;
+                if (scoped && !agentsFor(next).some((a) => a.id === picked))
+                  setAgentId(undefined);
                 const only = onlyBot(next, taskPRs(next, data).length > 0);
                 if (home && !reuse && !chosen.picked && only) chosen.pick(only);
               }}

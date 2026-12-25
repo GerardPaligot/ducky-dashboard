@@ -206,7 +206,7 @@ function TaskPanel({ project, task }: { project: DuckyProject; task: Task }) {
         project={project}
         from={taskEntry(task)}
       />
-      <AgentActions data={data} project={project}>
+      <AgentActions data={data} project={project} task={task}>
         <button
           className="secondary"
           disabled={!!problem}

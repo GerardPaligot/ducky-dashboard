@@ -23,6 +23,7 @@ import {
   stateLabel,
   projectFor,
   queue,
+  reusableAgents,
   taskAgents,
   taskCheckout,
   taskEntry,
@@ -84,6 +85,56 @@ test("A PR lists only the agents bound to its repository", () => {
     linked(prEntry(tools), data).filter((e) => e.kind === "Agent").length,
     1,
   );
+});
+
+test("A task offers only its own agents that can get a message now", () => {
+  const project: DuckyProject = {
+    id: "5a0c8c0e-6d3b-4c56-9d0c-0d8f6d3f7a11",
+    name: "Tools",
+    repository: "example/tools",
+    workspaceName: "Main",
+    workspaceId: "main",
+    sourceId: "p1",
+    tasks: { tracker: "asana", kind: "project", id: "345" },
+  };
+  const on = (id: string, taskId: string, status: Agent["status"]): Agent => ({
+    ...agent,
+    id,
+    status,
+    taskLinks: [{ taskId, via: "agent" }],
+    workspace: { id: "tree-" + id, name: id },
+  });
+  const agents = [
+    on("idle", "42", "idle"),
+    on("finished", "42", "done"),
+    on("busy", "42", "running"),
+    on("other", "99", "done"),
+  ];
+  const view: Snapshot = {
+    ...data,
+    agents,
+    projects: [project],
+    assignments: agents.map((a) => ({
+      requestId: a.id,
+      projectId: project.id,
+      profile: "auto",
+      provider: "codex",
+      orchestrator: "paseo",
+      instructions: "",
+      includeRelated: false,
+      prompt: "",
+      status: "started",
+      agentId: a.id,
+      workspaceId: a.workspace?.id,
+      createdAt: "",
+    })),
+  };
+  const ids = (taskId?: string) =>
+    reusableAgents(view, project.id, taskId).map((a) => a.id);
+  assert.deepEqual(ids("42"), ["idle", "finished"]);
+  assert.deepEqual(ids("99"), ["other"]);
+  assert.deepEqual(ids("7"), []);
+  assert.deepEqual(ids(), ["idle", "finished", "other"]);
 });
 
 test("Agents on two PRs of one task stay on their own, and the task lists both", () => {
