@@ -18,6 +18,9 @@ const check = (id: OrchestratorId) =>
     ? checks[id]
     : "The folder in DUCKY_REPOSITORY is missing. Restore it, or change the setting and restart Ducky.";
 
+export const toolSilent = (id: OrchestratorId) =>
+  `${orchestratorNames[id]} did not answer. ${check(id)}`;
+
 export const toolErrors = (catalog: Catalog): Snapshot["errors"] =>
   Object.fromEntries(catalog.errors.map((id) => [id, check(id)]));
 

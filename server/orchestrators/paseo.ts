@@ -10,7 +10,8 @@ import {
 } from "../../shared/schema/tools.ts";
 import { trackerOf } from "../../shared/tasks.ts";
 import { byKey } from "../sources/cache.ts";
-import { openTimeline, turnCompleted } from "./timeline.ts";
+import { Refusal } from "../refusal.ts";
+import { canReadAtRest, openTimeline, turnCompleted } from "./timeline.ts";
 import {
   NotStarted,
   createTimeout,
@@ -165,6 +166,10 @@ const providerList = z.array(
     enabled: z.string(),
   }),
 );
+
+const conversation = z.object({
+  items: z.array(z.object({ type: z.string(), text: z.string().optional() })),
+});
 
 // The first line of a diagnostic names the tool that a provider is based on.
 const baseNames = new Map<string, Provider>([
@@ -490,6 +495,30 @@ export function createPaseo(run: typeof paseo = paseo): Orchestrator {
       } finally {
         db.close();
       }
+    },
+    async answer(agentId) {
+      if (process.env.PASEO_HOST)
+        throw new Refusal(
+          409,
+          "This agent is on another host, so Ducky cannot read its answer. Open it in Paseo.",
+        );
+      const db = openTimeline();
+      try {
+        if (!canReadAtRest(db, agentId))
+          throw new Refusal(
+            409,
+            "Paseo would have to start this agent to read its answer, so Ducky did not ask. Open it in Paseo.",
+          );
+      } finally {
+        db.close();
+      }
+      const { items } = conversation.parse(
+        await run(["logs", agentId, "--filter", "text", "--json"]),
+      );
+      const last = items.findLast(
+        (i) => i.type === "assistant_message" && i.text?.trim(),
+      );
+      return { text: last?.text, whole: true };
     },
     async worktrees(root) {
       // Another host's paths say nothing about this Mac.
