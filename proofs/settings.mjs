@@ -96,6 +96,15 @@ await proveDemo(async (demo) => {
   await button("Devices").click();
   await button("Turn on notifications").waitFor();
 
+  // This browser keeps the default orchestrator.
+  await button("Agents").click();
+  const tool = content.Agents;
+  assert.equal(await tool.inputValue(), "paseo");
+  await tool.selectOption("orca");
+  await page.reload();
+  await tool.waitFor();
+  assert.equal(await tool.inputValue(), "orca");
+
   // The address from before the pages were split.
   await page.goto(base + "/?demo#settings");
   await title("Local projects").waitFor();

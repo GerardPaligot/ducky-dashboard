@@ -106,7 +106,7 @@ await proveDemo(async (demo) => {
     .waitFor();
   assert.equal(await agentRow("Implement a task").count(), 0);
   await shot("paused-dark");
-  await button("Agents").click();
+  await button("Open Agents").click();
   await toggle.click();
   await overview();
   await agentRow("Implement a task").getByText("Working").waitFor();

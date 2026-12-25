@@ -92,4 +92,15 @@ await prove(async ({ page, base, map, button, shot }) => {
     );
   }
   await shot("disabled");
+
+  // Each link that chooses the projects of Ducky opens their page.
+  const opened = map.getByRole("heading", { level: 1, name: "Local projects" });
+  await button("Open Local projects").click();
+  await opened.waitFor();
+  await button("Projects").click();
+  await button("0 projects enabled").click();
+  await opened.waitFor();
+  await button("Overview").click();
+  await map.getByRole("button", { name: /^Choose projects/ }).click();
+  await opened.waitFor();
 });
