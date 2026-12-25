@@ -36,11 +36,10 @@ function endOf(launch: Assignment, work: Work) {
   const createdAt = Date.parse(launch.createdAt);
   // What the agent does since is other work.
   if (launch.ended) return createdAt;
+  // The tool may show an older state, or not the agent at all.
+  if (errors[launch.orchestrator]) return;
   const agent = agentOf(launch, work);
-  if (!agent)
-    return errors[launch.orchestrator] || justLaunched(launch)
-      ? undefined
-      : createdAt;
+  if (!agent) return justLaunched(launch) ? undefined : createdAt;
   const later = (assignments ?? [])
     .filter((a) => a.existingAgentId === agent.id)
     .map((a) => Date.parse(a.createdAt))

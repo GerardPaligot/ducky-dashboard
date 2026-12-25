@@ -431,7 +431,11 @@ test("A pull request from a fork counts only at the same commit", async (t) => {
 });
 
 const doubts: [string, RegExp, (f: Fixture, path: string) => unknown][] = [
-  ["GitHub is down", /gh auth status/, (f) => (f.github.down = true)],
+  [
+    "GitHub is down",
+    /^GitHub answered with an error/,
+    (f) => (f.github.down = true),
+  ],
   ["Paseo is down", /check Paseo/, (f) => (f.paseo.down = true)],
   ["Orca is down", /check Orca/, (f) => (f.orca.down = true)],
   [
@@ -565,7 +569,11 @@ test("A project whose worktrees cannot be listed is an error, not an empty list"
   assert.deepEqual(await list(), {
     worktrees: [],
     errors: [
-      { project: "app", reason: "Ducky could not check Paseo and Orca." },
+      {
+        project: "app",
+        reason:
+          "Ducky could not check Paseo and Orca. Paseo answered with an error. Check the local Paseo daemon and CLI. Orca answered with an error. Check the local Orca app and CLI.",
+      },
     ],
   });
   f.paseo.down = f.orca.down = false;

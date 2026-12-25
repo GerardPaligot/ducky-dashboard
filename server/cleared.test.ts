@@ -300,7 +300,7 @@ test("Nothing is cleared while a tool cannot be read", async (t) => {
   const s = await serve(t, f);
   await s.launch(await s.request());
   f.state.paseoDown = true;
-  assert.deepEqual(await needs(s), ["finished"]);
+  assert.deepEqual(await needs(s), ["failed", "finished"]);
   f.state.paseoDown = false;
   assert.deepEqual(await needs(s), []);
 });

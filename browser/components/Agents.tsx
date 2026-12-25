@@ -1,6 +1,7 @@
 import { Box } from "lucide-react";
 import { type Open } from "../lib/navigation.ts";
 import { taskIds } from "../../shared/links.ts";
+import { emptyLabel } from "../lib/labels.ts";
 import { agentEntry } from "../lib/work.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
@@ -34,7 +35,14 @@ export function Agents({
   open: Open;
   data: Snapshot;
 }) {
-  if (!list.length) return <Empty>No agents to display.</Empty>;
+  if (!list.length)
+    return (
+      <Empty>
+        {data.agents.length
+          ? "No agents to display."
+          : emptyLabel("No agents to display.", data, "paseo", "orca")}
+      </Empty>
+    );
   return (
     <>
       <div className="row agent cols">

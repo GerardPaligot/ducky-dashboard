@@ -8,6 +8,7 @@ export const fakeServices: Services = {
   ...createSources(async () => {
     throw Error("This test did not say what GitHub or Asana answers.");
   }),
+  arrived: async () => false,
   forgetTasks: () => {},
   readPRState: async () => "OPEN",
   readMerge: async () => ({

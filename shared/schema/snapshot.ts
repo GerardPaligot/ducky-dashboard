@@ -44,6 +44,8 @@ export const snapshot = z.object({
   // The latest request of each agent that is not done.
   publications: z.array(publication).optional(),
   sources: z.array(sourceProject).optional(),
+  // How old this result is, in milliseconds, and whether a new one is on its way.
+  refresh: z.object({ age: z.number(), running: z.boolean() }).optional(),
   // The repositories whose issues this refresh read. A failed one is missing.
   taskRepositories: z.array(text).optional(),
   tasks: z.array(task),

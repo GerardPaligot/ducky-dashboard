@@ -8,6 +8,7 @@ import { createPaseo } from "./orchestrators/paseo.ts";
 import { createOrca } from "./orchestrators/orca.ts";
 import { sendPush } from "./push.ts";
 import { readMain } from "./sources/main.ts";
+import { createFailureLog, guard } from "./sources/problems.ts";
 import { run } from "./sources/run.ts";
 import { openUpdates } from "./updates.ts";
 import { createSources } from "./sources/index.ts";
@@ -48,12 +49,20 @@ if (
   );
   process.exit(1);
 }
+const failures = createFailureLog();
+const read = guard(run, failures);
 const services = {
-  ...createSources(run),
+  ...createSources(read, failures),
+  failures,
+  shared: true,
   dbPath,
   orchestrators: [...new Set(chosen.data)].map((id) => create[id]()),
   sendPush,
-  updates: openUpdates({ readMain: () => readMain(run), dbPath, publicOrigin }),
+  updates: openUpdates({
+    readMain: () => readMain(read),
+    dbPath,
+    publicOrigin,
+  }),
 };
 const { local, remote, watch } = createDucky(services, publicOrigin);
 watch();

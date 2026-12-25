@@ -1,33 +1,31 @@
-import { existsSync } from "node:fs";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import {
   orchestratorNames,
   type OrchestratorId,
 } from "../shared/schema/tools.ts";
-import { repository } from "./config.ts";
 import { type Catalog } from "./orchestrators/index.ts";
 import { refuse } from "./route.ts";
 
-const checks: Record<OrchestratorId, string> = {
-  paseo: "Check the local Paseo daemon and CLI.",
-  orca: "Check the local Orca app and CLI.",
-};
-
-const check = (id: OrchestratorId) =>
-  existsSync(repository)
-    ? checks[id]
-    : "The folder in DUCKY_REPOSITORY is missing. Restore it, or change the setting and restart Ducky.";
-
 export const toolErrors = (catalog: Catalog): Snapshot["errors"] =>
-  Object.fromEntries(catalog.errors.map((id) => [id, check(id)]));
+  Object.fromEntries(catalog.errors.map((id) => [id, catalog.reasons[id]]));
+
+// The tools that may hide what is true now, also when the page does not say it yet.
+export const unsureTools = ({ errors, older }: Catalog): Snapshot["errors"] =>
+  Object.fromEntries([...errors, ...older].map((id) => [id, "Not read now."]));
 
 export const toolNames = (ids: OrchestratorId[]) =>
   ids.map((id) => orchestratorNames[id]).join(" and ");
 
+// For a change that needs every tool.
+export const uncheckedTools = ({ errors, reasons }: Catalog, where = "") =>
+  [
+    `Ducky could not check ${toolNames(errors)}${where}.`,
+    ...errors.map((id) => reasons[id]),
+  ].join(" ");
+
 export const unknownProject = (tool: OrchestratorId, catalog: Catalog) =>
-  catalog.errors.includes(tool)
-    ? check(tool)
-    : orchestratorNames[tool] + " does not know this project.";
+  catalog.reasons[tool] ??
+  orchestratorNames[tool] + " does not know this project.";
 
 // A tool that does not answer may hide what is missing.
 export const notListed = (catalog: Catalog, error: string) =>

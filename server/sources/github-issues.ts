@@ -2,7 +2,8 @@ import { z } from "zod";
 import { type Relation, type Task } from "../../shared/schema/tasks.ts";
 import { issueId, issueReferences, shortName } from "../../shared/tasks.ts";
 import { Refusal } from "../refusal.ts";
-import { noAccess, validRepository } from "./github.ts";
+import { validRepository } from "./github.ts";
+import { explain } from "./problems.ts";
 import { type Read } from "./run.ts";
 
 export const openLimit = 200;
@@ -91,10 +92,14 @@ export async function listIssues(read: Read, repository: string) {
   return { rows: [...rows.values()], partial: open.length === openLimit };
 }
 
-export function listProblem(error: unknown, repository: string) {
+export function listProblem(
+  error: unknown,
+  repository: string,
+  readAt?: number,
+) {
   return turnedOff(error)
     ? `Turn on Issues for ${repository} on GitHub.`
-    : noAccess(repository);
+    : explain("GitHub", error, { readAt, what: repository });
 }
 
 export async function requireIssues(read: Read, repository: string) {
@@ -106,7 +111,8 @@ export async function requireIssues(read: Read, repository: string) {
         )
       : new IssueProblem(
           502,
-          "Ducky cannot read this repository's issues. Check its Git origin and gh auth status, then try again.",
+          "Ducky cannot read this repository's issues. " +
+            explain("GitHub", error),
         );
   });
 }

@@ -50,7 +50,7 @@ export async function answerOverview(page) {
   };
   await page.route("**/api/**", (route) => {
     const req = route.request();
-    if (req.url().endsWith("/api/snapshot"))
+    if (new URL(req.url()).pathname === "/api/snapshot")
       return route.fulfill({ json: synthetic });
     if (req.url().includes("/api/accounts?"))
       return route.fulfill({

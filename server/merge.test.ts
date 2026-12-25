@@ -551,6 +551,7 @@ test("A merged pull request leaves every list, and its issue is read again", asy
   assert.deepEqual(await seen(), [waiting, waiting]);
   g.issueState = "CLOSED";
   t.mock.timers.tick(16_000);
+  await seen();
   const [mine, all] = await seen();
   assert.deepEqual([mine.prs, mine.issue], [0, undefined]);
   assert.deepEqual([all.prs, all.issue], [0, "completed"]);
@@ -591,6 +592,7 @@ test("An issue that is only a linked task is read again until GitHub closes it",
   assert.deepEqual(await completed(), [false]);
   g.issueState = "CLOSED";
   t.mock.timers.tick(16_000);
+  await completed();
   assert.deepEqual(await completed(), [true]);
 });
 

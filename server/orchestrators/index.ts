@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { realpath } from "node:fs/promises";
 import { isAbsolute, sep } from "node:path";
@@ -10,12 +11,15 @@ import { type LaunchModel } from "../../shared/schema/launch.ts";
 import { type SourceProject } from "../../shared/schema/projects.ts";
 import {
   orchestratorId,
+  orchestratorNames,
   type OrchestratorId,
   type Provider,
 } from "../../shared/schema/tools.ts";
 import { taskReferences } from "../../shared/tasks.ts";
 import { expandHome, repository } from "../config.ts";
 import { Refusal } from "../refusal.ts";
+import { type Late } from "../sources/cache.ts";
+import { explain, type FailureLog } from "../sources/problems.ts";
 
 export const execute = promisify(execFile);
 
@@ -35,6 +39,8 @@ export interface Inventory {
   projects: { root: string; name: string; handle: string; git: boolean }[];
   workspaces: { path: string; root: string; name: string; handle: string }[];
   agents: InventoryAgent[];
+  // The tool did not answer now, so this is what it said before.
+  older?: boolean;
   // Every folder an agent works in that `agents` may not show.
   busy: string[];
 }
@@ -89,7 +95,8 @@ export class NotStarted extends Refusal {
 export interface Orchestrator {
   id: OrchestratorId;
   // null when the CLI is not installed; throws when installed but not answering.
-  inventory(): Promise<Inventory | null>;
+  // With `late`, a page can get the last answer when the tool fails.
+  inventory(late?: Late): Promise<Inventory | null>;
   accounts(provider: Provider): Promise<Account[]>;
   models(provider: Provider, account?: string): Promise<LaunchModel[]>;
   createWorkspace(
@@ -148,6 +155,48 @@ type Handles = Partial<
   Record<OrchestratorId, { handle: string; name: string }>
 >;
 
+// The same tools for a page. One that fails keeps its last agents on the screen, and
+// is a problem only when it fails again.
+export function keepInventories(
+  tools: Orchestrator[],
+  failures?: FailureLog,
+): Orchestrator[] {
+  return tools.map((tool) => {
+    const name = orchestratorNames[tool.id];
+    let good: { value: Inventory; start: number; readAt: number } | undefined;
+    // Orders the starts and the failures. The overview and a project can read at the
+    // same time, which is one try.
+    let step = 0;
+    let failed: number | undefined;
+    return {
+      ...tool,
+      // Agents change at any time, so a page waits for the current ones.
+      async inventory(late) {
+        const start = ++step;
+        const readAt = Date.now();
+        try {
+          const inventory = await tool.inventory();
+          // An update of the app can remove the command for a moment.
+          if (!inventory && good)
+            throw Object.assign(Error("Not found"), { code: "ENOENT" });
+          failures?.worked(name, "inventory");
+          failed = undefined;
+          if (inventory && start > (good?.start ?? 0))
+            good = { value: inventory, start, readAt };
+          return inventory;
+        } catch (error) {
+          failures?.failed(name, "inventory", error, Date.now() - readAt);
+          const again = failed !== undefined && start > failed;
+          failed ??= ++step;
+          if (!good) throw error;
+          if (again) late?.(error, good.readAt);
+          return { ...good.value, older: true };
+        }
+      },
+    };
+  });
+}
+
 export async function discover(
   orchestrators: Orchestrator[],
   enabled: () => Set<string>,
@@ -157,6 +206,13 @@ export async function discover(
   ) => void,
 ) {
   const errors: OrchestratorId[] = [];
+  const reasons: Partial<Record<OrchestratorId, string>> = {};
+  const fail = (id: OrchestratorId, error: unknown, readAt?: number) => {
+    if (!errors.includes(id)) errors.push(id);
+    reasons[id] = explain(orchestratorNames[id], error, { readAt });
+  };
+  // These gave an older answer. It is shown, but nothing may be decided from it.
+  const older: OrchestratorId[] = [];
   // The command was not found. An app that is being updated can cause it too.
   const absent: OrchestratorId[] = [];
   const ordered = [...orchestrators].sort(
@@ -167,11 +223,14 @@ export async function discover(
   const answers = await Promise.all(
     ordered.map(async (tool) => {
       try {
-        const inventory = await tool.inventory();
+        const inventory = await tool.inventory((error, readAt) =>
+          fail(tool.id, error, readAt),
+        );
         if (!inventory) {
           absent.push(tool.id);
           return [];
         }
+        if (inventory.older) older.push(tool.id);
         const [projects, workspaces, agents, busy] = await Promise.all([
           Promise.all(
             inventory.projects.map(async (p) => ({
@@ -195,8 +254,8 @@ export async function discover(
           Promise.all(inventory.busy.map(real)),
         ]);
         return [{ tool, projects, workspaces, agents, busy }];
-      } catch {
-        errors.push(tool.id);
+      } catch (error) {
+        fail(tool.id, error);
         return [];
       }
     }),
@@ -318,6 +377,9 @@ export async function discover(
     working,
     agents: agents.map((a) => ({ ...a, reusable: a.reusable && !busy(a) })),
     errors,
+    // Why each of them did not answer.
+    reasons,
+    older,
     absent,
   };
 }
@@ -333,6 +395,19 @@ export const sourceRef = (
   const known = source.handles[tool];
   return known && { root: source.project.id, ...known };
 };
+
+// Changes when Git fetches or pushes a branch of origin.
+export const originState = async (cwd: string) =>
+  createHash("sha1")
+    .update(
+      await git(
+        cwd,
+        "for-each-ref",
+        "--format=%(objectname) %(refname)",
+        "refs/remotes/origin",
+      ),
+    )
+    .digest("base64");
 
 type Worktrees = Map<
   string,

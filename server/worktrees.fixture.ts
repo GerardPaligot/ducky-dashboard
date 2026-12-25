@@ -280,6 +280,8 @@ export async function serve(t: TestContext, f: Fixture, publicOrigin?: string) {
       orchestrators: [createPaseo(f.paseo.run), createOrca(f.orca.run)],
       readOpenPR: async (_, number) =>
         number === f.pr.number ? structuredClone(f.pr) : undefined,
+      readAssignedPR: async (_, number) =>
+        number === f.pr.number ? structuredClone(f.pr) : undefined,
       readTaskDetail: async (id) => ({ id, title: "Task", url: "" }),
       readTaskPRs: async () => ({
         prs: [structuredClone(f.pr)],
@@ -312,7 +314,8 @@ export async function serve(t: TestContext, f: Fixture, publicOrigin?: string) {
           ]),
         );
       },
-      readBranchPRs: (...args) => f.state.branchPRs(...args),
+      readBranchPRs: (repository, branch) =>
+        f.state.branchPRs(repository, branch),
       readCommenter: async (repository) => {
         assert.equal(repository, "example/app");
         if (!f.state.commenter) throw Error("secret");

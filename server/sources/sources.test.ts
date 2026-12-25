@@ -815,7 +815,7 @@ test("finds the owner's pull requests among those of a project, or says that it 
   ]);
   // The list itself was read, so "github" must not say that it failed.
   assert.deepEqual(Object.keys(errors), ["githubAccount"]);
-  assert.match(errors.githubAccount ?? "", /gh auth status/);
+  assert.match(errors.githubAccount ?? "", /cannot tell which/);
   assert.equal(one, undefined);
 });
 
@@ -1300,7 +1300,7 @@ test("a list with a failed part is read again on a later refresh", async (t) => 
     name: "Meta",
     is_rendered_as_separator: true,
   };
-  const { readSources, readProjectSources } = createSources(
+  const { arrived, readSources, readProjectSources } = createSources(
     async (command, args) => {
       if (args[0] === "projects")
         return { data: { gid: "7", name: "Android", ...inWorkspace } };
@@ -1329,6 +1329,8 @@ test("a list with a failed part is read again on a later refresh", async (t) => 
   assert.doesNotMatch(JSON.stringify(failed), /private/);
   down = false;
   t.mock.timers.tick(15_000);
+  await read();
+  await arrived();
   const healthy = await read();
   assert.deepEqual(
     healthy.mine.tasks.map((x) => x.id),
@@ -1345,7 +1347,7 @@ test("reads what blocks an Asana task once per refresh, and says what it could n
     "51": { name: "SILO private", completed: false },
   };
   let reads: string[] = [];
-  const { readSources } = createSources(async (command, args) => {
+  const { arrived, readSources } = createSources(async (command, args) => {
     if (args[0] !== "tasks") return fixture(command, args);
     if (args[1] === "get") {
       const gid = args[args.indexOf("--task") + 1]!;
@@ -1400,6 +1402,8 @@ test("reads what blocks an Asana task once per refresh, and says what it could n
   await readSources();
   assert.deepEqual(reads, []);
   t.mock.timers.tick(1_000);
+  await readSources();
+  await arrived();
   const next = await readSources();
   assert.equal(
     next.tasks.find((x) => x.id === "43")?.relations?.blockedBy.tasks[0]
@@ -1551,19 +1555,32 @@ test("drops a task's link to a pull request that is no longer open", async (t) =
   const link = (number: number) =>
     "https://github.com/example/app/pull/" + number;
   const states: Record<string, string> = {
-    [link(11)]: "MERGED",
-    [link(12)]: "CLOSED",
-    [link(13)]: "OPEN",
+    11: "MERGED",
+    12: "CLOSED",
+    13: "OPEN",
   };
   const row = { ...task, notes: [5, 11, 12, 13, 14].map(link).join(" ") };
-  let reads: string[] = [];
+  const reads: number[][] = [];
   const { readSources, readProjectSources } = createSources(
     async (command, args) => {
-      if (command === "gh" && args[1] === "view") {
-        reads.push(args[2]!);
-        const state = states[args[2]!];
-        if (!state) throw Error("private");
-        return { state };
+      const query = args.find((arg) => arg.startsWith("query=")) ?? "";
+      const numbers = [
+        ...query.matchAll(/(p\d+): pullRequest\(number: (\d+)/g),
+      ];
+      if (numbers.length && !query.includes("isMergeQueueEnabled")) {
+        reads.push(numbers.map(([, , number]) => Number(number)));
+        const rows = numbers.map(([, name, number]) => [
+          name,
+          states[number!]
+            ? {
+                number: Number(number),
+                url: link(Number(number)),
+                state: states[number!],
+                isCrossRepository: false,
+              }
+            : null,
+        ]);
+        return { data: { repository: Object.fromEntries(rows) } };
       }
       if (args[0] === "projects")
         return { data: { ...project, workspace: { gid: "1" } } };
@@ -1573,13 +1590,13 @@ test("drops a task's link to a pull request that is no longer open", async (t) =
   // 5 is in the list. 13 is open, and 14 could be.
   const left = [5, 13, 14].map(link);
   assert.deepEqual((await readSources()).tasks[0]?.prUrls, left);
-  assert.deepEqual(reads.sort(), [11, 12, 13, 14].map(link));
-  reads = [];
+  // One call for all of them.
+  assert.deepEqual(reads, [[11, 12, 13, 14]]);
   const { tasks } = await readProjectSources(android, "example/app");
   assert.deepEqual(tasks[0]?.prUrls, left);
   t.mock.timers.tick(15_000);
   await readSources();
-  assert.ok(reads.every((url) => url === link(14)));
+  assert.equal(reads.length, 1);
 });
 
 test("A branch gives the open pull requests of its repository, not those of forks", async () => {

@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { setImmediate } from "node:timers/promises";
 import { createOutcomes } from "./outcomes.ts";
 
 const pull = (number: number, more: object = {}) => ({
@@ -57,7 +58,7 @@ test("One number that does not exist hides no other", async () => {
   assert.equal(queries.length, 1);
 });
 
-test("An open pull request is read again at each refresh, a merged one is not", async (t) => {
+test("An open pull request is read again after a minute, a merged one is not", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: 0 });
   const pulls = { topic: [pull(1)] };
   const { queries, read } = gitHub(pulls);
@@ -65,14 +66,20 @@ test("An open pull request is read again at each refresh, a merged one is not", 
     (await read("example/app", ["topic"]).get("topic")!)[0].state;
   assert.equal(await state(), "OPEN");
   pulls.topic = [pull(1, { state: "MERGED" })];
-  t.mock.timers.tick(15_000);
+  t.mock.timers.tick(59_000);
+  await state();
+  assert.equal(queries.length, 1);
+  t.mock.timers.tick(1_000);
+  // The older answer stays until the new one is there.
+  assert.equal(await state(), "OPEN");
+  await setImmediate();
   assert.equal(await state(), "MERGED");
-  t.mock.timers.tick(15_000);
+  t.mock.timers.tick(60_000);
   await state();
   assert.equal(queries.length, 2);
 });
 
-test("A closed pull request can open again", async (t) => {
+test("A closed pull request can open again, which shows within ten minutes", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: 0 });
   const pulls = { topic: [pull(1, { state: "CLOSED" })] };
   const { read } = gitHub(pulls);
@@ -80,7 +87,9 @@ test("A closed pull request can open again", async (t) => {
     (await read("example/app", ["topic"]).get("topic")!)[0].state;
   assert.equal(await state(), "CLOSED");
   pulls.topic = [pull(1)];
-  t.mock.timers.tick(15_000);
+  t.mock.timers.tick(300_000);
+  await state();
+  await setImmediate();
   assert.equal(await state(), "OPEN");
 });
 

@@ -1,7 +1,7 @@
 import { CircleCheck, GitPullRequest } from "lucide-react";
 import { useDucky } from "../lib/ducky.ts";
 import { MergeButton } from "../components/Merge.tsx";
-import { reviewLabel } from "../lib/labels.ts";
+import { emptyLabel, reviewLabel } from "../lib/labels.ts";
 import { Checks, Empty, Status } from "../components/ui.tsx";
 import { type Open } from "../lib/navigation.ts";
 import { below, stacks } from "../lib/stacks.ts";
@@ -65,21 +65,27 @@ function Pull({
   );
 }
 
-const none = <Empty>No pull requests here.</Empty>;
+const none = "No pull requests here.";
+
+const None = ({ data }: { data: Snapshot }) => (
+  <Empty>{data.prs.length ? none : emptyLabel(none, data, "github")}</Empty>
+);
 
 export function Pulls(props: List) {
   const agents = prAgents(props.data);
-  return props.list.length
-    ? props.list.map((pr) => (
-        <Pull key={pr.url} pr={pr} agents={agents.get(pr.url)} {...props} />
-      ))
-    : none;
+  return props.list.length ? (
+    props.list.map((pr) => (
+      <Pull key={pr.url} pr={pr} agents={agents.get(pr.url)} {...props} />
+    ))
+  ) : (
+    <None data={props.data} />
+  );
 }
 
 // `list` holds the rows to show. A stack is known from every pull request.
 export function StackedPulls(props: List) {
   const { data, list } = props;
-  if (!list.length) return none;
+  if (!list.length) return <None data={props.data} />;
   const agents = prAgents(data);
   return stacks(data.prs).map((stack) => {
     const shown = stack.filter((pr) => list.includes(pr));

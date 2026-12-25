@@ -4,8 +4,10 @@ import { messageFor } from "./push.ts";
 
 // Finds what changed since the last time, and tells the paired devices.
 export async function observe(ducky: Context) {
-  const { activity, backups, devices, planner, services } = ducky;
+  const { activity, backups, devices, overview, planner, plans, services } =
+    ducky;
   backups.keepDaily();
+  const planned = plans.list().length > 0;
   // First, so that what it starts or stops is in this refresh. A source that
   // fails below must not hold it back either.
   await planner
@@ -13,7 +15,10 @@ export async function observe(ducky: Context) {
     .catch(() =>
       process.stderr.write("Ducky could not check the planned agents.\n"),
     );
-  const data = await ducky.overview(await ducky.directory());
+  if (planned) ducky.changed();
+  let data = await overview.recent();
+  // This refresh may have found lists that expired. The news is in the new ones.
+  if (await services.arrived()) data = await overview.next();
   const { seen, found } = await compare(
     activity.seen(),
     data,
