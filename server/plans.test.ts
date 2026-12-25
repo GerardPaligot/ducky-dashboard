@@ -51,7 +51,7 @@ const phone = "https://ducky.example.com";
 
 // A project whose GitHub is a folder, one agent at work, and a tool that records
 // what it is asked to start.
-async function world(t: TestContext) {
+async function world(t: TestContext, shared = false) {
   const github = folder("github");
   git(github, "init", "-q", "-b", "main");
   git(github, "commit", "-q", "--allow-empty", "-m", "base");
@@ -102,6 +102,8 @@ async function world(t: TestContext) {
     // Set to make the reads of single tasks fail.
     tasksDown: false,
     reading: undefined as (() => void) | undefined,
+    // How many times the overview was read.
+    overviews: 0,
     merge: { title: "Change", state: "OPEN", base: "main" } as Awaited<
       ReturnType<Services["readMerge"]>
     >,
@@ -171,6 +173,7 @@ async function world(t: TestContext) {
         account: input.account,
       };
     },
+    answer: () => Promise.reject(Error()),
     async completed() {
       if (state.completed instanceof Error) throw state.completed;
       return state.completed;
@@ -178,6 +181,7 @@ async function world(t: TestContext) {
   };
   const services: Services = {
     ...fakeServices,
+    shared,
     dbPath: join(folder("db"), "ducky.sqlite"),
     orchestrators: [tool],
     async readOpenPR() {
@@ -210,12 +214,15 @@ async function world(t: TestContext) {
         errors: state.errors,
       };
     },
-    readSources: async () => ({
-      tasks: structuredClone(state.tasks),
-      prs: [],
-      issues: [],
-      errors: {},
-    }),
+    async readSources() {
+      state.overviews++;
+      return {
+        tasks: structuredClone(state.tasks),
+        prs: [],
+        issues: [],
+        errors: {},
+      };
+    },
     readTrace: async () => "",
     async sendPush(_, message) {
       state.sent.push(message);
@@ -364,6 +371,20 @@ async function only(w: Pick<World, "plans">) {
   assert.equal(list.length, 1);
   return list[0];
 }
+
+test("A plan that still waits keeps the shared result, and one that starts does not", async (t) => {
+  const w = await world(t, true);
+  await plan(w, w.approved());
+  await w.observe();
+  const before = w.state.overviews;
+  await w.observe();
+  await w.read();
+  assert.equal(w.state.overviews, before);
+  w.finish();
+  await w.observe();
+  assert.equal(w.state.started.length, 1);
+  assert.deepEqual((await w.plans()).list, []);
+});
 
 test("A planned agent starts once with what was approved, after the agent before it", async (t) => {
   const w = await world(t);

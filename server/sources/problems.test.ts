@@ -1,0 +1,284 @@
+import "../fixture.ts";
+import { test, type TestContext } from "node:test";
+import assert from "node:assert/strict";
+import { setImmediate } from "node:timers/promises";
+import { createSources } from "./index.ts";
+import { createFailureLog, explain, guard } from "./problems.ts";
+import { type Read } from "./run.ts";
+
+const said = (stderr: string, more: object = {}) =>
+  Object.assign(Error("secret command"), { stderr, code: 1, ...more });
+
+const slow = () => said("", { code: null, killed: true, signal: "SIGTERM" });
+
+const limit = "API rate limit already exceeded for user ID 1.";
+const signedOut = "To get started with GitHub CLI, please run:  gh auth login";
+
+// An answer that comes when the test says so.
+function held<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (error: Error) => void;
+  const promise = new Promise<T>((yes, no) => {
+    resolve = yes;
+    reject = no;
+  });
+  return { promise, resolve, reject };
+}
+
+// One repository with one pull request, and a clock.
+function world(t: TestContext) {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.UTC(2026, 0, 1, 10) });
+  const state = {
+    fails: undefined as (() => Error) | undefined,
+    // When GitHub says that its limit ends, in seconds.
+    reset: undefined as number | undefined,
+  };
+  const calls: string[] = [];
+  const lines: string[] = [];
+  const run: Read = async (command, args) => {
+    if (command === "git") return "https://github.com/example/app.git";
+    if (command === "uv")
+      return { type: args.includes("ANR") ? "ANR" : "CRASH", issues: [] };
+    if (command !== "gh")
+      return {
+        data: args.includes("workspaces")
+          ? [{ gid: "1", name: "example" }]
+          : [
+              {
+                gid: "42",
+                name: "Private task",
+                permalink_url: "https://app.asana.com/0/7/42",
+              },
+            ],
+      };
+    calls.push(args.join(" "));
+    if (args[1] === "rate_limit") {
+      if (!state.reset) throw said("HTTP 502");
+      const pool = { remaining: 0, reset: state.reset };
+      return { resources: { graphql: pool, core: pool } };
+    }
+    if (state.fails) throw state.fails();
+    if (args[0] === "api")
+      return args[1] === "graphql"
+        ? { data: { repository: {} } }
+        : { login: "owner" };
+    if (args.includes("review-requested:@me")) return [];
+    return [
+      {
+        number: 7,
+        title: "Private title",
+        url: "https://github.com/example/app/pull/7",
+        headRefName: "topic",
+        baseRefName: "main",
+        isDraft: false,
+        isCrossRepository: false,
+        reviewDecision: "",
+        reviewRequests: [],
+        statusCheckRollup: [],
+        body: "",
+      },
+    ];
+  };
+  const log = createFailureLog((line) => lines.push(line));
+  const sources = createSources(guard(run, log), log);
+  const refresh = async () => {
+    await sources.readSources();
+    await sources.arrived();
+    const { prs, tasks, errors } = await sources.readSources();
+    return { prs: prs.length, tasks: tasks.length, errors };
+  };
+  const pass = (seconds: number) => t.mock.timers.tick(seconds * 1000);
+  return { state, calls, lines, refresh, pass, sources };
+}
+
+test("One slow command keeps the data and says nothing, and the next one works", async (t) => {
+  const { state, lines, refresh, pass } = world(t);
+  assert.deepEqual(await refresh(), { prs: 1, tasks: 1, errors: {} });
+  pass(61);
+  state.fails = slow;
+  assert.deepEqual(await refresh(), { prs: 1, tasks: 1, errors: {} });
+  state.fails = undefined;
+  pass(15);
+  assert.deepEqual(await refresh(), { prs: 1, tasks: 1, errors: {} });
+  assert.match(
+    lines[0],
+    /^2026-01-01T10:01:01.000Z GitHub · too slow · 0.0 s\n$/,
+  );
+  assert.match(lines[1], /GitHub · works again · too slow for 15 s/);
+  assert.equal(lines.length, 2);
+});
+
+test("A second failure says why and how old the data is, until the source answers", async (t) => {
+  const { state, lines, refresh, pass } = world(t);
+  await refresh();
+  state.fails = slow;
+  pass(120);
+  await refresh();
+  for (let i = 0; i < 5; i++) {
+    pass(15);
+    const { prs, tasks, errors } = await refresh();
+    assert.deepEqual([prs, tasks], [1, 1]);
+    assert.deepEqual(errors, {
+      github: `GitHub did not answer in time. This data was read ${i ? 3 : 2} minutes ago.`,
+    });
+  }
+  // The same failure is written once.
+  assert.equal(lines.length, 1);
+  state.fails = undefined;
+  pass(15);
+  assert.deepEqual((await refresh()).errors, {});
+  assert.equal(lines.length, 2);
+  assert.doesNotMatch(lines.join(""), /private|secret|example|owner|42/i);
+});
+
+test("A source that never answered is a problem at once", async (t) => {
+  const { state, refresh } = world(t);
+  state.fails = () => said(signedOut);
+  assert.deepEqual(await refresh(), {
+    prs: 0,
+    tasks: 1,
+    errors: { github: "GitHub needs you to sign in. Check gh auth status." },
+  });
+});
+
+test("Ducky does not ask GitHub before its limit ends", async (t) => {
+  const { state, calls, lines, refresh, pass } = world(t);
+  await refresh();
+  pass(61);
+  state.fails = () => said(limit);
+  state.reset = Date.now() / 1000 + 600;
+  await refresh();
+  // The time is asked for once.
+  assert.equal(calls.filter((c) => c === "api rate_limit").length, 1);
+  calls.length = 0;
+  for (let i = 0; i < 9; i++) {
+    pass(60);
+    const { prs, errors } = await refresh();
+    assert.equal(prs, 1);
+    assert.match(
+      errors.github!,
+      /^The limit of GitHub is reached until \d\d:\d\d\. This data was read \d+ minutes ago\.$/,
+    );
+  }
+  assert.deepEqual(calls, []);
+  assert.equal(lines.length, 1);
+  state.fails = undefined;
+  pass(61);
+  assert.deepEqual(await refresh(), { prs: 1, tasks: 1, errors: {} });
+});
+
+test("Without the end of the limit, Ducky waits longer each time", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 0 });
+  let asked = 0;
+  const read = guard(
+    async (_, args) => {
+      if (args[1] !== "rate_limit") asked++;
+      throw said(limit);
+    },
+    createFailureLog(() => {}),
+  );
+  const times: number[] = [];
+  for (let second = 0; second < 1000; second += 10) {
+    const before = asked;
+    const error = await read("gh", ["pr", "list"]).catch((e: unknown) => e);
+    assert.equal(explain("GitHub", error), "The limit of GitHub is reached.");
+    if (asked > before) times.push(second);
+    t.mock.timers.tick(10_000);
+  }
+  assert.deepEqual(times, [0, 60, 180, 420, 900]);
+});
+
+test("A branch that GitHub refuses twice keeps its pull requests and says so", async (t) => {
+  const { state, pass, sources } = world(t);
+  const late: string[] = [];
+  const read = async () => {
+    const ask = () =>
+      sources.readBranchPRs("example/app", "topic", (error, readAt) =>
+        late.push(explain("GitHub", error, { readAt })),
+      );
+    await ask();
+    await sources.arrived();
+    await setImmediate();
+    late.length = 0;
+    return ask();
+  };
+  const url = "https://github.com/example/app/pull/7";
+  assert.deepEqual(await read(), [url]);
+  state.fails = slow;
+  pass(301);
+  assert.deepEqual([await read(), late], [[url], []]);
+  pass(11);
+  assert.deepEqual(
+    [await read(), late],
+    [
+      [url],
+      ["GitHub did not answer in time. This data was read 5 minutes ago."],
+    ],
+  );
+});
+
+test("An answer from before a new limit does not end it", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 0 });
+  const calls: ReturnType<typeof held<unknown>>[] = [];
+  const read = guard(
+    async (_, args) => {
+      if (args[1] === "rate_limit") throw said("HTTP 502");
+      const call = held<unknown>();
+      calls.push(call);
+      return call.promise;
+    },
+    createFailureLog(() => {}),
+  );
+  const list = () => read("gh", ["pr", "list"]);
+  const first = list();
+  calls[0].reject(said(limit));
+  await assert.rejects(first);
+  t.mock.timers.tick(61_000);
+  const slow = list();
+  const refused = list();
+  calls[2].reject(said(limit));
+  await assert.rejects(refused);
+  calls[1].resolve([]);
+  await slow;
+  await assert.rejects(list());
+  assert.equal(calls.length, 3);
+});
+
+test("Each failure has its real reason, and only access asks to check it", () => {
+  const cases: [Parameters<typeof explain>[0], Error, string][] = [
+    ["GitHub", slow(), "GitHub did not answer in time."],
+    [
+      "GitHub",
+      said("HTTP 504: 504 Gateway Timeout"),
+      "GitHub did not answer in time.",
+    ],
+    [
+      "GitHub",
+      said("unexpected end of JSON input"),
+      "GitHub did not answer in time.",
+    ],
+    [
+      "GitHub",
+      said("error connecting to api.github.com"),
+      "Ducky could not reach GitHub. The network does not answer.",
+    ],
+    [
+      "Asana",
+      said("", { code: "ENOENT" }),
+      "The command asana-cli was not found.",
+    ],
+    ["GitHub", said("HTTP 502"), "GitHub answered with an error."],
+    [
+      "GitHub",
+      said("HTTP 401: Bad credentials"),
+      "GitHub needs you to sign in. Check gh auth status.",
+    ],
+    [
+      "GitHub",
+      said("HTTP 403: Resource not accessible"),
+      "GitHub refused the access. Check gh auth status.",
+    ],
+  ];
+  for (const [service, error, expected] of cases)
+    assert.equal(explain(service, error), expected);
+});

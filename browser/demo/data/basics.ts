@@ -3,6 +3,13 @@ export const ago = (minutes: number) =>
 
 export const days = (count: number) => ago(count * 1440);
 
+// A due date is a day on the reader's calendar. Swedish writes it as YYYY-MM-DD.
+export function dueIn(count: number) {
+  const day = new Date();
+  day.setDate(day.getDate() + count);
+  return day.toLocaleDateString("sv");
+}
+
 // A commit whose ID starts like this.
 export const commitId = (start: string) => start.padEnd(40, "0");
 

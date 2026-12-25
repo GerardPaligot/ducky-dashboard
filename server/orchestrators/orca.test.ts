@@ -406,10 +406,14 @@ test("One tool down leaves the other usable, except for reuse", async (t) => {
   f.main.agents.push(f.orcaAgent("two"));
   const s = await serve(t, f);
   const project = await s.bind();
+  await s.get("snapshot");
   f.paseo.down = Error("secret");
+  // One failure says nothing, and the agents of the tool stay.
+  const once: Snapshot = await s.get("snapshot");
+  assert.deepEqual([ids(once), once.errors], [["one", "two"], {}]);
   const snapshot: Snapshot = await s.get("snapshot");
-  // The last known agents of the other tool stay, but cannot be reused.
   assert.deepEqual(ids(snapshot), ["one", "two"]);
+  // The last known agents of the other tool stay, but cannot be reused.
   assert.equal(snapshot.agents.find((a) => a.id === "one")?.reusable, false);
   assert.deepEqual(Object.keys(snapshot.errors), ["paseo"]);
   assert.ok(!JSON.stringify(snapshot).includes("secret"));
@@ -425,7 +429,8 @@ test("One tool down leaves the other usable, except for reuse", async (t) => {
   f.paseo.down = notInstalled();
   // It answered before, so it may only be updating.
   const updating: Snapshot = await s.get("snapshot");
-  assert.deepEqual(Object.keys(updating.errors), ["paseo"]);
+  assert.match(updating.errors.paseo ?? "", /paseo was not found/);
+  assert.deepEqual(ids(updating), ["one", "two"]);
   const absent: Snapshot = await (await serve(t, f)).get("snapshot");
   assert.deepEqual(absent.errors, {});
   assert.deepEqual(absent.sources?.[0].orchestrators, ["orca"]);
@@ -577,6 +582,7 @@ test("Orca rows map to statuses and leave out checkouts Ducky cannot use", async
   );
   assert.equal(snapshot.sources?.[0].workspaceCount, 2);
   f.state.truncated = true;
+  await s.get("snapshot");
   assert.deepEqual(Object.keys((await s.get("snapshot")).errors), ["orca"]);
 });
 

@@ -1,22 +1,14 @@
-import { existsSync } from "node:fs";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import {
   orchestratorNames,
   type OrchestratorId,
 } from "../shared/schema/tools.ts";
-import { repository } from "./config.ts";
 import { type Catalog } from "./orchestrators/index.ts";
 import { refuse } from "./route.ts";
+import { help } from "./sources/problems.ts";
 
-const checks: Record<OrchestratorId, string> = {
-  paseo: "Check the local Paseo daemon and CLI.",
-  orca: "Check the local Orca app and CLI.",
-};
-
-const check = (id: OrchestratorId) =>
-  existsSync(repository)
-    ? checks[id]
-    : "The folder in DUCKY_REPOSITORY is missing. Restore it, or change the setting and restart Ducky.";
+export const toolSilent = (id: OrchestratorId) =>
+  `${orchestratorNames[id]} did not answer. ${help(orchestratorNames[id])}`;
 
 export const unreadOrigin =
   "Git could not read the GitHub address of this project.";
@@ -37,25 +29,37 @@ export const toolErrors = (catalog: Catalog): Snapshot["errors"] =>
   Object.fromEntries(
     catalog.errors.map((id) => [
       id,
-      catalog.absent.includes(id)
-        ? silence([id], catalog) +
-          " It may be updating. If you removed it, take it out of DUCKY_ORCHESTRATORS and restart Ducky."
-        : check(id),
+      catalog.reasons[id] +
+        (catalog.absent.includes(id)
+          ? " It may be updating. If you removed it, take it out of DUCKY_ORCHESTRATORS and restart Ducky."
+          : ""),
     ]),
   );
+
+// The tools that may hide what is true now, also when the page does not say it yet.
+export const unsureTools = ({ errors, older }: Catalog): Snapshot["errors"] =>
+  Object.fromEntries([...errors, ...older].map((id) => [id, "Not read now."]));
 
 export const toolNames = (ids: OrchestratorId[]) =>
   ids.map((id) => orchestratorNames[id]).join(" and ");
 
+// For a change that needs every tool.
+export const uncheckedTools = ({ errors, reasons }: Catalog, where = "") =>
+  [
+    `Ducky could not check ${toolNames(errors)}${where}.`,
+    ...errors.map((id) => reasons[id]),
+  ].join(" ");
+
 export const unknownProject = (tool: OrchestratorId, catalog: Catalog) =>
-  catalog.errors.includes(tool) || catalog.absent.includes(tool)
+  catalog.reasons[tool] ??
+  (catalog.absent.includes(tool)
     ? silence([tool], catalog)
-    : orchestratorNames[tool] + " does not know this project.";
+    : orchestratorNames[tool] + " does not know this project.");
 
 // A tool that does not answer may hide what is missing.
 export const notListed = (catalog: Catalog, error: string, status = 404) =>
   catalog.errors.length
-    ? refuse(502, silence(catalog.errors, catalog) + " Try again.")
+    ? refuse(502, uncheckedTools(catalog))
     : refuse(status, error);
 
 export const agentGone = "This agent is no longer available.";

@@ -1,5 +1,6 @@
 import { unreadCommenter } from "../../shared/launch.ts";
 import { ok, refuse, type Routes } from "../route.ts";
+import { explain } from "../sources/problems.ts";
 
 export const comments: Routes = ({ findProject, services }) => [
   {
@@ -8,10 +9,11 @@ export const comments: Routes = ({ findProject, services }) => [
     async answer({ params }) {
       const found = await findProject(params.id);
       if ("status" in found) return found;
-      const commenter = await services
+      return services
         .readCommenter(found.project.repository)
-        .catch(() => null);
-      return commenter ? ok(commenter) : refuse(502, unreadCommenter);
+        .then(ok, (error) =>
+          refuse(502, unreadCommenter + " " + explain("GitHub", error)),
+        );
     },
   },
 ];

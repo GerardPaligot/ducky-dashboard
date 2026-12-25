@@ -1,10 +1,17 @@
 import { randomBytes } from "node:crypto";
+import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { createAgents } from "./agents.ts";
 import { findLinked } from "./linked.ts";
-import { discover } from "./orchestrators/index.ts";
+import {
+  discover,
+  keepInventories,
+  type Orchestrator,
+} from "./orchestrators/index.ts";
 import { createMemory } from "./orchestrators/memory.ts";
 import { createPlanner } from "./plans.ts";
 import { type Message, type Subscription } from "./push.ts";
+import { createChanges, share } from "./refresh.ts";
+import { type Answer } from "./route.ts";
 import { type Services } from "./services.ts";
 import { createSnapshots } from "./snapshots.ts";
 import { openStores } from "./storage/index.ts";
@@ -16,26 +23,74 @@ export function createContext(services: Services, publicOrigin?: string) {
   const stores = openStores(services.dbPath);
   const { devices, plans, projects, tools } = stores;
   const memory = createMemory();
-  const read = (saved?: (root: string) => string | undefined) =>
-    discover(services.orchestrators, projects.enabled, {
+  const read = (
+    orchestrators: Orchestrator[],
+    saved?: (root: string) => string | undefined,
+  ) =>
+    discover(orchestrators, projects.enabled, {
       adopt: projects.adoptPaths,
       memory,
       saved,
       tools,
     });
   // Only what the tools and Git answer now. Every action uses it.
-  const directory = () => read();
-  // For what the page shows: the last known answer replaces a missing one.
+  const directory = () => read(services.orchestrators);
+  const kept = keepInventories(services.orchestrators, services.failures);
+  // For what a page shows: the last known answer replaces a missing one.
   const view = () =>
     read(
+      kept,
       (root) => projects.list().find((p) => p.sourceId === root)?.repository,
     );
   const agents = createAgents(projects);
   const snapshots = createSnapshots(services, stores, agents, csrf);
+  // A linked project to read only, so an outage does not hide it.
+  async function viewProject(id: string) {
+    const catalog = await view();
+    const project = findLinked(projects, catalog, id, "read");
+    return "status" in project ? project : { catalog, project };
+  }
+  const changes = createChanges();
+  const overview = share(
+    async () => snapshots.overview(await view()),
+    changes,
+    {
+      kept: services.shared,
+    },
+  );
+  const views = new Map<string, ReturnType<typeof share<Snapshot | Answer>>>();
+  // What the page of a project shows.
+  function projectView(id: string) {
+    let view = views.get(id);
+    if (!view) {
+      // Anyone can ask for an address that has no project.
+      const known = projects.list().some((p) => p.id === id);
+      view = share<Snapshot | Answer>(
+        async () => {
+          const found = await viewProject(id);
+          return "status" in found
+            ? found
+            : snapshots.projectSnapshot(found.project, found.catalog, true);
+        },
+        changes,
+        {
+          kept: services.shared && known,
+          lasts: (value) => !("status" in value),
+        },
+      );
+      if (known) views.set(id, view);
+    }
+    return view;
+  }
   return {
     ...stores,
     ...agents,
-    ...snapshots,
+    lastKnown: snapshots.lastKnown,
+    projectSnapshot: snapshots.projectSnapshot,
+    overview,
+    projectView,
+    // What the pages kept is wrong after this.
+    changed: changes.add,
     services,
     publicOrigin,
     csrf,
@@ -54,14 +109,13 @@ export function createContext(services: Services, publicOrigin?: string) {
       const project = findLinked(projects, catalog, id);
       return "status" in project ? project : { catalog, project };
     },
-    // The same to read it only, so an outage does not hide it.
-    async viewProject(id: string) {
-      const catalog = await view();
-      const project = findLinked(projects, catalog, id, "read");
-      return "status" in project ? project : { catalog, project };
-    },
+    viewProject,
     notify: (to: Subscription, message: Message) =>
       services.sendPush(to, message, devices.pushKeys(), publicOrigin!),
+    close() {
+      for (const view of [overview, ...views.values()]) view.close();
+      stores.close();
+    },
   };
 }
 

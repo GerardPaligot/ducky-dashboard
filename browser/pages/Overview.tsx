@@ -3,6 +3,7 @@ import { Agents } from "../components/Agents.tsx";
 import { Away } from "../components/Away.tsx";
 import { PlannedAgents } from "../components/Plans.tsx";
 import { Section, Status } from "../components/ui.tsx";
+import { UpNext } from "../components/UpNext.tsx";
 import { Welcome } from "../components/Welcome.tsx";
 import { useDucky } from "../lib/ducky.ts";
 import { type Page } from "../lib/navigation.ts";
@@ -79,6 +80,7 @@ function Overview() {
       >
         <Attention data={data} items={attention.slice(0, 4)} open={open} />
       </Section>
+      <UpNext />
       <PlannedAgents />
       <Section title="Agents" count={agents.length}>
         <Agents

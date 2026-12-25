@@ -2,7 +2,8 @@ import { z } from "zod";
 import { type Relation, type Task } from "../../shared/schema/tasks.ts";
 import { issueId, issueReferences, shortName } from "../../shared/tasks.ts";
 import { Refusal } from "../refusal.ts";
-import { noAccess, validRepository } from "./github.ts";
+import { validRepository } from "./github.ts";
+import { explain } from "./problems.ts";
 import { type Read } from "./run.ts";
 
 export const openLimit = 200;
@@ -38,6 +39,7 @@ const issue = z.object({
     .nullish(),
   blockedBy: related,
   blocking: related,
+  subIssues: related,
 });
 
 type Issue = z.infer<typeof issue>;
@@ -91,10 +93,14 @@ export async function listIssues(read: Read, repository: string) {
   return { rows: [...rows.values()], partial: open.length === openLimit };
 }
 
-export function listProblem(error: unknown, repository: string) {
+export function listProblem(
+  error: unknown,
+  repository: string,
+  readAt?: number,
+) {
   return turnedOff(error)
     ? `Turn on Issues for ${repository} on GitHub.`
-    : noAccess(repository);
+    : explain("GitHub", error, { readAt, what: repository });
 }
 
 export async function requireIssues(read: Read, repository: string) {
@@ -106,7 +112,8 @@ export async function requireIssues(read: Read, repository: string) {
         )
       : new IssueProblem(
           502,
-          "Ducky cannot read this repository's issues. Check its Git origin and gh auth status, then try again.",
+          "Ducky cannot read this repository's issues. " +
+            explain("GitHub", error),
         );
   });
 }
@@ -152,12 +159,18 @@ function toRelation({
   return { tasks, unchecked: Math.max(0, totalCount - tasks.length) };
 }
 
+function countOpen(issues: NonNullable<z.infer<typeof related>>) {
+  const { tasks, unchecked } = toRelation(issues);
+  return tasks.filter((t) => !t.completed).length + unchecked;
+}
+
 // Without a known account, every author is named.
 export function toTask(row: Issue, repository: string, me?: string): Task {
   const name = shortName(repository);
   const author = row.author?.login || "ghost";
   return {
     id: issueId(repository, row.number),
+    openSubtasks: row.subIssues ? countOpen(row.subIssues) : undefined,
     parentId: row.parent ? issueReferences(row.parent.url)[0] : undefined,
     title: row.title,
     url: row.url,

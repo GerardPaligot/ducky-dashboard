@@ -332,7 +332,8 @@ test("The work cannot be sent while a tool does not answer", async (t) => {
   const s = await serve(t, f);
   const value = confirm(await read(s, "writer"));
   f.state.paseoDown = true;
-  assert.deepEqual(await reasons(s), ["Ducky could not check Paseo."]);
+  await reasons(s);
+  assert.match((await reasons(s))[0]!, /^Ducky could not check Paseo\. /);
   assert.equal((await s.post("publish", value)).status, 409);
   assert.deepEqual(f.state.writes, []);
 });

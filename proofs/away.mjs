@@ -82,6 +82,7 @@ const { local, remote, observe } = createDucky(
     async readSources() {
       return { tasks: [], prs: [{ ...pr }], issues: [], errors: {} };
     },
+    arrived: async () => false,
     async readPRState() {
       return "OPEN";
     },

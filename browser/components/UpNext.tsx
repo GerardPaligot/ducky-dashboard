@@ -1,0 +1,57 @@
+import { ChevronRight, CircleDashed } from "lucide-react";
+import { useContext } from "react";
+import { useDucky } from "../lib/ducky.ts";
+import { upNext } from "../lib/next.ts";
+import { taskEntry } from "../lib/work.ts";
+import { Busy } from "./TaskState.tsx";
+import { Empty, Section } from "./ui.tsx";
+
+const blockedNote = (count: number) =>
+  count === 0
+    ? "No task is blocked."
+    : count === 1
+      ? "1 task is blocked."
+      : `${count} tasks are blocked.`;
+
+// The tasks that the owner can start now, with the reason of their order.
+export function UpNext() {
+  const { data, go, open } = useDucky();
+  const { ready, blocked, incomplete } = upNext(data, useContext(Busy));
+  return (
+    <Section
+      title="Up next"
+      count={ready.length}
+      note={
+        incomplete
+          ? "Ducky could not check everything, so this list may be incomplete."
+          : undefined
+      }
+      go={() => go("My tasks")}
+    >
+      {ready.slice(0, 5).map(({ task, reason, overdue }) => (
+        <button
+          className="row task"
+          key={task.id}
+          onClick={() => open(taskEntry(task))}
+        >
+          <CircleDashed />
+          <b>
+            {task.title}
+            <small className={"task-state " + (overdue ? "waiting" : "done")}>
+              {reason}
+            </small>
+          </b>
+          <span>{task.project}</span>
+          <ChevronRight />
+        </button>
+      ))}
+      {!ready.length && (
+        <Empty>
+          No task is ready to start.
+          {/* After a failure, Ducky does not know that none is blocked. */}
+          {(blocked > 0 || !incomplete) && " " + blockedNote(blocked)}
+        </Empty>
+      )}
+    </Section>
+  );
+}

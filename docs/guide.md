@@ -76,6 +76,8 @@ For GitHub Issues, Ducky reads the 200 latest open issues and the 50 closed issu
 
 An open task says **Ready** or **Blocked by 1 task** in the lists, in its panel and in **Open tasks**. Ducky reads this from the dependencies in Asana or GitHub, not from the description. **Ready** means that nothing open blocks the task, no agent is working on it and Ducky knows no open PR for it or from its agents. The panel lists the tasks that block it and the tasks that wait for it. A blocking task that Ducky cannot read still counts, and the panel says so. It also says **Conflicts** when one of its open pull requests has conflicts, and **Fixing conflicts** while an agent [solves them](#fix-the-conflicts-of-a-pull-request). A blocked task can be started like any other. If Ducky cannot read the dependencies, or cannot tell if work has started, for example because it cannot check a linked PR, it does not say **Ready**.
 
+**Up next** on **Overview** suggests the tasks to start first, from **My tasks**. A task is there when it is **Ready** and has no open subtask, not even one that belongs to someone else. Subtasks in the **Meta** section do not count. The earliest due date comes first, then the task that unblocks the most open tasks, then the order of **My tasks**. Each one gives its reason, for example **Overdue by 2 days · Unblocks 1 task**. Select it to start an agent. When Ducky could not check everything, the section says that it may be incomplete.
+
 **Agent activity** shows **Working** if any linked agent is running. **Not working** means the linked agents have stopped or are waiting. Open **Agents** to see each session, its tasks, and its status.
 
 Ducky stores selections and associations in `~/.ducky/projects.sqlite`. The first start after an upgrade copies an older database to `projects.sqlite.before-orca`, then replaces Paseo ids with checkout paths. The first start with GitHub Issues copies it to `projects.sqlite.before-github` and keeps every project on Asana. An older Ducky cannot read the new database, so restore that copy if you go back. Override the path with `DUCKY_DB` or change the loopback port with `DUCKY_PORT`. Hiding a project preserves its bindings. Re-enable it to restore access. If its repository is renamed or its workspace is archived, link the same tasks again to restore it. Each Asana project, parent task or repository's issues can have one workspace per project, and each workspace can have one link.
@@ -281,6 +283,18 @@ Your Mac must be awake. It checks for changes every minute and sends each notifi
 
 After 15 minutes without using Ducky, **Overview** starts with **Since you left**. It lists the latest change of each agent, pull request and task: finished or failed runs, CI failures, new conflicts, reviews, merged pull requests, new tasks, and planned agents that started or need you. Linking a project does not list the tasks it already has. Choose **Dismiss** to clear it. Each browser keeps its own list. Ducky keeps seven days of changes, and shows the latest 100.
 
+## Read an agent's answer
+
+Open an agent and read **Last message**. It shows the last thing that the agent wrote to you, without its reasoning, its tool calls and your own messages. While the agent works, the panel says that this is not its final answer, and reads it again after each refresh. Try it in the [demo](http://127.0.0.1:4179/?demo), with the agent **Review tab restoration**.
+
+- A long message starts shortened. Choose **Show all** to read the rest, or **Copy** to copy all of it as Markdown.
+- An answer can quote a stranger. Ducky shows HTML as text, loads no image and opens only `https` links.
+- Ducky reads the message when you open the panel, and does not store it. The agent does not start, and stays unread in Paseo or Orca.
+- **With Paseo**, some older conversations are not in its local database. Paseo would have to start the agent to read them, so Ducky asks you to open it in Paseo.
+- **With Orca**, Ducky can read the latest 100 entries of a conversation. The panel says so when Orca gives only a part.
+
+You cannot answer from Ducky. Open the agent in Paseo or Orca.
+
 ## Review an agent's changes
 
 Open an agent and read **Changes**. It lists the files that differ from the default branch in the agent's checkout, including work that is not committed. Select a file to read its changes. Files that Git ignores are never shown. Ducky says so when several agents share the checkout. The CI result appears when the linked pull request has one. Ducky only reads the checkout.
@@ -334,7 +348,7 @@ The message allows this action only. It forbids a force push, a merge and a push
 
 ## When a tool does not answer
 
-If Paseo, Orca or Git does not answer, your linked projects stay in the list and on their page. The page says what did not answer and how old the information is. Ducky tries again at each refresh, and you do not need to reload the page. To see this, open a project in the [demo](http://127.0.0.1:4179/?demo#projects) and choose **Simulate: Paseo does not answer**.
+If Paseo, Orca or Git does not answer, your linked projects stay in the list and on their page. The page says what did not answer and how old the information is. For Paseo and Orca, it says so from the second failure in a row, because one alone is often short. Ducky tries again at each refresh, and you do not need to reload the page. To see this, open a project in the [demo](http://127.0.0.1:4179/?demo#projects) and choose **Simulate: Paseo does not answer**.
 
 - You can still read the last known tasks, agents and pull requests. If Ducky restarted since the last answer, it shows the saved name and repository, and agents can be missing.
 - Actions that need the silent tool are disabled and give the reason. If the other tool also knows the project, you can start a new agent there.
@@ -385,7 +399,11 @@ A pull request is ready when its CI passed, it has no conflicts, nobody requeste
 - Allow five minutes for changes to your incomplete Asana tasks to appear, and one minute for issues. **My tasks** also lists the open issues that you opened or that are assigned to you, in the repositories of your linked projects. Ducky only reads tasks. Starting a run sends work to the orchestrator.
 - Allow one minute for GitHub updates. Ducky lists up to 50 open PRs you authored and 50 that request your review, in the followed repository and in the repository of each linked project. Ducky reads Asana task URLs on `Asana:` lines. If the PR has no such line, Ducky checks the entire description. A PR is linked to an issue when it closes that issue, for example with `Fixes #12`. Only mentioning an issue does not link it. Ducky checks for reruns when job names repeat. CI totals exclude neutral and skipped checks. A pull request without any other check shows no CI result, and it needs only an approval to be in **Approved**.
 - Allow 15 minutes for Play list updates. Each list shows up to ten leading issues in the last 24 complete UTC hours. Use the impact ranges as reported. Expand an issue for a filtered sample. Samples refresh after five minutes.
-- Ducky retries a failed source after 15 seconds. Use **Refresh** to retry without waiting for the next update.
+- All your tabs and devices share one refresh. It starts at most 15 seconds after the last one while a page is open, and every minute without one. The page shows the last result at once. If that is more than a minute old, the page says how old it is. **Refresh** starts a new one.
+- When a list has expired, Ducky reads it in the background and shows the older one until the new one arrives.
+- If a source fails once, Ducky keeps its last data and tries again. If it fails again, a notice gives the reason and the age of the data. The other sources stay up to date.
+- When GitHub's request limit is reached, Ducky stops asking until the limit ends. The notice says when, if GitHub gives the time.
+- `~/.ducky/server.log` has one line when a source starts to fail and one when it works again, with the reason and the duration. It holds no titles, names or IDs.
 
 ## Know what an agent still needs
 

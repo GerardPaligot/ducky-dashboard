@@ -4,6 +4,7 @@ import {
   type ServerResponse,
 } from "node:http";
 import { admit, signedIn } from "./access.ts";
+import { compress, type Content } from "./compress.ts";
 import { createContext } from "./context.ts";
 import { readPage } from "./files.ts";
 import { unconfirmed } from "./messages.ts";
@@ -35,10 +36,14 @@ export function createDucky(services: Services, publicOrigin?: string) {
     publicOrigin?: string,
   ) => {
     res.setHeaders(headers);
-    const json = ({ status, body }: Answer) => {
-      res.writeHead(status, { "Content-Type": "application/json" });
-      res.end(JSON.stringify(body));
+    const accepted = req.headers["accept-encoding"];
+    const end = async (status: number, type: string, content: Content) => {
+      const packed = await compress(accepted, type, content);
+      res.writeHead(status, { "Content-Type": type, ...packed.headers });
+      res.end(packed.content);
     };
+    const json = ({ status, body }: Answer) =>
+      end(status, "application/json", JSON.stringify(body));
     let call: Call | undefined;
     let release: (() => void) | undefined;
     try {
@@ -48,18 +53,19 @@ export function createDucky(services: Services, publicOrigin?: string) {
         findDevice: ducky.devices.find,
         routes,
       });
-      if ("status" in admitted) return json(admitted);
+      if ("status" in admitted) return await json(admitted);
       const { url, route, params, device, value } = admitted;
       if (!route) {
         const file = await readPage(url.pathname);
-        if (!file) return json(refuse(404, "Not found."));
-        res.writeHead(200, { "Content-Type": file.type });
-        return res.end(file.content);
+        if (!file) return await json(refuse(404, "Not found."));
+        if (file.lasts)
+          res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+        return await end(200, file.type, file.content);
       }
       if (route.method === "POST" && !route.duringUpdate && services.updates) {
         release = services.updates.hold();
         if (!release)
-          return json(
+          return await json(
             refuse(
               409,
               "Ducky is restarting for an update. Try again in a minute.",
@@ -74,9 +80,15 @@ export function createDucky(services: Services, publicOrigin?: string) {
         userAgent: req.headers["user-agent"],
         remember: (token) => res.setHeader("Set-Cookie", signedIn(token)),
       };
-      json(await route.answer(call));
+      let answer: Answer;
+      try {
+        answer = await route.answer(call);
+      } finally {
+        if (route.method === "POST") ducky.changed();
+      }
+      await json(answer);
     } catch (error) {
-      json(
+      await json(
         error instanceof Refusal
           ? refuse(error.status, error.message)
           : refuse(
@@ -105,11 +117,16 @@ export function createDucky(services: Services, publicOrigin?: string) {
   let timer: NodeJS.Timeout | undefined;
   // Runs without an open page, so that a phone hears about changes.
   function watch(seconds = 60) {
+    // The first page then waits less.
+    ducky.overview.recent().catch(() => {});
+    repeat(seconds);
+  }
+  function repeat(seconds: number) {
     timer = setTimeout(async () => {
       await observe(ducky).catch(() =>
         process.stderr.write("Ducky could not check for changes.\n"),
       );
-      if (local.listening) watch(seconds);
+      if (local.listening) repeat(seconds);
     }, seconds * 1000);
   }
   return { local, remote, observe: () => observe(ducky), watch, routes };

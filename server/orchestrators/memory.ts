@@ -1,5 +1,4 @@
-import { type OrchestratorId } from "../../shared/schema/tools.ts";
-import { type Inventory, type Origin, type Worktrees } from "./index.ts";
+import { type Origin, type Worktrees } from "./index.ts";
 
 interface Kept<T> {
   value: T;
@@ -8,10 +7,9 @@ interface Kept<T> {
 
 type Known<K, T> = Map<K, Kept<T>>;
 
-// What each tool and Git answered last, until Ducky stops. The page shows it while
-// they do not answer. An action never uses it.
+// What Git answered last, until Ducky stops. The page shows it while
+// it does not answer. An action never uses it.
 export const createMemory = () => ({
-  tools: new Map() as Known<OrchestratorId, Inventory>,
   // By project.
   origins: new Map() as Known<string, Origin>,
   worktrees: new Map() as Known<string, Worktrees>,

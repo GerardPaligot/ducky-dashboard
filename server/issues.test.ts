@@ -231,6 +231,7 @@ async function world(t: TestContext) {
     link,
     run,
     observe,
+    arrived: sources.arrived,
     agents,
   };
 }
@@ -323,9 +324,20 @@ test("My tasks joins both trackers, and one that fails hides only its own", asyn
 
   t.mock.timers.tick(400_000);
   f.state.asana = false;
-  const withoutAsana = await f.snapshot();
+  // The first refresh starts the read, and a second failure makes a notice.
+  const later = async (address?: string) => {
+    for (const _ of [1, 2]) {
+      await f.snapshot(address);
+      await f.arrived();
+      t.mock.timers.tick(11_000);
+    }
+    return f.snapshot(address);
+  };
+  const withoutAsana = await later();
   assert.deepEqual(Object.keys(withoutAsana.errors), ["asana"]);
+  // What was read before stays.
   assert.deepEqual(mine(withoutAsana.tasks), [
+    "42",
     "example/notes#12",
     "example/notes#13",
     "example/tools#12",
@@ -335,12 +347,12 @@ test("My tasks joins both trackers, and one that fails hides only its own", asyn
   f.state.asana = true;
   f.github["example/notes"].problem =
     "the 'EXAMPLE/NOTES' repository has disabled issues";
-  const withoutNotes = await f.snapshot();
+  const withoutNotes = await later();
   assert.deepEqual(withoutNotes.errors, {
     githubTasks: "Turn on Issues for Example/Notes on GitHub.",
   });
-  assert.deepEqual(mine(withoutNotes.tasks), ["42", "example/tools#12"]);
-  assert.deepEqual((await f.snapshot("projects/" + project.id)).errors, {
+  assert.deepEqual(mine(withoutNotes.tasks), mine(data.tasks));
+  assert.deepEqual((await later("projects/" + project.id)).errors, {
     githubTasks: "Turn on Issues for Example/Notes on GitHub.",
   });
 });
@@ -577,4 +589,27 @@ test("An issue says what blocks it, also in another repository", async (t) => {
     ["example/notes#1"],
   );
   assert.equal(relations(4), undefined);
+});
+
+test("An issue counts its open sub-issues, also those that Ducky cannot see", async (t) => {
+  const f = await world(t);
+  const node = (number: number, state: string) => {
+    const { title, url } = issue("Example/Notes", number);
+    return { id: "node", number, title, url, state };
+  };
+  const nodes = [node(5, "OPEN"), node(6, "CLOSED")];
+  f.github["example/notes"].issues = [
+    issue("Example/Notes", 1, { subIssues: { nodes, totalCount: 3 } }),
+    issue("Example/Notes", 2, { subIssues: { nodes: [], totalCount: 0 } }),
+    issue("Example/Notes", 3),
+  ];
+  await f.link(f.notes.path);
+  const { tasks } = await f.snapshot();
+  assert.deepEqual(
+    [1, 2, 3].map(
+      (number) =>
+        tasks.find((x) => x.id === "example/notes#" + number)?.openSubtasks,
+    ),
+    [2, 0, undefined],
+  );
 });

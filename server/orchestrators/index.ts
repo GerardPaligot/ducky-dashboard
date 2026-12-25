@@ -1,21 +1,26 @@
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { realpath } from "node:fs/promises";
 import { isAbsolute, sep } from "node:path";
 import { promisify } from "node:util";
 import { type Account } from "../../shared/schema/accounts.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
+import { type AgentAnswer } from "../../shared/schema/answers.ts";
 import { type ComparisonStart } from "../../shared/schema/comparisons.ts";
 import { type LaunchModel } from "../../shared/schema/launch.ts";
 import { type SourceProject } from "../../shared/schema/projects.ts";
 import {
   orchestratorId,
+  orchestratorNames,
   type OrchestratorId,
   type Provider,
 } from "../../shared/schema/tools.ts";
 import { taskReferences } from "../../shared/tasks.ts";
 import { expandHome, repository } from "../config.ts";
 import { Refusal } from "../refusal.ts";
+import { type Late } from "../sources/cache.ts";
+import { explain, type FailureLog } from "../sources/problems.ts";
 import { type Tools } from "../storage/tools.ts";
 import { createMemory, remember, type Memory } from "./memory.ts";
 
@@ -37,6 +42,8 @@ export interface Inventory {
   projects: { root: string; name: string; handle: string; git: boolean }[];
   workspaces: { path: string; root: string; name: string; handle: string }[];
   agents: InventoryAgent[];
+  // The tool did not answer now, so this is what it said before.
+  older?: boolean;
   // The workspaces of projects that have the same name, so their owner is not known.
   ambiguous?: string[];
   // Every folder an agent works in that `agents` may not show.
@@ -93,7 +100,8 @@ export class NotStarted extends Refusal {
 export interface Orchestrator {
   id: OrchestratorId;
   // null when the CLI is not installed; throws when installed but not answering.
-  inventory(): Promise<Inventory | null>;
+  // With `late`, a page can get the last answer when the tool fails.
+  inventory(late?: Late): Promise<Inventory | null>;
   accounts(provider: Provider): Promise<Account[]>;
   models(provider: Provider, account?: string): Promise<LaunchModel[]>;
   createWorkspace(
@@ -127,6 +135,9 @@ export interface Orchestrator {
   // Whether the last turn of an agent at rest ended by itself, not by a stop.
   // Rejects when the tool cannot tell.
   completed(agentId: string): Promise<boolean>;
+  // The last message that the agent wrote to the owner. It leaves the agent as it
+  // is, and rejects when only a start of the agent could give the message.
+  answer(agentId: string): Promise<Omit<AgentAnswer, "working">>;
   // The worktrees of this checkout that the tool removes itself, without the main
   // one. Empty when the CLI is not installed.
   worktrees(root: string): Promise<string[]>;
@@ -160,9 +171,7 @@ export interface Origin {
 }
 
 // The inventory with real paths.
-async function readInventory(tool: Orchestrator): Promise<Inventory | null> {
-  const inventory = await tool.inventory();
-  if (!inventory) return null;
+async function withRealPaths(inventory: Inventory): Promise<Inventory> {
   const [projects, workspaces, agents, ambiguous, busy] = await Promise.all([
     Promise.all(
       inventory.projects.map(async (p) => ({ ...p, root: await real(p.root) })),
@@ -180,7 +189,7 @@ async function readInventory(tool: Orchestrator): Promise<Inventory | null> {
     Promise.all((inventory.ambiguous ?? []).map(real)),
     Promise.all(inventory.busy.map(real)),
   ]);
-  return { projects, workspaces, agents, ambiguous, busy };
+  return { ...inventory, projects, workspaces, agents, ambiguous, busy };
 }
 
 const gitFolder = (cwd: string) =>
@@ -203,8 +212,51 @@ async function readOrigin(root: string): Promise<Origin> {
   };
 }
 
-// With `saved`, what did not answer is replaced with what it said last. That is only
-// for reading: an action needs a fresh answer.
+const notFound = () => Object.assign(Error("Not found"), { code: "ENOENT" });
+
+// The same tools for a page. One that fails keeps its last agents on the screen, and
+// is a problem only when it fails again.
+export function keepInventories(
+  tools: Orchestrator[],
+  failures?: FailureLog,
+): Orchestrator[] {
+  return tools.map((tool) => {
+    const name = orchestratorNames[tool.id];
+    let good: { value: Inventory; start: number; readAt: number } | undefined;
+    // Orders the starts and the failures. The overview and a project can read at the
+    // same time, which is one try.
+    let step = 0;
+    let failed: number | undefined;
+    return {
+      ...tool,
+      // Agents change at any time, so a page waits for the current ones.
+      async inventory(late) {
+        const start = ++step;
+        const readAt = Date.now();
+        try {
+          const inventory = await tool.inventory();
+          // An update of the app can remove the command for a moment.
+          if (!inventory && good) throw notFound();
+          failures?.worked(name, "inventory");
+          failed = undefined;
+          if (inventory && start > (good?.start ?? 0))
+            good = { value: inventory, start, readAt };
+          return inventory;
+        } catch (error) {
+          failures?.failed(name, "inventory", error, Date.now() - readAt);
+          const again = failed !== undefined && start > failed;
+          failed ??= ++step;
+          if (!good) throw error;
+          if (again) late?.(error, good.readAt);
+          return { ...good.value, older: true };
+        }
+      },
+    };
+  });
+}
+
+// With `saved`, what Git did not answer is replaced with what it said last. That is
+// only for reading: an action needs a fresh answer.
 export async function discover(
   orchestrators: Orchestrator[],
   enabled: () => Set<string>,
@@ -226,6 +278,11 @@ export async function discover(
 ) {
   // The tools that did not answer.
   const errors: OrchestratorId[] = [];
+  const reasons: Partial<Record<OrchestratorId, string>> = {};
+  // These gave an older answer. It is shown, but nothing may be decided from it.
+  const older: OrchestratorId[] = [];
+  // What the tools in `errors` knew, and when.
+  const known = new Map<OrchestratorId, { roots: Set<string>; at: number }>();
   // The command was not found. An app that is being updated can cause it too, so one
   // that ever answered is also in `errors`. Any other is not installed.
   const absent: OrchestratorId[] = [];
@@ -236,22 +293,41 @@ export async function discover(
   );
   const answers = await Promise.all(
     ordered.map(async (tool) => {
-      const known = memory.tools.get(tool.id);
-      const answer = await readInventory(tool).catch(() => undefined);
-      if (answer) {
-        memory.tools.set(tool.id, { value: answer, at: Date.now() });
-        tools?.use(tool.id);
-        return [{ tool, ...answer, old: false }];
-      }
-      if (answer === null) absent.push(tool.id);
-      if (answer === undefined || known || tools?.used(tool.id))
+      let readAt: number | undefined;
+      const fail = (error: unknown, at?: number) => {
+        readAt = at;
         errors.push(tool.id);
-      return saved && known ? [{ tool, ...known.value, old: true }] : [];
+        reasons[tool.id] = explain(orchestratorNames[tool.id], error, {
+          readAt,
+        });
+        if (notInstalled(error)) absent.push(tool.id);
+      };
+      try {
+        const found = await tool.inventory(fail);
+        if (!found) {
+          if (tools?.used(tool.id)) fail(notFound());
+          else absent.push(tool.id);
+          return [];
+        }
+        const inventory = await withRealPaths(found);
+        if (inventory.older) older.push(tool.id);
+        else tools?.use(tool.id);
+        if (readAt !== undefined)
+          known.set(tool.id, {
+            roots: new Set(inventory.projects.map((p) => p.root)),
+            at: readAt,
+          });
+        // After one failure, the page still trusts the last answer.
+        return [{ tool, ...inventory, old: readAt !== undefined }];
+      } catch (error) {
+        fail(error);
+        return [];
+      }
     }),
   ).then((v) => v.flat());
   // Older databases hold Paseo ids. Rewrite them before reading the selection.
   for (const answer of answers)
-    if (answer.tool.id === "paseo" && !answer.old)
+    if (answer.tool.id === "paseo" && !answer.older)
       adopt?.(
         new Map(answer.projects.map((p) => [p.handle, p.root])),
         new Map(answer.workspaces.map((w) => [w.handle, w.path])),
@@ -376,6 +452,10 @@ export async function discover(
     working,
     agents: agents.map((a) => ({ ...a, reusable: a.reusable && !busy(a) })),
     errors,
+    // Why each of them did not answer.
+    reasons,
+    older,
+    known,
     absent,
     ambiguous: new Set(answers.flatMap((a) => a.ambiguous ?? [])),
     // Git could not tell which checkout Ducky follows.
@@ -400,6 +480,19 @@ export const sourceRef = (
   const known = source.handles[tool];
   return known && { root: source.project.id, ...known };
 };
+
+// Changes when Git fetches or pushes a branch of origin.
+export const originState = async (cwd: string) =>
+  createHash("sha1")
+    .update(
+      await git(
+        cwd,
+        "for-each-ref",
+        "--format=%(objectname) %(refname)",
+        "refs/remotes/origin",
+      ),
+    )
+    .digest("base64");
 
 export type Worktrees = Map<
   string,

@@ -1,4 +1,5 @@
 import { type PR } from "../../shared/schema/pulls.ts";
+import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
 
 export const sources = {
@@ -10,6 +11,19 @@ export const sources = {
   vitals: "Play Console",
   backup: "Database backup",
 } as const;
+
+// An empty list is no proof that nothing exists when its source has a notice. The
+// notice can also be about a part of the source, or a list that was cut.
+export function emptyLabel(
+  text: string,
+  { errors }: Snapshot,
+  ...from: (keyof typeof sources)[]
+) {
+  const unread = from.filter((id) => errors[id]).map((id) => sources[id]);
+  return unread.length
+    ? `Ducky could not read everything from ${unread.join(" and ")}.`
+    : text;
+}
 
 export const reviewLabel = {
   approved: "Approved",

@@ -12,10 +12,15 @@ import { type Assignment } from "../shared/schema/launch.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { isGone } from "./cleanup.ts";
 import { expandHome } from "./config.ts";
-import { git, real, worktrees, type Catalog } from "./orchestrators/index.ts";
-import { changesIn, notOnOrigin, onlyReads } from "./publish.ts";
+import {
+  originState,
+  real,
+  worktrees,
+  type Catalog,
+} from "./orchestrators/index.ts";
+import { aheadOfOrigin, changesIn, countAhead, onlyReads } from "./publish.ts";
 import { type Services } from "./services.ts";
-import { inBatches } from "./sources/cache.ts";
+import { inBatches, type Late } from "./sources/cache.ts";
 import { type Outcome } from "./sources/outcomes.ts";
 import { type Stores } from "./storage/index.ts";
 
@@ -62,20 +67,25 @@ async function readWorktrees(
   assignments: Assignment[],
   // What each agent had when Git last listed the worktrees of its project.
   known: Map<string, Work | undefined>,
+  late?: Late,
 ) {
   const work = new Map<string, Work>();
   const silent = new Set<string>();
   const failed = new Set<string>();
   const trees = new Map<
     string,
-    { branch: string; head: string; repository?: string }
+    { branch: string; head: string; origin: string; repository?: string }
   >();
   await Promise.all(
     catalog.sources.map(async ({ git: isGit, project }) => {
       if (!isGit || !project.enabled) return;
       try {
-        for (const [path, tree] of await worktrees(project.id))
-          trees.set(path, { ...tree, repository: project.repository });
+        const [found, origin] = await Promise.all([
+          worktrees(project.id),
+          originState(project.id),
+        ]);
+        for (const [path, tree] of found)
+          trees.set(path, { ...tree, origin, repository: project.repository });
       } catch {
         failed.add(project.id);
       }
@@ -111,32 +121,24 @@ async function readWorktrees(
   await inBatches([...places], async ([path, agents]) => {
     const last = lastIn(agents, assignments);
     if (!last || last.status === "running") return;
-    const { branch, head, repository } = trees.get(path)!;
+    const { branch, head, origin, repository } = trees.get(path)!;
+    const place = { path, head, origin };
     try {
       const [changes, ahead] = await Promise.all([
-        changesIn(path, head, rows),
-        notOnOrigin(path, head),
+        changesIn(place, rows),
+        aheadOfOrigin(place),
       ]);
       const files = changes ? changes.split("\n").length : 0;
       // GitHub can have a commit whose branch was deleted after the merge.
       const pushed =
         !ahead ||
         (repository
-          ? await services.readBranch(repository, branch, head).then(
+          ? await services.readBranch(repository, branch, head, late).then(
               (remote) => remote.pushed,
               () => undefined,
             )
           : undefined);
-      const commits =
-        pushed === false
-          ? Number(
-              await git(
-                path,
-                ...["rev-list", "--count", head],
-                ...["--not", "--remotes=origin"],
-              ),
-            )
-          : 0;
+      const commits = pushed === false ? await countAhead(place) : 0;
       work.set(last.id, {
         state: [head, changes].join("\n"),
         unpushed:
@@ -202,6 +204,7 @@ export function createProgress(
     assignments: Assignment[],
     requested: Map<string, string>,
     catalog: Catalog,
+    late?: Late,
   ) {
     // A title names a number only.
     const repositoryFor = (agent: Agent) =>
@@ -254,7 +257,7 @@ export function createProgress(
     const answers = new Map(
       [...wanted].map(([repository, items]) => [
         repository,
-        services.readOutcomes(repository, [...items]),
+        services.readOutcomes(repository, [...items], late),
       ]),
     );
     const pulls = new Map<string, Pulls>();
@@ -289,6 +292,7 @@ export function createProgress(
       catalog: Catalog,
       rows: Agent[],
       requested: Map<string, string>,
+      late?: Late,
     ): Promise<Checked> {
       const assignments = projects.allAssignments();
       // The label of the others does not depend on it.
@@ -296,8 +300,8 @@ export function createProgress(
         ["idle", "done", "failed"].includes(a.status),
       );
       const [work, pulls] = await Promise.all([
-        readWorktrees(services, catalog, rows, assignments, knownWork),
-        readPulls(settled, assignments, requested, catalog),
+        readWorktrees(services, catalog, rows, assignments, knownWork, late),
+        readPulls(settled, assignments, requested, catalog, late),
       ]);
       return { marked: readMarks(rows, work), work, pulls };
     },

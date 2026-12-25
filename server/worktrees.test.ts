@@ -165,7 +165,7 @@ const refusals: [string, OrchestratorId, string, (f: Fixture) => unknown][] = [
   [
     "a tool does not answer",
     "orca",
-    "Ducky could not check Paseo.",
+    "Ducky could not check Paseo. Paseo answered with an error. Check the local Paseo daemon and CLI.",
     (f) => (f.state.paseoDown = true),
   ],
 ];
@@ -447,6 +447,20 @@ test("A worktree is free again when its new agent is closed", async (t) => {
   assert.deepEqual(await s.offer("paseo"), { id: f.tree });
 });
 
+test("A project offers an agent for reuse only when its checkout is clean", async (t) => {
+  for (const clean of [true, false]) {
+    const f = fixture();
+    f.paseo.agents.push(f.paseoAgent("author"));
+    if (!clean) writeFileSync(join(f.tree, "draft.txt"), "Not committed");
+    const s = await serve(t, f);
+    const { agents } = await s.project();
+    assert.deepEqual(
+      agents.map((a) => [a.id, a.reusable]),
+      [["author", clean]],
+    );
+  }
+});
+
 test("The author keeps its pull request but cannot be reused while a reviewer works", async (t) => {
   // Overview reads the branches of the followed checkout only.
   const f = fixture(checkout);
@@ -542,7 +556,7 @@ test("An agent on the branch of an unlisted pull request does not join the one o
   for (const route of views)
     assert.deepEqual(await read(route), [
       ["guest"],
-      "Could not check the pull requests of some agents. Check gh auth status.",
+      "Could not check the pull requests of some agents. GitHub answered with an error.",
     ]);
 });
 
@@ -592,7 +606,8 @@ test("The form learns which account posts, and who can read it", async (t) => {
   const failed = await s.read(route);
   assert.equal(failed.status, 502);
   assert.deepEqual(await failed.json(), {
-    error: "Ducky could not read your GitHub account. Check gh auth status.",
+    error:
+      "Ducky could not read your GitHub account. GitHub answered with an error.",
   });
   assert.equal(
     (await s.read(`projects/${crypto.randomUUID()}/commenter`)).status,
@@ -621,7 +636,11 @@ test("A review is posted only as the account and to the readers of the form", as
       /Only a PR reviewer/,
     );
   f.state.commenter = undefined;
-  await refused(value, 502, /Check gh auth status/);
+  await refused(
+    value,
+    502,
+    /could not read your GitHub account\. GitHub answered/,
+  );
   for (const change of [
     { account: "sample-other" },
     { audience: "public" },

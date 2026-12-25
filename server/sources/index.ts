@@ -42,11 +42,10 @@ import {
   type Listed,
 } from "./asana.ts";
 import { createBranches } from "./branches.ts";
-import { byKey, cached, inBatches, remember, type Cached } from "./cache.ts";
+import { byKey, cached, quietly, type Late } from "./cache.ts";
 import {
   github,
   matchesRepo,
-  noAccess,
   prFields,
   pullRequest,
   readCommenter as commenterOf,
@@ -71,6 +70,7 @@ import {
 import { createMerges } from "./merges.ts";
 import { createOutcomes } from "./outcomes.ts";
 import { issues, summary } from "./play-console.ts";
+import { explain, type FailureLog, type Service } from "./problems.ts";
 import { type Read } from "./run.ts";
 
 export type AgentHints = {
@@ -90,16 +90,64 @@ const distinct = (repositories: string[]) => {
 const limited = (repository: string) =>
   `Only the ${openLimit} latest open issues of ${repository} are read.`;
 
-export function createSources(read: Read) {
-  const workspace = cached(() => asanaWorkspace(read), 300);
+// Where the page shows the problems of each service.
+const serviceOf = {
+  asana: "Asana",
+  github: "GitHub",
+  githubAccount: "GitHub",
+  githubTasks: "GitHub",
+  vitals: "Play Console",
+} satisfies Partial<Record<keyof Snapshot["errors"], Service>>;
+
+type SourceKey = keyof typeof serviceOf;
+
+const answersSoon = 15;
+
+export function createSources(read: Read, log?: FailureLog) {
+  const reading = new Set<Promise<unknown>>();
+  let landed = false;
+  // An answer can also be wrong without a command that fails.
+  const watched =
+    <Args extends unknown[], T>(
+      service: Service | ((...args: Args) => Service),
+      name: string,
+      load: (...args: Args) => Promise<T>,
+    ) =>
+    (...args: Args) => {
+      const start = Date.now();
+      const source = typeof service === "function" ? service(...args) : service;
+      const key = [name, ...args].join(" ");
+      const value = load(...args);
+      reading.add(value);
+      value.then(
+        () => {
+          reading.delete(value);
+          landed = true;
+          log?.worked(source, key);
+        },
+        (error: unknown) => {
+          reading.delete(value);
+          log?.failed(source, key, error, Date.now() - start);
+        },
+      );
+      return value;
+    };
+  const workspace = cached(
+    watched("Asana", "workspace", () => asanaWorkspace(read)),
+    300,
+  );
   const repo = cached(() => repository(read), 60);
   const assigned = cached(
-    async () =>
+    watched("Asana", "assigned", async () =>
       myTasks(read, await workspace(), await repo().catch(() => undefined)),
+    ),
     300,
     (list) => list.partial,
   );
-  const me = cached(() => readLogin(read), 3600);
+  const me = cached(
+    watched("GitHub", "login", () => readLogin(read)),
+    3600,
+  );
   // A merged pull request never opens again, but the lists of GitHub still hold
   // it for some seconds.
   const merged = new Set<string>();
@@ -110,27 +158,76 @@ export function createSources(read: Read) {
   const stillOpen = (id: string, completed?: boolean) =>
     !completed && (closing.get(id) ?? 0) > Date.now();
   const issueLists = byKey(
-    (repository) => listIssues(read, repository),
-    60,
+    watched("GitHub", "issues", (repository) => listIssues(read, repository)),
     ({ rows }) =>
       rows.some((row) =>
         stillOpen(issueReferences(row.url)[0], row.state === "CLOSED"),
-      ),
+      )
+        ? answersSoon
+        : 60,
   );
   const personalPRs = byKey(
-    async (repository) => resolvePRs(await github(read, repository)),
+    watched("GitHub", "pulls", async (repository) =>
+      resolvePRs(await github(read, repository)),
+    ),
     60,
+    // The details come from another call.
+    (prs) => prs.some((pr) => pr.unresolved === undefined),
   );
-  const linked = new Map<string, Cached<Listed | undefined>>();
   // Apart from the lists, so one that fails is read again without them. Every
   // refresh asks for all of them, so the limit must hold those of several lists.
-  const related = byKey((id) => readRelated(read, id), 300, undefined, 1024);
+  const related = byKey(
+    watched("Asana", "related", (id) => readRelated(read, id)),
+    300,
+    undefined,
+    1024,
+  );
+  const branches = createBranches(read);
   const merges = createMerges(read);
-  const prStates = byKey(merges.readPRState, 300, undefined, 1024);
+  const readOutcomes = createOutcomes(read);
   let inFlight = 0;
-  const crashes = cached(() => issues(read, "crash"), 900);
-  const anrs = cached(() => issues(read, "anr"), 900);
+  // The key holds what linkedTask needs. No part can contain a space.
+  const linked = byKey(
+    watched(
+      (key) => (key.includes(" ") ? "Asana" : "GitHub"),
+      "linked",
+      async (key: string): Promise<Listed | undefined> => {
+        const [id, workspaceId, repository] = key.split(" ");
+        inFlight++;
+        try {
+          return await (workspaceId
+            ? linkedTask(id, workspaceId, repository)
+            : linkedIssue(id));
+        } finally {
+          inFlight--;
+        }
+      },
+    ),
+    (found) =>
+      found && stillOpen(found.task.id, found.task.completed)
+        ? answersSoon
+        : 300,
+    undefined,
+    1024,
+  );
+  const crashes = cached(
+    watched("Play Console", "crashes", () => issues(read, "crash")),
+    900,
+  );
+  const anrs = cached(
+    watched("Play Console", "anrs", () => issues(read, "anr")),
+    900,
+  );
   const reports = new Map<string, () => Promise<string>>();
+  // Says why an older answer is shown, once for each place.
+  const lateIn =
+    (errors: Snapshot["errors"], place: SourceKey, what?: string): Late =>
+    (error, readAt) => {
+      errors[place] ??=
+        place === "githubTasks" && what
+          ? listProblem(error, what, readAt)
+          : explain(serviceOf[place], error, { readAt, what });
+    };
   async function fetchTask(id: string, workspaceId: string, fields: string) {
     const { data } = z
       .object({ data: taskSchema })
@@ -180,6 +277,8 @@ export function createSources(read: Read) {
       },
     };
   }
+  const relatedFor = (older: boolean) => (id: string) =>
+    related(id, older ? quietly : undefined);
   // The limits are shared, so a second tracker does not double the calls.
   async function withLinked(
     rows: Task[],
@@ -187,6 +286,7 @@ export function createSources(read: Read) {
     // Absent when Asana cannot be asked.
     asana: { workspaceId: string; repository?: string } | undefined,
     errors: Snapshot["errors"],
+    older: boolean,
   ) {
     const known = new Set(rows.map((t) => t.id));
     const ids = [...new Set(candidates)]
@@ -197,50 +297,37 @@ export function createSources(read: Read) {
           (asana || trackerOf(id) !== "asana"),
       )
       .slice(0, 64);
-    const now = Date.now();
-    for (const [key, entry] of linked)
-      if (entry.expires <= now) linked.delete(key);
     // Limit each refresh even if lookups finish while other tabs are polling.
     let available = 8 - inFlight;
     let restricted: string | undefined;
-    const failed = new Set<Tracker>();
+    const failed = new Map<Tracker, unknown>();
     const extra = await Promise.all(
       ids.map((id) => {
-        const issue = trackerOf(id) === "github";
+        const tracker = trackerOf(id);
         const key =
-          issue || !asana
+          tracker === "github" || !asana
             ? id
-            : asana.workspaceId + ":" + (asana.repository ?? "") + ":" + id;
-        if (!linked.has(key) && available) {
-          available--;
-          inFlight++;
-          const value: Promise<Listed | undefined> = (
-            issue || !asana
-              ? linkedIssue(id)
-              : linkedTask(id, asana.workspaceId, asana.repository)
-          ).finally(() => {
-            inFlight--;
-          });
-          if (linked.size >= 128) linked.delete(linked.keys().next().value!);
-          linked.set(
-            key,
-            remember(
-              value,
-              300,
-              (found) => !!found && stillOpen(id, found.task.completed),
-            ),
-          );
-        }
-        return linked.get(key)?.value.catch((error: unknown) => {
+            : [id, asana.workspaceId, asana.repository ?? ""].join(" ");
+        if (linked.due(key) && available-- <= 0)
+          return older ? linked.peek(key) : undefined;
+        return linked(
+          key,
+          older ? lateIn(errors, taskErrors[tracker]) : undefined,
+        ).catch((error: unknown) => {
           if (error instanceof RestrictedTask) restricted = error.message;
-          else failed.add(trackerOf(id));
+          else failed.set(tracker, error);
         });
       }),
     );
-    for (const tracker of failed)
-      errors[taskErrors[tracker]] ??= "Some linked tasks could not be loaded.";
+    for (const [tracker, error] of failed)
+      errors[taskErrors[tracker]] ??=
+        "Some linked tasks could not be loaded. " +
+        explain(serviceOf[taskErrors[tracker]], error);
     const found = extra.filter((x) => !!x);
-    const all = [...rows, ...(await withRelations(related, found, rows))];
+    const all = [
+      ...rows,
+      ...(await withRelations(relatedFor(older), found, rows)),
+    ];
     if (!restricted) return all;
     errors.asana = restricted;
     return all.filter((task) => trackerOf(task.id) !== "asana");
@@ -297,6 +384,29 @@ export function createSources(read: Read) {
         () => readDetails(read, repository, [row]),
       );
   }
+  const stateOf = async (repository: string, number: number, late?: Late) =>
+    (await readOutcomes(repository, [number], late).get(number)!).at(0)?.state;
+  const assignedPRs = byKey(
+    watched("GitHub", "assigned pull", async (key: string) => {
+      const [repository, number] = key.split("#");
+      return readOpenPR(repository, Number(number));
+    }),
+    60,
+    undefined,
+    1024,
+  );
+  // A pull request of an agent that no list holds, if it is open. One that ended is
+  // asked for again after some minutes, because it can open again.
+  async function readAssignedPR(
+    repository: string,
+    number: number,
+    late: Late,
+  ): Promise<PR | undefined> {
+    const state = await stateOf(repository, number, late);
+    if (state !== "OPEN") return;
+    const pr = await assignedPRs(repository.toLowerCase() + "#" + number, late);
+    return pr && notMerged([pr])[0];
+  }
   // A link to a pull request that was merged or closed says nothing about the
   // work that is left. One that cannot be read may be open.
   async function withoutClosedPRs(tasks: Task[], prs: Pick<PR, "url">[]) {
@@ -305,24 +415,35 @@ export function createSources(read: Read) {
       .flatMap((task) => (task.completed ? [] : (task.prUrls ?? [])))
       .filter((url) => !listed.has(url));
     const closed = new Set<string>();
-    await inBatches([...new Set(urls)].slice(0, 64), async (url) => {
-      const state = merged.has(url)
-        ? "MERGED"
-        : await prStates(url).catch(() => undefined);
-      if (state === "MERGED" || state === "CLOSED") closed.add(url);
-    });
-    return tasks.map((task) =>
-      task.prUrls?.some((url) => closed.has(url))
-        ? { ...task, prUrls: task.prUrls.filter((url) => !closed.has(url)) }
-        : task,
+    const open = new Set(listed);
+    // All at once, so that they share a call.
+    await Promise.all(
+      [...new Set(urls)].slice(0, 64).map(async (url) => {
+        const state = merged.has(url)
+          ? "MERGED"
+          : await stateOf(
+              repositoryOf(url)!,
+              Number(url.split("/").at(-1)),
+            ).catch(() => undefined);
+        if (state === "MERGED" || state === "CLOSED") closed.add(url);
+        else if (state) open.add(url);
+      }),
     );
+    return tasks.map((task) => {
+      if (task.completed || !task.prUrls?.length) return task;
+      const prUrls = task.prUrls.filter((url) => !closed.has(url));
+      const prsUnchecked =
+        (prUrls.length > 0 && !prUrls.some((url) => open.has(url))) ||
+        undefined;
+      return { ...task, prUrls, prsUnchecked };
+    });
   }
   async function readTaskPRs(
     task: Task,
     repository: string,
     prs: PR[],
     selected?: number,
-  ): Promise<{ prs: PR[]; partial: boolean }> {
+  ): Promise<{ prs: PR[]; partial: boolean; problem?: string }> {
     if (!validRepository(repository)) return { prs: [], partial: false };
     const linked = selected
       ? []
@@ -342,26 +463,29 @@ export function createSources(read: Read) {
     for (const result of results)
       if (result.status === "fulfilled" && result.value)
         linked.push(result.value);
+    const failed = results.find((result) => result.status === "rejected");
     return {
+      ...(failed && { problem: explain("GitHub", failed.reason) }),
       prs: taskPRs(task.id, { tasks: [task], prs: linked }),
-      partial: results.some((result) => result.status === "rejected"),
+      partial: !!failed,
     };
   }
   // The followed repository first, then each linked one. One that fails hides
   // only its own pull requests.
   async function readPersonalPRs(linked: string[], errors: Snapshot["errors"]) {
-    const setup = "Check the GitHub origin and gh authentication.";
-    const followed = await repo().catch(() => undefined);
+    const followed = await repo(quietly).catch((error: unknown) => {
+      errors.github ??= explain("GitHub", error);
+    });
     const lists = await Promise.all(
       distinct(followed ? [followed, ...linked] : linked).map((repository) =>
-        personalPRs(repository).catch(() => {
-          errors.github ??=
-            repository === followed ? setup : noAccess(repository);
-          return [];
-        }),
+        personalPRs(repository, lateIn(errors, "github", repository)).catch(
+          (error: unknown) => {
+            errors.github ??= explain("GitHub", error, { what: repository });
+            return [];
+          },
+        ),
       ),
     );
-    if (!followed) errors.github = setup;
     return notMerged(lists.flat());
   }
   async function readIssueLists(
@@ -370,10 +494,11 @@ export function createSources(read: Read) {
   ) {
     const lists = await Promise.all(
       repositories.map(async (repository) => {
+        const late = lateIn(errors, "githubTasks", repository);
         try {
           const [{ rows, partial }, login] = await Promise.all([
-            issueLists(repository),
-            me(),
+            issueLists(repository, late),
+            me(late),
           ]);
           const mine = new Set<string>();
           const tasks = rows.map((row) => {
@@ -397,11 +522,8 @@ export function createSources(read: Read) {
     const errors: Snapshot["errors"] = {};
     const [assignments, githubRows, issueRows, crashRows, anrRows] =
       await Promise.all([
-        assigned().catch((error: unknown) => {
-          errors.asana =
-            error instanceof RestrictedTask
-              ? error.message
-              : "Check asana-cli, Keychain access and DUCKY_ASANA_WORKSPACE.";
+        assigned(lateIn(errors, "asana")).catch((error: unknown) => {
+          errors.asana = explain("Asana", error);
           return undefined;
         }),
         readPersonalPRs(
@@ -416,14 +538,12 @@ export function createSources(read: Read) {
           ),
           errors,
         ),
-        crashes().catch(() => {
-          errors.vitals = "Check android-vitals, uv and Play ADC access.";
-          return [];
-        }),
-        anrs().catch(() => {
-          errors.vitals = "Check android-vitals, uv and Play ADC access.";
-          return [];
-        }),
+        ...[crashes, anrs].map((list) =>
+          list(lateIn(errors, "vitals")).catch((error: unknown) => {
+            errors.vitals ??= explain("Play Console", error);
+            return [];
+          }),
+        ),
       ]);
     const prTasks = new Set(githubRows.flatMap((pr) => pr.taskIds ?? []));
     const agentPrTasks = githubRows
@@ -443,7 +563,7 @@ export function createSources(read: Read) {
     const referenced = new Set(candidates);
     const tasks = await withLinked(
       [
-        ...(await withRelations(related, assignments?.listed ?? [])),
+        ...(await withRelations(relatedFor(true), assignments?.listed ?? [])),
         ...issueRows.flatMap((list) =>
           list.tasks.flatMap((task) =>
             list.mine.has(task.id)
@@ -457,6 +577,7 @@ export function createSources(read: Read) {
       candidates,
       assignments,
       errors,
+      true,
     );
     if (assignments?.partial)
       errors.asana ??=
@@ -558,10 +679,10 @@ export function createSources(read: Read) {
     return data.map((p) => ({ id: p.gid, name: p.name, asanaKind: "project" }));
   }
 
-  async function issueTasks(repository: string) {
+  async function issueTasks(repository: string, late?: Late) {
     const [{ rows, partial }, login] = await Promise.all([
-      issueLists(repository),
-      me().catch(() => undefined),
+      issueLists(repository, late),
+      me(late && quietly).catch(() => undefined),
     ]);
     return {
       listed: rows.map((row): Listed => ({
@@ -571,14 +692,19 @@ export function createSources(read: Read) {
     };
   }
 
-  const teamPrs = byKey((repository) => github(read, repository, true), 60);
+  const teamPrs = byKey(
+    watched("GitHub", "team pulls", (repository) =>
+      github(read, repository, true),
+    ),
+    60,
+  );
   const projectTasks = byKey(
-    async (key) => {
+    watched("Asana", "project", async (key) => {
       const [source, id, repository] = key.split(":");
       const kind = asanaKind.parse(source);
       await getAsanaProject(id, kind);
       return readTree(read, kind, id, await workspace(), repository);
-    },
+    }),
     300,
     (tree) => tree.partial,
   );
@@ -589,7 +715,7 @@ export function createSources(read: Read) {
   ) => [kind, id, validRepository(repository) ? repository : ""].join(":");
 
   // For a planned start, which must not rely on an older list. The next read of
-  // these tasks does not use a cache.
+  // these tasks waits for a new one.
   function forgetTasks(source: TaskSource, repository: string) {
     if (source.tracker === "asana")
       projectTasks.forget(treeKey(source, repository));
@@ -603,57 +729,74 @@ export function createSources(read: Read) {
     personalPRs.forget(repository);
     teamPrs.forget(repository);
     issueLists.forget(repository);
+    readOutcomes.forget(repository);
+    // One that is based on the merged branch gets another base.
+    assignedPRs.forgetAll((key) =>
+      key.startsWith(repository.toLowerCase() + "#"),
+    );
+    branches.forgetBranches(repository);
     for (const id of closes) {
       closing.set(id, Date.now() + 300_000);
       issueLists.forget(issueRepository(id)!);
-      linked.delete(id);
+      linked.forget(id);
     }
   }
 
+  // Only a page may set `older`. It then gets the last answers at once, also after a
+  // failure. A change gets the current ones, or the reason why it cannot.
   async function readProjectSources(
     source: TaskSource,
     repository: string,
     assignmentTaskIds: string[] = [],
     hints?: Pick<AgentHints, "branches" | "prNumbers">,
+    older = false,
   ): Promise<Pick<Snapshot, "tasks" | "prs" | "errors">> {
     const errors: Snapshot["errors"] = {};
+    const late = (place: SourceKey) =>
+      older ? lateIn(errors, place, repository) : undefined;
+    const taskPlace = taskErrors[source.tracker];
     const valid = validRepository(repository);
     if (!valid) errors.github = "Invalid GitHub repository.";
     const [list, prs] = await Promise.all([
       (source.tracker === "asana"
-        ? projectTasks(treeKey(source, repository))
-        : issueTasks(repository)
+        ? projectTasks(treeKey(source, repository), late("asana"))
+        : issueTasks(repository, late("githubTasks"))
       ).catch((error: unknown) => {
-        errors[taskErrors[source.tracker]] =
-          error instanceof RestrictedTask
-            ? error.message
-            : source.tracker === "asana"
-              ? "Check Asana " + source.kind + " access and workspace."
-              : listProblem(error, repository);
+        errors[taskPlace] =
+          source.tracker === "asana"
+            ? explain("Asana", error)
+            : listProblem(error, repository);
         return undefined;
       }),
       valid
-        ? teamPrs(repository).then(notMerged, () => {
-            errors.github = "Check access to the selected GitHub repository.";
-            return [];
-          })
+        ? teamPrs(repository, late("github")).then(
+            notMerged,
+            (error: unknown) => {
+              errors.github = explain("GitHub", error, { what: repository });
+              return [];
+            },
+          )
         : [],
     ]);
-    const own = await withRelations(related, list?.listed ?? []);
+    const own = await withRelations(relatedFor(older), list?.listed ?? []);
     const all =
       list && assignmentTaskIds.length
         ? await withLinked(
             own,
             assignmentTaskIds,
             source.tracker === "asana"
-              ? { workspaceId: await workspace(), repository }
+              ? {
+                  workspaceId: await workspace(older ? quietly : undefined),
+                  repository,
+                }
               : undefined,
             errors,
+            older,
           )
         : own;
     const tasks = await withoutClosedPRs(all, prs);
     if (list?.partial)
-      errors[taskErrors[source.tracker]] ??=
+      errors[taskPlace] ??=
         source.tracker === "asana"
           ? "Some subtasks could not be loaded. The list is incomplete."
           : limited(repository);
@@ -671,9 +814,10 @@ export function createSources(read: Read) {
     );
     const authors = new Map(chosen.map((pr) => [pr.url, pr.author]));
     const login = chosen.some((pr) => pr.author)
-      ? await me().catch(() => {
+      ? await me(late("githubAccount")).catch((error: unknown) => {
           errors.githubAccount =
-            "Ducky cannot tell which pull requests are yours. Check gh auth status.";
+            "Ducky cannot tell which pull requests are yours. " +
+            explain("GitHub", error);
           return undefined;
         })
       : undefined;
@@ -688,14 +832,24 @@ export function createSources(read: Read) {
   }
   // A new read gets a file of its own, and one line here in alphabetical order.
   return {
-    ...createBranches(read),
+    // Waits for what is read in the background. Whether something new was read since
+    // the last call, which an earlier refresh may not show.
+    async arrived() {
+      await Promise.allSettled(reading);
+      const news = landed;
+      landed = false;
+      return news;
+    },
+    ...branches,
     checkIssues: (repository: string) => requireIssues(read, repository),
     forgetTasks,
     getAsanaProject,
     ...merges,
     readCommenter: (repository: string) => commenterOf(read, repository),
+    readAssignedPR,
     readOpenPR,
-    readOutcomes: createOutcomes(read),
+    readOutcomes: (...wanted: Parameters<typeof readOutcomes>) =>
+      readOutcomes(...wanted),
     readProjectSources,
     readSources,
     readTaskDetail,

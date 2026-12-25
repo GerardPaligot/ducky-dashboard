@@ -32,6 +32,24 @@ export const entriesOf = ({ agents, tasks, prs, issues, plans }: Snapshot) => [
   ...(plans?.list ?? []).map(planEntry),
 ];
 
+// Ducky starts a refresh 14 seconds after the last one. This asks for its result as
+// soon as it can be there.
+const nextRead = ({ refresh }: Snapshot) =>
+  !refresh
+    ? 15000
+    : refresh.running
+      ? 1500
+      : Math.max(1500, 15000 - refresh.age);
+
+type Read = { data?: Snapshot; dataUpdatedAt: number };
+
+// When Ducky read what an answer holds.
+const readTime = ({ data, dataUpdatedAt }: Read) =>
+  dataUpdatedAt - (data?.refresh?.age ?? 0);
+
+// The owner asked for a new refresh.
+let now = false;
+
 const findEntry = (data: Snapshot, item: string) =>
   entriesOf(data).find((entry) => key(entry) === item);
 
@@ -43,22 +61,30 @@ export function useSnapshots(projectId?: string, taskId?: string) {
     queryKey: ["snapshot"],
     retry: false,
     refetchInterval: (query) =>
-      query.state.error instanceof Unreachable ? 5000 : 15000,
+      query.state.error instanceof Unreachable
+        ? 5000
+        : query.state.data
+          ? nextRead(query.state.data)
+          : 15000,
     // Report a lost network instead of pausing on old data.
     networkMode: "always",
-    queryFn: ({ signal }) => readSnapshot(signal),
+    queryFn: ({ signal }) => readSnapshot(signal, now),
   });
   const data = live.data ?? empty;
   const project = data.projects?.find((p) => p.id === projectId);
-  const detail = useQuery({
+  const detail = useQuery<Snapshot>({
     queryKey: ["project", projectId],
     enabled: !!project,
     retry: false,
-    refetchInterval: 30000,
+    refetchInterval: ({ state }) => (state.data ? nextRead(state.data) : 15000),
     queryFn: ({ signal }) =>
-      read("/api/projects/" + encodeURIComponent(project!.id), snapshot, {
-        signal,
-      }),
+      read(
+        "/api/projects/" +
+          encodeURIComponent(project!.id) +
+          (now ? "?now" : ""),
+        snapshot,
+        { signal },
+      ),
   });
   // Both show the start and the end of an outage together.
   const outage = project?.outage?.reason;
@@ -130,7 +156,12 @@ export function useSnapshots(projectId?: string, taskId?: string) {
     // The overview, which knows every project.
     data,
     // When it was read.
-    readAt: live.dataUpdatedAt,
+    readAt: readTime(live),
+    // When the oldest part of the page on screen was read.
+    oldest:
+      project && detail.data
+        ? Math.min(readTime(live), readTime(detail))
+        : readTime(live),
     // What the page on screen shows: a project with the pull requests of its
     // open task, or the overview.
     shown,
@@ -171,12 +202,13 @@ export function useSnapshots(projectId?: string, taskId?: string) {
       return findEntry(data, item) ?? (started && agentEntry(started));
     },
     // Reads what is on screen now, also when the page changed during a request.
-    refresh: async () => {
-      await Promise.all(
-        ["snapshot", "project"].map((name) =>
-          client.refetchQueries({ queryKey: [name], type: "active" }),
-        ),
+    refresh: async (again = false) => {
+      now = again;
+      const reads = ["snapshot", "project"].map((name) =>
+        client.refetchQueries({ queryKey: [name], type: "active" }),
       );
+      now = false;
+      await Promise.all(reads);
     },
   };
 }

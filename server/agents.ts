@@ -15,12 +15,14 @@ export function createAgents(projects: Projects) {
   function assignedAgents(
     found: Agent[],
     assignments: Assignment[],
-    { errors }: Pick<Catalog, "errors">,
+    { errors, older }: Pick<Catalog, "errors" | "older">,
     workspaceId?: string,
   ) {
     // An old answer teaches nothing new about a launch.
     const isOld = (id?: string) =>
-      found.some((a) => a.id === id && errors.includes(a.orchestrator));
+      found.some(
+        (a) => a.id === id && [...errors, ...older].includes(a.orchestrator),
+      );
     const inventory = found.map((agent) => ({
       ...agent,
       account: agent.account ?? projects.agentAccount(agent.id),

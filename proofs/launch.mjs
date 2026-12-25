@@ -105,7 +105,10 @@ try {
     if (url.pathname.endsWith("/commenter"))
       return commenter
         ? route.fulfill({ json: commenter })
-        : route.fulfill({ status: 502, json: { error: "Proof" } });
+        : route.fulfill({
+            status: 502,
+            json: { error: "Ducky could not read your GitHub account." },
+          });
     if (url.pathname.includes("/tasks/"))
       return route.fulfill({ json: { task, prs } });
     return route.fulfill({

@@ -38,9 +38,17 @@ A feature has its own file in each folder that it needs. A list gets one line, i
 4. `snapshot` in `shared/schema/snapshot.ts` validates the result. The page parses it with the same schema.
 5. `browser/lib/work.ts` decides what needs attention.
 
+Every page, phone and minute check shares one refresh:
+
+- `server/refresh.ts` keeps the last result and answers a page with it at once. A new refresh starts 14 seconds after the last one, while a page asks. The result says its age in `refresh`.
+- Every POST makes the kept result wrong, also when it fails. The next answer waits for a refresh that started after it. `GET /api/snapshot?now` waits for a new one too.
+- `server/sources/cache.ts` keeps each list. A page passes `late` and gets the last good answer while the new one is read. A change passes nothing and gets an answer that has not expired, or the failure. Never pass `late` to decide something.
+- `server/publish.ts` examines a worktree again when its agent, its commit or a branch of origin changes, and at least once a minute.
+- `server/sources/problems.ts` gives each failure its reason, for the notice and the log. It holds the commands for GitHub while its limit lasts.
+
 ## A change
 
-1. Every minute, `server/observe.ts` takes the same snapshot without a page.
+1. Every minute, `server/observe.ts` takes the shared snapshot, also without a page. If it found lists that expired, it waits for the new ones and takes another.
 2. `server/activity.ts` compares it with what the previous one showed. A source that failed reports nothing, and neither does the first read of a task list.
 3. The changes and the new state are saved together in SQLite, so a restart repeats nothing.
 4. `server/push.ts` sends them to the devices that asked. The page shows them in **Since you left**, using times kept in the browser.
@@ -53,7 +61,7 @@ A feature has its own file in each folder that it needs. A list gets one line, i
 
 - **Each project names its own task source**: an Asana project or parent task, or the GitHub Issues of its repository. `shared/tasks.ts` holds what differs between the two. The form of a task ID tells them apart: `123` is in Asana, `owner/repo#12` is an issue.
 - **The tools own the data.** Ducky stores only what they do not keep, such as the links between projects and a launch that it must not repeat. The files of `server/storage/` say what.
-- **"Did not answer" is not "is not there".** A reader throws when it cannot tell, and never returns an empty value instead. `server/orchestrators/memory.ts` keeps the last answers until Ducky stops, for reading only. An action uses `directory()`, which has only fresh answers. `server/linked.ts` decides if a linked project is shown, blocked or gone.
+- **"Did not answer" is not "is not there".** A reader throws when it cannot tell, and never returns an empty value instead. `keepInventories` keeps the last answers of the agent tools and `server/orchestrators/memory.ts` those of Git, until Ducky stops and for reading only. An action uses `directory()`, which has only fresh answers. `server/linked.ts` decides if a linked project is shown, blocked or gone.
 - **`DUCKY_REPOSITORY` is the followed checkout**, not this one. It sets the GitHub repository and the project for global runs.
 - **An account is never guessed.** `accountFor` in `shared/launch.ts` chooses it for the page and the server. A lost default gives no account. Names can be email addresses, so only `/api/accounts` returns them. Everything else holds the ID.
 - **Commands, not APIs.** The server runs CLIs that are already signed in, so it holds no credentials.

@@ -58,9 +58,14 @@ function overview(): Snapshot {
     fixes: fixesOf(data.prs, data),
     prs: data.prs.filter((p) => shown(repositoryOf(p.url))),
     // Other people's issues are only in their project.
-    tasks: data.tasks.filter(
-      (t) => !(t.author || t.completed) && shown(issueRepository(t.id)),
-    ),
+    tasks: data.tasks
+      .filter((t) => !(t.author || t.completed) && shown(issueRepository(t.id)))
+      .map((t) => ({
+        ...t,
+        openSubtasks: data.tasks.filter(
+          (s) => s.parentId === t.id && !s.completed,
+        ).length,
+      })),
     activity: visibleActivity(data.activity ?? [], agents),
     projects: data.projects?.filter((p) =>
       enabled.some((e) => e.id === p.sourceId),

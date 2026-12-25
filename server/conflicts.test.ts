@@ -411,7 +411,7 @@ const refusals: [string, string, (f: Fixture) => unknown][] = [
   ],
   [
     "a tool does not answer",
-    "Ducky could not check Orca.",
+    "Ducky could not check Orca. Orca answered with an error. Check the local Orca app and CLI.",
     (f) => (f.orca.run = () => Promise.reject(Error("secret"))),
   ],
 ];

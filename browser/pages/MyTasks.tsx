@@ -1,12 +1,10 @@
 import { CircleCheck, CircleDashed, ListChecks } from "lucide-react";
-import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { TaskState } from "../components/TaskState.tsx";
 import { Empty } from "../components/ui.tsx";
 import { useDucky } from "../lib/ducky.ts";
+import { emptyLabel } from "../lib/labels.ts";
 import { type View } from "../lib/view.ts";
-import { taskEntry } from "../lib/work.ts";
-
-const mine = (data: Snapshot) => data.tasks.filter((t) => !t.linkedOnly);
+import { mine, taskEntry } from "../lib/work.ts";
 
 function MyTasks() {
   const { data, filter, open } = useDucky();
@@ -32,7 +30,11 @@ function MyTasks() {
           </button>
         ))}
       {!list.some((t) => matches(t.title + " " + t.project)) && (
-        <Empty>No matching tasks.</Empty>
+        <Empty>
+          {list.length
+            ? "No matching tasks."
+            : emptyLabel("No matching tasks.", data, "asana", "githubTasks")}
+        </Empty>
       )}
     </div>
   );

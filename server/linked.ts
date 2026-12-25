@@ -18,16 +18,16 @@ export function outageOf(
   // Whether a tool listed it just now.
   listed: boolean,
 ): Outage | undefined {
-  const { errors, memory, sources } = catalog;
+  const { errors, known, memory, sources } = catalog;
   const knows = errors.filter((id) => {
-    const known = memory.tools.get(id);
-    return !known || known.value.projects.some((p) => p.root === sourceId);
+    const roots = known.get(id)?.roots;
+    return !roots || roots.has(sourceId);
   });
   const tools = listed || knows.length ? knows : errors;
   const unread = !!sources.find((s) => s.project.id === sourceId)?.unread;
   if (!tools.length && !unread) return;
   const times = [
-    ...tools.map((id) => memory.tools.get(id)?.at),
+    ...tools.map((id) => known.get(id)?.at),
     ...(unread ? [memory.origins.get(sourceId)?.at] : []),
   ];
   return {

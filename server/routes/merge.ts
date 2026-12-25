@@ -3,7 +3,7 @@ import { pullUrl } from "../../shared/schema/pulls.ts";
 import { merge as send, offerMerge } from "../merge.ts";
 import { ok, refuse, type Routes } from "../route.ts";
 
-export const merge: Routes = ({ merges, services }) => [
+export const merge: Routes = ({ changed, merges, services }) => [
   {
     method: "GET",
     path: "/api/merge",
@@ -14,7 +14,13 @@ export const merge: Routes = ({ merges, services }) => [
           400,
           "Refresh the dashboard, then choose the pull request.",
         );
-      return ok(await offerMerge(services, merges, data));
+      try {
+        return ok(await offerMerge(services, merges, data));
+      } catch (error) {
+        // It can already be merged, which the page does not know yet.
+        changed();
+        throw error;
+      }
     },
   },
   {

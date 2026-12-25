@@ -16,7 +16,7 @@ import {
   type WorktreeRemoval,
 } from "../shared/schema/worktrees.ts";
 import { expandHome, repository as followed } from "./config.ts";
-import { toolNames } from "./messages.ts";
+import { toolNames, uncheckedTools } from "./messages.ts";
 import {
   defaultBranch,
   execute,
@@ -29,7 +29,8 @@ import {
 } from "./orchestrators/index.ts";
 import { type Projects, type Services } from "./services.ts";
 import { inBatches } from "./sources/cache.ts";
-import { noAccess, type Published, type Push } from "./sources/github.ts";
+import { type Published, type Push } from "./sources/github.ts";
+import { explain } from "./sources/problems.ts";
 import { alone, busy } from "./worktrees.ts";
 
 const week = 7 * 86_400_000;
@@ -179,7 +180,7 @@ async function findRepositories(catalog: Catalog, projects: Projects) {
       if (!catalog.sources.some((s) => s.project.id === id))
         errors.push({
           project: basename(id),
-          reason: `Ducky could not check ${toolNames(catalog.errors)}.`,
+          reason: uncheckedTools(catalog),
         });
   return { repositories: [...found.values()], errors, folders, unlisted };
 }
@@ -558,6 +559,7 @@ async function checkRepository(
   });
   const heads = all.filter((f) => f.commits).map((f) => f.head);
   const branches = all.flatMap((f) => f.names);
+  let failure: unknown;
   const github = !repository
     ? undefined
     : await services
@@ -566,12 +568,15 @@ async function checkRepository(
           branches: [...new Set(branches)],
           pushes: all.flatMap((f) => f.pushes),
         })
-        .catch(() => undefined);
+        .catch((error: unknown) => {
+          failure = error;
+        });
   const now = Date.now();
   return all.map((facts) => {
     if (!github) {
       // A missing folder with a branch loses nothing, whatever GitHub has.
-      if (!facts.missing) facts.problem ??= noAccess(repository ?? "GitHub");
+      if (!facts.missing)
+        facts.problem ??= explain("GitHub", failure, { what: repository });
       // The last fetch is no proof of what GitHub has now.
       if (facts.commits) facts.commits = undefined;
     } else {
@@ -665,8 +670,7 @@ async function changed(
   if (!row || row.head !== head) return "Its commit changed.";
   if (row.locked) return "It is locked in Git.";
   if ((await isGone(id)) !== missing) return "Its folder changed.";
-  if (catalog.errors.length && !missing)
-    return `Ducky could not check ${toolNames(catalog.errors)}.`;
+  if (catalog.errors.length && !missing) return uncheckedTools(catalog);
   if (busy(catalog, id, projects.allAssignments(), projects.publications()))
     return worktreeReasons.occupied;
   if (projects.all().some((p) => p.workspaceId === id))

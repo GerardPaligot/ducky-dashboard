@@ -251,6 +251,7 @@ test("Only a same-origin dashboard can launch or stop exact Paseo agents", async
     ["workspace"],
   );
   offline = true;
+  assert.deepEqual((await get()).errors, {});
   const result = await get();
   assert.ok(result.errors.paseo);
   assert.ok(!JSON.stringify(result).includes("secret"));
@@ -1173,6 +1174,10 @@ async function bound(tools: Orchestrator[] = [], others: string[] = []) {
       };
     },
     async readOpenPR() {
+      if (state.prFails) throw Error("secret");
+      return toolsPR;
+    },
+    async readAssignedPR() {
       if (state.prFails) throw Error("secret");
       return toolsPR;
     },

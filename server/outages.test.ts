@@ -117,6 +117,7 @@ async function world(t: TestContext, { orca = "answers" as State } = {}) {
     launchIn: async () => ({ agentId: "new" }),
     send: async () => ({}),
     completed: async () => true,
+    answer: () => Promise.reject(Error()),
     worktrees: async () => [],
     removeWorktree: async () => {},
     async stop(agent) {
@@ -255,6 +256,10 @@ describe("Outages", { concurrency: 5 }, () => {
         assert.deepEqual(shown(before), everyProject);
         assert.equal(outageOf(before, w.ids[tool]), undefined);
         w.state[tool] = failure;
+        // One failure says nothing yet, and hides nothing.
+        const once = await w.snapshot();
+        assert.deepEqual(once.projects, before.projects);
+        assert.deepEqual(agentIds(once), agentIds(before));
         const during = await w.snapshot();
         assert.deepEqual(shown(during), everyProject);
         const outage = outageOf(during, w.ids[tool]);
@@ -400,6 +405,7 @@ describe("Outages", { concurrency: 5 }, () => {
     assert.equal(await reasonOf("orca"), "workspace");
     // Paseo could know the workspace.
     w.state.paseo = "fails";
+    await w.snapshot();
     assert.deepEqual(shown(await w.snapshot()), everyProject);
     assert.match(
       outageOf(await w.snapshot(), w.ids.orca)?.reason ?? "",
@@ -463,6 +469,7 @@ describe("Outages", { concurrency: 5 }, () => {
       for (const restarted of [false, true]) {
         w.state.orca = failure;
         if (restarted) ducky = await w.start();
+        await ducky.observe();
         await ducky.observe();
         w.state.orca = "answers";
         await ducky.observe();

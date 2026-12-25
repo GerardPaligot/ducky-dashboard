@@ -1,12 +1,20 @@
+import { type Snapshot } from "../../shared/schema/snapshot.ts";
+import { type Shown } from "../refresh.ts";
 import { ok, type Routes } from "../route.ts";
 
-export const snapshot: Routes = ({ overview, view }) => [
+// `now` is for the owner who asks for a new refresh.
+export const isNow = (query: URLSearchParams) => query.has("now");
+
+export const shown = ({ value, age, running }: Shown<Snapshot>) =>
+  ok({ ...value, refresh: { age, running } });
+
+export const snapshot: Routes = ({ overview }) => [
   {
     method: "GET",
     path: "/api/snapshot",
-    async answer({ device, remember }) {
+    async answer({ device, query, remember }) {
       if (device) remember(device.token);
-      return ok(await overview(await view()));
+      return shown(await overview.show(isNow(query)));
     },
   },
 ];

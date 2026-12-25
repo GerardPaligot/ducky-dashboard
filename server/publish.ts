@@ -12,18 +12,19 @@ import {
 import { orchestratorNames } from "../shared/schema/tools.ts";
 import { countChanges } from "./changes.ts";
 import { expandHome } from "./config.ts";
-import { toolNames, unreadOrigin } from "./messages.ts";
+import { uncheckedTools, unreadOrigin } from "./messages.ts";
 import {
   NotStarted,
   defaultBranch,
   git,
+  originState,
   real,
   uncommitted,
   worktrees,
   type Catalog,
 } from "./orchestrators/index.ts";
 import { type Projects, type Services } from "./services.ts";
-import { byKey, inBatches } from "./sources/cache.ts";
+import { byKey, inBatches, type Late } from "./sources/cache.ts";
 import { alone, busy } from "./worktrees.ts";
 
 const settled = (agent: Agent) =>
@@ -81,27 +82,81 @@ function whyBlocked(
       : `${tool} cannot send a message to this agent.`;
 }
 
+// A worktree in one state. `origin` is the state of the branches of origin.
+export type Place = { path: string; head: string; origin: string };
+
 // Reading the files of a large checkout is slow, and a settled agent rarely has
-// new ones. Its activity and its commit are in the key, so they are never late.
+// new ones. Its activity, its commit and origin are in the key, so a change of them
+// is never late. A refresh runs every 15 seconds, so each one is examined again
+// before a minute has passed.
+const examinedSeconds = 40;
+
+const keyOf = ({ path, head, origin }: Place, ...more: string[]) =>
+  [path, head, origin, ...more].join("\0");
+
+const activityIn = (path: string, rows: Agent[]) =>
+  rows
+    .filter((a) => a.checkout === path && a.status !== "running")
+    .map((a) => a.id + a.updatedAt)
+    .sort()
+    .join(" ");
+
 const knownChanges = byKey(
   (key) => uncommitted(key.split("\0")[0]),
-  60,
+  examinedSeconds,
   undefined,
   1024,
 );
 
 // The uncommitted changes of a worktree.
-export const changesIn = (path: string, head: string, rows: Agent[]) =>
-  knownChanges(
-    [
-      path,
-      head,
-      ...rows
-        .filter((a) => a.checkout === path && a.status !== "running")
-        .map((a) => a.id + a.updatedAt)
-        .sort(),
-    ].join("\0"),
-  );
+export const changesIn = (place: Place, rows: Agent[]) =>
+  knownChanges(keyOf(place, activityIn(place.path, rows)));
+
+const knownFiles = byKey(
+  (key) => {
+    const [path, , , , branch, base] = key.split("\0");
+    return countChanges(path, "origin/" + branch).catch(() =>
+      countChanges(path, base),
+    );
+  },
+  examinedSeconds,
+  undefined,
+  1024,
+);
+
+const filesIn = (place: Place, rows: Agent[], branch: string, base: string) =>
+  knownFiles(keyOf(place, activityIn(place.path, rows), branch, base));
+
+// The answer depends on the commit and on origin only, so it never expires.
+const knownAhead = byKey(
+  (key) => {
+    const [path, head] = key.split("\0");
+    return notOnOrigin(path, head);
+  },
+  Infinity,
+  undefined,
+  2048,
+);
+
+export const aheadOfOrigin = (place: Place) => knownAhead(keyOf(place));
+
+const knownCounts = byKey(
+  async (key) => {
+    const [path, head] = key.split("\0");
+    return Number(
+      await git(
+        path,
+        ...["rev-list", "--count", head],
+        ...["--not", "--remotes=origin"],
+      ),
+    );
+  },
+  Infinity,
+  undefined,
+  1024,
+);
+
+export const countAhead = (place: Place) => knownCounts(keyOf(place));
 
 // Prints a commit that no branch of origin has, or nothing.
 export const notOnOrigin = (path: string, head: string) =>
@@ -122,6 +177,7 @@ export async function readWork(
   workTaskOf: (agent: Agent) => string | undefined,
   // For a request that is about to be sent. It must not block itself.
   sending?: { requestId: string },
+  late?: Late,
 ) {
   const unsent = new Map<string, Unsent>();
   const sent = new Set<string>();
@@ -147,36 +203,38 @@ export async function readWork(
         (path) => catalog.workspaces.get(path)?.root === sourceId,
       );
       if (!repository || !paths.length) return [];
-      const [trees, base] = await Promise.all([
+      const [trees, base, origin] = await Promise.all([
         worktrees(sourceId).catch(() => undefined),
         defaultBranch(sourceId).catch(() => null),
+        originState(sourceId).catch(() => undefined),
       ]);
-      if (!trees || !base) return [];
+      if (!trees || !base || origin === undefined) return [];
       return paths.flatMap((path) => {
         const tree = trees.get(path);
         return tree?.branch &&
           !tree.main &&
           !checkouts.has(path) &&
           "origin/" + tree.branch !== base
-          ? [{ path, sourceId, repository, base, ...tree }]
+          ? [{ path, sourceId, repository, base, origin, ...tree }]
           : [];
       });
     }),
   );
   await inBatches(
     found.flat(),
-    async ({ path, sourceId, repository, base, branch, head }) => {
+    async ({ path, sourceId, repository, base, origin, branch, head }) => {
+      const place = { path, head, origin };
       const agents = places.get(path)!;
       const local = await Promise.all([
-        sending ? uncommitted(path) : changesIn(path, head, rows),
-        notOnOrigin(path, head),
+        sending ? uncommitted(path) : changesIn(place, rows),
+        sending ? notOnOrigin(path, head) : aheadOfOrigin(place),
       ]).catch(() => undefined);
       if (!local) return;
       const [changes, ahead] = local;
       const remote =
         changes || ahead
           ? await services
-              .readBranch(repository, branch, head, !!sending)
+              .readBranch(repository, branch, head, sending ? "fresh" : late)
               .catch(() => undefined)
           : { pushed: true };
       if (!changes && remote?.pushed) {
@@ -185,9 +243,9 @@ export async function readWork(
       }
       const agent = ownerOf(agents, assignments);
       if (!agent) return;
-      const files = await countChanges(path, "origin/" + branch)
-        .catch(() => countChanges(path, base))
-        .catch(() => undefined);
+      const files = await filesIn(place, rows, branch, base).catch(
+        () => undefined,
+      );
       if (files === undefined) return;
       unsent.set(agent.id, {
         repository,
@@ -198,7 +256,7 @@ export async function readWork(
         taskId: workTaskOf(agent),
         draft: projects.prefersDraft(sourceId),
         blocked: catalog.errors.length
-          ? `Ducky could not check ${toolNames(catalog.errors)}.`
+          ? uncheckedTools(catalog)
           : !remote
             ? "Ducky could not check the branch on GitHub."
             : whyBlocked(agent, path, catalog, assignments, publications),
@@ -247,9 +305,7 @@ export async function publish(
   const check = async () => {
     const { catalog, rows, workTaskOf } = await read();
     if (catalog.errors.length)
-      throw new NotStarted(
-        `Ducky could not check ${toolNames(catalog.errors)}.` + nothing,
-      );
+      throw new NotStarted(uncheckedTools(catalog) + nothing);
     const agent = rows.find((a) => a.id === agentId);
     if (!agent?.workspace)
       throw new NotStarted("This agent is no longer available." + nothing);
