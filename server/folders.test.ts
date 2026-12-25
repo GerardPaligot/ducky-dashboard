@@ -44,16 +44,26 @@ const mac = prepared("folders", (tmp) => {
 });
 
 type Mode =
-  "works" | "refuses" | "adds without an answer" | "silent" | "absent";
+  | "works"
+  | "refuses"
+  | "adds without an answer"
+  | "stops while it adds"
+  | "silent"
+  | "absent";
 
 async function world(
   t: TestContext,
-  modes: { paseo?: Mode; orca?: Mode } = {},
+  modes: { paseo?: Mode; orca?: Mode; checkout?: Mode } = {},
 ) {
   const tmp = mac();
   const at = (name: string) => join(tmp, name);
   symlinkSync(at("fresh"), at("shortcut"));
-  const state = { paseo: "works" as Mode, orca: "works" as Mode, ...modes };
+  const state: Record<"paseo" | "orca" | "checkout", Mode> = {
+    ...{ paseo: "works", orca: "works" },
+    // How Paseo opens the main checkout as a workspace.
+    checkout: "works",
+    ...modes,
+  };
   // Everything that changes a tool, in order.
   const changes: string[][] = [];
   const inPaseo = [at("known")];
@@ -68,13 +78,17 @@ async function world(
       throw Object.assign(Error(), { code: "ENOENT" });
   };
   const add = <T>(
-    tool: "paseo" | "orca",
+    tool: keyof typeof state,
     list: string[],
     path: string,
     answer: T,
   ) => {
     if (state[tool] === "refuses") throw Error("secret");
     list.push(path);
+    if (state[tool] === "stops while it adds") {
+      state[tool] = "silent";
+      throw Error("secret");
+    }
     if (state[tool] === "adds without an answer") throw Error("secret");
     return answer;
   };
@@ -98,8 +112,9 @@ async function world(
       return add("paseo", inPaseo, path, { projectId: "id:" + path });
     }
     const cwd = args[args.indexOf("--path") + 1];
-    checkouts.push(cwd);
-    return { workspaceId: "ws:" + cwd, isolation: "local", name: nameOf(cwd) };
+    return add("checkout", checkouts, cwd, {
+      ...{ workspaceId: "ws:" + cwd, isolation: "local", name: nameOf(cwd) },
+    });
   });
   const orca = createOrca(async (args) => {
     answers("orca");
@@ -338,6 +353,63 @@ describe("Adding a project", { concurrency: 5 }, () => {
     });
     assert.equal((await w.link("fresh", ["paseo", "orca"])).status, 200);
     assert.equal(w.changes.length, 2);
+  });
+
+  test("A tool that stops while it adds the folder did not confirm", async (t) => {
+    const w = await world(t, { orca: "stops while it adds" });
+    const failed = await w.link("fresh", ["paseo", "orca"]);
+    assert.equal(failed.status, 502);
+    assert.match(
+      failed.body.error,
+      /^Orca did not confirm, and Ducky could not read the list to check. Paseo has it./,
+    );
+    assert.doesNotMatch(failed.body.error, /did not add|secret/);
+    assert.deepEqual([...w.store.enabled()], []);
+    // It had the folder, so nothing is asked again.
+    w.state.orca = "works";
+    w.changes.length = 0;
+    assert.equal((await w.link("fresh", ["paseo", "orca"])).status, 200);
+    assert.deepEqual(w.changes, []);
+  });
+
+  test("A workspace that opens without an answer did not fail", async (t) => {
+    const w = await world(t, { checkout: "adds without an answer" });
+    const { status, body } = await w.link("fresh", ["paseo"]);
+    assert.equal(status, 200);
+    assert.equal(body.project.workspaceId, w.at("fresh"));
+    assert.equal(w.changes.length, 2);
+  });
+
+  test("Nothing is linked while the main checkout does not open", async (t) => {
+    const w = await world(t, { checkout: "refuses" });
+    const failed = await w.link("fresh", ["paseo"]);
+    assert.equal(failed.status, 502);
+    assert.match(
+      failed.body.error,
+      /^Paseo has the project, but does not list its main checkout yet/,
+    );
+    assert.deepEqual(w.store.all(), []);
+    assert.deepEqual([...w.store.enabled()], []);
+    w.state.checkout = "works";
+    w.changes.length = 0;
+    assert.equal((await w.link("fresh", ["paseo"])).status, 200);
+    assert.deepEqual(
+      w.changes.map((c) => c.slice(0, 3)),
+      [["paseo", "workspace", "create"]],
+    );
+  });
+
+  test("A worktree without a base is refused before any tool gets the folder", async (t) => {
+    const w = await world(t);
+    git(w.at("fresh"), "remote", "set-head", "origin", "--delete");
+    const refused = await w.link("fresh", ["paseo", "orca"], {
+      workspaceId: undefined,
+      ...{ workspaceName: "New", orchestrator: "orca" },
+    });
+    assert.equal(refused.status, 400);
+    assert.match(refused.body.error, /Set origin\/HEAD/);
+    assert.deepEqual(w.changes, []);
+    assert.deepEqual([...w.store.enabled()], []);
   });
 
   test("A tool that cannot be used gives its reason and gets nothing", async (t) => {

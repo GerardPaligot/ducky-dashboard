@@ -123,7 +123,8 @@ export function AddProjectChoices({
   });
   const alive = linked && !linked.gone ? linked : undefined;
   const conflict =
-    alive && folder.enabled
+    // The other tool can still get a project that has these tasks.
+    alive && folder.enabled && !adding.length
       ? tracker === "github"
         ? "The GitHub Issues of this project are already linked."
         : "This Asana source is already linked in this project."

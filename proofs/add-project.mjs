@@ -45,6 +45,19 @@ const demo = proveDemo(async (demo) => {
   await dialog.getByText(/already linked/).waitFor();
   assert(await button("Add to Ducky").isDisabled());
 
+  // Its other tool can still get it, and the link stays.
+  await dialog.getByLabel(/^Orca/).check();
+  await dialog.getByText("Adds notes to Orca.").waitFor();
+  await dialog.getByText("Keeps its link with the workspace Main.").waitFor();
+  assert.equal(await dialog.getByText(/already linked/).count(), 0);
+  await button("Add to Ducky").click();
+  await dialog.waitFor({ state: "hidden" });
+  await button("Projects").click();
+  await button("Add project").click();
+  await project.selectOption("notes");
+  await dialog.getByText(/already linked/).waitFor();
+  assert(await dialog.getByLabel(/^Orca/).isDisabled());
+
   await dialog.getByLabel("Asana", { exact: true }).check();
   await dialog.getByText("Settings", { exact: true }).click();
   await dialog.getByLabel("Create worktree").check();
