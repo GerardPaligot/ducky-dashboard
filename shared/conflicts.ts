@@ -40,6 +40,8 @@ export const fixesOf = (prs: PR[], work: Work): Fix[] =>
 // The latest fix with what this answer teaches about it, or nothing new. `pr` must
 // hold its own answer, not the last known one.
 export function settledFix(pr: PR, work: Work): Assignment | undefined {
+  const [last] = launchesOn(pr, ["conflict-fixer"], work);
+  if (last?.done) return endedLaunch(last, work);
   const fix = latestFix(pr, work);
   if (!fix) return;
   const { launch, end } = fix;

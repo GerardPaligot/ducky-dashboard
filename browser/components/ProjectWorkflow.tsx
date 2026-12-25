@@ -15,6 +15,7 @@ import {
   misfit,
   triggers,
   workflowOf,
+  type Trigger,
 } from "../../shared/workflows.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useWorkflowChange } from "../lib/workflows.ts";
@@ -39,8 +40,15 @@ export function ProjectWorkflow({
   const saved = saving ?? workflowOf(data.workflows?.saved, sourceId);
   const reviewer = botAt("review", saved, bots);
   const fixer = saved.fix === author ? author : botAt("fix", saved, bots)?.id;
+  const solver =
+    saved.conflicts === author ? author : botAt("conflicts", saved, bots)?.id;
   // A bot that was deleted or got another job leaves its trigger empty.
-  const workflow = { ...saved, review: reviewer?.id, fix: fixer };
+  const workflow = {
+    ...saved,
+    review: reviewer?.id,
+    fix: fixer,
+    conflicts: solver,
+  };
   const save = (next: Partial<typeof workflow>) => {
     setRefusal(undefined);
     act({ type: "save", workflow: { ...workflow, ...next } });
@@ -97,6 +105,77 @@ export function ProjectWorkflow({
     }
     return null;
   }
+  function slotOf({ id, title, job, author: byAuthor }: Trigger) {
+    const chosen = workflow[id];
+    const bot = bots.find((b) => b.id === chosen);
+    const target = dragged && (misfit(id, dragged) ? "misfit" : "fit");
+    return (
+      <li
+        key={id}
+        className={
+          "panel trigger " + (target ?? "") + (over === id ? " over" : "")
+        }
+        aria-label={title}
+        onDragOver={(e) => {
+          if (!dragged) return;
+          // Without this, the browser refuses the drop.
+          e.preventDefault();
+          setOver(id);
+        }}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null))
+            setOver(undefined);
+        }}
+        onDrop={(e) => {
+          e.preventDefault();
+          drop(id);
+        }}
+      >
+        <b>{title}</b>
+        <div className="slot">
+          {bot ? (
+            <BotTag bot={bot} />
+          ) : chosen === author ? (
+            authorName
+          ) : (
+            <span className="muted">Empty. It starts nothing.</span>
+          )}
+        </div>
+        <label>
+          Bot
+          <select
+            aria-label={"Bot for “" + title + "”"}
+            value={chosen ?? ""}
+            onChange={(e) =>
+              save({
+                [id]: (e.target.value || undefined) as Worker | undefined,
+              })
+            }
+          >
+            <option value="">No bot</option>
+            {byAuthor && <option value={author}>{authorName}</option>}
+            {bots
+              .filter((b) => !misfit(id, b))
+              .map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+          </select>
+        </label>
+        <small>
+          It takes {byAuthor && "the bot that wrote the code, or "}a bot with
+          the job “{profileOf(job).job}”.
+        </small>
+        {refusal?.id === id && (
+          <p role="alert" className="failed">
+            {refusal.reason}
+          </p>
+        )}
+        {noteOf(id)}
+      </li>
+    );
+  }
   return (
     <section>
       <h2>
@@ -113,7 +192,8 @@ export function ProjectWorkflow({
           <span>
             <b>Use this workflow</b>
             <small>
-              When this is off, no bot starts by itself after another one.
+              When this is off, no bot starts by itself after another one, and
+              none fixes conflicts, also for a task that already started.
             </small>
           </span>
         </label>
@@ -128,102 +208,35 @@ export function ProjectWorkflow({
         </p>
       )}
       <div className="workflow">
-        <ol>
-          <li className="panel">
-            <b>You start a bot that writes the code</b>
-            <label className="workflow-option">
-              <input
-                type="checkbox"
-                checked={workflow.openPR}
-                onChange={(e) => save({ openPR: e.target.checked })}
-              />
-              Open the pull request without asking me
-            </label>
-            <small>
-              {workflow.openPR
-                ? "When the bot finishes without a failure, Ducky asks it to open the pull request."
-                : "The workflow waits until you choose Open PR."}
-            </small>
-          </li>
-          {triggers.map(({ id, title, job, author: byAuthor }) => {
-            const chosen = workflow[id];
-            const bot = bots.find((b) => b.id === chosen);
-            const target = dragged && (misfit(id, dragged) ? "misfit" : "fit");
-            return (
-              <li
-                key={id}
-                className={
-                  "panel trigger " +
-                  (target ?? "") +
-                  (over === id ? " over" : "")
-                }
-                aria-label={title}
-                onDragOver={(e) => {
-                  if (!dragged) return;
-                  // Without this, the browser refuses the drop.
-                  e.preventDefault();
-                  setOver(id);
-                }}
-                onDragLeave={(e) => {
-                  if (!e.currentTarget.contains(e.relatedTarget as Node | null))
-                    setOver(undefined);
-                }}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  drop(id);
-                }}
-              >
-                <b>{title}</b>
-                <div className="slot">
-                  {bot ? (
-                    <BotTag bot={bot} />
-                  ) : chosen === author ? (
-                    authorName
-                  ) : (
-                    <span className="muted">Empty. It starts nothing.</span>
-                  )}
-                </div>
-                <label>
-                  Bot
-                  <select
-                    aria-label={"Bot for “" + title + "”"}
-                    value={chosen ?? ""}
-                    onChange={(e) =>
-                      save({
-                        [id]: (e.target.value || undefined) as
-                          Worker | undefined,
-                      })
-                    }
-                  >
-                    <option value="">No bot</option>
-                    {byAuthor && <option value={author}>{authorName}</option>}
-                    {bots
-                      .filter((b) => !misfit(id, b))
-                      .map((b) => (
-                        <option key={b.id} value={b.id}>
-                          {b.name}
-                        </option>
-                      ))}
-                  </select>
-                </label>
-                <small>
-                  It takes {byAuthor && "the bot that wrote the code, or "}a bot
-                  with the job “{profileOf(job).job}”.
-                </small>
-                {refusal?.id === id && (
-                  <p role="alert" className="failed">
-                    {refusal.reason}
-                  </p>
-                )}
-                {noteOf(id)}
-              </li>
-            );
-          })}
-          <li className="panel">
-            <b>The task is ready for you</b>
-            <small>Ducky never starts a second round and never merges.</small>
-          </li>
-        </ol>
+        <div>
+          <ol>
+            <li className="panel">
+              <b>You start a bot that writes the code</b>
+              <label className="workflow-option">
+                <input
+                  type="checkbox"
+                  checked={workflow.openPR}
+                  onChange={(e) => save({ openPR: e.target.checked })}
+                />
+                Open the pull request without asking me
+              </label>
+              <small>
+                {workflow.openPR
+                  ? "When the bot finishes without a failure, Ducky asks it to open the pull request."
+                  : "The workflow waits until you choose Open PR."}
+              </small>
+            </li>
+            {triggers.filter((t) => t.id !== "conflicts").map(slotOf)}
+            <li className="panel">
+              <b>The task is ready for you</b>
+              <small>Ducky never starts a second round and never merges.</small>
+            </li>
+          </ol>
+          <div className="any-time">
+            <h3>At any time until it is merged</h3>
+            <ul>{triggers.filter((t) => t.id === "conflicts").map(slotOf)}</ul>
+          </div>
+        </div>
         <div>
           <h3>Bots</h3>
           <p className="muted">

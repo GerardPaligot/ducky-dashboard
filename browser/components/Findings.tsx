@@ -225,6 +225,8 @@ export function Findings({
       (r) =>
         r.pull?.url.toLowerCase() === pr.url.toLowerCase() &&
         goesOn(r) &&
+        // Only conflicts are left to do.
+        !r.result &&
         r.steps.some((s) => s.id === "fix"),
     );
     const refusal = reviewing

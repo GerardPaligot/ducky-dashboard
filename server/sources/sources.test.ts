@@ -1847,6 +1847,26 @@ test("a pull request read alone counts its own comments", async () => {
   assert.equal((await readOpenPR("example/app", 5))?.unresolved, 1);
 });
 
+test("a pull request read alone has the latest commit of its base branch", async () => {
+  const oid = "e".repeat(40);
+  const answer = threads({ p5: [[]] });
+  Object.assign(answer.data.repository.p5, {
+    baseRepository: {
+      defaultBranchRef: { name: "main" },
+      pullRequests: { totalCount: 0 },
+    },
+    baseRef: {
+      ...{ name: "main", target: { oid } },
+      associatedPullRequests: { nodes: [] },
+    },
+  });
+  const { readOpenPR } = createSources(async (_, args) =>
+    args[1] === "graphql" ? answer : { ...pr, state: "OPEN" },
+  );
+  const found = await readOpenPR("example/app", 5);
+  assert.deepEqual([found?.baseRefOid, found?.intoDefault], [oid, true]);
+});
+
 test("reads the account that posts and who can read the repository", async () => {
   let visibility = "INTERNAL";
   const { readCommenter } = createSources(async (command, args) => {
