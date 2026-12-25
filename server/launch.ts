@@ -735,7 +735,13 @@ export async function launch(
       errors: toolErrors(current),
     });
     if (problem) throw new NotStarted(problem, true);
-    // An agent that no launch put on this pull request can push to its branch too.
+    // An agent that no launch put on this pull request can push to its branch too. A
+    // tool that does not answer can hide one.
+    if (solving && current.errors.length)
+      throw new NotStarted(
+        uncheckedTools(current, ", where an agent may work on this branch"),
+        true,
+      );
     if (
       solving &&
       (await describeAgents(current, project.sourceId)).some(

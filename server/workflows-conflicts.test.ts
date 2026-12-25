@@ -2,6 +2,8 @@ import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { copyFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { launchPrompt } from "../shared/launch.ts";
+import { type LaunchRequest } from "../shared/schema/launch.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import { type OrchestratorId } from "../shared/schema/tools.ts";
 import { type Workflow } from "../shared/schema/workflows.ts";
@@ -320,6 +322,68 @@ test("Ducky starts no fix while the owner, or another agent, works on the branch
   await w.observe();
   assert.equal(w.state.started.length, before + 1);
   assert.equal(w.state.started.at(-1)!.requestId, ids[0]);
+});
+
+test("A tool that does not answer can hide an agent on the branch, so no fix starts", async (t) => {
+  const { w, request, before } = await readyTask(t);
+  const { cwd } = w.state.agents.find(
+    (a) => a.id === w.agent(request.requestId),
+  )!;
+  w.state.agents.push({
+    ...{ ...w.state.agents[0], id: "other", tool: "orca", cwd, path: cwd },
+    ...{ launchId: undefined, status: "running" },
+  });
+  w.state.down = ["orca"];
+  conflict(w);
+  await w.observe();
+  assert.equal(w.state.started.length, before);
+  assert.match(await noteOf(w), /Orca/);
+  w.state.down = [];
+  w.end("other");
+  await w.observe();
+  assert.equal(w.state.started.length, before + 1);
+});
+
+test("A fix that the owner started holds the workflow, which stops if the conflicts stay", async (t) => {
+  const { w, before } = await readyTask(t);
+  conflict(w);
+  const { project, state, tool } = w;
+  const pull = state.pull!;
+  const mine: LaunchRequest = {
+    ...{ requestId: uuid(90), orchestrator: tool, projectId: project.id },
+    ...{ profile: "conflict-fixer", provider: "codex", account: "codex" },
+    ...{ prNumber: pull.number, revision: pull.headRefOid, instructions: "" },
+  };
+  const prompt = launchPrompt(mine, {
+    ...{ agents: [], issues: [], errors: {}, tasks: [], prs: [pull] },
+    projects: [project],
+  });
+  const { status, body } = await w.post("launch", { ...mine, prompt });
+  assert.equal(status, 200, JSON.stringify(body));
+  await w.observe();
+  await w.observe();
+  assert.equal(await w.at(), "ready");
+  assert.equal(state.started.length, before + 1);
+  w.end(w.agent(mine.requestId));
+  w.pass(3);
+  await w.observe();
+  assert.match(await reasonOf(w), /after the fix that you started/);
+  assert.equal(state.started.length, before + 1);
+});
+
+test("Conflicts that come while the author still works on its pull request are not news", async (t) => {
+  const w = await world(t, { ...automatic, conflicts: uuid(4) });
+  const request = await w.launch();
+  w.write(request);
+  await w.observe();
+  w.openPull(request, { conflicts: false, mine: true });
+  w.state.listed = true;
+  await w.observe();
+  conflict(w);
+  await w.observe();
+  assert.equal(await w.at(), "waiting open");
+  assert.equal((await w.run()).pull, undefined);
+  assert.equal(await pullNews(w), 0);
 });
 
 test("A push just before the start makes Ducky read the pull request again", async (t) => {

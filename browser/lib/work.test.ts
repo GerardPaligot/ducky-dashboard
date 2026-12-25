@@ -757,7 +757,13 @@ test("Conflicts that a workflow handles need nobody, and the other ones do", () 
   };
   const shown = (
     state: RunState,
-    { on = true, paused = false, pull = stuck, dismissed = false } = {},
+    {
+      on = true,
+      paused = false,
+      pull = stuck,
+      dismissed = false,
+      saved = true,
+    } = {},
   ) => {
     const view: Snapshot = {
       ...{ agents: [], issues: [], errors: {}, tasks: [task("42")] },
@@ -770,7 +776,7 @@ test("Conflicts that a workflow handles need nobody, and the other ones do", () 
           {
             ...{ id, projectId: "p", taskId: "42", title: "Task", steps: [] },
             ...{ createdAt: "2026-01-01T00:00:00.000Z", state },
-            pull: { number: pull.number, url: pull.url },
+            ...(saved && { pull: { number: pull.number, url: pull.url } }),
             conflicts: { by: "author", requestIds: [] },
             ...(dismissed && { dismissed }),
           },
@@ -794,6 +800,13 @@ test("Conflicts that a workflow handles need nobody, and the other ones do", () 
   assert.deepEqual(shown(ready, { dismissed: true }).needs, left);
   const draft = { ...stuck, draft: true };
   assert.deepEqual(shown(waiting, { pull: draft }).needs, left);
+  // Before the workflow keeps the pull request, only its own branch leads to it.
+  const opening = { kind: "waiting", step: "open" } as const;
+  const own = { ...stuck, branch: "ducky/" + id, isCrossRepository: false };
+  const early = (pull: PR) => shown(opening, { pull, saved: false }).needs;
+  assert.deepEqual(early(own), []);
+  assert.deepEqual(early({ ...own, isCrossRepository: true }), left);
+  assert.deepEqual(early(stuck), left);
   const stopped = { ...waiting, kind: "stopped", reason: "No." } as const;
   assert.deepEqual(shown(stopped).needs, [
     "Workflow Workflow stopped",

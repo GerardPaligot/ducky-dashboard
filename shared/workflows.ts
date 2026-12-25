@@ -322,7 +322,10 @@ export const canStop = (run: ShownRun) =>
 // Whether a workflow takes care of the conflicts of this pull request, so they do not
 // need the owner. `data` is the overview.
 export function handlesConflicts(
-  pr: Pick<PR, "url" | "draft" | "intoDefault">,
+  pr: Pick<
+    PR,
+    "url" | "branch" | "isCrossRepository" | "draft" | "intoDefault"
+  >,
   {
     workflows,
     projects,
@@ -332,7 +335,14 @@ export function handlesConflicts(
 ) {
   const url = pr.url.toLowerCase();
   const run = workflows?.runs.find(
-    (r) => !r.dismissed && r.conflicts && r.pull?.url.toLowerCase() === url,
+    (r) =>
+      !r.dismissed &&
+      r.conflicts &&
+      // It keeps its pull request only once the author ended. Until then, only its own
+      // branch leads to it.
+      (r.pull
+        ? r.pull.url.toLowerCase() === url
+        : pr.branch === launchBranch(r.id) && pr.isCrossRepository === false),
   );
   if (!run || !(goesOn(run) || isWatching(run))) return false;
   const { state } = run;
