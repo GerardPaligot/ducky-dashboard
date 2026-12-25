@@ -17,7 +17,7 @@ export function Sidebar({
   // Nothing is known about the sources yet, or any more.
   unknown: boolean;
 }) {
-  const { data, go } = useDucky();
+  const { data, go, update } = useDucky();
   const { errors } = data;
   // A tool that is not installed reports nothing, so it has no status.
   const shownSources = Object.entries(sources).filter(([id]) => {
@@ -44,20 +44,23 @@ export function Sidebar({
         <strong>Ducky</strong>
       </div>
       <nav>
-        {pages.map(({ name, icon: Icon, group, count, tone }: View<Page>) => {
-          const items = count?.(data) ?? 0;
+        {pages.map((view: View<Page>) => {
+          const { name, icon: Icon, group, tone } = view;
+          const items = view.count?.(data) ?? 0;
+          const mark = view.mark?.(update.status);
           return (
             <div key={name}>
               {group && <div className="label">{group}</div>}
               <button
                 aria-label={name}
-                title={name}
+                title={mark ? `${name} · ${mark}` : name}
                 aria-current={page === name ? "page" : undefined}
                 onClick={() => go(name)}
               >
                 <Icon />
                 <span>{name}</span>
                 {items > 0 && <code className={tone ?? ""}>{items}</code>}
+                {mark && <i className="mark" />}
               </button>
             </div>
           );

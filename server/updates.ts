@@ -215,7 +215,7 @@ export function openUpdates({
         if (now.run?.active || lastRun()?.active) return busy;
         const target = type === "update" ? now.offer : now.previous;
         if (target?.commit !== commit)
-          return "This version is not offered any more. Check Settings again.";
+          return "This version is not offered any more. Check Updates again.";
         if (now.offer?.commands && type === "update")
           return "This update changes the macOS services. Install it on your Mac.";
         writeProgress(folder, commit, "start");

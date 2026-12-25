@@ -16,6 +16,7 @@ import { Findings } from "../components/Findings.tsx";
 import { MergeButton } from "../components/Merge.tsx";
 import { Publish } from "../components/Publish.tsx";
 import { TaskRelations, TaskState } from "../components/TaskState.tsx";
+import { TaskCleanup } from "../components/TaskCleanup.tsx";
 import { TaskWorkflow } from "../components/TaskWorkflow.tsx";
 import {
   FinishedAgents,
@@ -191,6 +192,7 @@ function TaskPanel({ project, task }: { project: DuckyProject; task: Task }) {
           </a>
         )}
       </div>
+      <TaskCleanup task={task} />
       <TaskWorkflow taskId={task.id} />
       <Conflicts
         prs={prs}
@@ -204,7 +206,7 @@ function TaskPanel({ project, task }: { project: DuckyProject; task: Task }) {
         project={project}
         from={taskEntry(task)}
       />
-      <AgentActions data={data} project={project}>
+      <AgentActions data={data} project={project} task={task}>
         <button
           className="secondary"
           disabled={!!problem}

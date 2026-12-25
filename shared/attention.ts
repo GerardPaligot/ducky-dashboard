@@ -14,9 +14,10 @@ export const agentOutcome = (agent: Agent): ActivityKind | undefined =>
         : undefined;
 
 // The most urgent first.
-export const prNeeds = (pr: PR): ActivityKind[] => [
+// `handled` when a workflow takes care of its conflicts.
+export const prNeeds = (pr: PR, handled = false): ActivityKind[] => [
   ...(pr.ci === "failed" ? (["pr-failed"] as const) : []),
-  ...(pr.mine && pr.conflicts ? (["pr-conflicts"] as const) : []),
+  ...(pr.mine && pr.conflicts && !handled ? (["pr-conflicts"] as const) : []),
   ...(pr.review === "changes" ? (["pr-changes"] as const) : []),
   ...(pr.reviewRequestedFromMe ? (["pr-requested"] as const) : []),
 ];
@@ -33,10 +34,14 @@ export function quietDays(pr: PR, now = Date.now()) {
 }
 
 // `first` is the one to merge before it in its stack.
-export function prReasons(pr: PR, first?: Pick<PR, "number">) {
+export function prReasons(
+  pr: PR,
+  first?: Pick<PR, "number">,
+  handled?: boolean,
+) {
   const days = quietDays(pr);
   return [
-    ...prNeeds(pr).map((need) => activityLabels[need]),
+    ...prNeeds(pr, handled).map((need) => activityLabels[need]),
     ...(mergeRefusal(pr, first) ? [] : [readyLabel]),
     ...(days === undefined ? [] : [`No activity for ${days} days`]),
   ];

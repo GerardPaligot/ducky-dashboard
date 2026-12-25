@@ -1,0 +1,428 @@
+import { fakeServices } from "./services.fixture.ts";
+import { type TestContext } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { once } from "node:events";
+import { chmodSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { type Thread } from "../shared/findings.ts";
+import { launchBranch, launchPrompt } from "../shared/launch.ts";
+import { type Bot } from "../shared/schema/bots.ts";
+import {
+  type ApprovedLaunch,
+  type LaunchRequest,
+} from "../shared/schema/launch.ts";
+import { type PR } from "../shared/schema/pulls.ts";
+import { type Snapshot } from "../shared/schema/snapshot.ts";
+import { type OrchestratorId } from "../shared/schema/tools.ts";
+import { type Workflow } from "../shared/schema/workflows.ts";
+import { firstWorkflow, stepsAfter } from "../shared/workflows.ts";
+import {
+  type InventoryAgent,
+  type LaunchInput,
+  type Orchestrator,
+} from "./orchestrators/index.ts";
+import { type Message } from "./push.ts";
+import { createDucky } from "./server.ts";
+import { type Services } from "./services.ts";
+
+export const uuid = (n: number) =>
+  `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+
+const folder = (name: string) =>
+  realpathSync(mkdtempSync(join(tmpdir(), "ducky-" + name + "-")));
+const git = (cwd: string, ...args: string[]) =>
+  execFileSync(
+    "git",
+    ["-c", "user.name=T", "-c", "user.email=t@example.com", ...args],
+    { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
+  ).trim();
+
+export const taskId = "example/app#1";
+export const minute = 60_000;
+
+export const thread = (id: number, more: Partial<Thread> = {}): Thread => ({
+  ...{ id, resolved: false, comments: 1, answered: false, robot: true },
+  ...more,
+});
+
+// A project with three bots and a workflow. Its tools make real worktrees, and record
+// what they are asked.
+export async function world(
+  t: TestContext,
+  settings: Partial<Workflow> = {},
+  tool: OrchestratorId = "paseo",
+) {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const now = () => new Date().toISOString();
+  const github = folder("github");
+  git(github, "init", "-q", "-b", "main");
+  git(github, "commit", "-q", "--allow-empty", "-m", "base");
+  const root = folder("app");
+  const ssh = join(folder("ssh"), "ssh");
+  writeFileSync(ssh, `#!/bin/sh\nexec git-upload-pack "${github}"\n`);
+  chmodSync(ssh, 0o755);
+  git(root, "init", "-q", "-b", "main");
+  git(root, "remote", "add", "origin", "git@github.com:example/app.git");
+  git(root, "config", "core.sshCommand", ssh);
+  git(root, "fetch", "-q", "origin");
+  git(root, "remote", "set-head", "origin", "main");
+  const trees = folder("trees");
+
+  type Row = InventoryAgent & { tool: OrchestratorId };
+  const state = {
+    agents: [] as Row[],
+    workspaces: [{ path: root, root, name: "Main", handle: "main" }],
+    down: [] as OrchestratorId[],
+    completed: true as boolean | Error,
+    accounts: true,
+    // Runs before a tool answers a start or a message.
+    answer: undefined as (() => Promise<void>) | undefined,
+    // Runs while a start or a message waits for its turn, as in Orca.
+    queue: undefined as (() => Promise<unknown>) | undefined,
+    pull: undefined as PR | undefined,
+    pullState: "OPEN" as "OPEN" | "CLOSED" | "MERGED",
+    // Whether the lists of GitHub hold the pull request.
+    listed: false,
+    // How many times Ducky asked GitHub about this pull request alone.
+    reads: 0,
+    githubDown: false,
+    // The tasks that are not in the lists any more.
+    closed: [] as string[],
+    threads: [] as Thread[],
+    inText: [] as string[],
+    started: [] as LaunchInput[],
+    sent: [] as { id: string; prompt: string }[],
+    pushed: [] as Message[],
+  };
+  const online = <T>(value: T) => {
+    if (state.githubDown) throw Error("private");
+    return value;
+  };
+  const create = (id: OrchestratorId): Orchestrator => ({
+    id,
+    async inventory() {
+      if (state.down.includes(id)) throw Error("private");
+      return {
+        projects: [{ root, name: "App", handle: "app", git: true }],
+        workspaces: state.workspaces,
+        agents: state.agents
+          .filter((a) => a.tool === id)
+          .map(({ tool: _, ...agent }) => agent),
+        busy: [],
+      };
+    },
+    accounts: async () => [
+      { id: "codex", name: "Codex", usable: state.accounts },
+    ],
+    models: async () => [],
+    createWorkspace: () => Promise.reject(Error()),
+    launchIn: () => Promise.reject(Error()),
+    // Only Orca makes a start wait for its turn.
+    async launch(_, base, branch, input, ready) {
+      await state.queue?.();
+      if (id === "orca") await ready?.();
+      state.started.push(input);
+      const path = join(trees, input.requestId);
+      git(root, "worktree", "add", "-q", "-b", branch, path, base);
+      await state.answer?.();
+      state.workspaces.push({ path, root, name: "New", handle: path });
+      state.agents.push({
+        ...{ id: "agent-" + input.requestId, tool: id, provider: "codex" },
+        ...{ title: "Work", parsableTitle: "", status: "running" },
+        ...{ updatedAt: now(), cwd: path, path, reusable: true, unread: false },
+        launchId: input.requestId,
+        account: "codex",
+      });
+      return {
+        agentId: "agent-" + input.requestId,
+        workspaceId: path,
+        account: input.account,
+      };
+    },
+    async send(agent, prompt, ready) {
+      await state.queue?.();
+      if (id === "orca") await ready();
+      state.sent.push({ id: agent.id, prompt });
+      await state.answer?.();
+      set(agent.id, { status: "running" });
+      return { account: "codex" };
+    },
+    worktrees: async () => [],
+    removeWorktree: () => Promise.reject(Error()),
+    answer: () => Promise.reject(Error()),
+    async completed() {
+      if (state.completed instanceof Error) throw state.completed;
+      return state.completed;
+    },
+  });
+  const set = (id: string, change: Partial<InventoryAgent>) =>
+    Object.assign(
+      state.agents.find((a) => a.id === id)!,
+      {
+        updatedAt: now(),
+        ...change,
+      },
+    );
+  const tasks = [1, 2, 3, 4].map((n) => ({
+    ...{ id: "example/app#" + n, title: "Issue " + n, url: "" },
+  }));
+  const sources = async () => ({
+    ...{
+      tasks: tasks.filter((task) => !state.closed.includes(task.id)),
+      issues: [],
+      errors: {},
+    },
+    prs:
+      state.listed && state.pull && state.pullState === "OPEN"
+        ? [structuredClone(state.pull)]
+        : [],
+  });
+  const services: Services = {
+    ...fakeServices,
+    dbPath: join(folder("db"), "ducky.sqlite"),
+    orchestrators: [create("paseo"), create("orca")],
+    readOutcomes: (_, wanted) =>
+      new Map(
+        wanted.map((item) => {
+          const { pull } = state;
+          const mine = pull && [pull.branch, pull.number].includes(item);
+          const known = state.githubDown
+            ? Promise.reject(Error("private"))
+            : Promise.resolve(
+                mine
+                  ? [
+                      {
+                        ...{ number: pull.number, url: pull.url },
+                        ...{ state: state.pullState, isCrossRepository: false },
+                      },
+                    ]
+                  : [],
+              );
+          known.catch(() => {});
+          return [item, known];
+        }),
+      ),
+    readOpenPR: async (_, number) => {
+      state.reads++;
+      return online(
+        state.pull?.number === number && state.pullState === "OPEN"
+          ? structuredClone(state.pull)
+          : undefined,
+      );
+    },
+    readPRState: async () => online(state.pullState),
+    readBranch: async (_, branch) =>
+      online(
+        state.pull?.branch === branch
+          ? { pushed: true, prNumber: state.pull.number }
+          : { pushed: false },
+      ),
+    readFindings: async () =>
+      online({
+        head: state.pull!.headRefOid!,
+        threads: structuredClone(state.threads),
+        inText: state.inText,
+      }),
+    readTaskDetail: async (id) => tasks.find((task) => task.id === id)!,
+    readTaskPRs: async () => ({ prs: [], partial: false }),
+    checkIssues: async () => {},
+    readProjectSources: sources,
+    readSources: sources,
+    async sendPush(_, message) {
+      state.pushed.push(message);
+      return true;
+    },
+  };
+
+  async function serve() {
+    const { local, observe } = createDucky(
+      services,
+      "https://ducky.example.com",
+    );
+    local.listen(0, "127.0.0.1");
+    t.after(() => local.close());
+    await once(local, "listening");
+    const address = local.address();
+    assert.ok(address && typeof address === "object");
+    const origin = "http://127.0.0.1:" + address.port;
+    const read = async (): Promise<Snapshot> =>
+      (await fetch(origin + "/api/snapshot")).json();
+    const { csrf } = await read();
+    return {
+      observe,
+      read,
+      async post(path: string, body: unknown) {
+        const response = await fetch(origin + "/api/" + path, {
+          method: "POST",
+          headers: {
+            ...{ origin, "content-type": "application/json" },
+            "x-ducky-token": csrf!,
+          },
+          body: JSON.stringify(body),
+        });
+        return { status: response.status, body: await response.json() };
+      },
+      get: async (path: string) =>
+        (await fetch(origin + "/api/" + path)).json(),
+      async close() {
+        local.closeAllConnections();
+        local.close();
+        await once(local, "close");
+      },
+    };
+  }
+  let ducky = await serve();
+  const post = async (path: string, body: unknown) => {
+    const answer = await ducky.post(path, body);
+    assert.equal(answer.status, 200, JSON.stringify(answer.body));
+  };
+  await post("selection", { ids: [root], listed: [root] });
+  await post("projects", {
+    ...{ sourceId: root, workspaceId: root, tasks: { tracker: "github" } },
+  });
+  const [project] = (await ducky.read()).projects!;
+  const bot = (n: number, job: Bot["job"]): Bot => ({
+    ...{ id: uuid(n), sourceId: root, name: "Bot " + n, picture: "cat", job },
+    settings: { orchestrator: tool, account: "codex", provider: "codex" },
+    ...{ instructions: "Be brief.", comments: job === "reviewer" },
+  });
+  const bots = [
+    ...[bot(1, "auto"), bot(2, "reviewer"), bot(3, "review-fixer")],
+    bot(4, "conflict-fixer"),
+  ];
+  await post("bots", { type: "save", bots });
+  const workflow: Workflow = {
+    ...firstWorkflow(root),
+    ...{ on: true, review: uuid(2) },
+    ...settings,
+  };
+  await post("workflows", { type: "save", workflow });
+  // Reported agents are only news after a first look.
+  await ducky.observe();
+
+  const w = {
+    ...{ state, set, tool, root, project, bots, workflow },
+    dbPath: services.dbPath!,
+    pass: (minutes: number) => t.mock.timers.tick(minutes * minute),
+    observe: () => ducky.observe(),
+    read: () => ducky.read(),
+    post: (path: string, body: unknown) => ducky.post(path, body),
+    get: (path: string) => ducky.get(path),
+    async restart(during = () => {}) {
+      await ducky.close();
+      during();
+      ducky = await serve();
+    },
+    // What the form sends for what it shows.
+    approved(more: Partial<LaunchRequest> = {}): ApprovedLaunch {
+      const request: LaunchRequest = {
+        ...{ requestId: crypto.randomUUID(), orchestrator: tool, taskId },
+        ...{ projectId: project.id, profile: "auto", provider: "codex" },
+        ...{ account: "codex", instructions: "" },
+        bot: { id: uuid(1), instructions: "Be brief." },
+        ...more,
+      };
+      const ids = {
+        open: crypto.randomUUID(),
+        review: crypto.randomUUID(),
+        fix: crypto.randomUUID(),
+        conflicts: [1, 2, 3].map(() => crypto.randomUUID()),
+      };
+      return {
+        ...request,
+        prompt: launchPrompt(request, {
+          ...{ agents: [], issues: [], errors: {}, tasks, prs: [] },
+          projects: [project],
+        }),
+        workflow: stepsAfter(request, {
+          ...{ workflow, bots, project, base: "main", ids },
+          comments: { account: "sample-owner", audience: "public" },
+        }),
+      };
+    },
+    async launch(
+      request: ApprovedLaunch = w.approved(),
+    ): Promise<ApprovedLaunch> {
+      await post("launch", request);
+      return request;
+    },
+    agent: (requestId: string) => "agent-" + requestId,
+    // The agent ends, some minutes after it began.
+    end(id: string, change: Partial<InventoryAgent> = {}) {
+      this.pass(1);
+      set(id, { status: "done", unread: true, ...change });
+    },
+    // The agent of a launch leaves a commit in its worktree, and ends.
+    write({ requestId }: ApprovedLaunch) {
+      const path = join(trees, requestId);
+      git(path, "commit", "-q", "--allow-empty", "-m", "Work " + requestId);
+      this.end(this.agent(requestId));
+    },
+    openPull({ requestId }: ApprovedLaunch, more: Partial<PR> = {}) {
+      const branch = launchBranch(requestId);
+      git(root, "update-ref", "refs/remotes/origin/" + branch, branch);
+      state.pull = {
+        ...{ number: 7, title: "Change", branch, baseRefName: "main" },
+        url: "https://github.com/example/app/pull/7",
+        headRefOid: git(root, "rev-parse", branch),
+        ...{ isCrossRepository: false, review: "unknown", draft: false },
+        ...more,
+      };
+    },
+    async run(id?: string) {
+      const { runs } = (await ducky.read()).workflows!;
+      return id ? runs.find((r) => r.id === id)! : runs[0];
+    },
+    async at() {
+      const { state } = await this.run();
+      return state.kind === "ready"
+        ? state.kind
+        : state.kind + " " + state.step;
+    },
+    news: async () =>
+      (await ducky.read())
+        .activity!.map((a) => a.kind)
+        .filter((kind) => !kind.startsWith("pr-") && kind !== "task-added")
+        .reverse(),
+    sql(command: string, ...values: string[]) {
+      const db = new DatabaseSync(services.dbPath!);
+      db.prepare(command).run(...values);
+      db.close();
+    },
+    // Until the review runs.
+    async reviewing(more: Partial<PR> = {}) {
+      const request = await this.launch();
+      this.write(request);
+      await ducky.observe();
+      if (request.workflow!.open) this.end(this.agent(request.requestId));
+      this.openPull(request, more);
+      await ducky.observe();
+      assert.equal(state.started.length, 2);
+      return request;
+    },
+  };
+  return w;
+}
+
+export type World = Awaited<ReturnType<typeof world>>;
+
+export const automatic = { openPR: true };
+
+export const reasonOf = async (w: World, id?: string) => {
+  const { state } = await w.run(id);
+  assert.ok(state.kind === "stopped", JSON.stringify(state));
+  assert.ok(state.at);
+  return state.reason;
+};
+
+export const noteOf = async (w: World) => {
+  const { state } = await w.run();
+  assert.ok(state.kind === "waiting", JSON.stringify(state));
+  return state.note ?? "";
+};
+
+export const review = ({ workflow }: ApprovedLaunch) =>
+  "agent-" + workflow!.review!.requestId;

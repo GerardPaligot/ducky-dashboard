@@ -12,6 +12,3 @@
 .publish .muted {
   margin: 0;
 }
-.publish + .session {
-  border-top: 1px solid var(--stroke);
-}

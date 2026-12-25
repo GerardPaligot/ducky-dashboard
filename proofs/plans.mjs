@@ -92,11 +92,11 @@ await proveDemo(async (demo) => {
 
   // A pause holds a plan whose condition is met. It starts after the pause.
   const toggle = page.getByRole("switch", { name: /Start planned agents/ });
-  await button("Settings").click();
+  await button("Agents").click();
   await toggle.click();
   await page.getByText("Paused", { exact: true }).waitFor();
   await toggle.scrollIntoViewIfNeeded();
-  await shot("settings-dark");
+  await shot("agents-dark");
   await overview();
   await waiting.getByText("Planned starts are paused. Nothing").waitFor();
   await openPlan("Let people edit shortcuts");
@@ -106,7 +106,7 @@ await proveDemo(async (demo) => {
     .waitFor();
   assert.equal(await agentRow("Implement a task").count(), 0);
   await shot("paused-dark");
-  await button("Settings").click();
+  await button("Open Agents").click();
   await toggle.click();
   await overview();
   await agentRow("Implement a task").getByText("Working").waitFor();

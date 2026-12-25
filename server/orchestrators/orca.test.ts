@@ -651,7 +651,7 @@ async function upgrade(t: TestContext, conflict: boolean) {
     return rows;
   };
 
-  // Saving Settings before Paseo answers must not drop the old selection.
+  // Saving Local projects before Paseo answers must not drop the old selection.
   f.paseo.down = Error();
   const offline = await serve(t, f, dbPath);
   assert.ok(

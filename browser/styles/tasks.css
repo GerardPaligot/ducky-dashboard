@@ -104,6 +104,25 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.task-panel .session {
+  border-top: 1px solid var(--stroke);
+}
+.task-panel .session .row {
+  border-top: 0;
+  grid-template-columns: auto minmax(0, 1fr) 124px;
+}
+.task-panel .session b {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.task-panel .session .agent-link {
+  padding: 7px;
+}
+@media (min-width: 671px) {
+  .task-panel section:has(.agent-link) .session:not(:has(.agent-link)) .row {
+    padding-right: 138px;
+  }
+}
 .task-pr > div {
   padding: 0 6px 12px 32px;
 }

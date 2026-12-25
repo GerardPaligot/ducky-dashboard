@@ -1,5 +1,6 @@
 // One line for each dialog, in alphabetical order.
 export { bot } from "./BotPanel.tsx";
+export { cleanUp } from "./CleanUp.tsx";
 export { compare } from "./Compare.tsx";
 export { finish } from "./ConfirmFinished.tsx";
 export { merge } from "./ConfirmMerge.tsx";

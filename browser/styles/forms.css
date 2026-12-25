@@ -18,7 +18,7 @@
   min-width: 0;
 }
 .select-project input,
-.project-form input[type="radio"] {
+.project-form input:is([type="radio"], [type="checkbox"]) {
   accent-color: var(--primary);
   width: 15px;
   height: 15px;
@@ -61,7 +61,7 @@
   cursor: pointer;
   overflow-wrap: break-word;
 }
-.project-form input:not([type="radio"]) {
+.project-form input:not([type="radio"], [type="checkbox"]) {
   margin-bottom: 6px;
 }
 .launch-form {
@@ -135,6 +135,29 @@
   margin: 0;
   accent-color: var(--primary);
 }
+.default-orchestrator {
+  padding: 14px 18px;
+}
+.default-orchestrator label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  font-weight: 560;
+}
+.default-orchestrator select {
+  border: 1px solid var(--stroke);
+  border-radius: 5px;
+  min-width: 120px;
+  padding: 8px;
+  background: var(--bg);
+}
+.default-orchestrator small {
+  display: block;
+  color: var(--dim);
+  font-size: 12px;
+  margin-top: 8px;
+}
 .notification-choices small {
   white-space: normal;
 }
@@ -142,6 +165,9 @@
   .select-project {
     padding: 10px;
     gap: 8px;
+  }
+  .default-orchestrator {
+    padding: 10px;
   }
 }
 @media (max-width: 500px) {

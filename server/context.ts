@@ -116,6 +116,7 @@ export function createContext(services: Services, publicOrigin?: string) {
       agents.linkedAgents,
       directory,
       snapshots.projectSnapshot,
+      overview.recent,
     ),
     // A linked project where an agent can start now, or what to answer without it.
     async findProject(id: string) {

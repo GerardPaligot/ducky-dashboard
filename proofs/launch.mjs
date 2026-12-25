@@ -95,6 +95,16 @@ try {
           ],
         },
       });
+    if (url.pathname === "/api/folder")
+      return route.fulfill({
+        json: {
+          ...{ id: source.id, name: source.name, enabled: true },
+          repository: source.repository,
+          tools: ["paseo", "orca"].map((id) => ({ id, known: true })),
+          workspaces: source.workspaces,
+          links: [{ ...project, gone: false }],
+        },
+      });
     if (url.pathname === "/api/asana-projects") {
       searches++;
       return route.fulfill({
@@ -174,20 +184,20 @@ try {
 
   await page.goto(base + "/#projects");
   await page.reload();
-  await page.getByRole("button", { name: "New project" }).first().click();
+  await page.getByRole("button", { name: "Add project" }).first().click();
   await dialog.getByLabel("Asana", { exact: true }).check();
   await dialog.getByText("Roadmap").click();
   await dialog.getByLabel("Workspace name").fill("Sample");
-  await losesOrca("Create project", "project-tool-missing");
+  await losesOrca("Add to Ducky", "project-tool-missing");
   await dialog.getByText("Proof", { exact: false }).last().waitFor();
   const roadmap = { tracker: "asana", kind: "project", id: "8" };
   assert.deepEqual(sent.at(-1), ["/api/projects", "orca", roadmap]);
 
   searches = 0;
   await page.reload();
-  await page.getByRole("button", { name: "New project" }).first().click();
+  await page.getByRole("button", { name: "Add project" }).first().click();
   await dialog.getByText("Issues of example/app").waitFor();
-  await button("Create project").click();
+  await button("Add to Ducky").click();
   await dialog.getByText("Proof", { exact: false }).last().waitFor();
   assert.deepEqual(sent.at(-1), [
     "/api/projects",

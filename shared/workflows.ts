@@ -5,12 +5,15 @@ import { type Agent } from "./schema/agents.ts";
 import { type Bot } from "./schema/bots.ts";
 import { type Commenter } from "./schema/comments.ts";
 import {
+  type ApprovedLaunch,
   type Assignment,
   type LaunchRequest,
   type NextSteps,
 } from "./schema/launch.ts";
 import { profileOf, type ProfileId } from "./schema/profiles.ts";
 import { type DuckyProject } from "./schema/projects.ts";
+import { type PR } from "./schema/pulls.ts";
+import { type Snapshot } from "./schema/snapshot.ts";
 import {
   author,
   type Run,
@@ -20,15 +23,18 @@ import {
   type Workflow,
 } from "./schema/workflows.ts";
 
-// What starts a bot, in the order of the work. A new trigger is a new line.
-export const triggers: {
+export type Trigger = {
   id: TriggerId;
   title: string;
   // The only job that fits.
   job: ProfileId;
   // The agent that wrote the code can do it too.
   author: boolean;
-}[] = [
+};
+
+// What starts a bot, in the order of the work. Conflicts can come at any time. A new
+// trigger is a new line.
+export const triggers: Trigger[] = [
   {
     id: "review",
     title: "A pull request opens",
@@ -41,6 +47,12 @@ export const triggers: {
     job: "review-fixer",
     author: true,
   },
+  {
+    id: "conflicts",
+    title: "A pull request has conflicts",
+    job: "conflict-fixer",
+    author: true,
+  },
 ];
 
 export const stepNames: Record<StepId, string> = {
@@ -48,6 +60,7 @@ export const stepNames: Record<StepId, string> = {
   open: "Open the pull request",
   review: "Review it",
   fix: "Fix the findings",
+  conflicts: "Fix the conflicts",
 };
 
 export const authorName = "The bot that wrote the code";
@@ -133,6 +146,11 @@ export const fillBlanks = (
     .replaceAll(blanks.revision, revision)
     .replaceAll(blanks.findings, findings.join(", "));
 
+const severalTimes = (
+  { requestId: _, ...step }: ApprovedLaunch,
+  requestIds: string[],
+) => ({ ...step, requestIds });
+
 // The steps that follow a launch, as the form shows them and the server checks them.
 export function stepsAfter(
   request: LaunchRequest,
@@ -151,7 +169,9 @@ export function stepsAfter(
     base: string;
     // Who posts the comments of the reviewer.
     comments?: Commenter;
-    ids: Record<Exclude<StepId, "code">, string>;
+    ids: Record<Exclude<StepId, "code" | "conflicts">, string> & {
+      conflicts: string[];
+    };
   },
 ): NextSteps {
   const { repository } = project;
@@ -172,9 +192,11 @@ export function stepsAfter(
     ],
     tasks: [],
   };
-  const prompted = (step: LaunchRequest) => {
+  // The prompt of a message can differ from the one of a new agent.
+  const prompted = (step: LaunchRequest, existingAgentId?: string) => {
     const filled = {
       ...step,
+      existingAgentId,
       prNumber: unknown.prNumber,
       revision: unknown.revision,
     };
@@ -194,6 +216,25 @@ export function stepsAfter(
     });
   const reviewer = botAt("review", workflow, bots);
   const fixer = botAt("fix", workflow, bots);
+  const solver = botAt("conflicts", workflow, bots);
+  // The agent that writes the code. It keeps its own setup.
+  const byAuthor = (requestId: string, profile: ProfileId) =>
+    prompted(
+      {
+        requestId,
+        orchestrator: request.orchestrator,
+        projectId: request.projectId,
+        profile,
+        provider: request.provider,
+        instructions: "",
+      },
+      "author",
+    );
+  const [first] = ids.conflicts;
+  const solving =
+    workflow.conflicts === author
+      ? byAuthor(first, "conflict-fixer")
+      : solver && byBot(first, solver);
   // Without comments on GitHub, there is nothing to send.
   const posts = !!reviewer?.comments;
   return {
@@ -215,22 +256,24 @@ export function stepsAfter(
     fix: !posts
       ? undefined
       : workflow.fix === author
-        ? prompted({
-            requestId: ids.fix,
-            orchestrator: request.orchestrator,
-            projectId: request.projectId,
-            profile: "findings-fixer",
-            provider: request.provider,
-            instructions: "",
-          })
+        ? byAuthor(ids.fix, "findings-fixer")
         : fixer && byBot(ids.fix, fixer),
+    conflicts: solving && severalTimes(solving, ids.conflicts),
   };
 }
 
-export function showRun({ next, done: _, ...run }: Run): ShownRun {
-  const { open, review, fix } = next;
+export function showRun(
+  { next, done: _, settled: __, ...run }: Run,
+  // Whether this launch was started.
+  started: (requestId: string) => boolean = () => false,
+): ShownRun {
+  const { open, review, fix, conflicts } = next;
   return {
     ...run,
+    conflicts: conflicts && {
+      by: conflicts.bot?.id ?? author,
+      requestIds: conflicts.requestIds.filter(started),
+    },
     steps: [
       { id: "code", by: run.botId, requestId: run.id },
       { id: "open", by: open ? author : "you", requestId: open?.requestId },
@@ -260,16 +303,78 @@ export function showRun({ next, done: _, ...run }: Run): ShownRun {
 export const unresolved = ({ threads }: Findings) =>
   threads.filter((t) => !t.resolved).length;
 
+// A ready task can still get conflicts, so its workflow goes on until its pull request
+// is merged or closed.
+export const isWatching = ({
+  state,
+  dismissed,
+  conflicts,
+}: Pick<ShownRun, "state" | "dismissed" | "conflicts">) =>
+  state.kind === "ready" && !dismissed && !!conflicts;
+
+// It ended, and the owner did not take it out of what needs them.
+export const needsLook = ({ dismissed, seen, state }: ShownRun) =>
+  state.kind !== "waiting" && !dismissed && !seen;
+
+export const canStop = (run: ShownRun) =>
+  run.state.kind === "waiting" || isWatching(run);
+
+// Whether a workflow takes care of the conflicts of this pull request, so they do not
+// need the owner. `data` is the overview.
+export function handlesConflicts(
+  pr: Pick<
+    PR,
+    "url" | "branch" | "isCrossRepository" | "draft" | "intoDefault"
+  >,
+  {
+    workflows,
+    projects,
+    plans,
+    fixes,
+  }: Pick<Snapshot, "workflows" | "projects" | "plans" | "fixes">,
+) {
+  const url = pr.url.toLowerCase();
+  const run = workflows?.runs.find(
+    (r) =>
+      !r.dismissed &&
+      r.conflicts &&
+      // It keeps its pull request only once the author ended. Until then, only its own
+      // branch leads to it.
+      (r.pull
+        ? r.pull.url.toLowerCase() === url
+        : pr.branch === launchBranch(r.id) && pr.isCrossRepository === false),
+  );
+  if (!run || !(goesOn(run) || isWatching(run))) return false;
+  const { state } = run;
+  if (
+    state.kind === "waiting" &&
+    state.step === "conflicts" &&
+    fixes?.some((f) => f.url.toLowerCase() === url && f.state === "fixing")
+  )
+    return true;
+  const project = projects?.find((p) => p.id === run.projectId);
+  return (
+    !!project &&
+    workflowOf(workflows?.saved, project.sourceId).on &&
+    !plans?.paused &&
+    !pr.draft &&
+    pr.intoDefault !== false
+  );
+}
+
 // The next step can start, or runs, without the owner.
 export const goesOn = ({ state }: Pick<ShownRun, "state">) =>
   state.kind === "waiting" && !state.you;
 
 // The agents that did a step of a workflow.
 export function agentsOf(
-  { steps }: Pick<ShownRun, "steps">,
+  { steps, conflicts }: Pick<ShownRun, "steps" | "conflicts">,
   assignments: Assignment[] = [],
 ) {
-  const ids = steps.map((s) => s.requestId);
+  const ids = [
+    ...steps.map((s) => s.requestId),
+    ...(conflicts?.requestIds ?? []),
+  ];
   return new Set(
     assignments
       .filter((a) => ids.includes(a.requestId))
@@ -286,6 +391,9 @@ export function followedAs(
 ): "next" | "ready" | undefined {
   const mine = runs.filter((r) => agentsOf(r, assignments).has(agent.id));
   if (mine.some(goesOn)) return "next";
+  // Its agents ended long ago. Only its conflicts wait for the owner.
+  if (mine.some(({ result, state }) => result && state.kind === "waiting"))
+    return "ready";
   if (
     mine.some(
       ({ state }) =>
@@ -301,7 +409,7 @@ const findings = (count: number) =>
   `${count} ${count === 1 ? "finding stays" : "findings stay"} open`;
 
 // What to say about a workflow, in a list and on its task.
-export function runLabel({ state, pull }: ShownRun): {
+export function runLabel({ state, steps, pull }: ShownRun): {
   tone: string;
   label: string;
   detail?: string;
@@ -319,6 +427,10 @@ export function runLabel({ state, pull }: ShownRun): {
                 ? findings(state.open) + "."
                 : "No finding is open.",
             state.note,
+            state.solved &&
+              (steps.some((s) => s.id === "review")
+                ? "Conflicts were solved after the review."
+                : "Its conflicts were solved."),
           ]
             .filter(Boolean)
             .join(" ") || undefined,
@@ -335,6 +447,7 @@ export function runLabel({ state, pull }: ShownRun): {
         open: "Opening the pull request",
         review: pull ? `Reviewing #${pull.number}` : "Reviewing",
         fix: "Fixing the findings",
+        conflicts: "Fixing conflicts",
       }[state.step];
       return {
         tone: state.you ? "waiting" : "running",
@@ -347,12 +460,17 @@ export function runLabel({ state, pull }: ShownRun): {
 
 // What each step of a workflow became.
 export function stepState(run: ShownRun, id: StepId) {
-  const { state, steps } = run;
-  if (state.kind === "ready")
+  const { result, state, steps } = run;
+  if (state.kind === "ready" || result) {
+    const { fixed } = state.kind === "ready" ? state : result!;
     // Without a finding, nobody had to fix anything.
-    return id === "fix" && !state.fixed ? "skipped" : "done";
-  const at = steps.findIndex((s) => s.id === state.step);
+    return id === "fix" && !fixed ? "skipped" : "done";
+  }
   const place = steps.findIndex((s) => s.id === id);
+  // They are solved before the review starts.
+  if (state.step === "conflicts")
+    return ["code", "open"].includes(id) ? "done" : "next";
+  const at = steps.findIndex((s) => s.id === state.step);
   if (place < at) return "done";
   if (place > at) return "next";
   return state.kind === "stopped" ? "stopped" : "now";

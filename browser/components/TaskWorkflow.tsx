@@ -9,6 +9,7 @@ import {
   Square,
   X,
 } from "lucide-react";
+import { conflictLimit } from "../../shared/schema/launch.ts";
 import {
   author,
   type ShownRun,
@@ -16,6 +17,8 @@ import {
 } from "../../shared/schema/workflows.ts";
 import {
   authorName,
+  canStop,
+  needsLook,
   runLabel,
   stepNames,
   stepState,
@@ -41,6 +44,7 @@ const byHand: Record<StepId, string> = {
   open: "You can still choose Open PR on its agent.",
   review: "You can still choose Review PR on its pull request.",
   fix: "You can still send the findings, or choose Address feedback on its pull request.",
+  conflicts: "You can still choose Fix conflicts on its pull request.",
 };
 
 // Who does a step. A bot that was deleted keeps its name.
@@ -51,6 +55,48 @@ export function StepBot({ by }: { by?: string }) {
   if (!by) return "An agent without a bot";
   const bot = data.bots?.find((b) => b.id === by);
   return bot ? <BotTag bot={bot} /> : "A bot that was deleted";
+}
+
+// When a bot solves the conflicts, and how many times it already did. It is not a
+// step, because it can happen at any time.
+function Solver({ run }: { run: ShownRun }) {
+  const { conflicts, dismissed, state } = run;
+  if (!conflicts) return null;
+  const here = "step" in state && state.step === "conflicts";
+  const times = conflicts.requestIds.length;
+  const { icon: Icon, tone } = here
+    ? states[state.kind === "stopped" ? "stopped" : "now"]
+    : states.next;
+  return (
+    <>
+      <h4 className="any-time">If it gets conflicts</h4>
+      <ul aria-label="If it gets conflicts">
+        <li>
+          <Icon className={tone} aria-hidden />
+          <span>
+            <b>{stepNames.conflicts}</b>
+            <small>
+              <StepBot by={conflicts.by} />
+            </small>
+            <small>
+              {times
+                ? `Started ${times} of at most ${conflictLimit} times`
+                : `Not started yet, at most ${conflictLimit} times`}
+            </small>
+          </span>
+          <span className={tone}>
+            {here
+              ? state.kind === "stopped"
+                ? states.stopped.label
+                : states.now.label
+              : dismissed || state.kind === "stopped"
+                ? "Off"
+                : "Watching"}
+          </span>
+        </li>
+      </ul>
+    </>
+  );
 }
 
 function Run({ run }: { run: ShownRun }) {
@@ -86,8 +132,9 @@ function Run({ run }: { run: ShownRun }) {
           );
         })}
       </ol>
+      <Solver run={run} />
       {state.kind === "stopped" && <p>{byHand[state.step]}</p>}
-      {state.kind === "waiting" ? (
+      {canStop(run) && (
         <>
           <button
             className="secondary"
@@ -97,10 +144,15 @@ function Run({ run }: { run: ShownRun }) {
             <Square />
             Stop the workflow
           </button>
-          <small>No other step starts. An agent that is working goes on.</small>
+          <small>
+            {state.kind === "ready"
+              ? "Then no bot fixes its conflicts any more."
+              : "No other step starts. An agent that is working goes on."}
+          </small>
         </>
-      ) : (
-        !run.dismissed && (
+      )}
+      {needsLook(run) && (
+        <>
           <button
             className="secondary"
             disabled={change.busy}
@@ -109,7 +161,12 @@ function Run({ run }: { run: ShownRun }) {
             <X />
             Dismiss
           </button>
-        )
+          {canStop(run) && (
+            <small>
+              It leaves Needs attention. Ducky still watches for conflicts.
+            </small>
+          )}
+        </>
       )}
       {change.error && (
         <p role="alert" className="failed">

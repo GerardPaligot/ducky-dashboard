@@ -42,7 +42,7 @@ export const notifications: Routes = ({ devices, notify }) => {
           !(await notify(to, {
             title: "Notifications are on",
             body: "Ducky will tell you here when something needs you.",
-            path: "/#settings",
+            path: "/#devices",
           }).catch(() => false))
         )
           return refuse(

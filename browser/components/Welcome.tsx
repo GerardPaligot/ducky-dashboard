@@ -1,4 +1,4 @@
-import { ArrowRight, Settings2 } from "lucide-react";
+import { ArrowRight, FolderCog } from "lucide-react";
 import { useDucky } from "../lib/ducky.ts";
 
 // Until a project is selected, there is nothing to follow.
@@ -9,8 +9,8 @@ export function Welcome() {
   // A tool that does not answer may still know projects.
   if (!sources?.length && (errors.paseo || errors.orca)) return null;
   return (
-    <button className="panel welcome" onClick={() => go("Settings")}>
-      <Settings2 />
+    <button className="panel welcome" onClick={() => go("Local projects")}>
+      <FolderCog />
       <span>
         <b>Choose projects</b>
         <small>Include agents and workspaces in Ducky.</small>

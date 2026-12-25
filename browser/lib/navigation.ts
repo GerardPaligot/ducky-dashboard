@@ -17,6 +17,9 @@ export type Overlay = {
   [Kind in keyof Dialogs]: { kind: Kind } & PropsOf<Dialogs[Kind]>;
 }[keyof Dialogs];
 
+export const pageHash = (name: Page) =>
+  "#" + name.toLowerCase().replaceAll(" ", "-");
+
 export function projectRoute() {
   const [, projectId, task] =
     location.hash.match(/^#projects\/([a-zA-Z0-9_-]+)(?:\/tasks\/([^/]+))?$/) ??

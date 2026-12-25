@@ -185,6 +185,24 @@ export function createSources(read: Read, log?: FailureLog) {
     undefined,
     1024,
   );
+  // Undefined when the task does not exist, or is hidden from this account.
+  const taskStates = byKey(
+    watched(
+      (id) => (trackerOf(id) === "asana" ? "Asana" : "GitHub"),
+      "task state",
+      async (id: string) => {
+        if (trackerOf(id) === "asana") {
+          const task = await readRelated(read, id);
+          return task && (task.completed ? "complete" : "open");
+        }
+        const issue = await findIssue(read, id);
+        return issue && (issue.state === "CLOSED" ? "complete" : "open");
+      },
+    ),
+    (state) => (state === "complete" ? 300 : 60),
+    undefined,
+    1024,
+  );
   const branches = createBranches(read);
   const findings = createFindings(
     watched("GitHub", "findings", (repository: string, number: number) =>
@@ -414,6 +432,11 @@ export function createSources(read: Read, log?: FailureLog) {
     if (state !== "OPEN") return;
     const pr = await assignedPRs(repository.toLowerCase() + "#" + number, late);
     return pr && notMerged([pr])[0];
+  }
+  // `fresh` is for a decision that must not rest on an old answer.
+  function readTaskState(id: string, fresh = false) {
+    if (fresh) taskStates.forget(id);
+    return taskStates(id);
   }
   // A link to a pull request that was merged or closed says nothing about the
   // work that is left. One that cannot be read may be open.
@@ -945,6 +968,7 @@ export function createSources(read: Read, log?: FailureLog) {
     readSources,
     readTaskDetail,
     readTaskPRs,
+    readTaskState,
     readTrace,
     searchAsanaProjects,
     settleMerge,

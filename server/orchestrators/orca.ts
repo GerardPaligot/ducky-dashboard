@@ -428,6 +428,11 @@ export function createOrca(run: typeof orca = orca): Orchestrator {
         })),
       );
     },
+    async addProject(root) {
+      z.object({ repo: z.object({ id: z.string().min(1) }) }).parse(
+        await run(["repo", "add", "--path", root]),
+      );
+    },
     async createWorkspace(source, base, branch, title) {
       const { worktree } = z
         .object({ worktree: created })

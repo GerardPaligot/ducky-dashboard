@@ -26,6 +26,16 @@ function reload() {
 
 export type Update = ReturnType<typeof useUpdate>;
 
+// What the owner should know about updates, wherever they are in Ducky.
+export function updateLabel(status: Update["status"]) {
+  const { offer, run } = status ?? {};
+  if (run?.active) return "Updating…";
+  if (!offer) return undefined;
+  return run?.step === "failed" && run.commit === offer.commit
+    ? "Update failed"
+    : "Update available";
+}
+
 // Follows the version of Ducky, and reloads the page when another one is live.
 export function useUpdate(
   report: (text: string) => void,
@@ -73,5 +83,11 @@ export function useUpdate(
     sessionStorage.setItem(reloaded, "1");
     reload();
   }, [live.dataUpdatedAt]);
-  return { status: live.data, restarting, refresh: () => live.refetch() };
+  return {
+    status: live.data,
+    // Ducky was asked, and there is no answer to show.
+    unread: live.isFetched && live.data === undefined,
+    restarting,
+    refresh: () => live.refetch(),
+  };
 }
