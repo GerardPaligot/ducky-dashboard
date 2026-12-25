@@ -3,7 +3,7 @@
   container-type: inline-size;
 }
 .pull {
-  grid-template-columns: 57px minmax(0, 1fr) 146px 91px 135px;
+  grid-template-columns: 57px minmax(0, 1fr) 138px 91px 112px;
 }
 .pull code {
   color: var(--accent);
@@ -30,7 +30,7 @@
 }
 .stack ~ *,
 * ~ .stack,
-.stack .row {
+.stack .session {
   border-top: 1px solid var(--stroke);
 }
 .stack p {
@@ -46,7 +46,7 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
-@container (max-width: 859px) {
+@container (max-width: 929px) {
   .pull {
     grid-template-columns: auto minmax(0, 1fr) auto;
   }
@@ -59,8 +59,8 @@
     justify-self: end;
   }
 }
-@container (min-width: 860px) {
+@container (min-width: 930px) {
   .pull.named {
-    grid-template-columns: 132px minmax(0, 1fr) 146px 91px 135px;
+    grid-template-columns: 132px minmax(0, 1fr) 138px 91px 112px;
   }
 }

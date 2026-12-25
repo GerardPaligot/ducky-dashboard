@@ -8,6 +8,9 @@ export const repositoryOf = (url: string) =>
     .match(/^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\//i)?.[1]
     ?.toLowerCase();
 
+// One that merges such a branch is a release, not a change to build on.
+export const longLived = new Set(["main", "master", "develop"]);
+
 // The PR an agent's number refers to. A bare number is only trusted when no other
 // repository's PR shares it, so list order never decides the match.
 export function agentPR<P extends Pick<PR, "number" | "url">>(
@@ -38,6 +41,21 @@ export const onBranch = (
 export function agentPRs(agent: Agent, prs: PR[]): PR[] {
   const named = agentPR(agent, prs);
   return prs.filter((p) => p === named || agent.branchPRs?.includes(p.url));
+}
+
+// The pull requests that an agent works on. Without one of its own, it is the only
+// one of its task.
+export function agentPulls(
+  agent: Agent,
+  data: Pick<Snapshot, "assignments" | "prs" | "tasks">,
+): PR[] {
+  const own = agentPRs(agent, data.prs);
+  // One of its own that is not listed must not send it to another.
+  if (own.length || agent.prNumber || agent.branchPRs?.length) return own;
+  return assignedTaskIds(agent, data).flatMap((id) => {
+    const all = taskPRs(id, data);
+    return all.length === 1 ? all : [];
+  });
 }
 
 export function linksTask(pr: PR, task: Pick<Task, "id" | "prUrls">): boolean {

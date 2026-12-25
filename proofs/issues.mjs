@@ -285,7 +285,7 @@ await proveDemo(async (demo) => {
   await button("Light mode").click();
   await button("Projects").click();
   await map.getByRole("button", { name: /^notes/ }).click();
-  await map.getByRole("button", { name: /^All 4/ }).waitFor();
+  await map.getByRole("button", { name: /^All 5/ }).waitFor();
   await rows
     .filter({ hasText: "Resolve edits made offline" })
     .getByText("#15", { exact: true })
@@ -299,7 +299,7 @@ await proveDemo(async (demo) => {
   await wide();
   await tabs.getByText("Pull requests").click();
   await map.getByText("Merge edits made offline").waitFor();
-  assert.equal(await map.locator(".pull").count(), 2);
+  assert.equal(await map.locator(".pull").count(), 3);
   await tabs.getByText("Tasks").click();
   await map.getByText("Export a note as Markdown").click();
   await dialog.getByText(/Opened by sample-reader/).waitFor();

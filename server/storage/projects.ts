@@ -9,7 +9,9 @@ import {
   type DuckyProject,
   type SourceProject,
 } from "../../shared/schema/projects.ts";
+import { profiles } from "../../shared/schema/profiles.ts";
 import { publication, type Publication } from "../../shared/schema/publish.ts";
+import { type GlobalRequest } from "../../shared/schema/runs.ts";
 
 // A checkout path, possibly prefixed with its host. Anything else is an old Paseo id.
 const isPath = (column: string) =>
@@ -108,8 +110,9 @@ export function openProjects(path: string) {
       UNIQUE (agentId, previousUpdate)
     ) STRICT;
   `);
-  if (!hasColumn("globalRuns", "taskId"))
-    db.exec("ALTER TABLE globalRuns ADD COLUMN taskId TEXT");
+  for (const name of ["taskId", "askedAt", "profile"])
+    if (!hasColumn("globalRuns", name))
+      db.exec(`ALTER TABLE globalRuns ADD COLUMN ${name} TEXT`);
   function transaction(write: () => void) {
     db.exec("BEGIN IMMEDIATE");
     try {
@@ -133,23 +136,31 @@ export function openProjects(path: string) {
             requestId: z.string(),
             agentId: z.string().nullable(),
             taskId: z.string(),
+            // Absent for a run of an older version.
+            askedAt: z.string().nullable(),
+            profile: z.enum(profiles.map((p) => p.id)).nullable(),
           }),
         )
         .parse(
           db
             .prepare(
-              "SELECT requestId,agentId,taskId FROM globalRuns WHERE taskId IS NOT NULL ORDER BY rowid DESC",
+              "SELECT requestId,agentId,taskId,askedAt,profile FROM globalRuns WHERE taskId IS NOT NULL ORDER BY rowid DESC",
             )
             .all(),
         );
     },
-    reserveGlobal(requestId: string, digest: string, taskId?: string) {
+    reserveGlobal(
+      { requestId, taskId, profile }: GlobalRequest,
+      digest: string,
+      askedAt: string,
+    ) {
       return (
         db
           .prepare(
-            "INSERT INTO globalRuns(requestId,digest,taskId) VALUES (?,?,?) ON CONFLICT(requestId) DO NOTHING",
+            "INSERT INTO globalRuns(requestId,digest,taskId,askedAt,profile) VALUES (?,?,?,?,?) ON CONFLICT(requestId) DO NOTHING",
           )
-          .run(requestId, digest, taskId ?? null).changes === 1
+          .run(requestId, digest, taskId ?? null, askedAt, profile).changes ===
+        1
       );
     },
     confirmGlobal(requestId: string, agentId: string) {
@@ -226,16 +237,19 @@ export function openProjects(path: string) {
           db.prepare(`DELETE FROM ${table} WHERE requestId=?`).run(requestId);
       });
     },
-    // The latest request of each agent, unless GitHub has its work since.
-    publications(): Publication[] {
+    // The latest request of each agent.
+    lastPublications(): Publication[] {
       return db
         .prepare(
           `SELECT record FROM publications WHERE rowid IN
           (SELECT max(rowid) FROM publications GROUP BY agentId)`,
         )
         .all()
-        .map(toPublication)
-        .filter((p) => !p.done);
+        .map(toPublication);
+    },
+    // The same, unless GitHub has its work since.
+    publications(): Publication[] {
+      return this.lastPublications().filter((p) => !p.done);
     },
     // Null when the ID belongs to another request.
     previousPublication(requestId: string, digest: string) {

@@ -1,5 +1,6 @@
 import { CircleCheck, GitPullRequest } from "lucide-react";
 import { useDucky } from "../lib/ducky.ts";
+import { MergeButton } from "../components/Merge.tsx";
 import { reviewLabel } from "../lib/labels.ts";
 import { Checks, Empty, Status } from "../components/ui.tsx";
 import { type Open } from "../lib/navigation.ts";
@@ -42,23 +43,26 @@ function Pull({
 }: List & { pr: PR; on?: PR; agents?: Agent[] }) {
   const several = list.some((p) => pullRepository(repositoryOf(p.url), data));
   return (
-    <button
-      className={"row pull" + (several ? " named" : "")}
-      onClick={() => open(prEntry(pr))}
-    >
-      <code>
-        <span>{pullRepository(repositoryOf(pr.url), data)}</span> #{pr.number}
-      </code>
-      <b>
-        {pr.title}
-        {on && <small>on #{on.number}</small>}
-      </b>
-      <AgentCount agents={agents} />
-      <Checks pr={pr} />
-      <span className={"review " + pr.review}>
-        {pr.draft ? "Draft" : reviewLabel[pr.review]}
-      </span>
-    </button>
+    <div className="session">
+      <button
+        className={"row pull" + (several ? " named" : "")}
+        onClick={() => open(prEntry(pr))}
+      >
+        <code>
+          <span>{pullRepository(repositoryOf(pr.url), data)}</span> #{pr.number}
+        </code>
+        <b>
+          {pr.title}
+          {on && <small>on #{on.number}</small>}
+        </b>
+        <AgentCount agents={agents} />
+        <Checks pr={pr} />
+        <span className={"review " + pr.review}>
+          {pr.draft ? "Draft" : reviewLabel[pr.review]}
+        </span>
+      </button>
+      <MergeButton pr={pr} />
+    </div>
   );
 }
 

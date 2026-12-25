@@ -477,7 +477,7 @@ export function createPlanner(
   }
 
   // A click. It needs no condition, no free place and no switch.
-  async function startNow(id: string) {
+  async function startNow(id: string, askedAt: string) {
     const plan = plans.get(id);
     if (!plan)
       return failure(404, "This plan was cancelled or already started.");
@@ -507,6 +507,7 @@ export function createPlanner(
       return await alone("start " + project.sourceId, () =>
         start(plan.request, catalog, {
           asApproved: true,
+          askedAt,
           gate: () => (plans.get(id) ? undefined : "This plan was cancelled."),
         }),
       );
@@ -538,11 +539,12 @@ export function createPlanner(
       );
     },
     async handle(value: PlanRequest) {
+      const askedAt = new Date().toISOString();
       switch (value.type) {
         case "create":
           return create(value);
         case "start":
-          return turn(value.id, () => startNow(value.id));
+          return turn(value.id, () => startNow(value.id, askedAt));
         case "cancel": {
           const plan = plans.get(value.id);
           if (

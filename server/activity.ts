@@ -1,4 +1,4 @@
-import { agentNeeds, prNeeds } from "../shared/attention.ts";
+import { agentOutcome, prNeeds } from "../shared/attention.ts";
 import { repositoryOf } from "../shared/links.ts";
 import { type Activity, type ActivityKind } from "../shared/schema/activity.ts";
 import { type PR } from "../shared/schema/pulls.ts";
@@ -56,7 +56,8 @@ export async function compare(
     tasks: seen?.tasks ?? [],
   };
   for (const agent of data.agents) {
-    const need = agentNeeds(agent);
+    // Stored even when it is cleared, so showing the agent again is not news.
+    const need = agentOutcome(agent);
     const before = seen?.agents[agent.id];
     next.agents[agent.id] = need ?? "";
     // Enabling a project reveals agents that finished long ago.
@@ -64,7 +65,7 @@ export async function compare(
       before === undefined
         ? Date.now() - Date.parse(agent.updatedAt) < recently
         : before !== need;
-    if (seen && need && news)
+    if (seen && need && news && !agent.cleared)
       found.push({ kind: need, item: "Agent:" + agent.id, title: agent.title });
   }
   for (const pr of data.prs) {

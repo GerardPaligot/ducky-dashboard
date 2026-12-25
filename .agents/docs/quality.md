@@ -6,6 +6,6 @@
 - Fix a bug by first writing a test that fails because of it.
 - Validate data where it enters: CLI output, request bodies, stored records. Trust the types after that.
 - Show a failure as a failure. An empty list means "nothing found", so never return one after an error.
-- Error messages say what the user can do. They never contain command output.
+- Error messages say what the user can do. They never contain command output. The only exception is the sentence that GitHub gives for a merge that it refused.
 - Prefer deleting code to adding options. Add an abstraction when a second caller exists.
 - Comment only a reason that the code cannot show. Keep it short.

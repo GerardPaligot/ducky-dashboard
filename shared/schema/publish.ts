@@ -34,10 +34,13 @@ export const publication = z.object({
   requestId: z.uuid(),
   agentId: id,
   sourceId: resourceId,
+  // The task of the work. Absent when Ducky did not know it.
+  taskId: text.optional(),
   prNumber: z.number().optional(),
   // Only for a new pull request.
   draft: z.boolean().optional(),
   status: z.enum(["started", "uncertain"]),
+  // When the owner asked for it.
   createdAt: text,
   // The `updatedAt` of the agent when the request was sent.
   previousUpdate: text,

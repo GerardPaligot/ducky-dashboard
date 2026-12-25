@@ -6,7 +6,7 @@ import {
 import { launchBranch } from "../../shared/launch.ts";
 import {
   agentPR,
-  agentPRs,
+  agentPulls,
   assignedTaskIds,
   linksTask,
   onBranch,
@@ -295,14 +295,7 @@ export function prAgents(data: Snapshot) {
     (a, b) => running(b) - running(a) || updated(b) - updated(a),
   );
   for (const agent of agents) {
-    let prs = agentPRs(agent, data.prs);
-    // One of its own that is not listed must not send it to another.
-    if (!prs.length && !agent.prNumber && !agent.branchPRs?.length)
-      prs = assignedTaskIds(agent, data).flatMap((id) => {
-        const all = taskPRs(id, data);
-        return all.length === 1 ? all : [];
-      });
-    for (const url of new Set(prs.map((p) => p.url)))
+    for (const url of new Set(agentPulls(agent, data).map((p) => p.url)))
       found.set(url, [...(found.get(url) ?? []), agent]);
   }
   return found;

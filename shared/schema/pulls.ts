@@ -6,6 +6,8 @@ const ci = z.enum(["pending", "passed", "failed", "unknown"]);
 export const pr = z.object({
   headRefOid: text.optional(),
   baseRefName: text.optional(),
+  // Its base is the default branch. Absent when Ducky could not read it.
+  intoDefault: z.boolean().optional(),
   number: z.number(),
   title: text,
   url: text,
@@ -26,16 +28,32 @@ export const pr = z.object({
   conflicts: z.boolean().optional(),
   // GitHub has not decided, so `conflicts` is its last known answer.
   conflictsUnsure: z.boolean().optional(),
+  // Whether GitHub allows a merge now. "queue" when the base branch has a merge
+  // queue, "leftover" when it was only made for a change that is merged. Absent when
+  // Ducky never read it.
+  mergeState: z
+    .enum([
+      "allowed",
+      "approval",
+      "blocked",
+      "behind",
+      "leftover",
+      "queue",
+      "unknown",
+    ])
+    .optional(),
   // The owner hid "No activity", and nothing has changed since.
   quietHidden: z.boolean().optional(),
   // Review threads from anyone. Absent when Ducky could not read them.
   unresolved: z.number().optional(),
 });
 
+export const pullUrl = text
+  .max(2048)
+  .regex(/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/[1-9]\d*$/);
+
 export const quietRequest = z.strictObject({
-  url: text
-    .max(2048)
-    .regex(/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/[1-9]\d*$/),
+  url: pullUrl,
   updatedAt: z.iso.datetime(),
 });
 
