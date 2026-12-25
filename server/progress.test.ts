@@ -89,6 +89,48 @@ test("A merged agent is remembered when its worktree is gone", async (t) => {
   assert.ok(f.state.wanted.includes(27));
 });
 
+test("An open pull request is still said when its worktree is gone", async (t) => {
+  const f = pushed();
+  f.state.outcomes = [outcome("OPEN")];
+  const s = await serve(t, f);
+  await label(s);
+  f.git(f.root, "worktree", "remove", "--force", f.tree);
+  assert.equal(await label(s), "PR #27 open");
+});
+
+test("A run after the merge leaves a result to read, also on another branch", async (t) => {
+  const f = pushed();
+  const chat = (updatedAt: string) => ({
+    ...f.orcaAgent("chat"),
+    activity: { unread: true },
+    updatedAt: Date.parse(updatedAt),
+  });
+  f.paseo.agents = [];
+  f.orca.rows[1].agents = [chat("2026-01-01")];
+  f.state.outcomes = [outcome("OPEN")];
+  const s = await serve(t, f);
+  await label(s, "chat");
+  f.state.outcomes = [outcome("MERGED")];
+  assert.equal(await label(s, "chat"), "Finished");
+  // The owner wrote to it in Orca, so Ducky has no request.
+  f.orca.rows[1].agents = [chat("2026-02-02")];
+  const { label: after, listed } = await read(s, "chat");
+  assert.deepEqual([after, listed], ["To read", true]);
+  f.git(f.tree, "checkout", "-q", "--detach");
+  assert.equal(await label(s, "chat"), "To read");
+});
+
+test("An agent is finished once all its tasks are completed", async (t) => {
+  const f = pushed({ labels: { asana: "42" } });
+  f.pr.branch = "topic";
+  f.pr.taskIds = ["43"];
+  const s = await serve(t, f);
+  f.state.completed = ["42"];
+  assert.equal(await label(s), "PR #7 open");
+  f.state.completed = ["42", "43"];
+  assert.equal(await label(s), "Finished");
+});
+
 test("Work that GitHub does not have needs the owner, also in a merged branch", async (t) => {
   const f = pushed();
   f.state.outcomes = [outcome("MERGED")];
@@ -132,6 +174,10 @@ test("Nothing is finished while Git or GitHub cannot be checked", async (t) => {
   const pulls = await read(s);
   assert.equal(pulls.label, "Not checked");
   assert.match(JSON.stringify(pulls.agent.progress), /pull requests/);
+  f.state.outcomes = [];
+  f.state.listError = "Unavailable";
+  assert.equal(await label(s), "Not checked");
+  f.state.listError = undefined;
   f.state.outcomes = [outcome("MERGED")];
   f.commit();
   f.github.down = true;

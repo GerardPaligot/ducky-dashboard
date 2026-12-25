@@ -82,6 +82,9 @@ export function fixture(followed?: string) {
     branchPRs: async (_repository: string, _branch: string) => [] as string[],
     // The pull requests of every branch and number. Absent when gh cannot tell.
     outcomes: [] as Outcome[] | undefined,
+    // The tasks that are completed, and the error of the pull request lists.
+    completed: [] as string[],
+    listError: undefined as string | undefined,
     // What the last read asked for.
     wanted: [] as (string | number)[],
     // The branches that the last read of each view asked for.
@@ -263,10 +266,10 @@ export async function serve(t: TestContext, f: Fixture, publicOrigin?: string) {
       tasks: [
         { id: "42", title: "Task", url: "" },
         { id: "43", title: "Other", url: "" },
-      ],
+      ].map((t) => ({ ...t, completed: f.state.completed.includes(t.id) })),
       prs: [f.pr],
       issues: [],
-      errors: {},
+      errors: { github: f.state.listError },
     });
   const { local, remote } = createDucky(
     {

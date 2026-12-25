@@ -72,6 +72,18 @@ test("An open pull request is read again at each refresh, a merged one is not", 
   assert.equal(queries.length, 2);
 });
 
+test("A closed pull request can open again", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 0 });
+  const pulls = { topic: [pull(1, { state: "CLOSED" })] };
+  const { read } = gitHub(pulls);
+  const state = async () =>
+    (await read("example/app", ["topic"]).get("topic")!)[0].state;
+  assert.equal(await state(), "CLOSED");
+  pulls.topic = [pull(1)];
+  t.mock.timers.tick(15_000);
+  assert.equal(await state(), "OPEN");
+});
+
 test("A failure of GitHub is not an empty answer, and is not asked again at once", async () => {
   let calls = 0;
   const read = createOutcomes(async () => {
