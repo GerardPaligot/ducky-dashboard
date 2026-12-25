@@ -43,6 +43,7 @@ import {
 } from "./asana.ts";
 import { createBranches } from "./branches.ts";
 import { byKey, cached, quietly, type Late } from "./cache.ts";
+import { createFindings, readThreads } from "./findings.ts";
 import {
   github,
   matchesRepo,
@@ -183,6 +184,11 @@ export function createSources(read: Read, log?: FailureLog) {
     1024,
   );
   const branches = createBranches(read);
+  const findings = createFindings(
+    watched("GitHub", "findings", (repository: string, number: number) =>
+      readThreads(read, repository, number),
+    ),
+  );
   const merges = createMerges(read);
   const readOutcomes = createOutcomes(read);
   let inFlight = 0;
@@ -841,6 +847,7 @@ export function createSources(read: Read, log?: FailureLog) {
       return news;
     },
     ...branches,
+    ...findings,
     checkIssues: (repository: string) => requireIssues(read, repository),
     forgetTasks,
     getAsanaProject,

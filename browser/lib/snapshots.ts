@@ -92,6 +92,7 @@ export function useSnapshots(projectId?: string, taskId?: string) {
   const known: Snapshot = {
     ...listed,
     publications: data.publications,
+    findings: data.findings,
     fixes: data.fixes,
     agents: listed.agents.map((a) => {
       const latest = data.agents.find((b) => b.id === a.id);

@@ -25,6 +25,7 @@ export const fakeServices: Services = {
     pushed: new Set<string>(),
   }),
   readBranch: async () => ({ pushed: true }),
+  readFindings: async () => ({ head: "", threads: [] }),
   readCommenter: async () => ({
     account: "sample-owner",
     audience: "public",

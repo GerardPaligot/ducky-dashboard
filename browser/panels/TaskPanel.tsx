@@ -11,6 +11,7 @@ import { z } from "zod";
 import { AgentActions, ReviewButtons } from "../components/AgentActions.tsx";
 import { AgentLink } from "../components/AgentLink.tsx";
 import { Conflicts } from "../components/Conflicts.tsx";
+import { Findings } from "../components/Findings.tsx";
 import { MergeButton } from "../components/Merge.tsx";
 import { Publish } from "../components/Publish.tsx";
 import { TaskRelations, TaskState } from "../components/TaskState.tsx";
@@ -178,6 +179,12 @@ function TaskPanel({ project, task }: { project: DuckyProject; task: Task }) {
         )}
       </div>
       <Conflicts
+        prs={prs}
+        data={data}
+        project={project}
+        from={taskEntry(task)}
+      />
+      <Findings
         prs={prs}
         data={data}
         project={project}

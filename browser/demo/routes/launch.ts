@@ -7,9 +7,11 @@ import { profiles } from "../../../shared/schema/profiles.ts";
 import { type Snapshot } from "../../../shared/schema/snapshot.ts";
 import { type Provider } from "../../../shared/schema/tools.ts";
 import { ago } from "../data/basics.ts";
+import { answerThreads, toSend } from "../findings.ts";
 import { type Call, type Route } from "../route.ts";
 import { change, read } from "../state.ts";
-import { finishFix } from "./conflicts.ts";
+import { finishPush } from "./conflicts.ts";
+import { pullOf } from "./pulls.ts";
 
 const models: Record<Provider, LaunchModel[]> = {
   codex: [
@@ -89,12 +91,17 @@ export function startAgent(data: Snapshot, launch: LaunchRequest): Snapshot {
         revision,
         worktreeId: launch.worktreeId,
         agentId,
+        existingAgentId: launch.existingAgentId,
         workspaceId: run.workspace?.id,
         createdAt,
         status: "started",
         comparison: launch.comparison,
         instructions: launch.instructions,
         includeRelated: launch.includeRelated,
+        findings:
+          profile === "findings-fixer"
+            ? toSend(pullOf(projectId, String(prNumber)))
+            : undefined,
       },
       ...(data.assignments ?? []),
     ],
@@ -113,7 +120,12 @@ export const launch: Route[] = [
     answer({ value }: Call<LaunchRequest>) {
       change((old) => startAgent(old, value));
       if (value.profile === "conflict-fixer")
-        setTimeout(finishFix, 4000, value);
+        setTimeout(finishPush, 4000, value, { conflicts: false });
+      if (value.profile === "findings-fixer") {
+        // Read now, because the owner can merge it meanwhile.
+        const { url } = pullOf(value.projectId, String(value.prNumber));
+        setTimeout(() => finishPush(value, answerThreads(url)), 4000);
+      }
       return { assignment: read().assignments![0] };
     },
   },

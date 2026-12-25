@@ -1,0 +1,31 @@
+.findings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 12px;
+}
+.popup .findings p {
+  margin: 0;
+}
+.findings p,
+.findings details {
+  width: 100%;
+}
+.findings > button {
+  max-width: 100%;
+  height: auto;
+  text-align: left;
+}
+.findings > button span {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.findings summary {
+  cursor: pointer;
+}
+.popup .findings pre {
+  font-size: 12px;
+  margin-bottom: 0;
+}

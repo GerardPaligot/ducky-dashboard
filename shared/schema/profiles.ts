@@ -64,6 +64,15 @@ export const profiles = [
     edits: true,
   },
   {
+    // Only "Send to" offers it, to the agent that wrote the pull request.
+    id: "findings-fixer",
+    label: "Findings fixer",
+    description:
+      "Check the robot comments of the PR, fix the valid ones, verify and push to the PR branch.",
+    requiresPR: true,
+    edits: true,
+  },
+  {
     id: "custom",
     label: "Custom",
     description: "Follow the supplied instructions.",

@@ -13,6 +13,7 @@ import { Cleared } from "../components/Cleared.tsx";
 import { Changes } from "../components/Changes.tsx";
 import { PlanDetails } from "../components/Plans.tsx";
 import { Conflicts } from "../components/Conflicts.tsx";
+import { Findings } from "../components/Findings.tsx";
 import { AgentLink } from "../components/AgentLink.tsx";
 import {
   FinishedAgents,
@@ -347,6 +348,12 @@ function Details({
             project={project}
             from={entry}
           />
+          <Findings
+            prs={taskPRs(entry.value.id, data)}
+            data={data}
+            project={project}
+            from={entry}
+          />
           <TaskRelations task={entry.value} data={data} open={open} />
           {data.tasks
             .filter(
@@ -372,6 +379,7 @@ function Details({
         <>
           <PullDetails pr={entry.value} data={data} />
           <Conflicts prs={[entry.value]} data={data} project={project} />
+          <Findings prs={[entry.value]} data={data} project={project} />
         </>
       )}
       {entry.kind === "Issue" && (

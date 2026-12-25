@@ -333,7 +333,8 @@ export function NewAgent(props: AgentProps) {
           .filter((p) =>
             sourcePR
               ? reviews.includes(p.id)
-              : p.id !== "conflict-fixer" && (project || !p.requiresPR),
+              : !["conflict-fixer", "findings-fixer"].includes(p.id) &&
+                (project || !p.requiresPR),
           )
           .map((p) => (
             <option key={p.id} value={p.id}>

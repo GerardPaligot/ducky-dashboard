@@ -8,6 +8,7 @@ import { mkdirSync, mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { launchPrompt } from "../shared/launch.ts";
+import { type Thread } from "../shared/findings.ts";
 import { type Commenter } from "../shared/schema/comments.ts";
 import { type LaunchRequest } from "../shared/schema/launch.ts";
 import { type PR } from "../shared/schema/pulls.ts";
@@ -16,6 +17,7 @@ import { type OrchestratorId } from "../shared/schema/tools.ts";
 import { createOrca } from "./orchestrators/orca.ts";
 import { createPaseo } from "./orchestrators/paseo.ts";
 import { createDucky } from "./server.ts";
+import { createFindings } from "./sources/findings.ts";
 import { createSources } from "./sources/index.ts";
 import { type Outcome } from "./sources/outcomes.ts";
 
@@ -87,6 +89,9 @@ export function fixture(followed?: string) {
     // The tasks that are completed, and the error of the pull request lists.
     completed: [] as string[],
     listError: undefined as string | undefined,
+    // The threads that a robot started. Absent when gh cannot read them.
+    threads: [] as Thread[] | undefined,
+    threadReads: 0,
     // What the last read asked for.
     wanted: [] as (string | number)[],
     // The branches that the last read of each view asked for.
@@ -316,6 +321,15 @@ export async function serve(t: TestContext, f: Fixture, publicOrigin?: string) {
       },
       readBranchPRs: (repository, branch) =>
         f.state.branchPRs(repository, branch),
+      ...createFindings(async (repository, number) => {
+        assert.deepEqual([repository, number], ["example/app", f.pr.number]);
+        f.state.threadReads++;
+        if (!f.state.threads) throw Error("secret");
+        return structuredClone({
+          head: f.pr.headRefOid!,
+          threads: f.state.threads,
+        });
+      }),
       readCommenter: async (repository) => {
         assert.equal(repository, "example/app");
         if (!f.state.commenter) throw Error("secret");

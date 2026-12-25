@@ -27,6 +27,13 @@ import { orchestratorNames, providerNames } from "../shared/schema/tools.ts";
 import { taskErrors, taskLabel } from "../shared/tasks.ts";
 import { expandHome } from "./config.ts";
 import {
+  changed,
+  checkFindings,
+  newCommit,
+  sendProblem,
+  toSend,
+} from "./findings.ts";
+import {
   toolErrors,
   toolNames,
   uncheckedTools,
@@ -190,18 +197,22 @@ const readyAgents = async (
     project.id,
   );
 
-// Finds the agent that wrote a pull request, if it can fix the conflicts. It only
-// fills the form. The launch checks the agent again.
+// Finds the agent that wrote a pull request, if it can work on it now. The page only
+// shows it. The launch checks the agent again.
 export async function findAuthor(
   services: Pick<Services, "readBranch">,
   projects: Projects,
   project: DuckyProject,
   catalog: Catalog,
   { branch }: PR,
+  // For a message that is about to be sent. It must not block itself.
+  sending?: string,
 ): Promise<AuthorOffer> {
   if (catalog.errors.length) return { reason: uncheckedTools(catalog) };
   const agents = await describeAgents(catalog, project.sourceId);
-  const assignments = projects.allAssignments();
+  const assignments = projects
+    .allAssignments()
+    .filter((a) => a.requestId !== sending);
   const first = assignments.find(
     (a) => !a.existingAgentId && launchBranch(a.requestId) === branch,
   );
@@ -361,6 +372,12 @@ export async function launch(
       "Only a PR reviewer on a known revision can post comments.",
     );
   const { existingAgentId, worktreeId } = request;
+  const findings = profile === "findings-fixer";
+  if (findings && (!existingAgentId || !revision || taskId))
+    return error(
+      400,
+      "Send the findings of a pull request to the agent that wrote it.",
+    );
   if (worktreeId && (existingAgentId || !prNumber))
     return error(
       400,
@@ -399,7 +416,9 @@ export async function launch(
     if (
       !prNumber ||
       !revision ||
-      (!["review-fixer", "conflict-fixer"].includes(profile) &&
+      (!["review-fixer", "conflict-fixer", "findings-fixer"].includes(
+        profile,
+      ) &&
         !reviews.includes(profile))
     )
       return error(400, "Choose a project PR to review or fix.");
@@ -428,6 +447,8 @@ export async function launch(
     }
     pr = found ?? undefined;
   }
+  if (findings && pr && pr.headRefOid !== revision)
+    return error(409, newCommit);
   if (
     prNumber &&
     (!pr || pr.number !== prNumber || (revision && pr.headRefOid !== revision))
@@ -436,7 +457,10 @@ export async function launch(
       409,
       "Refresh the project and check the pull request revision.",
     );
-  if (profile === "review-fixer" && (!revision || !pr || !canFixFeedback(pr)))
+  if (
+    (profile === "review-fixer" || findings) &&
+    (!revision || !pr || !canFixFeedback(pr))
+  )
     return error(
       409,
       "Feedback fixes require a current head branch in this repository.",
@@ -460,8 +484,17 @@ export async function launch(
       "Ducky cannot read every related task, so it cannot plan with their IDs. " +
         partial,
     );
+  const checked = findings
+    ? await checkFindings(services, project.repository, prNumber!, revision!)
+    : undefined;
+  if (checked && "error" in checked)
+    return error(checked.status, checked.error);
+  // The robot comments that the message names.
+  let sent = checked && toSend(checked.found);
+  const open = sent?.map((t) => t.id);
   const expected = launchPrompt(request, {
     ...data,
+    findings: open && [{ url: pr!.url, open, requestId }],
     prs: pr ? [pr] : [],
     agents: [],
     issues: [],
@@ -470,7 +503,9 @@ export async function launch(
   if (expected !== prompt && !planning.asApproved)
     return error(
       409,
-      "The prompt would now be different. Refresh the task and review it.",
+      findings
+        ? changed
+        : "The prompt would now be different. Refresh the task and review it.",
     );
   if (comments) {
     let problem = "";
@@ -514,8 +549,8 @@ export async function launch(
     worktreeId ??
     catalog.agents.find((a) => a.id === existingAgentId)?.workspace.id;
   // Reads the pull request again, because it can change while the start waits.
-  const checkConflicts = async () => {
-    if (!conflicts) return;
+  const checkPull = async () => {
+    if (!conflicts && !findings) return;
     let unread = "";
     const now = await services
       .readOpenPR(project.repository, prNumber!)
@@ -526,10 +561,52 @@ export async function launch(
       ? "Ducky could not check the pull request. " + unread
       : now?.headRefOid !== revision || now?.baseRefName !== pr!.baseRefName
         ? "The pull request changed."
-        : now?.conflicts === false && "GitHub reports no conflict any more.";
+        : conflicts &&
+          now?.conflicts === false &&
+          "GitHub reports no conflict any more.";
     if (problem)
       throw new NotStarted(
-        `Nothing was started. ${problem} Refresh the project and check the pull request.`,
+        `Nothing was ${findings ? "sent" : "started"}. ${problem} Refresh the project and check the pull request.`,
+      );
+    if (!findings) return;
+    const checked = await checkFindings(
+      services,
+      project.repository,
+      prNumber!,
+      revision!,
+      open,
+    );
+    if ("error" in checked) throw new NotStarted(checked.error);
+    sent = toSend(checked.found);
+  };
+  // Only the author gets the findings, and only once.
+  const checkAuthor = async () => {
+    if (!findings) return;
+    const current = await directory();
+    const problem = sendProblem(pr!, {
+      agents: current.agents,
+      assignments: projects
+        .allAssignments()
+        .filter((a) => a.requestId !== requestId),
+      projects: projects.list(),
+      errors: toolErrors(current),
+    });
+    if (problem) throw new NotStarted(problem);
+    const author = await findAuthor(
+      services,
+      projects,
+      project,
+      current,
+      pr!,
+      requestId,
+    );
+    if ("reason" in author)
+      throw new NotStarted(
+        `The agent that wrote this pull request cannot take the findings now. ${author.reason} Nothing was sent. Try again later, or start a new agent.`,
+      );
+    if (author.id !== existingAgentId)
+      throw new NotStarted(
+        "Another agent wrote this pull request. Nothing was sent. Refresh the page and check who gets the findings.",
       );
   };
   const begin = async () => {
@@ -548,6 +625,7 @@ export async function launch(
       )
         return error(409, "An agent is already fixing this pull request.");
     }
+    await checkAuthor();
     // This request must not make its own agent or worktree look busy.
     const others = () =>
       projects.allAssignments().filter((a) => a.requestId !== requestId);
@@ -606,7 +684,9 @@ export async function launch(
           throw new NotStarted(
             "This agent or its checkout changed while the message waited. Ducky sent nothing.",
           );
-        await checkConflicts();
+        await checkAuthor();
+        await checkPull();
+        record.findings = sent;
         restartClock();
       };
       start = async () => ({
@@ -640,7 +720,7 @@ export async function launch(
       agentsBefore = agents;
       const ready = async () => {
         record.agentsBefore = (await find()).agents;
-        await checkConflicts();
+        await checkPull();
         restartClock();
       };
       start = async () => ({
@@ -672,14 +752,14 @@ export async function launch(
           launchBranch(requestId),
           input,
           async () => {
-            await checkConflicts();
+            await checkPull();
             const refusal = planning.gate?.();
             if (refusal) throw new NotStarted(refusal);
             restartClock();
           },
         );
     }
-    await checkConflicts();
+    await checkPull();
     if (!projects.enabled().has(project.sourceId))
       return error(404, "Project disabled.");
     const refusal = planning.gate?.();
@@ -704,6 +784,7 @@ export async function launch(
       askedAt: planning.askedAt,
       status: "uncertain",
       planned: planning.planned,
+      findings: sent,
     };
     // The wait does not count in the time that a tool has to list the agent.
     const restartClock = () => {
@@ -755,7 +836,7 @@ export async function launch(
   const turn = () => (shared ? alone(shared, begin) : begin());
   // Two projects can share a repository, so the pull request has its own turn.
   return (
-    conflicts
+    conflicts || findings
       ? alone(`${project.repository.toLowerCase()}#${prNumber}`, turn)
       : turn()
   ).catch((problem) => {

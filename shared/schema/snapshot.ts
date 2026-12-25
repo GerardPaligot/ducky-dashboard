@@ -4,6 +4,7 @@ import { agent } from "./agents.ts";
 import { text } from "./basics.ts";
 import { configuration } from "./configurations.ts";
 import { fix } from "./conflicts.ts";
+import { finding } from "./findings.ts";
 import { issue } from "./issues.ts";
 import { assignment } from "./launch.ts";
 import { plan } from "./plans.ts";
@@ -33,6 +34,8 @@ export const snapshot = z.object({
     vitals: text.optional(),
     backup: text.optional(),
   }),
+  // Only the overview has them. One at most for each pull request.
+  findings: z.array(finding).optional(),
   // One at most for each pull request.
   fixes: z.array(fix).optional(),
   issues: z.array(issue),

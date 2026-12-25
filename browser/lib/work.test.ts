@@ -636,3 +636,68 @@ test("A task needs attention when a fix left the conflicts", () => {
   // The list of a project can already know better.
   assert.deepEqual(tasks("remain", { ...stuck, conflicts: false }), []);
 });
+
+test("Findings that an agent left without an answer need attention, once for each pull request", () => {
+  const items = (more: Partial<Snapshot>, state: "nothing" | "done") =>
+    queue({
+      ...data,
+      agents: [],
+      prs: [{ ...tools, review: "pending" }],
+      findings: [
+        {
+          url: tools.url,
+          open: [1],
+          requestId: crypto.randomUUID(),
+          sent: {
+            state,
+            agentId: "author",
+            resolved: 0,
+            answered: 0,
+            unanswered: 1,
+          },
+        },
+      ],
+      ...more,
+    }).map(({ entry, reason, tone }) => [key(entry), reason, tone]);
+  const label = "Findings not handled";
+  assert.deepEqual(items({}, "nothing"), [["Task:42", label, "waiting"]]);
+  assert.deepEqual(items({}, "done"), []);
+  // Without a task in the list, the pull request says it, with what else it needs.
+  const alone = { tasks: [], prs: [{ ...tools, review: "changes" as const }] };
+  assert.deepEqual(items(alone, "nothing"), [
+    ["example/tools#7", `${label} · Changes requested`, "waiting"],
+  ]);
+  const stuck = {
+    prs: [{ ...tools, review: "pending" as const, conflicts: true }],
+    fixes: [{ url: tools.url, state: "remain" as const }],
+  };
+  assert.deepEqual(items(stuck, "nothing"), [
+    ["Task:42", `Conflicts remain · ${label}`, "waiting"],
+  ]);
+});
+
+test("A task says that an agent fixes the findings, or left them", () => {
+  const note = (state: "working" | "nothing") => {
+    const counts = { resolved: 0, answered: 0, unanswered: 1 };
+    const all: Snapshot = {
+      ...data,
+      agents: [],
+      prs: [tools],
+      findings: [
+        {
+          url: tools.url,
+          open: [1],
+          requestId: crypto.randomUUID(),
+          sent:
+            state === "working"
+              ? { state, agentId: "author" }
+              : { state, agentId: "author", ...counts },
+        },
+      ],
+    };
+    const found = taskNote(task("42"), all, busyTasks(all));
+    return [found?.text, found?.tone];
+  };
+  assert.deepEqual(note("working"), ["Fixing the findings", "running"]);
+  assert.deepEqual(note("nothing"), ["Findings not handled", "waiting"]);
+});

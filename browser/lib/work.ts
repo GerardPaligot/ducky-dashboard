@@ -149,25 +149,41 @@ export const stateLabel = (state: TaskState) =>
 export const fixOf = (pr: PR, data: Snapshot) =>
   data.fixes?.find((f) => f.url.toLowerCase() === pr.url.toLowerCase());
 
+export const findingOf = (pr: PR, data: Snapshot) =>
+  data.findings?.find((f) => f.url.toLowerCase() === pr.url.toLowerCase());
+
+// The agent got the findings, and pushed nothing and answered nothing.
+const unhandled = (pr: PR, data: Snapshot) =>
+  findingOf(pr, data)?.sent?.state === "nothing";
+
+const unhandledLabel = "Findings not handled";
+
 // What the lists say about a task: if it is ready or blocked, and what its pull
 // requests need.
 export function taskNote(task: Task, data: Snapshot, busy: Set<string>) {
   const state = taskState(task, data, busy);
-  const stuck = taskPRs(task.id, data).filter((p) => p.conflicts);
+  const prs = taskPRs(task.id, data);
+  const stuck = prs.filter((p) => p.conflicts);
   const fixing = stuck.filter((p) => fixOf(p, data)?.state === "fixing");
   const conflicts = stuck.length > fixing.length;
+  const ignored = prs.some((p) => unhandled(p, data));
+  const answering = prs.some(
+    (p) => findingOf(p, data)?.sent?.state === "working",
+  );
   const texts = [
     ...(state ? [stateLabel(state)] : []),
     ...(conflicts ? ["Conflicts"] : []),
     ...(fixing.length ? ["Fixing conflicts"] : []),
+    ...(ignored ? [unhandledLabel] : []),
+    ...(answering ? ["Fixing the findings"] : []),
   ];
   if (!texts.length) return;
   return {
     text: texts.join(" · "),
     tone:
-      conflicts || state?.kind === "blocked"
+      conflicts || ignored || state?.kind === "blocked"
         ? "waiting"
-        : fixing.length
+        : fixing.length || answering
           ? "running"
           : "done",
     stuck: stuck.length > 0,
@@ -349,19 +365,29 @@ export function queue(data: Snapshot) {
       tone: progressTone(agent),
       reason: progressLabel(agent),
     });
-  for (const task of data.tasks)
-    if (
-      taskPRs(task.id, data).some(
-        (p) => p.conflicts && fixOf(p, data)?.state === "remain",
-      )
-    )
+  // The pull requests that have a task in the list.
+  const owned = new Set<PR>();
+  for (const task of data.tasks) {
+    const prs = taskPRs(task.id, data);
+    for (const p of prs) owned.add(p);
+    const reasons = [
+      ...(prs.some((p) => p.conflicts && fixOf(p, data)?.state === "remain")
+        ? ["Conflicts remain"]
+        : []),
+      ...(prs.some((p) => unhandled(p, data)) ? [unhandledLabel] : []),
+    ];
+    if (reasons.length)
       items.push({
         entry: taskEntry(task),
         tone: "waiting",
-        reason: "Conflicts remain",
+        reason: reasons.join(" · "),
       });
+  }
   for (const p of data.prs) {
-    const reasons = prReasons(p, below(p, data.prs));
+    const reasons = [
+      ...(!owned.has(p) && unhandled(p, data) ? [unhandledLabel] : []),
+      ...prReasons(p, below(p, data.prs)),
+    ];
     if (reasons.length)
       items.push({
         entry: prEntry(p),
