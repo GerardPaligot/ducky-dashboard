@@ -42,8 +42,8 @@ import { alone } from "./worktrees.ts";
 export type Turn =
   // The step was never started.
   | { kind: "none" }
-  // Or it may work, or it did not start yet.
-  | { kind: "working"; note?: string }
+  // Or it may work, or it did not start yet. `unread` when its tool does not answer.
+  | { kind: "working"; note?: string; unread?: true }
   // `rested` once GitHub has had the time to show its work.
   | { kind: "done"; rested: boolean }
   // It is at rest, and its tool cannot tell how it ended.
@@ -104,6 +104,14 @@ const wait = (step: StepId, note?: string, you?: true): Waiting => ({
   ...(you && { you }),
 });
 
+// Nothing could be checked, so what waits for the owner still does.
+const still = ({ state }: Pick<Run, "state">, step: StepId, note?: string) =>
+  wait(
+    step,
+    note,
+    state.kind === "waiting" && state.step === step ? state.you : undefined,
+  );
+
 const stop = (step: StepId, reason: string): Stopped => ({
   ...{ kind: "stopped", step, reason },
 });
@@ -112,6 +120,8 @@ const withTime = (next: Next): RunState =>
   next.kind === "waiting" ? next : { ...next, at: new Date().toISOString() };
 
 const github = "Ducky cannot check GitHub.";
+
+const goneFrom = (tool: string) => `Its agent is no longer in ${tool}.`;
 
 const outcome = ({ inText, unresolved }: Found) => ({
   kind: "ready" as const,
@@ -123,31 +133,38 @@ const outcome = ({ inText, unresolved }: Found) => ({
 });
 
 // What still holds a step whose agent was started. Undefined once it ended.
-function pending(step: StepId, turn: Turn) {
-  if (turn.kind === "working") return wait(step, turn.note);
+function pending(run: Run, step: StepId, turn: Turn) {
+  const { state } = run;
+  if (turn.kind === "working")
+    return turn.unread
+      ? // A draft waits for the owner in the step before.
+        still(run, state.kind === "waiting" ? state.step : step, turn.note)
+      : wait(step, turn.note);
   if (turn.kind === "lost") return stop(step, turn.reason);
   if (turn.kind === "unsure")
-    return wait(step, turn.note, turn.rested || undefined);
+    return turn.rested
+      ? wait(step, turn.note, true)
+      : still(run, step, turn.note);
 }
 
 // What a workflow does now. It only reads its arguments.
-export function decide(
-  { createdAt, next, state }: Run,
-  facts: Facts,
-): Decision {
+export function decide(run: Run, facts: Facts): Decision {
+  const { createdAt, next, state } = run;
   const { findings, project, pull, reviewed, turns } = facts;
   const at = "step" in state ? state.step : "code";
   if (facts.now - Date.parse(createdAt) > planLimits.days * 86_400_000)
     return stop(at, `${planLimits.days} days have passed.`);
   if (project)
-    return project.gone ? stop(at, project.reason) : wait(at, project.reason);
-  if (pull === "unread") return wait(at, github);
+    return project.gone
+      ? stop(at, project.reason)
+      : still(run, at, project.reason);
+  if (pull === "unread") return still(run, at, github);
   if (pull?.state === "MERGED") return { kind: "merged", step: at };
   if (pull?.state === "CLOSED")
     return stop(at, `#${pull.number} was closed without a merge.`);
 
   if (turns.fix.kind !== "none") {
-    const held = pending("fix", turns.fix);
+    const held = pending(run, "fix", turns.fix);
     if (held) return held;
     if (turns.fix.kind === "done" && !turns.fix.rested) return wait("fix");
     if (!findings || findings === "unread") return wait("fix", github);
@@ -160,7 +177,7 @@ export function decide(
       "The pull request has new commits since the review started.",
     );
     if (pull && pull.head !== reviewed) return moved;
-    const held = pending("review", turns.review);
+    const held = pending(run, "review", turns.review);
     if (held) return held;
     if (!next.review?.comments)
       return {
@@ -194,7 +211,7 @@ export function decide(
       : "code";
   // With its pull request open, how it ended says nothing more.
   const past = code.kind === "unsure" || (code.kind === "lost" && code.gone);
-  const held = !(pull && past) && pending(step, code);
+  const held = !(pull && past) && pending(run, step, code);
   if (held) return held;
   if (!pull) {
     if (!next.open || asked) {
@@ -259,13 +276,16 @@ export function createWorkflows(
     const lost = (reason: string): Turn => ({ kind: "lost", reason });
     const gone: Turn = {
       ...{ kind: "lost", gone: true },
-      reason: `Its agent is no longer in ${tool}.`,
+      reason: goneFrom(tool),
     };
     const unconfirmed = lost(
       `The start was not confirmed, so Ducky does not try again. Check ${tool}.`,
     );
     if (silent(catalog, orchestrator))
-      return working(`Ducky cannot check ${tool}.`);
+      return {
+        ...{ kind: "working", unread: true },
+        note: `Ducky cannot check ${tool}.`,
+      };
     const id = agentId ?? existingAgentId;
     if (!id) return justLaunched(record) ? working() : unconfirmed;
     const agent = catalog.agents.find((a) => a.id === id);
@@ -411,6 +431,7 @@ export function createWorkflows(
     checkedAt: number,
   ): Promise<Next> {
     const { step } = decision;
+    const hold = (note: string) => still(run, step, note);
     const code = projects.assignment(run.id)!;
     const message = step === "open" || !run.next[step]!.bot;
     const { requestId } = run.next[step]!;
@@ -418,26 +439,28 @@ export function createWorkflows(
       step === "open" ? code.orchestrator : run.next[step]!.orchestrator;
     const tool = orchestratorNames[orchestrator];
     if (message ? catalog.errors.length : silent(catalog, orchestrator))
-      return wait(
-        step,
+      return hold(
         message ? uncheckedTools(catalog) : `Ducky cannot check ${tool}.`,
       );
+    // It can be archived since it ended.
+    if (message && !catalog.agents.some((a) => a.id === code.agentId))
+      return stop(step, goneFrom(tool));
     const project = findLinked(projects, catalog, run.projectId);
-    if ("status" in project) return wait(step, project.body.error);
+    if ("status" in project) return hold(project.body.error);
     const { sourceId } = project;
     const held = slots.held(catalog, requestId);
-    if (held) return wait(step, held);
+    if (held) return hold(held);
     if (!message) {
       // Restoring an older database brings back a workflow, but not its launches.
       const before =
         catalog.agents.some((a) => a.launchId === requestId) ||
         (await hasBranch(sourceId, launchBranch(requestId)).catch(() => null));
-      if (before === null) return wait(step, "Ducky cannot check Git.");
+      if (before === null) return hold("Ducky cannot check Git.");
       if (before)
         return stop(step, `This step was already started. Check ${tool}.`);
     }
     const release = services.updates ? services.updates.hold() : () => {};
-    if (!release) return wait(step, "Ducky is restarting for an update.");
+    if (!release) return hold("Ducky is restarting for an update.");
     let late: string | undefined;
     const gate = () => {
       late =
@@ -503,7 +526,7 @@ export function createWorkflows(
     try {
       const { status, body } = await begin();
       if (isStarted(run, step)) return wait(step);
-      if (late) return wait(step, late);
+      if (late) return hold(late);
       const error = "error" in body ? body.error : "The start was refused.";
       // Everything is on GitHub, so the pull request may be opening by hand.
       if (status === 409 && error === nothingToSend)
@@ -512,12 +535,12 @@ export function createWorkflows(
           "The agent has no work to send. Read its answer, or open the pull request.",
           true,
         );
-      return status === 502 ? wait(step, error) : stop(step, error);
+      return status === 502 ? hold(error) : stop(step, error);
     } catch (error) {
       if (isStarted(run, step)) return wait(step);
       return error instanceof Refusal && error.status !== 502
         ? stop(step, error.message)
-        : wait(step, "Ducky could not check everything it needs.");
+        : hold("Ducky could not check everything it needs.");
     } finally {
       release();
     }

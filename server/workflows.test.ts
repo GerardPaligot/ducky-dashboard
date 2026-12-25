@@ -229,6 +229,21 @@ const cases: [string, Run, Facts, RegExp][] = [
     /^stopped review The pull request has new commits/,
   ],
   [
+    "the tool of a review that waits for the owner does not answer",
+    aRun(at("review", true)),
+    facts(
+      { review: { kind: "working", unread: true, note: "No answer." } },
+      { pull: open },
+    ),
+    /^waiting review you No answer/,
+  ],
+  [
+    "a review that waited for the owner works again",
+    aRun(at("review", true)),
+    facts({ review: working }, { pull: open }),
+    /^waiting review$/,
+  ],
+  [
     "the reviewer fails",
     aRun(at("review")),
     facts({ review: lost }, { pull: open }),
@@ -1354,6 +1369,79 @@ test("Another agent in the worktree of the author holds the message", async (t) 
   w.state.agents.pop();
   await w.observe();
   assert.equal(w.state.sent.length, 1);
+});
+
+for (const [name, stop, back] of [
+  [
+    "GitHub",
+    (w) => (w.state.githubDown = true),
+    (w) => (w.state.githubDown = false),
+  ],
+  ["Paseo", (w) => w.state.down.push("paseo"), (w) => w.state.down.pop()],
+  [
+    "the tool's record",
+    (w) => (w.state.completed = Error("private")),
+    (w) => (w.state.completed = true),
+  ],
+] as [string, (w: World) => unknown, (w: World) => unknown][])
+  test(`A workflow that waits for the owner still does while ${name} cannot be read`, async (t) => {
+    const w = await world(t);
+    const request = await w.launch();
+    w.write(request);
+    const you = async () => {
+      const { state } = await w.run();
+      return state.kind === "waiting" && state.you;
+    };
+    await w.observe();
+    assert.match(await noteOf(w), /Choose Open PR/);
+    for (const draft of [false, true]) {
+      if (draft) w.openPull(request, { draft });
+      await w.observe();
+      assert.equal(await you(), true);
+      stop(w);
+      await w.observe();
+      assert.equal(await you(), true);
+      if (!draft) assert.match(await noteOf(w), /cannot/);
+      back(w);
+      await w.observe();
+      assert.equal(await you(), true);
+    }
+    assert.match(await noteOf(w), /draft/);
+    assert.deepEqual(await w.news(), ["agent-finished"]);
+  });
+
+test("A pause after no work to send still leaves the workflow to the owner", async (t) => {
+  const w = await world(t, automatic);
+  const request = await w.launch();
+  w.write(request);
+  w.openPull(request);
+  w.state.pull = undefined;
+  await w.observe();
+  for (const paused of [true, false]) {
+    await w.post("plans", { type: "pause", paused });
+    await w.observe();
+    const { state } = await w.run();
+    assert.ok(state.kind === "waiting");
+    assert.match(state.note!, paused ? /paused/ : /no work to send/);
+    assert.equal(state.you, true);
+  }
+  assert.deepEqual(await w.news(), ["agent-finished"]);
+});
+
+test("An author archived before the message for the pull request stops the workflow", async (t) => {
+  const w = await world(t, automatic);
+  const request = await w.launch();
+  await w.post("plans", { type: "pause", paused: true });
+  w.write(request);
+  await w.observe();
+  assert.match(await noteOf(w), /paused/);
+  w.pass(6);
+  w.state.agents = [];
+  await w.observe();
+  await w.post("plans", { type: "pause", paused: false });
+  await w.observe();
+  assert.equal(await reasonOf(w), "Its agent is no longer in Paseo.");
+  assert.equal(w.state.sent.length, 0);
 });
 
 test("An agent that ended can be archived", async (t) => {
