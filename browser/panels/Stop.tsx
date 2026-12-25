@@ -3,12 +3,15 @@ import { type Agent } from "../../shared/schema/agents.ts";
 import { ActionState } from "../components/ActionState.tsx";
 import { useDucky } from "../lib/ducky.ts";
 import { type Popup } from "../lib/popup.ts";
+import { Reason } from "../components/ui.tsx";
 import { useAction } from "../lib/runs.ts";
+import { toolProblem } from "../lib/work.ts";
 
 type Props = { agent: Agent };
 
 function Stop({ agent }: Props) {
-  const { finish, report } = useDucky();
+  const { data, finish, report } = useDucky();
+  const problem = toolProblem(agent.orchestrator, data);
   const action = useAction(() => {
     finish();
     report("Stop requested");
@@ -19,11 +22,12 @@ function Stop({ agent }: Props) {
       <p>{agent.title}</p>
       <button
         className="secondary failed"
-        disabled={action.isPending}
+        disabled={action.isPending || !!problem}
         onClick={() => action.mutate({ type: "stop", id: agent.id })}
       >
         Confirm stop
       </button>
+      <Reason>{problem}</Reason>
       <ActionState action={action} />
     </>
   );

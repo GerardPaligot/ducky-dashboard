@@ -69,6 +69,7 @@ export function fixture(followed?: string) {
     // Absent when nothing outlives the server.
     dbPath: undefined as string | undefined,
     paseoDown: false,
+    orcaDown: false,
     // A tool can take a moment to list the agent it started.
     lists: true,
     fails: false,
@@ -217,6 +218,7 @@ export function fixture(followed?: string) {
     used: [] as (string | null)[],
     rows: [row(root, { isMainWorktree: true }), row(tree)],
     async run(args: string[]) {
+      if (state.orcaDown) throw Error("secret");
       if (args[0] === "account") {
         if (args[1] === "select") orca.active = args.at(-1)!;
         return { accounts: orca.accounts, activeAccountId: orca.active };

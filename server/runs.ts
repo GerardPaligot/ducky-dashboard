@@ -11,7 +11,8 @@ import { issueRepository } from "../shared/tasks.ts";
 import { boundProjects } from "./bindings.ts";
 import { type Context } from "./context.ts";
 import { chooseAccount, validateModel } from "./launch.ts";
-import { toolErrors, unknownProject } from "./messages.ts";
+import { linkedProjects } from "./linked.ts";
+import { notListed, unknownProject } from "./messages.ts";
 import {
   NotStarted,
   defaultBranch,
@@ -27,15 +28,8 @@ export async function placeRun(
   orchestrator: OrchestratorId,
   taskId?: string,
 ) {
-  const visible = projects.visible(catalog.sources.map((d) => d.project));
-  const bound = taskId
-    ? await boundProjects(
-        services,
-        // A tool that does not answer hides the projects only it knows.
-        catalog.errors.length ? projects.list() : visible,
-        taskId,
-      )
-    : [];
+  const { shown } = linkedProjects(projects, catalog);
+  const bound = taskId ? await boundProjects(services, shown, taskId) : [];
   if (!bound)
     return refuse(
       502,
@@ -48,16 +42,24 @@ export async function placeRun(
       409,
       "This task belongs to several bound projects. Start it from a project.",
     );
-  if (bound.some((p) => !visible.some((v) => v.id === p.id)))
-    return refuse(502, toolErrors(catalog)[catalog.errors[0]]!);
+  const silent = bound.find((p) => p.outage?.blocked)?.outage;
+  if (silent) return refuse(502, silent.reason + " Try again.");
   const checkouts = catalog.sources.filter((d) =>
     bound.length ? d.project.id === bound[0].sourceId : d.project.canStart,
   );
   const current =
     checkouts.find((d) => d.handles[orchestrator]) ?? checkouts[0];
-  return current
-    ? { current, bound }
-    : refuse(403, "Enable the current repository in Settings first.");
+  if (current) return { current, bound };
+  return catalog.unfollowed || catalog.sources.some((s) => s.unread)
+    ? refuse(
+        502,
+        "Git could not check which project is the current repository. Try again.",
+      )
+    : notListed(
+        catalog,
+        "Enable the current repository in Settings first.",
+        403,
+      );
 }
 
 // Starts an agent from outside a project.

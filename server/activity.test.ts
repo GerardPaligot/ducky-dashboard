@@ -283,11 +283,13 @@ test("Each task list starts silent, and a failed one keeps what it knew", async 
     [],
     ["task-added Task:2"],
   ]);
-  // A tool that does not answer hides the project, which is still linked.
-  assert.deepEqual(
-    await play([both, { tasks: [asana], errors: { orca: "x" } }, more]),
-    [[], [], ["task-added Task:2", "task-added Task:example/app#2"]],
-  );
+  // A project whose tool does not answer is still linked.
+  const outage = { projects, tasks: [asana], errors: { orca: "x" } };
+  assert.deepEqual(await play([both, outage, more]), [
+    [],
+    [],
+    ["task-added Task:2", "task-added Task:example/app#2"],
+  ]);
 });
 
 test("What was stored before GitHub Issues still tells old Asana tasks from new ones", async () => {

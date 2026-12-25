@@ -32,13 +32,17 @@ import {
   agentEntry,
   byProgress,
   checkoutOf,
+  taskCheckout,
   inProject,
   key,
   label,
   linked,
   prEntry,
   projectFor,
+  projectProblem,
+  sourceProblem,
   taskEntry,
+  toolProblem,
   type Entry,
 } from "../lib/work.ts";
 import {
@@ -209,6 +213,17 @@ function Details({
       ),
   });
   const { value: v } = entry;
+  const problem =
+    entry.kind === "Agent"
+      ? toolProblem(entry.value.orchestrator, overview)
+      : sourceProblem(
+          // Where the start form would start it.
+          (entry.kind === "Task" &&
+            overview.sources?.find(
+              (s) => s.id === taskCheckout(entry.value, overview),
+            )) ||
+            checkoutOf(overview),
+        );
   const publish = (agent: Agent) => (
     <Publish
       agent={agent}
@@ -407,6 +422,7 @@ function Details({
       {bound && entry.kind === "PR" && (
         <div className="mb-4 flex flex-wrap gap-2">
           <ReviewButtons
+            disabled={!!projectProblem(bound, overview)}
             start={(profile) =>
               show({ kind: "launch", profile, source: entry })
             }
@@ -443,6 +459,8 @@ function Details({
         entry.value.canStop && (
           <button
             className="secondary failed"
+            disabled={!!problem}
+            title={problem}
             onClick={() => show({ kind: "stop", agent: entry.value })}
           >
             <Square />
@@ -452,6 +470,8 @@ function Details({
       ) : (
         <button
           className="primary"
+          disabled={!!problem}
+          title={problem}
           onClick={() => show({ kind: "start", entry })}
         >
           <Zap />

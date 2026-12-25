@@ -1,13 +1,13 @@
 import { randomBytes } from "node:crypto";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { createAgents } from "./agents.ts";
-import { notListed } from "./messages.ts";
+import { findLinked } from "./linked.ts";
 import {
   discover,
   keepInventories,
-  type Catalog,
   type Orchestrator,
 } from "./orchestrators/index.ts";
+import { createMemory } from "./orchestrators/memory.ts";
 import { createPlanner } from "./plans.ts";
 import { type Message, type Subscription } from "./push.ts";
 import { createChanges, share } from "./refresh.ts";
@@ -21,28 +21,38 @@ export function createContext(services: Services, publicOrigin?: string) {
   // The page token.
   const csrf = randomBytes(32).toString("hex");
   const stores = openStores(services.dbPath);
-  const { devices, plans, projects } = stores;
-  const read = (tools: Orchestrator[]) =>
-    discover(tools, projects.enabled, projects.adoptPaths);
+  const { devices, plans, projects, tools } = stores;
+  const memory = createMemory();
+  const read = (
+    orchestrators: Orchestrator[],
+    saved?: (root: string) => string | undefined,
+  ) =>
+    discover(orchestrators, projects.enabled, {
+      adopt: projects.adoptPaths,
+      memory,
+      saved,
+      tools,
+    });
+  // Only what the tools and Git answer now. Every action uses it.
   const directory = () => read(services.orchestrators);
-  // For what a page shows. A change always uses the other one.
   const kept = keepInventories(services.orchestrators, services.failures);
+  // For what a page shows: the last known answer replaces a missing one.
+  const view = () =>
+    read(
+      kept,
+      (root) => projects.list().find((p) => p.sourceId === root)?.repository,
+    );
   const agents = createAgents(projects);
   const snapshots = createSnapshots(services, stores, agents, csrf);
-  const findIn = (catalog: Catalog, id: string) => {
-    const project = projects
-      .visible(catalog.sources.map((d) => d.project))
-      .find((p) => p.id === id);
-    return project
-      ? { catalog, project }
-      : notListed(
-          catalog,
-          "This project is disabled or its workspace is no longer available.",
-        );
-  };
+  // A linked project to read only, so an outage does not hide it.
+  async function viewProject(id: string) {
+    const catalog = await view();
+    const project = findLinked(projects, catalog, id, "read");
+    return "status" in project ? project : { catalog, project };
+  }
   const changes = createChanges();
   const overview = share(
-    async () => snapshots.overview(await read(kept)),
+    async () => snapshots.overview(await view()),
     changes,
     {
       kept: services.shared,
@@ -57,7 +67,7 @@ export function createContext(services: Services, publicOrigin?: string) {
       const known = projects.list().some((p) => p.id === id);
       view = share<Snapshot | Answer>(
         async () => {
-          const found = findIn(await read(kept), id);
+          const found = await viewProject(id);
           return "status" in found
             ? found
             : snapshots.projectSnapshot(found.project, found.catalog, true);
@@ -85,6 +95,7 @@ export function createContext(services: Services, publicOrigin?: string) {
     publicOrigin,
     csrf,
     directory,
+    view,
     planner: createPlanner(
       services,
       projects,
@@ -92,8 +103,13 @@ export function createContext(services: Services, publicOrigin?: string) {
       directory,
       snapshots.projectSnapshot,
     ),
-    // A linked project that is shown, or what to answer without it.
-    findProject: async (id: string) => findIn(await directory(), id),
+    // A linked project where an agent can start now, or what to answer without it.
+    async findProject(id: string) {
+      const catalog = await directory();
+      const project = findLinked(projects, catalog, id);
+      return "status" in project ? project : { catalog, project };
+    },
+    viewProject,
     notify: (to: Subscription, message: Message) =>
       services.sendPush(to, message, devices.pushKeys(), publicOrigin!),
     close() {

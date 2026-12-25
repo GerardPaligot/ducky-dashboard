@@ -9,6 +9,7 @@ import {
   mkdtempSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -909,7 +910,16 @@ test("A pause, or a long wait, while the tool makes the launch wait prevents the
 
 test("A temporary failure never ends a plan", async (t) => {
   const cases: [string, (w: World, broken: boolean) => void][] = [
-    ["tool", (w, broken) => (w.state.absent = broken)],
+    ["tool that is not found", (w, broken) => (w.state.absent = broken)],
+    ["tool that does not answer", (w, broken) => (w.state.down = broken)],
+    [
+      "Git",
+      (w, broken) => {
+        const paths = [join(w.root, ".git"), join(w.root, ".away")];
+        if (!broken) paths.reverse();
+        renameSync(paths[0], paths[1]);
+      },
+    ],
     ["account", (w, broken) => (w.state.accountUnread = broken)],
     [
       "account in Orca",

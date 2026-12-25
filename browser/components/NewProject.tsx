@@ -10,6 +10,7 @@ import {
 import { demoMode, read, Refused, send } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useSaved } from "../lib/saved.ts";
+import { sourceProblem } from "../lib/work.ts";
 import {
   type DuckyProject,
   type SourceProject,
@@ -46,6 +47,7 @@ export function NewProject({ options }: { options: SourceProject[] }) {
   );
   const source = options.find((p) => p.id === sourceId);
   const tools = source?.orchestrators ?? [];
+  const problem = sourceProblem(source);
   const available =
     source?.workspaces.filter(
       (w) =>
@@ -323,6 +325,11 @@ export function NewProject({ options }: { options: SourceProject[] }) {
                     {conflict}
                   </p>
                 )}
+                {problem && (
+                  <p role="alert" className="waiting">
+                    {problem} Trying again.
+                  </p>
+                )}
                 {mutation.isError && (
                   <p role="alert" className="failed">
                     {mutation.error.message}
@@ -338,6 +345,7 @@ export function NewProject({ options }: { options: SourceProject[] }) {
                 className="primary"
                 disabled={
                   busy ||
+                  !!problem ||
                   !!conflict ||
                   !source?.repository ||
                   (existing

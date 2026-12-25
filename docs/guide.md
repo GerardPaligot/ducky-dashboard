@@ -28,7 +28,7 @@ Put these in `.env`, then restart Ducky. Variables set in the shell win.
 
 ## Choose orchestrators
 
-Ducky uses both Paseo and Orca by default. A tool whose CLI is not installed is skipped. A tool that is installed but not running shows its own notice, and the other keeps working. Ducky then refuses to reuse an agent, because the silent tool may be working in the same checkout. Set `DUCKY_ORCHESTRATORS=paseo` or `DUCKY_ORCHESTRATORS=orca` to use one only.
+Ducky uses both Paseo and Orca by default. A tool whose CLI is not installed is skipped. A tool that is installed but not running shows its own notice, and the other keeps working. [Your projects stay](#when-a-tool-does-not-answer). Ducky then refuses to reuse an agent, because the silent tool may be working in the same checkout. Set `DUCKY_ORCHESTRATORS=paseo` or `DUCKY_ORCHESTRATORS=orca` to use one only.
 
 Both tools show up in the same projects and workspaces, which Ducky identifies by their Git checkout path. When a project is known to both, the launch forms have an **Orchestrator** choice. If the chosen tool stops answering, the form keeps your choice and waits until it returns or you choose another tool. **Settings** holds the **Default orchestrator**, which starts as Paseo and is stored in this browser. Saved launch defaults are separate for each tool.
 
@@ -345,6 +345,24 @@ The message allows this action only. It forbids a force push, a merge and a push
 - The button is disabled, with the reason, when another agent works in the same worktree, when Paseo, Orca or GitHub does not answer, or when the agent cannot receive a message.
 - When several agents share a worktree, only the last one that could edit it has the button.
 - There is no button for work in the main checkout of the project, on the default branch, or on a detached HEAD.
+
+## When a tool does not answer
+
+If Paseo, Orca or Git does not answer, your linked projects stay in the list and on their page. The page says what did not answer and how old the information is. For Paseo and Orca, it says so from the second failure in a row, because one alone is often short. Ducky tries again at each refresh, and you do not need to reload the page. To see this, open a project in the [demo](http://127.0.0.1:4179/?demo#projects) and choose **Simulate: Paseo does not answer**.
+
+- You can still read the last known tasks, agents and pull requests. If Ducky restarted since the last answer, it shows the saved name and repository, and agents can be missing.
+- Actions that need the silent tool are disabled and give the reason. If the other tool also knows the project, you can start a new agent there.
+- A planned agent waits. It is not cancelled.
+- You get no notification, and nothing appears in **Since you left**, because a tool stopped or came back.
+- The same applies to a tool that answered before and is not found now, for example while it updates. If you removed it for good, take it out of `DUCKY_ORCHESTRATORS` and restart Ducky.
+
+**Project unavailable** appears only when Ducky is certain, and gives the reason:
+
+- The project is disabled in **Settings**.
+- Every tool answered and none knows its workspace.
+- Several projects in Paseo have the same name, so Ducky cannot tell which one has the workspace.
+- The checkout now has another GitHub repository.
+- The link was removed, or the address is wrong.
 
 ## Merge a pull request
 

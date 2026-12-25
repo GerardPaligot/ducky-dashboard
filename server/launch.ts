@@ -26,6 +26,7 @@ import { taskContext } from "../shared/schema/tasks.ts";
 import { orchestratorNames, providerNames } from "../shared/schema/tools.ts";
 import { taskErrors, taskLabel } from "../shared/tasks.ts";
 import { expandHome } from "./config.ts";
+import { findLinked } from "./linked.ts";
 import {
   toolErrors,
   toolNames,
@@ -329,14 +330,11 @@ export async function launch(
     comments,
     prompt,
   } = request;
-  const project = projects
-    .visible(catalog.sources.map((d) => d.project))
-    .find((p) => p.id === projectId);
+  const project = findLinked(projects, catalog, projectId);
+  if ("status" in project) return project;
   const source = catalog.sources.find(
-    (d) => d.project.id === project?.sourceId,
-  );
-  if (!project || !source)
-    return error(404, "Refresh the project before launching.");
+    (d) => d.project.id === project.sourceId,
+  )!;
   const digest = createHash("sha256")
     .update(JSON.stringify(request))
     .digest("hex");
@@ -569,12 +567,8 @@ export async function launch(
     if (existingAgentId) {
       const readAgent = async () => {
         const current = await directory();
-        if (
-          !projects
-            .visible(current.sources.map((d) => d.project))
-            .some((p) => p.id === project.id)
-        )
-          return error(404, "Refresh the project before sending.");
+        const now = findLinked(projects, current, project.id);
+        if ("status" in now) return now;
         if (current.errors.length)
           return error(
             409,

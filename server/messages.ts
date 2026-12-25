@@ -10,8 +10,31 @@ import { help } from "./sources/problems.ts";
 export const toolSilent = (id: OrchestratorId) =>
   `${orchestratorNames[id]} did not answer. ${help(orchestratorNames[id])}`;
 
+export const unreadOrigin =
+  "Git could not read the GitHub address of this project.";
+
+// Says which of these tools did not answer, or were not found.
+export function silence(ids: OrchestratorId[], { absent }: Catalog) {
+  const lost = ids.filter((id) => absent.includes(id));
+  const silent = ids.filter((id) => !absent.includes(id));
+  return [
+    ...(silent.length ? [`${toolNames(silent)} did not answer.`] : []),
+    ...(lost.length
+      ? [`${toolNames(lost)} ${lost.length > 1 ? "were" : "was"} not found.`]
+      : []),
+  ].join(" ");
+}
+
 export const toolErrors = (catalog: Catalog): Snapshot["errors"] =>
-  Object.fromEntries(catalog.errors.map((id) => [id, catalog.reasons[id]]));
+  Object.fromEntries(
+    catalog.errors.map((id) => [
+      id,
+      catalog.reasons[id] +
+        (catalog.absent.includes(id)
+          ? " It may be updating. If you removed it, take it out of DUCKY_ORCHESTRATORS and restart Ducky."
+          : ""),
+    ]),
+  );
 
 // The tools that may hide what is true now, also when the page does not say it yet.
 export const unsureTools = ({ errors, older }: Catalog): Snapshot["errors"] =>
@@ -29,13 +52,15 @@ export const uncheckedTools = ({ errors, reasons }: Catalog, where = "") =>
 
 export const unknownProject = (tool: OrchestratorId, catalog: Catalog) =>
   catalog.reasons[tool] ??
-  orchestratorNames[tool] + " does not know this project.";
+  (catalog.absent.includes(tool)
+    ? silence([tool], catalog)
+    : orchestratorNames[tool] + " does not know this project.");
 
 // A tool that does not answer may hide what is missing.
-export const notListed = (catalog: Catalog, error: string) =>
+export const notListed = (catalog: Catalog, error: string, status = 404) =>
   catalog.errors.length
-    ? refuse(502, toolErrors(catalog)[catalog.errors[0]]!)
-    : refuse(404, error);
+    ? refuse(502, uncheckedTools(catalog))
+    : refuse(status, error);
 
 export const agentGone = "This agent is no longer available.";
 

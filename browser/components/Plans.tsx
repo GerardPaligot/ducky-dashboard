@@ -9,7 +9,15 @@ import { meetCondition } from "../demo/routes/plans.ts";
 import { demoMode } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { usePlanning, type Planning } from "../lib/plans.ts";
-import { age, planEntry, planStatus, projectFor } from "../lib/work.ts";
+import {
+  age,
+  planEntry,
+  planStatus,
+  projectFor,
+  projectProblem,
+  toolProblem,
+} from "../lib/work.ts";
+import { unavailableReasons } from "../../shared/schema/projects.ts";
 import { Section, Status } from "./ui.tsx";
 
 const kinds: Record<Condition["type"], [label: string, item: string]> = {
@@ -82,13 +90,18 @@ function PlanButtons({
   plan: Plan;
   planning: Planning;
 }) {
+  const { data } = useDucky();
+  const { orchestrator, projectId } = plan.request;
+  const problem =
+    projectProblem({ id: projectId }, data) ?? toolProblem(orchestrator, data);
   const unconfirmed = plan.state.kind === "unconfirmed";
   return (
     <>
       {!unconfirmed && (
         <button
           className="secondary"
-          disabled={busy}
+          disabled={busy || !!problem}
+          title={problem}
           onClick={() => act({ type: "start", id: plan.id })}
         >
           <Play />
@@ -159,12 +172,12 @@ export function PlanDetails({
   const { data, finish, go, show } = useDucky();
   const { busy } = planning;
   const paused = !!data.plans?.paused;
-  // Absent when the project is hidden.
   const project = projectFor(planEntry(plan), data);
+  const gone = data.unavailable?.find((p) => p.id === plan.request.projectId);
   const { request, state } = plan;
   const { tone, label, detail } = planStatus(plan, paused);
   const facts = [
-    ["Project", project?.name ?? "Hidden or unavailable"],
+    ["Project", project?.name ?? gone?.name ?? "Unavailable"],
     ["Task", request.taskId && taskLabel(request.taskId)],
     ["Pull request", request.prNumber && "#" + request.prNumber],
     ["Profile", profiles.find((p) => p.id === request.profile)?.label],
@@ -218,8 +231,7 @@ export function PlanDetails({
       </div>
       {!project && state.kind !== "unconfirmed" && (
         <p className="muted">
-          Its project is hidden or unavailable. Select it in Settings to change
-          this plan.
+          Its project is unavailable. {gone && unavailableReasons[gone.reason]}
         </p>
       )}
       {facts.map(
