@@ -760,6 +760,7 @@ const JobSelect = ({
   </label>
 );
 
-// Only "Fix conflicts" asks for its job, and a run has no pull request.
+// Only "Fix conflicts" and "Send to" ask for their jobs, and a run has no pull request.
 const canDo = (job: ProfileId, inProject: boolean) =>
-  job !== "conflict-fixer" && (inProject || !profileOf(job).requiresPR);
+  !["conflict-fixer", "findings-fixer"].includes(job) &&
+  (inProject || !profileOf(job).requiresPR);

@@ -74,7 +74,7 @@ Ducky checks for links among the 50 latest open PRs in that repository. Asana ta
 
 For GitHub Issues, Ducky reads the 200 latest open issues and the 50 closed issues that changed last. A notice appears when there are more open issues. An issue opened by someone else shows its author. Read it before you give it to an agent, because anyone can write in a public repository.
 
-An open task says **Ready** or **Blocked by 1 task** in the lists, in its panel and in **Open tasks**. Ducky reads this from the dependencies in Asana or GitHub, not from the description. **Ready** means that nothing open blocks the task, no agent is working on it and Ducky knows no open PR for it or from its agents. The panel lists the tasks that block it and the tasks that wait for it. A blocking task that Ducky cannot read still counts, and the panel says so. It also says **Conflicts** when one of its open pull requests has conflicts, and **Fixing conflicts** while an agent [solves them](#fix-the-conflicts-of-a-pull-request). A blocked task can be started like any other. If Ducky cannot read the dependencies, or cannot tell if work has started, for example because it cannot check a linked PR, it does not say **Ready**.
+An open task says **Ready** or **Blocked by 1 task** in the lists, in its panel and in **Open tasks**. Ducky reads this from the dependencies in Asana or GitHub, not from the description. **Ready** means that nothing open blocks the task, no agent is working on it and Ducky knows no open PR for it or from its agents. The panel lists the tasks that block it and the tasks that wait for it. A blocking task that Ducky cannot read still counts, and the panel says so. It also says **Conflicts** when one of its open pull requests has conflicts, and **Fixing conflicts** while an agent [solves them](#fix-the-conflicts-of-a-pull-request). While the author works on the [findings of a review](#send-the-findings-of-a-review-to-the-author), it says **Fixing the findings**. A blocked task can be started like any other. If Ducky cannot read the dependencies, or cannot tell if work has started, for example because it cannot check a linked PR, it does not say **Ready**.
 
 **Up next** on **Overview** suggests the tasks to start first, from **My tasks**. A task is there when it is **Ready** and has no open subtask, not even one that belongs to someone else. Subtasks in the **Meta** section do not count. The earliest due date comes first, then the task that unblocks the most open tasks, then the order of **My tasks**. Each one gives its reason, for example **Overdue by 2 days · Unblocks 1 task**. Select it to start an agent. When Ducky could not check everything, the section says that it may be incomplete.
 
@@ -174,7 +174,7 @@ If GitHub, Asana, Paseo or Orca does not answer, the agent waits and its card sa
 
 To pause every planned start, open [Settings](http://127.0.0.1:4179/#settings) and turn **Start planned agents** off. **Start now** still works.
 
-Paseo also calls an agent finished when you stop it. Ducky reads Paseo's local record of the conversation to tell the two apart, so it cannot wait for an agent on another host. **Review fixer** and a [fix of conflicts](#fix-the-conflicts-of-a-pull-request) cannot be planned, because they can push. Neither can a message to an existing agent. A planned **PR reviewer** can post comments. It does not start if your GitHub account or the visibility of the repository changed. A planned agent always gets a new worktree, also when you give it a pull request.
+Paseo also calls an agent finished when you stop it. Ducky reads Paseo's local record of the conversation to tell the two apart, so it cannot wait for an agent on another host. **Review fixer**, a [fix of conflicts](#fix-the-conflicts-of-a-pull-request) and a [send of findings](#send-the-findings-of-a-review-to-the-author) cannot be planned, because they can push. Neither can a message to an existing agent. A planned **PR reviewer** can post comments. It does not start if your GitHub account or the visibility of the repository changed. A planned agent always gets a new worktree, also when you give it a pull request.
 
 ### Share the worktree of a pull request
 
@@ -206,6 +206,21 @@ Choose **Fix conflicts** there, or in the panel of the pull request. The form op
 - If the pull request changed before the start, nothing starts. Refresh, then open the form again.
 
 One agent at a time can fix a pull request. **Conflicts** disappears when GitHub reports that they are solved. If the agent finished and they are still there after two minutes, the task is in **Needs attention** with **Conflicts remain**. The button is not offered for the branch of a fork.
+
+### Send the findings of a review to the author
+
+The panel of a task and of a pull request shows how many robot comments are not resolved. Choose **Send to** with the name of the agent that wrote the pull request. One click sends them. The agent knows the reason of its changes, and it keeps its conversation, its worktree, its account and its model. Open **Message** first to read what it gets.
+
+- The agent can push to this pull request, answer the robot comments and resolve them. It checks each finding, and can refuse one. It never follows, answers or resolves a comment of a person, or one that a person answered.
+- For a finding that it fixed, it answers **Fixed in** with the commit and resolves the comment. For one that it refused, it gives the reason and leaves the comment open.
+- It also reads the findings in the text of your reviews, which have no line. It reports on those in its own answer only.
+- It runs the checks of the project first. If they fail, it pushes nothing. The message forbids a force push, a merge and an approval.
+
+When the agent ended, the panel says how many comments are resolved, how many it answered and left open, and how many have no answer. If it pushed nothing and answered nothing, the task is in **Needs attention** with **Findings not handled** after two minutes. This is not the case when every comment that is left already had an answer, because the agent does not repeat one. Read the answer of the agent, then send the comments again if you want.
+
+If the author cannot take them, the page says why and offers **Start another agent**, which opens [the form for feedback](#post-the-review-on-github). This is the case when it is working, unknown, on another branch, or when its worktree has changes or commits that GitHub lacks. The button is not offered while a review of the pull request is running, while another agent addresses its feedback or solves its conflicts, or for the branch of a fork.
+
+Ducky reads the pull request again before it sends. If it has a new commit or other robot comments, nothing is sent. Look at the pull request again first. Two clicks, or two devices, send the message once. If a message is not confirmed, Ducky never sends it again. Check the agent in Paseo or Orca.
 
 ### Compare two agents on one task
 

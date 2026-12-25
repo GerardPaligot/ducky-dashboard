@@ -4,6 +4,7 @@ import { agent } from "./agents.ts";
 import { text } from "./basics.ts";
 import { bot, suggestion } from "./bots.ts";
 import { fix } from "./conflicts.ts";
+import { finding } from "./findings.ts";
 import { issue } from "./issues.ts";
 import { assignment } from "./launch.ts";
 import { plan } from "./plans.ts";
@@ -34,9 +35,13 @@ export const snapshot = z.object({
     github: text.optional(),
     // The lists were read, but not whose pull requests they hold.
     githubAccount: text.optional(),
+    // The robot comments. The lists of pull requests are complete without them.
+    findings: text.optional(),
     vitals: text.optional(),
     backup: text.optional(),
   }),
+  // Only the overview has them. One at most for each pull request.
+  findings: z.array(finding).optional(),
   // One at most for each pull request.
   fixes: z.array(fix).optional(),
   issues: z.array(issue),

@@ -824,6 +824,10 @@ test("Review fixer, a fix of conflicts, a message to an agent, a comparison and 
     400,
   );
   assert.equal(
+    await create(w.approved({ ...onNine, profile: "findings-fixer" }), onAgent),
+    400,
+  );
+  assert.equal(
     await create(w.approved({ ...onNine, profile: "reviewer" }), onAgent),
     200,
   );

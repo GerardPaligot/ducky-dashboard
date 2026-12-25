@@ -5,7 +5,7 @@ export const planLimits = { planned: 10, running: 3, days: 14 };
 
 // These can push, so a person must start them.
 export const canPlan = (profile: ProfileId) =>
-  !["review-fixer", "conflict-fixer"].includes(profile);
+  !["review-fixer", "conflict-fixer", "findings-fixer"].includes(profile);
 
 export const planItem = (id: string) => "Plan:" + id;
 

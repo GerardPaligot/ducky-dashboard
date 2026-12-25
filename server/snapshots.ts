@@ -7,6 +7,7 @@ import {
   withCleared,
 } from "../shared/cleared.ts";
 import { fixesOf, settledFix } from "../shared/conflicts.ts";
+import { settledSend } from "../shared/findings.ts";
 import { assignedTaskIds, repositoryOf, taskPRs } from "../shared/links.ts";
 import { type Agent } from "../shared/schema/agents.ts";
 import { type LinkedProject } from "../shared/schema/projects.ts";
@@ -15,6 +16,7 @@ import { type Unsent } from "../shared/schema/publish.ts";
 import { snapshot, type Snapshot } from "../shared/schema/snapshot.ts";
 import { type Agents } from "./agents.ts";
 import { connect, localReferences } from "./connections.ts";
+import { readFindings } from "./findings.ts";
 import { linkableSources } from "./linked.ts";
 import { toolErrors, unreadOrigin, unsureTools } from "./messages.ts";
 import {
@@ -268,7 +270,6 @@ export function createSnapshots(
             }),
         ),
     );
-    data.errors.github ??= lateOutcomes;
     const current = [...fetched.filter((p): p is PR => !!p), ...data.prs];
     pulls.remember(current);
     overviewed = new Set(current.map((p) => p.url.toLowerCase()));
@@ -300,10 +301,25 @@ export function createSnapshots(
       projects: projects.list(),
       errors: unsureTools(catalog),
     };
-    for (const pr of current) {
-      const settled = settledFix(pr, work);
-      if (settled) projects.confirm(settled);
-    }
+    for (const pr of current)
+      for (const settled of [settledFix(pr, work), settledSend(pr, work)])
+        if (settled) projects.confirm(settled);
+    let lateFindings: string | undefined;
+    const findings = await readFindings(
+      services,
+      current,
+      work,
+      (error, readAt) => {
+        lateFindings ??= explain("GitHub", error, { readAt });
+      },
+      (error) => {
+        data.errors.findings ??=
+          "The robot comments of some pull requests could not be read. " +
+          explain("GitHub", error);
+      },
+    );
+    data.errors.findings ??= lateFindings;
+    data.errors.github ??= lateOutcomes;
     const { data: result, unchecked } = await withUnlistedPRs({
       ...data,
       prs,
@@ -311,6 +327,7 @@ export function createSnapshots(
       plans: { paused: plans.paused(), list: plans.list() },
       kept: projects.kept(),
       publications,
+      findings,
       fixes: fixesOf(prs, work),
       agents: connected,
       sources,

@@ -32,7 +32,9 @@ type Work = Pick<Snapshot, "agents" | "prs" | "tasks" | "kept"> & {
 };
 
 export const startedProfile = (id: ProfileId) =>
-  "you started " + profiles.find((p) => p.id === id)!.label;
+  id === "findings-fixer"
+    ? "you sent the findings of a review"
+    : "you started " + profiles.find((p) => p.id === id)!.label;
 
 // A planned agent starts without a click, so the owner may not have seen the
 // result before it.

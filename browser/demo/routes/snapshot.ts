@@ -11,6 +11,7 @@ import { type Snapshot } from "../../../shared/schema/snapshot.ts";
 import { issueRepository } from "../../../shared/tasks.ts";
 import { merged, unreadable } from "../data/agents.ts";
 import { notes } from "../data/basics.ts";
+import { findingsIn } from "../findings.ts";
 import { type Route } from "../route.ts";
 import { read } from "../state.ts";
 import { clear } from "./cleared.ts";
@@ -55,6 +56,7 @@ function overview(): Snapshot {
     ...data,
     csrf: "demo",
     agents,
+    findings: findingsIn(data),
     fixes: fixesOf(data.prs, data),
     prs: data.prs.filter((p) => shown(repositoryOf(p.url))),
     // Other people's issues are only in their project.

@@ -24,7 +24,8 @@ export function BotForm({
   project,
   bot,
   job: firstJob = "auto",
-  jobs = profiles.map((p) => p.id),
+  // The findings of a review always go to their author, never to a new bot.
+  jobs = profiles.map((p) => p.id).filter((id) => id !== "findings-fixer"),
   saved,
   cancel,
 }: {
