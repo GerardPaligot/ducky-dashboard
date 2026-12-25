@@ -1,0 +1,70 @@
+import assert from "node:assert/strict";
+import { proveDemo } from "./lib/demo.mjs";
+
+// The pull requests of every project, with their agents.
+await proveDemo(async (demo) => {
+  const { page, map, dialog, button, shot, wide, narrow, fits } = demo;
+  await button("Pull requests").click();
+  await map.locator(".pull").filter({ hasText: "notes #15" }).waitFor();
+  await map.locator(".pull").filter({ hasText: "android #8431" }).waitFor();
+  const noCI = map.locator(".pull").filter({ hasText: "notes #16" });
+  assert.equal(await noCI.locator(".checks").count(), 0);
+  const review = (row) =>
+    row.locator(".review").evaluate((el) => el.getBoundingClientRect().left);
+  assert.equal(
+    await review(noCI),
+    await review(map.locator(".pull").filter({ hasText: "android #8431" })),
+  );
+  const busy = map.locator(".pull").filter({ hasText: "android #8429" });
+  const count = busy.getByText("3 agents · 2 running", { exact: true });
+  await count.waitFor();
+  await noCI.getByText("No agents", { exact: true }).waitFor();
+  await shot("pulls-dark");
+  // The feed narrows the list, so the width of the window does not decide.
+  await page.locator("article").waitFor();
+  for (const width of [1220, 1300, 1001]) {
+    await page.setViewportSize({ width, height: 1000 });
+    assert.deepEqual(
+      await map
+        .locator(".pull b")
+        .evaluateAll((titles) =>
+          titles
+            .filter((el) => el.scrollWidth > el.clientWidth)
+            .map((el) => el.textContent),
+        ),
+      [],
+    );
+    if (width === 1220) await shot("pulls-feed");
+  }
+  await narrow();
+  assert(await fits(map));
+  assert(await count.isVisible());
+  assert(await fits(count));
+  await shot("pulls-mobile");
+  await busy.click();
+  await dialog.getByText("Linked work").waitFor();
+  assert(await fits(dialog));
+  await shot("pull-agents-mobile");
+  await wide();
+  const listed = dialog.locator(".row").filter({ hasText: "Agent" });
+  assert.deepEqual(
+    [
+      await listed.locator("b").allInnerTexts(),
+      await listed.locator(".status").allInnerTexts(),
+    ],
+    [
+      [
+        "Profile cold starts",
+        "Trace the first frame",
+        "Record a startup baseline",
+      ],
+      ["running", "running", "idle"],
+    ],
+  );
+  await shot("pull-agents-dark");
+  await page.keyboard.press("Escape");
+  await map.locator(".pull").filter({ hasText: "notes #15" }).click();
+  await dialog.getByText("notes #15", { exact: true }).waitFor();
+  await dialog.getByText("Address feedback", { exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+});

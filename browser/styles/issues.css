@@ -1,0 +1,11 @@
+.issue {
+  grid-template-columns: 55px minmax(0, 1fr) auto auto;
+}
+@media (max-width: 670px) {
+  .issue {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .issue code {
+    display: none;
+  }
+}

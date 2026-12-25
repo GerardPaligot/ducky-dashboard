@@ -21,14 +21,18 @@ The [user guide](docs/guide.md) explains how to connect each tool, link projects
 
 ```
 browser/            The page (React)
-  App.tsx             Navigation, polling, actions and the open dialog
+  App.tsx             Layout, navigation and the open dialog
   pages/              One file for each view
-  panels/             Dialog content: details, new agent, new project, search
+  panels/             One file for each dialog
   components/         Shared pieces
-  lib/                Attention rules, demo data, connection
+  lib/                Rules, state and the connection to the server
+  demo/               The sample data, and a server for it inside the page
+  styles/             One file for each topic
 server/             The local server (Node)
   index.ts            Startup and settings
-  server.ts           Routes and access rules
+  server.ts           Both listeners
+  access.ts           Every check of a request, before its route runs
+  routes/             One file for each feature
   launch.ts           Starting and messaging agents
   updates.ts          Offering a version and starting its update
   bindings.ts         Linking a project's tasks to a workspace
@@ -37,12 +41,12 @@ server/             The local server (Node)
   sources/            Asana, GitHub, Play Console and caching
   storage/            SQLite: projects, launches, devices, backups
 shared/             Schemas, prompts and link rules used by both sides
-proofs/             Browser checks with sample data
+proofs/             Browser checks with sample data, one file for each topic
 deploy/             Mac services, releases and VPS gateway
 .agents/            Docs and skills for Claude Code and Codex
 ```
 
-[Architecture](.agents/docs/architecture.md) follows a refresh and a launch through these files.
+[Architecture](.agents/docs/architecture.md) says where each part of a new feature goes, and follows a refresh through these files.
 
 ## Change it
 

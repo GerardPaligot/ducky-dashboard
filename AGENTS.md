@@ -2,8 +2,8 @@
 
 A dashboard for coding agents, tasks (Asana or GitHub Issues), GitHub pull requests and Play Console issues. It runs on the owner's Mac.
 
-- `browser/` is the React page: `pages/`, `panels/` (dialogs), `components/`, `lib/`.
-- `server/` is the Node server: `orchestrators/` (Paseo, Orca), `sources/` (Asana, GitHub, Play Console), `storage/` (SQLite).
+- `browser/` is the React page: `pages/`, `panels/` (dialogs), `components/`, `lib/`, `demo/`, `styles/`.
+- `server/` is the Node server: `routes/`, `orchestrators/` (Paseo, Orca), `sources/` (Asana, GitHub, Play Console), `storage/` (SQLite).
 - `shared/` holds the schemas, prompts and link rules that both sides use.
 - `proofs/` drives the page in Chrome. `deploy/` prepares access from other devices.
 
@@ -16,6 +16,6 @@ A dashboard for coding agents, tasks (Asana or GitHub Issues), GitHub pull reque
 
 ## Read when needed
 
-- [Architecture](.agents/docs/architecture.md) before a change that spans several folders.
+- [Architecture](.agents/docs/architecture.md) before a new feature, or a change that spans several folders.
 - [Quality](.agents/docs/quality.md) before writing tests or reviewing.
 - [User guide](docs/guide.md) for what the product does and its settings.

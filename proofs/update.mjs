@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
-import { serveApp, showFailure } from "./app.mjs";
+import { serveApp, showFailure } from "./lib/app.mjs";
 
 // Nothing is installed without a confirmation, and the page says what happened.
 const output = fileURLToPath(new URL("output", import.meta.url));

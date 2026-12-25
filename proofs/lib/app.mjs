@@ -1,6 +1,6 @@
 import { once } from "node:events";
 import { fileURLToPath } from "node:url";
-import { createDucky } from "../server/server.ts";
+import { createDucky } from "../../server/server.ts";
 
 // Serves the built page with no data source, on a free port.
 export async function serveApp() {
@@ -19,7 +19,7 @@ export async function serveApp() {
 export async function showFailure(browser, name) {
   const pages = browser.contexts().flatMap((context) => context.pages());
   for (const [index, page] of pages.entries()) {
-    const file = `output/failed-${name}-${index + 1}.png`;
+    const file = `../output/failed-${name}-${index + 1}.png`;
     const path = fileURLToPath(new URL(file, import.meta.url));
     try {
       await page.screenshot({ path });

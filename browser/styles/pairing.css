@@ -1,0 +1,42 @@
+.full-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: var(--bg);
+}
+.full-screen > * {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  max-width: 340px;
+  text-align: center;
+}
+.full-screen svg {
+  width: 32px;
+  height: 32px;
+  color: var(--accent);
+}
+.full-screen h1 {
+  font-size: 20px;
+  font-weight: 600;
+}
+.full-screen p {
+  color: var(--mid);
+}
+.full-screen p.failed {
+  color: var(--red);
+}
+.full-screen input {
+  width: 100%;
+  padding: 10px;
+  border: 1px solid var(--stroke);
+  border-radius: 5px;
+  background: var(--card);
+  text-align: center;
+  /* Below 16px, iOS zooms the page when the field gets focus. */
+  font-size: 16px;
+  text-transform: uppercase;
+}

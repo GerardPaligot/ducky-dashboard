@@ -15,4 +15,6 @@ description: Fix or extend how Ducky reads tasks from Asana or GitHub Issues, Gi
 - Limit calls. A refresh runs every 15 seconds per tab. Use `cached` or `byKey` from `cache.ts`, and keep the limits on linked tasks and pull requests.
 - Identify a pull request by its URL and an issue by `owner/repo#12` in lower case, since numbers repeat across repositories. Never link by a matching name.
 
+Declare a new read once, in the result of `createSources`. Put its code in a file of its own, as `merges.ts` does. A test that does not use it does not have to change, because it spreads `fakeServices` from `server/services.fixture.ts`.
+
 Test with a fake `read` passed to `createSources`, as `sources.test.ts` does. Use invented names and IDs in tests, never real ones. Finish with the `verify-ducky` skill.

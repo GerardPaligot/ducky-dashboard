@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
-import { serveApp, showFailure } from "./app.mjs";
+import { serveApp, showFailure } from "./lib/app.mjs";
 
 // Two agents on one task: start both, compare their results and keep one.
 const output = fileURLToPath(new URL("output/compare", import.meta.url));

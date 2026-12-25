@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import { createDucky } from "../server/server.ts";
-import { showFailure } from "./app.mjs";
+import { showFailure } from "./lib/app.mjs";
 
 // A paired phone hears about a change, opens it and reads an agent's edits.
 const output = fileURLToPath(new URL("output", import.meta.url));

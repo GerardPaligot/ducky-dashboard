@@ -1,0 +1,36 @@
+.changes-list details {
+  border-top: 1px solid var(--stroke);
+}
+.changes-list summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  cursor: pointer;
+}
+.changes-list summary code {
+  flex-shrink: 0;
+}
+.changes-list i {
+  font-style: normal;
+}
+.popup pre.patch {
+  max-height: 60vh;
+  overflow: auto;
+  white-space: pre;
+  color: var(--mid);
+}
+.patch span {
+  display: block;
+  width: max-content;
+  min-width: 100%;
+}
+.patch .added {
+  color: var(--green);
+}
+.patch .removed {
+  color: var(--red);
+}
+.patch .place {
+  color: var(--sky);
+}

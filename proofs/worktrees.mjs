@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
-import { serveApp, showFailure } from "./app.mjs";
+import { serveApp, showFailure } from "./lib/app.mjs";
+import { proveDemo } from "./lib/demo.mjs";
 
 // A removal asks first, goes one by one, and says what happened to each worktree.
 const output = fileURLToPath(new URL("output", import.meta.url));
@@ -204,3 +205,101 @@ try {
   await browser.close();
   await close();
 }
+
+// Forgotten work, and the worktrees that nobody needs any more.
+await proveDemo(async (demo) => {
+  const { page, map, dialog, button, shot, wide, narrow, fits } = demo;
+  await button("Worktrees").click();
+  await page.reload();
+  await map.getByRole("heading", { name: "Worktrees" }).waitFor();
+  const group = (title) =>
+    map.locator("section").filter({
+      has: page.getByRole("heading", { name: new RegExp("^" + title) }),
+    });
+  assert.deepEqual(
+    await map.getByRole("heading", { level: 2 }).allInnerTexts(),
+    [
+      "At risk\n2",
+      "Unknown\n1",
+      "Folder missing\n2",
+      "Safe to remove\n3",
+      "Waiting\n1",
+      "In progress\n1",
+      "Kept\n1",
+    ],
+  );
+  const inGroup = async (title, ...texts) => {
+    for (const text of texts) await group(title).getByText(text).waitFor();
+  };
+  await inGroup("At risk", "3 files not committed", "2 commits not on GitHub");
+  await inGroup("Unknown", "Ducky could not read its files.");
+  await inGroup("Folder missing", /^No branch/);
+  await inGroup("Waiting", "#16 Write notes as Markdown files");
+  await inGroup("Kept", "This is the main checkout.");
+  // Only the removable rows and the two "Select all" have a checkbox.
+  assert.equal(await map.getByRole("checkbox").count(), 6);
+  await shot("worktrees-dark");
+  await group("In progress").getByText("Restore focus on reopen").click();
+  await dialog.getByText("Restore focus on reopen").first().waitFor();
+  await page.keyboard.press("Escape");
+  await map.getByRole("searchbox").fill("tab-colors");
+  assert.equal(await map.locator(".worktree b").count(), 1);
+  await map.getByRole("searchbox").clear();
+  await group("Safe to remove").getByLabel("search-in-notes").check();
+  await button("Remove 1 worktree").waitFor();
+  await group("Safe to remove").getByLabel("Select all").check();
+  await group("Folder missing").getByLabel("perf/startup-trace").check();
+  await shot("worktrees-selected-dark");
+  await button("Remove 4 worktrees").click();
+  for (const text of [
+    "Remove 4 worktrees?",
+    "/work/worktrees/notes-search",
+    "/work/old/android-startup",
+    /Everything in these folders is deleted, with the files that Git ignores/,
+    "Paseo and Orca also close the agents and terminals there.",
+    "The branches stay.",
+    /Git only forgets this entry.*git worktree repair/,
+  ])
+    await dialog.getByText(text).waitFor();
+  await shot("worktrees-confirm-dark");
+  await page.keyboard.press("Escape");
+  assert.equal(await map.locator(".worktree b").count(), 11);
+  await narrow();
+  assert(await fits(map));
+  await shot("worktrees-mobile");
+  await group("Safe to remove").scrollIntoViewIfNeeded();
+  await shot("worktrees-selected-mobile");
+  await button("Remove 4 worktrees").click();
+  assert(await fits(dialog));
+  await shot("worktrees-confirm-mobile");
+  await wide();
+  await button("Confirm removal").click();
+  await map.getByText("Removing…").waitFor();
+  await page.getByText("Demo · 3 of 4 worktrees removed").waitFor();
+  const result = map
+    .locator("section")
+    .filter({ has: page.getByRole("heading", { name: /^Result/ }) });
+  assert.equal(await result.getByText("Removed", { exact: true }).count(), 3);
+  await result
+    .locator(".row")
+    .filter({ hasText: "ui/tab-colors" })
+    .getByText("It has a new file that is not committed.")
+    .waitFor();
+  assert.equal(await group("Safe to remove").count(), 0);
+  await group("In progress").getByText("ui/tab-colors").waitFor();
+  await shot("worktrees-result-dark");
+  await narrow();
+  assert(await fits(map));
+  await shot("worktrees-result-mobile");
+  await wide();
+  await button("Light mode").click();
+  await shot("worktrees-result-light");
+  await button("Dismiss").click();
+  assert.equal(await result.count(), 0);
+  await page.reload();
+  await group("Safe to remove").getByLabel("Select all").check();
+  await shot("worktrees-light");
+  await button("Remove 3 worktrees").click();
+  await shot("worktrees-confirm-light");
+  await page.keyboard.press("Escape");
+});

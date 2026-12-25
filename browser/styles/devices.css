@@ -1,0 +1,18 @@
+.device {
+  display: flex;
+  justify-content: space-between;
+}
+.device small {
+  display: block;
+  color: var(--dim);
+}
+.pairing-key {
+  margin-top: 12px;
+  color: var(--mid);
+}
+.pairing-key code {
+  display: block;
+  font-size: 24px;
+  color: var(--text);
+  user-select: all;
+}

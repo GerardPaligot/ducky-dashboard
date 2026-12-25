@@ -1,0 +1,33 @@
+.plan .row {
+  grid-template-columns: 95px minmax(0, 1fr) auto;
+}
+.plan b {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.plan-buttons {
+  display: flex;
+  flex: none;
+  gap: 8px;
+  padding: 0 12px 0 4px;
+}
+.plan-buttons button {
+  font-size: 12px;
+  padding: 5px 9px;
+}
+.plan-paused {
+  padding: 8px 16px;
+  font-size: 12px;
+  border-bottom: 1px solid var(--stroke);
+}
+.launch-form .plan-choice {
+  margin: 0 0 14px;
+}
+.launch-form .plan-choice label:has(input) {
+  display: flex;
+}
+@media (max-width: 670px) {
+  .plan-buttons {
+    padding: 0 10px 10px;
+  }
+}

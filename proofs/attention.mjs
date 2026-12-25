@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
-import { serveApp, showFailure } from "./app.mjs";
+import { serveApp, showFailure } from "./lib/app.mjs";
+import { proveDemo } from "./lib/demo.mjs";
 
 const { base, close } = await serveApp();
 const browser = await chromium.launch({ channel: "chrome" });
@@ -53,3 +54,129 @@ try {
   await browser.close();
   await close();
 }
+
+// The board of a project, then the board of every project.
+await proveDemo(async (demo) => {
+  const { page, map, dialog, button, shot, wide, narrow, fits } = demo;
+  const { board, card, working, inspectCard, feedback, taskChoice, profile } =
+    demo;
+  // A run outside any project stays out of the board of this one.
+  await button("New run").click();
+  await page.getByRole("textbox").fill("Review new settings");
+  await button("Start run").click();
+  await button("Projects").click();
+  await map.getByText("Browser", { exact: true }).click();
+  await button("Light mode").click();
+  await map.getByText("View all").click();
+  await board.getByText("Review tab restoration").waitFor();
+  // A PR with conflicts needs the owner, and its task is listed with them.
+  assert.deepEqual(await board.locator("h2 code").allTextContents(), [
+    "3",
+    "2",
+    "1",
+    "1",
+    "3",
+  ]);
+  assert.doesNotMatch(
+    await board.innerText(),
+    /Smooth tab gestures|#8430|Review new settings/,
+  );
+  const lanes = await board
+    .locator("h2")
+    .evaluateAll((headers) => headers.map((h) => h.offsetTop));
+  assert.equal(new Set(lanes).size, 1);
+  await shot("project-attention-light");
+  await button("Dark mode").click();
+  await shot("project-attention-dark");
+  await inspectCard("Review tab restoration");
+  await dialog.getByText("New agent").click();
+  assert.equal(await taskChoice.inputValue(), "1000");
+  assert.equal(await profile.inputValue(), "auto");
+  await button("Cancel").click();
+  await page.keyboard.press("Escape");
+  await inspectCard("Restore focus on reopen");
+  await page.keyboard.press("Escape");
+  await feedback("Test tab restore on API 35", "8426");
+  await button("Cancel").click();
+  await page.keyboard.press("Escape");
+  await map.getByRole("searchbox").fill("#8431");
+  await working.getByText("Restore focus on reopen").waitFor();
+  assert.equal(await board.getByRole("button").count(), 3);
+  await board.getByRole("button", { name: "Open in Orca" }).waitFor();
+  await board.getByText("CI failed").click();
+  await dialog.getByText("UI tests").waitFor();
+  await page.keyboard.press("Escape");
+  await map.getByRole("searchbox").clear();
+  await board.getByText("Review tab restoration").click();
+  await dialog.getByText("Task", { exact: true }).click();
+  await dialog.getByText("New agent").waitFor();
+  assert.match(page.url(), /#projects\/browser\/tasks\/1000$/);
+  await page.keyboard.press("Escape");
+  await board.getByText("Review tab restoration").waitFor();
+  assert.match(page.url(), /#projects\/browser$/);
+  await narrow();
+  assert(await fits(map));
+  await shot("project-attention-mobile");
+  await wide();
+  await inspectCard("Review tab restoration");
+  await dialog.getByText("Reuse agent").click();
+  assert.equal(
+    await dialog.getByLabel("Existing agent").inputValue(),
+    "demo-review",
+  );
+  assert.equal(await taskChoice.inputValue(), "1000");
+  await button("Send to agent").click();
+  await dialog
+    .getByRole("heading", {
+      name: "Fix native input focus after restoring a tab",
+    })
+    .waitFor();
+  await page.keyboard.press("Escape");
+  await working.getByText("Review tab restoration").waitFor();
+  assert.equal(await card("Review tab restoration").count(), 1);
+
+  // The board of every project, in a fresh demo.
+  await page.reload();
+  // Approval is enough without CI, on the board, in the total and in the list.
+  await button("Attention").click();
+  const lane = board
+    .locator(":scope > div")
+    .filter({ has: page.getByRole("heading", { name: /^Approved/ }) });
+  const ready = lane.getByRole("button").filter({ hasText: "notes #16" });
+  await ready.getByText("Approved", { exact: true }).waitFor();
+  assert.equal(await ready.locator(".checks").count(), 0);
+  const total = await lane.getByRole("button").count();
+  await shot("approved-dark");
+  await button("Overview").click();
+  await map
+    .locator(".summaries")
+    .getByRole("button", { name: "Approved " + total })
+    .click();
+  await map.locator(".pull").filter({ hasText: "notes #16" }).waitFor();
+  assert.equal(await map.locator(".pull").count(), total);
+
+  await button("Attention").click();
+  const needsYou = board
+    .locator(":scope > div")
+    .filter({ has: page.getByRole("heading", { name: /^Needs you/ }) });
+  await needsYou.getByText("Has conflicts · Changes requested").waitFor();
+  const quiet = needsYou
+    .getByRole("button")
+    .filter({ hasText: "No activity for 12 days" });
+  await shot("stuck-attention-dark");
+  await narrow();
+  assert(await fits(map));
+  await quiet.scrollIntoViewIfNeeded();
+  await shot("stuck-attention-mobile");
+  await wide();
+  await quiet.click();
+  await dialog.getByText("No activity for 12 days").waitFor();
+  await dialog.getByRole("button", { name: /^Hide/ }).click();
+  await page.getByText(/^Demo · .*is hidden until/).waitFor();
+  await dialog
+    .getByRole("heading", { name: "Try a shorter address bar" })
+    .waitFor();
+  assert.equal(await dialog.getByText(/No activity for/).count(), 0);
+  await page.keyboard.press("Escape");
+  assert.equal(await quiet.count(), 0);
+});

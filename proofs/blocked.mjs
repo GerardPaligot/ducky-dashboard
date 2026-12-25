@@ -1,0 +1,51 @@
+import assert from "node:assert/strict";
+import { proveDemo } from "./lib/demo.mjs";
+
+// A blocked task keeps the same buttons and says what it waits for.
+await proveDemo(async (demo) => {
+  const { page, map, dialog, button, shot, wide, narrow, fits } = demo;
+  const { board, card, working, inspectCard, taskChoice, profile, preview } =
+    demo;
+  await button("Projects").click();
+  await map.getByText("Browser", { exact: true }).click();
+  await map.getByText("View all").click();
+  await card("Let people edit shortcuts")
+    .getByText("Blocked by 1 task")
+    .waitFor();
+  await card("Add a shortcut for new tabs").getByText("Ready").waitFor();
+  await inspectCard("Let people edit shortcuts");
+  await dialog.getByText("Blocked by 1 task").waitFor();
+  await shot("blocked-panel-dark");
+  await dialog.getByText("New agent").click();
+  await dialog
+    .locator(".blocked-by")
+    .getByText("Add a shortcut for new tabs")
+    .waitFor();
+  await button("Launch agent").click({ trial: true });
+  await dialog.getByText(/Prompt preview/).click();
+  assert.doesNotMatch(await preview.innerText(), /block/i);
+  await shot("blocked-launch-dark");
+  await narrow();
+  assert(await fits(dialog));
+  await shot("blocked-launch-mobile");
+  await wide();
+  await button("Cancel").click();
+  await dialog
+    .locator(".relation")
+    .filter({ hasText: "Add a shortcut for new tabs" })
+    .click();
+  assert.match(page.url(), /tasks\/2000$/);
+  await dialog.getByText("Waiting for this task").waitFor();
+  await page.keyboard.press("Escape");
+  await inspectCard("Add a shortcut for new tabs");
+  await dialog.getByText("New agent").click();
+  assert.equal(await taskChoice.inputValue(), "2000");
+  assert.equal(await profile.inputValue(), "auto");
+  await button("Launch agent").click();
+  await dialog.getByText("dstack:auto", { exact: true }).first().waitFor();
+  assert.match(page.url(), /tasks\/2000$/);
+  await page.keyboard.press("Escape");
+  await working.getByText("dstack:auto", { exact: true }).waitFor();
+  assert.equal(await board.getByText("Ready", { exact: true }).count(), 0);
+  await board.getByText("Blocked by 1 task").waitFor();
+});

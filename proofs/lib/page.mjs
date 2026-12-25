@@ -1,0 +1,78 @@
+import assert from "node:assert/strict";
+
+export const computer = { width: 1500, height: 1000 };
+
+// The parts of the page and the steps that several proofs use, by name.
+export function tools(page) {
+  const map = page.getByRole("main");
+  const dialog = page.getByRole("dialog");
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const field = (name) => dialog.getByRole("combobox", { name, exact: true });
+  const taskChoice = field("Task");
+  const preview = dialog.locator("pre");
+  const board = map.locator(".board");
+  const card = (text) =>
+    board.locator(":scope > div > div").filter({ hasText: text });
+
+  // Opens a card of a project's board, which offers a new or an existing agent.
+  async function inspectCard(title) {
+    const target = card(title)
+      .getByRole("button")
+      .filter({ hasNotText: "Open in Orca" });
+    assert.equal(await target.count(), 1);
+    await target.click();
+    await dialog.getByRole("button", { name: "New agent" }).waitFor();
+    await dialog.getByRole("button", { name: "Reuse agent" }).waitFor();
+    assert.equal(await button("Launch agent").count(), 0);
+  }
+
+  // Opens the form that sends the feedback of a pull request to an agent.
+  async function feedback(title, number, reuse = false) {
+    await inspectCard(title);
+    await dialog.getByText("Address feedback", { exact: true }).waitFor();
+    await dialog
+      .getByRole("button", { name: reuse ? "Reuse agent" : "New agent" })
+      .click();
+    assert.equal(await taskChoice.count(), 0);
+    if (!reuse) {
+      await dialog.getByText(/Prompt preview/).click();
+      const text = await preview.innerText();
+      assert(text.includes("/pull/" + number + " at " + "a".repeat(40)));
+      assert.match(
+        text,
+        /comments[\s\S]*tests[\s\S]*verification succeeds[\s\S]*push/i,
+      );
+      assert(!text.includes("undefined"));
+    }
+  }
+
+  return {
+    page,
+    map,
+    dialog,
+    button,
+    nav: page.getByRole("navigation"),
+    wide: () => page.setViewportSize(computer),
+    narrow: () => page.setViewportSize({ width: 390, height: 844 }),
+    fits: (area) => area.evaluate((el) => el.scrollWidth <= el.clientWidth),
+    // A project and its attention board.
+    tabs: map.locator(".project-tabs"),
+    rows: map.locator(".project-task"),
+    unread: page.locator(".attention").filter({ hasText: "Finished · Unread" }),
+    board,
+    card,
+    working: board
+      .locator(":scope > div")
+      .filter({ has: page.getByRole("heading", { name: /^Working/ }) }),
+    inspectCard,
+    feedback,
+    // The form that starts an agent.
+    field,
+    taskChoice,
+    profile: field("Profile"),
+    provider: field("Provider"),
+    model: field("Model"),
+    reasoning: field("Reasoning"),
+    preview,
+  };
+}
