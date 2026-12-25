@@ -241,7 +241,10 @@ await prove(async (first) => {
       });
     if (pathname.includes("/tasks/"))
       return route.fulfill({ json: { task, prs: [] } });
-    if (pathname === "/api/snapshot") server.snapshots++;
+    if (pathname === "/api/snapshot") {
+      server.snapshots++;
+      await server.reading;
+    }
     return route.fulfill({ json: overview() });
   };
   await page.route("**/api/**", answer);
@@ -350,12 +353,40 @@ await prove(async (first) => {
   await says("Saved for dstack:auto in this project.");
   assert.equal(await reasoning.inputValue(), "");
 
+  // Another profile has the change at once, even when the refresh is slow.
+  await open({ configurations: [] });
+  await provider.selectOption("claude");
+  await model.selectOption("opus");
+  const slowly = async (name) => {
+    let read;
+    server.reading = new Promise((resolve) => (read = resolve));
+    const before = server.snapshots;
+    await button(name).click();
+    while (server.snapshots === before) await page.waitForTimeout(20);
+    return read;
+  };
+  let read = await slowly("Save for all profiles");
+  await profile.selectOption("investigator");
+  await says(allProfiles);
+  assert.deepEqual(await choices(first), ["claude", "opus", ""]);
+  read();
+  await button("Remove saved configuration").click({ trial: true });
+  read = await slowly("Remove saved configuration");
+  await profile.selectOption("auto");
+  await says("Standard choices.");
+  read();
+
   // A refusal is shown, and the choices stay.
+  await open();
+  await says(allProfiles);
   server.refused = "Enable this project first.";
-  await reasoning.selectOption("high");
+  await reasoning.selectOption("");
   await button("Save for dstack:auto").click();
   await says(server.refused);
-  assert.equal(await reasoning.inputValue(), "high");
+  assert.equal(await reasoning.inputValue(), "");
+  await field("Account").selectOption("work");
+  await says(changed);
+  await field("Account").selectOption("personal");
   server.refused = undefined;
 
   // Another browser has it too.
