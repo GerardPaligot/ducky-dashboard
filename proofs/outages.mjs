@@ -4,8 +4,8 @@ import { answerProject } from "./lib/server.mjs";
 
 // A project whose tool does not answer stays, says so, and starts nothing.
 await proveDemo(async (demo) => {
-  const { page, map, nav, dialog, button, shot, tabs, narrow, fits, wide } =
-    demo;
+  const { map, nav, dialog, button, shot, tabs, rows } = demo;
+  const { narrow, fits, wide } = demo;
   const count = nav.getByRole("button", { name: "Projects" }).locator("code");
   const before = await count.innerText();
   await button("Projects").click();
@@ -17,7 +17,6 @@ await proveDemo(async (demo) => {
   await notice.waitFor();
   assert.doesNotMatch(await notice.innerText(), /Local projects/);
   assert.equal(await count.innerText(), before);
-  assert(await button("New agent").isDisabled());
   await shot("project-dark");
   await narrow();
   assert(await fits(map));
@@ -47,11 +46,16 @@ await proveDemo(async (demo) => {
   // Orca also knows this project, so an agent can still start there.
   await row.filter({ hasText: "Browser" }).click();
   await notice.waitFor();
-  assert(await button("New agent").isEnabled());
+  const canStart = async () => {
+    await rows.getByText("Fix native input").click();
+    await button("New agent").waitFor();
+    assert(await button("New agent").isEnabled());
+    await button("Close").click();
+  };
+  await canStart();
   await button("Simulate: Paseo answers again").click();
   await notice.waitFor({ state: "detached" });
-  await page.waitForTimeout(100);
-  assert(await button("New agent").isEnabled());
+  await canStart();
 });
 
 // The same on the live page, which hears of the end at a refresh, and what it says

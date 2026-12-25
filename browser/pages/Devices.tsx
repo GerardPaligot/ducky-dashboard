@@ -30,6 +30,5 @@ export const devices: View<"Devices"> = {
   name: "Devices",
   icon: MonitorSmartphone,
   hasAddress: true,
-  noRun: true,
   Content: Devices,
 };

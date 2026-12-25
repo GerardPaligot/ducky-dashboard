@@ -154,7 +154,6 @@ await proveDemo(async (demo) => {
   await page.keyboard.press("Escape");
   assert(await fits(dialog));
   await wide();
-  await page.keyboard.press("Escape");
   await button("New agent").click();
   assert(await button("Launch agent").isDisabled());
   await taskChoice.selectOption("2000");
@@ -162,6 +161,7 @@ await proveDemo(async (demo) => {
   await dialog.getByText(/Prompt preview/).click();
   assert.match(await preview.innerText(), /2000/);
   await button("Cancel").click();
+  await page.keyboard.press("Escape");
   await narrow();
   assert(await fits(map));
   await wide();

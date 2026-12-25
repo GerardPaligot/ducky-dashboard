@@ -101,7 +101,7 @@ await proveDemo(async (demo) => {
     .waitFor();
   assert.equal(page.url(), address);
   await linkedRow("Agent").first().click();
-  await button("New agent").last().click();
+  await button("New agent").click();
   await pickBot("Implementer");
   await button("Launch agent").click();
   await page.getByText("Demo · Agent launched").waitFor();

@@ -99,9 +99,6 @@ header .status {
   width: min(360px, 35vw);
   font-size: 12px;
 }
-header .primary {
-  margin-left: 10px;
-}
 main {
   padding: 22px clamp(18px, 2.1vw, 38px) 36px;
 }

@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { proveDemo } from "./lib/demo.mjs";
 
 // The pages with their addresses, the search and the theme.
-await proveDemo(async ({ page, base, map, nav, button, shot, unread }) => {
+await proveDemo(async (demo) => {
+  const { page, base, map, nav, button, shot, unread, rows, wide, narrow } =
+    demo;
   await page.getByText("Needs attention").first().waitFor();
   await unread
     .getByText("Fix native input focus after restoring a tab")
@@ -14,27 +16,27 @@ await proveDemo(async ({ page, base, map, nav, button, shot, unread }) => {
   await page.evaluate(() => document.fonts.ready);
   await shot("light");
   await button("Dark mode").click();
-  assert.deepEqual(
-    await nav
+  const names = (area) =>
+    area
       .getByRole("button")
       .evaluateAll((buttons) =>
-        buttons.map((button) => button.getAttribute("aria-label")),
-      ),
-    [
-      "Overview",
-      "Attention",
-      "Projects",
-      "Pull requests",
-      "Reviews",
-      "Worktrees",
-      "Crashes",
-      "ANRs",
-      "Local projects",
-      "Agents",
-      "Devices",
-      "Updates",
-    ],
-  );
+        buttons.map((b) => b.getAttribute("aria-label") ?? b.innerText.trim()),
+      );
+  const pages = [
+    "Overview",
+    "Attention",
+    "Projects",
+    "Pull requests",
+    "Reviews",
+    "Worktrees",
+    "Crashes",
+    "ANRs",
+    "Local projects",
+    "Agents",
+    "Devices",
+    "Updates",
+  ];
+  assert.deepEqual(await names(nav), pages);
   // The first page after the title of its group.
   assert.equal(
     await nav
@@ -62,5 +64,25 @@ await proveDemo(async ({ page, base, map, nav, button, shot, unread }) => {
   for (const name of ["Pull requests", "Reviews", "ANRs", "Crashes"]) {
     await button(name).click();
     await page.getByRole("heading", { name, exact: true }).waitFor();
+  }
+
+  // The top bar is the same on every page. Agents start from their work.
+  const bar = ["Search", "Update available", "Light mode"];
+  for (const [resize, expected] of [
+    [wide, ["Toggle sidebar", ...bar, "Toggle activity"]],
+    [narrow, bar],
+  ]) {
+    await resize();
+    const check = async (place) =>
+      assert.deepEqual(await names(page.locator("header")), expected, place);
+    for (const name of pages) {
+      await nav.getByRole("button", { name, exact: true }).click();
+      await map.getByRole("heading", { level: 1, name, exact: true }).waitFor();
+      await check(name);
+    }
+    await button("Projects").click();
+    await map.getByText("Browser", { exact: true }).click();
+    await rows.getByText("Fix native input").waitFor();
+    await check("Browser");
   }
 });

@@ -17,8 +17,6 @@ export interface View<Name extends string> {
   mark?(status: Update["status"]): string | undefined;
   // Shows the filter next to the title.
   filter?: boolean;
-  // Hides the button that starts a run.
-  noRun?: boolean;
   // Comes back when the page is loaded again.
   hasAddress?: boolean;
   Content(): ReactNode;

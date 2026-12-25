@@ -158,7 +158,7 @@ try {
     [...new Set(opened)],
     ["/api/projects/" + notes.id + "/tasks/example%2Fnotes%2312"],
   );
-  await button("New agent").last().click();
+  await button("New agent").click();
   await button("Launch agent").click();
   await dialog.getByText(/^Proof/).waitFor();
   const [, launch] = sent.at(-1);

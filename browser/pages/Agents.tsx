@@ -39,6 +39,5 @@ export const agents: View<"Agents"> = {
   name: "Agents",
   icon: Bot,
   hasAddress: true,
-  noRun: true,
   Content: Agents,
 };

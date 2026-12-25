@@ -8,6 +8,5 @@ export const updates: View<"Updates"> = {
   icon: Download,
   mark: updateLabel,
   hasAddress: true,
-  noRun: true,
   Content: Version,
 };

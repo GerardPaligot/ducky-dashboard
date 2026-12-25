@@ -205,7 +205,6 @@ export function App() {
           <Header
             failed={failed}
             loading={loading}
-            noRun={view.noRun}
             refreshing={
               live.isFetching ||
               detail.isFetching ||
