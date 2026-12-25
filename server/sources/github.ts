@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { commenter, type Commenter } from "../../shared/schema/comments.ts";
 import { type CI, type PR } from "../../shared/schema/pulls.ts";
+import { longLived } from "../../shared/links.ts";
 import { asanaReferences, issueReferences } from "../../shared/tasks.ts";
 import { cached } from "./cache.ts";
 import { type Read } from "./run.ts";
@@ -30,6 +31,7 @@ export const pullRequest = z.object({
   latestReviews: z.array(z.object({ state: z.string() })).nullish(),
   isDraft: z.boolean().optional(),
   mergeable: z.string().nullish(),
+  mergeStateStatus: z.string().nullish(),
   author: z.object({ login: z.string() }).nullish(),
   isCrossRepository: z.boolean().optional(),
   updatedAt: z.string().optional(),
@@ -125,7 +127,7 @@ const conflicts = new Map([
 export const wrote = (author?: string, me?: string) =>
   author && me ? author.toLowerCase() === me.toLowerCase() : undefined;
 
-async function graphql(
+export async function graphql(
   read: Read,
   repo: string,
   fields: string,
@@ -138,11 +140,26 @@ async function graphql(
   ]);
 }
 
-const threadPages = z.object({
+const detailPages = z.object({
   data: z.object({
     repository: z.record(
       z.string(),
       z.object({
+        isMergeQueueEnabled: z.boolean(),
+        baseRepository: z
+          .object({
+            defaultBranchRef: z.object({ name: z.string() }).nullable(),
+          })
+          .nullable(),
+        baseRef: z
+          .object({
+            name: z.string(),
+            target: z.object({ oid: z.string() }).nullable(),
+            associatedPullRequests: z.object({
+              nodes: z.array(z.object({ headRefOid: z.string() })),
+            }),
+          })
+          .nullable(),
         reviewThreads: z.object({
           nodes: z.array(z.object({ isResolved: z.boolean() })),
           pageInfo: z.object({
@@ -155,21 +172,35 @@ const threadPages = z.object({
   }),
 });
 
-// How many review threads each pull request still has open. gh pr list does not
-// say it.
-export async function readUnresolved(
+// What gh pr list does not say: the open review threads of a pull request, and
+// whether its base branch has a merge queue or is left over from a merge.
+export type Details = { unresolved: number; queue: boolean; leftover: boolean };
+
+type Page = z.infer<typeof detailPages>["data"]["repository"][string];
+
+// GitHub can keep a branch after its merge. What is merged into it later does not
+// reach the default branch.
+const isLeftover = ({ baseRef, baseRepository }: Page) =>
+  !!baseRef &&
+  !longLived.has(baseRef.name) &&
+  baseRef.name !== baseRepository?.defaultBranchRef?.name &&
+  baseRef.associatedPullRequests.nodes.some(
+    (merged) => merged.headRefOid === baseRef.target?.oid,
+  );
+
+export async function readDetails(
   read: Read,
   repo: string,
   numbers: number[],
-): Promise<Map<number, number>> {
-  const counts = new Map<number, number>();
+): Promise<Map<number, Details>> {
+  const details = new Map<number, Details>();
   let pages = numbers.map((number) => ({ number, after: "" }));
   while (pages.length) {
     const fields = pages.map(
       ({ number, after }) =>
-        `p${number}: pullRequest(number: ${number}) { reviewThreads(first: 100${after && ", after: " + JSON.stringify(after)}) { nodes { isResolved } pageInfo { hasNextPage endCursor } } }`,
+        `p${number}: pullRequest(number: ${number}) { isMergeQueueEnabled baseRepository { defaultBranchRef { name } } baseRef { name target { oid } associatedPullRequests(states: MERGED, first: 20, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { headRefOid } } } reviewThreads(first: 100${after && ", after: " + JSON.stringify(after)}) { nodes { isResolved } pageInfo { hasNextPage endCursor } } }`,
     );
-    const { repository } = threadPages.parse(
+    const { repository } = detailPages.parse(
       await graphql(
         read,
         repo,
@@ -177,15 +208,21 @@ export async function readUnresolved(
       ),
     ).data;
     pages = pages.flatMap(({ number }) => {
-      const { nodes, pageInfo } = repository["p" + number].reviewThreads;
+      const page = repository["p" + number];
+      const { nodes, pageInfo } = page.reviewThreads;
       const open = nodes.filter((thread) => !thread.isResolved).length;
-      counts.set(number, (counts.get(number) ?? 0) + open);
+      const unresolved = (details.get(number)?.unresolved ?? 0) + open;
+      details.set(number, {
+        unresolved,
+        queue: page.isMergeQueueEnabled,
+        leftover: isLeftover(page),
+      });
       if (!pageInfo.hasNextPage) return [];
       if (!pageInfo.endCursor) throw Error("Incomplete review threads");
       return [{ number, after: pageInfo.endCursor }];
     });
   }
-  return counts;
+  return details;
 }
 
 export async function readCommenter(
@@ -212,19 +249,43 @@ export async function readCommenter(
   });
 }
 
+// Without these details, "allowed" would be a guess. A queue counts in every state,
+// because gh would only add the pull request to it.
+function mergeStateOf(
+  { mergeStateStatus, reviewDecision }: z.infer<typeof pullRequest>,
+  detail?: Details,
+): PR["mergeState"] {
+  if (!mergeStateStatus || !detail) return;
+  if (detail.queue) return "queue";
+  if (detail.leftover) return "leftover";
+  switch (mergeStateStatus) {
+    case "CLEAN":
+    case "HAS_HOOKS":
+    // A check that is not required did not pass. `ci` says it.
+    case "UNSTABLE":
+      return "allowed";
+    case "BEHIND":
+      return "behind";
+    case "BLOCKED":
+      return reviewDecision === "REVIEW_REQUIRED" ? "approval" : "blocked";
+    default:
+      return "unknown";
+  }
+}
+
 export async function toPR(
   read: Read,
   repo: string,
   row: z.infer<typeof pullRequest>,
   reviewRequestedFromMe: boolean,
   mine: boolean | undefined,
-  readThreads: () => Promise<Map<number, number>>,
+  details: () => Promise<Map<number, Details>>,
   taskIds = prTaskIds(row),
 ): Promise<PR> {
-  const [current, unresolved] = await Promise.all([
+  const [current, detail] = await Promise.all([
     currentChecks(read, repo, row),
-    readThreads().then(
-      (counts) => counts.get(row.number),
+    details().then(
+      (all) => all.get(row.number),
       () => undefined,
     ),
   ]);
@@ -274,7 +335,8 @@ export async function toPR(
     reviewRequestedFromMe,
     mine,
     conflicts: conflicts.get(row.mergeable ?? ""),
-    unresolved,
+    mergeState: mergeStateOf(row, detail),
+    unresolved: detail?.unresolved,
   };
 }
 
@@ -290,7 +352,7 @@ export async function repository(read: Read) {
 }
 
 export const prFields =
-  "number,title,url,headRefName,headRefOid,baseRefName,isDraft,isCrossRepository,reviewDecision,reviewRequests,latestReviews,statusCheckRollup,updatedAt,closingIssuesReferences,mergeable,author";
+  "number,title,url,headRefName,headRefOid,baseRefName,isDraft,isCrossRepository,reviewDecision,reviewRequests,latestReviews,statusCheckRollup,updatedAt,closingIssuesReferences,mergeable,mergeStateStatus,author";
 
 export function validRepository(repository: string) {
   return (
@@ -462,10 +524,7 @@ export async function github(read: Read, repo: string, team = false) {
   const requested = new Set(requests.map((row) => row.number));
   const authored = new Set(mine.map((row) => row.number));
   // One call for all of them, only when one is resolved.
-  const threads = cached(
-    () => readUnresolved(read, repo, [...rows.keys()]),
-    60,
-  );
+  const details = cached(() => readDetails(read, repo, [...rows.keys()]), 60);
   return [...rows.values()].map((row) => {
     const taskIds = prTaskIds(row);
     return {
@@ -483,7 +542,7 @@ export async function github(read: Read, repo: string, team = false) {
             requested.has(row.number),
             // The list of a team holds the pull requests of everyone.
             team ? undefined : authored.has(row.number),
-            threads,
+            details,
             taskIds,
           ),
         60,

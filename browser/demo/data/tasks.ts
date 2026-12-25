@@ -34,6 +34,7 @@ export const githubTasks: Task[] = (
     [13, "Resolve edits made offline", { parentId: notes + "#12" }],
     [14, "Export a note as Markdown", { author: "sample-reader" }],
     [9, "Keep the cursor after a sync", { completed: true }],
+    [11, "Search inside a note", {}],
   ] as const
 ).map(([number, title, more]) => ({
   id: notes + "#" + number,

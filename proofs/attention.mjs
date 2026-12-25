@@ -145,7 +145,7 @@ await proveDemo(async (demo) => {
   const ready = lane.getByRole("button").filter({ hasText: "notes #16" });
   await ready.getByText("Approved", { exact: true }).waitFor();
   assert.equal(await ready.locator(".checks").count(), 0);
-  const total = await lane.getByRole("button").count();
+  const total = await lane.locator(":scope > div").count();
   await shot("approved-dark");
   await button("Overview").click();
   await map

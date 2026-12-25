@@ -12,6 +12,7 @@ import {
   type TaskSource,
 } from "../../shared/schema/tasks.ts";
 import {
+  issueReferences,
   issueRepository,
   taskErrors,
   trackerOf,
@@ -49,7 +50,7 @@ import {
   prFields,
   pullRequest,
   readCommenter as commenterOf,
-  readUnresolved,
+  readDetails,
   repository,
   resolvePRs,
   toPR,
@@ -98,7 +99,23 @@ export function createSources(read: Read) {
     (list) => list.partial,
   );
   const me = cached(() => readLogin(read), 3600);
-  const issueLists = byKey((repository) => listIssues(read, repository), 60);
+  // A merged pull request never opens again, but the lists of GitHub still hold
+  // it for some seconds.
+  const merged = new Set<string>();
+  const notMerged = <P extends Pick<PR, "url">>(prs: P[]) =>
+    prs.filter((pr) => !merged.has(pr.url.toLowerCase()));
+  // The issues that GitHub is about to close, and until when to expect it.
+  const closing = new Map<string, number>();
+  const stillOpen = (id: string, completed?: boolean) =>
+    !completed && (closing.get(id) ?? 0) > Date.now();
+  const issueLists = byKey(
+    (repository) => listIssues(read, repository),
+    60,
+    ({ rows }) =>
+      rows.some((row) =>
+        stillOpen(issueReferences(row.url)[0], row.state === "CLOSED"),
+      ),
+  );
   const personalPRs = byKey(
     async (repository) => resolvePRs(await github(read, repository)),
     60,
@@ -204,7 +221,14 @@ export function createSources(read: Read) {
             inFlight--;
           });
           if (linked.size >= 128) linked.delete(linked.keys().next().value!);
-          linked.set(key, remember(value, 300));
+          linked.set(
+            key,
+            remember(
+              value,
+              300,
+              (found) => !!found && stillOpen(id, found.task.completed),
+            ),
+          );
         }
         return linked.get(key)?.value.catch((error: unknown) => {
           if (error instanceof RestrictedTask) restricted = error.message;
@@ -269,7 +293,7 @@ export function createSources(read: Read) {
           row.author?.login,
           row.author ? await me().catch(() => undefined) : undefined,
         ),
-        () => readUnresolved(read, repository, [number]),
+        () => readDetails(read, repository, [number]),
       );
   }
   // A link to a pull request that was merged or closed says nothing about the
@@ -281,7 +305,9 @@ export function createSources(read: Read) {
       .filter((url) => !listed.has(url));
     const closed = new Set<string>();
     await inBatches([...new Set(urls)].slice(0, 64), async (url) => {
-      const state = await prStates(url).catch(() => undefined);
+      const state = merged.has(url)
+        ? "MERGED"
+        : await prStates(url).catch(() => undefined);
       if (state === "MERGED" || state === "CLOSED") closed.add(url);
     });
     return tasks.map((task) =>
@@ -335,7 +361,7 @@ export function createSources(read: Read) {
       ),
     );
     if (!followed) errors.github = setup;
-    return lists.flat();
+    return notMerged(lists.flat());
   }
   async function readIssueLists(
     repositories: string[],
@@ -569,6 +595,20 @@ export function createSources(read: Read) {
     else issueLists.forget(repository);
   }
 
+  // After a merge, the next read shows what it changed.
+  function settleMerge(url: string, closes: string[]) {
+    const repository = repositoryOf(url)!;
+    merged.add(url.toLowerCase());
+    personalPRs.forget(repository);
+    teamPrs.forget(repository);
+    issueLists.forget(repository);
+    for (const id of closes) {
+      closing.set(id, Date.now() + 300_000);
+      issueLists.forget(issueRepository(id)!);
+      linked.delete(id);
+    }
+  }
+
   async function readProjectSources(
     source: TaskSource,
     repository: string,
@@ -592,7 +632,7 @@ export function createSources(read: Read) {
         return undefined;
       }),
       valid
-        ? teamPrs(repository).catch(() => {
+        ? teamPrs(repository).then(notMerged, () => {
             errors.github = "Check access to the selected GitHub repository.";
             return [];
           })
@@ -660,6 +700,7 @@ export function createSources(read: Read) {
     readTaskPRs,
     readTrace,
     searchAsanaProjects,
+    settleMerge,
   };
 }
 

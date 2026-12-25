@@ -1,0 +1,38 @@
+.merge {
+  font-size: 12px;
+}
+.session .merge {
+  flex: none;
+  justify-content: center;
+  width: 84px;
+  margin-right: 16px;
+  padding: 4px 8px;
+}
+.merge-form .line > :last-child {
+  min-width: 0;
+  text-align: right;
+}
+.merge-form fieldset {
+  margin-top: 6px;
+  padding-top: 12px;
+  border-top: 1px solid var(--stroke);
+}
+.merge-form legend {
+  float: left;
+  width: 100%;
+  margin-bottom: 8px;
+}
+.merge-form legend + label {
+  clear: both;
+}
+@media (min-width: 671px) {
+  /* The columns stay in line with those of a row that has the button. */
+  .panel:has(.merge) .session:not(:has(.merge)) .pull {
+    padding-right: 116px;
+  }
+}
+@media (max-width: 670px) {
+  .session .merge {
+    margin: 0 10px 10px;
+  }
+}

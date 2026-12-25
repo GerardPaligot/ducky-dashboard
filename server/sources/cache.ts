@@ -47,8 +47,11 @@ export function byKey<T>(
     return get();
   };
   return Object.assign(read, {
-    // The next read then asks again.
-    forget: (key: string) => void entries.delete(key),
+    // The next read then asks again. GitHub names ignore case.
+    forget(key: string) {
+      for (const known of entries.keys())
+        if (known.toLowerCase() === key.toLowerCase()) entries.delete(known);
+    },
   });
 }
 

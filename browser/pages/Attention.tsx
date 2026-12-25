@@ -10,6 +10,7 @@ import {
 import { useContext } from "react";
 import { AgentLink } from "../components/AgentLink.tsx";
 import { AgentTasks } from "../components/Agents.tsx";
+import { MergeButton } from "../components/Merge.tsx";
 import { Busy } from "../components/TaskState.tsx";
 import { Checks, Empty, Status } from "../components/ui.tsx";
 import { Welcome } from "../components/Welcome.tsx";
@@ -85,6 +86,7 @@ export function Attention({
             <ChevronRight />
           </button>
           {entry.kind === "Agent" && <AgentLink agent={entry.value} />}
+          {entry.kind === "PR" && <MergeButton pr={entry.value} />}
         </div>
       );
     })
@@ -216,6 +218,11 @@ export function Board({
                 {entry.kind === "Agent" && (
                   <footer>
                     <AgentLink agent={entry.value} />
+                  </footer>
+                )}
+                {entry.kind === "PR" && (
+                  <footer>
+                    <MergeButton pr={entry.value} />
                   </footer>
                 )}
               </div>
