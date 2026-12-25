@@ -232,7 +232,7 @@ async function world(
   add(agents);
   const commands: string[] = [];
   let listings = 0;
-  const read: Read = async (command, args) => {
+  const run: Read = async (command, args) => {
     if (command === "git") return "https://github.com/example/app.git";
     const text = args.join(" ");
     commands.push(command + " " + text);
@@ -269,7 +269,7 @@ async function world(
     }
     return args[0] === "api" ? { login: "owner" } : [];
   };
-  const sources = createSources(read);
+  const sources = createSources(run);
   const { local, observe } = createDucky({
     ...fakeServices,
     ...sources,
@@ -287,8 +287,9 @@ async function world(
   const address = local.address();
   assert.ok(address && typeof address === "object");
   const base = "http://127.0.0.1:" + address.port;
+  const read = (route: string) => fetch(base + "/api/" + route);
   const get = async (route = "snapshot"): Promise<Snapshot> =>
-    (await fetch(base + "/api/" + route)).json();
+    (await read(route)).json();
   const { csrf } = await get();
   const post = (route: string, body: unknown) =>
     fetch(base + "/api/" + route, {
@@ -307,6 +308,7 @@ async function world(
   return {
     f,
     add,
+    read,
     get,
     post,
     observe,
@@ -397,6 +399,28 @@ test("The next answer after a change includes it", async (t) => {
   assert.equal((await s.get("snapshot?now")).agents.length, 3);
   await s.post("selection", { ids: [], listed: [s.f.root] });
   assert.equal((await s.get()).agents.length, 0);
+});
+
+test("A merge that fails, or finds the pull request changed, drops the kept result", async (t) => {
+  const s = await world(t, 2, { shared: true });
+  const url = "https://github.com/example/app/pull/7";
+  const requests = [
+    () =>
+      s.post("merge", {
+        url,
+        head: "a".repeat(40),
+        base: "main",
+        method: "squash",
+      }),
+    () => s.read("merge?url=" + encodeURIComponent(url)),
+  ];
+  for (const [i, request] of requests.entries()) {
+    assert.equal((await s.get()).agents.length, 2 + i);
+    s.f.paseo.agents.push(s.f.paseoAgent("more-" + i));
+    assert.equal((await s.get()).agents.length, 2 + i);
+    assert.equal((await request()).status, 502);
+    assert.equal((await s.get()).agents.length, 3 + i);
+  }
 });
 
 test("A worktree is examined again only after activity, a commit, a fetch or a minute", async (t) => {

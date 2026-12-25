@@ -20,7 +20,9 @@ await prove(async ({ page, base, button, shot }) => {
     .getByRole("button", { name: /^Pull requests/ })
     .first()
     .click();
-  await page.getByText("Ducky could not read GitHub.").waitFor();
+  await page
+    .getByText("Ducky could not read everything from GitHub.")
+    .waitFor();
   await shot("old");
   // The button waits for a new refresh.
   synthetic.errors = {};

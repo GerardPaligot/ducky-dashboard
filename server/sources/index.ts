@@ -730,6 +730,10 @@ export function createSources(read: Read, log?: FailureLog) {
     teamPrs.forget(repository);
     issueLists.forget(repository);
     readOutcomes.forget(repository);
+    // One that is based on the merged branch gets another base.
+    assignedPRs.forgetAll((key) =>
+      key.startsWith(repository.toLowerCase() + "#"),
+    );
     branches.forgetBranches(repository);
     for (const id of closes) {
       closing.set(id, Date.now() + 300_000);

@@ -580,6 +580,32 @@ test("A pull request also leaves the lists when Ducky only finds it merged", asy
   });
 });
 
+test("An agent's pull request that no list holds is read again after a merge", async () => {
+  const g = github();
+  const { readAssignedPR, settleMerge } = createSources(
+    async (command, args) =>
+      args.at(-1)!.includes("p0: pullRequest(number: 7)") &&
+      args.at(-1)!.includes("closedAt")
+        ? {
+            data: {
+              repository: {
+                p0: { number: 7, url, state: "OPEN", isCrossRepository: false },
+              },
+            },
+          }
+        : g.read(command, args),
+  );
+  const base = async () =>
+    (await readAssignedPR("Example/Android", 7, () => {}))?.baseRefName;
+  g.row.baseRefName = "below";
+  assert.equal(await base(), "below");
+  // GitHub moves it when the branch below is merged and deleted.
+  g.row.baseRefName = "main";
+  assert.equal(await base(), "below");
+  settleMerge("https://github.com/Example/Android/pull/6", []);
+  assert.equal(await base(), "main");
+});
+
 test("An issue that is only a linked task is read again until GitHub closes it", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   const g = github();

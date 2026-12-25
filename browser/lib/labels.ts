@@ -12,14 +12,17 @@ export const sources = {
   backup: "Database backup",
 } as const;
 
-// An empty list is no proof that nothing exists when its source was not read.
+// An empty list is no proof that nothing exists when its source has a notice. The
+// notice can also be about a part of the source, or a list that was cut.
 export function emptyLabel(
   text: string,
   { errors }: Snapshot,
   ...from: (keyof typeof sources)[]
 ) {
   const unread = from.filter((id) => errors[id]).map((id) => sources[id]);
-  return unread.length ? `Ducky could not read ${unread.join(" and ")}.` : text;
+  return unread.length
+    ? `Ducky could not read everything from ${unread.join(" and ")}.`
+    : text;
 }
 
 export const reviewLabel = {

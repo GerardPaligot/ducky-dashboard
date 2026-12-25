@@ -447,6 +447,20 @@ test("A worktree is free again when its new agent is closed", async (t) => {
   assert.deepEqual(await s.offer("paseo"), { id: f.tree });
 });
 
+test("A project offers an agent for reuse only when its checkout is clean", async (t) => {
+  for (const clean of [true, false]) {
+    const f = fixture();
+    f.paseo.agents.push(f.paseoAgent("author"));
+    if (!clean) writeFileSync(join(f.tree, "draft.txt"), "Not committed");
+    const s = await serve(t, f);
+    const { agents } = await s.project();
+    assert.deepEqual(
+      agents.map((a) => [a.id, a.reusable]),
+      [["author", clean]],
+    );
+  }
+});
+
 test("The author keeps its pull request but cannot be reused while a reviewer works", async (t) => {
   // Overview reads the branches of the followed checkout only.
   const f = fixture(checkout);
