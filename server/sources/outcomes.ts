@@ -20,7 +20,8 @@ const size = 40;
 // Shorter than the time between two refreshes, so each one sees a merge.
 const openSeconds = 10;
 
-const closedSeconds = 300;
+// Only a merge is final. A closed one can open again.
+const mergedSeconds = 300;
 
 const answered = z.object({
   data: z.object({
@@ -91,8 +92,8 @@ export function createOutcomes(read: Read) {
         const entry = remember(value, openSeconds);
         value.then(
           (list) => {
-            if (list.length && list.every((p) => p.state !== "OPEN"))
-              entry.expires = Date.now() + closedSeconds * 1000;
+            if (list.length && list.every((p) => p.state === "MERGED"))
+              entry.expires = Date.now() + mergedSeconds * 1000;
           },
           () => {},
         );

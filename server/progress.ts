@@ -43,6 +43,9 @@ const lastIn = (agents: Agent[], assignments: Assignment[]) =>
     )
     .at(0);
 
+const newest = <P extends { number: number }>(pulls: P[]) =>
+  [...pulls].sort((a, b) => b.number - a.number).at(0);
+
 // A folder on a disk that is not connected may come back.
 async function isRemoved(path: string) {
   const disk = path.match(/^\/Volumes\/[^/]+/)?.[0];
@@ -307,30 +310,19 @@ export function createProgress(
           ...known.found.filter((p) => p.state === "OPEN"),
         ];
         for (const { url } of open) progress.rememberPull(id, url);
-        // A request after the merge is new work.
-        const since = Math.max(
-          0,
-          ...(data.assignments ?? [])
-            .filter((a) => a.agentId === id)
-            .map((a) => Date.parse(a.createdAt)),
-        );
-        const ended = (p: Outcome, after: number) =>
-          p.state !== "OPEN" && Date.parse(p.closedAt ?? "") >= after;
-        // Nothing links the agent to a past one now, so it counts only for an
-        // agent that has not worked since.
-        const done =
-          known.found.some((p) => ended(p, since)) ||
-          known.past.some((p) =>
-            ended(p, Math.max(since, Date.parse(agent.updatedAt))),
-          );
-        const pull = open.length
-          ? (
-              agentPR(agent, open) ??
-              open.sort((a, b) => b.number - a.number)[0]
-            ).number
-          : done
-            ? "closed"
-            : undefined;
+        // Work after a merge is not in it.
+        const ended = (p: Outcome) =>
+          p.state !== "OPEN" &&
+          Date.parse(p.closedAt ?? "") >= Date.parse(agent.updatedAt);
+        // Nothing links the agent to a past one now, so a current one comes first.
+        const left =
+          agentPR(agent, open) ??
+          newest(open) ??
+          (known.found.some(ended)
+            ? undefined
+            : newest(known.past.filter((p) => p.state === "OPEN")));
+        const done = [...known.found, ...known.past].some(ended);
+        const pull = left?.number ?? (done ? "closed" : undefined);
         const tasks = assignedTaskIds(agent, data).map((taskId) =>
           data.tasks.find((t) => t.id === taskId),
         );
