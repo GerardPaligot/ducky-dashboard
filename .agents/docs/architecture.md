@@ -32,7 +32,7 @@ A feature has its own file in each folder that it needs. A list gets one line, i
 
 ## A refresh
 
-1. `server/access.ts` checks the caller, and `server/snapshots.ts` builds the answer. `server/orchestrators/index.ts` gives it the projects, workspaces and agents, and merges the tools by checkout path.
+1. `server/access.ts` checks the caller, and `server/snapshots.ts` builds the answer. `server/orchestrators/index.ts` gives it the projects, workspaces and agents, and merges the tools by checkout path. A page reads `view()`, where the last known answer replaces a missing one.
 2. `server/sources/index.ts` returns tasks, pull requests and Play Console issues from its caches. It reads the followed repository and the repository of each linked project.
 3. `server/connections.ts` links agents to tasks and pull requests.
 4. `snapshot` in `shared/schema/snapshot.ts` validates the result. The page parses it with the same schema.
@@ -53,6 +53,7 @@ A feature has its own file in each folder that it needs. A list gets one line, i
 
 - **Each project names its own task source**: an Asana project or parent task, or the GitHub Issues of its repository. `shared/tasks.ts` holds what differs between the two. The form of a task ID tells them apart: `123` is in Asana, `owner/repo#12` is an issue.
 - **The tools own the data.** Ducky stores only what they do not keep, such as the links between projects and a launch that it must not repeat. The files of `server/storage/` say what.
+- **"Did not answer" is not "is not there".** A reader throws when it cannot tell, and never returns an empty value instead. `server/orchestrators/memory.ts` keeps the last answers until Ducky stops, for reading only. An action uses `directory()`, which has only fresh answers. `server/linked.ts` decides if a linked project is shown, blocked or gone.
 - **`DUCKY_REPOSITORY` is the followed checkout**, not this one. It sets the GitHub repository and the project for global runs.
 - **An account is never guessed.** `accountFor` in `shared/launch.ts` chooses it for the page and the server. A lost default gives no account. Names can be email addresses, so only `/api/accounts` returns them. Everything else holds the ID.
 - **Commands, not APIs.** The server runs CLIs that are already signed in, so it holds no credentials.

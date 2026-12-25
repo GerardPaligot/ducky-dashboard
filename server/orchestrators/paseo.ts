@@ -324,6 +324,9 @@ export function createPaseo(run: typeof paseo = paseo): Orchestrator {
         ? [{ ...w, root: onHost(owners[0].path) }]
         : [];
     });
+    const ambiguous = listed.filter(
+      (w) => projects.filter((p) => p.name === w.project).length > 1,
+    );
     const live = z
       .array(row)
       .parse(list)
@@ -395,6 +398,7 @@ export function createPaseo(run: typeof paseo = paseo): Orchestrator {
           };
         }),
       ),
+      ambiguous: ambiguous.map((w) => onHost(w.cwd)),
       busy: live
         .filter(working)
         .flatMap((a) => [

@@ -12,7 +12,7 @@ import {
 import { orchestratorNames } from "../shared/schema/tools.ts";
 import { countChanges } from "./changes.ts";
 import { expandHome } from "./config.ts";
-import { toolNames } from "./messages.ts";
+import { toolNames, unreadOrigin } from "./messages.ts";
 import {
   NotStarted,
   defaultBranch,
@@ -149,7 +149,7 @@ export async function readWork(
       if (!repository || !paths.length) return [];
       const [trees, base] = await Promise.all([
         worktrees(sourceId).catch(() => undefined),
-        defaultBranch(sourceId),
+        defaultBranch(sourceId).catch(() => null),
       ]);
       if (!trees || !base) return [];
       return paths.flatMap((path) => {
@@ -258,6 +258,9 @@ export async function publish(
         "This agent worked since you opened the confirmation." + nothing,
       );
     const { id: path } = agent.workspace;
+    const { root } = catalog.workspaces.get(path)!;
+    if (catalog.sources.find((s) => s.project.id === root)?.unread)
+      throw new NotStarted(unreadOrigin + nothing);
     const work = await readWork(
       services,
       projects,
@@ -276,7 +279,6 @@ export async function publish(
           nothing +
           " Check the updated request.",
       );
-    const { root } = catalog.workspaces.get(path)!;
     const { prNumber, taskId } = unsent;
     return { agent, sourceId: root, prNumber, taskId };
   };

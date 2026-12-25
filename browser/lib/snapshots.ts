@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useEffect } from "react";
 import { snapshot, type Snapshot } from "../../shared/schema/snapshot.ts";
 import { planItem } from "../../shared/plans.ts";
 import { client } from "./client.ts";
@@ -59,6 +60,12 @@ export function useSnapshots(projectId?: string, taskId?: string) {
         signal,
       }),
   });
+  // Both show the start and the end of an outage together.
+  const outage = project?.outage?.reason;
+  const shownOutage = detail.data?.projects?.[0]?.outage?.reason;
+  useEffect(() => {
+    if (detail.data && outage !== shownOutage) void detail.refetch();
+  }, [live.dataUpdatedAt]);
   const listed = projectId
     ? (project && !detail.isError && detail.data) || empty
     : data;

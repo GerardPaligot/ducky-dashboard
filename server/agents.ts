@@ -5,6 +5,7 @@ import { issueRepository, ownsIssue } from "../shared/tasks.ts";
 import { localReferences } from "./connections.ts";
 import { describeAgents, type Catalog } from "./orchestrators/index.ts";
 import { type Projects } from "./services.ts";
+import { linkedProjects } from "./linked.ts";
 
 // Finds the task and the launch of each agent.
 export function createAgents(projects: Projects) {
@@ -14,8 +15,12 @@ export function createAgents(projects: Projects) {
   function assignedAgents(
     found: Agent[],
     assignments: Assignment[],
+    { errors }: Pick<Catalog, "errors">,
     workspaceId?: string,
   ) {
+    // An old answer teaches nothing new about a launch.
+    const isOld = (id?: string) =>
+      found.some((a) => a.id === id && errors.includes(a.orchestrator));
     const inventory = found.map((agent) => ({
       ...agent,
       account: agent.account ?? projects.agentAccount(agent.id),
@@ -45,7 +50,7 @@ export function createAgents(projects: Projects) {
     ) => only((agent) => agent.launchId === requestId && matches(agent));
     const runs = projects.taskRuns().map((run) => {
       const agentId = run.agentId ?? launched(run.requestId);
-      if (agentId && !run.agentId)
+      if (agentId && !run.agentId && !isOld(agentId))
         projects.confirmGlobal(run.requestId, agentId);
       return { ...run, agentId };
     });
@@ -92,7 +97,7 @@ export function createAgents(projects: Projects) {
         record.workspaceId = agent.workspace?.id;
         record.status = "started";
         if (record.worktreeId) record.listed = true;
-        projects.confirm(record);
+        if (!isOld(agent.id)) projects.confirm(record);
       }
       return [
         {
@@ -113,11 +118,11 @@ export function createAgents(projects: Projects) {
   }
   // Every agent with its task, whatever its project.
   async function linkedAgents(catalog: Catalog) {
-    const visible = projects.visible(catalog.sources.map((d) => d.project));
+    const { shown: visible, unavailable } = linkedProjects(projects, catalog);
     const found = await describeAgents(catalog);
     // Read after the wait, because a launch can change its record meanwhile.
     const assignments = visible.flatMap((p) => projects.assignments(p.id));
-    const rows = assignedAgents(found, assignments);
+    const rows = assignedAgents(found, assignments, catalog);
     const refs = localReferences(
       rows.filter((a) => !a.launchId),
       isTask,
@@ -133,6 +138,7 @@ export function createAgents(projects: Projects) {
     const first = assignedAgents(
       found,
       assignments.filter((a) => !a.existingAgentId),
+      catalog,
     ).filter((a) => reused.has(a.id));
     const firstRefs = localReferences(
       first.filter((a) => !a.launchId),
@@ -141,7 +147,10 @@ export function createAgents(projects: Projects) {
     const firstTasks = new Map(first.map((a) => [a.id, taskIn(a, firstRefs)]));
     const workTaskOf = (agent: Agent) =>
       firstTasks.has(agent.id) ? firstTasks.get(agent.id) : taskOf(agent);
-    return { visible, assignments, rows, refs, taskOf, workTaskOf };
+    return {
+      ...{ visible, unavailable, assignments },
+      ...{ rows, refs, taskOf, workTaskOf },
+    };
   }
   return { isTask, assignedAgents, linkedAgents };
 }

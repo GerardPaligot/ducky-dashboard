@@ -13,7 +13,8 @@ export async function observe(ducky: Context) {
     .catch(() =>
       process.stderr.write("Ducky could not check the planned agents.\n"),
     );
-  const data = await ducky.overview(await ducky.directory());
+  const catalog = await ducky.view();
+  const data = await ducky.overview(catalog);
   const { seen, found } = await compare(
     activity.seen(),
     data,

@@ -497,7 +497,7 @@ async function checkRepository(
       cwd: await real(expandHome(agent.cwd)),
     })),
   );
-  const base = await defaultBranch(root);
+  const base = await defaultBranch(root).catch(() => null);
   const own = await real(followed);
   const all: Facts[] = [];
   await inBatches(rows, async (row) => {
@@ -618,7 +618,7 @@ async function check(
     catalog,
     assignments: projects.allAssignments(),
     publications: projects.publications(),
-    linked: projects.linkedWorkspaces(),
+    linked: new Set(projects.all().map((p) => p.workspaceId)),
     folders,
     unlisted,
   };
@@ -669,7 +669,8 @@ async function changed(
     return `Ducky could not check ${toolNames(catalog.errors)}.`;
   if (busy(catalog, id, projects.allAssignments(), projects.publications()))
     return worktreeReasons.occupied;
-  if (projects.linkedWorkspaces().has(id)) return "A project in Ducky uses it.";
+  if (projects.all().some((p) => p.workspaceId === id))
+    return "A project in Ducky uses it.";
 }
 
 // A tool that stopped halfway leaves a folder without some of its files.

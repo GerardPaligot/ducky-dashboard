@@ -20,6 +20,7 @@ import {
 } from "../shared/schema/tools.ts";
 import { trackerNames, trackerOf } from "../shared/tasks.ts";
 import { launch, type Planning } from "./launch.ts";
+import { findLinked } from "./linked.ts";
 import { toolNames } from "./messages.ts";
 import {
   contains,
@@ -104,22 +105,17 @@ export function createPlanner(
     catalog: Catalog,
   ): Promise<{ verdict: Verdict; title: string; project?: DuckyProject }> {
     const { orchestrator, taskId, prNumber, revision } = request;
-    const project = projects
-      .visible(catalog.sources.map((d) => d.project))
-      .find((p) => p.id === request.projectId);
+    const project = findLinked(projects, catalog, request.projectId);
     const answer = (verdict: Verdict, title = "") => ({
       verdict,
       title,
-      project,
+      project: "status" in project ? undefined : project,
     });
     if (!projects.list().some((p) => p.id === request.projectId))
       return answer(stop("Its project is hidden."));
     if (silent(catalog, orchestrator))
       return answer(unchecked(toolNames([orchestrator])));
-    if (!project)
-      return answer(
-        wait("Ducky cannot find the workspace of its project, or its origin."),
-      );
+    if ("status" in project) return answer(wait(project.body.error));
     let title = "";
     if (prNumber) {
       const pr = await services
@@ -151,8 +147,9 @@ export function createPlanner(
       const agent = catalog.agents.find((a) => a.id === condition.id);
       if (!agent)
         return answer(
-          awaitedIn && silent(catalog, awaitedIn)
-            ? unchecked(toolNames([awaitedIn]))
+          // Older plans do not say which tool has the agent.
+          (awaitedIn ? silent(catalog, awaitedIn) : catalog.errors.length)
+            ? unchecked(toolNames(awaitedIn ? [awaitedIn] : catalog.errors))
             : stop(
                 "The agent it waited for is gone, or its project is hidden.",
               ),
@@ -194,7 +191,8 @@ export function createPlanner(
           stop(`#${condition.number} was closed without a merge.`),
           pr.title,
         );
-      const main = await defaultBranch(project.sourceId);
+      const main = await defaultBranch(project.sourceId).catch(() => undefined);
+      if (main === undefined) return answer(unchecked("Git"), pr.title);
       if (!main)
         return answer(
           stop(
@@ -336,7 +334,8 @@ export function createPlanner(
     const catalog = await directory();
     const { verdict, project } = await judge(plan, catalog);
     if (verdict.kind !== "ready" || !project) return verdict;
-    const main = await defaultBranch(project.sourceId);
+    const main = await defaultBranch(project.sourceId).catch(() => undefined);
+    if (main === undefined) return unchecked("Git");
     if (
       verdict.commit &&
       !(main && (await contains(project.sourceId, main, verdict.commit)))
@@ -487,16 +486,8 @@ export function createPlanner(
         `An agent may already have started from this plan. Check ${orchestratorNames[plan.request.orchestrator]}.`,
       );
     const catalog = await directory();
-    const project = projects
-      .visible(catalog.sources.map((d) => d.project))
-      .find((p) => p.id === plan.request.projectId);
-    if (!project)
-      return failure(
-        409,
-        projects.list().some((p) => p.id === plan.request.projectId)
-          ? "Ducky cannot find the workspace of its project, or its origin."
-          : "Select its project in Settings first.",
-      );
+    const project = findLinked(projects, catalog, plan.request.projectId);
+    if ("status" in project) return project;
     const prepared = await prepare(plan, project, catalog);
     if (prepared.kind === "waiting") return failure(502, prepared.note!);
     if (prepared.kind !== "ready") {

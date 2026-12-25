@@ -19,7 +19,7 @@ import {
   Progress,
   ProgressNote,
 } from "../components/Progress.tsx";
-import { Kept } from "../components/ui.tsx";
+import { Kept, Reason } from "../components/ui.tsx";
 import { demoMode } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useKeep } from "../lib/kept.ts";
@@ -33,6 +33,7 @@ import {
   key,
   notComparable,
   prEntry,
+  projectProblem,
   taskAgents,
   taskEntry,
 } from "../lib/work.ts";
@@ -75,6 +76,7 @@ function TaskOnScreen() {
 function TaskPanel({ project, task }: { project: DuckyProject; task: Task }) {
   // The overview has the latest launches and every agent.
   const { data: live, open, show, shown: data } = useDucky();
+  const problem = projectProblem(project, live);
   const keep = useKeep(task.id);
   const [dismissed, setDismissed] = useState(readDismissed);
   function dismiss(comparisonId: string) {
@@ -186,6 +188,7 @@ function TaskPanel({ project, task }: { project: DuckyProject; task: Task }) {
       <AgentActions data={data} project={project}>
         <button
           className="secondary"
+          disabled={!!problem}
           onClick={() => show({ kind: "pair", project, task })}
         >
           <Columns2 />
@@ -242,6 +245,8 @@ function TaskPanel({ project, task }: { project: DuckyProject; task: Task }) {
             <div className="flex gap-2">
               <button
                 className="secondary"
+                disabled={!!problem}
+                title={problem}
                 onClick={() =>
                   show({ kind: "pair", project, task, started: known })
                 }
@@ -318,6 +323,7 @@ function TaskPanel({ project, task }: { project: DuckyProject; task: Task }) {
             <div className="flex flex-wrap gap-2">
               <MergeButton pr={pr} />
               <ReviewButtons
+                disabled={!!problem}
                 start={(profile) =>
                   show({ kind: "launch", profile, prNumber: pr.number })
                 }
@@ -325,6 +331,7 @@ function TaskPanel({ project, task }: { project: DuckyProject; task: Task }) {
               {pr.ci === "failed" && (
                 <button
                   className="secondary"
+                  disabled={!!problem}
                   onClick={() =>
                     show({
                       kind: "launch",
@@ -339,6 +346,7 @@ function TaskPanel({ project, task }: { project: DuckyProject; task: Task }) {
               {(pr.review === "changes" || !!pr.unresolved) && (
                 <button
                   className="secondary"
+                  disabled={!!problem}
                   onClick={() =>
                     show({
                       kind: "launch",
@@ -351,6 +359,7 @@ function TaskPanel({ project, task }: { project: DuckyProject; task: Task }) {
                 </button>
               )}
             </div>
+            <Reason>{problem}</Reason>
           </div>
         ))}
         {data.errors.github ? (

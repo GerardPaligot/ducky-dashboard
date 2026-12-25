@@ -408,7 +408,9 @@ test("One tool down leaves the other usable, except for reuse", async (t) => {
   const project = await s.bind();
   f.paseo.down = Error("secret");
   const snapshot: Snapshot = await s.get("snapshot");
-  assert.deepEqual(ids(snapshot), ["two"]);
+  // The last known agents of the other tool stay, but cannot be reused.
+  assert.deepEqual(ids(snapshot), ["one", "two"]);
+  assert.equal(snapshot.agents.find((a) => a.id === "one")?.reusable, false);
   assert.deepEqual(Object.keys(snapshot.errors), ["paseo"]);
   assert.ok(!JSON.stringify(snapshot).includes("secret"));
   const reuse = await s.post(
@@ -421,7 +423,10 @@ test("One tool down leaves the other usable, except for reuse", async (t) => {
   const launched = await s.post("launch", await s.request(project, {}));
   assert.equal((await launched.json()).assignment.status, "started");
   f.paseo.down = notInstalled();
-  const absent: Snapshot = await s.get("snapshot");
+  // It answered before, so it may only be updating.
+  const updating: Snapshot = await s.get("snapshot");
+  assert.deepEqual(Object.keys(updating.errors), ["paseo"]);
+  const absent: Snapshot = await (await serve(t, f)).get("snapshot");
   assert.deepEqual(absent.errors, {});
   assert.deepEqual(absent.sources?.[0].orchestrators, ["orca"]);
 });

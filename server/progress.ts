@@ -60,8 +60,11 @@ async function readWorktrees(
   catalog: Catalog,
   rows: Agent[],
   assignments: Assignment[],
+  // What each agent had when Git last listed the worktrees of its project.
+  known: Map<string, Work | undefined>,
 ) {
   const work = new Map<string, Work>();
+  const silent = new Set<string>();
   const failed = new Set<string>();
   const trees = new Map<
     string,
@@ -101,8 +104,9 @@ async function readWorktrees(
     const listed =
       !!root &&
       (!failed.has(root) || (await isRemoved(root).catch(() => false)));
-    if (!removed || !listed)
-      work.set(agent.id, { worktreeProblem: unreadable });
+    if (removed && listed) return;
+    if (root && failed.has(root)) silent.add(agent.id);
+    work.set(agent.id, { worktreeProblem: unreadable });
   });
   await inBatches([...places], async ([path, agents]) => {
     const last = lastIn(agents, assignments);
@@ -148,6 +152,13 @@ async function readWorktrees(
       work.set(last.id, { worktreeProblem: unreadable });
     }
   });
+  for (const { id } of rows)
+    if (!silent.has(id)) known.set(id, work.get(id));
+    else if (known.has(id)) {
+      const before = known.get(id);
+      if (before) work.set(id, before);
+      else work.delete(id);
+    }
   return work;
 }
 
@@ -156,6 +167,7 @@ export function createProgress(
   services: Services,
   { progress, projects }: Pick<Stores, "progress" | "projects">,
 ) {
+  const knownWork = new Map<string, Work | undefined>();
   // The marks that still count. Opening a conversation can change `updatedAt`, so
   // only new work ends a mark: a run, a new question, a new result to read, or a
   // change in the worktree for a run that nobody saw.
@@ -284,7 +296,7 @@ export function createProgress(
         ["idle", "done", "failed"].includes(a.status),
       );
       const [work, pulls] = await Promise.all([
-        readWorktrees(services, catalog, rows, assignments),
+        readWorktrees(services, catalog, rows, assignments, knownWork),
         readPulls(settled, assignments, requested, catalog),
       ]);
       return { marked: readMarks(rows, work), work, pulls };

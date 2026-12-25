@@ -23,6 +23,35 @@ async function agents(daemon: unknown, rows: unknown) {
   );
 }
 
+test("A workspace is ambiguous when two projects have its project's name", async () => {
+  const { ambiguous, workspaces } = await discover(
+    [
+      createPaseo(async ([command]) =>
+        command === "project"
+          ? ["app", "other"].map((folder) => ({
+              projectId: folder,
+              name: "app",
+              path: "/ducky-test/" + folder,
+              kind: "git",
+            }))
+          : command === "workspace"
+            ? [
+                {
+                  workspaceId: "ws",
+                  name: "Main",
+                  project: "app",
+                  cwd: "/ducky-test/app",
+                },
+              ]
+            : [],
+      ),
+    ],
+    () => new Set(),
+  );
+  assert.deepEqual([...ambiguous], ["/ducky-test/app"]);
+  assert.equal(workspaces.size, 0);
+});
+
 test("Only a finished, unread turn needs attention and reading it in Paseo clears the next snapshot", async (t) => {
   const home = mkdtempSync(join(tmpdir(), "ducky-paseo-"));
   const host = process.env.PASEO_HOST;

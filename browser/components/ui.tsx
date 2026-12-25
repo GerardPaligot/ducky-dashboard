@@ -33,6 +33,10 @@ export function Status({
 // Marks the agent whose result the owner chose.
 export const Kept = () => <span className="kept">Kept</span>;
 
+// Says why the buttons above it are disabled.
+export const Reason = ({ children }: { children?: string }) =>
+  children ? <small className="muted block">{children}</small> : null;
+
 export function Empty({ children }: { children: ReactNode }) {
   return <div className="empty">{children}</div>;
 }

@@ -9,7 +9,7 @@ import {
   sameSource,
   shortName,
 } from "../shared/tasks.ts";
-import { toolErrors, unknownProject } from "./messages.ts";
+import { notListed, unknownProject, unreadOrigin } from "./messages.ts";
 import {
   defaultBranch,
   sourceRef,
@@ -18,11 +18,11 @@ import {
 import { type Projects, type Services } from "./services.ts";
 
 // Undefined when a project that could also hold the task cannot be read.
-export async function boundProjects(
+export async function boundProjects<P extends DuckyProject>(
   services: Services,
-  candidates: DuckyProject[],
+  candidates: P[],
   taskId: string,
-) {
+): Promise<P[] | undefined> {
   // An issue names its repository, so nothing has to be read.
   if (issueRepository(taskId))
     return candidates.filter((p) => ownsIssue(p, taskId));
@@ -52,10 +52,9 @@ export async function bindProject(
   const source = catalog.sources.find(
     (d) => d.project.enabled && d.project.id === data.sourceId,
   );
-  if (!source)
-    return catalog.errors.length
-      ? response(502, { error: toolErrors(catalog)[catalog.errors[0]] })
-      : response(403, { error: "Enable this project first." });
+  if (!source) return notListed(catalog, "Enable this project first.", 403);
+  if (source.unread)
+    return response(502, { error: unreadOrigin + " Try again." });
   const { repository, workspaces } = source.project;
   if (!repository)
     return response(400, { error: "This project needs a GitHub origin." });
@@ -70,8 +69,7 @@ export async function bindProject(
       ? existing
       : undefined;
   // A missing workspace may only be hidden by the tool that did not answer.
-  if (stale && catalog.errors.length)
-    return response(502, { error: toolErrors(catalog)[catalog.errors[0]] });
+  if (stale && catalog.errors.length) return notListed(catalog, "");
   if (existing && !stale) {
     const same =
       "workspaceId" in data

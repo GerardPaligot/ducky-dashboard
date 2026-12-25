@@ -8,12 +8,14 @@ import {
 } from "../shared/cleared.ts";
 import { fixesOf, settledFix } from "../shared/conflicts.ts";
 import { assignedTaskIds, repositoryOf, taskPRs } from "../shared/links.ts";
-import { type DuckyProject } from "../shared/schema/projects.ts";
+import { type LinkedProject } from "../shared/schema/projects.ts";
 import { type PR } from "../shared/schema/pulls.ts";
+import { type Unsent } from "../shared/schema/publish.ts";
 import { snapshot, type Snapshot } from "../shared/schema/snapshot.ts";
 import { type Agents } from "./agents.ts";
 import { connect, localReferences } from "./connections.ts";
-import { toolErrors } from "./messages.ts";
+import { linkableSources } from "./linked.ts";
+import { toolErrors, unreadOrigin } from "./messages.ts";
 import {
   cleanCheckout,
   describeAgents,
@@ -35,6 +37,8 @@ export function createSnapshots(
   const { activity, backups, cleared, configurations, plans, projects, pulls } =
     stores;
   const progress = createProgress(services, stores);
+  // The work to send of each agent, until Git reads its project again.
+  const lastUnsent = new Map<string, Unsent | undefined>();
   // The pull requests of the last overview.
   let overviewed = new Set<string>();
   // The other lists have their own caches, which can be older than the one of the
@@ -98,12 +102,17 @@ export function createSnapshots(
     return withCleared(data.agents, cleared.list());
   }
   async function projectSnapshot(
-    project: DuckyProject,
+    project: LinkedProject,
     catalog: Catalog,
   ): Promise<Snapshot> {
     const inventory = await describeAgents(catalog, project.sourceId);
     const assignments = projects.assignments(project.id);
-    const rows = assignedAgents(inventory, assignments, project.workspaceId);
+    const rows = assignedAgents(
+      inventory,
+      assignments,
+      catalog,
+      project.workspaceId,
+    );
     const clean = new Map<string, Promise<boolean>>();
     await Promise.all(
       rows.map(async (agent) => {
@@ -154,9 +163,16 @@ export function createSnapshots(
     return snapshot.parse(complete);
   }
   async function overview(catalog: Catalog): Promise<Snapshot> {
-    const sources = catalog.sources.map((d) => d.project);
-    const { visible, assignments, rows, refs, taskOf, workTaskOf } =
-      await linkedAgents(catalog);
+    const sources = linkableSources(catalog);
+    const {
+      visible,
+      unavailable,
+      assignments,
+      rows,
+      refs,
+      taskOf,
+      workTaskOf,
+    } = await linkedAgents(catalog);
     const requests = projects.publications();
     const references = [...refs.values()];
     const priority: string[] = [];
@@ -220,7 +236,15 @@ export function createSnapshots(
     const connected = connect(
       { ...data, prs, agents: rows, sources },
       refs,
-    ).map((a) => ({ ...a, unsent: unsent.get(a.id) }));
+    ).map((a) => {
+      const root = catalog.workspaces.get(a.workspace?.id ?? "")?.root;
+      if (!catalog.sources.some((s) => s.unread && s.project.id === root)) {
+        lastUnsent.set(a.id, unsent.get(a.id));
+        return { ...a, unsent: unsent.get(a.id) };
+      }
+      const known = unsent.get(a.id) ?? lastUnsent.get(a.id);
+      return { ...a, unsent: known && { ...known, blocked: unreadOrigin } };
+    });
     const publications = requests.filter((p) => {
       const agent = rows.find((a) => a.id === p.agentId);
       if (!agent) return false;
@@ -230,16 +254,18 @@ export function createSnapshots(
       projects.savePublication({ ...p, done: true });
       return false;
     });
-    // Not only the visible projects, because a tool that is down hides some.
+    const silent = catalog.errors;
     const work = {
-      agents: rows,
+      // An agent of a tool that does not answer may be at work again.
+      agents: rows.filter((a) => !silent.includes(a.orchestrator)),
       assignments: projects.allAssignments(),
       projects: projects.list(),
       errors: toolErrors(catalog),
     };
     for (const pr of current) {
       const settled = settledFix(pr, work);
-      if (settled) projects.confirm(settled);
+      if (settled && !silent.includes(settled.orchestrator))
+        projects.confirm(settled);
     }
     const { data: result, unchecked } = await withUnlistedPRs({
       ...data,
@@ -252,6 +278,7 @@ export function createSnapshots(
       agents: connected,
       sources,
       projects: visible,
+      unavailable,
       errors: {
         ...data.errors,
         ...toolErrors(catalog),

@@ -18,22 +18,45 @@ const check = (id: OrchestratorId) =>
     ? checks[id]
     : "The folder in DUCKY_REPOSITORY is missing. Restore it, or change the setting and restart Ducky.";
 
+export const unreadOrigin =
+  "Git could not read the GitHub address of this project.";
+
+// Says which of these tools did not answer, or were not found.
+export function silence(ids: OrchestratorId[], { absent }: Catalog) {
+  const lost = ids.filter((id) => absent.includes(id));
+  const silent = ids.filter((id) => !absent.includes(id));
+  return [
+    ...(silent.length ? [`${toolNames(silent)} did not answer.`] : []),
+    ...(lost.length
+      ? [`${toolNames(lost)} ${lost.length > 1 ? "were" : "was"} not found.`]
+      : []),
+  ].join(" ");
+}
+
 export const toolErrors = (catalog: Catalog): Snapshot["errors"] =>
-  Object.fromEntries(catalog.errors.map((id) => [id, check(id)]));
+  Object.fromEntries(
+    catalog.errors.map((id) => [
+      id,
+      catalog.absent.includes(id)
+        ? silence([id], catalog) +
+          " It may be updating. If you removed it, take it out of DUCKY_ORCHESTRATORS and restart Ducky."
+        : check(id),
+    ]),
+  );
 
 export const toolNames = (ids: OrchestratorId[]) =>
   ids.map((id) => orchestratorNames[id]).join(" and ");
 
 export const unknownProject = (tool: OrchestratorId, catalog: Catalog) =>
-  catalog.errors.includes(tool)
-    ? check(tool)
+  catalog.errors.includes(tool) || catalog.absent.includes(tool)
+    ? silence([tool], catalog)
     : orchestratorNames[tool] + " does not know this project.";
 
 // A tool that does not answer may hide what is missing.
-export const notListed = (catalog: Catalog, error: string) =>
+export const notListed = (catalog: Catalog, error: string, status = 404) =>
   catalog.errors.length
-    ? refuse(502, toolErrors(catalog)[catalog.errors[0]]!)
-    : refuse(404, error);
+    ? refuse(502, silence(catalog.errors, catalog) + " Try again.")
+    : refuse(status, error);
 
 export const agentGone = "This agent is no longer available.";
 
