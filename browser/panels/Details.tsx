@@ -8,6 +8,7 @@ import { demoMode, read, send } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { AgentAccount } from "../components/Accounts.tsx";
 import { AgentActions, ReviewButtons } from "../components/AgentActions.tsx";
+import { Cleared } from "../components/Cleared.tsx";
 import { Changes } from "../components/Changes.tsx";
 import { PlanDetails } from "../components/Plans.tsx";
 import { Conflicts } from "../components/Conflicts.tsx";
@@ -18,6 +19,7 @@ import {
   Progress,
   ProgressNote,
 } from "../components/Progress.tsx";
+import { MergeButton, MergeState } from "../components/Merge.tsx";
 import { Publish } from "../components/Publish.tsx";
 import { TaskRelations, TaskState } from "../components/TaskState.tsx";
 import { Checks, Kept, Status } from "../components/ui.tsx";
@@ -74,7 +76,7 @@ function PullDetails({ pr, data }: { pr: PR; data: Snapshot }) {
     ...(parent ? [["Builds on", parent] as const] : []),
     ...above(pr, prs).map((p) => ["Next in the stack", p] as const),
   ];
-  const reasons = prReasons(pr);
+  const reasons = prReasons(pr, parent);
   const quiet = quietDays(pr) === undefined ? undefined : reasons.at(-1);
   return (
     <>
@@ -118,6 +120,7 @@ function PullDetails({ pr, data }: { pr: PR; data: Snapshot }) {
         {reviewLabel[pr.review]}
       </div>
       {unresolvedLabel(pr) && <p>{unresolvedLabel(pr)}</p>}
+      <MergeState pr={pr} source={prEntry(pr)} />
       {neighbours.map(([relation, p]) => (
         <button
           className="row neighbour"
@@ -244,6 +247,11 @@ function Details({
         {e.kind === "Agent" ? <Progress agent={e.value} /> : <ChevronRight />}
       </button>
       {entry.kind === "Task" && e.kind === "Agent" && publish(e.value)}
+      {entry.kind === "Task" && e.kind === "PR" && (
+        <div className="mb-3 empty:hidden">
+          <MergeButton pr={e.value} source={entry} />
+        </div>
+      )}
     </Fragment>
   );
   // Global runs start in this checkout, so they cannot work on another
@@ -291,6 +299,7 @@ function Details({
             <Progress agent={entry.value} />
           </div>
           <ProgressNote agent={entry.value} />
+          <Cleared agent={entry.value} />
           <p className="wrap-anywhere">
             <AgentAccount agent={entry.value} />
           </p>

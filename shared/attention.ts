@@ -1,9 +1,10 @@
+import { mergeRefusal } from "./merge.ts";
 import { type Activity, type ActivityKind } from "./schema/activity.ts";
 import { type Agent } from "./schema/agents.ts";
 import { type PR } from "./schema/pulls.ts";
 
-// Reading an agent in its own tool clears "finished" and "failed".
-export const agentNeeds = (agent: Agent): ActivityKind | undefined =>
+// Reading an agent in its own tool ends "finished" and "failed".
+export const agentOutcome = (agent: Agent): ActivityKind | undefined =>
   agent.status === "failed" && agent.unread !== false
     ? "agent-failed"
     : agent.status === "waiting"
@@ -22,15 +23,6 @@ export const prNeeds = (pr: PR): ActivityKind[] => [
 
 export const readyLabel = "Ready to merge";
 
-// Nothing is left to do but to merge it. CI must have passed, and GitHub must have
-// said that there is no conflict.
-export const isReady = (pr: PR) =>
-  !!pr.mine &&
-  !pr.draft &&
-  pr.ci === "passed" &&
-  pr.conflicts === false &&
-  pr.review !== "changes";
-
 const quietAfter = 7;
 
 // How long a pull request of the owner has been quiet, once that is too long.
@@ -40,11 +32,12 @@ export function quietDays(pr: PR, now = Date.now()) {
   return days >= quietAfter ? days : undefined;
 }
 
-export function prReasons(pr: PR) {
+// `first` is the one to merge before it in its stack.
+export function prReasons(pr: PR, first?: Pick<PR, "number">) {
   const days = quietDays(pr);
   return [
     ...prNeeds(pr).map((need) => activityLabels[need]),
-    ...(isReady(pr) ? [readyLabel] : []),
+    ...(mergeRefusal(pr, first) ? [] : [readyLabel]),
     ...(days === undefined ? [] : [`No activity for ${days} days`]),
   ];
 }

@@ -230,6 +230,7 @@ export async function publish(
     status: 200,
     body: { publication, accountChanged },
   });
+  const createdAt = new Date().toISOString();
   const parsed = publishRequest.safeParse(value);
   if (!parsed.success) return error(400, "Open the confirmation again.");
   const request = parsed.data;
@@ -276,7 +277,8 @@ export async function publish(
           " Check the updated request.",
       );
     const { root } = catalog.workspaces.get(path)!;
-    return { agent, sourceId: root, prNumber: unsent.prNumber };
+    const { prNumber, taskId } = unsent;
+    return { agent, sourceId: root, prNumber, taskId };
   };
   const existing = replay();
   if (existing) return existing;
@@ -284,7 +286,7 @@ export async function publish(
     // A repeated request may have waited for the first one.
     const previous = replay();
     if (previous) return previous;
-    const { agent, sourceId, prNumber } = await check();
+    const { agent, sourceId, prNumber, taskId } = await check();
     const orchestrator = services.orchestrators.find(
       (o) => o.id === agent.orchestrator,
     )!;
@@ -292,10 +294,11 @@ export async function publish(
       requestId,
       agentId,
       sourceId,
+      taskId,
       prNumber,
       draft: prNumber ? undefined : draft,
       status: "uncertain",
-      createdAt: new Date().toISOString(),
+      createdAt,
       previousUpdate: updatedAt,
     };
     if (!projects.reservePublication(record, digest))

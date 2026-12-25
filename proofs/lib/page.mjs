@@ -18,7 +18,7 @@ export function tools(page) {
   async function inspectCard(title) {
     const target = card(title)
       .getByRole("button")
-      .filter({ hasNotText: "Open in Orca" });
+      .filter({ hasNotText: /^(Open in Orca|Merge)\s*$/ });
     assert.equal(await target.count(), 1);
     await target.click();
     await dialog.getByRole("button", { name: "New agent" }).waitFor();

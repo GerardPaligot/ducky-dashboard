@@ -29,6 +29,7 @@ export const prs: PR[] = builds.map(([ci, review, unresolved], i) => ({
   review,
   mine: true,
   conflicts: false,
+  mergeState: review === "approved" ? "allowed" : "approval",
   unresolved,
   updatedAt: ago([2, 8, 13, 28, 49][i]),
   checks: ["Unit tests", "Detekt", "Build", "Lint", "UI tests"].map(
@@ -67,9 +68,21 @@ prs.push({
   branch: "export-markdown",
   taskId: githubTasks[2].id,
   conflicts: false,
+  mergeState: "allowed",
   review: "approved",
   unresolved: 0,
   updatedAt: ago(110),
+});
+prs.push({
+  ...prs[3],
+  number: 17,
+  url: "https://github.com/" + notes + "/pull/17",
+  title: "Find text in the open note",
+  branch: "search-note",
+  baseRefName: "main",
+  taskId: githubTasks[4].id,
+  unresolved: 2,
+  updatedAt: ago(120),
 });
 
 prs.push({

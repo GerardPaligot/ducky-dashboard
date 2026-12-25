@@ -1,6 +1,7 @@
 // One line for each feature, in alphabetical order.
 export { accounts } from "./accounts.ts";
 export { changes } from "./changes.ts";
+export { cleared } from "./cleared.ts";
 export { comments } from "./comments.ts";
 export { comparisons } from "./comparisons.ts";
 export { conflicts } from "./conflicts.ts";
@@ -8,6 +9,7 @@ export { devices } from "./devices.ts";
 export { finished } from "./finished.ts";
 export { issues } from "./issues.ts";
 export { launch } from "./launch.ts";
+export { merge } from "./merge.ts";
 export { notifications } from "./notifications.ts";
 export { plans } from "./plans.ts";
 export { projects } from "./projects.ts";

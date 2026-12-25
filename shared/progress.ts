@@ -15,16 +15,17 @@ export interface Facts {
 }
 
 // The first label that applies. The mark of the owner comes before the reasons
-// that the owner saw when they marked it.
+// that the owner saw when they marked it. Newer work on its task settles a failure
+// and a result to read, but not work that is only on this Mac.
 export function decide(
-  { status, unread }: Pick<Agent, "status" | "unread">,
+  { status, unread, cleared }: Pick<Agent, "status" | "unread" | "cleared">,
   facts: Facts,
 ): Progress {
   const { pull, worktreeProblem } = facts;
   const note = worktreeProblem ?? facts.pullProblem;
   if (status === "running") return { kind: "working" };
   if (facts.marked) return { kind: "finished", marked: true };
-  if (status === "waiting" || status === "failed")
+  if (status === "waiting" || (status === "failed" && !cleared))
     return { kind: "answer", note };
   if (facts.unpushed) return { kind: "not-pushed", note };
   if (
@@ -32,9 +33,22 @@ export function decide(
     (facts.completed || (pull === "closed" && !facts.pullProblem))
   )
     return { kind: "finished" };
-  if (status === "done" && unread) return { kind: "unread", note };
+  if (status === "done" && unread && !cleared) return { kind: "unread", note };
   if (typeof pull === "number") return { kind: "pull", prNumber: pull, note };
   return note ? { kind: "unchecked", note } : { kind: "finished" };
+}
+
+// `cleared` stays only on an agent that would need the owner without it, so the page
+// never explains it, or offers to undo it, for nothing.
+export function withProgress(agent: Agent, facts: Facts): Agent {
+  const progress = decide(agent, facts);
+  const before = decide({ ...agent, cleared: undefined }, facts);
+  return {
+    ...agent,
+    unpushed: facts.unpushed,
+    progress,
+    cleared: asks(before) && !asks(progress) ? agent.cleared : undefined,
+  };
 }
 
 // Only the overview knows the facts. Without it, the status still tells some.
@@ -75,8 +89,10 @@ export function progressTone(agent: Agent) {
     : tones[kind];
 }
 
-export const needsOwner = (agent: Agent) =>
-  ["answer", "not-pushed", "unread"].includes(progressOf(agent).kind);
+const asks = ({ kind }: Progress) =>
+  ["answer", "not-pushed", "unread"].includes(kind);
+
+export const needsOwner = (agent: Agent) => asks(progressOf(agent));
 
 const count = (n: number, name: string) => `${n} ${name}${n === 1 ? "" : "s"}`;
 

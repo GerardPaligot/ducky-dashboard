@@ -67,7 +67,7 @@ export const assignments: Assignment[] = [
     status: "started",
   },
   ...agents
-    .filter((a) => a.taskId === githubTasks[3].id)
+    .filter((a) => a.taskId === githubTasks[5].id)
     .map((a): Assignment => ({
       requestId: crypto.randomUUID(),
       projectId: "notes",

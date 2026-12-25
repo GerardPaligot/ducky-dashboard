@@ -1,4 +1,4 @@
-import { isReady, prReasons } from "../../shared/attention.ts";
+import { prReasons, readyLabel } from "../../shared/attention.ts";
 import { launchBranch } from "../../shared/launch.ts";
 import {
   agentPR,
@@ -25,6 +25,7 @@ import { type PR } from "../../shared/schema/pulls.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
 import { ownsIssue, shortName } from "../../shared/tasks.ts";
+import { below } from "./stacks.ts";
 
 // The open pull request of an agent: the one that names it, or one from its
 // branch or from the branch that Ducky gave to one of its launches.
@@ -349,14 +350,14 @@ export function queue(data: Snapshot) {
         reason: "Conflicts remain",
       });
   for (const p of data.prs) {
-    const reasons = prReasons(p);
+    const reasons = prReasons(p, below(p, data.prs));
     if (reasons.length)
       items.push({
         entry: prEntry(p),
         tone:
           p.ci === "failed"
             ? "failed"
-            : reasons.length === 1 && isReady(p)
+            : reasons.every((r) => r === readyLabel)
               ? "passed"
               : "waiting",
         reason: reasons.join(" · "),

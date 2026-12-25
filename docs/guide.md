@@ -117,7 +117,7 @@ With the profile **PR reviewer**, select **Post comments on the PR** to let the 
 - A new review leaves out what an open comment already says.
 - A task and a PR show the number of unresolved comments, from anyone. **Address feedback** appears in the task when there is at least one, or when changes are requested. **Comments not read** means that Ducky could not count them.
 
-Ducky itself only reads GitHub. The agent posts with `gh`, because its prompt allows it. Check its result, since Ducky cannot enforce these rules.
+Ducky itself posts nothing. The agent posts with `gh`, because its prompt allows it. Check its result, since Ducky cannot enforce these rules.
 
 ### Plan an agent for later
 
@@ -313,12 +313,36 @@ The message allows this action only. It forbids a force push, a merge and a push
 - When several agents share a worktree, only the last one that could edit it has the button.
 - There is no button for work in the main checkout of the project, on the default branch, or on a detached HEAD.
 
+## Merge a pull request
+
+**Merge** appears on your own pull request when it is ready: in **Pull requests**, on its card in **Attention**, in its panel and in the panel of its task. Try it in the [demo](http://127.0.0.1:4179/?demo#attention). The merge is the only change that Ducky itself makes on GitHub, and only after you confirm it. It uses the account of `gh`.
+
+1. Choose **Merge**. Ducky reads the pull request again on GitHub.
+2. Check the base branch, the number of commits and changed files, the issues that GitHub will close, the unresolved comments, and the agents that are not done with it.
+3. If the repository allows several methods, choose one. Ducky remembers the last one for each repository.
+4. Choose **Merge** to confirm, or **Cancel**.
+
+A pull request is ready when its CI passed, it has no conflicts, nobody requested changes, it is not a draft and GitHub allows the merge. In a stack, merge the first one before the next. If GitHub keeps the merged branch, change the base branch of the next one on GitHub first, or its work would stay in that old branch. This does not apply to a branch that already received pull requests, such as `staging`. Otherwise the panel shows **Not ready to merge** with the reason. Unresolved comments and working agents do not stop you.
+
+- A pull request without CI has no button. Merge it on GitHub. The same applies when the base branch uses a merge queue.
+- Ducky never goes around the rules of the repository, also when your account could.
+- Ducky deletes no branch and no worktree. If the repository is set to delete a branch after a merge, GitHub does it, and the confirmation says so.
+- An Asana task stays open after the merge.
+- If the pull request changed since you opened the confirmation, nothing is merged. Choose **Check again**, read it, then confirm again.
+- If the merge is not confirmed, it may have worked. Choose **Check again** before you try again.
+
 ## Interpret live results
 
 - Each agent has [one label](#know-what-an-agent-still-needs) that says what remains to do. **Needs attention** has the agents with **Needs an answer**, **Not pushed** or **To read**. Choose **View all** to see the full queue. Ducky leaves the read state to Paseo and Orca. Agents waiting on subagents or background work count as running.
-- A pull request in **Needs attention** shows all its reasons, the most urgent first: failed CI, conflicts, changes requested, review requested, ready to merge, no activity. **Ready to merge** is for a pull request that you wrote, when its CI passed, nobody requested changes, it has no conflict and it is not a draft. **Has conflicts** and **No activity** are also only for pull requests that you wrote, drafts included. **No activity** starts seven days after the last update on GitHub, and a comment counts as an update. It sends no notification. To remove it, open the pull request and choose **Hide**. It returns only after the pull request changes and is then quiet for seven days again.
+- When you start new work on a task, its agents that ended before leave **Needs attention** and **Needs you**, also when they failed. The same happens when you reuse an agent, or ask one to push its work, open a pull request or fix conflicts. If the work is about a pull request without a task, it applies to the agents of that pull request. The panel of the agent says why, for example **Cleared: you started PR reviewer on this task after it**. Choose **Show again** to put it back, until you open it in its tool or start something new. The agent stays unread in Paseo and Orca. These agents stay in the list:
+  - An agent that is **Not pushed**, that waits for your input, or that ended after you started the new work.
+  - Two agents that you compare, until you keep one result or one of them is gone. A result that you keep from a later comparison counts too.
+  - An agent that is linked to the task only by a matching name.
+  - An agent whose task got only a planned agent that started by itself, or a launch that is not confirmed.
+  - An agent whose branch Ducky could not check on GitHub, until it can.
+- A pull request in **Needs attention** shows all its reasons, the most urgent first: failed CI, conflicts, changes requested, review requested, ready to merge, no activity. **Ready to merge** is for a pull request that has the [**Merge**](#merge-a-pull-request) button. **Has conflicts** and **No activity** are also only for pull requests that you wrote, drafts included. **No activity** starts seven days after the last update on GitHub, and a comment counts as an update. It sends no notification. To remove it, open the pull request and choose **Hide**. It returns only after the pull request changes and is then quiet for seven days again.
 - GitHub can need time to decide if there are conflicts. Until then, Ducky keeps the last known answer, or shows nothing.
-- **Pull requests** groups a stack, which is a set of pull requests that build on each other's branches in one repository. Merge from the top. A pull request that merges `main`, `master` or `develop` starts no stack. The panel of a pull request opens the one it builds on and the next ones. Ducky only knows the pull requests it lists, so the one it builds on can be missing when someone else wrote it.
+- **Pull requests** groups a stack, which is a set of pull requests that build on each other's branches in one repository. [Merge](#merge-a-pull-request) from the top. A pull request that merges `main`, `master`, `develop` or the default branch starts no stack. The panel of a pull request opens the one it builds on and the next ones. Ducky only knows the pull requests it lists, so the one it builds on can be missing when someone else wrote it.
 - Check the agent and project before interrupting a run. **Open in Paseo** requires the desktop app and a local session link.
 - Enable the project of `DUCKY_REPOSITORY` to use **New run**. Global runs start independent agents in that project. They use the same profile defaults in a fresh worktree based on `origin/develop`. A task that belongs to a linked project starts in that project from `origin/HEAD` and appears there. If Ducky cannot read a project's tasks or its workspace to check this, it refuses the run. Start the task from its project instead. Start work on another repository's PR from its project. Profiles that require a linked PR are available in projects. Agent instructions can change files.
 - Allow five minutes for changes to your incomplete Asana tasks to appear, and one minute for issues. **My tasks** also lists the open issues that you opened or that are assigned to you, in the repositories of your linked projects. Ducky only reads tasks. Starting a run sends work to the orchestrator.

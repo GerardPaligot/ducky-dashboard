@@ -12,18 +12,21 @@ const pr: PR = {
   ci: "passed",
   conflicts: false,
   review: "approved",
+  mergeState: "allowed",
 };
 
 test("A pull request is ready to merge when only the merge is left", () => {
   assert.deepEqual(prReasons(pr), [readyLabel]);
   assert.deepEqual(prReasons({ ...pr, review: "pending" }), [readyLabel]);
+  assert.deepEqual(prReasons(pr, { number: 26 }), []);
   const others: Partial<PR>[] = [
     { mine: false },
     { draft: true },
     { ci: "pending" },
     { ci: undefined },
     { conflicts: true },
-    { conflicts: undefined },
+    { mergeState: "approval" },
+    { mergeState: undefined },
     { review: "changes" },
   ];
   for (const change of others)

@@ -14,7 +14,7 @@ const all = [
 await proveDemo(async (demo) => {
   const { page, base, map, dialog, button, board, card, nav, tabs } = demo;
   const { shot, wide, narrow, fits } = demo;
-  await page.goto(base + "/?demo#projects/notes/tasks/example%2Fnotes%2317");
+  await page.goto(base + "/?demo#projects/notes/tasks/example%2Fnotes%2319");
   const sessions = dialog.locator(".session");
   const group = dialog.locator(".finished-agents");
   const row = (title) => sessions.filter({ hasText: title });

@@ -181,3 +181,73 @@ await proveDemo(async (demo) => {
   await page.keyboard.press("Escape");
   assert.equal(await quiet.count(), 0);
 });
+
+// Starting work on a task clears its earlier agent.
+await proveDemo(async (demo) => {
+  const { page, map, nav, dialog, button, shot, wide, narrow, fits } = demo;
+  const { board, card, working, profile } = demo;
+  const old = "Review tab restoration";
+  const menu = nav.getByRole("button", { name: /^Attention/ });
+  const needsYou = board
+    .locator(":scope > div")
+    .filter({ has: page.getByRole("heading", { name: /^Needs you/ }) });
+  // The menu, the board and the project must say the same.
+  async function count() {
+    await menu.click();
+    const lane = Number(await needsYou.locator("h2 code").innerText());
+    assert.equal(Number((await menu.innerText()).match(/\d+/)[0]), lane);
+    await button("Projects").click();
+    await map.getByText("Browser", { exact: true }).click();
+    await map.getByText("View all").click();
+    const project = Number(await needsYou.locator("h2 code").innerText());
+    const listed = await needsYou.getByText(old).count();
+    await menu.click();
+    assert.equal(await needsYou.getByText(old).count(), listed);
+    return { lane, project, listed };
+  }
+  const before = await count();
+  assert.equal(before.listed, 1);
+  await card(old).getByRole("button").first().click();
+  await dialog.getByText("New agent").click();
+  await profile.selectOption("investigator");
+  await button("Launch agent").click();
+  await dialog.waitFor({ state: "hidden" });
+  const after = await count();
+  assert.deepEqual(after, {
+    lane: before.lane - 1,
+    project: before.project - 1,
+    listed: 0,
+  });
+  await working.getByText("Investigator").waitFor();
+  await shot("cleared-board");
+
+  // Its panel says why, and can put it back.
+  await button("My tasks").click();
+  await map.getByText("Fix native input focus").first().click();
+  await dialog.locator(".row").filter({ hasText: old }).click();
+  const why = "Cleared: you started Investigator on this task after it";
+  await dialog.getByText(why).waitFor();
+  for (const theme of ["light", "dark"]) {
+    await page.evaluate((value) => {
+      document.documentElement.dataset.theme = value;
+    }, theme);
+    await shot("cleared-panel-" + theme);
+  }
+  await narrow();
+  assert(await fits(dialog));
+  await shot("cleared-panel-mobile");
+  await wide();
+  await button("Show again").click();
+  await page.getByText(/^Demo · This agent is in “Needs you” again/).waitFor();
+  assert.equal(await dialog.getByText(why).count(), 0);
+  await page.keyboard.press("Escape");
+  assert.deepEqual(await count(), before);
+
+  // A run from outside the project clears it too.
+  await button("My tasks").click();
+  await map.getByText("Fix native input focus").first().click();
+  await dialog.getByRole("button", { name: "Run with dstack" }).click();
+  await button("Start run").click();
+  await dialog.waitFor({ state: "hidden" });
+  assert.deepEqual(await count(), after);
+});

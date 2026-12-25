@@ -11,6 +11,7 @@ import { z } from "zod";
 import { AgentActions, ReviewButtons } from "../components/AgentActions.tsx";
 import { AgentLink } from "../components/AgentLink.tsx";
 import { Conflicts } from "../components/Conflicts.tsx";
+import { MergeButton } from "../components/Merge.tsx";
 import { Publish } from "../components/Publish.tsx";
 import { TaskRelations, TaskState } from "../components/TaskState.tsx";
 import {
@@ -315,6 +316,7 @@ function TaskPanel({ project, task }: { project: DuckyProject; task: Task }) {
               {pr.ci && <span className={pr.ci}>CI {pr.ci}</span>}
             </button>
             <div className="flex flex-wrap gap-2">
+              <MergeButton pr={pr} />
               <ReviewButtons
                 start={(profile) =>
                   show({ kind: "launch", profile, prNumber: pr.number })

@@ -72,8 +72,17 @@ export function useSnapshots(projectId?: string, taskId?: string) {
       if (!latest) return a;
       // Read together, so that they agree.
       const { status, unread, updatedAt } = latest;
-      const { progress, unpushed, unsent } = latest;
-      return { ...a, status, unread, updatedAt, progress, unpushed, unsent };
+      const { progress, unpushed, unsent, cleared } = latest;
+      return {
+        ...a,
+        status,
+        unread,
+        updatedAt,
+        progress,
+        unpushed,
+        unsent,
+        cleared,
+      };
     }),
   };
   const tasks = known.tasks.filter((t) => !t.linkedOnly);

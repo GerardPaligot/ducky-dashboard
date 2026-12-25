@@ -6,7 +6,7 @@ import {
   prAgents,
   repositoryOf,
 } from "../shared/links.ts";
-import { decide, type Facts } from "../shared/progress.ts";
+import { withProgress, type Facts } from "../shared/progress.ts";
 import { type Agent } from "../shared/schema/agents.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
@@ -280,7 +280,9 @@ export function createProgress(
     ): Promise<Checked> {
       const assignments = projects.allAssignments();
       // The label of the others does not depend on it.
-      const settled = rows.filter((a) => ["idle", "done"].includes(a.status));
+      const settled = rows.filter((a) =>
+        ["idle", "done", "failed"].includes(a.status),
+      );
       const [work, pulls] = await Promise.all([
         readWorktrees(services, catalog, rows, assignments),
         readPulls(settled, assignments, requested, catalog),
@@ -327,21 +329,17 @@ export function createProgress(
           data.tasks.find((t) => t.id === taskId),
         );
         const { unpushed, worktreeProblem } = work.get(id) ?? {};
-        return {
-          ...agent,
+        return withProgress(agent, {
+          marked: marked.has(id),
           unpushed,
-          progress: decide(agent, {
-            marked: marked.has(id),
-            unpushed,
-            worktreeProblem,
-            completed: tasks.length > 0 && tasks.every((t) => t?.completed),
-            pull,
-            pullProblem:
-              !open.length && (known.failed || (!pull && data.errors.github))
-                ? "Ducky could not check its pull requests."
-                : undefined,
-          }),
-        };
+          worktreeProblem,
+          completed: tasks.length > 0 && tasks.every((t) => t?.completed),
+          pull,
+          pullProblem:
+            !open.length && (known.failed || (!pull && data.errors.github))
+              ? "Ducky could not check its pull requests."
+              : undefined,
+        });
       });
     },
   };

@@ -66,6 +66,8 @@ export function fixture(followed?: string) {
     taskIds: ["42"],
   };
   const state = {
+    // Absent when nothing outlives the server.
+    dbPath: undefined as string | undefined,
     paseoDown: false,
     // A tool can take a moment to list the agent it started.
     lists: true,
@@ -274,6 +276,7 @@ export async function serve(t: TestContext, f: Fixture, publicOrigin?: string) {
   const { local, remote } = createDucky(
     {
       ...fakeServices,
+      dbPath: f.state.dbPath,
       orchestrators: [createPaseo(f.paseo.run), createOrca(f.orca.run)],
       readOpenPR: async (_, number) =>
         number === f.pr.number ? structuredClone(f.pr) : undefined,

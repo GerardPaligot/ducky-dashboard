@@ -21,5 +21,8 @@ export const run: Read = async (command, args) => {
       GH_NO_UPDATE_NOTIFIER: "1",
     },
   });
-  return command === "git" ? stdout.trim() : JSON.parse(stdout);
+  // Some commands, such as gh pr merge, print nothing when they work.
+  return command === "git" || !stdout.trim()
+    ? stdout.trim()
+    : JSON.parse(stdout);
 };

@@ -71,6 +71,8 @@ export const assignment = z.object({
   orchestrator: orchestratorId.default("paseo"),
   status: z.enum(["pending", "started", "uncertain", "failed"]),
   createdAt: text,
+  // When the owner asked for it. `createdAt` moves while a launch waits its turn.
+  askedAt: text.optional(),
   previousUpdate: text.optional(),
   agentId: resourceId.optional(),
   workspaceId: resourceId.optional(),

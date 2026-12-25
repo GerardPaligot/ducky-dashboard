@@ -13,6 +13,9 @@ export const agent = z.object({
   account: text.optional(),
   reusable: z.boolean().optional(),
   unread: z.boolean().optional(),
+  // What the owner did after this agent ended, so that it needs nobody. It is
+  // still unread in its tool.
+  cleared: text.optional(),
   id: text,
   title: text,
   provider: text,

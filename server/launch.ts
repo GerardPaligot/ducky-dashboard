@@ -224,6 +224,8 @@ export type Planning = {
   asApproved?: true;
   // Ducky starts it without a click.
   planned?: true;
+  // When the owner clicked.
+  askedAt?: string;
 };
 
 // Requests that this process still runs. One can wait minutes for its turn.
@@ -666,6 +668,7 @@ export async function launch(
       agentsBefore,
       ...(comparison && { comparison, instructions, includeRelated }),
       createdAt: new Date().toISOString(),
+      askedAt: planning.askedAt,
       status: "uncertain",
       planned: planning.planned,
     };

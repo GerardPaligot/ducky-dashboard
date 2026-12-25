@@ -187,8 +187,8 @@ export const agents: Agent[] = [
     provider: "codex",
     account: "codex",
     title,
-    taskId: githubTasks[3].id,
-    taskLinks: [{ taskId: githubTasks[3].id, via: "agent" }],
+    taskId: githubTasks[5].id,
+    taskLinks: [{ taskId: githubTasks[5].id, via: "agent" }],
     ...(name === "highlight" && {
       prNumber: 18,
       prRepository: notes,
@@ -205,7 +205,7 @@ export const agents: Agent[] = [
             branch: "search-index",
             base: "main",
             files: 2,
-            taskId: githubTasks[3].id,
+            taskId: githubTasks[5].id,
             draft: false,
           }
         : undefined,
