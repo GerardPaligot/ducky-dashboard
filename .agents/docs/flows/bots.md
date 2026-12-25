@@ -1,0 +1,12 @@
+# A bot
+
+A bot is a name, a picture, one job, a setup and instructions. `shared/schema/bots.ts` holds its shape. In the code, a job is a `ProfileId`, because launches and prompts already used that name.
+
+1. A bot belongs to a checkout (`sourceId`), not to a Ducky project. Two projects of the same checkout share their bots.
+2. `useBotChoice` in `browser/components/BotChoice.tsx` copies the bot when the owner picks it. If the bot changes or goes away meanwhile, the form says so and waits. It never takes the new version by itself.
+3. The launch carries the ID and the instructions of the bot, so the prompt can be rebuilt. `botProblem` in `shared/bots.ts` refuses a bot that changed since. The model, account and tool can differ, because the form lets the owner change them once.
+4. A planned agent keeps what was approved. The server does not compare it with the bot again.
+5. The launch record keeps only `botId`. `botOf` finds the name from it, so a new name is on older agents at once. Reusing an agent never changes whose it is.
+6. A delete keeps the row, without its instructions, for the names of older agents.
+
+`botSuggestions` holds the choices of the old saved configurations. They only fill a new bot. `adoptConfigurations` in `server/storage/bots.ts` moves them once, after a copy of the database next to it that ends with `.before-bots`.

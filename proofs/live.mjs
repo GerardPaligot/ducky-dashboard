@@ -64,37 +64,44 @@ try {
       assert(!("description" in detail.task));
       const tracker = linked.tasks.tracker === "github" ? "GitHub" : "Asana";
       await panel.getByRole("link", { name: "Open " + tracker }).waitFor();
-      const catalog = live.waitForResponse(
-        (r) =>
-          r.url().startsWith(base + "/api/models?") &&
-          r.url().includes("provider=codex"),
-      );
+      const catalog = live
+        .waitForResponse((r) => r.url().startsWith(base + "/api/models?"))
+        .catch(() => undefined);
       await panel.getByText("New agent").click();
-      // The prompt names an issue by its address.
-      const named = task.id.replace("#", "/issues/");
-      assert((await panel.locator("pre").textContent()).includes(named));
-      const modelResponse = await catalog;
-      if (modelResponse.ok()) {
-        const models = await modelResponse.json();
-        if (models.length) {
-          const choice =
-            models.find((m) => m.thinkingOptionIds.length) ?? models[0];
-          await panel
-            .getByRole("combobox", { name: "Model", exact: true })
-            .selectOption(choice.id);
-          const effort = panel.getByRole("combobox", {
-            name: "Reasoning",
-            exact: true,
-          });
-          assert.deepEqual(
-            await effort
-              .locator("option")
-              .evaluateAll((options) => options.slice(1).map((o) => o.value)),
-            choice.thinkingOptionIds,
-          );
-          console.log("Live model and reasoning choices matched via GET");
-        } else console.log("No live models available");
-      } else console.log("Live model lookup unavailable");
+      const bots = panel.getByRole("combobox", { name: "Bot", exact: true });
+      const bot =
+        (await bots.count()) &&
+        (await bots.locator("option").nth(1).getAttribute("value"));
+      if (!bot) console.log("No live bot to preview a launch with");
+      else {
+        await bots.selectOption(bot);
+        await panel.getByText("Change for this time").click();
+        // The prompt names an issue by its address.
+        const named = task.id.replace("#", "/issues/");
+        assert((await panel.locator("pre").textContent()).includes(named));
+        const modelResponse = await catalog;
+        if (modelResponse?.ok()) {
+          const models = await modelResponse.json();
+          if (models.length) {
+            const choice =
+              models.find((m) => m.thinkingOptionIds.length) ?? models[0];
+            await panel
+              .getByRole("combobox", { name: "Model", exact: true })
+              .selectOption(choice.id);
+            const effort = panel.getByRole("combobox", {
+              name: "Reasoning",
+              exact: true,
+            });
+            assert.deepEqual(
+              await effort
+                .locator("option")
+                .evaluateAll((options) => options.slice(1).map((o) => o.value)),
+              choice.thinkingOptionIds,
+            );
+            console.log("Live model and reasoning choices matched via GET");
+          } else console.log("No live models available");
+        } else console.log("Live model lookup unavailable");
+      }
       await panel.getByText("Cancel").click();
       await live.keyboard.press("Escape");
       await live.locator(".project-tabs").getByText("Attention").click();

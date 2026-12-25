@@ -44,7 +44,7 @@ export const launchStarts = (
     if (a.status !== "started" || a.planned) return [];
     const start = {
       at: a.askedAt ?? a.createdAt,
-      what: startedProfile(a.profile),
+      what: a.botId ? "you started a bot" : startedProfile(a.profile),
     };
     if (a.taskId) return [{ ...start, on: { taskId: a.taskId } }];
     const repository = projects.find((p) => p.id === a.projectId)?.repository;

@@ -1,7 +1,7 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { ChevronRight, Play, X } from "lucide-react";
 import { type Condition, type Plan } from "../../shared/schema/plans.ts";
-import { profiles } from "../../shared/schema/profiles.ts";
+import { profileOf } from "../../shared/schema/profiles.ts";
 import { orchestratorNames, providerNames } from "../../shared/schema/tools.ts";
 import { conditionLabel } from "../../shared/plans.ts";
 import { taskLabel } from "../../shared/tasks.ts";
@@ -167,7 +167,8 @@ export function PlanDetails({
     ["Project", project?.name ?? "Hidden or unavailable"],
     ["Task", request.taskId && taskLabel(request.taskId)],
     ["Pull request", request.prNumber && "#" + request.prNumber],
-    ["Profile", profiles.find((p) => p.id === request.profile)?.label],
+    ["Bot", data.bots?.find((b) => b.id === request.bot?.id)?.name],
+    ["Job", profileOf(request.profile).job],
     ["Orchestrator", orchestratorNames[request.orchestrator]],
     ["Provider", providerNames[request.provider]],
     ["Model", request.model ?? "Default"],
@@ -197,7 +198,11 @@ export function PlanDetails({
             onClick={() => {
               // The project page holds the tasks that the form needs.
               go("Projects", project!.id);
-              finish({ kind: "launch", profile: request.profile, plan });
+              finish({
+                kind: "launch",
+                profile: request.taskId ? undefined : request.profile,
+                plan,
+              });
             }}
           >
             Change

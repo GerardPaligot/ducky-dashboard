@@ -4,7 +4,7 @@ import { proveDemo } from "./lib/demo.mjs";
 // A stack in merge order, and the way from one pull request to the next.
 await proveDemo(async (demo) => {
   const { page, map, dialog, button, shot, wide, narrow, fits } = demo;
-  const { tabs, newProject } = demo;
+  const { tabs, newProject, pickBot } = demo;
   await button("Pull requests").click();
   const stack = map.getByRole("group");
   await stack
@@ -102,6 +102,7 @@ await proveDemo(async (demo) => {
   assert.equal(page.url(), address);
   await linkedRow("Agent").first().click();
   await button("New agent").last().click();
+  await pickBot("Implementer");
   await button("Launch agent").click();
   await page.getByText("Demo · Agent launched").waitFor();
   await dialog.waitFor({ state: "hidden" });

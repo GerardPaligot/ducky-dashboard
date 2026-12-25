@@ -1,6 +1,9 @@
 import { ArrowUpRight, FolderGit2 } from "lucide-react";
 import { useState } from "react";
 import { demoMode } from "../lib/connection.ts";
+import { botsOf } from "../../shared/bots.ts";
+import { ProjectBots } from "../components/ProjectBots.tsx";
+import { useDucky } from "../lib/ducky.ts";
 import { Agents } from "../components/Agents.tsx";
 import { Empty, Section, Status } from "../components/ui.tsx";
 import { useFilter } from "../components/useFilter.tsx";
@@ -31,11 +34,13 @@ export function ProjectDetail({
   const taskTab = subtasks ? "Subtasks" : "Tasks";
   const attention = queue(data);
   const recent = events(data);
+  const { data: overview } = useDucky();
   const tabs = [
     ["Overview", undefined],
     ["Attention", attention.length],
     [taskTab, tasks.length],
     ["Agents", data.agents.length],
+    ["Bots", botsOf(overview.bots, project.sourceId).length],
     ["Pull requests", data.prs.length],
     ["Activity", recent.length],
   ] as const;
@@ -126,6 +131,7 @@ export function ProjectDetail({
           <Agents data={data} list={data.agents} open={open} />
         </div>
       )}
+      {tab === "Bots" && <ProjectBots project={project} />}
       {tab === "Pull requests" && (
         <>
           <p className="muted">

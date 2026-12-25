@@ -8,7 +8,7 @@ await prove(async (tools) => {
   const { page, base, map, dialog, button, shot } = tools;
   const { tabs, rows, unread, board, card, working } = tools;
   const { inspectCard, feedback } = tools;
-  const { taskChoice, model, reasoning, preview } = tools;
+  const { taskChoice, model, reasoning, preview, pickBot, adjust } = tools;
   const { synthetic, scoped, projectId } = await answerProject(page);
   const launches = [];
   await page.route("**/api/launch", (route) => {
@@ -76,6 +76,7 @@ await prove(async (tools) => {
     await dialog.getByRole("option", { name: "Linked only" }).count(),
     0,
   );
+  await pickBot("Builder");
   await dialog.getByText(/Prompt preview/).click();
   const prompt = await preview.innerText();
   assert.match(prompt, /123[\s\S]*example\/android/);
@@ -107,6 +108,7 @@ await prove(async (tools) => {
   await button("Cancel").click();
   await page.keyboard.press("Escape");
   await feedback("Shared PR", "42");
+  await adjust();
   await model.selectOption("sample-model");
   await reasoning.selectOption("low");
   await shot("pr-feedback-new");

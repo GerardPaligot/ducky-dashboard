@@ -1,7 +1,7 @@
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { activity } from "./data/activity.ts";
 import { agents } from "./data/agents.ts";
-import { configurations } from "./data/configurations.ts";
+import { bots, suggestions } from "./data/bots.ts";
 import { issues } from "./data/issues.ts";
 import { assignments } from "./data/launches.ts";
 import { plans } from "./data/plans.ts";
@@ -14,13 +14,14 @@ let data: Snapshot = {
   activity,
   agents,
   assignments,
-  configurations,
+  bots,
   errors: {},
   issues,
   plans,
   projects,
   prs,
   sources,
+  suggestions,
   tasks,
 };
 

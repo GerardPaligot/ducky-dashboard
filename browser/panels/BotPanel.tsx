@@ -1,0 +1,140 @@
+import { Dialog } from "@base-ui/react/dialog";
+import { Pencil, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { concurrency } from "../components/BotForm.tsx";
+import { BotState, setupKey } from "../components/BotState.tsx";
+import { BotPicture, useBotOf } from "../components/BotTag.tsx";
+import { CommenterNote, useCommenter } from "../components/Commenter.tsx";
+import { Progress } from "../components/Progress.tsx";
+import { useBotChange } from "../lib/bots.ts";
+import { useDucky } from "../lib/ducky.ts";
+import { type Popup } from "../lib/popup.ts";
+import { agentEntry } from "../lib/work.ts";
+import { type Bot } from "../../shared/schema/bots.ts";
+import { profileOf } from "../../shared/schema/profiles.ts";
+import { type DuckyProject } from "../../shared/schema/projects.ts";
+
+type Props = { project: DuckyProject; id: string };
+
+function BotPanel({ project, id }: Props) {
+  const { data } = useDucky();
+  const bot = data.bots?.find((b) => b.id === id && !b.deleted);
+  return bot ? (
+    <Details project={project} bot={bot} />
+  ) : (
+    <Dialog.Title>This bot was deleted</Dialog.Title>
+  );
+}
+
+function plannedNote(count: number) {
+  if (!count) return "No planned agent uses it.";
+  return count === 1
+    ? "1 planned agent uses it and keeps its settings."
+    : `${count} planned agents use it and keep their settings.`;
+}
+
+function Details({ project, bot }: { project: DuckyProject; bot: Bot }) {
+  const { data, finish, open, report, show } = useDucky();
+  const [deleting, setDeleting] = useState(false);
+  const commenting = useCommenter(project.id, bot.comments);
+  const botOf = useBotOf();
+  const agents = data.agents.filter((a) => botOf(a)?.id === bot.id);
+  const planned = (data.plans?.list ?? []).filter(
+    (p) => p.request.bot?.id === bot.id,
+  ).length;
+  const change = useBotChange(() => {
+    finish();
+    report("Bot deleted");
+  });
+  return (
+    <>
+      <p className="label">{project.name} · Bot</p>
+      <Dialog.Title className="bot-title">
+        <BotPicture picture={bot.picture} />
+        {bot.name}
+      </Dialog.Title>
+      <p>{profileOf(bot.job).job}</p>
+      <BotState key={setupKey(bot)} bot={bot} project={project} />
+      {bot.comments && <CommenterNote {...commenting} />}
+      <p className="muted">{concurrency}</p>
+      <div className="flex flex-wrap gap-2 my-4">
+        <button
+          className="secondary"
+          disabled={change.isPending}
+          onClick={() => show({ kind: "editBot", project, bot })}
+        >
+          <Pencil />
+          Change
+        </button>
+        {!deleting && (
+          <button
+            className="secondary failed"
+            onClick={() => setDeleting(true)}
+          >
+            <Trash2 />
+            Delete
+          </button>
+        )}
+      </div>
+      {deleting && (
+        <div
+          role="alertdialog"
+          aria-label={"Delete " + bot.name}
+          className="mb-4"
+        >
+          <p>
+            Delete {bot.name}? {plannedNote(planned)} Its older agents keep its
+            name.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <button
+              autoFocus
+              className="secondary"
+              disabled={change.isPending}
+              onClick={() => setDeleting(false)}
+            >
+              Keep
+            </button>
+            <button
+              className="secondary failed"
+              disabled={change.isPending}
+              onClick={() => change.mutate({ type: "delete", id: bot.id })}
+            >
+              Delete bot
+            </button>
+          </div>
+        </div>
+      )}
+      {change.error && (
+        <p role="alert" className="failed">
+          {change.error.message}
+        </p>
+      )}
+      {bot.instructions.trim() && (
+        <>
+          <h3>Instructions</h3>
+          <pre>{bot.instructions}</pre>
+        </>
+      )}
+      <h3>
+        Agents <code>{agents.length}</code>
+      </h3>
+      {agents.map((a) => (
+        <button
+          key={a.id}
+          className="row neighbour"
+          onClick={() => open(agentEntry(a))}
+        >
+          <b>{a.title}</b>
+          <Progress agent={a} />
+        </button>
+      ))}
+      {!agents.length && <p>No agent of this bot is listed.</p>}
+    </>
+  );
+}
+
+export const bot: Popup<Props> = {
+  className: "drawer",
+  Content: BotPanel,
+};

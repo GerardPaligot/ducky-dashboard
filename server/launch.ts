@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { botProblem } from "../shared/bots.ts";
 import { isFixing } from "../shared/conflicts.ts";
 import {
   accountFor,
@@ -7,6 +8,7 @@ import {
   comparable,
   competitors,
   eligibleAgents,
+  lacksInstructions,
   launchBranch,
   launchName,
   launchPrompt,
@@ -47,6 +49,7 @@ import { notOnOrigin, ownerOf } from "./publish.ts";
 import { Refusal } from "./refusal.ts";
 import { type Projects, type Services } from "./services.ts";
 import { explain } from "./sources/problems.ts";
+import { type Bots } from "./storage/bots.ts";
 import { alone, busy, findWorktree } from "./worktrees.ts";
 
 const trackerServices = { asana: "Asana", github: "GitHub" } as const;
@@ -248,6 +251,8 @@ export type Planning = {
   gate?: () => string | undefined;
   // The owner asked to send the prompt as it was approved.
   asApproved?: true;
+  // The bot was checked when the owner approved it. It may have changed since.
+  approvedBot?: boolean;
   // Ducky starts it without a click.
   planned?: true;
   // When the owner clicked.
@@ -275,7 +280,7 @@ function comparisonProblem(
         (a.includeRelated ?? true) !== (record.includeRelated ?? true),
     )
   )
-    return "Both agents of a comparison need the same task, commit, profile, instructions and related IDs. Start a new comparison.";
+    return "Both agents of a comparison need the same task, commit, job, instructions and related IDs. Start a new comparison.";
   const listed = competitors(id, {
     agents: catalog.agents,
     assignments: siblings,
@@ -285,6 +290,8 @@ function comparisonProblem(
   );
   if (holders.length >= 2)
     return "Both agents of this comparison already started.";
+  if (record.botId && holders.some((a) => a.botId === record.botId))
+    return "A comparison takes two different bots.";
   const unknown = siblings.find(
     (a) => !holders.includes(a) && catalog.errors.includes(a.orchestrator),
   );
@@ -295,6 +302,7 @@ function comparisonProblem(
 export async function launch(
   services: Services,
   projects: Projects,
+  bots: Bots,
   catalog: Catalog,
   directory: () => Promise<Catalog>,
   projectSnapshot: (
@@ -353,12 +361,14 @@ export async function launch(
     (revision || profiles.find((p) => p.id === profile)?.requiresPR)
   )
     return error(400, "Select a linked pull request.");
-  if (profile === "custom" && !instructions.trim())
-    return error(400, "Enter instructions.");
+  if (lacksInstructions(request)) return error(400, "Enter instructions.");
+  const changedBot =
+    !planning.approvedBot && botProblem(request, project.sourceId, bots.list());
+  if (changedBot) return error(409, changedBot);
   if (comments && (profile !== "reviewer" || !revision))
     return error(
       400,
-      "Only a PR reviewer on a known revision can post comments.",
+      "Only a review of a pull request on a known revision can post comments.",
     );
   const { existingAgentId, worktreeId } = request;
   if (worktreeId && (existingAgentId || !prNumber))
@@ -384,7 +394,7 @@ export async function launch(
   )
     return error(
       400,
-      "A comparison needs a task, a profile that writes code, and two new agents.",
+      "A comparison needs a task, a job that writes code, and two new agents.",
     );
   let data: Pick<Snapshot, "tasks" | "prs" | "errors">;
   let pr: PR | undefined;
@@ -688,6 +698,7 @@ export async function launch(
       requestId,
       projectId,
       taskId,
+      botId: request.bot?.id,
       profile,
       orchestrator: request.orchestrator,
       provider: request.provider,

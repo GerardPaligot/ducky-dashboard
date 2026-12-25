@@ -4,7 +4,7 @@ import { proveDemo } from "./lib/demo.mjs";
 // A blocked task keeps the same buttons and says what it waits for.
 await proveDemo(async (demo) => {
   const { page, map, dialog, button, shot, wide, narrow, fits } = demo;
-  const { board, card, working, inspectCard, taskChoice, profile, preview } =
+  const { board, card, working, inspectCard, taskChoice, pickBot, preview } =
     demo;
   await button("Projects").click();
   await map.getByText("Browser", { exact: true }).click();
@@ -21,6 +21,7 @@ await proveDemo(async (demo) => {
     .locator(".blocked-by")
     .getByText("Add a shortcut for new tabs")
     .waitFor();
+  await pickBot("Implementer");
   await button("Launch agent").click({ trial: true });
   await dialog.getByText(/Prompt preview/).click();
   assert.doesNotMatch(await preview.innerText(), /block/i);
@@ -40,12 +41,12 @@ await proveDemo(async (demo) => {
   await inspectCard("Add a shortcut for new tabs");
   await dialog.getByText("New agent").click();
   assert.equal(await taskChoice.inputValue(), "2000");
-  assert.equal(await profile.inputValue(), "auto");
+  await pickBot("Implementer");
   await button("Launch agent").click();
-  await dialog.getByText("dstack:auto", { exact: true }).first().waitFor();
+  await dialog.getByText("Implement a task", { exact: true }).first().waitFor();
   assert.match(page.url(), /tasks\/2000$/);
   await page.keyboard.press("Escape");
-  await working.getByText("dstack:auto", { exact: true }).waitFor();
+  await working.getByText("Implement a task", { exact: true }).waitFor();
   assert.equal(await board.getByText("Ready", { exact: true }).count(), 0);
   await board.getByText("Blocked by 1 task").waitFor();
 });

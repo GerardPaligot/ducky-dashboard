@@ -5,9 +5,22 @@ import { useState } from "react";
 import { AgentAccount, OrcaNote } from "./Accounts.tsx";
 import { feedback, type Draft } from "./AgentActions.tsx";
 import { AgentFields, useAgentChoice } from "./AgentFields.tsx";
+import {
+  BotSelect,
+  BotSetup,
+  MissingBot,
+  plannedBot,
+  useBotChoice,
+} from "./BotChoice.tsx";
+import { BotForm } from "./BotForm.tsx";
+import { useCommenter } from "./Commenter.tsx";
+import { firstOrchestrator } from "./OrchestratorSelect.tsx";
 import { ConditionPicker, conditionItem } from "./Plans.tsx";
+import { RunDefaults, startOfRun } from "./RunDefaults.tsx";
 import { BlockedBy, RelatedOption } from "./TaskState.tsx";
+import { TooLong } from "./TooLong.tsx";
 import { demoMode, read } from "../lib/connection.ts";
+import { useDucky } from "../lib/ducky.ts";
 import { type Launch } from "../lib/launch.ts";
 import { useTask } from "../lib/task.ts";
 import { blockers, linkedTasks, projectFor, type Entry } from "../lib/work.ts";
@@ -15,18 +28,22 @@ import {
   canFixFeedback,
   eligibleAgents,
   globalPrompt,
+  lacksInstructions,
   launchPrompt,
-  reviews,
-  unreadCommenter,
 } from "../../shared/launch.ts";
 import { repositoryOf, taskPRs } from "../../shared/links.ts";
 import { canPlan, planLimits } from "../../shared/plans.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
-import { commenter, type Commenter } from "../../shared/schema/comments.ts";
+import { type Bot } from "../../shared/schema/bots.ts";
 import { authorOffer } from "../../shared/schema/conflicts.ts";
-import { instructionLimit } from "../../shared/schema/launch.ts";
+import { instructionLimit, promptLimit } from "../../shared/schema/launch.ts";
 import { type Condition } from "../../shared/schema/plans.ts";
-import { profiles, type ProfileId } from "../../shared/schema/profiles.ts";
+import {
+  profileOf,
+  profiles,
+  type ProfileId,
+} from "../../shared/schema/profiles.ts";
+import { botsOf } from "../../shared/bots.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type Action } from "../../shared/schema/runs.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
@@ -55,8 +72,8 @@ type AgentProps = {
     }
   | {
       entry?: Entry;
-      // The checkout of the task, when its projects give one.
-      sourceId?: string;
+      // The project of the task, when there is one. Its bots do the work.
+      home?: DuckyProject;
       submit: (value: Action) => void;
     }
 );
@@ -71,18 +88,14 @@ function initialInstructions(entry?: Entry) {
   return "";
 }
 
-const readers: Record<Commenter["audience"], string> = {
-  public: "Everyone can read them, because this repository is public.",
-  internal:
-    "Everyone in the enterprise that owns this repository can read them.",
-  private: "Only people with access to this repository can read them.",
-};
-
 export function NewAgent(props: AgentProps) {
   const { data, busy, cancel, tools } = props;
   const project = "project" in props ? props.project : undefined;
   const entry = "entry" in props ? props.entry : undefined;
   const draft = "draft" in props ? props.draft : undefined;
+  const { data: overview } = useDucky();
+  // Without it, the run has no bot and the form asks for a job.
+  const home = "home" in props ? props.home : project;
   const source = draft?.source;
   const plan = draft?.plan;
   const sourcePR =
@@ -138,17 +151,43 @@ export function NewAgent(props: AgentProps) {
   const [taskId, setTaskId] = useState(
     plan ? (plan.request.taskId ?? "") : (initialId ?? ""),
   );
-  const [profile, setProfile] = useState<ProfileId>(draft?.profile ?? "auto");
-  const choice = useAgentChoice({
+  // The only job that this action accepts, if there is one.
+  const wanted = draft?.profile;
+  const place = project
+    ? { project: project.sourceId }
+    : { run: entry?.kind === "Task" ? entry.value.id : "" };
+  // A job that needs a pull request is no use for a task without one.
+  const able = (job: ProfileId, id: string, hasPR: boolean) =>
+    wanted
+      ? job === wanted
+      : canDo(job, !!project) && (!profileOf(job).requiresPR || !id || hasPR);
+  // The bot to choose for the owner, when there is no other.
+  function onlyBot(id: string, hasPR: boolean) {
+    const found = botsOf(overview.bots, home?.sourceId).filter((b) =>
+      able(b.job, id, hasPR),
+    );
+    return found.length === 1 ? found[0] : undefined;
+  }
+  const chosen = useBotChoice({
+    sourceId: home?.sourceId,
+    place,
     tools,
-    profile,
-    sourceId: "project" in props ? props.project.sourceId : props.sourceId,
-    place: project
-      ? { project: project.sourceId }
-      : { run: entry?.kind === "Task" ? entry.value.id : "" },
-    enabled: !reuse,
-    initial: plan?.request,
+    enabled: !!home && !reuse,
+    initial: plan
+      ? plannedBot(plan.request, overview.bots)
+      : onlyBot(taskId, !!sourcePR || taskPRs(taskId, data).length > 0),
   });
+  const [creating, setCreating] = useState(false);
+  const [job, setJob] = useState<ProfileId>("auto");
+  const [opening] = useState(() => firstOrchestrator(tools));
+  const run = useAgentChoice({
+    tools,
+    place,
+    enabled: !home,
+    initial: () => startOfRun(job, opening),
+  });
+  const choice = home ? chosen.choice : run;
+  const profile = home ? (chosen.picked?.job ?? wanted) : job;
   const { orchestrator } = choice.value;
   const { account } = choice.accounts;
   const [number, setNumber] = useState(
@@ -164,7 +203,7 @@ export function NewAgent(props: AgentProps) {
   const detail = useTask(project, taskId);
   const task = data.tasks.find((t) => t.id === taskId);
   const target = entry?.kind === "Task" ? entry.value : task;
-  const selected = profiles.find((p) => p.id === profile)!;
+  const selected = profile && profileOf(profile);
   const prs = (
     sourcePR ? data.prs : (detail.data?.prs ?? taskPRs(taskId, data))
   ).filter((p) => repositoryOf(p.url) === project?.repository.toLowerCase());
@@ -175,7 +214,7 @@ export function NewAgent(props: AgentProps) {
       (sourcePR && sourcePR.headRefOid !== pr.headRefOid) ||
       (fixing && sourcePR?.baseRefName !== pr.baseRefName));
   const [later, setLater] = useState(!!plan);
-  const plannable = !!project && !reuse && canPlan(profile);
+  const plannable = !!project && !reuse && (!profile || canPlan(profile));
   // A planned agent always gets a new worktree.
   const planning = plannable && later;
   const offer = useQuery({
@@ -209,24 +248,16 @@ export function NewAgent(props: AgentProps) {
     !!plan?.request.prNumber && !plan.request.worktreeId,
   );
   const worktreeId = separate || reuse || planning ? undefined : existing;
-  const [posting, setPosting] = useState(!!plan?.request.comments);
-  const poster = useQuery({
-    enabled: posting,
-    queryKey: ["commenter", project?.id],
-    gcTime: 0,
-    retry: false,
-    refetchOnWindowFocus: false,
-    queryFn: ({ signal }) =>
-      read(`/api/projects/${project!.id}/commenter`, commenter, { signal }),
-  });
-  const comments =
-    posting && !poster.isFetching && !poster.isError ? poster.data : undefined;
+  const posting = !!project && profile === "reviewer" && chosen.posting;
+  const commenting = useCommenter(project?.id, posting);
+  const { comments } = commenting;
   const common = {
     requestId,
     ...(agent
       ? { provider: agent.provider, orchestrator: agent.orchestrator }
       : choice.value),
-    profile,
+    profile: profile ?? "auto",
+    bot: chosen.bot,
     instructions,
   };
   const global = {
@@ -234,6 +265,7 @@ export function NewAgent(props: AgentProps) {
     taskId: entry?.kind === "Task" ? entry.value.id : undefined,
   };
   const request = project &&
+    profile &&
     (task || sourcePR) &&
     (!sourcePR || (pr && !unsafePR)) &&
     (!reuse || agent) && {
@@ -260,7 +292,14 @@ export function NewAgent(props: AgentProps) {
       ? launchPrompt(request, { ...data, projects: [project], prs })
       : ""
     : globalPrompt(global);
-  const required = profile === "custom" || (!project && !global.taskId);
+  const required =
+    (!project && !global.taskId) ||
+    lacksInstructions({ ...common, instructions: "" });
+  const limit = project ? promptLimit.project : promptLimit.global;
+  // A message to an agent needs only its job.
+  const optional = reuse && !!wanted;
+  const usable = (job: ProfileId) => able(job, task?.id ?? "", prs.length > 0);
+  const offered = chosen.bots.filter((b) => usable(b.job));
   const [condition, setCondition] = useState({
     type: plan?.condition.type ?? ("agent" as const),
     item: plan ? conditionItem(plan.condition) : "",
@@ -298,12 +337,14 @@ export function NewAgent(props: AgentProps) {
   const blocked =
     unplanned ||
     (reuse ? !agent : choice.blocked) ||
+    (home && (chosen.blocked || !profile || (!chosen.picked && !optional))) ||
+    prompt.length > limit ||
     (project && !sourcePR && (!task || detail.isPending)) ||
     unsafePR ||
     author.isFetching ||
     offer.isFetching ||
     (posting && !comments) ||
-    (!pr && (selected.requiresPR || !!number)) ||
+    (!pr && (!!selected?.requiresPR || !!number)) ||
     (required && !instructions.trim());
   function submit() {
     if ("project" in props) {
@@ -317,33 +358,11 @@ export function NewAgent(props: AgentProps) {
         prompt,
       });
   }
-  const profileField = (!sourcePR || reviews.includes(profile)) && (
-    <label>
-      Profile
-      <select
-        value={profile}
-        onChange={(e) => {
-          const id = profiles.find((p) => p.id === e.target.value)!.id;
-          setProfile(id);
-          setPosting(false);
-          choice.load(id);
-        }}
-      >
-        {profiles
-          .filter((p) =>
-            sourcePR
-              ? reviews.includes(p.id)
-              : p.id !== "conflict-fixer" && (project || !p.requiresPR),
-          )
-          .map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.label}
-            </option>
-          ))}
-      </select>
-    </label>
-  );
-  return (
+  function created(bot: Bot) {
+    setCreating(false);
+    chosen.pick(bot);
+  }
+  const content = (
     <>
       <Dialog.Title>
         {fixing
@@ -439,6 +458,9 @@ export function NewAgent(props: AgentProps) {
                 setTaskId(e.target.value);
                 setNumber(undefined);
                 setIncludeRelated(false);
+                const next = e.target.value;
+                const only = onlyBot(next, taskPRs(next, data).length > 0);
+                if (home && !reuse && !chosen.picked && only) chosen.pick(only);
               }}
             >
               <option value="">Choose a task</option>
@@ -459,20 +481,64 @@ export function NewAgent(props: AgentProps) {
             onChange={setIncludeRelated}
           />
         )}
-        {reuse ? (
-          <div className="grid grid-cols-2 gap-3">{profileField}</div>
+        {home ? (
+          <>
+            {(offered.length > 0 || chosen.picked) && (
+              <BotSelect
+                choice={chosen}
+                offered={offered}
+                none={optional ? "No bot" : undefined}
+              />
+            )}
+            {!offered.length && !optional && !chosen.kept && (
+              <MissingBot job={wanted} create={() => setCreating(true)} />
+            )}
+            <BotSetup
+              choice={chosen}
+              setup={!reuse}
+              commenting={project && commenting}
+            />
+          </>
         ) : (
-          <AgentFields choice={choice}>{profileField}</AgentFields>
+          <>
+            <AgentFields
+              choice={choice}
+              setTool={(tool) => run.fill(startOfRun(job, tool), true)}
+            >
+              <label>
+                Job
+                <select
+                  value={job}
+                  onChange={(e) => {
+                    const { id } = profiles.find(
+                      (p) => p.id === e.target.value,
+                    )!;
+                    setJob(id);
+                    run.fill(startOfRun(id, orchestrator), true);
+                  }}
+                >
+                  {profiles
+                    .filter((p) => canDo(p.id, false))
+                    .map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.job}
+                      </option>
+                    ))}
+                </select>
+              </label>
+            </AgentFields>
+            <RunDefaults job={job} choice={run} />
+          </>
         )}
         {project && !sourcePR && (
           <label>
-            Pull request {selected.requiresPR ? "(required)" : "(optional)"}
+            Pull request {selected?.requiresPR ? "(required)" : "(optional)"}
             <select
               value={number ?? ""}
               onChange={(e) => setNumber(Number(e.target.value) || undefined)}
             >
               <option value="">
-                {selected.requiresPR
+                {selected?.requiresPR
                   ? prs.length
                     ? "Choose a pull request"
                     : "No linked PR available"
@@ -539,30 +605,6 @@ export function NewAgent(props: AgentProps) {
             )}
           </>
         )}
-        {project && profile === "reviewer" && (
-          <label className="related-option">
-            <input
-              type="checkbox"
-              checked={posting}
-              onChange={(e) => setPosting(e.target.checked)}
-            />
-            Post comments on the PR
-          </label>
-        )}
-        {posting &&
-          (comments ? (
-            <p>
-              {comments.account} will post the comments on GitHub.{" "}
-              {readers[comments.audience]}
-            </p>
-          ) : poster.isFetching ? (
-            <small role="status">Checking your GitHub account…</small>
-          ) : (
-            <p role="alert">
-              {poster.error?.message ?? unreadCommenter}{" "}
-              <button onClick={() => poster.refetch()}>Retry</button>
-            </p>
-          ))}
         <label>
           Instructions {required ? "(required)" : "(optional)"}
           <textarea
@@ -574,9 +616,9 @@ export function NewAgent(props: AgentProps) {
             onChange={(e) => setInstructions(e.target.value)}
           />
         </label>
-        {project && !reuse && !canPlan(profile) && (
+        {project && !reuse && selected && !plannable && (
           <small>
-            {selected.label} can push, so it cannot be planned. It only starts
+            “{selected.job}” can push, so it cannot be planned. It only starts
             when you start it.
           </small>
         )}
@@ -641,6 +683,7 @@ export function NewAgent(props: AgentProps) {
         {agent?.orchestrator === "orca" && agent.account && (
           <OrcaNote provider={agent.provider} />
         )}
+        <TooLong length={prompt.length} limit={limit} />
         <details open={fixing}>
           <summary>
             Prompt preview <code>{prompt.length} characters</code>
@@ -649,9 +692,11 @@ export function NewAgent(props: AgentProps) {
             {prompt ||
               (reuse && !agent
                 ? "Choose an agent to preview the prompt."
-                : sourcePR
-                  ? "Reopen the PR to preview the prompt."
-                  : "Select a task to preview the prompt.")}
+                : !profile
+                  ? "Choose a bot to preview the prompt."
+                  : sourcePR
+                    ? "Reopen the PR to preview the prompt."
+                    : "Select a task to preview the prompt.")}
           </pre>
         </details>
         <div className="flex justify-end gap-2">
@@ -678,4 +723,27 @@ export function NewAgent(props: AgentProps) {
       </fieldset>
     </>
   );
+
+  // It stays on the page meanwhile, so it keeps what the owner wrote.
+  return (
+    <>
+      {creating && home && (
+        <>
+          <h2>New bot</h2>
+          <BotForm
+            project={home}
+            job={wanted}
+            jobs={profiles.map((p) => p.id).filter(usable)}
+            saved={created}
+            cancel={() => setCreating(false)}
+          />
+        </>
+      )}
+      <div hidden={creating}>{content}</div>
+    </>
+  );
 }
+
+// Only "Fix conflicts" asks for its job, and a run has no pull request.
+const canDo = (job: ProfileId, inProject: boolean) =>
+  job !== "conflict-fixer" && (inProject || !profileOf(job).requiresPR);

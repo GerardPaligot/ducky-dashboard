@@ -1,6 +1,7 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
+import { AgentBot } from "../components/BotTag.tsx";
 import { FileCounts, Patch, readChanges } from "../components/Changes.tsx";
 import { Progress } from "../components/Progress.tsx";
 import { Checks, Kept } from "../components/ui.tsx";
@@ -209,6 +210,7 @@ function Compare({ project, task }: Props) {
               </select>
               {agent && (
                 <>
+                  <AgentBot agent={agent} />
                   <div className="line">
                     <span className="muted break-anywhere">
                       {orchestratorNames[agent.orchestrator]}

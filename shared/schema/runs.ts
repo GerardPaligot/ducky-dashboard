@@ -1,6 +1,11 @@
 import { z } from "zod";
 import { id, resourceId, text } from "./basics.ts";
-import { instructionLimit, instructions, launchRequest } from "./launch.ts";
+import {
+  instructionLimit,
+  instructions,
+  launchRequest,
+  promptLimit,
+} from "./launch.ts";
 
 const globalRequest = launchRequest
   .omit({
@@ -22,7 +27,7 @@ export const action = z.discriminatedUnion("type", [
     type: z.literal("start"),
     // The checkout whose default account the form showed.
     sourceId: resourceId.optional(),
-    prompt: text.min(1).max(instructionLimit.global + 1024),
+    prompt: text.min(1).max(promptLimit.global),
   }),
   z.strictObject({ type: z.literal("stop"), id }),
   z.strictObject({ type: z.literal("open"), id: resourceId }),

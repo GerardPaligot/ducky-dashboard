@@ -16,7 +16,8 @@ type Source = Extract<Entry, { kind: "PR" | "Agent" }>;
 
 // What the form of a new agent starts with.
 export type Draft = {
-  profile: ProfileId;
+  // The job of a button that asks for one. Without it, the bot decides.
+  profile?: ProfileId;
   source?: Source;
   // The panel to return to, when it is not the one of `source`.
   from?: Entry;
@@ -67,7 +68,7 @@ export function AgentActions({
   function choose(reuse: boolean) {
     show({
       kind: "launch",
-      profile: pr ? "review-fixer" : "auto",
+      profile: pr && "review-fixer",
       source,
       reuse,
     });

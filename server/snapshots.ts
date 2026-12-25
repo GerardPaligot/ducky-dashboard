@@ -36,8 +36,7 @@ export function createSnapshots(
   { isTask, assignedAgents, linkedAgents }: Agents,
   csrf: string,
 ) {
-  const { activity, backups, cleared, configurations, plans, projects, pulls } =
-    stores;
+  const { activity, backups, bots, cleared, plans, projects, pulls } = stores;
   const progress = createProgress(services, stores);
   // The pull requests of the last overview.
   let overviewed = new Set<string>();
@@ -309,8 +308,9 @@ export function createSnapshots(
     return snapshot.parse({
       ...result,
       agents: progress.apply({ ...result, agents }, checked),
-      // Read last, so that a refresh after a change has it.
-      configurations: configurations.list(),
+      // Read last, so that a refresh after a change has them.
+      bots: bots.list(),
+      suggestions: bots.suggestions(),
     });
   }
   return { lastKnown, projectSnapshot, overview };

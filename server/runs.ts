@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { globalPrompt } from "../shared/launch.ts";
+import { botProblem } from "../shared/bots.ts";
+import { globalPrompt, lacksInstructions } from "../shared/launch.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
 import { profiles } from "../shared/schema/profiles.ts";
 import { type Action } from "../shared/schema/runs.ts";
@@ -67,13 +68,13 @@ export async function startRun(
   run: Extract<Action, { type: "start" }>,
   askedAt: string,
 ): Promise<Answer> {
-  const { projects, services } = ducky;
+  const { bots, projects, services } = ducky;
   const place = await placeRun(ducky, catalog, run.orchestrator, run.taskId);
   if ("status" in place) return place;
   const { current, bound } = place;
   if (profiles.find((p) => p.id === run.profile)?.requiresPR)
     return refuse(400, "Select a linked pull request from a project task.");
-  if ((!run.taskId || run.profile === "custom") && !run.instructions.trim())
+  if ((!run.taskId && !run.instructions.trim()) || lacksInstructions(run))
     return refuse(400, "Enter instructions.");
   if (run.prompt !== globalPrompt(run))
     return refuse(409, "Review the updated prompt.");
@@ -101,6 +102,11 @@ export async function startRun(
       409,
       "This task now belongs to another project. Check the account, then start again.",
     );
+  const changedBot =
+    run.bot && !bound.length
+      ? "This task no longer belongs to a project. Open the form again."
+      : botProblem(run, current.project.id, bots.list());
+  if (changedBot) return refuse(409, changedBot);
   const account = await chooseAccount(
     orchestrator,
     projects,
@@ -123,6 +129,7 @@ export async function startRun(
         requestId: run.requestId,
         projectId: bound[0].id,
         taskId: run.taskId,
+        botId: run.bot?.id,
         profile: run.profile,
         orchestrator: run.orchestrator,
         provider: run.provider,

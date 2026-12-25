@@ -21,7 +21,7 @@ export function createContext(services: Services, publicOrigin?: string) {
   // The page token.
   const csrf = randomBytes(32).toString("hex");
   const stores = openStores(services.dbPath);
-  const { devices, plans, projects } = stores;
+  const { bots, devices, plans, projects } = stores;
   const read = (tools: Orchestrator[]) =>
     discover(tools, projects.enabled, projects.adoptPaths);
   const directory = () => read(services.orchestrators);
@@ -88,6 +88,7 @@ export function createContext(services: Services, publicOrigin?: string) {
     planner: createPlanner(
       services,
       projects,
+      bots,
       plans,
       directory,
       snapshots.projectSnapshot,

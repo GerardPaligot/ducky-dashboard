@@ -117,10 +117,7 @@ export function Header({
           <PanelRight />
         </button>
         {project && tasks.length > 0 && (
-          <button
-            className="primary"
-            onClick={() => show({ kind: "launch", profile: "auto" })}
-          >
+          <button className="primary" onClick={() => show({ kind: "launch" })}>
             <Plus />
             New agent
           </button>

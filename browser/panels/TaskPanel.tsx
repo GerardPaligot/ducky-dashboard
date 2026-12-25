@@ -10,6 +10,7 @@ import { Fragment, useState } from "react";
 import { z } from "zod";
 import { AgentActions, ReviewButtons } from "../components/AgentActions.tsx";
 import { AgentLink } from "../components/AgentLink.tsx";
+import { BotPicture, BotTag, useBotOf } from "../components/BotTag.tsx";
 import { Conflicts } from "../components/Conflicts.tsx";
 import { MergeButton } from "../components/Merge.tsx";
 import { Publish } from "../components/Publish.tsx";
@@ -39,7 +40,8 @@ import {
 import { competitors } from "../../shared/launch.ts";
 import { assignedTaskIds, taskIds, taskPRs } from "../../shared/links.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
-import { profiles } from "../../shared/schema/profiles.ts";
+import { profileOf } from "../../shared/schema/profiles.ts";
+import { type Assignment } from "../../shared/schema/launch.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
 import {
@@ -76,6 +78,7 @@ function TaskPanel({ project, task }: { project: DuckyProject; task: Task }) {
   // The overview has the latest launches and every agent.
   const { data: live, open, show, shown: data } = useDucky();
   const keep = useKeep(task.id);
+  const botOf = useBotOf();
   const [dismissed, setDismissed] = useState(readDismissed);
   function dismiss(comparisonId: string) {
     const next = [...dismissed, comparisonId];
@@ -124,24 +127,31 @@ function TaskPanel({ project, task }: { project: DuckyProject; task: Task }) {
         return holding.length < 2 ? [{ known, none: !holding.length }] : [];
       });
   const { left, finished } = byProgress(agents);
+  const nameOf = ({ botId, profile }: Assignment) => {
+    const bot = live.bots?.find((b) => b.id === botId);
+    return bot ? <BotTag bot={bot} /> : profileOf(profile).label;
+  };
   const row = (a: Agent) => {
     const assignment = assignments.find((x) => x.agentId === a.id);
-    const profile = profiles.find((p) => p.id === assignment?.profile)?.label;
+    const bot = botOf(a);
+    const label = assignment && profileOf(assignment.profile).label;
     return (
       <Fragment key={a.id}>
         <div className="session">
           <button className="row" onClick={() => open(agentEntry(a))}>
-            <Bot />
+            {bot ? <BotPicture picture={bot.picture} /> : <Bot />}
             <b>
               <span>{a.title}</span> {a.id === kept && <Kept />}
               <small>
                 {a.provider} · {orchestratorNames[a.orchestrator]} ·{" "}
-                {profile === a.title
-                  ? "Assigned"
-                  : (profile ??
-                    (assignedTaskIds(a, data).includes(task.id)
-                      ? "Linked"
-                      : "Same name"))}{" "}
+                {bot
+                  ? bot.name
+                  : label === a.title
+                    ? "Assigned"
+                    : (label ??
+                      (assignedTaskIds(a, data).includes(task.id)
+                        ? "Linked"
+                        : "Same name"))}{" "}
                 {assignment?.prNumber && "· #" + assignment.prNumber}
               </small>
             </b>
@@ -217,8 +227,7 @@ function TaskPanel({ project, task }: { project: DuckyProject; task: Task }) {
         {missing.map((x) => (
           <div key={x.requestId} className="line">
             <span>
-              {profiles.find((p) => p.id === x.profile)?.label} · {x.provider}{" "}
-              {x.prNumber && "· #" + x.prNumber}{" "}
+              {nameOf(x)} · {x.provider} {x.prNumber && "· #" + x.prNumber}{" "}
               {!!x.agentId && x.agentId === kept && <Kept />}
             </span>
             <span className={x.status === "failed" ? "failed" : "waiting"}>

@@ -8,7 +8,7 @@ import { checkoutOf, taskCheckout, toolsOf, type Entry } from "../lib/work.ts";
 
 type Props = { entry?: Entry };
 
-// Starts a run that belongs to no project of Ducky.
+// Starts a run from outside a project. The task can still belong to one.
 function Start({ entry }: Props) {
   const { close, data, finish, go, report } = useDucky();
   const action = useAction((accountChanged, run) => {
@@ -23,11 +23,12 @@ function Start({ entry }: Props) {
   });
   const bound =
     entry?.kind === "Task" ? taskCheckout(entry.value, data) : undefined;
+  const home = bound && data.projects?.find((p) => p.sourceId === bound);
   return (
     <>
       <NewAgent
         tools={toolsOf(data, bound ?? checkoutOf(data)?.id)}
-        sourceId={bound}
+        home={home || undefined}
         data={data}
         cancel={close}
         entry={entry}
