@@ -1,11 +1,10 @@
-import { Dialog } from "@base-ui/react/dialog";
 import { Download, Undo2 } from "lucide-react";
 import {
   type Progress,
-  type UpdateRequest,
   type UpdateStatus,
 } from "../../shared/schema/updates.ts";
-import { short, type Update } from "../lib/update.ts";
+import { useDucky } from "../lib/ducky.ts";
+import { short } from "../lib/update.ts";
 import { Status } from "./ui.tsx";
 
 const steps: Record<Progress["step"], string> = {
@@ -27,18 +26,13 @@ const heldReasons = {
   none: "It has no CI result, so Ducky does not offer it.",
 };
 
-const gatewayNote =
+export const gatewayNote =
   "This update changes deploy/gateway. The VPS needs its own release.";
 
-export function Version({
-  status,
-  restarting,
-  ask,
-}: {
-  status: UpdateStatus;
-  restarting: boolean;
-  ask: (type: UpdateRequest["type"]) => void;
-}) {
+export function Version() {
+  const { show, update } = useDucky();
+  const { restarting, status } = update;
+  if (!status) return null;
   const { live, previous, offer, held, problem, run, sending } = status;
   return (
     <>
@@ -110,7 +104,10 @@ export function Version({
               )}
             </span>
             {!offer.commands && (
-              <button className="primary" onClick={() => ask("update")}>
+              <button
+                className="primary"
+                onClick={() => show({ kind: "version", type: "update" })}
+              >
                 <Download />
                 Update
               </button>
@@ -139,7 +136,10 @@ export function Version({
               <b>Previous version · {short(previous.commit)}</b>
               <small>{day(previous.date) ?? "Unknown date"}</small>
             </span>
-            <button className="secondary" onClick={() => ask("rollback")}>
+            <button
+              className="secondary"
+              onClick={() => show({ kind: "version", type: "rollback" })}
+            >
               <Undo2 />
               Return to the previous version
             </button>
@@ -150,7 +150,11 @@ export function Version({
   );
 }
 
-function Changes({ offer }: { offer: NonNullable<UpdateStatus["offer"]> }) {
+export function Changes({
+  offer,
+}: {
+  offer: NonNullable<UpdateStatus["offer"]>;
+}) {
   return (
     <ul>
       {offer.changes.map(({ title, url }) => (
@@ -165,76 +169,5 @@ function Changes({ offer }: { offer: NonNullable<UpdateStatus["offer"]> }) {
         </li>
       ))}
     </ul>
-  );
-}
-
-export function ConfirmUpdate({
-  type,
-  update: { status, request },
-  close,
-}: {
-  type: UpdateRequest["type"];
-  update: Update;
-  close: () => void;
-}) {
-  const target = type === "update" ? status?.offer : status?.previous;
-  if (!target)
-    return <Dialog.Title>This version is not offered any more</Dialog.Title>;
-  const restores = type === "rollback" && status?.previous?.restores;
-  return (
-    <>
-      <Dialog.Title>
-        {type === "update" ? "Update to " : "Return to "}
-        {short(target.commit)}?
-      </Dialog.Title>
-      {type === "update" && status?.offer && (
-        <div className="version">
-          <Changes offer={status.offer} />
-        </div>
-      )}
-      <p>
-        Ducky stays available until it restarts, then is away for a few seconds.
-        Running agents are not affected.
-      </p>
-      {type === "update" && status?.offer?.gateway && (
-        <p className="waiting">{gatewayNote}</p>
-      )}
-      {type === "rollback" &&
-        (restores ? (
-          <p className="waiting">
-            The database changed its format since then. If the previous version
-            cannot read it, Ducky uses the copy of{" "}
-            {new Date(restores).toLocaleString([], {
-              dateStyle: "medium",
-              timeStyle: "short",
-            })}
-            . You would lose what you changed in Ducky after that, such as
-            project links and paired devices.
-          </p>
-        ) : (
-          <p>The changes that you made in Ducky since then are kept.</p>
-        ))}
-      {type === "rollback" && status?.previous?.services && (
-        <p className="waiting">
-          The previous version was made for another version of the macOS
-          services. Ducky keeps the current services. If something does not
-          work, update again.
-        </p>
-      )}
-      <button
-        className="primary"
-        disabled={request.isPending}
-        onClick={() =>
-          request.mutate({ type, commit: target.commit }, { onSuccess: close })
-        }
-      >
-        {type === "update" ? "Confirm update" : "Confirm return"}
-      </button>
-      {request.isError && (
-        <p className="failed" role="alert">
-          {request.error.message}
-        </p>
-      )}
-    </>
   );
 }

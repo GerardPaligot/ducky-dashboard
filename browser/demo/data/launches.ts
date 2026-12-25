@@ -1,0 +1,68 @@
+import { type Assignment } from "../../../shared/schema/launch.ts";
+import { ago, commitId } from "./basics.ts";
+import { asanaTasks, githubTasks } from "./tasks.ts";
+
+// Where the agents of a comparison start.
+export const comparedCommit = commitId("4c5d6e7");
+
+const pair = { id: crypto.randomUUID(), commit: comparedCommit };
+
+export const assignments: Assignment[] = [
+  {
+    requestId: crypto.randomUUID(),
+    projectId: "browser",
+    workspaceId: "review",
+    taskId: asanaTasks[0].id,
+    profile: "reviewer",
+    orchestrator: "paseo",
+    provider: "codex",
+    agentId: "demo-review",
+    createdAt: ago(40),
+    status: "started",
+  },
+  ...(
+    [
+      ["demo-downloads-b", "claude", "downloads-b"],
+      ["demo-4", "codex", "downloads"],
+    ] as const
+  ).map(([agentId, provider, workspaceId]) => ({
+    requestId: crypto.randomUUID(),
+    projectId: "browser",
+    workspaceId,
+    taskId: asanaTasks[4].id,
+    profile: "auto" as const,
+    orchestrator: "paseo" as const,
+    provider,
+    model: "demo-" + provider,
+    agentId,
+    createdAt: ago(60),
+    status: "started" as const,
+    comparison: pair,
+    instructions: "",
+    includeRelated: false,
+  })),
+  {
+    requestId: crypto.randomUUID(),
+    projectId: "notes",
+    workspaceId: "sync",
+    taskId: githubTasks[0].id,
+    profile: "auto",
+    orchestrator: "paseo",
+    provider: "claude",
+    agentId: "demo-sync",
+    createdAt: ago(80),
+    status: "started",
+  },
+  {
+    requestId: crypto.randomUUID(),
+    projectId: "notes",
+    workspaceId: "offline",
+    taskId: githubTasks[1].id,
+    profile: "auto",
+    orchestrator: "paseo",
+    provider: "claude",
+    agentId: "demo-offline",
+    createdAt: ago(170),
+    status: "started",
+  },
+];

@@ -1,7 +1,10 @@
+import { CircleCheck, GitPullRequest } from "lucide-react";
+import { useDucky } from "../lib/ducky.ts";
 import { reviewLabel } from "../lib/labels.ts";
 import { Checks, Empty, Status } from "../components/ui.tsx";
 import { type Open } from "../lib/navigation.ts";
 import { below, stacks } from "../lib/stacks.ts";
+import { type View } from "../lib/view.ts";
 import {
   approvedFilter,
   isApproved,
@@ -105,19 +108,17 @@ export function StackedPulls(props: List) {
   });
 }
 
-export function PullRequests({
-  data,
-  list,
-  query,
-  matches,
-  open,
-}: {
-  data: Snapshot;
-  list: PR[];
-  query: string;
-  matches: (text: string) => boolean;
-  open: Open;
-}) {
+const reviewing = ({ prs }: Snapshot) =>
+  prs.filter(
+    (p) =>
+      p.reviewRequestedFromMe ||
+      p.review === "requested" ||
+      p.review === "changes",
+  );
+
+function PullRequests({ list }: { list: PR[] }) {
+  const { data, filter, open } = useDucky();
+  const { query, matches } = filter;
   return (
     <>
       <p className="muted">
@@ -145,3 +146,19 @@ export function PullRequests({
     </>
   );
 }
+
+export const pullRequests: View<"Pull requests"> = {
+  name: "Pull requests",
+  icon: GitPullRequest,
+  count: (data) => data.prs.length,
+  filter: true,
+  Content: () => <PullRequests list={useDucky().data.prs} />,
+};
+
+export const reviews: View<"Reviews"> = {
+  name: "Reviews",
+  icon: CircleCheck,
+  count: (data) => reviewing(data).length,
+  filter: true,
+  Content: () => <PullRequests list={reviewing(useDucky().data)} />,
+};

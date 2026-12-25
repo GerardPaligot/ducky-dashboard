@@ -1588,6 +1588,10 @@ try {
   await planButton("Change").click();
   const field = (name) => sheet.getByRole("combobox", { name, exact: true });
   const notes = sheet.getByLabel(/^Instructions/);
+  // The project page has just opened, so its tasks arrive after the form.
+  await field("Task")
+    .locator("option:checked", { hasText: "Add a shortcut for new tabs" })
+    .waitFor({ state: "attached" });
   assert.equal(await field("Task").inputValue(), "2000");
   assert.equal(await field("Model").inputValue(), "demo-codex");
   assert.equal(await field("Reasoning").inputValue(), "high");

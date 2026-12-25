@@ -1,11 +1,10 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Bell } from "lucide-react";
-import { useState } from "react";
 import {
   notificationSettings,
   type NotificationChoices,
 } from "../../shared/schema/notifications.ts";
-import { save } from "../lib/connection.ts";
+import { demoMode, read, send } from "../lib/connection.ts";
 
 const path = "/api/notifications";
 
@@ -30,9 +29,10 @@ const options: [keyof NotificationChoices, string, string][] = [
 ];
 
 const supported =
-  "serviceWorker" in navigator &&
-  "PushManager" in window &&
-  "Notification" in window;
+  demoMode ||
+  ("serviceWorker" in navigator &&
+    "PushManager" in window &&
+    "Notification" in window);
 
 // iPadOS says it is a Mac, but no Mac has a touch screen.
 const apple =
@@ -49,66 +49,74 @@ const current = async () =>
     .getSubscription()
     .then((s) => s ?? undefined);
 
-export function Notifications({
-  csrf,
-  demo,
-}: {
-  csrf: string | undefined;
-  demo: boolean;
-}) {
-  const [sample, setSample] = useState<NotificationChoices>();
+async function subscribe(key: string) {
+  // Safari asks only when this comes first after the click.
+  if ((await Notification.requestPermission()) !== "granted")
+    throw new Error(
+      "Notifications are blocked. Allow them for Ducky in this device's settings.",
+    );
+  await navigator.serviceWorker.register("/sw.js");
+  const { pushManager } = await navigator.serviceWorker.ready;
+  const subscription =
+    (await pushManager.getSubscription()) ??
+    (await pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: bytes(key),
+    }));
+  return {
+    endpoint: subscription.endpoint,
+    keys: subscription.toJSON().keys,
+  };
+}
+
+// What the browser itself does. The demo must not ask it for anything.
+const browser = demoMode
+  ? {
+      receives: async () => true,
+      subscribe: async () => undefined,
+      unsubscribe: async () => {},
+    }
+  : {
+      receives: async () => !!(await current()),
+      subscribe,
+      unsubscribe: async () => void (await (await current())?.unsubscribe()),
+    };
+
+export function Notifications() {
   const settings = useQuery({
     queryKey: ["notifications"],
-    enabled: supported && !demo,
+    enabled: supported,
     queryFn: async ({ signal }) => {
-      const response = await fetch(path, { signal });
-      if (!response.ok) throw new Error();
-      const { key, choices } = notificationSettings.parse(
-        await response.json(),
-      );
+      const { key, choices } = await read(path, notificationSettings, {
+        signal,
+      });
       // The browser can drop its side without telling the Mac.
-      return { key, choices: (await current()) ? choices : undefined };
+      return {
+        key,
+        choices: (await browser.receives()) ? choices : undefined,
+      };
     },
   });
   const change = useMutation({
     mutationFn: async (choices: NotificationChoices | undefined) => {
-      if (demo) return setSample(choices);
-      if (!choices) {
-        await save(path, csrf, null);
-        await (await current())?.unsubscribe();
-        return;
+      if (choices) {
+        const subscription = await browser.subscribe(settings.data!.key);
+        await send(path, { subscription, choices });
+      } else {
+        await send(path, null);
+        await browser.unsubscribe();
       }
-      // Safari asks only when this comes first after the click.
-      if ((await Notification.requestPermission()) !== "granted")
-        throw new Error(
-          "Notifications are blocked. Allow them for Ducky in this device's settings.",
-        );
-      await navigator.serviceWorker.register("/sw.js");
-      const { pushManager } = await navigator.serviceWorker.ready;
-      const subscription =
-        (await pushManager.getSubscription()) ??
-        (await pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: bytes(settings.data!.key),
-        }));
-      await save(path, csrf, {
-        subscription: {
-          endpoint: subscription.endpoint,
-          keys: subscription.toJSON().keys,
-        },
-        choices,
-      });
     },
-    onSettled: () => !demo && settings.refetch(),
+    onSettled: () => settings.refetch(),
   });
-  const choices = demo ? sample : settings.data?.choices;
+  const choices = settings.data?.choices;
   return (
     <>
       <h2 className="mt-6">
         Notifications
         <code>{choices ? "On" : "Off"}</code>
       </h2>
-      {!demo && !supported ? (
+      {!supported ? (
         <p className="muted">
           {apple
             ? "Add Ducky to your Home Screen first: in Safari, choose Share, then Add to Home Screen. Open Ducky from there, pair it once more and come back to this page."
@@ -153,7 +161,7 @@ export function Notifications({
           <div className="flex justify-end mt-4">
             <button
               className="secondary"
-              disabled={change.isPending || (!demo && !settings.data)}
+              disabled={change.isPending || !settings.data}
               onClick={() => change.mutate(choices ? undefined : initial)}
             >
               <Bell />

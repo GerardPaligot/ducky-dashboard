@@ -1,0 +1,162 @@
+import { useQuery } from "@tanstack/react-query";
+import { snapshot, type Snapshot } from "../../shared/schema/snapshot.ts";
+import { planItem } from "../../shared/plans.ts";
+import { client } from "./client.ts";
+import { read, readSnapshot, Unreachable } from "./connection.ts";
+import { useTask } from "./task.ts";
+import {
+  agentEntry,
+  busyTasks,
+  issueEntry,
+  key,
+  planEntry,
+  prEntry,
+  taskEntry,
+  type Entry,
+} from "./work.ts";
+
+const empty: Snapshot = {
+  agents: [],
+  prs: [],
+  tasks: [],
+  issues: [],
+  errors: {},
+};
+
+export const entriesOf = ({ agents, tasks, prs, issues, plans }: Snapshot) => [
+  ...agents.map(agentEntry),
+  ...tasks.map(taskEntry),
+  ...prs.map(prEntry),
+  ...issues.map(issueEntry),
+  ...(plans?.list ?? []).map(planEntry),
+];
+
+const findEntry = (data: Snapshot, item: string) =>
+  entriesOf(data).find((entry) => key(entry) === item);
+
+export type Snapshots = ReturnType<typeof useSnapshots>;
+
+// Reads the overview, and the project and the task on screen.
+export function useSnapshots(projectId?: string, taskId?: string) {
+  const live = useQuery<Snapshot>({
+    queryKey: ["snapshot"],
+    retry: false,
+    refetchInterval: (query) =>
+      query.state.error instanceof Unreachable ? 5000 : 15000,
+    // Report a lost network instead of pausing on old data.
+    networkMode: "always",
+    queryFn: ({ signal }) => readSnapshot(signal),
+  });
+  const data = live.data ?? empty;
+  const project = data.projects?.find((p) => p.id === projectId);
+  const detail = useQuery({
+    queryKey: ["project", projectId],
+    enabled: !!project,
+    retry: false,
+    refetchInterval: 30000,
+    queryFn: ({ signal }) =>
+      read("/api/projects/" + encodeURIComponent(project!.id), snapshot, {
+        signal,
+      }),
+  });
+  const listed = projectId
+    ? (project && !detail.isError && detail.data) || empty
+    : data;
+  // Only the overview knows every agent of a worktree or a pull request.
+  const known: Snapshot = {
+    ...listed,
+    publications: data.publications,
+    fixes: data.fixes,
+    agents: listed.agents.map((a) => ({
+      ...a,
+      unsent: data.agents.find((b) => b.id === a.id)?.unsent,
+    })),
+  };
+  const tasks = known.tasks.filter((t) => !t.linkedOnly);
+  const task = tasks.find((t) => t.id === taskId);
+  const info = useTask(project, task?.id);
+  const checked: Snapshot =
+    info.isError || info.data?.partial
+      ? {
+          ...known,
+          errors: {
+            github: "Some linked pull requests could not be checked.",
+            ...known.errors,
+          },
+        }
+      : known;
+  const linked = info.data?.prs;
+  const shown: Snapshot = !linked
+    ? checked
+    : {
+        ...checked,
+        tasks: checked.tasks.map((t) =>
+          t.id === taskId
+            ? { ...t, prUrls: linked.map((p) => p.url.toLowerCase()) }
+            : t,
+        ),
+        prs: [
+          ...checked.prs.map(
+            (p) => linked.find((x) => x.number === p.number) ?? p,
+          ),
+          ...linked.filter(
+            (p) => !checked.prs.some((x) => x.number === p.number),
+          ),
+        ],
+      };
+  return {
+    live,
+    detail,
+    // The overview, which knows every project.
+    data,
+    // When it was read.
+    readAt: live.dataUpdatedAt,
+    // What the page on screen shows: a project with the pull requests of its
+    // open task, or the overview.
+    shown,
+    projectId,
+    // The project on screen, its own tasks and the open one.
+    project,
+    tasks,
+    task,
+    // Every pull request, because a project can lack some of a stack.
+    pulls: [
+      ...shown.prs,
+      ...data.prs.filter((p) => !shown.prs.some((x) => x.url === p.url)),
+    ],
+    // What the page shows is not known yet.
+    loading: live.isPending || (!!project && detail.isPending),
+    // The tasks with a working agent.
+    busy: busyTasks(data, known),
+    // The latest state of an item, and the snapshot to show with it.
+    locate(old: Entry) {
+      const here = findEntry(shown, key(old));
+      const everywhere = findEntry(data, key(old));
+      // Every project knows the plans, so their panel is the same everywhere.
+      if (old.kind === "Plan")
+        return { entry: everywhere, data, elsewhere: false };
+      // A stack can lead from a project to a pull request that only the
+      // overview has.
+      const elsewhere = !!projectId && !here && !!everywhere;
+      return elsewhere
+        ? { entry: everywhere, data, elsewhere }
+        : { entry: here, data: shown, elsewhere };
+    },
+    // The card that a notification or an old update names.
+    card(item: string) {
+      // The plan became an agent.
+      const started = data.agents.find(
+        (a) => a.launchId && planItem(a.launchId) === item,
+      );
+      return findEntry(data, item) ?? (started && agentEntry(started));
+    },
+    // Reads what is on screen now, also when the page changed during a request.
+    refresh: async () => {
+      await Promise.all(
+        ["snapshot", "project"].map((name) =>
+          client.refetchQueries({ queryKey: [name], type: "active" }),
+        ),
+      );
+    },
+  };
+}

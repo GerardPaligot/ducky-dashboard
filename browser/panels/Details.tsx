@@ -2,19 +2,25 @@ import { Dialog } from "@base-ui/react/dialog";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { ArrowUpRight, ChevronRight, Square, Zap } from "lucide-react";
 import { Fragment } from "react";
-import { demoMode } from "../lib/connection.ts";
+import { z } from "zod";
+import { client } from "../lib/client.ts";
+import { demoMode, read, send } from "../lib/connection.ts";
+import { useDucky } from "../lib/ducky.ts";
 import { AgentAccount } from "../components/Accounts.tsx";
 import { AgentActions, ReviewButtons } from "../components/AgentActions.tsx";
 import { Changes } from "../components/Changes.tsx";
+import { PlanDetails } from "../components/Plans.tsx";
 import { Conflicts } from "../components/Conflicts.tsx";
 import { AgentLink } from "../components/AgentLink.tsx";
 import { Publish } from "../components/Publish.tsx";
 import { TaskRelations, TaskState } from "../components/TaskState.tsx";
 import { Checks, Kept, Status } from "../components/ui.tsx";
 import { reviewLabel, unresolvedLabel } from "../lib/labels.ts";
-import { type Open, type Overlay } from "../lib/navigation.ts";
+import { usePlanning } from "../lib/plans.ts";
+import { type Popup } from "../lib/popup.ts";
 import { above, below } from "../lib/stacks.ts";
 import {
+  checkoutOf,
   inProject,
   key,
   label,
@@ -31,8 +37,8 @@ import {
 } from "../../shared/attention.ts";
 import { repositoryOf, taskPRs } from "../../shared/links.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
-import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
+import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
 import {
@@ -41,20 +47,19 @@ import {
   trackerOf,
 } from "../../shared/tasks.ts";
 
-function PullDetails({
-  pr,
-  data,
-  prs,
-  open,
-  hide,
-}: {
-  pr: PR;
-  data: Snapshot;
-  prs: PR[];
-  open: Open;
-  hide: (pr: PR) => Promise<void>;
-}) {
-  const hiding = useMutation({ mutationFn: () => hide(pr) });
+function PullDetails({ pr, data }: { pr: PR; data: Snapshot }) {
+  const { open, pulls: prs, refresh, report } = useDucky();
+  const hiding = useMutation({
+    mutationFn: async () => {
+      const { url, updatedAt } = pr;
+      await send("/api/quiet", { url, updatedAt });
+      report("“No activity” is hidden until this pull request changes");
+      await Promise.all([
+        refresh(),
+        client.invalidateQueries({ queryKey: ["task"] }),
+      ]);
+    },
+  });
   const parent = below(pr, prs);
   const neighbours = [
     ...(parent ? [["Builds on", parent] as const] : []),
@@ -115,50 +120,74 @@ function PullDetails({
   );
 }
 
-export function Details({
+type Props = { entry: Entry };
+
+function Inspect({ entry: asked }: Props) {
+  const { locate, project } = useDucky();
+  const { data, elsewhere, entry } = locate(asked);
+  // Kept here, because a plan that started leaves the list before the refusal.
+  const planning = usePlanning();
+  const refusal = planning.error && (
+    <p className="failed" role="alert">
+      {planning.error.message}
+    </p>
+  );
+  if (!entry)
+    return (
+      <>
+        <Dialog.Title>Item no longer available</Dialog.Title>
+        {refusal}
+      </>
+    );
+  if (entry.kind === "Plan")
+    return (
+      <>
+        <PlanDetails plan={entry.value} planning={planning} />
+        {refusal}
+      </>
+    );
+  return (
+    <Details
+      key={key(entry)}
+      entry={entry}
+      data={data}
+      project={elsewhere ? undefined : project}
+    />
+  );
+}
+
+function Details({
   entry,
   data,
-  prs,
-  hide,
-  agents,
   project,
-  open,
-  show,
-  readOnly,
-  checkout,
 }: {
-  readOnly: boolean;
-  checkout?: string;
-  project?: DuckyProject;
   entry: Exclude<Entry, { kind: "Plan" }>;
   data: Snapshot;
-  // Every pull request, because a project can lack some of a stack.
-  prs: PR[];
-  hide: (pr: PR) => Promise<void>;
-  // Every agent, because another project can share the worktree.
-  agents: Agent[];
-  open: Open;
-  show: (o: Overlay) => void;
+  // The project on screen, when it has this item.
+  project?: DuckyProject;
 }) {
+  const { data: overview, open, projectId, show } = useDucky();
+  // Every agent, because another project can share the worktree.
+  const { agents } = overview;
+  // Where a run starts. A project page starts its agents in another way.
+  const checkout = checkoutOf(overview)?.repository;
+  const readOnly =
+    (!!projectId || !checkoutOf(overview)) && entry.kind !== "Agent";
   const related = linked(entry, data);
   const bound =
     entry.kind === "PR" || entry.kind === "Agent"
       ? (project ?? projectFor(entry, data))
       : undefined;
+  const issueId = entry.kind === "Issue" ? entry.value.id : "";
   const trace = useQuery({
     queryKey: ["trace", key(entry)],
     enabled: false,
     retry: false,
-    queryFn: async () => {
-      if (entry.kind !== "Issue" || demoMode) return "";
-      const r = await fetch(
-        "/api/trace?id=" + encodeURIComponent(entry.value.id),
-      );
-      const result = await r.json();
-      if (!r.ok || typeof result.trace !== "string")
-        throw new Error("Sample unavailable");
-      return result.trace as string;
-    },
+    queryFn: () =>
+      read(
+        "/api/trace?id=" + encodeURIComponent(issueId),
+        z.object({ trace: z.string() }),
+      ),
   });
   const { value: v } = entry;
   const publish = (agent: Agent) => (
@@ -221,7 +250,7 @@ export function Details({
             <Status tone={entry.value.status}>{entry.value.status}</Status>
           </div>
           <p className="wrap-anywhere">
-            <AgentAccount agent={entry.value} demo={demoMode} />
+            <AgentAccount agent={entry.value} />
           </p>
           <code>
             {[
@@ -265,7 +294,6 @@ export function Details({
             data={data}
             project={project}
             from={entry}
-            show={show}
           />
           <TaskRelations task={entry.value} data={data} open={open} />
           {data.tasks
@@ -290,19 +318,8 @@ export function Details({
       )}
       {entry.kind === "PR" && (
         <>
-          <PullDetails
-            pr={entry.value}
-            data={data}
-            prs={prs}
-            open={open}
-            hide={hide}
-          />
-          <Conflicts
-            prs={[entry.value]}
-            data={data}
-            project={project}
-            show={show}
-          />
+          <PullDetails pr={entry.value} data={data} />
+          <Conflicts prs={[entry.value]} data={data} project={project} />
         </>
       )}
       {entry.kind === "Issue" && (
@@ -325,7 +342,7 @@ export function Details({
               {trace.isError ? (
                 <p role="alert">Sample unavailable</p>
               ) : (
-                trace.data && <pre>{trace.data}</pre>
+                trace.data?.trace && <pre>{trace.data.trace}</pre>
               )}
             </>
           )}
@@ -342,7 +359,7 @@ export function Details({
         </div>
       )}
       {bound && (entry.kind === "PR" || entry.kind === "Agent") && (
-        <AgentActions project={bound} data={data} source={entry} show={show} />
+        <AgentActions project={bound} data={data} source={entry} />
       )}
       {entry.kind === "PR" &&
         entry.value.checks?.map((check, i) => (
@@ -409,3 +426,8 @@ export function Details({
     </>
   );
 }
+
+export const inspect: Popup<Props> = {
+  className: ({ entry }, { locate }) => (locate(entry).entry ? "drawer" : ""),
+  Content: Inspect,
+};

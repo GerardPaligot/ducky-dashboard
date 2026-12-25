@@ -1,33 +1,78 @@
+import { type z } from "zod";
+import { snapshot } from "../../shared/schema/snapshot.ts";
+import { answer } from "../demo/server.ts";
+
 // Ducky listens on 127.0.0.1 for the Mac and on a public address for paired devices.
 export const remote = location.hostname !== "127.0.0.1";
 
 export const demoMode = new URLSearchParams(location.search).has("demo");
 
-export class Unpaired extends Error {}
+// Where this browser keeps a choice. The demo has its own.
+export const stored = (name: string) =>
+  `ducky.${demoMode ? "demo" : "live"}.${name}`;
 
-// The gateway answers 503 when the Mac does not.
+// Ducky answered that it did not do what the page asked.
+export class Refused extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+// Nobody answered. The gateway answers 503 when the Mac does not.
 export class Unreachable extends Error {}
 
-export async function save(
+// The page token. The server wants it with every change.
+let token = "";
+
+// Every request of the page passes here, so the demo needs no other switch.
+const ask = (path: string, init: RequestInit) =>
+  demoMode ? answer(path, init) : fetch(path, init);
+
+async function bodyOf(response: Response, failure: string) {
+  const away = response.status === 503;
+  const body = await response.json().catch((error) => {
+    if (!away) throw error;
+    return {};
+  });
+  if (response.ok) return body;
+  const reason = typeof body.error === "string" ? body.error : failure;
+  throw away ? new Unreachable(reason) : new Refused(response.status, reason);
+}
+
+export async function read<Schema extends z.ZodType>(
   path: string,
-  csrf: string | undefined,
+  schema: Schema,
+  {
+    signal,
+    failure = "Cannot read this from Ducky.",
+  }: { signal?: AbortSignal; failure?: string } = {},
+): Promise<z.infer<Schema>> {
+  const response = await ask(path, { signal }).catch((error) => {
+    throw signal?.aborted ? error : new Unreachable(error.message);
+  });
+  const body = await bodyOf(response, failure);
+  // The projects of the demo have names for IDs, which the schemas refuse.
+  return demoMode ? body : schema.parse(body);
+}
+
+export async function readSnapshot(signal: AbortSignal) {
+  const data = await read("/api/snapshot", snapshot, { signal });
+  token = data.csrf ?? "";
+  return data;
+}
+
+// Sends a change. Nothing else in the page does.
+export async function send(
+  path: string,
   value: unknown,
+  failure = "Could not save your changes.",
 ) {
-  const response = await fetch(path, {
+  const response = await ask(path, {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "X-Ducky-Token": csrf ?? "",
-    },
+    headers: { "Content-Type": "application/json", "X-Ducky-Token": token },
     body: JSON.stringify(value),
   });
-  const body = await response.json();
-  if (!response.ok)
-    throw new Error(
-      typeof body.error === "string"
-        ? body.error
-        : "Could not save your changes.",
-      { cause: response.status },
-    );
-  return body;
+  return bodyOf(response, failure);
 }

@@ -8,25 +8,18 @@ import {
   type AgentChanges,
 } from "../../shared/schema/changes.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { demoMode } from "../lib/connection.ts";
-import { demoChanges, demoPatch } from "../lib/demo.ts";
+import { read } from "../lib/connection.ts";
 import { type Open } from "../lib/navigation.ts";
 import { prEntry } from "../lib/work.ts";
 import { Checks } from "./ui.tsx";
 
-async function get(agent: Agent, file?: string) {
-  const query = new URLSearchParams({ id: agent.id, ...(file && { file }) });
-  const response = await fetch("/api/changes?" + query);
-  const body = await response.json();
-  if (!response.ok)
-    throw new Error(
-      typeof body.error === "string" ? body.error : "Cannot read the changes.",
-    );
-  return body;
-}
+const address = (query: { id: string; file?: string }) =>
+  "/api/changes?" + new URLSearchParams(query);
 
-export const readChanges = async (agent: Agent) =>
-  demoMode ? demoChanges(agent) : agentChanges.parse(await get(agent));
+const failure = "Cannot read the changes.";
+
+export const readChanges = ({ id }: Agent) =>
+  read(address({ id }), agentChanges, { failure });
 
 const tone = (line: string) =>
   line.startsWith("+")
@@ -51,10 +44,8 @@ export function Patch({
     queryKey: ["patch", agent.id, version, path],
     placeholderData: (old) => old,
     retry: false,
-    queryFn: async () =>
-      demoMode
-        ? demoPatch(agent, path)
-        : filePatch.parse(await get(agent, path)),
+    queryFn: () =>
+      read(address({ id: agent.id, file: path }), filePatch, { failure }),
   });
   if (patch.isPending) return <p className="muted">Reading…</p>;
   if (patch.isError)

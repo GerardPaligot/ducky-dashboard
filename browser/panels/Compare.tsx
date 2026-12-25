@@ -3,6 +3,9 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { FileCounts, Patch, readChanges } from "../components/Changes.tsx";
 import { Checks, Kept, Status } from "../components/ui.tsx";
+import { useDucky } from "../lib/ducky.ts";
+import { useKeep } from "../lib/kept.ts";
+import { type Popup } from "../lib/popup.ts";
 import { notComparable, pullOf, taskAgents } from "../lib/work.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { type AgentChanges } from "../../shared/schema/changes.ts";
@@ -14,13 +17,6 @@ import {
   provider,
   providerNames,
 } from "../../shared/schema/tools.ts";
-
-// Marks one result of a task, or none.
-export type Keep = {
-  mutate: (agentId: string | null) => void;
-  isPending: boolean;
-  error: Error | null;
-};
 
 const working = (agent: Agent) =>
   agent.status === "running" || agent.status === "waiting";
@@ -99,23 +95,12 @@ function useSide(
   };
 }
 
-export function Compare({
-  data,
-  live,
-  refreshed,
-  project,
-  task,
-  keep,
-}: {
-  data: Snapshot;
-  // The overview, which has the latest status and every agent.
-  live: Snapshot;
-  // When `live` was read.
-  refreshed: number;
-  project: DuckyProject;
-  task: Task;
-  keep: Keep;
-}) {
+type Props = { project: DuckyProject; task: Task };
+
+function Compare({ project, task }: Props) {
+  // The overview has the latest status and every agent.
+  const { data: live, readAt: refreshed, shown: data } = useDucky();
+  const keep = useKeep(task.id);
   const agents = taskAgents(task.id, data, live);
   const reason = (agent: Agent) => notComparable(agent, live.agents, project);
   const [picked, setPicked] = useState(() => {
@@ -395,3 +380,8 @@ export function Compare({
     </>
   );
 }
+
+export const compare: Popup<Props> = {
+  className: "compare",
+  Content: Compare,
+};

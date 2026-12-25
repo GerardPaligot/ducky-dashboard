@@ -1,13 +1,19 @@
 import { ArrowUpRight } from "lucide-react";
-import { createContext, useContext } from "react";
-import { remote } from "../lib/connection.ts";
+import { useMutation } from "@tanstack/react-query";
+import { remote, send } from "../lib/connection.ts";
+import { useDucky } from "../lib/ducky.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
 
-export const OpenAgent = createContext<(agent: Agent) => void>(() => {});
-
 export function AgentLink({ agent }: { agent: Agent }) {
-  const open = useContext(OpenAgent);
+  const { notify, report } = useDucky();
+  const opening = useMutation({
+    mutationFn: () =>
+      send("/api/action", { type: "open", id: agent.id }, "Action failed"),
+    onSuccess: () =>
+      report("Opened in " + orchestratorNames[agent.orchestrator]),
+    onError: (error) => notify(error.message, true),
+  });
   if (agent.url?.startsWith("paseo://h/"))
     return (
       <a className="agent-link" href={agent.url}>
@@ -18,7 +24,7 @@ export function AgentLink({ agent }: { agent: Agent }) {
   // be sent to an agent: each phone names the Mac with an ID of its own.
   if (remote || !agent.canOpen) return null;
   return (
-    <button className="agent-link" onClick={() => open(agent)}>
+    <button className="agent-link" onClick={() => opening.mutate()}>
       Open in {orchestratorNames[agent.orchestrator]} <ArrowUpRight />
     </button>
   );

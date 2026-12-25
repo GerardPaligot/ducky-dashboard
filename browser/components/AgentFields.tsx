@@ -6,11 +6,8 @@ import {
   type LaunchRequest,
 } from "../../shared/schema/launch.ts";
 import { profiles, type ProfileId } from "../../shared/schema/profiles.ts";
-import {
-  orchestratorNames,
-  type OrchestratorId,
-} from "../../shared/schema/tools.ts";
-import { demoModels } from "../lib/demo.ts";
+import { type OrchestratorId } from "../../shared/schema/tools.ts";
+import { read, stored } from "../lib/connection.ts";
 import { AccountField, useAccount, type Place } from "./Accounts.tsx";
 import {
   OrchestratorSelect,
@@ -29,7 +26,6 @@ const standards = {
 // The tool, account, model and reasoning of one agent, with the defaults saved
 // for each profile and tool.
 export function useAgentChoice({
-  demo,
   tools,
   profile,
   place,
@@ -37,7 +33,6 @@ export function useAgentChoice({
   side = "first",
   initial,
 }: {
-  demo: boolean;
   // The tools that know the project and are answering.
   tools: OrchestratorId[];
   profile: ProfileId;
@@ -49,12 +44,14 @@ export function useAgentChoice({
 }) {
   const standard: Settings = standards[side];
   const [orchestrator, setTool] = useState(
-    () => initial?.orchestrator ?? firstOrchestrator(demo, tools),
+    () => initial?.orchestrator ?? firstOrchestrator(tools),
   );
   // Name the tool whenever it is not simply the default.
-  const [preferred] = useState(() => defaultOrchestrator(demo));
+  const [preferred] = useState(defaultOrchestrator);
   const key = (id: ProfileId, tool: OrchestratorId) =>
-    `ducky.${demo ? "demo" : "live"}.defaults.${side === "second" ? "second." : ""}${tool === "paseo" ? "" : tool + "."}${id}`;
+    stored(
+      `defaults.${side === "second" ? "second." : ""}${tool === "paseo" ? "" : tool + "."}${id}`,
+    );
   function saved(id: ProfileId, tool: OrchestratorId): Settings {
     try {
       const raw = localStorage.getItem(key(id, tool));
@@ -94,40 +91,32 @@ export function useAgentChoice({
     orchestrator,
     provider,
     place,
-    demo,
     enabled,
     initial: initial?.account,
   });
   const { account } = accounts;
   const catalog = useQuery({
     enabled: enabled && !accounts.query.isPending,
-    queryKey: ["models", orchestrator, provider, account?.id, demo],
+    queryKey: ["models", orchestrator, provider, account?.id],
     staleTime: 60000,
     retry: false,
-    queryFn: async ({ signal }) => {
-      if (demo) return demoModels[provider];
-      const response = await fetch(
+    queryFn: ({ signal }) =>
+      read(
         "/api/models?" +
           new URLSearchParams({
             orchestrator,
             provider,
             ...(account && { account: account.id }),
           }),
+        launchModels,
         { signal },
-      );
-      if (!response.ok)
-        throw new Error(
-          `Cannot load ${orchestratorNames[orchestrator]} models.`,
-        );
-      return launchModels.parse(await response.json());
-    },
+      ),
   });
   const current = catalog.data?.find((m) => m.id === model);
   const levels = current?.thinkingOptionIds ?? [];
   const unavailable =
     !!model && (!current || (!!reasoning && !levels.includes(reasoning)));
   return {
-    demo,
     tools,
     profile,
     settings,
@@ -156,16 +145,13 @@ export function useAgentChoice({
 
 export function AgentFields({
   choice,
-  csrf,
   children,
 }: {
   choice: ReturnType<typeof useAgentChoice>;
-  csrf?: string;
   // A field to show next to the provider.
   children?: ReactNode;
 }) {
-  const { demo, tools, accounts, catalog, current, levels, unavailable } =
-    choice;
+  const { tools, accounts, catalog, current, levels, unavailable } = choice;
   const { change, persist } = choice;
   const { provider, model, reasoning } = choice.settings;
   return (
@@ -198,12 +184,7 @@ export function AgentFields({
           onChange={choice.setTool}
         />
       )}
-      <AccountField
-        key={accounts.scope}
-        choice={accounts}
-        csrf={csrf}
-        demo={demo}
-      />
+      <AccountField key={accounts.scope} choice={accounts} />
       <div className="grid grid-cols-2 gap-3">
         <label>
           Model

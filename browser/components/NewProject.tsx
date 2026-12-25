@@ -2,13 +2,14 @@ import { Dialog } from "@base-ui/react/dialog";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { CircleCheck, ListChecks, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
+import { z } from "zod";
 import {
   OrchestratorSelect,
   firstOrchestrator,
-} from "../components/OrchestratorSelect.tsx";
-import { save } from "../lib/connection.ts";
-import { demoAsanaSearch } from "../lib/demo.ts";
-import { type ConfigProps } from "../pages/Settings.tsx";
+} from "./OrchestratorSelect.tsx";
+import { demoMode, read, Refused, send } from "../lib/connection.ts";
+import { useDucky } from "../lib/ducky.ts";
+import { useSaved } from "../lib/saved.ts";
 import {
   type DuckyProject,
   type SourceProject,
@@ -26,12 +27,11 @@ import {
   type Tracker,
 } from "../../shared/tasks.ts";
 
-export function NewProject({
-  data,
-  simulate,
-  saved,
-  options,
-}: { options: SourceProject[] } & ConfigProps) {
+const found = z.object({ projects: z.array(asanaSource) });
+
+export function NewProject({ options }: { options: SourceProject[] }) {
+  const { data } = useDucky();
+  const saved = useSaved();
   const [visible, setVisible] = useState(false);
   const [tracker, setTracker] = useState<Tracker>("asana");
   const [chosen, setChosen] = useState<AsanaSource>();
@@ -42,7 +42,7 @@ export function NewProject({
   const [existing, setExisting] = useState(false);
   const [workspace, setWorkspace] = useState("");
   const [orchestrator, setTool] = useState(() =>
-    firstOrchestrator(!!simulate, options[0].orchestrators),
+    firstOrchestrator(options[0].orchestrators),
   );
   const source = options.find((p) => p.id === sourceId);
   const tools = source?.orchestrators ?? [];
@@ -61,16 +61,17 @@ export function NewProject({
     queryKey: ["asana-projects", term],
     enabled: visible && tracker === "asana" && !chosen,
     retry: false,
-    queryFn: async ({ signal }) => {
-      if (simulate) return demoAsanaSearch(term);
-      const r = await fetch(
-        "/api/asana-projects?q=" + encodeURIComponent(term),
-        { signal },
-      );
-      if (r.status === 400) return null;
-      if (!r.ok) throw new Error("Cannot search Asana.");
-      return asanaSource.array().parse((await r.json()).projects);
-    },
+    queryFn: ({ signal }) =>
+      read("/api/asana-projects?q=" + encodeURIComponent(term), found, {
+        signal,
+      }).then(
+        ({ projects }) => projects,
+        (error) => {
+          // Ducky did not understand the text.
+          if (error instanceof Refused && error.status === 400) return null;
+          throw error;
+        },
+      ),
   });
   const tasks: TaskSource | undefined =
     tracker === "github"
@@ -81,41 +82,14 @@ export function NewProject({
     mutationFn: async () => {
       if (!source?.repository || !tasks)
         throw new Error("Choose a project and its tasks.");
-      if (simulate) {
-        const w = selected ?? { id: crypto.randomUUID(), name: name.trim() };
-        const project = {
-          id: crypto.randomUUID(),
-          sourceId,
-          workspaceId: w.id,
-          workspaceName: w.name,
-          tasks,
-          name: chosen?.name ?? shortName(source.repository),
-          repository: source.repository,
-        };
-        simulate((old) => ({
-          ...old,
-          projects: [...(old.projects ?? []), project],
-          sources: old.sources?.map((p) =>
-            p.id === sourceId && !selected
-              ? {
-                  ...p,
-                  workspaceCount: p.workspaceCount + 1,
-                  workspaces: [...p.workspaces, w],
-                }
-              : p,
-          ),
-        }));
-        return project;
-      }
-      return (
-        await save("/api/projects", data.csrf, {
-          sourceId,
-          tasks,
-          ...(existing
-            ? { workspaceId: workspace }
-            : { workspaceName: name.trim(), orchestrator }),
-        })
-      ).project;
+      const answer = await send("/api/projects", {
+        sourceId,
+        tasks,
+        ...(existing
+          ? { workspaceId: workspace }
+          : { workspaceName: name.trim(), orchestrator }),
+      });
+      return answer.project;
     },
     onSuccess: saved,
   });
@@ -139,7 +113,7 @@ export function NewProject({
   }
   function chooseSource(next: SourceProject) {
     setSourceId(next.id);
-    setTool(firstOrchestrator(!!simulate, next.orchestrators));
+    setTool(firstOrchestrator(next.orchestrators));
     setWorkspace("");
     setExisting(false);
     choose(suggestedTracker(next.repository ?? ""), next.repository);
@@ -337,7 +311,7 @@ export function NewProject({
                       />
                     )}
                     <small>
-                      {simulate ? "Demo only. " : ""}Creates a Git worktree from
+                      {demoMode ? "Demo only. " : ""}Creates a Git worktree from
                       origin/HEAD without starting an agent.{" "}
                       {orchestratorNames[orchestrator]} may run the repository’s
                       workspace setup.

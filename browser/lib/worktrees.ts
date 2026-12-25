@@ -1,14 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import {
   worktreeList,
   type Worktree,
-  type WorktreeList,
   type WorktreeRemoval,
 } from "../../shared/schema/worktrees.ts";
-import { save } from "./connection.ts";
-import { demoWorktrees, simulateRemoval } from "./demo.ts";
+import { read, Refused, send } from "./connection.ts";
 
 export type Result = {
   worktree: Worktree;
@@ -24,51 +21,35 @@ const queryKey = ["worktrees"];
 export const plural = (count: number, one: string) =>
   `${count} ${one}${count === 1 ? "" : "s"}`;
 
-function failure(error: unknown): Pick<Result, "state" | "reason"> {
-  const status = error instanceof Error ? Number(error.cause) : NaN;
-  if (!status)
-    return {
-      state: "unconfirmed",
-      reason: "Ducky did not answer. Refresh to see if it is still there.",
-    };
-  return {
-    state: status < 500 ? "kept" : "unconfirmed",
-    reason: (error as Error).message,
-  };
-}
+export const worktreeName = (w: Worktree) =>
+  w.branch ?? "No branch · " + w.head.slice(0, 7);
+
+const failure = (error: unknown): Pick<Result, "state" | "reason"> =>
+  error instanceof Refused
+    ? {
+        state: error.status < 500 ? "kept" : "unconfirmed",
+        reason: error.message,
+      }
+    : {
+        state: "unconfirmed",
+        reason: "Ducky did not answer. Refresh to see if it is still there.",
+      };
 
 // Lives with the app, so a removal continues when the owner opens another page.
-export function useWorktrees(
-  demo: boolean,
-  shown: boolean,
-  data: Snapshot,
-  notify: (text: string) => void,
-) {
+export function useWorktrees(shown: boolean, report: (text: string) => void) {
   const client = useQueryClient();
-  const [example, setExample] = useState(demoWorktrees);
   const [ticked, setTicked] = useState<string[]>([]);
   const [results, setResults] = useState<Result[]>([]);
-  const live = useQuery<WorktreeList>({
+  const live = useQuery({
     queryKey,
-    enabled: !demo && shown,
+    enabled: shown,
     retry: false,
     networkMode: "always",
     refetchInterval: 5 * 60000,
     refetchOnWindowFocus: false,
-    queryFn: async ({ signal }) => {
-      const response = await fetch("/api/worktrees", { signal });
-      if (!response.ok) throw new Error();
-      return worktreeList.parse(await response.json());
-    },
+    queryFn: ({ signal }) => read("/api/worktrees", worktreeList, { signal }),
   });
-  const list: WorktreeList | undefined = demo
-    ? {
-        worktrees: example.filter((w) =>
-          data.sources?.some((p) => p.enabled && p.name === w.project),
-        ),
-        errors: [],
-      }
-    : live.data;
+  const list = live.data;
   const removal = useMutation({
     mutationKey: queryKey,
     networkMode: "always",
@@ -77,39 +58,35 @@ export function useWorktrees(
         worktree,
         state: "waiting",
       }));
-      const report = (i: number, result: Pick<Result, "state" | "reason">) => {
+      const tell = (i: number, result: Pick<Result, "state" | "reason">) => {
         done[i] = { ...done[i], ...result };
         setResults([...done]);
       };
       for (const [i, { id, head, group }] of worktrees.entries()) {
-        report(i, { state: "removing" });
+        tell(i, { state: "removing" });
         try {
           const wanted: WorktreeRemoval = {
             id,
             head,
             missing: group === "missing",
           };
-          if (demo) await simulateRemoval(id, setExample);
-          else await save("/api/worktrees/remove", data.csrf, wanted);
-          report(i, { state: "removed" });
+          await send("/api/worktrees/remove", wanted);
+          tell(i, { state: "removed" });
         } catch (error) {
-          report(i, failure(error));
+          tell(i, failure(error));
         }
       }
       return done;
     },
     onSuccess: (done) => {
       const removed = done.filter((r) => r.state === "removed").length;
-      notify(
-        (demo ? "Demo · " : "") +
-          `${removed} of ${plural(done.length, "worktree")} removed`,
-      );
-      if (!demo) client.invalidateQueries({ queryKey });
+      report(`${removed} of ${plural(done.length, "worktree")} removed`);
+      client.invalidateQueries({ queryKey });
     },
   });
   return {
     list,
-    failed: live.isError && !demo,
+    failed: live.isError,
     checking: live.isFetching,
     refresh: () => live.refetch(),
     selected:

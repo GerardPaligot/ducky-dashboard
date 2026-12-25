@@ -1,15 +1,11 @@
-import { Dialog } from "@base-ui/react/dialog";
-import { ArrowUpRight, Check, Trash2 } from "lucide-react";
+import { ArrowUpRight, Check, GitBranch, Trash2 } from "lucide-react";
 import { Empty, Section, Status } from "../components/ui.tsx";
 import { remote } from "../lib/connection.ts";
+import { useDucky } from "../lib/ducky.ts";
 import { type Open } from "../lib/navigation.ts";
-import { short } from "../lib/update.ts";
+import { type View } from "../lib/view.ts";
 import { agentEntry, age } from "../lib/work.ts";
-import {
-  plural,
-  type Result,
-  type Worktrees as State,
-} from "../lib/worktrees.ts";
+import { plural, worktreeName as name, type Result } from "../lib/worktrees.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import {
   worktreeGroup,
@@ -56,28 +52,13 @@ const outcomes: Record<Result["state"], [tone: string, label: string]> = {
   unconfirmed: ["failed", "Not confirmed"],
 };
 
-const name = (w: Worktree) => w.branch ?? "No branch · " + short(w.head);
-
-export function Worktrees({
-  worktrees,
-  agents,
-  matches,
-  open,
-  canRemove,
-  ask,
-}: {
-  worktrees: State;
-  agents: Agent[];
-  matches: (text: string) => boolean;
-  open: Open;
-  canRemove: boolean;
-  ask: () => void;
-}) {
+function Worktrees() {
+  const { data, filter, open, show, worktrees } = useDucky();
   const { list, failed, selected, select, results, removing } = worktrees;
   const ids = selected.map((w) => w.id);
   const shown =
     list?.worktrees.filter((w) =>
-      matches(
+      filter.matches(
         [
           name(w),
           w.project,
@@ -182,7 +163,7 @@ export function Worktrees({
                     <small>
                       {w.project} · {w.id}
                     </small>
-                    <Facts worktree={w} agents={agents} open={open} />
+                    <Facts worktree={w} agents={data.agents} open={open} />
                     {w.note && <small>{w.note}</small>}
                   </div>
                   {w.activeAt && (
@@ -200,7 +181,11 @@ export function Worktrees({
       {!remote && selected.length > 0 && (
         <div className="selection">
           <button onClick={() => select(ids, false)}>Clear selection</button>
-          <button className="primary" disabled={!canRemove} onClick={ask}>
+          <button
+            className="primary"
+            disabled={!data.csrf}
+            onClick={() => show({ kind: "worktrees", worktrees: selected })}
+          >
             <Trash2 />
             Remove {plural(selected.length, "worktree")}
           </button>
@@ -250,61 +235,10 @@ function Facts({
   );
 }
 
-export function ConfirmRemoval({
-  list,
-  confirm,
-}: {
-  list: Worktree[];
-  confirm: () => void;
-}) {
-  const missing = list.filter((w) => w.group === "missing");
-  const folders = list.filter((w) => w.group !== "missing");
-  return (
-    <>
-      <Dialog.Title>Remove {plural(list.length, "worktree")}?</Dialog.Title>
-      {folders.length > 0 && (
-        <>
-          <Names list={folders} />
-          <p>
-            Everything in{" "}
-            {folders.length === 1 ? "this folder" : "these folders"} is deleted,
-            with the files that Git ignores, such as local settings.
-          </p>
-          {folders.some((w) => w.manager) && (
-            <p>Paseo and Orca also close the agents and terminals there.</p>
-          )}
-        </>
-      )}
-      {missing.length > 0 && (
-        <>
-          <h3 className="mt-5 mb-2">Folder missing</h3>
-          <Names list={missing} />
-          <p>
-            Git only forgets{" "}
-            {missing.length === 1 ? "this entry" : "these entries"}. If you
-            moved a folder, run{" "}
-            <code>git worktree repair &lt;new path&gt;</code> in the project
-            instead.
-          </p>
-        </>
-      )}
-      <p>The branches stay.</p>
-      <button className="primary" onClick={confirm}>
-        Confirm removal
-      </button>
-    </>
-  );
-}
-
-function Names({ list }: { list: Worktree[] }) {
-  return list.map((w) => (
-    <div key={w.id} className="row worktree">
-      <div>
-        <b>{name(w)}</b>
-        <small>
-          {w.project} · {w.id}
-        </small>
-      </div>
-    </div>
-  ));
-}
+export const worktrees: View<"Worktrees"> = {
+  name: "Worktrees",
+  icon: GitBranch,
+  filter: true,
+  hasAddress: true,
+  Content: Worktrees,
+};

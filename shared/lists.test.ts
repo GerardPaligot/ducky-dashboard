@@ -3,8 +3,11 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 
 // Each list names every file of its folder, one per line, in alphabetical order.
+const line = /from "\.\/([\w-]+)\.tsx?";$/;
 const lists = [
-  { file: "server/routes/index.ts", line: /from "\.\/([\w-]+)\.ts";$/ },
+  { file: "server/routes/index.ts", line },
+  { file: "browser/demo/routes/index.ts", line },
+  { file: "browser/panels/index.ts", line },
 ];
 
 for (const { file, line } of lists)

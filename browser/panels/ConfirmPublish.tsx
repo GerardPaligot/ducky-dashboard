@@ -1,26 +1,58 @@
 import { Dialog } from "@base-ui/react/dialog";
+import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
+import { z } from "zod";
 import { publishLabel, publishPrompt } from "../../shared/publish.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
-import { type PublishRequest } from "../../shared/schema/publish.ts";
+import {
+  publication,
+  type PublishRequest,
+} from "../../shared/schema/publish.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
+import { holding, isHeld } from "../lib/client.ts";
+import { send } from "../lib/connection.ts";
+import { useDucky } from "../lib/ducky.ts";
+import { useGone } from "../lib/gone.ts";
+import { accountWarning } from "../lib/launch.ts";
+import { type Popup } from "../lib/popup.ts";
+import { type Entry } from "../lib/work.ts";
 
-export function ConfirmPublish({
-  asked,
-  agent,
-  busy,
-  error,
-  submit,
-  cancel,
-}: {
-  // The agent when the form opened, and as it is now.
-  asked: Agent;
-  agent?: Agent;
-  busy: boolean;
-  error?: string;
-  submit: (request: PublishRequest) => void;
-  cancel: () => void;
-}) {
+const refused = "The request is not confirmed.";
+
+const answer = z.object({
+  publication: publication.pick({ status: true }),
+  accountChanged: z.boolean().optional(),
+});
+
+// The agent when the form opened, and the panel to return to.
+type Props = { agent: Agent; source?: Entry };
+
+function ConfirmPublish({ agent: asked, source }: Props) {
+  const { close, data, finish, notify, refresh, report } = useDucky();
+  const agent = data.agents.find((a) => a.id === asked.id);
+  const tool = orchestratorNames[asked.orchestrator];
+  const gone = useGone();
+  const publishing = useMutation({
+    mutationKey: holding("publish"),
+    retry: false,
+    mutationFn: async (request: PublishRequest) => {
+      const result = answer.safeParse(
+        await send("/api/publish", request, refused),
+      );
+      if (!result.success) throw new Error(refused);
+      return result.data;
+    },
+    onSuccess({ publication: { status }, accountChanged = false }) {
+      if (!gone.current) finish(source && { kind: "inspect", entry: source });
+      if (status === "started")
+        report(
+          "Request sent" + accountWarning(accountChanged, asked.orchestrator),
+        );
+      else notify(`Not confirmed. Check the agent in ${tool}.`);
+    },
+    onSettled: () => void refresh(),
+  });
+  const { error, isPending: busy } = publishing;
   // A retry in the same form must never send a second message.
   const [requestId] = useState(() => crypto.randomUUID());
   const [choice, setChoice] = useState<boolean>();
@@ -36,7 +68,7 @@ export function ConfirmPublish({
     <>
       <Dialog.Title>{publishLabel(unsent)}</Dialog.Title>
       <p>
-        {asked.title} · {orchestratorNames[asked.orchestrator]}
+        {asked.title} · {tool}
       </p>
       <div className="line">
         <span>Branch</span>
@@ -76,25 +108,26 @@ export function ConfirmPublish({
       )}
       {error && (
         <p role="alert" className="failed">
-          {error}
+          {error.message}
         </p>
       )}
       <div className="flex justify-end gap-2">
-        <button className="secondary" onClick={cancel}>
+        <button className="secondary" onClick={close}>
           Cancel
         </button>
         <button
           className="primary"
           disabled={!ready || busy}
-          onClick={() =>
-            submit({
-              requestId,
-              agentId: asked.id,
-              updatedAt: agent!.updatedAt,
-              draft,
-              prompt,
-            })
-          }
+          onClick={() => {
+            if (!isHeld("publish"))
+              publishing.mutate({
+                requestId,
+                agentId: asked.id,
+                updatedAt: agent!.updatedAt,
+                draft,
+                prompt,
+              });
+          }}
         >
           {busy ? "Sending…" : "Send"}
         </button>
@@ -102,3 +135,9 @@ export function ConfirmPublish({
     </>
   );
 }
+
+export const publish: Popup<Props> = {
+  className: "project-form launch-form",
+  origin: ({ source }) => source,
+  Content: ConfirmPublish,
+};

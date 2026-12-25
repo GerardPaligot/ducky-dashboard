@@ -77,7 +77,7 @@ export function useAway(demo: boolean) {
     };
   }, [demo]);
   return {
-    away: value,
+    record: value,
     dismiss: () => {
       const seen = { last: Date.now() };
       setValue(demo ? seen : write(seen));

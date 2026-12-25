@@ -2,16 +2,14 @@ import { Dialog } from "@base-ui/react/dialog";
 import { useQuery } from "@tanstack/react-query";
 import { Clock, Rocket } from "lucide-react";
 import { useState } from "react";
-import { AgentAccount, OrcaNote } from "../components/Accounts.tsx";
-import {
-  feedback,
-  type Draft,
-  type Launch,
-} from "../components/AgentActions.tsx";
-import { AgentFields, useAgentChoice } from "../components/AgentFields.tsx";
-import { ConditionPicker, conditionItem } from "../components/Plans.tsx";
-import { BlockedBy, RelatedOption } from "../components/TaskState.tsx";
-import { demoAuthor, demoCommenter, demoWorktree } from "../lib/demo.ts";
+import { AgentAccount, OrcaNote } from "./Accounts.tsx";
+import { feedback, type Draft } from "./AgentActions.tsx";
+import { AgentFields, useAgentChoice } from "./AgentFields.tsx";
+import { ConditionPicker, conditionItem } from "./Plans.tsx";
+import { BlockedBy, RelatedOption } from "./TaskState.tsx";
+import { demoMode, read } from "../lib/connection.ts";
+import { type Launch } from "../lib/launch.ts";
+import { useTask } from "../lib/task.ts";
 import { blockers, linkedTasks, projectFor, type Entry } from "../lib/work.ts";
 import {
   canFixFeedback,
@@ -25,10 +23,7 @@ import { repositoryOf, taskPRs } from "../../shared/links.ts";
 import { canPlan, planLimits } from "../../shared/plans.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { commenter, type Commenter } from "../../shared/schema/comments.ts";
-import {
-  authorOffer,
-  type AuthorOffer,
-} from "../../shared/schema/conflicts.ts";
+import { authorOffer } from "../../shared/schema/conflicts.ts";
 import { instructionLimit } from "../../shared/schema/launch.ts";
 import { type Condition } from "../../shared/schema/plans.ts";
 import { profiles, type ProfileId } from "../../shared/schema/profiles.ts";
@@ -40,15 +35,10 @@ import {
   orchestratorNames,
   type OrchestratorId,
 } from "../../shared/schema/tools.ts";
-import {
-  worktreeOffer,
-  type WorktreeOffer,
-} from "../../shared/schema/worktrees.ts";
-import { useTask } from "./TaskPanel.tsx";
+import { worktreeOffer } from "../../shared/schema/worktrees.ts";
 
 type AgentProps = {
   data: Snapshot;
-  demo: boolean;
   busy: boolean;
   cancel: () => void;
   // The tools that know the project and are answering.
@@ -84,7 +74,7 @@ const readers: Record<Commenter["audience"], string> = {
 };
 
 export function NewAgent(props: AgentProps) {
-  const { data, demo, busy, cancel, tools } = props;
+  const { data, busy, cancel, tools } = props;
   const project = "project" in props ? props.project : undefined;
   const entry = "entry" in props ? props.entry : undefined;
   const draft = "draft" in props ? props.draft : undefined;
@@ -122,15 +112,12 @@ export function NewAgent(props: AgentProps) {
     gcTime: 0,
     retry: false,
     refetchOnWindowFocus: false,
-    queryFn: async ({ signal }): Promise<AuthorOffer> => {
-      if (demo) return demoAuthor(data, project!.id, sourcePR!);
-      const response = await fetch(
+    queryFn: ({ signal }) =>
+      read(
         `/api/projects/${project!.id}/author?pr=${sourcePR!.number}`,
+        authorOffer,
         { signal },
-      );
-      if (!response.ok) throw new Error();
-      return authorOffer.parse(await response.json());
-    },
+      ),
   });
   const authorId =
     !author.isError && author.data && "id" in author.data
@@ -148,7 +135,6 @@ export function NewAgent(props: AgentProps) {
   );
   const [profile, setProfile] = useState<ProfileId>(draft?.profile ?? "auto");
   const choice = useAgentChoice({
-    demo,
     tools,
     profile,
     place: project
@@ -169,7 +155,7 @@ export function NewAgent(props: AgentProps) {
     () => plan?.request.instructions ?? initialInstructions(entry),
   );
   const [requestId] = useState(() => crypto.randomUUID());
-  const detail = useTask(project, taskId, demo);
+  const detail = useTask(project, taskId);
   const task = data.tasks.find((t) => t.id === taskId);
   const target = entry?.kind === "Task" ? entry.value : task;
   const selected = profiles.find((p) => p.id === profile)!;
@@ -198,16 +184,13 @@ export function NewAgent(props: AgentProps) {
     gcTime: 0,
     retry: false,
     refetchOnWindowFocus: false,
-    queryFn: async ({ signal }): Promise<WorktreeOffer> => {
-      if (demo) return demoWorktree(data, pr!, orchestrator);
-      const response = await fetch(
+    queryFn: ({ signal }) =>
+      read(
         `/api/projects/${project!.id}/worktree?` +
           new URLSearchParams({ pr: String(pr!.number), orchestrator }),
+        worktreeOffer,
         { signal },
-      );
-      if (!response.ok) throw new Error();
-      return worktreeOffer.parse(await response.json());
-    },
+      ),
   });
   const existing =
     !offer.isError && offer.data && "id" in offer.data
@@ -227,14 +210,8 @@ export function NewAgent(props: AgentProps) {
     gcTime: 0,
     retry: false,
     refetchOnWindowFocus: false,
-    queryFn: async ({ signal }) => {
-      if (demo) return demoCommenter;
-      const response = await fetch(`/api/projects/${project!.id}/commenter`, {
-        signal,
-      });
-      if (!response.ok) throw new Error();
-      return commenter.parse(await response.json());
-    },
+    queryFn: ({ signal }) =>
+      read(`/api/projects/${project!.id}/commenter`, commenter, { signal }),
   });
   const comments =
     posting && !poster.isFetching && !poster.isError ? poster.data : undefined;
@@ -315,7 +292,7 @@ export function NewAgent(props: AgentProps) {
   const blocked =
     unplanned ||
     (reuse ? !agent : choice.blocked) ||
-    (project && !sourcePR && (!task || (!demo && detail.isPending))) ||
+    (project && !sourcePR && (!task || detail.isPending)) ||
     unsafePR ||
     author.isFetching ||
     offer.isFetching ||
@@ -391,7 +368,7 @@ export function NewAgent(props: AgentProps) {
       {entry && <strong>{entry.value.title}</strong>}
       <small>
         {project && `${project.name} · ${project.repository} · `}
-        {demo
+        {demoMode
           ? "Simulation"
           : reuse
             ? "Continue the conversation with the agent’s current model."
@@ -479,9 +456,7 @@ export function NewAgent(props: AgentProps) {
         {reuse ? (
           <div className="grid grid-cols-2 gap-3">{profileField}</div>
         ) : (
-          <AgentFields choice={choice} csrf={data.csrf}>
-            {profileField}
-          </AgentFields>
+          <AgentFields choice={choice}>{profileField}</AgentFields>
         )}
         {project && !sourcePR && (
           <label>
@@ -505,9 +480,7 @@ export function NewAgent(props: AgentProps) {
             </select>
           </label>
         )}
-        {!demo && detail.isPending && task && (
-          <small>Checking task references…</small>
-        )}
+        {detail.isPending && task && <small>Checking task references…</small>}
         {detail.isError && (
           <p role="alert">
             Cannot verify task references.{" "}
@@ -649,7 +622,7 @@ export function NewAgent(props: AgentProps) {
           <small className="wrap-anywhere">
             {agent ? (
               <>
-                <AgentAccount agent={agent} demo={demo} />
+                <AgentAccount agent={agent} />
                 {agent.orchestrator === "orca" &&
                   !agent.account &&
                   ". Orca may use its active account."}

@@ -1,24 +1,20 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { KeyRound } from "lucide-react";
-import { save } from "../lib/connection.ts";
+import { read, send } from "../lib/connection.ts";
 import { deviceSettings, pairingKey } from "../../shared/schema/devices.ts";
 
-export function Devices({ csrf }: { csrf: string | undefined }) {
+export function Devices() {
   const settings = useQuery({
     queryKey: ["devices"],
     refetchInterval: 5000,
-    queryFn: async ({ signal }) => {
-      const response = await fetch("/api/devices", { signal });
-      if (!response.ok) throw new Error();
-      return deviceSettings.parse(await response.json());
-    },
+    queryFn: ({ signal }) => read("/api/devices", deviceSettings, { signal }),
   });
   const offer = useMutation({
     mutationFn: async () =>
-      pairingKey.parse(await save("/api/devices/key", csrf, {})),
+      pairingKey.parse(await send("/api/devices/key", {})),
   });
   const remove = useMutation({
-    mutationFn: (id: string) => save("/api/devices/remove", csrf, { id }),
+    mutationFn: (id: string) => send("/api/devices/remove", { id }),
     onSettled: () => settings.refetch(),
   });
   const failure = offer.error ?? remove.error;

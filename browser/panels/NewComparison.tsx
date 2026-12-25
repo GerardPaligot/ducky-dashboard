@@ -1,12 +1,21 @@
 import { Dialog } from "@base-ui/react/dialog";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { Rocket } from "lucide-react";
 import { useEffect, useState } from "react";
-import { type Launch } from "../components/AgentActions.tsx";
 import { AgentFields, useAgentChoice } from "../components/AgentFields.tsx";
 import { BlockedBy, RelatedOption } from "../components/TaskState.tsx";
-import { demoStart } from "../lib/demo.ts";
+import { holding, isHeld } from "../lib/client.ts";
+import { demoMode, read } from "../lib/connection.ts";
+import { useDucky } from "../lib/ducky.ts";
+import {
+  launch as sendLaunch,
+  launchNotice,
+  refreshAccounts,
+  type Launched,
+} from "../lib/launch.ts";
+import { type Popup } from "../lib/popup.ts";
 import { short } from "../lib/update.ts";
+import { toolsOf } from "../lib/work.ts";
 import { comparable, launchPrompt } from "../../shared/launch.ts";
 import { comparisonStart } from "../../shared/schema/comparisons.ts";
 import {
@@ -23,45 +32,24 @@ import {
   type OrchestratorId,
 } from "../../shared/schema/tools.ts";
 
-// What Ducky answered to a launch that it did not refuse.
-export type Launched = {
-  status: Assignment["status"];
-  orchestrator: OrchestratorId;
-  accountChanged: boolean;
-};
-
 type Shared = Pick<
   LaunchRequest,
   "profile" | "instructions" | "includeRelated" | "comparison"
 >;
 
-export function NewComparison({
-  data,
-  assignments = [],
-  project,
-  task,
-  started,
-  tools,
-  demo,
-  send,
-  settled,
-  cancel,
-  done,
-}: {
-  data: Snapshot;
-  // The latest known launches, which a failed refresh does not clear.
-  assignments?: Assignment[];
+type Props = {
   project: DuckyProject;
   task: Task;
   // The agent that already runs, when only the other one is missing.
   started?: Assignment;
-  tools: OrchestratorId[];
-  demo: boolean;
-  send: (value: Launch, project: DuckyProject) => Promise<Launched>;
-  settled: (error: Error | null) => Promise<void>;
-  cancel: () => void;
-  done: (launched: Launched[]) => void;
-}) {
+};
+
+function NewComparison({ project, task, started }: Props) {
+  const { close, data: overview, finish, report, shown, tasks } = useDucky();
+  const data = { ...shown, tasks };
+  // The latest known launches, which a failed refresh does not clear.
+  const { assignments = [] } = overview;
+  const tools = toolsOf(overview, project.sourceId);
   const [comparisonId] = useState(() => crypto.randomUUID());
   // Read once for each form, so that both agents start from the same commit.
   const start = useQuery({
@@ -70,20 +58,11 @@ export function NewComparison({
     gcTime: 0,
     staleTime: Infinity,
     retry: false,
-    queryFn: async ({ signal }) => {
-      if (demo) return demoStart;
-      const response = await fetch(`/api/projects/${project.id}/start`, {
+    queryFn: ({ signal }) =>
+      read(`/api/projects/${project.id}/start`, comparisonStart, {
         signal,
-      });
-      const body = await response.json();
-      if (!response.ok)
-        throw new Error(
-          typeof body.error === "string"
-            ? body.error
-            : "Ducky could not read the commit to start from.",
-        );
-      return comparisonStart.parse(body);
-    },
+        failure: "Ducky could not read the commit to start from.",
+      }),
   });
   const comparison =
     started?.comparison ??
@@ -102,9 +81,6 @@ export function NewComparison({
     project,
     task,
     tools,
-    demo,
-    send,
-    settled,
     shared,
   };
   const a = useSide({ ...common, side: "first" });
@@ -121,7 +97,15 @@ export function NewComparison({
   const locked = !!started || pending || open.length < sides.length;
   const finished = !pending && !open.length;
   useEffect(() => {
-    if (finished) done(sides.map((side) => side.held!));
+    if (!finished) return;
+    const launched = sides.map((side) => side.held!);
+    finish();
+    report(
+      launched.length > 1 &&
+        launched.every((l) => l.status === "started" && !l.accountChanged)
+        ? launchNotice(launched[0], "Two agents launched")
+        : launched.map((l) => launchNotice(l)).join(" "),
+    );
   }, [finished]);
   const required = profile === "custom";
   const blocked =
@@ -129,9 +113,8 @@ export function NewComparison({
     !comparison ||
     (required && !instructions.trim()) ||
     open.some((side) => side.choice.blocked);
-  const client = useQueryClient();
   function submit() {
-    if (client.isMutating({ mutationKey: ["launch"] })) return;
+    if (isHeld("launch")) return;
     for (const side of open) side.start();
   }
   const missing = !!started || open.length < sides.length;
@@ -143,7 +126,7 @@ export function NewComparison({
       <strong>{task.title}</strong>
       <small>
         {project.name} · {project.repository} ·{" "}
-        {demo ? "Simulation" : "Each agent gets its own new worktree"}
+        {demoMode ? "Simulation" : "Each agent gets its own new worktree"}
       </small>
       <p>
         {comparison ? (
@@ -226,7 +209,7 @@ export function NewComparison({
             disabled={!!side.held || side.launch.isPending}
           >
             <legend>{side.name}</legend>
-            <AgentFields choice={side.choice} csrf={data.csrf} />
+            <AgentFields choice={side.choice} />
             {side.choice.accounts.account && (
               <small className="wrap-anywhere">
                 Account · {side.choice.accounts.account.name}
@@ -269,7 +252,7 @@ export function NewComparison({
         </p>
       )}
       <div className="flex justify-end gap-2">
-        <button className="secondary" disabled={pending} onClick={cancel}>
+        <button className="secondary" disabled={pending} onClick={close}>
           Cancel
         </button>
         <button
@@ -293,9 +276,6 @@ function useSide({
   project,
   task,
   tools,
-  demo,
-  send,
-  settled,
   shared,
   side,
 }: {
@@ -304,27 +284,27 @@ function useSide({
   project: DuckyProject;
   task: Task;
   tools: OrchestratorId[];
-  demo: boolean;
-  send: (value: Launch, project: DuckyProject) => Promise<Launched>;
-  settled: (error: Error | null) => Promise<void>;
   shared: Shared;
   side: "first" | "second";
 }) {
   const [requestId] = useState(() => crypto.randomUUID());
+  const { refresh } = useDucky();
   const choice = useAgentChoice({
-    demo,
     tools,
     profile: shared.profile,
     place: { project: project.sourceId },
     side,
   });
   const launch = useMutation({
-    mutationKey: ["launch"],
+    mutationKey: holding("launch"),
     retry: false,
-    mutationFn: (value: Launch) => send(value, project),
-    // Pending until the launches are read again. An older list can still hold
-    // a launch that the server has just refused.
-    onSettled: (_, error) => settled(error),
+    mutationFn: sendLaunch,
+    onSettled(_, error) {
+      if (error) void refreshAccounts();
+      // Pending until the launches are read again. An older list can still hold
+      // a launch that the server has just refused.
+      return refresh();
+    },
   });
   const request: LaunchRequest = {
     requestId,
@@ -355,3 +335,9 @@ const recordState = ({ status, orchestrator }: Assignment) => ({
   status,
   orchestrator,
 });
+
+export const pair: Popup<Props> = {
+  className: ({ started }) =>
+    "project-form launch-form" + (started ? "" : " wide"),
+  Content: NewComparison,
+};

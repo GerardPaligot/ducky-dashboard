@@ -244,6 +244,14 @@ export const inProject = (task: Task, project: DuckyProject) =>
       ].includes(project.tasks.id)
     : ownsIssue(project, task.id);
 
+// The checkout where a run without a project starts.
+export const checkoutOf = (data: Snapshot) =>
+  data.sources?.find((p) => p.enabled && p.canStart);
+
+// The tools that know a checkout and are answering.
+export const toolsOf = (data: Snapshot, sourceId?: string) =>
+  data.sources?.find((p) => p.id === sourceId)?.orchestrators ?? [];
+
 // The one bound project a global card belongs to, or undefined when none or several do.
 export function projectFor(e: Entry, data: Snapshot) {
   if (e.kind === "Issue") return;

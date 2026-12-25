@@ -3,28 +3,63 @@ import {
   CircleCheck,
   CircleDot,
   FolderGit2,
+  Folders,
   ListChecks,
   Settings2,
 } from "lucide-react";
 import { isParentTask, sourceLink } from "../../shared/tasks.ts";
-import { NewProject } from "../panels/NewProject.tsx";
-import { type ConfigProps } from "./Settings.tsx";
+import { NewProject } from "../components/NewProject.tsx";
+import { Empty } from "../components/ui.tsx";
+import { useDucky } from "../lib/ducky.ts";
+import { sources } from "../lib/labels.ts";
+import { type View } from "../lib/view.ts";
+import { ProjectDetail } from "./ProjectDetail.tsx";
 
-export function Projects(
-  props: ConfigProps & { settings: () => void; open: (id: string) => void },
-) {
-  const { data, settings, open } = props;
+function Projects() {
+  const { detail, open, project, projectId, shown } = useDucky();
+  if (!projectId) return <List />;
+  if (!project)
+    return (
+      <Empty>Project unavailable. Check your selection in Settings.</Empty>
+    );
+  if (detail.isPending) return <Empty>Reading project sources…</Empty>;
+  if (detail.isError)
+    return (
+      <div role="alert" className="warning">
+        Cannot load this project.{" "}
+        <button onClick={() => detail.refetch()}>Retry</button>
+      </div>
+    );
+  return (
+    <>
+      {Object.entries(shown.errors).map(([source, reason]) => (
+        <div key={source} className="warning">
+          {sources[source as keyof typeof sources]} · {reason}
+        </div>
+      ))}
+      <ProjectDetail
+        project={project}
+        data={shown}
+        open={open}
+        key={project.id}
+      />
+    </>
+  );
+}
+
+function List() {
+  const { data, go } = useDucky();
   const enabled = data.sources?.filter((p) => p.enabled) ?? [];
   const options = enabled.filter((p) => p.repository);
   return (
     <>
       <div className="line flex-wrap mb-4">
-        <button className="secondary" onClick={settings}>
+        <button className="secondary" onClick={() => go("Settings")}>
           <Settings2 />
           {enabled.length} {enabled.length === 1 ? "project" : "projects"}{" "}
           enabled
         </button>
-        {!!options.length && <NewProject {...props} options={options} />}
+        {!!options.length && <NewProject options={options} />}
       </div>
       {!options.length ? (
         <div className="empty panel">
@@ -58,7 +93,7 @@ export function Projects(
                       <button
                         className="row project-list"
                         key={project.id}
-                        onClick={() => open(project.id)}
+                        onClick={() => go("Projects", project.id)}
                       >
                         {isParentTask(project.tasks) ? (
                           <CircleCheck />
@@ -94,3 +129,12 @@ export function Projects(
     </>
   );
 }
+
+export const projects: View<"Projects"> = {
+  name: "Projects",
+  icon: Folders,
+  count: (data) => data.projects?.length ?? 0,
+  hasAddress: true,
+  noRun: true,
+  Content: Projects,
+};
