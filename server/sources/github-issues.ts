@@ -38,6 +38,7 @@ const issue = z.object({
     .nullish(),
   blockedBy: related,
   blocking: related,
+  subIssues: related,
 });
 
 type Issue = z.infer<typeof issue>;
@@ -152,12 +153,18 @@ function toRelation({
   return { tasks, unchecked: Math.max(0, totalCount - tasks.length) };
 }
 
+function countOpen(issues: NonNullable<z.infer<typeof related>>) {
+  const { tasks, unchecked } = toRelation(issues);
+  return tasks.filter((t) => !t.completed).length + unchecked;
+}
+
 // Without a known account, every author is named.
 export function toTask(row: Issue, repository: string, me?: string): Task {
   const name = shortName(repository);
   const author = row.author?.login || "ghost";
   return {
     id: issueId(repository, row.number),
+    openSubtasks: row.subIssues ? countOpen(row.subIssues) : undefined,
     parentId: row.parent ? issueReferences(row.parent.url)[0] : undefined,
     title: row.title,
     url: row.url,

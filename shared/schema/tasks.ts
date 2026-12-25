@@ -15,6 +15,8 @@ export type Relation = z.infer<typeof relation>;
 export const task = z.object({
   // Absent when Ducky could not read which tasks block which.
   relations: z.object({ blockedBy: relation, blocking: relation }).optional(),
+  // Absent when Ducky could not read its subtasks.
+  openSubtasks: z.number().optional(),
   parentId: text.optional(),
   id: text,
   title: text,

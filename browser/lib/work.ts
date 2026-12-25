@@ -86,6 +86,9 @@ export function byProgress(agents: Agent[]) {
   };
 }
 
+// What My tasks lists: the tasks of the owner.
+export const mine = (data: Snapshot) => data.tasks.filter((t) => !t.linkedOnly);
+
 export type TaskState = { kind: "ready" } | { kind: "blocked"; count: number };
 
 // The tasks that an agent is working on, or may be. One that waits for an

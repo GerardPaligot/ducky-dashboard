@@ -1,0 +1,94 @@
+import assert from "node:assert/strict";
+import { prove, proveDemo } from "./lib/demo.mjs";
+import { answerOverview } from "./lib/server.mjs";
+
+const section = (map) =>
+  map.locator("section").filter({
+    has: map.page().getByRole("heading", { name: /^Up next/ }),
+  });
+
+// Overview says which task to start next, and why.
+await proveDemo(async (demo) => {
+  const { page, map, dialog, button, shot, wide, narrow, fits } = demo;
+  const next = section(map);
+  const rows = next.locator(".row.task");
+  await rows.first().waitFor();
+  assert.deepEqual(
+    await rows.evaluateAll((all) =>
+      all.map((row) => [
+        row.querySelector("b").firstChild.textContent,
+        row.querySelector("small").textContent,
+      ]),
+    ),
+    [
+      ["Update tracker blocking rules", "Overdue by 2 days · Unblocks 1 task"],
+      ["Paste text without its style", "Due tomorrow"],
+      ["Support headings and lists", "Unblocks 1 task"],
+    ],
+  );
+  // It is ready, but one of its subtasks is open.
+  assert.equal(await next.getByText("Sync notes between devices").count(), 0);
+  assert.equal(await next.getByText(/may be incomplete/).count(), 0);
+  await next.scrollIntoViewIfNeeded();
+  await shot("dark");
+  await button("Light mode").click();
+  await next.scrollIntoViewIfNeeded();
+  await shot("light");
+  await narrow();
+  await next.scrollIntoViewIfNeeded();
+  assert(await next.getByText("Due tomorrow").isVisible());
+  assert(await fits(map));
+  await shot("mobile");
+  await wide();
+  await next.getByText("Support headings and lists").click();
+  await dialog
+    .getByRole("heading", { name: "Support headings and lists" })
+    .waitFor();
+  await button("Run with dstack").click();
+  await button("Start run").click({ trial: true });
+  await shot("launch");
+  await button("Cancel").click();
+  await page.keyboard.press("Escape");
+  await next.getByRole("button", { name: "View all" }).click();
+  await map.getByRole("heading", { name: "My tasks" }).waitFor();
+});
+
+// Nothing to start, then a source that failed.
+await prove(async ({ page, map, base, shot }) => {
+  const synthetic = await answerOverview(page);
+  const related = (...tasks) => ({ tasks, unchecked: 0 });
+  const other = { id: "124", title: "Other", url: "", completed: false };
+  synthetic.agents = [];
+  synthetic.errors = {};
+  synthetic.tasks = [
+    {
+      id: "123",
+      title: "Synthetic task",
+      url: "",
+      openSubtasks: 0,
+      relations: { blockedBy: related(other), blocking: related() },
+    },
+  ];
+  const next = section(map);
+  const warning = next.getByText(
+    "Ducky could not check everything, so this list may be incomplete.",
+  );
+  await page.goto(base);
+  await next
+    .getByText("No task is ready to start. 1 task is blocked.")
+    .waitFor();
+  assert.equal(await warning.count(), 0);
+  await shot("empty");
+  synthetic.errors = { github: "Unavailable" };
+  await page.reload();
+  await warning.waitFor();
+  await shot("incomplete");
+  synthetic.tasks = [];
+  await page.reload();
+  await next.getByText("No task is ready to start.", { exact: true }).waitFor();
+  synthetic.errors = {};
+  await page.reload();
+  await next
+    .getByText("No task is ready to start. No task is blocked.")
+    .waitFor();
+});

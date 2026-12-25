@@ -578,3 +578,26 @@ test("An issue says what blocks it, also in another repository", async (t) => {
   );
   assert.equal(relations(4), undefined);
 });
+
+test("An issue counts its open sub-issues, also those that Ducky cannot see", async (t) => {
+  const f = await world(t);
+  const node = (number: number, state: string) => {
+    const { title, url } = issue("Example/Notes", number);
+    return { id: "node", number, title, url, state };
+  };
+  const nodes = [node(5, "OPEN"), node(6, "CLOSED")];
+  f.github["example/notes"].issues = [
+    issue("Example/Notes", 1, { subIssues: { nodes, totalCount: 3 } }),
+    issue("Example/Notes", 2, { subIssues: { nodes: [], totalCount: 0 } }),
+    issue("Example/Notes", 3),
+  ];
+  await f.link(f.notes.path);
+  const { tasks } = await f.snapshot();
+  assert.deepEqual(
+    [1, 2, 3].map(
+      (number) =>
+        tasks.find((x) => x.id === "example/notes#" + number)?.openSubtasks,
+    ),
+    [2, 0, undefined],
+  );
+});

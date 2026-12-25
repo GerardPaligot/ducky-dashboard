@@ -1,5 +1,5 @@
 import { type Task } from "../../../shared/schema/tasks.ts";
-import { ago, notes, pullUrl } from "./basics.ts";
+import { dueIn, notes, pullUrl } from "./basics.ts";
 import { asanaProjects } from "./projects.ts";
 
 export const titles = [
@@ -30,12 +30,14 @@ const unrelated = {
 
 export const githubTasks: Task[] = (
   [
-    [12, "Sync notes between devices", {}],
+    [12, "Sync notes between devices", { due: dueIn(9) }],
     [13, "Resolve edits made offline", { parentId: notes + "#12" }],
     [14, "Export a note as Markdown", { author: "sample-reader" }],
     [9, "Keep the cursor after a sync", { completed: true }],
     [11, "Search inside a note", {}],
     [19, "Search in every note", {}],
+    [21, "Paste text without its style", { due: dueIn(1) }],
+    [22, "Support headings and lists", {}],
   ] as const
 ).map(([number, title, more]) => ({
   id: notes + "#" + number,
@@ -43,12 +45,12 @@ export const githubTasks: Task[] = (
   url: "",
   project: "notes",
   projects: [{ id: notes, name: "notes" }],
-  due: number === 12 ? ago(-1440 * 9).slice(0, 10) : undefined,
   relations: unrelated,
   ...more,
 }));
 
 block(githubTasks[1], githubTasks[0]);
+block(githubTasks[2], githubTasks[7]);
 
 export const asanaTasks = titles.map((title, i): Task => ({
   title,
@@ -57,7 +59,8 @@ export const asanaTasks = titles.map((title, i): Task => ({
   project: asanaProjects[i % 4].name,
   projects: [asanaProjects[i % 4]],
   prUrls: (i === 0 ? [8426] : i === 5 ? [8411] : []).map(pullUrl),
-  due: ago(-1440 * i).slice(0, 10),
+  // One that nobody started is late.
+  due: dueIn(i === 6 ? -2 : i),
   relations: unrelated,
 }));
 

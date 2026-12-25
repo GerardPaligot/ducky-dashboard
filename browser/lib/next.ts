@@ -1,0 +1,59 @@
+import { type Snapshot } from "../../shared/schema/snapshot.ts";
+import { type Task } from "../../shared/schema/tasks.ts";
+import { mine, taskState } from "./work.ts";
+
+export type Suggestion = { task: Task; reason: string; overdue: boolean };
+
+const count = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+
+// How many days are left. Both sides are days in UTC, where each has 24 hours,
+// so a change of the clocks does not move one.
+const daysLeft = (due: string, now: Date) =>
+  (Date.parse(due) -
+    Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) /
+  86400000;
+
+function dueReason(left: number) {
+  if (left < 0) return "Overdue by " + count(-left, "day");
+  if (left === 0) return "Due today";
+  return left === 1 ? "Due tomorrow" : "Due in " + count(left, "day");
+}
+
+// The tasks to start first, and why.
+export function upNext(data: Snapshot, busy: Set<string>, now = new Date()) {
+  const open = mine(data).filter((t) => !t.completed);
+  const inState = (kind: "ready" | "blocked") =>
+    open.filter((t) => taskState(t, data, busy)?.kind === kind);
+  const startable = inState("ready");
+  const ready = startable
+    .filter((t) => t.openSubtasks === 0)
+    .map((task) => ({
+      task,
+      left: task.due ? daysLeft(task.due, now) : undefined,
+      unblocks:
+        task.relations?.blocking.tasks.filter((t) => !t.completed).length ?? 0,
+    }))
+    .sort(
+      (a, b) =>
+        (a.left ?? Number.MAX_VALUE) - (b.left ?? Number.MAX_VALUE) ||
+        b.unblocks - a.unblocks,
+    )
+    .map(({ task, left, unblocks }): Suggestion => ({
+      task,
+      reason:
+        [
+          ...(left === undefined ? [] : [dueReason(left)]),
+          ...(unblocks ? ["Unblocks " + count(unblocks, "task")] : []),
+        ].join(" · ") || "Next in My tasks",
+      overdue: left !== undefined && left < 0,
+    }));
+  const { asana, githubTasks, paseo, orca, github } = data.errors;
+  return {
+    ready,
+    blocked: inState("blocked").length,
+    incomplete:
+      !!(asana || githubTasks || paseo || orca || github) ||
+      open.some((t) => !t.relations) ||
+      startable.some((t) => t.openSubtasks === undefined),
+  };
+}
