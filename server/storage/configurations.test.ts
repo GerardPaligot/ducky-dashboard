@@ -43,6 +43,7 @@ async function start(t: TestContext, dbPath: string) {
         launch: () => Promise.reject(),
         launchIn: () => Promise.reject(),
         send: () => Promise.reject(),
+        answer: () => Promise.reject(),
         completed: () => Promise.reject(),
         worktrees: async () => [],
         removeWorktree: () => Promise.reject(),

@@ -170,6 +170,7 @@ async function world(t: TestContext) {
         account: input.account,
       };
     },
+    answer: () => Promise.reject(Error()),
     async completed() {
       if (state.completed instanceof Error) throw state.completed;
       return state.completed;

@@ -8,6 +8,7 @@ import {
   providerNames,
   type Provider,
 } from "../../shared/schema/tools.ts";
+import { Refusal } from "../refusal.ts";
 import {
   NotStarted,
   createTimeout,
@@ -99,6 +100,37 @@ const sessionList = z.object({
     z.object({ orcaSessionId: z.string().nullish(), kind: z.string() }),
   ),
 });
+
+const conversation = z.object({
+  kind: z.string(),
+  // Something is missing: older entries, or a part of one.
+  limited: z.boolean(),
+  entries: z.array(
+    z.object({
+      kind: z.string(),
+      role: z.string().optional(),
+      text: z.string().optional(),
+      shortened: z.boolean().optional(),
+    }),
+  ),
+});
+
+// Orca answered that it cannot give this conversation. Its command then fails, with
+// the reason in its output.
+const unreadable = z.object({
+  error: z.object({
+    code: z.enum(["agent_unknown", "agent_no_transcript", "agent_invalid_id"]),
+  }),
+});
+
+function cannotRead(error: unknown) {
+  try {
+    const { stdout } = z.object({ stdout: z.string() }).parse(error);
+    return unreadable.safeParse(JSON.parse(stdout)).success;
+  } catch {
+    return false;
+  }
+}
 
 const created = z.object({
   id: z.string().min(1),
@@ -484,6 +516,35 @@ export function createOrca(run: typeof orca = orca): Orchestrator {
         agent.mainAgent?.outcome === "success" &&
         !agent.interrupted
       );
+    },
+    async answer(agentId) {
+      const { kind, entries, limited } = conversation.parse(
+        // Orca returns 100 entries at most.
+        await run([
+          ...["agent", "read", "orca_session_id:" + agentId],
+          ...["--limit", "100"],
+        ]).catch((error) => {
+          if (!cannotRead(error)) throw error;
+          throw new Refusal(
+            409,
+            "Orca cannot give the messages of this agent. Open it in Orca.",
+          );
+        }),
+      );
+      const last = entries.findLast(
+        (e) =>
+          e.kind === "message" &&
+          ((e.role === "assistant" && e.text?.trim()) ||
+            // Orca puts a note of its own in place of a message that is too large.
+            (e.role === "system" && e.shortened)),
+      );
+      return last?.role === "assistant"
+        ? {
+            text: last.text,
+            // Orca cuts the messages of a terminal without marking which ones.
+            whole: !last.shortened && !(limited && kind === "terminal"),
+          }
+        : { whole: !last && !limited };
     },
     async worktrees(root) {
       const listed = await listWorktrees().catch((error) => {
