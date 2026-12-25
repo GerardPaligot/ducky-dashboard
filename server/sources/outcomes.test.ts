@@ -50,6 +50,33 @@ test("Branches and numbers are read together, without the ones of a fork", async
   assert.equal(queries.length, 1);
 });
 
+test("A fresh read does not use the last answer", async () => {
+  const pulls = { 9: [pull(9, { state: "CLOSED" })] };
+  const { queries, read } = gitHub(pulls);
+  const state = async (late?: "fresh") =>
+    (await read("example/app", [9], late).get(9)!)[0].state;
+  assert.equal(await state(), "CLOSED");
+  pulls[9] = [pull(9)];
+  assert.equal(await state(), "CLOSED");
+  assert.equal(queries.length, 1);
+  assert.equal(await state("fresh"), "OPEN");
+});
+
+test("A pull request gives the tasks that it names", async () => {
+  const { read } = gitHub({
+    9: [
+      pull(9, {
+        body: "Asana: https://app.asana.com/0/1/42",
+        closingIssuesReferences: {
+          nodes: [{ url: "https://github.com/example/app/issues/12" }],
+        },
+      }),
+    ],
+  });
+  const [found] = await read("example/app", [9]).get(9)!;
+  assert.deepEqual(found.taskIds, ["42", "example/app#12"]);
+});
+
 test("One number that does not exist hides no other", async () => {
   const { queries, read } = gitHub({ 9: [pull(9)] });
   const found = read("example/app", [9, 404]);

@@ -4,9 +4,11 @@ import {
   worktreeOffer,
   worktreeRemoval,
   type WorktreeList,
+  type WorktreeRemoved,
 } from "../../shared/schema/worktrees.ts";
 import { listWorktrees, removeWorktree } from "../cleanup.ts";
 import { ok, refuse, type Routes } from "../route.ts";
+import { createSizes } from "../sizes.ts";
 import { findWorktree } from "../worktrees.ts";
 
 const wanted = z.object({
@@ -14,12 +16,9 @@ const wanted = z.object({
   orchestrator: orchestratorId,
 });
 
-export const worktrees: Routes = ({
-  directory,
-  findProject,
-  projects,
-  services,
-}) => {
+export const worktrees: Routes = (ducky) => {
+  const { findProject, projects, services } = ducky;
+  const sizes = createSizes();
   // Checks that overlap share one answer. Each reads every worktree.
   let checking: Promise<WorktreeList> | undefined;
   return [
@@ -54,24 +53,41 @@ export const worktrees: Routes = ({
       path: "/api/worktrees",
       answer: async () =>
         ok(
-          await (checking ??= listWorktrees(
-            services,
-            projects,
-            directory,
-          ).finally(() => {
-            checking = undefined;
-          })),
+          await (checking ??= listWorktrees(ducky)
+            .then((list) => {
+              sizes.follow(
+                list.worktrees
+                  .filter((w) => w.group === "safe")
+                  .map((w) => w.id),
+              );
+              return list;
+            })
+            .finally(() => {
+              checking = undefined;
+            })),
         ),
+    },
+    {
+      method: "GET",
+      path: "/api/worktrees/sizes",
+      answer: () => ok(sizes.read()),
     },
     {
       method: "POST",
       path: "/api/worktrees/remove",
       access: { only: "mac", refusal: "Remove worktrees on your Mac." },
-      answer({ value }) {
-        const parsed = worktreeRemoval.safeParse(value);
-        return parsed.success
-          ? removeWorktree(services, projects, directory, parsed.data)
-          : refuse(400, "Choose a worktree from the list.");
+      async answer({ value }) {
+        const { data } = worktreeRemoval.safeParse(value);
+        if (!data) return refuse(400, "Choose a worktree from the list.");
+        // A new list forgets the size of a folder that is gone.
+        const freed = data.missing ? undefined : sizes.of(data.id);
+        const answer = await removeWorktree(ducky, data);
+        if (answer.status !== 200) return answer;
+        const removed: WorktreeRemoved = {
+          removed: true,
+          freed,
+        };
+        return ok(removed);
       },
     },
   ];

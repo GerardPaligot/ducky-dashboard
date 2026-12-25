@@ -1884,3 +1884,36 @@ test("reads the account that posts and who can read the repository", async () =>
   visibility = "OTHER";
   await assert.rejects(readCommenter("example/app"));
 });
+
+test("The state of a task is read again when a decision needs it", async () => {
+  const states: Record<string, string> = { "12": "OPEN" };
+  let completed = false;
+  let reads = 0;
+  const { readTaskState } = createSources(async (command, args) => {
+    reads++;
+    if (command.endsWith("/asana-agent"))
+      // Its title is withheld, but not its state.
+      return { data: { ...task, name: "SILO private", completed } };
+    const state = states[args[2]];
+    if (!state)
+      throw Object.assign(Error(), { stderr: "Could not resolve to an Issue" });
+    return {
+      number: Number(args[2]),
+      title: "Sync",
+      url: "https://github.com/example/app/issues/" + args[2],
+      state,
+      assignees: [],
+    };
+  });
+  assert.equal(await readTaskState("example/app#404"), undefined);
+  for (const id of ["example/app#12", "42"])
+    assert.equal(await readTaskState(id), "open");
+  states["12"] = "CLOSED";
+  completed = true;
+  const before = reads;
+  for (const id of ["example/app#12", "42"]) {
+    assert.equal(await readTaskState(id), "open");
+    assert.equal(await readTaskState(id, true), "complete");
+  }
+  assert.equal(reads, before + 2);
+});

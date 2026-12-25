@@ -361,15 +361,17 @@ Open an agent and read **Changes**. It lists the files that differ from the defa
 
 Open **Worktrees**. It lists every worktree of the enabled projects, including the ones without an agent. Ducky checks them when you open the page, then every five minutes. Checking many worktrees can take a while, and the other pages keep refreshing. Try it in the [demo](http://127.0.0.1:4179/?demo#worktrees).
 
-| Group              | What it holds                                                                                   |
-| ------------------ | ----------------------------------------------------------------------------------------------- |
-| **At risk**        | No activity for seven days, with files that are not committed or commits that are not on GitHub |
-| **Unknown**        | Ducky could not check everything. The row says why                                              |
-| **Folder missing** | Git still lists the worktree, but its folder is gone                                            |
-| **Safe to remove** | Nothing at risk, no running agent, no open pull request and no activity for seven days          |
-| **Waiting**        | No activity for seven days, nothing at risk, and an open pull request                           |
-| **In progress**    | An agent is running or waiting there, or there was activity in the last seven days              |
-| **Kept**           | Nothing at risk, but Ducky does not remove it, for example because it is the main checkout      |
+| Group              | What it holds                                                                                                              |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------- |
+| **At risk**        | Files that are not committed or commits that are not on GitHub, and its work is finished or had no activity for seven days |
+| **Unknown**        | Ducky could not check everything. The row says why                                                                         |
+| **Folder missing** | Git still lists the worktree, but its folder is gone                                                                       |
+| **Safe to remove** | Nothing at risk, no running agent, and its task or pull request is finished                                                |
+| **Waiting**        | No activity for seven days, nothing at risk, and an open task or pull request                                              |
+| **In progress**    | An agent is running or waiting there, or there was activity in the last seven days                                         |
+| **Kept**           | Nothing at risk, but Ducky does not remove it, for example because it is the main checkout                                 |
+
+The work of a worktree is finished when its task is complete, or when its pull request is merged or closed. This includes the worktrees of the reviewers and fixers. A worktree with several tasks waits until all of them are complete, and an open pull request always keeps it. A commit that is newer than the merge is new work, so that pull request does not count. When Ducky cannot read a task, it keeps the worktree. When it knows no task and no pull request, the worktree is safe after seven days without activity.
 
 Activity is the last commit or checkout, the last change of an uncommitted file, or the last update of an agent. Commits count as published when a branch on GitHub or an open pull request has them, or when a merged pull request ended on the same commit.
 
@@ -377,16 +379,18 @@ Ducky also looks for work that no file shows. Commits that are only in `git refl
 
 To clean up, on your Mac:
 
-1. Select worktrees under **Safe to remove** or **Folder missing**, then choose **Remove**.
-2. Read the list and confirm. Everything in the folders is deleted, including the files that Git ignores, such as build output and local settings.
-3. Read the result of each worktree. Ducky checks each one again just before it removes it. If something changed, it keeps the worktree and says why.
+1. Choose **Clean up**. The list has every worktree that is safe to remove, with the reason, the last activity and the size. A completed task has **Remove its worktrees**, which opens the list with only its own.
+2. Clear the ones to keep, then choose **Remove**. Nothing is deleted before. Everything in the folders is deleted, including the files that Git ignores, such as build output and local settings.
+3. Read the result of each worktree and the space that was freed. Ducky checks each one again just before it removes it. If something changed, it keeps the worktree and says why.
+
+You can also select worktrees in the page, under **Safe to remove** or **Folder missing**, and choose **Remove**. Ducky measures the sizes in the background, and you can remove a worktree before its size is known. The freed space is an estimate, because folders can share files on the disk.
 
 Paseo or Orca removes the worktrees that it manages, and also closes their agents and terminals. Paseo may run the teardown commands of the project. Git removes the others. Ducky never forces a removal, and the branches stay.
 
 - Ducky never removes the main checkout, the workspace of a linked project, or a worktree that contains another one.
 - Git and Orca remove a worktree with submodules only by force, so Ducky keeps it unless Paseo manages it.
 - For a missing folder, Git only forgets the entry. Ducky keeps the entry if it still holds staged changes or commits that are nowhere else. If you moved the folder, run `git worktree repair <new path>` in the project instead.
-- A paired device shows the page but cannot remove anything.
+- A paired device shows the page and the list, but cannot remove anything.
 
 ## Send an agent's work to GitHub
 

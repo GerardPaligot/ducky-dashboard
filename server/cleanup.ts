@@ -16,6 +16,7 @@ import {
   type WorktreeRemoval,
 } from "../shared/schema/worktrees.ts";
 import { expandHome, repository as followed } from "./config.ts";
+import { type Context } from "./context.ts";
 import { toolNames, uncheckedTools } from "./messages.ts";
 import {
   defaultBranch,
@@ -27,11 +28,23 @@ import {
   type Catalog,
   type Source,
 } from "./orchestrators/index.ts";
-import { type Projects, type Services } from "./services.ts";
+import {
+  readOwners,
+  type Linked,
+  type Owners,
+  type Standing,
+} from "./owners.ts";
+import { type Projects } from "./services.ts";
 import { inBatches } from "./sources/cache.ts";
 import { type Published, type Push } from "./sources/github.ts";
 import { explain } from "./sources/problems.ts";
 import { alone, busy } from "./worktrees.ts";
+
+// What a cleanup needs from the context.
+type Ducky = Pick<
+  Context,
+  "directory" | "linkedAgents" | "progress" | "projects" | "services"
+>;
 
 const week = 7 * 86_400_000;
 
@@ -100,6 +113,7 @@ interface Facts extends Row {
   running: boolean;
   agents: Catalog["agents"];
   activeAt?: number;
+  committedAt?: number;
   files?: number;
   commits?: number;
   submodules: boolean;
@@ -110,14 +124,22 @@ interface Facts extends Row {
   names: string[];
   pr?: Worktree["pr"];
   manager?: { id: OrchestratorId; path: string };
+  // Absent when they would not change anything.
+  owners?: Owners;
 }
 
 type Checked = Worktree &
-  Pick<Facts, "path" | "missing"> & { root: string; tool?: Facts["manager"] };
+  Pick<Facts, "path" | "missing" | "owners"> & {
+    root: string;
+    tool?: Facts["manager"];
+  };
 
-interface Context {
-  services: Services;
+interface Check {
+  ducky: Ducky;
   catalog: Catalog;
+  agents: Linked;
+  // Before a removal.
+  fresh: boolean;
   assignments: Assignment[];
   publications: Publication[];
   linked: Set<string>;
@@ -425,10 +447,13 @@ function openPR({ head, names }: Facts, github: Published) {
 const hiddenNote =
   "Some commits are only in its history or in a submodule, on no branch that stays. Run git reflog there to find them.";
 
+const noteOf = (standing?: Standing) =>
+  standing && "note" in standing ? standing.note : undefined;
+
 function classify(
   facts: Facts,
   now: number,
-): Pick<Worktree, "group" | "note" | "removable"> {
+): Pick<Worktree, "group" | "note" | "reason" | "removable"> {
   const { keep, problem, locked, branch, commits, activeAt = 0 } = facts;
   if (facts.missing) {
     const note =
@@ -449,20 +474,26 @@ function classify(
     removable: false,
   });
   if (facts.running) return stays("active", worktreeReasons.occupied);
-  if (now - activeAt < week) return stays("active");
+  const standing = facts.owners?.standing;
+  const finished = standing?.kind === "finished";
+  if (!finished && now - activeAt < week) return stays("active");
   if (problem) return stays("unknown", problem);
   if (facts.files || commits)
     return stays("risk", facts.hidden ? hiddenNote : undefined);
   if (facts.pr) return stays("waiting");
   if (keep) return stays("kept", keep);
-  return { group: "safe", removable: true };
+  if (standing?.kind === "unsure") return stays("unknown", standing.note);
+  if (standing?.kind === "open") return stays("waiting", standing.note);
+  const reason = finished ? standing.reason : "inactive";
+  return { group: "safe", reason, removable: true };
 }
 
 async function checkRepository(
-  context: Context,
+  context: Check,
   { source, root, rows }: Repository,
 ): Promise<Checked[]> {
-  const { services, catalog, assignments, linked, folders, unlisted } = context;
+  const { ducky, catalog, assignments, linked, folders, unlisted } = context;
+  const { services } = ducky;
   const { repository } = source.project;
   const down = [...catalog.errors];
   const managers = new Map<string, NonNullable<Facts["manager"]>>();
@@ -565,13 +596,23 @@ async function checkRepository(
     } catch {
       facts.problem ??= unreadable;
     }
-    if (!/^0+$/.test(row.head))
+    if (!/^0+$/.test(row.head)) {
+      facts.committedAt = await read(
+        root,
+        "log",
+        "-1",
+        "--format=%ct",
+        row.head,
+      )
+        .then((seconds) => Number(seconds) * 1000)
+        .catch(() => undefined);
       facts.commits = await readCommits(root, base, upstreams, facts).catch(
         () => {
           facts.problem ??= unreadable;
           return undefined;
         },
       );
+    }
     const updates = facts.agents
       .map((a) => Date.parse(a.updatedAt))
       .filter(Number.isFinite);
@@ -594,8 +635,25 @@ async function checkRepository(
         .catch((error: unknown) => {
           failure = error;
         });
+  const owners = repository
+    ? await readOwners(
+        ducky,
+        context.agents,
+        // The others stay, whatever their tasks say.
+        all
+          .filter((f) => !f.missing && !f.running && !f.keep)
+          .map((f) => ({
+            ...{ id: f.id, repository, branch: f.branch },
+            names: f.names.filter((name) => "origin/" + name !== base),
+            agents: f.agents.map((a) => a.id),
+            committedAt: f.committedAt,
+          })),
+        context.fresh,
+      )
+    : new Map<string, Owners>();
   const now = Date.now();
   return all.map((facts) => {
+    facts.owners = owners.get(facts.id);
     if (!github) {
       // A missing folder with a branch loses nothing, whatever GitHub has.
       if (!facts.missing)
@@ -623,6 +681,10 @@ async function checkRepository(
       commits: facts.commits,
       agents: facts.agents,
       pr: facts.pr,
+      taskIds: facts.owners && [
+        ...new Set([...facts.owners.tasks, ...facts.owners.named]),
+      ],
+      owners: facts.owners,
       // Git forgets an entry without a folder, whoever made it.
       manager: missing ? undefined : manager?.id,
       tool: missing ? undefined : manager,
@@ -631,19 +693,17 @@ async function checkRepository(
 }
 
 // Checks every worktree, or only the one with this id.
-async function check(
-  services: Services,
-  projects: Projects,
-  catalog: Catalog,
-  only?: string,
-) {
+async function check(ducky: Ducky, catalog: Catalog, only?: string) {
+  const { projects } = ducky;
   const { repositories, errors, folders, unlisted } = await findRepositories(
     catalog,
     projects,
   );
   const context = {
-    services,
+    ducky,
     catalog,
+    agents: await ducky.linkedAgents(catalog),
+    fresh: !!only,
     assignments: projects.allAssignments(),
     publications: projects.publications(),
     linked: new Set(projects.all().map((p) => p.workspaceId)),
@@ -662,12 +722,30 @@ async function check(
   return { worktrees: found.flat(), errors };
 }
 
-export async function listWorktrees(
-  services: Services,
-  projects: Projects,
-  directory: () => Promise<Catalog>,
-): Promise<WorktreeList> {
-  return worktreeList.parse(await check(services, projects, await directory()));
+// A reviewer can know only the pull request. Its task is the one of the worktree where
+// the pull request was made.
+function shareTasks(rows: Checked[]) {
+  const tasks = new Map<string, string[]>();
+  for (const { owners } of rows)
+    for (const pull of owners?.pulls ?? [])
+      tasks.set(pull, [...(tasks.get(pull) ?? []), ...owners!.tasks]);
+  return rows.map((row) =>
+    row.taskIds?.length
+      ? row
+      : {
+          ...row,
+          taskIds: [
+            ...new Set(
+              row.owners?.pulls.flatMap((pull) => tasks.get(pull) ?? []),
+            ),
+          ],
+        },
+  );
+}
+
+export async function listWorktrees(ducky: Ducky): Promise<WorktreeList> {
+  const { worktrees, errors } = await check(ducky, await ducky.directory());
+  return worktreeList.parse({ worktrees: shareTasks(worktrees), errors });
 }
 
 function refusal(row: Checked, { head, missing }: WorktreeRemoval) {
@@ -679,13 +757,12 @@ function refusal(row: Checked, { head, missing }: WorktreeRemoval) {
   if (row.files) return "It has files that are not committed.";
   if (row.commits) return "It has commits that are not on GitHub.";
   if (row.pr) return "Its pull request is open.";
-  return "It was used in the last 7 days.";
+  return noteOf(row.owners?.standing) ?? "It was used in the last 7 days.";
 }
 
 // GitHub took a while to answer. Git keeps new files by itself, but not the rest.
 async function changed(
-  projects: Projects,
-  directory: () => Promise<Catalog>,
+  { directory, projects }: Ducky,
   { id, path, root, head, missing }: Checked,
 ) {
   const catalog = await directory();
@@ -708,16 +785,15 @@ const isWhole = (id: string) =>
   );
 
 export function removeWorktree(
-  services: Services,
-  projects: Projects,
-  directory: () => Promise<Catalog>,
+  ducky: Ducky,
   request: WorktreeRemoval,
 ): Promise<{ status: number; body: { removed: true } | { error: string } }> {
   const kept = (error: string) => ({ status: 409, body: { error } });
   const unsure = (error: string) => ({ status: 502, body: { error } });
   return alone(request.id, async () => {
-    const found = await directory()
-      .then((catalog) => check(services, projects, catalog, request.id))
+    const found = await ducky
+      .directory()
+      .then((catalog) => check(ducky, catalog, request.id))
       .catch(() => undefined);
     if (!found)
       return kept(
@@ -732,13 +808,15 @@ export function removeWorktree(
       );
     const reason =
       refusal(row, request) ??
-      (await changed(projects, directory, row).catch(
+      (await changed(ducky, row).catch(
         () => "Ducky could not check it again.",
       ));
     if (reason) return kept(reason + " Ducky kept this worktree.");
 
     const { path, root, tool } = row;
-    const orchestrator = services.orchestrators.find((o) => o.id === tool?.id);
+    const orchestrator = ducky.services.orchestrators.find(
+      (o) => o.id === tool?.id,
+    );
     // The answer proves nothing. Only the folder and the list of Git do.
     await (
       tool && orchestrator

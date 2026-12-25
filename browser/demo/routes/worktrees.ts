@@ -9,9 +9,11 @@ import {
   type WorktreeList,
   type WorktreeOffer,
   type WorktreeRemoval,
+  type WorktreeRemoved,
+  type WorktreeSizes,
 } from "../../../shared/schema/worktrees.ts";
 import { ago, days, notes, pullUrl } from "../data/basics.ts";
-import { titles } from "../data/tasks.ts";
+import { githubTasks, titles } from "../data/tasks.ts";
 import { Refusal, type Call, type Route } from "../route.ts";
 import { changed, read } from "../state.ts";
 import { pullOf } from "./pulls.ts";
@@ -37,6 +39,30 @@ let list: Worktree[] = (
       activeAt: days(41),
       files: 0,
       commits: 1,
+    },
+    // The two of a completed task.
+    {
+      id: "/work/worktrees/notes-cursor-tests",
+      project: "Notes",
+      branch: "test/cursor-after-sync",
+      group: "risk",
+      activeAt: ago(190),
+      files: 0,
+      commits: 4,
+      taskIds: [githubTasks[3].id],
+    },
+    {
+      id: "/work/worktrees/notes-cursor",
+      project: "Notes",
+      branch: "fix/cursor-after-sync",
+      group: "safe",
+      reason: "task-complete",
+      removable: true,
+      activeAt: ago(200),
+      files: 0,
+      commits: 0,
+      taskIds: [githubTasks[3].id],
+      manager: "paseo",
     },
     {
       id: "/work/worktrees/android-tracker-rules",
@@ -64,6 +90,7 @@ let list: Worktree[] = (
       id: "/work/worktrees/android-downloads",
       branch: "fix/download-progress",
       group: "safe",
+      reason: "pr-merged",
       removable: true,
       activeAt: days(9),
       files: 0,
@@ -75,6 +102,7 @@ let list: Worktree[] = (
       id: busyWorktree,
       branch: "ui/tab-colors",
       group: "safe",
+      reason: "pr-closed",
       removable: true,
       activeAt: days(14),
       files: 0,
@@ -86,6 +114,7 @@ let list: Worktree[] = (
       project: "Notes",
       branch: "search-in-notes",
       group: "safe",
+      reason: "inactive",
       removable: true,
       activeAt: days(22),
       files: 0,
@@ -136,7 +165,23 @@ let list: Worktree[] = (
   ...worktree,
 }));
 
-async function remove(id: string) {
+// The last one is still measured when the page asks for the first time.
+const sizes: Record<string, number> = {
+  "/work/worktrees/notes-cursor": 412e6,
+  "/work/worktrees/android-downloads": 3.4e9,
+  [busyWorktree]: 2.9e9,
+  "/work/worktrees/notes-search": 96e6,
+};
+let measuring = true;
+
+function measure(): WorktreeSizes {
+  const shown = Object.entries(sizes).slice(0, measuring ? -1 : undefined);
+  const answer = { sizes: Object.fromEntries(shown), measuring };
+  measuring = false;
+  return answer;
+}
+
+async function remove(id: string): Promise<WorktreeRemoved> {
   await new Promise((resolve) => setTimeout(resolve, 900));
   const busy = id === busyWorktree;
   list = busy
@@ -145,6 +190,7 @@ async function remove(id: string) {
           ? {
               ...w,
               group: "active",
+              reason: undefined,
               removable: false,
               files: 1,
               activeAt: ago(0),
@@ -154,6 +200,7 @@ async function remove(id: string) {
     : list.filter((w) => w.id !== id);
   changed();
   if (busy) throw new Refusal(409, "It has a new file that is not committed.");
+  return { removed: true, freed: sizes[id] };
 }
 
 export const worktrees: Route[] = [
@@ -184,6 +231,7 @@ export const worktrees: Route[] = [
       errors: [],
     }),
   },
+  { method: "GET", path: "/api/worktrees/sizes", answer: measure },
   {
     method: "POST",
     path: "/api/worktrees/remove",

@@ -25,6 +25,7 @@ import {
 import { MergeButton, MergeState } from "../components/Merge.tsx";
 import { Publish } from "../components/Publish.tsx";
 import { TaskRelations, TaskState } from "../components/TaskState.tsx";
+import { TaskCleanup } from "../components/TaskCleanup.tsx";
 import { RunDetails, TaskWorkflow } from "../components/TaskWorkflow.tsx";
 import { Checks, Kept, Status } from "../components/ui.tsx";
 import { reviewLabel, unresolvedLabel } from "../lib/labels.ts";
@@ -364,6 +365,7 @@ function Details({
             {entry.value.author && " · Opened by " + entry.value.author}
             <TaskState task={entry.value} data={data} />
           </p>
+          <TaskCleanup task={entry.value} />
           <TaskWorkflow taskId={entry.value.id} />
           <Conflicts
             prs={taskPRs(entry.value.id, data)}
