@@ -229,10 +229,11 @@ A workflow says once which bot continues when another one finishes. A task then 
 1. Open a project and choose **Workflow**. Drag a bot to a trigger, or choose it in the menu of the trigger.
    - **A pull request opens** takes a bot that reviews a pull request.
    - **A review has findings** takes **The bot that wrote the code**, or a bot that addresses feedback. It needs a reviewer that can [post its findings on GitHub](#post-the-review-on-github).
+   - **A pull request has conflicts** takes **The bot that wrote the code**, or a bot with the job **Fix conflicts**. It is not a step, because conflicts can come at any time. It is empty at first.
    - An empty trigger starts nothing.
 2. To let Ducky ask for the pull request, select **Open the pull request without asking me**. Otherwise the workflow waits until you choose **Open PR**. The agent opens nothing if its work is not finished, if it has a question or if a check fails. The task then needs you.
 3. Turn the workflow of the project on. It is off at first.
-4. Start a bot that writes code on a task. **Follow the workflow** is on, and you can turn it off for this task. The form lists the next steps with their bots and prompts. Ducky adds only the number of the pull request, its commit and the findings, because they are not known yet.
+4. Start a bot that writes code on a task. **Follow the workflow** is on, and you can turn it off for this task. The form lists the next steps with their bots and prompts, and apart from them what happens **If it gets conflicts**. Ducky adds only the number of the pull request, its commit and the findings, because they are not known yet.
 
 The task shows its steps, the step it is at and what it waits for. The steps continue without an open page.
 
@@ -240,10 +241,19 @@ The task shows its steps, the step it is at and what it waits for. The steps con
 - If the review posted findings, they are sent once. After the fix, the task is ready for you, with the number of findings that stay open. Ducky never starts a second round and never merges.
 - You receive one notification, when the task is ready or when the workflow stops. An agent that finished does not need you while the next step can start.
 - The workflow stops and says why if an agent fails or is stopped, if the pull request is closed, if someone else pushes to it, if an account or a model is not available, or after 14 days. You can then do the next step by hand. If GitHub, Asana, Paseo or Orca does not answer, it waits.
-- **Stop the workflow** ends it for one task. The agent that is working continues.
+- **Stop the workflow** ends it for one task, also when the task is ready. The agent that is working continues. **Dismiss** only takes a ready task out of **Needs attention**. Ducky still watches its pull request for conflicts.
 - A change of the workflow or of a bot applies to the next tasks. If you delete a bot, its trigger becomes empty.
 - At most three agents that Ducky starts by itself run at the same time, planned ones included. **Start planned agents** in [Settings](http://127.0.0.1:4179/#settings) also pauses every workflow.
 - The workflow acts only on a task that you started with **Follow the workflow**, and only on its own pull request. A comparison has no workflow.
+
+If the workflow has a bot for conflicts, the pull request is watched from the moment it opens until it is merged or closed, also after 14 days and after the task is ready:
+
+- Ducky starts the bot when GitHub says that there are conflicts. Conflicts before the review are solved first. During a review or a fix of its findings, Ducky waits for the end. The bot works with the same rules as [**Fix conflicts**](#fix-the-conflicts-of-a-pull-request).
+- The task shows **Fixing conflicts**, the bot and how many times it started. Meanwhile, the task and the pull request do not need you, and you get no notification about the conflicts. Then the task is ready again and says that conflicts were solved after the review. There is no second review.
+- The workflow stops, and the task needs you, if the agent pushes nothing, if a check fails, or if the conflicts are still there two minutes after its end. A workflow that stopped never starts again. You can choose **Fix conflicts** yourself.
+- Ducky starts it at most three times for one pull request, and never twice for the same commits of the pull request and the base branch.
+- Ducky does not start it while an agent that you asked for solves the conflicts, while another agent works on the branch, for a draft, or for a pull request that builds on another one.
+- If you turn off the workflow of the project, or **Start planned agents**, no new fix starts, also for a task that already started. The conflicts then need you as before.
 
 ### Compare two agents on one task
 

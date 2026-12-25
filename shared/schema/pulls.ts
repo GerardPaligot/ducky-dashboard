@@ -6,6 +6,8 @@ const ci = z.enum(["pending", "passed", "failed", "unknown"]);
 export const pr = z.object({
   headRefOid: text.optional(),
   baseRefName: text.optional(),
+  // The commit of its base branch. Absent when Ducky could not read it.
+  baseRefOid: text.optional(),
   // Its base is the default branch. Absent when Ducky could not read it.
   intoDefault: z.boolean().optional(),
   number: z.number(),

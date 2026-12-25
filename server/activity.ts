@@ -5,7 +5,12 @@ import { type PR } from "../shared/schema/pulls.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { planItem } from "../shared/plans.ts";
 import { issueRepository, taskName } from "../shared/tasks.ts";
-import { followedAs, runItem } from "../shared/workflows.ts";
+import {
+  followedAs,
+  handlesConflicts,
+  needsLook,
+  runItem,
+} from "../shared/workflows.ts";
 
 // What the previous refresh showed. Stored, so a restart repeats nothing.
 export type Seen = {
@@ -27,8 +32,9 @@ export type Seen = {
   lists?: string[];
   // The plans that needed the owner, and those that Ducky started.
   plans?: { attention: string[]; started: string[] };
-  // The workflows that ended.
+  // The workflows that ended, and those of them whose task was ready.
   workflows?: string[];
+  ready?: string[];
 };
 
 export type Found = Omit<Activity, "id" | "at">;
@@ -66,6 +72,29 @@ export async function compare(
     prs: {},
     tasks: seen?.tasks ?? [],
   };
+  const ended = (data.workflows?.runs ?? []).filter(
+    (run) => run.state.kind !== "waiting",
+  );
+  next.workflows = ended.map((run) => run.id);
+  next.ready = ended.flatMap(({ id, state }) =>
+    state.kind === "ready" ? [id] : [],
+  );
+  // A task that was ready can stop later, when its conflicts cannot be solved.
+  const told = (id: string) =>
+    seen?.workflows?.includes(id) &&
+    (!seen.ready?.includes(id) || next.ready!.includes(id));
+  // Its notification is also about the conflicts that it could not solve.
+  const gaveUp = new Set(
+    ended
+      .filter(
+        (run) =>
+          needsLook(run) &&
+          !told(run.id) &&
+          run.state.kind === "stopped" &&
+          run.state.step === "conflicts",
+      )
+      .map((run) => run.pull?.url.toLowerCase()),
+  );
   for (const agent of data.agents) {
     // Stored even when it is cleared, so showing the agent again is not news.
     const need = agentOutcome(agent);
@@ -110,7 +139,9 @@ export async function compare(
           kind === "pr-requested"
         : kind === "pr-conflicts"
           ? // A first answer can be about an old conflict.
-            before.conflicts === false
+            before.conflicts === false &&
+            !handlesConflicts(pr, data) &&
+            !gaveUp.has(pr.url.toLowerCase())
           : !before.kinds.includes(kind);
       if (news) found.push({ kind, item, title: pr.title, url: pr.url });
     }
@@ -185,13 +216,9 @@ export async function compare(
       -startLimit,
     ),
   };
-  const ended = (data.workflows?.runs ?? []).filter(
-    (run) => run.state.kind !== "waiting",
-  );
-  next.workflows = ended.map((run) => run.id);
   if (seen)
-    for (const { dismissed, id, pull, state, title } of ended)
-      if (!dismissed && !seen.workflows?.includes(id))
+    for (const { id, pull, state, title } of ended.filter(needsLook))
+      if (!told(id))
         found.push({
           kind: state.kind === "ready" ? "workflow-ready" : "workflow-stopped",
           item: runItem(id),

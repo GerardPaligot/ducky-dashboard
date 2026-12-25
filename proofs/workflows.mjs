@@ -41,6 +41,7 @@ const parts = (map) => ({
 
 const opens = "A pull request opens";
 const found = "A review has findings";
+const conflicts = "A pull request has conflicts";
 
 // The project of the demo with a workflow, and one without.
 await proveDemo(async (demo) => {
@@ -65,6 +66,7 @@ await proveDemo(async (demo) => {
   assert.equal(await opening.isChecked(), false);
   assert.equal(await chosen(opens), "No bot");
   assert.equal(await chosen(found), "The bot that wrote the code");
+  assert.equal(await chosen(conflicts), "No bot");
   await trigger(opens).getByText("Empty. It starts nothing.").waitFor();
   await trigger(found).getByText("No bot reviews the pull request").waitFor();
   await map.getByText("A change applies to the next tasks.").waitFor();
@@ -93,6 +95,19 @@ await proveDemo(async (demo) => {
     .waitFor();
   assert.equal(await chosen(opens), "Taster");
   await views("refused", map, trigger(opens));
+  await chip("Mender").dragTo(trigger(conflicts));
+  await trigger(conflicts)
+    .getByText(
+      "“A pull request has conflicts” needs a bot with the job “Fix conflicts”. The job of Mender is “Address feedback”.",
+    )
+    .waitFor();
+  assert.deepEqual(await menu(conflicts).locator("option").allTextContents(), [
+    "No bot",
+    "The bot that wrote the code",
+    "Untangler",
+  ]);
+  assert.equal(await chosen(conflicts), "Untangler");
+  await views("conflicts", map, trigger(conflicts));
   await chip("Quiet taster").dragTo(trigger(opens));
   await trigger(opens).locator(".slot").getByText("Quiet taster").waitFor();
   assert.equal(await trigger(opens).getByRole("alert").count(), 0);
@@ -149,6 +164,14 @@ await proveDemo(async (demo) => {
     "Review it",
     "Fix the findings",
   ]);
+  const apart = dialog.getByRole("list", { name: "If it gets conflicts" });
+  await apart.getByText("Untangler").waitFor();
+  await apart.locator("summary").click();
+  assert.deepEqual(
+    [...new Set(await apart.locator("mark").allTextContents())].sort(),
+    ["<commit of the pull request>", "<number of the pull request>"],
+  );
+  await views("form-conflicts", dialog, apart);
   await dialog.getByText("sample-owner will post the comments").waitFor();
   const review = steps.getByRole("listitem").nth(1);
   await review.locator("summary").click();
@@ -225,6 +248,35 @@ await proveDemo(async (demo) => {
   await panel.getByText("The agent of the review failed.").waitFor();
   await views("stopped", dialog, panel);
 
+  // The conflicts of one are being solved, one is ready again and one stopped.
+  const solver = panel.getByRole("list", { name: "If it gets conflicts" });
+  await visit("projects/recipes/tasks/example%2Frecipes%2335");
+  await panel.getByText("Fixing conflicts", { exact: true }).waitFor();
+  await solver.getByText("Untangler").waitFor();
+  await solver.getByText("Started 1 of at most 3 times").waitFor();
+  await views("conflicts-running", dialog, panel);
+  await visit("projects/recipes/tasks/example%2Frecipes%2337");
+  await panel.getByText("the agent pushed nothing").waitFor();
+  await panel.getByText("You can still choose Fix conflicts").waitFor();
+  await dialog
+    .getByRole("button", { name: "Fix conflicts", exact: true })
+    .click({ trial: true });
+  await views("conflicts-stopped", dialog, panel);
+  await visit("projects/recipes/tasks/example%2Frecipes%2336");
+  await panel
+    .getByText("Conflicts were solved after the review.", { exact: false })
+    .waitFor();
+  await views("conflicts-solved", dialog, panel);
+  // A ready one can leave the list and go on, or stop.
+  await button("Dismiss").click();
+  await button("Dismiss").waitFor({ state: "detached" });
+  await solver.getByText("Watching").waitFor();
+  await button("Stop the workflow").click();
+  await solver.getByText("Off", { exact: true }).waitFor();
+  assert.equal(await button("Stop the workflow").count(), 0);
+  // The demo starts over.
+  await visit("projects/recipes/tasks/example%2Frecipes%2334");
+
   // Each of them is one entry, without its agents, and opens its task.
   await page.keyboard.press("Escape");
   await tabs.getByText("Attention").click();
@@ -233,6 +285,10 @@ await proveDemo(async (demo) => {
   assert.deepEqual(await cards.locator(".status").allTextContents(), [
     "Ready for you",
     "Workflow stopped",
+    "Ready for you",
+    "Workflow stopped",
+    // The one whose conflicts are being solved needs nobody.
+    "Has conflicts",
   ]);
   await views("board", map, needs);
   await button("Attention").first().click();

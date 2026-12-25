@@ -71,6 +71,9 @@ export type LaunchRequest = z.infer<typeof launchRequest>;
 
 const prompt = text.min(1).max(promptLimit.project);
 
+// How many times Ducky fixes the conflicts of one pull request.
+export const conflictLimit = 3;
+
 // What continues the work of a launch. Its prompts have blanks for what is not known
 // yet: the number of the pull request, its commit and the findings.
 export const nextSteps = z.strictObject({
@@ -79,6 +82,12 @@ export const nextSteps = z.strictObject({
   review: launchRequest.extend({ prompt }).optional(),
   // Without a bot, it goes to the agent that wrote the code.
   fix: launchRequest.extend({ prompt }).optional(),
+  // It can start several times, each time with the next ID. A restored database can
+  // hold fewer of them.
+  conflicts: launchRequest
+    .omit({ requestId: true })
+    .extend({ prompt, requestIds: z.array(z.uuid()).max(conflictLimit) })
+    .optional(),
 });
 
 export type NextSteps = z.infer<typeof nextSteps>;
@@ -113,6 +122,8 @@ export const assignment = z.object({
   planned: z.boolean().optional(),
   // The workflow that started it, without a click.
   workflow: z.uuid().optional(),
+  // The commit of the base branch that a workflow found in conflict with `revision`.
+  baseRevision: commitId.optional(),
   // The robot comments that were sent, and how many comments each thread had.
   findings: z
     .array(z.object({ id: z.number(), comments: z.number() }))

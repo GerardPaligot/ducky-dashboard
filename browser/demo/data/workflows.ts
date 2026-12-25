@@ -10,7 +10,11 @@ import {
 import { type PR } from "../../../shared/schema/pulls.ts";
 import { type Snapshot } from "../../../shared/schema/snapshot.ts";
 import { type Task } from "../../../shared/schema/tasks.ts";
-import { type RunState } from "../../../shared/schema/workflows.ts";
+import {
+  type Result,
+  type RunState,
+  type StepId,
+} from "../../../shared/schema/workflows.ts";
 import { ago, commitId } from "./basics.ts";
 
 // A project whose bots continue the work of each other. Nothing here is in the other
@@ -66,9 +70,12 @@ export const bots = [
   }),
   bot("Quiet taster", { picture: "fish", job: "reviewer", settings: claude }),
   bot("Mender", { picture: "snail", job: "review-fixer" }),
+  bot("Untangler", { picture: "fish", job: "conflict-fixer" }),
 ];
 
-const [writer, reviewer] = bots;
+const writer = bots[0];
+const reviewer = bots[1];
+const solver = bots.at(-1)!;
 
 const none = { tasks: [], unchecked: 0 };
 
@@ -91,7 +98,11 @@ const stages: {
   task: Task;
   pull: number;
   state: RunState;
+  // Only once every step ended.
+  result?: Result;
   reviewed: Agent["status"];
+  // The agent that solves its conflicts, or did.
+  solving?: Agent["status"];
 }[] = [
   {
     id: "10000000-0000-4000-8000-000000000001",
@@ -119,6 +130,39 @@ const stages: {
     },
     reviewed: "failed",
   },
+  {
+    id: "10000000-0000-4000-8000-000000000004",
+    task: task(35, "Sort recipes by season"),
+    pull: 45,
+    state: { kind: "waiting", step: "conflicts" },
+    result: { open: 0 },
+    reviewed: "done",
+    solving: "running",
+  },
+  {
+    id: "10000000-0000-4000-8000-000000000005",
+    task: task(36, "Share a recipe as a link"),
+    pull: 46,
+    state: { kind: "ready", at: ago(6), open: 0, solved: true },
+    result: { open: 0, solved: true },
+    reviewed: "done",
+    solving: "done",
+  },
+  {
+    id: "10000000-0000-4000-8000-000000000006",
+    task: task(37, "Remember the last portion size"),
+    pull: 47,
+    state: {
+      kind: "stopped",
+      step: "conflicts",
+      reason:
+        "The conflicts are still there, and the agent pushed nothing. Read its answer.",
+      at: ago(9),
+    },
+    result: { open: 0 },
+    reviewed: "done",
+    solving: "done",
+  },
 ];
 
 export const tasks = [
@@ -140,7 +184,7 @@ export const prs = stages.map(({ task, pull }): PR => ({
   checks: [{ name: "Unit tests", status: "passed" }],
   review: "pending",
   mine: true,
-  conflicts: false,
+  conflicts: pull === 45 || pull === 47,
   mergeState: "approval",
   unresolved: pull === 43 ? 1 : 0,
   updatedAt: ago(15),
@@ -156,13 +200,34 @@ export const threads: Record<string, Thread[]> = {
   })),
 };
 
-// The two agents of each task, and their launches.
-const workers = stages.flatMap(({ id, task, pull, reviewed }) =>
+type Part = [
+  step: StepId,
+  requestId: string,
+  bot: Bot,
+  profile: ProfileId,
+  status: Agent["status"],
+  minutes: number,
+];
+
+// The agents of each task, and their launches.
+const workers = stages.flatMap(({ id, task, pull, reviewed, solving }) =>
   (
     [
       ["code", id, writer, "auto", "done", 95],
       ["review", crypto.randomUUID(), reviewer, "reviewer", reviewed, 30],
-    ] as const
+      ...(solving
+        ? [
+            [
+              "conflicts",
+              crypto.randomUUID(),
+              solver,
+              "conflict-fixer",
+              solving,
+              10,
+            ],
+          ]
+        : []),
+    ] as Part[]
   ).map(([step, requestId, bot, profile, status, minutes]) => ({
     run: id,
     step,
@@ -172,7 +237,10 @@ const workers = stages.flatMap(({ id, task, pull, reviewed }) =>
       canStop: true,
       canOpen: false,
       launchId: requestId,
-      title: step === "code" ? task.title : "Review #" + pull,
+      title:
+        step === "code"
+          ? task.title
+          : (step === "review" ? "Review #" : "Fix conflicts of #") + pull,
       workspace: { id: `recipes-${pull}-${step}`, name: task.title },
       branch: step === "code" ? "recipes-" + pull : undefined,
       prNumber: pull,
@@ -185,7 +253,12 @@ const workers = stages.flatMap(({ id, task, pull, reviewed }) =>
       taskLinks: [{ taskId: task.id, via: "agent" }],
       status,
       unread: status !== "running",
-      stage: status === "running" ? "Reading the change" : undefined,
+      stage:
+        status === "running"
+          ? step === "conflicts"
+            ? "Merging the base branch"
+            : "Reading the change"
+          : undefined,
       updatedAt: ago(status === "running" ? 2 : minutes),
     } satisfies Agent,
     assignment: {
@@ -194,7 +267,7 @@ const workers = stages.flatMap(({ id, task, pull, reviewed }) =>
       workspaceId: `recipes-${pull}-${step}`,
       taskId: task.id,
       botId: bot.id,
-      profile: profile as ProfileId,
+      profile,
       orchestrator: "paseo",
       provider: bot.settings.provider,
       prNumber: step === "code" ? undefined : pull,
@@ -218,9 +291,10 @@ export const workflows: NonNullable<Snapshot["workflows"]> = {
       openPR: true,
       review: reviewer.id,
       fix: "author",
+      conflicts: solver.id,
     },
   ],
-  runs: stages.map(({ id, task, pull, state }) => ({
+  runs: stages.map(({ id, task, pull, state, result }) => ({
     id,
     projectId: project.id,
     taskId: task.id,
@@ -229,6 +303,13 @@ export const workflows: NonNullable<Snapshot["workflows"]> = {
     createdAt: ago(105),
     pull: { number: pull, url: link(pull) },
     state,
+    result,
+    conflicts: {
+      by: solver.id,
+      requestIds: workers
+        .filter((w) => w.run === id && w.step === "conflicts")
+        .map((w) => w.assignment.requestId),
+    },
     steps: [
       { id: "code", by: writer.id, requestId: id },
       { id: "open", by: "author", requestId: crypto.randomUUID() },

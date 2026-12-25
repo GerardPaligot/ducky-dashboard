@@ -21,8 +21,10 @@ import { type AccountChoices } from "../shared/schema/accounts.ts";
 import { type AuthorOffer } from "../shared/schema/conflicts.ts";
 import {
   approvedLaunch,
+  conflictLimit,
   type ApprovedLaunch,
   type Assignment,
+  type NextSteps,
 } from "../shared/schema/launch.ts";
 import { profiles } from "../shared/schema/profiles.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
@@ -280,6 +282,8 @@ export type Planning = {
   // link it yet, and one from another branch is refused.
   workflow?: string;
   branch?: string;
+  // The commit of the base branch, for a fix of conflicts.
+  baseRevision?: string;
   // The robot comments that its prompt names.
   sending?: number[];
   // When the owner clicked.
@@ -297,7 +301,7 @@ async function checkSteps(
   project: DuckyProject,
   request: ApprovedLaunch,
 ): Promise<{ status: number; error: string } | undefined> {
-  const { open, review, fix } = request.workflow!;
+  const { open, review, fix, conflicts } = request.workflow!;
   const refuse = (status: number, error: string) => ({ status, error });
   const base = await defaultBranch(project.sourceId);
   if (!base) return refuse(409, "Set origin/HEAD before launching a worktree.");
@@ -316,6 +320,7 @@ async function checkSteps(
       open: open?.requestId ?? "",
       review: review?.requestId ?? "",
       fix: fix?.requestId ?? "",
+      conflicts: conflicts?.requestIds ?? [],
     },
   });
   // Without the fields that are absent.
@@ -474,14 +479,18 @@ export async function launch(
         400,
         "Only a new agent that writes code from a task can follow the workflow.",
       );
-    const { open, review, fix } = request.workflow;
-    const ids = [open, review, fix].flatMap((step) => step?.requestId ?? []);
-    const others = workflows
-      .runs()
-      .flatMap(({ next }) => [next.open, next.review, next.fix]);
+    const idsOf = ({ open, review, fix, conflicts }: NextSteps) => [
+      ...[open, review, fix].flatMap((step) => step?.requestId ?? []),
+      ...(conflicts?.requestIds ?? []),
+    ];
+    const { conflicts } = request.workflow;
+    if (conflicts && conflicts.requestIds.length !== conflictLimit)
+      return error(400, "Check the launch options and instructions.");
+    const ids = idsOf(request.workflow);
+    const others = workflows.runs().flatMap(({ next }) => idsOf(next));
     if (
       new Set([requestId, ...ids]).size <= ids.length ||
-      others.some((step) => step && ids.includes(step.requestId)) ||
+      others.some((id) => ids.includes(id)) ||
       ids.some((id) => projects.assignment(id) ?? projects.publication(id))
     )
       return error(409, "This launch ID was already used.");
@@ -491,12 +500,26 @@ export async function launch(
     if (refused) return error(refused.status, refused.error);
   }
   const { branch } = planning;
+  const conflicts = profile === "conflict-fixer";
+  // A workflow reads the pull request again and decides again, instead of asking the
+  // owner to do it.
+  const solving = conflicts && !!planning.workflow;
+  const stale = solving ? 502 : 409;
   const isOurs = (found?: PR) =>
     found?.branch === branch && found?.isCrossRepository === false;
   let data: Pick<Snapshot, "tasks" | "prs" | "errors">;
   let pr: PR | undefined;
   let title = "";
-  if (taskId) {
+  if (solving) {
+    // The pull request can stay open after its task is completed, and then no list
+    // holds the task. The approved prompt needs nothing from it.
+    data = { tasks: [], prs: [], errors: {} };
+    try {
+      pr = await services.readOpenPR(project.repository, prNumber!);
+    } catch (problem) {
+      return error(502, unreadPull(explain("GitHub", problem)));
+    }
+  } else if (taskId) {
     const result = await context(
       services,
       project,
@@ -552,7 +575,7 @@ export async function launch(
     pr = found ?? undefined;
   }
   if (branch && !isOurs(pr))
-    return error(409, "The pull request of this task is no longer open.");
+    return error(stale, "The pull request of this task is no longer open.");
   if (findings && pr && pr.headRefOid !== revision)
     return error(409, newCommit);
   if (
@@ -560,7 +583,7 @@ export async function launch(
     (!pr || pr.number !== prNumber || (revision && pr.headRefOid !== revision))
   )
     return error(
-      409,
+      stale,
       "Refresh the project and check the pull request revision.",
     );
   if (
@@ -571,7 +594,6 @@ export async function launch(
       409,
       "Feedback fixes require a current head branch in this repository.",
     );
-  const conflicts = profile === "conflict-fixer";
   if (conflicts && (!revision || !pr || !canFixFeedback(pr) || !pr.baseRefName))
     return error(
       409,
@@ -671,13 +693,15 @@ export async function launch(
       ? "Ducky could not check the pull request. " + unread
       : now?.headRefOid !== revision || now?.baseRefName !== pr!.baseRefName
         ? "The pull request changed."
-        : conflicts &&
-          now?.conflicts === false &&
-          "GitHub reports no conflict any more.";
+        : conflicts && now?.conflicts === false
+          ? "GitHub reports no conflict any more."
+          : solving &&
+            !now?.conflicts &&
+            "GitHub has not decided if it has conflicts.";
     if (problem)
       throw new NotStarted(
-        `Nothing was ${findings ? "sent" : "started"}. ${problem} Refresh the project and check the pull request.`,
-        !!unread,
+        `Nothing was ${findings ? "sent" : "started"}. ${problem} ${solving ? "Ducky checks it again." : "Refresh the project and check the pull request."}`,
+        !!unread || solving,
       );
     if (!findings) return;
     const checked = await checkFindings(
@@ -691,9 +715,16 @@ export async function launch(
       throw new NotStarted(checked.error, checked.status === 502);
     sent = toSend(checked.found);
   };
-  // Only the author gets the findings, and only once.
+  // Only the author gets the findings, and only once. A workflow sends it the conflicts
+  // in the same way.
+  const toAuthor = findings || (solving && !!existingAgentId);
   const checkAuthor = async () => {
-    if (!findings && !(planning.workflow && profile === "review-fixer")) return;
+    if (
+      !toAuthor &&
+      !solving &&
+      !(planning.workflow && profile === "review-fixer")
+    )
+      return;
     const current = await directory();
     const problem = sendProblem(pr!, {
       agents: current.agents,
@@ -704,7 +735,19 @@ export async function launch(
       errors: toolErrors(current),
     });
     if (problem) throw new NotStarted(problem, true);
-    if (!findings) return;
+    // An agent that no launch put on this pull request can push to its branch too.
+    if (
+      solving &&
+      (await describeAgents(current, project.sourceId)).some(
+        (a) =>
+          a.branch === pr!.branch && ["running", "waiting"].includes(a.status),
+      )
+    )
+      throw new NotStarted(
+        "Another agent works on the branch of this pull request.",
+        true,
+      );
+    if (!toAuthor) return;
     const author = await findAuthor(
       services,
       projects,
@@ -715,7 +758,7 @@ export async function launch(
     );
     if ("reason" in author)
       throw new NotStarted(
-        `The agent that wrote this pull request cannot take the findings now. ${author.reason} Nothing was sent. Try again later, or start a new agent.`,
+        `The agent that wrote this pull request cannot take the ${findings ? "findings" : "conflicts"} now. ${author.reason} Nothing was sent. Try again later, or start a new agent.`,
         !!current.errors.length ||
           [
             authorReasons.unreadable,
@@ -725,7 +768,7 @@ export async function launch(
       );
     if (author.id !== existingAgentId)
       throw new NotStarted(
-        "Another agent wrote this pull request. Nothing was sent. Refresh the page and check who gets the findings.",
+        `Another agent wrote this pull request. Nothing was sent. Refresh the page and check who gets the ${findings ? "findings" : "conflicts"}.`,
       );
   };
   const begin = async () => {
@@ -742,7 +785,7 @@ export async function launch(
           errors: toolErrors(current),
         })
       )
-        return error(409, "An agent is already fixing this pull request.");
+        return error(stale, "An agent is already fixing this pull request.");
     }
     await checkAuthor();
     // This request must not make its own agent or worktree look busy.
@@ -788,7 +831,7 @@ export async function launch(
         );
         if (!target?.cwd || !(await cleanCheckout(target.cwd)))
           return error(
-            409,
+            stale,
             "Select an idle project agent with a clean checkout.",
           );
         return target;
@@ -802,7 +845,7 @@ export async function launch(
         if (!now || "body" in now || now.updatedAt !== target.updatedAt)
           throw new NotStarted(
             "This agent or its checkout changed while the message waited. Ducky sent nothing.",
-            !now || ("body" in now && now.status === 502),
+            solving || !now || ("body" in now && now.status === 502),
           );
         await checkAuthor();
         await checkPull();
@@ -907,6 +950,7 @@ export async function launch(
       status: "uncertain",
       planned: planning.workflow ? undefined : planning.planned,
       workflow: planning.workflow,
+      baseRevision: planning.baseRevision,
       findings: sent,
     };
     // The wait does not count in the time that a tool has to list the agent.

@@ -32,7 +32,7 @@ export function openingOf(
     ended:
       sent.done ||
       state.kind === "ready" ||
-      ["review", "fix"].includes(state.step) ||
+      ["review", "fix", "conflicts"].includes(state.step) ||
       undefined,
   };
 }

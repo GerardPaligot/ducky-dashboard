@@ -60,6 +60,7 @@ import { type PR } from "../../shared/schema/pulls.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
+import { handlesConflicts } from "../../shared/workflows.ts";
 import {
   issueRepository,
   trackerNames,
@@ -67,7 +68,7 @@ import {
 } from "../../shared/tasks.ts";
 
 function PullDetails({ pr, data }: { pr: PR; data: Snapshot }) {
-  const { open, pulls: prs, refresh, report } = useDucky();
+  const { data: overview, open, pulls: prs, refresh, report } = useDucky();
   const hiding = useMutation({
     mutationFn: async () => {
       const { url, updatedAt } = pr;
@@ -84,7 +85,7 @@ function PullDetails({ pr, data }: { pr: PR; data: Snapshot }) {
     ...(parent ? [["Builds on", parent] as const] : []),
     ...above(pr, prs).map((p) => ["Next in the stack", p] as const),
   ];
-  const reasons = prReasons(pr, parent);
+  const reasons = prReasons(pr, parent, handlesConflicts(pr, overview));
   const quiet = quietDays(pr) === undefined ? undefined : reasons.at(-1);
   return (
     <>

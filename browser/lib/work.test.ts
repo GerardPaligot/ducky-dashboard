@@ -748,3 +748,55 @@ test("A workflow needs attention once, and its agents again only for later work"
   assert.deepEqual(keys(waiting), ["Agent:agent"]);
   assert.ok(busyTasks({ ...waiting, agents: [] }).has("42"));
 });
+
+test("Conflicts that a workflow handles need nobody, and the other ones do", () => {
+  const id = "00000000-0000-4000-8000-000000000001";
+  const stuck: PR = {
+    ...{ ...tools, mine: true, conflicts: true },
+    review: "pending",
+  };
+  const shown = (
+    state: RunState,
+    { on = true, paused = false, pull = stuck, dismissed = false } = {},
+  ) => {
+    const view: Snapshot = {
+      ...{ agents: [], issues: [], errors: {}, tasks: [task("42")] },
+      prs: [pull],
+      plans: { paused, list: [] },
+      projects: [{ id: "p", sourceId: "/app" } as DuckyProject],
+      workflows: {
+        saved: [{ sourceId: "/app", on, openPR: false }],
+        runs: [
+          {
+            ...{ id, projectId: "p", taskId: "42", title: "Task", steps: [] },
+            ...{ createdAt: "2026-01-01T00:00:00.000Z", state },
+            pull: { number: pull.number, url: pull.url },
+            conflicts: { by: "author", requestIds: [] },
+            ...(dismissed && { dismissed }),
+          },
+        ],
+      },
+    };
+    return {
+      needs: queue(view).map((i) => i.entry.kind + " " + i.reason),
+      note: taskNote(view.tasks[0], view, new Set())!,
+    };
+  };
+  const waiting = { kind: "waiting", step: "conflicts" } as const;
+  const { needs, note } = shown(waiting);
+  assert.deepEqual(needs, []);
+  assert.deepEqual([note.text, note.tone], ["Fixing conflicts", "running"]);
+  const ready = { kind: "ready", at: "2026-01-02T00:00:00.000Z" } as const;
+  assert.deepEqual(shown(ready).needs, ["Workflow Ready for you"]);
+  const left = ["PR Has conflicts"];
+  assert.deepEqual(shown(waiting, { on: false }).needs, left);
+  assert.deepEqual(shown(waiting, { paused: true }).needs, left);
+  assert.deepEqual(shown(ready, { dismissed: true }).needs, left);
+  const draft = { ...stuck, draft: true };
+  assert.deepEqual(shown(waiting, { pull: draft }).needs, left);
+  const stopped = { ...waiting, kind: "stopped", reason: "No." } as const;
+  assert.deepEqual(shown(stopped).needs, [
+    "Workflow Workflow stopped",
+    ...left,
+  ]);
+});
