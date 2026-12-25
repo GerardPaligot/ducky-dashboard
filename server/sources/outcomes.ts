@@ -1,19 +1,35 @@
 import { z } from "zod";
 import { byKey, quietly, type Late } from "./cache.ts";
-import { matchesRepo, validRepository } from "./github.ts";
+import { matchesRepo, prTaskIds, validRepository } from "./github.ts";
 import { type Read } from "./run.ts";
 
-const pull = z.object({
-  number: z.int(),
-  url: z.string(),
-  state: z.enum(["OPEN", "CLOSED", "MERGED"]),
-  closedAt: z.string().nullish(),
-  isCrossRepository: z.boolean(),
-});
+const pull = z
+  .object({
+    number: z.int(),
+    url: z.string(),
+    state: z.enum(["OPEN", "CLOSED", "MERGED"]),
+    closedAt: z.string().nullish(),
+    isCrossRepository: z.boolean(),
+    body: z.string().nullish(),
+    closingIssuesReferences: z
+      .object({ nodes: z.array(z.object({ url: z.string() })) })
+      .nullish(),
+  })
+  .transform(({ body, closingIssuesReferences, ...row }) => {
+    const taskIds = prTaskIds({
+      body,
+      closingIssuesReferences: closingIssuesReferences?.nodes,
+    });
+    return { ...row, taskIds: taskIds.length ? taskIds : undefined };
+  });
 
-export type Outcome = z.infer<typeof pull>;
+// `taskIds` holds the tasks that the pull request names.
+export type Outcome = Omit<z.infer<typeof pull>, "taskIds"> & {
+  taskIds?: string[];
+};
 
-const fields = "number url state closedAt isCrossRepository";
+const fields =
+  "number url state closedAt isCrossRepository body closingIssuesReferences(first: 10) { nodes { url } }";
 
 const size = 40;
 
@@ -127,19 +143,21 @@ export function createOutcomes(read: Read) {
     4096,
   );
   // Shows an older answer while a new one is read, and tells `late` when it cannot
-  // be read.
+  // be read. "fresh" is for a decision that must not rest on an old answer.
   const readOutcomes = (
     repository: string,
     wanted: Item[],
-    late: Late = quietly,
+    late: Late | "fresh" = quietly,
   ): Map<Item, Promise<Outcome[]>> =>
     new Map(
-      [...new Set(wanted)].map((item) => [
-        item,
-        validRepository(repository)
-          ? known(keyOf(repository, item), late)
-          : Promise.reject(Error("Invalid repository")),
-      ]),
+      [...new Set(wanted)].map((item) => {
+        if (!validRepository(repository))
+          return [item, Promise.reject(Error("Invalid repository"))];
+        const key = keyOf(repository, item);
+        if (late !== "fresh") return [item, known(key, late)];
+        known.forget(key);
+        return [item, known(key)];
+      }),
     );
   return Object.assign(readOutcomes, {
     forget: (repository: string) =>

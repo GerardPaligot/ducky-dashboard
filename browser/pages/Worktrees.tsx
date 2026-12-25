@@ -5,7 +5,14 @@ import { useDucky } from "../lib/ducky.ts";
 import { type Open } from "../lib/navigation.ts";
 import { type View } from "../lib/view.ts";
 import { agentEntry, age } from "../lib/work.ts";
-import { plural, worktreeName as name, type Result } from "../lib/worktrees.ts";
+import {
+  freedText,
+  plural,
+  reasons,
+  safeWorktrees,
+  worktreeName as name,
+  type Result,
+} from "../lib/worktrees.ts";
 import { progressTone } from "../../shared/progress.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import {
@@ -17,7 +24,7 @@ import {
 const groups: Record<WorktreeGroup, { title: string; note: string }> = {
   risk: {
     title: "At risk",
-    note: "Nobody worked here for a week, and some work is not on GitHub.",
+    note: "Their task or pull request is finished, or nobody worked here for a week, but some work is not on GitHub.",
   },
   unknown: {
     title: "Unknown",
@@ -29,11 +36,11 @@ const groups: Record<WorktreeGroup, { title: string; note: string }> = {
   },
   safe: {
     title: "Safe to remove",
-    note: "All their work is on GitHub, and nobody worked here for a week.",
+    note: "All their work is on GitHub. Their task or pull request is finished, or nobody worked here for a week.",
   },
   waiting: {
     title: "Waiting",
-    note: "Their pull requests are still open.",
+    note: "Nobody worked here for a week, but their task or pull request is still open.",
   },
   active: {
     title: "In progress",
@@ -57,6 +64,8 @@ function Worktrees() {
   const { data, filter, open, show, worktrees } = useDucky();
   const { list, failed, selected, select, results, removing } = worktrees;
   const ids = selected.map((w) => w.id);
+  const safe = safeWorktrees(list);
+  const freed = removing ? undefined : freedText(results);
   const shown =
     list?.worktrees.filter((w) =>
       filter.matches(
@@ -90,6 +99,19 @@ function Worktrees() {
           {project} · {reason}
         </div>
       ))}
+      {list &&
+        (safe.length ? (
+          <button
+            className="primary"
+            disabled={removing}
+            onClick={() => show({ kind: "cleanUp", worktrees: safe })}
+          >
+            <Trash2 />
+            Clean up {safe.length}
+          </button>
+        ) : (
+          <p>No worktree is safe to remove.</p>
+        ))}
       {results.length > 0 && (
         <section>
           <h2>
@@ -101,6 +123,7 @@ function Worktrees() {
               </button>
             )}
           </h2>
+          {freed && <p className="muted">{freed}</p>}
           <div className="panel" aria-live="polite">
             {results.map(({ worktree, state, reason }) => (
               <div key={worktree.id} className="row worktree">
@@ -165,6 +188,7 @@ function Worktrees() {
                       {w.project} · {w.id}
                     </small>
                     <Facts worktree={w} agents={data.agents} open={open} />
+                    {w.reason && <small>{reasons[w.reason]}</small>}
                     {w.note && <small>{w.note}</small>}
                   </div>
                   {w.activeAt && (

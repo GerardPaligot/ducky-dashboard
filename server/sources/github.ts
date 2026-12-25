@@ -108,7 +108,9 @@ async function currentChecks(
 }
 
 // An issue that the description only mentions is not a link.
-function prTaskIds(row: z.infer<typeof pullRequest>) {
+export function prTaskIds(
+  row: Pick<z.infer<typeof pullRequest>, "body" | "closingIssuesReferences">,
+) {
   const body = row.body ?? "";
   const headers = body.match(/^[ \t]*[*_]*asana[*_]*[ \t]*:.*$/gim);
   const closing = row.closingIssuesReferences?.map((issue) => issue.url) ?? [];

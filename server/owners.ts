@@ -1,0 +1,198 @@
+import { launchBranch } from "../shared/launch.ts";
+import { longLived, repositoryOf } from "../shared/links.ts";
+import { type WorktreeReason } from "../shared/schema/worktrees.ts";
+import { type Context } from "./context.ts";
+import { inBatches } from "./sources/cache.ts";
+import { type Outcome } from "./sources/outcomes.ts";
+
+type Ducky = Pick<Context, "progress" | "projects" | "services">;
+
+// The agents of every project, with their tasks.
+export type Linked = Awaited<ReturnType<Context["linkedAgents"]>>;
+
+// A worktree whose owners are wanted.
+interface Place {
+  id: string;
+  repository: string;
+  // Its local branch. Empty when none is checked out.
+  branch: string;
+  // The names that its branch has on GitHub.
+  names: string[];
+  agents: string[];
+  // When its commit was made, in milliseconds. Absent when Git did not say.
+  committedAt?: number;
+}
+
+export type Standing =
+  // Nothing says what it was made for.
+  | { kind: "none" }
+  | { kind: "finished"; reason: WorktreeReason }
+  | { kind: "open" | "unsure"; note: string };
+
+export interface Owners {
+  tasks: string[];
+  // The tasks that its pull requests name. They do not decide if it is finished.
+  named: string[];
+  // Their URLs, in lowercase.
+  pulls: string[];
+  standing: Standing;
+}
+
+type TaskState = "open" | "complete" | "unread";
+
+// Work after a merge is not in it, also when it uses the same branch.
+const covers = ({ state, closedAt }: Outcome, committedAt = Infinity) =>
+  state === "OPEN" || Date.parse(closedAt ?? "") >= committedAt;
+
+function judge(
+  tasks: TaskState[],
+  pulls: Outcome[],
+  pullsUnread: boolean,
+): Standing {
+  const unsure = (what: string): Standing => ({
+    kind: "unsure",
+    note: `Ducky could not check if its ${what} is finished.`,
+  });
+  if (pullsUnread) return unsure("pull request");
+  if (pulls.some((p) => p.state === "OPEN"))
+    return { kind: "open", note: "Its pull request is still open." };
+  if (tasks.length && tasks.every((state) => state === "complete"))
+    return { kind: "finished", reason: "task-complete" };
+  // The pull request of one task says nothing about the others.
+  if (pulls.length && tasks.length <= 1)
+    return {
+      kind: "finished",
+      reason: pulls.some((p) => p.state === "MERGED")
+        ? "pr-merged"
+        : "pr-closed",
+    };
+  if (tasks.includes("open"))
+    return {
+      kind: "open",
+      note:
+        tasks.length > 1
+          ? "One of its tasks is not complete."
+          : "Its task is not complete.",
+    };
+  return tasks.includes("unread") ? unsure("task") : { kind: "none" };
+}
+
+// Finds the tasks and the pull requests that each worktree was made for, and whether
+// they are finished. `fresh` reads the tasks again, for a decision that must not rest on
+// an old answer. The pull requests share a few calls, so they are always read again.
+export async function readOwners(
+  { progress, projects, services }: Ducky,
+  { rows, taskOf }: Linked,
+  places: Place[],
+  fresh: boolean,
+): Promise<Map<string, Owners>> {
+  const past = progress.knownPulls();
+  // An agent can be gone from its tool, but its launch stays.
+  const launches = projects
+    .allAssignments()
+    .filter((a) => a.status !== "failed");
+  const runs = projects.taskRuns();
+  const repositories = new Map(
+    projects.list().map((p) => [p.id, p.repository]),
+  );
+  const wanted = new Map<string, Set<string | number>>();
+  const want = (repository: string, item: string | number) => {
+    const key = repository.toLowerCase();
+    wanted.set(key, (wanted.get(key) ?? new Set()).add(item));
+    return [key, item] as const;
+  };
+  const found = places.map(
+    ({ id, repository, branch, names, agents, committedAt }) => {
+      const here = rows.filter((a) => agents.includes(a.id));
+      const started = launches.filter(
+        (a) =>
+          (a.workspaceId ?? a.worktreeId) === id ||
+          (!a.existingAgentId && launchBranch(a.requestId) === branch),
+      );
+      const tasks = new Set(
+        [
+          ...here.map(taskOf),
+          ...started.map((a) => a.taskId),
+          ...runs
+            .filter((run) => launchBranch(run.requestId) === branch)
+            .map((run) => run.taskId),
+        ].filter((task) => !!task),
+      );
+      const pulls = [
+        // A release merges a long-lived branch, which goes on after it.
+        ...names
+          .filter((name) => !longLived.has(name))
+          .map((name) => want(repository, name)),
+        ...here.flatMap((a) =>
+          a.prNumber ? [want(a.prRepository ?? repository, a.prNumber)] : [],
+        ),
+        ...started.flatMap((a) =>
+          a.prNumber
+            ? [want(repositories.get(a.projectId) ?? repository, a.prNumber)]
+            : [],
+        ),
+        ...here
+          .flatMap((a) => past.get(a.id) ?? [])
+          .flatMap((url) => {
+            const home = repositoryOf(url);
+            const number = Number(url.split("/").at(-1));
+            return home && number ? [want(home, number)] : [];
+          }),
+      ];
+      return { id, committedAt, tasks: [...tasks] as string[], pulls };
+    },
+  );
+  const answers = new Map(
+    [...wanted].map(([repository, items]) => [
+      repository,
+      services.readOutcomes(repository, [...items], "fresh"),
+    ]),
+  );
+  // Each one is handled below, after the tasks.
+  for (const answer of answers.values())
+    for (const outcome of answer.values()) outcome.catch(() => {});
+  const states = new Map<string, TaskState>();
+  await inBatches(
+    [...new Set(found.flatMap(({ tasks }) => tasks))],
+    async (task) => {
+      states.set(
+        task,
+        await services.readTaskState(task, fresh).then(
+          // One that this account cannot see may be open.
+          (state) => state ?? "unread",
+          () => "unread" as const,
+        ),
+      );
+    },
+  );
+  const owners = new Map<string, Owners>();
+  for (const { id, committedAt, tasks, pulls } of found) {
+    let unread = false;
+    const outcomes = (
+      await Promise.all(
+        pulls.map(([repository, item]) =>
+          answers
+            .get(repository)!
+            .get(item)!
+            .catch(() => {
+              unread = true;
+              return [];
+            }),
+        ),
+      )
+    )
+      .flat()
+      .filter((p) => covers(p, committedAt));
+    owners.set(id, {
+      tasks,
+      named: outcomes.flatMap((p) => p.taskIds ?? []),
+      pulls: [...new Set(outcomes.map((p) => p.url.toLowerCase()))],
+      standing: judge(
+        tasks.map((task) => states.get(task)!),
+        outcomes,
+        unread,
+      ),
+    });
+  }
+  return owners;
+}

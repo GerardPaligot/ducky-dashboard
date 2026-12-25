@@ -8,6 +8,9 @@
 .popup .row.worktree {
   padding-inline: 6px;
 }
+.popup .worktree label {
+  margin: 0;
+}
 .worktree > div,
 .worktree b,
 .worktree label {
@@ -27,6 +30,10 @@
   accent-color: var(--primary);
   width: 15px;
   height: 15px;
+  margin: 2px 0;
+}
+.popup .worktree input {
+  width: 15px;
   margin: 2px 0;
 }
 .facts {
@@ -56,6 +63,11 @@
   background: var(--bg);
   border-top: 1px solid var(--stroke);
 }
+.popup .selection {
+  /* The bottom padding of the dialog. */
+  bottom: -24px;
+  background: var(--card);
+}
 @media (max-width: 670px) {
   .row.worktree:has(> code) {
     grid-template-columns: minmax(0, 1fr);
@@ -66,7 +78,8 @@
   .worktree > code {
     grid-column: -2;
   }
-  .selection {
+  .selection,
+  .popup .selection {
     bottom: -16px;
   }
 }
