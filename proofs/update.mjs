@@ -68,6 +68,15 @@ try {
       return route.fulfill(
         status ? { json: status } : { status: 404, json: {} },
       );
+    if (url.pathname === "/api/folder")
+      return route.fulfill({
+        json: {
+          ...{ id: source.id, name: source.name, enabled: true },
+          repository: source.repository,
+          tools: ["paseo", "orca"].map((id) => ({ id, known: true })),
+          ...{ workspaces: [], links: [] },
+        },
+      });
     if (url.pathname === "/api/devices")
       return route.fulfill({ json: { devices: [] } });
     return route.fulfill({
@@ -157,7 +166,8 @@ try {
   // A reload would lose a form that is being filled in.
   await page.goto(base + "/#projects");
   await page.reload();
-  await button("New project").click();
+  await button("Add project").click();
+  await dialog.getByLabel("Create worktree").check();
   await dialog.getByLabel("Workspace name").fill("Sample draft");
   const kept = loads;
   status = { live, offer, sending: 0 };

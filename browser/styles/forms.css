@@ -18,7 +18,7 @@
   min-width: 0;
 }
 .select-project input,
-.project-form input[type="radio"] {
+.project-form input:is([type="radio"], [type="checkbox"]) {
   accent-color: var(--primary);
   width: 15px;
   height: 15px;
@@ -61,7 +61,7 @@
   cursor: pointer;
   overflow-wrap: break-word;
 }
-.project-form input:not([type="radio"]) {
+.project-form input:not([type="radio"], [type="checkbox"]) {
   margin-bottom: 6px;
 }
 .launch-form {

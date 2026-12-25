@@ -52,10 +52,10 @@ export type LinkedProject = z.infer<typeof linkedProject>;
 export const unavailableReasons = {
   disabled: "It is disabled in Local projects.",
   workspace:
-    "Its workspace is gone: the agent tools answered, and none knows it. Choose New project to link its tasks to another workspace.",
+    "Its workspace is gone: the agent tools answered, and none knows it. Choose Add project to link its tasks to another workspace.",
   name: "Several projects in the agent tool have the same name, so Ducky cannot tell which one has its workspace. Rename one there.",
   repository:
-    "The origin of its checkout is not the GitHub repository that you linked. Set it back, or choose New project to link its tasks again.",
+    "The origin of its checkout is not the GitHub repository that you linked. Set it back, or choose Add project to link its tasks again.",
 };
 
 export const unavailableProject = z.object({
@@ -72,18 +72,25 @@ export const selection = z.strictObject({
   listed: z.array(resourceId).max(500),
 });
 
-const binding = { sourceId: resourceId, tasks: taskSource };
+export const workspaceTitle = text
+  .trim()
+  .min(1)
+  .max(120)
+  .regex(/^[^-\x00-\x1f][^\x00-\x1f]*$/u);
+
+const binding = {
+  sourceId: resourceId,
+  tasks: taskSource,
+  // Where to add the folder first. A tool that already has it changes nothing.
+  orchestrators: z.array(orchestratorId).max(2).default([]),
+};
 
 export const projectRequest = z.union([
   z.strictObject({ ...binding, workspaceId: resourceId }),
   z.strictObject({
     ...binding,
     orchestrator: orchestratorId,
-    workspaceName: text
-      .trim()
-      .min(1)
-      .max(120)
-      .regex(/^[^-\x00-\x1f][^\x00-\x1f]*$/u),
+    workspaceName: workspaceTitle,
   }),
 ]);
 

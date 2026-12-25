@@ -467,6 +467,26 @@ export function createPaseo(run: typeof paseo = paseo): Orchestrator {
         await run(["provider", "models", account, "--json"]),
       );
     },
+    uniqueNames: true,
+    ...(!process.env.PASEO_HOST && {
+      async addProject(root: string) {
+        z.object({ projectId: z.string().min(1) }).parse(
+          await run(["project", "create", root, "--json"]),
+        );
+      },
+    }),
+    async openCheckout(source) {
+      const result = z
+        .object({ isolation: z.literal("local"), name: z.string() })
+        .parse(
+          await run([
+            ...["workspace", "create", "--json", "--isolation", "local"],
+            ...["--project", source.handle, "--path", source.root],
+            ...["--title", source.name, "--no-background"],
+          ]),
+        );
+      return { id: source.root, name: result.name };
+    },
     async createWorkspace(source, base, branch, title) {
       const { id, name } = await createWorktree(source, base, branch, title);
       return { id, name };

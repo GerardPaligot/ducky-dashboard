@@ -45,12 +45,12 @@ export const proveDemo = (run) =>
     const { page, base, dialog, button, requests } = demo;
     await page.goto(base + "/?demo");
     await page.evaluate(() => document.fonts.ready);
-    const newProject = async (tracker) => {
-      await button("New project").click();
+    const addProject = async (tracker) => {
+      await button("Add project").click();
       // The demo's owner is not DuckDuckGo, so its tasks start as GitHub Issues.
       assert(await dialog.getByLabel("GitHub Issues").isChecked());
       await dialog.getByLabel(tracker, { exact: true }).check();
     };
-    await run({ ...demo, newProject });
+    await run({ ...demo, addProject });
     assert.deepEqual(requests, []);
   });

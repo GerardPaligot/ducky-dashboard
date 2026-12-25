@@ -61,14 +61,21 @@ Paseo does not tell whether a Codex account is signed out, and neither does Orca
 
 ## Choose projects
 
-1. Open [Local projects](http://127.0.0.1:4179/#local-projects). Choose which projects to include, then choose **Save selection**. New projects stay hidden. The list controls agent visibility across Ducky. Your Asana tasks, the PRs of the followed repository and Android vitals remain available independently.
-2. Open [Projects](http://127.0.0.1:4179/#projects). Choose **New project**, then an enabled local project. Ducky derives the GitHub repository from its Git origin. Use unique Paseo project names. Paseo reports only names for workspaces, so Ducky ignores the workspaces of a duplicated name.
+The projects come from Paseo and Orca. Ducky keeps no list of its own, so a project that you add in Ducky is also in the tools that you choose.
+
+1. Open [Projects](http://127.0.0.1:4179/#projects) and choose **Add project**. Then choose a project that Paseo or Orca already knows, or **Another folder on this Mac**.
+   - For another folder, select one of the Git folders that Ducky found beside your projects, or enter a path. It must be the main checkout of a repository with a GitHub origin. Ducky says what to do about any other folder, and changes nothing.
+   - From a paired device, you can choose only a project that Paseo or Orca already knows. Ducky does not show the folders of your Mac to other devices.
+2. Under **Agent tools**, choose where to add the project: Paseo, Orca or both. A tool that already has it does not get it again. A tool that is not installed or does not answer is disabled, with the reason. Paseo projects need unique names, because Paseo reports only the project name of a workspace. Ducky does not add a second project with the same name there.
 3. Under **Tasks**, choose where this project keeps its tasks. Ducky suggests Asana for DuckDuckGo repositories and GitHub Issues for others.
    - **Asana**. Search projects by name or paste an Asana project or task ID or URL. Select the result labeled **Project** or **Parent task**. A link containing both a project and a task selects the task.
    - **GitHub Issues**. The tasks are the issues of the project's own repository. Turn Issues on in the repository's settings on GitHub first. Everyone who can see the repository can read its issues, so keep private notes out of the issues of a public one.
-4. Choose **Use existing workspace** and **Import project** to store a link locally. To create a worktree instead, check the repository's workspace setup first. **Create project** creates a visible worktree from `origin/HEAD` with the chosen orchestrator, which may run setup commands. Neither option starts an agent or edits Asana or GitHub.
-5. Select the project. Open **Attention** to see agents in its workspace and pull requests linked to its tasks. The **Tasks** or **Subtasks** tab shows the hierarchy under the linked project or parent task, or the issues of the repository with their sub-issues. In Asana, Ducky skips section headings and work in the **Meta** section.
-6. Use **All** to see open and completed work together. Use the chevrons to collapse or expand subtasks. **Open** and **Completed** show matching tasks with their parent names, even when the parent has a different status. Select a task to inspect its parent, subtasks, agents and pull requests.
+4. Under **Workspace**, keep **Use main checkout**, or choose **Use existing workspace**. **Create worktree** creates a visible worktree from `origin/HEAD` with the chosen tool, which may run the setup commands of the repository. Check them first.
+5. Read **What Ducky will do**, then choose **Add to Ducky**. Ducky adds the folder to the tools, enables it and opens the new project. It starts no agent, and edits no file of the project, Asana or GitHub. If one tool fails, the form says which one and keeps your choices. **Try again** asks only for what is missing.
+6. Select the project. Open **Attention** to see agents in its workspace and pull requests linked to its tasks. The **Tasks** or **Subtasks** tab shows the hierarchy under the linked project or parent task, or the issues of the repository with their sub-issues. In Asana, Ducky skips section headings and work in the **Meta** section.
+7. Use **All** to see open and completed work together. Use the chevrons to collapse or expand subtasks. **Open** and **Completed** show matching tasks with their parent names, even when the parent has a different status. Select a task to inspect its parent, subtasks, agents and pull requests.
+
+To hide a project, or to show one without its tasks, open [Local projects](http://127.0.0.1:4179/#local-projects), choose which projects to include, then choose **Save selection**. A project that you add in Paseo or Orca stays hidden until you select it here or add it in Ducky. The list controls agent visibility across Ducky. Your Asana tasks, the PRs of the followed repository and Android vitals remain available independently.
 
 Ducky checks for links among the 50 latest open PRs in that repository. Asana tasks refresh after five minutes, issues and PRs after one minute. Opening a task checks up to four additional PR links. Choose **Open Asana** or **Open GitHub** to read the description.
 
@@ -82,7 +89,7 @@ An open task says **Ready** or **Blocked by 1 task** in the lists, in its panel 
 
 Ducky stores selections and associations in `~/.ducky/projects.sqlite`. The first start after an upgrade copies an older database to `projects.sqlite.before-orca`, then replaces Paseo ids with checkout paths. The first start with GitHub Issues copies it to `projects.sqlite.before-github` and keeps every project on Asana. An older Ducky cannot read the new database, so restore that copy if you go back. Override the path with `DUCKY_DB` or change the loopback port with `DUCKY_PORT`. Hiding a project preserves its bindings. Re-enable it to restore access. If its repository is renamed or its workspace is archived, link the same tasks again to restore it. Each Asana project, parent task or repository's issues can have one workspace per project, and each workspace can have one link.
 
-Try the [sample project](http://127.0.0.1:4179/?demo#projects/browser), or the one that uses [GitHub Issues](http://127.0.0.1:4179/?demo#projects/notes). To try a parent task, open **New project** in the [demo](http://127.0.0.1:4179/?demo#projects) and enter `9001`. Select **Use existing workspace** and choose **Privacy**. Demo choices reset on reload.
+Try the [sample project](http://127.0.0.1:4179/?demo#projects/browser), or the one that uses [GitHub Issues](http://127.0.0.1:4179/?demo#projects/notes). To try a parent task, open **Add project** in the [demo](http://127.0.0.1:4179/?demo#projects) and enter `9001`. Select **Use existing workspace** and choose **Privacy**. To try another folder, choose **Another folder on this Mac**, then **garden**. Demo choices reset on reload.
 
 ## Start work from Attention
 

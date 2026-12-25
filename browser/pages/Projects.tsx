@@ -13,7 +13,7 @@ import {
 } from "../../shared/schema/projects.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
 import { isParentTask, shortName, sourceLink } from "../../shared/tasks.ts";
-import { NewProject } from "../components/NewProject.tsx";
+import { AddProject } from "../components/AddProject.tsx";
 import { Empty } from "../components/ui.tsx";
 import { useDucky } from "../lib/ducky.ts";
 import { sources } from "../lib/labels.ts";
@@ -92,7 +92,6 @@ function Unavailable({ id }: { id: string }) {
 function List() {
   const { data, go } = useDucky();
   const enabled = data.sources?.filter((p) => p.enabled) ?? [];
-  const options = enabled.filter((p) => p.repository);
   const linked = data.projects ?? [];
   // A tool that did not answer since Ducky started does not list its checkouts.
   const missing = [
@@ -114,18 +113,16 @@ function List() {
           {enabled.length} {enabled.length === 1 ? "project" : "projects"}{" "}
           enabled
         </button>
-        {!!options.length && <NewProject options={options} />}
+        <AddProject />
       </div>
-      {!options.length && !linked.length ? (
+      <p className="muted mb-4">
+        Projects come from Paseo and Orca, the agent tools on your Mac. Add one
+        here, and Ducky adds it there too.
+      </p>
+      {!linked.length ? (
         <div className="empty panel">
-          {enabled.length
-            ? "Choose a project with a GitHub origin."
-            : "Enable a project in Local projects to get started."}
-        </div>
-      ) : !linked.length ? (
-        <div className="empty panel">
-          Choose New project to link tasks from Asana or GitHub Issues to a new
-          or existing workspace.
+          Choose Add project to follow the tasks of a project from Asana or
+          GitHub Issues.
         </div>
       ) : (
         groups.map((p) => {

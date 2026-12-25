@@ -4,9 +4,11 @@ import {
   type ProjectRequest,
 } from "../../../shared/schema/projects.ts";
 import { type Snapshot } from "../../../shared/schema/snapshot.ts";
+import { orchestratorId } from "../../../shared/schema/tools.ts";
 import { type AsanaSource } from "../../../shared/schema/tasks.ts";
-import { isParentTask, shortName } from "../../../shared/tasks.ts";
+import { isParentTask, sameSource, shortName } from "../../../shared/tasks.ts";
 import { inProject } from "../../lib/work.ts";
+import { folders } from "../data/folders.ts";
 import { asanaProjects, parentTasks } from "../data/projects.ts";
 import { privacySubtasks, shortcuts } from "../data/tasks.ts";
 import { Refusal, type Call, type Route } from "../route.ts";
@@ -120,14 +122,52 @@ function view(project: DuckyProject): Snapshot {
 // Links tasks to a workspace, and makes the workspace when it is a new one.
 function link(request: ProjectRequest): DuckyProject {
   const { sourceId, tasks } = request;
+  const { sources } = read();
+  const folder = folders.find((f) => f.id === sourceId);
+  if (folder && !sources!.some((p) => p.id === sourceId))
+    change((old) => ({
+      ...old,
+      sources: [
+        ...old.sources!,
+        {
+          ...folder,
+          enabled: true,
+          canStart: false,
+          orchestrators: [],
+          workspaceCount: 0,
+          workspaces: [],
+        },
+      ],
+    }));
+  change((old) => ({
+    ...old,
+    sources: old.sources!.map((p) =>
+      p.id === sourceId
+        ? {
+            ...p,
+            enabled: true,
+            orchestrators: orchestratorId.options.filter(
+              (id) =>
+                p.orchestrators.includes(id) ||
+                request.orchestrators.includes(id),
+            ),
+          }
+        : p,
+    ),
+  }));
+  const linked = read().projects!.find(
+    (p) => p.sourceId === sourceId && sameSource(p.tasks, tasks),
+  );
+  if (linked) return linked;
   const source = read().sources!.find((p) => p.id === sourceId)!;
   const existing =
     "workspaceId" in request &&
     source.workspaces.find((w) => w.id === request.workspaceId);
-  const workspace = existing || {
-    id: crypto.randomUUID(),
-    name: "workspaceName" in request ? request.workspaceName : "",
-  };
+  const workspace =
+    existing ||
+    ("workspaceId" in request
+      ? { id: sourceId, name: "Main checkout" }
+      : { id: crypto.randomUUID(), name: request.workspaceName });
   const project: DuckyProject = {
     id: crypto.randomUUID(),
     sourceId,

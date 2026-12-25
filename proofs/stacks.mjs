@@ -4,7 +4,7 @@ import { proveDemo } from "./lib/demo.mjs";
 // A stack in merge order, and the way from one pull request to the next.
 await proveDemo(async (demo) => {
   const { page, map, dialog, button, shot, wide, narrow, fits } = demo;
-  const { tabs, newProject, pickBot } = demo;
+  const { tabs, addProject, pickBot } = demo;
   await button("Pull requests").click();
   const stack = map.getByRole("group");
   await stack
@@ -66,16 +66,16 @@ await proveDemo(async (demo) => {
 
   // From a project that has only one pull request of the stack.
   await button("Projects").click();
-  await newProject("GitHub Issues");
-  await button("Create project").click();
+  await addProject("GitHub Issues");
+  await button("Add to Ducky").click();
   await map.getByText("No tasks to display.").waitFor();
   await button("Projects").click();
-  await newProject("Asana");
+  await addProject("Asana");
   await dialog.getByRole("searchbox").fill("Autofill");
   await dialog.getByText("Autofill", { exact: true }).click();
   await dialog.getByLabel("Use existing workspace").check();
   await dialog.getByLabel("Workspace", { exact: true }).selectOption("ws-1");
-  await button("Import project").click();
+  await button("Add to Ducky").click();
   await tabs.getByText("Pull requests").click();
   assert.equal(await stack.count(), 0);
   await map.locator(".pull").filter({ hasText: "#8424" }).click();

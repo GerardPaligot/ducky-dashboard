@@ -374,6 +374,9 @@ export function openProjects(path: string) {
         for (const id of ids) add.run(id);
       });
     },
+    enable(id: string) {
+      this.select([id], []);
+    },
     adoptPaths(roots: Map<string, string>, workspaces: Map<string, string>) {
       const pending = db
         .prepare(

@@ -211,6 +211,7 @@ test("Only these routes have rules of their own", async (t) => {
       "POST /api/devices/key": "mac",
       "POST /api/devices/remove": "mac",
       "POST /api/pair": "newcomer",
+      "GET /api/folders": "mac",
       "GET /api/notifications": "device",
       "POST /api/notifications": "device",
       "POST /api/worktrees/remove": "mac",
