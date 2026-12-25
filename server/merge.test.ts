@@ -49,6 +49,8 @@ function github() {
     baseGone: false,
     // The last commits of the pull requests merged from the base branch.
     mergedBelow: [] as string[],
+    // How many pull requests were merged into each branch.
+    mergedInto: {} as Record<string, number>,
     // The open pull requests from the base branch.
     below: [] as { number: number; isCrossRepository: boolean }[],
     settings: {
@@ -109,6 +111,11 @@ function github() {
                 isMergeQueueEnabled: g.queue,
                 baseRepository: {
                   defaultBranchRef: g.settings.defaultBranchRef,
+                  pullRequests: {
+                    totalCount:
+                      g.mergedInto[query.match(/baseRefName: "(.*?)"/)![1]] ??
+                      0,
+                  },
                 },
                 baseRef: {
                   name: g.row.baseRefName,
@@ -336,8 +343,15 @@ test("Nothing is merged into a branch that is left over from a merge", async (t)
   // The branch has new work since that merge.
   g.mergedBelow = [head];
   assert.equal((await ask()).status, 200);
-  // The default branch is never left over, whatever its name.
+  // A release of a lasting branch does not end it.
   g.mergedBelow = [other];
+  g.row.baseRefName = "develop";
+  assert.equal((await ask()).status, 200);
+  g.row.baseRefName = "release/1.0";
+  g.mergedInto = { "release/1.0": 1 };
+  assert.equal((await ask()).status, 200);
+  // The default branch is never left over, whatever its name.
+  g.row.baseRefName = "topic";
   g.settings.defaultBranchRef.name = "topic";
   g.below = [{ number: 6, isCrossRepository: false }];
   assert.equal((await ask()).status, 200);
@@ -540,6 +554,56 @@ test("A merged pull request leaves every list, and its issue is read again", asy
   const [mine, all] = await seen();
   assert.deepEqual([mine.prs, mine.issue], [0, undefined]);
   assert.deepEqual([all.prs, all.issue], [0, "completed"]);
+});
+
+test("A pull request also leaves the lists when Ducky only finds it merged", async (t) => {
+  const listed = async ({ snapshot }: Awaited<ReturnType<typeof world>>) =>
+    (await snapshot()).prs.length;
+  await t.test("after a lost answer", async (t) => {
+    const w = await world(t);
+    assert.equal(await listed(w), 1);
+    w.g.merge = async () => {
+      w.g.row.state = "MERGED";
+      throw said("private");
+    };
+    assert.equal((await w.merge()).status, 200);
+    assert.equal(await listed(w), 0);
+  });
+  await t.test("when the confirmation opens", async (t) => {
+    const w = await world(t);
+    assert.equal(await listed(w), 1);
+    w.g.row.state = "MERGED";
+    assert.equal((await w.ask()).status, 409);
+    assert.equal(await listed(w), 0);
+  });
+});
+
+test("An issue that is only a linked task is read again until GitHub closes it", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const g = github();
+  const { readSources, settleMerge } = createSources(g.read);
+  const id = "example/android#3";
+  // No project lists the issues of this repository.
+  const completed = async () =>
+    (await readSources([id])).tasks.map((task) => !!task.completed);
+  assert.deepEqual(await completed(), [false]);
+  settleMerge(url, [id]);
+  assert.deepEqual(await completed(), [false]);
+  g.issueState = "CLOSED";
+  t.mock.timers.tick(16_000);
+  assert.deepEqual(await completed(), [true]);
+});
+
+test("The lists say which pull requests go into the default branch", async () => {
+  const g = github();
+  g.settings.defaultBranchRef.name = "trunk";
+  const intoDefault = async () =>
+    (await createSources(g.read).readSources()).prs[0].intoDefault;
+  assert.equal(await intoDefault(), false);
+  g.row.baseRefName = "trunk";
+  assert.equal(await intoDefault(), true);
+  g.threads = false;
+  assert.equal(await intoDefault(), undefined);
 });
 
 test("The last way to merge comes back, also after a restart", async (t) => {

@@ -293,7 +293,7 @@ export function createSources(read: Read) {
           row.author?.login,
           row.author ? await me().catch(() => undefined) : undefined,
         ),
-        () => readDetails(read, repository, [number]),
+        () => readDetails(read, repository, [row]),
       );
   }
   // A link to a pull request that was merged or closed says nothing about the

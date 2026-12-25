@@ -5,6 +5,7 @@ import { type PR } from "../../shared/schema/pulls.ts";
 export const below = (pr: PR, prs: PR[]) =>
   prs.find(
     (p) =>
+      !pr.intoDefault &&
       p.branch === pr.baseRefName &&
       !longLived.has(p.branch) &&
       p.isCrossRepository === false &&

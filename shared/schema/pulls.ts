@@ -6,6 +6,8 @@ const ci = z.enum(["pending", "passed", "failed", "unknown"]);
 export const pr = z.object({
   headRefOid: text.optional(),
   baseRefName: text.optional(),
+  // Its base is the default branch. Absent when Ducky could not read it.
+  intoDefault: z.boolean().optional(),
   number: z.number(),
   title: text,
   url: text,
@@ -27,7 +29,7 @@ export const pr = z.object({
   // GitHub has not decided, so `conflicts` is its last known answer.
   conflictsUnsure: z.boolean().optional(),
   // Whether GitHub allows a merge now. "queue" when the base branch has a merge
-  // queue, "leftover" when it was merged and nothing was added since. Absent when
+  // queue, "leftover" when it was only made for a change that is merged. Absent when
   // Ducky never read it.
   mergeState: z
     .enum([

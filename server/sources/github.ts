@@ -149,6 +149,7 @@ const detailPages = z.object({
         baseRepository: z
           .object({
             defaultBranchRef: z.object({ name: z.string() }).nullable(),
+            pullRequests: z.object({ totalCount: z.number() }),
           })
           .nullable(),
         baseRef: z
@@ -173,32 +174,47 @@ const detailPages = z.object({
 });
 
 // What gh pr list does not say: the open review threads of a pull request, and
-// whether its base branch has a merge queue or is left over from a merge.
-export type Details = { unresolved: number; queue: boolean; leftover: boolean };
+// whether its base branch has a merge queue, is left over from a merge or is the
+// default branch.
+export type Details = {
+  unresolved: number;
+  queue: boolean;
+  leftover: boolean;
+  intoDefault: boolean;
+};
 
 type Page = z.infer<typeof detailPages>["data"]["repository"][string];
 
+const isIntoDefault = ({ baseRef, baseRepository }: Page) =>
+  !!baseRef && baseRef.name === baseRepository?.defaultBranchRef?.name;
+
 // GitHub can keep a branch after its merge. What is merged into it later does not
-// reach the default branch.
-const isLeftover = ({ baseRef, baseRepository }: Page) =>
-  !!baseRef &&
-  !longLived.has(baseRef.name) &&
-  baseRef.name !== baseRepository?.defaultBranchRef?.name &&
-  baseRef.associatedPullRequests.nodes.some(
-    (merged) => merged.headRefOid === baseRef.target?.oid,
+// reach the default branch. A branch that already received pull requests, such as
+// `staging`, lasts after its merge.
+const isLeftover = (page: Page) =>
+  !!page.baseRef &&
+  !longLived.has(page.baseRef.name) &&
+  !isIntoDefault(page) &&
+  !page.baseRepository?.pullRequests.totalCount &&
+  page.baseRef.associatedPullRequests.nodes.some(
+    (merged) => merged.headRefOid === page.baseRef?.target?.oid,
   );
 
 export async function readDetails(
   read: Read,
   repo: string,
-  numbers: number[],
+  rows: Pick<z.infer<typeof pullRequest>, "number" | "baseRefName">[],
 ): Promise<Map<number, Details>> {
   const details = new Map<number, Details>();
-  let pages = numbers.map((number) => ({ number, after: "" }));
+  let pages = rows.map(({ number, baseRefName = "" }) => ({
+    number,
+    base: baseRefName,
+    after: "",
+  }));
   while (pages.length) {
     const fields = pages.map(
-      ({ number, after }) =>
-        `p${number}: pullRequest(number: ${number}) { isMergeQueueEnabled baseRepository { defaultBranchRef { name } } baseRef { name target { oid } associatedPullRequests(states: MERGED, first: 20, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { headRefOid } } } reviewThreads(first: 100${after && ", after: " + JSON.stringify(after)}) { nodes { isResolved } pageInfo { hasNextPage endCursor } } }`,
+      ({ number, base, after }) =>
+        `p${number}: pullRequest(number: ${number}) { isMergeQueueEnabled baseRepository { defaultBranchRef { name } pullRequests(baseRefName: ${JSON.stringify(base)}, states: MERGED) { totalCount } } baseRef { name target { oid } associatedPullRequests(states: MERGED, first: 20, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { headRefOid } } } reviewThreads(first: 100${after && ", after: " + JSON.stringify(after)}) { nodes { isResolved } pageInfo { hasNextPage endCursor } } }`,
     );
     const { repository } = detailPages.parse(
       await graphql(
@@ -207,7 +223,7 @@ export async function readDetails(
         `repository(owner: $owner, name: $name) { ${fields.join(" ")} }`,
       ),
     ).data;
-    pages = pages.flatMap(({ number }) => {
+    pages = pages.flatMap(({ number, base }) => {
       const page = repository["p" + number];
       const { nodes, pageInfo } = page.reviewThreads;
       const open = nodes.filter((thread) => !thread.isResolved).length;
@@ -216,10 +232,11 @@ export async function readDetails(
         unresolved,
         queue: page.isMergeQueueEnabled,
         leftover: isLeftover(page),
+        intoDefault: isIntoDefault(page),
       });
       if (!pageInfo.hasNextPage) return [];
       if (!pageInfo.endCursor) throw Error("Incomplete review threads");
-      return [{ number, after: pageInfo.endCursor }];
+      return [{ number, base, after: pageInfo.endCursor }];
     });
   }
   return details;
@@ -324,6 +341,7 @@ export async function toPR(
     branch: row.headRefName,
     headRefOid: row.headRefOid,
     baseRefName: row.baseRefName,
+    intoDefault: detail?.intoDefault,
     taskId: taskIds[0],
     taskIds,
     isCrossRepository: row.isCrossRepository,
@@ -524,7 +542,7 @@ export async function github(read: Read, repo: string, team = false) {
   const requested = new Set(requests.map((row) => row.number));
   const authored = new Set(mine.map((row) => row.number));
   // One call for all of them, only when one is resolved.
-  const details = cached(() => readDetails(read, repo, [...rows.keys()]), 60);
+  const details = cached(() => readDetails(read, repo, [...rows.values()]), 60);
   return [...rows.values()].map((row) => {
     const taskIds = prTaskIds(row);
     return {
