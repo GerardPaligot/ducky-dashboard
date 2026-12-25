@@ -39,11 +39,11 @@ The gateway releases itself with the `vps:app-release` skill. The archive holds 
 7. In the `vps` checkout, run `python3 generate.py --check` and `python3 -m unittest` in `ops/private-apps`. Apply the relay, then the edge, then the portal assets.
 8. Create the private DNS record with `ops/unifi_dns_record.py`. It is a dry run by default. If it says `Un site unique est requis`, UniFi may have refused the saved API key. The owner then adds the A record in the UniFi console, with the address and TTL from `ops/private-apps/dns-records.json`.
 9. Run `python3 ops/private-apps/verify-portal.py --app ducky`. Its `root` case fails with 503 while the Mac sleeps.
-10. The owner pairs each device: **Settings**, then **Pair a device**.
+10. The owner pairs each device: **Devices**, then **Pair a device**.
 
 ## Update
 
-For the page and the server, merge to `main` and wait for its CI. The owner then chooses **Update** in **Settings**, or runs `npm run release` on the Mac. It takes the latest commit that passed, checks it, restarts Ducky and returns to the previous release if the new one does not answer. `npm run release -- local` installs the current local commit, for an emergency. `npm run release -- rollback` returns to the previous release later. If `deploy/mac-services.mjs` changed, the page and `npm run release` give the commands to run instead. `remote:setup` records its version in `~/.ducky/services`, and an update needs the same one. `npm run release -- restore` lists the copies of the database. Restore one only when the owner asks. Neither touches the VPS. If `deploy/gateway/` changed, commit and release it with `vps:app-release`. `vps-app rollback ducky` returns to the previous gateway.
+For the page and the server, merge to `main` and wait for its CI. The owner then chooses **Update** in **Updates**, or runs `npm run release` on the Mac. It takes the latest commit that passed, checks it, restarts Ducky and returns to the previous release if the new one does not answer. `npm run release -- local` installs the current local commit, for an emergency. `npm run release -- rollback` returns to the previous release later. If `deploy/mac-services.mjs` changed, the page and `npm run release` give the commands to run instead. `remote:setup` records its version in `~/.ducky/services`, and an update needs the same one. `npm run release -- restore` lists the copies of the database. Restore one only when the owner asks. Neither touches the VPS. If `deploy/gateway/` changed, commit and release it with `vps:app-release`. `vps-app rollback ducky` returns to the previous gateway.
 
 ## Roll back
 

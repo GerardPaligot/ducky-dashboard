@@ -112,7 +112,7 @@ export function Notifications() {
   const choices = settings.data?.choices;
   return (
     <>
-      <h2 className="mt-6">
+      <h2>
         Notifications
         <code>{choices ? "On" : "Off"}</code>
       </h2>

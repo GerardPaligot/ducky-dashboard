@@ -50,7 +50,7 @@ export type LinkedProject = z.infer<typeof linkedProject>;
 
 // Why a linked project is certainly not there. An outage is never one of these.
 export const unavailableReasons = {
-  disabled: "It is disabled in Settings.",
+  disabled: "It is disabled in Local projects.",
   workspace:
     "Its workspace is gone: the agent tools answered, and none knows it. Choose New project to link its tasks to another workspace.",
   name: "Several projects in the agent tool have the same name, so Ducky cannot tell which one has its workspace. Rename one there.",

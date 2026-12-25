@@ -174,7 +174,7 @@ try {
   await page.clock.runFor(61000);
   await page.getByRole("status").getByText("aaaaaaa is live").waitFor();
   assert.equal(loads, kept + 1);
-  await page.goto(base + "/#settings");
+  await page.goto(base + "/#updates");
 
   // A release from before this feature has no such address.
   status = { live: offer, run: run("restart"), sending: 0 };

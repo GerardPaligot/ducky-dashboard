@@ -145,7 +145,23 @@ try {
   const { key } = await post("/api/devices/key", {});
   await page.getByLabel("Pairing key").fill(key);
   await button("Pair device").click();
-  await button("Settings").click();
+  // No page is empty here, and Devices says what only the Mac can do.
+  const main = page.getByRole("main");
+  await button("Local projects").click();
+  await main.getByRole("checkbox", { name: /App/ }).waitFor();
+  await shot(page, "local-projects");
+  await button("Agents").click();
+  await main.getByLabel("Default orchestrator").waitFor();
+  await main.getByRole("switch", { name: /Start planned agents/ }).waitFor();
+  await shot(page, "agents");
+  // This server does not run from a release.
+  await button("Updates").click();
+  await main.getByText("does not run from a release").waitFor();
+  assert.equal(await button("Updates").getAttribute("title"), "Updates");
+  await shot(page, "updates");
+  await button("Devices").click();
+  await main.getByText("only in Ducky on your Mac").waitFor();
+  assert.equal(await button("Pair a device").count(), 0);
   await button("Turn on notifications").click();
   await button("Turn off").waitFor();
   assert.equal(sent.pop().title, "Notifications are on");
@@ -154,7 +170,7 @@ try {
     async () =>
       (await (await fetch("/api/notifications")).json()).choices.titles,
   );
-  await shot(page, "settings");
+  await shot(page, "devices");
 
   // The owner leaves for an hour. CI fails meanwhile.
   await page.evaluate(() =>
@@ -218,7 +234,7 @@ try {
   await page.goto(origin + "/#open/Agent%3Agone");
   await page.getByText("This item is no longer open").waitFor();
 
-  await button("Settings").click();
+  await button("Devices").click();
   await button("Turn off").click();
   await button("Turn on notifications").waitFor();
 

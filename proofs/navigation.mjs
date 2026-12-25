@@ -30,24 +30,26 @@ await proveDemo(async ({ page, base, map, nav, button, shot, unread }) => {
       "Worktrees",
       "Crashes",
       "ANRs",
-      "Settings",
+      "Local projects",
+      "Agents",
+      "Devices",
+      "Updates",
     ],
   );
   await page.keyboard.press("Control+k");
   const jump = page.getByRole("dialog");
   await jump.getByText("Attention", { exact: true }).waitFor();
-  for (const name of ["Connections", "Agents"]) {
+  await jump.getByText("Local projects", { exact: true }).waitFor();
+  for (const name of ["Connections", "Settings"]) {
     assert.equal(await jump.getByText(name, { exact: true }).count(), 0);
   }
   await page.keyboard.press("Escape");
-  for (const hash of ["connections", "agents"]) {
-    await button("Projects").click();
-    await page.goto(base + "/?demo#" + hash);
-    await map.getByRole("heading", { name: "Overview" }).waitFor();
-    await page.reload();
-    await map.getByRole("heading", { name: "Overview" }).waitFor();
-    assert.equal(await button("Overview").getAttribute("aria-current"), "page");
-  }
+  await button("Projects").click();
+  await page.goto(base + "/?demo#connections");
+  await map.getByRole("heading", { name: "Overview" }).waitFor();
+  await page.reload();
+  await map.getByRole("heading", { name: "Overview" }).waitFor();
+  assert.equal(await button("Overview").getAttribute("aria-current"), "page");
   await map.getByText("Running", { exact: true }).first().click();
   await map.getByRole("heading", { name: /^Working/ }).waitFor();
   await button("Overview").click();

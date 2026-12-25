@@ -1091,7 +1091,7 @@ test("The pause of planned starts holds every step", async (t) => {
   w.write(request);
   await w.post("plans", { type: "pause", paused: true });
   await w.observe();
-  assert.match(await noteOf(w), /paused in Settings/);
+  assert.match(await noteOf(w), /paused on the Agents page/);
   assert.equal(w.state.sent.length, 0);
   await w.post("plans", { type: "pause", paused: false });
   await w.observe();
@@ -1235,7 +1235,7 @@ test("A restored database pauses the workflows and repeats no step", async (t) =
   assert.equal(w.state.started.length, 2);
   await w.restart(() => restore(w.dbPath, "before.sqlite"));
   await w.observe();
-  assert.match(await noteOf(w), /paused in Settings/);
+  assert.match(await noteOf(w), /paused on the Agents page/);
   await w.post("plans", { type: "pause", paused: false });
   await w.observe();
   assert.match(await reasonOf(w), /already started/);

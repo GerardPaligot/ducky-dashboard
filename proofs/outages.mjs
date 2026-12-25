@@ -15,7 +15,7 @@ await proveDemo(async (demo) => {
     .getByRole("status")
     .filter({ hasText: "Paseo did not answer. Trying again." });
   await notice.waitFor();
-  assert.doesNotMatch(await notice.innerText(), /Settings/);
+  assert.doesNotMatch(await notice.innerText(), /Local projects/);
   assert.equal(await count.innerText(), before);
   assert(await button("New agent").isDisabled());
   await shot("project-dark");
@@ -78,7 +78,7 @@ await prove(async ({ page, base, map, button, shot }) => {
     ["workspace", "Its workspace is gone"],
     ["repository", "is not the GitHub repository"],
     [undefined, "Its link was removed"],
-    ["disabled", "It is disabled in Settings."],
+    ["disabled", "It is disabled in Local projects."],
   ]) {
     synthetic.unavailable = reason
       ? [{ id: projectId, name: project.name, reason }]
@@ -87,7 +87,7 @@ await prove(async ({ page, base, map, button, shot }) => {
     await map.getByText(text).waitFor();
     await map.getByText("Project unavailable.").waitFor();
     assert.equal(
-      await button("Open Settings").count(),
+      await button("Open Local projects").count(),
       reason === "disabled" ? 1 : 0,
     );
   }

@@ -124,13 +124,15 @@ try {
     await live.goto(base);
   } else console.log("No live linked project");
   if (!initialData.agents.length) {
-    await live.getByRole("button", { name: "Settings", exact: true }).click();
+    await live
+      .getByRole("button", { name: "Local projects", exact: true })
+      .click();
     await live.getByRole("heading", { name: /^Projects/, level: 2 }).waitFor();
     assert.equal(
       await live.getByRole("checkbox").count(),
       initialData.sources.length,
     );
-    console.log("Settings checked. No visible agents to trace.");
+    console.log("Local projects checked. No visible agents to trace.");
   }
   assert.deepEqual(failures, []);
 } catch (error) {

@@ -116,7 +116,8 @@ export function FollowOption({
           {steps && <StepList steps={steps} />}
           {steps && data.plans?.paused && (
             <p className="waiting">
-              Starts are paused in Settings, so the next steps wait.
+              Planned starts are paused on the Agents page, so the next steps
+              wait.
             </p>
           )}
         </>
