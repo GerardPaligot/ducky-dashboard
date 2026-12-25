@@ -76,6 +76,8 @@ For GitHub Issues, Ducky reads the 200 latest open issues and the 50 closed issu
 
 An open task says **Ready** or **Blocked by 1 task** in the lists, in its panel and in **Open tasks**. Ducky reads this from the dependencies in Asana or GitHub, not from the description. **Ready** means that nothing open blocks the task, no agent is working on it and Ducky knows no open PR for it or from its agents. The panel lists the tasks that block it and the tasks that wait for it. A blocking task that Ducky cannot read still counts, and the panel says so. It also says **Conflicts** when one of its open pull requests has conflicts, and **Fixing conflicts** while an agent [solves them](#fix-the-conflicts-of-a-pull-request). A blocked task can be started like any other. If Ducky cannot read the dependencies, or cannot tell if work has started, for example because it cannot check a linked PR, it does not say **Ready**.
 
+**Up next** on **Overview** suggests the tasks to start first, from **My tasks**. A task is there when it is **Ready** and has no open subtask, not even one that belongs to someone else. Subtasks in the **Meta** section do not count. The earliest due date comes first, then the task that unblocks the most open tasks, then the order of **My tasks**. Each one gives its reason, for example **Overdue by 2 days · Unblocks 1 task**. Select it to start an agent. When Ducky could not check everything, the section says that it may be incomplete.
+
 **Agent activity** shows **Working** if any linked agent is running. **Not working** means the linked agents have stopped or are waiting. Open **Agents** to see each session, its tasks, and its status.
 
 Ducky stores selections and associations in `~/.ducky/projects.sqlite`. The first start after an upgrade copies an older database to `projects.sqlite.before-orca`, then replaces Paseo ids with checkout paths. The first start with GitHub Issues copies it to `projects.sqlite.before-github` and keeps every project on Asana. An older Ducky cannot read the new database, so restore that copy if you go back. Override the path with `DUCKY_DB` or change the loopback port with `DUCKY_PORT`. Hiding a project preserves its bindings. Re-enable it to restore access. If its repository is renamed or its workspace is archived, link the same tasks again to restore it. Each Asana project, parent task or repository's issues can have one workspace per project, and each workspace can have one link.
@@ -280,6 +282,18 @@ Your Mac must be awake. It checks for changes every minute and sends each notifi
 ## See what changed while you were away
 
 After 15 minutes without using Ducky, **Overview** starts with **Since you left**. It lists the latest change of each agent, pull request and task: finished or failed runs, CI failures, new conflicts, reviews, merged pull requests, new tasks, and planned agents that started or need you. Linking a project does not list the tasks it already has. Choose **Dismiss** to clear it. Each browser keeps its own list. Ducky keeps seven days of changes, and shows the latest 100.
+
+## Read an agent's answer
+
+Open an agent and read **Last message**. It shows the last thing that the agent wrote to you, without its reasoning, its tool calls and your own messages. While the agent works, the panel says that this is not its final answer, and reads it again after each refresh. Try it in the [demo](http://127.0.0.1:4179/?demo), with the agent **Review tab restoration**.
+
+- A long message starts shortened. Choose **Show all** to read the rest, or **Copy** to copy all of it as Markdown.
+- An answer can quote a stranger. Ducky shows HTML as text, loads no image and opens only `https` links.
+- Ducky reads the message when you open the panel, and does not store it. The agent does not start, and stays unread in Paseo or Orca.
+- **With Paseo**, some older conversations are not in its local database. Paseo would have to start the agent to read them, so Ducky asks you to open it in Paseo.
+- **With Orca**, Ducky can read the latest 100 entries of a conversation. The panel says so when Orca gives only a part.
+
+You cannot answer from Ducky. Open the agent in Paseo or Orca.
 
 ## Review an agent's changes
 

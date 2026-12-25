@@ -1,5 +1,6 @@
 // One line for each feature, in alphabetical order.
 export { accounts } from "./accounts.ts";
+export { answers } from "./answers.ts";
 export { changes } from "./changes.ts";
 export { cleared } from "./cleared.ts";
 export { comments } from "./comments.ts";

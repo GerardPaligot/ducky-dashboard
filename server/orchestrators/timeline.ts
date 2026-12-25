@@ -33,3 +33,13 @@ export function turnCompleted(db: DatabaseSync, agentId: string) {
     )
     .get(agentId);
 }
+
+// Without this history, or during a change of provider, `paseo logs` starts the
+// agent to read its messages.
+export const canReadAtRest = (db: DatabaseSync, agentId: string) =>
+  !!db
+    .prepare(
+      `SELECT 1 FROM timeline_scopes
+      WHERE agent_id = ? AND subagent_id IS NULL AND provider_switch IS NULL`,
+    )
+    .get(agentId);

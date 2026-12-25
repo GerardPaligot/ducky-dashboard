@@ -48,6 +48,7 @@ async function world(t: TestContext) {
           launch: () => Promise.reject(),
           launchIn: () => Promise.reject(),
           send: () => Promise.reject(),
+          answer: () => Promise.reject(Error()),
           completed: () => Promise.reject(Error()),
         },
       ],

@@ -114,6 +114,13 @@ function ago(time: number) {
   return `${count} ${unit}${count === 1 ? "" : "s"} ago`;
 }
 
+const folderMissing =
+  "The folder in DUCKY_REPOSITORY is missing. Restore it, or change the setting and restart Ducky.";
+
+// What to check when a service does not answer.
+export const help = (service: Service) =>
+  existsSync(repository) ? services[service].access : folderMissing;
+
 function sentence(service: Service, error: unknown, what?: string) {
   const { command, access, ...rest } = services[service];
   switch (reasonOf(error, service)) {
@@ -132,7 +139,7 @@ function sentence(service: Service, error: unknown, what?: string) {
     case "missing":
       return existsSync(repository)
         ? `The command ${command} was not found.`
-        : "The folder in DUCKY_REPOSITORY is missing. Restore it, or change the setting and restart Ducky.";
+        : folderMissing;
     case "failed":
       return "tool" in rest
         ? `${service} answered with an error. ${access}`

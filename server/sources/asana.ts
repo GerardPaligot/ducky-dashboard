@@ -20,9 +20,16 @@ export const gid = z.string().regex(/^\d+$/);
 export const namedResource = z.object({ gid, name: z.string() });
 
 export const taskFields =
-  "name,due_on,completed,is_rendered_as_separator,memberships.project.gid,memberships.section.name,permalink_url,projects.gid,projects.name,parent.gid,parent.projects.gid,parent.projects.name,html_notes,workspace.gid,dependencies.gid,dependents.gid";
+  "name,due_on,completed,is_rendered_as_separator,memberships.project.gid,memberships.section.name,permalink_url,projects.gid,projects.name,parent.gid,parent.projects.gid,parent.projects.name,html_notes,workspace.gid,dependencies.gid,dependents.gid,subtasks.name,subtasks.completed,subtasks.is_rendered_as_separator";
 
 export const projects = z.array(namedResource).nullish();
+
+const subtask = z.object({
+  gid,
+  name: z.string(),
+  completed: z.boolean(),
+  is_rendered_as_separator: z.boolean().optional(),
+});
 
 const references = z.array(z.object({ gid })).nullish();
 
@@ -49,6 +56,7 @@ export const taskSchema = z.object({
   workspace: z.object({ gid }).optional(),
   dependencies: references,
   dependents: references,
+  subtasks: z.array(subtask).nullish(),
 });
 
 export function isMissing(error: unknown) {
@@ -241,6 +249,7 @@ export function toTask(t: z.infer<typeof taskSchema>, repo?: string): Task {
       prUrls.add(url.toLowerCase());
   return {
     id: t.gid,
+    openSubtasks: t.subtasks ? countOpen(t.subtasks) : undefined,
     parentId: t.parent?.gid,
     title: t.name,
     url: t.permalink_url,
@@ -352,7 +361,9 @@ function isMeta(name: string) {
 }
 
 // Asana represents sections within a subtask list as ordered sibling separators.
-function metaRows(rows: AsanaRow[]) {
+function metaRows(
+  rows: Pick<AsanaRow, "gid" | "name" | "is_rendered_as_separator">[],
+) {
   const ids = new Set<string>();
   let meta = false;
   for (const row of rows) {
@@ -360,6 +371,13 @@ function metaRows(rows: AsanaRow[]) {
     else if (meta) ids.add(row.gid);
   }
   return ids;
+}
+
+function countOpen(subtasks: z.infer<typeof subtask>[]) {
+  const underMeta = metaRows(subtasks);
+  return subtasks.filter(
+    (s) => !s.completed && !s.is_rendered_as_separator && !underMeta.has(s.gid),
+  ).length;
 }
 
 export function inMeta(row: AsanaRow, projectId?: string) {

@@ -386,11 +386,6 @@ export function createSources(read: Read, log?: FailureLog) {
   }
   const stateOf = async (repository: string, number: number, late?: Late) =>
     (await readOutcomes(repository, [number], late).get(number)!).at(0)?.state;
-  const isEnded = (url: string) =>
-    stateOf(repositoryOf(url)!, Number(url.split("/").at(-1))).then(
-      (state) => state === "MERGED" || state === "CLOSED",
-      () => false,
-    );
   const assignedPRs = byKey(
     watched("GitHub", "assigned pull", async (key: string) => {
       const [repository, number] = key.split("#");
@@ -420,16 +415,28 @@ export function createSources(read: Read, log?: FailureLog) {
       .flatMap((task) => (task.completed ? [] : (task.prUrls ?? [])))
       .filter((url) => !listed.has(url));
     const closed = new Set<string>();
+    const open = new Set(listed);
+    // All at once, so that they share a call.
     await Promise.all(
       [...new Set(urls)].slice(0, 64).map(async (url) => {
-        if (merged.has(url) || (await isEnded(url))) closed.add(url);
+        const state = merged.has(url)
+          ? "MERGED"
+          : await stateOf(
+              repositoryOf(url)!,
+              Number(url.split("/").at(-1)),
+            ).catch(() => undefined);
+        if (state === "MERGED" || state === "CLOSED") closed.add(url);
+        else if (state) open.add(url);
       }),
     );
-    return tasks.map((task) =>
-      task.prUrls?.some((url) => closed.has(url))
-        ? { ...task, prUrls: task.prUrls.filter((url) => !closed.has(url)) }
-        : task,
-    );
+    return tasks.map((task) => {
+      if (task.completed || !task.prUrls?.length) return task;
+      const prUrls = task.prUrls.filter((url) => !closed.has(url));
+      const prsUnchecked =
+        (prUrls.length > 0 && !prUrls.some((url) => open.has(url))) ||
+        undefined;
+      return { ...task, prUrls, prsUnchecked };
+    });
   }
   async function readTaskPRs(
     task: Task,

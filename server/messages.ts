@@ -5,6 +5,10 @@ import {
 } from "../shared/schema/tools.ts";
 import { type Catalog } from "./orchestrators/index.ts";
 import { refuse } from "./route.ts";
+import { help } from "./sources/problems.ts";
+
+export const toolSilent = (id: OrchestratorId) =>
+  `${orchestratorNames[id]} did not answer. ${help(orchestratorNames[id])}`;
 
 export const toolErrors = (catalog: Catalog): Snapshot["errors"] =>
   Object.fromEntries(catalog.errors.map((id) => [id, catalog.reasons[id]]));

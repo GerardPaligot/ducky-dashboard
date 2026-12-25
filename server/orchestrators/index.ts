@@ -6,6 +6,7 @@ import { isAbsolute, sep } from "node:path";
 import { promisify } from "node:util";
 import { type Account } from "../../shared/schema/accounts.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
+import { type AgentAnswer } from "../../shared/schema/answers.ts";
 import { type ComparisonStart } from "../../shared/schema/comparisons.ts";
 import { type LaunchModel } from "../../shared/schema/launch.ts";
 import { type SourceProject } from "../../shared/schema/projects.ts";
@@ -130,6 +131,9 @@ export interface Orchestrator {
   // Whether the last turn of an agent at rest ended by itself, not by a stop.
   // Rejects when the tool cannot tell.
   completed(agentId: string): Promise<boolean>;
+  // The last message that the agent wrote to the owner. It leaves the agent as it
+  // is, and rejects when only a start of the agent could give the message.
+  answer(agentId: string): Promise<Omit<AgentAnswer, "working">>;
   // The worktrees of this checkout that the tool removes itself, without the main
   // one. Empty when the CLI is not installed.
   worktrees(root: string): Promise<string[]>;

@@ -1340,6 +1340,46 @@ test("a list with a failed part is read again on a later refresh", async (t) => 
   assert.equal(healthy.project.errors.asana, undefined);
 });
 
+test("counts the open subtasks of an Asana task, without headings and Meta work", async () => {
+  const subtask = (gid: string, completed = false) => ({
+    gid,
+    name: "Subtask " + gid,
+    completed,
+    is_rendered_as_separator: false,
+  });
+  const heading = (gid: string, name: string) => ({
+    ...subtask(gid),
+    name,
+    is_rendered_as_separator: true,
+  });
+  const { readSources } = createSources(async (command, args) => {
+    if (args[0] !== "tasks") return fixture(command, args);
+    // Asana returns only the fields that a command names.
+    const subtasks = args.at(-1)?.includes("subtasks.completed")
+      ? [
+          subtask("60"),
+          subtask("61", true),
+          heading("62", "Meta:"),
+          subtask("63"),
+          heading("64", "Later"),
+          subtask("65"),
+        ]
+      : undefined;
+    return {
+      data: [
+        { ...task, subtasks },
+        { ...task, gid: "43", subtasks: [] },
+        { ...task, gid: "44" },
+      ],
+    };
+  });
+  const { tasks } = await readSources();
+  assert.deepEqual(
+    tasks.map((x) => x.openSubtasks),
+    [2, 0, undefined],
+  );
+});
+
 test("reads what blocks an Asana task once per refresh, and says what it could not read", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   const more: Record<string, object> = {
@@ -1597,6 +1637,42 @@ test("drops a task's link to a pull request that is no longer open", async (t) =
   t.mock.timers.tick(15_000);
   await readSources();
   assert.equal(reads.length, 1);
+});
+
+test("says when a linked pull request could not be read and none is known to be open", async () => {
+  const link = (number: number) =>
+    "https://github.com/example/app/pull/" + number;
+  const unchecked = async (...numbers: number[]) => {
+    const row = { ...task, notes: numbers.map(link).join(" ") };
+    const { readSources } = createSources(async (command, args) => {
+      const query = args.find((arg) => arg.startsWith("query=")) ?? "";
+      const asked = [...query.matchAll(/(p\d+): pullRequest\(number: (\d+)/g)];
+      if (asked.length && !query.includes("isMergeQueueEnabled")) {
+        const rows = asked.map(([, name, number]) => [
+          name,
+          // GitHub does not give 14.
+          number === "14"
+            ? null
+            : {
+                number: Number(number),
+                url: link(Number(number)),
+                state: number === "13" ? "OPEN" : "CLOSED",
+                isCrossRepository: false,
+              },
+        ]);
+        return { data: { repository: Object.fromEntries(rows) } };
+      }
+      return args[0] === "tasks" ? { data: [row] } : fixture(command, args);
+    });
+    return !!(await readSources()).tasks[0]?.prsUnchecked;
+  };
+  assert.equal(await unchecked(14), true);
+  assert.equal(await unchecked(12, 14), true);
+  assert.equal(await unchecked(12), false);
+  assert.equal(await unchecked(13), false);
+  // 5 is in the list, so the task has started anyway.
+  assert.equal(await unchecked(5, 14), false);
+  assert.equal(await unchecked(13, 14), false);
 });
 
 test("A branch gives the open pull requests of its repository, not those of forks", async () => {
