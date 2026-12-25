@@ -1,5 +1,6 @@
 import {
   type Configuration,
+  type ConfigurationChange,
   type ConfigurationKey,
   type ConfigurationSettings,
 } from "../../shared/schema/configurations.ts";
@@ -38,6 +39,18 @@ export const configurationOf = (
   list.find(
     (c) => c.sourceId === sourceId && c.side === side && c.profile === profile,
   );
+
+// The list after a change that the server accepted.
+export function withChange(
+  list: Configuration[],
+  { settings, ...key }: ConfigurationChange,
+): Configuration[] {
+  const previous = configurationOf(list, key);
+  return [
+    ...list.filter((c) => c !== previous),
+    ...(settings ? [{ ...key, settings }] : []),
+  ];
+}
 
 // The first that exists: this profile in the project, all its profiles, the
 // defaults of this browser, then the standard choices.

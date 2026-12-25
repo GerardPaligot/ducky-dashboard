@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useState, type ReactNode } from "react";
+import { useState, type ReactNode, type SetStateAction } from "react";
 import { accountFor } from "../../shared/launch.ts";
 import { type ConfigurationChange } from "../../shared/schema/configurations.ts";
 import {
@@ -8,11 +8,14 @@ import {
   type LaunchRequest,
 } from "../../shared/schema/launch.ts";
 import { profiles, type ProfileId } from "../../shared/schema/profiles.ts";
+import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type OrchestratorId } from "../../shared/schema/tools.ts";
+import { client } from "../lib/client.ts";
 import {
   configurationOf,
   fill,
   sameSettings,
+  withChange,
   type Choices,
   type Filled,
   type Settings,
@@ -117,7 +120,15 @@ export function useAgentChoice({
       after: Filled;
     }) {
       await send("/api/configurations", change);
-      await refresh();
+      // A refresh can take seconds, and another profile can be chosen before.
+      client.setQueryData<Snapshot>(
+        ["snapshot"],
+        (old) =>
+          old && {
+            ...old,
+            configurations: withChange(old.configurations ?? [], change),
+          },
+      );
       // The form can have another profile by now.
       setForm((old) =>
         old.filled !== filled
@@ -131,9 +142,10 @@ export function useAgentChoice({
               }
             : filledForm(after),
       );
+      await refresh();
     },
   });
-  function update(value: Form) {
+  function update(value: SetStateAction<Form>) {
     setForm(value);
     setFailed("");
     if (saving.isError) saving.reset();
@@ -149,7 +161,7 @@ export function useAgentChoice({
     enabled,
     picked: form.picks[scope],
     pick: (id) =>
-      setForm((old) => ({ ...old, picks: { ...old.picks, [scope]: id } })),
+      update((old) => ({ ...old, picks: { ...old.picks, [scope]: id } })),
   });
   const { account } = accounts;
   const catalog = useQuery({
@@ -209,11 +221,10 @@ export function useAgentChoice({
     });
   }
   function remove() {
-    const removed = configurationOf(configurations, keyOf(from));
-    const others = configurations.filter((c) => c !== removed);
+    const change = { ...keyOf(from), settings: null };
     saving.mutate({
-      change: { ...keyOf(from), settings: null },
-      after: next(profile, opening, others),
+      change,
+      after: next(profile, opening, withChange(configurations, change)),
     });
   }
   return {
