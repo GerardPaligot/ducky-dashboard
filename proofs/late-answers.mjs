@@ -3,7 +3,8 @@ import { prove } from "./lib/demo.mjs";
 import { answerProject } from "./lib/server.mjs";
 
 // An answer can come after its dialog closed, or after its item left the list.
-await prove(async ({ page, base, dialog, button, map, shot, pickBot }) => {
+await prove(async (tools) => {
+  const { page, base, dialog, button, map, shot, pickBot } = tools;
   const { synthetic, projectId } = await answerProject(page);
   const project = "#projects/" + projectId;
   const request = {
@@ -42,14 +43,11 @@ await prove(async ({ page, base, dialog, button, map, shot, pickBot }) => {
   const toast = page.locator(".toast");
 
   await page.goto(base + "/" + project);
-  await map.getByText("Example task").first().waitFor();
   const launch = await hold("/api/launch", {
     json: { assignment: { status: "started", orchestrator: "paseo" } },
   });
+  await map.getByText("Example task").first().click();
   await button("New agent").click();
-  await dialog
-    .getByRole("combobox", { name: "Task", exact: true })
-    .selectOption("123");
   await pickBot("Builder");
   await button("Launch agent").click();
   await launch.asked;
@@ -93,6 +91,6 @@ await prove(async ({ page, base, dialog, button, map, shot, pickBot }) => {
     route.fulfill({ status: 503, json: { error: "No answer from your Mac." } }),
   );
   await page.reload();
-  await button("New run").click();
+  await tools.investigate("Crash sample");
   await dialog.getByText("No answer from your Mac.").waitFor();
 });

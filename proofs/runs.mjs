@@ -4,9 +4,13 @@ import { answerOverview } from "./lib/server.mjs";
 
 // A run outside any project: its form, its defaults, its start and its panel.
 await proveDemo(async (demo) => {
-  const { page, dialog, button, shot } = demo;
+  const { page, dialog, button, shot, investigate } = demo;
   const { job, provider, model, reasoning } = demo;
-  await button("New run").click();
+  await investigate();
+  assert.match(
+    await dialog.getByRole("textbox").inputValue(),
+    /android-vitals/,
+  );
   await job.selectOption("architect");
   await model.selectOption("demo-codex");
   await reasoning.selectOption("high");
@@ -20,7 +24,7 @@ await proveDemo(async (demo) => {
   await button("Save defaults").click();
   await shot("global-launch");
   await page.reload();
-  await button("New run").click();
+  await investigate();
   assert.equal(await job.inputValue(), "auto");
   assert.equal(await provider.inputValue(), "codex");
   await job.selectOption("architect");
@@ -51,14 +55,6 @@ await proveDemo(async (demo) => {
   await dialog.getByText("Linked work").waitFor();
   await dialog.getByText("UI tests").waitFor();
   await shot("checks");
-  await page.keyboard.press("Escape");
-  await button("Crashes").click();
-  await page.getByRole("main").getByText("WebView.onTouchEvent").click();
-  await button("Investigate with dstack").click();
-  assert.match(
-    await dialog.getByRole("textbox").inputValue(),
-    /android-vitals/,
-  );
   await page.keyboard.press("Escape");
 });
 

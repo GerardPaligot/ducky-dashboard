@@ -14,8 +14,10 @@ const inside = (target) =>
   });
 
 // A project that is not selected takes its agents and runs with it.
-await proveDemo(async ({ page, map, button, shot, unread }) => {
-  await button("New run").click();
+await proveDemo(async (demo) => {
+  const { page, map, dialog, button, unread, investigate } = demo;
+  const start = button("Investigate with dstack");
+  await investigate();
   await page.getByRole("textbox").fill("Review new settings");
   await button("Start run").click();
   await button("Local projects").click();
@@ -29,16 +31,22 @@ await proveDemo(async ({ page, map, button, shot, unread }) => {
   await button("Local projects").click();
   assert(await android.isChecked());
   assert(await button("Save selection").isDisabled());
-  await button("Overview").click();
-  await button("New run").waitFor();
+  await button("Crashes").click();
+  await map.getByText("WebView.onTouchEvent").click();
+  await start.waitFor();
+  await page.keyboard.press("Escape");
 
   await button("Local projects").click();
   await android.uncheck();
   await button("Save selection").click();
   await button("Overview").click();
   await map.getByText("No agents to display.").waitFor();
-  assert.equal(await button("New run").count(), 0);
   assert.equal(await page.getByText("Review tab restoration").count(), 0);
+  await button("Crashes").click();
+  await map.getByText("WebView.onTouchEvent").click();
+  await dialog.getByRole("heading", { name: "WebView.onTouchEvent" }).waitFor();
+  assert.equal(await start.count(), 0);
+  await page.keyboard.press("Escape");
   await button("Local projects").click();
   await android.check();
   await button("Save selection").click();

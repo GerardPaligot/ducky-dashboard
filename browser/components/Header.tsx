@@ -3,7 +3,6 @@ import {
   Moon,
   PanelLeft,
   PanelRight,
-  Plus,
   RefreshCw,
   Search,
   Sun,
@@ -12,7 +11,6 @@ import { useEffect, useState } from "react";
 import { demoMode } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { updateLabel } from "../lib/update.ts";
-import { checkoutOf, projectProblem, sourceProblem } from "../lib/work.ts";
 import { Status } from "./ui.tsx";
 
 // How fresh the page is.
@@ -61,7 +59,6 @@ function Theme() {
 export function Header({
   failed,
   loading,
-  noRun,
   refreshing,
   refresh,
   toggleSidebar,
@@ -69,16 +66,12 @@ export function Header({
 }: {
   failed: boolean;
   loading: boolean;
-  noRun?: boolean;
   refreshing: boolean;
   refresh: () => void;
   toggleSidebar: () => void;
   toggleActivity: () => void;
 }) {
-  const { data, project, projectId, show, tasks } = useDucky();
-  const problem = projectId
-    ? projectProblem(project, data)
-    : sourceProblem(checkoutOf(data));
+  const { show } = useDucky();
   return (
     <header>
       <button
@@ -116,28 +109,6 @@ export function Header({
         >
           <PanelRight />
         </button>
-        {project && tasks.length > 0 && (
-          <button
-            className="primary"
-            disabled={!!problem}
-            title={problem}
-            onClick={() => show({ kind: "launch" })}
-          >
-            <Plus />
-            New agent
-          </button>
-        )}
-        {!projectId && checkoutOf(data) && !noRun && (
-          <button
-            className="primary"
-            disabled={!data.csrf || !!problem}
-            title={problem}
-            onClick={() => show({ kind: "start" })}
-          >
-            <Plus />
-            New run
-          </button>
-        )}
       </div>
     </header>
   );

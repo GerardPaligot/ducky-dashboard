@@ -80,7 +80,7 @@ type AgentProps = {
       submit: (value: ApprovedLaunch, condition?: Condition) => void;
     }
   | {
-      entry?: Entry;
+      entry: Entry;
       // The project of the task, when there is one. Its bots do the work.
       home?: DuckyProject;
       submit: (value: Action) => void;

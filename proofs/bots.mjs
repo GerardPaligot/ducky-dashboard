@@ -133,7 +133,7 @@ await proveDemo(async (demo) => {
   // A task without a pull request leaves one bot, so it is chosen.
   await tabs.getByText("Tasks").click();
   await map.getByText("Paste text without its style").click();
-  await button("New agent").last().click();
+  await button("New agent").click();
   await dialog.getByText(/Implement a task · Paseo · Codex/).waitFor();
   await button("Cancel").click();
   await page.keyboard.press("Escape");

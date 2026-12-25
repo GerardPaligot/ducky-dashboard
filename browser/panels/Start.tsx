@@ -6,7 +6,7 @@ import { type Popup } from "../lib/popup.ts";
 import { useAction } from "../lib/runs.ts";
 import { checkoutOf, taskCheckout, toolsOf, type Entry } from "../lib/work.ts";
 
-type Props = { entry?: Entry };
+type Props = { entry: Entry };
 
 // Starts a run from outside a project. The task can still belong to one.
 function Start({ entry }: Props) {
@@ -22,7 +22,7 @@ function Start({ entry }: Props) {
     );
   });
   const bound =
-    entry?.kind === "Task" ? taskCheckout(entry.value, data) : undefined;
+    entry.kind === "Task" ? taskCheckout(entry.value, data) : undefined;
   const home = bound && data.projects?.find((p) => p.sourceId === bound);
   return (
     <>

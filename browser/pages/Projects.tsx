@@ -192,6 +192,5 @@ export const projects: View<"Projects"> = {
   icon: Folders,
   count: (data) => data.projects?.length ?? 0,
   hasAddress: true,
-  noRun: true,
   Content: Projects,
 };

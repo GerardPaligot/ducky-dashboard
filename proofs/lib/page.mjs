@@ -85,6 +85,12 @@ export function tools(page) {
     inspectCard,
     openTask: (title) => openTask(page, title),
     feedback,
+    // Opens the form of a run, from a crash.
+    async investigate(crash = "WebView.onTouchEvent") {
+      await button("Crashes").click();
+      await map.getByText(crash).click();
+      await button("Investigate with dstack").click();
+    },
     // The form that starts an agent.
     field,
     taskChoice,

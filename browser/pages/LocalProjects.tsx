@@ -96,6 +96,5 @@ export const localProjects: View<"Local projects"> = {
   icon: FolderCog,
   group: "Configuration",
   hasAddress: true,
-  noRun: true,
   Content: LocalProjects,
 };

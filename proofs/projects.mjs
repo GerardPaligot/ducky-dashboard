@@ -3,12 +3,18 @@ import { proveDemo } from "./lib/demo.mjs";
 
 // The page of a project, with its tasks, agents, pull requests and activity.
 await proveDemo(async (demo) => {
-  const { map, button, shot, wide, narrow, fits, tabs, rows, unread } = demo;
+  const { page, map, dialog, button, shot, wide, narrow, fits } = demo;
+  const { tabs, rows, unread, taskChoice } = demo;
   await button("Projects").click();
   await map.getByText("Browser", { exact: true }).click();
   await unread.getByText("Review tab restoration").waitFor();
-  assert.equal(await button("New run").count(), 0);
-  await button("New agent").waitFor();
+  // Two clicks from here to the form, which has the task.
+  await rows.getByText("Fix native input").click();
+  await button("New agent").click();
+  assert.equal(await taskChoice.inputValue(), "1000");
+  await button("Cancel").click();
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
   await rows
     .filter({ hasText: "Fix native input" })
     .getByText("Working", { exact: true })
