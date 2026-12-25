@@ -96,6 +96,9 @@
 .launch-form .defaults span {
   margin-right: auto;
 }
+.launch-form .defaults.stacked span {
+  width: 100%;
+}
 .launch-form .defaults button,
 .launch-form small button {
   display: inline;

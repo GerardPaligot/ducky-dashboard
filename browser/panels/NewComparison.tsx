@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { AgentFields, useAgentChoice } from "../components/AgentFields.tsx";
 import { BlockedBy, RelatedOption } from "../components/TaskState.tsx";
 import { holding, isHeld } from "../lib/client.ts";
+import { missingSide } from "../lib/configurations.ts";
 import { demoMode, read } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import {
@@ -85,13 +86,18 @@ function NewComparison({ project, task, started }: Props) {
   };
   const a = useSide({ ...common, side: "first" });
   const b = useSide({ ...common, side: "second" });
-  // The missing agent starts with the defaults of the side that differs.
-  const sides = !started
-    ? [
+  // Decided once, or the form would change under the user.
+  const [missingOne] = useState(
+    () =>
+      started &&
+      missingSide(started, { first: a.choice.value, second: b.choice.value }),
+  );
+  const sides = missingOne
+    ? [{ name: "Missing agent", ...(missingOne === "first" ? a : b) }]
+    : [
         { name: "Agent A", ...a },
         { name: "Agent B", ...b },
-      ]
-    : [{ name: "Missing agent", ...(started.provider === "claude" ? a : b) }];
+      ];
   const open = sides.filter((side) => !side.held);
   const pending = sides.some((side) => side.launch.isPending);
   const locked = !!started || pending || open.length < sides.length;
@@ -292,6 +298,7 @@ function useSide({
   const choice = useAgentChoice({
     tools,
     profile: shared.profile,
+    sourceId: project.sourceId,
     place: { project: project.sourceId },
     side,
   });

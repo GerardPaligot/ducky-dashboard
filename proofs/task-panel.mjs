@@ -148,7 +148,8 @@ await proveDemo(async (demo) => {
   assert.equal(await profile.inputValue(), "ci-fixer");
   await model.selectOption("demo-codex");
   await reasoning.selectOption("high");
-  await button("Save defaults").click();
+  await button("Save for CI fixer").click();
+  await dialog.getByText("Saved for CI fixer in this project.").waitFor();
   await shot("launch-dark");
   await narrow();
   assert(await fits(dialog));

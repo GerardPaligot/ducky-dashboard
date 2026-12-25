@@ -115,11 +115,12 @@ async function demo() {
   assert.equal(await provider("Agent B").inputValue(), "claude");
   await form("Agent B").getByLabel("Model").selectOption("demo-claude");
   await form("Agent B").getByLabel("Reasoning").selectOption("high");
-  await form("Agent B").getByText("Save defaults").click();
+  await form("Agent B").getByText("Save for dstack:auto").click();
+  await form("Agent B").getByText("Saved for dstack:auto in this").waitFor();
+  await form("Agent A").getByText("Standard choices.").waitFor();
   assert.equal(await form("Agent A").getByLabel("Model").inputValue(), "");
   const keys = await page.evaluate(() => Object.keys(localStorage));
-  assert(keys.includes("ducky.demo.defaults.second.auto"));
-  assert(!keys.includes("ducky.demo.defaults.auto"));
+  assert(!keys.some((key) => key.includes("defaults")));
   const profile = dialog.getByLabel("Profile");
   assert.deepEqual(await profile.locator("option").allInnerTexts(), [
     "dstack:auto",

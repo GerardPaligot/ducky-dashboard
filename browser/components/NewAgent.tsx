@@ -53,7 +53,12 @@ type AgentProps = {
       planned: number;
       submit: (value: Launch, condition?: Condition) => void;
     }
-  | { entry?: Entry; submit: (value: Action) => void }
+  | {
+      entry?: Entry;
+      // The checkout of the task, when its projects give one.
+      sourceId?: string;
+      submit: (value: Action) => void;
+    }
 );
 
 function initialInstructions(entry?: Entry) {
@@ -137,6 +142,7 @@ export function NewAgent(props: AgentProps) {
   const choice = useAgentChoice({
     tools,
     profile,
+    sourceId: "project" in props ? props.project.sourceId : props.sourceId,
     place: project
       ? { project: project.sourceId }
       : { run: entry?.kind === "Task" ? entry.value.id : "" },
