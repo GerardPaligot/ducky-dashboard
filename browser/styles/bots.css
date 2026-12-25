@@ -1,0 +1,93 @@
+.bot-picture {
+  flex-shrink: 0;
+  color: var(--accent);
+}
+.bot-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  vertical-align: middle;
+  color: var(--mid);
+  font-size: 12px;
+  font-weight: 400;
+}
+.bot-tag > span {
+  overflow-wrap: anywhere;
+}
+.bot-tag .bot-picture {
+  width: 14px;
+  height: 14px;
+}
+.agent b .bot-tag {
+  display: flex;
+}
+.popup .bot-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.row.bot {
+  grid-template-columns: 20px minmax(0, 1fr) 16px;
+}
+.row.bot > span {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.row.bot small,
+.suggested-bots small {
+  font-size: 12px;
+}
+.bot-pictures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+.launch-form .bot-pictures label {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  margin: 0;
+  border: 1px solid var(--stroke);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.bot-pictures label:has(:checked) {
+  border-color: var(--accent);
+  background: var(--hover);
+}
+.bot-pictures label:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.launch-form .bot-pictures input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+.bot-setup details {
+  margin-bottom: 8px;
+}
+.missing-bot button {
+  margin-top: 6px;
+}
+.suggested-bots {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 12px;
+  width: auto;
+  max-height: none;
+  margin-block: 12px;
+}
+.suggested-bots fieldset {
+  padding: 14px;
+}
+h2 .secondary {
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+}

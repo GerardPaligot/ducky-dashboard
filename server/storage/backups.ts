@@ -16,21 +16,26 @@ const keptDays = 7;
 export const backupFolder = (dbPath: string) =>
   join(dirname(dbPath), "backups");
 
-// Safe while Ducky runs. The copy gets its name only when it is complete.
+// The copy gets its name only when it is complete.
+export function copyDatabase(db: DatabaseSync, file: string) {
+  const draft = file + ".new";
+  rmSync(draft, { force: true });
+  db.prepare("VACUUM INTO ?").run(draft);
+  chmodSync(draft, 0o600);
+  renameSync(draft, file);
+}
+
+// Safe while Ducky runs.
 export function backUp(dbPath: string, name: string) {
   const folder = backupFolder(dbPath);
   mkdirSync(folder, { recursive: true, mode: 0o700 });
   const file = join(folder, name);
-  const draft = file + ".new";
-  rmSync(draft, { force: true });
   const db = new DatabaseSync(dbPath, { readOnly: true, timeout: 5000 });
   try {
-    db.prepare("VACUUM INTO ?").run(draft);
+    copyDatabase(db, file);
   } finally {
     db.close();
   }
-  chmodSync(draft, 0o600);
-  renameSync(draft, file);
   return file;
 }
 

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { pick } from "./bots.mjs";
 
 export const computer = { width: 1500, height: 1000 };
 
@@ -9,6 +10,7 @@ export function tools(page) {
   const button = (name) => page.getByRole("button", { name, exact: true });
   const field = (name) => dialog.getByRole("combobox", { name, exact: true });
   const taskChoice = field("Task");
+  const bot = field("Bot");
   const preview = dialog.locator("pre");
   const board = map.locator(".board");
   const card = (text) =>
@@ -69,7 +71,17 @@ export function tools(page) {
     // The form that starts an agent.
     field,
     taskChoice,
-    profile: field("Profile"),
+    bot,
+    pickBot: (name) => pick(bot, name),
+    // Shows the fields that can change for one start.
+    adjust: () => dialog.getByText("Change for this time").click(),
+    // Creates the bot that the form lacks, with its suggested choices.
+    async addBot() {
+      await button("Create a bot").click();
+      await button("Create bot").click();
+      await button("Create bot").waitFor({ state: "detached" });
+    },
+    job: field("Job"),
     provider: field("Provider"),
     model: field("Model"),
     reasoning: field("Reasoning"),

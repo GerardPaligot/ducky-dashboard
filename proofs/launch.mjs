@@ -3,6 +3,7 @@ import { mkdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import { serveApp, showFailure } from "./lib/app.mjs";
+import { bot, pick } from "./lib/bots.mjs";
 
 // A form must never start work in a tool that the user did not choose.
 const output = fileURLToPath(new URL("output", import.meta.url));
@@ -28,6 +29,10 @@ const project = {
   workspaceName: "Base",
   tasks: { tracker: "asana", kind: "project", id: "7" },
 };
+const bots = [
+  bot(source.id, "Builder"),
+  bot(source.id, "Checker", { job: "reviewer" }),
+];
 const task = { id: "42", title: "Sample task", url: "" };
 const pull = {
   number: 7,
@@ -114,6 +119,7 @@ try {
     return route.fulfill({
       json: {
         agents,
+        bots,
         plans,
         prs: [],
         issues: [],
@@ -127,6 +133,9 @@ try {
   });
   const dialog = page.getByRole("dialog");
   const tool = dialog.getByLabel("Orchestrator");
+  const choose = (name) =>
+    pick(dialog.getByRole("combobox", { name: "Bot", exact: true }), name);
+  const adjust = () => dialog.getByText("Change for this time").click();
   const button = (name) => dialog.getByRole("button", { name, exact: true });
 
   async function eventually(check) {
@@ -157,6 +166,8 @@ try {
 
   await page.goto(base + "/#projects/" + id + "/tasks/42");
   await button("New agent").click();
+  await choose("Builder");
+  await adjust();
   await losesOrca("Launch agent", "launch-tool-missing");
   await dialog.getByText("Proof", { exact: false }).last().waitFor();
   assert.deepEqual(sent, [["/api/launch", "orca"]]);
@@ -194,7 +205,7 @@ try {
     exact: true,
   });
   const number = dialog.getByLabel(/^Pull request/);
-  await dialog.getByLabel("Profile").selectOption("reviewer");
+  await choose("Checker");
   assert.equal(await worktree.count(), 0);
   await number.selectOption("7");
   await dialog
@@ -221,7 +232,8 @@ try {
   assert.equal(launches.at(-1).requestId, launches.at(-2).requestId);
   assert.doesNotMatch(launches.at(-1).prompt, /shared/);
   // Comments wait for the account that posts them, and follow a change of it.
-  const posting = dialog.getByLabel("Post comments on the PR");
+  const posting = dialog.getByLabel("Post comments on GitHub");
+  await adjust();
   assert(!(await posting.isChecked()));
   assert.equal(launches.at(-1).comments, undefined);
   await posting.check();
@@ -272,6 +284,7 @@ try {
   await page.goto(base + "/#projects/" + id + "/tasks/42");
   await page.reload();
   await button("New agent").click();
+  await choose("Builder");
   await dialog.getByLabel("Start later").check();
   await dialog.getByLabel("Agent to wait for").selectOption("busy");
   await dialog.getByText(/Prompt preview/).click();

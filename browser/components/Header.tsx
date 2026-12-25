@@ -124,7 +124,7 @@ export function Header({
             className="primary"
             disabled={!!problem}
             title={problem}
-            onClick={() => show({ kind: "launch", profile: "auto" })}
+            onClick={() => show({ kind: "launch" })}
           >
             <Plus />
             New agent

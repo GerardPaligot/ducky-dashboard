@@ -4,6 +4,7 @@ import { launch as start } from "../launch.ts";
 import { ok, refuse, type Routes } from "../route.ts";
 
 export const launch: Routes = ({
+  bots,
   directory,
   projectSnapshot,
   projects,
@@ -35,6 +36,7 @@ export const launch: Routes = ({
       return start(
         services,
         projects,
+        bots,
         await directory(),
         directory,
         projectSnapshot,

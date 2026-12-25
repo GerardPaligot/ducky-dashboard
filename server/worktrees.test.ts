@@ -633,7 +633,7 @@ test("A review is posted only as the account and to the readers of the form", as
     await refused(
       await s.request({ comments: shown, ...change }),
       400,
-      /Only a PR reviewer/,
+      /Only a review of a pull request/,
     );
   f.state.commenter = undefined;
   await refused(

@@ -1272,6 +1272,51 @@ test("A My tasks launch runs in the project its task is bound to", async (t) => 
   assert.equal(f.creates.at(-1), "checkout");
 });
 
+test("A run from My tasks keeps the bot of the project", async (t) => {
+  const f = await bound();
+  t.after(() => f.server.close());
+  await f.send("projects", f.binding);
+  const bot = {
+    ...{ id: crypto.randomUUID(), sourceId: f.toolsRepo, name: "Builder" },
+    ...{ picture: "bird", job: "auto", comments: false },
+    settings: { orchestrator: "paseo", account: "codex", provider: "codex" },
+    instructions: "Write the test first.",
+  };
+  const saved = await f.send("bots", { type: "save", bots: [bot] });
+  assert.equal(saved.status, 200);
+  const chosen = { id: bot.id, instructions: bot.instructions };
+  const old = { ...myTask(), bot: { ...chosen, instructions: "Old." } };
+  assert.equal((await f.send("action", startRun(old))).status, 409);
+  assert.equal(f.runs.length, 0);
+  const run = { ...myTask(), bot: chosen };
+  assert.match(globalPrompt(run), /Write the test first\.$/);
+  assert.equal((await f.send("action", startRun(run))).status, 200);
+  const { assignments } = await f.get("snapshot");
+  assert.equal(assignments[0].botId, bot.id);
+});
+
+test("A run with a bot is refused when its task has no project any more", async (t) => {
+  const f = await bound();
+  t.after(() => f.server.close());
+  await f.send("projects", f.binding);
+  // The bot is in the checkout where a run without a project starts.
+  const bot = {
+    ...{ id: crypto.randomUUID(), sourceId: path, name: "Builder" },
+    ...{ picture: "bird", job: "auto", comments: false },
+    settings: { orchestrator: "paseo", account: "codex", provider: "codex" },
+    instructions: "",
+  };
+  const saved = await f.send("bots", { type: "save", bots: [bot] });
+  assert.equal(saved.status, 200);
+  const run = { ...myTask(), taskId: "99" };
+  const chosen = { id: bot.id, instructions: "" };
+  const refused = await f.send("action", startRun({ ...run, bot: chosen }));
+  assert.equal(refused.status, 409);
+  assert.match((await refused.json()).error, /no longer belongs to a project/);
+  assert.equal(f.runs.length, 0);
+  assert.equal((await f.send("action", startRun(run))).status, 200);
+});
+
 test("A run on a task without a project clears its earlier agent", async (t) => {
   const f = await bound();
   t.after(() => f.server.close());

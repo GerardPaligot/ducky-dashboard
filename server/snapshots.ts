@@ -38,8 +38,7 @@ export function createSnapshots(
   { isTask, assignedAgents, linkedAgents }: Agents,
   csrf: string,
 ) {
-  const { activity, backups, cleared, configurations, plans, projects, pulls } =
-    stores;
+  const { activity, backups, bots, cleared, plans, projects, pulls } = stores;
   const progress = createProgress(services, stores);
   // The work to send of each agent, until Git reads its project again.
   const lastUnsent = new Map<string, Unsent | undefined>();
@@ -333,8 +332,9 @@ export function createSnapshots(
     return snapshot.parse({
       ...result,
       agents: progress.apply({ ...result, agents }, checked),
-      // Read last, so that a refresh after a change has it.
-      configurations: configurations.list(),
+      // Read last, so that a refresh after a change has them.
+      bots: bots.list(),
+      suggestions: bots.suggestions(),
     });
   }
   return { lastKnown, projectSnapshot, overview };

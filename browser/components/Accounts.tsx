@@ -77,6 +77,38 @@ export const OrcaNote = ({ provider }: { provider: Provider }) => (
   </small>
 );
 
+// What to say about the account that a form cannot use.
+export function accountProblem({
+  orchestrator,
+  provider,
+  query,
+  account,
+  picked,
+}: ReturnType<typeof useAccount>) {
+  if (query.isPending || account) return;
+  if (query.isError) return query.error.message;
+  const tool = orchestratorNames[orchestrator];
+  const { accounts, preferred } = query.data;
+  const wanted = picked ?? preferred;
+  const known = accounts.find((a) => a.id === wanted);
+  if (!accounts.length)
+    return `${tool} has no ${providerNames[provider]} account.`;
+  if (!wanted)
+    return accounts.length > 1
+      ? "Choose an account."
+      : `The ${providerNames[provider]} account is signed out in ${tool}.`;
+  return [
+    (picked ? "The selected account" : "The default account of this project") +
+      (known ? `, ${known.name},` : ""),
+    !known
+      ? "was removed"
+      : known.unread
+        ? "could not be checked"
+        : "was signed out",
+    `in ${tool}. Choose another account.`,
+  ].join(" ");
+}
+
 export function AccountField({
   choice,
 }: {
@@ -109,7 +141,6 @@ export function AccountField({
   // What to say about the account that the form cannot use.
   const wanted = picked ?? preferred;
   const missing = !account && wanted;
-  const known = accounts.find((a) => a.id === wanted);
   const gone = !!picked && !account && accounts.length > 0;
   const isDefault = !!account && account.id === preferred;
   // The one that is left still needs a choice.
@@ -149,15 +180,7 @@ export function AccountField({
       </label>
       {missing && (
         <small role="alert">
-          {picked
-            ? "The selected account"
-            : "The default account of this project"}{" "}
-          {!known
-            ? "was removed"
-            : known.unread
-              ? "could not be checked"
-              : "was signed out"}{" "}
-          in {tool}. Choose another account.
+          {accountProblem(choice)}
           {!accounts.some((a) => a.usable) && (
             <button onClick={() => query.refetch()}>Retry</button>
           )}

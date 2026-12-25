@@ -1,0 +1,70 @@
+import { type Bot, type Suggestion } from "../../../shared/schema/bots.ts";
+import { profiles } from "../../../shared/schema/profiles.ts";
+
+// The Android project has a team. Notes has none, and the choices of an older
+// version.
+const team: Omit<Bot, "id" | "sourceId" | "comments">[] = [
+  {
+    name: "Implementer",
+    picture: "bird",
+    job: "auto",
+    settings: {
+      orchestrator: "paseo",
+      account: "codex",
+      provider: "codex",
+      model: "demo-codex",
+      reasoning: "high",
+    },
+    instructions: "Keep each change small.",
+  },
+  {
+    name: "Second opinion",
+    picture: "turtle",
+    job: "auto",
+    settings: {
+      orchestrator: "paseo",
+      account: "claude",
+      provider: "claude",
+      model: "demo-claude",
+    },
+    instructions: "Start with the simplest design.",
+  },
+  {
+    name: "Reviewer",
+    picture: "cat",
+    job: "reviewer",
+    settings: { orchestrator: "paseo", account: "claude", provider: "claude" },
+    instructions: "",
+  },
+];
+
+export const bots = team.map((bot): Bot => ({
+  ...bot,
+  id: crypto.randomUUID(),
+  sourceId: "mobile",
+  comments: bot.job === "reviewer",
+}));
+
+const shared: Suggestion["settings"] = {
+  orchestrator: "paseo",
+  account: "codex",
+  provider: "codex",
+  model: "demo-codex",
+  reasoning: "low",
+};
+
+export const suggestions: Suggestion[] = profiles.map(({ id }) => ({
+  sourceId: "notes",
+  job: id,
+  side: "first",
+  settings:
+    id === "investigator"
+      ? {
+          orchestrator: "paseo",
+          account: "claude-personal",
+          provider: "claude",
+          model: "demo-claude",
+          reasoning: "high",
+        }
+      : shared,
+}));

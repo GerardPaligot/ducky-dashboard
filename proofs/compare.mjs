@@ -3,6 +3,7 @@ import { mkdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import { serveApp, showFailure } from "./lib/app.mjs";
+import { bot, pick } from "./lib/bots.mjs";
 
 // Two agents on one task: start both, compare their results and keep one.
 const output = fileURLToPath(new URL("output/compare", import.meta.url));
@@ -106,28 +107,29 @@ async function demo() {
   await button("Remove the mark").click();
   await dialog.getByText(/^Kept/).first().waitFor({ state: "detached" });
 
-  // Two new agents, each with its own choices.
+  // Two bots with the same job, each with its own choices.
   await button("Start two agents").click();
   await dialog.getByText("Both start from commit 4c5d6e7").waitFor();
   await dialog.getByText("about twice the tokens of one run").waitFor();
-  const provider = (name) => form(name).getByLabel("Provider");
-  assert.equal(await provider("Agent A").inputValue(), "codex");
-  assert.equal(await provider("Agent B").inputValue(), "claude");
-  await form("Agent B").getByLabel("Model").selectOption("demo-claude");
+  await form("Agent A")
+    .getByText(/Implement a task · Paseo · Codex/)
+    .waitFor();
+  await form("Agent B")
+    .getByText(/Implement a task · Paseo · Claude Code/)
+    .waitFor();
+  await dialog.getByText("The instructions of these two bots").waitFor();
+  // The other side never offers the bot that this one uses.
+  assert.deepEqual(
+    await form("Agent B").getByLabel("Bot").locator("option").allInnerTexts(),
+    ["Choose a bot", "Second opinion · Implement a task"],
+  );
+  await form("Agent B").getByText("Change for this time").click();
   await form("Agent B").getByLabel("Reasoning").selectOption("high");
-  await form("Agent B").getByText("Save for dstack:auto").click();
-  await form("Agent B").getByText("Saved for dstack:auto in this").waitFor();
-  await form("Agent A").getByText("Standard choices.").waitFor();
-  assert.equal(await form("Agent A").getByLabel("Model").inputValue(), "");
-  const keys = await page.evaluate(() => Object.keys(localStorage));
-  assert(!keys.some((key) => key.includes("defaults")));
-  const profile = dialog.getByLabel("Profile");
-  assert.deepEqual(await profile.locator("option").allInnerTexts(), [
-    "dstack:auto",
-    "Custom",
-  ]);
-  await profile.selectOption("custom");
+  await form("Agent B").getByText("Changed for this launch only.").waitFor();
+  await form("Agent A").getByLabel("Bot").selectOption("");
   assert(await button("Start both agents").isDisabled());
+  await pick(form("Agent A").getByLabel("Bot"), "Implementer");
+  await pick(form("Agent B").getByLabel("Bot"), "Second opinion");
   await dialog.getByLabel(/^Instructions/).fill("Keep the change small");
   for (const name of ["Agent A", "Agent B"]) {
     await form(name)
@@ -137,15 +139,15 @@ async function demo() {
       await form(name).locator("pre").innerText(),
       /starts at commit 4c5d6e70+ of[\s\S]*Keep the change small/,
     );
+    // Each prompt has the instructions of its own bot before mine.
+    const own = { "Agent A": "Keep each change", "Agent B": "Start with the" };
+    const text = await form(name).locator("pre").innerText();
+    assert(text.indexOf(own[name]) < text.indexOf("Keep the change small"));
+    assert(text.includes(own[name]));
     await form(name)
       .getByText(/Prompt preview/)
       .click();
   }
-  await profile.selectOption("auto");
-  assert.equal(
-    await form("Agent B").getByLabel("Model").inputValue(),
-    "demo-claude",
-  );
   await shot("form-dark");
   await theme("light");
   await shot("form-light");
@@ -163,7 +165,7 @@ async function demo() {
   const choice = side("A").getByLabel("Agent for A");
   assert.match(
     await choice.locator("option:checked").innerText(),
-    /^dstack:auto · Codex/,
+    /^Implement a task · Codex/,
   );
   await choice.selectOption({
     label: "Latest downloads shortcut · Claude Code",
@@ -190,6 +192,10 @@ const project = {
   workspaceName: "Base",
   tasks: { tracker: "asana", kind: "project", id: "7" },
 };
+const bots = [
+  bot(project.sourceId, "First"),
+  bot(project.sourceId, "Other", { settings: { provider: "claude" } }),
+];
 const agent = (id, more) => ({
   id,
   title: "Agent " + id,
@@ -213,6 +219,7 @@ async function live(state) {
   const all = {
     agents: [],
     assignments: [],
+    bots,
     changes: {},
     errors: {},
     kept: {},
@@ -273,6 +280,7 @@ async function live(state) {
       json: {
         agents: all.agents,
         assignments: all.assignments,
+        bots: all.bots,
         kept: all.kept,
         prs: [],
         issues: [],
@@ -303,8 +311,9 @@ async function live(state) {
   return { page, all, posts, launches, refresh, ...tools(page) };
 }
 
-const record = ({ prompt: _, ...launch }, more) => ({
+const record = ({ prompt: _, bot, ...launch }, more) => ({
   ...launch,
+  botId: bot.id,
   createdAt: new Date().toISOString(),
   status: "started",
   ...more,
@@ -350,9 +359,8 @@ async function refused() {
   release();
   await form("Agent B").getByText("Nothing was started.").waitFor();
   assert(await instructions.isDisabled());
-  assert(await dialog.getByLabel("Profile").isDisabled());
-  assert(await form("Agent A").getByLabel("Provider").isDisabled());
-  assert(await form("Agent B").getByLabel("Provider").isEnabled());
+  assert(await form("Agent A").getByLabel("Bot").isDisabled());
+  assert(await form("Agent B").getByLabel("Bot").isEnabled());
   await shot("one-refused-dark");
   await page.setViewportSize(phone);
   await view.fits();
@@ -381,6 +389,32 @@ async function refused() {
   await button("Compare results").waitFor();
   await page.close();
   console.log("a refused agent starts again with its ID, and the other once");
+}
+
+// The second agent runs, so the first keeps its job when it is chosen again.
+async function settled() {
+  const other = bot(project.sourceId, "Helper", { job: "custom" });
+  const third = bot(project.sourceId, "Third");
+  const view = await live({
+    bots: [...bots, other, third],
+    launch(body) {
+      if (body.provider === "codex")
+        return { status: 409, json: { error: "Nothing was started." } };
+      const assignment = record(body, { agentId: body.requestId });
+      view.all.assignments.unshift(assignment);
+      return { json: { assignment } };
+    },
+  });
+  const { page, button, form } = view;
+  await button("Start two agents").click();
+  await button("Start both agents").click();
+  await form("Agent B").getByText("Started.").waitFor();
+  await form("Agent A").getByText("Nothing was started.").waitFor();
+  const names = await form("Agent A").getByLabel("Bot").innerText();
+  assert.match(names, /First[\s\S]*Third/);
+  assert.doesNotMatch(names, /Helper|Other/);
+  await page.close();
+  console.log("an agent that runs settles the job of the other");
 }
 
 async function unconfirmed() {
@@ -433,8 +467,8 @@ async function unconfirmed() {
   assert(await instructions.isDisabled());
   assert.equal(await form("Missing agent").count(), 1);
   assert.equal(
-    await form("Missing agent").getByLabel("Provider").inputValue(),
-    "claude",
+    await form("Missing agent").getByLabel("Bot").inputValue(),
+    bots[1].id,
   );
   await view.shot("missing-form-dark");
   await button("Start the missing agent").click();
@@ -526,6 +560,7 @@ async function results() {
 try {
   await demo();
   await refused();
+  await settled();
   await unconfirmed();
   await results();
 } catch (error) {

@@ -3,6 +3,7 @@ import { mkdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import { serveApp, showFailure } from "./lib/app.mjs";
+import { bot } from "./lib/bots.mjs";
 import { proveDemo } from "./lib/demo.mjs";
 
 // Issues as tasks with a live server's answers: links, failures and launches.
@@ -71,6 +72,7 @@ const theirs = issue("example/notes", {
 });
 const snapshot = {
   agents: [],
+  bots: [bot("/work/notes", "Builder")],
   issues: [],
   prs: [pull("example/app"), pull("example/notes")],
   tasks: [
@@ -281,7 +283,7 @@ try {
 // A project of GitHub Issues in the demo, from its page to a launch.
 await proveDemo(async (demo) => {
   const { page, map, dialog, button, shot, wide, narrow, fits } = demo;
-  const { tabs, rows, taskChoice, preview } = demo;
+  const { tabs, rows, taskChoice, preview, addBot } = demo;
   await button("Light mode").click();
   await button("Projects").click();
   await map.getByRole("button", { name: /^notes/ }).click();
@@ -321,6 +323,13 @@ await proveDemo(async (demo) => {
   await shot("issue-panel-dark");
   await dialog.getByText("New agent").click();
   assert.equal(await taskChoice.inputValue(), "example/notes#13");
+  // This project has no bot yet, and the form keeps what I wrote.
+  await dialog.getByLabel(/^Instructions/).fill("Keep both versions");
+  await addBot();
+  assert.equal(
+    await dialog.getByLabel(/^Instructions/).inputValue(),
+    "Keep both versions",
+  );
   await dialog.getByRole("checkbox").check();
   await dialog.getByText(/Prompt preview/).click();
   assert.match(
@@ -328,6 +337,6 @@ await proveDemo(async (demo) => {
     /Read GitHub issue https:\/\/github\.com\/example\/notes\/issues\/13 with gh\.\n.*`Fixes #13`[\s\S]*Parent task example\/notes#12/,
   );
   await button("Launch agent").click();
-  await dialog.getByText("dstack:auto", { exact: true }).first().waitFor();
+  await dialog.getByText("Implement a task", { exact: true }).first().waitFor();
   await page.keyboard.press("Escape");
 });

@@ -4,7 +4,7 @@ import { proveDemo } from "./lib/demo.mjs";
 // A planned agent, from its form to its start. Nothing leaves the browser.
 await proveDemo(async (demo) => {
   const { page, base, map, dialog, button, shot, wide, narrow, fits } = demo;
-  const { field } = demo;
+  const { field, pickBot, adjust, addBot } = demo;
   const waiting = page
     .locator("section")
     .filter({ has: page.getByRole("heading", { name: /^Planned agents/ }) });
@@ -36,7 +36,7 @@ await proveDemo(async (demo) => {
   // Its panel shows what was approved.
   await openPlan("Add a shortcut for new tabs");
   await dialog.getByText("Reuse the shortcut dialog").waitFor();
-  for (const text of ["Codex", "demo-codex", "high", "dstack:auto"])
+  for (const text of ["Codex", "demo-codex", "high", "Implementer"])
     await dialog.getByText(text, { exact: true }).waitFor();
   await shot("panel-dark");
 
@@ -48,6 +48,8 @@ await proveDemo(async (demo) => {
     .locator("option:checked", { hasText: "Add a shortcut for new tabs" })
     .waitFor({ state: "attached" });
   assert.equal(await field("Task").inputValue(), "2000");
+  await dialog.getByText("As planned").waitFor({ state: "attached" });
+  await adjust();
   assert.equal(await field("Model").inputValue(), "demo-codex");
   assert.equal(await field("Reasoning").inputValue(), "high");
   assert.equal(await field("Start when").inputValue(), "agent");
@@ -63,6 +65,7 @@ await proveDemo(async (demo) => {
   // A new plan needs a condition, and offers what blocks the task first.
   await page.goto(base + "/?demo#projects/browser/tasks/2001");
   await dialog.getByRole("button", { name: "New agent", exact: true }).click();
+  await pickBot("Implementer");
   await dialog.getByLabel("Start later").check();
   assert.equal(await field("Start when").inputValue(), "task");
   assert.equal(await field("Task to wait for").inputValue(), "2000");
@@ -83,11 +86,6 @@ await proveDemo(async (demo) => {
   await dialog.getByLabel("Start later").scrollIntoViewIfNeeded();
   await shot("form-mobile");
   await wide();
-  await field("Profile").selectOption("review-fixer");
-  await dialog.getByText("it cannot be planned").waitFor();
-  assert.equal(await dialog.getByLabel("Start later").count(), 0);
-  assert.equal(await button("Plan agent").count(), 0);
-  await field("Profile").selectOption("auto");
   await button("Plan agent").click();
   await waiting.getByText("When #8431").waitFor();
   assert.equal(await waiting.locator(".plan").count(), 2);
@@ -106,12 +104,12 @@ await proveDemo(async (demo) => {
   await waiting
     .getByText("Planned starts are paused.", { exact: true })
     .waitFor();
-  assert.equal(await agentRow("dstack:auto").count(), 0);
+  assert.equal(await agentRow("Implement a task").count(), 0);
   await shot("paused-dark");
   await button("Settings").click();
   await toggle.click();
   await overview();
-  await agentRow("dstack:auto").getByText("Working").waitFor();
+  await agentRow("Implement a task").getByText("Working").waitFor();
   assert.equal(await waiting.locator(".plan").count(), 1);
 
   // An agent that was stopped did not finish, so its plan needs the owner.
@@ -135,7 +133,7 @@ await proveDemo(async (demo) => {
   await button("Start now").click();
   await overview();
   assert.equal(await waiting.count(), 0);
-  assert.equal(await agentRow("dstack:auto").count(), 2);
+  assert.equal(await agentRow("Implement a task").count(), 2);
 
   // Cancel removes a plan and starts nothing.
   await page.reload();
@@ -144,5 +142,13 @@ await proveDemo(async (demo) => {
     .getByRole("button", { name: "Cancel plan", exact: true })
     .click();
   await waiting.waitFor({ state: "detached" });
-  assert.equal(await agentRow("dstack:auto").count(), 0);
+  assert.equal(await agentRow("Implement a task").count(), 0);
+
+  // A bot that can push starts only when the owner starts it.
+  await page.goto(base + "/?demo#projects/browser/tasks/1000");
+  await button("Address feedback").first().click();
+  await addBot();
+  await dialog.getByText("it cannot be planned").waitFor();
+  assert.equal(await dialog.getByLabel("Start later").count(), 0);
+  assert.equal(await button("Plan agent").count(), 0);
 });

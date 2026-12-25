@@ -4,8 +4,8 @@ import { proveDemo } from "./lib/demo.mjs";
 // What the panel of a task shows, and every agent that it can start.
 await proveDemo(async (demo) => {
   const { page, map, dialog, button, shot, wide, narrow, fits } = demo;
-  const { tabs, taskChoice, profile, provider, model, reasoning, preview } =
-    demo;
+  const { tabs, taskChoice, bot, pickBot, adjust, addBot } = demo;
+  const { model, reasoning, preview } = demo;
   await button("Projects").click();
   await map.getByText("Browser", { exact: true }).click();
   await button("Light mode").click();
@@ -24,23 +24,26 @@ await proveDemo(async (demo) => {
   await shot("task-light");
   await dialog.getByText("New agent").click();
   await dialog.getByText(/Prompt preview/).click();
-  assert.match(await preview.innerText(), /\$dstack:auto/);
-  await profile.selectOption("challenger");
-  await provider.selectOption("claude");
-  assert.match(await preview.innerText(), /\/dstack:interrogate/);
-  await profile.selectOption("reviewer");
+  assert.match(await preview.innerText(), /Choose a bot/);
+  await pickBot("Implementer");
+  assert.match(
+    await preview.innerText(),
+    /\$dstack:auto[\s\S]*Keep each change small\./,
+  );
+  await pickBot("Second opinion");
+  assert.match(await preview.innerText(), /\/dstack:auto/);
+  await pickBot("Reviewer");
   assert(await button("Launch agent").isDisabled());
-  await dialog.getByLabel("Pull request").selectOption("8431");
+  await dialog.getByLabel(/^Pull request/).selectOption("8431");
   await dialog.getByLabel("Instructions").fill("Check keyboard focus");
   assert.match(
     await preview.innerText(),
     /pull\/8431[\s\S]*Check keyboard focus/,
   );
-  // Posting is a choice of each form, for this profile only.
-  const posting = dialog.getByLabel("Post comments on the PR");
-  assert(!(await posting.isChecked()));
-  assert.doesNotMatch(await preview.innerText(), /You may publish/);
-  await posting.check();
+  // The bot decides who posts, and this start can differ.
+  const posting = dialog.getByLabel("Post comments on GitHub");
+  await adjust();
+  assert(await posting.isChecked());
   await dialog
     .getByText("sample-owner will post the comments on GitHub.")
     .waitFor();
@@ -56,35 +59,31 @@ await proveDemo(async (demo) => {
   await posting.scrollIntoViewIfNeeded();
   await shot("launch-comments-mobile");
   await wide();
-  await profile.selectOption("challenger");
+  await posting.uncheck();
+  await dialog.getByText("Changed for this launch only.").waitFor();
+  assert.doesNotMatch(await preview.innerText(), /You may publish/);
+  await pickBot("Implementer");
   assert.equal(await posting.count(), 0);
-  await profile.selectOption("reviewer");
-  assert(!(await posting.isChecked()));
-  await posting.check();
+  await pickBot("Reviewer");
+  assert(await posting.isChecked());
+  await posting.uncheck();
   await button("Cancel").click();
   await dialog.getByText("New agent").click();
   await dialog.getByText(/Prompt preview/).click();
-  await profile.selectOption("reviewer");
-  assert(!(await posting.isChecked()));
-  await dialog.getByLabel("Pull request").selectOption("8431");
-  assert.doesNotMatch(await preview.innerText(), /You may publish/);
+  await pickBot("Reviewer");
+  assert(await posting.isChecked());
+  await dialog.getByLabel(/^Pull request/).selectOption("8431");
+  await preview.getByText(/You may publish/).waitFor();
   await shot("launch-light");
   await button("Launch agent").click();
-  await dialog.getByText("PR reviewer", { exact: true }).first().waitFor();
-  await dialog.getByText("New agent").click();
-  await profile.selectOption("custom");
-  assert(await button("Launch agent").isDisabled());
-  await dialog.getByLabel("Instructions").fill("Summarize test coverage");
-  await button("Launch agent").click();
-  await dialog.getByText("Custom", { exact: true }).first().waitFor();
-  await dialog.getByText("PR reviewer", { exact: true }).first().waitFor();
+  await dialog.getByText("Review a pull request", { exact: true }).waitFor();
   // Returns once the form shows the review of this PR and what it costs.
   async function interrogate(number) {
     await button("Interrogate").first().click();
-    assert.equal(await profile.inputValue(), "challenger");
+    if (await button("Create a bot").count()) await addBot();
     assert.equal(
-      await profile.locator("option:checked").innerText(),
-      "dstack:interrogate",
+      await bot.locator("option:checked").innerText(),
+      "Challenger · Challenge a design or a change",
     );
     await dialog.getByText(/at least two more reviewers/).waitFor();
     await dialog.getByText(/Prompt preview/).click();
@@ -103,7 +102,7 @@ await proveDemo(async (demo) => {
   await dialog.getByText("2 unresolved comments", { exact: true }).waitFor();
   await button("Address feedback").click();
   await dialog.getByText(/resolve robot comments with your GitHub/).waitFor();
-  assert.equal(await profile.inputValue(), "review-fixer");
+  await dialog.getByText(/has the job “Address feedback”/).waitFor();
   assert.equal(await posting.count(), 0);
   await shot("task-feedback-light");
   await button("Cancel").click();
@@ -116,7 +115,7 @@ await proveDemo(async (demo) => {
   await wide();
   await button("Launch agent").click();
   await dialog
-    .getByText("dstack:interrogate", { exact: true })
+    .getByText("Challenge a design or a change", { exact: true })
     .first()
     .waitFor();
   // The panel of the PR starts both reviews without a task.
@@ -133,8 +132,6 @@ await proveDemo(async (demo) => {
   assert(await fits(dialog));
   await wide();
   await shot("pr-interrogate-light");
-  await profile.selectOption("reviewer");
-  assert.equal(await dialog.getByText(/at least two more/).count(), 0);
   await button("Launch agent").click();
   await page.getByText("Demo · Agent launched").waitFor();
   await dialog.getByText("New agent").waitFor();
@@ -145,11 +142,12 @@ await proveDemo(async (demo) => {
   await dialog.getByText("New agent").waitFor();
   await shot("task-dark");
   await button("Fix CI").click();
-  assert.equal(await profile.inputValue(), "ci-fixer");
+  await button("Create a bot").click();
+  assert.equal(await dialog.getByLabel("Name").inputValue(), "CI fixer");
   await model.selectOption("demo-codex");
   await reasoning.selectOption("high");
-  await button("Save for CI fixer").click();
-  await dialog.getByText("Saved for CI fixer in this project.").waitFor();
+  await button("Create bot").click();
+  await dialog.getByText(/Codex · Codex demo · high/).waitFor();
   await shot("launch-dark");
   await narrow();
   assert(await fits(dialog));
@@ -160,7 +158,8 @@ await proveDemo(async (demo) => {
   await button("New agent").click();
   assert(await button("Launch agent").isDisabled());
   await taskChoice.selectOption("2000");
-  await dialog.locator("summary").click();
+  await pickBot("Implementer");
+  await dialog.getByText(/Prompt preview/).click();
   assert.match(await preview.innerText(), /2000/);
   await button("Cancel").click();
   await narrow();

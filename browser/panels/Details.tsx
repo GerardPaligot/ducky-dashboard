@@ -8,6 +8,7 @@ import { demoMode, read, send } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { AgentAccount } from "../components/Accounts.tsx";
 import { AgentActions, ReviewButtons } from "../components/AgentActions.tsx";
+import { AgentBot } from "../components/BotTag.tsx";
 import { Answer } from "../components/Answer.tsx";
 import { Cleared } from "../components/Cleared.tsx";
 import { Changes } from "../components/Changes.tsx";
@@ -250,7 +251,7 @@ function Details({
       <button className="row" onClick={() => open(e)}>
         <code>{e.kind === "PR" ? label(e, data) : e.kind}</code>
         <b>
-          {e.value.title}{" "}
+          {e.value.title} {e.kind === "Agent" && <AgentBot agent={e.value} />}{" "}
           {entry.kind === "Task" &&
             e.kind === "Agent" &&
             data.kept?.[entry.value.id] === e.value.id && <Kept />}
@@ -307,6 +308,9 @@ function Details({
       {entry.kind === "Agent" && (
         <>
           <AgentLink agent={entry.value} />
+          <p className="empty:hidden">
+            <AgentBot agent={entry.value} />
+          </p>
           <div className="line">
             <span>
               <strong>{entry.value.provider}</strong>{" "}

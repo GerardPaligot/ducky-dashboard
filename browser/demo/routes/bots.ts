@@ -1,0 +1,29 @@
+import {
+  deletedBot,
+  namesake,
+  nameTaken,
+  withBots,
+} from "../../../shared/bots.ts";
+import { type BotRequest } from "../../../shared/schema/bots.ts";
+import { Refusal, type Call, type Route } from "../route.ts";
+import { change, read } from "../state.ts";
+
+export const bots: Route[] = [
+  {
+    method: "POST",
+    path: "/api/bots",
+    answer({ value }: Call<BotRequest>) {
+      const { bots = [] } = read();
+      if (value.type === "save") {
+        const next = withBots(bots, value.bots);
+        const taken = value.bots.find((b) => namesake(next, b));
+        if (taken) throw new Refusal(409, nameTaken(taken.name));
+        change((old) => ({ ...old, bots: next }));
+      } else
+        change((old) => ({
+          ...old,
+          bots: bots.map((b) => (b.id === value.id ? deletedBot(b) : b)),
+        }));
+    },
+  },
+];

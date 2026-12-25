@@ -22,7 +22,7 @@ Never return 503. The page reads it as "the Mac is offline".
 
 ## Launch profile or prompt
 
-Profiles are in `shared/schema/profiles.ts` and prompts in `shared/launch.ts`. The server rebuilds the prompt and refuses a launch if it differs from the one the user previewed, so change only the shared function.
+A profile is what the page calls a job, and each [bot](../../docs/flows/bots.md) has one. Profiles are in `shared/schema/profiles.ts` and prompts in `shared/launch.ts`. The server rebuilds the prompt and refuses a launch if it differs from the one the user previewed, so change only the shared function.
 
 Launches must stay safe to retry. The request ID is reserved in SQLite before the tool is called and confirmed after. Without an answer, the launch stays `uncertain` and is not repeated.
 
