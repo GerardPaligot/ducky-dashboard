@@ -14,12 +14,7 @@ import { type ShownRun } from "../shared/schema/workflows.ts";
 import { followedAs } from "../shared/workflows.ts";
 import { isGone } from "./cleanup.ts";
 import { expandHome } from "./config.ts";
-import {
-  originState,
-  real,
-  worktrees,
-  type Catalog,
-} from "./orchestrators/index.ts";
+import { real, type Catalog } from "./orchestrators/index.ts";
 import { aheadOfOrigin, changesIn, countAhead, onlyReads } from "./publish.ts";
 import { type Services } from "./services.ts";
 import { inBatches, type Late } from "./sources/cache.ts";
@@ -83,8 +78,8 @@ async function readWorktrees(
       if (!isGit || !project.enabled) return;
       try {
         const [found, origin] = await Promise.all([
-          worktrees(project.id),
-          originState(project.id),
+          catalog.git.worktrees(project.id),
+          catalog.git.originState(project.id),
         ]);
         for (const [path, tree] of found)
           trees.set(path, { ...tree, origin, repository: project.repository });

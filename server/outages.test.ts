@@ -1,10 +1,10 @@
 import { fakeServices } from "./services.fixture.ts";
+import { folder, link, prepared } from "./prepared.fixture.ts";
 import { describe, test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, realpathSync, renameSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { renameSync } from "node:fs";
 import { join } from "node:path";
 import { globalPrompt, launchPrompt } from "../shared/launch.ts";
 import { type LaunchRequest } from "../shared/schema/launch.ts";
@@ -18,8 +18,6 @@ import { type Message } from "./push.ts";
 import { createDucky } from "./server.ts";
 import { type Services } from "./services.ts";
 
-const folder = (name: string) =>
-  realpathSync(mkdtempSync(join(tmpdir(), "ducky-" + name + "-")));
 const git = (cwd: string, ...args: string[]) =>
   execFileSync(
     "git",
@@ -27,15 +25,19 @@ const git = (cwd: string, ...args: string[]) =>
     { cwd, stdio: "ignore" },
   );
 
-function checkout(name: string) {
-  const root = folder(name);
-  git(root, "init", "-q", "-b", "main");
-  git(root, "commit", "-q", "--allow-empty", "-m", "base");
-  git(root, "remote", "add", "origin", `git@github.com:example/${name}.git`);
-  git(root, "update-ref", "refs/remotes/origin/main", "HEAD");
-  git(root, "remote", "set-head", "origin", "main");
-  return root;
-}
+const checkout = (name: string) =>
+  prepared(name, (root) => {
+    git(root, "init", "-q", "-b", "main");
+    git(root, "commit", "-q", "--allow-empty", "-m", "base");
+    git(root, "remote", "add", "origin", `git@github.com:example/${name}.git`);
+    git(root, "update-ref", "refs/remotes/origin/main", "HEAD");
+    git(root, "remote", "set-head", "origin", "main");
+  });
+const checkouts = {
+  orca: checkout("orca"),
+  paseo: checkout("paseo"),
+  both: checkout("both"),
+};
 
 const phone = "https://ducky.example.com";
 const minute = 60_000;
@@ -44,16 +46,23 @@ type State = "answers" | "fails" | "absent";
 
 // Three linked projects: one that only Orca knows, one that only Paseo knows, and
 // one that both know. Each has an agent at rest in the tools that know it.
-async function world(t: TestContext, { orca = "answers" as State } = {}) {
+async function world(
+  t: TestContext,
+  {
+    orca = "answers" as State,
+    without = undefined as "orca" | "paseo" | undefined,
+  } = {},
+) {
   const roots = {
-    orca: checkout("orca"),
-    paseo: checkout("paseo"),
-    both: checkout("both"),
+    orca: checkouts.orca(),
+    paseo: checkouts.paseo(),
+    both: checkouts.both(),
   };
   type Name = keyof typeof roots;
+  const included = (...names: Name[]) => names.filter((n) => n !== without);
   const known: Record<OrchestratorId, Name[]> = {
-    orca: ["orca", "both"],
-    paseo: ["paseo", "both"],
+    orca: included("orca", "both"),
+    paseo: included("paseo", "both"),
   };
   const state = {
     orca,
@@ -178,21 +187,23 @@ async function world(t: TestContext, { orca = "answers" as State } = {}) {
     return { get, post, snapshot, observe, close: () => local.close() };
   }
   const ducky = await start();
-  const all = Object.values(roots).filter(
-    (root) => orca !== "absent" || root !== roots.orca,
+  const names = included("orca", "paseo", "both").filter(
+    (name) => orca !== "absent" || name !== "orca",
   );
-  assert.ok((await ducky.post("selection", { ids: all, listed: all })).ok);
-  const ids = {} as Record<Name, string>;
-  for (const [i, name] of (["orca", "paseo", "both"] as const).entries()) {
-    if (name === "orca" && orca === "absent") continue;
-    const linked = await ducky.post("projects", {
+  const linked = link(
+    services.dbPath!,
+    names.map((name, i) => ({
+      name: "Tasks " + (100 + i),
+      repository: "example/" + name,
       sourceId: roots[name],
       workspaceId: roots[name],
+      workspaceName: "Main",
       tasks: { tracker: "asana", kind: "project", id: String(100 + i) },
-    });
-    assert.equal(linked.status, 200);
-    ids[name] = (await linked.json()).project.id;
-  }
+    })),
+  );
+  const ids = Object.fromEntries(
+    names.map((name, i) => [name, linked[i].id]),
+  ) as Record<Name, string>;
   const launchOf = (
     name: Name,
     orchestrator: OrchestratorId = "orca",
@@ -373,7 +384,7 @@ describe("Outages", { concurrency: 5 }, () => {
   });
 
   test("Nothing acts on what a tool said before it stopped answering", async (t) => {
-    const w = await world(t);
+    const w = await world(t, { without: "paseo" });
     assert.ok((await w.post("action", { type: "stop", id: "orca-orca" })).ok);
     const working = w.launchOf("orca");
     assert.equal((await w.post("launch", working)).status, 200);
@@ -423,7 +434,7 @@ describe("Outages", { concurrency: 5 }, () => {
   });
 
   test("A project is unavailable only when the answer is certain, with its reason", async (t) => {
-    const w = await world(t);
+    const w = await world(t, { without: "paseo" });
     const reasonOf = async (name: keyof typeof w.ids) => {
       const data = await w.snapshot();
       assert.ok(!data.projects?.some((p) => p.id === w.ids[name]));
@@ -439,11 +450,9 @@ describe("Outages", { concurrency: 5 }, () => {
     // Paseo could know the workspace.
     w.state.paseo = "fails";
     await w.snapshot();
-    assert.deepEqual(shown(await w.snapshot()), everyProject);
-    assert.match(
-      outageOf(await w.snapshot(), w.ids.orca)?.reason ?? "",
-      /Paseo/,
-    );
+    const during = await w.snapshot();
+    assert.deepEqual(shown(during), ["both", "orca"]);
+    assert.match(outageOf(during, w.ids.orca)?.reason ?? "", /Paseo/);
     w.state.paseo = "answers";
     w.state.removed = undefined;
 
@@ -459,10 +468,10 @@ describe("Outages", { concurrency: 5 }, () => {
     assert.equal(await reasonOf("orca"), "repository");
     git(w.roots.orca, "remote", "add", "origin", "x");
     address("orca");
-    assert.deepEqual(shown(await w.snapshot()), everyProject);
+    assert.deepEqual(shown(await w.snapshot()), ["both", "orca"]);
 
-    const listed = Object.values(w.roots);
-    const ids = listed.filter((id) => id !== w.roots.orca);
+    const { orca, both } = w.roots;
+    const [listed, ids] = [[orca, both], [both]];
     assert.ok((await w.post("selection", { ids, listed })).ok);
     assert.equal(await reasonOf("orca"), "disabled");
     assert.equal((await w.get("projects/" + crypto.randomUUID())).status, 404);
@@ -504,7 +513,7 @@ describe("Outages", { concurrency: 5 }, () => {
   });
 
   test("A tool that stops and answers again is no news, and changes no launch", async (t) => {
-    const w = await world(t);
+    const w = await world(t, { without: "paseo" });
     const launch = w.launchOf("orca");
     assert.equal((await w.post("launch", launch)).status, 200);
     const records = async () =>

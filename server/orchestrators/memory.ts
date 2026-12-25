@@ -14,8 +14,10 @@ export const createMemory = () => ({
   origins: new Map() as Known<string, Origin>,
   worktrees: new Map() as Known<string, Worktrees>,
   branches: new Map() as Known<string, string | null>,
-  // The Git folder of the followed checkout.
-  followed: new Map() as Known<"", string>,
+  // The Git folder of the followed checkout. Its path never changes, so Ducky reads it
+  // until Git answers once. Only this one also serves an action, which compares it with
+  // the folder that Git gives now for each project.
+  followed: undefined as string | undefined,
 });
 
 export type Memory = ReturnType<typeof createMemory>;

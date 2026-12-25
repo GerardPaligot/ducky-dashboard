@@ -23,8 +23,6 @@ import { toolErrors, unreadOrigin, unsureTools } from "./messages.ts";
 import {
   cleanCheckout,
   describeAgents,
-  originState,
-  worktrees,
   type Catalog,
 } from "./orchestrators/index.ts";
 import { createProgress } from "./progress.ts";
@@ -130,10 +128,10 @@ export function createSnapshots(
     return withCleared(data.agents, cleared.list());
   }
   // Tells whether each checkout is clean, as the last examination found it.
-  async function readClean(sourceId: string, rows: Agent[]) {
+  async function readClean({ git }: Catalog, sourceId: string, rows: Agent[]) {
     const [trees, origin] = await Promise.all([
-      worktrees(sourceId),
-      originState(sourceId),
+      git.worktrees(sourceId),
+      git.originState(sourceId),
     ]);
     return async (agent: Agent) => {
       const path = agent.checkout ?? "";
@@ -157,7 +155,7 @@ export function createSnapshots(
       project.workspaceId,
     );
     const isClean = older
-      ? await readClean(project.sourceId, rows).catch(() => undefined)
+      ? await readClean(catalog, project.sourceId, rows).catch(() => undefined)
       : undefined;
     const clean = new Map<string, Promise<boolean>>();
     await Promise.all(
