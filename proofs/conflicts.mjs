@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import { serveApp, showFailure } from "./lib/app.mjs";
 import { bot } from "./lib/bots.mjs";
+import { openTask } from "./lib/page.mjs";
 
 // A task shows its conflicts, and nothing is sent before the prompt is confirmed.
 const output = fileURLToPath(new URL("output/conflicts", import.meta.url));
@@ -70,17 +71,17 @@ async function demo() {
     ui;
   await page.goto(base + "/?demo");
   await page.evaluate(() => document.fonts.ready);
-  await nav("My tasks");
+  await page.goto(base + "/?demo#projects/notes");
   const task = "Resolve edits made offline";
   const badge = map
-    .locator(".row.task")
+    .locator(".project-task")
     .filter({ hasText: task })
     .locator(".task-state");
   assert.equal(await badge.innerText(), "Blocked by 1 task · Conflicts");
   await views("tasks", map);
 
   // From the task to the form, and back without sending anything.
-  await map.getByText(task).click();
+  await openTask(page, task);
   await dialog.getByText("notes #15 conflicts with main").waitFor();
   await views("details");
   await button("Fix conflicts").click();
@@ -119,7 +120,6 @@ async function demo() {
     .waitFor({ state: "hidden", timeout: 8000 });
   assert.equal(await dialog.getByText(/conflicts with/).count(), 0);
   await page.keyboard.press("Escape");
-  await nav("My tasks");
   assert.equal(await badge.innerText(), "Blocked by 1 task");
 
   // One that builds on another pull request, and whose author is not known.
@@ -322,8 +322,8 @@ async function live() {
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Refresh", exact: true }).click();
   await map.getByText("Conflicts remain").waitFor({ state: "hidden" });
-  await nav("My tasks");
-  await map.getByText("Conflicts · Fixing conflicts").waitFor();
+  await openTask(page, "Sample task");
+  await dialog.getByText("Conflicts · Fixing conflicts").waitFor();
   await page.close();
 }
 

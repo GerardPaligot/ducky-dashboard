@@ -50,8 +50,7 @@ await proveDemo(async (demo) => {
   await shot("launch");
   await button("Cancel").click();
   await page.keyboard.press("Escape");
-  await next.getByRole("button", { name: "View all" }).click();
-  await map.getByRole("heading", { name: "My tasks" }).waitFor();
+  assert.equal(await next.getByRole("button", { name: "View all" }).count(), 0);
 });
 
 // Nothing to start, then a source that failed.
@@ -59,7 +58,29 @@ await prove(async ({ page, map, base, shot }) => {
   const synthetic = await answerOverview(page);
   const related = (...tasks) => ({ tasks, unchecked: 0 });
   const other = { id: "124", title: "Other", url: "", completed: false };
+  const next = section(map);
+  const warning = next.getByText(
+    "Ducky could not check everything, so this list may be incomplete.",
+  );
   synthetic.agents = [];
+  await page.goto(base);
+  // Without a project, there is nothing to suggest.
+  await next.getByText("Link a project to see").waitFor();
+  assert.equal(await warning.count(), 0);
+  await shot("unlinked");
+  await next.getByRole("button", { name: "Open Projects" }).click();
+  await map.getByRole("heading", { name: "Projects", exact: true }).waitFor();
+  synthetic.projects = [
+    {
+      id: "one",
+      name: "Example",
+      repository: "example/app",
+      sourceId: "p1",
+      workspaceId: "w1",
+      workspaceName: "Base",
+      tasks: { tracker: "asana", kind: "project", id: "7" },
+    },
+  ];
   synthetic.errors = {};
   synthetic.tasks = [
     {
@@ -70,10 +91,6 @@ await prove(async ({ page, map, base, shot }) => {
       relations: { blockedBy: related(other), blocking: related() },
     },
   ];
-  const next = section(map);
-  const warning = next.getByText(
-    "Ducky could not check everything, so this list may be incomplete.",
-  );
   await page.goto(base);
   await next
     .getByText("No task is ready to start. 1 task is blocked.")

@@ -5,6 +5,7 @@ import { chromium } from "playwright-core";
 import { serveApp, showFailure } from "./lib/app.mjs";
 import { bot } from "./lib/bots.mjs";
 import { proveDemo } from "./lib/demo.mjs";
+import { openTask } from "./lib/page.mjs";
 
 // Issues as tasks with a live server's answers: links, failures and launches.
 const output = fileURLToPath(new URL("output", import.meta.url));
@@ -178,9 +179,7 @@ try {
   await dialog.getByText("Address feedback", { exact: true }).waitFor();
   await dialog.getByText("Comments not read", { exact: true }).waitFor();
   await page.keyboard.press("Escape");
-  await button("My tasks").click();
-  assert.equal(await main.getByText(/^Task of/).count(), 2);
-  await main.getByText(mine.title).click();
+  await openTask(page, mine.title);
   await button("Run with dstack").click();
   await dialog.getByText(/origin\/HEAD of Example\/notes · notes/).waitFor();
   await button("Cancel").click();

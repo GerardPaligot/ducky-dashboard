@@ -39,6 +39,9 @@ function world(t: TestContext) {
     if (command === "git") return "https://github.com/example/app.git";
     if (command === "uv")
       return { type: args.includes("ANR") ? "ANR" : "CRASH", issues: [] };
+    if (args[0] === "projects")
+      return { data: { gid: "7", name: "Board", workspace: { gid: "1" } } };
+    if (args[0] === "users") return { data: { gid: "9" } };
     if (command !== "gh")
       return {
         data: args.includes("workspaces")
@@ -47,6 +50,8 @@ function world(t: TestContext) {
               {
                 gid: "42",
                 name: "Private task",
+                assignee: { gid: "9" },
+                projects: [{ gid: "7", name: "Board" }],
                 permalink_url: "https://app.asana.com/0/7/42",
               },
             ],
@@ -82,9 +87,16 @@ function world(t: TestContext) {
   const log = createFailureLog((line) => lines.push(line));
   const sources = createSources(guard(run, log), log);
   const refresh = async () => {
-    await sources.readSources();
+    const read = () =>
+      sources.readSources([], undefined, [
+        {
+          tasks: { tracker: "asana", kind: "project", id: "7" },
+          repository: "example/app",
+        },
+      ]);
+    await read();
     await sources.arrived();
-    const { prs, tasks, errors } = await sources.readSources();
+    const { prs, tasks, errors } = await read();
     return { prs: prs.length, tasks: tasks.length, errors };
   };
   const pass = (seconds: number) => t.mock.timers.tick(seconds * 1000);

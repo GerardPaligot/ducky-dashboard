@@ -83,7 +83,7 @@ await proveDemo(async (demo) => {
     "2",
     "1",
     "0",
-    "3",
+    "5",
   ]);
   assert.doesNotMatch(
     await board.innerText(),
@@ -195,7 +195,7 @@ await proveDemo(async (demo) => {
 // Starting work on a task clears its earlier agent.
 await proveDemo(async (demo) => {
   const { page, map, nav, dialog, button, shot, wide, narrow, fits } = demo;
-  const { board, card, working, pickBot } = demo;
+  const { board, card, working, openTask, pickBot } = demo;
   const old = "Review tab restoration";
   const menu = nav.getByRole("button", { name: /^Attention/ });
   const needsYou = board
@@ -232,8 +232,7 @@ await proveDemo(async (demo) => {
   await shot("cleared-board");
 
   // Its panel says why, and can put it back.
-  await button("My tasks").click();
-  await map.getByText("Fix native input focus").first().click();
+  await openTask("Fix native input focus");
   await dialog.locator(".row").filter({ hasText: old }).click();
   const why = "Cleared: you started a bot on this task after it";
   await dialog.getByText(why).waitFor();
@@ -254,8 +253,7 @@ await proveDemo(async (demo) => {
   assert.deepEqual(await count(), before);
 
   // A run from outside the project clears it too.
-  await button("My tasks").click();
-  await map.getByText("Fix native input focus").first().click();
+  await openTask("Fix native input focus");
   await dialog.getByRole("button", { name: "Run with dstack" }).click();
   await pickBot("Implementer");
   await button("Start run").click();

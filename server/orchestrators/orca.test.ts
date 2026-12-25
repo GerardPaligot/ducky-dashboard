@@ -1123,7 +1123,7 @@ test("A reused Orca agent whose account is gone or changes is never reported on 
   }
 });
 
-test("A run from My tasks uses its project's account and can be retried after a refusal", async (t) => {
+test("A run from outside a project uses the account of the one of its task and can be retried after a refusal", async (t) => {
   const f = fixture();
   f.state.accounts = [personal];
   const s = await serve(t, f);

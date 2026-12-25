@@ -3,6 +3,22 @@ import { pick } from "./bots.mjs";
 
 export const computer = { width: 1500, height: 1000 };
 
+// Opens a task outside its project, from the search.
+export async function openTask(page, title) {
+  const dialog = page.getByRole("dialog");
+  await page
+    .getByRole("navigation")
+    .getByRole("button", { name: "Overview", exact: true })
+    .click();
+  await page.keyboard.press("Control+k");
+  await dialog.getByRole("textbox", { name: "Search" }).fill(title);
+  await dialog
+    .locator(".row")
+    .filter({ has: page.locator("code").getByText("Task", { exact: true }) })
+    .click();
+  await dialog.getByRole("heading", { name: title }).waitFor();
+}
+
 // The parts of the page and the steps that several proofs use, by name.
 export function tools(page) {
   const map = page.getByRole("main");
@@ -67,6 +83,7 @@ export function tools(page) {
       .locator(":scope > div")
       .filter({ has: page.getByRole("heading", { name: /^Working/ }) }),
     inspectCard,
+    openTask: (title) => openTask(page, title),
     feedback,
     // The form that starts an agent.
     field,

@@ -1,6 +1,5 @@
 import { attention } from "./Attention.tsx";
 import { anrs, crashes } from "./Issues.tsx";
-import { myTasks } from "./MyTasks.tsx";
 import { overview } from "./Overview.tsx";
 import { projects } from "./Projects.tsx";
 import { pullRequests, reviews } from "./PullRequests.tsx";
@@ -12,7 +11,6 @@ export const pages = [
   overview,
   attention,
   projects,
-  myTasks,
   pullRequests,
   reviews,
   worktrees,

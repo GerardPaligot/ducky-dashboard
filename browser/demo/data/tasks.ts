@@ -52,12 +52,15 @@ export const githubTasks: Task[] = (
 block(githubTasks[1], githubTasks[0]);
 block(githubTasks[2], githubTasks[7]);
 
+// The last ones are in the linked project, like the first.
+const projectAt = (i: number) => asanaProjects[i > 5 ? 0 : i % 4];
+
 export const asanaTasks = titles.map((title, i): Task => ({
   title,
   id: String(1000 + i),
   url: "",
-  project: asanaProjects[i % 4].name,
-  projects: [asanaProjects[i % 4]],
+  project: projectAt(i).name,
+  projects: [projectAt(i)],
   prUrls: (i === 0 ? [8426] : i === 5 ? [8411] : []).map(pullUrl),
   // One that nobody started is late.
   due: dueIn(i === 6 ? -2 : i),

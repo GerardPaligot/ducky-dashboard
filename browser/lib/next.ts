@@ -1,7 +1,7 @@
 import { taskPRs } from "../../shared/links.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
-import { blockers, mine, taskState } from "./work.ts";
+import { blockers, taskState } from "./work.ts";
 
 export type Suggestion = { task: Task; reason: string; overdue: boolean };
 
@@ -39,7 +39,8 @@ function mayBeReady(task: Task, data: Snapshot, busy: Set<string>) {
 
 // The tasks to start first, and why.
 export function upNext(data: Snapshot, busy: Set<string>, now = new Date()) {
-  const open = mine(data).filter((t) => !t.completed);
+  // The server marks the other tasks, so these are the owner's in linked projects.
+  const open = data.tasks.filter((t) => !t.linkedOnly && !t.completed);
   const inState = (kind: "ready" | "blocked") =>
     open.filter((t) => taskState(t, data, busy)?.kind === kind);
   const ready = inState("ready")
@@ -61,7 +62,7 @@ export function upNext(data: Snapshot, busy: Set<string>, now = new Date()) {
         [
           ...(left === undefined ? [] : [dueReason(left)]),
           ...(unblocks ? ["Unblocks " + count(unblocks, "task")] : []),
-        ].join(" · ") || "Next in My tasks",
+        ].join(" · ") || "Next in its project",
       overdue: left !== undefined && left < 0,
     }));
   const { asana, githubTasks, paseo, orca, github } = data.errors;

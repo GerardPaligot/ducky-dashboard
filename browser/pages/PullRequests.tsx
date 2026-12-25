@@ -159,6 +159,7 @@ function PullRequests({ list }: { list: PR[] }) {
 export const pullRequests: View<"Pull requests"> = {
   name: "Pull requests",
   icon: GitPullRequest,
+  group: "Delivery",
   count: (data) => data.prs.length,
   filter: true,
   Content: () => <PullRequests list={useDucky().data.prs} />,

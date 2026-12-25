@@ -44,7 +44,7 @@ const next = (tasks: Task[], more?: Partial<Snapshot>, busy: string[] = []) =>
 const ids = (...args: Parameters<typeof next>) =>
   next(...args).ready.map((s) => s.task.id);
 
-test("The earliest due date comes first, then what unblocks the most, then My tasks", () => {
+test("The earliest due date comes first, then what unblocks the most, then the order of the list", () => {
   assert.deepEqual(
     ids([
       task("1"),
@@ -80,7 +80,7 @@ test("Each suggestion says why", () => {
     [{ due: "2026-03-15" }, "Due in 5 days"],
     [unblocks(1, 1), "Unblocks 1 task"],
     [unblocks(2), "Unblocks 2 tasks"],
-    [unblocks(0, 1), "Next in My tasks"],
+    [unblocks(0, 1), "Next in its project"],
     [
       { due: "2026-03-08", ...unblocks(2) },
       "Overdue by 2 days · Unblocks 2 tasks",

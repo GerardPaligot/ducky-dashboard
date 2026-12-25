@@ -327,7 +327,7 @@ test("A task is ready, blocked, or says nothing when Ducky cannot tell", () => {
   }
   assert.equal(state(free, withAgent("done")), "Ready");
   assert.equal(state(free, launch("failed")), "Ready");
-  // Someone else's pull request, which My tasks does not list.
+  // Someone else's pull request, which has no task in the list.
   const elsewhere = { prUrls: ["https://github.com/example/tools/pull/9"] };
   assert.equal(state({ ...free, ...elsewhere }), undefined);
   // An agent or a pull request may be missing from these.

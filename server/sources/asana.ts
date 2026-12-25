@@ -37,6 +37,7 @@ export const taskSchema = z.object({
   gid,
   name: z.string(),
   permalink_url: z.string().regex(/^https:\/\/app\.asana\.com\//),
+  assignee: z.object({ gid }).nullish(),
   due_on: z.string().nullish(),
   projects,
   parent: z.object({ gid: gid.optional(), projects }).nullish(),
@@ -125,72 +126,20 @@ export async function asanaWorkspace(read: Read) {
   return gid.parse(id);
 }
 
-export async function myTasks(read: Read, id: string, repo?: string) {
+export async function readMe(read: Read) {
   const { data } = z
-    .object({ data: z.array(taskSchema) })
+    .object({ data: z.object({ gid }) })
     .parse(
       await read(asana, [
-        "tasks",
-        "list",
-        "--workspace",
-        id,
-        "--assignee",
+        "users",
+        "get",
+        "--user",
         "me",
-        "--completed-since",
-        "now",
         "--opt-fields",
-        taskFields,
+        "name",
       ]),
     );
-  let partial = false;
-  const siblings = new Map<string, Promise<Set<string>>>();
-  const underMeta = async (parent: string) => {
-    if (!siblings.has(parent))
-      siblings.set(
-        parent,
-        read(asana, [
-          "tasks",
-          "show",
-          "--task",
-          parent,
-          "--subtasks",
-          "--opt-fields",
-          taskFields,
-        ])
-          .then((raw) =>
-            metaRows(
-              z
-                .object({ data: z.array(taskSchema) })
-                .parse(raw)
-                .data.filter((t) => t.parent?.gid === parent),
-            ),
-          )
-          .catch(() => {
-            partial = true;
-            return new Set<string>();
-          }),
-      );
-    return siblings.get(parent)!;
-  };
-  const rows: AsanaRow[] = [];
-  const candidates = data.filter(
-    (t) => !t.is_rendered_as_separator && !inMeta(t),
-  );
-  const parents = candidates.flatMap((t) => t.parent?.gid ?? []);
-  await inBatches([...new Set(parents)], async (parent) => {
-    await underMeta(parent);
-  });
-  for (const t of candidates) {
-    const parent = t.parent?.gid;
-    if (parent && (await underMeta(parent)).has(t.gid)) continue;
-    rows.push(t);
-  }
-  return {
-    workspaceId: id,
-    repository: repo,
-    listed: rows.map((row) => toListed(row, repo)),
-    partial,
-  };
+  return data.gid;
 }
 
 export function checkSensitivity(names: string[], notes = "") {
@@ -268,13 +217,16 @@ export type Related = Relation["tasks"][number];
 // A task with the IDs of the related ones, which is all that Asana gives.
 export type Listed = {
   task: Task;
-  row?: Pick<AsanaRow, "dependencies" | "dependents">;
+  row?: Pick<AsanaRow, "assignee" | "dependencies" | "dependents">;
 };
 
 export const toListed = (row: AsanaRow, repo?: string): Listed => ({
   task: toTask(row, repo),
   row,
 });
+
+export const isMine = ({ task, row }: Listed, me: string) =>
+  !task.completed && row?.assignee?.gid === me;
 
 const relatedLimit = 64;
 
@@ -414,7 +366,7 @@ export async function readTree(
           "tasks",
           ...args,
           "--opt-fields",
-          taskFields + ",num_subtasks",
+          taskFields + ",assignee.gid,num_subtasks",
         ]),
       );
     const valid = (row: AsanaRow) =>
@@ -437,7 +389,7 @@ export async function readTree(
 
   await load(kind === "task" ? id : undefined);
   while (pending.length) {
-    const batch = pending.splice(0, 4);
+    const batch = pending.splice(0, 8);
     await Promise.all(
       batch.map((parent) =>
         load(parent).catch(() => {

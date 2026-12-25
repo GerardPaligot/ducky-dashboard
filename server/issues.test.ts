@@ -13,7 +13,7 @@ import { type LaunchRequest } from "../shared/schema/launch.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import { type GlobalRequest } from "../shared/schema/runs.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
-import { type Task } from "../shared/schema/tasks.ts";
+import { type Task, type TaskSource } from "../shared/schema/tasks.ts";
 import { createPaseo } from "./orchestrators/paseo.ts";
 import { createDucky } from "./server.ts";
 import { createSources } from "./sources/index.ts";
@@ -98,6 +98,9 @@ async function world(t: TestContext) {
       return { type: args.includes("ANR") ? "ANR" : "CRASH", issues: [] };
     if (command !== "gh") {
       if (!state.asana) throw Error("private");
+      if (args[0] === "projects")
+        return { data: { gid: "7", name: "Board", workspace: { gid: "1" } } };
+      if (args[0] === "users") return { data: { gid: "9" } };
       return {
         data: args.includes("workspaces")
           ? [{ gid: "1", name: "example" }]
@@ -105,6 +108,8 @@ async function world(t: TestContext) {
               {
                 gid: "42",
                 name: "Asana work",
+                assignee: { gid: "9" },
+                projects: [{ gid: "7", name: "Board" }],
                 permalink_url: "https://app.asana.com/0/7/42",
               },
             ],
@@ -195,11 +200,11 @@ async function world(t: TestContext) {
   };
   const all = projects.map((p) => p.path);
   await post("selection", { ids: all, listed: all });
-  const link = (path: string) =>
+  const link = (path: string, tasks: TaskSource = { tracker: "github" }) =>
     post("projects", {
       sourceId: path,
       workspaceId: path,
-      tasks: { tracker: "github" },
+      tasks,
     });
   const run = (taskId: string, sourceId?: string) => {
     const request: GlobalRequest = {
@@ -276,7 +281,7 @@ test("A repository is linked only when its issues can be read", async (t) => {
   assert.doesNotMatch(conflict.body.error, /Asana/);
 });
 
-test("My tasks joins both trackers, and one that fails hides only its own", async (t) => {
+test("The overview joins the linked projects of both trackers, and one that fails hides only its own", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   const f = await world(t);
   f.github["example/notes"].issues = [
@@ -294,6 +299,11 @@ test("My tasks joins both trackers, and one that fails hides only its own", asyn
   f.github["example/tools"].issues = [issue("Example/Tools", 12)];
   const { project } = (await f.link(f.notes.path)).body;
   await f.link(f.tools.path);
+  assert.deepEqual(
+    (await f.snapshot()).tasks.map((x) => x.id).includes("42"),
+    false,
+  );
+  await f.link(checkout, { tracker: "asana", kind: "project", id: "7" });
   const data = await f.snapshot();
   assert.deepEqual(data.errors, {});
   assert.deepEqual(mine(data.tasks), [

@@ -190,12 +190,11 @@ await proveDemo(async (demo) => {
   await rows.getByText("Codex demo · high").waitFor();
 
   // A task that belongs to a project is run by its bots.
-  await button("My tasks").click();
-  await map.getByText("Fix native input focus").first().click();
+  await demo.openTask("Fix native input focus");
   await button("Run with dstack").click();
   await pickBot("Second opinion");
   assert.match(await preview.textContent(), /Start with the simplest design/);
-  await shot("my-tasks-dark");
+  await shot("outside-project-dark");
   await button("Start run").click();
   await dialog.waitFor({ state: "detached" });
   await map.getByText("Second opinion").first().waitFor();
@@ -461,7 +460,7 @@ await prove(async (tools) => {
   await other.locator(".row.bot").getByText("Implementer").waitFor();
   await other.close();
 
-  // A run from My tasks uses the bots of the project of its task.
+  // A run outside the project uses the bots of the project of its task.
   await go("#open/Task%3A42");
   await button("Run with dstack").click();
   await pickBot("Coder");
