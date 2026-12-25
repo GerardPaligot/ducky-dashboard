@@ -2,6 +2,7 @@ import { z } from "zod";
 import { activity } from "./activity.ts";
 import { agent } from "./agents.ts";
 import { text } from "./basics.ts";
+import { configuration } from "./configurations.ts";
 import { fix } from "./conflicts.ts";
 import { issue } from "./issues.ts";
 import { assignment } from "./launch.ts";
@@ -16,6 +17,8 @@ export const snapshot = z.object({
   activity: z.array(activity).optional(),
   agents: z.array(agent),
   assignments: z.array(assignment).optional(),
+  // How to start agents in each project. Only the overview has them.
+  configurations: z.array(configuration).optional(),
   csrf: text.optional(),
   // The page shows them in this order.
   errors: z.object({

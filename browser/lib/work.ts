@@ -258,6 +258,14 @@ export const inProject = (task: Task, project: DuckyProject) =>
       ].includes(project.tasks.id)
     : ownsIssue(project, task.id);
 
+// The checkout of a task's projects, or undefined when they have none or several.
+export function taskCheckout(task: Task, { projects = [] }: Snapshot) {
+  const ids = new Set(
+    projects.filter((p) => inProject(task, p)).map((p) => p.sourceId),
+  );
+  return ids.size === 1 ? [...ids][0] : undefined;
+}
+
 // The checkout where a run without a project starts.
 export const checkoutOf = (data: Snapshot) =>
   data.sources?.find((p) => p.enabled && p.canStart);

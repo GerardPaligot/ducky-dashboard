@@ -4,7 +4,7 @@ import { useDucky } from "../lib/ducky.ts";
 import { accountWarning } from "../lib/launch.ts";
 import { type Popup } from "../lib/popup.ts";
 import { useAction } from "../lib/runs.ts";
-import { checkoutOf, projectFor, toolsOf, type Entry } from "../lib/work.ts";
+import { checkoutOf, taskCheckout, toolsOf, type Entry } from "../lib/work.ts";
 
 type Props = { entry?: Entry };
 
@@ -22,11 +22,12 @@ function Start({ entry }: Props) {
     );
   });
   const bound =
-    entry?.kind === "Task" ? projectFor(entry, data)?.sourceId : undefined;
+    entry?.kind === "Task" ? taskCheckout(entry.value, data) : undefined;
   return (
     <>
       <NewAgent
         tools={toolsOf(data, bound ?? checkoutOf(data)?.id)}
+        sourceId={bound}
         data={data}
         cancel={close}
         entry={entry}
