@@ -285,7 +285,7 @@ await proveDemo(async (demo) => {
   await button("Light mode").click();
   await button("Projects").click();
   await map.getByRole("button", { name: /^notes/ }).click();
-  await map.getByRole("button", { name: /^All 6/ }).waitFor();
+  await map.getByRole("button", { name: /^All 8/ }).waitFor();
   await rows
     .filter({ hasText: "Resolve edits made offline" })
     .getByText("#15", { exact: true })

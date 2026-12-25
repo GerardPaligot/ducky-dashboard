@@ -305,17 +305,22 @@ export function createSources(read: Read) {
       .flatMap((task) => (task.completed ? [] : (task.prUrls ?? [])))
       .filter((url) => !listed.has(url));
     const closed = new Set<string>();
+    const open = new Set(listed);
     await inBatches([...new Set(urls)].slice(0, 64), async (url) => {
       const state = merged.has(url)
         ? "MERGED"
         : await prStates(url).catch(() => undefined);
       if (state === "MERGED" || state === "CLOSED") closed.add(url);
+      else if (state) open.add(url);
     });
-    return tasks.map((task) =>
-      task.prUrls?.some((url) => closed.has(url))
-        ? { ...task, prUrls: task.prUrls.filter((url) => !closed.has(url)) }
-        : task,
-    );
+    return tasks.map((task) => {
+      if (task.completed || !task.prUrls?.length) return task;
+      const prUrls = task.prUrls.filter((url) => !closed.has(url));
+      const prsUnchecked =
+        (prUrls.length > 0 && !prUrls.some((url) => open.has(url))) ||
+        undefined;
+      return { ...task, prUrls, prsUnchecked };
+    });
   }
   async function readTaskPRs(
     task: Task,
