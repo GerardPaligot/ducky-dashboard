@@ -63,11 +63,10 @@ export const bot = fields.extend({ deleted: z.boolean().optional() });
 
 export type Bot = z.infer<typeof bot>;
 
-// What a new bot starts with. "second" is for the second one with the same job.
+// What a new bot starts with.
 export const suggestion = z.strictObject({
   sourceId: resourceId,
   job,
-  side: z.enum(["first", "second"]),
   settings,
 });
 

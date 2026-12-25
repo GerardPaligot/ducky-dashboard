@@ -26,7 +26,7 @@ import { MergeButton, MergeState } from "../components/Merge.tsx";
 import { Publish } from "../components/Publish.tsx";
 import { TaskRelations, TaskState } from "../components/TaskState.tsx";
 import { RunDetails, TaskWorkflow } from "../components/TaskWorkflow.tsx";
-import { Checks, Kept, Status } from "../components/ui.tsx";
+import { Checks, Status } from "../components/ui.tsx";
 import { reviewLabel, unresolvedLabel } from "../lib/labels.ts";
 import { usePlanning } from "../lib/plans.ts";
 import { type Popup } from "../lib/popup.ts";
@@ -255,9 +255,6 @@ function Details({
         <code>{e.kind === "PR" ? label(e, data) : e.kind}</code>
         <b>
           {e.value.title} {e.kind === "Agent" && <AgentBot agent={e.value} />}{" "}
-          {entry.kind === "Task" &&
-            e.kind === "Agent" &&
-            data.kept?.[entry.value.id] === e.value.id && <Kept />}
           {e.kind === "PR" && unresolvedLabel(e.value) && (
             <small className="mt-1 block text-xs font-normal text-(--dim)">
               {unresolvedLabel(e.value)}

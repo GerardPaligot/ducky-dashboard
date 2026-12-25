@@ -133,7 +133,7 @@ One bot can work on several tasks at the same time. Each start is a new agent, w
 
 If an account, model or reasoning level of a bot is not available any more, the bot and the form say so and wait for your choice. If its orchestrator does not answer, the form keeps it and waits.
 
-Ducky stores bots on your Mac, so your paired devices have them too. Two links to the same local project share them. The configurations that you saved in an older version now fill the suggested bots and the first bot of each job.
+Ducky stores bots on your Mac, so your paired devices have them too. Two links to the same local project share them. The configurations that you saved in an older version now fill the suggested bots and each new bot with the same job.
 
 A run from **My tasks** uses the bots of the project when the task gives one. In a run without a project, you choose the job, and **Save defaults** stores the provider, model and reasoning for this job and orchestrator in this browser. **Reset defaults** restores Codex with provider defaults. Demo settings stay separate.
 
@@ -243,22 +243,7 @@ The task shows its steps, the step it is at and what it waits for. The steps con
 - **Stop the workflow** ends it for one task. The agent that is working continues.
 - A change of the workflow or of a bot applies to the next tasks. If you delete a bot, its trigger becomes empty.
 - At most three agents that Ducky starts by itself run at the same time, planned ones included. **Start planned agents** in [Settings](http://127.0.0.1:4179/#settings) also pauses every workflow.
-- The workflow acts only on a task that you started with **Follow the workflow**, and only on its own pull request. A comparison has no workflow.
-
-### Compare two agents on one task
-
-Try the [sample comparison](http://127.0.0.1:4179/?demo#projects/browser/tasks/1004) first.
-
-1. Open a task and choose **Start two agents**. Choose two bots with the same job. Both get the same task and the same instructions from you. The form says when the instructions of the two bots differ. Only bots that implement a task or follow their instructions are available, because a comparison needs two agents that write code. This uses about twice the tokens of one run.
-2. Choose **Start both agents**. Each gets its own worktree, from the commit that the form shows. Ducky fetches the default branch when the form opens. If it cannot, the form says that a newer commit may exist.
-3. Choose **Compare results** in the task. Each side shows the status, the number of files, the added and removed lines, and the CI of the pull request if there is one. Files that both changed come first. Select a file to see both patches side by side.
-4. Choose **Keep this result** on the better one. The task then shows **Kept** on that agent, also after a restart. You can keep the other one instead or choose **Remove the mark**. The mark deletes, merges and pushes nothing, and both worktrees stay.
-
-If one agent does not start, the other continues. Choose **Start the missing agent** in the form, or **Start it** in the task later. It gets the same commit and instructions. If one agent is enough, choose **Dismiss** in the task. This browser then stops offering the other one. If a launch is not confirmed, Ducky keeps its place for five minutes, in case the agent appears late. **Start it** is hidden while a tool does not answer.
-
-You can compare any two agents of a task, also when you started them one at a time. Each needs its own worktree. Ducky refuses agents that work in the same one, even from different workspaces, or in the main checkout of the project, because Git does not know which agent made a change. While an agent works, its side says that the result is not final and updates after each refresh. If Ducky cannot read one side, the other stays readable.
-
-If the project has only one bot for the job, the form offers to create the second one. It starts with the other provider, so that the two can be compared.
+- The workflow acts only on a task that you started with **Follow the workflow**, and only on its own pull request.
 
 ## Use Ducky from other devices
 
@@ -435,7 +420,6 @@ A pull request is ready when its CI passed, it has no conflicts, nobody requeste
 - Each agent has [one label](#know-what-an-agent-still-needs) that says what remains to do. **Needs attention** has the agents with **Needs an answer**, **Not pushed** or **To read**. Choose **View all** to see the full queue. Ducky leaves the read state to Paseo and Orca. Agents waiting on subagents or background work count as running.
 - When you start new work on a task, its agents that ended before leave **Needs attention** and **Needs you**, also when they failed. The same happens when you reuse an agent, or ask one to push its work, open a pull request or fix conflicts. If the work is about a pull request without a task, it applies to the agents of that pull request. The panel of the agent says why, for example **Cleared: you started PR reviewer on this task after it**. Choose **Show again** to put it back, until you open it in its tool or start something new. The agent stays unread in Paseo and Orca. These agents stay in the list:
   - An agent that is **Not pushed**, that waits for your input, or that ended after you started the new work.
-  - Two agents that you compare, until you keep one result or one of them is gone. A result that you keep from a later comparison counts too.
   - An agent that is linked to the task only by a matching name.
   - An agent whose task got only a planned agent that started by itself, or a launch that is not confirmed.
   - An agent whose branch Ducky could not check on GitHub, until it can.

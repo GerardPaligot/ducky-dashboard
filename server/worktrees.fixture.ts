@@ -104,6 +104,8 @@ export function fixture(followed?: string, copy = newWorktrees) {
     // A tool can take a moment to list the agent it started.
     lists: true,
     fails: false,
+    // How Paseo fails to create a worktree.
+    broken: undefined as Error | undefined,
     // Absent when gh cannot read it.
     commenter: {
       account: "sample-owner",
@@ -195,6 +197,7 @@ export function fixture(followed?: string, copy = newWorktrees) {
       if (args[0] === "daemon") throw Error();
       if (args[0] === "ls") return paseo.agents;
       if (args[0] === "workspace") {
+        if (state.broken) throw state.broken;
         state.writes.push(args);
         return {
           workspaceId: "created",

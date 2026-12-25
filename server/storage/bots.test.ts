@@ -209,19 +209,23 @@ test("The saved configurations of an older version become what new bots start wi
   await ducky.select([checkout]);
   const { suggestions, bots } = await ducky.snapshot();
   assert.deepEqual(bots, []);
-  const accountOf = (job: Bot["job"], known: Bot[] = []) =>
-    suggestedFor(suggestions, { sourceId: checkout, job }, known)?.account;
+  const accountOf = (job: Bot["job"]) =>
+    suggestedFor(suggestions, { sourceId: checkout, job })?.account;
   assert.equal(accountOf("reviewer"), "own");
   assert.equal(accountOf("auto"), "shared");
   assert.equal(accountOf("investigator"), "shared");
-  const first = reviewer({ job: "auto", comments: false });
-  assert.equal(accountOf("auto", [first]), "rival");
-  // The second one never copies the first, so that they can be compared.
-  assert.equal(accountOf("reviewer", [reviewer()]), undefined);
-  assert.equal(
-    accountOf("custom", [{ ...first, job: "custom" }]),
-    "rival-custom",
-  );
+  // Only a comparison used the second side. Its rows stay for an older version.
+  assert.equal(accountOf("custom"), "shared");
+  const stored = new DatabaseSync(dbPath);
+  const second = stored
+    .prepare("SELECT job,settings FROM botSuggestions WHERE side='second'")
+    .all()
+    .map((r) => [r.job, JSON.parse(String(r.settings)).account]);
+  assert.deepEqual(second, [
+    ["auto", "rival"],
+    ["custom", "rival-custom"],
+  ]);
+  stored.close();
   assert.equal(
     suggestedFor(suggestions, { sourceId: other, job: "auto" }),
     undefined,

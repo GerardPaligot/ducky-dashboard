@@ -91,3 +91,8 @@ h2 .secondary {
   font-weight: 500;
   letter-spacing: 0;
 }
+.popup .inline-action {
+  display: inline;
+  padding: 5px;
+  color: var(--accent);
+}

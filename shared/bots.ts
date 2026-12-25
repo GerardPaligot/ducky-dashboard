@@ -45,21 +45,12 @@ export function botOf(
   return start?.botId ? bots.find((b) => b.id === start.botId) : undefined;
 }
 
-// The saved choices for a new bot. The second one for a job never copies the first,
-// so that the two can be compared.
-export function suggestedFor(
+// The saved choices for a new bot.
+export const suggestedFor = (
   suggestions: Suggestion[] = [],
   { sourceId, job }: { sourceId: string; job: ProfileId },
-  bots: Bot[] = [],
-) {
-  const known = suggestions.filter(
-    (s) => s.sourceId === sourceId && s.job === job,
-  );
-  const side = botsOf(bots, sourceId).some((b) => b.job === job)
-    ? "second"
-    : "first";
-  return known.find((s) => s.side === side)?.settings;
-}
+) =>
+  suggestions.find((s) => s.sourceId === sourceId && s.job === job)?.settings;
 
 // Why a launch cannot use its bot. The form shows a copy of the bot, which can be
 // older than the bot.

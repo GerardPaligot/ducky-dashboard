@@ -3,7 +3,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { prAgents } from "../shared/links.ts";
+import { DatabaseSync } from "node:sqlite";
+import { prAgents, taskIds } from "../shared/links.ts";
 import { type LaunchRequest } from "../shared/schema/launch.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type OrchestratorId } from "../shared/schema/tools.ts";
@@ -578,6 +579,139 @@ test("An agent without a pull request still gets a new worktree", async (t) => {
       ["workspace", "create"],
       ["run", "--json"],
     ],
+  );
+  const [create] = f.state.writes;
+  assert.equal(create[create.indexOf("--base") + 1], "origin/main");
+});
+
+// A launch from the task alone, which gets a new worktree.
+const fromTask: Partial<LaunchRequest> = {
+  profile: "auto",
+  worktreeId: undefined,
+  prNumber: undefined,
+  revision: undefined,
+};
+
+test("A launch that a refresh confirmed stays confirmed when its answer is lost", async (t) => {
+  const f = fixture();
+  const s = await serve(t, f);
+  const value = await s.request(fromTask);
+  let release = () => {};
+  f.state.gate = new Promise((resolve) => (release = resolve));
+  Object.assign(f.state, { lists: false, fails: true });
+  const answer = s.launch(value);
+  // The worktree, then the agent.
+  while (f.state.writes.length < 2)
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  const labels = { ducky: value.requestId };
+  f.paseo.agents.push(f.paseoAgent("late", { labels }));
+  const saved = async () => {
+    const [{ status, agentId }] = (await s.project()).assignments!;
+    return [status, agentId];
+  };
+  assert.deepEqual(await saved(), ["started", "late"]);
+  release();
+  assert.equal((await answer).status, 200);
+  assert.deepEqual(await saved(), ["started", "late"]);
+});
+
+test("A start that Orca refuses can be sent again", async (t) => {
+  const f = fixture();
+  // The account signs out after the form checked it, so only the adapter refuses.
+  const { run } = f.orca;
+  let reads = 0;
+  f.orca.run = async (args) => {
+    if (args[0] === "account") {
+      const needsSignIn = ++reads === 2;
+      f.orca.accounts = [
+        { id: "work", email: "work@example.com", needsSignIn },
+      ];
+      f.orca.active = "work";
+    }
+    return run(args);
+  };
+  const s = await serve(t, f);
+  const value = await s.request({ ...fromTask, orchestrator: "orca" });
+  const refused = await s.launch(value);
+  assert.equal(refused.status, 409);
+  assert.match(refused.body.error, /signed out in Orca/);
+  assert.deepEqual((await s.project()).assignments, []);
+  assert.equal((await s.launch(value)).body.assignment.status, "started");
+  assert.equal(f.state.writes.length, 1);
+});
+
+test("A worktree that Paseo refuses to create can be asked for again", async (t) => {
+  const f = fixture();
+  const s = await serve(t, f);
+  const value = await s.request(fromTask);
+  f.state.broken = Error("secret");
+  const refused = await s.launch(value);
+  assert.equal(refused.status, 409);
+  assert.match(refused.body.error, /started nothing/);
+  assert.doesNotMatch(refused.body.error, /secret/);
+  assert.deepEqual((await s.project()).assignments, []);
+  f.state.broken = undefined;
+  assert.equal((await s.launch(value)).body.assignment.status, "started");
+});
+
+test("A worktree that Paseo did not confirm in time is not asked for again", async (t) => {
+  const f = fixture();
+  const s = await serve(t, f);
+  const value = await s.request(fromTask);
+  f.state.broken = Object.assign(Error("secret"), { killed: true });
+  const lost = await s.launch(value);
+  assert.equal(lost.body.assignment.status, "uncertain");
+  f.state.broken = undefined;
+  assert.deepEqual(await s.launch(value), lost);
+  assert.deepEqual(f.state.writes, []);
+});
+
+const comparison = { id: crypto.randomUUID(), commit: "a".repeat(40) };
+
+test("A launch that asks for a comparison is refused", async (t) => {
+  const f = fixture();
+  const s = await serve(t, f);
+  const value = await s.request(fromTask);
+  assert.equal((await s.launch({ ...value, comparison })).status, 400);
+  assert.deepEqual(f.state.writes, []);
+  assert.deepEqual((await s.project()).assignments, []);
+  assert.equal((await s.launch(value)).status, 200);
+});
+
+test("A database of a version with comparisons keeps its launches", async (t) => {
+  const f = fixture();
+  const first = await serve(t, f);
+  const value = await first.request(fromTask);
+  assert.equal((await first.launch(value)).status, 200);
+  f.paseo.workspaces.push({
+    ...{ workspaceId: "created", name: "Created", project: "App", cwd: f.tree },
+  });
+  const db = new DatabaseSync(f.state.dbPath);
+  t.after(() => db.close());
+  const old = JSON.stringify({
+    ...{ comparison, instructions: "", includeRelated: false },
+  });
+  db.prepare("UPDATE assignments SET record=json_patch(record,?)").run(old);
+  db.exec(`
+    CREATE TABLE kept (taskId TEXT PRIMARY KEY, agentId TEXT NOT NULL) STRICT;
+    INSERT INTO kept VALUES ('42','new-2');
+  `);
+  const s = await serve(t, f);
+  const data = await s.project();
+  assert.deepEqual(
+    data.assignments!.map((a) => [a.requestId, a.status, a.agentId, a.taskId]),
+    [[value.requestId, "started", "new-2", "42"]],
+  );
+  const agent = data.agents.find((a) => a.id === "new-2")!;
+  assert.deepEqual(taskIds(agent, data), ["42"]);
+  assert.ok(data.tasks.some((task) => task.id === "42"));
+  assert.equal((await s.launch(await s.request(fromTask))).status, 200);
+  assert.deepEqual(
+    db
+      .prepare("SELECT * FROM kept")
+      .all()
+      .map((row) => ({ ...row })),
+    [{ taskId: "42", agentId: "new-2" }],
   );
 });
 

@@ -1,4 +1,4 @@
-import { botsOf, suggestedFor } from "../../shared/bots.ts";
+import { suggestedFor } from "../../shared/bots.ts";
 import { type BotSettings } from "../../shared/schema/bots.ts";
 import { launchSettings } from "../../shared/schema/launch.ts";
 import { type ProfileId } from "../../shared/schema/profiles.ts";
@@ -17,10 +17,8 @@ export const sameSettings = (a: Settings, b: Settings) =>
   a.model === b.model &&
   a.reasoning === b.reasoning;
 
-const keyOf = (job: ProfileId, tool: OrchestratorId, second = false) =>
-  stored(
-    `defaults.${second ? "second." : ""}${tool === "paseo" ? "" : tool + "."}${job}`,
-  );
+const keyOf = (job: ProfileId, tool: OrchestratorId) =>
+  stored(`defaults.${tool === "paseo" ? "" : tool + "."}${job}`);
 
 function readDefaults(key: string): Settings | undefined {
   try {
@@ -47,21 +45,13 @@ export const removeDefaults = (job: ProfileId, tool: OrchestratorId) =>
 export const standard: Settings = { provider: "codex" };
 
 // What a new bot starts with: the choices saved for this job in the project, the
-// defaults of this browser, then the standard ones. A second bot for the same job
-// is another provider, so that the two can be compared.
-export function setupFor(
-  { bots = [], suggestions }: Pick<Snapshot, "bots" | "suggestions">,
+// defaults of this browser, then the standard ones.
+export const setupFor = (
+  { suggestions }: Pick<Snapshot, "suggestions">,
   { sourceId, job }: { sourceId: string; job: ProfileId },
   orchestrator: OrchestratorId,
-): Setup {
-  const saved = suggestedFor(suggestions, { sourceId, job }, bots);
-  if (saved) return saved;
-  const first = botsOf(bots, sourceId).find((b) => b.job === job);
-  return {
-    ...(readDefaults(keyOf(job, orchestrator, !!first)) ??
-      (first?.settings.provider === "codex"
-        ? { provider: "claude" as const }
-        : standard)),
+): Setup =>
+  suggestedFor(suggestions, { sourceId, job }) ?? {
+    ...(browserDefaults(job, orchestrator) ?? standard),
     orchestrator,
   };
-}

@@ -41,12 +41,7 @@ import { below } from "./stacks.ts";
 
 // The open pull request of an agent: the one that names it, or one from its
 // branch or from the branch that Ducky gave to one of its launches.
-export function pullOf(
-  agent: Agent,
-  assignments: Assignment[] = [],
-  prs: PR[],
-  repository?: string,
-) {
+function pullOf(agent: Agent, assignments: Assignment[] = [], prs: PR[]) {
   const launched = assignments
     .filter((a) => a.agentId === agent.id)
     .map((a) => launchBranch(a.requestId));
@@ -54,36 +49,10 @@ export function pullOf(
     agentPR(agent, prs) ??
     prs.find(
       (p) =>
-        (onBranch(agent, p) ||
-          (p.isCrossRepository === false && launched.includes(p.branch))) &&
-        (!repository || repositoryOf(p.url) === repository.toLowerCase()),
+        onBranch(agent, p) ||
+        (p.isCrossRepository === false && launched.includes(p.branch)),
     )
   );
-}
-
-// Why the changes of an agent cannot be compared with others. `agents` holds
-// every agent, because another project can share the worktree.
-export function notComparable(
-  agent: Agent,
-  agents: Agent[],
-  project: Pick<DuckyProject, "sourceId">,
-) {
-  const { workspace } = agent;
-  if (!workspace) return "Ducky does not know its worktree.";
-  const place = (a: Agent) => a.checkout ?? a.workspace?.id;
-  if ([workspace.id, place(agent)].includes(project.sourceId))
-    return "It works in the main checkout of the project.";
-  if (agents.some((a) => a.id !== agent.id && place(a) === place(agent)))
-    return "It shares its worktree with another agent.";
-}
-
-// The agents of a task as the overview shows them. The data of a project knows
-// more links, but is refreshed less often.
-export function taskAgents(taskId: string, data: Snapshot, live: Snapshot) {
-  const linked = (view: Snapshot) =>
-    view.agents.filter((a) => taskIds(a, view).includes(taskId));
-  const ids = new Set([...linked(data), ...linked(live)].map((a) => a.id));
-  return live.agents.filter((a) => ids.has(a.id));
 }
 
 // The agents that need the owner first, then those that work. The finished ones

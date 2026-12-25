@@ -46,8 +46,6 @@ export const snapshot = z.object({
   // One at most for each pull request.
   fixes: z.array(fix).optional(),
   issues: z.array(issue),
-  // The ID of the kept agent for each task ID.
-  kept: z.record(text, text).optional(),
   plans: z.object({ paused: z.boolean(), list: z.array(plan) }).optional(),
   projects: z.array(linkedProject).optional(),
   prs: z.array(pr),

@@ -7,7 +7,6 @@ import { promisify } from "node:util";
 import { type Account } from "../../shared/schema/accounts.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { type AgentAnswer } from "../../shared/schema/answers.ts";
-import { type ComparisonStart } from "../../shared/schema/comparisons.ts";
 import { type LaunchModel } from "../../shared/schema/launch.ts";
 import { type SourceProject } from "../../shared/schema/projects.ts";
 import {
@@ -674,16 +673,14 @@ export const contains = (cwd: string, branch: string, commit: string) =>
 export const hasBranch = async (cwd: string, branch: string) =>
   !!(await git(cwd, "for-each-ref", "refs/heads/" + branch));
 
-// The latest commit of the default branch, or null without one. `latest` is false
-// when Git could not ask origin for it.
-export async function startCommit(
-  cwd: string,
-): Promise<ComparisonStart | null> {
+// The default branch, or null without one. Gets its latest commit first, if origin
+// answers.
+export async function startBranch(cwd: string): Promise<string | null> {
   const base = await defaultBranch(cwd);
   if (!base) return null;
   const branch = base.slice("origin/".length);
   const ref = "refs/remotes/origin/" + branch;
-  const latest = await execute(
+  await execute(
     "git",
     [
       ...["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "origin"],
@@ -695,17 +692,11 @@ export async function startCommit(
       timeout: 60_000,
       env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
     },
-  ).then(
-    () => true,
-    () => false,
+  ).catch(() => {});
+  return git(cwd, "rev-parse", "--verify", ref + "^{commit}").then(
+    () => branch,
+    () => null,
   );
-  const commit = await git(
-    cwd,
-    "rev-parse",
-    "--verify",
-    ref + "^{commit}",
-  ).catch(() => null);
-  return commit ? { commit, latest, base: branch } : null;
 }
 
 export const uncommitted = (cwd: string) =>

@@ -1,5 +1,4 @@
 import { agentOutcome } from "./attention.ts";
-import { justLaunched } from "./launch.ts";
 import {
   agentPRs,
   agentPulls,
@@ -27,7 +26,7 @@ export type Start = {
     | { agentId: string };
 };
 
-type Work = Pick<Snapshot, "agents" | "prs" | "tasks" | "kept"> & {
+type Work = Pick<Snapshot, "agents" | "prs" | "tasks"> & {
   assignments: Assignment[];
 };
 
@@ -100,29 +99,6 @@ function subjectOf(agent: Agent, data: Work) {
 
 type Subject = ReturnType<typeof subjectOf>;
 
-// Whether the owner still has to choose between this agent and another one.
-function isCompared(agent: Agent, data: Work) {
-  const id = launchOf(agent, data)?.comparison?.id;
-  if (!id) return false;
-  const pair = data.assignments.filter(
-    (a) =>
-      a.comparison?.id === id &&
-      a.agentId &&
-      // A tool can list a new agent late.
-      (justLaunched(a) || data.agents.some((b) => b.id === a.agentId)),
-  );
-  if (pair.length < 2) return false;
-  const kept = data.kept?.[pair[0].taskId!];
-  const choice =
-    kept && data.assignments.find((a) => a.comparison && a.agentId === kept);
-  if (!choice) return true;
-  // A task has one kept result, so a later choice settles the earlier pairs too.
-  return (
-    choice.comparison!.id !== id &&
-    !pair.every((a) => Date.parse(a.createdAt) < Date.parse(choice.createdAt))
-  );
-}
-
 function placeOf({ on }: Start, { taskIds, pulls }: Subject, data: Work) {
   let task: string | undefined;
   let pull: { repository: string; number: number } | undefined;
@@ -154,7 +130,7 @@ function placeOf({ on }: Start, { taskIds, pulls }: Subject, data: Work) {
 export function findCleared(data: Work, starts: Start[]): Clearing[] {
   const latest = starts.toSorted((a, b) => Date.parse(b.at) - Date.parse(a.at));
   return data.agents.flatMap((agent) => {
-    if (!canClear(agent) || isCompared(agent, data)) return [];
+    if (!canClear(agent)) return [];
     const subject = subjectOf(agent, data);
     for (const start of latest) {
       if (!(Date.parse(agent.updatedAt) < Date.parse(start.at))) break;
