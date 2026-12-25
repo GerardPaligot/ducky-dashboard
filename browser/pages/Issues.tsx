@@ -1,4 +1,4 @@
-import type { Issue } from "../../shared/schema.ts";
+import { type Issue } from "../../shared/schema/issues.ts";
 import { Empty } from "../components/ui.tsx";
 import type { Open } from "../lib/navigation.ts";
 import { issueEntry } from "../lib/work.ts";

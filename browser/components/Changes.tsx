@@ -1,13 +1,13 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { agentPR } from "../../shared/links.ts";
+import { type Agent } from "../../shared/schema/agents.ts";
 import {
   agentChanges,
   filePatch,
-  type Agent,
   type AgentChanges,
-  type Snapshot,
-} from "../../shared/schema.ts";
+} from "../../shared/schema/changes.ts";
+import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { demoMode } from "../lib/connection.ts";
 import { demoChanges, demoPatch } from "../lib/demo.ts";
 import { type Open } from "../lib/navigation.ts";

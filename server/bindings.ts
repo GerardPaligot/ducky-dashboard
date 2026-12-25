@@ -1,5 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
-import { type DuckyProject, type ProjectRequest } from "../shared/schema.ts";
+import {
+  type DuckyProject,
+  type ProjectRequest,
+} from "../shared/schema/projects.ts";
 import {
   issueRepository,
   ownsIssue,

@@ -1,7 +1,8 @@
 import { ArrowUpRight } from "lucide-react";
 import { createContext, useContext } from "react";
 import { remote } from "../lib/connection.ts";
-import { orchestratorNames, type Agent } from "../../shared/schema.ts";
+import { type Agent } from "../../shared/schema/agents.ts";
+import { orchestratorNames } from "../../shared/schema/tools.ts";
 
 export const OpenAgent = createContext<(agent: Agent) => void>(() => {});
 

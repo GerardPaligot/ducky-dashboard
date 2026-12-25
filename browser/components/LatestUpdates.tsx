@@ -1,5 +1,5 @@
 import { Activity } from "lucide-react";
-import type { Snapshot } from "../../shared/schema.ts";
+import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import type { Open } from "../lib/navigation.ts";
 import { age, events, key } from "../lib/work.ts";
 import { Empty, Status } from "./ui.tsx";

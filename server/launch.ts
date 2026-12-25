@@ -14,20 +14,16 @@ import {
   unreadCommenter,
 } from "../shared/launch.ts";
 import { linksTask } from "../shared/links.ts";
-import {
-  approvedLaunch,
-  orchestratorNames,
-  profiles,
-  providerNames,
-  taskContext,
-  type AccountChoices,
-  type Assignment,
-  type AuthorOffer,
-  type DuckyProject,
-  type GlobalRequest,
-  type PR,
-  type Snapshot,
-} from "../shared/schema.ts";
+import { type AccountChoices } from "../shared/schema/accounts.ts";
+import { type AuthorOffer } from "../shared/schema/conflicts.ts";
+import { approvedLaunch, type Assignment } from "../shared/schema/launch.ts";
+import { profiles } from "../shared/schema/profiles.ts";
+import { type DuckyProject } from "../shared/schema/projects.ts";
+import { type PR } from "../shared/schema/pulls.ts";
+import { type GlobalRequest } from "../shared/schema/runs.ts";
+import { type Snapshot } from "../shared/schema/snapshot.ts";
+import { taskContext } from "../shared/schema/tasks.ts";
+import { orchestratorNames, providerNames } from "../shared/schema/tools.ts";
 import { taskErrors, taskLabel } from "../shared/tasks.ts";
 import { expandHome } from "./config.ts";
 import { toolErrors, toolNames, unknownProject } from "./messages.ts";

@@ -46,6 +46,25 @@ export function backUpDaily(dbPath: string, now = new Date()) {
   for (const old of days.sort().slice(0, -keptDays)) rmSync(join(folder, old));
 }
 
+// The daily copies of a running server, and why there is none today.
+export function openBackups(dbPath?: string) {
+  let problem: string | undefined;
+  return {
+    problem: () => problem,
+    keepDaily() {
+      if (!dbPath) return;
+      try {
+        backUpDaily(dbPath);
+        problem = undefined;
+      } catch {
+        problem =
+          "Today's copy could not be made. Check the free disk space and ~/.ducky/backups.";
+      }
+    },
+    close: () => {},
+  };
+}
+
 // Two databases with the same format can be read by the same release.
 export function databaseFormat(dbPath: string) {
   const db = new DatabaseSync(dbPath, { readOnly: true, timeout: 5000 });

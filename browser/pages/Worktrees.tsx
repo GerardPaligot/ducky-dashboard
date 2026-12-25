@@ -10,12 +10,12 @@ import {
   type Result,
   type Worktrees as State,
 } from "../lib/worktrees.ts";
+import { type Agent } from "../../shared/schema/agents.ts";
 import {
   worktreeGroup,
-  type Agent,
   type Worktree,
   type WorktreeGroup,
-} from "../../shared/schema.ts";
+} from "../../shared/schema/worktrees.ts";
 
 const groups: Record<WorktreeGroup, { title: string; note: string }> = {
   risk: {

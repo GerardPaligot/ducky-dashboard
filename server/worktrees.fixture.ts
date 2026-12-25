@@ -1,4 +1,5 @@
-import { paseoProviders, unwatched } from "./fixture.ts";
+import { paseoProviders } from "./fixture.ts";
+import { fakeServices } from "./services.fixture.ts";
 import { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -7,13 +8,11 @@ import { mkdirSync, mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { launchPrompt } from "../shared/launch.ts";
-import {
-  type Commenter,
-  type LaunchRequest,
-  type OrchestratorId,
-  type PR,
-  type Snapshot,
-} from "../shared/schema.ts";
+import { type Commenter } from "../shared/schema/comments.ts";
+import { type LaunchRequest } from "../shared/schema/launch.ts";
+import { type PR } from "../shared/schema/pulls.ts";
+import { type Snapshot } from "../shared/schema/snapshot.ts";
+import { type OrchestratorId } from "../shared/schema/tools.ts";
 import { createOrca } from "./orchestrators/orca.ts";
 import { createPaseo } from "./orchestrators/paseo.ts";
 import { createDucky } from "./server.ts";
@@ -266,6 +265,7 @@ export async function serve(t: TestContext, f: Fixture, publicOrigin?: string) {
     });
   const { local, remote } = createDucky(
     {
+      ...fakeServices,
       orchestrators: [createPaseo(f.paseo.run), createOrca(f.orca.run)],
       readOpenPR: async (_, number) =>
         number === f.pr.number ? structuredClone(f.pr) : undefined,
@@ -289,7 +289,6 @@ export async function serve(t: TestContext, f: Fixture, publicOrigin?: string) {
         f.state.asked.overview = hints?.branches ?? [];
         return sources();
       },
-      ...unwatched,
       readBranchPRs: (...args) => f.state.branchPRs(...args),
       readCommenter: async (repository) => {
         assert.equal(repository, "example/app");

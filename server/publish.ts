@@ -1,15 +1,15 @@
 import { createHash } from "node:crypto";
 import { publishPrompt } from "../shared/publish.ts";
+import { type Agent } from "../shared/schema/agents.ts";
+import { id } from "../shared/schema/basics.ts";
+import { type Assignment } from "../shared/schema/launch.ts";
+import { profiles } from "../shared/schema/profiles.ts";
 import {
-  id,
-  orchestratorNames,
-  profiles,
   publishRequest,
-  type Agent,
-  type Assignment,
   type Publication,
   type Unsent,
-} from "../shared/schema.ts";
+} from "../shared/schema/publish.ts";
+import { orchestratorNames } from "../shared/schema/tools.ts";
 import { countChanges } from "./changes.ts";
 import { expandHome } from "./config.ts";
 import { toolNames } from "./messages.ts";

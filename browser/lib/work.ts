@@ -15,16 +15,14 @@ import {
   taskPRs,
 } from "../../shared/links.ts";
 import { publicationLabels, publicationState } from "../../shared/publish.ts";
-import {
-  type Agent,
-  type Assignment,
-  type DuckyProject,
-  type Issue,
-  type PR,
-  type Plan,
-  type Snapshot,
-  type Task,
-} from "../../shared/schema.ts";
+import { type Agent } from "../../shared/schema/agents.ts";
+import { type Issue } from "../../shared/schema/issues.ts";
+import { type Assignment } from "../../shared/schema/launch.ts";
+import { type Plan } from "../../shared/schema/plans.ts";
+import { type DuckyProject } from "../../shared/schema/projects.ts";
+import { type PR } from "../../shared/schema/pulls.ts";
+import { type Snapshot } from "../../shared/schema/snapshot.ts";
+import { type Task } from "../../shared/schema/tasks.ts";
 import { ownsIssue, shortName } from "../../shared/tasks.ts";
 
 // The open pull request of an agent: the one that names it, or one from its

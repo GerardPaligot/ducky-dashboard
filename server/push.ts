@@ -1,10 +1,8 @@
 import { generateVAPIDKeys, sendNotification } from "web-push";
 import { z } from "zod";
 import { activityLabels } from "../shared/attention.ts";
-import {
-  type ActivityKind,
-  type NotificationChoices,
-} from "../shared/schema.ts";
+import { type ActivityKind } from "../shared/schema/activity.ts";
+import { type NotificationChoices } from "../shared/schema/notifications.ts";
 import { type Found } from "./activity.ts";
 
 // A paired device names this address, so accept only the browsers' own services.

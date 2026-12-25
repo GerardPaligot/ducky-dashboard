@@ -4,7 +4,7 @@ import { useState } from "react";
 import {
   notificationSettings,
   type NotificationChoices,
-} from "../../shared/schema.ts";
+} from "../../shared/schema/notifications.ts";
 import { save } from "../lib/connection.ts";
 
 const path = "/api/notifications";

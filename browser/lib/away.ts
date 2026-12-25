@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { z } from "zod";
-import { type Activity } from "../../shared/schema.ts";
+import { type Activity } from "../../shared/schema/activity.ts";
 
 const gap = 15 * 60 * 1000;
 

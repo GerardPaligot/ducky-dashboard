@@ -8,7 +8,8 @@ import { useState } from "react";
 import { TaskState } from "../components/TaskState.tsx";
 import { prEntry, taskEntry, type Entry } from "../lib/work.ts";
 import { assignedTaskIds, taskPRs } from "../../shared/links.ts";
-import { type Snapshot, type TaskSource } from "../../shared/schema.ts";
+import { type Snapshot } from "../../shared/schema/snapshot.ts";
+import { type TaskSource } from "../../shared/schema/tasks.ts";
 import { isParentTask, taskErrors, trackerNames } from "../../shared/tasks.ts";
 
 export function ProjectTasks({

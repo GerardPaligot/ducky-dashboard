@@ -6,7 +6,9 @@ import {
   onBranch,
   repositoryOf,
 } from "../shared/links.ts";
-import { type Agent, type PR, type Snapshot } from "../shared/schema.ts";
+import { type Agent } from "../shared/schema/agents.ts";
+import { type PR } from "../shared/schema/pulls.ts";
+import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { asanaReferences, issueReferences } from "../shared/tasks.ts";
 import { openTimeline } from "./orchestrators/timeline.ts";
 

@@ -1,4 +1,4 @@
-import { unwatched } from "./fixture.ts";
+import { fakeServices } from "./services.fixture.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -16,15 +16,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { launchPrompt } from "../shared/launch.ts";
+import { type Commenter } from "../shared/schema/comments.ts";
 import {
   type ApprovedLaunch,
-  type Commenter,
-  type Condition,
   type LaunchRequest,
-  type PR,
-  type Snapshot,
-  type Task,
-} from "../shared/schema.ts";
+} from "../shared/schema/launch.ts";
+import { type Condition } from "../shared/schema/plans.ts";
+import { type PR } from "../shared/schema/pulls.ts";
+import { type Snapshot } from "../shared/schema/snapshot.ts";
+import { type Task } from "../shared/schema/tasks.ts";
 import {
   NotStarted,
   type InventoryAgent,
@@ -176,7 +176,7 @@ async function world(t: TestContext) {
     },
   };
   const services: Services = {
-    ...unwatched,
+    ...fakeServices,
     dbPath: join(folder("db"), "ducky.sqlite"),
     orchestrators: [tool],
     async readOpenPR() {

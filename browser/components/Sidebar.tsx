@@ -14,7 +14,8 @@ import {
   TriangleAlert,
   type LucideIcon,
 } from "lucide-react";
-import { orchestratorId, type Snapshot } from "../../shared/schema.ts";
+import { type Snapshot } from "../../shared/schema/snapshot.ts";
+import { orchestratorId } from "../../shared/schema/tools.ts";
 import { demoMode } from "../lib/connection.ts";
 import { sources } from "../lib/labels.ts";
 import { pages, type Page } from "../lib/navigation.ts";

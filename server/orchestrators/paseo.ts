@@ -2,12 +2,12 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import { expandHome } from "../config.ts";
+import { type Agent } from "../../shared/schema/agents.ts";
+import { launchModels } from "../../shared/schema/launch.ts";
 import {
-  launchModels,
   provider as knownProvider,
-  type Agent,
   type Provider,
-} from "../../shared/schema.ts";
+} from "../../shared/schema/tools.ts";
 import { trackerOf } from "../../shared/tasks.ts";
 import { byKey } from "../sources/cache.ts";
 import { openTimeline, turnCompleted } from "./timeline.ts";

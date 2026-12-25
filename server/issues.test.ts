@@ -1,4 +1,5 @@
-import { checkout, paseoProviders, unwatched } from "./fixture.ts";
+import { checkout, paseoProviders } from "./fixture.ts";
+import { fakeServices } from "./services.fixture.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -7,14 +8,12 @@ import { mkdirSync, mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { globalPrompt, launchPrompt } from "../shared/launch.ts";
-import {
-  type Activity,
-  type GlobalRequest,
-  type LaunchRequest,
-  type PR,
-  type Snapshot,
-  type Task,
-} from "../shared/schema.ts";
+import { type Activity } from "../shared/schema/activity.ts";
+import { type LaunchRequest } from "../shared/schema/launch.ts";
+import { type PR } from "../shared/schema/pulls.ts";
+import { type GlobalRequest } from "../shared/schema/runs.ts";
+import { type Snapshot } from "../shared/schema/snapshot.ts";
+import { type Task } from "../shared/schema/tasks.ts";
 import { createPaseo } from "./orchestrators/paseo.ts";
 import { createDucky } from "./server.ts";
 import { createSources } from "./sources/index.ts";
@@ -127,8 +126,8 @@ async function world(t: TestContext) {
     return rows.filter((r) => r.state === option("--state").toUpperCase());
   });
   const { local, observe } = createDucky({
+    ...fakeServices,
     ...sources,
-    ...unwatched,
     orchestrators: [
       createPaseo(async (args) => {
         const option = (name: string) => args[args.indexOf(name) + 1];

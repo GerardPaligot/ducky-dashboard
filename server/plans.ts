@@ -2,18 +2,22 @@ import { sep } from "node:path";
 import { justLaunched, launchBranch } from "../shared/launch.ts";
 import { canPlan, planLimits } from "../shared/plans.ts";
 import {
-  orchestratorNames,
-  profiles,
   type ApprovedLaunch,
   type Assignment,
+} from "../shared/schema/launch.ts";
+import {
   type Condition,
-  type DuckyProject,
-  type OrchestratorId,
   type Plan,
   type PlanRequest,
   type PlanState,
-  type Snapshot,
-} from "../shared/schema.ts";
+} from "../shared/schema/plans.ts";
+import { profiles } from "../shared/schema/profiles.ts";
+import { type DuckyProject } from "../shared/schema/projects.ts";
+import { type Snapshot } from "../shared/schema/snapshot.ts";
+import {
+  orchestratorNames,
+  type OrchestratorId,
+} from "../shared/schema/tools.ts";
 import { trackerNames, trackerOf } from "../shared/tasks.ts";
 import { launch, type Planning } from "./launch.ts";
 import { toolNames } from "./messages.ts";

@@ -1,0 +1,104 @@
+import { type IncomingMessage } from "node:http";
+import { matchPath } from "../shared/paths.ts";
+import { refuse, type Answer, type Route } from "./route.ts";
+
+// An exception to the strict rules.
+export type Access =
+  // Only this Mac. A paired device gets the refusal.
+  | { only: "mac"; refusal: string }
+  // Only a paired device, because the route is about that device.
+  | { only: "device" }
+  // Only a device that is not paired yet, so it has no cookie and no token.
+  | { only: "newcomer" };
+
+// The __Host- prefix stops other sites on the same domain from setting it.
+const deviceCookie = "__Host-ducky";
+
+const deviceToken = (req: IncomingMessage) =>
+  req.headers.cookie
+    ?.split(/; */)
+    .find((c) => c.startsWith(deviceCookie + "="))
+    ?.slice(deviceCookie.length + 1);
+
+// Browsers keep a cookie for 400 days at most. Each snapshot renews it.
+export const signedIn = (token: string) =>
+  `${deviceCookie}=${token}; Path=/; Max-Age=${400 * 86400}; Secure; HttpOnly; SameSite=Lax`;
+
+export interface Gate {
+  // Set for the listener of the paired devices. The listener decides which rules
+  // apply, never a header.
+  publicOrigin?: string;
+  // The page token.
+  csrf: string;
+  // The ID of the paired device that has this token.
+  findDevice(token: string): string | undefined;
+  routes: Route[];
+}
+
+export interface Admitted {
+  url: URL;
+  // Absent when no route has this address and method.
+  route?: Route;
+  params: Record<string, string>;
+  device?: { id: string; token: string };
+  value: unknown;
+}
+
+// Every check of a request happens here, before its route runs.
+export async function admit(
+  req: IncomingMessage,
+  { publicOrigin, csrf, findDevice, routes }: Gate,
+): Promise<Admitted | Answer> {
+  const origin = publicOrigin ?? "http://127.0.0.1:" + req.socket.localPort;
+  if (
+    req.headers.host !== new URL(origin).host ||
+    (req.headers.origin && req.headers.origin !== origin) ||
+    (req.headers["sec-fetch-site"] === "cross-site" &&
+      req.headers["sec-fetch-mode"] !== "navigate")
+  )
+    return refuse(403, "Open Ducky at " + origin + ".");
+  const url = new URL(req.url ?? "/", origin);
+  const found = routes.flatMap((route) => {
+    const params = matchPath(route.path, url.pathname);
+    return params ? [{ route, params }] : [];
+  });
+  const match = found.find(({ route }) => route.method === req.method);
+  // With another method nothing runs, and the address decides what to answer.
+  const access = (match ?? found[0])?.route.access;
+  let device: Admitted["device"];
+  if (publicOrigin) {
+    if (
+      access?.only !== "newcomer" &&
+      (match || url.pathname.startsWith("/api/"))
+    ) {
+      const token = deviceToken(req);
+      const id = token && findDevice(token);
+      if (!token || !id) return refuse(401, "Pair this device first.");
+      device = { id, token };
+    }
+    if (access?.only === "mac") return refuse(403, access.refusal);
+  }
+  const exists = publicOrigin || !access || access.only === "mac";
+  const { route, params = {} } = (exists && match) || {};
+  if (req.method !== "GET" && !route) return refuse(405, "Method not allowed.");
+  if (route?.method !== "POST")
+    return { url, route, params, device, value: undefined };
+  if (
+    req.headers.origin !== origin ||
+    (access?.only !== "newcomer" && req.headers["x-ducky-token"] !== csrf)
+  )
+    return refuse(403, "Refresh the dashboard and try again.");
+  if (req.headers["content-type"]?.split(";")[0] !== "application/json")
+    return refuse(415, "Expected JSON.");
+  let body = "";
+  req.setEncoding("utf8");
+  for await (const part of req) {
+    body += part;
+    if (body.length > 32768) return refuse(413, "Shorten the instruction.");
+  }
+  try {
+    return { url, route, params, device, value: JSON.parse(body) };
+  } catch {
+    return refuse(400, "Invalid JSON.");
+  }
+}

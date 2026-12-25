@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { KeyRound } from "lucide-react";
 import { save } from "../lib/connection.ts";
-import { deviceSettings, pairingKey } from "../../shared/schema.ts";
+import { deviceSettings, pairingKey } from "../../shared/schema/devices.ts";
 
 export function Devices({ csrf }: { csrf: string | undefined }) {
   const settings = useQuery({

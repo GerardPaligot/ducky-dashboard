@@ -1,12 +1,10 @@
 import { type Draft } from "../components/AgentActions.tsx";
-import {
-  type Agent,
-  type Assignment,
-  type DuckyProject,
-  type Task,
-  type UpdateRequest,
-  type Worktree,
-} from "../../shared/schema.ts";
+import { type Agent } from "../../shared/schema/agents.ts";
+import { type Assignment } from "../../shared/schema/launch.ts";
+import { type DuckyProject } from "../../shared/schema/projects.ts";
+import { type Task } from "../../shared/schema/tasks.ts";
+import { type UpdateRequest } from "../../shared/schema/updates.ts";
+import { type Worktree } from "../../shared/schema/worktrees.ts";
 import { taskFromPath } from "../../shared/tasks.ts";
 import { type Entry } from "./work.ts";
 

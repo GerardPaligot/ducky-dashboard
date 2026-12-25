@@ -1,10 +1,7 @@
 import { createHash, randomBytes, randomInt, randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
-import {
-  devices,
-  type Device,
-  type NotificationChoices,
-} from "../../shared/schema.ts";
+import { devices, type Device } from "../../shared/schema/devices.ts";
+import { type NotificationChoices } from "../../shared/schema/notifications.ts";
 import { createKeys, type Keys, type Subscription } from "../push.ts";
 
 const keyLifetime = 10 * 60 * 1000;

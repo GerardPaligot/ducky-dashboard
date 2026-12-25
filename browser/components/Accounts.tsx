@@ -1,15 +1,15 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { accountFor } from "../../shared/launch.ts";
+import { accountChoices } from "../../shared/schema/accounts.ts";
+import { type Agent } from "../../shared/schema/agents.ts";
 import {
-  accountChoices,
   orchestratorNames,
   provider as knownProvider,
   providerNames,
-  type Agent,
   type OrchestratorId,
   type Provider,
-} from "../../shared/schema.ts";
+} from "../../shared/schema/tools.ts";
 import { save } from "../lib/connection.ts";
 import { demoAccounts, saveDemoAccount } from "../lib/demo.ts";
 

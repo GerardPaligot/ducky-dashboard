@@ -10,13 +10,15 @@ import { save } from "../lib/connection.ts";
 import { demoAsanaSearch } from "../lib/demo.ts";
 import { type ConfigProps } from "../pages/Settings.tsx";
 import {
-  asanaSource,
-  orchestratorNames,
-  type AsanaSource,
   type DuckyProject,
   type SourceProject,
+} from "../../shared/schema/projects.ts";
+import {
+  asanaSource,
+  type AsanaSource,
   type TaskSource,
-} from "../../shared/schema.ts";
+} from "../../shared/schema/tasks.ts";
+import { orchestratorNames } from "../../shared/schema/tools.ts";
 import {
   sameSource,
   shortName,

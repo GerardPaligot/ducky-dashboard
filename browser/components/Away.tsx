@@ -1,7 +1,10 @@
 import { ArrowUpRight, Check, ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { activityLabels } from "../../shared/attention.ts";
-import { type Activity, type ActivityKind } from "../../shared/schema.ts";
+import {
+  type Activity,
+  type ActivityKind,
+} from "../../shared/schema/activity.ts";
 import { age } from "../lib/work.ts";
 import { Status } from "./ui.tsx";
 

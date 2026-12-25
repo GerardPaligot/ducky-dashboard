@@ -1,4 +1,5 @@
-import { orchestratorNames, type PR } from "../../shared/schema.ts";
+import { type PR } from "../../shared/schema/pulls.ts";
+import { orchestratorNames } from "../../shared/schema/tools.ts";
 
 export const sources = {
   ...orchestratorNames,

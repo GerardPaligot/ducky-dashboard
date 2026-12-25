@@ -1,10 +1,7 @@
 import { ArrowUpRight, ChevronRight } from "lucide-react";
 import { createContext, useContext } from "react";
-import {
-  type Relation,
-  type Snapshot,
-  type Task,
-} from "../../shared/schema.ts";
+import { type Snapshot } from "../../shared/schema/snapshot.ts";
+import { type Relation, type Task } from "../../shared/schema/tasks.ts";
 import { trackerNames, trackerOf } from "../../shared/tasks.ts";
 import { type Open } from "../lib/navigation.ts";
 import { blockers, taskEntry, taskNote } from "../lib/work.ts";

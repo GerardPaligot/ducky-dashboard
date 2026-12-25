@@ -4,7 +4,7 @@ import {
   updateStatus,
   type UpdateRequest,
   type UpdateStatus,
-} from "../../shared/schema.ts";
+} from "../../shared/schema/updates.ts";
 import { save } from "./connection.ts";
 import { demoUpdate, simulateUpdate } from "./demo.ts";
 

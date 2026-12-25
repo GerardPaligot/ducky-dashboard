@@ -23,25 +23,27 @@ import {
 } from "../../shared/launch.ts";
 import { repositoryOf, taskPRs } from "../../shared/links.ts";
 import { canPlan, planLimits } from "../../shared/plans.ts";
+import { type Agent } from "../../shared/schema/agents.ts";
+import { commenter, type Commenter } from "../../shared/schema/comments.ts";
 import {
   authorOffer,
-  commenter,
-  instructionLimit,
-  orchestratorNames,
-  profiles,
-  worktreeOffer,
-  type Action,
   type AuthorOffer,
-  type Agent,
-  type Condition,
-  type Commenter,
-  type DuckyProject,
+} from "../../shared/schema/conflicts.ts";
+import { instructionLimit } from "../../shared/schema/launch.ts";
+import { type Condition } from "../../shared/schema/plans.ts";
+import { profiles, type ProfileId } from "../../shared/schema/profiles.ts";
+import { type DuckyProject } from "../../shared/schema/projects.ts";
+import { type Action } from "../../shared/schema/runs.ts";
+import { type Snapshot } from "../../shared/schema/snapshot.ts";
+import { type Task } from "../../shared/schema/tasks.ts";
+import {
+  orchestratorNames,
   type OrchestratorId,
-  type ProfileId,
-  type Snapshot,
-  type Task,
+} from "../../shared/schema/tools.ts";
+import {
+  worktreeOffer,
   type WorktreeOffer,
-} from "../../shared/schema.ts";
+} from "../../shared/schema/worktrees.ts";
 import { useTask } from "./TaskPanel.tsx";
 
 type AgentProps = {

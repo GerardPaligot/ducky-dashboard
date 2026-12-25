@@ -1,0 +1,49 @@
+import { z } from "zod";
+import { text } from "./basics.ts";
+import { unsent } from "./publish.ts";
+import { orchestratorId } from "./tools.ts";
+
+export const agent = z.object({
+  orchestrator: orchestratorId,
+  canStop: z.boolean(),
+  canOpen: z.boolean(),
+  launchId: text.optional(),
+  // Absent when Ducky does not know it. The name comes from `accountChoices`.
+  account: text.optional(),
+  reusable: z.boolean().optional(),
+  unread: z.boolean().optional(),
+  id: text,
+  title: text,
+  provider: text,
+  updatedAt: text,
+  status: z.enum(["running", "waiting", "idle", "failed", "done"]),
+  taskId: text.optional(),
+  branch: text.optional(),
+  // The GitHub repository of `branch`. Absent when Ducky does not know it, and
+  // on the default branch, which links nothing.
+  branchRepository: text.optional(),
+  // The URLs of the open pull requests from `branch`.
+  branchPRs: z.array(text).optional(),
+  cwd: text.optional(),
+  // The worktree that holds `cwd`, which can be outside the workspace. Absent when
+  // Git does not know it.
+  checkout: text.optional(),
+  stage: text.optional(),
+  url: text.optional(),
+  prNumber: z.number().optional(),
+  prRepository: text.optional(),
+  prVia: z.enum(["title", "branch", "request"]).optional(),
+  unsent: unsent.optional(),
+  workspace: z.object({ id: text, name: text }).optional(),
+  taskLinks: z
+    .array(
+      z.object({
+        taskId: text,
+        // "title" is a PR number in the title. "name" is only a matching name.
+        via: z.enum(["agent", "title", "branch", "request", "name"]),
+      }),
+    )
+    .optional(),
+});
+
+export type Agent = z.infer<typeof agent>;

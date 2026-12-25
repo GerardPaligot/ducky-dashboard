@@ -10,7 +10,7 @@ import {
   type Progress,
   type UpdateRequest,
   type UpdateStatus,
-} from "../shared/schema.ts";
+} from "../shared/schema/updates.ts";
 import { cached } from "./sources/cache.ts";
 import { type MainCommit } from "./sources/main.ts";
 import { copyNeeded } from "./storage/backups.ts";

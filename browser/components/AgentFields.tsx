@@ -3,12 +3,13 @@ import { useState, type ReactNode } from "react";
 import {
   launchModels,
   launchSettings,
-  orchestratorNames,
-  profiles,
   type LaunchRequest,
+} from "../../shared/schema/launch.ts";
+import { profiles, type ProfileId } from "../../shared/schema/profiles.ts";
+import {
+  orchestratorNames,
   type OrchestratorId,
-  type ProfileId,
-} from "../../shared/schema.ts";
+} from "../../shared/schema/tools.ts";
 import { demoModels } from "../lib/demo.ts";
 import { AccountField, useAccount, type Place } from "./Accounts.tsx";
 import {

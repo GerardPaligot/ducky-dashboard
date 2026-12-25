@@ -11,7 +11,9 @@ import {
   pullRepository,
 } from "../lib/work.ts";
 import { repositoryOf } from "../../shared/links.ts";
-import { type Agent, type PR, type Snapshot } from "../../shared/schema.ts";
+import { type Agent } from "../../shared/schema/agents.ts";
+import { type PR } from "../../shared/schema/pulls.ts";
+import { type Snapshot } from "../../shared/schema/snapshot.ts";
 
 function AgentCount({ agents = [] }: { agents?: Agent[] }) {
   const running = agents.filter((a) => a.status === "running").length;

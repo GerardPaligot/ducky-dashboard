@@ -1,4 +1,5 @@
-import { checkout, unwatched } from "./fixture.ts";
+import { checkout } from "./fixture.ts";
+import { fakeServices } from "./services.fixture.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -20,7 +21,7 @@ import {
   worktreeList,
   type Worktree,
   type WorktreeRemoval,
-} from "../shared/schema.ts";
+} from "../shared/schema/worktrees.ts";
 import { createOrca } from "./orchestrators/orca.ts";
 import { createPaseo } from "./orchestrators/paseo.ts";
 import { createDucky } from "./server.ts";
@@ -246,6 +247,7 @@ async function serve(
 ) {
   const none = { tasks: [], prs: [], issues: [], errors: {} };
   const server = createDucky({
+    ...fakeServices,
     orchestrators: [createOrca(f.orca.run), createPaseo(f.paseo.run)],
     readOpenPR: async () => undefined,
     readTaskDetail: async (id) => ({ id, title: "Task", url: "" }),
@@ -255,7 +257,6 @@ async function serve(
     searchAsanaProjects: async () => [],
     readProjectSources: async () => none,
     readSources: async () => none,
-    ...unwatched,
     readPublished: createSources(f.github.run).readPublished,
     readTrace: async () => "",
     dbPath,

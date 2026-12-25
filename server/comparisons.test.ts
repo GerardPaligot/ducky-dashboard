@@ -1,4 +1,5 @@
-import { paseoProviders, unwatched } from "./fixture.ts";
+import { paseoProviders } from "./fixture.ts";
+import { fakeServices } from "./services.fixture.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -8,11 +9,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { notComparable } from "../browser/lib/work.ts";
 import { launchPrompt } from "../shared/launch.ts";
-import {
-  type LaunchRequest,
-  type OrchestratorId,
-  type Snapshot,
-} from "../shared/schema.ts";
+import { type LaunchRequest } from "../shared/schema/launch.ts";
+import { type Snapshot } from "../shared/schema/snapshot.ts";
+import { type OrchestratorId } from "../shared/schema/tools.ts";
 import { createOrca } from "./orchestrators/orca.ts";
 import { createPaseo } from "./orchestrators/paseo.ts";
 import { createDucky } from "./server.ts";
@@ -199,6 +198,7 @@ async function open(t: TestContext, f: Fixture) {
     errors: {},
   });
   const server = createDucky({
+    ...fakeServices,
     dbPath: f.dbPath,
     orchestrators: [createPaseo(f.paseo.run), createOrca(f.orca.run)],
     readOpenPR: async () => undefined,
@@ -213,7 +213,6 @@ async function open(t: TestContext, f: Fixture) {
     searchAsanaProjects: async () => [],
     readProjectSources: async () => sources(),
     readSources: async () => sources(),
-    ...unwatched,
     readTrace: async () => "",
   }).local.listen(0, "127.0.0.1");
   const close = () =>

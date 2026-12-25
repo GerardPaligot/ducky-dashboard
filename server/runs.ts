@@ -1,0 +1,152 @@
+import { createHash } from "node:crypto";
+import { globalPrompt } from "../shared/launch.ts";
+import { type Assignment } from "../shared/schema/launch.ts";
+import { profiles } from "../shared/schema/profiles.ts";
+import { type Action } from "../shared/schema/runs.ts";
+import {
+  orchestratorNames,
+  type OrchestratorId,
+} from "../shared/schema/tools.ts";
+import { issueRepository } from "../shared/tasks.ts";
+import { boundProjects } from "./bindings.ts";
+import { type Context } from "./context.ts";
+import { chooseAccount, validateModel } from "./launch.ts";
+import { toolErrors, unknownProject } from "./messages.ts";
+import {
+  NotStarted,
+  defaultBranch,
+  sourceRef,
+  type Catalog,
+} from "./orchestrators/index.ts";
+import { ok, refuse, type Answer } from "./route.ts";
+
+// The checkout where a run from outside a project starts.
+export async function placeRun(
+  { projects, services }: Context,
+  catalog: Catalog,
+  orchestrator: OrchestratorId,
+  taskId?: string,
+) {
+  const visible = projects.visible(catalog.sources.map((d) => d.project));
+  const bound = taskId
+    ? await boundProjects(
+        services,
+        // A tool that does not answer hides the projects only it knows.
+        catalog.errors.length ? projects.list() : visible,
+        taskId,
+      )
+    : [];
+  if (!bound)
+    return refuse(
+      502,
+      "Could not check which project this task belongs to. Retry, or start it from its project.",
+    );
+  if (taskId && issueRepository(taskId) && !bound.length)
+    return refuse(409, "Link this repository as a project first.");
+  if (new Set(bound.map((p) => p.sourceId)).size > 1)
+    return refuse(
+      409,
+      "This task belongs to several bound projects. Start it from a project.",
+    );
+  if (bound.some((p) => !visible.some((v) => v.id === p.id)))
+    return refuse(502, toolErrors(catalog)[catalog.errors[0]]!);
+  const checkouts = catalog.sources.filter((d) =>
+    bound.length ? d.project.id === bound[0].sourceId : d.project.canStart,
+  );
+  const current =
+    checkouts.find((d) => d.handles[orchestrator]) ?? checkouts[0];
+  return current
+    ? { current, bound }
+    : refuse(403, "Enable the current repository in Settings first.");
+}
+
+// Starts an agent from outside a project.
+export async function startRun(
+  ducky: Context,
+  catalog: Catalog,
+  run: Extract<Action, { type: "start" }>,
+): Promise<Answer> {
+  const { projects, services } = ducky;
+  const place = await placeRun(ducky, catalog, run.orchestrator, run.taskId);
+  if ("status" in place) return place;
+  const { current, bound } = place;
+  if (profiles.find((p) => p.id === run.profile)?.requiresPR)
+    return refuse(400, "Select a linked pull request from a project task.");
+  if ((!run.taskId || run.profile === "custom") && !run.instructions.trim())
+    return refuse(400, "Enter instructions.");
+  if (run.prompt !== globalPrompt(run))
+    return refuse(409, "Review the updated prompt.");
+  const digest = createHash("sha256").update(JSON.stringify(run)).digest("hex");
+  const replay = (previous: ReturnType<typeof projects.globalRun>) => {
+    if (previous?.digest !== digest)
+      return refuse(409, "This launch ID was already used.");
+    if (!previous.agentId)
+      return refuse(
+        409,
+        `Launch unconfirmed. Check ${orchestratorNames[run.orchestrator]} before starting another run.`,
+      );
+    return ok({ id: previous.agentId });
+  };
+  const previous = projects.globalRun(run.requestId);
+  if (previous) return replay(previous);
+  const orchestrator = services.orchestrators.find(
+    (o) => o.id === run.orchestrator,
+  );
+  const source = sourceRef(current, run.orchestrator);
+  if (!orchestrator || !source)
+    return refuse(409, unknownProject(run.orchestrator, catalog));
+  if (run.sourceId && run.sourceId !== current.project.id)
+    return refuse(
+      409,
+      "This task now belongs to another project. Check the account, then start again.",
+    );
+  const account = await chooseAccount(
+    orchestrator,
+    projects,
+    current.project.id,
+    run,
+  );
+  if (typeof account !== "string") return account;
+  const problem = await validateModel(orchestrator, run, account);
+  if (problem) return problem;
+  if (!projects.enabled().has(current.project.id))
+    return refuse(403, "Project disabled.");
+  const base = bound.length
+    ? await defaultBranch(current.project.id)
+    : "origin/develop";
+  if (!base) return refuse(409, "Set origin/HEAD before launching a worktree.");
+  if (!projects.reserveGlobal(run.requestId, digest, run.taskId))
+    return replay(projects.globalRun(run.requestId));
+  const record: Assignment | undefined = bound.length
+    ? {
+        requestId: run.requestId,
+        projectId: bound[0].id,
+        taskId: run.taskId,
+        profile: run.profile,
+        orchestrator: run.orchestrator,
+        provider: run.provider,
+        model: run.model,
+        reasoning: run.reasoning,
+        createdAt: new Date().toISOString(),
+        status: "uncertain",
+      }
+    : undefined;
+  if (record) projects.reserve(record, digest);
+  const { account: used, ...launched } = await orchestrator
+    .launch(source, base, "ducky/global-" + run.requestId, {
+      ...run,
+      account,
+    })
+    .catch((error) => {
+      if (error instanceof NotStarted) projects.release(run.requestId);
+      throw error;
+    });
+  const { agentId } = launched;
+  projects.confirmGlobal(run.requestId, agentId);
+  if (record) projects.confirm({ ...record, ...launched, status: "started" });
+  projects.rememberAccount(agentId, used);
+  return ok({
+    id: agentId,
+    accountChanged: used !== account || undefined,
+  });
+}

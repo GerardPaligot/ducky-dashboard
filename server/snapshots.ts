@@ -1,0 +1,214 @@
+import { visibleActivity } from "../shared/attention.ts";
+import { fixesOf, settledFix } from "../shared/conflicts.ts";
+import { assignedTaskIds, repositoryOf, taskPRs } from "../shared/links.ts";
+import { type DuckyProject } from "../shared/schema/projects.ts";
+import { type PR } from "../shared/schema/pulls.ts";
+import { snapshot, type Snapshot } from "../shared/schema/snapshot.ts";
+import { type Agents } from "./agents.ts";
+import { connect, localReferences } from "./connections.ts";
+import { toolErrors } from "./messages.ts";
+import {
+  cleanCheckout,
+  describeAgents,
+  type Catalog,
+} from "./orchestrators/index.ts";
+import { readWork } from "./publish.ts";
+import { type Services } from "./services.ts";
+import { inBatches } from "./sources/cache.ts";
+import { type Stores } from "./storage/index.ts";
+
+// What the page shows, with the page token.
+export function createSnapshots(
+  services: Services,
+  { activity, backups, plans, projects, pulls }: Stores,
+  { isTask, assignedAgents, linkedAgents }: Agents,
+  csrf: string,
+) {
+  // The pull requests of the last overview.
+  let overviewed = new Set<string>();
+  // The other lists have their own caches, which can be older than the one of the
+  // overview. So they only teach what the overview does not hold.
+  function lastKnown(prs: PR[]) {
+    pulls.remember(prs.filter((p) => !overviewed.has(p.url.toLowerCase())));
+    return pulls.complete(prs);
+  }
+  // A colleague's pull request is not listed. Without it, an agent on its branch
+  // would appear on the one of its task.
+  async function withUnlistedPRs(data: Snapshot): Promise<Snapshot> {
+    const agents = [...data.agents];
+    const errors = { ...data.errors };
+    await inBatches([...agents.entries()], async ([i, agent]) => {
+      const { branch, branchRepository, prNumber, branchPRs } = agent;
+      if (!branch || !branchRepository || prNumber || branchPRs) return;
+      if (
+        !assignedTaskIds(agent, data).some(
+          (id) => taskPRs(id, data).length === 1,
+        )
+      )
+        return;
+      try {
+        const urls = await services.readBranchPRs(branchRepository, branch);
+        if (urls.length) agents[i] = { ...agent, branchPRs: urls };
+      } catch {
+        errors.github ??=
+          "Could not check the pull requests of some agents. Check gh auth status.";
+      }
+    });
+    return { ...data, agents, errors };
+  }
+  async function projectSnapshot(
+    project: DuckyProject,
+    catalog: Catalog,
+  ): Promise<Snapshot> {
+    const inventory = await describeAgents(catalog, project.sourceId);
+    const assignments = projects.assignments(project.id);
+    const rows = assignedAgents(inventory, assignments, project.workspaceId);
+    const clean = new Map<string, Promise<boolean>>();
+    await Promise.all(
+      rows.map(async (agent) => {
+        if (
+          !agent.reusable ||
+          !agent.cwd ||
+          !["idle", "done"].includes(agent.status)
+        )
+          return;
+        const check = clean.get(agent.cwd) ?? cleanCheckout(agent.cwd);
+        clean.set(agent.cwd, check);
+        agent.reusable = await check;
+      }),
+    );
+    const active = assignments.filter(
+      (a) => a.status === "started" || a.status === "uncertain",
+    );
+    const refs = localReferences(
+      rows.filter((a) => !a.launchId),
+      isTask,
+    );
+    const data = await services.readProjectSources(
+      project.tasks,
+      project.repository,
+      active.flatMap((a) => (a.taskId ? [a.taskId] : [])),
+      {
+        prNumbers: active.flatMap((a) => (a.prNumber ? [a.prNumber] : [])),
+        branches: rows.flatMap((a) =>
+          a.branchRepository && a.branch ? [a.branch] : [],
+        ),
+      },
+    );
+    const result = {
+      ...data,
+      prs: lastKnown(data.prs),
+      errors: { ...data.errors, ...toolErrors(catalog) },
+      assignments,
+      kept: projects.kept(),
+      agents: rows,
+      issues: [],
+      projects: [project],
+      csrf,
+    };
+    return snapshot.parse(
+      await withUnlistedPRs({ ...result, agents: connect(result, refs) }),
+    );
+  }
+  async function overview(catalog: Catalog): Promise<Snapshot> {
+    const sources = catalog.sources.map((d) => d.project);
+    const { visible, assignments, rows, refs, taskOf, workTaskOf } =
+      await linkedAgents(catalog);
+    const requests = projects.publications();
+    const references = [...refs.values()];
+    const priority: string[] = [];
+    const other: string[] = [];
+    for (const agent of rows) {
+      const id = taskOf(agent);
+      if (!id) continue;
+      if (agent.unread || agent.launchId) priority.push(id);
+      else other.push(id);
+    }
+    const reading = services.readSources(
+      [...priority, ...other],
+      {
+        prNumbers: rows.flatMap((a) => (a.prNumber ? [a.prNumber] : [])),
+        prUrls: references.flatMap((r) => ("prUrl" in r ? [r.prUrl] : [])),
+        branches: rows.flatMap((a) =>
+          a.branchRepository && a.branch ? [a.branch] : [],
+        ),
+      },
+      visible,
+    );
+    const [data, { unsent, sent }] = await Promise.all([
+      reading,
+      readWork(services, projects, catalog, rows, workTaskOf),
+    ]);
+    const wanted = new Map(
+      rows.flatMap((a) =>
+        a.prNumber && a.prRepository
+          ? [[a.prRepository + "#" + a.prNumber, a] as const]
+          : [],
+      ),
+    );
+    const have = new Set(
+      data.prs.map((p) => repositoryOf(p.url) + "#" + p.number),
+    );
+    const fetched = await Promise.all(
+      [...wanted.values()]
+        .filter(
+          (a) => !have.has(a.prRepository!.toLowerCase() + "#" + a.prNumber),
+        )
+        .map((a) =>
+          services.readOpenPR(a.prRepository!, a.prNumber!).catch(() => {
+            data.errors.github ??=
+              "Some pull requests assigned to agents could not be loaded.";
+          }),
+        ),
+    );
+    const current = [...fetched.filter((p): p is PR => !!p), ...data.prs];
+    pulls.remember(current);
+    overviewed = new Set(current.map((p) => p.url.toLowerCase()));
+    const prs = pulls.complete(current);
+    const connected = connect(
+      { ...data, prs, agents: rows, sources },
+      refs,
+    ).map((a) => ({ ...a, unsent: unsent.get(a.id) }));
+    const publications = requests.filter((p) => {
+      const agent = rows.find((a) => a.id === p.agentId);
+      if (!agent) return false;
+      if (!sent.has(agent.id) || agent.updatedAt === p.previousUpdate)
+        return true;
+      // Later work of this agent is not the work of this request.
+      projects.savePublication({ ...p, done: true });
+      return false;
+    });
+    // Not only the visible projects, because a tool that is down hides some.
+    const work = {
+      agents: rows,
+      assignments: projects.allAssignments(),
+      projects: projects.list(),
+      errors: toolErrors(catalog),
+    };
+    for (const pr of current) {
+      const settled = settledFix(pr, work);
+      if (settled) projects.confirm(settled);
+    }
+    const result = await withUnlistedPRs({
+      ...data,
+      prs,
+      assignments,
+      plans: { paused: plans.paused(), list: plans.list() },
+      kept: projects.kept(),
+      publications,
+      fixes: fixesOf(prs, work),
+      agents: connected,
+      sources,
+      projects: visible,
+      errors: {
+        ...data.errors,
+        ...toolErrors(catalog),
+        backup: backups.problem(),
+      },
+      csrf,
+      activity: visibleActivity(activity.list(), connected),
+    });
+    return snapshot.parse(result);
+  }
+  return { lastKnown, projectSnapshot, overview };
+}

@@ -2,15 +2,15 @@ import { Bot, Plus } from "lucide-react";
 import { type ReactNode } from "react";
 import { type Entry } from "../lib/work.ts";
 import { canFixFeedback, eligibleAgents } from "../../shared/launch.ts";
+import { type LaunchRequest } from "../../shared/schema/launch.ts";
+import { type Plan } from "../../shared/schema/plans.ts";
+import { type ProfileId } from "../../shared/schema/profiles.ts";
+import { type DuckyProject } from "../../shared/schema/projects.ts";
+import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import {
   orchestratorId,
   orchestratorNames,
-  type DuckyProject,
-  type LaunchRequest,
-  type Plan,
-  type ProfileId,
-  type Snapshot,
-} from "../../shared/schema.ts";
+} from "../../shared/schema/tools.ts";
 
 export type Context = { data: Snapshot; project: DuckyProject; demo: boolean };
 

@@ -1,4 +1,5 @@
-import { paseoProviders, unwatched } from "../fixture.ts";
+import { paseoProviders } from "../fixture.ts";
+import { fakeServices } from "../services.fixture.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
@@ -14,12 +15,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { globalPrompt, launchPrompt } from "../../shared/launch.ts";
-import {
-  type Agent,
-  type GlobalRequest,
-  type LaunchRequest,
-  type Snapshot,
-} from "../../shared/schema.ts";
+import { type Agent } from "../../shared/schema/agents.ts";
+import { type LaunchRequest } from "../../shared/schema/launch.ts";
+import { type GlobalRequest } from "../../shared/schema/runs.ts";
+import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { createDucky } from "../server.ts";
 import { createPaseo } from "./paseo.ts";
 import { NotStarted } from "./index.ts";
@@ -206,6 +205,7 @@ async function serve(t: TestContext, f: Fixture, dbPath?: string) {
     errors: {},
   };
   const server = createDucky({
+    ...fakeServices,
     dbPath,
     orchestrators: [createPaseo(f.paseo.run), createOrca(f.state.run)],
     async readOpenPR() {
@@ -230,7 +230,6 @@ async function serve(t: TestContext, f: Fixture, dbPath?: string) {
     async readSources() {
       return { tasks: [], prs: [], issues: [], errors: {} };
     },
-    ...unwatched,
     async readTrace() {
       return "";
     },

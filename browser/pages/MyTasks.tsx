@@ -1,5 +1,6 @@
 import { CircleCheck, CircleDashed } from "lucide-react";
-import type { Snapshot, Task } from "../../shared/schema.ts";
+import { type Snapshot } from "../../shared/schema/snapshot.ts";
+import { type Task } from "../../shared/schema/tasks.ts";
 import { TaskState } from "../components/TaskState.tsx";
 import { Empty } from "../components/ui.tsx";
 import type { Open } from "../lib/navigation.ts";

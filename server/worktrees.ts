@@ -5,12 +5,10 @@ import {
   unknownWorktree,
   worktreeReasons,
 } from "../shared/launch.ts";
-import {
-  type Assignment,
-  type OrchestratorId,
-  type PR,
-  type Publication,
-} from "../shared/schema.ts";
+import { type Assignment } from "../shared/schema/launch.ts";
+import { type Publication } from "../shared/schema/publish.ts";
+import { type PR } from "../shared/schema/pulls.ts";
+import { type OrchestratorId } from "../shared/schema/tools.ts";
 import { toolNames } from "./messages.ts";
 import {
   cleanCheckout,

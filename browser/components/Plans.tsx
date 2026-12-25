@@ -1,14 +1,13 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { ChevronRight, Play, X } from "lucide-react";
 import {
-  orchestratorNames,
-  profiles,
-  providerNames,
   type Condition,
-  type DuckyProject,
   type Plan,
   type PlanRequest,
-} from "../../shared/schema.ts";
+} from "../../shared/schema/plans.ts";
+import { profiles } from "../../shared/schema/profiles.ts";
+import { type DuckyProject } from "../../shared/schema/projects.ts";
+import { orchestratorNames, providerNames } from "../../shared/schema/tools.ts";
 import { conditionLabel } from "../../shared/plans.ts";
 import { taskLabel } from "../../shared/tasks.ts";
 import { type Open } from "../lib/navigation.ts";

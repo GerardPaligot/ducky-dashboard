@@ -4,16 +4,16 @@ import { useEffect, useRef, useState } from "react";
 import { FileCounts, Patch, readChanges } from "../components/Changes.tsx";
 import { Checks, Kept, Status } from "../components/ui.tsx";
 import { notComparable, pullOf, taskAgents } from "../lib/work.ts";
+import { type Agent } from "../../shared/schema/agents.ts";
+import { type AgentChanges } from "../../shared/schema/changes.ts";
+import { type DuckyProject } from "../../shared/schema/projects.ts";
+import { type Snapshot } from "../../shared/schema/snapshot.ts";
+import { type Task } from "../../shared/schema/tasks.ts";
 import {
   orchestratorNames,
   provider,
   providerNames,
-  type Agent,
-  type AgentChanges,
-  type DuckyProject,
-  type Snapshot,
-  type Task,
-} from "../../shared/schema.ts";
+} from "../../shared/schema/tools.ts";
 
 // Marks one result of a task, or none.
 export type Keep = {

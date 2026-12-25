@@ -6,7 +6,7 @@ import {
   CircleX,
 } from "lucide-react";
 import { type ReactNode } from "react";
-import { type PR } from "../../shared/schema.ts";
+import { type PR } from "../../shared/schema/pulls.ts";
 
 const checkIcon = {
   failed: CircleX,

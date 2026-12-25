@@ -11,38 +11,50 @@ import {
 import { repositoryOf, taskPRs } from "../../shared/links.ts";
 import { planItem, planLimits } from "../../shared/plans.ts";
 import {
-  profiles,
   type Account,
   type AccountChoices,
   type AccountDefault,
-  type Action,
-  type Agent,
+} from "../../shared/schema/accounts.ts";
+import { type Agent } from "../../shared/schema/agents.ts";
+import {
   type AgentChanges,
-  type AsanaSource,
-  type AuthorOffer,
-  type CI,
-  type Commenter,
-  type ComparisonStart,
-  type DuckyProject,
   type FilePatch,
+} from "../../shared/schema/changes.ts";
+import { type Commenter } from "../../shared/schema/comments.ts";
+import {
+  type ComparisonStart,
   type KeptRequest,
+} from "../../shared/schema/comparisons.ts";
+import { type AuthorOffer } from "../../shared/schema/conflicts.ts";
+import {
   type LaunchModel,
   type LaunchRequest,
-  type OrchestratorId,
-  type PR,
+} from "../../shared/schema/launch.ts";
+import {
   type Plan,
   type PlanRequest,
   type PlanState,
-  type Progress,
+} from "../../shared/schema/plans.ts";
+import { profiles } from "../../shared/schema/profiles.ts";
+import { type DuckyProject } from "../../shared/schema/projects.ts";
+import { type PublishRequest } from "../../shared/schema/publish.ts";
+import { type CI, type PR } from "../../shared/schema/pulls.ts";
+import { type Action } from "../../shared/schema/runs.ts";
+import { type Snapshot } from "../../shared/schema/snapshot.ts";
+import { type AsanaSource, type Task } from "../../shared/schema/tasks.ts";
+import {
+  type OrchestratorId,
   type Provider,
-  type PublishRequest,
-  type Snapshot,
-  type Task,
+} from "../../shared/schema/tools.ts";
+import {
+  type Progress,
   type UpdateRequest,
   type UpdateStatus,
+} from "../../shared/schema/updates.ts";
+import {
   type Worktree,
   type WorktreeOffer,
-} from "../../shared/schema.ts";
+} from "../../shared/schema/worktrees.ts";
 import { isParentTask, issueRepository, taskName } from "../../shared/tasks.ts";
 import { inProject } from "./work.ts";
 

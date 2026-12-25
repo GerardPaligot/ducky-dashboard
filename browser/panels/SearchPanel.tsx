@@ -11,7 +11,7 @@ import {
   prEntry,
   taskEntry,
 } from "../lib/work.ts";
-import { type Snapshot } from "../../shared/schema.ts";
+import { type Snapshot } from "../../shared/schema/snapshot.ts";
 
 export function SearchPanel({
   data,

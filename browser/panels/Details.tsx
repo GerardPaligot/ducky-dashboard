@@ -30,13 +30,11 @@ import {
   quietDays,
 } from "../../shared/attention.ts";
 import { repositoryOf, taskPRs } from "../../shared/links.ts";
-import {
-  orchestratorNames,
-  type Agent,
-  type DuckyProject,
-  type PR,
-  type Snapshot,
-} from "../../shared/schema.ts";
+import { type Agent } from "../../shared/schema/agents.ts";
+import { type DuckyProject } from "../../shared/schema/projects.ts";
+import { type PR } from "../../shared/schema/pulls.ts";
+import { type Snapshot } from "../../shared/schema/snapshot.ts";
+import { orchestratorNames } from "../../shared/schema/tools.ts";
 import {
   issueRepository,
   trackerNames,

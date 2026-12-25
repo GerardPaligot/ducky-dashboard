@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { type DuckyProject } from "../../shared/schema.ts";
+import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { openProjects } from "./projects.ts";
 
 const file = () =>

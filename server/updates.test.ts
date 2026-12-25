@@ -1,4 +1,5 @@
-import { mainAnswer, unwatched } from "./fixture.ts";
+import { mainAnswer } from "./fixture.ts";
+import { fakeServices } from "./services.fixture.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { once } from "node:events";
@@ -15,7 +16,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test, type TestContext } from "node:test";
-import { updateStatus } from "../shared/schema.ts";
+import { updateStatus } from "../shared/schema/updates.ts";
 import { createDucky } from "./server.ts";
 import { type Services } from "./services.ts";
 import { readMain } from "./sources/main.ts";
@@ -65,7 +66,7 @@ async function world(t: TestContext, launch?: () => Promise<unknown>) {
   };
   const serve = async () => {
     const services = {
-      ...unwatched,
+      ...fakeServices,
       updates: openUpdates(options),
       orchestrators: [
         {

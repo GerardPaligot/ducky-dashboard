@@ -3,7 +3,8 @@ import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { type LaunchRequest, type Snapshot } from "../shared/schema.ts";
+import { type LaunchRequest } from "../shared/schema/launch.ts";
+import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { fixture, serve, type Fixture } from "./worktrees.fixture.ts";
 
 const minute = 60_000;

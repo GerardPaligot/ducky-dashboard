@@ -17,23 +17,23 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useState } from "react";
+import { type Agent } from "../shared/schema/agents.ts";
+import { type KeptRequest } from "../shared/schema/comparisons.ts";
+import { assignment } from "../shared/schema/launch.ts";
 import {
-  assignment,
-  orchestratorNames,
-  publication,
-  snapshot,
-  type Action,
-  type Agent,
   type Condition,
-  type DuckyProject,
-  type KeptRequest,
-  type OrchestratorId,
   type Plan,
   type PlanRequest,
-  type PR,
-  type PublishRequest,
-  type Snapshot,
-} from "../shared/schema.ts";
+} from "../shared/schema/plans.ts";
+import { type DuckyProject } from "../shared/schema/projects.ts";
+import { publication, type PublishRequest } from "../shared/schema/publish.ts";
+import { type PR } from "../shared/schema/pulls.ts";
+import { type Action } from "../shared/schema/runs.ts";
+import { snapshot, type Snapshot } from "../shared/schema/snapshot.ts";
+import {
+  orchestratorNames,
+  type OrchestratorId,
+} from "../shared/schema/tools.ts";
 import { type Launch } from "./components/AgentActions.tsx";
 import { OpenAgent } from "./components/AgentLink.tsx";
 import { Agents } from "./components/Agents.tsx";

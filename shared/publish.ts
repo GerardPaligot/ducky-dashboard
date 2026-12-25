@@ -1,4 +1,5 @@
-import { type Agent, type Publication, type Unsent } from "./schema.ts";
+import { type Agent } from "./schema/agents.ts";
+import { type Publication, type Unsent } from "./schema/publish.ts";
 import { issueRepository, trackerOf } from "./tasks.ts";
 
 export const publishLabel = ({ prNumber }: Pick<Unsent, "prNumber">) =>

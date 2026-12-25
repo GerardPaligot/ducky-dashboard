@@ -5,7 +5,8 @@ import {
   type AsanaKind,
   type Relation,
   type Task,
-} from "../../shared/schema.ts";
+} from "../../shared/schema/tasks.ts";
+import { Refusal } from "../refusal.ts";
 import { inBatches } from "./cache.ts";
 import { type Read } from "./run.ts";
 
@@ -59,11 +60,26 @@ export function isMissing(error: unknown) {
   );
 }
 
-export class RestrictedTask extends Error {}
+export class RestrictedTask extends Refusal {
+  constructor(message: string) {
+    super(403, message);
+  }
+}
 
-export class InvalidAsanaQuery extends Error {}
+export class InvalidAsanaQuery extends Refusal {
+  constructor() {
+    super(400, "Enter a project name or a valid Asana project or task link.");
+  }
+}
 
-export class UnknownAsanaSource extends Error {}
+export class UnknownAsanaSource extends Refusal {
+  constructor() {
+    super(
+      404,
+      "This Asana project or task could not be found in your workspace.",
+    );
+  }
+}
 
 export function asanaReference(
   q: string,

@@ -28,7 +28,8 @@ import {
   type QueueItem,
 } from "../lib/work.ts";
 import { activityLabels } from "../../shared/attention.ts";
-import { orchestratorNames, type Snapshot } from "../../shared/schema.ts";
+import { type Snapshot } from "../../shared/schema/snapshot.ts";
+import { orchestratorNames } from "../../shared/schema/tools.ts";
 
 // What a card says under its title.
 function Subtitle({ entry, data }: { entry: Entry; data: Snapshot }) {

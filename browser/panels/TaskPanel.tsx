@@ -34,15 +34,14 @@ import {
 } from "../lib/work.ts";
 import { competitors } from "../../shared/launch.ts";
 import { assignedTaskIds, taskIds, taskPRs } from "../../shared/links.ts";
+import { profiles } from "../../shared/schema/profiles.ts";
+import { type DuckyProject } from "../../shared/schema/projects.ts";
+import { type Snapshot } from "../../shared/schema/snapshot.ts";
+import { taskContext, type Task } from "../../shared/schema/tasks.ts";
 import {
   orchestratorId,
   orchestratorNames,
-  profiles,
-  taskContext,
-  type DuckyProject,
-  type Snapshot,
-  type Task,
-} from "../../shared/schema.ts";
+} from "../../shared/schema/tools.ts";
 import { trackerNames, trackerOf } from "../../shared/tasks.ts";
 import { type Keep } from "./Compare.tsx";
 

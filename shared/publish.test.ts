@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { publishLabel, publishPrompt } from "./publish.ts";
-import { type Unsent } from "./schema.ts";
+import { type Unsent } from "./schema/publish.ts";
 import { asanaReferences } from "./tasks.ts";
 
 const work: Unsent = {

@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { globalPrompt, launchPrompt } from "./launch.ts";
-import { type LaunchRequest, type Snapshot } from "./schema.ts";
+import { type LaunchRequest } from "./schema/launch.ts";
+import { type Snapshot } from "./schema/snapshot.ts";
 import { suggestedTracker, taskFromPath, taskReferences } from "./tasks.ts";
 
 const requestId = "11111111-1111-4111-8111-111111111111";

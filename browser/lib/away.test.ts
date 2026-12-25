@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { type Activity } from "../../shared/schema.ts";
+import { type Activity } from "../../shared/schema/activity.ts";
 import { missed, returned } from "./away.ts";
 
 const minute = 60000;

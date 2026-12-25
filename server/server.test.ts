@@ -1,4 +1,5 @@
-import { checkout as path, paseoProviders, unwatched } from "./fixture.ts";
+import { checkout as path, paseoProviders } from "./fixture.ts";
+import { fakeServices } from "./services.fixture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
@@ -18,13 +19,10 @@ import {
   eligibleAgents,
 } from "../shared/launch.ts";
 import { agentPR } from "../shared/links.ts";
-import {
-  type PR,
-  type AsanaKind,
-  type LaunchRequest,
-  type GlobalRequest,
-  type TaskSource,
-} from "../shared/schema.ts";
+import { type LaunchRequest } from "../shared/schema/launch.ts";
+import { type PR } from "../shared/schema/pulls.ts";
+import { type GlobalRequest } from "../shared/schema/runs.ts";
+import { type AsanaKind, type TaskSource } from "../shared/schema/tasks.ts";
 import { DatabaseSync } from "node:sqlite";
 import { openProjects } from "./storage/projects.ts";
 import { type Orchestrator } from "./orchestrators/index.ts";
@@ -89,6 +87,7 @@ test("Only a same-origin dashboard can launch or stop exact Paseo agents", async
     defaultThinkingOptionId: "low",
   };
   const server = createDucky({
+    ...fakeServices,
     ...catalog,
     orchestrators: [
       createPaseo(async (args) => {
@@ -128,7 +127,6 @@ test("Only a same-origin dashboard can launch or stop exact Paseo agents", async
     async readSources() {
       return { tasks: [], prs: [], issues: [], errors: {} };
     },
-    ...unwatched,
     async readTrace() {
       return "summary";
     },
@@ -275,6 +273,7 @@ test("Only enabled workspaces can be linked or accessed, including after a serve
   const newPath = "/ducky-test/new";
   const workspaces = [ws, other];
   const services = {
+    ...fakeServices,
     ...catalog,
     dbPath,
     orchestrators: [
@@ -318,7 +317,6 @@ test("Only enabled workspaces can be linked or accessed, including after a serve
     async readSources() {
       return { tasks: [], prs: [], errors: {}, issues: [] };
     },
-    ...unwatched,
     async readTrace() {
       return "";
     },
@@ -511,6 +509,7 @@ test("Task launches survive restart, retries, missing confirmations and project 
   const rows: unknown[] = [];
   const revision = "b".repeat(40);
   const services = {
+    ...fakeServices,
     ...catalog,
     dbPath,
     async readProjectSources(
@@ -559,7 +558,6 @@ test("Task launches survive restart, retries, missing confirmations and project 
         issues: [],
       };
     },
-    ...unwatched,
     async readTrace() {
       throw Error();
     },
@@ -865,6 +863,7 @@ test("PR-only feedback uses the exact preview for a fresh or eligible existing a
   const writes: string[][] = [];
   let current = pr;
   const server = createDucky({
+    ...fakeServices,
     ...catalog,
     orchestrators: [
       createPaseo(async (args) => {
@@ -905,7 +904,6 @@ test("PR-only feedback uses the exact preview for a fresh or eligible existing a
     async readSources() {
       return { tasks: [], prs: [], issues: [], errors: {} };
     },
-    ...unwatched,
     async readTrace() {
       throw Error();
     },
@@ -1098,6 +1096,7 @@ async function bound(tools: Orchestrator[] = [], others: string[] = []) {
   // The real source answers every refresh from one cached array.
   const personal = [makePR("example/checkout", "99")];
   const server = createDucky({
+    ...fakeServices,
     orchestrators: [
       createPaseo(async (args) => {
         const option = (name: string) => args[args.indexOf(name) + 1];
@@ -1183,7 +1182,6 @@ async function bound(tools: Orchestrator[] = [], others: string[] = []) {
     async readTaskPRs() {
       return { prs: [toolsPR], partial: false };
     },
-    ...unwatched,
     async readTrace() {
       return "";
     },

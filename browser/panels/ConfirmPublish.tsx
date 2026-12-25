@@ -1,11 +1,9 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { useState } from "react";
 import { publishLabel, publishPrompt } from "../../shared/publish.ts";
-import {
-  orchestratorNames,
-  type Agent,
-  type PublishRequest,
-} from "../../shared/schema.ts";
+import { type Agent } from "../../shared/schema/agents.ts";
+import { type PublishRequest } from "../../shared/schema/publish.ts";
+import { orchestratorNames } from "../../shared/schema/tools.ts";
 
 export function ConfirmPublish({
   asked,

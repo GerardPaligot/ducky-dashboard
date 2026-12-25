@@ -2,7 +2,7 @@ import {
   orchestratorId,
   orchestratorNames,
   type OrchestratorId,
-} from "../../shared/schema.ts";
+} from "../../shared/schema/tools.ts";
 
 const defaultKey = (demo: boolean) =>
   `ducky.${demo ? "demo" : "live"}.orchestrator`;

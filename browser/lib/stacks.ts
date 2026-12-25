@@ -1,5 +1,5 @@
 import { repositoryOf } from "../../shared/links.ts";
-import { type PR } from "../../shared/schema.ts";
+import { type PR } from "../../shared/schema/pulls.ts";
 
 // One that merges such a branch is a release, not a change to build on.
 const longLived = new Set(["main", "master", "develop"]);

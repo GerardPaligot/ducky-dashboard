@@ -1,12 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import {
   worktreeList,
-  type Snapshot,
   type Worktree,
   type WorktreeList,
   type WorktreeRemoval,
-} from "../../shared/schema.ts";
+} from "../../shared/schema/worktrees.ts";
 import { save } from "./connection.ts";
 import { demoWorktrees, simulateRemoval } from "./demo.ts";
 

@@ -9,12 +9,12 @@ import {
   saveDefaultOrchestrator,
 } from "../components/OrchestratorSelect.tsx";
 import { remote, save } from "../lib/connection.ts";
+import { type DuckyProject } from "../../shared/schema/projects.ts";
+import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import {
   orchestratorId,
   orchestratorNames,
-  type DuckyProject,
-  type Snapshot,
-} from "../../shared/schema.ts";
+} from "../../shared/schema/tools.ts";
 
 export type ConfigProps = {
   data: Snapshot;

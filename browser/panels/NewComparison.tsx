@@ -8,18 +8,20 @@ import { BlockedBy, RelatedOption } from "../components/TaskState.tsx";
 import { demoStart } from "../lib/demo.ts";
 import { short } from "../lib/update.ts";
 import { comparable, launchPrompt } from "../../shared/launch.ts";
+import { comparisonStart } from "../../shared/schema/comparisons.ts";
 import {
-  comparisonStart,
   instructionLimit,
-  orchestratorNames,
   type Assignment,
-  type DuckyProject,
   type LaunchRequest,
+} from "../../shared/schema/launch.ts";
+import { type ProfileId } from "../../shared/schema/profiles.ts";
+import { type DuckyProject } from "../../shared/schema/projects.ts";
+import { type Snapshot } from "../../shared/schema/snapshot.ts";
+import { type Task } from "../../shared/schema/tasks.ts";
+import {
+  orchestratorNames,
   type OrchestratorId,
-  type ProfileId,
-  type Snapshot,
-  type Task,
-} from "../../shared/schema.ts";
+} from "../../shared/schema/tools.ts";
 
 // What Ducky answered to a launch that it did not refuse.
 export type Launched = {

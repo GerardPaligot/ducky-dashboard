@@ -4,7 +4,7 @@ import {
   type Progress,
   type UpdateRequest,
   type UpdateStatus,
-} from "../../shared/schema.ts";
+} from "../../shared/schema/updates.ts";
 import { short, type Update } from "../lib/update.ts";
 import { Status } from "./ui.tsx";
 

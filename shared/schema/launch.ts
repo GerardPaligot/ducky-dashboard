@@ -1,0 +1,92 @@
+import { z } from "zod";
+import { accountId } from "./accounts.ts";
+import { commitId, id, resourceId, text } from "./basics.ts";
+import { commenter } from "./comments.ts";
+import { comparison } from "./comparisons.ts";
+import { profiles } from "./profiles.ts";
+import { taskId } from "./tasks.ts";
+import { orchestratorId, provider } from "./tools.ts";
+
+const optionId = text.regex(/^[a-zA-Z0-9][a-zA-Z0-9._\[\]-]{0,127}$/);
+
+export const launchModels = z.array(
+  z.object({
+    id: optionId,
+    model: text.min(1).max(256),
+    thinkingOptionIds: z.array(optionId),
+    defaultThinkingOptionId: optionId.nullish(),
+  }),
+);
+
+export type LaunchModel = z.infer<typeof launchModels>[number];
+
+export const launchSettings = z
+  .strictObject({
+    provider,
+    model: optionId.optional(),
+    reasoning: optionId.optional(),
+  })
+  .refine(({ model, reasoning }) => !reasoning || !!model);
+
+const launchFields = {
+  requestId: z.uuid(),
+  orchestrator: orchestratorId,
+  projectId: z.uuid(),
+  taskId: taskId.optional(),
+  existingAgentId: id.optional(),
+  // The checkout path of a worktree to share, instead of a new one.
+  worktreeId: resourceId.optional(),
+  profile: z.enum(profiles.map((p) => p.id)),
+  ...launchSettings.shape,
+  prNumber: z.int().positive().optional(),
+  revision: commitId.optional(),
+  comparison: comparison.optional(),
+};
+
+export const instructionLimit = { project: 4096, global: 8192 };
+
+export const instructions = text.regex(/^[^\0]*$/u);
+
+export const launchRequest = z.strictObject({
+  ...launchFields,
+  // What the form showed. Its presence lets the reviewer post comments.
+  comments: commenter.optional(),
+  account: accountId.optional(),
+  includeRelated: z.boolean().optional(),
+  instructions: instructions.max(instructionLimit.project),
+});
+
+export type LaunchRequest = z.infer<typeof launchRequest>;
+
+// A launch with the exact prompt that the owner saw.
+export const approvedLaunch = launchRequest.extend({
+  prompt: text.min(1).max(8192),
+});
+
+export type ApprovedLaunch = z.infer<typeof approvedLaunch>;
+
+export const assignment = z.object({
+  ...launchFields,
+  // Records saved before this field existed were all launched in Paseo.
+  orchestrator: orchestratorId.default("paseo"),
+  status: z.enum(["pending", "started", "uncertain", "failed"]),
+  createdAt: text,
+  previousUpdate: text.optional(),
+  agentId: resourceId.optional(),
+  workspaceId: resourceId.optional(),
+  // For a shared worktree: the agents there before the start, and whether a tool
+  // has listed the new one since.
+  agentsBefore: z.array(resourceId).optional(),
+  listed: z.boolean().optional(),
+  // GitHub showed no conflict after this fix, so a later conflict is a new one.
+  done: z.boolean().optional(),
+  // Set when Ducky started it from a plan, without a click.
+  planned: z.boolean().optional(),
+  // For a planned one or a fix of conflicts: whether it was seen at rest since.
+  ended: z.boolean().optional(),
+  // Only for a comparison, whose missing agent must get the same ones.
+  instructions: text.optional(),
+  includeRelated: z.boolean().optional(),
+});
+
+export type Assignment = z.infer<typeof assignment>;
