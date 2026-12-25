@@ -6,7 +6,7 @@ import { once } from "node:events";
 import { mkdtempSync, realpathSync, renameSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { launchPrompt } from "../shared/launch.ts";
+import { globalPrompt, launchPrompt } from "../shared/launch.ts";
 import { type LaunchRequest } from "../shared/schema/launch.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type OrchestratorId } from "../shared/schema/tools.ts";
@@ -312,6 +312,39 @@ describe("Outages", { concurrency: 5 }, () => {
     assert.equal((await w.post("launch", w.launchOf("orca"))).status, 200);
   });
 
+  test("Nothing starts or is linked while Git cannot read the address", async (t) => {
+    const w = await world(t);
+    // The task then belongs to one project only.
+    const listed = Object.values(w.roots);
+    assert.ok((await w.post("selection", { ids: [w.roots.orca], listed })).ok);
+    const { projectId: _, prompt: __, ...request } = w.launchOf("orca");
+    const run = { ...request, type: "start", prompt: globalPrompt(request) };
+    const link = {
+      sourceId: w.roots.orca,
+      tasks: { tracker: "asana", kind: "project", id: "200" },
+      orchestrator: "orca",
+      workspaceName: "New",
+    };
+    w.toggleGit("orca", true);
+    for (const [path, body] of [
+      ["action", run],
+      ["projects", link],
+    ] as const) {
+      const refused = await w.post(path, body);
+      assert.equal(refused.status, 502, path);
+      assert.match(
+        (await refused.json()).error,
+        /^Git could not read the GitHub address/,
+        path,
+      );
+    }
+    assert.deepEqual(w.state.launched, []);
+    w.toggleGit("orca", false);
+    assert.equal((await w.post("action", run)).status, 200);
+    assert.deepEqual(w.state.launched, [run.requestId]);
+    assert.equal((await w.post("projects", link)).status, 200);
+  });
+
   test("After a restart, a project whose tool did not answer yet has its saved name", async (t) => {
     const w = await world(t);
     w.state.orca = "fails";
@@ -433,6 +466,28 @@ describe("Outages", { concurrency: 5 }, () => {
     assert.ok((await w.post("selection", { ids, listed })).ok);
     assert.equal(await reasonOf("orca"), "disabled");
     assert.equal((await w.get("projects/" + crypto.randomUUID())).status, 404);
+  });
+
+  test("A project linked after the last answer of its tool stays when it fails once", async (t) => {
+    const w = await world(t);
+    // The last answer that the page got does not have the workspace.
+    w.state.removed = "orca";
+    assert.deepEqual(shown(await w.snapshot()), ["both", "paseo"]);
+    w.state.removed = undefined;
+    const linked = await w.post("projects", {
+      sourceId: w.roots.orca,
+      workspaceId: w.roots.orca,
+      tasks: { tracker: "asana", kind: "project", id: "100" },
+    });
+    assert.equal(linked.status, 200);
+    w.state.orca = "fails";
+    const once = await w.snapshot();
+    assert.deepEqual(shown(once), everyProject);
+    assert.deepEqual(once.unavailable, []);
+    const during = await w.snapshot();
+    assert.deepEqual(shown(during), everyProject);
+    assert.match(outageOf(during, w.ids.orca)?.reason ?? "", /Orca/);
+    assert.equal((await w.get("projects/" + w.ids.orca)).status, 200);
   });
 
   test("A tool that was never installed hides nothing", async (t) => {

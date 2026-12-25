@@ -55,8 +55,9 @@ function locate(
   const found = catalog.workspaces.get(workspaceId);
   const workspace = found?.root === sourceId ? found : undefined;
   const listed = !!workspace && answered(workspace.handles);
-  // A tool that did not answer may know the workspace.
-  if (!listed && !catalog.errors.length)
+  // A tool that did not answer may know the workspace, also when it failed only once
+  // and the page does not say it yet.
+  if (!listed && !catalog.errors.length && !catalog.older.length)
     return catalog.ambiguous.has(workspaceId) ? "name" : "workspace";
   return {
     ...project,
