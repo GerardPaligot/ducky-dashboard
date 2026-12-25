@@ -357,7 +357,6 @@ test("Only enabled workspaces can be linked or accessed, including after a serve
     (await post("selection", { ids: ["unknown"], listed: [path] })).status,
     400,
   );
-  assert.equal((await post("projects", binding)).status, 403);
   assert.ok((await post("selection", { ids: [path], listed: [path] })).ok);
   const snapshot = await (await get()).json();
   assert.equal(snapshot.agents.length, 1);

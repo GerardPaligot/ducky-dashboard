@@ -50,13 +50,16 @@ export const projects: Routes = ({
       answer: exclusive(async (call) => {
         const parsed = projectRequest.safeParse(call.value);
         if (!parsed.success)
-          return refuse(
-            400,
-            "Choose an existing workspace or enter a workspace name.",
-          );
+          return refuse(400, "Choose a project, its tasks and a workspace.");
         const { tracker } = parsed.data.tasks;
         call.failure = `Could not bind the project. Check ${trackerNames[tracker]} and the workspace list in the agent tool before retrying.`;
-        return bindProject(services, projects, directory, parsed.data);
+        return bindProject(
+          services,
+          projects,
+          directory,
+          parsed.data,
+          !!call.device,
+        );
       }),
     },
     {

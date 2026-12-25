@@ -4,9 +4,9 @@ import { proveDemo } from "./lib/demo.mjs";
 // A project that follows one task shows its subtasks.
 await proveDemo(async (demo) => {
   const { page, map, dialog, button, shot, wide, narrow, fits } = demo;
-  const { tabs, rows, preview, newProject, pickBot } = demo;
+  const { tabs, rows, preview, addProject, pickBot } = demo;
   await button("Projects").click();
-  await newProject("Asana");
+  await addProject("Asana");
   await dialog
     .getByRole("searchbox")
     .fill("https://app.asana.com/1/99/project/200/task/9001");
@@ -15,7 +15,7 @@ await proveDemo(async (demo) => {
   await dialog.getByText("9001", { exact: true }).click();
   await dialog.getByLabel("Use existing workspace").check();
   await dialog.getByLabel("Workspace", { exact: true }).selectOption("ws-3");
-  await button("Import project").click();
+  await button("Add to Ducky").click();
   await tabs.getByText("Subtasks").click();
   await map.getByText("Migrate privacy settings to Compose").waitFor();
   await rows
@@ -61,9 +61,9 @@ await proveDemo(async (demo) => {
   await button("Light mode").click();
   await shot("parent-light");
   await button("Projects").click();
-  await newProject("Asana");
+  await addProject("Asana");
   await dialog.getByRole("searchbox").fill("9002");
   await dialog.getByText("9002", { exact: true }).click();
-  await button("Create project").click();
+  await button("Add to Ducky").click();
   await map.getByText("No subtasks to display.").waitFor();
 });

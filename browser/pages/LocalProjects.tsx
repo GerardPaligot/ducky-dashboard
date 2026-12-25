@@ -28,8 +28,9 @@ function LocalProjects() {
         </code>
       </h2>
       <p className="muted">
-        Choose which projects supply agents to Ducky. New projects stay hidden
-        until you select them. Hiding a project preserves its workspace links.
+        Choose which projects supply agents to Ducky. The list comes from Paseo
+        and Orca. A project that you add there stays hidden until you select it.
+        Hiding a project preserves its workspace links.
       </p>
       <div className="panel">
         {all.map((p) => (
