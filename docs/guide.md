@@ -104,7 +104,26 @@ Try the [sample task](http://127.0.0.1:4179/?demo#projects/browser/tasks/1000) f
 5. Add any file paths, links or constraints in **Instructions**. Select the checkbox to include parent and subtask IDs. Expand **Prompt preview** to check what the agent will receive.
 6. Choose **Launch agent** to create an isolated worktree from `origin/HEAD`, or to use the worktree of the pull request if you selected it. Setup scripts and agent instructions can change local files. The task panel lists multiple agents, their status, linked PRs and recent activity. Choose **Open in Paseo** or **Open in Orca** to continue the session in the desktop app. Select a running Paseo agent to request a stop.
 
-**Save defaults** stores the provider, model and reasoning for this profile and orchestrator in this browser. Switching profiles loads that profile's defaults. Changes apply to one run unless you save them. **Reset defaults** restores Codex with provider defaults for the selected profile. Demo settings stay separate.
+### Save how you start agents in a project
+
+Choose the orchestrator, provider, account, model and reasoning once, then save them. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/notes), which has one configuration for all profiles and another one for **Investigator**.
+
+- **Save for Investigator**, or the name of the chosen profile, keeps the choices for this profile in this project.
+- **Save for all profiles** keeps them for every profile that has no configuration of its own.
+- **Remove saved configuration** deletes the one that filled the form. The form then uses the next one.
+
+When you open the form or change the profile, Ducky fills it with the first of these that exists. The form says which one it used.
+
+1. The configuration of this profile in this project.
+2. The one for all profiles in this project.
+3. The defaults saved in this browser. **Reset defaults** removes them.
+4. Codex with the provider defaults.
+
+A change applies to this launch only, until you save. Another profile replaces your choices, but keeps your instructions. Ducky stores configurations on your Mac, so your paired devices have them too. Two links to the same local project share them. An account in a configuration comes before the default account of the project. Ducky never saves the instructions or **Post comments on the PR**.
+
+If a saved account, model or reasoning level is not available any more, the form says so and waits for your choice. If the saved orchestrator does not answer, the form keeps it and waits. A planned agent that you change opens with its own choices.
+
+A run from **My tasks** uses the configurations of the project when the task gives one. In a run without a project, **Save defaults** stores the provider, model and reasoning for this profile and orchestrator in this browser, and **Reset defaults** restores Codex with provider defaults. Demo settings stay separate.
 
 Ducky stores assignments locally in the project database. If a launch remains pending or unconfirmed, check the orchestrator before starting another agent. Retrying in the same form uses the same launch ID. Opening a new form creates a new ID.
 
@@ -189,7 +208,7 @@ If one agent does not start, the other continues. Choose **Start the missing age
 
 You can compare any two agents of a task, also when you started them one at a time. Each needs its own worktree. Ducky refuses agents that work in the same one, even from different workspaces, or in the main checkout of the project, because Git does not know which agent made a change. While an agent works, its side says that the result is not final and updates after each refresh. If Ducky cannot read one side, the other stays readable.
 
-The second agent has its own saved defaults in this browser. **Reset defaults** restores Claude Code for it.
+The second agent has its own [saved configurations](#save-how-you-start-agents-in-a-project). Without one, it starts with Claude Code. The missing agent opens with the choices that differ from the agent that started.
 
 ## Use Ducky from other devices
 

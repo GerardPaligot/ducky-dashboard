@@ -1,5 +1,4 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
 import { accountFor } from "../../shared/launch.ts";
 import { accountChoices } from "../../shared/schema/accounts.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
@@ -28,22 +27,27 @@ const readAccounts = (
     { signal, failure: "Cannot load the accounts." },
   );
 
+// The same ID can name another account in another tool.
+export const accountScope = (tool: OrchestratorId, provider: Provider) =>
+  tool + "." + provider;
+
 export function useAccount({
   orchestrator,
   provider,
   place,
   enabled,
-  initial = "",
+  picked,
+  pick,
 }: {
   orchestrator: OrchestratorId;
   provider: Provider;
   place: Place;
   enabled: boolean;
-  // The account of a plan that is being changed.
-  initial?: string;
+  // The account that the form was filled with, or that the user chose.
+  picked?: string;
+  pick: (id: string) => void;
 }) {
-  const scope = orchestrator + "." + provider;
-  const [choice, setChoice] = useState({ scope, id: initial });
+  const scope = accountScope(orchestrator, provider);
   // Read once for each form and after a refusal, so the choice cannot change under the user.
   const query = useQuery({
     enabled,
@@ -54,14 +58,14 @@ export function useAccount({
     queryFn: ({ signal }) =>
       readAccounts(orchestrator, provider, signal, place),
   });
-  const picked = (choice.scope === scope && choice.id) || undefined;
   return {
     scope,
     orchestrator,
     provider,
     query,
+    picked,
     account: query.isSuccess ? accountFor(query.data, picked) : undefined,
-    pick: (id: string) => setChoice({ scope, id }),
+    pick,
   };
 }
 
@@ -78,7 +82,7 @@ export function AccountField({
 }: {
   choice: ReturnType<typeof useAccount>;
 }) {
-  const { orchestrator, provider, query, account, pick } = choice;
+  const { orchestrator, provider, query, account, picked, pick } = choice;
   const tool = orchestratorNames[orchestrator];
   const saving = useMutation({
     mutationFn: async (id: string | null) => {
@@ -102,9 +106,19 @@ export function AccountField({
   const { accounts, preferred } = query.data;
   const saved = accounts.find((a) => a.id === preferred);
   const lost = !!preferred && !saved?.usable;
+  // What to say about the account that the form cannot use.
+  const wanted = picked ?? preferred;
+  const missing = !account && wanted;
+  const known = accounts.find((a) => a.id === wanted);
+  const gone = !!picked && !account && accounts.length > 0;
   const isDefault = !!account && account.id === preferred;
-  // The account picked before can be gone. The one that is left still needs a choice.
-  if (accounts.length < 2 && !lost && (account || !accounts[0]?.usable))
+  // The one that is left still needs a choice.
+  if (
+    accounts.length < 2 &&
+    !lost &&
+    !gone &&
+    (account || !accounts[0]?.usable)
+  )
     return account ? null : (
       <small role="alert">
         {accounts.length
@@ -133,15 +147,20 @@ export function AccountField({
           ))}
         </select>
       </label>
-      {lost && !account && (
+      {missing && (
         <small role="alert">
-          The default account of this project{" "}
-          {!saved
+          {picked
+            ? "The selected account"
+            : "The default account of this project"}{" "}
+          {!known
             ? "was removed"
-            : saved.unread
+            : known.unread
               ? "could not be checked"
               : "was signed out"}{" "}
           in {tool}. Choose another account.
+          {!accounts.some((a) => a.usable) && (
+            <button onClick={() => query.refetch()}>Retry</button>
+          )}
         </small>
       )}
       {orchestrator === "orca" && <OrcaNote provider={provider} />}

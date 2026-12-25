@@ -27,7 +27,15 @@ import { type Stores } from "./storage/index.ts";
 // What the page shows, with the page token.
 export function createSnapshots(
   services: Services,
-  { activity, backups, cleared, plans, projects, pulls }: Stores,
+  {
+    activity,
+    backups,
+    cleared,
+    configurations,
+    plans,
+    projects,
+    pulls,
+  }: Stores,
   { isTask, assignedAgents, linkedAgents }: Agents,
   csrf: string,
 ) {
@@ -247,7 +255,12 @@ export function createSnapshots(
       csrf,
       activity: visibleActivity(activity.list(), connected),
     });
-    return snapshot.parse({ ...result, agents: clear(result, unchecked) });
+    return snapshot.parse({
+      ...result,
+      agents: clear(result, unchecked),
+      // Read last, so that a refresh after a change has it.
+      configurations: configurations.list(),
+    });
   }
   return { lastKnown, projectSnapshot, overview };
 }

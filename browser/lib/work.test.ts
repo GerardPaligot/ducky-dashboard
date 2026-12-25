@@ -24,6 +24,7 @@ import {
   projectFor,
   queue,
   taskAgents,
+  taskCheckout,
   taskEntry,
   taskNote,
   taskState,
@@ -238,6 +239,27 @@ test("A PR belongs to its repository's GitHub project, unless its task names ano
     "issues",
   );
   assert.equal(projectFor(taskEntry(task("example/app#7")), all), undefined);
+});
+
+test("A task gives a checkout when all its projects share one", () => {
+  const bound = (sourceId: string, id: string): DuckyProject => ({
+    id: sourceId + id,
+    name: "Project " + id,
+    repository: "example/app",
+    sourceId,
+    workspaceId: "main",
+    workspaceName: "Main",
+    tasks: { tracker: "asana", kind: "project", id },
+  });
+  const shared: Task = {
+    ...task("42"),
+    projects: ["1", "2"].map((id) => ({ id, name: "Project " + id })),
+  };
+  const checkoutOf = (...projects: DuckyProject[]) =>
+    taskCheckout(shared, { ...data, projects });
+  assert.equal(checkoutOf(bound("/app", "1"), bound("/app", "2")), "/app");
+  assert.equal(checkoutOf(bound("/app", "1"), bound("/web", "2")), undefined);
+  assert.equal(checkoutOf(bound("/app", "3")), undefined);
 });
 
 test("PR numbers name their repository only when a view holds several", () => {
