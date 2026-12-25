@@ -96,7 +96,8 @@ export function createSlots({
     },
     // What holds back every start, however ready it is.
     held(catalog: Catalog, id: string) {
-      if (plans.paused()) return "Planned starts are paused in Settings.";
+      if (plans.paused())
+        return "Planned starts are paused on the Agents page.";
       const taken = [
         ...projects.unattended(),
         ...workflows.runs().flatMap((run) => openingOf(run, projects) ?? []),

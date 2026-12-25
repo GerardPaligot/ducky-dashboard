@@ -1,6 +1,7 @@
 import { type LucideIcon } from "lucide-react";
 import { type ReactNode } from "react";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
+import { type Update } from "./update.ts";
 
 // What a file of `pages/` adds to the menu.
 export interface View<Name extends string> {
@@ -12,6 +13,8 @@ export interface View<Name extends string> {
   count?(data: Snapshot): number;
   // The color of that number.
   tone?: string;
+  // Says in a few words what is new on the page. The menu shows a dot.
+  mark?(status: Update["status"]): string | undefined;
   // Shows the filter next to the title.
   filter?: boolean;
   // Hides the button that starts a run.

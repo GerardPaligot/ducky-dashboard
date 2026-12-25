@@ -395,7 +395,10 @@ test("A paired device is told what changed until it is turned off or removed", a
   const turnOn = () =>
     device.post(path, { subscription: browser, choices }, headers);
   assert.equal((await turnOn()).status, 200);
-  assert.equal(sent.pop()?.title, "Notifications are on");
+  const first = sent.pop();
+  assert.equal(first?.title, "Notifications are on");
+  // A tap on it opens the page with the choices.
+  assert.equal(first?.path, "/#devices");
   assert.deepEqual((await device.get(path, headers)).json(), {
     key: before.key,
     choices,

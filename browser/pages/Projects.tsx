@@ -5,7 +5,7 @@ import {
   FolderGit2,
   Folders,
   ListChecks,
-  Settings2,
+  FolderCog,
 } from "lucide-react";
 import {
   unavailableReasons,
@@ -81,8 +81,8 @@ function Unavailable({ id }: { id: string }) {
           : "Its link was removed, or the address of this page is wrong."}
       </p>
       {known?.reason === "disabled" && (
-        <button className="secondary" onClick={() => go("Settings")}>
-          Open Settings
+        <button className="secondary" onClick={() => go("Local projects")}>
+          Open Local projects
         </button>
       )}
     </Empty>
@@ -109,8 +109,8 @@ function List() {
   return (
     <>
       <div className="line flex-wrap mb-4">
-        <button className="secondary" onClick={() => go("Settings")}>
-          <Settings2 />
+        <button className="secondary" onClick={() => go("Local projects")}>
+          <FolderCog />
           {enabled.length} {enabled.length === 1 ? "project" : "projects"}{" "}
           enabled
         </button>
@@ -120,7 +120,7 @@ function List() {
         <div className="empty panel">
           {enabled.length
             ? "Choose a project with a GitHub origin."
-            : "Enable a project in Settings to get started."}
+            : "Enable a project in Local projects to get started."}
         </div>
       ) : !linked.length ? (
         <div className="empty panel">

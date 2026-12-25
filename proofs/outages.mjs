@@ -15,7 +15,7 @@ await proveDemo(async (demo) => {
     .getByRole("status")
     .filter({ hasText: "Paseo did not answer. Trying again." });
   await notice.waitFor();
-  assert.doesNotMatch(await notice.innerText(), /Settings/);
+  assert.doesNotMatch(await notice.innerText(), /Local projects/);
   assert.equal(await count.innerText(), before);
   assert(await button("New agent").isDisabled());
   await shot("project-dark");
@@ -78,7 +78,7 @@ await prove(async ({ page, base, map, button, shot }) => {
     ["workspace", "Its workspace is gone"],
     ["repository", "is not the GitHub repository"],
     [undefined, "Its link was removed"],
-    ["disabled", "It is disabled in Settings."],
+    ["disabled", "It is disabled in Local projects."],
   ]) {
     synthetic.unavailable = reason
       ? [{ id: projectId, name: project.name, reason }]
@@ -87,9 +87,20 @@ await prove(async ({ page, base, map, button, shot }) => {
     await map.getByText(text).waitFor();
     await map.getByText("Project unavailable.").waitFor();
     assert.equal(
-      await button("Open Settings").count(),
+      await button("Open Local projects").count(),
       reason === "disabled" ? 1 : 0,
     );
   }
   await shot("disabled");
+
+  // Each link that chooses the projects of Ducky opens their page.
+  const opened = map.getByRole("heading", { level: 1, name: "Local projects" });
+  await button("Open Local projects").click();
+  await opened.waitFor();
+  await button("Projects").click();
+  await button("0 projects enabled").click();
+  await opened.waitFor();
+  await button("Overview").click();
+  await map.getByRole("button", { name: /^Choose projects/ }).click();
+  await opened.waitFor();
 });

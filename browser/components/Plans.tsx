@@ -133,8 +133,8 @@ export function PlannedAgents() {
           <span className="waiting">
             Planned starts are paused. Nothing starts by itself.
           </span>
-          <button className="textbtn" onClick={() => go("Settings")}>
-            Open Settings
+          <button className="textbtn" onClick={() => go("Agents")}>
+            Open Agents
           </button>
         </div>
       )}

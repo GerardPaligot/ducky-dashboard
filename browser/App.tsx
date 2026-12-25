@@ -15,6 +15,7 @@ import { DuckyContext, type Ducky } from "./lib/ducky.ts";
 import { sources } from "./lib/labels.ts";
 import {
   openFromHash,
+  pageHash,
   projectHash,
   projectRoute,
   type Overlay,
@@ -32,8 +33,10 @@ import { Offline, PairDevice } from "./pages/Pairing.tsx";
 import * as dialogs from "./panels/index.ts";
 
 function pageFromHash(): Page {
-  const name = location.hash.slice(1).split("/")[0];
-  return pages.find((p) => p.name.toLowerCase() === name)?.name ?? "Overview";
+  const hash = location.hash.split("/")[0];
+  // The address of a page that was split. Old links still use it.
+  if (hash === "#settings") return "Local projects";
+  return pages.find((p) => pageHash(p.name) === hash)?.name ?? "Overview";
 }
 
 export function App() {
@@ -91,7 +94,7 @@ export function App() {
       "",
       location.pathname +
         location.search +
-        (id ? projectHash(id) : hasAddress ? "#" + next.toLowerCase() : ""),
+        (id ? projectHash(id) : hasAddress ? pageHash(next) : ""),
     );
     filter.setQuery("");
     document.querySelector("main")?.scrollTo(0, 0);
@@ -153,7 +156,15 @@ export function App() {
   });
 
   if (live.error instanceof Refused && live.error.status === 401)
-    return <PairDevice paired={() => live.refetch()} />;
+    return (
+      <PairDevice
+        paired={() => {
+          // Ducky also refused to tell its version until now.
+          void update.refresh();
+          return live.refetch();
+        }}
+      />
+    );
 
   const ducky: Ducky = {
     ...snapshots,

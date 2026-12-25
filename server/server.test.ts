@@ -1863,7 +1863,7 @@ test("An assigned PR leaves Overview with its project and reports a failed looku
   assert.deepEqual(await urls(), ["checkout"]);
 });
 
-test("Saving Settings leaves a project that was not listed selected", async (t) => {
+test("Saving Local projects leaves a project that was not listed selected", async (t) => {
   const f = await bound();
   t.after(() => f.server.close());
   const saved = await f.send("selection", { ids: [], listed: [path] });

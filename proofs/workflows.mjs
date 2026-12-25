@@ -349,12 +349,12 @@ await proveDemo(async (demo) => {
   await page.keyboard.press("Escape");
 
   // The switch of the planned agents pauses the workflows too.
-  await button("Settings").click();
+  await button("Agents").click();
   await page
     .getByRole("switch", { name: /^Start planned agents/ })
     .scrollIntoViewIfNeeded();
   await map.getByText("It also pauses every workflow.").waitFor();
-  await shot("settings-dark");
+  await shot("agents-dark");
 });
 
 // Outside the demo: what the page sends, and what it does when Ducky cannot answer.
