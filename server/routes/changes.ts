@@ -4,14 +4,14 @@ import { agentGone } from "../messages.ts";
 import { describeAgents } from "../orchestrators/index.ts";
 import { ok, refuse, type Routes } from "../route.ts";
 
-export const changes: Routes = ({ directory }) => [
+export const changes: Routes = ({ view }) => [
   {
     method: "GET",
     path: "/api/changes",
     async answer({ query }) {
       const id = query.get("id");
       const file = query.get("file");
-      const agent = (await describeAgents(await directory())).find(
+      const agent = (await describeAgents(await view())).find(
         (a) => a.id === id,
       );
       if (!agent?.cwd) return refuse(404, agentGone);

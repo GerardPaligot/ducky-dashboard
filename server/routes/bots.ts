@@ -1,0 +1,32 @@
+import { nameTaken } from "../../shared/bots.ts";
+import { botRequest } from "../../shared/schema/bots.ts";
+import { ok, refuse, type Routes } from "../route.ts";
+
+export const bots: Routes = ({ bots, projects }) => [
+  {
+    method: "POST",
+    path: "/api/bots",
+    // The form checked the account and the model, and each launch checks again.
+    answer({ value }) {
+      const parsed = botRequest.safeParse(value);
+      if (!parsed.success)
+        return refuse(400, "Check the choices of this bot, then save again.");
+      const request = parsed.data;
+      if (request.type === "delete") {
+        bots.remove(request.id);
+        return ok();
+      }
+      const enabled = projects.enabled();
+      if (request.bots.some((b) => !enabled.has(b.sourceId)))
+        return refuse(403, "Enable this project first.");
+      const refused = bots.save(request.bots);
+      if (!refused) return ok();
+      return refuse(
+        409,
+        refused.reason === "name"
+          ? nameTaken(refused.bot.name)
+          : "This bot was deleted. Create a new one.",
+      );
+    },
+  },
+];

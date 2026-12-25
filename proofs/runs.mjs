@@ -5,9 +5,9 @@ import { answerOverview } from "./lib/server.mjs";
 // A run outside any project: its form, its defaults, its start and its panel.
 await proveDemo(async (demo) => {
   const { page, dialog, button, shot } = demo;
-  const { profile, provider, model, reasoning } = demo;
+  const { job, provider, model, reasoning } = demo;
   await button("New run").click();
-  await profile.selectOption("architect");
+  await job.selectOption("architect");
   await model.selectOption("demo-codex");
   await reasoning.selectOption("high");
   await model.selectOption("demo-fast");
@@ -21,9 +21,9 @@ await proveDemo(async (demo) => {
   await shot("global-launch");
   await page.reload();
   await button("New run").click();
-  assert.equal(await profile.inputValue(), "auto");
+  assert.equal(await job.inputValue(), "auto");
   assert.equal(await provider.inputValue(), "codex");
-  await profile.selectOption("architect");
+  await job.selectOption("architect");
   assert.equal(await provider.inputValue(), "claude");
   assert.equal(await model.inputValue(), "demo-claude");
   assert.equal(await reasoning.inputValue(), "medium");

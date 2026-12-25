@@ -2,14 +2,18 @@ import { launchPrompt } from "../../../shared/launch.ts";
 import { type LaunchRequest } from "../../../shared/schema/launch.ts";
 import { type Snapshot } from "../../../shared/schema/snapshot.ts";
 import { ago } from "./basics.ts";
+import { bots } from "./bots.ts";
 import { projects } from "./projects.ts";
 import { prs } from "./pulls.ts";
 import { shortcuts, tasks } from "./tasks.ts";
+
+const [implementer] = bots;
 
 const request: LaunchRequest = {
   requestId: crypto.randomUUID(),
   projectId: "browser",
   taskId: shortcuts[0].id,
+  bot: { id: implementer.id, instructions: implementer.instructions },
   profile: "auto",
   orchestrator: "paseo",
   provider: "codex",

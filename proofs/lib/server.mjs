@@ -1,3 +1,5 @@
+import { bot } from "./bots.mjs";
+
 // Answers for a page outside the demo. A proof can change what they hold, and the
 // page reads it with its next request.
 const linkedOnly = {
@@ -82,6 +84,10 @@ export async function answerProject(page) {
     tasks: { tracker: "asana", kind: "project", id: "345" },
   };
   synthetic.projects = [project];
+  synthetic.bots = [
+    bot("p1", "Builder"),
+    bot("p1", "Fixer", { job: "review-fixer" }),
+  ];
   const scoped = {
     ...synthetic,
     agents: [

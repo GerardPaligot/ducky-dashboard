@@ -1,7 +1,8 @@
 import { Bot, Plus } from "lucide-react";
 import { type ReactNode } from "react";
 import { useDucky } from "../lib/ducky.ts";
-import { type Entry } from "../lib/work.ts";
+import { projectProblem, type Entry } from "../lib/work.ts";
+import { Reason } from "./ui.tsx";
 import { canFixFeedback, eligibleAgents } from "../../shared/launch.ts";
 import { type Plan } from "../../shared/schema/plans.ts";
 import { type ProfileId } from "../../shared/schema/profiles.ts";
@@ -16,7 +17,8 @@ type Source = Extract<Entry, { kind: "PR" | "Agent" }>;
 
 // What the form of a new agent starts with.
 export type Draft = {
-  profile: ProfileId;
+  // The job of a button that asks for one. Without it, the bot decides.
+  profile?: ProfileId;
   source?: Source;
   // The panel to return to, when it is not the one of `source`.
   from?: Entry;
@@ -31,15 +33,25 @@ export const feedback =
 
 export function ReviewButtons({
   start,
+  disabled,
 }: {
   start: (profile: ProfileId) => void;
+  disabled: boolean;
 }) {
   return (
     <>
-      <button className="secondary" onClick={() => start("reviewer")}>
+      <button
+        className="secondary"
+        disabled={disabled}
+        onClick={() => start("reviewer")}
+      >
         Review PR
       </button>
-      <button className="secondary" onClick={() => start("challenger")}>
+      <button
+        className="secondary"
+        disabled={disabled}
+        onClick={() => start("challenger")}
+      >
         Interrogate
       </button>
     </>
@@ -58,16 +70,19 @@ export function AgentActions({
   children?: ReactNode;
   source?: Source;
 }) {
-  const { show } = useDucky();
+  const { data: overview, show } = useDucky();
+  const problem = projectProblem(project, overview);
   const pr = source?.kind === "PR" ? source.value : undefined;
   // The server refuses reuse while a tool cannot be checked.
   const unchecked = orchestratorId.options.filter((id) => data.errors[id]);
   const reusable =
-    !unchecked.length && eligibleAgents(data, project.id).length > 0;
+    !problem &&
+    !unchecked.length &&
+    eligibleAgents(data, project.id).length > 0;
   function choose(reuse: boolean) {
     show({
       kind: "launch",
-      profile: pr ? "review-fixer" : "auto",
+      profile: pr && "review-fixer",
       source,
       reuse,
     });
@@ -87,7 +102,11 @@ export function AgentActions({
         </>
       )}
       <div className="flex flex-wrap gap-2">
-        <button className="primary" onClick={() => choose(false)}>
+        <button
+          className="primary"
+          disabled={!!problem}
+          onClick={() => choose(false)}
+        >
           <Plus />
           New agent
         </button>
@@ -101,7 +120,8 @@ export function AgentActions({
         </button>
         {children}
       </div>
-      {!reusable && (
+      <Reason>{problem}</Reason>
+      {!reusable && !problem && (
         <small className="muted">
           {unchecked.length
             ? `Reuse is unavailable while Ducky cannot check ${unchecked.map((id) => orchestratorNames[id]).join(" and ")}.`

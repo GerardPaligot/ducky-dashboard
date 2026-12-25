@@ -1,0 +1,473 @@
+import assert from "node:assert/strict";
+import { bot } from "./lib/bots.mjs";
+import { prove, proveDemo } from "./lib/demo.mjs";
+
+const setTheme = (page, name) =>
+  page.evaluate((value) => {
+    document.documentElement.dataset.theme = value;
+  }, name);
+
+// The demo has a project with three bots, and one without.
+await proveDemo(async (demo) => {
+  const { page, base, map, dialog, button, field, tabs, shot } = demo;
+  const { narrow, wide, fits, preview, model, reasoning } = demo;
+  const { pickBot, adjust } = demo;
+  const name = dialog.getByLabel("Name");
+  const rows = map.locator(".row.bot");
+  const says = (text) => dialog.getByText(text, { exact: true }).waitFor();
+  // The same view in both themes, and on a phone.
+  async function views(title, area) {
+    await shot(title + "-dark");
+    await setTheme(page, "light");
+    await shot(title + "-light");
+    await setTheme(page, "dark");
+    await narrow();
+    assert(await fits(area), title);
+    await shot(title + "-phone");
+    await wide();
+  }
+  const project = async (id) => {
+    await page.goto("about:blank");
+    await page.goto(base + "/?demo#projects/" + id);
+    await tabs.getByText("Bots").click();
+  };
+
+  await project("browser");
+  assert.deepEqual(await rows.locator("b").allInnerTexts(), [
+    "Implementer",
+    "Second opinion",
+    "Reviewer",
+  ]);
+  await map.getByText(/without memory of the others/).waitFor();
+  await rows.getByText("Paseo · Codex · Codex · Codex demo · high").waitFor();
+  await views("list", map);
+
+  // The keyboard creates a bot. Its look follows its job until the owner changes it.
+  await button("New bot").focus();
+  await page.keyboard.press("Enter");
+  await says("New bot");
+  assert.equal(await name.inputValue(), "Implementer 2");
+  await field("Job").selectOption("reviewer");
+  assert.equal(await name.inputValue(), "Reviewer 2");
+  const posting = dialog.getByLabel("Post comments on GitHub");
+  assert(await posting.isChecked());
+  await dialog.getByText("sample-owner will post the comments").waitFor();
+  await field("Job").selectOption("custom");
+  assert.equal(await posting.count(), 0);
+  await name.fill("  implementer ");
+  await dialog.getByText("Another bot of this project is called").waitFor();
+  assert(await button("Create bot").isDisabled());
+  await views("form", dialog);
+  await name.fill("Nightly helper");
+  await dialog.getByRole("radio", { name: "bird" }).focus();
+  await page.keyboard.press("ArrowRight");
+  assert(await dialog.getByRole("radio", { name: "bot" }).isChecked());
+  await dialog.getByLabel(/^Instructions of this bot/).fill("Check the docs.");
+  await button("Create bot").focus();
+  await page.keyboard.press("Enter");
+  await rows.getByText("Nightly helper").waitFor();
+
+  // Its panel lists its agents, and a new name is on them at once.
+  await rows.filter({ hasText: "Implementer" }).click();
+  await dialog.getByText("Downloads shortcuts").waitFor();
+  await says("Keep each change small.");
+  await views("panel", dialog);
+  await button("Change").click();
+  await dialog
+    .getByText(/It changes no running agent and no planned/)
+    .waitFor();
+  await name.fill("Builder");
+  await button("Save bot").click();
+  await tabs.getByText("Agents").click();
+  const agents = map.locator(".row.agent");
+  const started = agents.filter({ hasText: /Codex.*Downloads shortcuts/s });
+  await started.getByText("Builder", { exact: true }).waitFor();
+  await views("agents", map);
+  await started.click();
+  await says("Builder");
+  await shot("agent-panel-dark");
+  await page.keyboard.press("Escape");
+
+  // Deleting says who still uses it. The older agents keep its name.
+  await tabs.getByText("Bots").click();
+  await rows.filter({ hasText: "Builder" }).click();
+  await button("Delete").click();
+  await dialog.getByText("1 planned agent uses it and keeps its").waitFor();
+  await narrow();
+  assert(await fits(dialog));
+  await shot("delete-phone");
+  await wide();
+  await button("Keep").click();
+  assert.equal(await button("Delete bot").count(), 0);
+  await button("Delete").click();
+  await button("Delete bot").click();
+  await rows.getByText("Builder").waitFor({ state: "detached" });
+  await tabs.getByText("Agents").click();
+  await agents.getByText("Builder", { exact: true }).waitFor();
+  // The plan still has what it was approved with.
+  await button("Overview").first().click();
+  await map
+    .locator(".row")
+    .filter({ hasText: "When the agent “Downloads shortcuts”" })
+    .click();
+  await button("Change").click();
+  await dialog.getByText("As planned").waitFor({ state: "attached" });
+  assert.match(await preview.textContent(), /Keep each change small\./);
+  await button("Save plan").click({ trial: true });
+
+  // One click creates both suggested bots, with what the project had saved.
+  await project("notes");
+  await map.getByText("This project has no bots yet.").waitFor();
+  await map
+    .getByText(/Codex · Codex demo · low/)
+    .nth(1)
+    .waitFor();
+  await map.getByText("sample-owner will post the comments").waitFor();
+  await views("suggested", map);
+  await button("Create both").click();
+  await rows.nth(1).waitFor();
+  assert.deepEqual(await rows.locator("b").allInnerTexts(), [
+    "Implementer",
+    "Reviewer",
+  ]);
+  // A task without a pull request leaves one bot, so it is chosen. A comparison
+  // needs a second one, which starts with the other provider.
+  await tabs.getByText("Tasks").click();
+  await map.getByText("Paste text without its style").click();
+  await button("New agent").last().click();
+  await dialog.getByText(/Implement a task · Paseo · Codex/).waitFor();
+  await button("Cancel").click();
+  await button("Start two agents").click();
+  await dialog.getByText("No other bot of this project has the job").waitFor();
+  await shot("second-dark");
+  await button("Create a bot").click();
+  assert.equal(await name.inputValue(), "Implementer 2");
+  assert.equal(await field("Provider").inputValue(), "claude");
+  await field("Account").selectOption("claude");
+  await button("Create bot").click();
+  await dialog
+    .getByRole("group", { name: "Agent B", exact: true })
+    .getByText(/Implement a task · Paseo · Claude Code/)
+    .waitFor();
+  await button("Start both agents").click({ trial: true });
+  await button("Cancel").click();
+  await page.keyboard.press("Escape");
+  await tabs.getByText("Bots").click();
+  // Another project can have a bot of the same name, and the job has its own setup.
+  await button("New bot").click();
+  await field("Job").selectOption("investigator");
+  await dialog.getByLabel("Account").waitFor();
+  assert.equal(await field("Provider").inputValue(), "claude");
+  assert.equal(await field("Account").inputValue(), "claude-personal");
+  assert.equal(await model.inputValue(), "demo-claude");
+  assert.equal(await reasoning.inputValue(), "high");
+  await button("Cancel").click();
+
+  // One line has the bot, its job and its setup. A change is for this start only.
+  await page.goto("about:blank");
+  await page.goto(base + "/?demo#projects/browser/tasks/1000");
+  await button("New agent").click();
+  await pickBot("Implementer");
+  const notes = dialog.getByLabel(/^Instructions/);
+  await notes.fill("Mine");
+  await dialog
+    .getByText("Implement a task · Paseo · Codex · Codex · Codex demo · high")
+    .waitFor();
+  await dialog.getByText(/Prompt preview/).click();
+  assert.match(await preview.innerText(), /Keep each change small\.\s+Mine/);
+  await views("launch", dialog);
+  await adjust();
+  await says("The bot does not change.");
+  await reasoning.selectOption("low");
+  await says("Changed for this launch only.");
+  await views("launch-changed", dialog);
+  await button("Launch agent").click();
+  await dialog.getByText("Implement a task", { exact: true }).waitFor();
+  await dialog.locator(".session", { hasText: "Implementer" }).waitFor();
+  await shot("task-dark");
+  await page.keyboard.press("Escape");
+  await tabs.getByText("Bots").click();
+  await rows.getByText("Codex demo · high").waitFor();
+
+  // A task that belongs to a project is run by its bots.
+  await button("My tasks").click();
+  await map.getByText("Fix native input focus").first().click();
+  await button("Run with dstack").click();
+  await pickBot("Second opinion");
+  assert.match(await preview.textContent(), /Start with the simplest design/);
+  await shot("my-tasks-dark");
+  await button("Start run").click();
+  await dialog.waitFor({ state: "detached" });
+  await map.getByText("Second opinion").first().waitFor();
+});
+
+// Outside the demo: what a bot uses can be lost, and the page can be old.
+await prove(async (tools) => {
+  const { page, base, map, dialog, button, field, tabs, shot } = tools;
+  const { narrow, wide, fits, preview, model, reasoning } = tools;
+  const { pickBot, adjust } = tools;
+  const root = "/work/app";
+  const id = "11111111-1111-4111-8111-111111111111";
+  const work = { id: "work", name: "Work", usable: true };
+  const personal = { id: "personal", name: "Personal", usable: true };
+  const opus = { id: "opus", model: "Opus", thinkingOptionIds: ["high"] };
+  const settings = {
+    account: "personal",
+    provider: "claude",
+    model: "opus",
+    reasoning: "high",
+  };
+  const coder = bot(root, "Coder", {
+    settings,
+    instructions: "Own words.",
+  });
+  const usual = () => ({
+    bots: [coder],
+    accounts: [work, personal],
+    models: [opus],
+    orchestrators: ["paseo", "orca"],
+    posts: [],
+    snapshots: 0,
+  });
+  let server = usual();
+  const task = {
+    id: "42",
+    title: "Sample task",
+    url: "",
+    projects: [{ id: "7", name: "Backlog" }],
+  };
+  const overview = () => ({
+    agents: [],
+    prs: [],
+    issues: [],
+    tasks: [task],
+    errors: {},
+    csrf: "proof",
+    bots: server.bots,
+    projects: [
+      {
+        id,
+        name: "Backlog",
+        repository: "example/app",
+        sourceId: root,
+        workspaceId: root,
+        workspaceName: "Base",
+        tasks: { tracker: "asana", kind: "project", id: "7" },
+      },
+    ],
+    sources: [
+      {
+        id: root,
+        orchestrators: server.orchestrators,
+        name: "App",
+        enabled: true,
+        canStart: true,
+        repository: "example/app",
+        workspaceCount: 1,
+        workspaces: [{ id: root, name: "Base" }],
+      },
+    ],
+  });
+  const answer = (route) => {
+    const request = route.request();
+    const { pathname } = new URL(request.url());
+    if (request.method() === "POST") {
+      const body = request.postDataJSON();
+      server.posts.push([pathname, body]);
+      if (server.refused)
+        return route.fulfill({ status: 409, json: { error: server.refused } });
+      if (pathname !== "/api/bots")
+        return route.fulfill({
+          json: {
+            id: "new",
+            assignment: {
+              ...body,
+              status: "started",
+              createdAt: "2026-01-01T00:00:00Z",
+            },
+          },
+        });
+      server.bots = [...server.bots, ...body.bots];
+      return route.fulfill({ json: { ok: true } });
+    }
+    if (pathname === "/api/models")
+      return route.fulfill({ json: server.models });
+    if (pathname === "/api/accounts")
+      return route.fulfill({
+        json: { accounts: server.accounts, sourceId: root, preferred: "work" },
+      });
+    if (pathname.endsWith("/commenter"))
+      return route.fulfill({
+        json: { account: "sample-owner", audience: "private" },
+      });
+    if (pathname.includes("/tasks/"))
+      return route.fulfill({ json: { task, prs: [] } });
+    if (pathname === "/api/snapshot") server.snapshots++;
+    return route.fulfill({ json: overview() });
+  };
+  await page.route("**/api/**", answer);
+  await page.clock.install();
+  const says = (text) => dialog.getByText(text, { exact: true }).waitFor();
+  const go = async (address, state) => {
+    server = { ...usual(), ...state };
+    await page.goto("about:blank");
+    await page.goto(base + "/" + address);
+  };
+  // The only bot that can do it is chosen.
+  const open = async (state) => {
+    await go("#projects/" + id + "/tasks/42", state);
+    await dialog.getByRole("button", { name: "New agent" }).click();
+    await dialog.getByText(/Prompt preview/).waitFor();
+  };
+  const refreshed = async () => {
+    const before = server.snapshots;
+    await page.clock.runFor(31000);
+    for (let n = 0; server.snapshots === before; n++) {
+      assert(n < 100, "The page did not refresh");
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+  };
+  const launch = button("Launch agent");
+
+  // The launch has the bot and its choices, and not the default account.
+  await open();
+  await dialog.getByText("Account · Personal").waitFor();
+  await launch.click();
+  await page.getByText("Agent launched").waitFor();
+  const [path, sent] = server.posts[0];
+  assert.equal(path, "/api/launch");
+  assert.deepEqual(sent.bot, { id: coder.id, instructions: "Own words." });
+  for (const [name, value] of Object.entries(settings))
+    assert.equal(sent[name], value, name);
+
+  // A refresh changes no field. A bot that changed elsewhere must be read again.
+  await open();
+  await adjust();
+  await reasoning.selectOption("");
+  await dialog.getByLabel(/^Instructions/).fill("Mine");
+  server.bots = [{ ...coder, name: "Coder of today" }];
+  await refreshed();
+  assert.equal(await reasoning.inputValue(), "");
+  await says("Coder of today");
+  assert.equal(await reasoning.inputValue(), "");
+  await launch.click({ trial: true });
+  server.bots = [{ ...coder, instructions: "Other words." }];
+  await refreshed();
+  await dialog.getByText("This bot changed.").waitFor();
+  assert(await launch.isDisabled());
+  assert.match(await preview.textContent(), /Own words/);
+  await shot("changed-dark");
+  await button("Use it as it is now").click();
+  assert.match(await preview.textContent(), /Other words\.\s+Mine/);
+  await launch.click({ trial: true });
+  server.bots = [{ ...coder, deleted: true, instructions: "" }];
+  await refreshed();
+  await dialog.getByText("This bot was deleted.").waitFor();
+  assert(await launch.isDisabled());
+
+  // Each lost choice is named in the form, and nothing takes its place.
+  const lost = [
+    [
+      "account-removed",
+      { accounts: [work] },
+      "The selected account was removed in Paseo. Choose another account.",
+      () => field("Account").selectOption("work"),
+    ],
+    [
+      "account-signed-out",
+      { accounts: [work, { ...personal, usable: false }] },
+      "The selected account, Personal, was signed out in Paseo. Choose another account.",
+      () => field("Account").selectOption("work"),
+    ],
+    [
+      "model",
+      { models: [{ ...opus, id: "sonnet", model: "Sonnet" }] },
+      "The model opus is not available any more. Choose another one.",
+      () => model.selectOption("sonnet"),
+    ],
+    [
+      "reasoning",
+      { models: [{ ...opus, thinkingOptionIds: [] }] },
+      "The reasoning level high is not available for Opus any more. Choose another one.",
+      () => reasoning.selectOption(""),
+    ],
+    [
+      "tool",
+      {
+        orchestrators: ["paseo"],
+        bots: [
+          { ...coder, settings: { ...coder.settings, orchestrator: "orca" } },
+        ],
+      },
+      /^Orca is not available for this project/,
+      () => field("Orchestrator").selectOption("paseo"),
+    ],
+  ];
+  for (const [name, state, text, fix] of lost) {
+    await open(state);
+    await dialog.getByText(text).first().waitFor();
+    assert(await launch.isDisabled(), name);
+    await narrow();
+    assert(await fits(dialog), name);
+    await shot("lost-" + name + "-phone");
+    await wide();
+    await fix();
+    if (name === "tool") await field("Account").selectOption("personal");
+    await launch.click({ trial: true });
+    // The list of bots says it too.
+    await go("#projects/" + id, state);
+    await tabs.getByText("Bots").click();
+    await map.getByText(text).waitFor();
+  }
+  await shot("lost-list-dark");
+
+  // Too long: the form says by how much, and starts nothing.
+  await open({ bots: [{ ...coder, instructions: "a".repeat(4096) }] });
+  await dialog.getByLabel(/^Instructions/).fill("b".repeat(4096));
+  await dialog.getByText(/^The prompt is \d+ characters too long/).waitFor();
+  assert(await launch.isDisabled());
+  await shot("too-long-dark");
+
+  // Without a bot, the form creates one and keeps what was written.
+  await open({ bots: [] });
+  await dialog.getByLabel(/^Instructions/).fill("Mine");
+  await button("Create a bot").click();
+  await dialog.getByLabel("Name").fill("Coder");
+  server.refused = "Enable this project first.";
+  await field("Provider").selectOption("claude");
+  await button("Create bot").click();
+  await says(server.refused);
+  server.refused = undefined;
+  await button("Create bot").click();
+  await dialog.getByText(/Implement a task · Paseo · Claude Code/).waitFor();
+  assert.equal(await dialog.getByLabel(/^Instructions/).inputValue(), "Mine");
+  await launch.click({ trial: true });
+
+  // A bot that needs a pull request is not chosen for a task without one, and no
+  // new one can have such a job.
+  const checker = bot(root, "Checker", { job: "reviewer" });
+  await open({ bots: [checker] });
+  await button("Create a bot").click();
+  const jobs = await field("Job").innerText();
+  assert.match(jobs, /Find a cause/);
+  assert.doesNotMatch(jobs, /Fix CI|Review a pull request/);
+  await button("Create bot").click();
+  await dialog.getByText(/Implement a task · Paseo · Codex/).waitFor();
+  // Another device has it too.
+  const other = await page.context().browser().newPage();
+  await other.route("**/api/**", answer);
+  await other.goto(base + "/#projects/" + id);
+  await other.locator(".project-tabs").getByText("Bots").click();
+  await other.locator(".row.bot").getByText("Implementer").waitFor();
+  await other.close();
+
+  // A run from My tasks uses the bots of the project of its task.
+  await go("#open/Task%3A42");
+  await button("Run with dstack").click();
+  await pickBot("Coder");
+  await dialog.getByText("Account · Personal").waitFor();
+  await button("Start run").click();
+  await page.getByText("Run started").waitFor();
+  assert.equal(server.posts[0][1].account, "personal");
+  assert.equal(server.posts[0][1].bot.id, coder.id);
+});

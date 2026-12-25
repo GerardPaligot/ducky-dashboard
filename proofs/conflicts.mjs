@@ -3,6 +3,7 @@ import { mkdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import { serveApp, showFailure } from "./lib/app.mjs";
+import { bot } from "./lib/bots.mjs";
 
 // A task shows its conflicts, and nothing is sent before the prompt is confirmed.
 const output = fileURLToPath(new URL("output/conflicts", import.meta.url));
@@ -147,7 +148,12 @@ async function demo() {
   assert.equal(await agent.inputValue(), "");
   assert.equal(await worktree.inputValue(), "new");
   assert.match(await preview.innerText(), /latest `origin\/tabs\/model`/);
+  // The project has no bot for it, so the form offers to create one.
   await views("form-new");
+  assert(await button("Launch agent").isDisabled());
+  await button("Create a bot").click();
+  await views("form-bot");
+  await button("Create bot").click();
   await button("Launch agent").click();
   await page.getByText("Demo · Agent launched").waitFor();
   await lane.getByText("Fixing conflicts", { exact: true }).waitFor();
@@ -226,6 +232,7 @@ async function live() {
     return route.fulfill({
       json: {
         agents: [author],
+        bots: [bot("/work/app", "Fixer", { job: "conflict-fixer" })],
         tasks: [
           {
             id: "42",

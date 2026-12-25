@@ -8,6 +8,7 @@ import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
 import { taskName } from "../../shared/tasks.ts";
 import { AgentLink } from "./AgentLink.tsx";
+import { AgentBot } from "./BotTag.tsx";
 import { Progress } from "./Progress.tsx";
 import { Empty } from "./ui.tsx";
 
@@ -67,7 +68,10 @@ export function Agents({
                 </small>
               </span>
             </span>
-            <b>{a.title}</b>
+            <b>
+              <span>{a.title}</span>
+              <AgentBot agent={a} />
+            </b>
             <AgentTasks agent={a} data={data} />
             <Progress agent={a} />
           </button>

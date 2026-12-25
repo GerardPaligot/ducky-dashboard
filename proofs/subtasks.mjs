@@ -4,7 +4,7 @@ import { proveDemo } from "./lib/demo.mjs";
 // A project that follows one task shows its subtasks.
 await proveDemo(async (demo) => {
   const { page, map, dialog, button, shot, wide, narrow, fits } = demo;
-  const { tabs, rows, preview, newProject } = demo;
+  const { tabs, rows, preview, newProject, pickBot } = demo;
   await button("Projects").click();
   await newProject("Asana");
   await dialog
@@ -37,6 +37,7 @@ await proveDemo(async (demo) => {
   await map.getByRole("button", { name: /^Completed 1/ }).click();
   await map.getByText(child, { exact: true }).click();
   await dialog.getByText("New agent").click();
+  await pickBot("Implementer");
   await dialog.getByText(/Prompt preview/).click();
   assert.doesNotMatch(await preview.innerText(), /Parent task|Child tasks/);
   await dialog.getByRole("checkbox").check();

@@ -1,12 +1,16 @@
 import { ArrowUpRight, FolderGit2 } from "lucide-react";
 import { useState } from "react";
+import { toggleOutage } from "../demo/routes/projects.ts";
 import { demoMode } from "../lib/connection.ts";
+import { botsOf } from "../../shared/bots.ts";
+import { ProjectBots } from "../components/ProjectBots.tsx";
+import { useDucky } from "../lib/ducky.ts";
 import { Agents } from "../components/Agents.tsx";
 import { Empty, Section, Status } from "../components/ui.tsx";
 import { useFilter } from "../components/useFilter.tsx";
 import { type Open } from "../lib/navigation.ts";
 import { age, events, key, queue } from "../lib/work.ts";
-import { type DuckyProject } from "../../shared/schema/projects.ts";
+import { type LinkedProject } from "../../shared/schema/projects.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { isParentTask, sourceLink } from "../../shared/tasks.ts";
 import { Attention, Board } from "./Attention.tsx";
@@ -18,7 +22,7 @@ export function ProjectDetail({
   data,
   open,
 }: {
-  project: DuckyProject;
+  project: LinkedProject;
   data: Snapshot;
   open: Open;
 }) {
@@ -31,11 +35,13 @@ export function ProjectDetail({
   const taskTab = subtasks ? "Subtasks" : "Tasks";
   const attention = queue(data);
   const recent = events(data);
+  const { data: overview } = useDucky();
   const tabs = [
     ["Overview", undefined],
     ["Attention", attention.length],
     [taskTab, tasks.length],
     ["Agents", data.agents.length],
+    ["Bots", botsOf(overview.bots, project.sourceId).length],
     ["Pull requests", data.prs.length],
     ["Activity", recent.length],
   ] as const;
@@ -47,7 +53,14 @@ export function ProjectDetail({
           <span>{project.workspaceName}</span>
         </span>
         {demoMode ? (
-          <span>{project.repository}</span>
+          <>
+            <span>{project.repository}</span>
+            <button className="textbtn" onClick={toggleOutage}>
+              {project.outage
+                ? "Simulate: Paseo answers again"
+                : "Simulate: Paseo does not answer"}
+            </button>
+          </>
         ) : (
           <>
             <a target="_blank" rel="noreferrer" href={link.url}>
@@ -126,6 +139,7 @@ export function ProjectDetail({
           <Agents data={data} list={data.agents} open={open} />
         </div>
       )}
+      {tab === "Bots" && <ProjectBots project={project} />}
       {tab === "Pull requests" && (
         <>
           <p className="muted">

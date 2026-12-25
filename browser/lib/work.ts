@@ -20,10 +20,17 @@ import { type Agent } from "../../shared/schema/agents.ts";
 import { type Issue } from "../../shared/schema/issues.ts";
 import { type Assignment } from "../../shared/schema/launch.ts";
 import { type Plan } from "../../shared/schema/plans.ts";
-import { type DuckyProject } from "../../shared/schema/projects.ts";
+import {
+  type DuckyProject,
+  type SourceProject,
+} from "../../shared/schema/projects.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
+import {
+  orchestratorNames,
+  type OrchestratorId,
+} from "../../shared/schema/tools.ts";
 import { ownsIssue, shortName } from "../../shared/tasks.ts";
 import { below } from "./stacks.ts";
 
@@ -289,9 +296,28 @@ export function taskCheckout(task: Task, { projects = [] }: Snapshot) {
 export const checkoutOf = (data: Snapshot) =>
   data.sources?.find((p) => p.enabled && p.canStart);
 
-// The tools that know a checkout and are answering.
-export const toolsOf = (data: Snapshot, sourceId?: string) =>
-  data.sources?.find((p) => p.id === sourceId)?.orchestrators ?? [];
+// The tools that know a checkout and are answering. None while Git cannot read it.
+export function toolsOf(data: Snapshot, sourceId?: string) {
+  const source = data.sources?.find((p) => p.id === sourceId);
+  return !source || source.outage?.blocked ? [] : source.orchestrators;
+}
+
+// Why nothing can start in a checkout now.
+export const sourceProblem = (source?: SourceProject) =>
+  source?.outage?.blocked ? source.outage.reason : undefined;
+
+// Why nothing can start in a project now. Only the overview has the latest answer.
+export function projectProblem(
+  project: Pick<DuckyProject, "id"> | undefined,
+  overview: Snapshot,
+) {
+  const outage = overview.projects?.find((p) => p.id === project?.id)?.outage;
+  return outage?.blocked ? outage.reason : undefined;
+}
+
+// Why nothing can be asked to an agent of this tool now.
+export const toolProblem = (tool: OrchestratorId, overview: Snapshot) =>
+  overview.errors[tool] && `${orchestratorNames[tool]} does not answer now.`;
 
 // The one bound project a global card belongs to, or undefined when none or several do.
 export function projectFor(e: Entry, data: Snapshot) {

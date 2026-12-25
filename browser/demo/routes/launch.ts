@@ -3,7 +3,7 @@ import {
   type LaunchModel,
   type LaunchRequest,
 } from "../../../shared/schema/launch.ts";
-import { profiles } from "../../../shared/schema/profiles.ts";
+import { profileOf } from "../../../shared/schema/profiles.ts";
 import { type Snapshot } from "../../../shared/schema/snapshot.ts";
 import { type Provider } from "../../../shared/schema/tools.ts";
 import { ago } from "../data/basics.ts";
@@ -59,7 +59,9 @@ export function startAgent(data: Snapshot, launch: LaunchRequest): Snapshot {
     canStop: launch.orchestrator === "paseo",
     canOpen: launch.orchestrator === "orca",
     launchId: requestId,
-    title: previous?.title ?? profiles.find((p) => p.id === profile)!.label,
+    title:
+      previous?.title ??
+      (launch.bot ? profileOf(profile).job : profileOf(profile).label),
     provider,
     account: launch.account ?? previous?.account,
     unread: false,
@@ -82,6 +84,7 @@ export function startAgent(data: Snapshot, launch: LaunchRequest): Snapshot {
         requestId,
         taskId,
         projectId,
+        botId: launch.bot?.id,
         profile,
         orchestrator: launch.orchestrator,
         provider,

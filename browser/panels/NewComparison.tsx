@@ -2,10 +2,16 @@ import { Dialog } from "@base-ui/react/dialog";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Rocket } from "lucide-react";
 import { useEffect, useState } from "react";
-import { AgentFields, useAgentChoice } from "../components/AgentFields.tsx";
+import {
+  BotSelect,
+  BotSetup,
+  MissingBot,
+  useBotChoice,
+} from "../components/BotChoice.tsx";
+import { BotForm } from "../components/BotForm.tsx";
 import { BlockedBy, RelatedOption } from "../components/TaskState.tsx";
+import { TooLong } from "../components/TooLong.tsx";
 import { holding, isHeld } from "../lib/client.ts";
-import { missingSide } from "../lib/configurations.ts";
 import { demoMode, read } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import {
@@ -17,14 +23,16 @@ import {
 import { type Popup } from "../lib/popup.ts";
 import { short } from "../lib/update.ts";
 import { toolsOf } from "../lib/work.ts";
+import { botsOf } from "../../shared/bots.ts";
 import { comparable, launchPrompt } from "../../shared/launch.ts";
+import { type Bot } from "../../shared/schema/bots.ts";
 import { comparisonStart } from "../../shared/schema/comparisons.ts";
 import {
   instructionLimit,
+  promptLimit,
   type Assignment,
   type LaunchRequest,
 } from "../../shared/schema/launch.ts";
-import { type ProfileId } from "../../shared/schema/profiles.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
@@ -35,7 +43,7 @@ import {
 
 type Shared = Pick<
   LaunchRequest,
-  "profile" | "instructions" | "includeRelated" | "comparison"
+  "instructions" | "includeRelated" | "comparison"
 >;
 
 type Props = {
@@ -68,14 +76,29 @@ function NewComparison({ project, task, started }: Props) {
   const comparison =
     started?.comparison ??
     (start.data && { id: comparisonId, commit: start.data.commit });
-  const [profile, setProfile] = useState<ProfileId>(started?.profile ?? "auto");
+  // The bots that write code from the task alone.
+  const writers = botsOf(overview.bots, project.sourceId).filter((b) =>
+    started
+      ? b.job === started.profile && b.id !== started.botId
+      : comparable.some((p) => p.id === b.job),
+  );
+  const partners = (bot: Pick<Bot, "id" | "job">) =>
+    writers.filter((b) => b.job === bot.job && b.id !== bot.id);
+  const [[firstBot, secondBot]] = useState(() => {
+    const first = started
+      ? writers[0]
+      : (writers.find((b) => partners(b).length) ?? writers[0]);
+    return [first, started || !first ? undefined : partners(first)[0]];
+  });
+  // The side that gets the new bot.
+  const [creating, setCreating] = useState<"first" | "second">();
   const [instructions, setInstructions] = useState(started?.instructions ?? "");
   const [includeRelated, setIncludeRelated] = useState(
     started ? started.includeRelated : false,
   );
   // The project's own list, because the server builds the prompt from it too.
   const current = data.tasks.find((t) => t.id === task.id);
-  const shared: Shared = { profile, instructions, includeRelated, comparison };
+  const shared: Shared = { instructions, includeRelated, comparison };
   const common = {
     data,
     assignments,
@@ -84,20 +107,55 @@ function NewComparison({ project, task, started }: Props) {
     tools,
     shared,
   };
-  const a = useSide({ ...common, side: "first" });
-  const b = useSide({ ...common, side: "second" });
-  // Decided once, or the form would change under the user.
-  const [missingOne] = useState(
-    () =>
-      started &&
-      missingSide(started, { first: a.choice.value, second: b.choice.value }),
-  );
-  const sides = missingOne
-    ? [{ name: "Missing agent", ...(missingOne === "first" ? a : b) }]
+  const a = useSide({ ...common, bot: firstBot });
+  const b = useSide({ ...common, bot: secondBot });
+  const pickedA = a.choice.picked;
+  const pickedB = b.choice.picked;
+  const sides = started
+    ? [{ name: "Missing agent", offered: writers, ...a }]
     : [
-        { name: "Agent A", ...a },
-        { name: "Agent B", ...b },
+        {
+          name: "Agent A",
+          // An agent that runs has settled the job.
+          offered: writers.filter(
+            (w) => w.id !== pickedB?.id && (!b.held || w.job === pickedB?.job),
+          ),
+          ...a,
+        },
+        {
+          name: "Agent B",
+          offered: pickedA
+            ? writers.filter(
+                (w) => w.job === pickedA.job && w.id !== pickedA.id,
+              )
+            : [],
+          ...b,
+        },
       ];
+  // Both agents do the same job, so another one for A also changes B.
+  const mismatched = !started && !!pickedB && pickedB.job !== pickedA?.job;
+  useEffect(() => {
+    if (mismatched && !b.held && !b.launch.isPending)
+      b.choice.pick(
+        pickedA &&
+          writers.find((w) => w.job === pickedA.job && w.id !== pickedA.id),
+      );
+  }, [mismatched]);
+  const differ =
+    !!pickedA &&
+    !!pickedB &&
+    pickedA.instructions.trim() !== pickedB.instructions.trim();
+  // The side that no bot of the project can take.
+  const free = ({ choice }: typeof a) =>
+    !choice.picked || choice.stale === "gone";
+  const lacking =
+    free(a) && !sides[0].offered.length
+      ? "first"
+      : !started && !free(a) && free(b) && !sides[1].offered.length
+        ? "second"
+        : undefined;
+  const settled = started?.profile ?? (b.held ? pickedB : pickedA)?.job;
+  const job = settled ?? "auto";
   const open = sides.filter((side) => !side.held);
   const pending = sides.some((side) => side.launch.isPending);
   const locked = !!started || pending || open.length < sides.length;
@@ -113,18 +171,23 @@ function NewComparison({ project, task, started }: Props) {
         : launched.map((l) => launchNotice(l)).join(" "),
     );
   }, [finished]);
-  const required = profile === "custom";
+  const required =
+    job === "custom" &&
+    sides.some((side) => !side.choice.picked?.instructions.trim());
   const blocked =
     !current ||
     !comparison ||
     (required && !instructions.trim()) ||
-    open.some((side) => side.choice.blocked);
+    mismatched ||
+    open.some(
+      (side) => side.choice.blocked || side.prompt.length > promptLimit.project,
+    );
   function submit() {
     if (isHeld("launch")) return;
     for (const side of open) side.start();
   }
   const missing = !!started || open.length < sides.length;
-  return (
+  const content = (
     <>
       <Dialog.Title>
         {started ? "Start the missing agent" : "Start two agents"}
@@ -165,25 +228,6 @@ function NewComparison({ project, task, started }: Props) {
       )}
       <BlockedBy task={current ?? task} />
       <fieldset disabled={locked}>
-        <div className="grid grid-cols-2 gap-3">
-          <label>
-            Profile
-            <select
-              value={profile}
-              onChange={(e) => {
-                const { id } = comparable.find((p) => p.id === e.target.value)!;
-                setProfile(id);
-                for (const side of sides) side.choice.load(id);
-              }}
-            >
-              {comparable.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.label}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
         <RelatedOption
           task={task}
           tasks={data.tasks}
@@ -202,11 +246,24 @@ function NewComparison({ project, task, started }: Props) {
         </label>
         {missing && (
           <small>
-            Both agents get the same profile and instructions, so these cannot
-            change now.
+            Both agents get the same job and instructions from you, so these
+            cannot change now.
           </small>
         )}
       </fieldset>
+      {lacking && !pending && (
+        <MissingBot
+          job={job}
+          second={!!started || lacking === "second" || !!b.held}
+          create={() => setCreating(lacking)}
+        />
+      )}
+      {differ && (
+        <p className="waiting">
+          The instructions of these two bots differ, so their results do not
+          only compare the models.
+        </p>
+      )}
       <div className={sides.length > 1 ? "sides" : undefined}>
         {sides.map((side) => (
           <fieldset
@@ -215,18 +272,16 @@ function NewComparison({ project, task, started }: Props) {
             disabled={!!side.held || side.launch.isPending}
           >
             <legend>{side.name}</legend>
-            <AgentFields choice={side.choice} />
-            {side.choice.accounts.account && (
-              <small className="wrap-anywhere">
-                Account · {side.choice.accounts.account.name}
-              </small>
-            )}
+            <BotSelect choice={side.choice} offered={side.offered} />
+            <BotSetup choice={side.choice} />
+            <TooLong length={side.prompt.length} limit={promptLimit.project} />
             <details>
               <summary>
                 Prompt preview <code>{side.prompt.length} characters</code>
               </summary>
               <pre>
-                {side.prompt || "Ducky needs the commit and the task first."}
+                {side.prompt ||
+                  "Ducky needs the bot, the commit and the task first."}
               </pre>
             </details>
             {side.launch.isPending ? (
@@ -272,6 +327,28 @@ function NewComparison({ project, task, started }: Props) {
       </div>
     </>
   );
+
+  // It stays on the page meanwhile, so it keeps what the owner wrote.
+  return (
+    <>
+      {creating && (
+        <>
+          <h2>New bot</h2>
+          <BotForm
+            project={project}
+            job={job}
+            jobs={settled ? [job] : comparable.map((p) => p.id)}
+            saved={(bot) => {
+              setCreating(undefined);
+              (creating === "first" ? a : b).choice.pick(bot);
+            }}
+            cancel={() => setCreating(undefined)}
+          />
+        </>
+      )}
+      <div hidden={!!creating}>{content}</div>
+    </>
+  );
 }
 
 // One agent of the form. Its launch ID never changes, so a retry cannot start
@@ -283,7 +360,7 @@ function useSide({
   task,
   tools,
   shared,
-  side,
+  bot,
 }: {
   data: Snapshot;
   assignments: Assignment[];
@@ -291,16 +368,16 @@ function useSide({
   task: Task;
   tools: OrchestratorId[];
   shared: Shared;
-  side: "first" | "second";
+  // The bot that the form opens with.
+  bot?: Bot;
 }) {
   const [requestId] = useState(() => crypto.randomUUID());
   const { refresh } = useDucky();
-  const choice = useAgentChoice({
+  const choice = useBotChoice({
     tools,
-    profile: shared.profile,
     sourceId: project.sourceId,
     place: { project: project.sourceId },
-    side,
+    initial: bot,
   });
   const launch = useMutation({
     mutationKey: holding("launch"),
@@ -313,15 +390,18 @@ function useSide({
       return refresh();
     },
   });
-  const request: LaunchRequest = {
+  const { picked } = choice;
+  const request: LaunchRequest | undefined = picked && {
     requestId,
     projectId: project.id,
     taskId: task.id,
-    ...choice.value,
+    ...choice.choice.value,
+    profile: picked.job,
+    bot: choice.bot,
     ...shared,
   };
   const prompt =
-    shared.comparison && data.tasks.some((t) => t.id === task.id)
+    request && shared.comparison && data.tasks.some((t) => t.id === task.id)
       ? launchPrompt(request, { ...data, projects: [project] })
       : "";
   // An answer can be lost, so a saved launch wins over an error.
@@ -334,7 +414,7 @@ function useSide({
     launch,
     prompt,
     held,
-    start: () => launch.mutate({ ...request, prompt }),
+    start: () => request && launch.mutate({ ...request, prompt }),
   };
 }
 

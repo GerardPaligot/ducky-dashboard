@@ -58,8 +58,16 @@ try {
 // The board of a project, then the board of every project.
 await proveDemo(async (demo) => {
   const { page, map, dialog, button, shot, wide, narrow, fits } = demo;
-  const { board, card, working, inspectCard, feedback, taskChoice, profile } =
-    demo;
+  const {
+    board,
+    card,
+    working,
+    inspectCard,
+    feedback,
+    taskChoice,
+    bot,
+    pickBot,
+  } = demo;
   // A run outside any project stays out of the board of this one.
   await button("New run").click();
   await page.getByRole("textbox").fill("Review new settings");
@@ -91,7 +99,8 @@ await proveDemo(async (demo) => {
   await inspectCard("Review tab restoration");
   await dialog.getByText("New agent").click();
   assert.equal(await taskChoice.inputValue(), "1000");
-  assert.equal(await profile.inputValue(), "auto");
+  // Several bots can do it, so none is chosen for the owner.
+  assert.equal(await bot.inputValue(), "");
   await button("Cancel").click();
   await page.keyboard.press("Escape");
   await inspectCard("Restore focus on reopen");
@@ -125,6 +134,7 @@ await proveDemo(async (demo) => {
     "demo-review",
   );
   assert.equal(await taskChoice.inputValue(), "1000");
+  await pickBot("Implementer");
   await button("Send to agent").click();
   await dialog
     .getByRole("heading", {
@@ -185,7 +195,7 @@ await proveDemo(async (demo) => {
 // Starting work on a task clears its earlier agent.
 await proveDemo(async (demo) => {
   const { page, map, nav, dialog, button, shot, wide, narrow, fits } = demo;
-  const { board, card, working, profile } = demo;
+  const { board, card, working, pickBot } = demo;
   const old = "Review tab restoration";
   const menu = nav.getByRole("button", { name: /^Attention/ });
   const needsYou = board
@@ -209,7 +219,7 @@ await proveDemo(async (demo) => {
   assert.equal(before.listed, 1);
   await card(old).getByRole("button").first().click();
   await dialog.getByText("New agent").click();
-  await profile.selectOption("investigator");
+  await pickBot("Implementer");
   await button("Launch agent").click();
   await dialog.waitFor({ state: "hidden" });
   const after = await count();
@@ -218,14 +228,14 @@ await proveDemo(async (demo) => {
     project: before.project - 1,
     listed: 0,
   });
-  await working.getByText("Investigator").waitFor();
+  await working.getByText("Implement a task").waitFor();
   await shot("cleared-board");
 
   // Its panel says why, and can put it back.
   await button("My tasks").click();
   await map.getByText("Fix native input focus").first().click();
   await dialog.locator(".row").filter({ hasText: old }).click();
-  const why = "Cleared: you started Investigator on this task after it";
+  const why = "Cleared: you started a bot on this task after it";
   await dialog.getByText(why).waitFor();
   for (const theme of ["light", "dark"]) {
     await page.evaluate((value) => {
@@ -247,6 +257,7 @@ await proveDemo(async (demo) => {
   await button("My tasks").click();
   await map.getByText("Fix native input focus").first().click();
   await dialog.getByRole("button", { name: "Run with dstack" }).click();
+  await pickBot("Implementer");
   await button("Start run").click();
   await dialog.waitFor({ state: "hidden" });
   assert.deepEqual(await count(), after);

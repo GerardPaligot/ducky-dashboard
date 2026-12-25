@@ -4,7 +4,14 @@ import { holding, isHeld } from "../lib/client.ts";
 import { read, Refused } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { launch, launchNotice } from "../lib/launch.ts";
-import { findingOf, projectFor, pullLabel, type Entry } from "../lib/work.ts";
+import {
+  findingOf,
+  projectFor,
+  projectProblem,
+  pullLabel,
+  toolProblem,
+  type Entry,
+} from "../lib/work.ts";
 import {
   canFixFeedback,
   launchPrompt,
@@ -39,6 +46,7 @@ function Offer({
 }) {
   const { data: overview, refresh, report } = useDucky();
   const { requestId } = finding;
+  const problem = projectProblem(project, overview);
   // The server checks the author again before it sends.
   const author = useQuery({
     queryKey: ["author", project.id, pr.number, pr.headRefOid, requestId],
@@ -97,13 +105,19 @@ function Offer({
               : "Ducky could not check it."}
           </span>
         </p>
-        <button className="secondary" onClick={newAgent}>
+        <button
+          className="secondary"
+          disabled={!!problem}
+          title={problem}
+          onClick={newAgent}
+        >
           <Plus />
           Start another agent
         </button>
         {failure}
       </>
     );
+  const silent = problem ?? toolProblem(agent.orchestrator, overview);
   const request: LaunchRequest = {
     requestId,
     orchestrator: agent.orchestrator,
@@ -125,7 +139,8 @@ function Offer({
     <>
       <button
         className="secondary"
-        disabled={sent}
+        disabled={sent || !!silent}
+        title={silent}
         onClick={() => {
           if (!isHeld("findings")) sending.mutate({ ...request, prompt });
         }}

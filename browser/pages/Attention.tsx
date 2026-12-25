@@ -10,6 +10,7 @@ import {
 import { useContext } from "react";
 import { AgentLink } from "../components/AgentLink.tsx";
 import { AgentTasks } from "../components/Agents.tsx";
+import { AgentBot } from "../components/BotTag.tsx";
 import { MergeButton } from "../components/Merge.tsx";
 import { Busy } from "../components/TaskState.tsx";
 import { Checks, Empty, Status } from "../components/ui.tsx";
@@ -45,7 +46,12 @@ import { orchestratorNames } from "../../shared/schema/tools.ts";
 // What a card says under its title.
 function Subtitle({ entry, data }: { entry: Entry; data: Snapshot }) {
   if (entry.kind === "Agent")
-    return <AgentTasks agent={entry.value} data={data} />;
+    return (
+      <>
+        <AgentBot agent={entry.value} />
+        <AgentTasks agent={entry.value} data={data} />
+      </>
+    );
   return entry.kind === "Plan" ? (
     <span className="agent-tasks">{planStatus(entry.value, false).detail}</span>
   ) : null;

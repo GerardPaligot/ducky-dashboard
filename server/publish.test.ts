@@ -2,7 +2,7 @@ import { checkout } from "./fixture.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { request as call } from "node:http";
 import { join } from "node:path";
 import { publicationState, publishPrompt } from "../shared/publish.ts";
@@ -615,6 +615,31 @@ test("An issue of the repository is the task of the pull request", async (t) => 
   assert.equal(agent.unsent?.taskId, "example/app#12");
   assert.equal((await s.post("publish", confirm(agent))).status, 200);
   assert.match(f.state.writes[0].at(-1)!, /^Fixes #12$/m);
+});
+
+test("Work to send stays, and cannot be sent, while Git cannot read the origin", async (t) => {
+  const f = authored();
+  const s = await serve(t, f);
+  const before = await read(s, "author");
+  assert.ok(before.unsent && !before.unsent.blocked);
+  const [folder, away] = [join(f.root, ".git"), join(f.root, ".away")];
+  renameSync(folder, away);
+  const { unsent } = await read(s, "author");
+  assert.match(unsent?.blocked ?? "", /^Git could not read the GitHub address/);
+  assert.deepEqual(
+    { ...unsent, blocked: undefined },
+    {
+      ...before.unsent,
+      blocked: undefined,
+    },
+  );
+  const refused = await s.post("publish", confirm(before));
+  assert.equal(refused.status, 409);
+  assert.match(refused.body.error, /^Git could not read the GitHub address/);
+  assert.deepEqual(f.state.writes, []);
+  renameSync(away, folder);
+  assert.deepEqual((await read(s, "author")).unsent, before.unsent);
+  assert.equal((await s.post("publish", confirm(before))).status, 200);
 });
 
 const publicOrigin = "https://ducky.example.com";

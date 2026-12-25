@@ -1,6 +1,12 @@
 import { GitMerge } from "lucide-react";
 import { useDucky } from "../lib/ducky.ts";
-import { fixOf, projectFor, pullLabel, type Entry } from "../lib/work.ts";
+import {
+  fixOf,
+  projectFor,
+  projectProblem,
+  pullLabel,
+  type Entry,
+} from "../lib/work.ts";
 import { canFixFeedback, worktreeReasons } from "../../shared/launch.ts";
 import { repositoryOf } from "../../shared/links.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
@@ -22,7 +28,7 @@ export function Conflicts({
   // The task that lists these pull requests.
   from?: Entry;
 }) {
-  const { show } = useDucky();
+  const { data: overview, show } = useDucky();
   return prs
     .filter((pr) => pr.conflicts)
     .map((pr) => {
@@ -30,6 +36,7 @@ export function Conflicts({
       const source = { kind: "PR" as const, value: pr };
       const home = project ?? projectFor(source, data);
       const state = fixOf(pr, data)?.state;
+      const problem = projectProblem(home, overview);
       const refusal =
         !canFixFeedback(pr) || !pr.baseRefName
           ? worktreeReasons.branch
@@ -56,6 +63,8 @@ export function Conflicts({
               ) : (
                 <button
                   className="secondary"
+                  disabled={!!problem}
+                  title={problem}
                   onClick={() =>
                     show({
                       kind: "launch",

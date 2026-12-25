@@ -11,7 +11,7 @@ import {
   type PlanRequest,
   type PlanState,
 } from "../shared/schema/plans.ts";
-import { profiles } from "../shared/schema/profiles.ts";
+import { profileOf } from "../shared/schema/profiles.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import {
@@ -20,6 +20,7 @@ import {
 } from "../shared/schema/tools.ts";
 import { trackerNames, trackerOf } from "../shared/tasks.ts";
 import { launch, type Planning } from "./launch.ts";
+import { findLinked } from "./linked.ts";
 import { toolNames } from "./messages.ts";
 import {
   contains,
@@ -31,6 +32,7 @@ import {
 import { type Projects, type Services } from "./services.ts";
 import { RestrictedTask, UnknownAsanaSource } from "./sources/asana.ts";
 import { IssueProblem } from "./sources/github-issues.ts";
+import { type Bots } from "./storage/bots.ts";
 import { type Plans } from "./storage/plans.ts";
 import { alone } from "./worktrees.ts";
 
@@ -57,6 +59,7 @@ const fresh = 60_000;
 export function createPlanner(
   services: Services,
   projects: Projects,
+  bots: Bots,
   plans: Plans,
   directory: () => Promise<Catalog>,
   projectSnapshot: (
@@ -79,7 +82,16 @@ export function createPlanner(
   }
 
   const start = (value: ApprovedLaunch, catalog: Catalog, how: Planning) =>
-    launch(services, projects, catalog, directory, projectSnapshot, value, how);
+    launch(
+      services,
+      projects,
+      bots,
+      catalog,
+      directory,
+      projectSnapshot,
+      value,
+      how,
+    );
 
   const silent = (catalog: Catalog, tool: OrchestratorId) =>
     catalog.errors.includes(tool) || catalog.absent.includes(tool);
@@ -104,22 +116,17 @@ export function createPlanner(
     catalog: Catalog,
   ): Promise<{ verdict: Verdict; title: string; project?: DuckyProject }> {
     const { orchestrator, taskId, prNumber, revision } = request;
-    const project = projects
-      .visible(catalog.sources.map((d) => d.project))
-      .find((p) => p.id === request.projectId);
+    const project = findLinked(projects, catalog, request.projectId);
     const answer = (verdict: Verdict, title = "") => ({
       verdict,
       title,
-      project,
+      project: "status" in project ? undefined : project,
     });
     if (!projects.list().some((p) => p.id === request.projectId))
       return answer(stop("Its project is hidden."));
     if (silent(catalog, orchestrator))
       return answer(unchecked(toolNames([orchestrator])));
-    if (!project)
-      return answer(
-        wait("Ducky cannot find the workspace of its project, or its origin."),
-      );
+    if ("status" in project) return answer(wait(project.body.error));
     let title = "";
     if (prNumber) {
       const pr = await services
@@ -151,8 +158,9 @@ export function createPlanner(
       const agent = catalog.agents.find((a) => a.id === condition.id);
       if (!agent)
         return answer(
-          awaitedIn && silent(catalog, awaitedIn)
-            ? unchecked(toolNames([awaitedIn]))
+          // Older plans do not say which tool has the agent.
+          (awaitedIn ? silent(catalog, awaitedIn) : catalog.errors.length)
+            ? unchecked(toolNames(awaitedIn ? [awaitedIn] : catalog.errors))
             : stop(
                 "The agent it waited for is gone, or its project is hidden.",
               ),
@@ -194,7 +202,8 @@ export function createPlanner(
           stop(`#${condition.number} was closed without a merge.`),
           pr.title,
         );
-      const main = await defaultBranch(project.sourceId);
+      const main = await defaultBranch(project.sourceId).catch(() => undefined);
+      if (main === undefined) return answer(unchecked("Git"), pr.title);
       if (!main)
         return answer(
           stop(
@@ -336,7 +345,8 @@ export function createPlanner(
     const catalog = await directory();
     const { verdict, project } = await judge(plan, catalog);
     if (verdict.kind !== "ready" || !project) return verdict;
-    const main = await defaultBranch(project.sourceId);
+    const main = await defaultBranch(project.sourceId).catch(() => undefined);
+    if (main === undefined) return unchecked("Git");
     if (
       verdict.commit &&
       !(main && (await contains(project.sourceId, main, verdict.commit)))
@@ -350,6 +360,7 @@ export function createPlanner(
       const { status, body } = await alone("start " + project.sourceId, () =>
         start(plan.request, catalog, {
           planned: true,
+          approvedBot: true,
           gate: () => {
             late =
               held(catalog, plan.id) ??
@@ -386,8 +397,7 @@ export function createPlanner(
     if (!canPlan(request.profile))
       return failure(
         400,
-        profiles.find((p) => p.id === request.profile)!.label +
-          " can push, so it cannot be planned.",
+        `“${profileOf(request.profile).job}” can push, so it cannot be planned.`,
       );
     if (request.existingAgentId)
       return failure(400, "Only a new agent can be planned.");
@@ -416,7 +426,14 @@ export function createPlanner(
     if (projects.assignment(id))
       return failure(409, "This launch ID was already used.");
     const catalog = await directory();
-    const checked = await start(request, catalog, { check: true });
+    // A plan that is changed keeps its bot as it was, also after the bot changed.
+    const old = replaces ? plans.get(replaces)?.request : undefined;
+    const checked = await start(request, catalog, {
+      check: true,
+      approvedBot:
+        old?.profile === request.profile &&
+        JSON.stringify(old.bot) === JSON.stringify(request.bot),
+    });
     if (checked.status !== 200) return checked;
     const work = await checkWork(request, catalog);
     const refuse = (verdict: Verdict) =>
@@ -487,16 +504,8 @@ export function createPlanner(
         `An agent may already have started from this plan. Check ${orchestratorNames[plan.request.orchestrator]}.`,
       );
     const catalog = await directory();
-    const project = projects
-      .visible(catalog.sources.map((d) => d.project))
-      .find((p) => p.id === plan.request.projectId);
-    if (!project)
-      return failure(
-        409,
-        projects.list().some((p) => p.id === plan.request.projectId)
-          ? "Ducky cannot find the workspace of its project, or its origin."
-          : "Select its project in Settings first.",
-      );
+    const project = findLinked(projects, catalog, plan.request.projectId);
+    if ("status" in project) return project;
     const prepared = await prepare(plan, project, catalog);
     if (prepared.kind === "waiting") return failure(502, prepared.note!);
     if (prepared.kind !== "ready") {
@@ -507,6 +516,7 @@ export function createPlanner(
       return await alone("start " + project.sourceId, () =>
         start(plan.request, catalog, {
           asApproved: true,
+          approvedBot: true,
           askedAt,
           gate: () => (plans.get(id) ? undefined : "This plan was cancelled."),
         }),

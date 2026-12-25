@@ -1,5 +1,6 @@
 import { type Assignment } from "../../../shared/schema/launch.ts";
 import { agents } from "./agents.ts";
+import { bots } from "./bots.ts";
 import { ago, commitId } from "./basics.ts";
 import { asanaTasks, githubTasks } from "./tasks.ts";
 
@@ -14,6 +15,7 @@ export const assignments: Assignment[] = [
     projectId: "browser",
     workspaceId: "review",
     taskId: asanaTasks[0].id,
+    botId: bots[2].id,
     profile: "reviewer",
     orchestrator: "paseo",
     provider: "codex",
@@ -23,14 +25,15 @@ export const assignments: Assignment[] = [
   },
   ...(
     [
-      ["demo-downloads-b", "claude", "downloads-b"],
-      ["demo-4", "codex", "downloads"],
+      ["demo-downloads-b", "claude", "downloads-b", bots[1].id],
+      ["demo-4", "codex", "downloads", bots[0].id],
     ] as const
-  ).map(([agentId, provider, workspaceId]) => ({
+  ).map(([agentId, provider, workspaceId, botId]) => ({
     requestId: crypto.randomUUID(),
     projectId: "browser",
     workspaceId,
     taskId: asanaTasks[4].id,
+    botId,
     profile: "auto" as const,
     orchestrator: "paseo" as const,
     provider,

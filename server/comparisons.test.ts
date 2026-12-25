@@ -316,6 +316,31 @@ test("Both agents start from the same commit even when origin moves between them
   );
 });
 
+test("A comparison takes two different bots with the same job", async (t) => {
+  const f = fixture();
+  const s = await serve(t, f);
+  const settings = {
+    orchestrator: "paseo",
+    account: "codex",
+    provider: "codex",
+  };
+  const bots = ["A", "B"].map((name) => ({
+    ...{ id: crypto.randomUUID(), sourceId: f.root, name, picture: "cat" },
+    ...{ job: "auto", settings, instructions: "Bot " + name, comments: false },
+  }));
+  assert.equal((await s.post("bots", { type: "save", bots })).status, 200);
+  const [a, b] = bots.map(({ id, instructions }) => ({ id, instructions }));
+  assert.equal((await s.launch(s.request({ bot: a }))).status, 200);
+  const again = await s.launch(s.request({ bot: a }));
+  assert.equal(again.status, 409);
+  assert.match(again.body.error, /two different bots/);
+  assert.equal((await s.launch(s.request({ bot: b }))).status, 200);
+  assert.deepEqual(
+    (await s.project()).assignments!.map((x) => x.botId),
+    [b.id, a.id],
+  );
+});
+
 test("A launch without a comparison still starts from the default branch", async (t) => {
   const f = fixture();
   const s = await serve(t, f);

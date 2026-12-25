@@ -120,6 +120,7 @@ await prove(async (tools) => {
   };
   let finding = { url: pr.url, open: [501, 502, 503], requestId: requestId(1) };
   let written = { id: "author" };
+  let outage;
   const launches = [];
   const answers = [];
   const snapshot = () => ({
@@ -144,6 +145,7 @@ await prove(async (tools) => {
         workspaceId: "/work/app",
         workspaceName: "Base",
         tasks: { tracker: "asana", kind: "project", id: "7" },
+        outage,
       },
     ],
     sources: [],
@@ -278,8 +280,18 @@ await prove(async (tools) => {
   await block.getByText("Ducky could not check it.").waitFor();
   await block.getByRole("button", { name: "Start another agent" }).waitFor();
 
-  // The agent did nothing, so the task needs the owner.
+  // Nothing can start while the tool of the project is silent.
+  outage = { reason: "Orca did not answer.", blocked: true };
+  await refresh({ requestId: requestId(7) });
+  const another = block.getByRole("button", { name: "Start another agent" });
+  await another.and(page.locator(":disabled")).waitFor();
   written = { id: "author" };
+  await refresh({ requestId: requestId(8) });
+  await send.and(page.locator(":disabled")).waitFor();
+  assert.equal(await send.getAttribute("title"), outage.reason);
+  outage = undefined;
+
+  // The agent did nothing, so the task needs the owner.
   const counts = { resolved: 0, answered: 0, unanswered: 3 };
   await refresh({
     requestId: requestId(6),

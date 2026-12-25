@@ -3,7 +3,7 @@ import { prove } from "./lib/demo.mjs";
 import { answerProject } from "./lib/server.mjs";
 
 // An answer can come after its dialog closed, or after its item left the list.
-await prove(async ({ page, base, dialog, button, map, shot }) => {
+await prove(async ({ page, base, dialog, button, map, shot, pickBot }) => {
   const { synthetic, projectId } = await answerProject(page);
   const project = "#projects/" + projectId;
   const request = {
@@ -50,6 +50,7 @@ await prove(async ({ page, base, dialog, button, map, shot }) => {
   await dialog
     .getByRole("combobox", { name: "Task", exact: true })
     .selectOption("123");
+  await pickBot("Builder");
   await button("Launch agent").click();
   await launch.asked;
   await leave("#settings");

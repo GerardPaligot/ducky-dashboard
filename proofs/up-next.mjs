@@ -45,6 +45,7 @@ await proveDemo(async (demo) => {
     .getByRole("heading", { name: "Support headings and lists" })
     .waitFor();
   await button("Run with dstack").click();
+  await demo.addBot();
   await button("Start run").click({ trial: true });
   await shot("launch");
   await button("Cancel").click();

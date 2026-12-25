@@ -16,6 +16,7 @@ import { type Route } from "../route.ts";
 import { read } from "../state.ts";
 import { clear } from "./cleared.ts";
 import { marks } from "./finished.ts";
+import { withOutage } from "./projects.ts";
 
 // What the server reads from Git and GitHub.
 function labelled(data: Snapshot): Agent[] {
@@ -46,7 +47,7 @@ function labelled(data: Snapshot): Agent[] {
 
 // What the overview shows of the projects that are selected.
 function overview(): Snapshot {
-  const data = read();
+  const data = withOutage(read());
   const enabled = data.sources!.filter((p) => p.enabled);
   const agents = enabled.some((p) => p.id === "mobile") ? labelled(data) : [];
   const shown = (repository?: string) =>
@@ -71,6 +72,9 @@ function overview(): Snapshot {
     projects: data.projects?.filter((p) =>
       enabled.some((e) => e.id === p.sourceId),
     ),
+    unavailable: data.projects
+      ?.filter((p) => !enabled.some((e) => e.id === p.sourceId))
+      .map(({ id, name }) => ({ id, name, reason: "disabled" })),
   };
 }
 

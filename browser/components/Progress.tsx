@@ -10,8 +10,8 @@ import { type Agent } from "../../shared/schema/agents.ts";
 import { type FinishedRequest } from "../../shared/schema/progress.ts";
 import { send } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { type Entry } from "../lib/work.ts";
-import { Status } from "./ui.tsx";
+import { toolProblem, type Entry } from "../lib/work.ts";
+import { Reason, Status } from "./ui.tsx";
 
 // What remains to do about an agent. The same everywhere.
 export const Progress = ({ agent }: { agent: Agent }) => (
@@ -62,10 +62,12 @@ export function useFinish(done: () => void = () => {}) {
 }
 
 export function MarkFinished({ agent, from }: { agent: Agent; from: Entry }) {
-  const { show } = useDucky();
+  const { data, show } = useDucky();
   const finish = useFinish();
   const progress = progressOf(agent);
   const marked = progress.kind === "finished" && !!progress.marked;
+  // Ducky can remove a mark by itself.
+  const problem = marked ? undefined : toolProblem(agent.orchestrator, data);
   if (agent.status === "running" || (progress.kind === "finished" && !marked))
     return null;
   // Work that is not on GitHub, or that Ducky could not check, can be forgotten.
@@ -75,7 +77,7 @@ export function MarkFinished({ agent, from }: { agent: Agent; from: Entry }) {
     <>
       <button
         className="secondary mb-4"
-        disabled={finish.isPending}
+        disabled={finish.isPending || !!problem}
         onClick={() =>
           asks
             ? show({ kind: "finish", agent, source: from })
@@ -89,6 +91,7 @@ export function MarkFinished({ agent, from }: { agent: Agent; from: Entry }) {
         {marked ? <Undo2 /> : <CircleCheck />}
         {marked ? "Undo finished" : "Mark as finished"}
       </button>
+      <Reason>{problem}</Reason>
       {finish.error && (
         <p role="alert" className="failed">
           {finish.error.message}

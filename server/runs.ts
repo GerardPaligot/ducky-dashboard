@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
-import { globalPrompt } from "../shared/launch.ts";
+import { botProblem } from "../shared/bots.ts";
+import { globalPrompt, lacksInstructions } from "../shared/launch.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
 import { profiles } from "../shared/schema/profiles.ts";
 import { type Action } from "../shared/schema/runs.ts";
@@ -11,7 +12,8 @@ import { issueRepository } from "../shared/tasks.ts";
 import { boundProjects } from "./bindings.ts";
 import { type Context } from "./context.ts";
 import { chooseAccount, validateModel } from "./launch.ts";
-import { toolErrors, unknownProject } from "./messages.ts";
+import { linkedProjects } from "./linked.ts";
+import { notListed, unknownProject } from "./messages.ts";
 import {
   NotStarted,
   defaultBranch,
@@ -27,15 +29,8 @@ export async function placeRun(
   orchestrator: OrchestratorId,
   taskId?: string,
 ) {
-  const visible = projects.visible(catalog.sources.map((d) => d.project));
-  const bound = taskId
-    ? await boundProjects(
-        services,
-        // A tool that does not answer hides the projects only it knows.
-        catalog.errors.length ? projects.list() : visible,
-        taskId,
-      )
-    : [];
+  const { shown } = linkedProjects(projects, catalog);
+  const bound = taskId ? await boundProjects(services, shown, taskId) : [];
   if (!bound)
     return refuse(
       502,
@@ -48,16 +43,24 @@ export async function placeRun(
       409,
       "This task belongs to several bound projects. Start it from a project.",
     );
-  if (bound.some((p) => !visible.some((v) => v.id === p.id)))
-    return refuse(502, toolErrors(catalog)[catalog.errors[0]]!);
+  const silent = bound.find((p) => p.outage?.blocked)?.outage;
+  if (silent) return refuse(502, silent.reason + " Try again.");
   const checkouts = catalog.sources.filter((d) =>
     bound.length ? d.project.id === bound[0].sourceId : d.project.canStart,
   );
   const current =
     checkouts.find((d) => d.handles[orchestrator]) ?? checkouts[0];
-  return current
-    ? { current, bound }
-    : refuse(403, "Enable the current repository in Settings first.");
+  if (current) return { current, bound };
+  return catalog.unfollowed || catalog.sources.some((s) => s.unread)
+    ? refuse(
+        502,
+        "Git could not check which project is the current repository. Try again.",
+      )
+    : notListed(
+        catalog,
+        "Enable the current repository in Settings first.",
+        403,
+      );
 }
 
 // Starts an agent from outside a project.
@@ -67,13 +70,13 @@ export async function startRun(
   run: Extract<Action, { type: "start" }>,
   askedAt: string,
 ): Promise<Answer> {
-  const { projects, services } = ducky;
+  const { bots, projects, services } = ducky;
   const place = await placeRun(ducky, catalog, run.orchestrator, run.taskId);
   if ("status" in place) return place;
   const { current, bound } = place;
   if (profiles.find((p) => p.id === run.profile)?.requiresPR)
     return refuse(400, "Select a linked pull request from a project task.");
-  if ((!run.taskId || run.profile === "custom") && !run.instructions.trim())
+  if ((!run.taskId && !run.instructions.trim()) || lacksInstructions(run))
     return refuse(400, "Enter instructions.");
   if (run.prompt !== globalPrompt(run))
     return refuse(409, "Review the updated prompt.");
@@ -101,6 +104,11 @@ export async function startRun(
       409,
       "This task now belongs to another project. Check the account, then start again.",
     );
+  const changedBot =
+    run.bot && !bound.length
+      ? "This task no longer belongs to a project. Open the form again."
+      : botProblem(run, current.project.id, bots.list());
+  if (changedBot) return refuse(409, changedBot);
   const account = await chooseAccount(
     orchestrator,
     projects,
@@ -123,6 +131,7 @@ export async function startRun(
         requestId: run.requestId,
         projectId: bound[0].id,
         taskId: run.taskId,
+        botId: run.bot?.id,
         profile: run.profile,
         orchestrator: run.orchestrator,
         provider: run.provider,

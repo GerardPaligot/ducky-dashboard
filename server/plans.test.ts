@@ -9,6 +9,7 @@ import {
   mkdtempSync,
   readFileSync,
   realpathSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -16,6 +17,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { launchPrompt } from "../shared/launch.ts";
+import { type Bot } from "../shared/schema/bots.ts";
 import { type Commenter } from "../shared/schema/comments.ts";
 import {
   type ApprovedLaunch,
@@ -913,7 +915,16 @@ test("A pause, or a long wait, while the tool makes the launch wait prevents the
 
 test("A temporary failure never ends a plan", async (t) => {
   const cases: [string, (w: World, broken: boolean) => void][] = [
-    ["tool", (w, broken) => (w.state.absent = broken)],
+    ["tool that is not found", (w, broken) => (w.state.absent = broken)],
+    ["tool that does not answer", (w, broken) => (w.state.down = broken)],
+    [
+      "Git",
+      (w, broken) => {
+        const paths = [join(w.root, ".git"), join(w.root, ".away")];
+        if (!broken) paths.reverse();
+        renameSync(paths[0], paths[1]);
+      },
+    ],
     ["account", (w, broken) => (w.state.accountUnread = broken)],
     [
       "account in Orca",
@@ -1111,4 +1122,99 @@ test("A planned review posts comments only from the account that was approved", 
   w.state.commenter = comments;
   assert.equal((await w.post("/api/plans", again)).status, 200);
   assert.equal(w.state.started[0].prompt, request.prompt);
+});
+
+const botOf = (w: World, more: Partial<Bot> = {}): Bot => ({
+  id: crypto.randomUUID(),
+  sourceId: w.root,
+  name: "Implementer",
+  picture: "bird",
+  job: "auto",
+  settings: { orchestrator: "paseo", account: "codex", provider: "codex" },
+  instructions: "Write the test first.",
+  comments: false,
+  ...more,
+});
+const save = (w: Pick<World, "post">, ...bots: Bot[]) =>
+  w.post("/api/bots", { type: "save", bots });
+
+test("A plan keeps its bot as it was, and its agent shows the bot", async (t) => {
+  const w = await world(t);
+  const bot = botOf(w);
+  assert.equal((await save(w, bot)).status, 200);
+  const chosen = { id: bot.id, instructions: bot.instructions };
+  const request = w.approved({ bot: chosen });
+  assert.match(request.prompt, /Write the test first\.\nKeep it small\.$/);
+  await plan(w, request);
+  await save(w, { ...bot, name: "Builder", instructions: "Be quick." });
+
+  // A changed plan can keep the bot that the owner approved, but no other can.
+  const later = w.approved({ bot: chosen });
+  const answer = await w.post("/api/plans", {
+    type: "create",
+    request: later,
+    condition: onTask,
+  });
+  assert.equal(answer.status, 409);
+  assert.match(answer.body.error, /This bot changed/);
+  await plan(w, later, onAgent, request.requestId);
+
+  await w.post("/api/bots", { type: "delete", id: bot.id });
+  w.finish();
+  await w.observe();
+  assert.equal(w.state.started.length, 1);
+  assert.equal(w.state.started[0].prompt, later.prompt);
+  const { assignments, bots } = await w.read();
+  assert.equal(assignments![0].botId, bot.id);
+  assert.equal(bots![0].name, "Builder");
+});
+
+test("A launch is refused when its bot is not the one that the form showed", async (t) => {
+  const w = await world(t);
+  const bot = botOf(w);
+  const elsewhere = botOf(w, { sourceId: w.github });
+  await save(w, bot);
+  const { instructions } = bot;
+  const launch = (more: Partial<LaunchRequest>) =>
+    w.post("/api/launch", w.approved(more));
+  for (const more of [
+    { bot: { id: elsewhere.id, instructions } },
+    { bot: { id: bot.id, instructions: "Something else." } },
+    { bot: { id: bot.id, instructions }, profile: "architect" as const },
+  ]) {
+    const { status, body } = await launch(more);
+    assert.equal(status, 409, JSON.stringify(more));
+    assert.match(body.error, /bot/);
+  }
+  assert.equal(w.state.started.length, 0);
+  const good = w.approved({ bot: { id: bot.id, instructions } });
+  assert.equal((await w.post("/api/launch", good)).status, 200);
+  // A lost answer is asked again after the bot changed.
+  await save(w, { ...bot, instructions: "" });
+  assert.equal((await w.post("/api/launch", good)).status, 200);
+  assert.equal(w.state.started.length, 1);
+});
+
+test("A bot that follows instructions needs its own or those of the owner", async (t) => {
+  const w = await world(t);
+  const helper = botOf(w, { name: "Helper", job: "custom" });
+  const silent = botOf(w, { name: "Silent", job: "custom", instructions: " " });
+  assert.equal((await save(w, helper, silent)).status, 200);
+  const launch = async ({ id }: Bot, instructions: string) => {
+    const bot = (await w.read()).bots!.find((b) => b.id === id)!;
+    return w.post(
+      "/api/launch",
+      w.approved({
+        profile: "custom",
+        bot: { id, instructions: bot.instructions },
+        instructions,
+      }),
+    );
+  };
+  const empty = await launch(silent, " ");
+  assert.equal(empty.status, 400);
+  assert.match(empty.body.error, /Enter instructions/);
+  assert.equal(w.state.started.length, 0);
+  assert.equal((await launch(helper, "")).status, 200);
+  assert.match(w.state.started[0].prompt, /Write the test first\.$/);
 });

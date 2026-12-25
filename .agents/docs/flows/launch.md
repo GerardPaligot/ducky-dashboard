@@ -1,6 +1,6 @@
 # A launch
 
-`fill` in `browser/lib/configurations.ts` chooses what the form opens with. The saved configurations come with the snapshot, but only opening the form, another profile or a removal fills it. A refresh never changes a field.
+In a project, a [bot](bots.md) fills the form. A run outside any project asks for a job, and starts from the defaults of the browser. A refresh never changes a field.
 
 1. The page builds the prompt with `shared/launch.ts` and shows it.
 2. `server/launch.ts` rebuilds it and refuses a mismatch. `server/runs.ts` starts the runs of the global **New run** form.

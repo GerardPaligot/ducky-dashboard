@@ -8,6 +8,7 @@ import { demoMode, read, send } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { AgentAccount } from "../components/Accounts.tsx";
 import { AgentActions, ReviewButtons } from "../components/AgentActions.tsx";
+import { AgentBot } from "../components/BotTag.tsx";
 import { Answer } from "../components/Answer.tsx";
 import { Cleared } from "../components/Cleared.tsx";
 import { Changes } from "../components/Changes.tsx";
@@ -33,13 +34,17 @@ import {
   agentEntry,
   byProgress,
   checkoutOf,
+  taskCheckout,
   inProject,
   key,
   label,
   linked,
   prEntry,
   projectFor,
+  projectProblem,
+  sourceProblem,
   taskEntry,
+  toolProblem,
   type Entry,
 } from "../lib/work.ts";
 import {
@@ -210,6 +215,17 @@ function Details({
       ),
   });
   const { value: v } = entry;
+  const problem =
+    entry.kind === "Agent"
+      ? toolProblem(entry.value.orchestrator, overview)
+      : sourceProblem(
+          // Where the start form would start it.
+          (entry.kind === "Task" &&
+            overview.sources?.find(
+              (s) => s.id === taskCheckout(entry.value, overview),
+            )) ||
+            checkoutOf(overview),
+        );
   const publish = (agent: Agent) => (
     <Publish
       agent={agent}
@@ -236,7 +252,7 @@ function Details({
       <button className="row" onClick={() => open(e)}>
         <code>{e.kind === "PR" ? label(e, data) : e.kind}</code>
         <b>
-          {e.value.title}{" "}
+          {e.value.title} {e.kind === "Agent" && <AgentBot agent={e.value} />}{" "}
           {entry.kind === "Task" &&
             e.kind === "Agent" &&
             data.kept?.[entry.value.id] === e.value.id && <Kept />}
@@ -293,6 +309,9 @@ function Details({
       {entry.kind === "Agent" && (
         <>
           <AgentLink agent={entry.value} />
+          <p className="empty:hidden">
+            <AgentBot agent={entry.value} />
+          </p>
           <div className="line">
             <span>
               <strong>{entry.value.provider}</strong>{" "}
@@ -415,6 +434,7 @@ function Details({
       {bound && entry.kind === "PR" && (
         <div className="mb-4 flex flex-wrap gap-2">
           <ReviewButtons
+            disabled={!!projectProblem(bound, overview)}
             start={(profile) =>
               show({ kind: "launch", profile, source: entry })
             }
@@ -451,6 +471,8 @@ function Details({
         entry.value.canStop && (
           <button
             className="secondary failed"
+            disabled={!!problem}
+            title={problem}
             onClick={() => show({ kind: "stop", agent: entry.value })}
           >
             <Square />
@@ -460,6 +482,8 @@ function Details({
       ) : (
         <button
           className="primary"
+          disabled={!!problem}
+          title={problem}
           onClick={() => show({ kind: "start", entry })}
         >
           <Zap />

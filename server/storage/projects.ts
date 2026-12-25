@@ -7,7 +7,6 @@ import { assignment, type Assignment } from "../../shared/schema/launch.ts";
 import {
   duckyProject,
   type DuckyProject,
-  type SourceProject,
 } from "../../shared/schema/projects.ts";
 import { profiles } from "../../shared/schema/profiles.ts";
 import { publication, type Publication } from "../../shared/schema/publish.ts";
@@ -426,27 +425,8 @@ export function openProjects(path: string) {
         .map(fromRow);
     },
     // Those of disabled projects too, which `list` leaves out.
-    linkedWorkspaces() {
-      return new Set(
-        db
-          .prepare("SELECT workspaceId FROM projects")
-          .all()
-          .map((row) => z.string().parse(row.workspaceId)),
-      );
-    },
-    visible(catalog: SourceProject[]) {
-      return this.list().flatMap((project) => {
-        const current = catalog.find(
-          (p) =>
-            p.enabled &&
-            p.id === project.sourceId &&
-            p.repository === project.repository,
-        );
-        const ws = current?.workspaces.find(
-          (w) => w.id === project.workspaceId,
-        );
-        return ws ? [{ ...project, workspaceName: ws.name }] : [];
-      });
+    all() {
+      return db.prepare("SELECT * FROM projects").all().map(fromRow);
     },
   };
 }

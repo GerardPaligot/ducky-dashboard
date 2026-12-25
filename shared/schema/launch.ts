@@ -45,10 +45,21 @@ const launchFields = {
 
 export const instructionLimit = { project: 4096, global: 8192 };
 
+export const promptLimit = { project: 8192, global: 9216 };
+
 export const instructions = text.regex(/^[^\0]*$/u);
+
+// The bot that starts the agent, with its instructions as the form showed them. A
+// plan keeps them when the bot changes.
+const launchedBot = z.strictObject({
+  id: z.uuid(),
+  instructions: instructions.max(instructionLimit.project),
+});
 
 export const launchRequest = z.strictObject({
   ...launchFields,
+  // Absent for an agent that no bot starts.
+  bot: launchedBot.optional(),
   // What the form showed. Its presence lets the reviewer post comments.
   comments: commenter.optional(),
   account: accountId.optional(),
@@ -60,13 +71,14 @@ export type LaunchRequest = z.infer<typeof launchRequest>;
 
 // A launch with the exact prompt that the owner saw.
 export const approvedLaunch = launchRequest.extend({
-  prompt: text.min(1).max(8192),
+  prompt: text.min(1).max(promptLimit.project),
 });
 
 export type ApprovedLaunch = z.infer<typeof approvedLaunch>;
 
 export const assignment = z.object({
   ...launchFields,
+  botId: z.uuid().optional(),
   // Records saved before this field existed were all launched in Paseo.
   orchestrator: orchestratorId.default("paseo"),
   status: z.enum(["pending", "started", "uncertain", "failed"]),

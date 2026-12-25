@@ -1,13 +1,14 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
+import { AgentBot } from "../components/BotTag.tsx";
 import { FileCounts, Patch, readChanges } from "../components/Changes.tsx";
 import { Progress } from "../components/Progress.tsx";
-import { Checks, Kept } from "../components/ui.tsx";
+import { Checks, Kept, Reason } from "../components/ui.tsx";
 import { useDucky } from "../lib/ducky.ts";
 import { useKeep } from "../lib/kept.ts";
 import { type Popup } from "../lib/popup.ts";
-import { notComparable, pullOf, taskAgents } from "../lib/work.ts";
+import { notComparable, pullOf, taskAgents, toolProblem } from "../lib/work.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { type AgentChanges } from "../../shared/schema/changes.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
@@ -209,6 +210,7 @@ function Compare({ project, task }: Props) {
               </select>
               {agent && (
                 <>
+                  <AgentBot agent={agent} />
                   <div className="line">
                     <span className="muted break-anywhere">
                       {orchestratorNames[agent.orchestrator]}
@@ -281,13 +283,20 @@ function Compare({ project, task }: Props) {
                   </p>
                   <button
                     className="secondary"
-                    disabled={keep.isPending}
+                    disabled={
+                      keep.isPending ||
+                      (agent.id !== kept &&
+                        !!toolProblem(agent.orchestrator, live))
+                    }
                     onClick={() =>
                       keep.mutate(agent.id === kept ? null : agent.id)
                     }
                   >
                     {agent.id === kept ? "Remove the mark" : "Keep this result"}
                   </button>
+                  {agent.id !== kept && (
+                    <Reason>{toolProblem(agent.orchestrator, live)}</Reason>
+                  )}
                 </>
               )}
             </section>
