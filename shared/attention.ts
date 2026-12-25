@@ -2,8 +2,8 @@ import { type Activity, type ActivityKind } from "./schema/activity.ts";
 import { type Agent } from "./schema/agents.ts";
 import { type PR } from "./schema/pulls.ts";
 
-// Reading an agent in its own tool clears "finished" and "failed".
-export const agentNeeds = (agent: Agent): ActivityKind | undefined =>
+// Reading an agent in its own tool ends "finished" and "failed".
+export const agentOutcome = (agent: Agent): ActivityKind | undefined =>
   agent.status === "failed" && agent.unread !== false
     ? "agent-failed"
     : agent.status === "waiting"
@@ -11,6 +11,12 @@ export const agentNeeds = (agent: Agent): ActivityKind | undefined =>
       : agent.status === "done" && agent.unread
         ? "agent-finished"
         : undefined;
+
+// Newer work on the same task clears "finished" and "failed" too.
+export function agentNeeds(agent: Agent) {
+  const outcome = agentOutcome(agent);
+  return agent.cleared && outcome !== "agent-waiting" ? undefined : outcome;
+}
 
 // The most urgent first.
 export const prNeeds = (pr: PR): ActivityKind[] => [

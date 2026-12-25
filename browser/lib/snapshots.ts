@@ -67,10 +67,15 @@ export function useSnapshots(projectId?: string, taskId?: string) {
     ...listed,
     publications: data.publications,
     fixes: data.fixes,
-    agents: listed.agents.map((a) => ({
-      ...a,
-      unsent: data.agents.find((b) => b.id === a.id)?.unsent,
-    })),
+    agents: listed.agents.map((a) => {
+      const known = data.agents.find((b) => b.id === a.id);
+      return {
+        ...a,
+        unsent: known?.unsent,
+        // Not when one of the two answers is about later work.
+        cleared: known?.updatedAt === a.updatedAt ? known.cleared : undefined,
+      };
+    }),
   };
   const tasks = known.tasks.filter((t) => !t.linkedOnly);
   const task = tasks.find((t) => t.id === taskId);

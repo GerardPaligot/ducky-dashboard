@@ -30,14 +30,17 @@ export const launch: Routes = ({
   {
     method: "POST",
     path: "/api/launch",
-    answer: async ({ value }) =>
-      start(
+    async answer({ value }) {
+      const askedAt = new Date().toISOString();
+      return start(
         services,
         projects,
         await directory(),
         directory,
         projectSnapshot,
         value,
-      ),
+        { askedAt },
+      );
+    },
   },
 ];

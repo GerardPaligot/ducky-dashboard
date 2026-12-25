@@ -1267,6 +1267,32 @@ test("A My tasks launch runs in the project its task is bound to", async (t) => 
   assert.equal(f.creates.at(-1), "checkout");
 });
 
+test("A run on a task without a project clears its earlier agent", async (t) => {
+  const f = await bound();
+  t.after(() => f.server.close());
+  f.inventory.push({
+    id: "earlier",
+    name: "Earlier",
+    provider: "codex",
+    status: "failed",
+    workspaceId: "checkout-base",
+    updatedAt: "2026-01-01",
+    cwd: path,
+    labels: { asana: "99" },
+  });
+  const cleared = async () =>
+    (await f.get("snapshot")).agents.find(
+      (a: { id: string }) => a.id === "earlier",
+    ).cleared;
+  const run = { ...myTask(), taskId: "99" };
+  assert.equal(await cleared(), undefined);
+  assert.equal((await f.send("action", startRun(run))).status, 200);
+  assert.equal(
+    await cleared(),
+    "you started dstack:auto on this task after it",
+  );
+});
+
 test("Overview links a launched agent to its own repository's PR, not a same-numbered one", async (t) => {
   const f = await bound();
   t.after(() => f.server.close());
@@ -1876,7 +1902,21 @@ test("Runs saved before Ducky recorded their task keep their confirmation", () =
       { ...projects.globalRun("old") },
       { digest: "digest", agentId: "agent" },
     );
-    assert.equal(projects.reserveGlobal("old", "digest", "42"), false);
+    assert.equal(
+      projects.reserveGlobal(
+        {
+          requestId: "old",
+          orchestrator: "paseo",
+          provider: "codex",
+          profile: "auto",
+          instructions: "",
+          taskId: "42",
+        },
+        "digest",
+        new Date().toISOString(),
+      ),
+      false,
+    );
     assert.deepEqual(projects.taskRuns(), []);
     projects.close();
   }

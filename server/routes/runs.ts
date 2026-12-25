@@ -12,10 +12,11 @@ export const runs: Routes = (ducky) => [
     async answer(call) {
       const { data } = action.safeParse(call.value);
       if (!data) return refuse(400, "Invalid agent or instruction.");
+      const askedAt = new Date().toISOString();
       const catalog = await ducky.directory();
       if (data.type === "start") {
         call.failure = unconfirmed(orchestratorNames[data.orchestrator]);
-        return startRun(ducky, catalog, data);
+        return startRun(ducky, catalog, data, askedAt);
       }
       const { type, id } = data;
       const agent = (await describeAgents(catalog)).find((a) => a.id === id);

@@ -1,4 +1,11 @@
 import { visibleActivity } from "../shared/attention.ts";
+import {
+  findCleared,
+  launchStarts,
+  publicationStarts,
+  startedProfile,
+  withCleared,
+} from "../shared/cleared.ts";
 import { fixesOf, settledFix } from "../shared/conflicts.ts";
 import { assignedTaskIds, repositoryOf, taskPRs } from "../shared/links.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
@@ -20,7 +27,7 @@ import { type Stores } from "./storage/index.ts";
 // What the page shows, with the page token.
 export function createSnapshots(
   services: Services,
-  { activity, backups, plans, projects, pulls }: Stores,
+  { activity, backups, cleared, plans, projects, pulls }: Stores,
   { isTask, assignedAgents, linkedAgents }: Agents,
   csrf: string,
 ) {
@@ -55,6 +62,32 @@ export function createSnapshots(
       }
     });
     return { ...data, agents, errors };
+  }
+  // Clears the agents that ended before newer work. The page takes this from the
+  // overview for a project too, so that every number agrees.
+  function clear(data: Snapshot) {
+    // What was cleared stays, but a missing agent could change what is next.
+    if (!data.errors.paseo && !data.errors.orca) {
+      const assignments = projects.allAssignments();
+      cleared.clear(
+        findCleared({ ...data, assignments }, [
+          ...launchStarts(assignments, projects.list()),
+          ...publicationStarts(projects.lastPublications()),
+          ...projects.taskRuns().flatMap(({ agentId, ...run }) =>
+            agentId && run.askedAt && run.profile
+              ? [
+                  {
+                    at: run.askedAt,
+                    what: startedProfile(run.profile),
+                    on: { taskId: run.taskId },
+                  },
+                ]
+              : [],
+          ),
+        ]),
+      );
+    }
+    return withCleared(data.agents, cleared.list());
   }
   async function projectSnapshot(
     project: DuckyProject,
@@ -208,7 +241,7 @@ export function createSnapshots(
       csrf,
       activity: visibleActivity(activity.list(), connected),
     });
-    return snapshot.parse(result);
+    return snapshot.parse({ ...result, agents: clear(result) });
   }
   return { lastKnown, projectSnapshot, overview };
 }

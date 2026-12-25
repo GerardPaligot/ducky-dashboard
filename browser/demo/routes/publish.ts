@@ -17,6 +17,7 @@ export const publish: Route[] = [
         requestId,
         agentId,
         sourceId: repository,
+        taskId: unsent.taskId,
         prNumber,
         draft: prNumber ? undefined : draft,
         status: "started" as const,

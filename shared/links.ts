@@ -40,6 +40,21 @@ export function agentPRs(agent: Agent, prs: PR[]): PR[] {
   return prs.filter((p) => p === named || agent.branchPRs?.includes(p.url));
 }
 
+// The pull requests that an agent works on. Without one of its own, it is the only
+// one of its task.
+export function agentPulls(
+  agent: Agent,
+  data: Pick<Snapshot, "assignments" | "prs" | "tasks">,
+): PR[] {
+  const own = agentPRs(agent, data.prs);
+  // One of its own that is not listed must not send it to another.
+  if (own.length || agent.prNumber || agent.branchPRs?.length) return own;
+  return assignedTaskIds(agent, data).flatMap((id) => {
+    const all = taskPRs(id, data);
+    return all.length === 1 ? all : [];
+  });
+}
+
 export function linksTask(pr: PR, task: Pick<Task, "id" | "prUrls">): boolean {
   return (
     pr.taskId === task.id ||

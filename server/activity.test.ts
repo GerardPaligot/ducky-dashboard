@@ -103,6 +103,21 @@ test("An agent is reported once each time it needs the owner", async () => {
   );
 });
 
+test("Clearing an agent and showing it again are not news", async () => {
+  const done = { unread: true };
+  const cleared = { ...done, cleared: "you started PR reviewer" };
+  assert.deepEqual(
+    await play([
+      { agents: [agent("running")] },
+      { agents: [agent("done", cleared)] },
+      { agents: [agent("done", done)] },
+      { agents: [agent("running")] },
+      { agents: [agent("done", done)] },
+    ]),
+    [[], [], [], [], ["agent-finished Agent:a1"]],
+  );
+});
+
 test("Enabling a project does not report the agents that finished before", async () => {
   const finished = (updatedAt: string) => ({
     agents: [agent("done", { unread: true, updatedAt })],
