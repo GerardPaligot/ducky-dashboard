@@ -1,11 +1,12 @@
 import { existsSync } from "node:fs";
+import { type Snapshot } from "../shared/schema/snapshot.ts";
 import {
   orchestratorNames,
   type OrchestratorId,
-  type Snapshot,
-} from "../shared/schema.ts";
+} from "../shared/schema/tools.ts";
 import { repository } from "./config.ts";
 import { type Catalog } from "./orchestrators/index.ts";
+import { refuse } from "./route.ts";
 
 const checks: Record<OrchestratorId, string> = {
   paseo: "Check the local Paseo daemon and CLI.",
@@ -27,3 +28,14 @@ export const unknownProject = (tool: OrchestratorId, catalog: Catalog) =>
   catalog.errors.includes(tool)
     ? check(tool)
     : orchestratorNames[tool] + " does not know this project.";
+
+// A tool that does not answer may hide what is missing.
+export const notListed = (catalog: Catalog, error: string) =>
+  catalog.errors.length
+    ? refuse(502, toolErrors(catalog)[catalog.errors[0]]!)
+    : refuse(404, error);
+
+export const agentGone = "This agent is no longer available.";
+
+export const unconfirmed = (tool = "the agent tool") =>
+  `No confirmation from ${tool}. Check the agent before retrying.`;

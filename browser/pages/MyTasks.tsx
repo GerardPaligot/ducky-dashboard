@@ -1,21 +1,17 @@
-import { CircleCheck, CircleDashed } from "lucide-react";
-import type { Snapshot, Task } from "../../shared/schema.ts";
+import { CircleCheck, CircleDashed, ListChecks } from "lucide-react";
+import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { TaskState } from "../components/TaskState.tsx";
 import { Empty } from "../components/ui.tsx";
-import type { Open } from "../lib/navigation.ts";
+import { useDucky } from "../lib/ducky.ts";
+import { type View } from "../lib/view.ts";
 import { taskEntry } from "../lib/work.ts";
 
-export function MyTasks({
-  data,
-  list,
-  matches,
-  open,
-}: {
-  data: Snapshot;
-  list: Task[];
-  matches: (text: string) => boolean;
-  open: Open;
-}) {
+const mine = (data: Snapshot) => data.tasks.filter((t) => !t.linkedOnly);
+
+function MyTasks() {
+  const { data, filter, open } = useDucky();
+  const { matches } = filter;
+  const list = mine(data);
   return (
     <div className="panel">
       {list
@@ -41,3 +37,12 @@ export function MyTasks({
     </div>
   );
 }
+
+export const myTasks: View<"My tasks"> = {
+  name: "My tasks",
+  icon: ListChecks,
+  group: "Delivery",
+  count: (data) => mine(data).length,
+  filter: true,
+  Content: MyTasks,
+};

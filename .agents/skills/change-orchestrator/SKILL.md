@@ -14,6 +14,6 @@ description: Fix or extend how Ducky lists, launches, messages, opens or stops P
 - Never let a launch inherit the calling chat's identity. See the environment cleanup at the top of `orca.ts`.
 - Keep recognizing earlier launches: the label `ducky` in Paseo, the `ducky/` branch in Orca, and `factory` in both from before the rename.
 
-To add a tool, write its adapter, then add its ID and name to `orchestratorId` and `orchestratorNames` in `shared/schema.ts`, its hint to `checks` in `server/messages.ts`, and its factory to `create` in `server/index.ts`. The type checker finds the remaining places.
+To add a tool, write its adapter, then add its ID and name to `orchestratorId` and `orchestratorNames` in `shared/schema/tools.ts`, its hint to `checks` in `server/messages.ts`, and its factory to `create` in `server/index.ts`. The type checker finds the remaining places.
 
 Test with a fake runner, as `orca.test.ts` does. Never launch, message or stop a real agent to test. Finish with the `verify-ducky` skill.

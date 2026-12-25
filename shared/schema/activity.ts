@@ -1,0 +1,32 @@
+import { z } from "zod";
+import { text } from "./basics.ts";
+
+export const activityKind = z.enum([
+  "agent-failed",
+  "agent-waiting",
+  "agent-finished",
+  "pr-failed",
+  "pr-conflicts",
+  "pr-changes",
+  "pr-requested",
+  "pr-approved",
+  "pr-merged",
+  "pr-closed",
+  "task-added",
+  "plan-started",
+  "plan-attention",
+]);
+
+export type ActivityKind = z.infer<typeof activityKind>;
+
+// Something that changed between two refreshes. `item` is the key of its card.
+export const activity = z.object({
+  id: z.number(),
+  at: z.iso.datetime(),
+  kind: activityKind,
+  item: text,
+  title: text,
+  url: text.optional(),
+});
+
+export type Activity = z.infer<typeof activity>;

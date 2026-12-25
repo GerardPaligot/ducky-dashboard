@@ -1,0 +1,66 @@
+/* The updates feed can narrow the list, so its own width decides. */
+.panel:has(.pull) {
+  container-type: inline-size;
+}
+.pull {
+  grid-template-columns: 57px minmax(0, 1fr) 146px 91px 135px;
+}
+.pull code {
+  color: var(--accent);
+}
+.pull .review {
+  grid-column: 5;
+}
+.pull.named code {
+  display: flex;
+  gap: 0.6ch;
+  max-width: 132px;
+}
+.pull.named code span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pull small {
+  display: block;
+  color: var(--dim);
+  font-size: 12px;
+}
+.stack {
+  border-left: 3px solid var(--accent);
+}
+.stack ~ *,
+* ~ .stack,
+.stack .row {
+  border-top: 1px solid var(--stroke);
+}
+.stack p {
+  padding: 9px 16px 9px 13px;
+  color: var(--mid);
+  font-size: 12px;
+}
+.stack .row {
+  padding-left: 13px;
+}
+.stack .row b,
+.neighbour b {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@container (max-width: 859px) {
+  .pull {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .pull .review {
+    grid-column: 1/4;
+    grid-row: 2;
+  }
+  .pull .status {
+    grid-area: 2/2/3/4;
+    justify-self: end;
+  }
+}
+@container (min-width: 860px) {
+  .pull.named {
+    grid-template-columns: 132px minmax(0, 1fr) 146px 91px 135px;
+  }
+}

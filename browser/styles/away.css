@@ -1,0 +1,13 @@
+.away {
+  grid-template-columns: 150px minmax(0, 1fr) auto 16px;
+}
+@media (max-width: 670px) {
+  .away {
+    grid-template-columns: minmax(0, 1fr) auto 16px;
+    row-gap: 4px;
+  }
+  .away b {
+    order: 1;
+    grid-column: 1 / -1;
+  }
+}

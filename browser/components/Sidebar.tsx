@@ -1,52 +1,22 @@
-import {
-  ArrowRight,
-  Boxes,
-  CircleCheck,
-  FolderGit2,
-  Folders,
-  GitBranch,
-  GitPullRequest,
-  Inbox,
-  LayoutDashboard,
-  ListChecks,
-  MonitorPause,
-  Settings2,
-  TriangleAlert,
-  type LucideIcon,
-} from "lucide-react";
-import { orchestratorId, type Snapshot } from "../../shared/schema.ts";
+import { ArrowRight, Boxes, FolderGit2 } from "lucide-react";
+import { orchestratorId } from "../../shared/schema/tools.ts";
 import { demoMode } from "../lib/connection.ts";
+import { useDucky } from "../lib/ducky.ts";
 import { sources } from "../lib/labels.ts";
-import { pages, type Page } from "../lib/navigation.ts";
+import { type Page } from "../lib/navigation.ts";
+import { type View } from "../lib/view.ts";
+import { pages } from "../pages/index.ts";
 import { Status } from "./ui.tsx";
-
-const icons: Record<Page, LucideIcon> = {
-  Overview: LayoutDashboard,
-  Projects: Folders,
-  Settings: Settings2,
-  Attention: Inbox,
-  "My tasks": ListChecks,
-  "Pull requests": GitPullRequest,
-  Reviews: CircleCheck,
-  Worktrees: GitBranch,
-  Crashes: TriangleAlert,
-  ANRs: MonitorPause,
-};
 
 export function Sidebar({
   page,
-  go,
-  counts,
-  data,
   unknown,
 }: {
   page: Page;
-  go: (page: Page) => void;
-  counts: Record<Page, number>;
-  data: Snapshot;
   // Nothing is known about the sources yet, or any more.
   unknown: boolean;
 }) {
+  const { data, go } = useDucky();
   const { errors } = data;
   // A tool that is not installed reports nothing, so it has no status.
   const shownSources = Object.entries(sources).filter(([id]) => {
@@ -72,32 +42,20 @@ export function Sidebar({
         <strong>Ducky</strong>
       </div>
       <nav>
-        {pages.map((p) => {
-          const Icon = icons[p];
-          const group = (
-            {
-              Overview: "Workspace",
-              "My tasks": "Delivery",
-              Crashes: "Play Console",
-              Settings: "Configuration",
-            } as Partial<Record<Page, string>>
-          )[p];
+        {pages.map(({ name, icon: Icon, group, count, tone }: View<Page>) => {
+          const items = count?.(data) ?? 0;
           return (
-            <div key={p}>
+            <div key={name}>
               {group && <div className="label">{group}</div>}
               <button
-                aria-label={p}
-                title={p}
-                aria-current={page === p ? "page" : undefined}
-                onClick={() => go(p)}
+                aria-label={name}
+                title={name}
+                aria-current={page === name ? "page" : undefined}
+                onClick={() => go(name)}
               >
                 <Icon />
-                <span>{p}</span>
-                {counts[p] > 0 && (
-                  <code className={p === "Attention" ? "waiting" : ""}>
-                    {counts[p]}
-                  </code>
-                )}
+                <span>{name}</span>
+                {items > 0 && <code className={tone ?? ""}>{items}</code>}
               </button>
             </div>
           );

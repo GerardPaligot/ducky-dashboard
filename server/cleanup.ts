@@ -2,17 +2,19 @@ import { existsSync } from "node:fs";
 import { lstat, readdir, readFile } from "node:fs/promises";
 import { basename, isAbsolute, join, resolve, sep } from "node:path";
 import { worktreeReasons } from "../shared/launch.ts";
+import { type Assignment } from "../shared/schema/launch.ts";
+import { type Publication } from "../shared/schema/publish.ts";
 import {
   orchestratorId,
   orchestratorNames,
-  worktreeList,
-  type Assignment,
   type OrchestratorId,
-  type Publication,
+} from "../shared/schema/tools.ts";
+import {
+  worktreeList,
   type Worktree,
   type WorktreeList,
   type WorktreeRemoval,
-} from "../shared/schema.ts";
+} from "../shared/schema/worktrees.ts";
 import { expandHome, repository as followed } from "./config.ts";
 import { toolNames } from "./messages.ts";
 import {

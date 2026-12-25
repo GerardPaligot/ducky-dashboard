@@ -1,4 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
+import { Settings2 } from "lucide-react";
 import { useState } from "react";
 import { Devices } from "../components/Devices.tsx";
 import { PlanSwitch } from "../components/Plans.tsx";
@@ -8,51 +9,27 @@ import {
   defaultOrchestrator,
   saveDefaultOrchestrator,
 } from "../components/OrchestratorSelect.tsx";
-import { remote, save } from "../lib/connection.ts";
+import { Version } from "../components/Version.tsx";
+import { demoMode, remote, send } from "../lib/connection.ts";
+import { useDucky } from "../lib/ducky.ts";
+import { useSaved } from "../lib/saved.ts";
+import { type View } from "../lib/view.ts";
 import {
   orchestratorId,
   orchestratorNames,
-  type DuckyProject,
-  type Snapshot,
-} from "../../shared/schema.ts";
+} from "../../shared/schema/tools.ts";
 
-export type ConfigProps = {
-  data: Snapshot;
-  simulate?: (update: (old: Snapshot) => Snapshot) => void;
-  saved: (project?: DuckyProject) => void;
-};
-
-export function Settings({
-  data,
-  simulate,
-  saved,
-  pause,
-}: ConfigProps & {
-  // Absent while a change is being saved.
-  pause?: (paused: boolean) => void;
-}) {
+function Settings() {
+  const { data } = useDucky();
+  const saved = useSaved();
   const all = data.sources ?? [];
-  const demo = !!simulate;
-  const [preferred, setPreferred] = useState(() => defaultOrchestrator(demo));
+  const [preferred, setPreferred] = useState(defaultOrchestrator);
   const enabled = all.filter((p) => p.enabled).map((p) => p.id);
   const [draft, setDraft] = useState<string[]>();
   const ids = draft ?? enabled;
   const mutation = useMutation({
-    mutationFn: async () => {
-      if (simulate)
-        simulate((old) => ({
-          ...old,
-          sources: old.sources?.map((p) => ({
-            ...p,
-            enabled: ids.includes(p.id),
-          })),
-        }));
-      else
-        await save("/api/selection", data.csrf, {
-          ids,
-          listed: all.map((p) => p.id),
-        });
-    },
+    mutationFn: () =>
+      send("/api/selection", { ids, listed: all.map((p) => p.id) }),
     onSuccess: () => saved(),
   });
   return (
@@ -128,12 +105,22 @@ export function Settings({
         value={preferred}
         onChange={(value) => {
           setPreferred(value);
-          saveDefaultOrchestrator(demo, value);
+          saveDefaultOrchestrator(value);
         }}
       />
-      {data.plans && <PlanSwitch paused={data.plans.paused} pause={pause} />}
-      {!demo && !remote && <Devices csrf={data.csrf} />}
-      {(demo || remote) && <Notifications csrf={data.csrf} demo={demo} />}
+      {data.plans && <PlanSwitch paused={data.plans.paused} />}
+      {!remote && <Devices />}
+      {(demoMode || remote) && <Notifications />}
+      <Version />
     </>
   );
 }
+
+export const settings: View<"Settings"> = {
+  name: "Settings",
+  icon: Settings2,
+  group: "Configuration",
+  hasAddress: true,
+  noRun: true,
+  Content: Settings,
+};

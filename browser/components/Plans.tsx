@@ -1,18 +1,15 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { ChevronRight, Play, X } from "lucide-react";
-import {
-  orchestratorNames,
-  profiles,
-  providerNames,
-  type Condition,
-  type DuckyProject,
-  type Plan,
-  type PlanRequest,
-} from "../../shared/schema.ts";
+import { type Condition, type Plan } from "../../shared/schema/plans.ts";
+import { profiles } from "../../shared/schema/profiles.ts";
+import { orchestratorNames, providerNames } from "../../shared/schema/tools.ts";
 import { conditionLabel } from "../../shared/plans.ts";
 import { taskLabel } from "../../shared/tasks.ts";
-import { type Open } from "../lib/navigation.ts";
-import { age, planEntry, planStatus } from "../lib/work.ts";
+import { meetCondition } from "../demo/routes/plans.ts";
+import { demoMode } from "../lib/connection.ts";
+import { useDucky } from "../lib/ducky.ts";
+import { usePlanning, type Planning } from "../lib/plans.ts";
+import { age, planEntry, planStatus, projectFor } from "../lib/work.ts";
 import { Section, Status } from "./ui.tsx";
 
 const kinds: Record<Condition["type"], [label: string, item: string]> = {
@@ -78,16 +75,12 @@ export function ConditionPicker({
   );
 }
 
-type Act = (value: PlanRequest) => void;
-
 function PlanButtons({
   plan,
-  busy,
-  act,
+  planning: { busy, act },
 }: {
   plan: Plan;
-  busy: boolean;
-  act: Act;
+  planning: Planning;
 }) {
   const unconfirmed = plan.state.kind === "unconfirmed";
   return (
@@ -114,21 +107,11 @@ function PlanButtons({
   );
 }
 
-export function PlannedAgents({
-  plans,
-  paused,
-  busy,
-  open,
-  act,
-  settings,
-}: {
-  plans: Plan[];
-  paused: boolean;
-  busy: boolean;
-  open: Open;
-  act: Act;
-  settings: () => void;
-}) {
+export function PlannedAgents() {
+  const { data, go, open } = useDucky();
+  const planning = usePlanning({ notice: true });
+  const { list: plans, paused } = data.plans ?? { list: [], paused: false };
+  if (!plans.length) return null;
   return (
     <Section title="Planned agents" count={plans.length}>
       {paused && (
@@ -136,7 +119,7 @@ export function PlannedAgents({
           <span className="waiting">
             Planned starts are paused. Nothing starts by itself.
           </span>
-          <button className="textbtn" onClick={settings}>
+          <button className="textbtn" onClick={() => go("Settings")}>
             Open Settings
           </button>
         </div>
@@ -157,7 +140,7 @@ export function PlannedAgents({
               <ChevronRight />
             </button>
             <div className="plan-buttons">
-              <PlanButtons plan={plan} busy={busy} act={act} />
+              <PlanButtons plan={plan} planning={planning} />
             </div>
           </div>
         );
@@ -168,23 +151,16 @@ export function PlannedAgents({
 
 export function PlanDetails({
   plan,
-  paused,
-  project,
-  busy,
-  act,
-  change,
-  meet,
+  planning,
 }: {
   plan: Plan;
-  paused: boolean;
-  // Absent when the project is hidden.
-  project?: DuckyProject;
-  busy: boolean;
-  act: Act;
-  change: () => void;
-  // Only in the demo.
-  meet?: () => void;
+  planning: Planning;
 }) {
+  const { data, finish, go, show } = useDucky();
+  const { busy } = planning;
+  const paused = !!data.plans?.paused;
+  // Absent when the project is hidden.
+  const project = projectFor(planEntry(plan), data);
   const { request, state } = plan;
   const { tone, label, detail } = planStatus(plan, paused);
   const facts = [
@@ -213,18 +189,29 @@ export function PlanDetails({
         </p>
       )}
       <div className="flex flex-wrap gap-2 my-4">
-        <PlanButtons plan={plan} busy={busy} act={act} />
+        <PlanButtons plan={plan} planning={planning} />
         {state.kind !== "unconfirmed" && (
           <button
             className="secondary"
             disabled={busy || !project}
-            onClick={change}
+            onClick={() => {
+              // The project page holds the tasks that the form needs.
+              go("Projects", project!.id);
+              finish({ kind: "launch", profile: request.profile, plan });
+            }}
           >
             Change
           </button>
         )}
-        {meet && state.kind === "waiting" && (
-          <button className="secondary" disabled={busy} onClick={meet}>
+        {demoMode && state.kind === "waiting" && (
+          <button
+            className="secondary"
+            disabled={busy}
+            onClick={() => {
+              meetCondition(plan.id);
+              show();
+            }}
+          >
             Simulate: condition met
           </button>
         )}
@@ -250,13 +237,8 @@ export function PlanDetails({
   );
 }
 
-export function PlanSwitch({
-  paused,
-  pause,
-}: {
-  paused: boolean;
-  pause?: (paused: boolean) => void;
-}) {
+export function PlanSwitch({ paused }: { paused: boolean }) {
+  const { act, busy } = usePlanning({ notice: true });
   return (
     <>
       <h2 className="mt-6">
@@ -269,8 +251,8 @@ export function PlanSwitch({
             type="checkbox"
             role="switch"
             checked={!paused}
-            disabled={!pause}
-            onChange={(e) => pause?.(!e.target.checked)}
+            disabled={busy}
+            onChange={(e) => act({ type: "pause", paused: !e.target.checked })}
           />
           <span>
             <b>Start planned agents</b>

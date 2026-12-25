@@ -1,0 +1,120 @@
+import { type Agent } from "../../../shared/schema/agents.ts";
+import {
+  type LaunchModel,
+  type LaunchRequest,
+} from "../../../shared/schema/launch.ts";
+import { profiles } from "../../../shared/schema/profiles.ts";
+import { type Snapshot } from "../../../shared/schema/snapshot.ts";
+import { type Provider } from "../../../shared/schema/tools.ts";
+import { ago } from "../data/basics.ts";
+import { type Call, type Route } from "../route.ts";
+import { change, read } from "../state.ts";
+import { finishFix } from "./conflicts.ts";
+
+const models: Record<Provider, LaunchModel[]> = {
+  codex: [
+    {
+      id: "demo-codex",
+      model: "Codex demo",
+      thinkingOptionIds: ["low", "high"],
+    },
+    { id: "demo-fast", model: "Fast demo", thinkingOptionIds: [] },
+  ],
+  claude: [
+    {
+      id: "demo-claude",
+      model: "Claude demo",
+      thinkingOptionIds: ["medium", "high"],
+    },
+  ],
+};
+
+// Adds the agent of a launch, or sends the work to one that exists.
+export function startAgent(data: Snapshot, launch: LaunchRequest): Snapshot {
+  const {
+    requestId,
+    taskId,
+    projectId,
+    profile,
+    provider,
+    prNumber,
+    revision,
+  } = launch;
+  const previous = data.agents.find(
+    (agent) => agent.id === launch.existingAgentId,
+  );
+  const host =
+    previous ??
+    data.agents.find(
+      (a) => launch.worktreeId && a.workspace?.id === launch.worktreeId,
+    );
+  const agentId = previous?.id ?? "demo-" + requestId;
+  const createdAt = ago(0);
+  const run: Agent = {
+    ...previous,
+    id: agentId,
+    orchestrator: launch.orchestrator,
+    canStop: launch.orchestrator === "paseo",
+    canOpen: launch.orchestrator === "orca",
+    launchId: requestId,
+    title: previous?.title ?? profiles.find((p) => p.id === profile)!.label,
+    provider,
+    account: launch.account ?? previous?.account,
+    unread: false,
+    stage: "Starting",
+    updatedAt: createdAt,
+    status: "running",
+    taskId: taskId ?? previous?.taskId,
+    prNumber: prNumber ?? previous?.prNumber,
+    branch: host?.branch,
+    workspace: host?.workspace ?? {
+      id: agentId,
+      name: data.projects!.find((p) => p.id === projectId)!.workspaceName,
+    },
+  };
+  return {
+    ...data,
+    agents: [run, ...data.agents.filter((agent) => agent.id !== agentId)],
+    assignments: [
+      {
+        requestId,
+        taskId,
+        projectId,
+        profile,
+        orchestrator: launch.orchestrator,
+        provider,
+        model: launch.model,
+        reasoning: launch.reasoning,
+        prNumber,
+        revision,
+        worktreeId: launch.worktreeId,
+        agentId,
+        workspaceId: run.workspace?.id,
+        createdAt,
+        status: "started",
+        comparison: launch.comparison,
+        instructions: launch.instructions,
+        includeRelated: launch.includeRelated,
+      },
+      ...(data.assignments ?? []),
+    ],
+  };
+}
+
+export const launch: Route[] = [
+  {
+    method: "GET",
+    path: "/api/models",
+    answer: ({ query }) => models[query.get("provider") as Provider],
+  },
+  {
+    method: "POST",
+    path: "/api/launch",
+    answer({ value }: Call<LaunchRequest>) {
+      change((old) => startAgent(old, value));
+      if (value.profile === "conflict-fixer")
+        setTimeout(finishFix, 4000, value);
+      return { assignment: read().assignments![0] };
+    },
+  },
+];

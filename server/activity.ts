@@ -1,11 +1,8 @@
 import { agentNeeds, prNeeds } from "../shared/attention.ts";
 import { repositoryOf } from "../shared/links.ts";
-import {
-  type Activity,
-  type ActivityKind,
-  type PR,
-  type Snapshot,
-} from "../shared/schema.ts";
+import { type Activity, type ActivityKind } from "../shared/schema/activity.ts";
+import { type PR } from "../shared/schema/pulls.ts";
+import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { planItem } from "../shared/plans.ts";
 import { issueRepository, taskName } from "../shared/tasks.ts";
 

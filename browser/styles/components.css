@@ -1,0 +1,218 @@
+.label {
+  padding: 0 10px;
+  margin: 26px 0 8px;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 1.4px;
+  font-weight: 550;
+}
+.primary {
+  font-weight: 550;
+  color: var(--on);
+  background: var(--primary);
+  padding: 7px 12px;
+}
+.primary:hover {
+  background: var(--primary);
+  color: var(--on);
+  filter: brightness(0.93);
+}
+.heading,
+.line,
+.toast,
+.checks,
+.status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.heading,
+.line {
+  justify-content: space-between;
+}
+.heading {
+  margin-bottom: 18px;
+  gap: 16px;
+}
+.heading input {
+  width: min(40%, 220px);
+  background: var(--card);
+}
+.textbtn {
+  padding: 6px 0 6px 10px;
+  color: var(--dim);
+  font-size: 12px;
+  font-weight: 450;
+}
+.textbtn:hover {
+  background: none;
+  color: var(--accent);
+}
+.textbtn svg {
+  width: 14px;
+}
+.panel {
+  border: 1px solid var(--stroke);
+  border-radius: 8px;
+  background: var(--card);
+  overflow: hidden;
+}
+.status,
+.checks {
+  font-size: 12px;
+  gap: 7px;
+  color: var(--tone, var(--mid));
+  max-width: 100%;
+  overflow: hidden;
+}
+.status i {
+  width: 6px;
+  height: 6px;
+  background: var(--tone, var(--dim));
+  border-radius: 50%;
+  flex: none;
+}
+.failed,
+.changes {
+  --tone: var(--red);
+  color: var(--tone);
+}
+.waiting,
+.pending,
+.requested {
+  --tone: var(--orange);
+  color: var(--tone);
+}
+.running,
+.blue {
+  --tone: var(--sky);
+  color: var(--tone);
+}
+.done,
+.approved,
+.passed {
+  --tone: var(--green);
+  color: var(--tone);
+}
+.clay {
+  color: var(--clay);
+}
+.row {
+  width: 100%;
+  min-height: 42px;
+  border-radius: 0;
+  padding: 9px 16px;
+  gap: 15px;
+  font-size: 12px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+.row + .row,
+.popup .row {
+  border-top: 1px solid var(--stroke);
+}
+.row > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.row b {
+  font-weight: 460;
+  color: var(--text);
+  font-size: 13px;
+}
+.row > svg:last-child {
+  color: var(--dim);
+  width: 14px;
+}
+.session {
+  display: flex;
+  align-items: center;
+}
+.session + .session,
+.cols + .session {
+  border-top: 1px solid var(--stroke);
+}
+.session .row {
+  min-width: 0;
+}
+.session .agent-tasks {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.agent-tasks {
+  display: grid;
+  gap: 4px;
+  color: var(--mid);
+  font-size: 12px;
+  font-weight: 400;
+}
+.agent-link {
+  color: var(--accent);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.session .agent-link {
+  flex: none;
+  width: 132px;
+}
+.cols {
+  min-height: 32px;
+  color: var(--dim);
+  padding-block: 7px;
+  font-size: 11px;
+  background: color-mix(in srgb, var(--hover) 50%, transparent);
+}
+.empty,
+.muted {
+  color: var(--dim);
+  font-size: 12px;
+  margin-bottom: 10px;
+}
+.empty {
+  text-align: center;
+  padding: 32px 12px;
+  margin: 0;
+}
+.warning {
+  padding: 12px 16px;
+  border: 1px solid var(--stroke);
+  border-radius: 6px;
+  color: var(--orange);
+  margin-bottom: 16px;
+  overflow-wrap: anywhere;
+}
+.toast {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--card);
+  padding: 12px 20px;
+  border-radius: 6px;
+  border: 1px solid var(--stroke);
+  box-shadow: 0 8px 32px #0002;
+  /* A panel fills a phone, so its notices go above it. */
+  z-index: 1;
+  pointer-events: none;
+}
+@media (max-width: 670px) {
+  .row {
+    gap: 7px;
+    padding: 10px;
+  }
+  .session {
+    flex-direction: column;
+    align-items: start;
+  }
+  .session .agent-link {
+    margin: 0 10px 8px;
+  }
+  .session .row {
+    width: 100%;
+  }
+  .cols {
+    display: none;
+  }
+}

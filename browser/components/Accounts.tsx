@@ -1,59 +1,43 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { accountFor } from "../../shared/launch.ts";
+import { accountChoices } from "../../shared/schema/accounts.ts";
+import { type Agent } from "../../shared/schema/agents.ts";
 import {
-  accountChoices,
   orchestratorNames,
   provider as knownProvider,
   providerNames,
-  type Agent,
   type OrchestratorId,
   type Provider,
-} from "../../shared/schema.ts";
-import { save } from "../lib/connection.ts";
-import { demoAccounts, saveDemoAccount } from "../lib/demo.ts";
+} from "../../shared/schema/tools.ts";
+import { read, send } from "../lib/connection.ts";
 
 // Where the default account comes from: a checkout, or wherever a run starts.
 export type Place = { project: string } | { run: string };
 
-async function readAccounts(
+const readAccounts = (
   orchestrator: OrchestratorId,
   provider: Provider,
-  demo: boolean,
+  signal: AbortSignal,
   place?: Place,
-  signal?: AbortSignal,
-) {
-  if (demo)
-    return demoAccounts(
-      orchestrator,
-      provider,
-      place && ("project" in place ? place.project : "mobile"),
-    );
-  const response = await fetch(
+) =>
+  read(
     "/api/accounts?" +
       new URLSearchParams({ orchestrator, provider, ...place }),
-    { signal },
+    accountChoices,
+    { signal, failure: "Cannot load the accounts." },
   );
-  const body = await response.json();
-  if (!response.ok)
-    throw new Error(
-      typeof body.error === "string" ? body.error : "Cannot load the accounts.",
-    );
-  return accountChoices.parse(body);
-}
 
 export function useAccount({
   orchestrator,
   provider,
   place,
-  demo,
   enabled,
   initial = "",
 }: {
   orchestrator: OrchestratorId;
   provider: Provider;
   place: Place;
-  demo: boolean;
   enabled: boolean;
   // The account of a plan that is being changed.
   initial?: string;
@@ -63,12 +47,12 @@ export function useAccount({
   // Read once for each form and after a refusal, so the choice cannot change under the user.
   const query = useQuery({
     enabled,
-    queryKey: ["accounts", orchestrator, provider, place, demo],
+    queryKey: ["accounts", orchestrator, provider, place],
     gcTime: 0,
     staleTime: Infinity,
     retry: false,
     queryFn: ({ signal }) =>
-      readAccounts(orchestrator, provider, demo, place, signal),
+      readAccounts(orchestrator, provider, signal, place),
   });
   const picked = (choice.scope === scope && choice.id) || undefined;
   return {
@@ -91,12 +75,8 @@ export const OrcaNote = ({ provider }: { provider: Provider }) => (
 
 export function AccountField({
   choice,
-  csrf,
-  demo,
 }: {
   choice: ReturnType<typeof useAccount>;
-  csrf?: string;
-  demo: boolean;
 }) {
   const { orchestrator, provider, query, account, pick } = choice;
   const tool = orchestratorNames[orchestrator];
@@ -107,8 +87,7 @@ export function AccountField({
       const sourceId = query.data?.sourceId;
       if (!sourceId) return;
       const value = { sourceId, orchestrator, provider, account: id };
-      if (demo) saveDemoAccount(value);
-      else await save("/api/accounts", csrf, value);
+      await send("/api/accounts", value);
       await query.refetch();
     },
   });
@@ -195,7 +174,7 @@ export function AccountField({
   );
 }
 
-export function AgentAccount({ agent, demo }: { agent: Agent; demo: boolean }) {
+export function AgentAccount({ agent }: { agent: Agent }) {
   const { orchestrator, account } = agent;
   const { data: provider } = knownProvider.safeParse(
     agent.provider.split("/")[0].toLowerCase(),
@@ -203,11 +182,10 @@ export function AgentAccount({ agent, demo }: { agent: Agent; demo: boolean }) {
   const known = !!provider && !!account;
   const query = useQuery({
     enabled: known,
-    queryKey: ["account-names", orchestrator, provider, demo],
+    queryKey: ["account-names", orchestrator, provider],
     staleTime: 60000,
     retry: false,
-    queryFn: ({ signal }) =>
-      readAccounts(orchestrator, provider!, demo, undefined, signal),
+    queryFn: ({ signal }) => readAccounts(orchestrator, provider!, signal),
   });
   if (!known) return <>Account unknown</>;
   if (query.isPending) return <>Loading account…</>;

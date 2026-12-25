@@ -1,6 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
-import { plan, type Plan, type PlanState } from "../../shared/schema.ts";
+import { plan, type Plan, type PlanState } from "../../shared/schema/plans.ts";
 
 export function openPlans(path: string) {
   const db = new DatabaseSync(path);

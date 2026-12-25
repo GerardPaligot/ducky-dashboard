@@ -1,0 +1,68 @@
+.attention {
+  grid-template-columns: 155px minmax(0, 1fr) auto auto;
+}
+.attention > span:first-child {
+  white-space: normal;
+}
+.attention b {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.board {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr));
+  gap: 14px;
+}
+.board > div > div {
+  margin-bottom: 8px;
+  border: 1px solid var(--stroke);
+  border-radius: 7px;
+  background: var(--card);
+}
+.board footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+}
+.board footer > * {
+  margin: 0 5px 5px;
+  padding: 4px 6px;
+  color: var(--accent);
+  font-size: 12px;
+}
+.board > div > div > button {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  padding: 9px 11px;
+  background: var(--card);
+  overflow-wrap: anywhere;
+}
+.board button:hover {
+  background: var(--hover);
+  border-color: var(--dim);
+}
+.board button b {
+  font-weight: 490;
+  color: var(--text);
+}
+.board .line {
+  padding-top: 5px;
+  border-top: 1px solid var(--stroke);
+}
+@media (max-width: 670px) {
+  .attention {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .attention code {
+    display: none;
+  }
+  .attention b {
+    grid-column: 1/4;
+    grid-row: 2;
+  }
+  .attention svg:last-child {
+    justify-self: end;
+  }
+}

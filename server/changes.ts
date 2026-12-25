@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { lstat, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { type AgentChanges, type FilePatch } from "../shared/schema.ts";
+import { type AgentChanges, type FilePatch } from "../shared/schema/changes.ts";
 import { defaultBranch } from "./orchestrators/index.ts";
 
 const execute = promisify(execFile);

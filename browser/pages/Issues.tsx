@@ -1,17 +1,23 @@
-import type { Issue } from "../../shared/schema.ts";
+import { MonitorPause, TriangleAlert } from "lucide-react";
+import { type Issue } from "../../shared/schema/issues.ts";
+import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { Empty } from "../components/ui.tsx";
-import type { Open } from "../lib/navigation.ts";
+import { useDucky } from "../lib/ducky.ts";
+import { type View } from "../lib/view.ts";
 import { issueEntry } from "../lib/work.ts";
 
+const only = ({ issues }: Snapshot, kind: Issue["kind"]) =>
+  issues.filter((i) => i.kind === kind);
+
 export function Issues({
-  list,
-  overview,
-  open,
+  list: all,
+  overview = false,
 }: {
   list: Issue[];
-  overview: boolean;
-  open: Open;
+  overview?: boolean;
 }) {
+  const { filter, open } = useDucky();
+  const list = all.filter((i) => filter.matches(i.title + " " + i.version));
   return (
     <section>
       {overview && <h2>Stability</h2>}
@@ -39,3 +45,20 @@ export function Issues({
     </section>
   );
 }
+
+export const crashes: View<"Crashes"> = {
+  name: "Crashes",
+  icon: TriangleAlert,
+  group: "Play Console",
+  count: (data) => only(data, "crash").length,
+  filter: true,
+  Content: () => <Issues list={only(useDucky().data, "crash")} />,
+};
+
+export const anrs: View<"ANRs"> = {
+  name: "ANRs",
+  icon: MonitorPause,
+  count: (data) => only(data, "anr").length,
+  filter: true,
+  Content: () => <Issues list={only(useDucky().data, "anr")} />,
+};

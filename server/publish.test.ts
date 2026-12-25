@@ -6,7 +6,8 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { request as call } from "node:http";
 import { join } from "node:path";
 import { publicationState, publishPrompt } from "../shared/publish.ts";
-import { type Agent, type Snapshot } from "../shared/schema.ts";
+import { type Agent } from "../shared/schema/agents.ts";
+import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { queue } from "../browser/lib/work.ts";
 import { fixture, serve, type Fixture } from "./worktrees.fixture.ts";
 

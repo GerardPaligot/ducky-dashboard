@@ -3,13 +3,11 @@ import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  type Agent,
-  type DuckyProject,
-  type PR,
-  type Snapshot,
-  type Task,
-} from "../shared/schema.ts";
+import { type Agent } from "../shared/schema/agents.ts";
+import { type DuckyProject } from "../shared/schema/projects.ts";
+import { type PR } from "../shared/schema/pulls.ts";
+import { type Snapshot } from "../shared/schema/snapshot.ts";
+import { type Task } from "../shared/schema/tasks.ts";
 import { compare, type Seen } from "./activity.ts";
 import { messageFor } from "./push.ts";
 import { openActivity } from "./storage/activity.ts";

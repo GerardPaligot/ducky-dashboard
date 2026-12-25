@@ -1,5 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
-import { type PR } from "../../shared/schema.ts";
+import { type PR } from "../../shared/schema/pulls.ts";
 
 // What GitHub does not always say about a pull request, and what the owner hid.
 export function openPulls(path: string) {

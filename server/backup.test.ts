@@ -1,4 +1,4 @@
-import { unwatched } from "./fixture.ts";
+import { fakeServices } from "./services.fixture.ts";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -12,10 +12,10 @@ test("Watching keeps a daily copy, and a failure shows until it works", async (t
   const folder = mkdtempSync(join(tmpdir(), "ducky-daily-"));
   t.after(() => rmSync(folder, { recursive: true }));
   const { local, observe } = createDucky({
+    ...fakeServices,
     ...createSources(async () => {
       throw Error("offline");
     }),
-    ...unwatched,
     dbPath: join(folder, "test.sqlite"),
     orchestrators: [],
   });

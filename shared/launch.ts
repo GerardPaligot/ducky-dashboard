@@ -1,21 +1,18 @@
+import { type Account, type AccountChoices } from "./schema/accounts.ts";
+import { type Agent } from "./schema/agents.ts";
+import { id } from "./schema/basics.ts";
+import { type Assignment, type LaunchRequest } from "./schema/launch.ts";
+import { profiles, type ProfileId } from "./schema/profiles.ts";
+import { type Publication } from "./schema/publish.ts";
+import { type PR } from "./schema/pulls.ts";
+import { type GlobalRequest } from "./schema/runs.ts";
+import { type Snapshot } from "./schema/snapshot.ts";
 import {
-  id,
   orchestratorNames,
-  profiles,
   provider,
-  type Account,
-  type AccountChoices,
-  type Agent,
-  type Assignment,
-  type GlobalRequest,
-  type LaunchRequest,
   type OrchestratorId,
-  type PR,
-  type ProfileId,
   type Provider,
-  type Publication,
-  type Snapshot,
-} from "./schema.ts";
+} from "./schema/tools.ts";
 import { taskInstruction, trackerNames, trackerOf } from "./tasks.ts";
 
 // The branch of a launch, which its pull request keeps.

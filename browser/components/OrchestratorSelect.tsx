@@ -2,16 +2,15 @@ import {
   orchestratorId,
   orchestratorNames,
   type OrchestratorId,
-} from "../../shared/schema.ts";
+} from "../../shared/schema/tools.ts";
+import { stored } from "../lib/connection.ts";
 
-const defaultKey = (demo: boolean) =>
-  `ducky.${demo ? "demo" : "live"}.orchestrator`;
+const defaultKey = stored("orchestrator");
 
-export function defaultOrchestrator(demo: boolean): OrchestratorId {
+export function defaultOrchestrator(): OrchestratorId {
   try {
     return (
-      orchestratorId.safeParse(localStorage.getItem(defaultKey(demo))).data ??
-      "paseo"
+      orchestratorId.safeParse(localStorage.getItem(defaultKey)).data ?? "paseo"
     );
   } catch {
     return "paseo";
@@ -20,16 +19,15 @@ export function defaultOrchestrator(demo: boolean): OrchestratorId {
 
 // The tool a form starts with. After that, only the user changes it.
 export function firstOrchestrator(
-  demo: boolean,
   tools: readonly OrchestratorId[],
 ): OrchestratorId {
-  const preferred = defaultOrchestrator(demo);
+  const preferred = defaultOrchestrator();
   return tools.includes(preferred) ? preferred : (tools[0] ?? preferred);
 }
 
-export function saveDefaultOrchestrator(demo: boolean, value: OrchestratorId) {
+export function saveDefaultOrchestrator(value: OrchestratorId) {
   try {
-    localStorage.setItem(defaultKey(demo), value);
+    localStorage.setItem(defaultKey, value);
   } catch {
     // The choice then lasts until the page reloads.
   }

@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { connect, requestLinks } from "./connections.ts";
 import { agentPR, workspaceLinks, taskPRs } from "../shared/links.ts";
-import { type Agent, type Snapshot } from "../shared/schema.ts";
+import { type Agent } from "../shared/schema/agents.ts";
+import { type Snapshot } from "../shared/schema/snapshot.ts";
 
 const agent: Agent = {
   orchestrator: "paseo",

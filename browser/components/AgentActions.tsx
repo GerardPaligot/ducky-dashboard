@@ -1,23 +1,21 @@
 import { Bot, Plus } from "lucide-react";
 import { type ReactNode } from "react";
+import { useDucky } from "../lib/ducky.ts";
 import { type Entry } from "../lib/work.ts";
 import { canFixFeedback, eligibleAgents } from "../../shared/launch.ts";
+import { type Plan } from "../../shared/schema/plans.ts";
+import { type ProfileId } from "../../shared/schema/profiles.ts";
+import { type DuckyProject } from "../../shared/schema/projects.ts";
+import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import {
   orchestratorId,
   orchestratorNames,
-  type DuckyProject,
-  type LaunchRequest,
-  type Plan,
-  type ProfileId,
-  type Snapshot,
-} from "../../shared/schema.ts";
-
-export type Context = { data: Snapshot; project: DuckyProject; demo: boolean };
+} from "../../shared/schema/tools.ts";
 
 type Source = Extract<Entry, { kind: "PR" | "Agent" }>;
 
+// What the form of a new agent starts with.
 export type Draft = {
-  kind: "launch";
   profile: ProfileId;
   source?: Source;
   // The panel to return to, when it is not the one of `source`.
@@ -27,8 +25,6 @@ export type Draft = {
   // The plan that this form changes.
   plan?: Plan;
 };
-
-export type Launch = LaunchRequest & { prompt: string };
 
 export const feedback =
   "The agent reads the latest PR comments and applies valid fixes. It can push to the PR branch only if verification passes. Then it can answer and resolve robot comments with your GitHub account. It never answers a person.";
@@ -54,14 +50,15 @@ export function AgentActions({
   data,
   project,
   source,
-  show,
   children,
-}: Pick<Context, "data" | "project"> & {
+}: {
+  data: Snapshot;
+  project: DuckyProject;
   // More buttons.
   children?: ReactNode;
   source?: Source;
-  show: (draft: Draft) => void;
 }) {
+  const { show } = useDucky();
   const pr = source?.kind === "PR" ? source.value : undefined;
   // The server refuses reuse while a tool cannot be checked.
   const unchecked = orchestratorId.options.filter((id) => data.errors[id]);

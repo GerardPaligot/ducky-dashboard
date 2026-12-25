@@ -2,7 +2,7 @@ import { useMutation } from "@tanstack/react-query";
 import { KeyRound, MonitorPause } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { createPortal } from "react-dom";
-import { save } from "../lib/connection.ts";
+import { send } from "../lib/connection.ts";
 
 function Screen({ children }: { children: ReactNode }) {
   return <div className="full-screen">{children}</div>;
@@ -28,7 +28,7 @@ export function Offline() {
 export function PairDevice({ paired }: { paired: () => void }) {
   const [key, setKey] = useState("");
   const pair = useMutation({
-    mutationFn: () => save("/api/pair", undefined, { key }),
+    mutationFn: () => send("/api/pair", { key }),
     onSuccess: paired,
   });
   return (

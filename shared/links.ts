@@ -1,4 +1,7 @@
-import { type Agent, type PR, type Snapshot, type Task } from "./schema.ts";
+import { type Agent } from "./schema/agents.ts";
+import { type PR } from "./schema/pulls.ts";
+import { type Snapshot } from "./schema/snapshot.ts";
+import { type Task } from "./schema/tasks.ts";
 
 export const repositoryOf = (url: string) =>
   url

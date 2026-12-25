@@ -1,7 +1,9 @@
 import { ArrowUpRight, Check, ChevronRight } from "lucide-react";
 import { useState } from "react";
 import { activityLabels } from "../../shared/attention.ts";
-import { type Activity, type ActivityKind } from "../../shared/schema.ts";
+import { type ActivityKind } from "../../shared/schema/activity.ts";
+import { missed } from "../lib/away.ts";
+import { useDucky } from "../lib/ducky.ts";
 import { age } from "../lib/work.ts";
 import { Status } from "./ui.tsx";
 
@@ -23,27 +25,18 @@ const tones: Record<ActivityKind, string> = {
 
 const first = 6;
 
-export function Away({
-  list,
-  since,
-  canOpen,
-  open,
-  dismiss,
-}: {
-  list: Activity[];
-  since: number;
-  canOpen: (item: string) => boolean;
-  open: (item: string) => void;
-  dismiss: () => void;
-}) {
+export function Away() {
+  const { away, card, data, open } = useDucky();
   const [all, setAll] = useState(false);
+  const list = missed(data.activity ?? [], away.record);
+  if (!list.length) return null;
   const shown = all ? list : list.slice(0, first);
   return (
     <section>
       <h2>
         Since you left
-        <code>{age(new Date(since).toISOString())} ago</code>
-        <button className="textbtn ml-auto" onClick={dismiss}>
+        <code>{age(new Date(away.record.from!).toISOString())} ago</code>
+        <button className="textbtn ml-auto" onClick={away.dismiss}>
           <Check /> Dismiss
         </button>
       </h2>
@@ -57,12 +50,9 @@ export function Away({
             </>
           );
           // A merged PR has no card any more, but its page still exists.
-          return canOpen(a.item) ? (
-            <button
-              key={a.id}
-              className="row away"
-              onClick={() => open(a.item)}
-            >
+          const entry = card(a.item);
+          return entry ? (
+            <button key={a.id} className="row away" onClick={() => open(entry)}>
               {content}
               <ChevronRight />
             </button>

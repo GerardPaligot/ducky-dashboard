@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
-import { serveApp, showFailure } from "./app.mjs";
+import { serveApp, showFailure } from "./lib/app.mjs";
+import { proveDemo } from "./lib/demo.mjs";
 
 // Issues as tasks with a live server's answers: links, failures and launches.
 const output = fileURLToPath(new URL("output", import.meta.url));
@@ -276,3 +277,57 @@ try {
   await browser.close();
   await close();
 }
+
+// A project of GitHub Issues in the demo, from its page to a launch.
+await proveDemo(async (demo) => {
+  const { page, map, dialog, button, shot, wide, narrow, fits } = demo;
+  const { tabs, rows, taskChoice, preview } = demo;
+  await button("Light mode").click();
+  await button("Projects").click();
+  await map.getByRole("button", { name: /^notes/ }).click();
+  await map.getByRole("button", { name: /^All 4/ }).waitFor();
+  await rows
+    .filter({ hasText: "Resolve edits made offline" })
+    .getByText("#15", { exact: true })
+    .waitFor();
+  await shot("issues-light");
+  await button("Dark mode").click();
+  await shot("issues-dark");
+  await narrow();
+  assert(await fits(map));
+  await shot("issues-mobile");
+  await wide();
+  await tabs.getByText("Pull requests").click();
+  await map.getByText("Merge edits made offline").waitFor();
+  assert.equal(await map.locator(".pull").count(), 2);
+  await tabs.getByText("Tasks").click();
+  await map.getByText("Export a note as Markdown").click();
+  await dialog.getByText(/Opened by sample-reader/).waitFor();
+  await page.keyboard.press("Escape");
+  await map.getByText("Resolve edits made offline").click();
+  assert.match(page.url(), /#projects\/notes\/tasks\/example%2Fnotes%2313$/);
+  await page.reload();
+  await dialog
+    .getByRole("heading", { name: "Resolve edits made offline" })
+    .waitFor();
+  assert.equal(await dialog.getByText(/Opened by/).count(), 0);
+  await dialog.getByText("Merge edits made offline").first().waitFor();
+  await dialog.getByText("Sync notes between devices").first().waitFor();
+  await dialog.getByText("Blocked by 1 task").waitFor();
+  // Its pull request has no CI and no review.
+  await dialog.getByText("sync-offline · No review").waitFor();
+  await dialog.getByText("1 unresolved comment", { exact: true }).waitFor();
+  assert.equal(await dialog.getByText(/\bCI\b|unknown/).count(), 0);
+  await shot("issue-panel-dark");
+  await dialog.getByText("New agent").click();
+  assert.equal(await taskChoice.inputValue(), "example/notes#13");
+  await dialog.getByRole("checkbox").check();
+  await dialog.getByText(/Prompt preview/).click();
+  assert.match(
+    await preview.innerText(),
+    /Read GitHub issue https:\/\/github\.com\/example\/notes\/issues\/13 with gh\.\n.*`Fixes #13`[\s\S]*Parent task example\/notes#12/,
+  );
+  await button("Launch agent").click();
+  await dialog.getByText("dstack:auto", { exact: true }).first().waitFor();
+  await page.keyboard.press("Escape");
+});

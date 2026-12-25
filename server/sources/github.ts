@@ -1,10 +1,6 @@
 import { z } from "zod";
-import {
-  commenter,
-  type CI,
-  type Commenter,
-  type PR,
-} from "../../shared/schema.ts";
+import { commenter, type Commenter } from "../../shared/schema/comments.ts";
+import { type CI, type PR } from "../../shared/schema/pulls.ts";
 import { asanaReferences, issueReferences } from "../../shared/tasks.ts";
 import { cached } from "./cache.ts";
 import { type Read } from "./run.ts";

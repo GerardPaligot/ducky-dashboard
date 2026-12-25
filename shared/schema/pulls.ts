@@ -1,0 +1,44 @@
+import { z } from "zod";
+import { text } from "./basics.ts";
+
+const ci = z.enum(["pending", "passed", "failed", "unknown"]);
+
+export const pr = z.object({
+  headRefOid: text.optional(),
+  baseRefName: text.optional(),
+  number: z.number(),
+  title: text,
+  url: text,
+  branch: text,
+  taskId: text.optional(),
+  taskIds: z.array(text).optional(),
+  isCrossRepository: z.boolean().optional(),
+  // Absent when no check counts: none exists, or all were skipped or neutral.
+  ci: ci.optional(),
+  checks: z.array(z.object({ name: text, status: ci })).optional(),
+  review: z.enum(["approved", "requested", "changes", "pending", "unknown"]),
+  reviewRequestedFromMe: z.boolean().optional(),
+  draft: z.boolean().optional(),
+  updatedAt: text.optional(),
+  // The owner wrote it. Absent when Ducky could not read who the owner is.
+  mine: z.boolean().optional(),
+  // Absent when GitHub has never said.
+  conflicts: z.boolean().optional(),
+  // GitHub has not decided, so `conflicts` is its last known answer.
+  conflictsUnsure: z.boolean().optional(),
+  // The owner hid "No activity", and nothing has changed since.
+  quietHidden: z.boolean().optional(),
+  // Review threads from anyone. Absent when Ducky could not read them.
+  unresolved: z.number().optional(),
+});
+
+export const quietRequest = z.strictObject({
+  url: text
+    .max(2048)
+    .regex(/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/[1-9]\d*$/),
+  updatedAt: z.iso.datetime(),
+});
+
+export type PR = z.infer<typeof pr>;
+
+export type CI = z.infer<typeof ci>;

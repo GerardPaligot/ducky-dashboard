@@ -1,0 +1,56 @@
+import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
+import { basename } from "node:path";
+import { fileURLToPath } from "node:url";
+import { chromium } from "playwright-core";
+import { serveApp, showFailure } from "./app.mjs";
+import { computer, tools } from "./page.mjs";
+
+// Proofs run at the same time, so each saves its pictures in a folder with its name.
+const topic = basename(process.argv[1], ".mjs");
+const folder = fileURLToPath(new URL("../output/" + topic, import.meta.url));
+
+// Runs a proof in Chrome on the built page. A request gets no answer, except from the
+// routes that the proof adds.
+export async function prove(run) {
+  await mkdir(folder, { recursive: true });
+  const { base, close } = await serveApp();
+  const browser = await chromium.launch({ channel: "chrome" });
+  try {
+    const page = await browser.newPage({ viewport: computer });
+    page.setDefaultTimeout(5000);
+    const failures = [];
+    page.on("pageerror", (e) => failures.push(e.message));
+    const requests = [];
+    await page.route("**/api/**", (route) => {
+      requests.push(route.request().url());
+      return route.abort();
+    });
+    const shot = (name) =>
+      page.screenshot({ path: folder + "/" + name + ".png" });
+    await run({ ...tools(page), base, requests, shot });
+    assert.deepEqual(failures, []);
+  } catch (error) {
+    await showFailure(browser, topic);
+    throw error;
+  } finally {
+    await browser.close();
+    await close();
+  }
+}
+
+// Runs a proof in the demo, which must work without a single request.
+export const proveDemo = (run) =>
+  prove(async (demo) => {
+    const { page, base, dialog, button, requests } = demo;
+    await page.goto(base + "/?demo");
+    await page.evaluate(() => document.fonts.ready);
+    const newProject = async (tracker) => {
+      await button("New project").click();
+      // The demo's owner is not DuckDuckGo, so its tasks start as GitHub Issues.
+      assert(await dialog.getByLabel("GitHub Issues").isChecked());
+      await dialog.getByLabel(tracker, { exact: true }).check();
+    };
+    await run({ ...demo, newProject });
+    assert.deepEqual(requests, []);
+  });

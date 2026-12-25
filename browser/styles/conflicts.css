@@ -1,0 +1,14 @@
+.conflicts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 12px;
+}
+.popup .conflicts p {
+  margin: 0;
+}
+.conflicts .waiting,
+.conflicts .muted {
+  width: 100%;
+}

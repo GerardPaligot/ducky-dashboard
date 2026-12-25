@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { type Issue } from "../../shared/schema.ts";
+import { type Issue } from "../../shared/schema/issues.ts";
 import { type Read } from "./run.ts";
 
 const bucket = z.enum(["0", "1-9", "10-99", "100+"]).nullish();

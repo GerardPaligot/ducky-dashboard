@@ -2,11 +2,9 @@ import { Box } from "lucide-react";
 import { type Open } from "../lib/navigation.ts";
 import { taskIds } from "../../shared/links.ts";
 import { agentEntry } from "../lib/work.ts";
-import {
-  orchestratorNames,
-  type Agent,
-  type Snapshot,
-} from "../../shared/schema.ts";
+import { type Agent } from "../../shared/schema/agents.ts";
+import { type Snapshot } from "../../shared/schema/snapshot.ts";
+import { orchestratorNames } from "../../shared/schema/tools.ts";
 import { taskName } from "../../shared/tasks.ts";
 import { AgentLink } from "./AgentLink.tsx";
 import { Empty, Status } from "./ui.tsx";

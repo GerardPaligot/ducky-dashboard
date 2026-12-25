@@ -13,7 +13,7 @@ import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
-import { progress, type Progress } from "../../shared/schema.ts";
+import { progress, type Progress } from "../../shared/schema/updates.ts";
 
 export const updateLabel = "local.ducky.update";
 export const servicePlist = (label: string) =>

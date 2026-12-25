@@ -1,0 +1,155 @@
+// Answers for a page outside the demo. A proof can change what they hold, and the
+// page reads it with its next request.
+const linkedOnly = {
+  id: "567",
+  title: "Linked only",
+  url: "",
+  linkedOnly: true,
+};
+
+// Answers with one agent, one task and one crash, and returns that overview.
+export async function answerOverview(page) {
+  const synthetic = {
+    agents: [
+      {
+        id: "sample1",
+        orchestrator: "paseo",
+        canStop: true,
+        canOpen: false,
+        url: "paseo://h/local/agent/sample1",
+        title: "Test session",
+        provider: "codex",
+        status: "running",
+        updatedAt: new Date().toISOString(),
+      },
+    ],
+    tasks: [{ id: "123", title: "Synthetic task", url: "" }, linkedOnly],
+    prs: [],
+    issues: [
+      {
+        id: "sample",
+        title: "Crash sample",
+        kind: "crash",
+        details: "Sample details",
+      },
+    ],
+    errors: { github: "Unavailable" },
+    csrf: "example",
+    sources: [
+      {
+        orchestrators: ["paseo"],
+        id: "p1",
+        name: "Android",
+        enabled: true,
+        canStart: true,
+        workspaceCount: 0,
+        workspaces: [],
+      },
+    ],
+    projects: [],
+  };
+  await page.route("**/api/**", (route) => {
+    const req = route.request();
+    if (req.url().endsWith("/api/snapshot"))
+      return route.fulfill({ json: synthetic });
+    if (req.url().includes("/api/accounts?"))
+      return route.fulfill({
+        json: { accounts: [{ id: "one", name: "One", usable: true }] },
+      });
+    if (req.url().includes("/api/models?"))
+      return route.fulfill({
+        json: [
+          { id: "sample-model", model: "Sample", thinkingOptionIds: ["low"] },
+        ],
+      });
+    return route.abort();
+  });
+  return synthetic;
+}
+
+// Answers with a project too: three agents, a pull request and a task that only a
+// branch names.
+export async function answerProject(page) {
+  const synthetic = await answerOverview(page);
+  const projectId = crypto.randomUUID();
+  const project = {
+    id: projectId,
+    name: "Example project",
+    repository: "example/android",
+    workspaceName: "Example",
+    workspaceId: "demo",
+    sourceId: "p1",
+    tasks: { tracker: "asana", kind: "project", id: "345" },
+  };
+  synthetic.projects = [project];
+  const scoped = {
+    ...synthetic,
+    agents: [
+      {
+        ...synthetic.agents[0],
+        status: "done",
+        unread: true,
+        workspace: { id: "demo", name: "Example" },
+        taskLinks: [
+          { taskId: "123", via: "agent" },
+          { taskId: "567", via: "branch" },
+        ],
+      },
+      {
+        ...synthetic.agents[0],
+        id: "other",
+        title: "Unlinked session",
+        url: undefined,
+      },
+      {
+        ...synthetic.agents[0],
+        id: "done",
+        taskId: "789",
+        title: "Finished without PR",
+        status: "done",
+        unread: true,
+        url: undefined,
+      },
+    ],
+    tasks: [
+      linkedOnly,
+      {
+        id: "123",
+        title: "Example task",
+        url: "https://app.asana.com/0/0/123",
+      },
+      { id: "456", title: "Second task", url: "" },
+      { id: "789", title: "Third task", url: "" },
+    ],
+    assignments: [],
+    errors: {},
+    prs: [
+      {
+        number: 42,
+        baseRefName: "develop",
+        isCrossRepository: false,
+        title: "Shared PR",
+        url: "https://github.com/example/android/pull/42",
+        branch: "demo",
+        taskIds: ["123", "456"],
+        headRefOid: "a".repeat(40),
+        ci: "failed",
+        review: "pending",
+      },
+    ],
+  };
+  await page.route("**/api/projects/**", (route) =>
+    route.fulfill({
+      json: route.request().url().endsWith("/tasks/123")
+        ? {
+            task: {
+              ...scoped.tasks[1],
+              description: "Private Asana description",
+            },
+            prs: scoped.prs,
+          }
+        : scoped,
+    }),
+  );
+  return { synthetic, scoped, projectId };
+}

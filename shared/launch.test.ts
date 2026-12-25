@@ -1,13 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { launchPrompt } from "./launch.ts";
-import {
-  instructionLimit,
-  profiles,
-  type LaunchRequest,
-  type ProfileId,
-  type Snapshot,
-} from "./schema.ts";
+import { instructionLimit, type LaunchRequest } from "./schema/launch.ts";
+import { profiles, type ProfileId } from "./schema/profiles.ts";
+import { type Snapshot } from "./schema/snapshot.ts";
 
 const projectId = "11111111-1111-4111-8111-111111111111";
 const data: Snapshot = {

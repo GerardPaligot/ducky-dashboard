@@ -4,11 +4,9 @@ import {
   publicationState,
   publishLabel,
 } from "../../shared/publish.ts";
-import {
-  orchestratorNames,
-  type Agent,
-  type Snapshot,
-} from "../../shared/schema.ts";
+import { type Agent } from "../../shared/schema/agents.ts";
+import { type Snapshot } from "../../shared/schema/snapshot.ts";
+import { orchestratorNames } from "../../shared/schema/tools.ts";
 
 // Sends the work of an agent to GitHub, and says what became of the last request.
 export function Publish({

@@ -1,13 +1,13 @@
 import { existsSync } from "node:fs";
 import { basename } from "node:path";
 import { z } from "zod";
+import { type Agent } from "../../shared/schema/agents.ts";
+import { launchModels } from "../../shared/schema/launch.ts";
 import {
-  launchModels,
   provider as knownProvider,
   providerNames,
-  type Agent,
   type Provider,
-} from "../../shared/schema.ts";
+} from "../../shared/schema/tools.ts";
 import {
   NotStarted,
   createTimeout,

@@ -1,6 +1,7 @@
 import { z } from "zod";
-import { type Relation, type Task } from "../../shared/schema.ts";
+import { type Relation, type Task } from "../../shared/schema/tasks.ts";
 import { issueId, issueReferences, shortName } from "../../shared/tasks.ts";
+import { Refusal } from "../refusal.ts";
 import { noAccess, validRepository } from "./github.ts";
 import { type Read } from "./run.ts";
 
@@ -43,14 +44,7 @@ type Issue = z.infer<typeof issue>;
 
 const fields = Object.keys(issue.shape).join(",");
 
-// The message is for the user.
-export class IssueProblem extends Error {
-  status: number;
-  constructor(status: number, message: string) {
-    super(message);
-    this.status = status;
-  }
-}
+export class IssueProblem extends Refusal {}
 
 const said = (error: unknown, words: RegExp) =>
   error instanceof Error &&

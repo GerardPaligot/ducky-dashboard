@@ -1,4 +1,5 @@
-import { type Condition, type ProfileId } from "./schema.ts";
+import { type Condition } from "./schema/plans.ts";
+import { type ProfileId } from "./schema/profiles.ts";
 
 export const planLimits = { planned: 10, running: 3, days: 14 };
 

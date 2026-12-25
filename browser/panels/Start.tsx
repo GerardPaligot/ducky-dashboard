@@ -1,0 +1,44 @@
+import { ActionState } from "../components/ActionState.tsx";
+import { NewAgent } from "../components/NewAgent.tsx";
+import { useDucky } from "../lib/ducky.ts";
+import { accountWarning } from "../lib/launch.ts";
+import { type Popup } from "../lib/popup.ts";
+import { useAction } from "../lib/runs.ts";
+import { checkoutOf, projectFor, toolsOf, type Entry } from "../lib/work.ts";
+
+type Props = { entry?: Entry };
+
+// Starts a run that belongs to no project of Ducky.
+function Start({ entry }: Props) {
+  const { close, data, finish, go, report } = useDucky();
+  const action = useAction((accountChanged, run) => {
+    finish();
+    go("Overview");
+    report(
+      "Run started" +
+        (run.type === "start"
+          ? accountWarning(accountChanged, run.orchestrator)
+          : ""),
+    );
+  });
+  const bound =
+    entry?.kind === "Task" ? projectFor(entry, data)?.sourceId : undefined;
+  return (
+    <>
+      <NewAgent
+        tools={toolsOf(data, bound ?? checkoutOf(data)?.id)}
+        data={data}
+        cancel={close}
+        entry={entry}
+        busy={action.isPending}
+        submit={action.mutate}
+      />
+      <ActionState action={action} />
+    </>
+  );
+}
+
+export const start: Popup<Props> = {
+  className: "project-form launch-form",
+  Content: Start,
+};

@@ -1,45 +1,30 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { useState } from "react";
 import { Empty } from "../components/ui.tsx";
-import { pages, type Open, type Page } from "../lib/navigation.ts";
-import {
-  agentEntry,
-  issueEntry,
-  key,
-  label,
-  planEntry,
-  prEntry,
-  taskEntry,
-} from "../lib/work.ts";
-import { type Snapshot } from "../../shared/schema.ts";
+import { useDucky } from "../lib/ducky.ts";
+import { type Popup } from "../lib/popup.ts";
+import { entriesOf } from "../lib/snapshots.ts";
+import { key, label } from "../lib/work.ts";
+import { pages } from "../pages/index.ts";
 
-export function SearchPanel({
-  data,
-  open,
-  go,
-}: {
-  data: Snapshot;
-  open: Open;
-  go: (page: Page) => void;
-}) {
+function SearchPanel() {
+  const { go, open, shown } = useDucky();
   const [query, setQuery] = useState("");
   const matches = (s: string) => s.toLowerCase().includes(query.toLowerCase());
-  const entries = [
-    ...data.agents.map(agentEntry),
-    ...data.tasks.map(taskEntry),
-    ...data.prs.map(prEntry),
-    ...data.issues.map(issueEntry),
-    ...(data.plans?.list ?? []).map(planEntry),
-  ];
   const results = [
     ...pages
-      .filter(matches)
-      .map((p) => ({ id: p, label: "Page", title: p, choose: () => go(p) })),
-    ...entries
+      .filter((p) => matches(p.name))
+      .map(({ name }) => ({
+        id: name,
+        label: "Page",
+        title: name,
+        choose: () => go(name),
+      })),
+    ...entriesOf(shown)
       .filter((e) => matches(key(e) + " " + e.value.title))
       .map((e) => ({
         id: key(e),
-        label: e.kind === "PR" ? label(e, data) : e.kind,
+        label: e.kind === "PR" ? label(e, shown) : e.kind,
         title: e.value.title,
         choose: () => open(e),
       })),
@@ -70,3 +55,5 @@ export function SearchPanel({
     </>
   );
 }
+
+export const search: Popup<{}> = { Content: SearchPanel };

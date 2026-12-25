@@ -1,0 +1,45 @@
+import { type Access } from "./access.ts";
+import { type Context } from "./context.ts";
+
+// What Ducky answers, as JSON.
+export type Answer = { status: number; body: unknown };
+
+export const ok = (body: unknown = { ok: true }): Answer => ({
+  status: 200,
+  body,
+});
+
+export const refuse = (status: number, error: string): Answer => ({
+  status,
+  body: { error },
+});
+
+// A request that `access.ts` let through.
+export interface Call {
+  // The parts that the path names, such as ":id", still encoded.
+  params: Record<string, string>;
+  query: URLSearchParams;
+  // The JSON of a change. Its route checks it.
+  value: unknown;
+  // The paired device. Absent on this Mac.
+  device?: { id: string; token: string };
+  userAgent?: string;
+  // Keeps the caller signed in with this token.
+  remember(token: string): void;
+  // What to say when the route throws. Set it to say more than the usual.
+  failure?: string;
+}
+
+export interface Route {
+  method: "GET" | "POST";
+  path: string;
+  // Without it, the strict rules apply: a paired device or this Mac, and the
+  // page token for a change.
+  access?: Access;
+  // Ducky refuses the other changes while it waits to restart for an update.
+  duringUpdate?: boolean;
+  answer(call: Call): Answer | Promise<Answer>;
+}
+
+// The routes of one feature.
+export type Routes = (ducky: Context) => Route[];

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { z } from "zod";
-import { type Activity } from "../../shared/schema.ts";
+import { type Activity } from "../../shared/schema/activity.ts";
 
 const gap = 15 * 60 * 1000;
 
@@ -77,7 +77,7 @@ export function useAway(demo: boolean) {
     };
   }, [demo]);
   return {
-    away: value,
+    record: value,
     dismiss: () => {
       const seen = { last: Date.now() };
       setValue(demo ? seen : write(seen));

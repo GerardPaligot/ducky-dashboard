@@ -1,0 +1,12 @@
+// One line for each dialog, in alphabetical order.
+export { compare } from "./Compare.tsx";
+export { publish } from "./ConfirmPublish.tsx";
+export { worktrees } from "./ConfirmRemoval.tsx";
+export { version } from "./ConfirmUpdate.tsx";
+export { inspect } from "./Details.tsx";
+export { launch } from "./Launch.tsx";
+export { pair } from "./NewComparison.tsx";
+export { search } from "./SearchPanel.tsx";
+export { start } from "./Start.tsx";
+export { stop } from "./Stop.tsx";
+export { task } from "./TaskPanel.tsx";

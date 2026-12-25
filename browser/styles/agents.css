@@ -1,0 +1,35 @@
+.provider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.agent {
+  grid-template-columns: 100px minmax(0, 1fr) minmax(0, 1.3fr) 92px;
+}
+.agent b {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@media (min-width: 671px) {
+  .panel:has(.agent-link) .agent.cols,
+  .panel:has(.agent-link) .session:has(.agent):not(:has(.agent-link)) .agent {
+    padding-right: 148px;
+  }
+}
+@media (max-width: 880px) {
+  .agent {
+    grid-template-columns: 78px minmax(0, 1fr) minmax(0, 1fr) 75px;
+  }
+}
+@media (max-width: 670px) {
+  .agent {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+  .agent .agent-tasks {
+    grid-area: 2/2/3/4;
+  }
+  .agent .provider {
+    width: 16px;
+    overflow: hidden;
+  }
+}

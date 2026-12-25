@@ -1,0 +1,28 @@
+@import "tailwindcss" source("../");
+
+/* At equal specificity the later file wins. A topic can change a class of the shared
+   files above it, but must not rely on its place among the topics. */
+@import "./theme.css";
+@import "./base.css";
+@import "./layout.css";
+@import "./components.css";
+@import "./dialogs.css";
+@import "./forms.css";
+
+@import "./agents.css";
+@import "./attention.css";
+@import "./away.css";
+@import "./changes.css";
+@import "./compare.css";
+@import "./conflicts.css";
+@import "./devices.css";
+@import "./issues.css";
+@import "./overview.css";
+@import "./pairing.css";
+@import "./plans.css";
+@import "./projects.css";
+@import "./publish.css";
+@import "./pulls.css";
+@import "./tasks.css";
+@import "./updates.css";
+@import "./worktrees.css";

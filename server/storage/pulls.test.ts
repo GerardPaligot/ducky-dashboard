@@ -1,11 +1,12 @@
-import { checkout, unwatched } from "../fixture.ts";
+import { checkout } from "../fixture.ts";
+import { fakeServices } from "../services.fixture.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type PR } from "../../shared/schema.ts";
+import { type PR } from "../../shared/schema/pulls.ts";
 import { createDucky } from "../server.ts";
 
 const url = "https://github.com/Example/Android/pull/7";
@@ -24,7 +25,7 @@ async function world(t: TestContext) {
   const github = { overview: pr(), project: pr() };
   async function start() {
     const { local } = createDucky({
-      ...unwatched,
+      ...fakeServices,
       dbPath,
       orchestrators: [
         {

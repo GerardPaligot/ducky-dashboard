@@ -37,29 +37,6 @@ export function paseoProviders(args: string[], signedOut: string[] = []) {
   };
 }
 
-// For servers whose test does not watch for changes or need unlisted branches.
-export const unwatched = {
-  forgetTasks: () => {},
-  readPRState: async () => "OPEN" as const,
-  readMerge: async () => ({
-    title: "",
-    state: "OPEN" as const,
-    base: "develop",
-  }),
-  readBranchPRs: async () => [],
-  readPublished: async () => ({
-    heads: new Map(),
-    branches: new Map(),
-    pushed: new Set<string>(),
-  }),
-  readBranch: async () => ({ pushed: true }),
-  readCommenter: async () => ({
-    account: "sample-owner",
-    audience: "public" as const,
-  }),
-  sendPush: async () => true,
-};
-
 // GitHub's answer for the commits of main, newest first. Each is a day older.
 export const mainAnswer = (
   commits: {

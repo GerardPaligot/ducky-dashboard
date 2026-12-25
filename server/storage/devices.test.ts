@@ -1,4 +1,4 @@
-import { unwatched } from "../fixture.ts";
+import { fakeServices } from "../services.fixture.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
@@ -6,7 +6,7 @@ import { request, type Server } from "node:http";
 import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type PR } from "../../shared/schema.ts";
+import { type PR } from "../../shared/schema/pulls.ts";
 import { type Message } from "../push.ts";
 import { createDucky } from "../server.ts";
 import { type Services } from "../services.ts";
@@ -51,6 +51,7 @@ async function start(
 ) {
   const { local, remote, observe } = createDucky(
     {
+      ...fakeServices,
       dbPath,
       orchestrators: [],
       async readOpenPR() {
@@ -75,7 +76,6 @@ async function start(
       async readSources() {
         return { tasks: [], prs: [], issues: [], errors: {} };
       },
-      ...unwatched,
       async readTrace() {
         return "";
       },

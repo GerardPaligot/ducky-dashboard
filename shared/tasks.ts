@@ -1,4 +1,5 @@
-import { taskId, type DuckyProject, type TaskSource } from "./schema.ts";
+import { type DuckyProject } from "./schema/projects.ts";
+import { taskId, type TaskSource } from "./schema/tasks.ts";
 
 // Everything the pages, prompts and links say differently for each tracker.
 export type Tracker = TaskSource["tracker"];

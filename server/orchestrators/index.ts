@@ -3,18 +3,19 @@ import { existsSync } from "node:fs";
 import { realpath } from "node:fs/promises";
 import { isAbsolute, sep } from "node:path";
 import { promisify } from "node:util";
+import { type Account } from "../../shared/schema/accounts.ts";
+import { type Agent } from "../../shared/schema/agents.ts";
+import { type ComparisonStart } from "../../shared/schema/comparisons.ts";
+import { type LaunchModel } from "../../shared/schema/launch.ts";
+import { type SourceProject } from "../../shared/schema/projects.ts";
 import {
   orchestratorId,
-  type Account,
-  type Agent,
-  type ComparisonStart,
-  type LaunchModel,
   type OrchestratorId,
   type Provider,
-  type SourceProject,
-} from "../../shared/schema.ts";
+} from "../../shared/schema/tools.ts";
 import { taskReferences } from "../../shared/tasks.ts";
 import { expandHome, repository } from "../config.ts";
+import { Refusal } from "../refusal.ts";
 
 export const execute = promisify(execFile);
 
@@ -77,10 +78,10 @@ export interface LaunchInput {
 
 // Thrown while no agent has received anything, so the request may be sent again.
 // `temporary` when the same request can work later without a change.
-export class NotStarted extends Error {
+export class NotStarted extends Refusal {
   readonly temporary: boolean;
-  constructor(message?: string, temporary = false) {
-    super(message);
+  constructor(message = "", temporary = false) {
+    super(409, message);
     this.temporary = temporary;
   }
 }

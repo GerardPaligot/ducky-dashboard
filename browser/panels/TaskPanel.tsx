@@ -1,5 +1,4 @@
 import { Dialog } from "@base-ui/react/dialog";
-import { useQuery } from "@tanstack/react-query";
 import {
   ArrowUpRight,
   Bot,
@@ -9,18 +8,17 @@ import {
 } from "lucide-react";
 import { Fragment, useState } from "react";
 import { z } from "zod";
-import {
-  AgentActions,
-  ReviewButtons,
-  type Context,
-} from "../components/AgentActions.tsx";
+import { AgentActions, ReviewButtons } from "../components/AgentActions.tsx";
 import { AgentLink } from "../components/AgentLink.tsx";
 import { Conflicts } from "../components/Conflicts.tsx";
 import { Publish } from "../components/Publish.tsx";
 import { TaskRelations, TaskState } from "../components/TaskState.tsx";
 import { Kept } from "../components/ui.tsx";
+import { demoMode } from "../lib/connection.ts";
+import { useDucky } from "../lib/ducky.ts";
+import { useKeep } from "../lib/kept.ts";
 import { reviewLabel, unresolvedLabel } from "../lib/labels.ts";
-import { type Overlay } from "../lib/navigation.ts";
+import { type Popup } from "../lib/popup.ts";
 import {
   age,
   agentEntry,
@@ -30,21 +28,17 @@ import {
   prEntry,
   taskAgents,
   taskEntry,
-  type Entry,
 } from "../lib/work.ts";
 import { competitors } from "../../shared/launch.ts";
 import { assignedTaskIds, taskIds, taskPRs } from "../../shared/links.ts";
+import { profiles } from "../../shared/schema/profiles.ts";
+import { type DuckyProject } from "../../shared/schema/projects.ts";
+import { type Task } from "../../shared/schema/tasks.ts";
 import {
   orchestratorId,
   orchestratorNames,
-  profiles,
-  taskContext,
-  type DuckyProject,
-  type Snapshot,
-  type Task,
-} from "../../shared/schema.ts";
+} from "../../shared/schema/tools.ts";
 import { trackerNames, trackerOf } from "../../shared/tasks.ts";
-import { type Keep } from "./Compare.tsx";
 
 const dismissedKey = "ducky.comparisons.dismissed";
 
@@ -58,48 +52,22 @@ function readDismissed() {
   }
 }
 
-export function useTask(
-  project: DuckyProject | undefined,
-  taskId: string | undefined,
-  demo: boolean,
-) {
-  return useQuery({
-    queryKey: ["task", project?.id, taskId],
-    enabled: !!project && !!taskId && !demo,
-    retry: false,
-    staleTime: 60000,
-    refetchInterval: 60000,
-    queryFn: async ({ signal }) => {
-      const response = await fetch(
-        "/api/projects/" +
-          encodeURIComponent(project!.id) +
-          "/tasks/" +
-          encodeURIComponent(taskId!),
-        { signal },
-      );
-      if (!response.ok) throw new Error("Cannot load task details.");
-      return taskContext.parse(await response.json());
-    },
-  });
+// The task that the address names.
+function TaskOnScreen() {
+  const { loading, project, task } = useDucky();
+  return project && task ? (
+    <TaskPanel project={project} task={task} />
+  ) : (
+    <Dialog.Title>
+      {loading ? "Loading task…" : "Task unavailable"}
+    </Dialog.Title>
+  );
 }
 
-export function TaskPanel({
-  data,
-  live,
-  keep,
-  project,
-  demo,
-  task,
-  open,
-  show,
-}: Context & {
-  // The overview, which has the latest launches and every agent.
-  live: Snapshot;
-  keep: Keep;
-  task: Task;
-  open: (entry: Entry) => void;
-  show: (overlay: Overlay) => void;
-}) {
+function TaskPanel({ project, task }: { project: DuckyProject; task: Task }) {
+  // The overview has the latest launches and every agent.
+  const { data: live, open, show, shown: data } = useDucky();
+  const keep = useKeep(task.id);
   const [dismissed, setDismissed] = useState(readDismissed);
   function dismiss(comparisonId: string) {
     const next = [...dismissed, comparisonId];
@@ -160,7 +128,7 @@ export function TaskPanel({
           {task.author && " · Opened by " + task.author}
           <TaskState task={task} data={data} />
         </span>
-        {!demo && task.url.startsWith("https://") && (
+        {!demoMode && task.url.startsWith("https://") && (
           <a href={task.url} target="_blank" rel="noreferrer">
             Open {trackerNames[trackerOf(task.id)]} <ArrowUpRight />
           </a>
@@ -171,9 +139,8 @@ export function TaskPanel({
         data={data}
         project={project}
         from={taskEntry(task)}
-        show={show}
       />
-      <AgentActions data={data} project={project} show={show}>
+      <AgentActions data={data} project={project}>
         <button
           className="secondary"
           onClick={() => show({ kind: "pair", project, task })}
@@ -400,3 +367,8 @@ export function TaskPanel({
     </>
   );
 }
+
+export const task: Popup<{}> = {
+  className: "drawer task-panel",
+  Content: TaskOnScreen,
+};

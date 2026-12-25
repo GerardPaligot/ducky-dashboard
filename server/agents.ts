@@ -1,0 +1,149 @@
+import { justLaunched } from "../shared/launch.ts";
+import { type Agent } from "../shared/schema/agents.ts";
+import { type Assignment } from "../shared/schema/launch.ts";
+import { issueRepository, ownsIssue } from "../shared/tasks.ts";
+import { localReferences } from "./connections.ts";
+import { describeAgents, type Catalog } from "./orchestrators/index.ts";
+import { type Projects } from "./services.ts";
+
+// Finds the task and the launch of each agent.
+export function createAgents(projects: Projects) {
+  // Anyone can mention an issue. It is a task only in a repository that is linked.
+  const isTask = (id: string) =>
+    !issueRepository(id) || projects.list().some((p) => ownsIssue(p, id));
+  function assignedAgents(
+    found: Agent[],
+    assignments: Assignment[],
+    workspaceId?: string,
+  ) {
+    const inventory = found.map((agent) => ({
+      ...agent,
+      account: agent.account ?? projects.agentAccount(agent.id),
+      taskId: agent.taskId && isTask(agent.taskId) ? agent.taskId : undefined,
+    }));
+    const only = (matches: (agent: Agent) => boolean) => {
+      const found = inventory.filter(matches);
+      return found.length === 1 ? found[0].id : undefined;
+    };
+    // The branch of a shared Orca worktree has the launch id of another agent, or
+    // none. The agent of this launch is the one that appeared there since.
+    const joined = (a: Assignment) =>
+      only(
+        (agent) =>
+          agent.workspace?.id === a.worktreeId &&
+          agent.orchestrator === a.orchestrator &&
+          agent.provider.split("/")[0] === a.provider &&
+          (a.orchestrator === "orca"
+            ? justLaunched(a) && !a.agentsBefore?.includes(agent.id)
+            : agent.launchId === a.requestId),
+      );
+    // Every chat in an Orca workspace has its launch id. With several, Ducky
+    // cannot tell which one it started, so the launch stays unconfirmed.
+    const launched = (
+      requestId: string,
+      matches: (agent: Agent) => boolean = () => true,
+    ) => only((agent) => agent.launchId === requestId && matches(agent));
+    const runs = projects.taskRuns().map((run) => {
+      const agentId = run.agentId ?? launched(run.requestId);
+      if (agentId && !run.agentId)
+        projects.confirmGlobal(run.requestId, agentId);
+      return { ...run, agentId };
+    });
+    const started = new Map(
+      assignments
+        .filter((a) => !a.agentId && !a.existingAgentId)
+        .map((a) => [
+          a,
+          a.worktreeId
+            ? joined(a)
+            : launched(
+                a.requestId,
+                (agent) =>
+                  // An Orca launch id comes from the branch, which a Paseo launch also names.
+                  a.orchestrator === agent.orchestrator &&
+                  (!agent.taskId || agent.taskId === a.taskId) &&
+                  agent.provider.split("/")[0] === a.provider,
+              ),
+        ]),
+    );
+    return inventory.flatMap((row) => {
+      const agent = {
+        ...row,
+        taskId: row.taskId ?? runs.find((r) => r.agentId === row.id)?.taskId,
+      };
+      const given = assignments.filter(
+        (a) =>
+          a.agentId === agent.id &&
+          (!a.workspaceId || agent.workspace?.id === a.workspaceId),
+      );
+      const record = assignments.find(
+        (a) => given.includes(a) || started.get(a) === agent.id,
+      );
+      if (!record)
+        return !workspaceId || agent.workspace?.id === workspaceId
+          ? [agent]
+          : [];
+      if (
+        !record.agentId ||
+        !record.workspaceId ||
+        (record.worktreeId && !record.listed)
+      ) {
+        record.agentId = agent.id;
+        record.workspaceId = agent.workspace?.id;
+        record.status = "started";
+        if (record.worktreeId) record.listed = true;
+        projects.confirm(record);
+      }
+      return [
+        {
+          ...agent,
+          launchId: record.requestId,
+          // PR feedback names no task. The agent keeps the last one it was given.
+          taskId:
+            record.taskId ??
+            given.find((a) => a.taskId)?.taskId ??
+            agent.taskId,
+          prNumber: record.prNumber,
+          prRepository: record.prNumber
+            ? projects.list().find((p) => p.id === record.projectId)?.repository
+            : undefined,
+        },
+      ];
+    });
+  }
+  // Every agent with its task, whatever its project.
+  async function linkedAgents(catalog: Catalog) {
+    const visible = projects.visible(catalog.sources.map((d) => d.project));
+    const found = await describeAgents(catalog);
+    // Read after the wait, because a launch can change its record meanwhile.
+    const assignments = visible.flatMap((p) => projects.assignments(p.id));
+    const rows = assignedAgents(found, assignments);
+    const refs = localReferences(
+      rows.filter((a) => !a.launchId),
+      isTask,
+    );
+    const taskIn = (agent: Agent, references: typeof refs) => {
+      const ref = references.get(agent.id);
+      return agent.taskId ?? (ref && "taskId" in ref ? ref.taskId : undefined);
+    };
+    const taskOf = (agent: Agent) => taskIn(agent, refs);
+    // A reused agent works in a new worktree, so the work in its own one still
+    // belongs to the task it started with.
+    const reused = new Set(assignments.map((a) => a.existingAgentId));
+    const first = assignedAgents(
+      found,
+      assignments.filter((a) => !a.existingAgentId),
+    ).filter((a) => reused.has(a.id));
+    const firstRefs = localReferences(
+      first.filter((a) => !a.launchId),
+      isTask,
+    );
+    const firstTasks = new Map(first.map((a) => [a.id, taskIn(a, firstRefs)]));
+    const workTaskOf = (agent: Agent) =>
+      firstTasks.has(agent.id) ? firstTasks.get(agent.id) : taskOf(agent);
+    return { visible, assignments, rows, refs, taskOf, workTaskOf };
+  }
+  return { isTask, assignedAgents, linkedAgents };
+}
+
+export type Agents = ReturnType<typeof createAgents>;

@@ -1,0 +1,68 @@
+import assert from "node:assert/strict";
+import { proveDemo } from "./lib/demo.mjs";
+
+// A project that follows one task shows its subtasks.
+await proveDemo(async (demo) => {
+  const { page, map, dialog, button, shot, wide, narrow, fits } = demo;
+  const { tabs, rows, preview, newProject } = demo;
+  await button("Projects").click();
+  await newProject("Asana");
+  await dialog
+    .getByRole("searchbox")
+    .fill("https://app.asana.com/1/99/project/200/task/9001");
+  await dialog.getByText("Parent task", { exact: true }).waitFor();
+  await shot("parent-search");
+  await dialog.getByText("9001", { exact: true }).click();
+  await dialog.getByLabel("Use existing workspace").check();
+  await dialog.getByLabel("Workspace", { exact: true }).selectOption("ws-3");
+  await button("Import project").click();
+  await tabs.getByText("Subtasks").click();
+  await map.getByText("Migrate privacy settings to Compose").waitFor();
+  await rows
+    .filter({ hasText: "Migrate privacy" })
+    .getByText("Not working")
+    .waitFor();
+  assert.equal(await rows.getByText("Port privacy controls").count(), 0);
+  await map.getByText("#8428", { exact: true }).waitFor();
+  assert.equal(await map.getByText("Add a shortcut for new tabs").count(), 0);
+  const child = "Review system theme colors";
+  const grandchild = "Verify text contrast";
+  const fold = map.getByRole("button", { name: /Subtasks of Migrate privacy/ });
+  await map.getByText(grandchild, { exact: true }).waitFor();
+  await fold.click();
+  assert.equal(await map.getByText(grandchild).count(), 0);
+  await map.getByRole("button", { name: /^Open 3/ }).click();
+  await map.getByText(grandchild, { exact: true }).waitFor();
+  assert.equal(await map.getByText(child, { exact: true }).count(), 0);
+  await map.getByRole("button", { name: /^Completed 1/ }).click();
+  await map.getByText(child, { exact: true }).click();
+  await dialog.getByText("New agent").click();
+  await dialog.getByText(/Prompt preview/).click();
+  assert.doesNotMatch(await preview.innerText(), /Parent task|Child tasks/);
+  await dialog.getByRole("checkbox").check();
+  assert.match(
+    await preview.innerText(),
+    /Parent task 1003[\s\S]*Child tasks 9011/,
+  );
+  await dialog.getByRole("checkbox").uncheck();
+  assert.doesNotMatch(await preview.innerText(), /Parent task|Child tasks/);
+  await button("Cancel").click();
+  await dialog.getByText(grandchild).click();
+  await dialog.getByRole("heading", { name: grandchild }).waitFor();
+  await page.keyboard.press("Escape");
+  await map.getByRole("button", { name: /^All 4/ }).click();
+  await fold.click();
+  await map.getByText(grandchild, { exact: true }).waitFor();
+  await narrow();
+  assert(await fits(map));
+  await wide();
+  await shot("parent-dark");
+  await button("Light mode").click();
+  await shot("parent-light");
+  await button("Projects").click();
+  await newProject("Asana");
+  await dialog.getByRole("searchbox").fill("9002");
+  await dialog.getByText("9002", { exact: true }).click();
+  await button("Create project").click();
+  await map.getByText("No subtasks to display.").waitFor();
+});

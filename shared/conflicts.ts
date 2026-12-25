@@ -1,13 +1,11 @@
 import { justLaunched } from "./launch.ts";
 import { repositoryOf } from "./links.ts";
-import {
-  type Agent,
-  type Assignment,
-  type DuckyProject,
-  type Fix,
-  type PR,
-  type Snapshot,
-} from "./schema.ts";
+import { type Agent } from "./schema/agents.ts";
+import { type Fix } from "./schema/conflicts.ts";
+import { type Assignment } from "./schema/launch.ts";
+import { type DuckyProject } from "./schema/projects.ts";
+import { type PR } from "./schema/pulls.ts";
+import { type Snapshot } from "./schema/snapshot.ts";
 
 type Work = {
   agents: Pick<Agent, "id" | "status" | "updatedAt">[];

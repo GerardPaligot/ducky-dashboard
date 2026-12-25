@@ -1,9 +1,6 @@
-import {
-  type Activity,
-  type ActivityKind,
-  type Agent,
-  type PR,
-} from "./schema.ts";
+import { type Activity, type ActivityKind } from "./schema/activity.ts";
+import { type Agent } from "./schema/agents.ts";
+import { type PR } from "./schema/pulls.ts";
 
 // Reading an agent in its own tool clears "finished" and "failed".
 export const agentNeeds = (agent: Agent): ActivityKind | undefined =>

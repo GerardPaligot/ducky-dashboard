@@ -1,15 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  type Agent,
-  type Assignment,
-  type DuckyProject,
-  type PR,
-  type Plan,
-  type PlanState,
-  type Snapshot,
-  type Task,
-} from "../../shared/schema.ts";
+import { type Agent } from "../../shared/schema/agents.ts";
+import { type Assignment } from "../../shared/schema/launch.ts";
+import { type Plan, type PlanState } from "../../shared/schema/plans.ts";
+import { type DuckyProject } from "../../shared/schema/projects.ts";
+import { type PR } from "../../shared/schema/pulls.ts";
+import { type Snapshot } from "../../shared/schema/snapshot.ts";
+import { type Task } from "../../shared/schema/tasks.ts";
 import { assignedTaskIds, taskIds } from "../../shared/links.ts";
 import {
   agentEntry,

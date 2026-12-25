@@ -1,13 +1,11 @@
 import { GitMerge } from "lucide-react";
-import { type Overlay } from "../lib/navigation.ts";
+import { useDucky } from "../lib/ducky.ts";
 import { fixOf, projectFor, pullLabel, type Entry } from "../lib/work.ts";
 import { canFixFeedback, worktreeReasons } from "../../shared/launch.ts";
 import { repositoryOf } from "../../shared/links.ts";
-import {
-  type DuckyProject,
-  type PR,
-  type Snapshot,
-} from "../../shared/schema.ts";
+import { type DuckyProject } from "../../shared/schema/projects.ts";
+import { type PR } from "../../shared/schema/pulls.ts";
+import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { Status } from "./ui.tsx";
 
 // Names each pull request that has conflicts, and offers to fix them.
@@ -16,7 +14,6 @@ export function Conflicts({
   data,
   project,
   from,
-  show,
 }: {
   prs: PR[];
   data: Snapshot;
@@ -24,8 +21,8 @@ export function Conflicts({
   project?: DuckyProject;
   // The task that lists these pull requests.
   from?: Entry;
-  show: (o: Overlay) => void;
 }) {
+  const { show } = useDucky();
   return prs
     .filter((pr) => pr.conflicts)
     .map((pr) => {

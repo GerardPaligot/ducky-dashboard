@@ -1,5 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
-import { activity, type Activity } from "../../shared/schema.ts";
+import { activity, type Activity } from "../../shared/schema/activity.ts";
 import { type Found, type Seen } from "../activity.ts";
 
 const keptDays = 7;

@@ -1,16 +1,16 @@
 import { z } from "zod";
 import { repositoryOf, taskPRs } from "../../shared/links.ts";
+import { type DuckyProject } from "../../shared/schema/projects.ts";
+import { type PR } from "../../shared/schema/pulls.ts";
+import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import {
   asanaKind,
   taskId,
   type AsanaKind,
   type AsanaSource,
-  type DuckyProject,
-  type PR,
-  type Snapshot,
   type Task,
   type TaskSource,
-} from "../../shared/schema.ts";
+} from "../../shared/schema/tasks.ts";
 import {
   issueRepository,
   taskErrors,
@@ -40,16 +40,14 @@ import {
   withRelations,
   type Listed,
 } from "./asana.ts";
+import { createBranches } from "./branches.ts";
 import { byKey, cached, inBatches, remember, type Cached } from "./cache.ts";
 import {
   github,
   matchesRepo,
   noAccess,
   prFields,
-  readBranch as fetchBranch,
   pullRequest,
-  readPublished as published,
-  type Push,
   readCommenter as commenterOf,
   readUnresolved,
   repository,
@@ -57,7 +55,6 @@ import {
   toPR,
   validRepository,
   wrote,
-  type Branch,
 } from "./github.ts";
 import {
   IssueProblem,
@@ -70,8 +67,9 @@ import {
   requireIssues,
   toTask as toIssueTask,
 } from "./github-issues.ts";
+import { createMerges } from "./merges.ts";
 import { issues, summary } from "./play-console.ts";
-import { run, type Read } from "./run.ts";
+import { type Read } from "./run.ts";
 
 export type AgentHints = {
   prNumbers: number[];
@@ -109,8 +107,8 @@ export function createSources(read: Read) {
   // Apart from the lists, so one that fails is read again without them. Every
   // refresh asks for all of them, so the limit must hold those of several lists.
   const related = byKey((id) => readRelated(read, id), 300, undefined, 1024);
-  const prStates = byKey(readPRState, 300, undefined, 1024);
-  const branches = new Map<string, Cached<Branch>>();
+  const merges = createMerges(read);
+  const prStates = byKey(merges.readPRState, 300, undefined, 1024);
   let inFlight = 0;
   const crashes = cached(() => issues(read, "crash"), 900);
   const anrs = cached(() => issues(read, "anr"), 900);
@@ -239,7 +237,10 @@ export function createSources(read: Read) {
     if (!row) throw new UnknownAsanaSource();
     return toTask(row, repository);
   }
-  async function readOpenPR(repository: string, number: number) {
+  async function readOpenPR(
+    repository: string,
+    number: number,
+  ): Promise<PR | undefined> {
     if (!validRepository(repository)) return;
     const row = pullRequest
       .extend({ state: z.string() })
@@ -270,93 +271,6 @@ export function createSources(read: Read) {
         ),
         () => readUnresolved(read, repository, [number]),
       );
-  }
-  const branchLists = byKey(
-    async (key) => {
-      // Neither part can contain a colon.
-      const [repository, branch] = key.split(":");
-      const rows = z
-        .array(pullRequest.pick({ url: true, isCrossRepository: true }))
-        .parse(
-          await read("gh", [
-            "pr",
-            "list",
-            "--repo",
-            repository,
-            "--head",
-            branch,
-            "--state",
-            "open",
-            "--json",
-            "url,isCrossRepository",
-          ]),
-        );
-      return rows
-        .filter((row) => row.isCrossRepository === false)
-        .map((row) => row.url);
-    },
-    300,
-    undefined,
-    256,
-  );
-  const readBranchPRs = async (repository: string, branch: string) =>
-    validRepository(repository) ? branchLists(repository + ":" + branch) : [];
-  async function readPRState(url: string) {
-    const row = z
-      .object({ state: z.enum(["MERGED", "CLOSED", "OPEN"]) })
-      .parse(await read("gh", ["pr", "view", url, "--json", "state"]));
-    return row.state;
-  }
-  // Never cached, because a planned agent starts on this answer.
-  async function readMerge(repository: string, number: number) {
-    if (!validRepository(repository)) throw Error("Invalid repository");
-    const row = z
-      .object({
-        number: z.int(),
-        url: z.string(),
-        title: z.string(),
-        state: z.enum(["MERGED", "CLOSED", "OPEN"]),
-        baseRefName: z.string(),
-        mergeCommit: z
-          .object({ oid: z.string().regex(/^[a-f0-9]{40}$/) })
-          .nullish(),
-      })
-      .parse(
-        await read("gh", [
-          "pr",
-          "view",
-          String(number),
-          "--repo",
-          repository,
-          "--json",
-          "number,url,title,state,baseRefName,mergeCommit",
-        ]),
-      );
-    if (!matchesRepo(row, repository) || row.number !== number)
-      throw Error("Another repository answered");
-    return {
-      title: row.title,
-      state: row.state,
-      base: row.baseRefName,
-      commit: row.mergeCommit?.oid,
-    };
-  }
-  // `fresh` is for a decision that must not rest on an old answer.
-  function readBranch(
-    repository: string,
-    branch: string,
-    commit: string,
-    fresh = false,
-  ) {
-    const now = Date.now();
-    for (const [key, entry] of branches)
-      if (entry.expires <= now) branches.delete(key);
-    const key = [repository, branch, commit].join(" ");
-    const known = fresh ? undefined : branches.get(key);
-    if (known) return known.value;
-    const value = fetchBranch(read, repository, branch, commit);
-    branches.set(key, remember(value, 60));
-    return value;
   }
   // A link to a pull request that was merged or closed says nothing about the
   // work that is left. One that cannot be read may be open.
@@ -551,7 +465,7 @@ export function createSources(read: Read) {
 
   async function getAsanaProject(
     id: string,
-    kind: AsanaKind = "project",
+    kind: AsanaKind,
   ): Promise<AsanaSource> {
     const raw = await read(asana, [
       kind + "s",
@@ -647,7 +561,8 @@ export function createSources(read: Read) {
     repository: string,
   ) => [kind, id, validRepository(repository) ? repository : ""].join(":");
 
-  // For a planned start, which must not rely on an older list.
+  // For a planned start, which must not rely on an older list. The next read of
+  // these tasks does not use a cache.
   function forgetTasks(source: TaskSource, repository: string) {
     if (source.tracker === "asana")
       projectTasks.forget(treeKey(source, repository));
@@ -659,7 +574,7 @@ export function createSources(read: Read) {
     repository: string,
     assignmentTaskIds: string[] = [],
     hints?: Pick<AgentHints, "branches" | "prNumbers">,
-  ) {
+  ): Promise<Pick<Snapshot, "tasks" | "prs" | "errors">> {
     const errors: Snapshot["errors"] = {};
     const valid = validRepository(repository);
     if (!valid) errors.github = "Invalid GitHub repository.";
@@ -730,44 +645,22 @@ export function createSources(read: Read) {
       errors,
     };
   }
+  // A new read gets a file of its own, and one line here in alphabetical order.
   return {
+    ...createBranches(read),
     checkIssues: (repository: string) => requireIssues(read, repository),
+    forgetTasks,
+    getAsanaProject,
+    ...merges,
     readCommenter: (repository: string) => commenterOf(read, repository),
+    readOpenPR,
+    readProjectSources,
     readSources,
+    readTaskDetail,
+    readTaskPRs,
     readTrace,
     searchAsanaProjects,
-    getAsanaProject,
-    readProjectSources,
-    forgetTasks,
-    readTaskDetail,
-    readOpenPR,
-    readBranchPRs,
-    readPRState,
-    readMerge,
-    readBranch,
-    readTaskPRs,
-    readPublished: (
-      repository: string,
-      wanted: { heads: string[]; branches: string[]; pushes: Push[] },
-    ) => published(read, repository, wanted),
   };
 }
 
-export const {
-  checkIssues,
-  readCommenter,
-  readSources,
-  readTrace,
-  searchAsanaProjects,
-  getAsanaProject,
-  readProjectSources,
-  forgetTasks,
-  readTaskDetail,
-  readOpenPR,
-  readBranchPRs,
-  readPRState,
-  readMerge,
-  readBranch,
-  readTaskPRs,
-  readPublished,
-} = createSources(run);
+export type Sources = ReturnType<typeof createSources>;

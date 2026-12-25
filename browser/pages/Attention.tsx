@@ -5,14 +5,18 @@ import {
   CircleX,
   Clock,
   GitPullRequest,
+  Inbox,
 } from "lucide-react";
 import { useContext } from "react";
 import { AgentLink } from "../components/AgentLink.tsx";
 import { AgentTasks } from "../components/Agents.tsx";
 import { Busy } from "../components/TaskState.tsx";
 import { Checks, Empty, Status } from "../components/ui.tsx";
+import { Welcome } from "../components/Welcome.tsx";
+import { useDucky } from "../lib/ducky.ts";
 import { reviewLabel } from "../lib/labels.ts";
 import { type Open } from "../lib/navigation.ts";
+import { type View } from "../lib/view.ts";
 import { assignedTaskIds } from "../../shared/links.ts";
 import {
   agentEntry,
@@ -20,6 +24,7 @@ import {
   key,
   label,
   prEntry,
+  queue,
   planStatus,
   pullLabel,
   taskEntry,
@@ -28,7 +33,8 @@ import {
   type QueueItem,
 } from "../lib/work.ts";
 import { activityLabels } from "../../shared/attention.ts";
-import { orchestratorNames, type Snapshot } from "../../shared/schema.ts";
+import { type Snapshot } from "../../shared/schema/snapshot.ts";
+import { orchestratorNames } from "../../shared/schema/tools.ts";
 
 // What a card says under its title.
 function Subtitle({ entry, data }: { entry: Entry; data: Snapshot }) {
@@ -220,3 +226,27 @@ export function Board({
     </div>
   );
 }
+
+function Page() {
+  const { data, filter, open } = useDucky();
+  return (
+    <>
+      <Welcome />
+      <Board
+        data={data}
+        attention={queue(data)}
+        matches={filter.matches}
+        open={open}
+      />
+    </>
+  );
+}
+
+export const attention: View<"Attention"> = {
+  name: "Attention",
+  icon: Inbox,
+  count: (data) => queue(data).length,
+  tone: "waiting",
+  filter: true,
+  Content: Page,
+};

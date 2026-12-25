@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { type TaskSource } from "../../shared/schema.ts";
+import { type TaskSource } from "../../shared/schema/tasks.ts";
 import { createSources } from "./index.ts";
 import { RestrictedTask, UnknownAsanaSource } from "./asana.ts";
 
@@ -673,8 +673,8 @@ test("searches the workspace and resolves project links by ID without disclosing
     ),
     expected,
   );
-  assert.deepEqual(await sources.getAsanaProject("7"), expected[0]);
-  await assert.rejects(sources.getAsanaProject("99"));
+  assert.deepEqual(await sources.getAsanaProject("7", "project"), expected[0]);
+  await assert.rejects(sources.getAsanaProject("99", "project"));
   await assert.rejects(sources.searchAsanaProjects("--help"));
 });
 
@@ -831,8 +831,8 @@ test("rejects foreign and sensitive project IDs and refuses malformed GitHub rem
     if (args[0] === "tasks" || command === "gh") requested = true;
     return fixture(command, args);
   });
-  await assert.rejects(sources.getAsanaProject("7"));
-  await assert.rejects(sources.getAsanaProject("8"), /Legal.*SILO/);
+  await assert.rejects(sources.getAsanaProject("7", "project"));
+  await assert.rejects(sources.getAsanaProject("8", "project"), /Legal.*SILO/);
   const data = await sources.readProjectSources(android, "../other");
   assert.equal(requested, false);
   assert.deepEqual(data.tasks, []);

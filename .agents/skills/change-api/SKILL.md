@@ -7,27 +7,27 @@ description: Add or change a Ducky HTTP route, snapshot field, access rule, laun
 
 ## Snapshot field
 
-Add it to the schema in `shared/schema.ts`. Both sides parse with it, so an undeclared field is dropped. Fill it in `server/`, then in `browser/lib/demo.ts`.
+Add it to `shared/schema/snapshot.ts`, with its shape in `shared/schema/<topic>.ts`. Both sides parse with it, so an undeclared field is dropped. Fill it in `server/snapshots.ts`, then in `browser/demo/routes/snapshot.ts`.
 
 ## Route
 
-Routes are in `server/server.ts`. For a POST:
+Each feature declares its routes in `server/routes/<feature>.ts`, with one line in `server/routes/index.ts`.
 
-1. Add the path to the allowlist near the top of `serve`. The Origin, `X-Ducky-Token`, JSON and size checks then apply.
-2. Parse the body with a strict schema from `shared/`.
+1. Leave `access` out to get the strict rules: this Mac or a paired device, and for a change also the Origin, `X-Ducky-Token`, JSON and size checks. `server/access.ts` applies them before the route runs. Set `access` only when the route is about devices, and explain why.
+2. Parse the body with a strict schema from `shared/schema/`.
 3. Return `{ error }` with a sentence the user can act on. Never include command output, tokens or task text.
-4. Decide whether paired devices may call it. Routes under `/api/devices` stay local. The listener decides, never a header.
+4. Give the demo the same address in `browser/demo/routes/<feature>.ts`. A test compares both lists.
 
 Never return 503. The page reads it as "the Mac is offline".
 
 ## Launch profile or prompt
 
-Profiles are in `shared/schema.ts` and prompts in `shared/launch.ts`. The server rebuilds the prompt and refuses a launch if it differs from the one the user previewed, so change only the shared function.
+Profiles are in `shared/schema/profiles.ts` and prompts in `shared/launch.ts`. The server rebuilds the prompt and refuses a launch if it differs from the one the user previewed, so change only the shared function.
 
 Launches must stay safe to retry. The request ID is reserved in SQLite before the tool is called and confirmed after. Without an answer, the launch stays `uncertain` and is not repeated.
 
 ## Table
 
-Tables are in `server/storage/`. The database holds the owner's real data. To change the schema, add tables or columns, or copy the file with `VACUUM INTO` before a rewrite, as `projects.ts` does. Test the upgrade from the previous schema. Deleting rows that the user asked to remove is fine. Delete the launch records that point to them in the same transaction.
+Tables are in `server/storage/`, one file for each topic, listed in `index.ts`. The database holds the owner's real data. To change the schema, add tables or columns, or copy the file with `VACUUM INTO` before a rewrite, as `projects.ts` does. Test the upgrade from the previous schema. Deleting rows that the user asked to remove is fine. Delete the launch records that point to them in the same transaction.
 
 Finish with the `verify-ducky` skill.

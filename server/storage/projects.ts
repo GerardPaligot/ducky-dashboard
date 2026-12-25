@@ -1,17 +1,15 @@
 import { existsSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
+import { type AccountDefault } from "../../shared/schema/accounts.ts";
+import { type KeptRequest } from "../../shared/schema/comparisons.ts";
+import { assignment, type Assignment } from "../../shared/schema/launch.ts";
 import {
-  assignment,
   duckyProject,
-  publication,
-  type AccountDefault,
-  type Assignment,
   type DuckyProject,
-  type KeptRequest,
-  type Publication,
   type SourceProject,
-} from "../../shared/schema.ts";
+} from "../../shared/schema/projects.ts";
+import { publication, type Publication } from "../../shared/schema/publish.ts";
 
 // A checkout path, possibly prefixed with its host. Anything else is an old Paseo id.
 const isPath = (column: string) =>

@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { z } from "zod";
-import { orchestratorId } from "../shared/schema.ts";
+import { orchestratorId } from "../shared/schema/tools.ts";
 import { dbPath, repository } from "./config.ts";
 import { createDucky } from "./server.ts";
 import { createPaseo } from "./orchestrators/paseo.ts";
@@ -10,24 +10,7 @@ import { sendPush } from "./push.ts";
 import { readMain } from "./sources/main.ts";
 import { run } from "./sources/run.ts";
 import { openUpdates } from "./updates.ts";
-import {
-  readTaskDetail,
-  readOpenPR,
-  readBranchPRs,
-  readPRState,
-  readMerge,
-  readPublished,
-  readBranch,
-  readCommenter,
-  readTaskPRs,
-  checkIssues,
-  getAsanaProject,
-  readProjectSources,
-  forgetTasks,
-  readSources,
-  readTrace,
-  searchAsanaProjects,
-} from "./sources/index.ts";
+import { createSources } from "./sources/index.ts";
 
 if (!process.env.DUCKY_REPOSITORY || !existsSync(join(repository, ".git"))) {
   process.stderr.write(
@@ -66,25 +49,10 @@ if (
   process.exit(1);
 }
 const services = {
-  readTaskDetail,
-  readOpenPR,
-  readBranchPRs,
-  readPRState,
-  readMerge,
-  readPublished,
-  readBranch,
-  readCommenter,
-  sendPush,
-  readTaskPRs,
+  ...createSources(run),
   dbPath,
   orchestrators: [...new Set(chosen.data)].map((id) => create[id]()),
-  readSources,
-  readTrace,
-  checkIssues,
-  getAsanaProject,
-  searchAsanaProjects,
-  readProjectSources,
-  forgetTasks,
+  sendPush,
   updates: openUpdates({ readMain: () => readMain(run), dbPath, publicOrigin }),
 };
 const { local, remote, watch } = createDucky(services, publicOrigin);
