@@ -326,7 +326,7 @@ When a finished or idle agent has uncommitted changes or commits that are not on
 
 The message allows this action only. It forbids a force push, a merge and a push to the default branch. A new pull request gets a line that links it to the task: `Fixes #12`, or `Asana:` with the address of the task. The task is the one the agent started with, even if you reused the agent later. When Ducky does not know it, or found it only by a matching name, the confirmation says that no task will be linked.
 
-- **Request sent** stays until the agent finishes. If its work is still not on GitHub then, the agent is in **Needs attention** with **Not pushed**. Open it to read why.
+- **Request sent** stays until the agent finishes. If the agent still has the label **Not pushed** then, open it to read why.
 - **Not confirmed** means that Paseo or Orca did not answer. Ducky never sends the message again by itself, and starts no other agent in that worktree until the agent shows new activity.
 - The button is disabled, with the reason, when another agent works in the same worktree, when Paseo, Orca or GitHub does not answer, or when the agent cannot receive a message.
 - When several agents share a worktree, only the last one that could edit it has the button.
@@ -352,14 +352,14 @@ A pull request is ready when its CI passed, it has no conflicts, nobody requeste
 
 ## Interpret live results
 
-- Check **Needs attention** for completed sessions that Paseo or Orca marks as unread. Choose **View all** to see the full queue. Reading a failed run there also clears it. Ducky leaves the read state to the tool. Agents waiting on subagents or background work count as running.
-- When you start new work on a task, its agents that ended before leave **Needs attention** and **Needs you**. The same happens when you reuse an agent, or ask one to push its work, open a pull request or fix conflicts. If the work is about a pull request without a task, it applies to the agents of that pull request. The panel of the agent says why, for example **Cleared: you started PR reviewer on this task after it**. Choose **Show again** to put it back, until you open it in its tool or start something new. The agent stays unread in Paseo and Orca. These agents stay in the list:
-  - An agent that waits for your input, or that ended after you started the new work.
+- Each agent has [one label](#know-what-an-agent-still-needs) that says what remains to do. **Needs attention** has the agents with **Needs an answer**, **Not pushed** or **To read**. Choose **View all** to see the full queue. Ducky leaves the read state to Paseo and Orca. Agents waiting on subagents or background work count as running.
+- When you start new work on a task, its agents that ended before leave **Needs attention** and **Needs you**, also when they failed. The same happens when you reuse an agent, or ask one to push its work, open a pull request or fix conflicts. If the work is about a pull request without a task, it applies to the agents of that pull request. The panel of the agent says why, for example **Cleared: you started PR reviewer on this task after it**. Choose **Show again** to put it back, until you open it in its tool or start something new. The agent stays unread in Paseo and Orca. These agents stay in the list:
+  - An agent that is **Not pushed**, that waits for your input, or that ended after you started the new work.
   - Two agents that you compare, until you keep one result or one of them is gone. A result that you keep from a later comparison counts too.
   - An agent that is linked to the task only by a matching name.
   - An agent whose task got only a planned agent that started by itself, or a launch that is not confirmed.
   - An agent whose branch Ducky could not check on GitHub, until it can.
-- A pull request in **Needs attention** shows all its reasons, the most urgent first: failed CI, conflicts, changes requested, review requested, no activity. **Has conflicts** and **No activity** are only for pull requests that you wrote, drafts included. **No activity** starts seven days after the last update on GitHub, and a comment counts as an update. It sends no notification. To remove it, open the pull request and choose **Hide**. It returns only after the pull request changes and is then quiet for seven days again.
+- A pull request in **Needs attention** shows all its reasons, the most urgent first: failed CI, conflicts, changes requested, review requested, ready to merge, no activity. **Ready to merge** is for a pull request that has the [**Merge**](#merge-a-pull-request) button. **Has conflicts** and **No activity** are also only for pull requests that you wrote, drafts included. **No activity** starts seven days after the last update on GitHub, and a comment counts as an update. It sends no notification. To remove it, open the pull request and choose **Hide**. It returns only after the pull request changes and is then quiet for seven days again.
 - GitHub can need time to decide if there are conflicts. Until then, Ducky keeps the last known answer, or shows nothing.
 - **Pull requests** groups a stack, which is a set of pull requests that build on each other's branches in one repository. [Merge](#merge-a-pull-request) from the top. A pull request that merges `main`, `master`, `develop` or the default branch starts no stack. The panel of a pull request opens the one it builds on and the next ones. Ducky only knows the pull requests it lists, so the one it builds on can be missing when someone else wrote it.
 - Check the agent and project before interrupting a run. **Open in Paseo** requires the desktop app and a local session link.
@@ -368,6 +368,25 @@ A pull request is ready when its CI passed, it has no conflicts, nobody requeste
 - Allow one minute for GitHub updates. Ducky lists up to 50 open PRs you authored and 50 that request your review, in the followed repository and in the repository of each linked project. Ducky reads Asana task URLs on `Asana:` lines. If the PR has no such line, Ducky checks the entire description. A PR is linked to an issue when it closes that issue, for example with `Fixes #12`. Only mentioning an issue does not link it. Ducky checks for reruns when job names repeat. CI totals exclude neutral and skipped checks. A pull request without any other check shows no CI result, and it needs only an approval to be in **Approved**.
 - Allow 15 minutes for Play list updates. Each list shows up to ten leading issues in the last 24 complete UTC hours. Use the impact ranges as reported. Expand an issue for a filtered sample. Samples refresh after five minutes.
 - Ducky retries a failed source after 15 seconds. Use **Refresh** to retry without waiting for the next update.
+
+## Know what an agent still needs
+
+An agent has the first label of this list that applies. It is the same on every page.
+
+| Label               | Meaning                                                                      |
+| ------------------- | ---------------------------------------------------------------------------- |
+| **Working**         | It is running                                                                |
+| **Needs an answer** | It waits for you, or it failed                                               |
+| **Not pushed**      | Its worktree has changes or commits that are not on GitHub                   |
+| **Finished**        | Its pull request is merged or closed, or its tasks are completed             |
+| **To read**         | It ended, and Paseo or Orca marks the result as unread                       |
+| **PR #27 open**     | Its work is in an open pull request                                          |
+| **Not checked**     | Ducky could not read its worktree or its pull requests. Its panel says which |
+| **Finished**        | Nothing is left                                                              |
+
+- The panel of a task lists the agents that need you, then those that work, then the others. The finished ones are in a closed group at the end.
+- Open an agent that is not running and choose **Mark as finished** to remove it from **Needs attention**, also when it failed or waits for you. If work is not on GitHub, Ducky says what before you confirm. The mark changes nothing in Paseo, Orca or Git. **Undo finished** removes it, and new work of the agent ends it.
+- When several agents share a worktree, only the last one that could edit it can be **Not pushed**. In the main checkout of a project, your own changes count too, because Git does not say who made them.
 
 ## Trace linked work
 

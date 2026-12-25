@@ -16,6 +16,8 @@ export const fakeServices: Services = {
     base: "develop",
   }),
   readBranchPRs: async () => [],
+  readOutcomes: (_repository, wanted) =>
+    new Map(wanted.map((item) => [item, Promise.resolve([])])),
   readPublished: async () => ({
     heads: new Map(),
     branches: new Map(),

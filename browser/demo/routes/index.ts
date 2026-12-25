@@ -7,6 +7,7 @@ export { comparisons } from "./comparisons.ts";
 export { configurations } from "./configurations.ts";
 export { conflicts } from "./conflicts.ts";
 export { devices } from "./devices.ts";
+export { finished } from "./finished.ts";
 export { issues } from "./issues.ts";
 export { launch } from "./launch.ts";
 export { merge } from "./merge.ts";

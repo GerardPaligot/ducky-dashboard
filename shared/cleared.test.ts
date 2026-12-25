@@ -128,3 +128,8 @@ test("Only an agent that ended, is unread and is linked for sure is cleared", ()
   ];
   assert.deepEqual(cleared(agents, [launch("new", 10)]), ["failed"]);
 });
+
+test("A failure that was read still needs an answer, until newer work starts", () => {
+  const agents = [agent("failed", 1, { status: "failed", unread: false })];
+  assert.deepEqual(cleared(agents, [launch("new", 10)]), ["failed"]);
+});

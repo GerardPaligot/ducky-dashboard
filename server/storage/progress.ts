@@ -1,0 +1,58 @@
+import { DatabaseSync } from "node:sqlite";
+import { z } from "zod";
+
+// The agents that the owner marked as finished, and the pull requests that each
+// agent had while they were open. A merge can remove what linked them.
+export function openProgress(path: string) {
+  const db = new DatabaseSync(path);
+  // `updatedAt` is the date of the agent, and `worktree` what its worktree had, when
+  // Ducky last saw them unchanged.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS finished (
+      agentId TEXT PRIMARY KEY, updatedAt TEXT NOT NULL, worktree TEXT
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS agentPulls (
+      agentId TEXT NOT NULL, url TEXT NOT NULL, PRIMARY KEY (agentId, url)
+    ) STRICT;
+  `);
+  return {
+    mark(agentId: string, updatedAt: string, worktree?: string) {
+      db.prepare("INSERT OR REPLACE INTO finished VALUES (?,?,?)").run(
+        agentId,
+        updatedAt,
+        worktree ?? null,
+      );
+    },
+    unmark(agentId: string) {
+      db.prepare("DELETE FROM finished WHERE agentId=?").run(agentId);
+    },
+    marks: () =>
+      new Map(
+        z
+          .array(
+            z.object({
+              agentId: z.string(),
+              updatedAt: z.string(),
+              worktree: z.string().nullable(),
+            }),
+          )
+          .parse(db.prepare("SELECT * FROM finished").all())
+          .map((row) => [row.agentId, row]),
+      ),
+    rememberPull(agentId: string, url: string) {
+      db.prepare("INSERT OR IGNORE INTO agentPulls VALUES (?,?)").run(
+        agentId,
+        url.toLowerCase(),
+      );
+    },
+    knownPulls() {
+      const known = new Map<string, string[]>();
+      for (const { agentId, url } of z
+        .array(z.object({ agentId: z.string(), url: z.string() }))
+        .parse(db.prepare("SELECT * FROM agentPulls").all()))
+        known.set(agentId, [...(known.get(agentId) ?? []), url]);
+      return known;
+    },
+    close: () => db.close(),
+  };
+}

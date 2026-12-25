@@ -34,6 +34,11 @@ import {
   type QueueItem,
 } from "../lib/work.ts";
 import { activityLabels } from "../../shared/attention.ts";
+import {
+  progressLabel,
+  progressOf,
+  progressTone,
+} from "../../shared/progress.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
 
@@ -146,11 +151,11 @@ export function Board({
     }
   }
   const running = data.agents
-    .filter((agent) => agent.status === "running")
+    .filter((agent) => progressOf(agent).kind === "working")
     .map((agent) => ({
       entry: agentEntry(agent),
-      tone: agent.status,
-      reason: agent.stage || agent.status,
+      tone: progressTone(agent),
+      reason: progressLabel(agent),
     }));
   const lanes: [string, QueueItem[]][] = [
     ["Needs you", attention],

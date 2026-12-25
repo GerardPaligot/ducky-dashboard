@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { text } from "./basics.ts";
+import { progress, unpushed } from "./progress.ts";
 import { unsent } from "./publish.ts";
 import { orchestratorId } from "./tools.ts";
 
@@ -36,6 +37,10 @@ export const agent = z.object({
   prNumber: z.number().optional(),
   prRepository: text.optional(),
   prVia: z.enum(["title", "branch", "request"]).optional(),
+  // Only the overview knows these three.
+  progress: progress.optional(),
+  // Only on the agent that worked last in its worktree.
+  unpushed: unpushed.optional(),
   unsent: unsent.optional(),
   workspace: z.object({ id: text, name: text }).optional(),
   taskLinks: z

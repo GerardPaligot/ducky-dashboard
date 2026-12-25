@@ -1,0 +1,103 @@
+import { type Agent } from "./schema/agents.ts";
+import { type Progress, type Unpushed } from "./schema/progress.ts";
+
+// What Ducky knows about the work of an agent.
+export interface Facts {
+  marked?: boolean;
+  unpushed?: Unpushed;
+  // Every task of the agent is completed.
+  completed?: boolean;
+  // The number of its open pull request, or "closed" when none is left open.
+  pull?: number | "closed";
+  // Why Ducky could not check its worktree, or its pull requests.
+  worktreeProblem?: string;
+  pullProblem?: string;
+}
+
+// The first label that applies. The mark of the owner comes before the reasons
+// that the owner saw when they marked it. Newer work on its task settles a failure
+// and a result to read, but not work that is only on this Mac.
+export function decide(
+  { status, unread, cleared }: Pick<Agent, "status" | "unread" | "cleared">,
+  facts: Facts,
+): Progress {
+  const { pull, worktreeProblem } = facts;
+  const note = worktreeProblem ?? facts.pullProblem;
+  if (status === "running") return { kind: "working" };
+  if (facts.marked) return { kind: "finished", marked: true };
+  if (status === "waiting" || (status === "failed" && !cleared))
+    return { kind: "answer", note };
+  if (facts.unpushed) return { kind: "not-pushed", note };
+  if (
+    !worktreeProblem &&
+    (facts.completed || (pull === "closed" && !facts.pullProblem))
+  )
+    return { kind: "finished" };
+  if (status === "done" && unread && !cleared) return { kind: "unread", note };
+  if (typeof pull === "number") return { kind: "pull", prNumber: pull, note };
+  return note ? { kind: "unchecked", note } : { kind: "finished" };
+}
+
+// `cleared` stays only on an agent that would need the owner without it, so the page
+// never explains it, or offers to undo it, for nothing.
+export function withProgress(agent: Agent, facts: Facts): Agent {
+  const progress = decide(agent, facts);
+  const before = decide({ ...agent, cleared: undefined }, facts);
+  return {
+    ...agent,
+    unpushed: facts.unpushed,
+    progress,
+    cleared: asks(before) && !asks(progress) ? agent.cleared : undefined,
+  };
+}
+
+// Only the overview knows the facts. Without it, the status still tells some.
+export const progressOf = (agent: Agent): Progress =>
+  agent.progress ??
+  decide(agent, { worktreeProblem: "Ducky has not checked its work yet." });
+
+const labels = {
+  working: "Working",
+  answer: "Needs an answer",
+  "not-pushed": "Not pushed",
+  unread: "To read",
+  unchecked: "Not checked",
+  finished: "Finished",
+};
+
+export function progressLabel(agent: Agent) {
+  const progress = progressOf(agent);
+  return progress.kind === "pull"
+    ? `PR #${progress.prNumber} open`
+    : labels[progress.kind];
+}
+
+const tones = {
+  working: "running",
+  answer: "waiting",
+  "not-pushed": "waiting",
+  unread: "done",
+  pull: "blue",
+  unchecked: "waiting",
+  finished: "idle",
+};
+
+export function progressTone(agent: Agent) {
+  const { kind } = progressOf(agent);
+  return kind === "answer" && agent.status === "failed"
+    ? "failed"
+    : tones[kind];
+}
+
+const asks = ({ kind }: Progress) =>
+  ["answer", "not-pushed", "unread"].includes(kind);
+
+export const needsOwner = (agent: Agent) => asks(progressOf(agent));
+
+const count = (n: number, name: string) => `${n} ${name}${n === 1 ? "" : "s"}`;
+
+export const unpushedText = ({ files, commits, branch }: Unpushed) =>
+  [
+    ...(files ? [count(files, "uncommitted file")] : []),
+    ...(commits ? [count(commits, "commit")] : []),
+  ].join(" and ") + (branch ? ` on ${branch}` : "");

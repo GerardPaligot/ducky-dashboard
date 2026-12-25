@@ -64,7 +64,7 @@ const inside = (path: string, folder: string) =>
   path === folder || path.startsWith(folder + sep);
 
 // Any other error means that Ducky cannot tell, so it throws.
-const isGone = (path: string) =>
+export const isGone = (path: string) =>
   lstat(path).then(
     () => false,
     (error: NodeJS.ErrnoException) => {

@@ -1,4 +1,5 @@
 import { type Assignment } from "../../../shared/schema/launch.ts";
+import { agents } from "./agents.ts";
 import { ago, commitId } from "./basics.ts";
 import { asanaTasks, githubTasks } from "./tasks.ts";
 
@@ -65,4 +66,18 @@ export const assignments: Assignment[] = [
     createdAt: ago(170),
     status: "started",
   },
+  ...agents
+    .filter((a) => a.taskId === githubTasks[5].id)
+    .map((a): Assignment => ({
+      requestId: crypto.randomUUID(),
+      projectId: "notes",
+      workspaceId: a.workspace!.id,
+      taskId: a.taskId,
+      profile: "auto",
+      orchestrator: a.orchestrator,
+      provider: "codex",
+      agentId: a.id,
+      createdAt: ago(200),
+      status: "started",
+    })),
 ];

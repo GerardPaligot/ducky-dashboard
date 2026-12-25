@@ -2,7 +2,8 @@ import { Dialog } from "@base-ui/react/dialog";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { FileCounts, Patch, readChanges } from "../components/Changes.tsx";
-import { Checks, Kept, Status } from "../components/ui.tsx";
+import { Progress } from "../components/Progress.tsx";
+import { Checks, Kept } from "../components/ui.tsx";
 import { useDucky } from "../lib/ducky.ts";
 import { useKeep } from "../lib/kept.ts";
 import { type Popup } from "../lib/popup.ts";
@@ -213,7 +214,7 @@ function Compare({ project, task }: Props) {
                       {orchestratorNames[agent.orchestrator]}
                       {model && " · " + model}
                     </span>
-                    <Status tone={agent.status}>{agent.status}</Status>
+                    <Progress agent={agent} />
                   </div>
                   {working(agent) && (
                     <p className="waiting">

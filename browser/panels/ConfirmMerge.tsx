@@ -8,8 +8,8 @@ import { useDucky } from "../lib/ducky.ts";
 import { useGone } from "../lib/gone.ts";
 import { unresolvedLabel } from "../lib/labels.ts";
 import { type Popup } from "../lib/popup.ts";
-import { label, prAgents, prEntry, type Entry } from "../lib/work.ts";
-import { repositoryOf } from "../../shared/links.ts";
+import { label, prEntry, type Entry } from "../lib/work.ts";
+import { prAgents, repositoryOf } from "../../shared/links.ts";
 import {
   mergeOffer,
   type MergeMethod,

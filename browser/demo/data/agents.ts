@@ -166,4 +166,54 @@ export const agents: Agent[] = [
     unread: true,
     updatedAt: ago(32),
   },
+  // One for each label, on the same task.
+  ...(
+    [
+      ["highlight", "Highlight the words found", "idle", 74],
+      ["ranking", "Show the best notes first", "done", 58],
+      ["words", "Choose which words to skip", "waiting", 47],
+      ["index", "Keep the index up to date", "done", 41],
+      ["accents", "Ignore accents in a search", "done", 65],
+      ["query", "Search while typing", "running", 3],
+      ["archive", "Search in the archive", "idle", 88],
+    ] as const
+  ).map<Agent>(([name, title, status, minutes]) => ({
+    id: "demo-search-" + name,
+    orchestrator: "paseo",
+    canStop: true,
+    canOpen: false,
+    workspace: { id: "search-" + name, name: title },
+    branch: "search-" + name,
+    provider: "codex",
+    account: "codex",
+    title,
+    taskId: githubTasks[5].id,
+    taskLinks: [{ taskId: githubTasks[5].id, via: "agent" }],
+    ...(name === "highlight" && {
+      prNumber: 18,
+      prRepository: notes,
+      prVia: "branch",
+      branchPRs: ["https://github.com/" + notes + "/pull/18"],
+    }),
+    status,
+    unread: name === "ranking" || name === "accents",
+    updatedAt: ago(minutes),
+    unsent:
+      name === "index"
+        ? {
+            repository: notes,
+            branch: "search-index",
+            base: "main",
+            files: 2,
+            taskId: githubTasks[5].id,
+            draft: false,
+          }
+        : undefined,
+  })),
 ];
+
+// The agents whose pull request was merged.
+export const merged = ["demo-search-accents"];
+
+// The agents whose worktree cannot be read.
+export const unreadable = ["demo-search-archive"];

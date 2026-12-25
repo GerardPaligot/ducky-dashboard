@@ -19,6 +19,7 @@ import {
   describeAgents,
   type Catalog,
 } from "./orchestrators/index.ts";
+import { createProgress } from "./progress.ts";
 import { readWork } from "./publish.ts";
 import { type Services } from "./services.ts";
 import { inBatches } from "./sources/cache.ts";
@@ -27,18 +28,13 @@ import { type Stores } from "./storage/index.ts";
 // What the page shows, with the page token.
 export function createSnapshots(
   services: Services,
-  {
-    activity,
-    backups,
-    cleared,
-    configurations,
-    plans,
-    projects,
-    pulls,
-  }: Stores,
+  stores: Stores,
   { isTask, assignedAgents, linkedAgents }: Agents,
   csrf: string,
 ) {
+  const { activity, backups, cleared, configurations, plans, projects, pulls } =
+    stores;
+  const progress = createProgress(services, stores);
   // The pull requests of the last overview.
   let overviewed = new Set<string>();
   // The other lists have their own caches, which can be older than the one of the
@@ -182,9 +178,18 @@ export function createSnapshots(
       },
       visible,
     );
-    const [data, { unsent, sent }] = await Promise.all([
+    const [data, { unsent, sent }, checked] = await Promise.all([
       reading,
       readWork(services, projects, catalog, rows, workTaskOf),
+      progress.check(
+        catalog,
+        rows,
+        new Map(
+          [...refs].flatMap(([id, r]) =>
+            "prUrl" in r ? [[id, r.prUrl] as const] : [],
+          ),
+        ),
+      ),
     ]);
     const wanted = new Map(
       rows.flatMap((a) =>
@@ -255,9 +260,10 @@ export function createSnapshots(
       csrf,
       activity: visibleActivity(activity.list(), connected),
     });
+    const agents = clear(result, unchecked);
     return snapshot.parse({
       ...result,
-      agents: clear(result, unchecked),
+      agents: progress.apply({ ...result, agents }, checked),
       // Read last, so that a refresh after a change has it.
       configurations: configurations.list(),
     });

@@ -85,6 +85,19 @@ prs.push({
   updatedAt: ago(120),
 });
 
+prs.push({
+  ...prs[7],
+  number: 18,
+  url: "https://github.com/" + notes + "/pull/18",
+  title: "Highlight the words that were found",
+  branch: "search-highlight",
+  // Only its branch links it, so the other agents of the task are not on it.
+  taskId: undefined,
+  draft: true,
+  review: "pending",
+  updatedAt: ago(75),
+});
+
 // A stack, newest first as GitHub lists it, then one that nobody touches.
 prs.push(
   ...(

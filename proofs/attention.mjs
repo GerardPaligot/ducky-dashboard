@@ -25,7 +25,7 @@ try {
     dialog.getByRole("button", { name, exact: true }).count();
   await board
     .getByRole("button")
-    .filter({ hasText: "Finished · Unread" })
+    .filter({ hasText: "To read" })
     .filter({ hasText: "Review tab restoration" })
     .click();
   assert.equal(await count("New agent"), 1);
@@ -69,12 +69,12 @@ await proveDemo(async (demo) => {
   await button("Light mode").click();
   await map.getByText("View all").click();
   await board.getByText("Review tab restoration").waitFor();
-  // A PR with conflicts needs the owner, and its task is listed with them.
+  // A PR that is ready to merge needs the owner, and so does one with conflicts, and its task is listed with them.
   assert.deepEqual(await board.locator("h2 code").allTextContents(), [
-    "3",
+    "4",
     "2",
     "1",
-    "1",
+    "0",
     "3",
   ]);
   assert.doesNotMatch(
@@ -145,13 +145,14 @@ await proveDemo(async (demo) => {
   const ready = lane.getByRole("button").filter({ hasText: "notes #16" });
   await ready.getByText("Approved", { exact: true }).waitFor();
   assert.equal(await ready.locator(".checks").count(), 0);
-  const total = await lane.locator(":scope > div").count();
   await shot("approved-dark");
   await button("Overview").click();
-  await map
+  // The total also has the ones that are ready to merge.
+  const summary = map
     .locator(".summaries")
-    .getByRole("button", { name: "Approved " + total })
-    .click();
+    .getByRole("button", { name: /^Approved/ });
+  const total = Number(await summary.locator("strong").innerText());
+  await summary.click();
   await map.locator(".pull").filter({ hasText: "notes #16" }).waitFor();
   assert.equal(await map.locator(".pull").count(), total);
 

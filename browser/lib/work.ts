@@ -1,20 +1,21 @@
-import {
-  activityLabels,
-  agentNeeds,
-  prReasons,
-} from "../../shared/attention.ts";
+import { prReasons, readyLabel } from "../../shared/attention.ts";
 import { launchBranch } from "../../shared/launch.ts";
 import {
   agentPR,
-  agentPulls,
   assignedTaskIds,
   linksTask,
   onBranch,
+  prAgents,
   repositoryOf,
   taskIds,
   taskPRs,
 } from "../../shared/links.ts";
-import { publicationLabels, publicationState } from "../../shared/publish.ts";
+import {
+  needsOwner,
+  progressLabel,
+  progressOf,
+  progressTone,
+} from "../../shared/progress.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { type Issue } from "../../shared/schema/issues.ts";
 import { type Assignment } from "../../shared/schema/launch.ts";
@@ -24,6 +25,7 @@ import { type PR } from "../../shared/schema/pulls.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
 import { ownsIssue, shortName } from "../../shared/tasks.ts";
+import { below } from "./stacks.ts";
 
 // The open pull request of an agent: the one that names it, or one from its
 // branch or from the branch that Ducky gave to one of its launches.
@@ -70,6 +72,18 @@ export function taskAgents(taskId: string, data: Snapshot, live: Snapshot) {
     view.agents.filter((a) => taskIds(a, view).includes(taskId));
   const ids = new Set([...linked(data), ...linked(live)].map((a) => a.id));
   return live.agents.filter((a) => ids.has(a.id));
+}
+
+// The agents that need the owner first, then those that work. The finished ones
+// are apart.
+export function byProgress(agents: Agent[]) {
+  const rank = (agent: Agent) =>
+    needsOwner(agent) ? 0 : progressOf(agent).kind === "working" ? 1 : 2;
+  const finished = (agent: Agent) => progressOf(agent).kind === "finished";
+  return {
+    left: agents.filter((a) => !finished(a)).sort((a, b) => rank(a) - rank(b)),
+    finished: agents.filter(finished),
+  };
 }
 
 export type TaskState = { kind: "ready" } | { kind: "blocked"; count: number };
@@ -285,22 +299,6 @@ export function projectFor(e: Entry, data: Snapshot) {
   return matches.length === 1 ? matches[0] : undefined;
 }
 
-// The agents of each pull request, by its URL. The running ones come first,
-// then the most recent.
-export function prAgents(data: Snapshot) {
-  const found = new Map<string, Agent[]>();
-  const running = (agent: Agent) => Number(agent.status === "running");
-  const updated = (agent: Agent) => Date.parse(agent.updatedAt) || 0;
-  const agents = [...data.agents].sort(
-    (a, b) => running(b) - running(a) || updated(b) - updated(a),
-  );
-  for (const agent of agents) {
-    for (const url of new Set(agentPulls(agent, data).map((p) => p.url)))
-      found.set(url, [...(found.get(url) ?? []), agent]);
-  }
-  return found;
-}
-
 export function linked(e: Entry, data: Snapshot) {
   const records: Entry[] = [];
   if (e.kind === "Issue" || e.kind === "Plan") return records;
@@ -342,25 +340,12 @@ export function queue(data: Snapshot) {
       const { tone, label } = planStatus(plan, false);
       return { entry: planEntry(plan), tone, reason: "Plan · " + label };
     });
-  for (const agent of data.agents) {
-    const need = agentNeeds(agent);
-    const state = publicationState(agent, data.publications);
-    if (state === "not-pushed" && need !== "agent-failed")
-      items.push({
-        entry: agentEntry(agent),
-        tone: "waiting",
-        reason: publicationLabels[state],
-      });
-    else if (need)
-      items.push({
-        entry: agentEntry(agent),
-        tone: agent.status,
-        reason:
-          need === "agent-finished"
-            ? "Finished · Unread"
-            : activityLabels[need],
-      });
-  }
+  for (const agent of data.agents.filter(needsOwner))
+    items.push({
+      entry: agentEntry(agent),
+      tone: progressTone(agent),
+      reason: progressLabel(agent),
+    });
   for (const task of data.tasks)
     if (
       taskPRs(task.id, data).some(
@@ -373,11 +358,16 @@ export function queue(data: Snapshot) {
         reason: "Conflicts remain",
       });
   for (const p of data.prs) {
-    const reasons = prReasons(p);
+    const reasons = prReasons(p, below(p, data.prs));
     if (reasons.length)
       items.push({
         entry: prEntry(p),
-        tone: p.ci === "failed" ? "failed" : "waiting",
+        tone:
+          p.ci === "failed"
+            ? "failed"
+            : reasons.every((r) => r === readyLabel)
+              ? "passed"
+              : "waiting",
         reason: reasons.join(" · "),
       });
   }
@@ -406,9 +396,7 @@ export function events(data: Snapshot) {
         return [];
       const text =
         entry.kind === "Agent"
-          ? entry.value.provider +
-            " · " +
-            (entry.value.stage || entry.value.status)
+          ? entry.value.provider + " · " + progressLabel(entry.value)
           : label(entry, data) +
             (entry.value.ci ? " · CI " + entry.value.ci : "");
       return [
@@ -418,7 +406,7 @@ export function events(data: Snapshot) {
           at: entry.value.updatedAt,
           tone:
             entry.kind === "Agent"
-              ? entry.value.status
+              ? progressTone(entry.value)
               : (entry.value.ci ?? "idle"),
         },
       ];

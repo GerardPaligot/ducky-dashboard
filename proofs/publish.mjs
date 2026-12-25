@@ -20,7 +20,8 @@ function viewsOf({ page, dialog, shot, wide, narrow, fits }) {
 
 // Sending the work of a finished agent.
 await proveDemo(async (demo) => {
-  const { page, base, map, dialog, nav, button, shot, board, preview } = demo;
+  const { page, base, map, dialog, nav, button, shot, board, card, preview } =
+    demo;
   await page.goto(base + "/?demo#projects/notes/tasks/example%2Fnotes%2312");
   const views = viewsOf(demo);
   const draft = dialog.getByLabel("Open as a draft");
@@ -62,7 +63,9 @@ await proveDemo(async (demo) => {
   await button("Cancel").click();
   await page.keyboard.press("Escape");
   await map.getByText("View all").click();
-  await board.getByText("Not pushed").waitFor();
+  await card("Sync notes between devices")
+    .getByText("Not pushed", { exact: true })
+    .waitFor();
   await shot("publish-attention");
   await board.getByText("Sync notes between devices").first().click();
   await button("Open PR").waitFor();

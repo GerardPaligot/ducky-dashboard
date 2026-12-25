@@ -199,11 +199,14 @@ try {
   await away.waitFor({ state: "detached" });
 
   // Paseo's phone app opens its link. Orca's cannot, so it has none.
-  const link = page.getByRole("link", { name: "Open in Paseo" });
+  const link = page.getByRole("link", { name: "Open in Paseo" }).first();
   assert.equal(await link.getAttribute("href"), url);
   assert.equal(await page.getByText("Open in Orca").count(), 0);
 
-  await page.getByRole("button", { name: /Edit a1/ }).click();
+  await page
+    .getByRole("button", { name: /Edit a1/ })
+    .first()
+    .click();
   await dialog.getByText("Compared with origin/main").waitFor();
   await dialog.getByText("shared with 1 other agent").waitFor();
   await dialog.getByText("Tab.kt").click();

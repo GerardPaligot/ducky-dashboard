@@ -58,7 +58,7 @@ export function tools(page) {
     // A project and its attention board.
     tabs: map.locator(".project-tabs"),
     rows: map.locator(".project-task"),
-    unread: page.locator(".attention").filter({ hasText: "Finished · Unread" }),
+    unread: page.locator(".attention").filter({ hasText: "To read" }),
     board,
     card,
     working: board

@@ -32,7 +32,7 @@ const settled = (agent: Agent) =>
 const canSend = (agent: Agent) => ["idle", "done"].includes(agent.status);
 
 // An agent that Ducky did not start may have written before it was reused.
-const onlyReads = (agent: Agent, assignments: Assignment[]) => {
+export const onlyReads = (agent: Agent, assignments: Assignment[]) => {
   const given = assignments.filter(
     (a) => a.agentId === agent.id || a.existingAgentId === agent.id,
   );
@@ -89,6 +89,19 @@ const knownChanges = byKey(
   undefined,
   1024,
 );
+
+// The uncommitted changes of a worktree.
+export const changesIn = (path: string, head: string, rows: Agent[]) =>
+  knownChanges(
+    [
+      path,
+      head,
+      ...rows
+        .filter((a) => a.checkout === path && a.status !== "running")
+        .map((a) => a.id + a.updatedAt)
+        .sort(),
+    ].join("\0"),
+  );
 
 // Prints a commit that no branch of origin has, or nothing.
 export const notOnOrigin = (path: string, head: string) =>
@@ -154,11 +167,8 @@ export async function readWork(
     found.flat(),
     async ({ path, sourceId, repository, base, branch, head }) => {
       const agents = places.get(path)!;
-      const activity = agents.map((a) => a.id + a.updatedAt).sort();
       const local = await Promise.all([
-        sending
-          ? uncommitted(path)
-          : knownChanges([path, head, ...activity].join("\0")),
+        sending ? uncommitted(path) : changesIn(path, head, rows),
         notOnOrigin(path, head),
       ]).catch(() => undefined);
       if (!local) return;

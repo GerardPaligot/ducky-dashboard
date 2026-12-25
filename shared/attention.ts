@@ -1,3 +1,4 @@
+import { mergeRefusal } from "./merge.ts";
 import { type Activity, type ActivityKind } from "./schema/activity.ts";
 import { type Agent } from "./schema/agents.ts";
 import { type PR } from "./schema/pulls.ts";
@@ -12,12 +13,6 @@ export const agentOutcome = (agent: Agent): ActivityKind | undefined =>
         ? "agent-finished"
         : undefined;
 
-// Newer work on the same task clears "finished" and "failed" too.
-export function agentNeeds(agent: Agent) {
-  const outcome = agentOutcome(agent);
-  return agent.cleared && outcome !== "agent-waiting" ? undefined : outcome;
-}
-
 // The most urgent first.
 export const prNeeds = (pr: PR): ActivityKind[] => [
   ...(pr.ci === "failed" ? (["pr-failed"] as const) : []),
@@ -25,6 +20,8 @@ export const prNeeds = (pr: PR): ActivityKind[] => [
   ...(pr.review === "changes" ? (["pr-changes"] as const) : []),
   ...(pr.reviewRequestedFromMe ? (["pr-requested"] as const) : []),
 ];
+
+export const readyLabel = "Ready to merge";
 
 const quietAfter = 7;
 
@@ -35,10 +32,12 @@ export function quietDays(pr: PR, now = Date.now()) {
   return days >= quietAfter ? days : undefined;
 }
 
-export function prReasons(pr: PR) {
+// `first` is the one to merge before it in its stack.
+export function prReasons(pr: PR, first?: Pick<PR, "number">) {
   const days = quietDays(pr);
   return [
     ...prNeeds(pr).map((need) => activityLabels[need]),
+    ...(mergeRefusal(pr, first) ? [] : [readyLabel]),
     ...(days === undefined ? [] : [`No activity for ${days} days`]),
   ];
 }

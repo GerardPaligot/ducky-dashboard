@@ -40,17 +40,16 @@ export function publishPrompt(
     .join("\n");
 }
 
-export type PublicationState = "sent" | "uncertain" | "not-pushed";
+export type PublicationState = "sent" | "uncertain";
 
 export const publicationLabels: Record<PublicationState, string> = {
   sent: "Request sent",
   uncertain: "Not confirmed",
-  "not-pushed": "Not pushed",
 };
 
-// What to say about the latest request to an agent. Undefined when nothing is left.
+// What to say about the latest request to an agent. Undefined once the agent has worked on it.
 export function publicationState(
-  agent: Pick<Agent, "id" | "status" | "updatedAt" | "unsent">,
+  agent: Pick<Agent, "id" | "status" | "updatedAt">,
   publications: Publication[] = [],
 ): PublicationState | undefined {
   const last = publications.find((p) => p.agentId === agent.id);
@@ -58,5 +57,4 @@ export function publicationState(
   if (last.previousUpdate === agent.updatedAt)
     return last.status === "uncertain" ? "uncertain" : "sent";
   if (agent.status === "running" || agent.status === "waiting") return "sent";
-  return agent.unsent && "not-pushed";
 }

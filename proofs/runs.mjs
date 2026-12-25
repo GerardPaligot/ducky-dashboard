@@ -44,8 +44,8 @@ await proveDemo(async (demo) => {
     .waitFor();
   await page.keyboard.press("Escape");
   await button("Attention").click();
-  await page.getByText("Working").waitFor();
-  await page.locator(".board").getByText("Finished · Unread").waitFor();
+  await page.getByRole("heading", { name: /^Working/ }).waitFor();
+  await page.locator(".board").getByText("To read").first().waitFor();
   await shot("board");
   await page.getByRole("main").getByText("CI failed").click();
   await dialog.getByText("Linked work").waitFor();

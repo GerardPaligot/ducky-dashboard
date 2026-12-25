@@ -138,6 +138,8 @@ export async function answerProject(page) {
       },
     ],
   };
+  // Both list the same agents, as the server does.
+  synthetic.agents = scoped.agents;
   await page.route("**/api/projects/**", (route) =>
     route.fulfill({
       json: route.request().url().endsWith("/tasks/123")

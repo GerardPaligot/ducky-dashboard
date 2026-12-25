@@ -68,12 +68,20 @@ export function useSnapshots(projectId?: string, taskId?: string) {
     publications: data.publications,
     fixes: data.fixes,
     agents: listed.agents.map((a) => {
-      const known = data.agents.find((b) => b.id === a.id);
+      const latest = data.agents.find((b) => b.id === a.id);
+      if (!latest) return a;
+      // Read together, so that they agree.
+      const { status, unread, updatedAt } = latest;
+      const { progress, unpushed, unsent, cleared } = latest;
       return {
         ...a,
-        unsent: known?.unsent,
-        // Not when one of the two answers is about later work.
-        cleared: known?.updatedAt === a.updatedAt ? known.cleared : undefined,
+        status,
+        unread,
+        updatedAt,
+        progress,
+        unpushed,
+        unsent,
+        cleared,
       };
     }),
   };

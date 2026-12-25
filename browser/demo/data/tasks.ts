@@ -35,6 +35,7 @@ export const githubTasks: Task[] = (
     [14, "Export a note as Markdown", { author: "sample-reader" }],
     [9, "Keep the cursor after a sync", { completed: true }],
     [11, "Search inside a note", {}],
+    [19, "Search in every note", {}],
   ] as const
 ).map(([number, title, more]) => ({
   id: notes + "#" + number,
