@@ -41,9 +41,11 @@ export function createSnapshots(
   }
   // A colleague's pull request is not listed. Without it, an agent on its branch
   // would appear on the one of its task.
-  async function withUnlistedPRs(data: Snapshot): Promise<Snapshot> {
+  async function withUnlistedPRs(data: Snapshot) {
     const agents = [...data.agents];
     const errors = { ...data.errors };
+    // The agents whose branch could not be checked.
+    const unchecked = new Set<string>();
     await inBatches([...agents.entries()], async ([i, agent]) => {
       const { branch, branchRepository, prNumber, branchPRs } = agent;
       if (!branch || !branchRepository || prNumber || branchPRs) return;
@@ -57,15 +59,16 @@ export function createSnapshots(
         const urls = await services.readBranchPRs(branchRepository, branch);
         if (urls.length) agents[i] = { ...agent, branchPRs: urls };
       } catch {
+        unchecked.add(agent.id);
         errors.github ??=
           "Could not check the pull requests of some agents. Check gh auth status.";
       }
     });
-    return { ...data, agents, errors };
+    return { data: { ...data, agents, errors }, unchecked };
   }
   // Clears the agents that ended before newer work. The page takes this from the
   // overview for a project too, so that every number agrees.
-  function clear(data: Snapshot) {
+  function clear(data: Snapshot, unchecked: Set<string>) {
     // What was cleared stays, but a missing agent could change what is next.
     if (!data.errors.paseo && !data.errors.orca) {
       const assignments = projects.allAssignments();
@@ -84,7 +87,8 @@ export function createSnapshots(
                 ]
               : [],
           ),
-        ]),
+          // These may be on another pull request than the one of their task.
+        ]).filter((c) => !unchecked.has(c.agentId)),
       );
     }
     return withCleared(data.agents, cleared.list());
@@ -139,9 +143,11 @@ export function createSnapshots(
       projects: [project],
       csrf,
     };
-    return snapshot.parse(
-      await withUnlistedPRs({ ...result, agents: connect(result, refs) }),
-    );
+    const { data: complete } = await withUnlistedPRs({
+      ...result,
+      agents: connect(result, refs),
+    });
+    return snapshot.parse(complete);
   }
   async function overview(catalog: Catalog): Promise<Snapshot> {
     const sources = catalog.sources.map((d) => d.project);
@@ -222,7 +228,7 @@ export function createSnapshots(
       const settled = settledFix(pr, work);
       if (settled) projects.confirm(settled);
     }
-    const result = await withUnlistedPRs({
+    const { data: result, unchecked } = await withUnlistedPRs({
       ...data,
       prs,
       assignments,
@@ -241,7 +247,7 @@ export function createSnapshots(
       csrf,
       activity: visibleActivity(activity.list(), connected),
     });
-    return snapshot.parse({ ...result, agents: clear(result) });
+    return snapshot.parse({ ...result, agents: clear(result, unchecked) });
   }
   return { lastKnown, projectSnapshot, overview };
 }

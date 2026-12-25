@@ -1,5 +1,12 @@
 import { agentOutcome } from "./attention.ts";
-import { agentPulls, assignedTaskIds, repositoryOf } from "./links.ts";
+import { justLaunched } from "./launch.ts";
+import {
+  agentPRs,
+  agentPulls,
+  assignedTaskIds,
+  linksTask,
+  repositoryOf,
+} from "./links.ts";
 import { type Agent } from "./schema/agents.ts";
 import { type Clearing } from "./schema/cleared.ts";
 import { type Assignment } from "./schema/launch.ts";
@@ -64,19 +71,28 @@ export const publicationStarts = (publications: Publication[]): Start[] =>
 const launchOf = (agent: Agent, { assignments }: Work) =>
   assignments.find((a) => a.requestId === agent.launchId);
 
-// The tasks and pull requests of what the agent did last. A reused agent works in
-// a new worktree, so the branch of its own one is about earlier work.
+// The tasks and pull requests of what the agent did last. A reused agent has the
+// branch and the task of earlier work too, so only its last launch counts.
 function subjectOf(agent: Agent, data: Work) {
-  const current = launchOf(agent, data)?.existingAgentId
-    ? {
-        ...agent,
-        branchPRs: undefined,
-        taskLinks: agent.taskLinks?.filter((link) => link.via !== "branch"),
-      }
-    : agent;
+  const known = { ...data, assignments: [] };
+  const launch = launchOf(agent, data);
+  if (!launch?.existingAgentId)
+    return {
+      taskIds: assignedTaskIds(agent, known),
+      pulls: agentPulls(agent, known),
+    };
+  const { taskId, prNumber } = launch;
+  const last = {
+    ...agent,
+    ...{ taskId, prNumber, taskLinks: undefined, branchPRs: undefined },
+  };
+  const linked = agentPRs(last, data.prs).flatMap((pr) => [
+    ...(pr.taskIds ?? [pr.taskId]),
+    ...data.tasks.filter((task) => linksTask(pr, task)).map(({ id }) => id),
+  ]);
   return {
-    taskIds: assignedTaskIds(current, {}),
-    pulls: agentPulls(current, { ...data, assignments: [] }),
+    taskIds: [...new Set([taskId, ...linked])].filter((id) => id !== undefined),
+    pulls: agentPulls(last, known),
   };
 }
 
@@ -87,11 +103,21 @@ function isCompared(agent: Agent, data: Work) {
   const id = launchOf(agent, data)?.comparison?.id;
   if (!id) return false;
   const pair = data.assignments.filter(
-    (a) => a.comparison?.id === id && a.agentId,
+    (a) =>
+      a.comparison?.id === id &&
+      a.agentId &&
+      // A tool can list a new agent late.
+      (justLaunched(a) || data.agents.some((b) => b.id === a.agentId)),
   );
+  if (pair.length < 2) return false;
+  const kept = data.kept?.[pair[0].taskId!];
+  const choice =
+    kept && data.assignments.find((a) => a.comparison && a.agentId === kept);
+  if (!choice) return true;
+  // A task has one kept result, so a later choice settles the earlier pairs too.
   return (
-    pair.length > 1 &&
-    !pair.some((a) => a.taskId && data.kept?.[a.taskId] === a.agentId)
+    choice.comparison!.id !== id &&
+    !pair.every((a) => Date.parse(a.createdAt) < Date.parse(choice.createdAt))
   );
 }
 
