@@ -1,4 +1,5 @@
 import {
+  type Worktree,
   type WorktreeCheck,
   type WorktreeList,
 } from "../shared/schema/worktrees.ts";
@@ -46,6 +47,18 @@ export function createWorktreeCheck(
     worktrees: found.worktrees.filter((w) => !removed.has(w.id)),
   });
 
+  // The projects that are silent keep their earlier rows.
+  function keep({ list: found, silent }: Listing) {
+    const isSilent = (w: Worktree) =>
+      w.sourceIds.some((id) => silent.includes(id));
+    const heard = found.worktrees.filter((w) => !isSilent(w));
+    // Nothing is known yet, which is not an empty list.
+    if (!list && silent.length && !heard.length) return;
+    const earlier = list?.worktrees.filter(isSilent) ?? [];
+    list = { ...found, worktrees: [...heard, ...earlier] };
+    follow(list);
+  }
+
   async function ask(sourceId?: string): Promise<Listing> {
     if (closed) throw Error("Ducky stopped.");
     const removed = new Set<string>();
@@ -60,10 +73,7 @@ export function createWorktreeCheck(
   async function run() {
     startedAt = now();
     const found = await ask();
-    if (!closed && !found.silent) {
-      list = found.list;
-      follow(list);
-    }
+    if (!closed) keep(found);
     return found.list;
   }
   function start() {
@@ -85,7 +95,7 @@ export function createWorktreeCheck(
     const value = ask(sourceId)
       .then((found) => {
         // A newer one knows better.
-        if (!closed && !found.silent && projects.get(sourceId) === mine)
+        if (!closed && !found.silent.length && projects.get(sourceId) === mine)
           follow(found.list, sourceId);
         return found.list;
       })

@@ -15,7 +15,7 @@ const row = (id: string, group: Worktree["group"] = "safe"): Worktree => ({
   ...{ removable: group === "safe", agents: [] },
 });
 
-const listing = (ids: string[], silent = false): Listing => ({
+const listing = (ids: string[], silent: string[] = []): Listing => ({
   list: { worktrees: ids.map((id) => row(id)), errors: [] },
   silent,
 });
@@ -37,7 +37,7 @@ function start() {
   );
   return {
     ...{ asked, clock, checks },
-    async answer(ids: string[], silent?: boolean) {
+    async answer(ids: string[], silent?: string[]) {
       asked.at(-1)!.resolve(listing(ids, silent));
       await setImmediate();
     },
@@ -111,7 +111,7 @@ test("Everything that asks shares the check that runs, and one more after a chan
 test("An outage never replaces the last good list, and is not one itself", async () => {
   const { checks, answer, fail, ids } = start();
   const poor = checks.read();
-  await answer(["/poor"], true);
+  await answer(["/poor"], ["/p"]);
   // The page that waited still sees what was found.
   assert.equal((await poor).worktrees[0].id, "/poor");
   assert.equal(ids(), undefined);
@@ -122,9 +122,15 @@ test("An outage never replaces the last good list, and is not one itself", async
   checks.changed();
   await answer(["/a", "/b"]);
   checks.changed();
-  await answer(["/a"], true);
+  await answer(["/a"], ["/a", "/b"]);
   assert.deepEqual(ids(), ["/a", "/b"]);
   assert.deepEqual(checks.sizes().sizes, { "/a": 5, "/b": 5 });
+
+  // Only the project that is silent keeps its earlier ones.
+  checks.changed();
+  await answer(["/a/poor", "/b/new"], ["/a"]);
+  assert.deepEqual(ids(), ["/b/new", "/a"]);
+  assert.deepEqual(checks.sizes().sizes, { "/a": 5, "/b/new": 5 });
 });
 
 test("A worktree that was removed leaves the list at once", async () => {
@@ -191,7 +197,7 @@ test("The check of one project does not wait for the others, and is not shared a
 
   // An outage does not forget a size.
   const poor = checks.readProject("/a");
-  await answer([], true);
+  await answer([], ["/a"]);
   assert.deepEqual((await poor).worktrees, []);
   assert.equal(checks.sizeOf("/a/new"), 5);
 

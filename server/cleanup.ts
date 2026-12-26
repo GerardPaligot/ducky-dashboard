@@ -48,11 +48,11 @@ type Ducky = Pick<
   "directory" | "linkedAgents" | "progress" | "projects" | "services"
 >;
 
-// `silent` when an agent tool or GitHub did not answer, so the list can lack what an
-// earlier one had.
+// `silent` has the projects for which an agent tool or GitHub did not answer, so the
+// list can lack what an earlier one had.
 export interface Listing {
   list: WorktreeList;
-  silent: boolean;
+  silent: string[];
 }
 
 // How a removal ended.
@@ -526,7 +526,7 @@ function refusal(
 async function checkRepository(
   context: Check,
   { source, sourceIds, root, rows }: Repository,
-): Promise<{ rows: Checked[]; silent: boolean }> {
+): Promise<{ rows: Checked[]; silent: string[] }> {
   const { ducky, catalog, assignments, linked, folders, unlisted } = context;
   const { services } = ducky;
   const { repository } = source.project;
@@ -731,13 +731,11 @@ async function checkRepository(
       tool: missing ? undefined : manager,
     };
   });
-  return {
-    rows: checked,
-    silent:
-      down.length > 0 ||
-      (failure !== undefined && !isRefused("GitHub", failure)) ||
-      [...owners.values()].some((o) => o.silent),
-  };
+  const isSilent =
+    down.length > 0 ||
+    (failure !== undefined && !isRefused("GitHub", failure)) ||
+    [...owners.values()].some((o) => o.silent);
+  return { rows: checked, silent: isSilent ? sourceIds : [] };
 }
 
 // Checks every worktree, or only those of a project, or only the one with this id.
@@ -775,7 +773,10 @@ async function check(
   return {
     worktrees: found.flatMap((r) => r.rows),
     errors,
-    silent: catalog.errors.length > 0 || found.some((r) => r.silent),
+    // A tool that is down can hide any project.
+    silent: catalog.errors.length
+      ? [...projects.enabled()]
+      : found.flatMap((r) => r.silent),
   };
 }
 

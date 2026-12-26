@@ -31,7 +31,7 @@ import { createOrca } from "./orchestrators/orca.ts";
 import { createPaseo } from "./orchestrators/paseo.ts";
 import { createDucky } from "./server.ts";
 import { type Services } from "./services.ts";
-import { type Outcome } from "./sources/outcomes.ts";
+import { createOutcomes, type Outcome } from "./sources/outcomes.ts";
 import { createSources } from "./sources/index.ts";
 import { openProgress } from "./storage/progress.ts";
 import { openProjects } from "./storage/projects.ts";
@@ -1910,6 +1910,80 @@ function neighbours() {
 }
 
 const paths = (worktrees: Worktree[]) => worktrees.map((w) => w.id).sort();
+
+// What GitHub says about the first repository, and where its worktree is then.
+const failures: [string, "safe" | "unknown", (url: string) => string][] = [
+  [
+    "does not answer",
+    "safe",
+    () => {
+      throw Error("secret");
+    },
+  ],
+  [
+    "has a new name, which GitHub says each time",
+    "unknown",
+    (url) => url.replace("/app/", "/renamed/"),
+  ],
+];
+for (const [name, group, answer] of failures)
+  test(`The other projects still get their new list when a repository ${name}`, async (t) => {
+    const f = neighbours();
+    const mine = f.add("mine");
+    const theirs = ["one", "two"].map((branch) => {
+      const path = join(f.tmp, branch);
+      f.git(f.other, "worktree", "add", "-q", "-b", branch, path);
+      return path;
+    });
+    const head = f.head(f.other);
+    f.github.heads.set(head, [pull(head, { state: "MERGED" })]);
+    let fails = false;
+    const states: Record<string, string> = {
+      ...{ mine: "MERGED", one: "MERGED", two: "OPEN" },
+    };
+    const readOutcomes = createOutcomes(async (_command, args) => {
+      const repository = args
+        .filter((arg) => /^(owner|name)=/.test(arg))
+        .map((arg) => arg.split("=")[1])
+        .join("/");
+      const url = `https://github.com/${repository}/pull/1`;
+      const row = (branch: string) => ({
+        number: 1,
+        url: fails && repository === "example/app" ? answer(url) : url,
+        state: states[branch],
+        closedAt: new Date().toISOString(),
+        isCrossRepository: false,
+      });
+      const wanted = args
+        .at(-1)!
+        .matchAll(/(p\d+): \w+\(headRefName: "(\w+)"/g);
+      return {
+        data: {
+          repository: Object.fromEntries(
+            [...wanted].map(([, key, branch]) => [
+              key,
+              { nodes: branch in states ? [row(branch)] : [] },
+            ]),
+          ),
+        },
+      };
+    });
+    const { list, known } = await serve(t, f, [f.root, f.other], f.dbPath, {
+      readOutcomes,
+    });
+    const groups = async () => {
+      const { worktrees } = (await known()).list!;
+      return [mine, ...theirs].map(
+        (id) => worktrees.find((w) => w.id === id)?.group,
+      );
+    };
+    await list();
+    assert.deepEqual(await groups(), ["safe", "safe", "waiting"]);
+    fails = true;
+    states.two = "MERGED";
+    await list();
+    assert.deepEqual(await groups(), [group, "safe", "safe"]);
+  });
 
 test(
   "A project lists its own worktrees, and does not wait for the others",

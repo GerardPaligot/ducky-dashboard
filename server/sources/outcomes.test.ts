@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
 import { createOutcomes } from "./outcomes.ts";
+import { isRefused } from "./problems.ts";
 
 const pull = (number: number, more: object = {}) => ({
   number,
@@ -136,9 +137,11 @@ test("A failure of GitHub is not an empty answer, and is not asked again at once
   assert.equal(calls, 1);
 });
 
-test("A repository that was renamed is not one without pull requests", async () => {
+test("A repository that was renamed is not one without pull requests, nor an outage", async () => {
   const { read } = gitHub({ topic: [pull(1)] });
-  await assert.rejects(read("example/old", ["topic"]).get("topic")!);
+  await assert.rejects(read("example/old", ["topic"]).get("topic")!, (error) =>
+    isRefused("GitHub", error),
+  );
 });
 
 test("A wrong repository name is refused without a command", async () => {
