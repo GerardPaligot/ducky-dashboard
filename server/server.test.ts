@@ -1558,6 +1558,19 @@ test("A PR can be reviewed without a task, even from a fork", async (t) => {
     "PR #7 · interrogate",
     "PR #7 · perf-reviewer",
   ]);
+  // This one runs the code of the pull request, which a stranger can have written.
+  for (const fork of [true, undefined])
+    for (const taskId of [undefined, "42"]) {
+      Object.assign(f.toolsPR, { isCrossRepository: fork });
+      const refused = await launch("simplifier", { taskId });
+      assert.equal(refused.status, 409);
+      const { error } = await refused.json();
+      assert.match(error, /cannot start on one from a fork/);
+    }
+  assert.equal(f.titles.length, 3);
+  f.toolsPR.isCrossRepository = false;
+  assert.equal((await launch("simplifier")).status, 200);
+  assert.equal(f.titles[3], "PR #7 · simplifier");
   assert.equal((await launch("auto")).status, 400);
   assert.equal(
     (await launch("challenger", { revision: undefined })).status,
@@ -1568,7 +1581,7 @@ test("A PR can be reviewed without a task, even from a fork", async (t) => {
   f.toolsPR.headRefOid = "b".repeat(40);
   const stale = { revision: "a".repeat(40) };
   assert.equal((await launch("challenger", stale)).status, 409);
-  assert.equal(f.titles.length, 3);
+  assert.equal(f.titles.length, 4);
 });
 
 test("Reusing an agent for a PR keeps the task it was labelled with", async (t) => {

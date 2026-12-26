@@ -293,9 +293,10 @@ test("A trigger says why it refuses a bot", () => {
   assert.match(misfit("fix", reviewer)!, /A review has findings.*Bot 2/);
   // Every job that can post its findings fits, so not Interrogate.
   assert.equal(misfit("review", bot(5, "perf-reviewer")), undefined);
+  assert.equal(misfit("review", bot(5, "simplifier")), undefined);
   assert.equal(
     misfit("review", bot(5, "challenger")),
-    "“A pull request opens” needs a bot with the job “Review a pull request” or “Review performance”. The job of Bot 5 is “Challenge a design or a change”.",
+    "“A pull request opens” needs a bot with the job “Review a pull request”, “Review performance” or “Simplify a pull request”. The job of Bot 5 is “Challenge a design or a change”.",
   );
 });
 

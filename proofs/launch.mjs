@@ -31,6 +31,7 @@ const project = {
 const bots = [
   bot(source.id, "Builder"),
   bot(source.id, "Checker", { job: "reviewer" }),
+  bot(source.id, "Trimmer", { job: "simplifier" }),
 ];
 const task = { id: "42", title: "Sample task", url: "" };
 const pull = {
@@ -292,6 +293,24 @@ try {
   console.log(
     "comments need a known account, and show who posts after a change",
   );
+  // The agent of this job runs the code, so a pull request from a fork cannot start it.
+  const panel = async () => {
+    await page.goto(base + "/#projects/" + id + "/tasks/42");
+    await page.reload();
+    await button("Review PR").waitFor();
+  };
+  await panel();
+  await button("Simplify PR").waitFor();
+  prs = [{ ...pull, isCrossRepository: true }];
+  await panel();
+  assert.equal(await button("Simplify PR").count(), 0);
+  await page.screenshot({ path: output + "/launch-fork.png" });
+  await button("New agent").click();
+  await choose("Trimmer");
+  await number.selectOption("7");
+  await dialog.getByText("Choose a verified PR branch in this").waitFor();
+  assert(await button("Launch agent").isDisabled());
+  console.log("a pull request from a fork cannot be simplified");
   // The live page sends the approved plan, and an unsure one never starts again.
   prs = [];
   offer = undefined;

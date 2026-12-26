@@ -204,6 +204,7 @@ function TaskPanel({ project, task }: { project: DuckyProject; task: Task }) {
               <MergeButton pr={pr} />
               <ReviewButtons
                 project={project}
+                pr={pr}
                 disabled={!!problem}
                 start={(profile) =>
                   show({ kind: "launch", profile, prNumber: pr.number })

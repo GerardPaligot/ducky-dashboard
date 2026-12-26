@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import { botProblem } from "../shared/bots.ts";
 import { isFixing } from "../shared/conflicts.ts";
 import {
+  acceptsFork,
   accountFor,
   authorReasons,
   canFixFeedback,
@@ -535,6 +536,11 @@ export async function launch(
     return error(
       stale,
       "Refresh the project and check the pull request revision.",
+    );
+  if (pr && !acceptsFork(profile, pr))
+    return error(
+      409,
+      "This job runs the code of the pull request, so it cannot start on one from a fork.",
     );
   if (
     (profile === "review-fixer" || findings) &&

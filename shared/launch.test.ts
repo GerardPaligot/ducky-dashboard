@@ -187,7 +187,34 @@ test("The job that reviews performance reports only what it measured", () => {
   assert.match(posting, /prints sample-owner, .* head still at a{40}/);
 });
 
-test("The instructions of a performance bot come after its method", () => {
+test("The job that simplifies reports only what it tried", () => {
+  const local = prompt("simplifier");
+  const posting = prompt("simplifier", undefined, { comments, taskId: "42" });
+  for (const text of [local, posting]) {
+    for (const rule of [
+      /pull\/7 at a{40}\.[\s\S]*First read the description of the pull request and its task, if any/,
+      /Read its base branch with gh and fetch it\. Look only at code that the change from their merge base to the revision above adds or makes useless/,
+      /libraries already have, the same code twice, unused code, a layer with one use, and an option that nobody asked for/,
+      /temporary copy, and delete it at the end\. If the project's checks cannot run there, or fail before a change, post nothing and say why here/,
+      /Try each idea alone, .* only if they pass, the product behaves the same and there is less code/,
+      /Never propose to remove a behaviour that the task asks for, error handling, a security or accessibility rule, or the only test of a behaviour/,
+      /Leave names, formatting, correctness and performance to other reviewers/,
+      /what to remove, what to use instead and about how many lines go away, on the line of the diff/,
+      /Put the largest findings first, and never post more than five\. Never post one of fewer than 10 lines, unless it removes a dependency\. Never post an idea that you did not try or whose checks failed\. Keep the others in your answer here/,
+      /Without a finding, post nothing and say here what you checked/,
+    ])
+      assert.match(text, rule);
+    assert.doesNotMatch(text, /dstack:|undefined/);
+  }
+  assert.match(local, /Report findings locally/);
+  assert.match(local, /Do not publish, push/);
+  assert.doesNotMatch(local, /You may publish|gh api/);
+  assert.doesNotMatch(posting, /findings locally/);
+  assert.match(posting, /explicit permission for that review only/);
+  assert.match(posting, /prints sample-owner, .* head still at a{40}/);
+});
+
+test("The instructions of a bot come after the method of its job", () => {
   const bot = { id: projectId, instructions: "Of the bot." };
   const more = { bot, instructions: "Of the owner." };
   for (const [text, last] of [
@@ -198,6 +225,10 @@ test("The instructions of a performance bot come after its method", () => {
     [
       prompt("perf-reviewer", undefined, { comments, ...more }),
       "Without a proven slowdown",
+    ],
+    [
+      prompt("simplifier", undefined, { comments, ...more }),
+      "Without a finding, post nothing",
     ],
   ]) {
     assert.ok(text.indexOf(last) > 0);
@@ -212,7 +243,7 @@ test("The longest instructions still fit in a prompt with the rules for comments
   for (const worktreeId of [undefined, "/topic"]) {
     const more = { instructions, taskId: "1".repeat(32) };
     const posting = { ...more, comments: { ...comments, account } };
-    for (const job of ["reviewer", "perf-reviewer"] as const)
+    for (const job of ["reviewer", "perf-reviewer", "simplifier"] as const)
       assert.ok(prompt(job, worktreeId, posting).length < 8192, job);
     assert.ok(prompt("perf-improver", worktreeId, more).length < 8192);
     assert.ok(prompt("review-fixer", worktreeId, more).length < 8192);

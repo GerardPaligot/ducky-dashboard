@@ -93,7 +93,9 @@ export const workflowOf = (workflows: Workflow[] = [], sourceId: string) =>
   workflows.find((w) => w.sourceId === sourceId) ?? firstWorkflow(sourceId);
 
 export const jobNames = (jobs: ProfileId[]) =>
-  jobs.map((job) => `“${profileOf(job).job}”`).join(" or ");
+  new Intl.ListFormat("en-GB", { type: "disjunction" }).format(
+    jobs.map((job) => `“${profileOf(job).job}”`),
+  );
 
 // Why a trigger refuses a bot.
 export function misfit(id: TriggerId, bot: Pick<Bot, "name" | "job">) {

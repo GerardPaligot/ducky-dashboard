@@ -58,6 +58,13 @@ const team: Omit<Bot, "id" | "sourceId" | "comments">[] = [
     settings: { orchestrator: "paseo", account: "claude", provider: "claude" },
     instructions: "",
   },
+  {
+    name: "Simplifier",
+    picture: "rat",
+    job: "simplifier",
+    settings: { orchestrator: "paseo", account: "claude", provider: "claude" },
+    instructions: "",
+  },
 ];
 
 export const bots = team.map((bot): Bot => ({

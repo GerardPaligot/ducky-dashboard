@@ -153,7 +153,7 @@ test("A deleted bot keeps its name and picture, and cannot come back", async (t)
   assert.equal(await ducky.save(one), 409);
 });
 
-test("A bot that reviews performance can post its findings", async (t) => {
+test("A bot of each other review can post its findings", async (t) => {
   const dbPath = newDatabase();
   const ducky = await start(t, dbPath);
   enable(dbPath, checkout);
@@ -161,8 +161,12 @@ test("A bot that reviews performance can post its findings", async (t) => {
     ...{ name: "Performance reviewer", picture: "shrimp" },
     job: "perf-reviewer",
   });
+  const simplifying = reviewer({
+    ...{ name: "Simplifier", picture: "rat", job: "simplifier" },
+  });
   assert.equal(await ducky.save(measuring), 200);
-  assert.deepEqual(await ducky.bots(), [measuring]);
+  assert.equal(await ducky.save(simplifying), 200);
+  assert.deepEqual(await ducky.bots(), [measuring, simplifying]);
 });
 
 test("A bot that Ducky must not keep is refused", async (t) => {

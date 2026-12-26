@@ -4,6 +4,7 @@ import { type Agent } from "./schema/agents.ts";
 import { id } from "./schema/basics.ts";
 import { type Assignment, type LaunchRequest } from "./schema/launch.ts";
 import {
+  botReviews,
   canPost,
   profileOf,
   profiles,
@@ -19,6 +20,7 @@ import {
   type OrchestratorId,
   type Provider,
 } from "./schema/tools.ts";
+import { simplifyMethod } from "./simplify.ts";
 import { taskInstruction, trackerNames, trackerOf } from "./tasks.ts";
 
 // The branch of a launch, which its pull request keeps.
@@ -136,6 +138,11 @@ export function canFixFeedback(pr: PR): boolean {
     pr.branch !== pr.baseRefName
   );
 }
+
+// Whether this job can start on a pull request, which can come from a fork.
+export const acceptsFork = (profile: ProfileId, pr: PR) =>
+  pr.isCrossRepository === false ||
+  botReviews.find((r) => r.job === profile)?.forks !== false;
 
 export const worktreeReasons = {
   branch: "The branch is in a fork, or is the base branch.",
@@ -364,6 +371,7 @@ export function launchPrompt(request: LaunchRequest, data: Snapshot): string {
             prNumber &&
               `Fetch the PR head${worktreeId ? "" : " and check it out detached before working"}. Stop if the revision changed.`,
             performanceMethod(request.profile),
+            request.profile === "simplifier" && simplifyMethod,
             comments &&
               commentRules(comments.account, project?.repository, request),
             interrogate &&

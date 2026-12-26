@@ -31,6 +31,7 @@ import {
   type Entry,
 } from "../lib/work.ts";
 import {
+  acceptsFork,
   canFixFeedback,
   globalPrompt,
   lacksInstructions,
@@ -232,6 +233,7 @@ export function NewAgent(props: AgentProps) {
   const unsafePR =
     pr &&
     (((profile === "review-fixer" || fixing) && !canFixFeedback(pr)) ||
+      (profile && !acceptsFork(profile, pr)) ||
       (sourcePR && sourcePR.headRefOid !== pr.headRefOid) ||
       (fixing && sourcePR?.baseRefName !== pr.baseRefName));
   const [later, setLater] = useState(!!plan);

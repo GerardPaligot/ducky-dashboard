@@ -3,11 +3,12 @@ import { useDucky } from "../lib/ducky.ts";
 import { projectProblem, reusableAgents, type Entry } from "../lib/work.ts";
 import { Reason } from "./ui.tsx";
 import { botsOf } from "../../shared/bots.ts";
-import { canFixFeedback } from "../../shared/launch.ts";
+import { acceptsFork, canFixFeedback } from "../../shared/launch.ts";
 import { taskIds } from "../../shared/links.ts";
 import { type Plan } from "../../shared/schema/plans.ts";
-import { type ProfileId } from "../../shared/schema/profiles.ts";
+import { botReviews, type ProfileId } from "../../shared/schema/profiles.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
+import { type PR } from "../../shared/schema/pulls.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
 import {
@@ -35,16 +36,19 @@ export const feedback =
 
 export function ReviewButtons({
   project,
+  pr,
   start,
   disabled,
 }: {
   project: DuckyProject;
+  pr: PR;
   start: (profile: ProfileId) => void;
   disabled: boolean;
 }) {
   const { data } = useDucky();
-  const measures = botsOf(data.bots, project.sourceId).some(
-    (b) => b.job === "perf-reviewer",
+  const bots = botsOf(data.bots, project.sourceId);
+  const offered = botReviews.filter(
+    ({ job }) => bots.some((b) => b.job === job) && acceptsFork(job, pr),
   );
   return (
     <>
@@ -62,15 +66,16 @@ export function ReviewButtons({
       >
         Interrogate
       </button>
-      {measures && (
+      {offered.map(({ job, button }) => (
         <button
+          key={job}
           className="secondary"
           disabled={disabled}
-          onClick={() => start("perf-reviewer")}
+          onClick={() => start(job)}
         >
-          Review performance
+          {button}
         </button>
-      )}
+      ))}
     </>
   );
 }

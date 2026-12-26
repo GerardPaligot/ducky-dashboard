@@ -7,7 +7,7 @@ const setTheme = (page, name) =>
     document.documentElement.dataset.theme = value;
   }, name);
 
-// The demo has a project with five bots, and one without.
+// The demo has a project with six bots, and one without.
 await proveDemo(async (demo) => {
   const { page, base, map, dialog, button, field, tabs, shot } = demo;
   const { narrow, wide, fits, preview, model, reasoning } = demo;
@@ -39,6 +39,7 @@ await proveDemo(async (demo) => {
     "Reviewer",
     "Performance improver",
     "Performance reviewer",
+    "Simplifier",
   ]);
   await map.getByText(/without memory of the others/).waitFor();
   const implementer = rows.filter({ hasText: "Implement a task" }).first();
@@ -135,7 +136,7 @@ await proveDemo(async (demo) => {
     "Implementer",
     "Reviewer",
   ]);
-  // The method is in the performance jobs, so their bots need no instructions.
+  // The method is in these jobs, so their bots need no instructions.
   await button("New bot").click();
   await field("Job").selectOption({ label: "Improve performance" });
   assert.equal(await name.inputValue(), "Performance improver");
@@ -153,6 +154,15 @@ await proveDemo(async (demo) => {
   );
   assert(await posting.isChecked());
   await views("review-form", dialog);
+  await field("Job").selectOption({ label: "Simplify a pull request" });
+  assert.equal(await name.inputValue(), "Simplifier");
+  assert(await dialog.getByRole("radio", { name: "rat" }).isChecked());
+  await says(
+    "Find the code to remove from the pull request, without changing the pull request itself.",
+  );
+  assert(await posting.isChecked());
+  await views("simplify-form", dialog);
+  await field("Job").selectOption({ label: "Review performance" });
   await button("Create bot").click();
   await rows.getByText("Performance reviewer").waitFor();
   // A task without a pull request leaves one bot, so it is chosen.

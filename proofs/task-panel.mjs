@@ -97,10 +97,11 @@ await proveDemo(async (demo) => {
     .first()
     .getByRole("button")
     .allInnerTexts();
-  assert.deepEqual(names.slice(1, 4), [
+  assert.deepEqual(names.slice(1, 5), [
     "Review PR",
     "Interrogate",
     "Review performance",
+    "Simplify PR",
   ]);
   // Its only bot is chosen, and the preview has the whole method.
   await button("Review performance").first().click();
@@ -134,6 +135,27 @@ await proveDemo(async (demo) => {
     document.documentElement.dataset.theme = "light";
   });
   await button("Cancel").click();
+  await button("Simplify PR").first().click();
+  assert.equal(
+    await bot.locator("option:checked").innerText(),
+    "Simplifier · Simplify a pull request",
+  );
+  await dialog.getByText("sample-owner will post the comments").waitFor();
+  await dialog.getByText(/Prompt preview/).click();
+  assert.match(
+    await preview.innerText(),
+    /pull\/8431 at a{40}[\s\S]*First read the description[\s\S]*Try each idea alone[\s\S]*never post more than five[\s\S]*You may publish one thing/,
+  );
+  assert(await button("Launch agent").isEnabled());
+  await preview.evaluate((el) => (el.scrollTop = 150));
+  await preview.scrollIntoViewIfNeeded();
+  await shot("simplify-light");
+  await narrow();
+  await preview.scrollIntoViewIfNeeded();
+  assert(await fits(dialog));
+  await shot("simplify-phone");
+  await wide();
+  await button("Cancel").click();
   // Nobody requested changes, but two comments are open.
   await dialog.getByText("2 unresolved comments", { exact: true }).waitFor();
   await button("Address feedback").click();
@@ -159,6 +181,7 @@ await proveDemo(async (demo) => {
   await dialog.getByText("Address feedback", { exact: true }).waitFor();
   await dialog.getByText("2 unresolved comments", { exact: true }).waitFor();
   await button("Review performance").waitFor();
+  await button("Simplify PR").waitFor();
   await shot("pr-reviews-light");
   await narrow();
   await shot("pr-reviews-mobile");
@@ -209,4 +232,5 @@ await proveDemo(async (demo) => {
   });
   await button("Review PR").first().waitFor();
   assert.equal(await button("Review performance").count(), 0);
+  assert.equal(await button("Simplify PR").count(), 0);
 });
