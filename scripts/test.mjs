@@ -7,7 +7,7 @@ import { delimiter, dirname, join } from "node:path";
 import { testFiles } from "./choose.mjs";
 import { full } from "./full.mjs";
 import { root } from "./git.mjs";
-import { limit, stopTree } from "./processes.mjs";
+import { limit, processes, stopTree } from "./processes.mjs";
 import { unlessPassed } from "./unless-passed.mjs";
 
 // /usr/bin/git of Apple looks for the real Git at each call, which costs more than
@@ -40,11 +40,15 @@ function countGit() {
   console.log(`Git processes: ${total}`);
 }
 
+// Changes nothing for the test files. Their commands have it, also when the runner that
+// started them is gone, as after Ctrl-C.
+const mark = "--conditions=ducky-run-" + process.pid;
+
 async function run() {
   const tests = spawn(
     process.execPath,
     [
-      ...["--import", "tsx"],
+      ...[mark, "--import", "tsx"],
       // Also for a test file that forgets it.
       ...["--import", "./testing/setup.ts"],
       ...(limit
@@ -76,8 +80,9 @@ async function run() {
       stopped = signal;
       // A test file can ignore the signal, and the place in the queue is then free. All
       // the folders of a full run are in the one of this process.
-      if (everything) stopTree(tests.pid);
-      else tests.kill(signal);
+      if (!everything) return tests.kill(signal);
+      for (const { pid, command } of processes())
+        if (command.includes(mark + " ")) stopTree(pid);
     });
   const [code, signal] = await once(tests, "exit");
   process.exitCode = stopped
