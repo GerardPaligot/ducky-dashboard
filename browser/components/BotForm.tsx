@@ -8,6 +8,7 @@ import {
   type ProfileId,
 } from "../../shared/schema/profiles.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
+import { testsProduct } from "../../shared/testing.ts";
 import { firstLook, nameProblem, useBotChange } from "../lib/bots.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { setupFor } from "../lib/setup.ts";
@@ -165,6 +166,12 @@ export function BotForm({
             onChange={(e) => setInstructions(e.target.value)}
           />
         </label>
+        {testsProduct(job) && (
+          <small>
+            If the project does not explain how to start the app with test data,
+            write it here.
+          </small>
+        )}
         <p className="muted">
           {concurrency}
           {bot &&

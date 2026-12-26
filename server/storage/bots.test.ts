@@ -12,6 +12,7 @@ import { suggestedFor } from "../../shared/bots.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { createDucky } from "../server.ts";
+import { databaseFormat } from "./backups.ts";
 
 const other = "/ducky-test/other";
 const settings: Bot["settings"] = {
@@ -163,6 +164,28 @@ test("A bot that reviews performance can post its findings", async (t) => {
   });
   assert.equal(await ducky.save(measuring), 200);
   assert.deepEqual(await ducky.bots(), [measuring]);
+});
+
+test("Only a bot that an older release cannot read asks for its copy on a rollback", async (t) => {
+  const known = ["cat", "shrimp"] as const;
+  for (const unknown of [{ job: "tester" }, { picture: "rat" }] as const) {
+    const dbPath = newDatabase();
+    const ducky = await start(t, dbPath);
+    enable(dbPath, checkout);
+    const before = databaseFormat(dbPath);
+    for (const picture of known)
+      assert.equal(await ducky.save(reviewer({ name: picture, picture })), 200);
+    // Nothing is saved, so nothing changes.
+    const twins = ["Twin", "twin"].map((name) =>
+      reviewer({ name, ...unknown }),
+    );
+    assert.equal(await ducky.save(...twins), 409);
+    assert.equal(databaseFormat(dbPath), before);
+    const newer = reviewer({ name: "Newer", ...unknown });
+    assert.equal(await ducky.save(newer), 200);
+    assert.notEqual(databaseFormat(dbPath), before);
+    assert.deepEqual((await ducky.bots())!.at(-1), newer);
+  }
 });
 
 test("A bot that Ducky must not keep is refused", async (t) => {

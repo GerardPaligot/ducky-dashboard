@@ -187,7 +187,62 @@ test("The job that reviews performance reports only what it measured", () => {
   assert.match(posting, /prints sample-owner, .* head still at a{40}/);
 });
 
-test("The instructions of a performance bot come after its method", () => {
+test("The job that tests a pull request has its whole method", () => {
+  const local = prompt("tester");
+  const posting = prompt("tester", undefined, { comments });
+  for (const text of [local, posting]) {
+    for (const rule of [
+      /^Use the product, try each success criterion and report what fails, without editing code\./,
+      /pull\/7 at a{40}\.[\s\S]*success criteria from the task, else from the issue that the pull request closes, else from its description\. Do not invent any/,
+      /how to start the product in the project's instructions and in those below\. Use it as a person does.* Passing tests alone do not count/,
+      /Try each criterion, then the main failure and limit of the change/,
+      /Use only test data, a separate copy and a free port\. Never use the owner's running copy, a real account or production data\. If there is no other way, do not test, and say so/,
+      /At the end, stop everything you started and delete your temporary files/,
+      /Report a failure only after it happened twice from a clean start/,
+      /Leave style, missing tests and performance to the other reviewers/,
+      /Keep a problem that the base branch has too in your answer here, unless the task asks to fix it/,
+      /In each finding, give the steps, what happens and what should happen\. Describe the product and never quote the task\. Put it on the changed line that causes it, or on the closest related one/,
+      /List every criterion in your answer here as passed, failed or not tested, with how you tried it/,
+    ])
+      assert.match(text, rule);
+    assert.doesNotMatch(text, /dstack:|undefined/);
+  }
+  assert.match(local, /Report findings locally/);
+  assert.match(local, /Do not publish, push/);
+  assert.doesNotMatch(local, /You may publish|gh api|text of the review/);
+});
+
+test("Only a test posts a sentence about what it did not try, even without a finding", () => {
+  const text = prompt("tester", undefined, { comments });
+  for (const rule of [
+    /explicit permission for that review only/,
+    /at most two sentences.*Angular type.*end with 🤖/,
+    /If criteria were not tested, also because the product does not start, the text of the review is one sentence that ends with 🤖: how many, why, and that there is nothing to fix/,
+    /Post it even without a finding, or if an earlier review has it/,
+    /With every criterion tested and no finding left to post, post nothing/,
+    /Never include a secret, .* anything from a task on app\.asana\.com/,
+    /prints sample-owner, .* head still at a{40}\. Otherwise stop/,
+    /a body only for that sentence\. .* If GitHub refuses a line, use the closest one that it accepts/,
+  ])
+    assert.match(text, rule);
+  // A finding in the text would not reach the author.
+  assert.doesNotMatch(
+    text,
+    /no line in the diff|findings without a line|move that finding|^Without a finding/m,
+  );
+  for (const job of ["reviewer", "perf-reviewer"] as const) {
+    const other = prompt(job, undefined, { comments });
+    assert.match(other, /^Put a finding that has no line in the diff in/m, job);
+    assert.match(other, /^Without a finding left to post, post nothing\.$/m);
+    assert.match(
+      other,
+      /findings without a line\. .* that finding to the text/,
+    );
+    assert.doesNotMatch(other, /criteri/, job);
+  }
+});
+
+test("The instructions of a bot come after the method of its job", () => {
   const bot = { id: projectId, instructions: "Of the bot." };
   const more = { bot, instructions: "Of the owner." };
   for (const [text, last] of [
@@ -198,6 +253,10 @@ test("The instructions of a performance bot come after its method", () => {
     [
       prompt("perf-reviewer", undefined, { comments, ...more }),
       "Without a proven slowdown",
+    ],
+    [
+      prompt("tester", undefined, { comments, ...more }),
+      "List every criterion",
     ],
   ]) {
     assert.ok(text.indexOf(last) > 0);
@@ -212,8 +271,10 @@ test("The longest instructions still fit in a prompt with the rules for comments
   for (const worktreeId of [undefined, "/topic"]) {
     const more = { instructions, taskId: "1".repeat(32) };
     const posting = { ...more, comments: { ...comments, account } };
-    for (const job of ["reviewer", "perf-reviewer"] as const)
-      assert.ok(prompt(job, worktreeId, posting).length < 8192, job);
+    // The prompt names the repository twice, and it can have a longer name.
+    const longer = 2 * 50;
+    for (const job of ["reviewer", "perf-reviewer", "tester"] as const)
+      assert.ok(prompt(job, worktreeId, posting).length + longer < 8192, job);
     assert.ok(prompt("perf-improver", worktreeId, more).length < 8192);
     assert.ok(prompt("review-fixer", worktreeId, more).length < 8192);
   }

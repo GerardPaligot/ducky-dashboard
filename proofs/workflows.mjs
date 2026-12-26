@@ -87,14 +87,17 @@ await proveDemo(async (demo) => {
     "Choose a bot",
     "Reviewer",
     "Performance reviewer",
+    "Tester",
   ]);
   await chip("Performance reviewer").dragTo(trigger(opens));
   await reviewers("Performance reviewer");
-  // Two reviews with different jobs start together.
+  // Reviews with different jobs start together.
   await chip("Reviewer").dragTo(trigger(opens));
   await reviewers("Performance reviewer", "Reviewer");
+  await chip("Tester").dragTo(trigger(opens));
+  await reviewers("Performance reviewer", "Reviewer", "Tester");
   assert.equal(await trigger(opens).getByRole("alert").count(), 0);
-  await views("performance", map, trigger(opens));
+  await views("review-jobs", map, trigger(opens));
 
   // One without bots says how to make them.
   await tab("notes");
@@ -114,7 +117,7 @@ await proveDemo(async (demo) => {
   await chip("Cook").dragTo(trigger(opens));
   await trigger(opens)
     .getByText(
-      "“A pull request opens” needs a bot with the job “Review a pull request” or “Review performance”. The job of Cook is “Implement a task”.",
+      "“A pull request opens” needs a bot with the job “Review a pull request”, “Review performance” or “Test a pull request”. The job of Cook is “Implement a task”.",
     )
     .waitFor();
   await reviewers("Taster", "Stopwatch");

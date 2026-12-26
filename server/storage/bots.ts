@@ -10,7 +10,9 @@ import {
   type Suggestion,
 } from "../../shared/schema/bots.ts";
 import { profiles } from "../../shared/schema/profiles.ts";
+import { testsProduct } from "../../shared/testing.ts";
 import { copyDatabase } from "./backups.ts";
+import { raiseFormat } from "./format.ts";
 
 // The bots of each project, and what a new one starts with.
 export function openBots(path: string) {
@@ -72,7 +74,12 @@ export function openBots(path: string) {
           return { bot: value, reason: "gone" };
         if (namesake(next, value)) return { bot: value, reason: "name" };
       }
-      transaction(() => saved.forEach(write));
+      transaction(() => {
+        // An older release that meets this job or picture cannot list any bot.
+        if (saved.some((b) => testsProduct(b.job) || b.picture === "rat"))
+          raiseFormat(db, 4);
+        saved.forEach(write);
+      });
     },
     remove(id: string) {
       const known = list().find((b) => b.id === id);

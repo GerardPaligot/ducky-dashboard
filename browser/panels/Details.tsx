@@ -437,6 +437,7 @@ function Details({
         <div className="mb-4 flex flex-wrap gap-2">
           <ReviewButtons
             project={bound}
+            pr={entry.value}
             disabled={!!projectProblem(bound, overview)}
             start={(profile) =>
               show({ kind: "launch", profile, source: entry })

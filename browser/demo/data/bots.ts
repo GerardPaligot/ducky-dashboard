@@ -58,6 +58,14 @@ const team: Omit<Bot, "id" | "sourceId" | "comments">[] = [
     settings: { orchestrator: "paseo", account: "claude", provider: "claude" },
     instructions: "",
   },
+  {
+    name: "Tester",
+    picture: "rat",
+    job: "tester",
+    settings: { orchestrator: "paseo", account: "claude", provider: "claude" },
+    instructions:
+      "Start a new emulator with `scripts/emulator --test-data`, then install the debug build.",
+  },
 ];
 
 export const bots = team.map((bot): Bot => ({
