@@ -748,7 +748,7 @@ export function createWorkflows(
             open: openThreads(found).map((t) => t.id),
             unresolved: unresolved(found),
             answered: openThreads(found).some((t) => t.answered),
-            inText: !!found.inText?.includes(review?.revision ?? ""),
+            inText: !!found.inText?.includes(facts.reviewed ?? ""),
           }),
           () => "unread" as const,
         );

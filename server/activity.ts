@@ -38,6 +38,8 @@ export type Seen = {
   projects?: string[];
   // The workflows that ended, and those of them whose task was ready.
   workflows?: string[];
+  // When each of them ended. Absent in what older versions stored.
+  endings?: Record<string, string | undefined>;
   ready?: string[];
 };
 
@@ -88,9 +90,14 @@ export async function compare(
   next.ready = ended.flatMap(({ id, state }) =>
     state.kind === "ready" ? [id] : [],
   );
-  // A task that was ready can stop later, when its conflicts cannot be solved.
+  next.endings = Object.fromEntries(
+    ended.map(({ id, state }) => [id, "at" in state ? state.at : undefined]),
+  );
+  // One that the owner resumed can end again before this sees it wait. A task that was
+  // ready can stop later, when its conflicts cannot be solved.
   const told = (id: string) =>
     seen?.workflows?.includes(id) &&
+    (!seen.endings?.[id] || seen.endings[id] === next.endings![id]) &&
     (!seen.ready?.includes(id) || next.ready!.includes(id));
   // Its notification is also about the conflicts that it could not solve.
   const gaveUp = new Set(

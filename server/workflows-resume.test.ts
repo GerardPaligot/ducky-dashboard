@@ -439,3 +439,42 @@ test("A tool that hides the fix of the owner needs the owner in the end", async 
   assert.equal((await w.news()).at(-1), "project-missing");
   assert.equal(w.state.started.length, 3);
 });
+
+test("Resume reads the text of the owner's review, at the commit of that review", async (t) => {
+  const w = await world(t, automatic);
+  const request = await failedReview(w);
+  w.pass(1);
+  push(w, request);
+  const own = await byHand(w, "reviewer");
+  w.state.inText = [own.revision!];
+  w.end(w.agent(own.requestId));
+  await resume(w);
+  w.pass(3);
+  await w.observe();
+  const { state } = await w.run();
+  assert.ok(state.kind === "ready", JSON.stringify(state));
+  assert.equal(state.open, undefined);
+  assert.match(state.note ?? "", /findings in its text/);
+});
+
+test("A resumed workflow that ends at its first check is news again", async (t) => {
+  const w = await world(t, automatic);
+  const request = await failedReview(w);
+  assert.deepEqual(await w.news(), ["workflow-stopped"]);
+  w.pass(1);
+  await resume(w);
+  await w.observe();
+  assert.match(await reasonOf(w), /The agent failed/);
+  assert.deepEqual(await w.news(), ["workflow-stopped", "workflow-stopped"]);
+  // Nothing new happened since, also for a restart.
+  w.pass(1);
+  await w.restart();
+  await w.observe();
+  assert.equal((await w.news()).length, 2);
+  w.set(review(request), { status: "done" });
+  w.pass(3);
+  await resume(w);
+  await w.observe();
+  assert.equal(await w.at(), "ready");
+  assert.deepEqual((await w.news()).slice(2), ["workflow-ready"]);
+});
