@@ -1,9 +1,11 @@
 import { spawn } from "node:child_process";
+import { type BigIntStats } from "node:fs";
 import {
   access,
   copyFile,
   lstat,
   mkdtemp,
+  readFile,
   rm,
   stat,
   utimes,
@@ -12,7 +14,7 @@ import {
 import { devNull, tmpdir } from "node:os";
 import { join } from "node:path";
 import { git } from "./orchestrators/index.ts";
-import { atMost, byKey } from "./sources/cache.ts";
+import { atMost, byKey, cached } from "./sources/cache.ts";
 
 // Gets a commit of origin into a store. `root` is the checkout that has the origin.
 export type FetchCommit = (
@@ -32,6 +34,10 @@ export interface Snapshot extends Work {
   // Everything that this was read from, so that the same state is not read again.
   stamp: string;
   head: string;
+  headTree: string;
+  // The Git folder of the worktree, and the file in the worktree that leads to it.
+  folder: string;
+  link: string;
 }
 
 export class UnfinishedMerge extends Error {}
@@ -111,21 +117,99 @@ function start(args: string[], { cwd, env, input, codes, signal }: Command) {
 
 const run = atMost(4, start);
 
-// The owner's own settings give the credentials. Nobody is there to type a password.
+// The programs that the settings of a checkout name, and settings without them.
+async function programs(cwd: string, signal?: AbortSignal) {
+  const { stdout } = await run(
+    ["config", "-z", "--get-regexp", "^(filter|merge|hook)\\."],
+    { cwd, env: {}, codes: [0, 1], signal },
+  );
+  const values = list(stdout).map((row) => {
+    const [key, ...value] = row.split("\n");
+    const [, section, name, variable] =
+      key.match(/^(\w+)\.(?:(.*)\.)?([^.]+)$/s) ?? [];
+    return { section, name, variable, value: value.join("\n") };
+  });
+  const named = (section: string, ...variables: string[]) =>
+    new Set(
+      values
+        .filter((v) => v.section === section && v.name !== undefined)
+        .filter((v) => !variables.length || variables.includes(v.variable))
+        .map((v) => v.name),
+    );
+  const filters = named("filter", "clean", "process");
+  return {
+    filters,
+    drivers: named("merge", "driver"),
+    // For a file whose attributes name no driver.
+    driver: values.findLast(
+      (v) => v.section === "merge" && !v.name && v.variable === "default",
+    )?.value,
+    env: settings([
+      ["core.hooksPath", devNull],
+      ["core.fsmonitor", "false"],
+      ["core.splitIndex", "false"],
+      ["core.safecrlf", "false"],
+      // `core.hooksPath` does not stop the hooks that are in the settings.
+      ...[...named("hook")].map((name): [string, string] => [
+        `hook.${name}.enabled`,
+        "false",
+      ]),
+      ...[...filters].flatMap((name): [string, string][] => [
+        [`filter.${name}.clean`, ""],
+        [`filter.${name}.process`, ""],
+        [`filter.${name}.required`, "false"],
+      ]),
+    ]),
+  };
+}
+
+// Runs in the checkout, because its own settings can give the account. The commit goes
+// to the store. Nobody is there to type a password.
 export const fetchCommit: FetchCommit = async (store, root, commit) => {
   const url = await git(root, "remote", "get-url", "origin");
+  const { env } = await programs(root);
   await start(
     [
-      ...["-c", "core.hooksPath=" + devNull, "fetch", "--quiet", "--no-tags"],
-      ...["--no-write-fetch-head", "--no-auto-maintenance"],
-      ...["--no-recurse-submodules", "--", url, commit],
+      ...["fetch", "--quiet", "--no-tags", "--no-write-fetch-head"],
+      ...["--no-auto-maintenance", "--no-recurse-submodules"],
+      ...["--", url, commit],
     ],
     {
-      cwd: store,
-      env: { ...process.env, GIT_DIR: store, GIT_TERMINAL_PROMPT: "0" },
+      cwd: root,
+      env: {
+        ...process.env,
+        ...env,
+        GIT_OBJECT_DIRECTORY: join(store, "objects"),
+        GIT_TERMINAL_PROMPT: "0",
+      },
     },
   );
 };
+
+const nanoseconds = 1_000_000_000n;
+
+// The date and size of a file, as the index has them.
+const recorded = ({ ctimeNs, mtimeNs, size }: BigIntStats) =>
+  [
+    ...[ctimeNs, mtimeNs].flatMap((t) => [t / nanoseconds, t % nanoseconds]),
+    size,
+  ]
+    .map((value) => BigInt.asUintN(32, value))
+    .join(" ");
+
+// The same for each path, from `ls-files --debug`.
+function recordedIn(output: string) {
+  const entries = output.matchAll(
+    /([^\0]+)\0 +ctime: (\d+):(\d+)\n +mtime: (\d+):(\d+)\n.*\n.*\n +size: (\d+)\tflags: ([0-9a-f]+)\n/g,
+  );
+  // `git add -N` records a file whose content Git did not read.
+  const intentToAdd = 0x20000000;
+  return new Map(
+    [...entries]
+      .filter((entry) => !(parseInt(entry[7], 16) & intentToAdd))
+      .map((entry) => [entry[1], entry.slice(2, 7).join(" ")]),
+  );
+}
 
 // Kept until the store is renewed. Without an answer, it asks again after a while.
 const keep = <T>(
@@ -179,52 +263,6 @@ export async function openTrials(
       signal,
     }).then(({ stdout }) => stdout);
 
-  // The programs that the settings of a checkout name, and settings without them.
-  async function programs(cwd: string) {
-    const { stdout } = await run(
-      ["config", "-z", "--get-regexp", "^(filter|merge|hook)\\."],
-      { cwd, env: {}, codes: [0, 1], signal },
-    );
-    const values = list(stdout).map((row) => {
-      const [key, ...value] = row.split("\n");
-      const [, section, name, variable] =
-        key.match(/^(\w+)\.(?:(.*)\.)?([^.]+)$/s) ?? [];
-      return { section, name, variable, value: value.join("\n") };
-    });
-    const named = (section: string, ...variables: string[]) =>
-      new Set(
-        values
-          .filter((v) => v.section === section && v.name !== undefined)
-          .filter((v) => !variables.length || variables.includes(v.variable))
-          .map((v) => v.name),
-      );
-    const filters = named("filter", "clean", "process");
-    return {
-      filters,
-      drivers: named("merge", "driver"),
-      // For a file whose attributes name no driver.
-      driver: values.findLast(
-        (v) => v.section === "merge" && !v.name && v.variable === "default",
-      )?.value,
-      env: settings([
-        ["core.hooksPath", devNull],
-        ["core.fsmonitor", "false"],
-        ["core.splitIndex", "false"],
-        ["core.safecrlf", "false"],
-        // `core.hooksPath` does not stop the hooks that are in the settings.
-        ...[...named("hook")].map((name): [string, string] => [
-          `hook.${name}.enabled`,
-          "false",
-        ]),
-        ...[...filters].flatMap((name): [string, string][] => [
-          [`filter.${name}.clean`, ""],
-          [`filter.${name}.process`, ""],
-          [`filter.${name}.required`, "false"],
-        ]),
-      ]),
-    };
-  }
-
   // The value of an attribute for each path.
   async function attributes(
     cwd: string,
@@ -237,6 +275,14 @@ export async function openTrials(
     const args = [...source, "check-attr", "-z", "--stdin", name];
     const fields = (await inCheckout(cwd, args, env, lines(paths))).split("\0");
     return paths.map((path, i) => ({ path, value: fields[i * 3 + 2] }));
+  }
+
+  async function locate(worktree: string) {
+    const args = ["rev-parse", "--absolute-git-dir", "HEAD", "HEAD^{tree}"];
+    const [folder, head, headTree] = (await inCheckout(worktree, args)).split(
+      "\n",
+    );
+    return { folder, head, headTree };
   }
 
   const commitTree = async (tree: string, ...parents: string[]) => {
@@ -300,9 +346,11 @@ export async function openTrials(
     return { commit, stuck: paths, changed: list(stdout) };
   }, 300);
 
+  const settingsOfRoot = cached(() => programs(root, signal), Infinity);
+
   // The files that Git merges with a program, among these.
   async function driven(base: string, paths: string[]) {
-    const { drivers, driver, env } = await programs(root);
+    const { drivers, driver, env } = await settingsOfRoot();
     if (!drivers.size) return [];
     const source = ["--attr-source=" + base];
     return (await attributes(root, env, "merge", paths, source))
@@ -348,6 +396,8 @@ export async function openTrials(
   return {
     openedAt,
     remove,
+    // The settings of the owner can change between two rounds.
+    startRound: () => settingsOfRoot.forget(),
     // macOS cleans the temporary folder.
     exists: () =>
       access(alternates).then(
@@ -361,14 +411,16 @@ export async function openTrials(
     // Whether the first commit has the second one in its history.
     contains: async (commit: string, older: string) =>
       !!(await ancestry(commit + " " + older)),
-    // The state of a worktree, or `before` when nothing changed since.
+    // The state of a worktree, or `before` when nothing changed since. Give `before`
+    // only when HEAD did not move, so that Git is not asked for it again.
     async read(worktree: string, before?: Snapshot): Promise<Snapshot> {
-      const { env, filters } = await programs(worktree);
-      const [folder, head, headTree] = (
-        await inCheckout(worktree, [
-          ...["rev-parse", "--absolute-git-dir", "HEAD", "HEAD^{tree}"],
-        ])
-      ).split("\n");
+      const { env, filters } = await programs(worktree, signal);
+      // The main checkout has a folder there.
+      const link = await readFile(join(worktree, ".git"), "utf8").catch(
+        () => "",
+      );
+      const { folder, head, headTree } =
+        before?.link === link ? before : await locate(worktree);
       const index = join(store, "index-" + crypto.randomUUID());
       const info = await stat(join(folder, "index"));
       const copied = { ...env, GIT_INDEX_FILE: index };
@@ -395,10 +447,13 @@ export async function openTrials(
           .sort();
         const files = await Promise.all(
           listed.map(async (path) => {
-            const file = await lstat(join(worktree, path)).catch(() => null);
+            const file = await lstat(join(worktree, path), {
+              bigint: true,
+            }).catch(() => null);
             return {
               path,
-              state: file && [file.size, file.mtimeMs, file.mode].join(" "),
+              state: file && recorded(file),
+              mode: Number(file?.mode),
             };
           }),
         );
@@ -411,18 +466,26 @@ export async function openTrials(
         const filtered = filters.size
           ? await attributes(worktree, copied, "filter", present)
           : [];
-        const unread = new Set(
+        const unfiltered = new Set(
           filtered
             .filter(({ value }) => filters.has(value))
             .map(({ path }) => path),
         );
+        // Without its filter, such a file looks changed. It is not when the index still
+        // has its date and size.
+        const known = unfiltered.size
+          ? recordedIn(await onCopy(["ls-files", "-z", "--debug"]))
+          : undefined;
+        const unread = files.flatMap(({ path, state }) =>
+          unfiltered.has(path) && known?.get(path) !== state ? [path] : [],
+        );
         await onCopy(
           ["update-index", "-z", "--add", "--remove", "--replace", "--stdin"],
-          lines(listed.filter((path) => !unread.has(path))),
+          lines(listed.filter((path) => !unfiltered.has(path))),
         );
         const tree = (await onCopy(["write-tree"])).trim();
         const commit = tree === headTree ? head : await commitTree(tree, head);
-        return { commit, head, unread: [...unread], stamp };
+        return { commit, unread, stamp, head, headTree, folder, link };
       } finally {
         await rm(index, { force: true });
       }

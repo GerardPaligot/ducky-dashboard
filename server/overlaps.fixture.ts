@@ -1,5 +1,6 @@
 import { type TestContext } from "node:test";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   mkdirSync,
   readdirSync,
@@ -219,8 +220,8 @@ export const agentIn = (
   ...more,
 });
 
-// Counts the merges that Git tries from now on.
-export function countMerges(t: TestContext) {
+// Lists the Git commands that started since the last call.
+export function traceGit(t: TestContext) {
   const trace = join(folder("trace"), "events");
   writeFileSync(trace, "");
   const before = process.env.GIT_TRACE2_EVENT;
@@ -234,6 +235,20 @@ export function countMerges(t: TestContext) {
       .split("\n")
       .filter((line) => line.includes('"event":"start"'));
     writeFileSync(trace, "");
-    return started.filter((line) => line.includes('"merge-tree"')).length;
+    return started;
   };
 }
+
+// How many of these commands have this word.
+export const having = (started: string[], word: string) =>
+  started.filter((line) => line.includes(`"${word}"`)).length;
+
+export const digest = (folder: string) =>
+  readdirSync(folder, { recursive: true, withFileTypes: true })
+    .filter((entry) => !entry.isDirectory())
+    .map((entry) => join(entry.parentPath, entry.name))
+    .sort()
+    .map((path) => {
+      const hash = createHash("sha256").update(readFileSync(path));
+      return path + " " + hash.digest("hex");
+    });

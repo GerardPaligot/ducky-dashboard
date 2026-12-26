@@ -73,6 +73,8 @@ interface Pair {
 interface Plan {
   project: LinkedProject;
   pairs: Pair[];
+  // How many tasks are not compared.
+  leftOut: number;
 }
 
 // What a worktree had when Ducky last read it.
@@ -170,10 +172,11 @@ function sidesOf(
       });
       const branches = [...trees].flatMap(([path, tree]): Side[] => {
         const { branch } = tree;
-        const agents = writers.filter((a) => a.checkout === path);
-        const last = lastIn(agents, assignments);
-        if (!main || !last || tree.main || !branch || branch === main)
-          return [];
+        const there = writers.filter((a) => a.checkout === path);
+        const last = lastIn(there, assignments);
+        if (!main || !last || !branch || branch === main) return [];
+        // The main checkout changes branch from one task to the next.
+        const agents = tree.main ? [last] : there;
         const isOpen =
           agents.some((a) => a.branch === branch && a.branchPRs?.length) ||
           open.some((p) => p.branch === branch && !p.isCrossRepository);
@@ -278,7 +281,10 @@ async function readTree(
     return;
   const read = { at: Date.now(), state, running, head };
   try {
-    const before = last && "stamp" in last.found ? last.found : undefined;
+    const before =
+      last && "stamp" in last.found && last.found.head === head
+        ? last.found
+        : undefined;
     const found = await trials.read(path, before);
     reads.set(path, { ...read, head: found.head, found });
   } catch (error) {
@@ -312,13 +318,16 @@ async function prepare(
     read.head === tree.head &&
     (found.commit !== found.head || found.unread.length > 0);
   if (github === tree.head) return uncommitted ? own : published();
-  const behind =
-    !(await trials.isLocal(github)) ||
-    (await trials.contains(github, tree.head));
-  if (!behind) return own;
-  return uncommitted
+  const isLocal = await trials.isLocal(github);
+  if (!isLocal && !(await trials.obtain(github))) return published();
+  const behind = await trials.contains(github, tree.head);
+  if (isLocal && !behind) return own;
+  const more = !behind
+    ? "commits that are not pushed"
+    : uncommitted && "work that is not committed";
+  return more
     ? {
-        problem: `GitHub has newer commits of ${branch}, and its worktree has work that is not committed.`,
+        problem: `GitHub has newer commits of ${branch}, and its worktree has ${more}.`,
       }
     : published();
 }
@@ -371,6 +380,43 @@ async function compare(
     : { at };
 }
 
+async function planOf(
+  project: LinkedProject,
+  data: Shown,
+  catalog: Pick<Catalog, "worktrees" | "defaultBranch">,
+  isOver: (agent: Agent) => boolean,
+): Promise<Plan> {
+  const nothing = { project, pairs: [], leftOut: 0 };
+  const root = project.sourceId;
+  const sides = sidesOf(project, data, isOver);
+  if (sides.most < 2) return nothing;
+  const [trees, main] = await Promise.all([
+    catalog.worktrees(root),
+    catalog.defaultBranch(root),
+  ]);
+  if (!trees) return nothing;
+  // Git still lists a worktree that was deleted by hand. Its folder can stay, with
+  // files that a build left.
+  const present: Worktrees = new Map();
+  for (const [path, tree] of trees)
+    if (!(await isRemoved(join(path, ".git")).catch(() => false)))
+      present.set(path, tree);
+  const { recent, leftOut } = mostRecent(
+    sides.in(present, main?.slice("origin/".length)),
+  );
+  const pairs = pairsOf(project.id, recent);
+  if (!pairs.length) return { project, pairs: [], leftOut };
+  const bases = await readBases(root, pairs);
+  return {
+    project,
+    pairs: pairs.map((pair) => ({
+      ...pair,
+      base: bases.get(pair.sides[0].base)!,
+    })),
+    leftOut,
+  };
+}
+
 // Finds the tasks in progress that Git cannot merge together. It compares them in the
 // background, and only what changed.
 export function createOverlaps({ fetchCommit }: { fetchCommit: FetchCommit }) {
@@ -383,7 +429,8 @@ export function createOverlaps({ fetchCommit }: { fetchCommit: FetchCommit }) {
   const compared = new Map<string, Compared>();
   let running: Promise<void> | undefined;
   let next: Plan[] | undefined;
-  let shown: Overlaps | undefined;
+  // By project, from the last time that Git answered.
+  let known = new Map<string, Plan>();
   let ready = false;
 
   async function storeOf(root: string, working: boolean) {
@@ -428,6 +475,7 @@ export function createOverlaps({ fetchCommit }: { fetchCommit: FetchCommit }) {
       root,
       sides.some((side) => side.tree?.running),
     ).catch(() => undefined);
+    store?.trials.startRound();
     const trees = new Map(sides.map((side) => [side.tree?.path, side]));
     if (store)
       await Promise.all(
@@ -490,51 +538,33 @@ export function createOverlaps({ fetchCommit }: { fetchCommit: FetchCommit }) {
       catalog: Pick<Catalog, "worktrees" | "defaultBranch">,
       isOver: (agent: Agent) => boolean,
     ): Promise<Overlaps | undefined> {
+      const before = known;
       const plans: Plan[] = [];
-      const leftOut: Overlaps["leftOut"] = {};
-      try {
-        for (const project of data.projects ?? []) {
-          const root = project.sourceId;
-          const sides = sidesOf(project, data, isOver);
-          if (sides.most < 2) continue;
-          const [trees, main] = await Promise.all([
-            catalog.worktrees(root),
-            catalog.defaultBranch(root),
-          ]);
-          if (!trees) continue;
-          // Git still lists a worktree that was deleted by hand. Its folder can stay,
-          // with files that a build left.
-          const present: Worktrees = new Map();
-          for (const [path, tree] of trees)
-            if (!(await isRemoved(join(path, ".git")).catch(() => false)))
-              present.set(path, tree);
-          const found = mostRecent(
-            sides.in(present, main?.slice("origin/".length)),
-          );
-          if (found.leftOut) leftOut[project.id] = found.leftOut;
-          const pairs = pairsOf(project.id, found.recent);
-          if (!pairs.length) continue;
-          const bases = await readBases(root, pairs);
-          plans.push({
-            project,
-            pairs: pairs.map((pair) => ({
-              ...pair,
-              base: bases.get(pair.sides[0].base)!,
-            })),
-          });
+      const due: Plan[] = [];
+      for (const project of data.projects ?? [])
+        try {
+          const plan = await planOf(project, data, catalog, isOver);
+          plans.push(plan);
+          if (plan.pairs.length) due.push(plan);
+        } catch {
+          // Git did not answer, which does not end an overlap of this project.
+          const last = before.get(project.id);
+          if (last) plans.push(last);
         }
-      } catch {
-        // Git did not answer, which does not end an overlap.
-        return shown;
-      }
+      known = new Map(plans.map((plan) => [plan.project.id, plan]));
+      const leftOut = Object.fromEntries(
+        plans.flatMap((plan) =>
+          plan.leftOut ? [[plan.project.id, plan.leftOut]] : [],
+        ),
+      );
       const current = new Set(plans.flatMap((p) => p.pairs.map((q) => q.key)));
       for (const key of compared.keys())
         if (!current.has(key)) compared.delete(key);
       const list = plans.flatMap(({ project, pairs }) =>
         pairs.flatMap((pair): Overlap[] => {
-          const known = compared.get(pair.key);
-          if (!known?.result) return [];
-          const { at, local, result, seen } = known;
+          const found = compared.get(pair.key);
+          if (!found?.result) return [];
+          const { at, local, result, seen } = found;
           const [a, b] = pair.sides.map(({ item, taskIds }, i) => ({
             ...{ item, taskIds },
             ...(local[i] && { local: true }),
@@ -550,11 +580,11 @@ export function createOverlaps({ fetchCommit }: { fetchCommit: FetchCommit }) {
           ];
         }),
       );
-      if (plans.length && !stop.signal.aborted) {
-        next = plans;
+      if (due.length && !stop.signal.aborted) {
+        next = due;
         running ??= run();
       }
-      return (shown = ready ? { list, leftOut } : undefined);
+      return ready ? { list, leftOut } : undefined;
     },
     // Waits for the comparisons that run.
     idle: async () => running,

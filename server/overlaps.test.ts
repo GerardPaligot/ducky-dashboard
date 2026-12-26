@@ -2,11 +2,10 @@ import "./fixture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import {
   chmodSync,
   readdirSync,
-  readFileSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -16,13 +15,16 @@ import { setTimeout } from "node:timers/promises";
 import { type Overlaps } from "../shared/schema/overlaps.ts";
 import {
   agentIn,
-  countMerges,
+  digest,
   git,
+  having,
   issue,
+  project,
   pull,
   repository,
   start,
   text,
+  traceGit,
   url,
 } from "./overlaps.fixture.ts";
 import { folder } from "./prepared.fixture.ts";
@@ -44,16 +46,6 @@ const summary = ({ list }: Pick<Overlaps, "list">) =>
 
 const reasons = ({ list }: Overlaps) =>
   list.map(({ result }) => result.kind === "failed" && result.reason);
-
-const digest = (folder: string) =>
-  readdirSync(folder, { recursive: true, withFileTypes: true })
-    .filter((entry) => !entry.isDirectory())
-    .map((entry) => join(entry.parentPath, entry.name))
-    .sort()
-    .map((path) => {
-      const hash = createHash("sha256").update(readFileSync(path));
-      return path + " " + hash.digest("hex");
-    });
 
 test("Only what Git cannot merge is listed, with work that is not committed", async (t) => {
   const f = repository();
@@ -203,7 +195,8 @@ test("Ten tasks where nothing changed start no merge, and one that changed only 
   const heads = f.commits("refs/heads/main", edits);
   const s = start(t, f);
   s.state.prs = heads.map((head, i) => pull(String(11 + i), head));
-  const merges = countMerges(t);
+  const started = traceGit(t);
+  const merges = () => having(started(), "merge-tree");
   assert.deepEqual(summary(await s.compared()), ["11 12: shared.txt"]);
   // Each one with the base, then the 45 pairs.
   assert.equal(merges(), 10 + 45);
@@ -221,6 +214,67 @@ test("Ten tasks where nothing changed start no merge, and one that changed only 
     "12 16: shared.txt",
   ]);
   assert.equal(merges(), 1 + 9);
+  // Each pair is tried again on a new base, but the settings are read once.
+  git(f.root, "commit", "-q", "--allow-empty", "-m", "Later");
+  git(f.root, "update-ref", "refs/remotes/origin/main", "HEAD");
+  started();
+  await s.compared();
+  const again = started();
+  assert.equal(having(again, "merge-tree"), 10 + 45);
+  assert.equal(having(again, "config"), 1);
+});
+
+test("An idle worktree where nothing changed starts two Git processes", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const f = repository();
+  f.commit("a", { "shared.txt": text({ 3: "a" }) });
+  f.write("b", { "shared.txt": text({ 3: "b" }) });
+  const s = start(t, f);
+  s.state.agents = [agentIn(f, "a"), agentIn(f, "b")];
+  const started = traceGit(t);
+  assert.deepEqual(summary(await s.compared()), ["a b: shared.txt"]);
+  started();
+  t.mock.timers.tick(minute);
+  await s.show();
+  await s.idle();
+  const all = started();
+  assert.equal(having(all, "ls-files"), 2);
+  assert.equal(having(all, "config"), 2);
+  assert.equal(having(all, "rev-parse"), 0);
+  // The owner moves the worktree of `a` to other work.
+  git(f.tree("a"), "reset", "-q", "--hard", "main");
+  assert.deepEqual(summary(await s.compared()), []);
+});
+
+test("A project that Git cannot read keeps its overlaps, and does not stop the others", async (t) => {
+  const [f, other] = [repository(), repository()];
+  const edits = ["one", "two"].map((n) => ({ "shared.txt": text({ 3: n }) }));
+  const heads = f.commits("refs/heads/main", edits);
+  const away = other.commits("refs/heads/main", edits);
+  const s = start(t, f);
+  const far = ["21", "22"].map((n, i) =>
+    pull(n, away[i], {
+      url: "https://github.com/example/other/pull/" + n,
+      taskIds: ["example/other#" + n],
+    }),
+  );
+  const near = [pull("11", heads[0]), pull("12", heads[1])];
+  s.state.prs = [...far, ...near];
+  // The one that fails comes first.
+  s.state.more = {
+    projects: [
+      { ...project(other.root), id: "other", repository: "example/other" },
+      project(f.root),
+    ],
+  };
+  const both = ["21 22: shared.txt", "11 12: shared.txt"];
+  assert.deepEqual(summary(await s.compared()), both);
+  renameSync(other.root, other.root + "-moved");
+  // Merged, so its overlap ends.
+  s.state.prs = [...far, near[0]];
+  assert.deepEqual(summary(await s.compared()), both.slice(0, 1));
+  s.state.prs = [...far, ...near];
+  assert.deepEqual(summary(await s.compared()), both);
 });
 
 test("The worktree of a running agent is read every five minutes, and once when it stops", async (t) => {
@@ -284,6 +338,48 @@ test("The commit of GitHub is compared, or the worktree when it is newer", async
   assert.deepEqual(reasons((await s.show())!), [
     "GitHub has newer commits of a, and its worktree has work that is not committed.",
   ]);
+});
+
+test("A commit of GitHub does not hide one that is not pushed", async (t) => {
+  const f = repository();
+  const elsewhere = repository();
+  const main = git(f.root, "rev-parse", "main");
+  // **Update branch** made a commit that is not on this Mac.
+  const [far] = elsewhere.commits("refs/heads/main", [{ "far.txt": "far\n" }]);
+  f.commit("a", { "shared.txt": text({ 3: "a" }) });
+  const [other] = f.commits(main, [{ "shared.txt": text({ 3: "b" }) }]);
+  const s = start(t, f, async (store, _root, commit) => {
+    git(store, "--git-dir=" + store, "fetch", "-q", elsewhere.root, commit);
+  });
+  s.state.prs = [pull("a", far), pull("12", other)];
+  assert.deepEqual(reasons(await s.compared()), [
+    "GitHub has newer commits of a, and its worktree has commits that are not pushed.",
+  ]);
+  // Without its own commit, the worktree is only behind.
+  git(f.tree("a"), "reset", "-q", "--hard", main);
+  assert.deepEqual(await s.compared(), { list: [], leftOut: {} });
+});
+
+test("A branch in the main checkout is compared, for the last agent there", async (t) => {
+  const f = repository();
+  const head = f.commit("a", { "shared.txt": text({ 3: "a" }) });
+  writeFileSync(join(f.root, "shared.txt"), text({ 3: "main" }));
+  const s = start(t, f);
+  s.state.prs = [pull("a", head)];
+  const here = { checkout: f.root, branch: "topic" };
+  s.state.agents = [
+    agentIn(f, "b", { ...here, updatedAt: "2026-01-02T00:00:00Z" }),
+    // It worked on another branch before.
+    agentIn(f, "c", here),
+  ];
+  // The default branch is not the work of a task.
+  await s.show();
+  await s.idle();
+  assert.equal((await s.show())?.list.length ?? 0, 0);
+  git(f.root, "switch", "-q", "-c", "topic");
+  const { list } = await s.compared();
+  assert.deepEqual(summary({ list }), ["a b: shared.txt"]);
+  assert.deepEqual(list[0].sides[0].taskIds, [issue("b")]);
 });
 
 test("A commit that is not on this Mac is fetched, and a failure is said", async (t) => {
