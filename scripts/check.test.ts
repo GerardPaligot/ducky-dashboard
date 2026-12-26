@@ -1,7 +1,7 @@
 import "../testing/setup.ts";
 import { world } from "./app.fixture.ts";
 import assert from "node:assert/strict";
-import { rmSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
@@ -59,6 +59,21 @@ test("The fixture of a test runs that test, and the others that import it", () =
   const { stdout } = f.run("check.mjs", []);
   assert.match(stdout, /^3 of 5 test files/);
   assert.match(stdout, /^  shared\/lists\.test\.ts$/m);
+});
+
+test("A fixture that imports a changed one counts as changed", () => {
+  const f = repository({ changed: ["server/plans.fixture.ts"] });
+  f.write("server/tasks.fixture.ts", 'import "./plans.fixture.ts";');
+  f.write("shared/lists.test.ts", 'import "../server/tasks.fixture.ts";');
+  const { stdout } = f.run("check.mjs", []);
+  assert.match(stdout, /^4 of 5 test files/);
+  assert.doesNotMatch(stdout, /plans-other/);
+  // This one has no test of its own.
+  f.write("server/services.fixture.ts", 'import "./tasks.fixture.ts";');
+  assert.match(
+    f.run("check.mjs", []).stdout,
+    /^Every test runs, because server\/services\.fixture\.ts imports a changed/,
+  );
 });
 
 for (const name of [
@@ -127,6 +142,24 @@ test("An unknown name is refused before any check runs", () => {
   assert.equal(status, 1);
   assert.match(stderr, /typos/);
   assert.deepEqual(f.ran(), []);
+});
+
+test("A stopped check stops what it started", async () => {
+  const f = world();
+  const log = join(f.top, "stopped");
+  // It ends by itself later, so that a failed test leaves nothing.
+  f.command(
+    "npm",
+    `trap 'echo "$3" >> "${log}"; exit 1' TERM
+echo "Full run: starts"
+for i in $(seq 200); do sleep 0.05; done`,
+  );
+  // npm passes on SIGTERM, but not this one.
+  const check = f.start("check.mjs", ["types"]);
+  await check.until("Full run: starts");
+  check.child.kill("SIGHUP");
+  assert.equal(await check.ended, 1);
+  assert.equal(readFileSync(log, "utf8"), "types\n");
 });
 
 test("What a full run says of itself shows before the end", async () => {

@@ -40,7 +40,7 @@ Push again only if you already have the permission to push to this branch. If yo
 
 `npm run check` compares the files with the commit where the branch left `origin/HEAD`, also those that are not committed. `scripts/choose.mjs` has the rules:
 
-- Beside `x.ts` are `x.test.ts` and `x-*.test.ts`. A fixture `x.fixture.ts` has the same ones, and the tests that import it. Give a test the name of the code that it tests, or the short check does not find it.
+- Beside `x.ts` are `x.test.ts` and `x-*.test.ts`. A fixture `x.fixture.ts` has the same ones, and the tests that import it, also through another fixture. Give a test the name of the code that it tests, or the short check does not find it.
 - Everything runs if a file changed that every test needs: `package.json`, the lock file, `tsconfig.json`, `.nvmrc`, `testing/`, a script of `scripts/`, or a fixture without a test beside it. Everything also runs if Git cannot say what changed, as in a release.
 
 ### Full runs on one Mac

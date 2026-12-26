@@ -21,10 +21,12 @@ function changes() {
   return { base, files: files.join("").split("\0").filter(Boolean) };
 }
 
-// Gives the tests to run, or why every test must run. `read` gives the text of a test.
-export function choose(files, tests, read) {
+// Gives the tests to run, or why every test must run. `read` gives the text of a file.
+export function choose(files, tests, fixtures, read) {
   const chosen = new Set();
-  for (const file of files) {
+  // What imports a changed fixture joins them.
+  const all = new Set(files);
+  for (const file of all) {
     if (neededByAll.test(file)) return { why: `${file} changed` };
     if (tests.includes(file)) chosen.add(file);
     const code = file.match(/^(.*?)(\.?\bfixture)?\.(ts|tsx|mjs)$/);
@@ -36,10 +38,12 @@ export function choose(files, tests, read) {
         (test.startsWith(name + "-") && !test.slice(name.length).includes("/")),
     );
     if (fixture) {
+      const what = files.includes(file) ? "changed" : "imports a changed one";
       if (!near.length)
-        return { why: `${file} changed, and many tests use it` };
+        return { why: `${file} ${what}, and many tests use it` };
       const end = `/${basename(file)}"`;
-      near.push(...tests.filter((test) => read(test).includes(end)));
+      for (const user of [...tests, ...fixtures])
+        if (read(user).includes(end)) all.add(user);
     }
     for (const test of near) chosen.add(test);
   }
@@ -55,6 +59,7 @@ export function nearChanges() {
     return { why: "Git cannot compare this branch with origin/HEAD" };
   }
   const all = globSync(testFiles, { cwd: root });
-  const read = (test) => readFileSync(join(root, test), "utf8");
-  return { base: found.base, all, ...choose(found.files, all, read) };
+  const fixtures = globSync("server/**/{*.,}fixture.ts", { cwd: root });
+  const read = (file) => readFileSync(join(root, file), "utf8");
+  return { base: found.base, all, ...choose(found.files, all, fixtures, read) };
 }
