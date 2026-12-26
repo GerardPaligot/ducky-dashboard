@@ -1,15 +1,8 @@
-import { folder } from "../testing/folder.ts";
+import { folder, temporary } from "../testing/folder.ts";
 import { type TestContext } from "node:test";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import {
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  realpathSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Agent } from "../shared/schema/agents.ts";
 import { type PR } from "../shared/schema/pulls.ts";
@@ -147,9 +140,7 @@ export const project = (root: string) => ({
 });
 
 const stores = () =>
-  readdirSync(realpathSync(tmpdir())).filter((n) =>
-    n.startsWith("ducky-trials-"),
-  );
+  readdirSync(temporary).filter((n) => n.startsWith("ducky-trials-"));
 
 // What the overview would ask, for these pull requests and agents.
 export function start(

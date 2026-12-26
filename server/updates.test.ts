@@ -13,7 +13,6 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test, type TestContext } from "node:test";
@@ -371,5 +370,5 @@ test("A rollback says when the database copy may be needed", async (t) => {
 
 test("A server that is not the live release offers nothing", async (t) => {
   const f = await world(t);
-  assert.equal(openUpdates({ ...f.options, app: tmpdir() }), undefined);
+  assert.equal(openUpdates({ ...f.options, app: folder("other") }), undefined);
 });

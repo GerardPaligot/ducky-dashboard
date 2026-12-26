@@ -5,7 +5,7 @@ import { promisify } from "node:util";
 import { atMost } from "./sources/cache.ts";
 
 // The only file of the server that starts Git. Every other one gets a `Git`, so a test can
-// give the repositories of `memory.fixture.ts` instead.
+// give the repositories of `repositories.fixture.ts` instead.
 
 const execute = promisify(execFile);
 
@@ -104,6 +104,7 @@ export function createGit(patience = 1) {
     (await run(cwd, way, args)).stdout;
   const line = async (cwd: string, ...args: string[]) =>
     (await ask(cwd, usual, ...args)).trim();
+  const compare: Compare = (args, command) => inTurn(args, command, patience);
 
   return {
     // The Git folder that all the worktrees of a repository share.
@@ -551,8 +552,33 @@ export function createGit(patience = 1) {
     },
 
     fetchCommit,
-    openStore,
+    openStore: (root: string, store: string, signal: AbortSignal) =>
+      openStore(compare, root, store, signal),
   };
+
+  // Gets a commit of origin into a store. `root` is the checkout that has the origin. Runs
+  // there, because its own settings can give the account. The commit goes to the store.
+  async function fetchCommit(store: string, root: string, commit: string) {
+    const url = await line(root, "remote", "get-url", "origin");
+    const { env } = await programs(compare, root);
+    await start(
+      [
+        ...["fetch", "--quiet", "--no-tags", "--no-write-fetch-head"],
+        ...["--no-auto-maintenance", "--no-recurse-submodules"],
+        ...["--", url, commit],
+      ],
+      {
+        cwd: root,
+        env: {
+          ...process.env,
+          ...env,
+          GIT_OBJECT_DIRECTORY: join(store, "objects"),
+          GIT_TERMINAL_PROMPT: "0",
+        },
+      },
+      patience,
+    );
+  }
 }
 
 export type Git = ReturnType<typeof createGit>;
@@ -604,7 +630,11 @@ interface Command {
   signal?: AbortSignal;
 }
 
-function start(args: string[], { cwd, env, input, codes, signal }: Command) {
+function start(
+  args: string[],
+  { cwd, env, input, codes, signal }: Command,
+  patience: number,
+) {
   return new Promise<{ code: number; stdout: string }>((resolve, reject) => {
     const child = spawn("git", args, {
       cwd,
@@ -616,7 +646,7 @@ function start(args: string[], { cwd, env, input, codes, signal }: Command) {
       },
       signal,
       stdio: ["pipe", "pipe", "ignore"],
-      timeout: 60_000,
+      timeout: 60_000 * patience,
     });
     const chunks: Buffer[] = [];
     child.stdout.on("data", (chunk: Buffer) => chunks.push(chunk));
@@ -632,10 +662,12 @@ function start(args: string[], { cwd, env, input, codes, signal }: Command) {
   });
 }
 
-const compare = atMost(4, start);
+const inTurn = atMost(4, start);
+
+type Compare = (args: string[], command: Command) => ReturnType<typeof start>;
 
 // The programs that the settings of a checkout name, and settings without them.
-async function programs(cwd: string, signal?: AbortSignal) {
+async function programs(compare: Compare, cwd: string, signal?: AbortSignal) {
   const { stdout } = await compare(
     ["config", "-z", "--get-regexp", "^(filter|merge|hook)\\."],
     { cwd, env: {}, codes: [0, 1], signal },
@@ -683,33 +715,15 @@ async function programs(cwd: string, signal?: AbortSignal) {
 
 export type Programs = Awaited<ReturnType<typeof programs>>;
 
-// Gets a commit of origin into a store. `root` is the checkout that has the origin. Runs
-// there, because its own settings can give the account. The commit goes to the store.
-async function fetchCommit(store: string, root: string, commit: string) {
-  const url = await realGit.originUrl(root);
-  const { env } = await programs(root);
-  await start(
-    [
-      ...["fetch", "--quiet", "--no-tags", "--no-write-fetch-head"],
-      ...["--no-auto-maintenance", "--no-recurse-submodules"],
-      ...["--", url, commit],
-    ],
-    {
-      cwd: root,
-      env: {
-        ...process.env,
-        ...env,
-        GIT_OBJECT_DIRECTORY: join(store, "objects"),
-        GIT_TERMINAL_PROMPT: "0",
-      },
-    },
-  );
-}
-
 // A throwaway repository in the folder `store`. It has no settings, so it cannot run a
 // hook, a filter or a merge driver of the owner. `create` makes it borrow the objects of
 // `root`, whose own store gets nothing.
-function openStore(root: string, store: string, signal: AbortSignal) {
+function openStore(
+  compare: Compare,
+  root: string,
+  store: string,
+  signal: AbortSignal,
+) {
   const objects = join(store, "objects");
   const env = {
     ...identity,
@@ -744,7 +758,7 @@ function openStore(root: string, store: string, signal: AbortSignal) {
       const command = { cwd: root, env: {}, signal };
       return (await compare([...path, "objects"], command)).stdout;
     },
-    programs: (cwd: string) => programs(cwd, signal),
+    programs: (cwd: string) => programs(compare, cwd, signal),
 
     // These reject when the commit is not there.
     has: async (commit: string) => {

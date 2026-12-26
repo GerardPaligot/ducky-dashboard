@@ -1,4 +1,6 @@
+import childProcess from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { delimiter, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { folder } from "./folder.ts";
@@ -10,6 +12,41 @@ import { withGit } from "./git.ts";
 const root = fileURLToPath(new URL("..", import.meta.url));
 const file = relative(root, process.argv[1] ?? "");
 const { env } = process;
+
+type Options = { env?: NodeJS.ProcessEnv } | undefined;
+
+// Adds these variables to a child that gets its own environment, which has neither the
+// PATH nor the trace of this process.
+function addToChildren(more: Record<string, string>) {
+  const { prototype } = childProcess.ChildProcess as unknown as {
+    prototype: { spawn(options: { envPairs?: string[] }): unknown };
+  };
+  const { spawn } = prototype;
+  prototype.spawn = function (options) {
+    const others = options.envPairs?.filter(
+      (pair) => !(pair.split("=")[0] in more),
+    );
+    const added = Object.entries(more).map((pair) => pair.join("="));
+    return spawn.call(this, {
+      ...options,
+      ...(others && { envPairs: [...others, ...added] }),
+    });
+  };
+  for (const name of ["spawnSync", "execFileSync", "execSync"] as const) {
+    const start = childProcess[name] as (...args: unknown[]) => unknown;
+    const withMore = (...args: unknown[]) => {
+      const options = args.at(-1) as Options;
+      if (options?.env)
+        args[args.length - 1] = {
+          ...options,
+          env: { ...options.env, ...more },
+        };
+      return start(...args);
+    };
+    Object.assign(childProcess, { [name]: withMore });
+  }
+  syncBuiltinESMExports();
+}
 
 if (file in withGit) {
   // A full run counts the processes, those that Git starts itself too.
@@ -30,6 +67,7 @@ if (file in withGit) {
   env.PATH = bin + delimiter + env.PATH;
   // Also finds a Git that the code starts by its path.
   env.GIT_TRACE2 = log;
+  addToChildren({ GIT_TRACE2: log, GIT_TRACE2_BRIEF: "1" });
   // Before the folder goes.
   process.prependListener("exit", () => {
     if (!existsSync(log)) return;

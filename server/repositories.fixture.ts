@@ -925,6 +925,8 @@ export function createRepositories() {
       name: string,
       answer: (all: Objects) => T,
       cwd = root,
+      // What exit code 1 means, for a command where it is an answer.
+      one?: T,
     ) =>
       ask("store." + name, cwd, () => {
         const { repo } = find(root);
@@ -936,13 +938,16 @@ export function createRepositories() {
           commits: join(repo.commits, store.commits),
         });
       }).catch((error) => {
+        if (error.code === 1 && one !== undefined) return one;
         throw storeError(name, error);
       });
+    // Code 1 is a conflict, but a Git that only fails with it gives no tree.
+    const emptyMerge = { tree: undefined as unknown as string, paths: [] };
     const none: Programs = {
       ...{ filters: new Set(), drivers: new Set(), driver: undefined, env: {} },
     };
     const programs = (cwd: string) =>
-      inStore("programs", () => (find(cwd), none), cwd);
+      inStore("programs", () => (find(cwd), none), cwd, none);
     return {
       // It asks nothing about `root`.
       create: () =>
@@ -960,10 +965,15 @@ export function createRepositories() {
       rootHas: (commit) =>
         inStore("rootHas", () => void commitOf(find(root).repo, commit)),
       contains: (commit, older) =>
-        inStore("contains", (all) => {
-          commitOf(all, older);
-          return history(all, commit).has(older);
-        }),
+        inStore(
+          "contains",
+          (all) => {
+            commitOf(all, older);
+            return history(all, commit).has(older);
+          },
+          root,
+          false,
+        ),
       commitTree: (tree, ...parents) =>
         inStore("commitTree", (all) => {
           if (!all.trees.has(tree)) throw Error();
@@ -972,32 +982,39 @@ export function createRepositories() {
           return id;
         }),
       merge: (_base, a, b, ours = false) =>
-        inStore("merge", (all) => {
-          const common = commonOf(all, a, b);
-          if (!common) return unknown("a merge without a common commit");
-          const [old, mine, other] = [common, a, b].map((c) => treeOf(all, c));
-          const merged: Tree = new Map();
-          const conflicts: string[] = [];
-          const files = new Set([
-            ...old.keys(),
-            ...mine.keys(),
-            ...other.keys(),
-          ]);
-          for (const file of files) {
-            const [o, x, y] = [old, mine, other].map((t) => t.get(file));
-            if (!same(x, y) && !same(o, x) && !same(o, y)) {
-              // Two new files always conflict, whatever their lines.
-              if (o || ours) unknown(`how Git merges two changes of ${file}`);
-              conflicts.push(file);
+        inStore(
+          "merge",
+          (all) => {
+            const common = commonOf(all, a, b);
+            if (!common) return unknown("a merge without a common commit");
+            const [old, mine, other] = [common, a, b].map((c) =>
+              treeOf(all, c),
+            );
+            const merged: Tree = new Map();
+            const conflicts: string[] = [];
+            const files = new Set([
+              ...old.keys(),
+              ...mine.keys(),
+              ...other.keys(),
+            ]);
+            for (const file of files) {
+              const [o, x, y] = [old, mine, other].map((t) => t.get(file));
+              if (!same(x, y) && !same(o, x) && !same(o, y)) {
+                // Two new files always conflict, whatever their lines.
+                if (o || ours) unknown(`how Git merges two changes of ${file}`);
+                conflicts.push(file);
+              }
+              const entry = same(o, x) ? y : x;
+              if (entry) merged.set(file, entry);
             }
-            const entry = same(o, x) ? y : x;
-            if (entry) merged.set(file, entry);
-          }
-          for (const file of merged.keys())
-            for (let dir = dirname(file); dir !== "."; dir = dirname(dir))
-              if (merged.has(dir)) unknown("a file that is also a folder");
-          return { tree: keepTree(store, merged), paths: conflicts };
-        }),
+            for (const file of merged.keys())
+              for (let dir = dirname(file); dir !== "."; dir = dirname(dir))
+                if (merged.has(dir)) unknown("a file that is also a folder");
+            return { tree: keepTree(store, merged), paths: conflicts };
+          },
+          root,
+          emptyMerge,
+        ),
       changed: (a, b) =>
         inStore("changed", (all) => {
           const [x, y] = [treeOf(all, a), treeOf(all, b)];

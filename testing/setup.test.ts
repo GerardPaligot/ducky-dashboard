@@ -12,7 +12,7 @@ import {
   utimesSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { withGit } from "./git.ts";
 
@@ -21,14 +21,19 @@ const setup = JSON.stringify(import.meta.resolve("./setup.ts"));
 const folders = JSON.stringify(import.meta.resolve("./folder.ts"));
 
 // Runs a test file alone, in its own place for temporary folders.
-function run(text: string, tmp = folder("tmp")) {
+function run(
+  text: string,
+  tmp = folder("tmp"),
+  start = `import ${setup};`,
+  command = ["--test"],
+) {
   const file = join(folder("sample"), "sample.test.mjs");
   writeFileSync(
     file,
-    `import ${setup};
+    `${start}
      import { folder } from ${folders};
      import { test } from "node:test";
-     import { execFileSync, spawnSync } from "node:child_process";
+     import { execFile, execFileSync, spawnSync } from "node:child_process";
      import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
      import { tmpdir } from "node:os";
      import { join } from "node:path";
@@ -37,26 +42,32 @@ function run(text: string, tmp = folder("tmp")) {
   const { NODE_TEST_CONTEXT, ...env } = process.env;
   const { status, signal, stdout, stderr } = spawnSync(
     process.execPath,
-    ["--test", file],
+    [...command, file],
     { cwd: root, encoding: "utf8", env: { ...env, TMPDIR: tmp } },
   );
   return { status, signal, tmp, output: stdout + stderr };
 }
 
+const place = execFileSync(
+  "sh",
+  ["-c", "PATH=/usr/bin:/usr/local/bin command -v git"],
+  { encoding: "utf8" },
+).trim();
 const passes = `test("passes", () => {});`;
+
+const own = `{ env: { PATH: ${JSON.stringify(dirname(place))} } }`;
 
 for (const [name, code] of Object.entries({
   "by its name": `execFileSync("git", ["status", "-s"]);`,
   "and hides the error": `try { execFileSync("git", ["status", "-s"]) } catch {}`,
   "in another process": `spawnSync("sh", ["-c", "git status -s || true"]);`,
-  "by its path": `spawnSync(${JSON.stringify(
-    execFileSync("sh", ["-c", "PATH=/usr/bin:/usr/local/bin command -v git"], {
-      encoding: "utf8",
-    }).trim(),
-  )}, ["status", "-s"]);`,
+  "by its path": `spawnSync(${JSON.stringify(place)}, ["status", "-s"]);`,
+  "with its own environment": `spawnSync("git", ["status", "-s"], ${own});`,
+  "with its own environment, without waiting": `
+    await new Promise((done) => execFile("git", ["status", "-s"], ${own}, done));`,
 }))
   test(`A test file that starts Git ${name} fails, and says what to read`, () => {
-    const { status, output } = run(`test("starts", () => { ${code} });`);
+    const { status, output } = run(`test("starts", async () => { ${code} });`);
     assert.equal(status, 1);
     assert.match(output, /sample\.test\.mjs started Git/);
     assert.match(output, /git status -s/);
@@ -94,6 +105,18 @@ test("Nothing stays after a test file, also when it fails or closed a folder", (
   assert.deepEqual(readdirSync(tmp), before);
 });
 
+test("`npm test` refuses Git and removes the folders of a file that forgets the setup", () => {
+  const tmp = folder("tmp");
+  const text = `test("starts", () => {
+    mkdtempSync(join(tmpdir(), "of-the-file-"));
+    spawnSync("git", ["status", "-s"]);
+  });`;
+  const { status, output } = run(text, tmp, "", ["scripts/test.mjs"]);
+  assert.equal(status, 1);
+  assert.match(output, /sample\.test\.mjs started Git/);
+  assert.deepEqual(readdirSync(tmp), []);
+});
+
 test("The next run removes what a killed one left, after a day, and nothing else", () => {
   const tmp = folder("tmp");
   const kill = `process.kill(process.pid, "SIGKILL");`;
@@ -127,16 +150,24 @@ const sources = globSync(
 );
 const tests = sources.filter((path) => /\.test\.tsx?$/.test(path));
 
-// A command that a file starts, as a word or at the start of one for a shell.
-const startsGit = (text: string) => /\(\s*["'`]git["'` ]/.test(text);
+// Git as a program, by its name or its path, but not in a comparison or a type. Also at
+// the start of a command for a shell.
+const startsGit = (text: string) =>
+  /(?<![=!]=\s*|<[^<>;()]*)["'`]([^"'`\s]*\/)?git["'`]/.test(text) ||
+  /[(=]\s*["'`]([^"'`\s]*\/)?git /.test(text);
 
 test("Only `server/git.ts` starts Git in the server", () => {
   for (const text of [
     'execute("git", args)',
     "spawn(\n  'git', [])",
     "exec(`git log`)",
+    'execFileSync("/usr/bin/git", args)',
+    'const command = "git";',
+    'const command = "git log";',
   ])
     assert.ok(startsGit(text), text);
+  for (const text of ['kind === "git"', 'Pick<Services, "git" | "now">'])
+    assert.ok(!startsGit(text), text);
   const others = sources.filter(
     (path) =>
       path.startsWith("server/") &&
@@ -162,11 +193,17 @@ test("Every test file imports the setup first, and the list has only test files"
 test("Tests, fixtures and proofs make their temporary folders in one place", () => {
   // Ducky and its release make some of their own.
   const own = /^(server|deploy|browser|shared)\/(?!.*(\.test|fixture)\.tsx?$)/;
-  const makes = /mkdtemp|mkdir\w*\([^;]*tmpdir\(/;
+  const makes = /mkdtemp|\btmpdir\b|\bTMPDIR\b/;
+  for (const text of ['const p = join(tmpdir(), "x")', "process.env.TMPDIR"])
+    assert.ok(makes.test(text), text);
   const allowed = ["testing/folder.ts", "testing/setup.test.ts"];
   const others = sources.filter(
     (path) =>
       !own.test(path) && !allowed.includes(path) && makes.test(read(path)),
   );
-  assert.deepEqual(others, [], "Use `folder` of testing/folder.ts.");
+  assert.deepEqual(
+    others,
+    [],
+    "Use `folder` or `temporary` of testing/folder.ts.",
+  );
 });

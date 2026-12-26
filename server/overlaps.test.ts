@@ -10,7 +10,6 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout } from "node:timers/promises";
 import { type Overlaps } from "../shared/schema/overlaps.ts";
@@ -28,7 +27,7 @@ import {
   traceGit,
   url,
 } from "./overlaps.fixture.ts";
-import { folder } from "../testing/folder.ts";
+import { folder, temporary } from "../testing/folder.ts";
 import { fixture, serve } from "./worktrees.fixture.ts";
 import { memory } from "./repositories.fixture.ts";
 
@@ -569,7 +568,7 @@ test("A store lasts a day, or until macOS removes it, and none is left at the en
     return store;
   };
   const first = await compare();
-  rmSync(join(tmpdir(), first), { recursive: true });
+  rmSync(join(temporary, first), { recursive: true });
   const second = await compare();
   assert.notEqual(second, first);
   t.mock.timers.tick(25 * 60 * minute);

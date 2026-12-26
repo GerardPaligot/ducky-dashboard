@@ -13,7 +13,13 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
-import { createGit, realGit, type Git, type Store } from "./git.ts";
+import {
+  createGit,
+  realGit,
+  type Git,
+  type Programs,
+  type Store,
+} from "./git.ts";
 import { realAuthor } from "./real-git.fixture.ts";
 import {
   createRepositories,
@@ -557,6 +563,23 @@ both("Git never removes a worktree that has work", async (side) => {
   return { tried };
 });
 
+// Ducky compares tasks without the variables above, so this Git sets them again. Until the
+// answer of this is called.
+function ignoreSettings() {
+  const { PATH } = process.env;
+  const bin = folder("plain-git");
+  writeFileSync(
+    join(bin, "git"),
+    `#!/bin/sh
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 PATH="${PATH}"
+exec git "$@"
+`,
+    { mode: 0o755 },
+  );
+  process.env.PATH = bin + ":" + PATH;
+  return () => void (process.env.PATH = PATH);
+}
+
 const watchStore = (store: Store): Store => ({
   ...watch(store, "store."),
   withIndex: (...args) => watch(store.withIndex(...args), "index."),
@@ -565,6 +588,7 @@ const watchStore = (store: Store): Store => ({
 // The IDs of the merged files are not those of Git, so the names of the files stand
 // for them.
 both("Comparing two tasks that change other files", async (side) => {
+  const restore = ignoreSettings();
   const { github, root, tree } = project(side);
   const { git } = side;
   const base = side.id(root, "origin/main");
@@ -644,6 +668,7 @@ both("Comparing two tasks that change other files", async (side) => {
   answers.changed = await read(tree);
   // The worktree itself stays as it was.
   answers.after = await git.uncommitted(tree);
+  restore();
   return answers;
 });
 
@@ -708,6 +733,43 @@ const calls: {
     git.openStore(cwd, cwd, new AbortController().signal).create(),
 };
 
+type Index = ReturnType<Store["withIndex"]>;
+const noPrograms: Programs = {
+  ...{ filters: new Set(), drivers: new Set(), driver: undefined, env: {} },
+};
+const storeCalls: {
+  [K in Exclude<keyof Store, "withIndex">]: (
+    store: Store,
+    cwd: string,
+    head: string,
+  ) => unknown;
+} = {
+  create: (store) => store.create(),
+  objects: (store) => store.objects(),
+  // Only the real Git has settings to give.
+  programs: async (store, cwd) => {
+    const { filters, drivers, driver } = await store.programs(cwd);
+    return plain({ filters, drivers, driver });
+  },
+  has: (store, _, head) => store.has(head),
+  rootHas: (store, _, head) => store.rootHas(head),
+  contains: (store, _, head) => store.contains(head, head),
+  commitTree: (store, _, head) => store.commitTree(head, head),
+  merge: (store, _, head) => store.merge(head, head, head),
+  changed: (store, _, head) => store.changed(head, head),
+  mergeAttributes: (store, _, head) =>
+    store.mergeAttributes(["one.txt"], head, noPrograms),
+  locate: (store, cwd) => store.locate(cwd),
+};
+const indexCalls: { [K in keyof Index]: (index: Index) => unknown } = {
+  changed: (index) => index.changed(),
+  isMerging: (index) => index.isMerging(),
+  filterAttributes: (index) => index.filterAttributes(["one.txt"]),
+  recorded: (index) => index.recorded(),
+  update: (index) => index.update(["one.txt"]),
+  writeTree: (index) => index.writeTree(),
+};
+
 // Only the real Git answers these. The one in memory fails the test.
 const realOnly = [
   ...["patchSince", "patchOfNew", "moduleHistory", "moduleCommits"],
@@ -736,11 +798,31 @@ for (const how of ["slow", "not installed", 1, 2, 3, 128] as Failure[])
     process.env.PATH = bin;
     // Its limits are from 15 seconds to 10 minutes.
     const real = createGit(how === "slow" ? 0.002 : 1);
-    await Promise.all(
-      names.map(async (name) => {
-        // These have no limit that a test can wait for.
-        if (how === "slow" && ["fetchCommit", "openStore"].includes(name))
-          return;
+    const { signal } = new AbortController();
+    const stores = [memory.git, real].map((git) =>
+      git.openStore(cwd, cwd, signal),
+    );
+    const compare = async (name: string, asks: (() => unknown)[]) => {
+      const [ours, theirs] = await Promise.all(asks.map(outcome));
+      assert.deepEqual(ours, theirs, name);
+    };
+    await Promise.all([
+      ...Object.entries(storeCalls).map(([name, call]) =>
+        compare(
+          "store." + name,
+          stores.map((store) => () => call(store, cwd, head)),
+        ),
+      ),
+      ...Object.entries(indexCalls).map(([name, call]) =>
+        compare(
+          "index." + name,
+          stores.map(
+            (store) => () =>
+              call(store.withIndex(cwd, join(cwd, "index"), noPrograms)),
+          ),
+        ),
+      ),
+      ...names.map(async (name) => {
         const [ours, theirs] = await Promise.all(
           [memory.git, real].map((git) =>
             outcome(() => calls[name](git, cwd, head)),
@@ -754,7 +836,7 @@ for (const how of ["slow", "not installed", 1, 2, 3, 128] as Failure[])
           );
         else assert.deepEqual(ours, theirs, name);
       }),
-    );
+    ]);
   });
 
 both("A repository that Git cannot read", async (side) => {

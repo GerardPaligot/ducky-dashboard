@@ -61,9 +61,12 @@ function sweep(parent: string) {
 
 const parent = realpathSync(tmpdir());
 sweep(parent);
-const root = mkdtempSync(join(parent, `ducky-tests-${process.pid}-`));
-process.env.TMPDIR = root;
-process.on("exit", () => remove(root));
+// Ducky makes its own folders in here.
+export const temporary = mkdtempSync(
+  join(parent, `ducky-tests-${process.pid}-`),
+);
+process.env.TMPDIR = temporary;
+process.on("exit", () => remove(temporary));
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
   process.on(signal, () => {
     // Without this one, the signal ends the process and the folder stays. A process that
@@ -72,4 +75,5 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
       process.exit(128 + constants.signals[signal]);
   });
 
-export const folder = (name: string) => mkdtempSync(join(root, name + "-"));
+export const folder = (name: string) =>
+  mkdtempSync(join(temporary, name + "-"));
