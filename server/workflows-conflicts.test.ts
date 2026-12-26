@@ -1,3 +1,4 @@
+import "../testing/setup.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { copyFileSync, rmSync, writeFileSync } from "node:fs";

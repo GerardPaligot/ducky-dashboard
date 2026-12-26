@@ -1,0 +1,12 @@
+// The only test files that can start Git, each with its reason. A file joins only if it
+// tests Git itself, or protects work from being lost. See "Git in the tests" in
+// .agents/docs/quality.md.
+export const withGit: Record<string, string> = {
+  "deploy/release.test.ts": "releases a commit of a repository",
+  "server/changes.test.ts": "reads the changes of an agent as Git writes them",
+  "server/cleanup.test.ts": "removes worktrees without losing work",
+  "server/git.test.ts": "compares the repository in memory with Git",
+  "server/overlaps.test.ts": "merges the work of tasks",
+  "server/specs.test.ts": "hides a design from Git",
+  "server/trials.test.ts": "merges the work of tasks",
+};

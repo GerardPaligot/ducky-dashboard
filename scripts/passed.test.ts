@@ -1,13 +1,9 @@
+import "../testing/setup.ts";
 import { folder } from "../testing/folder.ts";
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -27,7 +23,6 @@ const passed = {
 // A small repository, and a gh that gives the recorded trees and the run.
 function world(t: TestContext) {
   const root = folder("passed");
-  t.after(() => rmSync(root, { recursive: true }));
   const app = join(root, "app");
   const bin = join(root, "bin");
   for (const path of [app, bin]) mkdirSync(path);
@@ -40,17 +35,18 @@ function world(t: TestContext) {
   *) exit 1 ;;
 esac
 `);
-  const git = (...args: string[]) =>
-    execFileSync(
-      "git",
-      ["-c", "user.name=Test", "-c", "user.email=test@example.com", ...args],
-      { cwd: app, encoding: "utf8", stdio: "pipe" },
-    ).trim();
-  git("init", "-q");
+  // The same files give the same tree, whatever the commit.
+  const tree = () =>
+    createHash("sha1")
+      .update(readFileSync(join(app, "page")))
+      .digest("hex");
   const commit = (text: string) => {
     writeFileSync(join(app, "page"), text);
-    git("add", "-A");
-    git("commit", "-q", "--allow-empty", "-m", "Change");
+    writeFileSync(
+      join(bin, "git"),
+      `#!/bin/sh\n[ "$*" = "rev-parse HEAD^{tree}" ] && echo ${tree()}\n`,
+      { mode: 0o755 },
+    );
   };
   commit("one");
   return {
@@ -58,7 +54,7 @@ esac
     commit,
     // What the run of a pull request leaves on GitHub for the current files.
     record: (change: object = {}) => {
-      const name = "tree-" + git("rev-parse", "HEAD^{tree}");
+      const name = "tree-" + tree();
       const artifacts = [{ name, workflow_run: { id: 7 } }];
       writeFileSync(join(root, name), JSON.stringify({ artifacts }));
       writeFileSync(

@@ -1,3 +1,4 @@
+import "../testing/setup.ts";
 import { folder } from "../testing/folder.ts";
 import { memory } from "./repositories.fixture.ts";
 import { checkout, paseoProviders } from "./fixture.ts";

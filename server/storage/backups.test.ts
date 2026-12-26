@@ -1,3 +1,4 @@
+import "../../testing/setup.ts";
 import { folder } from "../../testing/folder.ts";
 import assert from "node:assert/strict";
 import { readdirSync, statSync, writeFileSync } from "node:fs";

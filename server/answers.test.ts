@@ -1,3 +1,4 @@
+import "../testing/setup.ts";
 import "./fixture.ts";
 import { folder } from "../testing/folder.ts";
 import { openProjects } from "./storage/projects.ts";

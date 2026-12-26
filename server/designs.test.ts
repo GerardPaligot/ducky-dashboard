@@ -1,3 +1,4 @@
+import "../testing/setup.ts";
 import { taskId, uuid } from "./workflows.fixture.ts";
 import { file, kindOf, refused, studio, type Form } from "./designs.fixture.ts";
 import { memory } from "./repositories.fixture.ts";

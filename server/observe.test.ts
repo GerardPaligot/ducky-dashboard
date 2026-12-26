@@ -1,3 +1,4 @@
+import "../testing/setup.ts";
 import { world, type World } from "./workflows.fixture.ts";
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";

@@ -1,3 +1,4 @@
+import "../testing/setup.ts";
 import { folder } from "../testing/folder.ts";
 import { checkout } from "./fixture.ts";
 import { enable } from "./prepared.fixture.ts";

@@ -1,3 +1,4 @@
+import "../testing/setup.ts";
 import { checkout } from "./fixture.ts";
 import { fixture, serve } from "./worktrees.fixture.ts";
 import { fakeServices } from "./services.fixture.ts";

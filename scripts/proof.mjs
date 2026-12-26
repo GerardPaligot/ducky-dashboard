@@ -4,6 +4,8 @@ import { execFile } from "node:child_process";
 import { readdirSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { fileURLToPath } from "node:url";
+// The temporary folders of the proofs and of Chrome go with this process.
+import "../testing/folder.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const found = readdirSync(root + "proofs")

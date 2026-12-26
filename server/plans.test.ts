@@ -1,3 +1,4 @@
+import "../testing/setup.ts";
 import { folder } from "../testing/folder.ts";
 import { fakeServices } from "./services.fixture.ts";
 import { link } from "./prepared.fixture.ts";

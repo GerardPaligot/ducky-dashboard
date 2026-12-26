@@ -1,3 +1,4 @@
+import "../testing/setup.ts";
 import { folder } from "../testing/folder.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";

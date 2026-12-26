@@ -1,3 +1,4 @@
+import "../testing/setup.ts";
 import { automatic, uuid } from "./workflows.fixture.ts";
 import { studio } from "./designs.fixture.ts";
 import { memory } from "./repositories.fixture.ts";

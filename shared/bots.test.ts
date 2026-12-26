@@ -1,3 +1,4 @@
+import "../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { botOf, botProblem, formatExcess, sameBot } from "./bots.ts";

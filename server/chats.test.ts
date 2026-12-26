@@ -1,3 +1,4 @@
+import "../testing/setup.ts";
 import { fixture, serve, type Fixture } from "./worktrees.fixture.ts";
 import { link } from "./prepared.fixture.ts";
 import { memory } from "./repositories.fixture.ts";
