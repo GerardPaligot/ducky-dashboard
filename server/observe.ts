@@ -41,6 +41,7 @@ export async function observe(ducky: Context) {
     activity.seen(),
     data,
     services.readPRState,
+    projects.inDoubt(),
   );
   activity.save(seen, found);
   if (!ducky.publicOrigin) return;

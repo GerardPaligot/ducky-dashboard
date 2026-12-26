@@ -239,14 +239,22 @@ await proveDemo(async (demo) => {
     .getByText("Working")
     .waitFor();
   assert.equal(await button("Dismiss").count(), 0);
+  assert.equal(await button("Resume").count(), 0);
   await button("Review PR").click({ trial: true });
   await shot("stopped-by-me-dark");
   await visit("projects/recipes/tasks/example%2Frecipes%2333");
   await panel.getByText("1 finding stays open.").waitFor();
   await views("ready", dialog, panel);
   await visit("projects/recipes/tasks/example%2Frecipes%2334");
-  await panel.getByText("The agent of the review failed.").waitFor();
+  await panel.getByText("Choose a Claude account that is signed in.").waitFor();
+  await panel.getByText("A step that already started does not").waitFor();
   await views("stopped", dialog, panel);
+  // It continues from its step.
+  await panel.getByRole("button", { name: "Resume", exact: true }).click();
+  await panel.getByText("Reviewing #44").waitFor();
+  await panel.getByText("Ducky continues it in less than a minute.").waitFor();
+  assert.equal(await panel.getByRole("button", { name: "Resume" }).count(), 0);
+  await views("resumed", dialog, panel);
 
   // The conflicts of one are being solved, one is ready again and one stopped.
   const solver = panel.getByRole("list", { name: "If it gets conflicts" });
@@ -290,6 +298,7 @@ await proveDemo(async (demo) => {
     // The one whose conflicts are being solved needs nobody.
     "Has conflicts",
   ]);
+  for (const one of await cards.all()) assert(await fits(one));
   await views("board", map, needs);
   await button("Attention").first().click();
   const card = (text) =>
@@ -302,6 +311,16 @@ await proveDemo(async (demo) => {
         /\d+/,
       )[0],
     );
+  // Only a workflow that stopped has the button.
+  assert.equal(await button("Resume Convert cups to grams").count(), 0);
+  await button("Resume Remember the last portion size").click();
+  await page.getByText("Workflow resumed").waitFor();
+  assert.equal(
+    await board
+      .getByRole("button", { name: "Resume Remember the last portion size" })
+      .count(),
+    0,
+  );
   const before = await total();
   await card("Keep the screen on").getByRole("button").first().click();
   await panel.getByText("Workflow stopped").waitFor();
@@ -539,4 +558,40 @@ await prove(async (tools) => {
     "/api/workflows",
     { type: "dismiss", id: run },
   ]);
+
+  // One whose project is not found for some minutes needs the owner, and only waits.
+  const [stopped] = server.workflows.runs;
+  const note =
+    "This project is unavailable. Git gave no address for this project, and you linked example/app. Check the origin of its checkout. Then the workflow continues by itself.";
+  const waiting = { kind: "waiting", step: "code", note };
+  const attention = async (state) => {
+    server.workflows = { saved: [], runs: [{ ...stopped, state }] };
+    await page.goto("about:blank");
+    await page.goto(base + "/#attention");
+    return map.locator(".board > div").first();
+  };
+  const at = "2026-01-01T00:05:00.000Z";
+  let needs = await attention({ ...waiting, project: "missing" });
+  await needs.getByText("Waits for you").waitFor();
+  await needs.getByText("Git gave no address").waitFor();
+  assert.equal(await map.getByRole("button", { name: /^Dismiss/ }).count(), 0);
+  await shot("project-missing-dark");
+  needs = await attention({ ...waiting, project: "checking" });
+  await needs.getByText("0", { exact: true }).waitFor();
+  assert.equal(await needs.getByText("Sample task").count(), 0);
+
+  // The page says which stop it resumes, and shows a refusal.
+  const reason = "The agent failed.";
+  await attention({ kind: "stopped", step: "code", reason, at });
+  server.refused = "This workflow changed. Check it again.";
+  await button("Resume Sample task").click();
+  await page.getByText(server.refused).waitFor();
+  assert.deepEqual(server.posts.at(-1), [
+    "/api/workflows",
+    { type: "resume", id: run, at },
+  ]);
+  server.refused = undefined;
+  await attention({ kind: "stopped", step: "code", reason, at, closed: true });
+  await button("Dismiss Sample task").waitFor();
+  assert.equal(await button("Resume Sample task").count(), 0);
 });

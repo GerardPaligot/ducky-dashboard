@@ -54,6 +54,9 @@ export const runState = z.discriminatedUnion("kind", [
     note: text.optional(),
     // Nothing continues without the owner.
     you: z.literal(true).optional(),
+    // What Ducky found does not fit the link of its project, so nothing starts. It is
+    // "missing" once that lasts, and then the owner has to look.
+    project: z.enum(["checking", "missing"]).optional(),
   }),
   z.object({
     kind: z.literal("ready"),
@@ -66,6 +69,8 @@ export const runState = z.discriminatedUnion("kind", [
     reason: text,
     // What its agents did until then needs nobody once it is dismissed.
     at: z.iso.datetime().optional(),
+    // Its pull request was closed, so there is nothing to resume.
+    closed: z.literal(true).optional(),
   }),
 ]);
 
@@ -93,6 +98,9 @@ export const run = z.object({
   done: z.array(stepId).optional(),
   // It needs nobody any more, and starts nothing.
   dismissed: z.literal(true).optional(),
+  // When it first stopped, once the owner resumed it. A step that the owner started
+  // since is not started again.
+  resumed: z.iso.datetime().optional(),
   // The owner took it out of what needs them, and Ducky still watches for conflicts.
   seen: z.literal(true).optional(),
 });
@@ -101,7 +109,7 @@ export type Run = z.infer<typeof run>;
 
 // What the page shows of it, without the prompts.
 export const shownRun = run
-  .omit({ next: true, done: true, settled: true })
+  .omit({ next: true, done: true, resumed: true, settled: true })
   .extend({
     // Who fixes its conflicts, and the launches that did or do it. Absent when nobody
     // does.
@@ -127,6 +135,12 @@ export const workflowRequest = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("stop"), id: z.uuid() }),
   // Takes a finished or stopped one out of what needs the owner.
   z.strictObject({ type: z.literal("dismiss"), id: z.uuid() }),
+  // Continues a stopped one from its step. `at` is the stop that the page showed.
+  z.strictObject({
+    type: z.literal("resume"),
+    id: z.uuid(),
+    at: z.iso.datetime().optional(),
+  }),
 ]);
 
 export type WorkflowRequest = z.infer<typeof workflowRequest>;

@@ -100,7 +100,8 @@ const stages: {
   state: RunState;
   // Only once every step ended.
   result?: Result;
-  reviewed: Agent["status"];
+  // Absent when the review did not start.
+  reviewed?: Agent["status"];
   // The agent that solves its conflicts, or did.
   solving?: Agent["status"];
 }[] = [
@@ -125,10 +126,9 @@ const stages: {
     state: {
       kind: "stopped",
       step: "review",
-      reason: "The agent of the review failed.",
+      reason: "Choose a Claude account that is signed in.",
       at: ago(28),
     },
-    reviewed: "failed",
   },
   {
     id: "10000000-0000-4000-8000-000000000004",
@@ -214,7 +214,9 @@ const workers = stages.flatMap(({ id, task, pull, reviewed, solving }) =>
   (
     [
       ["code", id, writer, "auto", "done", 95],
-      ["review", crypto.randomUUID(), reviewer, "reviewer", reviewed, 30],
+      ...(reviewed
+        ? [["review", crypto.randomUUID(), reviewer, "reviewer", reviewed, 30]]
+        : []),
       ...(solving
         ? [
             [
@@ -316,8 +318,9 @@ export const workflows: NonNullable<Snapshot["workflows"]> = {
       {
         id: "review",
         by: reviewer.id,
-        requestId: workers.find((w) => w.run === id && w.step === "review")!
-          .assignment.requestId,
+        requestId:
+          workers.find((w) => w.run === id && w.step === "review")?.assignment
+            .requestId ?? crypto.randomUUID(),
       },
       { id: "fix", by: "author", requestId: crypto.randomUUID() },
     ],

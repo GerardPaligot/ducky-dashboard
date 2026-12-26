@@ -254,17 +254,26 @@ The task shows its steps, the step it is at and what it waits for. The steps con
 - The review starts when the pull request of this task opens, also when you open it by hand. A draft waits until it is ready for review. The reviewer gets a new worktree.
 - If the review posted findings, they are sent once. After the fix, the task is ready for you, with the number of findings that stay open. Ducky never starts a second round and never merges.
 - You receive one notification, when the task is ready or when the workflow stops. An agent that finished does not need you while the next step can start.
-- The workflow stops and says why if an agent fails or is stopped, if the pull request is closed, if someone else pushes to it, if an account or a model is not available, or after 14 days. You can then do the next step by hand. If GitHub, Asana, Paseo or Orca does not answer, it waits.
+- The workflow stops and says why if an agent fails or is stopped, if the pull request is closed, if someone else pushes to it, if an account or a model is not available, or after 14 days. You can then choose **Resume**, or do the next step by hand. If GitHub, Asana, Paseo or Orca does not answer, it waits.
+- If Git gives no address for the project, or another one than the linked one, the workflow [waits](#when-a-tool-does-not-answer) too. It also waits if the workspace of the project is not found, or if two projects have the same name. Then it continues from the same step by itself.
 - **Stop the workflow** ends it for one task, also when the task is ready. The agent that is working continues. **Dismiss** only takes a ready task out of **Needs attention**. Ducky still watches its pull request for conflicts.
 - A change of the workflow or of a bot applies to the next tasks. If you delete a bot, its trigger becomes empty.
 - At most three agents that Ducky starts by itself run at the same time, planned ones included. **Start planned agents** in [Agents](http://127.0.0.1:4179/#agents) also pauses every workflow.
 - The workflow acts only on a task that you started with **Follow the workflow**, and only on its own pull request.
 
+**Resume** continues a workflow that stopped. It is in the task and on its card in **Attention**, also on a paired device. Try it with **Keep the screen on while cooking** in the [sample project](http://127.0.0.1:4179/?demo#projects/recipes).
+
+- It continues in less than a minute, from the step where it stopped, with the bots and prompts that you approved at the start.
+- A step that already started does not start again. If the cause is still there, the workflow stops again and gives the reason.
+- If you did the step yourself since, for example with **Review PR**, Ducky uses the result: the pull request that you opened, the findings of your review, or your fix. If it cannot, for example because the pull request has newer commits than your review, it says so.
+- The limits stay the same: the switch of the project for conflicts, **Start planned agents**, three agents at the same time, three fixes of conflicts and 14 days.
+- There is no **Resume** when the pull request is merged or closed, when you stopped or dismissed the workflow, or when a newer agent took the task.
+
 If the workflow has a bot for conflicts, the pull request is watched from the moment it opens until it is merged or closed, also after 14 days and after the task is ready:
 
 - Ducky starts the bot when GitHub says that there are conflicts. Conflicts before the review are solved first. During a review or a fix of its findings, Ducky waits for the end. The bot works with the same rules as [**Fix conflicts**](#fix-the-conflicts-of-a-pull-request).
 - The task shows **Fixing conflicts**, the bot and how many times it started. Meanwhile, the task and the pull request do not need you, and you get no notification about the conflicts. Then the task is ready again and says that conflicts were solved after the review. There is no second review.
-- The workflow stops, and the task needs you, if the agent pushes nothing, if a check fails, or if the conflicts are still there two minutes after its end. A workflow that stopped never starts again. You can choose **Fix conflicts** yourself.
+- The workflow stops, and the task needs you, if the agent pushes nothing, if a check fails, or if the conflicts are still there two minutes after its end. A workflow that stopped never starts again by itself. Choose **Resume**, or **Fix conflicts**.
 - Ducky starts it at most three times for one pull request, and never twice for the same commits of the pull request and the base branch.
 - Ducky does not start it while an agent that you asked for solves the conflicts, while another agent works on the branch, for a draft, or for a pull request that builds on another one.
 - If you turn off the workflow of the project, or **Start planned agents**, no new fix starts, also for a task that already started. The conflicts then need you as before.
@@ -332,13 +341,13 @@ You lose what changed in Ducky since that copy, such as project links and paired
 
 1. On an iPhone or iPad, open Ducky in Safari and choose **Share**, then **Add to Home Screen**. Open Ducky from its icon and pair it again, because it does not share Safari's access. Other browsers can skip this step.
 2. On the device, open **Devices** and choose **Turn on notifications**. A first notification confirms that it works.
-3. Choose what to receive. **Agents** covers a run that finishes, fails or needs input, a planned agent that starts or needs you, and a workflow that is ready or stops. **Pull requests** covers failed CI, new conflicts, requested changes and requests for your review. If Paseo or Orca already notify you about agents, turn **Agents** off.
+3. Choose what to receive. **Agents** covers a run that finishes, fails or needs input, a planned agent that starts or needs you, a workflow that is ready or stops, and a project whose workflows wait for you. **Pull requests** covers failed CI, new conflicts, requested changes and requests for your review. If Paseo or Orca already notify you about agents, turn **Agents** off.
 
 Your Mac must be awake. It checks for changes every minute and sends each notification, encrypted, through Apple's, Google's, Mozilla's or Microsoft's service. Titles are left out unless you choose **Show titles**. Removing a device also stops its notifications.
 
 ## See what changed while you were away
 
-After 15 minutes without using Ducky, **Overview** starts with **Since you left**. It lists the latest change of each agent, pull request and task: finished or failed runs, CI failures, new conflicts, reviews, merged pull requests, new tasks, planned agents that started or need you, and workflows that are ready or stopped. Linking a project does not list the tasks it already has. Choose **Dismiss** to clear it. Each browser keeps its own list. Ducky keeps seven days of changes, and shows the latest 100.
+After 15 minutes without using Ducky, **Overview** starts with **Since you left**. It lists the latest change of each agent, pull request and task: finished or failed runs, CI failures, new conflicts, reviews, merged pull requests, new tasks, planned agents that started or need you, workflows that are ready or stopped, and projects whose workflows wait for you. Linking a project does not list the tasks it already has. Choose **Dismiss** to clear it. Each browser keeps its own list. Ducky keeps seven days of changes, and shows the latest 100.
 
 ## Read an agent's answer
 
@@ -438,7 +447,15 @@ If Paseo, Orca or Git does not answer, your linked projects stay in the list and
 - You get no notification, and nothing appears in **Since you left**, because a tool stopped or came back.
 - The same applies to a tool that answered before and is not found now, for example while it updates. If you removed it for good, take it out of `DUCKY_ORCHESTRATORS` and restart Ducky.
 
-**Project unavailable** appears only when Ducky is certain, and gives the reason:
+Sometimes everything answers, but not what you linked: another GitHub address or none, no workspace, or two projects with the same name. One such answer can be wrong, for example when the Mac is very busy.
+
+- For five minutes, the project stays as it was, with a notice that says what Ducky read. Ducky checks again. Nothing starts in the project, and an action gives the reason. You get no notification.
+- After five minutes, the project is unavailable, and its workflows need you and say what to do. You get one notification for the project, not one for each task.
+- As soon as the answer is right again, the workflows continue by themselves. A task that was ready stays ready.
+- If only one of Paseo and Orca does not show the project, the project stays. Only the steps that need that tool wait, with the same five minutes and the same notification.
+- The log of Ducky has the start and the end, with the exit code of Git and the kind of its answer. It never has the address, because an address can hold a password.
+
+**Project unavailable** appears when Ducky is certain, and gives the reason:
 
 - The project was removed from Ducky.
 - Every tool answered and none knows its workspace.

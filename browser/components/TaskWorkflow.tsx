@@ -6,6 +6,7 @@ import {
   CircleMinus,
   CirclePause,
   ListChecks,
+  Play,
   Square,
   X,
 } from "lucide-react";
@@ -14,9 +15,11 @@ import {
   author,
   type ShownRun,
   type StepId,
+  type WorkflowRequest,
 } from "../../shared/schema/workflows.ts";
 import {
   authorName,
+  canResume,
   canStop,
   needsLook,
   runLabel,
@@ -46,6 +49,12 @@ const byHand: Record<StepId, string> = {
   fix: "You can still send the findings, or choose Address feedback on its pull request.",
   conflicts: "You can still choose Fix conflicts on its pull request.",
 };
+
+// The stop on screen, so that an old page cannot resume a later one.
+const resumeOf = ({ id, state }: ShownRun): WorkflowRequest => ({
+  ...{ type: "resume", id },
+  at: state.kind === "stopped" ? state.at : undefined,
+});
 
 // Who does a step. A bot that was deleted keeps its name.
 export function StepBot({ by }: { by?: string }) {
@@ -134,6 +143,22 @@ function Run({ run }: { run: ShownRun }) {
       </ol>
       <Solver run={run} />
       {state.kind === "stopped" && <p>{byHand[state.step]}</p>}
+      {canResume(run) && (
+        <>
+          <button
+            className="primary"
+            disabled={change.busy}
+            onClick={() => change.act(resumeOf(run))}
+          >
+            <Play />
+            Resume
+          </button>
+          <small>
+            It continues from this step, with the bots and prompts that you
+            approved. A step that already started does not start again.
+          </small>
+        </>
+      )}
       {canStop(run) && (
         <>
           <button
@@ -212,17 +237,31 @@ export function RunDetails({ run }: { run: ShownRun }) {
 }
 
 // For a list, where the workflow is one line.
-export function DismissRun({ run }: { run: ShownRun }) {
+export function RunActions({ run }: { run: ShownRun }) {
   const { act, busy } = useWorkflowChange({ notice: true });
+  if (!needsLook(run)) return null;
   return (
-    <button
-      className="secondary dismiss-run"
-      aria-label={"Dismiss " + run.title}
-      disabled={busy}
-      onClick={() => act({ type: "dismiss", id: run.id })}
-    >
-      <X />
-      Dismiss
-    </button>
+    <div className="run-actions">
+      {canResume(run) && (
+        <button
+          className="secondary"
+          aria-label={"Resume " + run.title}
+          disabled={busy}
+          onClick={() => act(resumeOf(run))}
+        >
+          <Play />
+          Resume
+        </button>
+      )}
+      <button
+        className="secondary"
+        aria-label={"Dismiss " + run.title}
+        disabled={busy}
+        onClick={() => act({ type: "dismiss", id: run.id })}
+      >
+        <X />
+        Dismiss
+      </button>
+    </div>
   );
 }

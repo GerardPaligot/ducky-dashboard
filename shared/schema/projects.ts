@@ -12,6 +12,8 @@ export const outage = z.object({
   readAt: text.optional(),
   // Nothing can start in the project. False when another tool still answers for it.
   blocked: z.boolean(),
+  // Everything answered, but not what the link says. Since when Ducky checks again.
+  since: z.iso.datetime().optional(),
 });
 
 export type Outage = z.infer<typeof outage>;
@@ -50,22 +52,14 @@ export const linkedProject = duckyProject.extend({ outage: outage.optional() });
 
 export type LinkedProject = z.infer<typeof linkedProject>;
 
-// Why a linked project is certainly not there. An outage is never one of these.
-export const unavailableReasons = {
-  removed:
-    "It is not in Ducky any more. Choose Add project and its folder to get it back.",
-  workspace:
-    "Its workspace is gone: the agent tools answered, and none knows it. Choose Add project to link its tasks to another workspace.",
-  name: "Several projects in the agent tool have the same name, so Ducky cannot tell which one has its workspace. Rename one there.",
-  repository:
-    "The origin of its checkout is not the GitHub repository that you linked. Set it back, or choose Add project to link its tasks again.",
-};
-
+// A linked project that is not there. An outage is never one of these.
 export const unavailableProject = z.object({
   id: text,
   name: text,
   sourceId: resourceId,
   reason: z.enum(["removed", "workspace", "name", "repository"]),
+  // What Ducky found, and what the owner can do.
+  detail: text,
 });
 
 export type UnavailableProject = z.infer<typeof unavailableProject>;

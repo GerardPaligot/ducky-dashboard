@@ -78,15 +78,41 @@ await prove(async ({ page, base, map, dialog, button, shot }) => {
   await button("Refresh").click();
   await map.getByText("Orca did not answer").waitFor({ state: "detached" });
 
+  // An answer that does not fit the link can be wrong, so the project stays at first.
+  const wrong =
+    "Git says that the GitHub repository of this project is example/other, and you linked example/app.";
+  synthetic.projects = scoped.projects = [
+    {
+      ...project,
+      outage: {
+        ...{ reason: wrong, blocked: true },
+        since: new Date().toISOString(),
+      },
+    },
+  ];
+  await button("Refresh").click();
+  await map
+    .getByRole("status")
+    .filter({ hasText: wrong })
+    .filter({ hasText: "Nothing starts here until then" })
+    .waitFor();
+  assert.equal(await map.getByText("Project unavailable.").count(), 0);
+  await shot("wrong-answer");
+
   synthetic.projects = [];
   for (const [reason, text] of [
-    ["workspace", "Its workspace is gone"],
-    ["repository", "is not the GitHub repository"],
+    ["workspace", "The workspace of this project is gone. Choose another one."],
+    ["repository", wrong + " Set it back."],
     [undefined, "Its link was removed"],
     ["removed", "It is not in Ducky any more."],
   ]) {
     synthetic.unavailable = reason
-      ? [{ ...{ id: projectId, name: project.name }, sourceId: "p1", reason }]
+      ? [
+          {
+            ...{ id: projectId, name: project.name, sourceId: "p1" },
+            ...{ reason, detail: text },
+          },
+        ]
       : [];
     await button("Refresh").click();
     await map.getByText(text).waitFor();
@@ -105,11 +131,11 @@ await prove(async ({ page, base, map, dialog, button, shot }) => {
   synthetic.unavailable = [
     {
       ...{ id: projectId, name: project.name, sourceId: "p1" },
-      reason: "workspace",
+      ...{ reason: "workspace", detail: "The workspace is gone." },
     },
   ];
   await button("Refresh").click();
-  await listed.getByText("Its workspace is gone").waitFor();
+  await listed.getByText("The workspace is gone.").waitFor();
   await listed.getByRole("button", { name: "Choose tasks" }).waitFor();
   await shot("unavailable");
 

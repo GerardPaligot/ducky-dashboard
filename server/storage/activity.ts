@@ -1,6 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { activity, type Activity } from "../../shared/schema/activity.ts";
 import { type Found, type Seen } from "../activity.ts";
+import { raiseFormat } from "./format.ts";
 
 const keptDays = 7;
 
@@ -38,6 +39,7 @@ export function openActivity(path: string) {
             f.title,
             f.url ?? null,
           );
+        if (found.some((f) => f.kind === "project-missing")) raiseFormat(db, 2);
         db.prepare("DELETE FROM activity WHERE at<?").run(
           new Date(now - keptDays * 86400000).toISOString(),
         );
