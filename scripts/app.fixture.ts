@@ -6,12 +6,13 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const scripts = fileURLToPath(new URL(".", import.meta.url));
+const root = fileURLToPath(new URL("..", import.meta.url));
 
 // A small repository with these scripts, its own home, and a git that answers for it. Its
 // npm records each command, and fails those that the test gives.
@@ -28,9 +29,13 @@ export function world() {
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, text);
   };
-  for (const name of readdirSync(scripts))
-    if (name.endsWith(".mjs"))
-      cpSync(join(scripts, name), join(app, "scripts", name));
+  for (const from of ["scripts", "testing"])
+    for (const name of readdirSync(join(root, from)))
+      if (!name.includes(".test.") && !name.includes(".fixture."))
+        cpSync(join(root, from, name), join(app, from, name));
+  write("package.json", '{ "type": "module" }');
+  mkdirSync(join(app, "node_modules"));
+  symlinkSync(join(root, "node_modules/tsx"), join(app, "node_modules/tsx"));
   write(".git");
   const git = ({ changed = [] as string[], untracked = [] as string[] }) => {
     writeFileSync(at("changed"), changed.map((name) => name + "\0").join(""));

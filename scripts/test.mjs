@@ -5,6 +5,7 @@ import { availableParallelism, constants } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { testFiles } from "./choose.mjs";
 import { root } from "./git.mjs";
+import { limit } from "./processes.mjs";
 
 // /usr/bin/git of Apple looks for the real Git at each call, which costs more than
 // most calls. Without a real one, the tests use the PATH as it is.
@@ -42,6 +43,12 @@ const tests = spawn(
     ...["--import", "tsx"],
     // Also for a test file that forgets it.
     ...["--import", "./testing/setup.ts"],
+    ...(limit
+      ? ["spec", "./scripts/limit.mjs"].flatMap((reporter) => [
+          "--test-reporter=" + reporter,
+          "--test-reporter-destination=stdout",
+        ])
+      : []),
     ...["--test", `--test-concurrency=${together}`, ...files],
   ],
   {

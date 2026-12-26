@@ -3,12 +3,12 @@
 import { execFile } from "node:child_process";
 import { readdirSync } from "node:fs";
 import { availableParallelism } from "node:os";
-import { fileURLToPath } from "node:url";
 // The temporary folders of the proofs and of Chrome go with this process.
 import "../testing/folder.ts";
+import { root } from "./git.mjs";
+import { limit, stopTree, tooLong } from "./processes.mjs";
 
-const root = fileURLToPath(new URL("..", import.meta.url));
-const found = readdirSync(root + "proofs")
+const found = readdirSync(root + "/proofs")
   .filter((file) => file.endsWith(".mjs"))
   .map((file) => file.slice(0, -".mjs".length));
 const named = process.argv.slice(2);
@@ -28,25 +28,38 @@ const together = Math.min(Math.ceil(availableParallelism() / 2), 6);
 const run = (name) =>
   new Promise((resolve) => {
     const start = Date.now();
-    execFile(
+    let timer;
+    let late = false;
+    const proof = execFile(
       process.execPath,
       ["--import", "tsx", `proofs/${name}.mjs`],
       { cwd: root },
       (error, stdout, stderr) => {
+        clearTimeout(timer);
+        const bad = error || late;
         const seconds = ((Date.now() - start) / 1000).toFixed(1);
         const passed = stdout.startsWith("Skipped") ? "skip" : "ok  ";
-        console.log(`${error ? "FAIL" : passed} ${name} ${seconds} s`);
-        if (error) {
+        console.log(`${bad ? "FAIL" : passed} ${name} ${seconds} s`);
+        if (late) console.log(tooLong(name));
+        if (bad) {
           process.exitCode = 1;
           console.log((stdout + stderr).trim().slice(-6000));
         }
         resolve();
       },
     );
+    if (limit)
+      timer = setTimeout(() => {
+        late = true;
+        stopTree(proof.pid);
+        // A process that the proof left can keep them open.
+        proof.stdout.destroy();
+        proof.stderr.destroy();
+      }, limit * 1000);
   });
 await Promise.all(
   Array.from({ length: together }, async () => {
     while (waiting.length) await run(waiting.shift());
   }),
 );
-console.log("Screenshots: " + root + "proofs/output");
+console.log("Screenshots: " + root + "/proofs/output");
