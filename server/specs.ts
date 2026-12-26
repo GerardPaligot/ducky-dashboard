@@ -6,6 +6,7 @@ import {
   mkdir,
   open,
   readFile,
+  stat,
   type FileHandle,
 } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
@@ -20,6 +21,9 @@ const folder = "specs";
 const sizeLimit = 64 * 1024;
 
 const slugLimit = 60;
+
+// Larger files with the same size are taken for the same one.
+const compareLimit = 1024 * 1024;
 
 const codeOf = (error: unknown) => (error as NodeJS.ErrnoException).code;
 
@@ -204,17 +208,53 @@ export async function readSpec(
   }
 }
 
-// The other files of the folder that Git ignores, so nothing else shows them.
-export const hiddenFiles = async (worktree: string, path: string) =>
-  (
-    await git(
-      worktree,
-      ...["ls-files", "--others", "--ignored", "--exclude-standard", "-z"],
-      ...["--", folder],
+// Whether a setup may have made it, because the main checkout has it too.
+async function isUsual(worktree: string, main: string, name: string) {
+  try {
+    const paths = [join(worktree, name), join(main, name)];
+    const [here, there] = await Promise.all(paths.map((path) => stat(path)));
+    if (here.isDirectory()) return there.isDirectory();
+    if (!here.isFile() || !there.isFile() || here.size !== there.size)
+      return false;
+    if (here.size > compareLimit) return true;
+    const [mine, other] = await Promise.all(
+      paths.map((path) => readFile(path)),
+    );
+    return mine.equals(other);
+  } catch {
+    return false;
+  }
+}
+
+// The other files that Git ignores, so nothing else shows them. A folder outside that of
+// the design counts as one, because it can have thousands of files.
+export async function hiddenFiles(
+  worktree: string,
+  path: string,
+  main: string,
+) {
+  const list = async (...args: string[]) =>
+    (
+      await git(
+        worktree,
+        ...["ls-files", "--others", "--ignored", "--exclude-standard", "-z"],
+        ...args,
+      )
     )
-  )
-    .split("\0")
-    .filter((name) => name && name !== path && !basename(name).startsWith("."));
+      .split("\0")
+      .filter((name) => name && basename(name) !== ".DS_Store");
+  const [beside, elsewhere] = await Promise.all([
+    list("--", folder),
+    list("--directory", "--no-empty-directory", "--", ".", `:!${folder}`),
+  ]);
+  const usual = await Promise.all(
+    elsewhere.map((name) => isUsual(worktree, main, name)),
+  );
+  return [
+    ...beside.filter((name) => name !== path),
+    ...elsewhere.filter((_, n) => !usual[n]),
+  ];
+}
 
 // The files with changes that are in no commit. Git shows no file that it ignores.
 export async function changedFiles(worktree: string) {

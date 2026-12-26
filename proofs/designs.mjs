@@ -350,6 +350,10 @@ await prove(
     let now = { text: "First version", version: versions.first };
     let failing = false;
     const sent = [];
+    let reads = 0;
+    // When the server last read everything, on the clock of the page.
+    let refreshed = 0;
+    let polls = 0;
     const shown = () => ({
       id: "33333333-3333-4333-8333-333333333333",
       ...{ projectId, taskId: task.id, title: task.title, state },
@@ -379,7 +383,18 @@ await prove(
         tasks: { tracker: "asana", kind: "project", id: "345" },
       },
     ];
-    await page.route(/\/api\/(snapshot|projects\/)/, (route) => {
+    await page.route(/\/api\/(snapshot|projects\/)/, async (route) => {
+      if (route.request().url().includes("/api/snapshot")) polls++;
+      // The age is never exact.
+      synthetic.refresh = refreshed
+        ? {
+            age:
+              (await page.evaluate(() => Date.now())) -
+              refreshed +
+              (polls % 20),
+            running: true,
+          }
+        : undefined;
       const { pathname } = new URL(route.request().url());
       const { designs: _, ...rest } = synthetic;
       const project = { ...rest, agents: [{ ...sample, ...agent() }] };
@@ -393,6 +408,7 @@ await prove(
     });
     await page.route(/\/api\/designs/, (route) => {
       const request = route.request();
+      if (request.method() === "GET") reads++;
       if (request.method() === "GET")
         return failing
           ? route.fulfill({ status: 502, json: { error: "Git is silent." } })
@@ -473,6 +489,38 @@ await prove(
     await approve.click({ trial: true });
     await views("long");
     console.log("a click approves only the version on screen");
+
+    // Each refresh reads the design once, however often the page asks if it ended, and
+    // nothing reads one that was stopped.
+    const readsOf = async (refreshes) => {
+      await open();
+      await text.first().waitFor({ state: "attached" });
+      const before = reads;
+      for (let n = 0; n < refreshes; n++) {
+        refreshed += 10_000;
+        for (let poll = 0; poll < 4; poll++) {
+          let answered = false;
+          const answer = page
+            .waitForResponse(/\/api\/snapshot/)
+            .then((response) => response.finished())
+            .then(() => (answered = true));
+          const asked = polls;
+          // The clock stands still for the answer, so its age stays right.
+          while (polls === asked && !answered) await page.clock.runFor(100);
+          await answer;
+        }
+      }
+      return reads - before;
+    };
+    now = { text: "First version", version: versions.first };
+    refreshed = (await page.evaluate(() => Date.now())) - 10_000;
+    const read3 = await readsOf(3);
+    assert(read3 >= 2 && read3 <= 4, `${read3} reads in 3 refreshes`);
+    const review = state;
+    state = { kind: "stopped", at: new Date().toISOString() };
+    assert.equal(await readsOf(3), 0);
+    state = review;
+    refreshed = 0;
 
     // What the owner must know comes before the button.
     const blocked = "The designer also changed src/app.ts. Undo this first.";

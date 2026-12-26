@@ -8,7 +8,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { defaultFormat, fileBlank } from "../shared/designs.ts";
 import { launchBranch } from "../shared/launch.ts";
@@ -623,6 +623,91 @@ test("A new version waits until the designer is done, and its worktree waits for
   assert.doesNotMatch((await s.row()).note ?? "", /approved/);
 });
 
+test("A message from Ducky is work of the designer, before and after the approval", async (t) => {
+  const s = await studio(t);
+  await s.designed();
+  await s.observe();
+  const message = async () => {
+    const { workflow: _, ...request } = s.approved({
+      profile: "architect",
+      existingAgentId: s.agent(s.ids.design),
+      bot: undefined,
+      account: undefined,
+      instructions: "Say more.",
+    });
+    const { status, body } = await s.post("launch", request);
+    assert.equal(status, 200, JSON.stringify(body));
+    s.write("# Half of");
+  };
+  await message();
+  assert.equal(await kindOf(s), "working");
+  refused(await s.approve(), 409, /designer is working/);
+  await s.observe();
+  s.rest();
+  await s.observe();
+  assert.equal(await kindOf(s), "review");
+  assert.deepEqual(await s.news(), ["design-ready", "design-ready"]);
+  s.write("The second plan.");
+  assert.equal((await s.approve()).status, 200);
+  s.end(s.agent(s.ids.build));
+  await message();
+  refused(await s.approve(), 409, /designer is working/);
+  assert.equal((await s.detail()).approved!.text, "The second plan.");
+});
+
+test("A builder without a design gets the direction of the owner", async (t) => {
+  const s = await studio(t);
+  const direction = "Never use the network.";
+  await s.start(s.form({ instructions: direction }));
+  s.rest();
+  assert.equal((await s.skip()).status, 200);
+  const [{ prompt }] = s.builds();
+  assert.match(prompt, /work from the task/);
+  assert.ok(prompt.endsWith("The direction of the owner:\n" + direction));
+});
+
+test("A direction that would not fit in the prompt of the builder starts nothing", async (t) => {
+  const s = await studio(t);
+  const long = "a".repeat(4096);
+  const bot = { id: uuid(1), instructions: long };
+  await s.save({ ...s.bots[0], instructions: long });
+  const form = s.form({ instructions: "b".repeat(4000) }, { bot });
+  refused(await s.send(form), 400, /direction is \d+ characters too long/);
+  assert.equal(s.state.started.length, 0);
+});
+
+test("Ignored files are named wherever they are, except those of the main checkout", async (t) => {
+  const s = await studio(t, {
+    prepare: (path) =>
+      writeFileSync(
+        join(path, ".gitignore"),
+        "*.local\nnode_modules/\nbuild/\n",
+      ),
+  });
+  const put = (root: string, path: string, text: string) => {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), text);
+  };
+  await s.designed();
+  // A setup copies or installs these.
+  for (const root of [s.root, s.tree]) {
+    put(root, "same.local", "1");
+    put(root, "node_modules/a.js", root);
+  }
+  assert.deepEqual((await s.detail()).notes, []);
+  put(s.root, "edited.local", "1");
+  put(s.tree, "edited.local", "2");
+  put(s.tree, "src/config.local", "1");
+  put(s.tree, "build/out.js", "1");
+  s.write("More.", "specs/notes.md");
+  const { notes, blocked } = await s.detail();
+  assert.equal(blocked, undefined);
+  assert.equal(notes.length, 1);
+  for (const name of ["edited.local", "src/", "build/", "specs/notes.md"])
+    assert.ok(notes[0].includes(name), name);
+  assert.doesNotMatch(notes[0], /same|node_modules/);
+});
+
 test("An approved file that Ducky cannot show any more says so, without a choice", async (t) => {
   const s = await studio(t);
   await s.designed();
@@ -659,7 +744,7 @@ test("Other files that Git ignores in the folder are named before the approval",
   const { notes, blocked } = await s.detail();
   assert.equal(blocked, undefined);
   assert.equal(notes.length, 1);
-  assert.match(notes[0], /also wrote specs\/other\.md\. Git ignores it/);
+  assert.match(notes[0], /also has specs\/other\.md\. Git ignores it/);
 });
 
 test("Once the project has files in the folder, Git hides only the designs", async (t) => {

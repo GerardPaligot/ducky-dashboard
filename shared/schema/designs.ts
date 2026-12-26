@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { resourceId, text } from "./basics.ts";
 import { bot } from "./bots.ts";
-import { approvedLaunch } from "./launch.ts";
+import { approvedLaunch, instructions } from "./launch.ts";
 import { taskId } from "./tasks.ts";
 import { orchestratorId } from "./tools.ts";
 
@@ -34,6 +34,8 @@ export const design = z.object({
   createdAt: at,
   // The builder and its next steps, as the owner chose them at the start.
   build: approvedLaunch,
+  // What the owner told the designer.
+  direction: instructions.optional(),
   // Its bots as they were then.
   bots: z.array(bot),
   // Absent while nobody decided.
@@ -79,7 +81,7 @@ export type DesignState = z.infer<typeof designState>;
 
 // What the page shows of it, without its text and the prompts.
 export const shownDesign = design
-  .omit({ build: true, bots: true, end: true })
+  .omit({ build: true, direction: true, bots: true, end: true })
   .extend({
     state: designState,
     designer: z.object({

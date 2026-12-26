@@ -22,6 +22,7 @@ import { type AuthorOffer } from "../shared/schema/conflicts.ts";
 import {
   approvedLaunch,
   conflictLimit,
+  promptLimit,
   type ApprovedLaunch,
   type Assignment,
   type NextSteps,
@@ -615,6 +616,13 @@ export async function launch(
       findings
         ? changed
         : "The prompt would now be different. Refresh the task and review it.",
+    );
+  // The owner cannot shorten it any more when the builder starts.
+  const excess = expected.length - promptLimit.project;
+  if (planning.check && request.design?.kind === "without" && excess > 0)
+    return error(
+      400,
+      `The direction is ${excess} characters too long for the prompt of the builder, which gets it if there is no design. Shorten it, then try again.`,
     );
   if (comments) {
     let problem = "";

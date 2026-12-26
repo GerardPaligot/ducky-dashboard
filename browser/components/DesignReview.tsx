@@ -56,9 +56,24 @@ const shownOf = (
 ): Shown | undefined =>
   now && { ...now, at, offered: canApprove(design.state) };
 
+// The times of one refresh differ by some milliseconds from one answer to the next.
+const sameRefresh = 1000;
+
+// When Ducky last read everything. It changes once for each refresh.
+function useRefreshed() {
+  const { readAt } = useDucky();
+  const [refreshed, set] = useState(readAt);
+  if (Math.abs(readAt - refreshed) <= sameRefresh) return refreshed;
+  set(readAt);
+  return readAt;
+}
+
 // The file as Ducky reads it now, and the version of it that stays on screen.
 function useFile(design: ShownDesign) {
-  const { readAt } = useDucky();
+  const refreshed = useRefreshed();
+  // The overview says when anything else changes.
+  const changes = isOpen(design) || canApprove(design.state);
+  const moment = JSON.stringify([design.state, changes && refreshed]);
   const file = useQuery<DesignDetail>({
     queryKey: ["design", design.id],
     retry: false,
@@ -81,7 +96,7 @@ function useFile(design: ShownDesign) {
     window.addEventListener("focus", returned);
     return () => window.removeEventListener("focus", returned);
   }, [refetch]);
-  useEffect(() => void refetch({ cancelRefetch: false }), [readAt, refetch]);
+  useEffect(() => void refetch({ cancelRefetch: false }), [moment, refetch]);
   const state = (data?.design ?? design).state;
   const [shown, show] = useState<Shown>();
   const latest = data && shownOf(data, dataUpdatedAt);

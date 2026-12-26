@@ -72,6 +72,16 @@ const shortList = (files: string[]) => {
   ]);
 };
 
+// No design holds the direction of the owner then, so the builder gets it.
+const withoutDesign = (
+  build: ApprovedLaunch,
+  instructions = "",
+): ApprovedLaunch => ({
+  ...build,
+  design: { kind: "without" },
+  instructions,
+});
+
 // Starts a task with a design, and its builder once the owner approved it. Nothing here
 // runs on a timer, so nothing is approved without a click.
 export function createDesigns(
@@ -111,12 +121,21 @@ export function createDesigns(
       return working(`Ducky cannot check ${tool}.`, true);
     const hidden = hiddenIn(projects, catalog, launch);
     if (hidden) return working(hidden.reason, true);
-    const work = {
-      agents: catalog.agents,
-      assignments: projects.allAssignments(),
-      errors,
-    };
-    if (endOf(launch, work) !== undefined) return;
+    const assignments = projects.allAssignments();
+    const work = { agents: catalog.agents, assignments, errors };
+    // A message that Ducky sent to the designer is its work too.
+    const last = assignments
+      .filter(
+        (a) =>
+          launch.agentId &&
+          a.existingAgentId === launch.agentId &&
+          a.status !== "failed",
+      )
+      .reduce(
+        (a, b) => (Date.parse(b.createdAt) > Date.parse(a.createdAt) ? b : a),
+        launch,
+      );
+    if (endOf(last, work) !== undefined) return;
     return working(
       agentOf(launch, work)?.status === "waiting"
         ? `The designer has a question. Answer it in ${tool}.`
@@ -185,7 +204,7 @@ export function createDesigns(
   }
 
   const show = (
-    { build, bots: _, end: __, ...design }: Design,
+    { build, bots: _, end: __, direction: ___, ...design }: Design,
     { agentId, botId, orchestrator }: Assignment,
     state: DesignState,
   ): ShownDesign => ({
@@ -222,14 +241,14 @@ export function createDesigns(
     return working && waitFor(working);
   }
 
-  // What the designer wrote beside its file, where Git shows nothing.
-  async function extras({ design, place }: Found) {
+  // The files beside the design where Git shows nothing.
+  async function extras({ design, place, project }: Found) {
     const files = place
-      ? await hiddenFiles(place, design.path).catch(() => [])
+      ? await hiddenFiles(place, design.path, project.sourceId).catch(() => [])
       : [];
     return files.length
       ? [
-          `The designer also wrote ${shortList(files)}. Git ignores ${files.length > 1 ? "them, so they" : "it, so it"} will not be in the pull request.`,
+          `The worktree also has ${shortList(files)}. Git ignores ${files.length > 1 ? "them, so they" : "it, so it"} will not be in the pull request.`,
         ]
       : [];
   }
@@ -389,6 +408,14 @@ export function createDesigns(
       design: { file: "" },
     });
     if (!("title" in checked.body)) return checked;
+    if (request.instructions.trim()) {
+      const undesigned = await start(
+        withoutDesign(build, request.instructions),
+        catalog,
+        { check: true, asApproved: true, design: { file: "" } },
+      );
+      if (undesigned.status !== 200) return undesigned;
+    }
     const { title } = checked.body;
     const project = findLinked(projects, catalog, projectId);
     if ("status" in project) return project;
@@ -423,6 +450,7 @@ export function createDesigns(
     }
     const design: Design = {
       ...{ id, projectId, taskId, title, path, build },
+      direction: request.instructions,
       createdAt: askedAt,
       bots: botsIn(build),
     };
@@ -491,8 +519,7 @@ export function createDesigns(
     try {
       return await start(
         {
-          ...build,
-          ...(type === "skip" && { design: { kind: "without" } }),
+          ...(type === "skip" ? withoutDesign(build, design.direction) : build),
           worktreeId: place,
         },
         catalog,

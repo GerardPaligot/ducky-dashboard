@@ -184,9 +184,9 @@ To review, open the task:
 - **Copy the text** also works on a paired device. Share the design with your team as you like. Ducky never posts or sends it.
 - **Approve and start Cook** starts the builder with the text on screen. Only this click starts it. If the file changed since the page showed it, nothing starts and you see the new version.
 - **Stop here** ends the design, and the builder does not start.
-- If the bot ended without a file that Ducky can show, the task says **No design** and why. Open the bot, start the builder without a design, or stop.
+- If the bot ended without a file that Ducky can show, the task says **No design** and why. Open the bot, start the builder without a design, or stop. Without a design, the builder gets the direction that you wrote.
 - If the run of the bot failed, the task says **Designer failed**. Its design may not be complete.
-- If something prevents the start, the page says what. For example, the bot changed another file or made a commit. The page also names the other files that the bot wrote in `specs`, where Git does not show them.
+- If something prevents the start, the page says what. For example, the bot changed another file or made a commit. The page also names the other files that Git ignores in the worktree, except those that your main checkout has too.
 
 The builder, the next steps and the settings are those that you chose at the start. If you changed or deleted one of these bots since, the page says so before you approve. The builder first gets the latest default branch, then reads the design. In its pull request, it says where its work departs from the design. The [workflow](#let-the-bots-continue-the-work-of-each-other) then continues as usual. Its 14 days start with the builder.
 

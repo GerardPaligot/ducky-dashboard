@@ -402,7 +402,7 @@ export function launchPrompt(request: LaunchRequest, data: Snapshot): string {
             .filter(Boolean)
             .join("\n"),
     request.bot?.instructions.trim(),
-    writing && instructions.trim() && "The direction of the owner:",
+    design && instructions.trim() && "The direction of the owner:",
     instructions.trim(),
   ]
     .filter(Boolean)
