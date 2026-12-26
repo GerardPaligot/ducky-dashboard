@@ -1,7 +1,7 @@
+import "../../testing/setup.ts";
+import { folder } from "../../testing/folder.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { createOrca } from "./orca.ts";
@@ -14,7 +14,7 @@ const answer: Row = ["assistant_message", { turn: "1" }];
 const completed: Row = ["assistant_message", { turn: "1", metrics: true }];
 
 function history(rows: Row[]) {
-  const home = mkdtempSync(join(tmpdir(), "ducky-timeline-"));
+  const home = folder("timeline");
   const db = new DatabaseSync(join(home, "paseo.db"));
   db.exec(`
     CREATE TABLE timeline_scopes (id INTEGER PRIMARY KEY, agent_id TEXT, subagent_id TEXT);
@@ -65,7 +65,7 @@ test("Paseo confirms only a turn that completed and is still the last one", asyn
     false,
   );
   assert.equal(await check([user, completed], "other"), false);
-  process.env.PASEO_HOME = mkdtempSync(join(tmpdir(), "ducky-empty-"));
+  process.env.PASEO_HOME = folder("empty");
   await assert.rejects(ask("a1"));
   process.env.PASEO_HOME = history([user, completed]);
   process.env.PASEO_HOST = "elsewhere";

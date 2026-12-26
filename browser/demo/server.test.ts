@@ -1,3 +1,4 @@
+import "../../testing/setup.ts";
 import { fakeServices } from "../../server/services.fixture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";

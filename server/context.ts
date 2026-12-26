@@ -65,12 +65,17 @@ export function createContext(services: Services, publicOrigin?: string) {
     orchestrators: Orchestrator[],
     saved?: (root: string) => string | undefined,
   ) => {
-    const catalog = await discover(orchestrators, projects.enabled, {
-      adopt: projects.adoptPaths,
-      memory,
-      saved,
-      tools,
-    });
+    const catalog = await discover(
+      services.git,
+      orchestrators,
+      projects.enabled,
+      {
+        adopt: projects.adoptPaths,
+        memory,
+        saved,
+        tools,
+      },
+    );
     trackProblems(projects, catalog, toolsOf, services.failures);
     return { ...catalog, agents: chats.mark(catalog.agents, catalog) };
   };

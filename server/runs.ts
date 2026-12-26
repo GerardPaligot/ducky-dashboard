@@ -125,7 +125,7 @@ export async function startRun(
   if (!projects.enabled().has(current.project.id))
     return refuse(403, notInDucky);
   const base = bound.length
-    ? await defaultBranch(current.project.id)
+    ? await defaultBranch(services.git, current.project.id)
     : "origin/develop";
   if (!base) return refuse(409, "Set origin/HEAD before launching a worktree.");
   if (!projects.reserveGlobal(run, digest, askedAt))

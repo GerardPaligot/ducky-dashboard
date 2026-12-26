@@ -1,7 +1,7 @@
+import "../testing/setup.ts";
+import { folder } from "../testing/folder.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Agent } from "../shared/schema/agents.ts";
 import {
@@ -360,7 +360,7 @@ test("What an older version stored makes no old task look new", async () => {
 
 test("A restart keeps the history and repeats nothing", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-03-01") });
-  const path = join(mkdtempSync(join(tmpdir(), "ducky-activity-")), "db");
+  const path = join(folder("activity"), "db");
   const first = openActivity(path);
   assert.equal(first.seen(), undefined);
   const start = await compare(

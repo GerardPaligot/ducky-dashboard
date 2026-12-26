@@ -16,4 +16,4 @@ description: Fix or extend how Ducky lists, launches, messages, opens or stops P
 
 To add a tool, write its adapter, then add its ID and name to `orchestratorId` and `orchestratorNames` in `shared/schema/tools.ts`, its hint to `checks` in `server/messages.ts`, and its factory to `create` in `server/index.ts`. The type checker finds the remaining places.
 
-Test with a fake runner, as `orca.test.ts` does. Never launch, message or stop a real agent to test. Finish with the `verify-ducky` skill.
+Test with a fake runner, as `orca.test.ts` does, and with the repository in memory. See [Git in the tests](../../docs/quality.md#git-in-the-tests). Never launch, message or stop a real agent to test. Finish with the `verify-ducky` skill.

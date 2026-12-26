@@ -1,19 +1,19 @@
+import { type Git } from "./git.ts";
 import { type Orchestrator } from "./orchestrators/index.ts";
 import { type Send } from "./push.ts";
 import { type FailureLog } from "./sources/problems.ts";
 import { type Sources } from "./sources/index.ts";
 import { openProjects } from "./storage/projects.ts";
-import { type FetchCommit } from "./trials.ts";
 import { type Updates } from "./updates.ts";
 
 // What Ducky needs from outside. Tests replace a part of it.
 export interface Services extends Sources {
+  git: Git;
   orchestrators: Orchestrator[];
   dbPath?: string;
   // The folder where the owner browses. Tests give a temporary one.
   home: string;
   sendPush: Send;
-  fetchCommit: FetchCommit;
   failures?: FailureLog;
   // Shares each refresh between everything that asks. Tests change what the tools
   // answer between two requests, so without it each request reads again.

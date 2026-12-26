@@ -1,8 +1,9 @@
+import "../testing/setup.ts";
 import { checkout } from "./fixture.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { request as call } from "node:http";
 import { join } from "node:path";
 import { publicationState, publishPrompt } from "../shared/publish.ts";
@@ -10,6 +11,7 @@ import { type Agent } from "../shared/schema/agents.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { queue } from "../browser/lib/work.ts";
 import { fixture, serve, type Fixture } from "./worktrees.fixture.ts";
+import { memory } from "./repositories.fixture.ts";
 
 type Server = Awaited<ReturnType<typeof serve>>;
 
@@ -31,8 +33,8 @@ const write = (f: Fixture, name = "new.txt", tree = f.tree) =>
 
 // What `git push` leaves behind.
 function push(f: Fixture) {
-  f.git(f.tree, "update-ref", "refs/remotes/origin/topic", "HEAD");
-  f.github.commits.add(f.git(f.tree, "rev-parse", "HEAD"));
+  memory.setRef(f.tree, "refs/remotes/origin/topic", "HEAD");
+  f.github.commits.add(memory.id(f.tree));
 }
 
 const pull = { number: 13, isCrossRepository: false, branch: "topic" };
@@ -64,7 +66,7 @@ const needs = async (s: Server) =>
 test("Commits that are not pushed are offered as a new pull request", async (t) => {
   const f = authored();
   write(f);
-  f.git(f.tree, "add", ".");
+  memory.add(f.tree);
   f.commit();
   const s = await serve(t, f);
   assert.deepEqual((await read(s, "author")).unsent, {
@@ -87,7 +89,7 @@ test("Uncommitted changes are offered for the open pull request", async (t) => {
   f.github.pulls.push(pull);
   write(f);
   write(f, "other.txt");
-  f.git(f.tree, "add", "other.txt");
+  memory.add(f.tree, "other.txt");
   const s = await serve(t, f);
   const { unsent } = await read(s, "author");
   assert.deepEqual([unsent?.prNumber, unsent?.files], [13, 2]);
@@ -96,7 +98,7 @@ test("Uncommitted changes are offered for the open pull request", async (t) => {
 test("Only the files that the pushed branch does not have are counted", async (t) => {
   const f = authored();
   write(f, "pushed.txt");
-  f.git(f.tree, "add", ".");
+  memory.add(f.tree);
   f.commit();
   push(f);
   write(f, "later.txt");
@@ -123,7 +125,7 @@ test("Pushed work is not offered, and GitHub is not asked", async (t) => {
 
 test("Merged work is not offered when its remote branch was deleted", async (t) => {
   const f = authored();
-  f.github.commits.add(f.git(f.tree, "rev-parse", "HEAD"));
+  f.github.commits.add(memory.id(f.tree));
   const s = await serve(t, f);
   assert.deepEqual(await offered(s), []);
   assert.equal(f.github.calls.length, 1);
@@ -132,19 +134,19 @@ test("Merged work is not offered when its remote branch was deleted", async (t) 
 });
 
 const never: [string, (f: Fixture) => unknown][] = [
-  ["a detached HEAD", (f) => f.git(f.tree, "checkout", "-q", "--detach")],
+  ["a detached HEAD", (f) => memory.checkout(f.tree, { detach: "HEAD" })],
   [
     "the default branch",
     (f) => {
-      f.git(f.root, "checkout", "-q", "--detach");
-      f.git(f.tree, "checkout", "-q", "main");
+      memory.checkout(f.root, { detach: "HEAD" });
+      memory.checkout(f.tree, "main");
       f.commit();
     },
   ],
   [
     "the main checkout",
     (f) => {
-      f.git(f.root, "checkout", "-q", "-b", "elsewhere");
+      memory.checkout(f.root, { create: "elsewhere" });
       write(f, "new.txt", f.root);
       update(f, "author", { workspaceId: "base", cwd: f.root });
     },
@@ -155,8 +157,7 @@ const never: [string, (f: Fixture) => unknown][] = [
   ],
   [
     "a checkout without a known default branch",
-    (f) =>
-      f.git(f.root, "symbolic-ref", "--delete", "refs/remotes/origin/HEAD"),
+    (f) => memory.setDefault(f.root, null),
   ],
 ];
 
@@ -177,9 +178,9 @@ for (const [name, change] of never)
 test("The main checkout has no button when the project is one of its worktrees", async (t) => {
   const f = authored();
   const linked = f.tree + "-project";
-  f.git(f.tree, "checkout", "-q", "--detach");
-  f.git(f.root, "checkout", "-q", "topic");
-  f.git(f.root, "worktree", "add", "-q", "--detach", linked);
+  memory.checkout(f.tree, { detach: "HEAD" });
+  memory.checkout(f.root, "topic");
+  memory.addWorktree(f.root, linked, { detach: "HEAD" });
   f.paseo.projects[0].path = linked;
   f.orca.rows = [];
   update(f, "author", { workspaceId: "base", cwd: f.root });
@@ -259,7 +260,7 @@ test("Work without a known task does not get the task of a later request", async
 test("Two agents in two worktrees each have their work", async (t) => {
   const f = authored();
   const second = f.tree + "-second";
-  f.git(f.root, "worktree", "add", "-q", "-b", "second", second);
+  memory.addWorktree(f.root, second, { create: "second" });
   write(f, "new.txt", second);
   f.paseo.workspaces.push({
     workspaceId: "second",
@@ -391,7 +392,7 @@ test("Changes discarded since the last refresh are not sent", async (t) => {
   write(f);
   const s = await serve(t, f);
   const value = confirm(await read(s, "author"));
-  f.git(f.tree, "clean", "-fq");
+  rmSync(join(f.tree, "new.txt"));
   const { status, body } = await s.post("publish", value);
   assert.equal(status, 409);
   assert.match(body.error, /no work to send/);

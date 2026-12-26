@@ -4,7 +4,7 @@ import { agentGone } from "../messages.ts";
 import { describeAgents } from "../orchestrators/index.ts";
 import { ok, refuse, type Routes } from "../route.ts";
 
-export const changes: Routes = ({ view }) => [
+export const changes: Routes = ({ services, view }) => [
   {
     method: "GET",
     path: "/api/changes",
@@ -17,7 +17,9 @@ export const changes: Routes = ({ view }) => [
       if (!agent?.cwd) return refuse(404, agentGone);
       const cwd = expandHome(agent.cwd);
       const changes = await (
-        file ? readPatch(cwd, file) : readChanges(cwd)
+        file
+          ? readPatch(services.git, cwd, file)
+          : readChanges(services.git, cwd)
       ).catch(() => null);
       if (changes === null)
         return refuse(502, "Git could not read this agent's checkout.");

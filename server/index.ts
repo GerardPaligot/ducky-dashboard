@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { z } from "zod";
 import { orchestratorId } from "../shared/schema/tools.ts";
 import { dbPath, repository } from "./config.ts";
+import { realGit as git } from "./git.ts";
 import { createDucky } from "./server.ts";
 import { createPaseo } from "./orchestrators/paseo.ts";
 import { createOrca } from "./orchestrators/orca.ts";
@@ -11,7 +12,6 @@ import { sendPush } from "./push.ts";
 import { readMain } from "./sources/main.ts";
 import { createFailureLog, guard } from "./sources/problems.ts";
 import { run } from "./sources/run.ts";
-import { fetchCommit } from "./trials.ts";
 import { openUpdates } from "./updates.ts";
 import { createSources } from "./sources/index.ts";
 
@@ -54,14 +54,14 @@ if (
 const failures = createFailureLog();
 const read = guard(run, failures);
 const services = {
-  ...createSources(read, failures),
+  ...createSources(read, git, failures),
+  git,
   failures,
   shared: true,
   dbPath,
   home: homedir(),
   orchestrators: [...new Set(chosen.data)].map((id) => create[id]()),
   sendPush,
-  fetchCommit,
   updates: openUpdates({
     readMain: () => readMain(read),
     dbPath,

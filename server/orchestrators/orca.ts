@@ -8,6 +8,7 @@ import {
   providerNames,
   type Provider,
 } from "../../shared/schema/tools.ts";
+import { removeTimeout } from "../git.ts";
 import { Refusal } from "../refusal.ts";
 import {
   NotStarted,
@@ -16,7 +17,6 @@ import {
   notInstalled,
   options,
   real,
-  removeTimeout,
   type Inventory,
   type LaunchInput,
   type Orchestrator,

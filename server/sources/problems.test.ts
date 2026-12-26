@@ -1,8 +1,9 @@
+import "../../testing/setup.ts";
 import "../fixture.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
-import { createSources } from "./index.ts";
+import { sourcesOf } from "./sources.fixture.ts";
 import { createFailureLog, explain, guard } from "./problems.ts";
 import { type Read } from "./run.ts";
 
@@ -36,7 +37,6 @@ function world(t: TestContext) {
   const calls: string[] = [];
   const lines: string[] = [];
   const run: Read = async (command, args) => {
-    if (command === "git") return "https://github.com/example/app.git";
     if (command === "uv")
       return { type: args.includes("ANR") ? "ANR" : "CRASH", issues: [] };
     if (args[0] === "projects")
@@ -85,7 +85,7 @@ function world(t: TestContext) {
     ];
   };
   const log = createFailureLog((line) => lines.push(line));
-  const sources = createSources(guard(run, log), log);
+  const sources = sourcesOf(guard(run, log), undefined, log);
   const refresh = async () => {
     const read = () =>
       sources.readSources([], undefined, [

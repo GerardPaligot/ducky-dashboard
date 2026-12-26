@@ -1,26 +1,18 @@
+import "../testing/setup.ts";
 import { checkout } from "./fixture.ts";
 import { fixture, serve } from "./worktrees.fixture.ts";
 import { fakeServices } from "./services.fixture.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import {
-  chmodSync,
-  mkdtempSync,
-  readFileSync,
-  realpathSync,
-  writeFileSync,
-} from "node:fs";
-import { execFileSync } from "node:child_process";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { setImmediate } from "node:timers/promises";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { keepInventories, type Inventory } from "./orchestrators/index.ts";
 import { createPaseo } from "./orchestrators/paseo.ts";
 import { createChanges, share } from "./refresh.ts";
 import { createDucky } from "./server.ts";
-import { createSources } from "./sources/index.ts";
+import { sourcesOf } from "./sources/sources.fixture.ts";
+import { memory } from "./repositories.fixture.ts";
 import { type Read } from "./sources/run.ts";
 
 // An answer that comes when the test says so.
@@ -233,7 +225,6 @@ async function world(
   const commands: string[] = [];
   let listings = 0;
   const run: Read = async (command, args) => {
-    if (command === "git") return "https://github.com/example/app.git";
     const text = args.join(" ");
     commands.push(command + " " + text);
     if (command === "uv")
@@ -270,7 +261,7 @@ async function world(
     }
     return args[0] === "api" ? { login: "owner" } : [];
   };
-  const sources = createSources(run);
+  const sources = sourcesOf(run);
   const { local, observe } = createDucky({
     ...fakeServices,
     ...sources,
@@ -316,29 +307,7 @@ async function world(
   };
 }
 
-// Writes each Git command that Ducky starts to a file.
-function watchGit(t: TestContext) {
-  const folder = mkdtempSync(join(tmpdir(), "ducky-git-"));
-  const log = join(folder, "log");
-  const real = execFileSync("which", ["git"], { encoding: "utf8" }).trim();
-  writeFileSync(log, "");
-  writeFileSync(
-    join(folder, "git"),
-    `#!/bin/sh\necho "$PWD $*" >> "${log}"\nexec "${realpathSync(real)}" "$@"\n`,
-  );
-  chmodSync(join(folder, "git"), 0o755);
-  const { PATH } = process.env;
-  process.env.PATH = folder + ":" + PATH;
-  t.after(() => (process.env.PATH = PATH));
-  return () => {
-    const lines = readFileSync(log, "utf8").split("\n").filter(Boolean);
-    writeFileSync(log, "");
-    return lines;
-  };
-}
-
 test("A refresh where nothing changed asks GitHub and Asana nothing, and more agents on merged pull requests start no more commands", async (t) => {
-  const git = watchGit(t);
   const s = await world(t, 4, { followed: checkout });
   const asksAgents = () => s.commands.some((c) => c.includes(": pullRequest("));
   // How many programs a refresh starts when nothing changed since the last one.
@@ -349,11 +318,11 @@ test("A refresh where nothing changed asks GitHub and Asana nothing, and more ag
     assert.ok(asksAgents(), s.commands.join("\n"));
     await s.get();
     s.commands.length = 0;
-    git();
+    memory.asked();
     const { agents: list, errors } = await s.get();
     assert.deepEqual([list.length, errors], [agents, {}]);
     assert.deepEqual(s.commands, []);
-    return git().length;
+    return memory.asked().length;
   }
   const four = await unchanged(4);
   s.add(4);
@@ -367,12 +336,11 @@ test("A refresh where nothing changed asks GitHub and Asana nothing, and more ag
 });
 
 test("One refresh asks Git each question once", async (t) => {
-  const git = watchGit(t);
   const s = await world(t, 2);
   await s.get();
-  git();
+  memory.asked();
   await s.get();
-  const asked = git();
+  const asked = memory.asked().map((q) => JSON.stringify(q));
   assert.ok(asked.length);
   assert.deepEqual(asked, [...new Set(asked)]);
 });
@@ -434,17 +402,20 @@ test("A merge that fails, or finds the pull request changed, drops the kept resu
 
 test("A worktree is examined again only after activity, a commit, a fetch or a minute", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
-  const git = watchGit(t);
   const f = fixture();
   f.paseo.agents.push(f.paseoAgent("author", { labels: { asana: "42" } }));
   const s = await serve(t, f);
   const examined = async () => {
-    git();
+    memory.asked();
     await s.get("snapshot");
-    const lines = git().filter((line) => line.startsWith(f.tree + " "));
+    const asked = memory
+      .asked()
+      .filter(({ cwd }) => cwd === f.tree)
+      .map(({ name }) => name);
+    const some = (...names: string[]) => asked.some((n) => names.includes(n));
     return {
-      files: lines.some((line) => / status /.test(line)),
-      commits: lines.some((line) => / (rev-list|cherry|log) /.test(line)),
+      files: some("uncommitted", "uncommittedFiles", "statusOf"),
+      commits: some("beyondRef", "beyondOrigin", "countBeyondOrigin"),
     };
   };
   await examined();
@@ -456,7 +427,7 @@ test("A worktree is examined again only after activity, a commit, a fetch or a m
   f.commit();
   assert.deepEqual(await examined(), { files: true, commits: true });
   // A fetch or a push.
-  f.git(f.tree, "update-ref", "refs/remotes/origin/topic", "HEAD");
+  memory.setRef(f.tree, "refs/remotes/origin/topic", "HEAD");
   assert.deepEqual(await examined(), { files: true, commits: true });
   assert.deepEqual(await examined(), nothing);
   t.mock.timers.tick(60_000);

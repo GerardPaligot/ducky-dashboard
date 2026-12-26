@@ -65,7 +65,7 @@ export async function bindProject(
 ) {
   const { orchestrators } = services;
   let catalog = await directory();
-  const folder = await examine(catalog, data.sourceId, {
+  const folder = await examine(services.git, catalog, data.sourceId, {
     home: services.home,
     device,
     added: projects.enabled(),
@@ -154,7 +154,8 @@ export async function bindProject(
           unknownProject(data.orchestrator, catalog),
       );
   }
-  const base = "workspaceId" in data ? undefined : await defaultBranch(root);
+  const base =
+    "workspaceId" in data ? undefined : await defaultBranch(services.git, root);
   if (base === null)
     return refuse(400, "Set origin/HEAD or use the main checkout.");
   let name = shortName(repository);

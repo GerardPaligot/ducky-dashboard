@@ -1,3 +1,4 @@
+import "../testing/setup.ts";
 import "./fixture.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
@@ -6,6 +7,7 @@ import { join } from "node:path";
 import { type LaunchRequest } from "../shared/schema/launch.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { fixture, serve, type Fixture } from "./worktrees.fixture.ts";
+import { memory } from "./repositories.fixture.ts";
 
 const minute = 60_000;
 
@@ -15,7 +17,7 @@ async function world(t: TestContext, change: (f: Fixture) => void = () => {}) {
   const f = fixture();
   f.pr.conflicts = true;
   f.paseo.agents.push(f.paseoAgent("author", { labels: { asana: "42" } }));
-  f.git(f.tree, "update-ref", "refs/remotes/origin/topic", "HEAD");
+  memory.setRef(f.tree, "refs/remotes/origin/topic", "HEAD");
   change(f);
   const s = await serve(t, f);
   const fix = (more: Partial<LaunchRequest> = {}) =>
@@ -361,10 +363,10 @@ test("The launch that made the branch names its author", async (t) => {
   });
   set("author", { updatedAt: "2026-02-01" });
   f.pr.branch = "ducky/" + value.requestId;
-  f.git(f.tree, "branch", "-m", f.pr.branch);
+  memory.renameBranch(f.tree, f.pr.branch);
   assert.deepEqual(await author(), { id: "new-2" });
   // It went on with other work there.
-  f.git(f.tree, "branch", "-m", "other");
+  memory.renameBranch(f.tree, "other");
   assert.deepEqual(await author(), {
     reason: "Its worktree is on another branch.",
   });

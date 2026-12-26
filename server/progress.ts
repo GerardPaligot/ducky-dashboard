@@ -15,7 +15,7 @@ import { followedAs } from "../shared/workflows.ts";
 import { isGone } from "./cleanup.ts";
 import { expandHome } from "./config.ts";
 import { real, type Catalog } from "./orchestrators/index.ts";
-import { aheadOfOrigin, changesIn, countAhead, onlyReads } from "./publish.ts";
+import { examinerOf, onlyReads } from "./publish.ts";
 import { type Services } from "./services.ts";
 import { inBatches, type Late } from "./sources/cache.ts";
 import { type Outcome } from "./sources/outcomes.ts";
@@ -58,7 +58,7 @@ export async function isRemoved(path: string) {
 // Reads what the worktree of each agent has and GitHub does not. An agent that is
 // not in the result did not work last in one.
 async function readWorktrees(
-  services: Pick<Services, "readBranch">,
+  services: Pick<Services, "git" | "readBranch">,
   catalog: Catalog,
   rows: Agent[],
   assignments: Assignment[],
@@ -66,6 +66,7 @@ async function readWorktrees(
   known: Map<string, Work | undefined>,
   late?: Late,
 ) {
+  const examiner = examinerOf(services.git);
   const work = new Map<string, Work>();
   const silent = new Set<string>();
   const failed = new Set<string>();
@@ -122,8 +123,8 @@ async function readWorktrees(
     const place = { path, head, origin };
     try {
       const [changes, ahead] = await Promise.all([
-        changesIn(place, rows),
-        aheadOfOrigin(place),
+        examiner.changes(place, rows),
+        examiner.ahead(place),
       ]);
       const files = changes ? changes.split("\n").length : 0;
       // GitHub can have a commit whose branch was deleted after the merge.
@@ -135,7 +136,7 @@ async function readWorktrees(
               () => undefined,
             )
           : undefined);
-      const commits = pushed === false ? await countAhead(place) : 0;
+      const commits = pushed === false ? await examiner.countAhead(place) : 0;
       work.set(last.id, {
         state: [head, changes].join("\n"),
         unpushed:

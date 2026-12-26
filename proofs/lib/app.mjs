@@ -1,10 +1,11 @@
 import { once } from "node:events";
 import { fileURLToPath } from "node:url";
+import { realGit } from "../../server/git.ts";
 import { createDucky } from "../../server/server.ts";
 
 // Serves the built page with no data source, on a free port.
 export async function serveApp() {
-  const server = createDucky({ orchestrators: [] }).local.listen(
+  const server = createDucky({ git: realGit, orchestrators: [] }).local.listen(
     0,
     "127.0.0.1",
   );

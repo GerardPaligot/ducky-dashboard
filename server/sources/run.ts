@@ -22,7 +22,5 @@ export const run: Read = async (command, args) => {
     },
   });
   // Some commands, such as gh pr merge, print nothing when they work.
-  return command === "git" || !stdout.trim()
-    ? stdout.trim()
-    : JSON.parse(stdout);
+  return stdout.trim() ? JSON.parse(stdout) : "";
 };

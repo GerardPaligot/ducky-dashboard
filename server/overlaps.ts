@@ -11,13 +11,13 @@ import { type LinkedProject } from "../shared/schema/projects.ts";
 import { type Snapshot as Shown } from "../shared/schema/snapshot.ts";
 import { stacks } from "../shared/stacks.ts";
 import { inProject } from "../shared/tasks.ts";
-import { git, type Catalog, type Worktrees } from "./orchestrators/index.ts";
+import { type Git, type Worktrees } from "./git.ts";
+import { type Catalog } from "./orchestrators/index.ts";
 import { isRemoved, lastIn } from "./progress.ts";
 import { onlyReads } from "./publish.ts";
 import {
   openTrials,
   UnfinishedMerge,
-  type FetchCommit,
   type Snapshot,
   type Trials,
   type Work,
@@ -237,17 +237,10 @@ function pairsOf(projectId: string, sides: Side[]): Omit<Pair, "base">[] {
   );
 }
 
-async function readBases(root: string, pairs: Omit<Pair, "base">[]) {
+async function readBases(git: Git, root: string, pairs: Omit<Pair, "base">[]) {
   const sides = pairs.flatMap((pair) => pair.sides);
   const names = [...new Set(sides.map((side) => side.base))];
-  const ref = (name: string) => "refs/remotes/origin/" + name;
-  const rows = (
-    await git(
-      root,
-      ...["for-each-ref", "--format=%(refname) %(objectname)"],
-      ...names.map(ref),
-    )
-  ).split("\n");
+  const tips = await git.originCommits(root, names);
   return new Map(
     names.map((name): [string, Base] => {
       const commits = sides.flatMap((side) =>
@@ -257,9 +250,7 @@ async function readBases(root: string, pairs: Omit<Pair, "base">[]) {
         name,
         {
           name,
-          tip: rows
-            .find((row) => row.startsWith(ref(name) + " "))
-            ?.split(" ")[1],
+          tip: tips.get(name),
           commits: [...new Set(commits)].sort(),
         },
       ];
@@ -381,6 +372,7 @@ async function compare(
 }
 
 async function planOf(
+  git: Git,
   project: LinkedProject,
   data: Shown,
   catalog: Pick<Catalog, "worktrees" | "defaultBranch">,
@@ -406,7 +398,7 @@ async function planOf(
   );
   const pairs = pairsOf(project.id, recent);
   if (!pairs.length) return { project, pairs: [], leftOut };
-  const bases = await readBases(root, pairs);
+  const bases = await readBases(git, root, pairs);
   return {
     project,
     pairs: pairs.map((pair) => ({
@@ -419,7 +411,7 @@ async function planOf(
 
 // Finds the tasks in progress that Git cannot merge together. It compares them in the
 // background, and only what changed.
-export function createOverlaps({ fetchCommit }: { fetchCommit: FetchCommit }) {
+export function createOverlaps({ git }: { git: Git }) {
   const stop = new AbortController();
   // By checkout. What was read from a worktree is only in its store.
   const stores = new Map<
@@ -442,7 +434,7 @@ export function createOverlaps({ fetchCommit }: { fetchCommit: FetchCommit }) {
       stores.delete(root);
       await remove().catch(() => {});
     }
-    const trials = await openTrials(root, fetchCommit, stop.signal);
+    const trials = await openTrials(git, root, stop.signal);
     const store = { trials, reads: new Map<string, Read>() };
     stores.set(root, store);
     return store;
@@ -543,7 +535,7 @@ export function createOverlaps({ fetchCommit }: { fetchCommit: FetchCommit }) {
       const due: Plan[] = [];
       for (const project of data.projects ?? [])
         try {
-          const plan = await planOf(project, data, catalog, isOver);
+          const plan = await planOf(git, project, data, catalog, isOver);
           plans.push(plan);
           if (plan.pairs.length) due.push(plan);
         } catch {

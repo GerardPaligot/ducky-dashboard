@@ -1,7 +1,9 @@
+import "../../testing/setup.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { type TaskSource } from "../../shared/schema/tasks.ts";
-import { createSources, type AgentHints } from "./index.ts";
+import { type AgentHints } from "./index.ts";
+import { sourcesOf } from "./sources.fixture.ts";
 import { type Read } from "./run.ts";
 import { RestrictedTask, UnknownAsanaSource } from "./asana.ts";
 
@@ -9,8 +11,8 @@ const android: TaskSource = { tracker: "asana", kind: "project", id: "7" };
 const parentTask: TaskSource = { tracker: "asana", kind: "task", id: "91" };
 
 // Links the Asana project 7, which these tests read.
-function linkedSources(read: Read) {
-  const sources = createSources(read);
+function linkedSources(read: Read, origin?: string) {
+  const sources = sourcesOf(read, origin);
   return {
     ...sources,
     readSources: (ids?: string[], hints?: AgentHints) =>
@@ -60,7 +62,6 @@ function fixture(command: string, args: string[]) {
         ? [{ gid: "1", name: "example" }]
         : [task],
     };
-  if (command === "git") return "git@github.com:example/app.git";
   if (command === "gh") return [pr];
   if (command === "uv") {
     if (args.some((arg) => arg.startsWith("--issue=")))
@@ -477,7 +478,7 @@ test("fills missing task details across refreshes without duplicating lookups fo
 const project = { gid: "7", name: "Android", workspace: { gid: "1" } };
 test("refreshes current checks only for linked PRs and shares the result across project reads", async () => {
   const calls: string[] = [];
-  const sources = createSources(async (command, args) => {
+  const sources = sourcesOf(async (command, args) => {
     if (args[0] === "projects") return { data: project };
     if (command !== "gh") return fixture(command, args);
     if (args[1] === "checks") {
@@ -506,7 +507,7 @@ test("refreshes current checks only for linked PRs and shares the result across 
 
 test("resolves missing assignments without changing the project's cached launch tasks", async () => {
   const calls: string[] = [];
-  const sources = createSources(async (command, args) => {
+  const sources = sourcesOf(async (command, args) => {
     if (args[0] === "projects") return { data: project };
     if (args[0] === "tasks" && args[1] === "get") {
       calls.push(args[3]);
@@ -551,7 +552,7 @@ test("keeps notes out of task details and snapshots while resolving links", asyn
     html_notes:
       "<a href='https://github.com/team/mobile/pull/9'>private markup</a>",
   };
-  const sources = createSources(async (command, args) => {
+  const sources = sourcesOf(async (command, args) => {
     if (args[0] === "projects") return { data: project };
     if (args[0] === "tasks") {
       const fields = args.at(-1)?.split(",");
@@ -588,7 +589,7 @@ test("refuses sensitive, foreign, mismatched and hidden task details", async () 
     { ...row, is_rendered_as_separator: true },
     { ...row, memberships: [{ section: { name: "Meta" } }] },
   ]) {
-    const sources = createSources(async (command, args) =>
+    const sources = sourcesOf(async (command, args) =>
       args[0] === "tasks" ? { data } : fixture(command, args),
     );
     await assert.rejects(
@@ -599,7 +600,7 @@ test("refuses sensitive, foreign, mismatched and hidden task details", async () 
 });
 
 test("checks explicit PR links outside the recent list and returns only matching open PRs", async () => {
-  const sources = createSources(async (command, args) => {
+  const sources = sourcesOf(async (command, args) => {
     assert.equal(command, "gh");
     assert.ok(args.includes("team/mobile"));
     const number = Number(args[2]);
@@ -641,7 +642,7 @@ test("checks explicit PR links outside the recent list and returns only matching
 
 test("launch checks the current PR head and link even when the project already lists the PR", async () => {
   let body = pr.body;
-  const { readTaskPRs } = createSources(async (command, args) => {
+  const { readTaskPRs } = sourcesOf(async (command, args) => {
     assert.equal(command, "gh");
     assert.ok(args.at(-1)?.includes("body"));
     return { ...pr, body, state: "OPEN", headRefOid: "f".repeat(40) };
@@ -669,7 +670,7 @@ test("launch checks the current PR head and link even when the project already l
 });
 
 test("searches the workspace and resolves project links by ID without disclosing unrelated fields", async () => {
-  const sources = createSources(async (command, args) => {
+  const sources = sourcesOf(async (command, args) => {
     if (args[0] === "typeahead") {
       assert.ok(args.includes("project") && args.includes("Android"));
       return { data: [project] };
@@ -692,7 +693,7 @@ test("searches the workspace and resolves project links by ID without disclosing
 });
 
 test("project reads include unassigned tasks and only linked open PRs for the selected repository", async () => {
-  const sources = createSources(async (command, args) => {
+  const sources = sourcesOf(async (command, args) => {
     if (args[0] === "projects") return { data: project };
     if (args[0] === "tasks") {
       assert.ok(args.includes("--project") && args.includes("7"));
@@ -801,7 +802,7 @@ test("finds the owner's pull requests among those of a project, or says that it 
     }));
   };
   const load = async () => {
-    const sources = createSources(read);
+    const sources = sourcesOf(read);
     const { prs, errors } = await sources.readProjectSources(
       android,
       "example/app",
@@ -834,7 +835,7 @@ test("finds the owner's pull requests among those of a project, or says that it 
 
 test("rejects foreign and sensitive project IDs and refuses malformed GitHub remotes", async () => {
   let requested = false;
-  const sources = createSources(async (command, args) => {
+  const sources = sourcesOf(async (command, args) => {
     if (args[0] === "projects")
       return {
         data: args.includes("8")
@@ -855,7 +856,7 @@ test("rejects foreign and sensitive project IDs and refuses malformed GitHub rem
 });
 
 test("two project dashboards keep their own tasks and PRs when issue numbers overlap", async () => {
-  const sources = createSources(async (command, args) => {
+  const sources = sourcesOf(async (command, args) => {
     if (args[0] === "projects") return { data: project };
     if (args[0] === "tasks")
       return {
@@ -882,7 +883,7 @@ test("two project dashboards keep their own tasks and PRs when issue numbers ove
 });
 
 test("keeps project tasks available when GitHub is inaccessible without exposing CLI diagnostics", async () => {
-  const sources = createSources(async (command, args) => {
+  const sources = sourcesOf(async (command, args) => {
     if (args[0] === "projects") return { data: project };
     if (command === "gh") throw Error("private");
     return fixture(command, args);
@@ -897,7 +898,7 @@ test("keeps project tasks available when GitHub is inaccessible without exposing
 });
 
 test("parent IDs and task permalinks select the task even when the link includes a project", async () => {
-  const sources = createSources(async (command, args) => {
+  const sources = sourcesOf(async (command, args) => {
     if (args[0] === "projects")
       throw Object.assign(new Error(), {
         stderr: "Asana API returned HTTP 404: project",
@@ -927,13 +928,13 @@ test("parent IDs and task permalinks select the task even when the link includes
 });
 
 test("inaccessible resources give no match, while network errors remain errors", async () => {
-  const missing = createSources(async () => {
+  const missing = sourcesOf(async () => {
     throw Object.assign(new Error(), {
       stderr: "Asana API returned HTTP 404: task",
     });
   });
   assert.deepEqual(await missing.searchAsanaProjects("91"), []);
-  const offline = createSources(async () => {
+  const offline = sourcesOf(async () => {
     throw new Error("offline");
   });
   await assert.rejects(offline.searchAsanaProjects("91"), /offline/);
@@ -948,7 +949,7 @@ test("parent details show open and completed children and related PRs, even for 
     parent: { gid: "91" },
     assignee: null,
   };
-  const sources = createSources(async (command, args) => {
+  const sources = sourcesOf(async (command, args) => {
     if (args[0] === "tasks" && args[1] === "get")
       return { data: { ...project, gid: "91" } };
     if (args[0] === "tasks" && args.includes("--subtasks"))
@@ -975,7 +976,7 @@ test("parent details show open and completed children and related PRs, even for 
 });
 
 test("parent task sections scope siblings, traverse completed tasks, and keep deep PR links", async () => {
-  const sources = createSources(async (command, args) => {
+  const sources = sourcesOf(async (command, args) => {
     if (args[0] !== "tasks") return fixture(command, args);
     const id = args[3];
     if (args[1] === "get") return { data: { ...project, gid: id } };
@@ -1044,7 +1045,7 @@ test("project membership scopes Meta and nested tasks precede their duplicate di
     parent: { gid: "42" },
     workspace: { gid: "1" },
   };
-  const sources = createSources(async (command, args) => {
+  const sources = sourcesOf(async (command, args) => {
     if (args[0] === "projects") return { data: project };
     if (args[0] !== "tasks") return fixture(command, args);
     if (args[1] === "show") return { data: [child] };
@@ -1077,7 +1078,7 @@ test("project membership scopes Meta and nested tasks precede their duplicate di
 });
 
 test("one unavailable branch leaves the other tasks visible with a safe warning", async () => {
-  const sources = createSources(async (command, args) => {
+  const sources = sourcesOf(async (command, args) => {
     if (args[0] === "projects") return { data: project };
     if (args[0] !== "tasks") return fixture(command, args);
     if (args[1] === "show") throw Error("private");
@@ -1138,7 +1139,7 @@ test("the overview gives the tasks of the owner in the order of each project, an
     ...more,
   });
   const lists: string[][] = [];
-  const sources = createSources(async (command, args) => {
+  const sources = sourcesOf(async (command, args) => {
     if (command === "gh") return [];
     if (args[0] !== "tasks") return fixture(command, args);
     if (args[1] === "get")
@@ -1196,7 +1197,7 @@ test("the overview gives the tasks of the owner in the order of each project, an
 
 test("a task of two linked projects keeps its pull requests in both repositories", async () => {
   const link = (name: string) => `https://github.com/example/${name}/pull/9`;
-  const { readSources } = createSources(async (command, args) => {
+  const { readSources } = sourcesOf(async (command, args) => {
     if (command === "gh") return [];
     if (args[0] !== "tasks") return fixture(command, args);
     return { data: [{ ...task, html_notes: link("app") + " " + link("web") }] };
@@ -1254,7 +1255,7 @@ test("the linked projects share one limit of Asana commands", async () => {
   let now = 0;
   let most = 0;
   let reads = 0;
-  const { readSources } = createSources(async (command, args) => {
+  const { readSources } = sourcesOf(async (command, args) => {
     if (command === "gh") return [];
     if (args[0] !== "tasks") return fixture(command, args);
     most = Math.max(most, ++now);
@@ -1284,7 +1285,7 @@ test("the linked projects share one limit of Asana commands", async () => {
 
 test("Asana is not asked without a project or a link that uses it", async () => {
   const asked: string[] = [];
-  const { readSources } = createSources(async (command, args) => {
+  const { readSources } = sourcesOf(async (command, args) => {
     if (command.endsWith("/asana-agent")) {
       asked.push(args.join(" "));
       throw Error("not installed");
@@ -1300,7 +1301,7 @@ test("Asana is not asked without a project or a link that uses it", async () => 
 test("one Asana project that fails leaves the others, and a restricted one hides them all", async () => {
   const workspace = { workspace: project.workspace };
   const load = (children: () => object[]) =>
-    createSources(async (command, args) => {
+    sourcesOf(async (command, args) => {
       if (args[0] !== "tasks") return fixture(command, args);
       if (args[1] === "list") return { data: [task] };
       if (args.includes("--subtasks")) return { data: children() };
@@ -1336,7 +1337,6 @@ test("a full 100-check rollup page is refreshed so a successful rerun replaces t
   ];
   let refreshes = 0;
   const sources = linkedSources(async (command, args) => {
-    if (command === "git") return "https://github.com/example/app.git";
     if (command === "uv") return { type: "crash", issues: [] };
     if (command === "gh" && args[1] === "checks") {
       refreshes++;
@@ -1439,7 +1439,7 @@ test("a confidential parent task cannot be found or bound by ID", async () => {
     projects: [{ gid: "8", name: "ACP matters" }],
     html_notes: "attorney-client privilege",
   };
-  const sources = createSources(async (command, args) => {
+  const sources = sourcesOf(async (command, args) => {
     if (args[0] !== "tasks") return fixture(command, args);
     const fields = args
       .at(-1)!
@@ -1459,10 +1459,9 @@ test("a confidential parent task cannot be found or bound by ID", async () => {
 });
 
 test("a trailing slash on the Git origin still finds the repository", async () => {
-  const { readSources } = linkedSources(async (command, args) =>
-    command === "git"
-      ? "https://github.com/example/app.git/"
-      : fixture(command, args),
+  const { readSources } = linkedSources(
+    async (command, args) => fixture(command, args),
+    "https://github.com/example/app.git/",
   );
   const data = await readSources();
   assert.equal(data.errors.github, undefined);
@@ -1753,7 +1752,7 @@ test("what a linked Asana task relates to is read several at a time", async () =
 });
 
 test("a project's tasks say what blocks them", async () => {
-  const { readProjectSources } = createSources(async (command, args) => {
+  const { readProjectSources } = sourcesOf(async (command, args) => {
     if (args[0] === "projects")
       return { data: { ...project, workspace: { gid: "1" } } };
     if (args[0] !== "tasks") return fixture(command, args);
@@ -1860,7 +1859,7 @@ test("says when a linked pull request could not be read and none is known to be 
 test("A branch gives the open pull requests of its repository, not those of forks", async () => {
   const url = "https://github.com/team/mobile/pull/";
   const calls: string[][] = [];
-  const { readBranchPRs } = createSources(async (command, args) => {
+  const { readBranchPRs } = sourcesOf(async (command, args) => {
     calls.push([command, ...args]);
     return [
       { url: url + 8, isCrossRepository: false },
@@ -1892,7 +1891,7 @@ test("reads which commits and branches GitHub has, in batches", async () => {
   const branches = ['say-"hi"', "gone"];
   const queries: string[] = [];
   let answers = true;
-  const { readPublished } = createSources(async (command, args) => {
+  const { readPublished } = sourcesOf(async (command, args) => {
     assert.equal(command, "gh");
     assert.deepEqual(args.slice(0, 6), [
       ...["api", "graphql", "-f", "owner=example", "-f", "name=app"],
@@ -1965,7 +1964,7 @@ const pullRows = (numbers: number[]) =>
 
 test("counts the unresolved comments of all pull requests with one call for each page", async () => {
   const queries: string[] = [];
-  const { readProjectSources } = createSources(async (command, args) => {
+  const { readProjectSources } = sourcesOf(async (command, args) => {
     if (args[0] === "projects") return { data: project };
     if (args[1] === "graphql") {
       assert.ok(args.includes("owner=example") && args.includes("name=app"));
@@ -1999,7 +1998,7 @@ test("counts the unresolved comments of all pull requests with one call for each
 test("a count that is not complete is absent, and the pull request stays", async () => {
   for (const second of ["fails", "has no cursor"]) {
     let calls = 0;
-    const { readProjectSources } = createSources(async (command, args) => {
+    const { readProjectSources } = sourcesOf(async (command, args) => {
       if (args[0] === "projects") return { data: project };
       if (args[1] === "graphql") {
         if (++calls === 1) return threads({ p5: [[false], "next"] });
@@ -2021,7 +2020,7 @@ test("a count that is not complete is absent, and the pull request stays", async
 });
 
 test("a pull request read alone counts its own comments", async () => {
-  const { readOpenPR } = createSources(async (_, args) =>
+  const { readOpenPR } = sourcesOf(async (_, args) =>
     args[1] === "graphql"
       ? threads({ p5: [[false, true]] })
       : { ...pr, state: "OPEN" },
@@ -2042,7 +2041,7 @@ test("a pull request read alone has the latest commit of its base branch", async
       associatedPullRequests: { nodes: [] },
     },
   });
-  const { readOpenPR } = createSources(async (_, args) =>
+  const { readOpenPR } = sourcesOf(async (_, args) =>
     args[1] === "graphql" ? answer : { ...pr, state: "OPEN" },
   );
   const found = await readOpenPR("example/app", 5);
@@ -2051,7 +2050,7 @@ test("a pull request read alone has the latest commit of its base branch", async
 
 test("reads the account that posts and who can read the repository", async () => {
   let visibility = "INTERNAL";
-  const { readCommenter } = createSources(async (command, args) => {
+  const { readCommenter } = sourcesOf(async (command, args) => {
     assert.deepEqual([command, ...args.slice(0, 2)], ["gh", "api", "graphql"]);
     assert.ok(args.includes("owner=example") && args.includes("name=app"));
     return {
@@ -2071,7 +2070,7 @@ test("The state of a task is read again when a decision needs it", async () => {
   const states: Record<string, string> = { "12": "OPEN" };
   let completed = false;
   let reads = 0;
-  const { readTaskState } = createSources(async (command, args) => {
+  const { readTaskState } = sourcesOf(async (command, args) => {
     reads++;
     if (command.endsWith("/asana-agent"))
       // Its title is withheld, but not its state.

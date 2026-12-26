@@ -1,10 +1,10 @@
+import "../testing/setup.ts";
+import { folder } from "../testing/folder.ts";
 import { checkout } from "./fixture.ts";
 import { enable } from "./prepared.fixture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { queue } from "../browser/lib/work.ts";
 import { progressLabel } from "../shared/progress.ts";
@@ -12,6 +12,7 @@ import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type Outcome } from "./sources/outcomes.ts";
 import { openProgress } from "./storage/progress.ts";
 import { fixture, serve, type Fixture } from "./worktrees.fixture.ts";
+import { memory } from "./repositories.fixture.ts";
 
 type Server = Awaited<ReturnType<typeof serve>>;
 
@@ -32,7 +33,7 @@ function pushed(extra: object = {}, followed?: string) {
   const f = fixture(followed);
   f.pr.branch = "elsewhere";
   f.pr.taskIds = [];
-  f.git(f.tree, "update-ref", "refs/remotes/origin/topic", "HEAD");
+  memory.setRef(f.tree, "refs/remotes/origin/topic", "HEAD");
   f.paseo.agents.push(f.paseoAgent("author", extra));
   return f;
 }
@@ -85,7 +86,7 @@ test("A merged agent is remembered when its worktree is gone", async (t) => {
   f.state.outcomes = [outcome("OPEN")];
   const s = await serve(t, f);
   await label(s);
-  f.git(f.root, "worktree", "remove", "--force", f.tree);
+  memory.removeWorktree(f.root, f.tree);
   f.state.outcomes = [outcome("MERGED")];
   assert.equal(await label(s), "Finished");
   assert.ok(f.state.wanted.includes(27));
@@ -96,7 +97,7 @@ test("An open pull request is still said when its worktree is gone", async (t) =
   f.state.outcomes = [outcome("OPEN")];
   const s = await serve(t, f);
   await label(s);
-  f.git(f.root, "worktree", "remove", "--force", f.tree);
+  memory.removeWorktree(f.root, f.tree);
   assert.equal(await label(s), "PR #27 open");
 });
 
@@ -118,7 +119,7 @@ test("A run after the merge leaves a result to read, also on another branch", as
   f.orca.rows[1].agents = [chat("2026-02-02")];
   const { label: after, listed } = await read(s, "chat");
   assert.deepEqual([after, listed], ["To read", true]);
-  f.git(f.tree, "checkout", "-q", "--detach");
+  memory.checkout(f.tree, { detach: "HEAD" });
   assert.equal(await label(s, "chat"), "To read");
 });
 
@@ -145,7 +146,7 @@ test("Work that GitHub does not have needs the owner, also in a merged branch", 
 
 test("Commits of a worktree without a branch count too", async (t) => {
   const f = pushed();
-  f.git(f.tree, "checkout", "-q", "--detach");
+  memory.checkout(f.tree, { detach: "HEAD" });
   f.commit();
   f.commit();
   const s = await serve(t, f);
@@ -230,7 +231,7 @@ test("A run that nobody saw ends the mark when it left new work", async (t) => {
 test("The changes of a checkout are not those of a worktree that was inside it", async (t) => {
   const f = pushed();
   const inner = join(f.root, "inner");
-  f.git(f.root, "worktree", "add", "-q", "-b", "inner", inner);
+  memory.addWorktree(f.root, inner, { create: "inner" });
   f.paseo.workspaces.push({
     workspaceId: "inner",
     name: "Inner",
@@ -245,7 +246,7 @@ test("The changes of a checkout are not those of a worktree that was inside it",
     }),
     f.paseoAgent("main", { workspaceId: "base", cwd: f.root }),
   );
-  f.git(f.root, "worktree", "remove", "--force", inner);
+  memory.removeWorktree(f.root, inner);
   writeFileSync(join(f.root, "mine.txt"), "new");
   const s = await serve(t, f);
   assert.deepEqual(
@@ -269,7 +270,7 @@ test("Files and commits that could not be checked are both said", async (t) => {
 test("A number in a title is a pull request of the project", async (t) => {
   // Titles are only read in the followed checkout.
   const f = pushed({ name: "Fix PR #27" }, checkout);
-  f.git(f.tree, "checkout", "-q", "--detach");
+  memory.checkout(f.tree, { detach: "HEAD" });
   f.state.outcomes = [outcome("MERGED")];
   const s = await serve(t, f);
   await label(s);
@@ -277,7 +278,7 @@ test("A number in a title is a pull request of the project", async (t) => {
 });
 
 test("The marks are in the database", () => {
-  const path = join(mkdtempSync(join(tmpdir(), "ducky-progress-")), "db");
+  const path = join(folder("progress"), "db");
   const first = openProgress(path);
   first.mark("a", "1");
   first.mark("b", "1");
@@ -318,9 +319,7 @@ test("A project without Git has nothing to push", async (t) => {
   enable(f.state.dbPath, hidden);
   assert.equal(await label(s, "plain"), "Finished");
   // The fixture is a real folder that Git does not know.
-  assert.throws(() =>
-    execFileSync("git", ["rev-parse"], { cwd: hidden, stdio: "pipe" }),
-  );
+  await assert.rejects(memory.git.sharedFolder(hidden));
 });
 
 test("A request after the merge is new work, whose result is to be read", async (t) => {

@@ -1,12 +1,13 @@
 import "./fixture.ts";
-import { folder } from "./prepared.fixture.ts";
+import { folder } from "../testing/folder.ts";
+import { memory } from "./repositories.fixture.ts";
 import { type Services } from "./services.ts";
-import { createSources } from "./sources/index.ts";
+import { sourcesOf } from "./sources/sources.fixture.ts";
 
 // Services for tests. Spread them first, then add what the test uses. A read
 // that is not here and not in the test rejects.
 export const fakeServices: Services = {
-  ...createSources(async () => {
+  ...sourcesOf(async () => {
     throw Error("This test did not say what GitHub or Asana answers.");
   }),
   arrived: async () => false,
@@ -32,9 +33,7 @@ export const fakeServices: Services = {
     audience: "public",
   }),
   sendPush: async () => true,
-  fetchCommit: async () => {
-    throw Error("This test did not say what origin has.");
-  },
+  git: memory.git,
   orchestrators: [],
   home: folder("home"),
 };

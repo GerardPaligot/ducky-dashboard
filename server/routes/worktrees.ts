@@ -43,6 +43,7 @@ export const worktrees: Routes = ({
       return ok(
         worktreeOffer.parse(
           await findWorktree(
+            services.git,
             catalog,
             project.sourceId,
             pr,
@@ -85,7 +86,7 @@ export const worktrees: Routes = ({
     async answer({ value }) {
       const { data } = worktreeKeeping.safeParse(value);
       if (!data) return refuse(400, "Choose a worktree from the list.");
-      const answer = await keepWorktree({ kept, projects }, data);
+      const answer = await keepWorktree(services.git, { kept, projects }, data);
       if (answer.status === 200) worktreeCheck.mark(data.id, data.kept);
       return answer;
     },

@@ -29,7 +29,7 @@ import {
 } from "./orchestrators/index.ts";
 import { type ShowOverlaps } from "./overlaps.ts";
 import { createProgress, isOver } from "./progress.ts";
-import { changesIn, readWork } from "./publish.ts";
+import { examinerOf, readWork } from "./publish.ts";
 import { type Services } from "./services.ts";
 import { inBatches, type Late } from "./sources/cache.ts";
 import { explain } from "./sources/problems.ts";
@@ -133,6 +133,7 @@ export function createSnapshots(
     }
     return withCleared(data.agents, cleared.list());
   }
+  const examiner = examinerOf(services.git);
   // Tells whether each checkout is clean, as the last examination found it.
   async function readClean({ git }: Catalog, sourceId: string, rows: Agent[]) {
     const [trees, origin] = await Promise.all([
@@ -142,8 +143,8 @@ export function createSnapshots(
     return async (agent: Agent) => {
       const path = agent.checkout ?? "";
       const tree = trees.get(path);
-      if (!tree) return cleanCheckout(agent.cwd!);
-      return !(await changesIn({ path, head: tree.head, origin }, rows));
+      if (!tree) return cleanCheckout(services.git, agent.cwd!);
+      return !(await examiner.changes({ path, head: tree.head, origin }, rows));
     };
   }
   // Only a page may set `older`, as in readProjectSources.
@@ -169,7 +170,9 @@ export function createSnapshots(
           return;
         const check =
           clean.get(agent.cwd) ??
-          (isClean?.(agent) ?? cleanCheckout(agent.cwd)).catch(() => false);
+          (isClean?.(agent) ?? cleanCheckout(services.git, agent.cwd)).catch(
+            () => false,
+          );
         clean.set(agent.cwd, check);
         agent.reusable = await check;
       }),

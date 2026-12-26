@@ -20,14 +20,11 @@ import {
 import { expandHome, repository as followed } from "./config.ts";
 import { type Context } from "./context.ts";
 import { decisionOn, undecided } from "./decisions.ts";
+import { type Git } from "./git.ts";
 import { toolNames, uncheckedTools } from "./messages.ts";
 import {
   defaultBranch,
-  execute,
-  options,
   real,
-  removeTimeout,
-  worktrees,
   type Catalog,
   type Source,
 } from "./orchestrators/index.ts";
@@ -72,37 +69,11 @@ export type Removed = Pick<WorktreeResult, "reason"> & {
 
 const week = 7 * 86_400_000;
 
-// Not trimmed, because a file name can start or end with a space.
-const run = (cwd: string, ...args: string[]) =>
-  execute(
-    "git",
-    ["--no-optional-locks", "-c", "log.showSignature=false", ...args],
-    { ...options, cwd, timeout: 60_000, maxBuffer: 64 * 1024 * 1024 },
-  );
-const read = async (cwd: string, ...args: string[]) =>
-  (await run(cwd, ...args)).stdout;
-
-// Git only warns about a folder that it cannot open.
-async function readStatus(cwd: string) {
-  const { stdout, stderr } = await run(
-    cwd,
-    "status",
-    "--porcelain",
-    "-z",
-    "--no-renames",
-    "--untracked-files=all",
-    "--ignore-submodules=none",
-  );
-  return { files: stdout.split("\0").filter(Boolean), partial: !!stderr };
-}
-
 const restoreIt = " Run git worktree repair or restore its folder first.";
 
 const unreadable = ({ missing }: Facts) =>
   "Git could not read it." +
   (missing ? restoreIt : " Run git status there to see why.");
-
-const lines = (text: string) => text.split("\n").filter(Boolean);
 
 const inside = (path: string, folder: string) =>
   path === folder || path.startsWith(folder + sep);
@@ -186,9 +157,9 @@ interface Check {
   unlisted: string[];
 }
 
-async function listRows(cwd: string): Promise<Row[]> {
+async function listRows(git: Git, cwd: string): Promise<Row[]> {
   return Promise.all(
-    [...(await worktrees(cwd))].map(async ([path, row]) => ({
+    [...(await git.worktrees(cwd))].map(async ([path, row]) => ({
       ...row,
       path,
       id: await real(path),
@@ -197,7 +168,11 @@ async function listRows(cwd: string): Promise<Row[]> {
 }
 
 // Two projects can share a repository. Its main checkout names it.
-async function findRepositories(catalog: Catalog, projects: Projects) {
+async function findRepositories(
+  git: Git,
+  catalog: Catalog,
+  projects: Projects,
+) {
   const errors: (WorktreeList["errors"][number] & { sourceId: string })[] = [];
   const found = new Map<string, Repository>();
   const folders = [...catalog.workspaces.keys()];
@@ -217,7 +192,7 @@ async function findRepositories(catalog: Catalog, projects: Projects) {
         return;
       }
       try {
-        const rows = await listRows(id);
+        const rows = await listRows(git, id);
         for (const row of rows)
           // One that Ducky cannot look at may exist.
           if (!(await isGone(row.id).catch(() => false))) folders.push(row.id);
@@ -283,19 +258,13 @@ async function findModules(folder: string): Promise<string[]> {
 
 // The commits that only this submodule has. A tag that was fetched is proof, but it
 // looks like a local one. So a commit made here needs a branch of the remote.
-async function countUnpushed(module: string) {
-  // Its settings can name a folder that is gone.
-  const git = ["--git-dir=" + module, "--work-tree=."];
-  const history = lines(
-    await read(module, ...git, "log", "-g", "--format=%H %gs", "HEAD"),
-  );
-  const list = async (rows: string[], ...known: string[]) =>
-    lines(
-      await read(
-        module,
-        ...[...git, "rev-list", ...new Set(rows.map((r) => r.split(" ")[0]))],
-        ...["--glob=refs/worktree", ...known, "--remotes"],
-      ),
+async function countUnpushed(git: Git, module: string) {
+  const history = await git.moduleHistory(module);
+  const list = (rows: string[], ...known: string[]) =>
+    git.moduleCommits(
+      module,
+      new Set(rows.map((r) => r.split(" ")[0])),
+      ...known,
     );
   const made = history.filter(
     (row) => !/^\w+ (checkout|clone|reset):/.test(row),
@@ -307,57 +276,43 @@ async function countUnpushed(module: string) {
 }
 
 // Work that no file shows, and that Git deletes with the worktree.
-async function readPrivate(root: string, dir: string, facts: Facts) {
+async function readPrivate(git: Git, root: string, dir: string, facts: Facts) {
   const names = ["rebase-merge", "rebase-apply", "MERGE_HEAD"];
   if ([...names, "MERGE_AUTOSTASH"].some((n) => existsSync(join(dir, n))))
     facts.problem ??=
       "A rebase or a merge is not finished there. Finish or abort it.";
   const modules = await findModules(join(dir, "modules"));
   facts.submodules = modules.length > 0;
-  for (const module of modules) facts.hidden += await countUnpushed(module);
+  for (const module of modules)
+    facts.hidden += await countUnpushed(git, module);
   // The main checkout always stays.
   if (facts.main) return;
-  const git = "--git-dir=" + dir;
-  const seen = new Set(
-    lines(await read(root, git, "log", "-g", "--format=%H", "HEAD")),
-  );
-  const lost = async (...known: string[]) =>
-    lines(
-      await read(
-        root,
-        ...[git, "rev-list", ...seen, "--glob=refs/worktree", "--not"],
-        ...["--branches", "--tags", "--remotes", facts.head, ...known],
-      ),
-    );
+  const seen = new Set(await git.history(root, dir));
+  const lost = (...known: string[]) =>
+    git.lostWith(root, dir, seen, [facts.head, ...known]);
   let commits = await lost();
   if (commits.length) {
     // The branches stay, and their own history with them.
-    const stay = new Set(
-      lines(await read(root, "log", "-g", "--format=%H", "--branches")),
-    );
+    const stay = new Set(await git.branchHistory(root));
     commits = await lost(...commits.filter((commit) => stay.has(commit)));
   }
   facts.hidden += commits.length;
 }
 
 // What the folder itself can tell. Facts that were read stay when a later one fails.
-async function readFolder(root: string, common: Promise<string>, facts: Facts) {
+async function readFolder(
+  git: Git,
+  root: string,
+  common: Promise<string>,
+  facts: Facts,
+) {
   const { id } = facts;
   if (await isGone(join(id, ".git"))) {
     facts.problem ??=
       "Its .git file is gone, so Git cannot check it. Look at what is left in the folder, then delete the folder.";
     return;
   }
-  const [top, dir, head] = lines(
-    await read(
-      id,
-      "rev-parse",
-      "--path-format=absolute",
-      "--show-toplevel",
-      "--git-dir",
-      "HEAD",
-    ),
-  );
+  const { top, folder: dir, head } = await git.placeOf(id);
   // With a broken .git, Git could answer for the repository around it.
   if ((await real(top)) !== id || head !== facts.head) throw Error();
   const own = await privateFolder(common, facts);
@@ -366,12 +321,9 @@ async function readFolder(root: string, common: Promise<string>, facts: Facts) {
       "Another repository is in its folder. Look at it, then move it elsewhere.";
     return;
   }
-  const last =
-    (await read(id, "log", "-g", "-1", "--date=unix", "--format=%gd")).match(
-      /@\{(\d+)\}/,
-    )?.[1] ?? (await read(id, "log", "-1", "--format=%ct", head));
-  const times = [Number(last) * 1000];
-  const { files, partial } = await readStatus(id);
+  const last = (await git.movedAt(id)) ?? (await git.committedAt(id, head));
+  const times = [last * 1000];
+  const { files, partial } = await git.statusOf(id);
   if (partial)
     facts.problem ??=
       "Git could not read everything there. Run git status there to see why.";
@@ -382,15 +334,11 @@ async function readFolder(root: string, common: Promise<string>, facts: Facts) {
     if (stat) times.push(stat.mtimeMs);
   });
   facts.activeAt = Math.max(...times);
-  const index = (await read(id, "ls-files", "-s", "-v", "-z"))
-    .split("\0")
-    .flatMap((row) => {
-      const [, tag, mode, name] = row.match(/^(\S) (\d+) [^\t]*\t(.*)$/s) ?? [];
-      return name ? [{ tag, mode, path: join(id, name) }] : [];
-    });
+  const index = await git.indexed(id);
   await inBatches(
     index.filter((file) => /[a-zS]/.test(file.tag) || file.mode === "160000"),
-    async ({ tag, mode, path }) => {
+    async ({ tag, mode, name }) => {
+      const path = join(id, name);
       // Git leaves out changes in files with these marks. In a sparse checkout, the
       // marked files do not exist.
       if (/[a-zS]/.test(tag) && !(await isGone(path)))
@@ -403,37 +351,36 @@ async function readFolder(root: string, common: Promise<string>, facts: Facts) {
           "Another repository is inside it, and Ducky cannot check its commits. Look at that repository in a terminal first.";
     },
   );
-  await readPrivate(root, own, facts);
+  await readPrivate(git, root, own, facts);
 }
 
 // What stays in Git when the folder is gone.
 async function readMissing(
+  git: Git,
   root: string,
   common: Promise<string>,
   facts: Facts,
 ) {
-  facts.activeAt =
-    Number(await read(root, "log", "-1", "--format=%ct", facts.head)) * 1000;
+  facts.activeAt = (await git.committedAt(root, facts.head)) * 1000;
   const dir = await privateFolder(common, facts);
   // Reasons about the tools do not count, because Git removes this entry itself.
   facts.problem = undefined;
-  await readPrivate(root, dir, facts);
-  const git = "--git-dir=" + dir;
-  if (await read(root, git, "diff-index", "--cached", "--name-only", "HEAD"))
+  await readPrivate(git, root, dir, facts);
+  if (await git.hasStaged(root, dir))
     facts.problem ??= "It has staged changes that are in no commit.";
   if (facts.problem) facts.problem += restoreIt;
 }
 
 // How many commits the last fetch did not see. GitHub decides later.
 async function readCommits(
+  git: Git,
   root: string,
   base: string | null,
   upstreams: Promise<Map<string, string>>,
   facts: Facts,
 ) {
   const { head, branch } = facts;
-  const count = async (...known: string[]) =>
-    Number(await read(root, "rev-list", "--count", head, "--not", ...known));
+  const count = (known: string) => git.countBeyond(root, head, known);
   if (branch) {
     const upstream = (await upstreams).get(branch);
     facts.names = [branch];
@@ -441,28 +388,16 @@ async function readCommits(
     if (upstream && "origin/" + upstream !== base) facts.names.push(upstream);
   }
   const ahead = base ? await count("refs/remotes/" + base) : undefined;
-  const remote = "refs/remotes/origin/";
   if (ahead === 0) {
     if (branch || !base?.startsWith("origin/")) return 0;
     // Nothing else holds this commit, so GitHub has to confirm its default branch.
-    const tip = (await read(root, "rev-parse", "refs/remotes/" + base)).trim();
+    const tip = await git.tipOf(root, "refs/remotes/" + base);
     facts.pushes = [{ head, tip, branch: base.slice("origin/".length) }];
     return 1;
   }
   const own = (name: string) => (facts.names.includes(name) ? 0 : 1);
-  facts.pushes = lines(
-    await read(
-      root,
-      "for-each-ref",
-      "--contains=" + head,
-      "--format=%(objectname) %(refname)",
-      remote,
-    ),
-  )
-    .map((line) => {
-      const [tip, ref] = line.split(" ");
-      return { head, tip, branch: ref.slice(remote.length) };
-    })
+  facts.pushes = (await git.originBranchesWith(root, head))
+    .map((found) => ({ head, ...found }))
     .filter(({ branch }) => branch !== "HEAD")
     .sort((a, b) => own(a.branch) - own(b.branch))
     .slice(0, 20);
@@ -597,6 +532,7 @@ async function checkRepository(
 ): Promise<{ rows: Omit<Checked, "kept">[]; silent: string[] }> {
   const { ducky, catalog, assignments, linked, folders, unlisted } = context;
   const { services } = ducky;
+  const { git } = services;
   const { repository } = source.project;
   const down = [...catalog.errors];
   const managers = new Map<string, NonNullable<Facts["manager"]>>();
@@ -630,29 +566,12 @@ async function checkRepository(
       cwd: await real(expandHome(agent.cwd)),
     })),
   );
-  const base = await defaultBranch(root).catch(() => null);
+  const base = await defaultBranch(git, root).catch(() => null);
   const own = await real(followed);
   // The Git folder that every worktree shares.
-  const common = read(
-    root,
-    ...["rev-parse", "--path-format=absolute", "--git-common-dir"],
-  ).then((path) => path.replace(/\n$/, ""));
+  const common = git.sharedFolderOf(root);
   // The branch that each local one follows on GitHub.
-  const upstreams = read(
-    root,
-    ...["for-each-ref", "--format=%(refname) %(upstream:remoteref)"],
-    "refs/heads",
-  ).then(
-    (refs) =>
-      new Map(
-        lines(refs).map((line) => {
-          const [branch, upstream = ""] = line
-            .split(" ")
-            .map((ref) => ref.replace("refs/heads/", ""));
-          return [branch, upstream] as const;
-        }),
-      ),
-  );
+  const upstreams = git.upstreams(root);
   // Each worktree that needs one of them reports its failure.
   for (const shared of [common, upstreams]) shared.catch(() => {});
   const all: Facts[] = [];
@@ -700,27 +619,26 @@ async function checkRepository(
           (facts.missing
             ? restoreIt
             : " Make the first one there, then refresh the page.");
-      else if (facts.missing) await readMissing(root, common, facts);
-      else if (!gone) await readFolder(root, common, facts);
+      else if (facts.missing) await readMissing(git, root, common, facts);
+      else if (!gone) await readFolder(git, root, common, facts);
     } catch {
       facts.problem ??= unreadable(facts);
     }
     if (!/^0+$/.test(row.head)) {
-      facts.committedAt = await read(
-        root,
-        "log",
-        "-1",
-        "--format=%ct",
-        row.head,
-      )
-        .then((seconds) => Number(seconds) * 1000)
+      facts.committedAt = await git
+        .committedAt(root, row.head)
+        .then((seconds) => seconds * 1000)
         .catch(() => undefined);
-      facts.commits = await readCommits(root, base, upstreams, facts).catch(
-        () => {
-          facts.problem ??= unreadable(facts);
-          return undefined;
-        },
-      );
+      facts.commits = await readCommits(
+        git,
+        root,
+        base,
+        upstreams,
+        facts,
+      ).catch(() => {
+        facts.problem ??= unreadable(facts);
+        return undefined;
+      });
     }
     const updates = facts.agents
       .map((a) => Date.parse(a.updatedAt))
@@ -827,6 +745,7 @@ async function check(
   // Read before Git answers, so that a slow answer never drops a newer mark.
   const marks = kept.list();
   const { repositories, errors, folders, unlisted } = await findRepositories(
+    ducky.services.git,
     catalog,
     projects,
   );
@@ -936,11 +855,11 @@ function refusal(row: Checked, { head, group }: WorktreeRemoval) {
 
 // GitHub took a while to answer. Git keeps new files by itself, but not the rest.
 async function changed(
-  { designs, directory, kept, projects }: Ducky,
+  { designs, directory, kept, projects, services }: Ducky,
   { id, path, root, head, missing }: Checked,
 ) {
   const catalog = await directory();
-  const row = (await worktrees(root)).get(path);
+  const row = (await services.git.worktrees(root)).get(path);
   if (!row || row.head !== head) return "Its commit changed.";
   if (row.locked) return "It is locked in Git.";
   if ((await isGone(id)) !== missing) return "Its folder changed.";
@@ -958,8 +877,8 @@ async function changed(
 }
 
 // A tool that stopped halfway leaves a folder without some of its files.
-const isWhole = (id: string) =>
-  readStatus(id).then(
+const isWhole = (git: Git, id: string) =>
+  git.statusOf(id).then(
     ({ files }) => !files.some((file) => file.slice(0, 2).includes("D")),
     () => false,
   );
@@ -968,6 +887,7 @@ export function removeWorktree(
   ducky: Ducky,
   request: WorktreeRemoval,
 ): Promise<Removed> {
+  const { git } = ducky.services;
   const stayed = (reason: string): Removed => ({ state: "stayed", reason });
   const unsure = (reason: string): Removed => ({
     state: "unconfirmed",
@@ -1004,21 +924,17 @@ export function removeWorktree(
     await (
       tool && orchestrator
         ? orchestrator.removeWorktree(tool.path)
-        : execute("git", ["worktree", "remove", path], {
-            ...options,
-            cwd: root,
-            timeout: removeTimeout,
-          })
+        : git.removeWorktree(root, path)
     ).catch(() => {});
     const name = tool ? orchestratorNames[tool.id] : "Git";
     try {
-      const listed = (await worktrees(root)).has(path);
+      const listed = (await git.worktrees(root)).has(path);
       const gone = await isGone(path);
       if (!listed && gone) {
         ducky.kept.forget(row.id);
         return { state: "removed" };
       }
-      if (listed && !gone && !(await isWhole(row.id)))
+      if (listed && !gone && !(await isWhole(git, row.id)))
         return unsure(
           `${name} did not finish, and some files are deleted. Check ${row.id}.`,
         );
@@ -1043,6 +959,7 @@ export function removeWorktree(
 
 // Only Git answers, so the page does not wait for the tools and GitHub.
 export function keepWorktree(
+  git: Git,
   { kept, projects }: Pick<Ducky, "kept" | "projects">,
   request: WorktreeKeeping,
 ): Promise<Answer> {
@@ -1056,7 +973,7 @@ export function keepWorktree(
     let unlisted = false;
     const lists = await Promise.all(
       [...projects.enabled()].filter(isAbsolute).map((source) =>
-        listRows(source).catch(() => {
+        listRows(git, source).catch(() => {
           unlisted = true;
           return [];
         }),

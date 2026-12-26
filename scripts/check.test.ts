@@ -1,13 +1,8 @@
+import "../testing/setup.ts";
+import { folder } from "../testing/folder.ts";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import {
-  existsSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -16,7 +11,7 @@ const script = fileURLToPath(new URL("check.mjs", import.meta.url));
 
 // Runs the script with an npm that records each check and fails the given ones.
 function check(t: TestContext, names: string[], failing: string[] = []) {
-  const bin = mkdtempSync(join(tmpdir(), "ducky-check-"));
+  const bin = folder("check");
   t.after(() => rmSync(bin, { recursive: true }));
   const log = join(bin, "log");
   writeFileSync(

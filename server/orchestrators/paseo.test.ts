@@ -1,14 +1,17 @@
+import "../../testing/setup.ts";
+import { folder } from "../../testing/folder.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
+import { memory } from "../repositories.fixture.ts";
 import { createPaseo, paseo } from "./paseo.ts";
 import { describeAgents, discover } from "./index.ts";
 import { queue } from "../../browser/lib/work.ts";
 
 const root = "/ducky-test/project";
-async function agents(daemon: unknown, rows: unknown) {
+async function listed(daemon: unknown, rows: unknown) {
   const tool = createPaseo(async (args) => {
     if (args[0] === "project")
       return [{ projectId: "p", name: "P", path: root, kind: "git" }];
@@ -19,12 +22,13 @@ async function agents(daemon: unknown, rows: unknown) {
     return args[0] === "daemon" ? daemon : rows;
   });
   return describeAgents(
-    await discover([tool], () => new Set([root, "remote:" + root])),
+    await discover(memory.git, [tool], () => new Set([root, "remote:" + root])),
   );
 }
 
 test("A workspace is ambiguous when two projects have its project's name", async () => {
   const { ambiguous, workspaces } = await discover(
+    memory.git,
     [
       createPaseo(async ([command]) =>
         command === "project"
@@ -53,15 +57,15 @@ test("A workspace is ambiguous when two projects have its project's name", async
 });
 
 test("Only a finished, unread turn needs attention and reading it in Paseo clears the next snapshot", async (t) => {
-  const home = mkdtempSync(join(tmpdir(), "ducky-paseo-"));
+  const home = folder("paseo");
   const host = process.env.PASEO_HOST;
   t.after(() => {
     if (host === undefined) delete process.env.PASEO_HOST;
     else process.env.PASEO_HOST = host;
   });
   delete process.env.PASEO_HOST;
-  const folder = join(home, "agents", "tmp-test");
-  mkdirSync(folder, { recursive: true });
+  const agents = join(home, "agents", "tmp-test");
+  mkdirSync(agents, { recursive: true });
   const rows = [
     "closed",
     "idle",
@@ -87,7 +91,7 @@ test("Only a finished, unread turn needs attention and reading it in Paseo clear
     attentionReason = "finished",
   ) {
     writeFileSync(
-      join(folder, rows[index].id + ".json"),
+      join(agents, rows[index].id + ".json"),
       JSON.stringify({
         ...rows[index],
         requiresAttention,
@@ -99,7 +103,7 @@ test("Only a finished, unread turn needs attention and reading it in Paseo clear
   for (const i of [0, 1, 2, 3, 4]) record(i, true);
   record(5, false);
   record(6, true, "permission");
-  const read = () => agents({ serverId: "local", home }, rows);
+  const read = () => listed({ serverId: "local", home }, rows);
   const results = await read();
   assert.deepEqual(
     results.filter((a) => a.unread).map((a) => a.id),
@@ -117,7 +121,7 @@ test("Only a finished, unread turn needs attention and reading it in Paseo clear
 });
 
 test("Dashboard CLI commands keep daemon selection without inheriting the caller chat", async (t) => {
-  const bin = mkdtempSync(join(tmpdir(), "ducky-cli-"));
+  const bin = folder("cli");
   const env = process.env;
   t.after(() => {
     process.env = env;
@@ -161,7 +165,7 @@ test("A just-launched agent that Paseo reports as initializing counts as running
     provider: "claude",
     updatedAt: "",
   }));
-  const out = await agents({ serverId: "local" }, rows);
+  const out = await listed({ serverId: "local" }, rows);
   assert.deepEqual(
     out.map((a) => a.status),
     ["running", "idle"],
@@ -169,9 +173,9 @@ test("A just-launched agent that Paseo reports as initializing counts as running
 });
 
 test("Reading a failure in Paseo does not hide that the agent needs an answer", async () => {
-  const home = mkdtempSync(join(tmpdir(), "ducky-paseo-"));
-  const folder = join(home, "agents", "tmp-test");
-  mkdirSync(folder, { recursive: true });
+  const home = folder("paseo");
+  const agents = join(home, "agents", "tmp-test");
+  mkdirSync(agents, { recursive: true });
   const row = {
     id: "a",
     name: "test",
@@ -182,7 +186,7 @@ test("Reading a failure in Paseo does not hide that the agent needs an answer", 
     updatedAt: "",
   };
   const read = async () => {
-    const list = await agents({ serverId: "local", home }, [row]);
+    const list = await listed({ serverId: "local", home }, [row]);
     return {
       status: list[0].status,
       queued: queue({
@@ -200,7 +204,7 @@ test("Reading a failure in Paseo does not hide that the agent needs an answer", 
     assert.deepEqual(await read(), { status: "failed", queued: 1 });
     for (const requiresAttention of [true, false]) {
       writeFileSync(
-        join(folder, "a.json"),
+        join(agents, "a.json"),
         JSON.stringify({
           id: "a",
           requiresAttention,
@@ -225,7 +229,7 @@ test("Launches tagged before the rename keep their launch id", async () => {
     updatedAt: "",
     labels,
   });
-  const found = await agents({ serverId: "local" }, [
+  const found = await listed({ serverId: "local" }, [
     launched("new", { ducky: "one" }),
     launched("old", { factory: "two" }),
   ]);

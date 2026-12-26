@@ -1,3 +1,4 @@
+import "../../testing/setup.ts";
 import {
   automatic,
   byHand,

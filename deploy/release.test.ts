@@ -1,14 +1,14 @@
+import "../testing/setup.ts";
+import { folder } from "../testing/folder.ts";
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import {
   chmodSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   readlinkSync,
-  realpathSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -16,13 +16,13 @@ import {
 } from "node:fs";
 import { createServer } from "node:net";
 import { once } from "node:events";
-import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { describe, test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import {
+  gitId,
   lockReleases,
   readProgress,
   releaseDate,
@@ -37,7 +37,7 @@ const setup = fileURLToPath(new URL("mac-services.mjs", import.meta.url));
 // A small app, a home folder and a launchctl that starts the app from them.
 // Its npm does what a release needs without starting Node, unless `realNpm` is set.
 async function world(t: TestContext, { realNpm = false } = {}) {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "ducky-release-")));
+  const root = folder("release");
   const home = join(root, "home");
   const app = join(root, "app");
   const bin = join(root, "bin");
@@ -720,4 +720,23 @@ describe("release", { concurrency: 8, skip }, () => {
     assert.match((await f.run("restore")).text, /Copies:/);
     assert.equal(f.progress()?.step, "done");
   });
+});
+
+test("A file or a folder has the ID that Git gives it", () => {
+  const cwd = folder("git");
+  const git = (...args: string[]) =>
+    execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+  git("init", "-q");
+  for (const path of ["a/b", "a.d"])
+    mkdirSync(join(cwd, "deploy", path), { recursive: true });
+  for (const path of ["a/b/c", "a.d/e", "a-b", "z"])
+    writeFileSync(join(cwd, "deploy", path), path);
+  execFileSync("chmod", ["+x", join(cwd, "deploy/z")]);
+  git("add", "-A");
+  const tree = git("write-tree");
+  assert.equal(gitId(join(cwd, "deploy")), git("rev-parse", tree + ":deploy"));
+  assert.equal(
+    gitId(join(cwd, "deploy/a-b")),
+    git("rev-parse", tree + ":deploy/a-b"),
+  );
 });

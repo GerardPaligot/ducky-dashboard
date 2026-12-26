@@ -1,10 +1,8 @@
-import { canChange, forget } from "./git.fixture.ts";
+import { folder } from "../testing/folder.ts";
 import { fakeServices } from "./services.fixture.ts";
 import { type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { once } from "node:events";
-import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { type Thread } from "../shared/findings.ts";
@@ -25,25 +23,13 @@ import {
   type LaunchInput,
   type Orchestrator,
 } from "./orchestrators/index.ts";
-import { folder, prepared } from "./prepared.fixture.ts";
 import { type Message } from "./push.ts";
+import { memory } from "./repositories.fixture.ts";
 import { createDucky } from "./server.ts";
 import { type Services } from "./services.ts";
 
 export const uuid = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
-
-export function git(cwd: string, ...args: string[]) {
-  try {
-    return execFileSync(
-      "git",
-      ["-c", "user.name=T", "-c", "user.email=t@example.com", ...args],
-      { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
-    ).trim();
-  } finally {
-    if (canChange(args)) forget();
-  }
-}
 
 export const taskId = "example/app#1";
 export const minute = 60_000;
@@ -53,28 +39,7 @@ export const thread = (id: number, more: Partial<Thread> = {}): Thread => ({
   ...more,
 });
 
-const published = prepared("github", (github) => {
-  git(github, "init", "-q", "-b", "main");
-  git(github, "commit", "-q", "--allow-empty", "-m", "base");
-});
-
-// The address of GitHub leads to this folder.
-function answerFrom(github: string, root: string) {
-  const ssh = join(folder("ssh"), "ssh");
-  writeFileSync(ssh, `#!/bin/sh\nexec git-upload-pack "${github}"\n`);
-  chmodSync(ssh, 0o755);
-  git(root, "config", "core.sshCommand", ssh);
-}
-
-const cloned = prepared("app", (root) => {
-  git(root, "init", "-q", "-b", "main");
-  git(root, "remote", "add", "origin", "git@github.com:example/app.git");
-  answerFrom(published(), root);
-  git(root, "fetch", "-q", "origin");
-  git(root, "remote", "set-head", "origin", "main");
-});
-
-// A project with three bots and a workflow. Its tools make real worktrees, and record
+// A project with three bots and a workflow. Its tools make worktrees, and record
 // what they are asked.
 export async function world(
   t: TestContext,
@@ -83,9 +48,14 @@ export async function world(
 ) {
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   const now = () => new Date().toISOString();
-  const github = published();
-  const root = cloned();
-  answerFrom(github, root);
+  const github = folder("github");
+  memory.init(github);
+  memory.commit(github, "base");
+  const root = folder("app");
+  memory.init(root, "git@github.com:example/app.git");
+  memory.connect(root, github);
+  memory.fetch(root);
+  memory.setDefault(root, "main");
   const trees = folder("trees");
 
   type Row = InventoryAgent & { tool: OrchestratorId };
@@ -174,7 +144,7 @@ export async function world(
       if (id === "orca") await ready();
       state.started.push(input);
       await state.answer?.();
-      const branch = git(path, "branch", "--show-current");
+      const branch = memory.branchOf(path);
       return work(id, path, branch, input);
     },
     ...(id === "orca" && {
@@ -188,7 +158,7 @@ export async function world(
       if (id === "orca") await ready?.();
       state.started.push(input);
       const path = join(trees, input.requestId);
-      git(root, "worktree", "add", "-q", "-b", branch, path, base);
+      memory.addWorktree(root, path, { create: branch, from: base });
       await state.answer?.();
       state.workspaces.push({ path, root, name: "New", handle: path });
       return { ...work(id, path, branch, input), workspaceId: path };
@@ -423,16 +393,17 @@ export async function world(
     // The agent of a launch leaves a commit in its worktree, and ends.
     write({ requestId }: ApprovedLaunch) {
       const path = join(trees, requestId);
-      git(path, "commit", "-q", "--allow-empty", "-m", "Work " + requestId);
+      memory.commit(path, "Work " + requestId);
       this.end(this.agent(requestId));
     },
     openPull({ requestId }: ApprovedLaunch, more: Partial<PR> = {}) {
       const branch = launchBranch(requestId);
-      git(root, "update-ref", "refs/remotes/origin/" + branch, branch);
+      const head = memory.id(root, branch);
+      memory.setRef(root, "refs/remotes/origin/" + branch, head);
       state.pull = {
         ...{ number: 7, title: "Change", branch, baseRefName: "main" },
         url: "https://github.com/example/app/pull/7",
-        headRefOid: git(root, "rev-parse", branch),
+        headRefOid: head,
         ...{ isCrossRepository: false, review: "unknown", draft: false },
         ...more,
       };

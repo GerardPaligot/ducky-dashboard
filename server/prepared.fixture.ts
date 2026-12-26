@@ -1,12 +1,8 @@
-import { cpSync, mkdtempSync, realpathSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { cpSync } from "node:fs";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { sameSource } from "../shared/tasks.ts";
+import { folder } from "../testing/folder.ts";
 import { openProjects } from "./storage/projects.ts";
-
-export const folder = (name: string) =>
-  realpathSync(mkdtempSync(join(tmpdir(), "ducky-" + name + "-")));
 
 // Builds a folder once for each test file, then copies it for each test. Copying a
 // repository starts no Git process.

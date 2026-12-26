@@ -43,6 +43,7 @@ import {
   withRelations,
   type Listed,
 } from "./asana.ts";
+import { type Git } from "../git.ts";
 import { createBranches } from "./branches.ts";
 import { atMost, byKey, cached, quietly, type Late } from "./cache.ts";
 import { createFindings, readThreads } from "./findings.ts";
@@ -109,7 +110,11 @@ type SourceKey = keyof typeof serviceOf;
 
 const answersSoon = 15;
 
-export function createSources(read: Read, log?: FailureLog) {
+export function createSources(
+  read: Read,
+  git: Pick<Git, "originUrl">,
+  log?: FailureLog,
+) {
   const reading = new Set<Promise<unknown>>();
   let landed = false;
   // An answer can also be wrong without a command that fails.
@@ -142,7 +147,7 @@ export function createSources(read: Read, log?: FailureLog) {
     watched("Asana", "workspace", () => asanaWorkspace(read)),
     300,
   );
-  const repo = cached(() => repository(read), 60);
+  const repo = cached(() => repository(git), 60);
   const asanaMe = cached(
     watched("Asana", "user", () => readMe(read)),
     3600,

@@ -1,8 +1,10 @@
+import "../testing/setup.ts";
+import { folder } from "../testing/folder.ts";
 import { fakeServices } from "./services.fixture.ts";
-import { folder, link, prepared } from "./prepared.fixture.ts";
+import { link } from "./prepared.fixture.ts";
+import { memory } from "./repositories.fixture.ts";
 import { describe, test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { once } from "node:events";
 import { renameSync } from "node:fs";
 import { join } from "node:path";
@@ -20,26 +22,13 @@ import { createDucky } from "./server.ts";
 import { type Services } from "./services.ts";
 import { createFailureLog } from "./sources/problems.ts";
 
-const git = (cwd: string, ...args: string[]) =>
-  execFileSync(
-    "git",
-    ["-c", "user.name=T", "-c", "user.email=t@example.com", ...args],
-    { cwd, stdio: "ignore" },
-  );
-
-const checkout = (name: string) =>
-  prepared(name, (root) => {
-    git(root, "init", "-q", "-b", "main");
-    git(root, "commit", "-q", "--allow-empty", "-m", "base");
-    git(root, "remote", "add", "origin", `git@github.com:example/${name}.git`);
-    git(root, "update-ref", "refs/remotes/origin/main", "HEAD");
-    git(root, "remote", "set-head", "origin", "main");
-  });
-const checkouts = {
-  orca: checkout("orca"),
-  paseo: checkout("paseo"),
-  both: checkout("both"),
-};
+function checkout(name: string) {
+  const root = folder(name);
+  memory.init(root, `git@github.com:example/${name}.git`);
+  memory.setRef(root, "refs/remotes/origin/main", memory.commit(root, "base"));
+  memory.setDefault(root, "main");
+  return root;
+}
 
 const phone = "https://ducky.example.com";
 const minute = 60_000;
@@ -56,9 +45,9 @@ async function world(
   } = {},
 ) {
   const roots = {
-    orca: checkouts.orca(),
-    paseo: checkouts.paseo(),
-    both: checkouts.both(),
+    orca: checkout("orca"),
+    paseo: checkout("paseo"),
+    both: checkout("both"),
   };
   type Name = keyof typeof roots;
   const included = (...names: Name[]) => names.filter((n) => n !== without);
@@ -265,11 +254,7 @@ async function world(
     ...{ ...ducky, start, state, known, roots, ids, launchOf, toggleGit },
     ...{ passMinutes, settled, lines },
     address: (repository: string) =>
-      git(
-        roots.orca,
-        ...["remote", "set-url", "origin"],
-        `git@github.com:example/${repository}.git`,
-      ),
+      memory.setOrigin(roots.orca, `git@github.com:example/${repository}.git`),
   };
 }
 
@@ -360,7 +345,7 @@ describe("Outages", { concurrency: 5 }, () => {
     ],
     [
       "Git gives no address",
-      (w) => git(w.roots.orca, "remote", "remove", "origin"),
+      (w) => memory.setOrigin(w.roots.orca, null),
       /^Git gave no address for this project, and you linked example\/orca/,
     ],
     [
@@ -401,9 +386,8 @@ describe("Outages", { concurrency: 5 }, () => {
 
   test("The log has the start and the end of a wrong answer, and no address", async (t) => {
     const w = await world(t, { without: "paseo" });
-    git(
+    memory.setOrigin(
       w.roots.orca,
-      ...["remote", "set-url", "origin"],
       "https://robot:secret@github.com/example/orca.git",
     );
     const { projects } = await w.snapshot();
@@ -412,10 +396,10 @@ describe("Outages", { concurrency: 5 }, () => {
       /address that is not on GitHub/,
     );
     await w.snapshot();
-    git(w.roots.orca, "remote", "remove", "origin");
+    memory.setOrigin(w.roots.orca, null);
     await w.snapshot();
     w.passMinutes();
-    git(w.roots.orca, "remote", "add", "origin", "x");
+    memory.setOrigin(w.roots.orca, "x");
     w.address("orca");
     await w.snapshot();
     await w.snapshot();
@@ -429,7 +413,7 @@ describe("Outages", { concurrency: 5 }, () => {
       said[1],
       /^Project · works again after 30\d s · Git exit code 0, an address on GitHub$/,
     );
-    git(w.roots.orca, "remote", "remove", "origin");
+    memory.setOrigin(w.roots.orca, null);
     await w.snapshot();
     assert.match(w.lines.at(-1)!, /Git exit code 2, no address$/m);
     assert.doesNotMatch(w.lines.join(""), /secret|robot|example/);
@@ -609,9 +593,9 @@ describe("Outages", { concurrency: 5 }, () => {
 
     w.address("moved");
     assert.equal(await reasonOf("orca"), "repository");
-    git(w.roots.orca, "remote", "remove", "origin");
+    memory.setOrigin(w.roots.orca, null);
     assert.equal(await reasonOf("orca"), "repository");
-    git(w.roots.orca, "remote", "add", "origin", "x");
+    memory.setOrigin(w.roots.orca, "x");
     w.address("orca");
     assert.deepEqual(shown(await w.snapshot()), ["both", "orca"]);
 

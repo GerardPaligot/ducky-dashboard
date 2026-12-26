@@ -1,19 +1,9 @@
 // Runs every test, or only the named files: `npm test -- server/plans.test.ts`.
 import { execFileSync, spawn } from "node:child_process";
-import {
-  chmodSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-} from "node:fs";
-import { availableParallelism, constants, tmpdir } from "node:os";
+import { readdirSync, readFileSync } from "node:fs";
+import { availableParallelism, constants } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-
-// Starting Git is most of the cost of a run. Raise this only for a test that needs it.
-const gitLimit = 42_200;
 
 // /usr/bin/git of Apple looks for the real Git at each call, which costs more than
 // most calls. Without a real one, the tests use the PATH as it is.
@@ -28,65 +18,31 @@ function realGit() {
   }
 }
 
-// A test can close a folder on purpose.
-function unlock(folder) {
-  chmodSync(folder, 0o700);
-  for (const entry of readdirSync(folder, { withFileTypes: true }))
-    if (entry.isDirectory()) unlock(join(folder, entry.name));
-}
-
-function remove(folder) {
-  const options = { recursive: true, force: true, maxRetries: 5 };
-  try {
-    rmSync(folder, options);
-  } catch {
-    unlock(folder);
-    rmSync(folder, options);
-  }
-}
-
 const given = process.argv.slice(2);
 const everything = !given.some((arg) => !arg.startsWith("-"));
 const files = everything
-  ? [...given, "{browser,deploy,scripts,server,shared}/**/*.test.ts"]
+  ? [...given, "{browser,deploy,scripts,server,shared,testing}/**/*.test.ts"]
   : given;
 // More files at once are hardly faster, and leave no core for the owner.
 const together = Math.min(Math.max(availableParallelism() - 1, 1), 6);
-// Everything that this run leaves is in here, so nothing of another run is removed.
-const folder = mkdtempSync(join(tmpdir(), "ducky-tests-"));
-process.on("exit", () => remove(folder));
-const traces = join(folder, "git-traces");
-mkdirSync(traces);
+// Only a full run needs its own folder, and plain Node takes time to load TypeScript.
+const traces =
+  everything && (await import("../testing/folder.ts")).folder("git-traces");
 
-// Counts the Git processes of the run, and those that Git started itself.
-function tooMuchGit() {
-  const counts = readdirSync(traces).map((name) => ({
-    file: name.replaceAll("__", "/"),
-    count:
-      readFileSync(join(traces, name), "utf8").split(/^start /m).length - 1,
-  }));
-  const total = counts.reduce((sum, { count }) => sum + count, 0);
-  if (total && total <= gitLimit) {
-    console.log(`Git processes: ${total}`);
-    return false;
-  }
-  console.error(
-    total
-      ? `Git processes: ${total}. The limit is ${gitLimit} (scripts/test.mjs). Most are in:`
-      : "Git processes: none was counted, so the limit was not checked.",
-  );
-  counts.sort((a, b) => b.count - a.count);
-  for (const { file, count } of counts.slice(0, 5))
-    console.error(`${String(count).padStart(6)}  ${file}`);
-  return true;
+// For information. `testing/git.ts` has the files that can start Git.
+function countGit() {
+  const total = readdirSync(traces)
+    .map((name) => readFileSync(join(traces, name), "utf8"))
+    .reduce((sum, text) => sum + text.split(/^start /m).length - 1, 0);
+  console.log(`Git processes: ${total}`);
 }
 
 const tests = spawn(
   process.execPath,
   [
     ...["--import", "tsx"],
-    // The trace costs time, and only a full run has a limit.
-    ...(everything ? ["--import", "./scripts/git-trace.mjs"] : []),
+    // Also for a test file that forgets it.
+    ...["--import", "./testing/setup.ts"],
     ...["--test", `--test-concurrency=${together}`, ...files],
   ],
   {
@@ -95,13 +51,11 @@ const tests = spawn(
     env: {
       ...process.env,
       PATH: [...realGit(), process.env.PATH].join(delimiter),
-      TMPDIR: folder,
-      DUCKY_GIT_TRACES: traces,
-      GIT_TRACE2_BRIEF: "1",
-      // It works in the background, also in a folder that is being removed.
-      GIT_CONFIG_COUNT: "1",
-      GIT_CONFIG_KEY_0: "maintenance.auto",
-      GIT_CONFIG_VALUE_0: "false",
+      // The trace costs time, so only a full run has it.
+      // Without the folder of a full run, tsx would leave its cache on the disk.
+      ...(everything
+        ? { DUCKY_GIT_TRACES: traces }
+        : { TSX_DISABLE_CACHE: "1" }),
     },
   },
 );
@@ -110,5 +64,5 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"])
   process.on(signal, () => tests.kill(signal));
 tests.on("exit", (code, signal) => {
   process.exitCode = code ?? 128 + constants.signals[signal];
-  if (code === 0 && everything && tooMuchGit()) process.exitCode = 1;
+  if (everything) countGit();
 });

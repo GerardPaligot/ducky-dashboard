@@ -1,13 +1,14 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { once } from "node:events";
-import { mkdir, mkdtemp, realpath, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
+import { realGit } from "../server/git.ts";
 import { createDucky } from "../server/server.ts";
+import { folder } from "../testing/folder.ts";
 import { showFailure } from "./lib/app.mjs";
 
 // A paired phone hears about a change, opens it and reads an agent's edits.
@@ -16,7 +17,7 @@ await mkdir(output, { recursive: true });
 const shot = (page, name) =>
   page.screenshot({ path: join(output, "away-" + name + ".png") });
 
-const checkout = await realpath(await mkdtemp(join(tmpdir(), "ducky-proof-")));
+const checkout = folder("proof");
 const git = (...args) =>
   execFileSync(
     "git",
@@ -76,6 +77,7 @@ const phoneAgent = agent("a1", { url });
 const sent = [];
 const { local, remote, observe } = createDucky(
   {
+    git: realGit,
     orchestrators: [
       tool("paseo", [phoneAgent]),
       tool("orca", [agent("o1")], { async open() {} }),

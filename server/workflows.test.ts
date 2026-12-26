@@ -1,6 +1,6 @@
+import "../testing/setup.ts";
 import {
   automatic,
-  git,
   noteOf,
   reasonOf,
   review,
@@ -9,6 +9,7 @@ import {
   world,
   type World,
 } from "./workflows.fixture.ts";
+import { memory } from "./repositories.fixture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
@@ -1542,19 +1543,19 @@ test("The form gets the default branch, with its latest commit if GitHub answers
   const w = await world(t);
   const read = () => w.get(`projects/${w.project.id}/start`);
   const found = { status: 200, body: { base: "main" } };
-  git(w.github, "commit", "-q", "--allow-empty", "-m", "Newer");
+  memory.commit(w.github, "Newer");
   assert.deepEqual(await read(), found);
-  const latest = git(w.github, "rev-parse", "main");
-  assert.equal(git(w.root, "rev-parse", "origin/main"), latest);
-  git(w.root, "config", "core.sshCommand", "false");
+  const latest = memory.id(w.github, "main");
+  assert.equal(memory.id(w.root, "origin/main"), latest);
+  memory.connect(w.root, null);
   assert.deepEqual(await read(), found);
   const missing = {
     status: 409,
     body: { error: "Set origin/HEAD before launching a worktree." },
   };
-  git(w.root, "update-ref", "-d", "refs/remotes/origin/main");
+  memory.deleteRef(w.root, "refs/remotes/origin/main");
   assert.deepEqual(await read(), missing);
-  git(w.root, "symbolic-ref", "--delete", "refs/remotes/origin/HEAD");
+  memory.setDefault(w.root, null);
   assert.deepEqual(await read(), missing);
 });
 

@@ -1,10 +1,10 @@
+import "../../testing/setup.ts";
+import { folder } from "../../testing/folder.ts";
 import { checkout } from "../fixture.ts";
 import { fakeServices } from "../services.fixture.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type PR } from "../../shared/schema/pulls.ts";
 import { createDucky } from "../server.ts";
@@ -16,7 +16,7 @@ const task = { id: "example/android#1", title: "Task", url: "" };
 // One project of GitHub Issues with one pull request. `overview` and `project`
 // are what GitHub answers for the two lists, which have their own caches.
 async function world(t: TestContext) {
-  const dbPath = join(mkdtempSync(join(tmpdir(), "ducky-pulls-")), "db");
+  const dbPath = join(folder("pulls"), "db");
   const pr = (): PR => ({
     ...{ number: 7, title: "Restore tabs", branch: "tabs", url, updatedAt },
     review: "pending",

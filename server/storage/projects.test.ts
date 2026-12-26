@@ -1,14 +1,14 @@
+import "../../testing/setup.ts";
+import { folder } from "../../testing/folder.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { openProjects } from "./projects.ts";
 
-const file = () =>
-  join(mkdtempSync(join(tmpdir(), "ducky-storage-")), "projects.sqlite");
+const file = () => join(folder("storage"), "projects.sqlite");
 
 const id = "11111111-1111-4111-8111-111111111111";
 const other = "22222222-2222-4222-8222-222222222222";

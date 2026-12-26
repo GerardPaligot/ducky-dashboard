@@ -1,3 +1,4 @@
+import "../testing/setup.ts";
 import "./fixture.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
@@ -11,12 +12,8 @@ import { type Finding } from "../shared/schema/findings.ts";
 import { type LaunchRequest } from "../shared/schema/launch.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { openProjects } from "./storage/projects.ts";
-import {
-  fixture,
-  pushedWorktrees,
-  serve,
-  type Fixture,
-} from "./worktrees.fixture.ts";
+import { fixture, serve, type Fixture } from "./worktrees.fixture.ts";
+import { memory } from "./repositories.fixture.ts";
 
 const minute = 60_000;
 
@@ -32,7 +29,7 @@ const thread = (id: number, more: Partial<Thread> = {}): Thread => ({
 // A pull request with three robot comments, whose author waits in its worktree.
 async function world(t: TestContext, change: (f: Fixture) => void = () => {}) {
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
-  const f = fixture(undefined, pushedWorktrees);
+  const f = fixture(undefined, true);
   f.pr.unresolved = 3;
   f.state.threads = [thread(503), thread(501), thread(502)];
   f.paseo.agents.push(f.paseoAgent("author", { labels: { asana: "42" } }));
@@ -462,7 +459,7 @@ for (const [name, reason, change] of [
   [
     "is on another branch",
     /does not know|another branch/,
-    (f: Fixture) => f.git(f.tree, "branch", "-m", "other"),
+    (f: Fixture) => memory.renameBranch(f.tree, "other"),
   ],
 ] as const)
   test(`The author does not get them when it ${name}`, async (t) => {
@@ -503,7 +500,7 @@ async function queued(t: TestContext) {
   const first = await s.request({ ...orca, profile: "ci-fixer" });
   await s.launch(first);
   f.pr.branch = "ducky/" + first.requestId;
-  f.git(f.tree, "branch", "-m", f.pr.branch);
+  memory.renameBranch(f.tree, f.pr.branch);
   f.orca.rows[1].agents = [f.orcaAgent("new-1")];
   w.pass(10);
   await s.project();

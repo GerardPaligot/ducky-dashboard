@@ -1,4 +1,5 @@
-import { folder } from "./prepared.fixture.ts";
+import "../testing/setup.ts";
+import { folder } from "../testing/folder.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, type Dirent } from "node:fs";

@@ -41,7 +41,7 @@ import { type Agents } from "./agents.ts";
 import { launch, noDefaultBranch, type Planning } from "./launch.ts";
 import { accessTo, hiddenIn, type Access, type Hidden } from "./linked.ts";
 import { notInDucky, toolErrors, uncheckedTools } from "./messages.ts";
-import { hasBranch, type Catalog } from "./orchestrators/index.ts";
+import { type Catalog } from "./orchestrators/index.ts";
 import { nothingToSend, publish } from "./publish.ts";
 import { Refusal } from "./refusal.ts";
 import { ok, refuse } from "./route.ts";
@@ -954,7 +954,9 @@ export function createWorkflows(
       // Restoring an older database brings back a workflow, but not its launches.
       const before =
         catalog.agents.some((a) => a.launchId === requestId) ||
-        (await hasBranch(sourceId, launchBranch(requestId)).catch(() => null));
+        (await services.git
+          .hasBranch(sourceId, launchBranch(requestId))
+          .catch(() => null));
       if (before === null) return hold("Ducky cannot check Git.");
       if (before)
         return stop(step, `This step was already started. Check ${tool}.`);

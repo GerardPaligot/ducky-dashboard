@@ -1,3 +1,4 @@
+import "../testing/setup.ts";
 import { fakeServices } from "./services.fixture.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";

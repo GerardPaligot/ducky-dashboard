@@ -10,7 +10,7 @@ import {
   type FileHandle,
 } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
-import { execute, git, options } from "./orchestrators/index.ts";
+import { type Git } from "./git.ts";
 import { Refusal } from "./refusal.ts";
 import { alone } from "./worktrees.ts";
 
@@ -38,30 +38,30 @@ const slugOf = (title: string) =>
     .replace(/^-|-$/g, "") || "design";
 
 // The files of the folder that this commit has. A Mac can take "Specs" for the same one.
-async function trackedAt(cwd: string, commit: string) {
-  const list = async (...args: string[]) =>
-    (await git(cwd, "ls-tree", "-z", "--full-tree", ...args))
-      .split("\0")
-      .filter(Boolean);
-  const found = (await list(commit)).flatMap((row) => {
-    const [about, name] = row.split("\t");
-    return name.toLowerCase() === folder ? [{ about, name }] : [];
-  });
-  if (found.some(({ about }) => about.split(" ")[1] !== "tree"))
+async function trackedAt(git: Git, cwd: string, commit: string) {
+  const found = (await git.entries(cwd, commit)).filter(
+    ({ name }) => name.toLowerCase() === folder,
+  );
+  if (found.some(({ type }) => type !== "tree"))
     throw new Refusal(
       409,
       `This project has a file named ${folder}, where the folder of the design must be. Start without a design.`,
     );
   const names = await Promise.all(
-    found.map(({ name }) => list("--name-only", `${commit}:${name}`)),
+    found.map(({ name }) => git.entryNames(cwd, `${commit}:${name}`)),
   );
   return names.flat();
 }
 
 // A name that the project does not use, with "/" between its parts.
-export async function nameSpec(cwd: string, commit: string, title: string) {
+export async function nameSpec(
+  git: Git,
+  cwd: string,
+  commit: string,
+  title: string,
+) {
   const taken = new Set(
-    (await trackedAt(cwd, commit)).map((name) => name.toLowerCase()),
+    (await trackedAt(git, cwd, commit)).map((name) => name.toLowerCase()),
   );
   const slug = slugOf(title);
   let name = slug + ".md";
@@ -91,25 +91,9 @@ export async function nameOpinion(
   return path;
 }
 
-const isIgnored = (cwd: string, path: string) =>
-  git(cwd, "check-ignore", "-q", "--no-index", path).then(
-    () => true,
-    (error) => {
-      // Git has this code for a file that no rule ignores.
-      if ((codeOf(error) as unknown) === 1) return false;
-      throw error;
-    },
-  );
-
 const note = "# Ducky added the next line, for the designs of tasks.";
 
 const whole = `/${folder}/`;
-
-const rulesOf = (cwd: string) =>
-  git(
-    cwd,
-    ...["rev-parse", "--path-format=absolute", "--git-path", "info/exclude"],
-  );
 
 const linesOf = async (rules: string) =>
   (
@@ -133,16 +117,17 @@ const applies = (lines: string[], rule: string) =>
 // The folder can get files of the project after Ducky hid all of it. Then only the files
 // of these designs stay hidden. A rule that Ducky did not add stays.
 export async function narrowRules(
+  git: Git,
   cwd: string,
   commit: string,
   designs: string[],
 ) {
-  const rules = await rulesOf(cwd);
+  const rules = await git.excludeFile(cwd);
   await alone("rules " + rules, async () => {
     const lines = await linesOf(rules);
     const ours = lines[lines.lastIndexOf(whole) - 1] === note;
     if (!applies(lines, whole) || !ours) return;
-    if (!(await trackedAt(cwd, commit)).length) return;
+    if (!(await trackedAt(git, cwd, commit)).length) return;
     const files = [...new Set(designs)].map((path) => "/" + path);
     await addRules(rules, lines, ["!" + whole, ...files]);
   });
@@ -150,20 +135,21 @@ export async function narrowRules(
 
 // Makes Git ignore the file, on this Mac only. Answers why it does not.
 export async function hideSpec(
+  git: Git,
   cwd: string,
   path: string,
   // Tells whether the project has files in the folder.
   commit: string,
 ): Promise<string | undefined> {
-  if (await isIgnored(cwd, path)) return;
-  const rules = await rulesOf(cwd);
+  if (await git.isIgnored(cwd, path)) return;
+  const rules = await git.excludeFile(cwd);
   // The worktrees of a project share this file.
   return alone("rules " + rules, async () => {
-    const tracked = await trackedAt(cwd, commit);
+    const tracked = await trackedAt(git, cwd, commit);
     const rule = tracked.length ? "/" + path : whole;
     const lines = await linesOf(rules);
     if (!applies(lines, rule)) await addRules(rules, lines, [note, rule]);
-    if (!(await isIgnored(cwd, path)))
+    if (!(await git.isIgnored(cwd, path)))
       return `A rule of this project makes Git include ${path}, so the design would be in the pull request. Change this rule in .gitignore, then try again.`;
   });
 }
@@ -253,23 +239,16 @@ async function isUsual(worktree: string, main: string, name: string) {
 // The other files that Git ignores, so nothing else shows them. A folder outside that of
 // the design counts as one, because it can have thousands of files.
 export async function hiddenFiles(
+  git: Git,
   worktree: string,
   path: string,
   main: string,
 ) {
-  const list = async (...args: string[]) =>
-    (
-      await git(
-        worktree,
-        ...["ls-files", "--others", "--ignored", "--exclude-standard", "-z"],
-        ...args,
-      )
-    )
-      .split("\0")
-      .filter((name) => name && basename(name) !== ".DS_Store");
+  const shown = (names: string[]) =>
+    names.filter((name) => basename(name) !== ".DS_Store");
   const [beside, elsewhere] = await Promise.all([
-    list("--", folder),
-    list("--directory", "--no-empty-directory", "--", ".", `:!${folder}`),
+    git.ignoredIn(worktree, folder).then(shown),
+    git.ignoredOutside(worktree, folder).then(shown),
   ]);
   const usual = await Promise.all(
     elsewhere.map((name) => isUsual(worktree, main, name)),
@@ -278,20 +257,4 @@ export async function hiddenFiles(
     ...beside.filter((name) => name !== path),
     ...elsewhere.filter((_, n) => !usual[n]),
   ];
-}
-
-// The files with changes that are in no commit. Git shows no file that it ignores.
-export async function changedFiles(worktree: string) {
-  const { stdout } = await execute(
-    "git",
-    [
-      ...["--no-optional-locks", "status", "--porcelain", "-z"],
-      ...["--no-renames", "--untracked-files=all"],
-    ],
-    { ...options, cwd: worktree },
-  );
-  return stdout
-    .split("\0")
-    .filter(Boolean)
-    .map((row) => row.slice(3));
 }

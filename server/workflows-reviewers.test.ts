@@ -1,3 +1,4 @@
+import "../testing/setup.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
@@ -8,7 +9,6 @@ import { type Workflow } from "../shared/schema/workflows.ts";
 import { backUp, restore } from "./storage/backups.ts";
 import {
   automatic,
-  git,
   noteOf,
   reasonOf,
   review,
@@ -17,6 +17,7 @@ import {
   world,
   type World,
 } from "./workflows.fixture.ts";
+import { memory } from "./repositories.fixture.ts";
 
 // Bot 2 and Bot 5 post on GitHub, and Bot 6 does not.
 const team = (t: TestContext, ...bots: number[]) =>
@@ -51,8 +52,7 @@ for (const tool of ["paseo", "orca"] as const)
     for (const { prompt } of started) assert.ok(prompt.includes(headRefOid!));
     const places = w.state.agents.slice(1).map((a) => a.path);
     assert.equal(new Set(places).size, 2);
-    for (const path of places)
-      assert.equal(git(path!, "rev-parse", "HEAD").length, 40);
+    for (const path of places) assert.equal(memory.id(path!).length, 40);
     assert.deepEqual(await reviewsOf(w), ["working", "working"]);
 
     w.state.threads = [thread(501)];

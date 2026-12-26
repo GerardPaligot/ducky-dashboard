@@ -17,13 +17,8 @@ import { countChanges } from "./changes.ts";
 import { expandHome } from "./config.ts";
 import { accessTo, originProblem } from "./linked.ts";
 import { uncheckedTools, unreadOrigin } from "./messages.ts";
-import {
-  NotStarted,
-  git,
-  real,
-  uncommitted,
-  type Catalog,
-} from "./orchestrators/index.ts";
+import { type Git } from "./git.ts";
+import { NotStarted, real, type Catalog } from "./orchestrators/index.ts";
 import { type Projects, type Services } from "./services.ts";
 import { byKey, inBatches, type Late } from "./sources/cache.ts";
 import { alone, busy } from "./worktrees.ts";
@@ -102,76 +97,53 @@ const activityIn = (path: string, rows: Agent[]) =>
     .sort()
     .join(" ");
 
-const knownChanges = byKey(
-  (key) => uncommitted(key.split("\0")[0]),
-  examinedSeconds,
-  undefined,
-  1024,
-);
+type Files = { branch: string; base: string };
 
-// The uncommitted changes of a worktree.
-export const changesIn = (place: Place, rows: Agent[]) =>
-  knownChanges(keyOf(place, activityIn(place.path, rows)));
-
-const knownFiles = byKey(
-  (key) => {
-    const [path, , , , branch, base] = key.split("\0");
-    return countChanges(path, "origin/" + branch).catch(() =>
-      countChanges(path, base),
-    );
-  },
-  examinedSeconds,
-  undefined,
-  1024,
-);
-
-const filesIn = (place: Place, rows: Agent[], branch: string, base: string) =>
-  knownFiles(keyOf(place, activityIn(place.path, rows), branch, base));
-
-// The answer depends on the commit and on origin only, so it never expires.
-const knownAhead = byKey(
-  (key) => {
-    const [path, head] = key.split("\0");
-    return notOnOrigin(path, head);
-  },
-  Infinity,
-  undefined,
-  2048,
-);
-
-export const aheadOfOrigin = (place: Place) => knownAhead(keyOf(place));
-
-const knownCounts = byKey(
-  async (key) => {
-    const [path, head] = key.split("\0");
-    return Number(
-      await git(
-        path,
-        ...["rev-list", "--count", head],
-        ...["--not", "--remotes=origin"],
+function openExaminer(git: Git) {
+  const kept = <T>(
+    load: (...parts: string[]) => Promise<T>,
+    seconds: number,
+    limit: number,
+  ) => byKey((key) => load(...key.split("\0")), seconds, undefined, limit);
+  const changes = kept((path) => git.uncommitted(path), examinedSeconds, 1024);
+  const files = kept(
+    (path, _head, _origin, _activity, branch, base) =>
+      countChanges(git, path, "origin/" + branch).catch(() =>
+        countChanges(git, path, base),
       ),
-    );
-  },
-  Infinity,
-  undefined,
-  1024,
-);
-
-export const countAhead = (place: Place) => knownCounts(keyOf(place));
-
-// Prints a commit that no branch of origin has, or nothing.
-export const notOnOrigin = (path: string, head: string) =>
-  git(
-    path,
-    ...["rev-list", "--max-count=1", head],
-    ...["--not", "--remotes=origin"],
+    examinedSeconds,
+    1024,
   );
+  // These answers depend on the commit and on origin only, so they never expire.
+  const ahead = kept(git.beyondOrigin, Infinity, 2048);
+  const count = kept(git.countBeyondOrigin, Infinity, 1024);
+  return {
+    // The uncommitted changes of a worktree.
+    changes: (place: Place, rows: Agent[]) =>
+      changes(keyOf(place, activityIn(place.path, rows))),
+    // How many files differ from the branch.
+    files: (place: Place, rows: Agent[], { branch, base }: Files) =>
+      files(keyOf(place, activityIn(place.path, rows), branch, base)),
+    // A commit that no branch of origin has, or nothing.
+    ahead: (place: Place) => ahead(keyOf(place)),
+    countAhead: (place: Place) => count(keyOf(place)),
+  };
+}
+
+const examiners = new WeakMap<Git, ReturnType<typeof openExaminer>>();
+
+// What was read lately, which everything that uses the same Git shares.
+export function examinerOf(git: Git) {
+  const examiner = examiners.get(git) ?? openExaminer(git);
+  examiners.set(git, examiner);
+  return examiner;
+}
 
 // Finds the work that GitHub does not have, and the agent that can send it.
 // `sent` holds the agents whose worktree has nothing left. A worktree that could
 // not be read is in neither.
 export async function readWork(
-  services: Pick<Services, "readBranch">,
+  services: Pick<Services, "git" | "readBranch">,
   projects: Projects,
   catalog: Catalog,
   rows: Agent[],
@@ -180,6 +152,8 @@ export async function readWork(
   sending?: { requestId: string },
   late?: Late,
 ) {
+  const { git } = services;
+  const examiner = examinerOf(git);
   const unsent = new Map<string, Unsent>();
   const sent = new Set<string>();
   const assignments = projects.allAssignments();
@@ -227,8 +201,8 @@ export async function readWork(
       const place = { path, head, origin };
       const agents = places.get(path)!;
       const local = await Promise.all([
-        sending ? uncommitted(path) : changesIn(place, rows),
-        sending ? notOnOrigin(path, head) : aheadOfOrigin(place),
+        sending ? git.uncommitted(path) : examiner.changes(place, rows),
+        sending ? git.beyondOrigin(path, head) : examiner.ahead(place),
       ]).catch(() => undefined);
       if (!local) return;
       const [changes, ahead] = local;
@@ -244,9 +218,9 @@ export async function readWork(
       }
       const agent = ownerOf(agents, assignments);
       if (!agent) return;
-      const files = await filesIn(place, rows, branch, base).catch(
-        () => undefined,
-      );
+      const files = await examiner
+        .files(place, rows, { branch, base })
+        .catch(() => undefined);
       if (files === undefined) return;
       unsent.set(agent.id, {
         repository,

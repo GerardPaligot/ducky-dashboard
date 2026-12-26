@@ -19,10 +19,8 @@ import { launch, type Planning } from "./launch.ts";
 import { findLinked } from "./linked.ts";
 import { toolNames } from "./messages.ts";
 import {
-  contains,
   defaultBranch,
   fetchDefault,
-  hasBranch,
   type Catalog,
 } from "./orchestrators/index.ts";
 import { type Projects, type Services } from "./services.ts";
@@ -69,6 +67,7 @@ export function createPlanner(
     catalog: Catalog,
   ) => Promise<Snapshot>,
 ) {
+  const { git } = services;
   // The fetches that did not begin yet. Plans that are ready together share one,
   // and Git refuses two at the same time.
   const queued = new Map<string, ReturnType<typeof fetchDefault>>();
@@ -77,7 +76,7 @@ export function createPlanner(
     if (known) return known;
     const next = alone("fetch " + sourceId, () => {
       queued.delete(sourceId);
-      return fetchDefault(sourceId);
+      return fetchDefault(git, sourceId);
     });
     queued.set(sourceId, next);
     return next;
@@ -203,7 +202,9 @@ export function createPlanner(
           stop(`#${condition.number} was closed without a merge.`),
           pr.title,
         );
-      const main = await defaultBranch(project.sourceId).catch(() => undefined);
+      const main = await defaultBranch(git, project.sourceId).catch(
+        () => undefined,
+      );
       if (main === undefined) return answer(unchecked("Git"), pr.title);
       if (!main)
         return answer(
@@ -251,7 +252,7 @@ export function createPlanner(
     };
     if (catalog.agents.some((a) => a.launchId === id)) return again;
     try {
-      if (await hasBranch(sourceId, launchBranch(id))) return again;
+      if (await git.hasBranch(sourceId, launchBranch(id))) return again;
       const latest = await update(sourceId);
       return "reason" in latest ? stop(latest.reason) : { kind: "ready" };
     } catch {
@@ -315,11 +316,13 @@ export function createPlanner(
     const catalog = await directory();
     const { verdict, project } = await judge(plan, catalog);
     if (verdict.kind !== "ready" || !project) return verdict;
-    const main = await defaultBranch(project.sourceId).catch(() => undefined);
+    const main = await defaultBranch(git, project.sourceId).catch(
+      () => undefined,
+    );
     if (main === undefined) return unchecked("Git");
     if (
       verdict.commit &&
-      !(main && (await contains(project.sourceId, main, verdict.commit)))
+      !(main && (await git.contains(project.sourceId, main, verdict.commit)))
     )
       return wait("The merge is not in the default branch on GitHub yet.");
     const release = services.updates ? services.updates.hold() : () => {};

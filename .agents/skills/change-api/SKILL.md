@@ -30,4 +30,6 @@ Launches must stay safe to retry. The request ID is reserved in SQLite before th
 
 Tables are in `server/storage/`, one file for each topic, listed in `index.ts`. The database holds the owner's real data. To change the schema, add tables or columns, or copy the file with `VACUUM INTO` before a rewrite, as `projects.ts` does. Test the upgrade from the previous schema. Deleting rows that the user asked to remove is fine. Delete the launch records that point to them in the same transaction.
 
+Test a route that reads a repository with the one in memory. See [Git in the tests](../../docs/quality.md#git-in-the-tests).
+
 Finish with the `verify-ducky` skill.
