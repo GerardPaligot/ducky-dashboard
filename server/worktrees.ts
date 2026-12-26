@@ -12,6 +12,8 @@ import { type OrchestratorId } from "../shared/schema/tools.ts";
 import { uncheckedTools } from "./messages.ts";
 import {
   cleanCheckout,
+  defaultBranch,
+  git,
   worktrees,
   type Catalog,
 } from "./orchestrators/index.ts";
@@ -26,21 +28,22 @@ export const busy = (
   occupied({ agents: catalog.agents, assignments, publications }, id) ||
   catalog.working.some((path) => path === id || path.startsWith(id + sep));
 
-// Finds the worktree on the branch of a pull request that a new agent can share.
-export async function findWorktree(
+type Shared = { id: string; handle: string; agents: string[] };
+
+// Finds the worktree on a branch that a new agent can share.
+async function findShared(
   catalog: Catalog,
   sourceId: string,
-  pr: PR,
+  branch: string,
   tool: OrchestratorId,
   assignments: Assignment[],
   publications: Publication[],
-): Promise<
-  { id: string; handle: string; agents: string[] } | { reason: string }
-> {
-  if (!canFixFeedback(pr)) return { reason: worktreeReasons.branch };
+  // Why its commit is not the one to start from.
+  misfit: (id: string, head: string) => Promise<string | undefined>,
+): Promise<Shared | { reason: string }> {
   const all = await worktrees(sourceId).catch(() => null);
   if (!all) return { reason: worktreeReasons.unreadable };
-  const found = [...all].find(([, { branch }]) => branch === pr.branch);
+  const found = [...all].find(([, tree]) => tree.branch === branch);
   if (!found) return { reason: worktreeReasons.none };
   const [id, { head, main }] = found;
   if (main || id === sourceId) return { reason: worktreeReasons.main };
@@ -49,11 +52,68 @@ export async function findWorktree(
     return { reason: worktreeReasons.occupied };
   const handle = catalog.workspaces.get(id)?.handles[tool];
   if (!handle) return { reason: unknownWorktree(tool) };
-  if (head !== pr.headRefOid) return { reason: worktreeReasons.behind };
+  const reason = await misfit(id, head);
+  if (reason) return { reason };
   if (!(await cleanCheckout(id))) return { reason: worktreeReasons.dirty };
   const agents = catalog.agents.filter((a) => a.workspace.id === id);
   return { id, handle, agents: agents.map((a) => a.id) };
 }
+
+// The one on the branch of a pull request.
+export const findWorktree = async (
+  catalog: Catalog,
+  sourceId: string,
+  pr: PR,
+  tool: OrchestratorId,
+  assignments: Assignment[],
+  publications: Publication[],
+) =>
+  canFixFeedback(pr)
+    ? findShared(
+        catalog,
+        sourceId,
+        pr.branch,
+        tool,
+        assignments,
+        publications,
+        async (_, head) =>
+          head === pr.headRefOid ? undefined : worktreeReasons.behind,
+      )
+    : { reason: worktreeReasons.branch };
+
+export const hasCommits =
+  "It has a commit that the default branch does not have.";
+
+// The one where a designer worked, for the builder that gets its branch.
+export const findDesigned = (
+  catalog: Catalog,
+  sourceId: string,
+  branch: string,
+  tool: OrchestratorId,
+  assignments: Assignment[],
+  publications: Publication[],
+) =>
+  findShared(
+    catalog,
+    sourceId,
+    branch,
+    tool,
+    assignments,
+    publications,
+    async (id, head) => {
+      const own = await defaultBranch(sourceId)
+        .then((base) =>
+          git(
+            id,
+            ...["rev-list", "--max-count=1", head],
+            ...["--not", "refs/remotes/" + base],
+          ),
+        )
+        .catch(() => null);
+      if (own === null) return worktreeReasons.unreadable;
+      if (own) return hasCommits;
+    },
+  );
 
 const queues = new Map<string, Promise<void>>();
 

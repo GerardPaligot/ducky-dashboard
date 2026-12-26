@@ -58,6 +58,7 @@ const agentAlerts: ActivityKind[] = [
   "agent-failed",
   "agent-waiting",
   "agent-finished",
+  "design-ready",
   "plan-started",
   "plan-attention",
   "project-missing",

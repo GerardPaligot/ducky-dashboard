@@ -275,7 +275,7 @@ export function createProgress(
           .flatMap((a) => {
             const repository = repositories.get(a.projectId);
             return repository
-              ? [want(repository, launchBranch(a.requestId))]
+              ? [want(repository, launchBranch(a.branchOf ?? a.requestId))]
               : [];
           }),
       ],

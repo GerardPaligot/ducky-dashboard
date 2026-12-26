@@ -30,10 +30,11 @@ export const profiles = [
   {
     id: "architect",
     label: "dstack:architect",
-    job: "Compare designs",
+    job: "Design a task",
     bot: "Designer",
     picture: "turtle",
-    description: "Compare designs and recommend an approach. Do not edit code.",
+    description:
+      "Find how to solve a task and recommend an approach. Do not edit code.",
     requiresPR: false,
     edits: false,
     review: false,

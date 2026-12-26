@@ -1,0 +1,177 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  countWords,
+  defaultFormat,
+  designLabel,
+  fileBlank,
+  fillFile,
+  isOpen,
+  needsReview,
+  speaksFor,
+} from "./designs.ts";
+import { launchPrompt } from "./launch.ts";
+import { type DesignState, type ShownDesign } from "./schema/designs.ts";
+import { type LaunchRequest } from "./schema/launch.ts";
+
+const projectId = "11111111-1111-4111-8111-111111111111";
+const at = "2026-01-02T10:00:00.000Z";
+const version = "a".repeat(64);
+
+const states: DesignState[] = [
+  { kind: "working" },
+  { kind: "working", unread: true },
+  { kind: "review", version, words: 12 },
+  { kind: "missing", reason: "The file is empty." },
+  { kind: "approved", at },
+  { kind: "skipped", at },
+  { kind: "stopped", at },
+];
+
+const prompt = (more: Partial<LaunchRequest>, taskId = "example/app#1") =>
+  launchPrompt(
+    {
+      ...{ requestId: projectId, projectId, taskId, orchestrator: "paseo" },
+      ...{ profile: "auto", provider: "codex", instructions: "" },
+      ...more,
+    },
+    {
+      ...{ agents: [], tasks: [], prs: [], issues: [], errors: {} },
+      projects: [
+        {
+          ...{ id: projectId, name: "App", repository: "example/app" },
+          ...{ sourceId: "/app", workspaceId: "/app", workspaceName: "Main" },
+          tasks: { tracker: "github" },
+        },
+      ],
+    },
+  );
+
+const write = (instructions = "") =>
+  prompt({
+    ...{ profile: "architect", instructions },
+    design: { kind: "write", format: defaultFormat },
+    bot: { id: projectId, instructions: "Speak plainly." },
+  });
+
+test("A designer writes only its file, in the format of its bot", () => {
+  const text = write();
+  assert.match(
+    text,
+    /^\$dstack:architect Write a short tech design\. Do not build it\./,
+  );
+  assert.ok(text.includes(defaultFormat));
+  for (const rule of [
+    /Read GitHub issue https:\/\/github\.com\/example\/app\/issues\/1 with gh\./,
+    /isolated worktree starts at origin\/HEAD/,
+    /Change no other file, also no \.gitignore, and commit nothing/,
+    /If it exists before you start, stop/,
+    /Do not publish, push/,
+  ])
+    assert.match(text, rule);
+  // It opens no pull request.
+  assert.doesNotMatch(text, /Fixes #1|pull request|undefined/);
+  assert.match(
+    prompt({ design: { kind: "write", format: "One line." } }),
+    /One line\./,
+  );
+});
+
+test("A direction replaces the comparison of two approaches, and comes last", () => {
+  assert.match(write(), /Compare two approaches and recommend one/);
+  assert.doesNotMatch(write(), /direction/);
+  const text = write("Keep the list.");
+  assert.doesNotMatch(text, /Compare two approaches/);
+  assert.match(text, /serious problem in it, say so in the design/);
+  assert.match(
+    text,
+    /Speak plainly\.\nThe direction of the owner:\nKeep the list\.$/,
+  );
+});
+
+test("A builder follows the design in the same worktree, and never names the file outside", () => {
+  const text = prompt({ design: { kind: "follow" } });
+  for (const rule of [
+    /git fetch origin.*git merge --ff-only --no-overwrite-ignore origin\/HEAD/,
+    /Then read the tech design in `<file of the design>`\. The owner approved it, so follow it/,
+    /In the pull request, say where your work departs from it/,
+    /Never name or link this file in the pull request/,
+    /Fixes #1/,
+  ])
+    assert.match(text, rule);
+  assert.doesNotMatch(text, /worktree starts at|shared with other agents/);
+});
+
+test("Without a design, the builder works from the task and hears of no file", () => {
+  const text = prompt({ design: { kind: "without" } });
+  assert.match(text, /ended without a design, so work from the task/);
+  assert.match(text, /git merge --ff-only/);
+  assert.ok(!text.includes(fileBlank));
+  assert.doesNotMatch(text, /link this file/);
+});
+
+test("Ducky fills in every place of the file, whatever its name", () => {
+  const text = `Read ${fileBlank}. Then keep ${fileBlank}.`;
+  assert.equal(
+    fillFile(text, "specs/a.md"),
+    "Read specs/a.md. Then keep specs/a.md.",
+  );
+});
+
+test("Words are counted as an editor does", () => {
+  assert.equal(countWords(""), 0);
+  assert.equal(countWords("  # Plan\n\nKeep  it\tsmall.\n"), 5);
+});
+
+test("A design is open until the owner decides, and asks for them once the designer ended", () => {
+  const kinds = (matches: (d: { state: DesignState }) => boolean) =>
+    states.filter((state) => matches({ state })).map((s) => s.kind);
+  assert.deepEqual(kinds(isOpen), ["working", "working", "review", "missing"]);
+  assert.deepEqual(kinds(needsReview), ["review", "missing"]);
+});
+
+test("A design speaks for its designer, except for a question and for later work", () => {
+  const shown = (state: DesignState): ShownDesign => ({
+    ...{ id: projectId, projectId, taskId: "1", title: "Task" },
+    ...{ path: "specs/task.md", createdAt: at, state },
+    designer: { agentId: "a", orchestrator: "paseo" },
+    builder: { requestId: projectId },
+  });
+  const speaks = (
+    state: DesignState,
+    more: Partial<Parameters<typeof speaksFor>[0]> = {},
+  ) =>
+    speaksFor({ id: "a", status: "done", updatedAt: at, ...more }, [
+      shown(state),
+    ]);
+  const later = { updatedAt: "2026-01-02T10:00:01.000Z" };
+  for (const state of states) {
+    assert.ok(speaks(state), state.kind);
+    assert.ok(!speaks(state, { status: "waiting" }), state.kind);
+    assert.ok(!speaks(state, { id: "b" }), state.kind);
+    assert.equal(speaks(state, later), !("at" in state), state.kind);
+  }
+  assert.ok(!speaksFor({ id: "a", status: "done", updatedAt: at }));
+});
+
+test("The label of a design says when it waits for the owner", () => {
+  assert.deepEqual(
+    states.map((state) => designLabel(state).label),
+    [
+      ...["Writing the design", "Writing the design", "Design to review"],
+      ...["No design", "Design approved", "Started without a design"],
+      "Design stopped",
+    ],
+  );
+  const changed = designLabel({ kind: "approved", at, changed: true });
+  assert.deepEqual(
+    [changed.tone, changed.label],
+    ["waiting", "Design changed"],
+  );
+  assert.equal(designLabel(states[3]).detail, "The file is empty.");
+  for (const state of [states[2], states[3]])
+    assert.equal(
+      designLabel({ ...state, failed: true } as DesignState).tone,
+      "failed",
+    );
+});

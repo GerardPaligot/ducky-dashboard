@@ -44,12 +44,16 @@ export const taskReferences = (text: string) => [
   ...issueReferences(text),
 ];
 
-export function taskInstruction(id: string) {
-  if (trackerOf(id) === "asana")
-    return "Read Asana task " + id + " with asana-cli.";
-  return `Read GitHub issue ${issueUrl(id)} with gh.
+export const readTask = (id: string) =>
+  trackerOf(id) === "asana"
+    ? "Read Asana task " + id + " with asana-cli."
+    : `Read GitHub issue ${issueUrl(id)} with gh.`;
+
+export const taskInstruction = (id: string) =>
+  trackerOf(id) === "asana"
+    ? readTask(id)
+    : `${readTask(id)}
 If you open a pull request, put \`Fixes #${id.split("#")[1]}\` in its description.`;
-}
 
 export const taskLabel = (id: string) =>
   trackerOf(id) === "asana" ? "Asana " + id : id;

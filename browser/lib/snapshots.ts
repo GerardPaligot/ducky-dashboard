@@ -8,6 +8,7 @@ import { useTask } from "./task.ts";
 import {
   agentEntry,
   busyTasks,
+  designEntry,
   issueEntry,
   key,
   planEntry,
@@ -32,6 +33,7 @@ export const entriesOf = ({
   issues,
   plans,
   workflows,
+  designs,
 }: Snapshot) => [
   ...agents.map(agentEntry),
   ...tasks.map(taskEntry),
@@ -39,6 +41,7 @@ export const entriesOf = ({
   ...issues.map(issueEntry),
   ...(plans?.list ?? []).map(planEntry),
   ...(workflows?.runs ?? []).map(runEntry),
+  ...(designs ?? []).map(designEntry),
 ];
 
 // Ducky starts a refresh 14 seconds after the last one. This asks for its result as
@@ -104,6 +107,10 @@ export function useSnapshots(projectId?: string, taskId?: string) {
   const listed = projectId
     ? (project && !detail.isError && detail.data) || empty
     : data;
+  const isHere = (item: { projectId: string; taskId: string }) =>
+    !projectId ||
+    item.projectId === projectId ||
+    listed.tasks.some((t) => t.id === item.taskId);
   // Only the overview knows every agent of a worktree or a pull request.
   const known: Snapshot = {
     ...listed,
@@ -118,13 +125,9 @@ export function useSnapshots(projectId?: string, taskId?: string) {
     },
     workflows: data.workflows && {
       ...data.workflows,
-      runs: data.workflows.runs.filter(
-        (r) =>
-          !projectId ||
-          r.projectId === projectId ||
-          listed.tasks.some((t) => t.id === r.taskId),
-      ),
+      runs: data.workflows.runs.filter(isHere),
     },
+    designs: data.designs?.filter(isHere),
     agents: listed.agents.map((a) => {
       const latest = data.agents.find((b) => b.id === a.id);
       if (!latest) return a;
@@ -209,9 +212,13 @@ export function useSnapshots(projectId?: string, taskId?: string) {
     locate(old: Entry) {
       const here = findEntry(shown, key(old));
       const everywhere = findEntry(data, key(old));
-      // The overview knows every plan and workflow, so their panel is the same
-      // everywhere.
-      if (old.kind === "Plan" || old.kind === "Workflow")
+      // The overview knows every plan, workflow and design, so their panel is the
+      // same everywhere.
+      if (
+        old.kind === "Plan" ||
+        old.kind === "Workflow" ||
+        old.kind === "Design"
+      )
         return { entry: everywhere, data, elsewhere: false };
       // A stack can lead from a project to a pull request that only the
       // overview has.

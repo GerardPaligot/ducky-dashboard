@@ -82,8 +82,10 @@ export function createAgents(projects: Projects, markChats: Chats["mark"]) {
           a.worktreeId
             ? joined(a)
             : launched(
-                a.requestId,
+                // The worktree of a designer has the branch of its builder.
+                (a.orchestrator === "orca" && a.branchOf) || a.requestId,
                 (agent) =>
+                  !(a.branchOf && isTaken(agent, a)) &&
                   // An Orca launch id comes from the branch, which a Paseo launch also names.
                   a.orchestrator === agent.orchestrator &&
                   (!agent.taskId || agent.taskId === a.taskId) &&

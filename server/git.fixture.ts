@@ -6,9 +6,9 @@ import { promisify } from "node:util";
 // the answer. Import this before the server, which takes `execFile` when it loads.
 
 const questions =
-  /^(worktree list|rev-parse|remote get-url|for-each-ref|merge-base|rev-list|symbolic-ref( --quiet| --short)* [^-\s]\S*$)( |$)/;
+  /^(worktree list|rev-parse|remote get-url|for-each-ref|ls-tree|merge-base|rev-list|symbolic-ref( --quiet| --short)* [^-\s]\S*$)( |$)/;
 // The files change without Git, so these are always asked.
-const aboutFiles = /^(status|diff|ls-files)( |$)/;
+const aboutFiles = /^(status|diff|ls-files|check-ignore)( |$)/;
 
 const command = (args: string[]) =>
   args.join(" ").replace(/^((-c \S+|--no-optional-locks) )+/, "");

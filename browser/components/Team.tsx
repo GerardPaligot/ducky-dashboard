@@ -6,9 +6,9 @@ import { Round } from "./BotTag.tsx";
 import { CommenterNote } from "./Commenter.tsx";
 import { type useNextSteps } from "./NextSteps.tsx";
 
-type Mate = { name: string; picture?: Picture };
+export type Mate = { name: string; picture?: Picture };
 
-const you: Mate = { name: "You" };
+export const you: Mate = { name: "You" };
 
 // Who continues after a launch, in the order of the work, until it comes back to the
 // owner.
@@ -113,7 +113,7 @@ export function Team({
   );
 }
 
-const Step = ({ who, children }: { who: Mate; children: ReactNode }) => (
+export const Step = ({ who, children }: { who: Mate; children: ReactNode }) => (
   <li>
     <span className="member">
       <Round picture={who.picture}>

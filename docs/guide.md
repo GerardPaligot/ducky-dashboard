@@ -116,10 +116,11 @@ Try the [sample task](http://127.0.0.1:4179/?demo#projects/browser/tasks/1000) f
 1. In a linked project, open a task and choose **New agent**. The title of the form is the title of the task.
 2. Under **Who takes this task?**, choose the card of a [bot](#create-the-bots-of-a-project). Only the bots that can do this work have a card. If there is only one, it is already chosen. If there is none, choose **Create a bot**. The form keeps what you wrote.
 3. If the [workflow](#let-the-bots-continue-the-work-of-each-other) of the project is on, look at **Then the team continues**. It shows who does each step after this bot, and which steps are yours.
-4. If the bot needs to know something else, such as a constraint, a file or a link, write it. The field is required only for a bot that follows its instructions and has none.
-5. To change something for this time only, open **Details**. It has the start, now or [later](#plan-an-agent-for-later), the orchestrator, the account, the model, the reasoning level, and the parent and subtask IDs. The bot does not change. The line of **Details** marks each choice that differs from the bot. If something there needs you, **Details** opens by itself.
-6. Choose **See the full prompts** to check what each agent will receive. There is one tab for each step. A prompt has the instructions of the bot, then yours. If it is too long, the form says by how much and does not start.
-7. Choose **Start**, followed by the name of the bot. Ducky creates an isolated worktree from `origin/HEAD` and starts the agent there. If the button is off, the reason is next to it.
+4. For a task that needs thought, turn on [**Start with a design**](#start-a-task-with-a-design). You then approve a short design before the bot starts.
+5. If the bot needs to know something else, such as a constraint, a file or a link, write it. The field is required only for a bot that follows its instructions and has none.
+6. To change something for this time only, open **Details**. It has the start, now or [later](#plan-an-agent-for-later), the orchestrator, the account, the model, the reasoning level, and the parent and subtask IDs. The bot does not change. The line of **Details** marks each choice that differs from the bot. If something there needs you, **Details** opens by itself.
+7. Choose **See the full prompts** to check what each agent will receive. There is one tab for each step. A prompt has the instructions of the bot, then yours. If it is too long, the form says by how much and does not start.
+8. Choose **Start**, followed by the name of the bot. Ducky creates an isolated worktree from `origin/HEAD` and starts the agent there. If the button is off, the reason is next to it.
 
 Setup scripts and agent instructions can change local files. The task panel lists multiple agents, their status, linked PRs and recent activity. Choose **Open in Paseo** or **Open in Orca** to continue the session in the desktop app. Select a running Paseo agent to request a stop.
 
@@ -137,7 +138,7 @@ A bot is a name, a picture, one job, a way to start and its own instructions. Tr
 | ------------------------------ | ---------------------------------------------------------------------------------- |
 | Implement a task               | Implement and check the task.                                                      |
 | Improve performance            | [Measure a slowdown](#improve-and-review-performance), and keep only proven gains. |
-| Compare designs                | Compare designs before any code.                                                   |
+| Design a task                  | [Write a short tech design](#start-a-task-with-a-design) before any code.          |
 | Challenge a design or a change | Run more reviewers, and report only proven findings.                               |
 | Review a pull request          | Read the change, and [post comments](#post-the-review-on-github) if you allow it.  |
 | Review performance             | [Report the slowdowns](#improve-and-review-performance) that a pull request adds.  |
@@ -162,6 +163,44 @@ Ducky stores bots on your Mac, so your paired devices have them too. Two links t
 A run of a task from **Up next** or the search uses the bots of its project. In a run without a project, each job has a card. Under **Details**, **Save defaults** stores the provider, model and reasoning for this job and orchestrator in this browser. **Reset defaults** restores Codex with provider defaults. Demo settings stay separate.
 
 Ducky stores assignments locally in the project database. If a launch remains pending or unconfirmed, check the orchestrator before starting another agent. Retrying in the same form uses the same launch ID. Opening a new form creates a new ID.
+
+### Start a task with a design
+
+For a task that needs thought, a bot first writes a short tech design. Nothing is built before you approve it, and the bot that builds the task follows exactly the version that you approved. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/recipes), with **Plan the meals of a week**.
+
+To start:
+
+1. Open a task, choose **New agent** and choose the bot that builds it. It needs a job that writes code from a task, such as **Implement a task**.
+2. Turn on **Start with a design**. It is off each time the form opens. Below, you see who writes the design, that you edit and approve it, and who builds from it. If the project has no bot with the job **Design a task**, choose **Create a bot**. The form keeps what you wrote. If it has several, choose one.
+3. Under **Which direction should Sage take?**, where Sage is the name of your bot, write the approach that you expect or one to avoid. You can leave it empty. The bot then compares two approaches and recommends one. If you turn the switch off, the form gives back what you wrote before.
+4. Choose **Start Sage**. The two bots work in the same worktree, one after the other, so they need the same tool. If they do not have it, the form says so, and **Details** changes one of them for this time. A start with a design cannot be planned for later.
+
+The task says **Writing the design**. When the design is ready, the task is in **Needs attention** with **Design to review**, and you receive one notification. If the bot has a question, answer it in Paseo or Orca.
+
+To review, open the task:
+
+- **Design** shows the latest text of the file and its path. If it has more than 500 words, it says how many. You can still approve it.
+- To change the design, edit the file, or ask the bot in its conversation. With Orca, **Open the file in Orca** opens it on your Mac. With Paseo, open the bot, or choose **Copy the path**. While the bot works, you cannot approve.
+- **Copy the text** also works on a paired device. Share the design with your team as you like. Ducky never posts or sends it.
+- **Approve and start Cook** starts the builder with the text on screen. Only this click starts it. If the file changed since the page showed it, nothing starts and you see the new version.
+- **Stop here** ends the design, and the builder does not start.
+- If the bot ended without a file that Ducky can show, the task says **No design** and why. Open the bot, start the builder without a design, or stop.
+- If the run of the bot failed, the task says **Designer failed**. Its design may not be complete.
+- If something prevents the start, the page says what. For example, the bot changed another file or made a commit. The page also names the other files that the bot wrote in `specs`, where Git does not show them.
+
+The builder, the next steps and the settings are those that you chose at the start. If you changed or deleted one of these bots since, the page says so before you approve. The builder first gets the latest default branch, then reads the design. In its pull request, it says where its work departs from the design. The [workflow](#let-the-bots-continue-the-work-of-each-other) then continues as usual. Its 14 days start with the builder.
+
+After the approval, Ducky keeps a copy. Choose **Read the approved design** in the task, also when its worktree is gone. If the file changes, the task says **Design changed**. **Approve this version** replaces the copy, once the designer is done. The builder is not told about it. If you later stop a new design of the same task, you can still read the one that you approved.
+
+The design is a Markdown file in the folder `specs` of the worktree. Its name comes from the task. Git ignores it, so it is not in the pull request. If your project does not ignore it yet, Ducky adds a rule to the local file `.git/info/exclude`, and never changes `.gitignore`. [**Worktrees**](#find-forgotten-work-and-clean-up-worktrees) keeps the worktree while its design, or a later change of it, waits for you.
+
+To change the format of the designs of a project:
+
+1. Open the project, choose **Bots**, then the bot with the job **Design a task**, then **Change**.
+2. Edit **Format of the design**. It starts with a format of about one page: the problem, the recommended approach, the questions to decide, the notes and the tests.
+3. Choose **Save bot**. The new format applies to the next designs. If it is too long for the prompt, the form says by how much and does not save it. **Use the default format** brings the first one back.
+
+In a run without a project, a bot does not write a file. The job **Design a task** then answers in its conversation.
 
 ### Improve and review performance
 
@@ -466,13 +505,13 @@ You lose what changed in Ducky since that copy, such as project links and paired
 
 1. On an iPhone or iPad, open Ducky in Safari and choose **Share**, then **Add to Home Screen**. Open Ducky from its icon and pair it again, because it does not share Safari's access. Other browsers can skip this step.
 2. On the device, open **Devices** and choose **Turn on notifications**. A first notification confirms that it works.
-3. Choose what to receive. **Agents** covers a run that finishes, fails or needs input, a planned agent that starts or needs you, a workflow that is ready or stops, and a project whose workflows wait for you. **Pull requests** covers failed CI, new conflicts, requested changes and requests for your review. If Paseo or Orca already notify you about agents, turn **Agents** off.
+3. Choose what to receive. **Agents** covers a run that finishes, fails or needs input, a planned agent that starts or needs you, a design to review, a workflow that is ready or stops, and a project whose workflows wait for you. **Pull requests** covers failed CI, new conflicts, requested changes and requests for your review. If Paseo or Orca already notify you about agents, turn **Agents** off.
 
 Your Mac must be awake. It checks for changes every minute and sends each notification, encrypted, through Apple's, Google's, Mozilla's or Microsoft's service. Titles are left out unless you choose **Show titles**. Removing a device also stops its notifications.
 
 ## See what changed while you were away
 
-After 15 minutes without using Ducky, **Overview** starts with **Since you left**. It lists the latest change of each agent, pull request and task: finished or failed runs, CI failures, new conflicts, reviews, merged pull requests, new tasks, planned agents that started or need you, workflows that are ready or stopped, and projects whose workflows wait for you. Linking a project does not list the tasks it already has. Choose **Dismiss** to clear it. Each browser keeps its own list. Ducky keeps seven days of changes, and shows the latest 100.
+After 15 minutes without using Ducky, **Overview** starts with **Since you left**. It lists the latest change of each agent, pull request and task: finished or failed runs, CI failures, new conflicts, reviews, merged pull requests, new tasks, planned agents that started or need you, designs to review, workflows that are ready or stopped, and projects whose workflows wait for you. Linking a project does not list the tasks it already has. Choose **Dismiss** to clear it. Each browser keeps its own list. Ducky keeps seven days of changes, and shows the latest 100.
 
 ## Read an agent's answer
 

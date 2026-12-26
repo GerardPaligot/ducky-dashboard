@@ -4,6 +4,7 @@ import {
   CircleDashed,
   CircleX,
   Clock,
+  DraftingCompass,
   GitPullRequest,
   Inbox,
   Workflow,
@@ -40,6 +41,7 @@ import {
   type QueueItem,
 } from "../lib/work.ts";
 import { activityLabels } from "../../shared/attention.ts";
+import { designLabel, isOpen } from "../../shared/designs.ts";
 import {
   progressLabel,
   progressOf,
@@ -65,7 +67,9 @@ function Subtitle({ entry, data }: { entry: Entry; data: Snapshot }) {
   const detail =
     entry.kind === "Plan"
       ? planStatus(entry.value, false).detail
-      : entry.kind === "Workflow" && runLabel(entry.value).detail;
+      : entry.kind === "Workflow"
+        ? runLabel(entry.value).detail
+        : entry.kind === "Design" && designLabel(entry.value.state).detail;
   return detail ? <span className="agent-tasks">{detail}</span> : null;
 }
 
@@ -91,7 +95,9 @@ export function Attention({
                 ? Clock
                 : entry.kind === "Workflow"
                   ? Workflow
-                  : GitPullRequest;
+                  : entry.kind === "Design"
+                    ? DraftingCompass
+                    : GitPullRequest;
       return (
         <div className="session" key={key(entry)}>
           <button className="row attention" onClick={() => open(entry)}>
@@ -125,8 +131,8 @@ export function Attention({
 function cardLabel(entry: Entry, data: Snapshot) {
   if (entry.kind === "Plan")
     return orchestratorNames[entry.value.request.orchestrator];
-  if (entry.kind === "Workflow")
-    return projectFor(entry, data)?.name ?? "Workflow";
+  if (entry.kind === "Workflow" || entry.kind === "Design")
+    return projectFor(entry, data)?.name ?? entry.kind;
   if (entry.kind !== "Agent") return label(entry, data);
   const { provider, prNumber, prRepository } = entry.value;
   return prNumber
@@ -196,6 +202,8 @@ export function Board({
     for (const assignment of data.assignments ?? [])
       if (assignment.taskId && assignment.status !== "failed")
         assigned.add(assignment.taskId);
+    for (const design of (data.designs ?? []).filter(isOpen))
+      assigned.add(design.taskId);
     const tasks = data.tasks.flatMap((task): QueueItem[] => {
       const entry = taskEntry(task);
       const note = taskNote(task, data, busy);

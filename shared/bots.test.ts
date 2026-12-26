@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { botOf } from "./bots.ts";
+import { botOf, botProblem, formatExcess, sameBot } from "./bots.ts";
 import { launchStarts } from "./cleared.ts";
-import { type Bot } from "./schema/bots.ts";
+import { defaultFormat } from "./designs.ts";
+import { bot as savedBot, botRequest, type Bot } from "./schema/bots.ts";
 import { type Assignment } from "./schema/launch.ts";
 
 const bot = (name: string, more: Partial<Bot> = {}): Bot => ({
@@ -33,4 +34,70 @@ test("The reason of a cleared agent names a bot without its job", () => {
     launchStarts([launch(more)], [])[0].what;
   assert.equal(says({ botId: "one" }), "you started a bot");
   assert.equal(says({}), "you started dstack:auto");
+});
+
+test("Two copies of a bot are the same while they start the same agent", () => {
+  const one = bot("one");
+  assert.ok(sameBot(one, { ...one, name: "New name", picture: "dog" }));
+  const { settings } = one;
+  for (const change of [
+    { job: "reviewer" },
+    { instructions: "Be brief." },
+    { comments: true },
+    { createsIssues: true },
+    { format: "One line." },
+    { settings: { ...settings, orchestrator: "orca" } },
+    { settings: { ...settings, account: "other" } },
+    { settings: { ...settings, provider: "claude" } },
+    { settings: { ...settings, model: "large" } },
+    { settings: { ...settings, model: "large", reasoning: "high" } },
+  ] as Partial<Bot>[])
+    assert.ok(!sameBot(one, { ...one, ...change }), JSON.stringify(change));
+});
+
+test("A launch with a design refuses another format than the one of its bot", () => {
+  const designer = bot("one", { job: "architect" });
+  const start = (format: string) => ({
+    bot: { id: "one", instructions: "" },
+    profile: "architect" as const,
+    design: { kind: "write" as const, format },
+  });
+  const problem = (format: string, saved: Bot) =>
+    botProblem(start(format), "/app", [saved]);
+  assert.equal(problem(defaultFormat, designer), undefined);
+  assert.match(problem("One line.", designer)!, /changed/);
+  const own = { ...designer, format: "One line." };
+  assert.equal(problem("One line.", own), undefined);
+  assert.match(problem(defaultFormat, own)!, /changed/);
+});
+
+test("Only a designer has a format", () => {
+  const id = crypto.randomUUID();
+  const designer = bot(id, { job: "architect", format: "One line." });
+  assert.ok(savedBot.safeParse(designer).success);
+  const saves = (value: Bot) =>
+    botRequest.safeParse({ type: "save", bots: [value] }).success;
+  assert.ok(saves(designer));
+  assert.ok(!saves({ ...designer, job: "auto" }));
+  assert.ok(!saves({ ...designer, format: " \n" }));
+});
+
+test("A format says by how many characters the prompt is too long", () => {
+  const designer = bot("one", { job: "architect" });
+  const excess = (format?: string, instructions = "") =>
+    formatExcess({ ...designer, format, instructions }, "example/app");
+  assert.equal(excess(), 0);
+  const large = excess("a".repeat(8192));
+  assert.ok(large > 0);
+  assert.equal(excess("a".repeat(8192 - large)), 0);
+  assert.equal(excess("a".repeat(8193 - large)), 1);
+  // The instructions of the bot are in the same prompt.
+  assert.equal(excess("a".repeat(8192 - large), "Be brief."), 10);
+  assert.equal(
+    formatExcess(
+      { ...designer, job: "auto", format: "a".repeat(8192) },
+      "example/app",
+    ),
+    0,
+  );
 });

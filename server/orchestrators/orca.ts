@@ -577,5 +577,11 @@ export function createOrca(run: typeof orca = orca): Orchestrator {
         "path:" + agent.workspace!.id,
       ]);
     },
+    async openFile(workspace, file) {
+      await run([
+        ...["file", "open", file],
+        ...["--worktree", "path:" + workspace, "--focus"],
+      ]);
+    },
   };
 }

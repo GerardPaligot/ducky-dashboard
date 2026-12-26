@@ -5,6 +5,7 @@ import { text } from "./basics.ts";
 import { bot, suggestion } from "./bots.ts";
 import { chat } from "./chats.ts";
 import { fix } from "./conflicts.ts";
+import { shownDesign } from "./designs.ts";
 import { finding } from "./findings.ts";
 import { issue } from "./issues.ts";
 import { assignment } from "./launch.ts";
@@ -30,6 +31,8 @@ export const snapshot = z.object({
   // One at most for each project. Only the overview has them.
   chats: z.array(chat).optional(),
   csrf: text.optional(),
+  // The latest one of each task. Only the overview has them.
+  designs: z.array(shownDesign).optional(),
   // The page shows them in this order.
   errors: z.object({
     paseo: text.optional(),

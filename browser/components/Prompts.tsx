@@ -23,10 +23,15 @@ export function promptsOf(
   limit: number,
   { open, review = [], fix, conflicts }: NextSteps = {},
   bots: Bot[] = [],
+  // The prompt of the designer, when a design comes first.
+  design?: string,
 ): Prompt[] {
   const nameOf = (id?: string) => bots.find((b) => b.id === id)?.name;
   const all = [
-    { id: "start", name: "Start", text: start },
+    { id: "design", name: "Design", text: design },
+    design === undefined
+      ? { id: "start", name: "Start", text: start }
+      : { id: "build", name: "Build", text: start },
     { id: "open", name: "Open PR", text: open?.prompt },
     ...review.map(({ bot, prompt }) => ({
       id: bot!.id,
@@ -48,6 +53,25 @@ export function promptsOf(
   );
 }
 
+const shorten: Record<string, string> = {
+  design:
+    "the direction, the format of the design or the instructions of its bot.",
+  start: "your instructions, or those of the bot.",
+};
+
+// What Ducky fills in once the work reaches it.
+function filled(prompts: Prompt[]) {
+  const design = prompts.some((p) => p.id === "design");
+  const parts = [
+    ...(design ? ["the name of the file of the design"] : []),
+    ...(prompts.length > (design ? 2 : 1)
+      ? ["the number of the pull request", "its commit", "the findings"]
+      : []),
+  ];
+  const last = parts.pop();
+  return parts.length ? parts.join(", ") + " and " + last : last;
+}
+
 export const LongPrompts = ({
   prompts,
   show,
@@ -61,9 +85,7 @@ export const LongPrompts = ({
         <p key={id} role="alert" className="failed">
           The prompt “{name}” is {excess}{" "}
           {excess === 1 ? "character" : "characters"} too long. Shorten{" "}
-          {id === "start"
-            ? "your instructions, or those of the bot."
-            : "the instructions of its bot."}{" "}
+          {shorten[id] ?? "the instructions of its bot."}{" "}
           <button className="inline-action" onClick={() => show(id)}>
             See it
           </button>
@@ -147,8 +169,7 @@ export function Prompts({
       </Tabs.Root>
       {prompts.length > 1 && (
         <small>
-          Ducky adds only what is marked in the prompts: the number of the pull
-          request, its commit and the findings.
+          Ducky adds only what is marked in the prompts: {filled(prompts)}.
         </small>
       )}
       {waiting && <small role="status">{waiting}</small>}

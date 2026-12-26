@@ -40,6 +40,7 @@ export function openActivity(path: string) {
             f.url ?? null,
           );
         if (found.some((f) => f.kind === "project-missing")) raiseFormat(db, 2);
+        if (found.some((f) => f.kind === "design-ready")) raiseFormat(db, 7);
         db.prepare("DELETE FROM activity WHERE at<?").run(
           new Date(now - keptDays * 86400000).toISOString(),
         );

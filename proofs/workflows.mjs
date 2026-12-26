@@ -429,6 +429,7 @@ await proveDemo(async (demo) => {
   const needs = board.locator(":scope > div").first();
   const cards = needs.locator(":scope > div");
   assert.deepEqual(await cards.locator(".status").allTextContents(), [
+    "Design to review",
     "Ready for you",
     "Workflow stopped",
     "Ready for you",

@@ -1,5 +1,8 @@
+import { Undo2 } from "lucide-react";
 import { useState } from "react";
+import { formatExcess } from "../../shared/bots.ts";
 import { chatJob } from "../../shared/chat.ts";
+import { defaultFormat, designs, formatOf } from "../../shared/designs.ts";
 import { pictures, nameLimit, type Bot } from "../../shared/schema/bots.ts";
 import { instructionLimit } from "../../shared/schema/launch.ts";
 import {
@@ -58,6 +61,7 @@ export function BotForm({
   const [instructions, setInstructions] = useState(bot?.instructions ?? "");
   const [posting, setPosting] = useState(bot?.comments ?? true);
   const [createsIssues, setCreatesIssues] = useState(!!bot?.createsIssues);
+  const [format, setFormat] = useState(() => formatOf(bot ?? {}));
   const postable = canPost(job);
   const chats = job === chatJob;
   const commenting = useCommenter(project.id, postable);
@@ -76,6 +80,17 @@ export function BotForm({
     ? bot.settings
     : account && !choice.blocked && { ...choice.value, account: account.id };
   const wrongName = nameProblem(bots, { id, name, sourceId });
+  const drawn = format.trim();
+  const excess = formatExcess(
+    { format: drawn, instructions, job, settings: choice.value },
+    project.repository,
+  );
+  const wrongFormat =
+    designs(job) &&
+    (!drawn
+      ? "Write a format, or use the default one."
+      : excess > 0 &&
+        `The prompt of a design is ${excess} ${excess === 1 ? "character" : "characters"} too long. Shorten the format or the instructions.`);
   function changeJob(next: ProfileId) {
     const first = firstLook(bots, sourceId, next);
     setJob(next);
@@ -86,7 +101,7 @@ export function BotForm({
     if (!bot && !choice.changed) choice.fill(setup(next));
   }
   function save() {
-    if (!settings || wrongName) return;
+    if (!settings || wrongName || wrongFormat) return;
     change.mutate({
       type: "save",
       bots: [
@@ -100,6 +115,7 @@ export function BotForm({
           instructions,
           comments: postable && posting,
           createsIssues: (chats && createsIssues) || undefined,
+          format: designs(job) && drawn !== defaultFormat ? drawn : undefined,
         },
       ],
     });
@@ -187,6 +203,32 @@ export function BotForm({
             onChange={(e) => setInstructions(e.target.value)}
           />
         </label>
+        {designs(job) && (
+          <>
+            <label>
+              Format of the design
+              <textarea
+                className="design-format"
+                value={format}
+                onChange={(e) => setFormat(e.target.value)}
+              />
+            </label>
+            {drawn !== defaultFormat && (
+              <button
+                className="secondary mb-3"
+                onClick={() => setFormat(defaultFormat)}
+              >
+                <Undo2 />
+                Use the default format
+              </button>
+            )}
+          </>
+        )}
+        {wrongFormat && (
+          <p role="alert" className="failed">
+            {wrongFormat}
+          </p>
+        )}
         {testsProduct(job) && (
           <small>
             If the project does not explain how to start the app with test data,
@@ -215,7 +257,7 @@ export function BotForm({
           </button>
           <button
             className="primary"
-            disabled={!settings || !!wrongName}
+            disabled={!settings || !!wrongName || !!wrongFormat}
             onClick={save}
           >
             {bot ? "Save bot" : "Create bot"}

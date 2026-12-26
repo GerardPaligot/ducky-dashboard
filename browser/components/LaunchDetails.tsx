@@ -111,6 +111,12 @@ function WorktreeField({
 
 type Part = { text: string; changed?: boolean };
 
+// The bot and its name, when the form has two of them.
+const named = (name: string, [first, ...rest]: Part[]) => [
+  { ...first, text: `${name}: ${first.text}` },
+  ...rest,
+];
+
 // The setup in a few words, and what differs from the one of the bot.
 function setupParts(choice: AgentChoice, bot?: BotChoice): Part[] {
   const { orchestrator, provider, model, reasoning } = choice.value;
@@ -138,9 +144,29 @@ function setupParts(choice: AgentChoice, bot?: BotChoice): Part[] {
   ];
 }
 
+function SetupFields({
+  choice,
+  children,
+}: {
+  choice: AgentChoice;
+  children?: ReactNode;
+}) {
+  const { account, query } = choice.accounts;
+  return (
+    <>
+      {children ?? <AgentFields choice={choice} provider={false} />}
+      {/* With only one, there is no field that names it. */}
+      {account && query.data?.accounts.length === 1 && (
+        <small className="wrap-anywhere">Account · {account.name}</small>
+      )}
+    </>
+  );
+}
+
 // What is decided already and can change for this launch.
 export function LaunchDetails({
   bot,
+  designer,
   choice,
   agent,
   worktree,
@@ -154,6 +180,8 @@ export function LaunchDetails({
 }: {
   // Absent for a run that asks for a job.
   bot?: BotChoice;
+  // The bot that first writes a design. It has its own setup.
+  designer?: BotChoice;
   // Absent until a bot is chosen, and for an agent that keeps its setup.
   choice?: AgentChoice;
   agent?: Agent & { provider: Provider };
@@ -173,7 +201,8 @@ export function LaunchDetails({
   children?: ReactNode;
 }) {
   // The same text for another bot is a new problem.
-  const problem = needs && [bot?.picked?.id, needs].join(" ");
+  const problem =
+    needs && [bot?.picked?.id, designer?.picked?.id, needs].join(" ");
   const [opened, setOpened] = useState(!!problem);
   const [asked, setAsked] = useState(problem);
   // It opens for each new problem, and stays open once the owner solved it.
@@ -181,7 +210,8 @@ export function LaunchDetails({
     setAsked(problem);
     if (problem) setOpened(true);
   }
-  const account = choice?.accounts.account;
+  const builder = bot?.name ?? "The builder";
+  const setup = choice && setupParts(choice, bot);
   const parts: Part[] = [
     ...(agent
       ? [
@@ -189,9 +219,15 @@ export function LaunchDetails({
           { text: providerNames[agent.provider] },
           { text: "Its current model" },
         ]
-      : choice
-        ? setupParts(choice, bot)
-        : []),
+      : [
+          ...(designer
+            ? named(
+                designer.name ?? "The designer",
+                setupParts(designer.choice, designer),
+              )
+            : []),
+          ...(!setup ? [] : designer ? named(builder, setup) : setup),
+        ]),
     ...(postable && bot!.posting !== (bot!.live ?? bot!.picked)!.comments
       ? [
           {
@@ -240,10 +276,19 @@ export function LaunchDetails({
       )}
       {worktree.offered && <WorktreeField worktree={worktree} />}
       {place && <small>{place}</small>}
-      {fields ?? (choice && <AgentFields choice={choice} provider={false} />)}
-      {/* With only one, there is no field that names it. */}
-      {account && choice.accounts.query.data?.accounts.length === 1 && (
-        <small className="wrap-anywhere">Account · {account.name}</small>
+      {designer && (
+        <fieldset className="setup">
+          <legend>{designer.name} writes the design</legend>
+          <SetupFields choice={designer.choice} />
+        </fieldset>
+      )}
+      {choice && designer ? (
+        <fieldset className="setup">
+          <legend>{builder} builds from it</legend>
+          <SetupFields choice={choice} />
+        </fieldset>
+      ) : (
+        choice && <SetupFields choice={choice}>{fields}</SetupFields>
       )}
       {children}
       {postable && (
