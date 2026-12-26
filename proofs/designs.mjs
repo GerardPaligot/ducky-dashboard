@@ -886,12 +886,15 @@ await prove(
     await button("Copy the opinion").click({ trial: true });
     assert.equal(await button("Send to Sage").count(), 0);
     await approve.click({ trial: true });
+    // The teammate failed, so the owner can ask again.
+    await askFor.click({ trial: true });
     await views("opinion-unsendable");
     // A refusal is beside the button, and the same opinion keeps its ID.
     opinion.state = { kind: "ready" };
     detail = { opinion: heard };
     await open();
     await button("Send to Sage").click();
+    assert.equal(await askFor.count(), 0);
     refused = "Sage is working. Nothing was sent.";
     const send = button("Send");
     await send.click();

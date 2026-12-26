@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { type Agent } from "../shared/schema/agents.ts";
 import {
   type DesignState,
+  type OpinionState,
   type ShownDesign,
 } from "../shared/schema/designs.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
@@ -501,6 +502,30 @@ test("A design is told once each time it is ready, instead of the end of its des
   );
   // The first look at Ducky says nothing about what waited before.
   assert.deepEqual(await play([review, review]), [[], []]);
+});
+
+test("A tool that goes silent while a design has a second opinion repeats nothing", async () => {
+  const heard = (state: OpinionState) => ({
+    designs: [
+      {
+        ...design({ kind: "review", words: 3, version: "a".repeat(64) }),
+        opinion: {
+          ...{ id: "o1", version: "a".repeat(64), state },
+          by: { agentId: "a2", orchestrator: "paseo" as const },
+        },
+      },
+    ],
+  });
+  const working = heard({ kind: "working" });
+  const ready = heard({ kind: "ready" });
+  const unread = heard({ kind: "working", unread: true });
+  assert.deepEqual(
+    await play([working, ready, unread, ready, working, ready]),
+    [
+      ...[[], ["design-ready Design:d1"], [], [], []],
+      ["design-ready Design:d1"],
+    ],
+  );
 });
 
 test("The notification of a design is one of those about agents", () => {

@@ -229,17 +229,25 @@ export function createDesigns(
     ...{ agentId, botId, orchestrator },
   });
 
-  // The second opinion about a design. `text` once its teammate ended.
-  async function hear({ opinions }: Design, catalog: Catalog, place?: string) {
+  // Who gave the second opinion about a design, without what it became.
+  function lastOpinion({ opinions }: Design) {
     const last = opinions?.at(-1);
     const launch = last && projects.assignment(last.id);
     if (!launch) return;
     const { id, message, path, version } = last;
-    const who = nameOf(launch.botId, "The teammate");
     const shown = {
       ...{ id, version, by: by(launch) },
       sentAt: message && projects.assignment(message)?.createdAt,
     };
+    return { launch, path, shown };
+  }
+
+  // The second opinion about a design. `text` once its teammate ended.
+  async function hear(design: Design, catalog: Catalog, place?: string) {
+    const last = lastOpinion(design);
+    if (!last) return;
+    const { launch, path, shown } = last;
+    const who = nameOf(launch.botId, "The teammate");
     const working = workOf(launch, catalog, who);
     if (working) return { path, who, shown: { ...shown, state: working } };
     const found = place ? await readSpec(place, path, who) : undefined;
@@ -256,8 +264,6 @@ export function createDesigns(
     return { path, who, shown: { ...shown, state } };
   }
 
-  type Heard = Awaited<ReturnType<typeof hear>>;
-
   const show = (
     {
       build,
@@ -269,7 +275,7 @@ export function createDesigns(
     }: Design,
     launch: Assignment,
     state: DesignState,
-    heard: Heard,
+    heard?: { shown: ShownDesign["opinion"] },
   ): ShownDesign => ({
     ...design,
     state,
@@ -388,8 +394,9 @@ export function createDesigns(
 
   const decided = "The builder already started from this design.";
 
-  // Why the designer cannot get the opinion now. The launch checks it again.
-  async function whyUnsendable(found: Found) {
+  // Why the designer cannot get the opinion now. The launch checks it again. `clean` when
+  // Git just said so about the worktree.
+  async function whyUnsendable(found: Found, clean = false) {
     const { catalog, heard, launch, place, project, state } = found;
     if (!isOpen({ state }))
       return state.kind === "stopped" ? "This design was stopped." : decided;
@@ -407,7 +414,7 @@ export function createDesigns(
     );
     if (!ready.some((a) => a.id === launch.agentId))
       return `${name} cannot take a message from Ducky now. Copy the opinion, and give it to ${name} in ${orchestratorNames[launch.orchestrator]}.`;
-    if (!place || !(await cleanCheckout(place)))
+    if (!place || !(clean || (await cleanCheckout(place))))
       return "The worktree of this design has other changes. Undo them there, then try again.";
   }
 
@@ -444,6 +451,11 @@ export function createDesigns(
     const open = isOpen({ state });
     const { path, text } = heard ?? {};
     const changed = state.kind === "approved" && state.changed;
+    const blocked = open
+      ? await whyBlocked(found)
+      : changed
+        ? whyKept(found)
+        : undefined;
     return {
       design: show(design, launch, state, heard),
       now,
@@ -451,14 +463,11 @@ export function createDesigns(
       opinion: text && {
         ...text,
         message: opinionMessage(design.path, path!),
-        unsendable: await whyUnsendable(found),
+        // The builder needs a clean worktree too.
+        unsendable: await whyUnsendable(found, open && !blocked),
       },
       file: place && `${place}/${design.path}`,
-      blocked: open
-        ? await whyBlocked(found)
-        : changed
-          ? whyKept(found)
-          : undefined,
+      blocked,
       notes: open ? [...(await extras(found)), ...changes(design)] : [],
     };
   }
@@ -821,7 +830,11 @@ export function createDesigns(
             catalog,
             sourceId,
           );
-          const heard = await hear(design, catalog, place);
+          // Finding what it became reads all the launches and its file. After the start
+          // of the builder, only the page of the design needs it.
+          const heard = ["approved", "skipped"].includes(state.kind)
+            ? lastOpinion(design)
+            : await hear(design, catalog, place);
           return [show(design, launch, state, heard)];
         }),
       );

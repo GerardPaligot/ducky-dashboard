@@ -103,7 +103,12 @@ for (const tool of ["paseo", "orca"] as const)
     assert.deepEqual(await s.news(), ["design-ready", "design-ready"]);
     assert.equal((await s.approve()).status, 200);
     assert.equal(s.builds().length, 1);
-    assert.equal((await s.detail()).opinion!.text, opinion!.text);
+    // Then the page of the design still has it, and the overview only who gave it.
+    const decided = await s.detail();
+    assert.equal(decided.opinion!.text, opinion!.text);
+    assert.deepEqual(decided.design.opinion, design.opinion);
+    const { state: _, ...given } = design.opinion!;
+    assert.deepEqual((await s.shown())[0].opinion, given);
   });
 
 test("The designer gets the opinion once, with the message that the owner saw", async (t) => {
@@ -169,7 +174,7 @@ test("An opinion that cannot be sent says why, and stays there to copy", async (
 });
 
 test("Only the version on screen of a design that waits is challenged", async (t) => {
-  const s = await critic(t);
+  const s = await critic(t, { tool: "orca" });
   const stale = await s.question();
   s.write("Another plan.");
   refused(await s.send(stale), 409, /changed since the page showed it/);
@@ -180,6 +185,12 @@ test("Only the version on screen of a design that waits is challenged", async (t
     { existingAgentId: s.agent(s.ids.design) },
   ])
     refused(await s.send(await s.question(more)), 400, /Check the teammate/);
+  // Also when it changes while the start waits for its turn.
+  s.state.queue = async () => s.write("A third plan.");
+  refused(await s.send(await s.question()), 409, /changed just now/);
+  s.state.queue = undefined;
+  assert.equal(s.state.started.length, 1);
+  assert.equal((await s.detail()).design.opinion, undefined);
   s.set(s.agent(s.ids.design), { status: "running" });
   refused(await s.send(await s.question()), 409, /designer is working/);
   s.rest();

@@ -121,7 +121,7 @@ export const needsReview = ({
   opinion,
 }: Pick<ShownDesign, "state" | "opinion">) =>
   (state.kind === "review" || state.kind === "missing") &&
-  opinion?.state.kind !== "working";
+  opinion?.state?.kind !== "working";
 
 // Whether a design speaks for the agents that write and challenge it. A question still
 // needs an answer, and what they do after the decision is other work.
@@ -146,7 +146,7 @@ export function designLabel(
 } {
   if (
     (state.kind === "review" || state.kind === "missing") &&
-    opinion?.state.kind === "working"
+    opinion?.state?.kind === "working"
   )
     return {
       tone: "running",

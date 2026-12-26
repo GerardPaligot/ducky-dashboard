@@ -215,15 +215,16 @@ function Review({ design }: { design: ShownDesign }) {
       ? "The file changed, so nothing was approved. This is the new version."
       : error.message);
   // Its teammate works where the builder would.
-  const challenged = open && opinion?.state.kind === "working";
+  const challenged = open && opinion?.state?.kind === "working";
   const project = projectFor(designEntry(design), data);
   const problem = projectProblem(project, data);
-  // One opinion is enough for each version.
+  // One whole opinion is enough for each version.
   const askable =
     state.kind === "review" &&
     !challenged &&
     !(
-      opinion?.state.kind === "ready" &&
+      opinion?.state?.kind === "ready" &&
+      !opinion.state.failed &&
       opinion.version === (shown?.version ?? state.version)
     );
   // The last review that needed this design.

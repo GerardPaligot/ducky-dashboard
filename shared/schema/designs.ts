@@ -132,7 +132,12 @@ export const shownDesign = design
     // Absent while nobody gave one.
     opinion: opinion
       .pick({ id: true, version: true })
-      .extend({ by, state: opinionState, sentAt: at.optional() })
+      .extend({
+        by,
+        // Absent in the overview once the builder started.
+        state: opinionState.optional(),
+        sentAt: at.optional(),
+      })
       .optional(),
     builder: z.object({ requestId: z.uuid(), botId: z.uuid().optional() }),
   });

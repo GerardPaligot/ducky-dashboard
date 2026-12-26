@@ -48,7 +48,7 @@ export function Opinion({
   // The text that the owner is about to send. Another one needs another click.
   const [asked, ask] = useState<string>();
   const opener = useRef<HTMLButtonElement>(null);
-  if (!open && state.kind !== "ready") return null;
+  if (!state || (!open && state.kind !== "ready")) return null;
   const text = state.kind === "ready" ? read?.text : undefined;
   const sendable = open && !sentAt && !!read && !read.unsendable;
   const confirming = sendable && asked === read.version;

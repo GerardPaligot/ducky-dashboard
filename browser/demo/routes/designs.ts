@@ -134,7 +134,7 @@ function detail(record: Record): DesignDetail {
         ? { text: end.text, version: end.version, at: end.at }
         : undefined,
     opinion:
-      opinion && seen.opinion?.state.kind === "ready"
+      opinion && seen.opinion?.state?.kind === "ready"
         ? {
             ...{ text: opinion, version: versionOf(opinion) },
             message: opinionMessage(path, opinions!.at(-1)!.path),
@@ -145,7 +145,7 @@ function detail(record: Record): DesignDetail {
     blocked:
       seen.state.kind === "working"
         ? drawing
-        : seen.opinion?.state.kind === "working"
+        : seen.opinion?.state?.kind === "working"
           ? challenging
           : undefined,
     notes: !open
@@ -233,7 +233,7 @@ function challenge({
   const answer = () => ({ assignment: launchOf(requestId, read()) });
   if (design.opinions?.some((o) => o.id === requestId)) return answer();
   const { opinion, state } = shown(record, read());
-  if (opinion?.state.kind === "working") throw new Refusal(409, challenging);
+  if (opinion?.state?.kind === "working") throw new Refusal(409, challenging);
   if (
     request.design?.kind !== "challenge" ||
     state.kind !== "review" ||
