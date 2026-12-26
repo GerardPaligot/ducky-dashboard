@@ -504,7 +504,7 @@ test("A paired device can update Ducky, and nobody else on that address", async 
   assert.deepEqual(asked, [body]);
 });
 
-test("A paired device sees the worktrees, but only the Mac removes them", async (t) => {
+test("A paired device sees the worktrees and can keep them, but only the Mac removes them", async (t) => {
   const { mac, device, csrf } = await start(t);
   const { key } = (await mac.post("/api/devices/key")).json();
   const cookie = cookieOf((await device.post("/api/pair", { key })).cookie);
@@ -517,10 +517,13 @@ test("A paired device sees the worktrees, but only the Mac removes them", async 
     head: "a".repeat(40),
     missing: false,
   };
-  const refused = await device.post("/api/worktrees/remove", request, {
-    cookie,
-    "x-ducky-token": csrf,
-  });
+  const paired = { cookie, "x-ducky-token": csrf };
+  const choice = { id: request.id, kept: true };
+  assert.equal((await device.post("/api/worktrees/keep", choice)).status, 401);
+  // It gets past the rules. This worktree does not exist.
+  const unknown = await device.post("/api/worktrees/keep", choice, paired);
+  assert.equal(unknown.status, 409);
+  const refused = await device.post("/api/worktrees/remove", request, paired);
   assert.equal(refused.status, 403);
   assert.deepEqual(refused.json(), { error: "Remove worktrees on your Mac." });
   // The Mac gets past that rule. This worktree does not exist.

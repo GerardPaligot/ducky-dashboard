@@ -11,7 +11,7 @@ import { Empty, Section, Status } from "../components/ui.tsx";
 import { useFilter } from "../components/useFilter.tsx";
 import { type Open } from "../lib/navigation.ts";
 import { age, events, key, queue } from "../lib/work.ts";
-import { safeWorktrees, useProjectWorktrees } from "../lib/worktrees.ts";
+import { readyWorktrees, useProjectWorktrees } from "../lib/worktrees.ts";
 import { type LinkedProject } from "../../shared/schema/projects.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { isParentTask, sourceLink } from "../../shared/tasks.ts";
@@ -49,7 +49,7 @@ export function ProjectDetail({
     ["Bots", botsOf(overview.bots, project.sourceId).length],
     ["Workflow", undefined],
     ["Pull requests", data.prs.length],
-    ["Worktrees", checkouts.data && safeWorktrees(checkouts.data).length],
+    ["Worktrees", checkouts.data && readyWorktrees(checkouts.data).length],
     ["Activity", recent.length],
   ] as const;
   return (

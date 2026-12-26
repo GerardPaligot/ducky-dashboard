@@ -196,6 +196,7 @@ export async function world(
                   ? [
                       {
                         ...{ number: pull.number, url: pull.url },
+                        title: pull.title,
                         ...{ state: state.pullState, isCrossRepository: false },
                       },
                     ]

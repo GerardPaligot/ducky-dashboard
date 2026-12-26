@@ -1,12 +1,13 @@
 import { z } from "zod";
 import { orchestratorId } from "../../shared/schema/tools.ts";
 import {
+  worktreeKeeping,
   worktreeOffer,
   worktreeRemoval,
   type WorktreeList,
   type WorktreeRemoved,
 } from "../../shared/schema/worktrees.ts";
-import { listWorktrees, removeWorktree } from "../cleanup.ts";
+import { keepWorktree, listWorktrees, removeWorktree } from "../cleanup.ts";
 import { ok, refuse, type Routes } from "../route.ts";
 import { createSizes } from "../sizes.ts";
 import { findWorktree } from "../worktrees.ts";
@@ -22,15 +23,17 @@ export const worktrees: Routes = (ducky) => {
   // Checks of the same project that overlap share one answer, and so do those of all
   // the projects, which have no ID here.
   const checking = new Map<string | undefined, Promise<WorktreeList>>();
+  let removals = 0;
   function list(sourceId?: string) {
     const running = checking.get(sourceId);
     if (running) return running;
+    const before = removals;
     const check = listWorktrees(ducky, sourceId)
       .then((list) => {
         // Not after a removal, because it can hold the worktree that is gone.
-        if (checking.get(sourceId) === check)
+        if (removals === before)
           sizes.follow(
-            list.worktrees.filter((w) => w.group === "safe"),
+            list.worktrees.filter((w) => w.group !== "missing"),
             sourceId,
           );
         return list;
@@ -86,7 +89,19 @@ export const worktrees: Routes = (ducky) => {
     {
       method: "GET",
       path: "/api/worktrees/sizes",
-      answer: () => ok(sizes.read()),
+      answer: ({ query }) => ok(sizes.read(query.has("all"))),
+    },
+    {
+      method: "POST",
+      path: "/api/worktrees/keep",
+      async answer({ value }) {
+        const { data } = worktreeKeeping.safeParse(value);
+        if (!data) return refuse(400, "Choose a worktree from the list.");
+        const answer = await keepWorktree(ducky, data);
+        // A check that began before can still show the last choice.
+        if (answer.status === 200) checking.clear();
+        return answer;
+      },
     },
     {
       method: "POST",
@@ -100,6 +115,7 @@ export const worktrees: Routes = (ducky) => {
         const answer = await removeWorktree(ducky, data);
         // A check that began before can still list it.
         checking.clear();
+        removals++;
         if (answer.status !== 200) return answer;
         const removed: WorktreeRemoved = {
           removed: true,
