@@ -1,6 +1,5 @@
 import { ArrowUpRight, Check, GitBranch, Trash2 } from "lucide-react";
 import { Empty, Section, Status } from "../components/ui.tsx";
-import { remote } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { type Open } from "../lib/navigation.ts";
 import { type View } from "../lib/view.ts";
@@ -11,7 +10,6 @@ import {
   reasons,
   safeWorktrees,
   worktreeName as name,
-  type Result,
 } from "../lib/worktrees.ts";
 import { progressTone } from "../../shared/progress.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
@@ -19,6 +17,7 @@ import {
   worktreeGroup,
   type Worktree,
   type WorktreeGroup,
+  type WorktreeResult,
 } from "../../shared/schema/worktrees.ts";
 
 const groups: Record<WorktreeGroup, { title: string; note: string }> = {
@@ -52,13 +51,14 @@ const groups: Record<WorktreeGroup, { title: string; note: string }> = {
   },
 };
 
-const outcomes: Record<Result["state"], [tone: string, label: string]> = {
-  waiting: ["idle", "Waiting"],
-  removing: ["running", "Removing…"],
-  removed: ["passed", "Removed"],
-  kept: ["waiting", "Kept"],
-  unconfirmed: ["failed", "Not confirmed"],
-};
+const outcomes: Record<WorktreeResult["state"], [tone: string, label: string]> =
+  {
+    waiting: ["idle", "Waiting"],
+    removing: ["running", "Removing…"],
+    removed: ["passed", "Removed"],
+    kept: ["waiting", "Kept"],
+    unconfirmed: ["failed", "Not confirmed"],
+  };
 
 function Worktrees() {
   const { data, filter, open, show, worktrees } = useDucky();
@@ -82,9 +82,8 @@ function Worktrees() {
   return (
     <>
       <p className="muted">
-        {remote
-          ? "Work that is not on GitHub, and worktrees that you can remove on your Mac."
-          : "Find work that is not on GitHub, and remove the worktrees that you no longer need. Ducky checks each one again before it removes it."}
+        Find work that is not on GitHub, and remove the worktrees that you no
+        longer need. Ducky checks each one again before it removes it.
       </p>
       {failed && (
         <div className="warning" role="alert">
@@ -125,16 +124,20 @@ function Worktrees() {
           </h2>
           {freed && <p className="muted">{freed}</p>}
           <div className="panel" aria-live="polite">
-            {results.map(({ worktree, state, reason }) => (
-              <div key={worktree.id} className="row worktree">
-                <div>
-                  <b>{name(worktree)}</b>
-                  <small>{worktree.id}</small>
-                  {reason && <small className="reason">{reason}</small>}
+            {results.map((result) => {
+              const { id, state, reason } = result;
+              const [tone, label] = outcomes[state];
+              return (
+                <div key={id} className="row worktree">
+                  <div>
+                    <b>{name(result)}</b>
+                    <small>{id}</small>
+                    {reason && <small className="reason">{reason}</small>}
+                  </div>
+                  <Status tone={tone}>{label}</Status>
                 </div>
-                <Status tone={outcomes[state][0]}>{outcomes[state][1]}</Status>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </section>
       )}
@@ -146,8 +149,7 @@ function Worktrees() {
       ) : null}
       {worktreeGroup.options.map((group) => {
         const rows = shown.filter((w) => w.group === group);
-        const removable = remote ? [] : rows.filter((w) => w.removable);
-        const all = removable.map((w) => w.id);
+        const all = rows.filter((w) => w.removable).map((w) => w.id);
         const { title, note } = groups[group];
         return (
           rows.length > 0 && (
@@ -203,12 +205,12 @@ function Worktrees() {
           )
         );
       })}
-      {!remote && selected.length > 0 && (
+      {selected.length > 0 && (
         <div className="selection">
           <button onClick={() => select(ids, false)}>Clear selection</button>
           <button
             className="primary"
-            disabled={!data.csrf}
+            disabled={removing || !data.csrf}
             onClick={() => show({ kind: "worktrees", worktrees: selected })}
           >
             <Trash2 />

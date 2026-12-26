@@ -213,7 +213,6 @@ test("Only these routes have rules of their own", async (t) => {
       "POST /api/pair": "newcomer",
       "GET /api/notifications": "device",
       "POST /api/notifications": "device",
-      "POST /api/worktrees/remove": "mac",
     },
   );
   assert.equal(new Set(routes.map(name)).size, routes.length);

@@ -1,6 +1,8 @@
 import { randomBytes } from "node:crypto";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { createAgents } from "./agents.ts";
+import { createWorktreeCheck } from "./checks.ts";
+import { listWorktrees, removeWorktree } from "./cleanup.ts";
 import { findLinked } from "./linked.ts";
 import {
   discover,
@@ -11,6 +13,7 @@ import { createMemory } from "./orchestrators/memory.ts";
 import { createPlanner } from "./plans.ts";
 import { type Message, type Subscription } from "./push.ts";
 import { createChanges, share } from "./refresh.ts";
+import { createRemover } from "./removals.ts";
 import { type Answer } from "./route.ts";
 import { type Services } from "./services.ts";
 import { createSlots } from "./slots.ts";
@@ -85,6 +88,14 @@ export function createContext(services: Services, publicOrigin?: string) {
     }
     return view;
   }
+  const cleanup = { ...stores, ...agents, directory, services };
+  const worktreeCheck = createWorktreeCheck(() => listWorktrees(cleanup));
+  const worktreeRemover = createRemover(
+    stores.removals,
+    worktreeCheck,
+    (worktree) => removeWorktree(cleanup, worktree),
+    { changed: changes.add, updates: services.updates },
+  );
   return {
     ...stores,
     ...agents,
@@ -125,10 +136,13 @@ export function createContext(services: Services, publicOrigin?: string) {
       return "status" in project ? project : { catalog, project };
     },
     viewProject,
+    worktreeCheck,
+    worktreeRemover,
     notify: (to: Subscription, message: Message) =>
       services.sendPush(to, message, devices.pushKeys(), publicOrigin!),
     close() {
       for (const view of [overview, ...views.values()]) view.close();
+      worktreeCheck.close();
       stores.close();
     },
   };

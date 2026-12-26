@@ -96,6 +96,11 @@ const isAnswer = (error: unknown) =>
     said(error),
   );
 
+// The service answered that this account cannot read it. It will say so each time, so
+// it is no outage.
+export const isRefused = (service: Service, error: unknown) =>
+  reasonOf(error, service) === "denied";
+
 const clock = (time: number) =>
   new Date(time).toLocaleTimeString("en-GB", {
     hour: "2-digit",

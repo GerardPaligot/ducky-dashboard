@@ -5,11 +5,14 @@ import {
 } from "../../../shared/launch.ts";
 import { type OrchestratorId } from "../../../shared/schema/tools.ts";
 import {
+  isRemoving,
   type Worktree,
+  type WorktreeCheck,
   type WorktreeList,
   type WorktreeOffer,
   type WorktreeRemoval,
-  type WorktreeRemoved,
+  type WorktreeResult,
+  type WorktreeRun,
   type WorktreeSizes,
 } from "../../../shared/schema/worktrees.ts";
 import { ago, days, notes, pullUrl } from "../data/basics.ts";
@@ -20,6 +23,17 @@ import { pullOf } from "./pulls.ts";
 
 // Its files change between the check and the removal.
 const busyWorktree = "/work/worktrees/android-tab-colors";
+
+const notesUrl = (number: number) =>
+  "https://github.com/" + notes + "/pull/" + number;
+
+function refusal({ removable, note, files, commits, pr }: Worktree) {
+  if (removable) return;
+  if (note) return note;
+  if (files) return "It has files that are not committed.";
+  if (commits) return "It has commits that are not on GitHub.";
+  if (pr) return "Its pull request is open.";
+}
 
 let list: Worktree[] = (
   [
@@ -131,8 +145,25 @@ let list: Worktree[] = (
       pr: {
         number: 16,
         title: "Write notes as Markdown files",
-        url: "https://github.com/" + notes + "/pull/16",
+        url: notesUrl(16),
       },
+      pulls: [notesUrl(16)],
+    },
+    {
+      id: "/work/worktrees/notes-find-review",
+      project: "Notes",
+      branch: "review/search-note",
+      group: "waiting",
+      activeAt: days(8),
+      files: 0,
+      commits: 0,
+      pr: {
+        number: 17,
+        title: "Find text in the open note",
+        url: notesUrl(17),
+      },
+      pulls: [notesUrl(17)],
+      manager: "paseo",
     },
     {
       id: "/work/worktrees/android-input-focus",
@@ -145,7 +176,87 @@ let list: Worktree[] = (
         { id: "demo-0", title: "Restore focus on reopen", status: "running" },
       ],
       pr: { number: 8431, title: titles[0], url: pullUrl(8431) },
+      pulls: [pullUrl(8431)],
       manager: "orca",
+    },
+    // Those of the pull requests that are ready to merge, with a reviewer each.
+    {
+      id: "/work/worktrees/android-privacy-port",
+      branch: "ui/privacy",
+      group: "active",
+      activeAt: ago(23),
+      files: 3,
+      commits: 0,
+      agents: [
+        { id: "demo-3", title: "Port privacy controls", status: "done" },
+      ],
+      pr: { number: 8428, title: titles[3], url: pullUrl(8428) },
+      pulls: [pullUrl(8428)],
+      manager: "paseo",
+    },
+    {
+      id: "/work/worktrees/android-privacy-review",
+      branch: "review/privacy",
+      group: "active",
+      activeAt: ago(40),
+      files: 0,
+      commits: 0,
+      pr: { number: 8428, title: titles[3], url: pullUrl(8428) },
+      pulls: [pullUrl(8428)],
+      manager: "paseo",
+    },
+    {
+      id: "/work/worktrees/android-tab-restore",
+      branch: "test/tab-restore",
+      group: "active",
+      activeAt: ago(55),
+      files: 0,
+      commits: 0,
+      pr: {
+        number: 8426,
+        title: "Test tab restore on API 35",
+        url: pullUrl(8426),
+      },
+      pulls: [pullUrl(8426)],
+      manager: "paseo",
+    },
+    {
+      id: "/work/worktrees/android-tab-restore-review",
+      branch: "review/tab-restore",
+      group: "active",
+      activeAt: ago(32),
+      files: 0,
+      commits: 0,
+      agents: [
+        { id: "demo-review", title: "Review tab restoration", status: "done" },
+      ],
+      pr: {
+        number: 8426,
+        title: "Test tab restore on API 35",
+        url: pullUrl(8426),
+      },
+      pulls: [pullUrl(8426)],
+      manager: "paseo",
+    },
+    {
+      id: "/work/worktrees/notes-find",
+      project: "Notes",
+      branch: "search-note",
+      group: "active",
+      activeAt: ago(120),
+      files: 0,
+      commits: 0,
+      agents: [
+        { id: "demo-find", title: "Find words in a note", status: "idle" },
+      ],
+      pr: {
+        number: 17,
+        title: "Find text in the open note",
+        url: notesUrl(17),
+      },
+      pulls: [notesUrl(17)],
+      taskIds: [githubTasks[4].id],
+      manager: "paseo",
     },
     {
       id: "/work/android",
@@ -157,51 +268,109 @@ let list: Worktree[] = (
       commits: 0,
     },
   ] satisfies Partial<Worktree>[]
-).map((worktree, i) => ({
-  project: "Android",
-  head: String(i % 10).repeat(40),
-  removable: false,
-  agents: [],
-  ...worktree,
-}));
+)
+  .map((worktree, i) => ({
+    project: "Android",
+    head: String(i % 10).repeat(40),
+    removable: false,
+    agents: [],
+    ...worktree,
+  }))
+  .map((worktree) => ({ ...worktree, refusal: refusal(worktree) }));
 
-// The last one is still measured when the page asks for the first time.
-const sizes: Record<string, number> = {
+const shownList = (): WorktreeList => ({
+  worktrees: list.filter((w) =>
+    read().sources!.some((p) => p.name === w.project),
+  ),
+  errors: [],
+});
+
+const bytes: Record<string, number> = {
   "/work/worktrees/notes-cursor": 412e6,
   "/work/worktrees/android-downloads": 3.4e9,
   [busyWorktree]: 2.9e9,
   "/work/worktrees/notes-search": 96e6,
+  "/work/worktrees/notes-find-review": 88e6,
+  "/work/worktrees/android-privacy-review": 1.2e9,
+  "/work/worktrees/android-tab-restore": 3.1e9,
+  "/work/worktrees/android-tab-restore-review": 1.4e9,
+  "/work/worktrees/notes-find": 390e6,
 };
-let measuring = true;
+const measured = new Set<string>();
 
+// The last new one is still measured when the page asks for the first time.
 function measure(): WorktreeSizes {
-  const shown = Object.entries(sizes).slice(0, measuring ? -1 : undefined);
-  const answer = { sizes: Object.fromEntries(shown), measuring };
-  measuring = false;
-  return answer;
+  const safe = list.filter((w) => w.group === "safe").map((w) => w.id);
+  const late = safe.findLast((id) => !measured.has(id));
+  for (const id of safe) measured.add(id);
+  return {
+    sizes: Object.fromEntries(
+      safe.filter((id) => id !== late).map((id) => [id, bytes[id]]),
+    ),
+    measuring: !!late,
+  };
 }
 
-async function remove(id: string): Promise<WorktreeRemoved> {
-  await new Promise((resolve) => setTimeout(resolve, 900));
-  const busy = id === busyWorktree;
-  list = busy
-    ? list.map((w) =>
-        w.id === id
-          ? {
-              ...w,
-              group: "active",
-              reason: undefined,
-              removable: false,
-              files: 1,
-              activeAt: ago(0),
-            }
-          : w,
-      )
-    : list.filter((w) => w.id !== id);
-  changed();
-  if (busy) throw new Refusal(409, "It has a new file that is not committed.");
-  return { removed: true, freed: sizes[id] };
+let checks = 0;
+
+// A merge does not wait for the check that follows it.
+export function checkAfter(merge: string) {
+  checks++;
+  setTimeout(() => {
+    checks--;
+    list = list.map((w): Worktree => {
+      if (!w.pulls?.includes(merge)) return w;
+      const ended = { ...w, pr: undefined, removable: !w.files };
+      return {
+        ...ended,
+        ...(w.files
+          ? { group: "risk" }
+          : { group: "safe", reason: "pr-merged" }),
+        refusal: refusal(ended),
+      };
+    });
+    changed();
+  }, 1500);
 }
+
+let run: WorktreeRun | null = null;
+
+function remove(id: string): Partial<WorktreeResult> {
+  if (id !== busyWorktree) {
+    list = list.filter((w) => w.id !== id);
+    return { state: "removed", freed: bytes[id] };
+  }
+  list = list.map((w) =>
+    w.id === id
+      ? {
+          ...w,
+          group: "active",
+          reason: undefined,
+          removable: false,
+          refusal: "It has files that are not committed.",
+          files: 1,
+          activeAt: ago(0),
+        }
+      : w,
+  );
+  return { state: "kept", reason: "It has a new file that is not committed." };
+}
+
+async function work({ id, results }: WorktreeRun) {
+  const set = (i: number, change: Partial<WorktreeResult>) => {
+    results = results.with(i, { ...results[i], ...change });
+    run = { id, results };
+    changed();
+  };
+  for (const [i, { id }] of results.entries()) {
+    set(i, { state: "removing" });
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    set(i, remove(id));
+  }
+}
+
+const removing =
+  "Ducky is already removing worktrees. Wait for the result, then try again.";
 
 export const worktrees: Route[] = [
   {
@@ -224,17 +393,39 @@ export const worktrees: Route[] = [
   {
     method: "GET",
     path: "/api/worktrees",
-    answer: (): WorktreeList => ({
-      worktrees: list.filter((w) =>
-        read().sources!.some((p) => p.name === w.project),
-      ),
-      errors: [],
+    answer: shownList,
+  },
+  {
+    method: "GET",
+    path: "/api/worktrees/check",
+    answer: (): WorktreeCheck => ({
+      list: shownList(),
+      checking: checks > 0,
+      sizes: measure(),
     }),
   },
   { method: "GET", path: "/api/worktrees/sizes", answer: measure },
+  { method: "GET", path: "/api/worktrees/run", answer: () => run },
   {
     method: "POST",
     path: "/api/worktrees/remove",
-    answer: ({ value }: Call<WorktreeRemoval>) => remove(value.id),
+    answer({ value }: Call<{ worktrees: WorktreeRemoval[] }>) {
+      if (isRemoving(run)) throw new Refusal(409, removing);
+      run = {
+        id: crypto.randomUUID(),
+        results: value.worktrees.map((w) => ({ ...w, state: "waiting" })),
+      };
+      void work(run);
+      return run;
+    },
+  },
+  {
+    method: "POST",
+    path: "/api/worktrees/dismiss",
+    answer({ value }: Call<Pick<WorktreeRun, "id">>) {
+      if (run?.id !== value.id) return;
+      if (isRemoving(run)) throw new Refusal(409, removing);
+      run = null;
+    },
   },
 ];

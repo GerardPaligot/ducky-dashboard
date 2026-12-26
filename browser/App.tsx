@@ -2,6 +2,7 @@ import { Dialog } from "@base-ui/react/dialog";
 import { ArrowLeft, Check, TriangleAlert, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Age } from "./components/Age.tsx";
+import { CleanUpOffer } from "./components/CleanUpOffer.tsx";
 import { Header } from "./components/Header.tsx";
 import { LatestUpdates } from "./components/LatestUpdates.tsx";
 import { Sidebar } from "./components/Sidebar.tsx";
@@ -52,8 +53,8 @@ export function App() {
   const away = useAway(demoMode);
   const { live, ...snapshots } = useSnapshots(projectId, taskId);
   const { data, detail, project, refresh, tasks } = snapshots;
-  const worktrees = useWorktrees(page === "Worktrees", notice.report);
-  const update = useUpdate(notice.report, worktrees.removing);
+  const worktrees = useWorktrees(page, notice);
+  const update = useUpdate(notice.report);
   const view: View<Page> = pages.find((p) => p.name === page)!;
 
   useEffect(() => {
@@ -259,12 +260,16 @@ export function App() {
             )}
           </main>
           {rail && <LatestUpdates />}
-          {notice.text && (
-            <div className="toast" role="status">
-              {notice.failed ? <TriangleAlert /> : <Check />}
-              {notice.text}
-            </div>
-          )}
+          <div className="notices">
+            {/* It could not be used under a dialog. */}
+            {!shown && <CleanUpOffer />}
+            {notice.text && (
+              <div className="toast" role="status">
+                {notice.failed ? <TriangleAlert /> : <Check />}
+                {notice.text}
+              </div>
+            )}
+          </div>
           <Dialog.Root
             open={!!shown}
             onOpenChange={(open) => {

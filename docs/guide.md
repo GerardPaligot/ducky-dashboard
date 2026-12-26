@@ -376,11 +376,19 @@ Activity is the last commit or checkout, the last change of an uncommitted file,
 
 Ducky also looks for work that no file shows. Commits that are only in `git reflog` or in a submodule count as commits at risk. An unfinished rebase or merge gives **Unknown**.
 
-To clean up, on your Mac:
+To clean up, on your Mac or on a paired device:
 
-1. Choose **Clean up**. The list has every worktree that is safe to remove, with the reason, the last activity and the size. A completed task has **Remove its worktrees**, which opens the list with only its own.
+1. Choose **Clean up**. The list has every worktree that is safe to remove, with the reason, the last activity and the size.
 2. Clear the ones to keep, then choose **Remove**. Nothing is deleted before. Everything in the folders is deleted, including the files that Git ignores, such as build output and local settings.
 3. Read the result of each worktree and the space that was freed. Ducky checks each one again just before it removes it. If something changed, it keeps the worktree and says why.
+
+Ducky also offers this list when there is something to remove:
+
+- **Attention** shows the number of worktrees that are safe to remove and their total size, with **Clean up**. This includes pull requests merged on GitHub and tasks completed outside Ducky. The size says **at least** while Ducky does not know all of them.
+- After you [merge a pull request](#merge-a-pull-request) in Ducky, the page offers **Remove its worktrees** as soon as one of them is safe to remove. The list has those of the author, the reviewers and the fixers. It also says how many stay, and why. If you ignore the offer, nothing is removed.
+- A completed task has **Remove its worktrees**, with only its own.
+
+For **Attention**, Ducky checks the worktrees in the background while a page needs it, at most once every 30 minutes, and again after a merge or a removal in Ducky.
 
 You can also select worktrees in the page, under **Safe to remove** or **Folder missing**, and choose **Remove**. Ducky measures the sizes in the background, and you can remove a worktree before its size is known. The freed space is an estimate, because folders can share files on the disk.
 
@@ -389,7 +397,9 @@ Paseo or Orca removes the worktrees that it manages, and also closes their agent
 - Ducky never removes the main checkout, the workspace of a linked project, or a worktree that contains another one.
 - Git and Orca remove a worktree with submodules only by force, so Ducky keeps it unless Paseo manages it.
 - For a missing folder, Git only forgets the entry. Ducky keeps the entry if it still holds staged changes or commits that are nowhere else. If you moved the folder, run `git worktree repair <new path>` in the project instead.
-- A paired device shows the page and the list, but cannot remove anything.
+- The removals run on the Mac, so they continue when you close the page or lock the phone. **Worktrees** shows the result of each one, on every device, until you choose **Dismiss**.
+- Ducky removes one list at a time. While it works, another device cannot start a second one.
+- If Ducky restarts in the middle, the worktrees that it did not start stay. It does not continue by itself, and the result says so.
 
 ## Send an agent's work to GitHub
 
@@ -438,7 +448,7 @@ A pull request is ready when its CI passed, it has no conflicts, nobody requeste
 
 - A pull request without CI has no button. Merge it on GitHub. The same applies when the base branch uses a merge queue.
 - Ducky never goes around the rules of the repository, also when your account could.
-- Ducky deletes no branch and no worktree. If the repository is set to delete a branch after a merge, GitHub does it, and the confirmation says so.
+- The merge deletes no branch and no worktree. If the repository is set to delete a branch after a merge, GitHub does it, and the confirmation says so. Ducky then offers to [remove its worktrees](#find-forgotten-work-and-clean-up-worktrees).
 - An Asana task stays open after the merge.
 - If the pull request changed since you opened the confirmation, nothing is merged. Choose **Check again**, read it, then confirm again.
 - If the merge is not confirmed, it may have worked. Choose **Check again** before you try again.

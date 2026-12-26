@@ -37,11 +37,7 @@ export function updateLabel(status: Update["status"]) {
 }
 
 // Follows the version of Ducky, and reloads the page when another one is live.
-export function useUpdate(
-  report: (text: string) => void,
-  // A reload would also stop the removal of worktrees.
-  removing: boolean,
-) {
+export function useUpdate(report: (text: string) => void) {
   const first = useRef<string>(undefined);
   const live = useQuery<UpdateStatus | null>({
     queryKey: ["update"],
@@ -53,7 +49,7 @@ export function useUpdate(
         (error) => {
           // A release older than updates went live, and has its own page.
           const older = error instanceof Refused && error.status === 404;
-          if (older && first.current && !removing && !filling()) reload();
+          if (older && first.current && !filling()) reload();
           throw error;
         },
       ),
@@ -79,7 +75,7 @@ export function useUpdate(
       report(short(commit) + " is live");
       return;
     }
-    if (removing || filling()) return;
+    if (filling()) return;
     sessionStorage.setItem(reloaded, "1");
     reload();
   }, [live.dataUpdatedAt]);

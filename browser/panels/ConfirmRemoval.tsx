@@ -2,13 +2,14 @@ import { Dialog } from "@base-ui/react/dialog";
 import { type Worktree } from "../../shared/schema/worktrees.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { type Popup } from "../lib/popup.ts";
-import { plural, worktreeName } from "../lib/worktrees.ts";
+import { plural, useRemoval, worktreeName } from "../lib/worktrees.ts";
 
 // The list that the owner read, even if a new check changes it.
 type Props = { worktrees: Worktree[] };
 
 function ConfirmRemoval({ worktrees: list }: Props) {
-  const { show, worktrees } = useDucky();
+  const { worktrees } = useDucky();
+  const { error, remove } = useRemoval();
   const missing = list.filter((w) => w.group === "missing");
   const folders = list.filter((w) => w.group !== "missing");
   return (
@@ -41,13 +42,15 @@ function ConfirmRemoval({ worktrees: list }: Props) {
         </>
       )}
       <p>The branches stay.</p>
+      {error && (
+        <p role="alert" className="failed">
+          {error.message}
+        </p>
+      )}
       <button
         className="primary"
-        onClick={() => {
-          worktrees.remove(list);
-          show();
-          document.querySelector("main")?.scrollTo(0, 0);
-        }}
+        disabled={worktrees.removing}
+        onClick={() => remove(list)}
       >
         Confirm removal
       </button>

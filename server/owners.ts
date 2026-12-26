@@ -4,6 +4,7 @@ import { type WorktreeReason } from "../shared/schema/worktrees.ts";
 import { type Context } from "./context.ts";
 import { inBatches } from "./sources/cache.ts";
 import { type Outcome } from "./sources/outcomes.ts";
+import { isRefused } from "./sources/problems.ts";
 
 type Ducky = Pick<Context, "progress" | "projects" | "services">;
 
@@ -35,6 +36,10 @@ export interface Owners {
   named: string[];
   // Their URLs, in lowercase.
   pulls: string[];
+  // Also the ones that ended before its last commit. They decide nothing.
+  allPulls: string[];
+  // GitHub did not answer about one of them.
+  silent: boolean;
   standing: Standing;
 }
 
@@ -166,28 +171,34 @@ export async function readOwners(
       );
     },
   );
+  const urls = (rows: Outcome[]) => [
+    ...new Set(rows.map((p) => p.url.toLowerCase())),
+  ];
   const owners = new Map<string, Owners>();
   for (const { id, committedAt, tasks, pulls } of found) {
     let unread = false;
-    const outcomes = (
+    let silent = false;
+    const all = (
       await Promise.all(
         pulls.map(([repository, item]) =>
           answers
             .get(repository)!
             .get(item)!
-            .catch(() => {
+            .catch((error: unknown) => {
               unread = true;
+              silent ||= !isRefused("GitHub", error);
               return [];
             }),
         ),
       )
-    )
-      .flat()
-      .filter((p) => covers(p, committedAt));
+    ).flat();
+    const outcomes = all.filter((p) => covers(p, committedAt));
     owners.set(id, {
       tasks,
       named: outcomes.flatMap((p) => p.taskIds ?? []),
-      pulls: [...new Set(outcomes.map((p) => p.url.toLowerCase()))],
+      pulls: urls(outcomes),
+      allPulls: urls(all),
+      silent,
       standing: judge(
         tasks.map((task) => states.get(task)!),
         outcomes,
