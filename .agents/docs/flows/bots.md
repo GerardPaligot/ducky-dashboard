@@ -2,7 +2,7 @@
 
 A bot is a name, a picture, one job, a setup and instructions. `shared/schema/bots.ts` holds its shape. In the code, a job is a `ProfileId`, because launches and prompts already used that name.
 
-Each job in `shared/schema/profiles.ts` has a `review` property. It says if the job is a review, and if it can post its findings. A rule about reviews reads it, and does not name a job. `shared/performance.ts` holds the method of the two performance jobs, which comes before the instructions of the bot.
+Each job in `shared/schema/profiles.ts` has a `review` property. It says if the job is a review, and if it can post its findings. A rule about reviews reads it, and does not name a job. `shared/performance.ts` holds the method of the two performance jobs, which comes before the instructions of the bot. `shared/testing.ts` does the same for the job that tests a pull request. It also holds what only this job does, such as the refusal of a fork, because its agent runs the code of the pull request. When its bot posts and could not test a criterion, the text of its review says so. `server/sources/findings.ts` finds that text by its 🤖.
 
 1. A bot belongs to a checkout (`sourceId`), not to a Ducky project. Two projects of the same checkout share their bots.
 2. `useBotChoice` in `browser/components/BotChoice.tsx` copies the bot when the owner picks it. If the bot changes or goes away meanwhile, the form says so and waits. It never takes the new version by itself.

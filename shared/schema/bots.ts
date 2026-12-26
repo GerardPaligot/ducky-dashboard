@@ -14,6 +14,7 @@ export const pictures = [
   "fish",
   "panda",
   "rabbit",
+  "rat",
   "shrimp",
   "snail",
   "squirrel",

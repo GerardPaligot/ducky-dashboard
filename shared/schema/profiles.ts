@@ -75,6 +75,18 @@ export const profiles = [
     review: "posts",
   },
   {
+    id: "tester",
+    label: "PR tester",
+    job: "Test a pull request",
+    bot: "Tester",
+    picture: "rat",
+    description:
+      "Use the product, try each success criterion and report what fails, without editing code.",
+    requiresPR: true,
+    edits: false,
+    review: "posts",
+  },
+  {
     id: "investigator",
     label: "Investigator",
     job: "Find a cause",

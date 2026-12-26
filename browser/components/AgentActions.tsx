@@ -8,12 +8,14 @@ import { taskIds } from "../../shared/links.ts";
 import { type Plan } from "../../shared/schema/plans.ts";
 import { type ProfileId } from "../../shared/schema/profiles.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
+import { type PR } from "../../shared/schema/pulls.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
 import {
   orchestratorId,
   orchestratorNames,
 } from "../../shared/schema/tools.ts";
+import { refusesFork } from "../../shared/testing.ts";
 
 type Source = Extract<Entry, { kind: "PR" | "Agent" }>;
 
@@ -33,46 +35,42 @@ export type Draft = {
 export const feedback =
   "The agent reads the latest PR comments and applies valid fixes. It can push to the PR branch only if verification passes. Then it can answer and resolve robot comments with your GitHub account. It never answers a person.";
 
+// The reviews of a pull request. One that is not always there needs a bot with its job.
+const reviewButtons: { job: ProfileId; label: string; always?: true }[] = [
+  { job: "reviewer", label: "Review PR", always: true },
+  { job: "challenger", label: "Interrogate", always: true },
+  { job: "perf-reviewer", label: "Review performance" },
+  { job: "tester", label: "Test PR" },
+];
+
 export function ReviewButtons({
   project,
+  pr,
   start,
   disabled,
 }: {
   project: DuckyProject;
+  pr: PR;
   start: (profile: ProfileId) => void;
   disabled: boolean;
 }) {
   const { data } = useDucky();
-  const measures = botsOf(data.bots, project.sourceId).some(
-    (b) => b.job === "perf-reviewer",
-  );
-  return (
-    <>
+  const bots = botsOf(data.bots, project.sourceId);
+  return reviewButtons
+    .filter(
+      ({ job, always }) =>
+        (always || bots.some((b) => b.job === job)) && !refusesFork(job, pr),
+    )
+    .map(({ job, label }) => (
       <button
+        key={job}
         className="secondary"
         disabled={disabled}
-        onClick={() => start("reviewer")}
+        onClick={() => start(job)}
       >
-        Review PR
+        {label}
       </button>
-      <button
-        className="secondary"
-        disabled={disabled}
-        onClick={() => start("challenger")}
-      >
-        Interrogate
-      </button>
-      {measures && (
-        <button
-          className="secondary"
-          disabled={disabled}
-          onClick={() => start("perf-reviewer")}
-        >
-          Review performance
-        </button>
-      )}
-    </>
-  );
+    ));
 }
 
 export function AgentActions({
