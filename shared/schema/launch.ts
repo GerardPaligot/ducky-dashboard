@@ -72,12 +72,26 @@ const prompt = text.min(1).max(promptLimit.project);
 // How many times Ducky fixes the conflicts of one pull request.
 export const conflictLimit = 3;
 
+// How many bots review one pull request.
+export const reviewerLimit = 3;
+
+// Absent when nobody reviews. What was saved when there was only one reviewer holds it
+// without a list.
+export const reviewersOf = <T extends z.ZodType>(one: T) =>
+  z
+    .union([
+      z.array(one).min(1).max(reviewerLimit),
+      one.transform((only) => [only]),
+    ])
+    .optional();
+
 // What continues the work of a launch. Its prompts have blanks for what is not known
 // yet: the number of the pull request, its commit and the findings.
 export const nextSteps = z.strictObject({
   // The message that asks for the pull request. Absent when the owner asks for it.
   open: z.strictObject({ requestId: z.uuid(), prompt }).optional(),
-  review: launchRequest.extend({ prompt }).optional(),
+  // They start together, on the same commit.
+  review: reviewersOf(launchRequest.extend({ prompt })),
   // Without a bot, it goes to the agent that wrote the code.
   fix: launchRequest.extend({ prompt }).optional(),
   // It can start several times, each time with the next ID. A restored database can

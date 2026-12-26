@@ -39,7 +39,7 @@ export function createContext(services: Services, publicOrigin?: string) {
     const steps = live
       .filter((run) => run.projectId === projectId)
       .flatMap(({ id, next: { review, fix, conflicts } }) => [
-        ...[projects.assignment(id), review, fix, conflicts],
+        ...[projects.assignment(id), ...(review ?? []), fix, conflicts],
       ]);
     const launches = pulls.size
       ? projects

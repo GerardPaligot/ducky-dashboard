@@ -16,6 +16,7 @@ import {
   author,
   stepId,
   type Result,
+  type Reviewed,
   type Run,
   type RunState,
   type StepId,
@@ -29,6 +30,7 @@ import {
   isWatching,
   misfit,
   showRun,
+  workersAt,
   handlesConflicts,
   triggers,
   unresolved,
@@ -65,6 +67,14 @@ export type Turn =
 // Why nothing can be known about a project.
 type Doubt = { kind: Exclude<Access["kind"], "ready">; reason: string };
 
+// A reviewer, with the name of its bot. One that the owner started has no request.
+type Review = {
+  name: string;
+  posts: boolean;
+  requestId?: string;
+  turn: Turn;
+};
+
 type Pull = {
   number: number;
   url: string;
@@ -98,20 +108,22 @@ export type Facts = {
   now: number;
   project?: Doubt;
   // For the conflicts, the turn of the latest fix, unless it is over.
-  turns: Record<StepId, Turn>;
+  turns: Record<Exclude<StepId, "review">, Turn>;
+  // In the order of the approved steps, without those that a review of the owner replaces.
+  reviews: Review[];
   // The fixes of conflicts that Ducky started, the latest last.
   fixes?: Fix[];
   // A fix of this commit that the owner started.
   byHand?: "working" | "ended" | Hidden;
   // Absent when there is none.
   pull?: Pull | "unread";
-  // The commit that the review is about.
+  // The commit that the reviews are about.
   reviewed?: string;
-  // The owner started the review since the workflow stopped.
+  // The owner started one of the reviews since the workflow stopped.
   reviewedByHand?: true;
   // Ducky already asked for a fix, and it was before that review.
   fixAsked?: boolean;
-  // Only once a review, or its fix, ended.
+  // Only once every review, or the fix, ended.
   findings?: Found | "unread";
 };
 
@@ -184,14 +196,54 @@ const undecided =
 
 const goneFrom = (tool: string) => `Its agent is no longer in ${tool}.`;
 
-const outcome = ({ inText, unresolved }: Found) => ({
+const outcome = ({ inText, unresolved }: Found, reviews: Review[]) => ({
   kind: "ready" as const,
   // Without a thread, zero would say that the review found nothing.
   open: inText && !unresolved ? undefined : unresolved,
-  note: inText
-    ? "A review has findings in its text. Read them on the pull request."
-    : undefined,
+  note:
+    [
+      inText &&
+        "A review has findings in its text. Read them on the pull request.",
+      ...unposted(reviews),
+    ]
+      .filter(Boolean)
+      .join(" ") || undefined,
 });
+
+// Where to read the reviews that are not on GitHub.
+const unposted = (reviews: Review[]) =>
+  reviews
+    .filter((r) => !r.posts)
+    .map((r) => `The review of ${r.name} is in the answer of its agent.`);
+
+const isStarted = ({ turn }: Review) => turn.kind !== "none";
+
+const hasEnded = ({ kind }: Turn) => kind === "done" || kind === "unsure";
+
+// What still holds the reviewers that were started. Undefined once they all ended.
+function reviewing(run: Run, reviews: Review[]) {
+  const held = reviews.flatMap(({ name, turn }) => {
+    const next = pending(run, "review", turn);
+    if (!next) return [];
+    // A tool that does not answer is not about this reviewer.
+    if (
+      next.kind === "waiting" &&
+      (!next.note || "unread" in turn || "hidden" in turn)
+    )
+      return next;
+    return next.kind === "waiting"
+      ? { ...next, note: `${name}: ${next.note}` }
+      : { ...next, reason: `${name}: ${next.reason}` };
+  });
+  const waiting = held.filter((next) => next.kind === "waiting");
+  return (
+    held.find((next) => next.kind === "stopped") ??
+    // The owner is asked only when no other reviewer goes on.
+    waiting.find((next) => !next.you && next.note) ??
+    waiting.find((next) => !next.you) ??
+    waiting[0]
+  );
+}
 
 // What still holds a step whose agent was started. Undefined once it ended.
 function pending(run: Run, step: StepId, turn: Turn) {
@@ -354,7 +406,11 @@ export function decide(run: Run, facts: Facts): Decided {
   const found =
     next.conflicts &&
     pull &&
-    (reached || (line.kind === "start" && line.step === "review"))
+    // Never between two reviews.
+    (reached ||
+      (line.kind === "start" &&
+        line.step === "review" &&
+        !facts.reviews.some(isStarted)))
       ? solve(run, facts, pull)
       : undefined;
   return {
@@ -366,7 +422,7 @@ export function decide(run: Run, facts: Facts): Decided {
 // The steps in their order, up to a task that is ready.
 function follow(run: Run, facts: Facts): Decision {
   const { next, state } = run;
-  const { findings, reviewed, turns } = facts;
+  const { findings, reviewed, reviews, turns } = facts;
   const at = "step" in state ? state.step : "code";
   const pull = facts.pull === "unread" ? undefined : facts.pull;
   if (turns.fix.kind !== "none") {
@@ -374,37 +430,50 @@ function follow(run: Run, facts: Facts): Decision {
     if (held) return held;
     if (turns.fix.kind === "done" && !turns.fix.rested) return wait("fix");
     if (!findings || findings === "unread") return wait("fix", github);
-    return { ...outcome(findings), fixed: true };
+    return { ...outcome(findings, reviews), fixed: true };
   }
 
-  if (turns.review.kind !== "none") {
+  if (reviews.some(isStarted)) {
+    // The state can be older than the start, after a crash.
+    const step = at === "fix" ? at : "review";
     const moved = stop(
-      at,
+      step,
       reviewed
         ? "The pull request has new commits since the review started."
         : "Ducky cannot tell which commit the review that you started is about.",
     );
     if (pull && pull.head !== reviewed) return moved;
-    const held = pending(run, "review", turns.review);
+    const held = reviewing(run, reviews.filter(isStarted));
+    if (held?.kind === "stopped") return held;
+    if (!reviews.every(isStarted))
+      return pull
+        ? { kind: "start", step: "review", pull, findings: [] }
+        : wait(step, github);
     if (held) return held;
-    if (!facts.reviewedByHand && !next.review?.comments)
-      return {
-        kind: "ready",
-        note: "The review is in the answer of its agent.",
-      };
-    if (!pull || !findings || findings === "unread") return wait(at, github);
+    const posting = reviews.filter((r) => r.posts);
+    if (!posting.length)
+      return { kind: "ready", note: unposted(reviews).join(" ") };
+    if (!pull || !findings || findings === "unread") return wait(step, github);
     if (findings.head !== reviewed) return moved;
     const { open } = findings;
-    // GitHub can show a new comment late.
-    if (!open.length && turns.review.kind === "done" && !turns.review.rested)
+    // GitHub can show a new comment late. With several reviewers, those of one do not
+    // say that the others arrived.
+    if (
+      (!open.length || posting.length > 1) &&
+      posting.some(({ turn }) => turn.kind === "done" && !turn.rested)
+    )
       return wait("review");
     // Ducky cannot tell if that review was asked to post its findings.
     if (facts.reviewedByHand && !findings.unresolved && !findings.inText)
       return {
         kind: "ready",
-        note: "The review that you started has no open finding on GitHub. Read the answer of its agent.",
+        note: [
+          "The review that you started has no open finding on GitHub. Read the answer of its agent.",
+          ...unposted(reviews),
+        ].join(" "),
       };
-    if (!open.length || !next.fix || facts.fixAsked) return outcome(findings);
+    if (!open.length || !next.fix || facts.fixAsked)
+      return outcome(findings, reviews);
     // Only a fix that Ducky does not remember can have done it.
     if (findings.answered)
       return stop("fix", "An agent already answered the findings.");
@@ -459,6 +528,24 @@ function follow(run: Run, facts: Facts): Decision {
   return next.review
     ? { kind: "start", step: "review", pull, findings: [] }
     : { kind: "ready" };
+}
+
+// What the run remembers of a reviewer. It stays when its tool does not answer, or no
+// longer has the agent.
+function reviewedAs(turn: Turn, before: Reviewed | undefined, at?: string) {
+  // Its tool shows nothing of the project now, so it can still work.
+  if (turn.kind === "lost" && turn.hidden) return before;
+  const end =
+    turn.kind === "done"
+      ? "done"
+      : turn.kind === "lost"
+        ? "failed"
+        : turn.kind === "unsure" && turn.rested
+          ? "unsure"
+          : undefined;
+  if (before && (before.end === end || before.end === "done")) return before;
+  if (end) return { end, at } satisfies Reviewed;
+  return "unread" in turn ? before : undefined;
 }
 
 // A tool can report an agent at rest just before it records how the turn ended.
@@ -578,12 +665,13 @@ export function createWorkflows(
         );
   }
 
-  // The review and the fix that the owner started since the workflow stopped stand for
-  // the steps, so that Ducky starts neither again.
+  // The reviews and the fix that the owner started since the workflow stopped stand for
+  // the steps, so that Ducky starts neither again. The reviewers that finished, or that
+  // still work on the same commit, stay.
   async function addOwnSteps(
     facts: Facts,
     pull: Pull,
-    review: Assignment | undefined,
+    reviewed: Assignment[],
     fix: Assignment | undefined,
     since: string,
     catalog: Catalog,
@@ -593,8 +681,9 @@ export function createWorkflows(
       assignments: projects.allAssignments(),
       projects: projects.list(),
     };
-    const latest = (profiles: ProfileId[], ...after: (string | undefined)[]) =>
-      launchesOn(pull, profiles, work).find(
+    // The latest first.
+    const own = (profiles: ProfileId[], ...after: (string | undefined)[]) =>
+      launchesOn(pull, profiles, work).filter(
         (a) =>
           !a.workflow &&
           a.status !== "failed" &&
@@ -610,10 +699,37 @@ export function createWorkflows(
         ? { kind: "done", rested: true }
         : found;
     };
-    const reviewing = latest(["reviewer"], since, review?.createdAt);
+    const lastReview = reviewed
+      .map((r) => r.createdAt)
+      .sort((a, b) => Date.parse(a) - Date.parse(b))
+      .at(-1);
+    const { jobs } = triggers.find((t) => t.id === "review")!;
+    const [reviewing, ...others] = own(jobs, since, lastReview);
     if (reviewing) {
-      facts.turns.review = await turn(reviewing);
-      facts.reviewed = reviewing.revision;
+      const { revision } = reviewing;
+      const stays = ({ requestId, turn }: Review) =>
+        reviewed.find((r) => r.requestId === requestId)?.revision ===
+          revision &&
+        (turn.kind === "done" ||
+          turn.kind === "working" ||
+          (turn.kind === "unsure" && !turn.rested) ||
+          (turn.kind === "lost" && !!turn.hidden && !turn.gone));
+      const byOwner = async (record: Assignment): Promise<Review> => ({
+        ...{ name: "The review that you started", posts: true },
+        turn: await turn(record),
+      });
+      const [last, ...before] = await Promise.all(
+        [reviewing, ...others.filter((a) => a.revision === revision)].map(
+          byOwner,
+        ),
+      );
+      facts.reviews = [
+        ...facts.reviews.filter(stays),
+        // An earlier one matters only while it works.
+        ...before.filter((r) => r.turn.kind === "working"),
+        last,
+      ];
+      facts.reviewed = revision;
       facts.reviewedByHand = true;
       // A fix that came after it is about its findings.
       if (fix && Date.parse(fix.createdAt) < Date.parse(reviewing.createdAt)) {
@@ -621,8 +737,8 @@ export function createWorkflows(
         facts.fixAsked = true;
       }
     }
-    const reviewedAt = (reviewing ?? review)?.createdAt;
-    const mending = latest(
+    const reviewedAt = reviewing?.createdAt ?? lastReview;
+    const [mending] = own(
       ["findings-fixer", "review-fixer"],
       ...[since, reviewedAt, fix?.createdAt],
     );
@@ -675,9 +791,9 @@ export function createWorkflows(
     const facts: Facts = {
       now: Date.now(),
       turns: {
-        ...{ code: none, open: none, review: none, fix: none },
-        conflicts: none,
+        ...{ code: none, open: none, fix: none, conflicts: none },
       },
+      reviews: [],
     };
     const { turns } = facts;
     const access = accessTo(projects, catalog, run.projectId);
@@ -685,14 +801,26 @@ export function createWorkflows(
     const { project } = access;
     const of = (step?: { requestId: string }) =>
       step && projects.assignment(step.requestId);
-    const review = of(next.review);
     const turn = (step: StepId, record?: Assignment) =>
       turnOf(record, catalog, run.done?.includes(step));
-    [turns.code, turns.open, turns.review, turns.fix] = await Promise.all([
+    [turns.code, turns.open, turns.fix, facts.reviews] = await Promise.all([
       turn("code", projects.assignment(run.id)),
       turn("open", openingOf(run, projects)),
-      turn("review", review),
       turn("fix", of(next.fix)),
+      Promise.all(
+        (next.review ?? []).map(async ({ bot, comments, requestId }) => ({
+          name: bots.list().find((b) => b.id === bot?.id)?.name ?? "A reviewer",
+          posts: !!comments,
+          requestId,
+          turn: await turnOf(
+            projects.assignment(requestId),
+            catalog,
+            // Older runs had only one reviewer.
+            run.done?.includes("review") ||
+              run.reviews?.[requestId]?.end === "done",
+          ),
+        })),
+      ),
     ]);
     const fixes = fixesOf(run);
     facts.fixes = fixes.map((f) => ({
@@ -704,18 +832,18 @@ export function createWorkflows(
     if (turns.code.kind === "none")
       turns.code = { kind: "lost", reason: "Its agent was never started." };
     const { repository } = project;
-    const ended = ({ kind }: Turn) => kind === "done" || kind === "unsure";
     const writer = turns.open.kind === "none" ? turns.code : turns.open;
     if (
       run.pull ||
-      ended(writer) ||
+      hasEnded(writer) ||
       (writer.kind === "lost" && (writer.gone || writer.hidden || run.resumed))
     )
       facts.pull = await readPull(run, repository).catch(
         () => "unread" as const,
       );
     const { pull } = facts;
-    facts.reviewed = review?.revision;
+    const reviewed = (next.review ?? []).flatMap((r) => of(r) ?? []);
+    facts.reviewed = reviewed.find((r) => r.revision)?.revision;
     if (
       next.conflicts &&
       pull &&
@@ -727,7 +855,7 @@ export function createWorkflows(
       await addOwnSteps(
         facts,
         pull,
-        review,
+        reviewed,
         of(next.fix),
         run.resumed,
         catalog,
@@ -737,7 +865,9 @@ export function createWorkflows(
       pull &&
       pull !== "unread" &&
       pull.state === "OPEN" &&
-      ended(turns.fix.kind === "none" ? turns.review : turns.fix)
+      (turns.fix.kind === "none"
+        ? facts.reviews.length && facts.reviews.every((r) => hasEnded(r.turn))
+        : hasEnded(turns.fix))
     )
       facts.findings = await services
         // Never cached, because the next step starts on this answer.
@@ -761,17 +891,20 @@ export function createWorkflows(
   };
 
   // The launch or the message of a step is the only proof that it started.
-  const isStarted = (step: "open" | TriggerId, requestId: string) =>
+  const wasStarted = (step: "open" | TriggerId, requestId: string) =>
     step === "open"
       ? projects.publication(requestId)
       : projects.assignment(requestId);
 
-  // The approved launch of a step. A fix of conflicts takes its next ID.
-  function approvedFor(run: Run, step: TriggerId): ApprovedLaunch {
-    const { conflicts } = run.next;
-    if (step !== "conflicts") return run.next[step]!;
+  // The approved launches of a step that did not start yet. A fix of conflicts takes
+  // its next ID.
+  function approvedFor(run: Run, step: TriggerId): ApprovedLaunch[] {
+    const { conflicts, fix, review } = run.next;
+    if (step === "review")
+      return review!.filter((r) => !wasStarted(step, r.requestId));
+    if (step === "fix") return [fix!];
     const { requestIds, ...others } = conflicts!;
-    return { ...others, requestId: requestIds[fixesOf(run).length] };
+    return [{ ...others, requestId: requestIds[fixesOf(run).length] }];
   }
 
   // Unlike the other steps, a fix of conflicts obeys the switch of the project. It can
@@ -781,6 +914,8 @@ export function createWorkflows(
   async function start(
     run: Run,
     decision: Extract<Decision, { kind: "start" }>,
+    // Absent for the message that asks for the pull request.
+    approved: ApprovedLaunch | undefined,
     catalog: Catalog,
     checkedAt: number,
   ): Promise<Next> {
@@ -789,7 +924,6 @@ export function createWorkflows(
     const hold = (note: string) =>
       step === "conflicts" ? wait(step, note) : still(run, step, note);
     const code = projects.assignment(run.id)!;
-    const approved = step === "open" ? undefined : approvedFor(run, step);
     const message = !approved?.bot;
     const { requestId } = approved ?? run.next.open!;
     const { orchestrator } = approved ?? code;
@@ -894,7 +1028,7 @@ export function createWorkflows(
     };
     try {
       const { status, body } = await begin();
-      if (isStarted(step, requestId)) return wait(step);
+      if (wasStarted(step, requestId)) return wait(step);
       if (late) return hold(late);
       const error = "error" in body ? body.error : "The start was refused.";
       // Everything is on GitHub, so the pull request may be opening by hand.
@@ -908,13 +1042,40 @@ export function createWorkflows(
       if (error === noDefaultBranch) return wait(step, error, true);
       return status === 502 ? hold(error) : stop(step, error);
     } catch (error) {
-      if (isStarted(step, requestId)) return wait(step);
+      if (wasStarted(step, requestId)) return wait(step);
       return error instanceof Refusal && error.status !== 502
         ? stop(step, error.message)
         : hold("Ducky could not check everything it needs.");
     } finally {
       release();
     }
+  }
+
+  // All the reviewers start now, as far as there is room.
+  async function startReviews(
+    run: Run,
+    decision: Extract<Decision, { kind: "start" }>,
+    { reviews }: Facts,
+    catalog: Catalog,
+    checkedAt: number,
+  ): Promise<{ next: Next; failed?: string }> {
+    let held: Next | undefined;
+    for (const approved of approvedFor(run, "review")) {
+      const { requestId } = approved;
+      const next = await start(run, decision, approved, catalog, checkedAt);
+      if (wasStarted("review", requestId)) continue;
+      // What holds one back, such as its tool, may not hold the others.
+      if (next.kind !== "stopped") {
+        held ??= next;
+        continue;
+      }
+      const { name } = reviews.find((r) => r.requestId === requestId)!;
+      return {
+        next: { ...next, reason: `${name}: ${next.reason}` },
+        failed: requestId,
+      };
+    }
+    return { next: held ?? wait("review") };
   }
 
   async function advance(run: Run, catalog: Catalog) {
@@ -927,7 +1088,7 @@ export function createWorkflows(
         ? { number: facts.pull.number, url: facts.pull.url }
         : run.pull;
     // With its pull request open, how the agent that wrote it ended says nothing more.
-    const isOver = (id: StepId) => {
+    const isOver = (id: Exclude<StepId, "review">) => {
       const turn = facts.turns[id];
       return (
         turn.kind === "done" ||
@@ -939,9 +1100,18 @@ export function createWorkflows(
     };
     const done = stepId.options.filter(
       (id) =>
-        // It can happen again, so each one ends by itself.
-        id !== "conflicts" && (run.done?.includes(id) || isOver(id)),
+        // Conflicts can come again, and each reviewer ends by itself.
+        id !== "conflicts" &&
+        (run.done?.includes(id) || (id !== "review" && isOver(id))),
     );
+    const now = new Date().toISOString();
+    const reviews = { ...run.reviews };
+    for (const { requestId, turn } of facts.reviews) {
+      if (!requestId) continue;
+      const reviewed = reviewedAs(turn, reviews[requestId], now);
+      if (reviewed) reviews[requestId] = reviewed;
+      else delete reviews[requestId];
+    }
     // Every fix until now is over when the decision is about something else.
     const settled =
       decision.kind === "start" ||
@@ -951,6 +1121,8 @@ export function createWorkflows(
     const change = (next: Next, dismissed?: true) =>
       workflows.change(run.id, {
         state: withTime(next),
+        // Nothing was read when its project does not answer.
+        ...(facts.reviews.length && { reviews }),
         ...(pull && { pull }),
         ...(done.length && { done }),
         ...(settled && { settled }),
@@ -962,10 +1134,49 @@ export function createWorkflows(
       case "start":
         // A crash during the start must not lose what the steps ended with.
         if (decision.step === "conflicts") change(wait("conflicts"));
-        return change(await start(run, decision, catalog, checkedAt));
+        if (decision.step === "review") {
+          // The owner can also stop it between two starts.
+          change(wait("review"));
+          const { next, failed } = await startReviews(
+            run,
+            decision,
+            facts,
+            catalog,
+            checkedAt,
+          );
+          if (failed) reviews[failed] = { end: "failed", at: now };
+          return change(next);
+        }
+        const [approved] =
+          decision.step === "open" ? [] : approvedFor(run, decision.step);
+        return change(await start(run, decision, approved, catalog, checkedAt));
       default:
         return change(decision);
     }
+  }
+
+  // The reviewers of a workflow that stopped, and that were not seen to end.
+  const goingOn = ({ done, next, reviews, state }: Run) =>
+    state.kind === "stopped" && !done?.includes("review")
+      ? (next.review ?? []).filter(
+          ({ requestId }) =>
+            !reviews?.[requestId] && wasStarted("review", requestId),
+        )
+      : [];
+
+  async function followReviewers({ id }: Run, catalog: Catalog) {
+    const run = workflows.run(id)!;
+    const reviews = { ...run.reviews };
+    for (const { requestId } of goingOn(run)) {
+      const turn = await turnOf(projects.assignment(requestId), catalog);
+      // An older run, or one that the owner took away, does not speak for it.
+      const at =
+        run.dismissed || !run.reviews ? undefined : new Date().toISOString();
+      const reviewed = reviewedAs(turn, undefined, at);
+      if (reviewed) reviews[requestId] = reviewed;
+    }
+    if (Object.keys(reviews).length > Object.keys(run.reviews ?? {}).length)
+      workflows.review(id, reviews);
   }
 
   // A pull request that ended needs nobody, and neither does its workflow.
@@ -1011,17 +1222,17 @@ export function createWorkflows(
   function save({ workflow }: Extract<WorkflowRequest, { type: "save" }>) {
     if (!projects.enabled().has(workflow.sourceId))
       return refuse(403, notInDucky);
-    for (const { id } of triggers) {
-      const worker = workflow[id];
-      if (!worker || worker === author) continue;
-      const bot = botsOf(bots.list(), workflow.sourceId).find(
-        (b) => b.id === worker,
-      );
-      const reason = bot
-        ? misfit(id, bot)
-        : "This bot is no longer in this project. Choose another one.";
-      if (reason) return refuse(409, reason);
-    }
+    for (const { id } of triggers)
+      for (const worker of workersAt(id, workflow)) {
+        if (worker === author) continue;
+        const bot = botsOf(bots.list(), workflow.sourceId).find(
+          (b) => b.id === worker,
+        );
+        const reason = bot
+          ? misfit(id, bot)
+          : "This bot is no longer in this project. Choose another one.";
+        if (reason) return refuse(409, reason);
+      }
     workflows.save(workflow);
     return ok();
   }
@@ -1044,7 +1255,9 @@ export function createWorkflows(
 
   return {
     async tick() {
-      const list = workflows.runs().filter((run) => !run.dismissed);
+      const list = workflows
+        .runs()
+        .filter((run) => !run.dismissed || goingOn(run).length);
       if (!list.length) return;
       // Also confirms the launches whose agent a tool lists late.
       const { catalog } = await catalogAndAgents();
@@ -1054,7 +1267,9 @@ export function createWorkflows(
         list.map(({ id }) =>
           alone("workflow " + id, async () => {
             const run = workflows.run(id);
-            if (!run || run.dismissed) return;
+            if (!run) return;
+            if (goingOn(run).length) await followReviewers(run, catalog);
+            if (run.dismissed) return;
             await (run.state.kind === "waiting" || stuck.has(id)
               ? advance(run, catalog)
               : retire(run).catch(() => {}));

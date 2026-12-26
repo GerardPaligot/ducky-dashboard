@@ -33,6 +33,8 @@ const step = (n: number, more: object = {}) =>
     ...{ prompt: "Go", ...more },
   }) as ApprovedLaunch;
 
+const commenting = { comments: { account: "robot", audience: "public" } };
+
 // A run with every step, whose review can post comments.
 const aRun = (state: Partial<RunState> = {}, next: Partial<Run["next"]> = {}) =>
   ({
@@ -40,7 +42,7 @@ const aRun = (state: Partial<RunState> = {}, next: Partial<Run["next"]> = {}) =>
     createdAt: new Date(start).toISOString(),
     next: {
       open: { requestId: uuid(1), prompt: "Open" },
-      review: step(2, { comments: { account: "robot", audience: "public" } }),
+      review: [step(2, commenting)],
       fix: step(3, { profile: "findings-fixer" }),
       conflicts: undefined,
       ...next,
@@ -61,15 +63,20 @@ const found = {
   ...{ head, open: [5], unresolved: 1, answered: false, inText: false },
 };
 
+const reviewer = (turn: Turn, posts = true, name = "Taster") => ({
+  ...{ name, posts, turn },
+});
+
 const facts = (
-  turns: Partial<Record<StepId, Turn>>,
+  { review = none, ...turns }: Partial<Record<StepId, Turn>>,
   more: Partial<Facts> = {},
 ): Facts => ({
   now: start,
   turns: {
-    ...{ code: done, open: none, review: none, fix: none, conflicts: none },
+    ...{ code: done, open: none, fix: none, conflicts: none },
     ...turns,
   },
+  reviews: [reviewer(review)],
   reviewed: head,
   ...more,
 });
@@ -94,6 +101,18 @@ const said = (run: Run, given: Facts) => {
 const at = (step: StepId, you?: true) => ({ step, ...(you && { you }) });
 const reviewed = { code: done, review: done };
 const manual = { open: undefined };
+const two = { review: [step(2, commenting), step(4, commenting)] };
+const unsure: Turn = { kind: "unsure", rested: true, note: "Unknown." };
+// The turns of two reviewers.
+const both = (first: Turn, second: Turn, more: Partial<Facts> = {}) =>
+  facts(
+    {},
+    {
+      pull: open,
+      reviews: [reviewer(first), reviewer(second, true, "Stopwatch")],
+      ...more,
+    },
+  );
 
 const cases: [string, Run, Facts, RegExp][] = [
   ["the code is written", aRun(), facts({ code: working }), /^waiting code$/],
@@ -235,13 +254,94 @@ const cases: [string, Run, Facts, RegExp][] = [
     "the reviewer fails",
     aRun(at("review")),
     facts({ review: lost }, { pull: open }),
-    /^stopped review The agent failed/,
+    /^stopped review Taster: The agent failed/,
   ],
   [
     "the reviewer posts nothing on GitHub",
-    aRun(at("review"), { review: step(2), fix: undefined }),
-    facts(reviewed, { pull: open }),
-    /^ready The review is in the answer/,
+    aRun(at("review"), { review: [step(2)], fix: undefined }),
+    facts(reviewed, { pull: open, reviews: [reviewer(done, false)] }),
+    /^ready The review of Taster is in the answer/,
+  ],
+  [
+    "one of two reviewers ended",
+    aRun(at("review"), two),
+    both(done, working),
+    /^waiting review$/,
+  ],
+  [
+    "one reviewer did not start yet",
+    aRun(at("review"), two),
+    both(working, none),
+    /^start review$/,
+  ],
+  [
+    "one reviewer did not start yet, and the pull request has conflicts",
+    aRun(at("review"), {
+      ...two,
+      conflicts: { requestIds: [uuid(5)] } as never,
+    }),
+    both(done, none, { pull: { ...open, conflicts: true, base: "c" } }),
+    /^start review$/,
+  ],
+  [
+    "someone pushes before the second review starts",
+    aRun(at("review"), two),
+    both(done, none, { pull: { ...open, head: "b".repeat(40) } }),
+    /^stopped review The pull request has new commits/,
+  ],
+  [
+    "one reviewer fails before the other one starts",
+    aRun(at("review"), two),
+    both(lost, none),
+    /^stopped review Taster: The agent failed/,
+  ],
+  [
+    "one reviewer has a question while the other one works",
+    aRun(at("review"), two),
+    both(working, { kind: "working", note: "The agent has a question." }),
+    /^waiting review Stopwatch: The agent has a question/,
+  ],
+  [
+    "the tool cannot tell how one reviewer ended while the other one works",
+    aRun(at("review"), two),
+    both(unsure, working),
+    /^waiting review$/,
+  ],
+  [
+    "only the reviewer whose end is not known is left",
+    aRun(at("review"), two),
+    both(unsure, done),
+    /^waiting review you Taster: Unknown/,
+  ],
+  [
+    "the last of two reviewers just ended, and the first one has findings",
+    aRun(at("review"), two),
+    both(done, justDone, { findings: found }),
+    /^waiting review$/,
+  ],
+  [
+    "both reviewers ended",
+    aRun(at("review"), two),
+    both(done, done, { findings: { ...found, open: [5, 6] } }),
+    /^start fix$/,
+  ],
+  [
+    "both reviewers ended without a finding",
+    aRun(at("review"), two),
+    both(done, done, { findings: { ...found, open: [], unresolved: 0 } }),
+    /^ready 0$/,
+  ],
+  [
+    "only one of two reviewers posts",
+    aRun(at("review"), two),
+    facts(
+      {},
+      {
+        ...{ pull: open, findings: { ...found, open: [], unresolved: 0 } },
+        reviews: [reviewer(done), reviewer(done, false, "Stopwatch")],
+      },
+    ),
+    /^ready 0 The review of Stopwatch is in the answer/,
   ],
   [
     "the comments cannot be read",
@@ -632,7 +732,7 @@ for (const tool of ["paseo", "orca"] as const)
     await w.observe();
     assert.equal(w.state.started.length, 2);
     const reviewer = w.state.started[1];
-    assert.equal(reviewer.requestId, review!.requestId);
+    assert.equal(reviewer.requestId, review![0].requestId);
     assert.match(reviewer.prompt, /pull\/7 at [a-f0-9]{40}/);
     assert.match(reviewer.prompt, new RegExp(w.state.pull!.headRefOid!));
     assert.doesNotMatch(reviewer.prompt, /<number|<commit/);
@@ -642,7 +742,7 @@ for (const tool of ["paseo", "orca"] as const)
     const waits = (await w.read()).agents.find((a) => a.id === author)!;
     assert.equal(waits.progress!.kind, "followed");
 
-    w.end(w.agent(review!.requestId));
+    w.end(w.agent(review![0].requestId));
     w.pass(3);
     await w.observe();
     await w.observe();
@@ -668,8 +768,8 @@ for (const tool of ["paseo", "orca"] as const)
     const { assignments } = await w.read();
     const of = (id: string) => assignments!.find((a) => a.requestId === id)!;
     assert.equal(of(fix!.requestId).workflow, request.requestId);
-    assert.equal(of(review!.requestId).workflow, request.requestId);
-    assert.equal(of(review!.requestId).planned, undefined);
+    assert.equal(of(review![0].requestId).workflow, request.requestId);
+    assert.equal(of(review![0].requestId).planned, undefined);
     assert.equal(of(request.requestId).workflow, undefined);
   });
 
@@ -706,8 +806,8 @@ test("Without the option, the owner opens the pull request and the review starts
 
 test("A review without findings makes the task ready", async (t) => {
   const w = await world(t, automatic);
-  const { workflow } = await w.reviewing();
-  w.end(w.agent(workflow!.review!.requestId));
+  const request = await w.reviewing();
+  w.end(review(request));
   w.pass(3);
   await w.observe();
   const { state } = await w.run();
@@ -717,9 +817,9 @@ test("A review without findings makes the task ready", async (t) => {
 
 test("Findings in the text of the review are never called none", async (t) => {
   const w = await world(t, automatic);
-  const { workflow } = await w.reviewing();
+  const request = await w.reviewing();
   w.state.inText = [w.state.pull!.headRefOid!];
-  w.end(w.agent(workflow!.review!.requestId));
+  w.end(review(request));
   w.pass(3);
   await w.observe();
   const { state } = await w.run();
@@ -729,15 +829,15 @@ test("Findings in the text of the review are never called none", async (t) => {
 
 test("A bot that fixes reviews gets the findings in a new worktree, once", async (t) => {
   const w = await world(t, { ...automatic, fix: uuid(3) });
-  const { workflow } = await w.reviewing();
+  const request = await w.reviewing();
   w.state.threads = [thread(501)];
-  w.end(w.agent(workflow!.review!.requestId));
+  w.end(review(request));
   await w.observe();
   await w.observe();
   assert.equal(w.state.started.length, 3);
-  assert.equal(w.state.started[2].requestId, workflow!.fix!.requestId);
+  assert.equal(w.state.started[2].requestId, request.workflow!.fix!.requestId);
   assert.equal(w.state.sent.length, 1);
-  w.end(w.agent(workflow!.fix!.requestId));
+  w.end(w.agent(request.workflow!.fix!.requestId));
   w.state.threads = [thread(501, { resolved: true })];
   w.pass(3);
   await w.observe();
@@ -763,9 +863,9 @@ test("A reviewer without comments leaves its answer to the owner", async (t) => 
   const w = await world(t, automatic);
   w.bots[1].comments = false;
   await w.post("bots", { type: "save", bots: [w.bots[1]] });
-  const { workflow } = await w.reviewing();
-  assert.equal(workflow!.fix, undefined);
-  w.end(w.agent(workflow!.review!.requestId));
+  const request = await w.reviewing();
+  assert.equal(request.workflow!.fix, undefined);
+  w.end(review(request));
   await w.observe();
   const { state } = await w.run();
   assert.ok(state.kind === "ready" && state.open === undefined);
@@ -856,8 +956,8 @@ test("A merge by the owner ends the workflow without a notification", async (t) 
 
 test("A task that was ready needs nobody after its merge", async (t) => {
   const w = await world(t, automatic);
-  const { workflow } = await w.reviewing();
-  w.end(w.agent(workflow!.review!.requestId));
+  const request = await w.reviewing();
+  w.end(review(request));
   w.pass(3);
   await w.observe();
   assert.equal((await w.run()).dismissed, undefined);
@@ -896,7 +996,7 @@ test("What does not answer makes the workflow wait and say so", async (t) => {
   w.state.queue = undefined;
   await w.observe();
   w.state.threads = [thread(501)];
-  w.end(w.agent(request.workflow!.review!.requestId));
+  w.end(review(request));
   w.state.down = ["orca"];
   await w.observe();
   assert.match(await noteOf(w), /Orca/);
@@ -1139,7 +1239,7 @@ test("After a restore, the author never gets the findings twice", async (t) => {
   const request = await w.reviewing();
   backUp(w.dbPath, "before.sqlite");
   w.state.threads = [thread(501)];
-  w.end(w.agent(request.workflow!.review!.requestId));
+  w.end(review(request));
   await w.observe();
   assert.equal(w.state.sent.length, 2);
   // A check failed, so nothing on GitHub shows that it had them.
@@ -1178,7 +1278,7 @@ test("Nothing is sent while another agent fixes the pull request", async (t) => 
       ...[requestId, w.project.id, "x", JSON.stringify(record)],
     );
     w.state.threads = [thread(501)];
-    w.end(w.agent(request.workflow!.review!.requestId));
+    w.end(review(request));
     await w.observe();
     await w.observe();
     assert.match(await noteOf(w), /already fixing this pull request/);
@@ -1330,7 +1430,7 @@ test("An agent that ended can be archived", async (t) => {
   archive(w.agent(request.requestId));
   await w.observe();
   assert.equal(await w.at(), "waiting review");
-  const reviewer = w.agent(request.workflow!.review!.requestId);
+  const reviewer = review(request);
   w.state.threads = [thread(501)];
   w.end(reviewer);
   await w.post("plans", { type: "pause", paused: true });
@@ -1358,7 +1458,7 @@ test("An update of Ducky that words a prompt in another way keeps the approved s
   await w.observe();
   assert.match(w.state.started[1].prompt, /^Check the diff/);
   w.state.threads = [thread(501)];
-  w.end(w.agent(request.workflow!.review!.requestId));
+  w.end(review(request));
   await w.observe();
   assert.match(w.state.sent[1].prompt, /Do the checks/);
   assert.equal(await w.at(), "waiting fix");
@@ -1441,7 +1541,12 @@ test("A launch with steps that the owner did not see is refused", async (t) => {
   const { review, open } = good.workflow!;
   const forged: [object, number][] = [
     [
-      { workflow: { ...good.workflow, review: { ...review, prompt: "Go." } } },
+      {
+        workflow: {
+          ...good.workflow,
+          review: [{ ...review![0], prompt: "Go." }],
+        },
+      },
       409,
     ],
     [{ workflow: {} }, 409],
@@ -1496,7 +1601,7 @@ test("A trigger refuses a bot that does not fit or is not in the project", async
       type: "save",
       workflow: { ...w.workflow, ...change },
     });
-  const wrong = await save({ review: uuid(3) });
+  const wrong = await save({ review: [uuid(3)] });
   assert.equal(wrong.status, 409);
   assert.match(wrong.body.error, /A pull request opens.*Bot 3/);
   assert.equal((await save({ fix: uuid(77) })).status, 409);

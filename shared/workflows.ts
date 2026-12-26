@@ -5,6 +5,7 @@ import { type Agent } from "./schema/agents.ts";
 import { type Bot } from "./schema/bots.ts";
 import { type Commenter } from "./schema/comments.ts";
 import {
+  reviewerLimit,
   type ApprovedLaunch,
   type Assignment,
   type LaunchRequest,
@@ -21,10 +22,12 @@ import { type PR } from "./schema/pulls.ts";
 import { type Snapshot } from "./schema/snapshot.ts";
 import {
   author,
+  type ReviewState,
   type Run,
   type ShownRun,
   type StepId,
   type TriggerId,
+  type Worker,
   type Workflow,
 } from "./schema/workflows.ts";
 
@@ -35,6 +38,8 @@ export type Trigger = {
   jobs: ProfileId[];
   // The agent that wrote the code can do it too.
   author: boolean;
+  // How many bots it takes.
+  most: number;
 };
 
 // What starts a bot, in the order of the work. Conflicts can come at any time. A new
@@ -46,18 +51,21 @@ export const triggers: Trigger[] = [
     // The next trigger needs its comments.
     jobs: profiles.map((p) => p.id).filter(canPost),
     author: false,
+    most: reviewerLimit,
   },
   {
     id: "fix",
     title: "A review has findings",
     jobs: ["review-fixer"],
     author: true,
+    most: 1,
   },
   {
     id: "conflicts",
     title: "A pull request has conflicts",
     jobs: ["conflict-fixer"],
     author: true,
+    most: 1,
   },
 ];
 
@@ -94,13 +102,30 @@ export function misfit(id: TriggerId, bot: Pick<Bot, "name" | "job">) {
     return `“${title}” needs a bot with the job ${jobNames(jobs)}. The job of ${bot.name} is ${jobNames([bot.job])}.`;
 }
 
-// The bot of a trigger. One that was deleted or got another job starts nothing.
-export function botAt(id: TriggerId, workflow: Workflow, bots: Bot[] = []) {
-  const bot = bots.find(
-    (b) =>
-      b.id === workflow[id] && !b.deleted && b.sourceId === workflow.sourceId,
+// Whom a trigger names, in the order of the owner.
+export const workersAt = (id: TriggerId, workflow: Workflow): Worker[] =>
+  [workflow[id] ?? []].flat();
+
+// The bots of a trigger. One that was deleted or got another job starts nothing.
+export const botsAt = (id: TriggerId, workflow: Workflow, bots: Bot[] = []) =>
+  workersAt(id, workflow).flatMap(
+    (worker) =>
+      bots.find(
+        (b) =>
+          b.id === worker &&
+          !b.deleted &&
+          b.sourceId === workflow.sourceId &&
+          !misfit(id, b),
+      ) ?? [],
   );
-  return bot && !misfit(id, bot) ? bot : undefined;
+
+// Why a trigger that takes several bots refuses one more.
+export function noPlace(id: TriggerId, bot: Bot, chosen: Bot[]) {
+  const { title, most } = triggers.find((t) => t.id === id)!;
+  if (chosen.some((b) => b.id === bot.id))
+    return `${bot.name} is already in “${title}”.`;
+  if (chosen.length >= most)
+    return `“${title}” takes at most ${most} bots. Remove one first.`;
 }
 
 // Whether a launch can have next steps: a new agent that writes code from a task.
@@ -176,7 +201,9 @@ export function stepsAfter(
     base: string;
     // Who posts the comments of the reviewer.
     comments?: Commenter;
-    ids: Record<Exclude<StepId, "code" | "conflicts">, string> & {
+    ids: Record<"open" | "fix", string> & {
+      // By the ID of the bot, only for the reviewers that the owner wants for this task.
+      review: Record<string, string>;
       conflicts: string[];
     };
   },
@@ -221,9 +248,11 @@ export function stepsAfter(
       instructions: "",
       ...more,
     });
-  const reviewer = botAt("review", workflow, bots);
-  const fixer = botAt("fix", workflow, bots);
-  const solver = botAt("conflicts", workflow, bots);
+  const reviewers = botsAt("review", workflow, bots).filter(
+    (bot) => ids.review[bot.id],
+  );
+  const [fixer] = botsAt("fix", workflow, bots);
+  const [solver] = botsAt("conflicts", workflow, bots);
   // The agent that writes the code. It keeps its own setup.
   const byAuthor = (requestId: string, profile: ProfileId) =>
     prompted(
@@ -243,7 +272,7 @@ export function stepsAfter(
       ? byAuthor(first, "conflict-fixer")
       : solver && byBot(first, solver);
   // Without comments on GitHub, there is nothing to send.
-  const posts = !!reviewer?.comments;
+  const posts = reviewers.some((bot) => bot.comments);
   return {
     open: workflow.openPR
       ? {
@@ -257,9 +286,15 @@ export function stepsAfter(
           ),
         }
       : undefined,
-    review:
-      reviewer &&
-      byBot(ids.review, reviewer, posts && comments ? { comments } : {}),
+    review: reviewers.length
+      ? reviewers.map((bot) =>
+          byBot(
+            ids.review[bot.id],
+            bot,
+            bot.comments && comments ? { comments } : {},
+          ),
+        )
+      : undefined,
     fix: !posts
       ? undefined
       : workflow.fix === author
@@ -269,8 +304,20 @@ export function stepsAfter(
   };
 }
 
+function reviewOf(
+  { done, reviews }: Pick<Run, "done" | "reviews">,
+  requestId: string,
+  started: boolean,
+): { review: ReviewState; endedAt?: string } {
+  const ended = reviews?.[requestId];
+  if (ended) return { review: ended.end, endedAt: ended.at };
+  // Older runs had only one reviewer.
+  if (done?.includes("review")) return { review: "done" };
+  return { review: started ? "working" : "waiting" };
+}
+
 export function showRun(
-  { next, done: _, settled: __, resumed: ___, ...run }: Run,
+  { next, done, reviews, settled: _, resumed: __, ...run }: Run,
   // Whether this launch was started.
   started: (requestId: string) => boolean = () => false,
 ): ShownRun {
@@ -284,15 +331,12 @@ export function showRun(
     steps: [
       { id: "code", by: run.botId, requestId: run.id },
       { id: "open", by: open ? author : "you", requestId: open?.requestId },
-      ...(review
-        ? [
-            {
-              id: "review" as const,
-              by: review.bot?.id,
-              requestId: review.requestId,
-            },
-          ]
-        : []),
+      ...(review ?? []).map(({ bot, requestId }) => ({
+        id: "review" as const,
+        by: bot?.id,
+        requestId,
+        ...reviewOf({ done, reviews }, requestId, started(requestId)),
+      })),
       ...(fix
         ? [
             {
@@ -409,6 +453,65 @@ export function agentsOf(
   );
 }
 
+// What a workflow that is at its reviews says about one of its agents. It asks for the
+// owner once, whatever the number of its reviewers.
+function duringReviews(
+  run: ShownRun,
+  agent: Pick<Agent, "id" | "updatedAt">,
+  assignments?: Assignment[],
+): "next" | "ready" | undefined {
+  const { dismissed, state, steps } = run;
+  if (state.kind === "ready" || state.step !== "review") return;
+  const isOf = (step: ShownRun["steps"][number]) =>
+    agentsOf({ steps: [step] }, assignments).has(agent.id);
+  if (state.kind === "waiting") {
+    // Only the first reviewer whose end is not known needs the owner.
+    const asking = steps.find((s) => s.review === "unsure");
+    return asking && !isOf(asking) ? "next" : undefined;
+  }
+  const mine = steps.find((s) => s.review && isOf(s));
+  if (!mine) return;
+  // It goes on after the stop, which the owner knows. Its later work is other work.
+  if (mine.review === "working") return dismissed ? undefined : "next";
+  return mine.endedAt && Date.parse(agent.updatedAt) <= Date.parse(mine.endedAt)
+    ? "ready"
+    : undefined;
+}
+
+// The workflow that the owner ended while this agent and others reviewed for it, and
+// whether another one still works. Their ends are one notification.
+export function reviewedTogether(
+  { id }: Pick<Agent, "id">,
+  { agents, assignments, workflows }: Snapshot,
+): { run: string; goesOn: boolean } | undefined {
+  for (const { dismissed, id: run, state, steps } of workflows?.runs ?? []) {
+    if (!dismissed || state.kind !== "stopped" || state.step !== "review")
+      continue;
+    const reviewers = steps
+      .filter((s) => s.review && s.review !== "waiting")
+      .map((step) => ({ step, ids: agentsOf({ steps: [step] }, assignments) }));
+    if (!reviewers.some(({ ids }) => ids.has(id))) continue;
+    const goesOn = reviewers.some(({ step, ids }) => {
+      if (step.review !== "working" || ids.has(id)) return false;
+      // The tool can say that it ended before the workflow does.
+      const agent = agents.find((a) => ids.has(a.id));
+      return !agent || ["running", "waiting"].includes(agent.status);
+    });
+    return { run, goesOn };
+  }
+}
+
+// Whether a workflow that stopped speaks for a reviewer that ended after it.
+export const endedQuietly = (
+  run: ShownRun,
+  agent: Pick<Agent, "id" | "status" | "updatedAt">,
+  assignments?: Assignment[],
+) =>
+  run.state.kind === "stopped" &&
+  // A question still needs an answer.
+  agent.status !== "waiting" &&
+  !!duringReviews(run, agent, assignments);
+
 // What a workflow changes about an agent that ended: the next step takes over, or the
 // workflow ended too and speaks for it. What the agent does later is other work.
 export function followedAs(
@@ -420,6 +523,8 @@ export function followedAs(
   // The notification about the project speaks for the agent too.
   if (mine.some(({ state }) => state.kind === "waiting" && !state.you))
     return "next";
+  const said = mine.flatMap((r) => duringReviews(r, agent, assignments) ?? []);
+  if (said.length) return said[0];
   // Its agents ended long ago. Only its conflicts wait for the owner.
   if (mine.some(({ result, state }) => result && state.kind === "waiting"))
     return "ready";

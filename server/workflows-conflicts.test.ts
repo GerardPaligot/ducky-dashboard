@@ -483,14 +483,15 @@ test("A completed task whose pull request is still open gets its fix", async (t)
   assert.equal(w.state.started.length, before + 1);
 });
 
-test("A rollback offers the copy of the older release once the trigger is used", async (t) => {
+test("A rollback offers the copy of an older release, which has one reviewer", async (t) => {
   const w = await world(t);
-  const before = databaseFormat(w.dbPath);
-  const workflow = { ...w.workflow, conflicts: "author" };
-  await w.post("workflows", { type: "save", workflow: w.workflow });
-  assert.equal(databaseFormat(w.dbPath), before);
-  await w.post("workflows", { type: "save", workflow });
-  assert.notEqual(databaseFormat(w.dbPath), before);
+  const now = databaseFormat(w.dbPath);
+  for (const older of [0, 1, 2]) {
+    w.sql("PRAGMA user_version = " + older);
+    assert.notEqual(databaseFormat(w.dbPath), now);
+    await w.restart();
+    assert.equal(databaseFormat(w.dbPath), now);
+  }
 });
 
 test("A resumed workflow still obeys the switch of its project", async (t) => {

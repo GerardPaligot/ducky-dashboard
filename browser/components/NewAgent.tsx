@@ -300,11 +300,7 @@ export function NewAgent(props: AgentProps) {
       revision: pr?.headRefOid,
       comments,
     };
-  const next = useNextSteps(
-    project,
-    request || undefined,
-    !plan || !!plan.request.workflow,
-  );
+  const next = useNextSteps(project, request || undefined, plan?.request);
   const bound = entry?.kind === "Task" ? projectFor(entry, data) : undefined;
   const base = project
     ? "origin/HEAD"

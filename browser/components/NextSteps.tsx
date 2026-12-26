@@ -3,6 +3,7 @@ import { useState } from "react";
 import {
   conflictLimit,
   promptLimit,
+  type ApprovedLaunch,
   type LaunchRequest,
   type NextSteps,
 } from "../../shared/schema/launch.ts";
@@ -14,7 +15,7 @@ import {
 } from "../../shared/schema/workflows.ts";
 import {
   blanks,
-  botAt,
+  botsAt,
   canFollow,
   stepNames,
   stepsAfter,
@@ -22,6 +23,7 @@ import {
 } from "../../shared/workflows.ts";
 import { read } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
+import { BotTag } from "./BotTag.tsx";
 import { CommenterNote, useCommenter } from "./Commenter.tsx";
 import { StepBot } from "./TaskWorkflow.tsx";
 import { TooLong } from "./TooLong.tsx";
@@ -32,24 +34,41 @@ export function useNextSteps(
   project: DuckyProject | undefined,
   // Absent until the form is filled.
   request: LaunchRequest | undefined,
-  first = true,
+  // The plan that is changed.
+  planned?: ApprovedLaunch,
 ) {
   const { data } = useDucky();
   const { bots } = data;
-  const [follow, setFollow] = useState(first);
+  const [follow, setFollow] = useState(!planned || !!planned.workflow);
   // A retry in the same form must never start a step twice.
   const [ids] = useState(() => ({
     open: crypto.randomUUID(),
-    review: crypto.randomUUID(),
     fix: crypto.randomUUID(),
     conflicts: Array.from({ length: conflictLimit }, () => crypto.randomUUID()),
   }));
+  const [reviewIds] = useState(() => new Map<string, string>());
+  const reviewId = (bot: string) => {
+    if (!reviewIds.has(bot)) reviewIds.set(bot, crypto.randomUUID());
+    return reviewIds.get(bot)!;
+  };
   const workflow =
     project && workflowOf(data.workflows?.saved, project.sourceId);
+  const reviewers = workflow ? botsAt("review", workflow, bots) : [];
+  // The reviewers that the owner does not want for this task.
+  const [cleared, setCleared] = useState(() =>
+    planned?.workflow
+      ? reviewers
+          .map(({ id }) => id)
+          .filter(
+            (id) => !planned.workflow!.review?.some((r) => r.bot?.id === id),
+          )
+      : [],
+  );
+  const wanted = reviewers.filter(({ id }) => !cleared.includes(id));
   const offered =
     !!project && !!workflow?.on && !!request && canFollow(request);
   const on = offered && follow;
-  const posting = on && !!botAt("review", workflow, bots)?.comments;
+  const posting = on && wanted.some((bot) => bot.comments);
   const commenting = useCommenter(project?.id, posting);
   const { comments } = commenting;
   const start = useQuery({
@@ -69,15 +88,27 @@ export function useNextSteps(
   // A reviewer that cannot post never starts in silence.
   const steps =
     on && base && (!posting || comments)
-      ? stepsAfter(request, { workflow, bots, project, base, comments, ids })
+      ? stepsAfter(request, {
+          ...{ workflow, bots, project, base, comments },
+          ids: {
+            ...ids,
+            review: Object.fromEntries(
+              wanted.map(({ id }) => [id, reviewId(id)]),
+            ),
+          },
+        })
       : undefined;
-  const long = Object.values(steps ?? {}).some(
-    (step) => step && step.prompt.length > promptLimit.project,
-  );
+  const long = Object.values(steps ?? {})
+    .flat()
+    .some((step) => step && step.prompt.length > promptLimit.project);
   return {
     offered,
     follow,
     setFollow,
+    reviewers,
+    wanted,
+    want: (id: string, on: boolean) =>
+      setCleared((old) => (on ? old.filter((c) => c !== id) : [...old, id])),
     posting,
     commenting,
     start,
@@ -87,11 +118,13 @@ export function useNextSteps(
 }
 
 export function FollowOption({
-  next: { offered, follow, setFollow, posting, commenting, start, steps },
+  next,
 }: {
   next: ReturnType<typeof useNextSteps>;
 }) {
   const { data } = useDucky();
+  const { offered, follow, setFollow, posting, commenting, start, steps } =
+    next;
   if (!offered) return null;
   return (
     <div className="follow">
@@ -107,6 +140,7 @@ export function FollowOption({
         <small>Nothing starts by itself after this agent.</small>
       ) : (
         <>
+          <Reviewers {...next} />
           {posting && <CommenterNote {...commenting} />}
           {start.isFetching ? (
             <small role="status">Reading the default branch…</small>
@@ -131,6 +165,36 @@ export function FollowOption({
   );
 }
 
+// Who reviews the pull request of this task.
+function Reviewers({
+  reviewers,
+  wanted,
+  want,
+}: Pick<ReturnType<typeof useNextSteps>, "reviewers" | "wanted" | "want">) {
+  if (!reviewers.length) return null;
+  return (
+    <fieldset className="reviewers">
+      <legend>Reviewers for this task</legend>
+      {reviewers.map((bot) => (
+        <label key={bot.id}>
+          <input
+            type="checkbox"
+            checked={wanted.includes(bot)}
+            onChange={(e) => want(bot.id, e.target.checked)}
+          />
+          <BotTag bot={bot} />
+          {!bot.comments && <small>Does not post on GitHub</small>}
+        </label>
+      ))}
+      {!wanted.length && (
+        <small>
+          Nobody reviews. The task is ready once its pull request is open.
+        </small>
+      )}
+    </fieldset>
+  );
+}
+
 // The steps after the code, with the exact prompt of each one.
 export function StepList({
   steps: { open, review, fix, conflicts },
@@ -139,9 +203,9 @@ export function StepList({
 }) {
   const list = [
     { id: "open", by: open ? author : "you", prompt: open?.prompt },
-    ...(review
-      ? [{ id: "review", by: review.bot?.id, prompt: review.prompt } as const]
-      : []),
+    ...(review ?? []).map(
+      ({ bot, prompt }) => ({ id: "review", by: bot?.id, prompt }) as const,
+    ),
     ...(fix
       ? [{ id: "fix", by: fix.bot?.id ?? author, prompt: fix.prompt } as const]
       : []),
@@ -150,7 +214,7 @@ export function StepList({
     <>
       <ol className="next-steps" aria-label="Next steps">
         {list.map((step) => (
-          <Step key={step.id} {...step} />
+          <Step key={step.id + step.by} {...step} />
         ))}
       </ol>
       <small>Then the task is ready for you.</small>

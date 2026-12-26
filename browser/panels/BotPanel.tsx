@@ -13,7 +13,7 @@ import { agentEntry } from "../lib/work.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
 import { profileOf } from "../../shared/schema/profiles.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
-import { botAt, triggers, workflowOf } from "../../shared/workflows.ts";
+import { botsAt, triggers, workflowOf } from "../../shared/workflows.ts";
 
 type Props = { project: DuckyProject; id: string };
 
@@ -45,7 +45,7 @@ function Details({ project, bot }: { project: DuckyProject; bot: Bot }) {
   ).length;
   const workflow = workflowOf(data.workflows?.saved, bot.sourceId);
   const used = triggers.filter(
-    ({ id }) => botAt(id, workflow, [bot])?.id === bot.id,
+    ({ id }) => botsAt(id, workflow, [bot]).length > 0,
   );
   const change = useBotChange(() => {
     finish();
@@ -93,8 +93,9 @@ function Details({ project, bot }: { project: DuckyProject; bot: Bot }) {
           </p>
           {used.map(({ id, title }) => (
             <p key={id} className="waiting">
-              The trigger “{title}” of the workflow becomes empty and starts
-              nothing.
+              {botsAt(id, workflow, data.bots).length > 1
+                ? `The trigger “${title}” of the workflow keeps only its other bots.`
+                : `The trigger “${title}” of the workflow becomes empty and starts nothing.`}
             </p>
           ))}
           <div className="flex flex-wrap gap-2">

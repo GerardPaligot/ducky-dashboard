@@ -1,5 +1,5 @@
-import { Plus } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { Plus, X } from "lucide-react";
+import { useRef, useState, type ReactNode } from "react";
 import { botsOf } from "../../shared/bots.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
 import { profileOf } from "../../shared/schema/profiles.ts";
@@ -11,10 +11,12 @@ import {
 } from "../../shared/schema/workflows.ts";
 import {
   authorName,
-  botAt,
+  botsAt,
   jobNames,
   misfit,
+  noPlace,
   triggers,
+  workersAt,
   workflowOf,
   type Trigger,
 } from "../../shared/workflows.ts";
@@ -37,27 +39,38 @@ export function ProjectWorkflow({
   const { act, error, saving } = useWorkflowChange();
   const [dragged, setDragged] = useState<Bot>();
   const [over, setOver] = useState<TriggerId>();
+  const adding = useRef<HTMLSelectElement>(null);
   const [refusal, setRefusal] = useState<{ id: TriggerId; reason: string }>();
   const saved = saving ?? workflowOf(data.workflows?.saved, sourceId);
-  const reviewer = botAt("review", saved, bots);
-  const fixer = saved.fix === author ? author : botAt("fix", saved, bots)?.id;
-  const solver =
-    saved.conflicts === author ? author : botAt("conflicts", saved, bots)?.id;
-  // A bot that was deleted or got another job leaves its trigger empty.
+  const reviewers = botsAt("review", saved, bots);
+  const only = (id: "fix" | "conflicts") =>
+    saved[id] === author ? author : botsAt(id, saved, bots).at(0)?.id;
+  const idsOf = (list: Bot[]) =>
+    list.length ? list.map((b) => b.id) : undefined;
+  // A bot that was deleted or got another job leaves its trigger.
   const workflow = {
     ...saved,
-    review: reviewer?.id,
-    fix: fixer,
-    conflicts: solver,
+    review: idsOf(reviewers),
+    fix: only("fix"),
+    conflicts: only("conflicts"),
   };
   const save = (next: Partial<typeof workflow>) => {
     setRefusal(undefined);
     act({ type: "save", workflow: { ...workflow, ...next } });
   };
+  const refuses = (id: TriggerId, bot: Bot) =>
+    misfit(id, bot) ??
+    (id === "review" ? noPlace(id, bot, reviewers) : undefined);
+  const put = (id: TriggerId, bot: Bot) =>
+    save(
+      id === "review"
+        ? { review: idsOf([...reviewers, bot]) }
+        : { [id]: bot.id },
+    );
   function drop(id: TriggerId) {
-    const reason = dragged && misfit(id, dragged);
+    const reason = dragged && refuses(id, dragged);
     if (reason) setRefusal({ id, reason });
-    else if (dragged) save({ [id]: dragged.id });
+    else if (dragged) put(id, dragged);
     setDragged(undefined);
     setOver(undefined);
   }
@@ -79,8 +92,8 @@ export function ProjectWorkflow({
   // Why a trigger does nothing, or needs something.
   function noteOf(id: TriggerId): ReactNode {
     const { jobs } = triggers.find((t) => t.id === id)!;
-    const lost = bots.find((b) => b.id === saved[id]);
-    const reason = lost && misfit(id, lost);
+    const lost = bots.filter((b) => workersAt(id, saved).includes(b.id));
+    const reason = lost.flatMap((b) => misfit(id, b) ?? []).join(" ");
     if (reason) return <p className="waiting">{reason}</p>;
     if (id === "review" && !bots.some((b) => jobs.includes(b.job)))
       return (
@@ -90,26 +103,41 @@ export function ProjectWorkflow({
         />
       );
     if (id === "fix" && workflow.fix) {
-      if (!reviewer)
+      if (!reviewers.length)
         return (
           <p className="waiting">
             No bot reviews the pull request, so this trigger starts nothing.
           </p>
         );
-      if (!reviewer.comments)
+      const quiet = reviewers.filter((b) => !b.comments);
+      const names = new Intl.ListFormat("en").format(quiet.map((b) => b.name));
+      const post = quiet.length > 1 ? "do not post" : "does not post";
+      if (quiet.length === reviewers.length)
         return (
           <p className="waiting">
-            {reviewer.name} does not post comments on GitHub, so this trigger
-            cannot work with it. Change the bot, or choose another reviewer.
+            {names} {post} comments on GitHub, so this trigger cannot work.
+            Change the bot, or choose another reviewer.
+          </p>
+        );
+      if (quiet.length)
+        return (
+          <p className="waiting">
+            {names} {post} comments on GitHub, so this trigger does not send
+            those findings. They stay in the answer of the agent.
           </p>
         );
     }
     return null;
   }
-  function slotOf({ id, title, jobs, author: byAuthor }: Trigger) {
-    const chosen = workflow[id];
-    const bot = bots.find((b) => b.id === chosen);
-    const target = dragged && (misfit(id, dragged) ? "misfit" : "fit");
+  function slotOf({ id, title, jobs, author: byAuthor, most }: Trigger) {
+    const several = most > 1;
+    const chosen = id === "review" ? undefined : workflow[id];
+    const here = botsAt(id, workflow, bots);
+    const target = dragged && (refuses(id, dragged) ? "misfit" : "fit");
+    // The bots that the menu offers.
+    const offered = bots.filter((b) =>
+      several ? !refuses(id, b) : !misfit(id, b),
+    );
     return (
       <li
         key={id}
@@ -134,39 +162,89 @@ export function ProjectWorkflow({
       >
         <b>{title}</b>
         <div className="slot">
-          {bot ? (
-            <BotTag bot={bot} />
-          ) : chosen === author ? (
-            authorName
-          ) : (
-            <span className="muted">Empty. It starts nothing.</span>
+          {here.map((bot) =>
+            several ? (
+              <span key={bot.id} className="chosen-bot">
+                <BotTag bot={bot} />
+                <button
+                  className="secondary"
+                  aria-label={"Remove " + bot.name}
+                  onClick={() => {
+                    save({
+                      review: idsOf(reviewers.filter((b) => b.id !== bot.id)),
+                    });
+                    // This button goes away with its bot.
+                    adding.current?.focus();
+                  }}
+                >
+                  <X />
+                </button>
+              </span>
+            ) : (
+              <BotTag key={bot.id} bot={bot} />
+            ),
           )}
+          {!here.length &&
+            (chosen === author ? (
+              authorName
+            ) : (
+              <span className="muted">Empty. It starts nothing.</span>
+            ))}
         </div>
-        <label>
-          Bot
-          <select
-            aria-label={"Bot for “" + title + "”"}
-            value={chosen ?? ""}
-            onChange={(e) =>
-              save({
-                [id]: (e.target.value || undefined) as Worker | undefined,
-              })
-            }
-          >
-            <option value="">No bot</option>
-            {byAuthor && <option value={author}>{authorName}</option>}
-            {bots
-              .filter((b) => !misfit(id, b))
-              .map((b) => (
+        {several ? (
+          <label>
+            Add
+            <select
+              ref={adding}
+              aria-label={"Add a bot to “" + title + "”"}
+              value=""
+              onChange={(e) => {
+                const bot = offered.find((b) => b.id === e.target.value);
+                if (bot) put(id, bot);
+              }}
+            >
+              {/* It stays without a choice too, so that the keyboard keeps its place. */}
+              <option value="">
+                {here.length >= most
+                  ? `At most ${most} bots`
+                  : offered.length
+                    ? "Choose a bot"
+                    : "No other bot fits"}
+              </option>
+              {offered.map((b) => (
                 <option key={b.id} value={b.id}>
                   {b.name}
                 </option>
               ))}
-          </select>
-        </label>
+            </select>
+          </label>
+        ) : (
+          <label>
+            Bot
+            <select
+              aria-label={"Bot for “" + title + "”"}
+              value={chosen ?? ""}
+              onChange={(e) =>
+                save({
+                  [id]: (e.target.value || undefined) as Worker | undefined,
+                })
+              }
+            >
+              <option value="">No bot</option>
+              {byAuthor && <option value={author}>{authorName}</option>}
+              {offered.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <small>
-          It takes {byAuthor && "the bot that wrote the code, or "}a bot with
-          the job {jobNames(jobs)}.
+          It takes {byAuthor && "the bot that wrote the code, or "}
+          {several ? `up to ${most} bots` : "a bot"} with the job{" "}
+          {jobNames(jobs)}.
+          {several && " They start together, and Ducky waits for all of them."}
         </small>
         {refusal?.id === id && (
           <p role="alert" className="failed">

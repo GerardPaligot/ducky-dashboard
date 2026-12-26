@@ -254,23 +254,26 @@ Ducky reads the pull request again before it sends. If it has a new commit or ot
 A workflow says once which bot continues when another one finishes. A task then goes from its start to a reviewed and fixed pull request without messages from you. Try the [sample project](http://127.0.0.1:4179/?demo#projects/recipes).
 
 1. Open a project and choose **Workflow**. Drag a bot to a trigger, or choose it in the menu of the trigger.
-   - **A pull request opens** takes a bot with the job **Review a pull request** or **Review performance**.
-   - **A review has findings** takes **The bot that wrote the code**, or a bot that addresses feedback. It needs a reviewer that can [post its findings on GitHub](#post-the-review-on-github).
+   - **A pull request opens** takes up to three bots with the job **Review a pull request** or **Review performance**, for example one for correctness and one for performance. Add each one, and remove it with its **×**. Two bots can have the same job, because their instructions can differ. The same bot cannot be there twice.
+   - **A review has findings** takes **The bot that wrote the code**, or a bot that addresses feedback. It needs a reviewer that can [post its findings on GitHub](#post-the-review-on-github). The page names those that cannot.
    - **A pull request has conflicts** takes **The bot that wrote the code**, or a bot with the job **Fix conflicts**. It is not a step, because conflicts can come at any time. It is empty at first.
    - An empty trigger starts nothing.
 2. To let Ducky ask for the pull request, select **Open the pull request without asking me**. Otherwise the workflow waits until you choose **Open PR**. The agent opens nothing if its work is not finished, if it has a question or if a check fails. The task then needs you.
 3. Turn the workflow of the project on. It is off at first.
-4. Start a bot that writes code on a task. **Follow the workflow** is on, and you can turn it off for this task. The form lists the next steps with their bots and prompts, and apart from them what happens **If it gets conflicts**. Ducky adds only the number of the pull request, its commit and the findings, because they are not known yet.
+4. Start a bot that writes code on a task. **Follow the workflow** is on, and you can turn it off for this task. **Reviewers for this task** lists the reviewers. Clear one to leave it out this time. Without any, there is no review, and the task is ready once its pull request is open. The form lists the next steps with their bots and prompts, and apart from them what happens **If it gets conflicts**. Ducky adds only the number of the pull request, its commit and the findings, because they are not known yet.
 
 The task shows its steps, the step it is at and what it waits for. The steps continue without an open page.
 
-- The review starts when the pull request of this task opens, also when you open it by hand. A draft waits until it is ready for review. The reviewer gets a new worktree.
-- If the review posted findings, they are sent once. After the fix, the task is ready for you, with the number of findings that stay open. Ducky never starts a second round and never merges.
+- The review starts when the pull request of this task opens, also when you open it by hand. A draft waits until it is ready for review.
+- All the reviewers start together on the same commit, each one in its own new worktree. If there is no room for all of them, the others start later. The task shows if each one waits, works, finished or failed. They do not see the comments of each other, so two can report the same problem.
+- When every reviewer has finished, Ducky sends all the findings once, in one message. The findings of a reviewer that does not post on GitHub are not sent. The task says that they are in the answer of its agent.
+- After the fix, the task is ready for you, with the number of findings that stay open. Ducky never starts a second round and never merges.
 - You receive one notification, when the task is ready or when the workflow stops. An agent that finished does not need you while the next step can start.
-- The workflow stops and says why if an agent fails or is stopped, if the pull request is closed, if someone else pushes to it, if an account or a model is not available, or after 14 days. You can then choose **Resume**, or do the next step by hand. If GitHub, Asana, Paseo or Orca does not answer, it waits.
+- If a reviewer fails, is stopped or cannot start, the workflow stops and names it. Nothing is sent to the author. A reviewer that works goes on, and one that waits does not start. The findings that are already on GitHub stay there, and you can [send them](#send-the-findings-of-a-review-to-the-author) yourself.
+- The workflow also stops and says why if another agent fails or is stopped, if the pull request is closed, if someone else pushes to it, if an account or a model is not available, or after 14 days. You can then choose **Resume**, or do the next step by hand. If GitHub, Asana, Paseo or Orca does not answer, it waits.
 - If Git gives no address for the project, or another one than the linked one, the workflow [waits](#when-a-tool-does-not-answer) too. It also waits if the workspace of the project is not found, or if two projects have the same name. Then it continues from the same step by itself.
-- **Stop the workflow** ends it for one task, also when the task is ready. The agent that is working continues. **Dismiss** only takes a ready task out of **Needs attention**. Ducky still watches its pull request for conflicts.
-- A change of the workflow or of a bot applies to the next tasks. If you delete a bot, its trigger becomes empty.
+- **Stop the workflow** ends it for one task, also when the task is ready. The agents that are working continue. If several reviewers work, you receive one notification, when the last one has finished. **Dismiss** only takes a ready task out of **Needs attention**. Ducky still watches its pull request for conflicts.
+- A change of the workflow or of a bot applies to the next tasks. If you delete a bot, it leaves its trigger, which can then be empty.
 - At most three agents that Ducky starts by itself run at the same time, planned ones included. **Start planned agents** in [Agents](http://127.0.0.1:4179/#agents) also pauses every workflow.
 - The workflow acts only on a task that you started with **Follow the workflow**, and only on its own pull request.
 
@@ -279,12 +282,13 @@ The task shows its steps, the step it is at and what it waits for. The steps con
 - It continues in less than a minute, from the step where it stopped, with the bots and prompts that you approved at the start.
 - A step that already started does not start again. If the cause is still there, the workflow stops again and gives the reason.
 - If you did the step yourself since, for example with **Review PR**, Ducky uses the result: the pull request that you opened, the findings of your review, or your fix. If it cannot, for example because the pull request has newer commits than your review, it says so.
+- With several reviewers, those that finished or still work are kept, and the others start. If you started a review yourself since, it stands for the reviewers that failed, that did not start or that read an older commit. Ducky still waits for all of them before it sends the findings.
 - The limits stay the same: the switch of the project for conflicts, **Start planned agents**, three agents at the same time, three fixes of conflicts and 14 days.
 - There is no **Resume** when the pull request is merged or closed, when you stopped or dismissed the workflow, or when a newer agent took the task.
 
 If the workflow has a bot for conflicts, the pull request is watched from the moment it opens until it is merged or closed, also after 14 days and after the task is ready:
 
-- Ducky starts the bot when GitHub says that there are conflicts. Conflicts before the review are solved first. During a review or a fix of its findings, Ducky waits for the end. The bot works with the same rules as [**Fix conflicts**](#fix-the-conflicts-of-a-pull-request).
+- Ducky starts the bot when GitHub says that there are conflicts. Conflicts before the first review are solved first. After that, Ducky waits for the end of every review and of the fix of their findings. The bot works with the same rules as [**Fix conflicts**](#fix-the-conflicts-of-a-pull-request).
 - The task shows **Fixing conflicts**, the bot and how many times it started. Meanwhile, the task and the pull request do not need you, and you get no notification about the conflicts. Then the task is ready again and says that conflicts were solved after the review. There is no second review.
 - The workflow stops, and the task needs you, if the agent pushes nothing, if a check fails, or if the conflicts are still there two minutes after its end. A workflow that stopped never starts again by itself. Choose **Resume**, or **Fix conflicts**.
 - Ducky starts it at most three times for one pull request, and never twice for the same commits of the pull request and the base branch.

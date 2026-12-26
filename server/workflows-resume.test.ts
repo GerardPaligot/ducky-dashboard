@@ -121,34 +121,35 @@ test("Two clicks resume a workflow once, and an old page cannot do it again", as
   assert.match(await reasonOf(w), /The agent failed/);
 });
 
-test("Resume uses the review that the owner started since", async (t) => {
-  const w = await world(t, automatic);
-  const request = await failedReview(w);
-  w.pass(1);
-  const own = await byHand(w, "reviewer");
-  assert.equal((await resume(w)).status, 200);
-  await w.observe();
-  assert.equal(await w.at(), "waiting review");
-  w.state.threads = [thread(501)];
-  w.end(w.agent(own.requestId));
-  await w.observe();
-  // Its findings go to the author, as approved.
-  assert.equal(await w.at(), "waiting fix");
-  assert.equal(w.state.started.length, 3);
-  assert.equal(w.state.sent.length, 2);
-  assert.match(w.state.sent[1].prompt, /501/);
-  // The task is ready only after that fix.
-  await w.observe();
-  assert.equal(await w.at(), "waiting fix");
-  w.state.threads = [thread(501, { resolved: true })];
-  w.end(w.agent(request.requestId));
-  w.pass(3);
-  await w.observe();
-  const { state } = await w.run();
-  assert.ok(state.kind === "ready", JSON.stringify(state));
-  assert.deepEqual([state.open, state.fixed], [0, true]);
-  assert.equal(w.state.sent.length, 2);
-});
+for (const job of ["reviewer", "perf-reviewer"] as const)
+  test(`Resume uses the review that the owner started since, as ${job}`, async (t) => {
+    const w = await world(t, automatic);
+    const request = await failedReview(w);
+    w.pass(1);
+    const own = await byHand(w, job);
+    assert.equal((await resume(w)).status, 200);
+    await w.observe();
+    assert.equal(await w.at(), "waiting review");
+    w.state.threads = [thread(501)];
+    w.end(w.agent(own.requestId));
+    await w.observe();
+    // Its findings go to the author, as approved.
+    assert.equal(await w.at(), "waiting fix");
+    assert.equal(w.state.started.length, 3);
+    assert.equal(w.state.sent.length, 2);
+    assert.match(w.state.sent[1].prompt, /501/);
+    // The task is ready only after that fix.
+    await w.observe();
+    assert.equal(await w.at(), "waiting fix");
+    w.state.threads = [thread(501, { resolved: true })];
+    w.end(w.agent(request.requestId));
+    w.pass(3);
+    await w.observe();
+    const { state } = await w.run();
+    assert.ok(state.kind === "ready", JSON.stringify(state));
+    assert.deepEqual([state.open, state.fixed], [0, true]);
+    assert.equal(w.state.sent.length, 2);
+  });
 
 test("Resume says what it cannot read in the review of the owner", async (t) => {
   const w = await world(t, automatic);
@@ -478,3 +479,125 @@ test("A resumed workflow that ends at its first check is news again", async (t) 
   assert.equal(await w.at(), "ready");
   assert.deepEqual((await w.news()).slice(2), ["workflow-ready"]);
 });
+
+const team = { ...automatic, review: [2, 5, 6].map(uuid) };
+
+const reviewsOf = async (w: World) =>
+  (await w.run()).steps.flatMap((step) => step.review ?? []);
+
+const account = (w: World, value: string) =>
+  w.sql(
+    "UPDATE workflowRuns SET record=json_set(record,'$.next.review[1].account',?)",
+    value,
+  );
+
+// The first reviewer works, the second one could not start and the third one waits.
+async function missingReviewer(w: World) {
+  const request = await w.launch();
+  account(w, "gone");
+  w.write(request);
+  await w.observe();
+  w.end(w.agent(request.requestId));
+  w.openPull(request);
+  await w.observe();
+  assert.match(await reasonOf(w), /^Bot 5: .*account/);
+  assert.deepEqual(await reviewsOf(w), ["working", "failed", "waiting"]);
+  return request;
+}
+
+test("Resume starts only the reviewers that did not start, and sends the findings once", async (t) => {
+  const w = await world(t, team);
+  const request = await missingReviewer(w);
+  w.state.threads = [thread(501)];
+  w.end(review(request));
+  w.pass(3);
+  await w.observe();
+  account(w, "codex");
+  await resume(w);
+  await w.observe();
+  assert.deepEqual(await reviewsOf(w), ["done", "working", "working"]);
+  assert.deepEqual(
+    w.state.started.slice(1).map((s) => s.requestId),
+    request.workflow!.review!.map((r) => r.requestId),
+  );
+  assert.equal(w.state.sent.length, 1);
+  w.state.threads.push(thread(502));
+  w.end(review(request, 1));
+  w.end(review(request, 2));
+  w.pass(3);
+  await w.observe();
+  assert.equal(await w.at(), "waiting fix");
+  assert.equal(w.state.sent.length, 2);
+  assert.match(w.state.sent[1].prompt, /501, 502/);
+  assert.deepEqual(await w.news(), ["workflow-stopped"]);
+});
+
+for (const last of ["reviewer", "review of the owner"])
+  test(`Reviews of the owner replace the missing reviewers, and a ${last} that ends last is waited for`, async (t) => {
+    const w = await world(t, team);
+    const request = await missingReviewer(w);
+    w.pass(1);
+    const first = await byHand(w, "reviewer");
+    w.pass(1);
+    const second = await byHand(w, "reviewer");
+    await resume(w);
+    const { length } = w.state.started;
+    w.state.threads = [thread(501)];
+    const slow = [review(request), w.agent(first.requestId)];
+    if (last === "reviewer") slow.reverse();
+    for (const id of [w.agent(second.requestId), ...slow]) {
+      await w.observe();
+      assert.equal(await w.at(), "waiting review");
+      assert.equal(w.state.sent.length, 1);
+      w.end(id);
+      w.pass(3);
+    }
+    await w.observe();
+    assert.equal(await w.at(), "waiting fix");
+    assert.equal(w.state.sent.length, 2);
+    assert.equal(w.state.started.length, length);
+  });
+
+test("A review of the owner on a new commit replaces the reviewers of the older one", async (t) => {
+  const w = await world(t, team);
+  const request = await missingReviewer(w);
+  w.end(review(request));
+  w.pass(1);
+  push(w, request);
+  const own = await byHand(w, "reviewer");
+  await resume(w);
+  await w.observe();
+  assert.equal(await w.at(), "waiting review");
+  w.end(w.agent(own.requestId), { status: "failed" });
+  await w.observe();
+  assert.match(await reasonOf(w), /^The review that you started: The agent/);
+  w.end(w.agent(own.requestId));
+  w.pass(3);
+  await resume(w);
+  await w.observe();
+  assert.equal(await w.at(), "ready");
+  // The author, one reviewer and the review of the owner.
+  assert.equal(w.state.started.length, 3);
+});
+
+for (const stopped of [false, true])
+  test(`A reviewer whose tool hides the project did not fail, in a workflow that ${stopped ? "stopped" : "goes on"}`, async (t) => {
+    const w = await world(t, { ...automatic, review: [2, 5].map(uuid) });
+    w.bots.find((b) => b.id === uuid(5))!.settings.orchestrator = "orca";
+    await w.post("bots", { type: "save", bots: w.bots });
+    const request = await w.reviewing();
+    if (stopped) {
+      w.end(review(request), { status: "failed" });
+      await w.observe();
+    }
+    w.state.hiding = ["orca"];
+    w.pass(6);
+    await w.observe();
+    const first = stopped ? "failed" : "working";
+    assert.deepEqual(await reviewsOf(w), [first, "working"]);
+    w.state.hiding = [];
+    w.end(review(request, 1));
+    w.pass(3);
+    await w.observe();
+    assert.deepEqual(await reviewsOf(w), [first, "done"]);
+  });

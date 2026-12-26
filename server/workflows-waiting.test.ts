@@ -414,7 +414,7 @@ test("An agent that its tool hides keeps its place, and is not over", async (t) 
   const w = await world(t, automatic);
   await twoTools(w);
   const request = await w.reviewing();
-  const { requestId } = request.workflow!.review!;
+  const [{ requestId }] = request.workflow!.review!;
   const isOver = async () =>
     (await w.read()).assignments!.find((a) => a.requestId === requestId)!.ended;
   w.pass(5);

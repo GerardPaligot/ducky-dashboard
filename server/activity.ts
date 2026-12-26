@@ -11,6 +11,7 @@ import {
   handlesConflicts,
   lacksProject,
   needsLook,
+  reviewedTogether,
   runItem,
 } from "../shared/workflows.ts";
 
@@ -111,6 +112,8 @@ export async function compare(
       )
       .map((run) => run.pull?.url.toLowerCase()),
   );
+  // One reviewer speaks for the others of its workflow, first of all one that failed.
+  const reviewers = new Map<string, Found>();
   for (const agent of data.agents) {
     // Stored even when it is cleared, so showing the agent again is not news.
     const need = agentOutcome(agent);
@@ -119,8 +122,12 @@ export async function compare(
       need === "agent-waiting"
         ? undefined
         : followedAs(agent, data.workflows?.runs, data.assignments);
-    if (followed === "next") {
-      // Still news if the workflow then waits for the owner.
+    const together =
+      need === "agent-waiting" || followed
+        ? undefined
+        : reviewedTogether(agent, data);
+    if (followed === "next" || together?.goesOn) {
+      // Still news if the workflow then waits for the owner, or once the others ended.
       next.agents[agent.id] = "";
       continue;
     }
@@ -131,9 +138,14 @@ export async function compare(
       before === undefined
         ? Date.now() - Date.parse(agent.updatedAt) < recently
         : before !== need;
-    if (seen && need && news && !followed && !agent.cleared)
-      found.push({ kind: need, item: "Agent:" + agent.id, title: agent.title });
+    if (!seen || !need || !news || followed || agent.cleared) continue;
+    const { id, title } = agent;
+    const item: Found = { kind: need, item: "Agent:" + id, title };
+    if (!together) found.push(item);
+    else if (need === "agent-failed" || !reviewers.has(together.run))
+      reviewers.set(together.run, item);
   }
+  found.push(...reviewers.values());
   for (const pr of data.prs) {
     const item = prKey(pr);
     const kinds: ActivityKind[] = [
