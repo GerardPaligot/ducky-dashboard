@@ -45,6 +45,9 @@ export type Seen = {
   ready?: string[];
   // The designs that the owner was told about, until their designers work again.
   designs?: string[];
+  // When the last update that went back to the previous version failed, once the owner
+  // was told. `observe` keeps it.
+  update?: string;
 };
 
 export type Found = Omit<Activity, "id" | "at">;

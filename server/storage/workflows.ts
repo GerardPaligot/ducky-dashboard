@@ -140,6 +140,7 @@ export function openWorkflows(path: string) {
         ...known,
         state: resumedState(step),
         resumed: known.resumed ?? at ?? known.createdAt,
+        unsure: undefined,
       });
     },
     // Remembers whether the pull request of a stopped one is closed.

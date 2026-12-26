@@ -5,6 +5,7 @@ import { type Agent } from "../../shared/schema/agents.ts";
 import { type Condition, type Plan } from "../../shared/schema/plans.ts";
 import { profileOf } from "../../shared/schema/profiles.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
+import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
 import { orchestratorNames, providerNames } from "../../shared/schema/tools.ts";
 import { conditionLabel, planLimits } from "../../shared/plans.ts";
@@ -380,7 +381,10 @@ export function PlanDetails({
   );
 }
 
-export function PlanSwitch({ paused }: { paused: boolean }) {
+export function PlanSwitch({
+  paused,
+  reason,
+}: Pick<NonNullable<Snapshot["plans"]>, "paused" | "reason">) {
   const { act, busy } = usePlanning({ notice: true });
   return (
     <>
@@ -389,6 +393,13 @@ export function PlanSwitch({ paused }: { paused: boolean }) {
         <code>{paused ? "Paused" : "On"}</code>
       </h2>
       <div className="panel notification-choices">
+        {paused && reason && (
+          <div className="line plan-paused" role="status">
+            <span className="waiting">
+              Ducky paused the planned starts itself. {reason}
+            </span>
+          </div>
+        )}
         <label className="row select-project">
           <input
             type="checkbox"

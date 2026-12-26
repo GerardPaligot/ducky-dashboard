@@ -33,6 +33,7 @@ export function writeProgress(
   commit: string,
   step: Progress["step"],
   message?: string,
+  wentBack?: true,
 ) {
   const file = join(folder, "update.json");
   const value: Progress = {
@@ -40,6 +41,7 @@ export function writeProgress(
     step,
     at: new Date().toISOString(),
     message,
+    wentBack,
   };
   writeFileSync(file + ".new", JSON.stringify(value), { mode: 0o600 });
   renameSync(file + ".new", file);

@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test, type TestContext } from "node:test";
 import { backUp, backUpDaily, restore } from "./backups.ts";
+import { openStores } from "./index.ts";
 
 function world(t: TestContext) {
   const folder = mkdtempSync(join(tmpdir(), "ducky-backups-"));
@@ -29,6 +30,7 @@ function world(t: TestContext) {
   return {
     path,
     backups,
+    sql,
     write: (value: string) => sql(`INSERT INTO note VALUES ('${value}')`),
     notes: (file?: string) =>
       sql("SELECT value FROM note", file).map((row) => row.value),
@@ -85,4 +87,23 @@ test("A restore keeps what it replaces", (t) => {
   assert.deepEqual(f.notes(replaced), ["old", "new"]);
   assert.throws(() => restore(f.path, "missing.sqlite"));
   assert.deepEqual(f.notes(), ["old"]);
+});
+
+test("A copy that cannot be compared pauses the starts, and a damaged one replaces nothing", (t) => {
+  const f = world(t);
+  const paused = () => {
+    const { plans, close } = openStores(f.path);
+    const value = plans.paused();
+    close();
+    return value;
+  };
+  assert.equal(paused(), false);
+  const copy = backUp(f.path, "a.sqlite");
+  f.sql("INSERT INTO workflowRuns VALUES ('a', '{}')", copy);
+  restore(f.path, "a.sqlite");
+  assert.equal(paused(), true);
+  writeFileSync(copy, "damaged".repeat(1000));
+  f.write("kept");
+  assert.throws(() => restore(f.path, "a.sqlite"));
+  assert.deepEqual(f.notes(), ["kept"]);
 });

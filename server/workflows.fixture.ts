@@ -14,6 +14,7 @@ import {
   type ApprovedLaunch,
   type LaunchRequest,
 } from "../shared/schema/launch.ts";
+import { type ProfileId } from "../shared/schema/profiles.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type OrchestratorId } from "../shared/schema/tools.ts";
@@ -360,6 +361,8 @@ export async function world(
   const w = {
     ...{ state, set, tool, github, root, trees, project, bots, workflow },
     dbPath: services.dbPath!,
+    // What a restart then uses.
+    services,
     pass: (minutes: number) => t.mock.timers.tick(minutes * minute),
     observe: () => ducky.observe(),
     read: () => ducky.read(),
@@ -495,3 +498,25 @@ export const noteOf = async (w: World) => {
 
 export const review = ({ workflow }: ApprovedLaunch, place = 0) =>
   "agent-" + workflow!.review![place].requestId;
+
+// What the owner starts from the pull request, without the workflow.
+export async function byHand(
+  w: World,
+  profile: ProfileId,
+  orchestrator: OrchestratorId = w.tool,
+) {
+  const pull = w.state.pull!;
+  const request: LaunchRequest = {
+    ...{ requestId: crypto.randomUUID(), orchestrator },
+    ...{ projectId: w.project.id, provider: "codex", account: "codex" },
+    ...{ instructions: "", profile, prNumber: pull.number },
+    revision: pull.headRefOid,
+  };
+  const prompt = launchPrompt(request, {
+    ...{ agents: [], issues: [], errors: {}, tasks: [], prs: [pull] },
+    projects: [w.project],
+  });
+  const answer = await w.post("launch", { ...request, prompt });
+  assert.equal(answer.status, 200, JSON.stringify(answer.body));
+  return request;
+}

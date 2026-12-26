@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { noRoom } from "../shared/plans.ts";
+import { noRoom, pausedNote } from "../shared/plans.ts";
+import { restoredReason } from "../shared/workflows.ts";
 import { bot } from "./lib/bots.mjs";
 import { prove, proveDemo } from "./lib/demo.mjs";
-import { later } from "./lib/page.mjs";
+import { later, pairedDevice } from "./lib/page.mjs";
 
 const setTheme = (page, name) =>
   page.evaluate((value) => {
@@ -614,6 +615,17 @@ await proveDemo(async (demo) => {
     .scrollIntoViewIfNeeded();
   await map.getByText("It also pauses every workflow.").waitFor();
   await shot("agents-dark");
+  // A task says so before its next step, and links to the switch.
+  const starts = page.getByRole("switch", { name: /^Start planned agents/ });
+  await starts.click();
+  await map.getByText("Paused", { exact: true }).waitFor();
+  await page.evaluate(() => {
+    location.hash = "#projects/recipes/tasks/example%2Frecipes%2332";
+  });
+  await panel.getByText("so the next step does not start by itself").waitFor();
+  await panel.getByRole("link", { name: "Agents" }).click();
+  await starts.waitFor();
+  assert.equal(await starts.isChecked(), false);
 });
 
 // Outside the demo: what the page sends, and what it does when Ducky cannot answer.
@@ -644,6 +656,7 @@ await prove(async (tools) => {
     bots: server.bots ?? [coder, checker, second],
     projects: server.projects ?? [project],
     workflows: server.workflows,
+    ...{ assignments: server.assignments, plans: server.plans },
     sources: [
       {
         ...{ id: root, name: "App", repository: "example/app" },
@@ -659,7 +672,9 @@ await prove(async (tools) => {
     if (request.method() === "POST") {
       const body = request.postDataJSON();
       server.posts.push([pathname, body]);
+      if (server.answer) return server.answer.then(refuse);
       if (server.refused) return refuse(server.refused);
+      server.accept?.();
       return route.fulfill({
         json: {
           assignment: {
@@ -916,4 +931,204 @@ await prove(async (tools) => {
   await attention({ kind: "stopped", step: "code", reason, at, closed: true });
   await button("Dismiss Sample task").waitFor();
   assert.equal(await button("Resume Sample task").count(), 0);
+
+  // After a restore, a step may run twice, so the page asks first.
+  const views = viewsOf(tools);
+  const pull = {
+    number: 42,
+    url: "https://github.com/example/app/pull/42",
+  };
+  const restored = (unsure, more) => ({
+    ...stopped,
+    steps: [
+      { id: "code", by: coder.id, requestId: run },
+      { id: "open", by: "author", requestId: coder.id },
+      { ...{ id: "review", by: checker.id }, review: "waiting" },
+      { id: "fix", by: "author", requestId: second.id },
+    ],
+    state: {
+      kind: "stopped",
+      step: unsure[0],
+      reason: restoredReason(unsure),
+      at,
+    },
+    unsure,
+    ...more,
+  });
+  const visit = async (hash, state, from = base) => {
+    Object.assign(server, { posts: [], accept: undefined }, state);
+    await page.goto("about:blank");
+    await page.goto(from + "/#" + hash);
+  };
+  const runs = (...list) => ({ workflows: { saved: [], runs: list } });
+  const panel = dialog.getByRole("region", { name: "Workflow" });
+  const asking = dialog.getByRole("heading", { name: "Resume this workflow?" });
+  const twice = dialog.getByRole("list", { name: "May run twice" });
+  const confirm = dialog.getByRole("button", { name: "Resume", exact: true });
+  const back = () => asking.waitFor({ state: "detached" });
+  const request = ["/api/workflows", { type: "resume", id: run, at }];
+
+  // From its card, without the launch and the pull request, on this Mac and on a paired
+  // device.
+  const device = await pairedDevice(page, base);
+  for (const from of [base, device]) {
+    await visit("attention", runs(restored(["open"])), from);
+    needs = map.locator(".board > div").first();
+    await needs.getByText("Ducky was restored from a copy").waitFor();
+    await needs.getByText("“Open the pull request”").waitFor();
+    if (from === base) await views("restored-attention", map, needs);
+    await button("Resume Sample task").click();
+    await asking.waitFor();
+    assert.deepEqual(await twice.locator("li").allInnerTexts(), [
+      "Open the pull request",
+    ]);
+    await dialog.getByText("this step. It may run twice").waitFor();
+    await dialog
+      .getByText("wrote the code. First check its conversation.", {
+        exact: false,
+      })
+      .waitFor();
+    await button("Cancel").click();
+    await dialog.waitFor({ state: "detached" });
+    assert.deepEqual(server.posts, []);
+    await button("Resume Sample task").click();
+    server.accept = () => {
+      const state = { kind: "waiting", step: "open" };
+      server.workflows = { saved: [], runs: [{ ...stopped, state }] };
+    };
+    await confirm.click();
+    await page.getByText("Workflow resumed").waitFor();
+    await dialog.waitFor({ state: "detached" });
+    assert.deepEqual(server.posts, [request]);
+    await button("Resume Sample task").waitFor({ state: "detached" });
+  }
+
+  // From its task, it says where to look, and returns there.
+  const both = restored(["fix", "conflicts"], {
+    pull,
+    conflicts: { by: "author", requestIds: [] },
+  });
+  const launched = {
+    ...{ requestId: run, projectId: id, taskId: "42", profile: "auto" },
+    ...{ orchestrator: "orca", provider: "codex", status: "started" },
+    createdAt: "2026-01-01T00:00:00.000Z",
+  };
+  const task42 = "projects/" + id + "/tasks/42";
+  const known = { projects: undefined, tasks: undefined };
+  await visit(task42, { ...known, ...runs(both), assignments: [launched] });
+  await panel.getByText("“Fix the findings”, “Fix the conflicts”").waitFor();
+  await panel.getByText("Ducky first names what may run twice").waitFor();
+  assert.equal(await panel.getByText("does not start again").count(), 0);
+  await views("restored-task", dialog, panel);
+  await confirm.click();
+  await asking.waitFor();
+  assert.deepEqual(await twice.locator("li").allInnerTexts(), [
+    "Fix the findings",
+    "Fix the conflicts",
+  ]);
+  await dialog
+    .getByText("check its conversation in Orca, and pull request #42.")
+    .waitFor();
+  await views("resume", dialog);
+  await page.keyboard.press("Escape");
+  await back();
+  await panel.getByText("Workflow stopped").waitFor();
+  assert.deepEqual(server.posts, []);
+
+  // A refusal stays in the dialog, and nothing is resumed.
+  await confirm.click();
+  await asking.waitFor();
+  server.refused = "This workflow changed. Check it again.";
+  await confirm.click();
+  await dialog.getByRole("alert").getByText(server.refused).waitFor();
+  assert(await asking.isVisible());
+  await views("resume-refused", dialog);
+  server.refused = undefined;
+  server.accept = () => {
+    const state = { kind: "waiting", step: "fix" };
+    const { unsure: _, ...rest } = both;
+    server.workflows = { saved: [], runs: [{ ...rest, state }] };
+  };
+  await confirm.click();
+  await back();
+  await panel.getByText("Fixing the findings").waitFor();
+  assert.deepEqual(server.posts, [request, request]);
+
+  // Another page came on screen meanwhile. The refusal is a notice there.
+  await visit(task42, runs(both));
+  await confirm.click();
+  await asking.waitFor();
+  let refuseNow;
+  server.answer = new Promise((resolve) => (refuseNow = resolve));
+  await confirm.click();
+  await dialog
+    .getByRole("button", { name: "Resume", disabled: true })
+    .waitFor();
+  await page.evaluate(() => {
+    location.hash = "#agents";
+  });
+  await dialog.waitFor({ state: "detached" });
+  refuseNow("Ducky did not resume it.");
+  await page
+    .getByRole("status")
+    .getByText("Ducky did not resume it.")
+    .waitFor();
+  assert.equal(await dialog.count(), 0);
+  server.answer = undefined;
+
+  // The details of a workflow whose task is not listed ask too, and come back.
+  await visit("open/Workflow%3A" + run, { ...runs(both), tasks: [] });
+  await panel.getByText("Workflow stopped").waitFor();
+  await confirm.click();
+  await asking.waitFor();
+  await button("Cancel").click();
+  await back();
+  await panel.getByText("Workflow stopped").waitFor();
+
+  // While the starts are paused, a task says so before its next step, once.
+  const cause =
+    "It was restored from a copy, and cannot tell what it already started. Check your tasks first.";
+  const plans = { paused: true, reason: cause, list: [] };
+  const goes = (state) => {
+    const { unsure: _, ...rest } = both;
+    return runs({ ...rest, state: { kind: "waiting", ...state } });
+  };
+  const pausedLine = panel.getByText(/planned starts are paused/i);
+  await visit(task42, { ...known, plans, ...goes({ step: "code" }) });
+  await pausedLine.waitFor();
+  await panel.getByText("Writing the code").waitFor();
+  await views("paused-next", dialog, panel);
+  await visit(task42, goes({ step: "open", note: pausedNote }));
+  await panel.getByRole("link", { name: "Agents" }).waitFor();
+  assert.equal(await pausedLine.count(), 1);
+  await views("paused-held", dialog, panel);
+  // The next step is for the owner, or nothing is paused.
+  for (const state of [
+    goes({ step: "open", you: true, note: "Choose Open PR." }),
+    { ...goes({ step: "code" }), plans: { paused: false, list: [] } },
+  ]) {
+    await visit(task42, state);
+    await panel.locator("ol > li").first().waitFor();
+    assert.equal(await pausedLine.count(), 0);
+  }
+
+  // The link leads to the switch, which says why Ducky paused the starts itself.
+  await visit(task42, { plans, ...goes({ step: "code" }) });
+  await panel.getByRole("link", { name: "Agents" }).click();
+  await dialog.waitFor({ state: "detached" });
+  const why = map.getByText("Ducky paused the planned starts itself.");
+  await why.getByText(cause).waitFor();
+  const toggleStarts = map.getByRole("switch", {
+    name: /^Start planned agents/,
+  });
+  await views("paused-by-ducky", map, toggleStarts);
+  server.accept = () => {
+    server.plans = { paused: false, list: [] };
+  };
+  await toggleStarts.click();
+  await why.waitFor({ state: "detached" });
+  assert(await toggleStarts.isChecked());
+  assert.deepEqual(server.posts, [
+    ["/api/plans", { type: "pause", paused: false }],
+  ]);
 });

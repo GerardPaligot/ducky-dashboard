@@ -1,5 +1,7 @@
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
+import { rmSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import { noRoom } from "../shared/plans.ts";
 import { type ApprovedLaunch } from "../shared/schema/launch.ts";
 import { type Workflow } from "../shared/schema/workflows.ts";
@@ -341,7 +343,11 @@ test("A crash or a restored database starts no reviewer twice", async (t) => {
   assert.equal(await w.at(), "waiting review");
   assert.deepEqual(startedReviews(w, request), [0, 1]);
 
-  await w.restart(() => restore(w.dbPath, "before.sqlite"));
+  await w.restart(() => {
+    rmSync(w.dbPath);
+    restore(w.dbPath, "before.sqlite");
+  });
+  await w.post("workflows", { type: "resume", id: request.requestId });
   await w.post("plans", { type: "pause", paused: false });
   await w.observe();
   await w.observe();
@@ -409,8 +415,7 @@ test("A reviewer that the workflow does not have is refused", async (t) => {
 });
 
 test("A backup from before several reviewers can be restored, and its task goes on", async (t) => {
-  // After a restore, only a bot can still get the findings.
-  const w = await world(t, { ...automatic, fix: uuid(3) });
+  const w = await world(t, automatic);
   const request = await w.reviewing();
   w.sql(
     "UPDATE workflows SET record=json_set(record,'$.review',json_extract(record,'$.review[0]'))",
@@ -419,8 +424,18 @@ test("A backup from before several reviewers can be restored, and its task goes 
     "UPDATE workflowRuns SET record=json_set(record,'$.next.review',json_extract(record,'$.next.review[0]'))",
   );
   backUp(w.dbPath, "older.sqlite");
-  await w.restart(() => restore(w.dbPath, "older.sqlite"));
-  await w.post("plans", { type: "pause", paused: false });
+  await w.restart(() => {
+    restore(w.dbPath, "older.sqlite");
+    // The release that wrote it cannot read a list.
+    const db = new DatabaseSync(w.dbPath);
+    const [row] = db
+      .prepare(
+        "SELECT json_type(record, '$.next.review') type FROM workflowRuns",
+      )
+      .all();
+    db.close();
+    assert.equal(row.type, "object");
+  });
   assert.deepEqual((await w.read()).workflows!.saved[0].review, [uuid(2)]);
   await w.observe();
   assert.equal(w.state.started.length, 2);
@@ -428,7 +443,7 @@ test("A backup from before several reviewers can be restored, and its task goes 
   w.end(review(request));
   await w.observe();
   assert.equal(await w.at(), "waiting fix");
-  assert.equal(w.state.started.length, 3);
+  assert.equal(w.state.sent.length, 2);
 });
 
 test("A trigger takes up to three reviewers, and a deleted one leaves the others", async (t) => {

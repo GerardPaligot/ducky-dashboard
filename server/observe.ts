@@ -1,6 +1,7 @@
+import { needsLook, runItem } from "../shared/workflows.ts";
 import { compare } from "./activity.ts";
 import { type Context } from "./context.ts";
-import { messageFor } from "./push.ts";
+import { messageFor, type WentBack } from "./push.ts";
 
 // Finds what changed since the last time, and tells the paired devices.
 export async function observe(ducky: Context) {
@@ -19,7 +20,7 @@ export async function observe(ducky: Context) {
   backups.keepDaily();
   const started = () =>
     JSON.stringify([plans.list(), projects.unattended(), workflows.runs()]);
-  const before = started();
+  const known = started();
   // First, so that what it starts or stops is in this refresh. A source that
   // fails below must not hold it back either.
   await planner
@@ -33,21 +34,38 @@ export async function observe(ducky: Context) {
       process.stderr.write("Ducky could not check the workflows.\n"),
     );
   // Both can wait for days, and pages keep their result meanwhile.
-  if (started() !== before) ducky.changed();
+  if (started() !== known) ducky.changed();
   let data = await overview.recent();
   // This refresh may have found lists that expired. The news is in the new ones.
   if (await services.arrived()) data = await overview.next();
+  const before = activity.seen();
   const { seen, found } = await compare(
-    activity.seen(),
+    before,
     data,
     services.readPRState,
     projects.inDoubt(),
   );
-  activity.save(seen, found);
+  const update = services.updates?.lastRun();
+  // This version may not stay. What is new now still is when the update ended.
+  if (update?.active && update.step === "restart") return;
+  const failedAt = update?.wentBack ? update.at : before?.update;
+  activity.save({ ...seen, update: failedAt }, found);
   if (!ducky.publicOrigin) return;
+  const back: WentBack | undefined =
+    failedAt === before?.update
+      ? undefined
+      : {
+          stopped: (data.workflows?.runs ?? [])
+            .filter(
+              (run) =>
+                run.unsure && run.state.kind === "stopped" && needsLook(run),
+            )
+            .map((run) => runItem(run.id)),
+          paused: !!data.plans?.reason,
+        };
   await Promise.all(
     devices.subscriptions().map(async ({ deviceId, to, choices }) => {
-      const message = messageFor(found, choices);
+      const message = messageFor(found, choices, back);
       if (!message) return;
       try {
         if (!(await ducky.notify(to, message))) devices.unsubscribe(deviceId);

@@ -1,0 +1,71 @@
+import { Dialog } from "@base-ui/react/dialog";
+import { repositoryOf } from "../../shared/links.ts";
+import { orchestratorNames } from "../../shared/schema/tools.ts";
+import { type ShownRun } from "../../shared/schema/workflows.ts";
+import { stepNames } from "../../shared/workflows.ts";
+import { useDucky } from "../lib/ducky.ts";
+import { type Popup } from "../lib/popup.ts";
+import { pullLabel, type Entry } from "../lib/work.ts";
+import { resumeOf, useWorkflowChange } from "../lib/workflows.ts";
+
+// The workflow when the form opened, and the panel to return to.
+type Props = { run: ShownRun; source?: Entry };
+
+function ConfirmResume({ run, source }: Props) {
+  const { close, data, finish } = useDucky();
+  const resuming = useWorkflowChange({
+    done: () => finish(source && { kind: "inspect", entry: source }),
+  });
+  const { id, pull, title, unsure = [] } = run;
+  const one = unsure.length === 1;
+  const writer = data.assignments?.find((a) => a.requestId === id);
+  return (
+    <>
+      <Dialog.Title>Resume this workflow?</Dialog.Title>
+      <p className="wrap-anywhere">{title}</p>
+      <p className="waiting">
+        Ducky was restored from a copy, and cannot tell if it already asked for{" "}
+        {one ? "this step. It" : "these steps. They"} may run twice:
+      </p>
+      <ul className="list-disc pl-5" aria-label="May run twice">
+        {unsure.map((step) => (
+          <li key={step}>{stepNames[step]}</li>
+        ))}
+      </ul>
+      <p>
+        {one ? "It is a message" : "Each one is a message"} to the agent that
+        wrote the code. First check its conversation
+        {writer && ` in ${orchestratorNames[writer.orchestrator]}`}
+        {pull &&
+          `, and pull request ${pullLabel(pull.number, repositoryOf(pull.url), data)}`}
+        .
+      </p>
+      <p>
+        When you resume it, all the steps that you approved are back, with the
+        same bots and prompts.
+      </p>
+      {resuming.error && (
+        <p role="alert" className="failed">
+          {resuming.error.message}
+        </p>
+      )}
+      <div className="flex justify-end gap-2">
+        <button className="secondary" onClick={close}>
+          Cancel
+        </button>
+        <button
+          className="primary"
+          disabled={resuming.busy}
+          onClick={() => resuming.act(resumeOf(run))}
+        >
+          Resume
+        </button>
+      </div>
+    </>
+  );
+}
+
+export const resume: Popup<Props> = {
+  origin: ({ source }) => source,
+  Content: ConfirmResume,
+};

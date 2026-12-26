@@ -29,6 +29,7 @@ import {
   fillBlanks,
   isWatching,
   misfit,
+  restoredReason,
   showRun,
   workersAt,
   handlesConflicts,
@@ -349,6 +350,7 @@ function solve(
       step,
       code.unread ? code.note : "The agent that wrote the code is working.",
     );
+  if (run.unsure?.includes(step)) return stop(step, restoredReason([step]));
   return { kind: "start", step, pull, findings: [] };
 }
 

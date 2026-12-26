@@ -10,7 +10,8 @@ export const short = (commit: string) => commit.slice(0, 7);
 
 const reloaded = "ducky.updated";
 
-const longestRestart = 5 * 60000;
+// A return to the previous version can wait four times for an answer, 3 minutes each.
+const longestRestart = 13 * 60000;
 
 // A reload would lose a form that is being filled in.
 const filling = () => !!document.querySelector(".project-form");

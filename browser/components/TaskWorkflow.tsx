@@ -11,13 +11,13 @@ import {
   Square,
   X,
 } from "lucide-react";
-import { noRoom } from "../../shared/plans.ts";
+import { type ComponentProps } from "react";
+import { noRoom, pausedNote } from "../../shared/plans.ts";
 import { conflictLimit } from "../../shared/schema/launch.ts";
 import {
   author,
   type ShownRun,
   type StepId,
-  type WorkflowRequest,
 } from "../../shared/schema/workflows.ts";
 import {
   authorName,
@@ -26,12 +26,13 @@ import {
   needsLook,
   runLabel,
   stepNames,
+  startsNext,
   stepState,
 } from "../../shared/workflows.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { projectHash } from "../lib/navigation.ts";
-import { projectFor, runEntry, runOf } from "../lib/work.ts";
-import { useWorkflowChange } from "../lib/workflows.ts";
+import { pageHash, projectHash } from "../lib/navigation.ts";
+import { projectFor, runEntry, runOf, type Entry } from "../lib/work.ts";
+import { resumeOf, useWorkflowChange } from "../lib/workflows.ts";
 import { BotTag } from "./BotTag.tsx";
 import { Status } from "./ui.tsx";
 
@@ -76,12 +77,6 @@ const byHand: Record<StepId, string> = {
   fix: "You can still send the findings, or choose Address feedback on its pull request.",
   conflicts: "You can still choose Fix conflicts on its pull request.",
 };
-
-// The stop on screen, so that an old page cannot resume a later one.
-const resumeOf = ({ id, state }: ShownRun): WorkflowRequest => ({
-  ...{ type: "resume", id },
-  at: state.kind === "stopped" ? state.at : undefined,
-});
 
 // Who does a step. A bot that was deleted keeps its name.
 export function StepBot({ by }: { by?: string }) {
@@ -135,16 +130,54 @@ function Solver({ run }: { run: ShownRun }) {
   );
 }
 
-function Run({ run }: { run: ShownRun }) {
+// Resumes a workflow, or asks first when a step may run twice.
+function ResumeButton({
+  run,
+  source,
+  change: { act, busy },
+  ...button
+}: {
+  run: ShownRun;
+  // The panel to return to.
+  source?: Entry;
+  change: ReturnType<typeof useWorkflowChange>;
+} & Pick<ComponentProps<"button">, "aria-label" | "className">) {
+  const { show } = useDucky();
+  return (
+    <button
+      {...button}
+      disabled={busy}
+      onClick={() =>
+        run.unsure?.length
+          ? show({ kind: "resume", run, source })
+          : act(resumeOf(run))
+      }
+    >
+      <Play />
+      Resume
+    </button>
+  );
+}
+
+function Run({ run, source }: { run: ShownRun; source?: Entry }) {
   const { state } = run;
+  const { data } = useDucky();
   const change = useWorkflowChange();
   const { tone, label, detail } = runLabel(run);
+  const paused =
+    !!data.plans?.paused && (detail === pausedNote || !!startsNext(run));
   return (
     <section className="task-workflow" aria-label="Workflow">
       <h3>Workflow</h3>
       <Status tone={tone}>{label}</Status>
-      {detail && (
+      {detail && !(paused && detail === pausedNote) && (
         <p className={state.kind === "ready" ? undefined : tone}>{detail}</p>
+      )}
+      {paused && (
+        <p className="waiting">
+          Planned starts are paused in <a href={pageHash("Agents")}>Agents</a>,
+          so the next step does not start by itself.
+        </p>
       )}
       <ol>
         {run.steps.map((step) => {
@@ -168,17 +201,18 @@ function Run({ run }: { run: ShownRun }) {
       {state.kind === "stopped" && <p>{byHand[state.step]}</p>}
       {canResume(run) && (
         <>
-          <button
+          <ResumeButton
             className="primary"
-            disabled={change.busy}
-            onClick={() => change.act(resumeOf(run))}
-          >
-            <Play />
-            Resume
-          </button>
+            run={run}
+            source={source}
+            change={change}
+          />
           <small>
             It continues from this step, with the bots and prompts that you
-            approved. A step that already started does not start again.
+            approved.{" "}
+            {run.unsure?.length
+              ? "Ducky first names what may run twice, and where to check."
+              : "A step that already started does not start again."}
           </small>
         </>
       )}
@@ -226,11 +260,18 @@ function Run({ run }: { run: ShownRun }) {
 }
 
 // The steps of the workflow of a task, and where it is.
-export function TaskWorkflow({ taskId }: { taskId: string }) {
+export function TaskWorkflow({
+  taskId,
+  source,
+}: {
+  taskId: string;
+  // The dialog that shows it. A task with an address needs none.
+  source?: Entry;
+}) {
   // Only the overview has the latest state.
   const { data } = useDucky();
   const run = runOf(taskId, data);
-  return run ? <Run key={run.id} run={run} /> : null;
+  return run ? <Run key={run.id} run={run} source={source} /> : null;
 }
 
 // Stands in for a task that the page on screen does not list.
@@ -254,33 +295,30 @@ export function RunDetails({ run }: { run: ShownRun }) {
       ) : (
         <p className="muted">Its project is unavailable.</p>
       )}
-      <Run run={run} />
+      <Run run={run} source={runEntry(run)} />
     </>
   );
 }
 
 // For a list, where the workflow is one line.
 export function RunActions({ run }: { run: ShownRun }) {
-  const { act, busy } = useWorkflowChange({ notice: true });
+  const change = useWorkflowChange({ notice: true });
   if (!needsLook(run)) return null;
   return (
     <div className="run-actions">
       {canResume(run) && (
-        <button
+        <ResumeButton
           className="secondary"
           aria-label={"Resume " + run.title}
-          disabled={busy}
-          onClick={() => act(resumeOf(run))}
-        >
-          <Play />
-          Resume
-        </button>
+          run={run}
+          change={change}
+        />
       )}
       <button
         className="secondary"
         aria-label={"Dismiss " + run.title}
-        disabled={busy}
-        onClick={() => act({ type: "dismiss", id: run.id })}
+        disabled={change.busy}
+        onClick={() => change.act({ type: "dismiss", id: run.id })}
       >
         <X />
         Dismiss

@@ -22,6 +22,7 @@ import {
   noPlace,
   runLabel,
   settledSteps,
+  startsNext,
   stepsAfter,
   stepState,
 } from "./workflows.ts";
@@ -460,4 +461,45 @@ test("A reviewer that only the design starts leaves without one, and the fix wit
   const left = settledSteps(only, false);
   assert.deepEqual([left.review, left.fix], [undefined, undefined]);
   assert.ok(settledSteps(only, true).fix);
+});
+
+test("A task knows the step that starts next without the owner", () => {
+  const next = (state: ShownRun["state"], more: Partial<ShownRun> = {}) =>
+    startsNext({ ...shown(state), ...more });
+  const reviewing = { kind: "waiting", step: "review" } as const;
+  assert.equal(next(reviewing), "fix");
+  // Conflicts are solved before the review.
+  assert.equal(next({ kind: "waiting", step: "conflicts" }), "review");
+  // One reviewer works, and the other one waits for its turn.
+  const { steps } = shown(reviewing);
+  const waits = {
+    ...steps[2],
+    requestId: uuid(27),
+    review: "waiting" as const,
+  };
+  const both = [...steps.slice(0, 3), waits];
+  assert.equal(next(reviewing, { steps: both }), "review");
+  assert.equal(next(reviewing, { steps: steps.slice(0, 3) }), undefined);
+
+  // The owner opens the pull request, unless Ducky asks for it.
+  const coding = { kind: "waiting", step: "code" } as const;
+  assert.equal(next(coding), undefined);
+  const asked = steps.map((s) =>
+    s.id === "open" ? { ...s, by: "author" as const } : s,
+  );
+  assert.equal(next(coding, { steps: asked }), "open");
+
+  // Nothing is left, or nothing goes on.
+  assert.equal(next({ kind: "waiting", step: "fix" }), undefined);
+  assert.equal(next(reviewing, { result: { open: 0 } }), undefined);
+  assert.equal(next({ ...reviewing, you: true }), undefined);
+  assert.equal(next({ ...reviewing, project: "missing" }), undefined);
+  assert.equal(
+    next({ kind: "stopped", step: "review", reason: "No." }),
+    undefined,
+  );
+  assert.equal(
+    next({ kind: "ready", at: "2026-01-01T00:00:00.000Z" }),
+    undefined,
+  );
 });

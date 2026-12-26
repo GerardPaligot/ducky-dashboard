@@ -78,6 +78,10 @@ export const stepNames: Record<StepId, string> = {
   conflicts: "Fix the conflicts",
 };
 
+// What a restore says about the steps that it holds back.
+export const restoredReason = (steps: StepId[]) =>
+  `Ducky was restored from a copy, and cannot tell if it already asked for this. It did not continue: ${steps.map((id) => `“${stepNames[id]}”`).join(", ")}.`;
+
 export const authorName = "The bot that wrote the code";
 
 export const runItem = (id: string) => "Workflow:" + id;
@@ -464,6 +468,15 @@ export function handlesConflicts(
 // The next step can start, or runs, without the owner.
 export const goesOn = (run: Pick<ShownRun, "dismissed" | "state">) =>
   run.state.kind === "waiting" && !run.state.you && !lacksProject(run);
+
+// The step that starts next without the owner, once the current one ended.
+export function startsNext(run: ShownRun): StepId | undefined {
+  if (!goesOn(run) || run.result) return;
+  const next = run.steps.find(
+    (step) => step.review === "waiting" || stepState(run, step.id) === "next",
+  );
+  return next && next.by !== "you" ? next.id : undefined;
+}
 
 // The agents that did a step of a workflow.
 export function agentsOf(
