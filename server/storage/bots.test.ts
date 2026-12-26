@@ -1,12 +1,12 @@
+import { folder } from "../../testing/folder.ts";
 import { checkout } from "../fixture.ts";
 import { enable } from "../prepared.fixture.ts";
 import { fakeServices } from "../services.fixture.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { suggestedFor } from "../../shared/bots.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
@@ -99,8 +99,7 @@ async function start(t: TestContext, dbPath: string) {
   };
 }
 
-const newDatabase = () =>
-  join(mkdtempSync(join(tmpdir(), "ducky-bots-")), "db");
+const newDatabase = () => join(folder("bots"), "db");
 
 test("A bot reaches every page, changes and lasts after a restart", async (t) => {
   const dbPath = newDatabase();

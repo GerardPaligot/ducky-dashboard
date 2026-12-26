@@ -1,9 +1,9 @@
+import { folder } from "../testing/folder.ts";
 import { checkout } from "./fixture.ts";
-import { folder, prepared } from "./prepared.fixture.ts";
 import { fakeServices } from "./services.fixture.ts";
+import { memory } from "./repositories.fixture.ts";
 import { describe, test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { once } from "node:events";
 import { chmodSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
@@ -19,36 +19,32 @@ import { openProjects } from "./storage/projects.ts";
 process.env.PASEO_HOME = folder("paseo-home");
 delete process.env.PASEO_HOST;
 
-const git = (cwd: string, ...args: string[]) =>
-  execFileSync(
-    "git",
-    ["-c", "user.name=T", "-c", "user.email=t@example.com", ...args],
-    { cwd, stdio: "pipe", encoding: "utf8" },
-  );
-
 const phone = "https://ducky.example.com";
 
 function clone(parent: string, name: string) {
   const root = join(parent, name);
-  git(parent, "init", "-q", "-b", "main", root);
-  git(root, "commit", "-q", "--allow-empty", "-m", "Start");
-  const address = `https://github.com/example/${name}.git`;
-  git(root, "remote", "add", "origin", address);
-  git(root, "update-ref", "refs/remotes/origin/main", "HEAD");
-  git(root, "remote", "set-head", "origin", "main");
+  memory.init(root, `https://github.com/example/${name}.git`);
+  memory.setRef(root, "refs/remotes/origin/main", memory.commit(root, "Start"));
+  memory.setDefault(root, "main");
 }
 
 // The home folder. `known` is in Paseo. `fresh` and `local` are beside it, and no tool
 // has them.
-const mac = prepared("folders", (tmp) => {
+function mac() {
+  const tmp = folder("folders");
   for (const name of ["known", "fresh", "local"]) clone(tmp, name);
-  git(join(tmp, "local"), "remote", "remove", "origin");
+  memory.setOrigin(join(tmp, "local"), null);
   mkdirSync(join(tmp, "fresh/inside"));
   mkdirSync(join(tmp, "plain"));
   writeFileSync(join(tmp, "file"), "");
-});
+  return tmp;
+}
 // A clone outside the home folder.
-const elsewhere = prepared("elsewhere", (tmp) => clone(tmp, "away"));
+function elsewhere() {
+  const tmp = folder("elsewhere");
+  clone(tmp, "away");
+  return tmp;
+}
 
 type Mode =
   | "works"
@@ -277,7 +273,7 @@ describe("Adding a project", { concurrency: 5 }, () => {
     );
     const source = sources.find((s: { id: string }) => s.id === root);
     assert.deepEqual(source.orchestrators, ["paseo", "orca"]);
-    assert.equal(git(root, "status", "--porcelain"), "");
+    assert.equal(await memory.git.uncommitted(root), "");
     // The same request again changes nothing.
     assert.deepEqual((await w.link("fresh", ["paseo", "orca"])).body, body);
     assert.equal(w.changes.length, 2);
@@ -304,8 +300,8 @@ describe("Adding a project", { concurrency: 5 }, () => {
 
   test("A folder that cannot be used is refused before anything changes", async (t) => {
     const w = await world(t);
-    git(w.at("."), "clone", "-q", "--bare", w.at("fresh"), w.at("bare"));
-    git(w.at("bare"), "worktree", "add", "-q", "-b", "topic", w.at("topic"));
+    memory.cloneBare(w.at("fresh"), w.at("bare"));
+    memory.addWorktree(w.at("bare"), w.at("topic"), { create: "topic" });
     for (const [name, reason] of [
       ["missing", /does not exist/],
       ["file", /is a file/],
@@ -418,7 +414,7 @@ describe("Adding a project", { concurrency: 5 }, () => {
 
   test("A worktree without a base is refused before any tool gets the folder", async (t) => {
     const w = await world(t);
-    git(w.at("fresh"), "remote", "set-head", "origin", "--delete");
+    memory.setDefault(w.at("fresh"), null);
     const refused = await w.link("fresh", ["paseo", "orca"], {
       workspaceId: undefined,
       ...{ workspaceName: "New", orchestrator: "orca" },
@@ -475,7 +471,7 @@ describe("Adding a project", { concurrency: 5 }, () => {
   test("A folder inside a repository, or a worktree, gives the main checkout", async (t) => {
     const w = await world(t);
     const root = w.at("fresh");
-    git(root, "worktree", "add", "-q", "-b", "topic", w.at("topic"));
+    memory.addWorktree(root, w.at("topic"), { create: "topic" });
     mkdirSync(w.at("topic/deep"));
     for (const [name, moved] of [
       ["fresh", undefined],
@@ -610,7 +606,7 @@ describe("Browsing the folders of the Mac", { concurrency: 5 }, () => {
     mkdirSync(w.at("Pictures/Photos Library.photoslibrary"));
     mkdirSync(w.at("plain/deep"));
     // Ducky does not look in Documents only for this.
-    git(w.at("Documents"), "init", "-q");
+    memory.init(w.at("Documents"));
     symlinkSync(w.at("plain/deep"), w.at("way"));
     symlinkSync(w.at("file"), w.at("note"));
     symlinkSync(w.at("nowhere"), w.at("broken"));
@@ -747,7 +743,7 @@ describe("Browsing the folders of the Mac", { concurrency: 5 }, () => {
     clone(w.at(".secret"), "vault");
     symlinkSync(away, w.at("out"));
     // Its main checkout is outside the home folder.
-    git(away, "worktree", "add", "-q", "-b", "topic", w.at("topic"));
+    memory.addWorktree(away, w.at("topic"), { create: "topic" });
     const device = await w.pair();
     const request = (sourceId: string) => ({
       ...{ sourceId, workspaceId: sourceId, orchestrators: ["orca"] },

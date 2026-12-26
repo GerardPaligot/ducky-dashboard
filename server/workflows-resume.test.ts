@@ -6,7 +6,6 @@ import { backUp, restore } from "./storage/backups.ts";
 import {
   automatic,
   byHand,
-  git,
   noteOf,
   reasonOf,
   review,
@@ -15,6 +14,7 @@ import {
   world,
   type World,
 } from "./workflows.fixture.ts";
+import { memory } from "./repositories.fixture.ts";
 
 const resume = async (w: World, more: object = {}) => {
   const { id } = await w.run();
@@ -32,10 +32,7 @@ async function failedReview(w: World) {
 
 const push = (w: World, { requestId }: ApprovedLaunch) => {
   const branch = launchBranch(requestId);
-  const head = git(
-    w.root,
-    ...["commit-tree", branch + "^{tree}", "-p", branch, "-m", "More"],
-  );
+  const head = memory.commitOn(w.root, branch, "More");
   w.state.pull = { ...w.state.pull!, headRefOid: head };
 };
 

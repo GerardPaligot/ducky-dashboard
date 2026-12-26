@@ -1,11 +1,11 @@
+import { folder } from "../../testing/folder.ts";
 import { checkout } from "../fixture.ts";
 import { fakeServices } from "../services.fixture.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { request, type Server } from "node:http";
-import { mkdtempSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type PR } from "../../shared/schema/pulls.ts";
 import { type Message } from "../push.ts";
@@ -135,7 +135,7 @@ const cookieOf = (header?: string) => {
 };
 
 test("A device pairs once, then keeps access until the Mac removes it", async (t) => {
-  const dbPath = join(mkdtempSync(join(tmpdir(), "ducky-devices-")), "db");
+  const dbPath = join(folder("devices"), "db");
   const { mac, device, csrf } = await start(t, publicOrigin, dbPath);
   assert.equal((await device.get("/api/snapshot")).status, 401);
   const { key } = (await mac.post("/api/devices/key")).json();
@@ -271,7 +271,7 @@ test("Only a paired device can hide that a pull request is quiet", async (t) => 
 });
 
 test("Pairing survives a restart", async (t) => {
-  const dbPath = join(mkdtempSync(join(tmpdir(), "ducky-devices-")), "db");
+  const dbPath = join(folder("devices"), "db");
   const first = await start(t, publicOrigin, dbPath);
   const { key } = (await first.mac.post("/api/devices/key")).json();
   const cookie = cookieOf(

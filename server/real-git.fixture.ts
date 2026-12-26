@@ -1,7 +1,7 @@
+import { folder } from "../testing/folder.ts";
 import { execFileSync } from "node:child_process";
 import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { folder } from "./prepared.fixture.ts";
 import { type Author } from "./repositories.fixture.ts";
 
 // The real Git, for the few test files that `testing/git.ts` lists.
@@ -38,8 +38,15 @@ export const realAuthor: Author = {
     );
     return run(cwd, "rev-parse", "HEAD");
   },
+  commitOn: (cwd, parent, message = "Work") =>
+    run(
+      cwd,
+      ...["commit-tree", parent + "^{tree}", "-p", parent, "-m", message],
+    ),
   id: (cwd, name = "HEAD") =>
     run(cwd, "rev-parse", "--verify", name + "^{commit}"),
+  commits: (cwd) => run(cwd, "rev-list", "--all").split("\n").sort(),
+  branchOf: (cwd) => run(cwd, "branch", "--show-current"),
   setRef: (cwd, ref, commit) => void run(cwd, "update-ref", ref, commit),
   deleteRef: (cwd, ref) => void run(cwd, "update-ref", "-d", ref),
   setOrigin(cwd, url) {
@@ -73,6 +80,8 @@ export const realAuthor: Author = {
           : ["--detach", path, on.detach];
     run(cwd, "worktree", "add", "-q", ...how);
   },
+  cloneBare: (from, path) =>
+    void execFileSync("git", ["clone", "-q", "--bare", from, path]),
   removeWorktree: (cwd, path) =>
     void run(cwd, "worktree", "remove", "--force", path),
   lock: (cwd, path) => void run(cwd, "worktree", "lock", path),

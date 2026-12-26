@@ -1,6 +1,6 @@
 import "./fixture.ts";
-import { realGit } from "./git.ts";
-import { folder } from "./prepared.fixture.ts";
+import { folder } from "../testing/folder.ts";
+import { memory } from "./repositories.fixture.ts";
 import { type Services } from "./services.ts";
 import { sourcesOf } from "./sources/sources.fixture.ts";
 
@@ -33,12 +33,7 @@ export const fakeServices: Services = {
     audience: "public",
   }),
   sendPush: async () => true,
-  git: {
-    ...realGit,
-    fetchCommit: async () => {
-      throw Error("This test did not say what origin has.");
-    },
-  },
+  git: memory.git,
   orchestrators: [],
   home: folder("home"),
 };

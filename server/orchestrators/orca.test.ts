@@ -1,17 +1,11 @@
+import { folder } from "../../testing/folder.ts";
 import { paseoProviders } from "../fixture.ts";
 import { fakeServices } from "../services.fixture.ts";
+import { memory } from "../repositories.fixture.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { execFileSync } from "node:child_process";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  realpathSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { globalPrompt, launchPrompt } from "../../shared/launch.ts";
@@ -24,19 +18,16 @@ import { createPaseo } from "./paseo.ts";
 import { NotStarted } from "./index.ts";
 import { createOrca, orca } from "./orca.ts";
 
-process.env.PASEO_HOME = mkdtempSync(join(tmpdir(), "ducky-paseo-home-"));
+process.env.PASEO_HOME = folder("paseo-home");
 delete process.env.PASEO_HOST;
 
 const notInstalled = () => Object.assign(Error(), { code: "ENOENT" });
 
 function fixture() {
-  const tmp = realpathSync(mkdtempSync(join(tmpdir(), "ducky-orca-")));
+  const tmp = folder("orca");
   const root = join(tmp, "app");
-  execFileSync("git", ["init", "-q", root]);
-  const git = (...args: string[]) =>
-    execFileSync("git", args, { cwd: root, stdio: "pipe" });
-  git("remote", "add", "origin", "https://github.com/example/app.git");
-  git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main");
+  memory.init(root, "https://github.com/example/app.git");
+  memory.setDefault(root, "main");
   const directory = (name: string) => {
     mkdirSync(join(tmp, name));
     return join(tmp, name);
@@ -700,7 +691,7 @@ test("A path already bound does not break upgrading an old database", (t) =>
   upgrade(t, true));
 
 test("Orca commands run without the caller chat's variables", async (t) => {
-  const bin = mkdtempSync(join(tmpdir(), "ducky-cli-"));
+  const bin = folder("cli");
   const env = process.env;
   t.after(() => {
     process.env = env;

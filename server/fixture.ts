@@ -1,18 +1,10 @@
-import { execFileSync } from "node:child_process";
-import { mkdtempSync, realpathSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { folder } from "../testing/folder.ts";
+import { memory } from "./repositories.fixture.ts";
 
 // A checkout for tests. Import it first, because config.ts reads the variable once.
-export const checkout = realpathSync(
-  mkdtempSync(join(tmpdir(), "ducky-checkout-")),
-);
-for (const args of [
-  ["init", "-q"],
-  ["remote", "add", "origin", "git@github.com:example/android.git"],
-  ["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/develop"],
-])
-  execFileSync("git", args, { cwd: checkout });
+export const checkout = folder("checkout");
+memory.init(checkout, "git@github.com:example/android.git");
+memory.setDefault(checkout, "develop");
 process.env.DUCKY_REPOSITORY = checkout;
 
 // What Paseo answers about its providers. `claude-personal` is a second account.

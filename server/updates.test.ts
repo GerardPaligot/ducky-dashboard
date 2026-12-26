@@ -1,3 +1,4 @@
+import { folder } from "../testing/folder.ts";
 import { mainAnswer } from "./fixture.ts";
 import { fakeServices } from "./services.fixture.ts";
 import assert from "node:assert/strict";
@@ -6,9 +7,7 @@ import { once } from "node:events";
 import {
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
-  realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -30,19 +29,19 @@ const [live, older] = [id("a"), id("b")];
 
 // A live release in a scratch folder, a GitHub and a job that only records.
 async function world(t: TestContext, launch?: () => Promise<unknown>) {
-  const folder = realpathSync(mkdtempSync(join(tmpdir(), "ducky-updates-")));
-  const app = join(folder, "releases", live);
+  const home = folder("updates");
+  const app = join(home, "releases", live);
   for (const path of [
     join(app, "deploy/gateway"),
-    join(folder, "releases", older),
+    join(home, "releases", older),
   ])
     mkdirSync(path, { recursive: true });
   writeFileSync(join(app, "deploy/mac-services.mjs"), "services");
   writeFileSync(join(app, "deploy/gateway/gateway.conf"), "gateway");
   writeFileSync(join(app, "release.json"), '{"date":"2026-01-01T00:00:00Z"}');
-  symlinkSync(join("releases", live), join(folder, "current"));
-  symlinkSync(join("releases", older), join(folder, "previous"));
-  const dbPath = join(folder, "projects.sqlite");
+  symlinkSync(join("releases", live), join(home, "current"));
+  symlinkSync(join("releases", older), join(home, "previous"));
+  const dbPath = join(home, "projects.sqlite");
   const same = {
     services: gitId(join(app, "deploy/mac-services.mjs")),
     gateway: gitId(join(app, "deploy/gateway")),
@@ -52,7 +51,7 @@ async function world(t: TestContext, launch?: () => Promise<unknown>) {
   const started: string[][] = [];
   let refuse = false;
   const options = {
-    folder,
+    folder: home,
     app,
     dbPath,
     readMain: () =>
@@ -106,7 +105,7 @@ async function world(t: TestContext, launch?: () => Promise<unknown>) {
   return {
     ...(await serve()),
     serve,
-    folder,
+    folder: home,
     dbPath,
     started,
     options,
@@ -269,7 +268,7 @@ test("An update that macOS does not start is a failure, and can be tried again",
 
 const skip = process.platform !== "darwin" && "plutil exists only on macOS";
 test("macOS gets one job, and none that it refused", { skip }, async (t) => {
-  const home = realpathSync(mkdtempSync(join(tmpdir(), "ducky-job-")));
+  const home = folder("job");
   const { HOME, PATH } = process.env;
   t.after(() => {
     Object.assign(process.env, { HOME, PATH });
@@ -372,23 +371,4 @@ test("A rollback says when the database copy may be needed", async (t) => {
 test("A server that is not the live release offers nothing", async (t) => {
   const f = await world(t);
   assert.equal(openUpdates({ ...f.options, app: tmpdir() }), undefined);
-});
-
-test("A file or a folder has the ID that Git gives it", () => {
-  const cwd = mkdtempSync(join(tmpdir(), "ducky-git-"));
-  const git = (...args: string[]) =>
-    execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
-  git("init", "-q");
-  for (const path of ["a/b", "a.d"])
-    mkdirSync(join(cwd, "deploy", path), { recursive: true });
-  for (const path of ["a/b/c", "a.d/e", "a-b", "z"])
-    writeFileSync(join(cwd, "deploy", path), path);
-  execFileSync("chmod", ["+x", join(cwd, "deploy/z")]);
-  git("add", "-A");
-  const tree = git("write-tree");
-  assert.equal(gitId(join(cwd, "deploy")), git("rev-parse", tree + ":deploy"));
-  assert.equal(
-    gitId(join(cwd, "deploy/a-b")),
-    git("rev-parse", tree + ":deploy/a-b"),
-  );
 });

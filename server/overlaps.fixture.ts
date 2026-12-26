@@ -1,3 +1,4 @@
+import { folder } from "../testing/folder.ts";
 import { type TestContext } from "node:test";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -16,7 +17,7 @@ import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { realGit, type Git } from "./git.ts";
 import { defaultBranch } from "./orchestrators/index.ts";
 import { createOverlaps } from "./overlaps.ts";
-import { folder, prepared } from "./prepared.fixture.ts";
+import { prepared } from "./prepared.fixture.ts";
 
 export const git = (cwd: string, ...args: string[]) =>
   execFileSync(

@@ -1,3 +1,4 @@
+import { folder } from "../testing/folder.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -12,7 +13,6 @@ import { join } from "node:path";
 import { setTimeout } from "node:timers/promises";
 import { realGit } from "./git.ts";
 import { digest, git, repository, text } from "./overlaps.fixture.ts";
-import { folder } from "./prepared.fixture.ts";
 import { openTrials } from "./trials.ts";
 
 async function open(t: TestContext, root: string) {

@@ -1,6 +1,6 @@
-import "./git.fixture.ts";
 import { fixture, serve, type Fixture } from "./worktrees.fixture.ts";
 import { link } from "./prepared.fixture.ts";
+import { memory } from "./repositories.fixture.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
@@ -547,7 +547,7 @@ test("A conversation is about no task and no pull request, whatever names one", 
   const launch = crypto.randomUUID();
   const branch = "ducky/" + launch;
   // The owner left the main folder on the branch of a pull request.
-  f.git(f.root, "checkout", "-q", "-b", branch);
+  memory.checkout(f.root, { create: branch });
   f.pr.branch = branch;
   Object.assign(f.orca.rows[0], { branch: "refs/heads/" + branch });
   f.orca.rows[0].agents.push(f.orcaAgent("branch"));

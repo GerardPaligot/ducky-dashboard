@@ -1,3 +1,4 @@
+import { folder } from "../testing/folder.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -12,7 +13,6 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { createGit, realGit, type Git, type Store } from "./git.ts";
-import { folder } from "./prepared.fixture.ts";
 import { realAuthor } from "./real-git.fixture.ts";
 import {
   createRepositories,
@@ -227,6 +227,35 @@ both(
   ({ moved }) => assert.equal(moved.map.length, 4),
 );
 
+both("What a test asks about a repository", async (side) => {
+  const { github, root, tree } = project(side);
+  const own = side.save(tree, { "new.txt": "new\n" });
+  const answers: Answers = {
+    branches: [side.branchOf(root), side.branchOf(tree)],
+    commits: side.commits(root).length,
+    has: side.commits(root).includes(own),
+    text: side.textOf(root, side.git.keepText(root, "text\n")),
+  };
+  const alone = side.commitOn(root, "topic");
+  answers.alone = [
+    side.commits(root).includes(alone),
+    await side.git.contains(root, alone, own),
+    (await side.git.changedSince(tree, alone)).length,
+  ];
+  side.checkout(tree, { detach: "HEAD" });
+  answers.detached = side.branchOf(tree);
+  const [bare, inner] = [side.at("bare"), side.at("inner")];
+  side.cloneBare(github, bare);
+  side.addWorktree(bare, inner, { create: "inner" });
+  answers.bare = {
+    worktrees: await side.git.worktrees(inner),
+    shared: await side.git.sharedFolder(inner),
+    checkout: await side.git.checkoutOf(inner),
+    noFiles: await outcome(() => side.git.checkoutOf(bare)),
+  };
+  return answers;
+});
+
 both("The branches, and what they have", async (side) => {
   const { github, root, tree } = project(side);
   const { git } = side;
@@ -413,6 +442,7 @@ both(
       ["!/specs/", "/specs/one.md"],
       ["# A note", "", "specs"],
       ["!specs", "*.md", "!team.md"],
+      ["!specs/", "specs/**", "!specs/team.md"],
     ]) {
       const before = readFileSync(rules, "utf8");
       writeFileSync(rules, before + lines.join("\n") + "\n");
@@ -579,6 +609,15 @@ both("Comparing two tasks that change other files", async (side) => {
     not: await store.contains(b, all.commit),
     noCommit: await outcome(() => store.contains(a, "f".repeat(40))),
   };
+  const [mine, other] = [side.at("mine"), side.at("theirs")];
+  side.addWorktree(root, mine, { detach: base });
+  side.addWorktree(root, other, { detach: base });
+  const both = await store.merge(
+    base,
+    side.save(mine, { "both.txt": "mine\n", "x.txt": "x\n" }),
+    side.save(other, { "both.txt": "theirs\n", "y.txt": "y\n" }),
+  );
+  answers.conflict = both.paths;
   const settings = await store.programs(tree);
   answers.programs = [settings.drivers, settings.filters];
   const read = async (cwd: string) => {

@@ -1,5 +1,6 @@
-import { git, uuid } from "./workflows.fixture.ts";
+import { uuid } from "./workflows.fixture.ts";
 import { file, kindOf, refused, studio } from "./designs.fixture.ts";
+import { memory } from "./repositories.fixture.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
@@ -98,7 +99,7 @@ for (const tool of ["paseo", "orca"] as const)
     assert.deepEqual(design.opinion!.state, { kind: "ready" });
     assert.equal(opinion!.text, "1. It loses the last page.");
     assert.deepEqual([blocked, notes], [undefined, []]);
-    assert.equal(s.status(), "");
+    assert.deepEqual(await s.status(), []);
     // Its end is news about the design, and not another one about the agent.
     assert.deepEqual(await s.news(), ["design-ready", "design-ready"]);
     assert.equal((await s.approve()).status, 200);
@@ -147,7 +148,7 @@ test("The designer gets the opinion once, with the message that the owner saw", 
   assert.equal(last.opinion!.text, "Nothing serious.");
   assert.equal(last.design.opinion!.sentAt, undefined);
   assert.deepEqual(last.notes, []);
-  assert.equal(s.status(), "");
+  assert.deepEqual(await s.status(), []);
 });
 
 test("An opinion that cannot be sent says why, and stays there to copy", async (t) => {
@@ -238,9 +239,9 @@ test("An opinion stays hidden once the project has files in the folder", async (
   const { tree } = s;
   mkdirSync(join(s.github, "specs"));
   writeFileSync(join(s.github, "specs/guide.md"), "Guide.");
-  git(s.github, "add", ".");
-  git(s.github, "commit", "-q", "-m", "guide");
-  git(s.root, "fetch", "-q", "origin");
+  memory.add(s.github);
+  memory.commit(s.github, "guide");
+  memory.fetch(s.root);
   // The next design makes Git show the other files of the folder again.
   const other = { taskId: "example/app#2" };
   assert.equal((await s.send(s.form(other, other))).status, 200);
@@ -250,5 +251,5 @@ test("An opinion stays hidden once the project has files in the folder", async (
     "/" + file,
     "/" + first,
   ]);
-  assert.equal(git(tree, "status", "--porcelain", "--untracked-files=all"), "");
+  assert.deepEqual(await memory.git.uncommittedFiles(tree), []);
 });

@@ -1,14 +1,13 @@
+import { folder } from "../testing/folder.ts";
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import {
   chmodSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   readlinkSync,
-  realpathSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -16,7 +15,6 @@ import {
 } from "node:fs";
 import { createServer } from "node:net";
 import { once } from "node:events";
-import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { describe, test, type TestContext } from "node:test";
@@ -37,7 +35,7 @@ const setup = fileURLToPath(new URL("mac-services.mjs", import.meta.url));
 // A small app, a home folder and a launchctl that starts the app from them.
 // Its npm does what a release needs without starting Node, unless `realNpm` is set.
 async function world(t: TestContext, { realNpm = false } = {}) {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "ducky-release-")));
+  const root = folder("release");
   const home = join(root, "home");
   const app = join(root, "app");
   const bin = join(root, "bin");

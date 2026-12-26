@@ -2,19 +2,18 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   automatic,
-  git,
   noteOf,
   review,
   thread,
   world,
   type World,
 } from "./workflows.fixture.ts";
+import { memory } from "./repositories.fixture.ts";
 
 const address = "git@github.com:example/app.git";
 
 // What Git answers about the origin of the project from now on.
-const origin = (w: World, url: string) =>
-  git(w.root, "remote", "set-url", "origin", url);
+const origin = (w: World, url: string) => memory.setOrigin(w.root, url);
 
 const wrong = (w: World) => origin(w, "git@github.com:example/other.git");
 
@@ -91,7 +90,7 @@ test("A wrong answer that stays needs the owner once, then the workflows go on",
   w.write(writing);
   w.end(w.agent(opening.requestId));
   w.end(review(reviewing));
-  git(w.root, "remote", "remove", "origin");
+  memory.setOrigin(w.root, null);
   await w.observe();
   w.pass(4);
   await w.observe();
@@ -116,9 +115,9 @@ test("A wrong answer that stays needs the owner once, then the workflows go on",
   await w.observe();
   assert.deepEqual(await w.news(), [...news, "project-missing"]);
   assert.equal(w.state.sent.length, sent);
-  git(w.root, "remote", "add", "origin", address);
-  git(w.root, "fetch", "-q", "origin");
-  git(w.root, "remote", "set-head", "origin", "main");
+  memory.setOrigin(w.root, address);
+  memory.fetch(w.root);
+  memory.setDefault(w.root, "main");
   await w.observe();
   assert.deepEqual(await states(w), stepsNext);
   assert.equal(w.state.sent.length, sent + 1);
@@ -342,14 +341,14 @@ test("An origin that was added again without its branches asks the owner, then g
   await w.observe();
   w.end(w.agent(request.requestId));
   w.openPull(request);
-  git(w.root, "remote", "remove", "origin");
+  memory.setOrigin(w.root, null);
   await w.observe();
-  git(w.root, "remote", "add", "origin", address);
+  memory.setOrigin(w.root, address);
   await w.observe();
   assert.equal(await w.at(), "waiting review");
   assert.match(await noteOf(w), /Set origin\/HEAD/);
-  git(w.root, "fetch", "-q", "origin");
-  git(w.root, "remote", "set-head", "origin", "main");
+  memory.fetch(w.root);
+  memory.setDefault(w.root, "main");
   await w.observe();
   assert.equal(w.state.started.length, 2);
 });

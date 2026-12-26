@@ -1,18 +1,12 @@
+import { folder } from "../testing/folder.ts";
 import { checkout as path, paseoProviders } from "./fixture.ts";
 import { enable } from "./prepared.fixture.ts";
 import { fakeServices } from "./services.fixture.ts";
+import { memory } from "./repositories.fixture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { execFileSync } from "node:child_process";
-import {
-  mkdirSync,
-  mkdtempSync,
-  realpathSync,
-  symlinkSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   globalPrompt,
@@ -32,7 +26,7 @@ import { createPaseo } from "./orchestrators/paseo.ts";
 import { createDucky } from "./server.ts";
 import { agentEntry, linked } from "../browser/lib/work.ts";
 
-process.env.PASEO_HOME = mkdtempSync(join(tmpdir(), "ducky-paseo-home-"));
+process.env.PASEO_HOME = folder("paseo-home");
 const project = { projectId: "android", name: "Android", kind: "git", path };
 const ws = {
   workspaceId: "workspace",
@@ -266,10 +260,7 @@ test("Only a same-origin dashboard can launch or stop exact Paseo agents", async
 });
 
 test("Only workspaces of projects in Ducky can be linked or accessed, including after a server restart", async (t) => {
-  const dbPath = join(
-    mkdtempSync(join(tmpdir(), "ducky-projects-")),
-    "settings.db",
-  );
+  const dbPath = join(folder("projects"), "settings.db");
   const created: string[][] = [];
   const other = {
     ...ws,
@@ -444,10 +435,7 @@ test("Only workspaces of projects in Ducky can be linked or accessed, including 
 });
 
 test("existing Ducky SQLite project bindings survive the source kind migration", () => {
-  const path = join(
-    mkdtempSync(join(tmpdir(), "ducky-legacy-")),
-    "settings.db",
-  );
+  const path = join(folder("legacy"), "settings.db");
   const db = new DatabaseSync(path);
   db.exec(`
     CREATE TABLE selection (id TEXT PRIMARY KEY) STRICT;
@@ -480,16 +468,13 @@ test("existing Ducky SQLite project bindings survive the source kind migration",
 });
 
 test("Task launches survive restart, retries, missing confirmations and project changes", async (t) => {
-  const dbPath = join(
-    mkdtempSync(join(tmpdir(), "ducky-launch-")),
-    "projects.sqlite",
-  );
+  const dbPath = join(folder("launch"), "projects.sqlite");
   const host = process.env.PASEO_HOST;
   delete process.env.PASEO_HOST;
   t.after(() => {
     if (host !== undefined) process.env.PASEO_HOST = host;
   });
-  const home = mkdtempSync(join(tmpdir(), "ducky-agent-"));
+  const home = folder("agent");
   const dir = join(home, "agents", "tmp-isolated");
   mkdirSync(dir, { recursive: true });
   writeFileSync(
@@ -824,19 +809,10 @@ test("Task launches survive restart, retries, missing confirmations and project 
 });
 
 test("PR-only feedback uses the exact preview for a fresh or eligible existing agent and never resends a turn", async (t) => {
-  const root = mkdtempSync(join(tmpdir(), "ducky-review-"));
+  const root = folder("review");
   const cwd = join(realpathSync(root), "repo");
-  execFileSync("git", ["init", "-q", cwd]);
-  execFileSync(
-    "git",
-    ["remote", "add", "origin", "https://github.com/example/app.git"],
-    { cwd },
-  );
-  execFileSync(
-    "git",
-    ["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"],
-    { cwd },
-  );
+  memory.init(cwd, "https://github.com/example/app.git");
+  memory.setDefault(cwd, "main");
   const revision = "b".repeat(40);
   const pr = {
     number: 7,
@@ -1033,14 +1009,10 @@ test("PR-only feedback uses the exact preview for a fresh or eligible existing a
 });
 
 async function bound(tools: Orchestrator[] = [], others: string[] = []) {
-  const tmp = realpathSync(mkdtempSync(join(tmpdir(), "binding-")));
+  const tmp = folder("binding");
   const toolsRepo = join(tmp, "tools");
-  mkdirSync(toolsRepo);
-  const git = (...args: string[]) =>
-    execFileSync("git", args, { cwd: toolsRepo });
-  git("init", "-q");
-  git("remote", "add", "origin", "https://github.com/example/tools.git");
-  git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main");
+  memory.init(toolsRepo, "https://github.com/example/tools.git");
+  memory.setDefault(toolsRepo, "main");
   const projects = [
     { projectId: "checkout", kind: "git", path, name: "Checkout" },
     { projectId: "tools", kind: "git", path: toolsRepo, name: "Tools" },
@@ -1647,11 +1619,7 @@ test("A project whose repository moved can be bound again", async (t) => {
   const f = await bound();
   t.after(() => f.server.close());
   const { project } = await (await f.send("projects", f.binding)).json();
-  execFileSync(
-    "git",
-    ["remote", "set-url", "origin", "https://github.com/new-owner/tools.git"],
-    { cwd: f.toolsRepo },
-  );
+  memory.setOrigin(f.toolsRepo, "https://github.com/new-owner/tools.git");
   const [moved] = (await f.get("snapshot")).projects;
   assert.match(moved.outage.reason, /new-owner\/tools/);
   assert.equal((await f.send("projects", f.binding)).status, 200);
@@ -1729,12 +1697,8 @@ test("A run is refused when only one of several bindings can be read", async (t)
 
 // An Orca that knows this checkout and one repository of its own.
 function withOrca() {
-  const own = realpathSync(mkdtempSync(join(tmpdir(), "orca-own-")));
-  for (const args of [
-    ["init", "-q"],
-    ["remote", "add", "origin", "https://github.com/example/own.git"],
-  ])
-    execFileSync("git", args, { cwd: own });
+  const own = folder("orca-own");
+  memory.init(own, "https://github.com/example/own.git");
   const row = (repoId: string, cwd: string, extra: object = {}) => ({
     hostId: "local",
     workspaceKind: "git",
@@ -1759,7 +1723,7 @@ function withOrca() {
     if (args[1] === "ps") return { truncated: false, worktrees: rows };
     if (args[0] === "account") return { accounts: [], activeAccountId: null };
     if (args[1] === "list") return { truncated: false, agents: [] };
-    const cwd = realpathSync(mkdtempSync(join(tmpdir(), "orca-new-")));
+    const cwd = folder("orca-new");
     const branch = args[args.indexOf("--branch") + 1];
     rows.push(row("checkout", cwd, { branch, agents: [chat("launched")] }));
     if (!state.confirms) throw Error("timed out");
@@ -1980,7 +1944,7 @@ test("Upgrading keeps a project that already used its path as its Paseo id", () 
 });
 
 test("Runs saved before Ducky recorded their task keep their confirmation", () => {
-  const file = join(mkdtempSync(join(tmpdir(), "ducky-runs-")), "db.sqlite");
+  const file = join(folder("runs"), "db.sqlite");
   const db = new DatabaseSync(file);
   db.exec(`CREATE TABLE globalRuns (
     requestId TEXT PRIMARY KEY, digest TEXT NOT NULL, agentId TEXT

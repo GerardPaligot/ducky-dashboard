@@ -1,10 +1,9 @@
+import { folder } from "../testing/folder.ts";
 import { checkout } from "./fixture.ts";
 import { fakeServices } from "./services.fixture.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type MergeOffer } from "../shared/schema/merges.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
@@ -178,7 +177,7 @@ function github() {
 
 async function world(t: TestContext) {
   const g = github();
-  const dbPath = join(mkdtempSync(join(tmpdir(), "ducky-merge-")), "db");
+  const dbPath = join(folder("merge"), "db");
   async function start() {
     const { local } = createDucky({
       ...fakeServices,

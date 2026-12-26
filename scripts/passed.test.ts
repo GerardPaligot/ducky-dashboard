@@ -1,14 +1,13 @@
+import { folder } from "../testing/folder.ts";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -27,7 +26,7 @@ const passed = {
 
 // A small repository, and a gh that gives the recorded trees and the run.
 function world(t: TestContext) {
-  const root = mkdtempSync(join(tmpdir(), "ducky-passed-"));
+  const root = folder("passed");
   t.after(() => rmSync(root, { recursive: true }));
   const app = join(root, "app");
   const bin = join(root, "bin");

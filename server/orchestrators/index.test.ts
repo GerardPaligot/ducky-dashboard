@@ -1,9 +1,8 @@
 import { checkout } from "../fixture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { renameSync } from "node:fs";
-import { realGit } from "../git.ts";
+import { memory } from "../repositories.fixture.ts";
 import { toolErrors } from "../messages.ts";
 import { discover } from "./index.ts";
 import { createPaseo } from "./paseo.ts";
@@ -17,15 +16,13 @@ test("An action that holds its catalog sees what Git says now, and a page shows 
     ];
   };
   const point = (branch: string, base: string) => {
-    for (const [name, target] of [
-      ["HEAD", "refs/heads/" + branch],
-      ["refs/remotes/origin/HEAD", "refs/remotes/origin/" + base],
-    ])
-      execFileSync("git", ["symbolic-ref", name, target], { cwd: checkout });
+    memory.checkout(checkout, { create: branch });
+    memory.setDefault(checkout, base);
   };
+  memory.commit(checkout);
   point("before", "develop");
-  const action = await discover(realGit, [], () => new Set());
-  const page = await discover(realGit, [], () => new Set(), {
+  const action = await discover(memory.git, [], () => new Set());
+  const page = await discover(memory.git, [], () => new Set(), {
     saved: () => undefined,
   });
   const before = ["before", "origin/develop"];
@@ -41,7 +38,7 @@ test("A followed checkout that moved is an error, not a missing CLI", async () =
   const paseo = createPaseo(async () => {
     throw Object.assign(Error(), { code: "ENOENT" });
   });
-  const read = () => discover(realGit, [paseo], () => new Set());
+  const read = () => discover(memory.git, [paseo], () => new Set());
   assert.deepEqual((await read()).errors, []);
   renameSync(checkout, checkout + "-moved");
   const catalog = await read();

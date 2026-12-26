@@ -1,11 +1,11 @@
 import "./fixture.ts";
+import { folder } from "../testing/folder.ts";
 import { openProjects } from "./storage/projects.ts";
 import { fakeServices } from "./services.fixture.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { mkdirSync, mkdtempSync, realpathSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { createOrca } from "./orchestrators/orca.ts";
@@ -24,7 +24,7 @@ async function world(t: TestContext) {
       else process.env[name] = value;
   });
   delete process.env.PASEO_HOST;
-  const home = realpathSync(mkdtempSync(join(tmpdir(), "ducky-answers-")));
+  const home = folder("answers");
   process.env.PASEO_HOME = home;
   const root = join(home, "app");
   mkdirSync(root);

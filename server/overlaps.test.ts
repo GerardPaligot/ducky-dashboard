@@ -27,8 +27,9 @@ import {
   traceGit,
   url,
 } from "./overlaps.fixture.ts";
-import { folder } from "./prepared.fixture.ts";
+import { folder } from "../testing/folder.ts";
 import { fixture, serve } from "./worktrees.fixture.ts";
+import { memory } from "./repositories.fixture.ts";
 
 const minute = 60_000;
 
@@ -581,7 +582,7 @@ test("A store lasts a day, or until macOS removes it, and none is left at the en
 test("The snapshot of the page has the overlaps", async (t) => {
   const f = fixture();
   const other = join(f.tree, "..", "other");
-  f.git(f.root, "worktree", "add", "-q", "-b", "other", other);
+  memory.addWorktree(f.root, other, { create: "other" });
   writeFileSync(join(f.tree, "new.txt"), "topic\n");
   writeFileSync(join(other, "new.txt"), "other\n");
   f.pr.mine = true;
@@ -614,9 +615,9 @@ test("The snapshot of the page has the overlaps", async (t) => {
   });
   // Pushed and read, so nothing is left to do for the agent. Its branch still has no
   // pull request.
-  f.git(other, "add", ".");
-  f.git(other, "commit", "-qm", "Work");
-  f.git(other, "update-ref", "refs/remotes/origin/other", "HEAD");
+  memory.add(other);
+  memory.commit(other);
+  memory.setRef(other, "refs/remotes/origin/other", "HEAD");
   const settled = async () => {
     const { agents, overlaps } = await s.get("snapshot");
     return [agents[0].progress, overlaps.list.length];

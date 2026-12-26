@@ -1,8 +1,7 @@
 import "./fixture.ts";
+import { folder } from "../testing/folder.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { queue } from "../browser/lib/work.ts";
 import { globalPrompt } from "../shared/launch.ts";
@@ -11,13 +10,14 @@ import { type LaunchRequest } from "../shared/schema/launch.ts";
 import { type GlobalRequest } from "../shared/schema/runs.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { fixture, serve, type Fixture } from "./worktrees.fixture.ts";
+import { memory } from "./repositories.fixture.ts";
 
 type Server = Awaited<ReturnType<typeof serve>>;
 
 // The worktree has nothing that GitHub does not have, so only the runs count.
 function pushed() {
   const f = fixture();
-  f.git(f.tree, "update-ref", "refs/remotes/origin/topic", "HEAD");
+  memory.setRef(f.tree, "refs/remotes/origin/topic", "HEAD");
   return f;
 }
 
@@ -282,7 +282,7 @@ test("Show again lasts until something new starts on the task", async (t) => {
 
 test("What was cleared survives a restart, a merge and a tool that is down", async (t) => {
   const f = ended();
-  f.state.dbPath = join(mkdtempSync(join(tmpdir(), "ducky-cleared-")), "db");
+  f.state.dbPath = join(folder("cleared"), "db");
   const first = await serve(t, f);
   await first.launch(await first.request());
   assert.deepEqual(await needs(first), []);
@@ -343,7 +343,7 @@ test("Feedback on a pull request is about the tasks of that one", async (t) => {
 
 test("An agent whose branch GitHub could not check is not cleared", async (t) => {
   const f = pushed();
-  f.git(f.root, "checkout", "-q", "-b", "colleague");
+  memory.checkout(f.root, { create: "colleague" });
   f.paseo.agents.push(
     f.paseoAgent("elsewhere", {
       status: "failed",

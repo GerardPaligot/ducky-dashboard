@@ -1,8 +1,8 @@
-import { automatic, git, uuid } from "./workflows.fixture.ts";
-import { file, studio } from "./designs.fixture.ts";
+import { automatic, uuid } from "./workflows.fixture.ts";
+import { studio } from "./designs.fixture.ts";
+import { memory } from "./repositories.fixture.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { approvedAs, approvedBlank } from "../shared/architecture.ts";
 import { type Bot } from "../shared/schema/bots.ts";
@@ -23,7 +23,7 @@ async function reviewed(t: TestContext, settings: Partial<Workflow> = {}) {
   return Object.assign(s, {
     // The builder ends, and its pull request opens.
     async opened(build: ApprovedLaunch) {
-      git(s.tree, "commit", "-q", "--allow-empty", "-m", "Build");
+      memory.commit(s.tree, "Build");
       s.end(s.agent(build.requestId));
       await s.observe();
       s.end(s.agent(build.requestId));
@@ -42,9 +42,7 @@ async function reviewed(t: TestContext, settings: Partial<Workflow> = {}) {
 function designIn(prompt: string, tree: string) {
   const [, id] = prompt.match(/`git cat-file blob ([a-f0-9]{40})`/) ?? [];
   assert.ok(id, prompt);
-  return execFileSync("git", ["cat-file", "blob", id], {
-    ...{ cwd: tree, encoding: "utf8" },
-  });
+  return memory.textOf(tree, id);
 }
 
 test("The reviewer of the architecture reads the version approved last, and no other agent does", async (t) => {
@@ -62,7 +60,7 @@ test("The reviewer of the architecture reads the version approved last, and no o
   const [asked] = s.askedOf(architecture.requestId);
   assert.doesNotMatch(asked.prompt, /smaller|specs\/|<how to read/);
   // It does not need the worktree of the design.
-  git(s.root, "worktree", "remove", "--force", s.tree);
+  memory.removeWorktree(s.root, s.tree);
   assert.equal(
     designIn(asked.prompt, join(s.trees, asked.requestId)),
     "# Plan\n\nKeep it smaller.\n",
@@ -72,7 +70,8 @@ test("The reviewer of the architecture reads the version approved last, and no o
   assert.doesNotMatch(other.prompt, /cat-file|approved|design/);
   assert.equal(await s.given(other.requestId), undefined);
   // No branch leads to the text, so nothing sends it.
-  assert.equal(git(s.root, "log", "--all", "--format=%H", "--", file), "");
+  for (const commit of memory.commits(s.root))
+    assert.deepEqual(await memory.git.entries(s.root, commit), []);
 });
 
 test("Without an approved design, a reviewer that only the design starts leaves, with what only it needs", async (t) => {
@@ -121,9 +120,7 @@ test("A design that Ducky cannot give is said to the reviewer and kept with its 
   const { build } = await s.designed();
   await s.approve();
   // Git has no place for a new object, as on a full disk.
-  const objects = join(s.root, ".git/objects");
-  execFileSync("chmod", ["-R", "a-w", objects]);
-  t.after(() => execFileSync("chmod", ["-R", "u+w", objects]));
+  t.after(memory.fail(128, "keepText"));
   s.end(s.agent(build.requestId));
   await s.observe();
   s.end(s.agent(build.requestId));
@@ -140,7 +137,7 @@ test("A fork with the branch of a design does not get it", async (t) => {
   const s = await reviewed(t);
   const { build } = await s.designed();
   await s.approve();
-  git(s.tree, "commit", "-q", "--allow-empty", "-m", "Build");
+  memory.commit(s.tree, "Build");
   s.end(s.agent(build.requestId));
   s.openPull(build, { isCrossRepository: true });
   s.state.listed = true;

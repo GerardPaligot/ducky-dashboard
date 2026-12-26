@@ -1,18 +1,11 @@
+import { folder } from "../testing/folder.ts";
 import { fakeServices } from "./services.fixture.ts";
-import { folder, link, prepared } from "./prepared.fixture.ts";
+import { link } from "./prepared.fixture.ts";
+import { memory } from "./repositories.fixture.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { once } from "node:events";
-import {
-  appendFileSync,
-  chmodSync,
-  existsSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { launchPrompt } from "../shared/launch.ts";
@@ -38,25 +31,6 @@ import { type Services } from "./services.ts";
 import { backUp, restore } from "./storage/backups.ts";
 import { openPlans } from "./storage/plans.ts";
 
-const git = (cwd: string, ...args: string[]) =>
-  execFileSync(
-    "git",
-    ["-c", "user.name=T", "-c", "user.email=t@example.com", ...args],
-    { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
-  ).trim();
-
-const newGithub = prepared("github", (path) => {
-  git(path, "init", "-q", "-b", "main");
-  git(path, "commit", "-q", "--allow-empty", "-m", "base");
-});
-// Its first fetch, from a GitHub that has the same commit as every copy.
-const newApp = prepared("app", (path) => {
-  git(path, "init", "-q", "-b", "main");
-  git(path, "remote", "add", "origin", "git@github.com:example/app.git");
-  git(path, "fetch", "-q", newGithub(), "main:refs/remotes/origin/main");
-  git(path, "remote", "set-head", "origin", "main");
-});
-
 const awaited = "agent-before";
 const phone = "https://ducky.example.com";
 
@@ -67,15 +41,22 @@ async function world(
   // `watched`: Ducky already took its first look, so what follows is news.
   { shared = false, watched = false } = {},
 ) {
-  const github = newGithub();
-  const root = newApp();
-  const ssh = join(folder("ssh"), "ssh");
-  writeFileSync(
-    ssh,
-    `#!/bin/sh\necho >> "${ssh}.calls"\nwhile [ -e "${ssh}.hold" ]; do sleep 0.05; done\n[ -e "${ssh}.down" ] && exit 1\nexec git-upload-pack "${github}"\n`,
-  );
-  chmodSync(ssh, 0o755);
-  appendFileSync(join(root, ".git/config"), `[core]\n\tsshCommand = ${ssh}\n`);
+  const github = folder("github");
+  memory.init(github);
+  memory.commit(github, "base");
+  const root = folder("app");
+  memory.init(root, "git@github.com:example/app.git");
+  memory.connect(root, github);
+  memory.fetch(root);
+  memory.setDefault(root, "main");
+  let fetches = 0;
+  // A fetch waits until this resolves.
+  let hold: Promise<void> | undefined;
+  memory.onAsk((name, cwd) => {
+    if (cwd !== root || !/^(fetch|refresh)Branch$/.test(name)) return;
+    fetches++;
+    return hold;
+  });
 
   const agent = (id: string, more: Partial<InventoryAgent> = {}) => ({
     id,
@@ -166,7 +147,7 @@ async function world(
     async launch(_, base, branch, input, ready) {
       await state.queue?.();
       await ready?.();
-      state.started.push({ ...input, head: git(root, "rev-parse", base) });
+      state.started.push({ ...input, head: memory.id(root, base) });
       await state.answer?.();
       const path = "/ducky-test/" + input.requestId;
       state.agents.push(
@@ -323,23 +304,23 @@ async function world(
   }
   // Moves GitHub's default branch, as a merge does.
   function merge() {
-    git(github, "commit", "-q", "--allow-empty", "-m", "merge");
-    return git(github, "rev-parse", "main");
+    memory.commit(github, "merge");
+    return memory.id(github, "main");
   }
-  const fetches = () =>
-    existsSync(ssh + ".calls") ? readFileSync(ssh + ".calls").length : 0;
   // Runs the change while a check waits for GitHub's default branch.
   async function duringFetch(
     observe: () => Promise<unknown>,
     change: () => void,
   ) {
-    const before = fetches();
-    writeFileSync(ssh + ".hold", "");
+    const before = fetches;
+    let release = () => {};
+    hold = new Promise((resolve) => (release = resolve));
     const done = observe();
-    while (fetches() === before)
+    while (fetches === before)
       await new Promise((resolve) => setTimeout(resolve, 10));
     change();
-    rmSync(ssh + ".hold");
+    hold = undefined;
+    release();
     await done;
   }
   const finish = (id = awaited) => {
@@ -350,13 +331,12 @@ async function world(
     open,
     root,
     github,
-    ssh,
     state,
     agent,
     issue,
     approved,
     merge,
-    fetches,
+    fetches: () => fetches,
     duringFetch,
     finish,
     dbPath: services.dbPath!,
@@ -510,7 +490,7 @@ test("A crash between the start and its answer never starts a second agent", asy
 test("A plan from a restored database does not repeat its start", async (t) => {
   const w = await world(t);
   const id = await plan(w, w.approved());
-  git(w.root, "branch", "ducky/" + id, "origin/main");
+  memory.branch(w.root, "ducky/" + id, "origin/main");
   w.finish();
   await w.observe();
   assert.equal(w.state.started.length, 0);
@@ -553,16 +533,12 @@ test("A merged pull request starts the agent only when its merge is in the new w
   await w.observe();
   assert.equal(w.state.started.length, 0);
   // GitHub says merged before its branch shows it.
-  const parent = git(w.github, "rev-parse", "main");
-  const commit = git(
-    w.github,
-    ...["commit-tree", parent + "^{tree}", "-p", parent, "-m", "merge"],
-  );
+  const commit = memory.commitOn(w.github, "main", "merge");
   w.state.merge = { ...w.state.merge, state: "MERGED", commit };
   await w.observe();
   assert.equal(w.state.started.length, 0);
   assert.ok("note" in only(w).state);
-  git(w.github, "update-ref", "refs/heads/main", commit);
+  memory.setRef(w.github, "refs/heads/main", commit);
   await w.observe();
   assert.deepEqual(
     w.state.started.map((s) => s.head),
@@ -587,7 +563,7 @@ test("A pull request that is closed, or merged elsewhere, starts nothing", async
 test("Another default branch on GitHub starts nothing", async (t) => {
   const w = await world(t);
   await plan(w, w.approved());
-  git(w.github, "checkout", "-q", "-b", "trunk");
+  memory.checkout(w.github, { create: "trunk" });
   w.finish();
   await w.observe();
   const { state } = only(w);
@@ -630,9 +606,9 @@ test("A source that does not answer keeps the plan waiting and says so", async (
   w.state.down = true;
   await blocked();
   w.state.down = false;
-  writeFileSync(w.ssh + ".down", "");
+  memory.connect(w.root, null);
   await blocked();
-  execFileSync("rm", [w.ssh + ".down"]);
+  memory.connect(w.root, w.github);
   await w.observe();
   assert.equal(w.state.started.length, 1);
 });
@@ -1102,7 +1078,7 @@ test("Agents that finished without a plan left do not hold later ones", async (t
 test("A project without origin/HEAD says what to set", async (t) => {
   const w = await world(t);
   await plan(w, w.approved(), onPR);
-  git(w.root, "remote", "set-head", "origin", "-d");
+  memory.setDefault(w.root, null);
   const commit = w.merge();
   w.state.merge = { ...w.state.merge, state: "MERGED", commit };
   await w.observe();

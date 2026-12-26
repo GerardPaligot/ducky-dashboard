@@ -1,12 +1,6 @@
+import { folder } from "../../testing/folder.ts";
 import assert from "node:assert/strict";
-import {
-  mkdtempSync,
-  readdirSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test, type TestContext } from "node:test";
@@ -14,9 +8,8 @@ import { backUp, backUpDaily, restore } from "./backups.ts";
 import { openStores } from "./index.ts";
 
 function world(t: TestContext) {
-  const folder = mkdtempSync(join(tmpdir(), "ducky-backups-"));
-  t.after(() => rmSync(folder, { recursive: true }));
-  const path = join(folder, "test.sqlite");
+  const home = folder("backups");
+  const path = join(home, "test.sqlite");
   const sql = (text: string, file = path) => {
     const db = new DatabaseSync(file);
     try {
@@ -26,7 +19,7 @@ function world(t: TestContext) {
     }
   };
   sql("CREATE TABLE note (value TEXT)");
-  const backups = join(folder, "backups");
+  const backups = join(home, "backups");
   return {
     path,
     backups,

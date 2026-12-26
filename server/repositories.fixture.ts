@@ -27,8 +27,14 @@ export interface Author {
   add(cwd: string, ...paths: string[]): void;
   // Commits what was added. It can be nothing. `at` is in seconds.
   commit(cwd: string, message?: string, at?: number): string;
+  // A commit on top of another one, with the same files. No branch has it.
+  commitOn(cwd: string, parent: string, message?: string): string;
   // The commit of a name.
   id(cwd: string, name?: string): string;
+  // Every commit that a branch leads to.
+  commits(cwd: string): string[];
+  // The branch it is on. Nothing for a commit without a branch.
+  branchOf(cwd: string): string;
   setRef(cwd: string, ref: string, commit: string): void;
   deleteRef(cwd: string, ref: string): void;
   // Changes the address of origin, or adds it. Null removes it, with its branches.
@@ -45,6 +51,8 @@ export interface Author {
     path: string,
     on: { create: string; from?: string } | { detach: string } | string,
   ): void;
+  // A clone without files of its own.
+  cloneBare(from: string, path: string): void;
   removeWorktree(cwd: string, path: string): void;
   lock(cwd: string, path: string): void;
   branch(cwd: string, name: string, at?: string): void;
@@ -91,6 +99,7 @@ interface Repository extends Objects {
   fallback?: string;
   origin?: string;
   remote?: string;
+  bare?: boolean;
   upstreams: Map<string, string>;
   places: Place[];
   // The commits that each branch was on.
@@ -153,7 +162,9 @@ export function createRepositories() {
   const stores = new Map<string, Objects & { root: string }>();
   // Runs before each question, and can make it wait or fail.
   const before = new Set<(name: string, cwd: string) => unknown>();
-  const asked: { name: string; cwd: string }[] = [];
+  const asked: { name: string; cwd: string; args?: unknown[] }[] = [];
+  // Of the question that starts now.
+  let args: unknown[] | undefined;
   let made = 0;
 
   // The folder that has `.git`, as Git finds it.
@@ -334,12 +345,15 @@ export function createRepositories() {
         .split(/\r?\n/)
         .filter((line) => line && !line.startsWith("#"))
         .map((line) => {
-          if (/[?[\]\\]|\*\*|\s$/.test(line)) unknown(`the rule ${line}`);
           const not = line.startsWith("!");
-          const text = line.slice(not ? 1 : 0);
+          const whole = line.slice(not ? 1 : 0);
+          // All that is in a folder.
+          const inside = whole.endsWith("/**");
+          const text = inside ? whole.slice(0, -"/**".length) : whole;
+          if (/[?[\]\\]|\*\*|\s$/.test(text)) unknown(`the rule ${line}`);
           const folder = text.endsWith("/");
           const name = text.replace(/\/$/, "").replace(/^\//, "");
-          const fixed = /\/./.test(text) || text.startsWith("/");
+          const fixed = inside || /\/./.test(text) || text.startsWith("/");
           const words = name
             .split("*")
             .map((word) => word.replace(/[.+^${}()|]/g, "\\$&"));
@@ -347,7 +361,7 @@ export function createRepositories() {
             ignores: !not,
             fits: (path: string, isFolder: boolean) =>
               (!folder || isFolder) &&
-              new RegExp(`^${words.join("[^/]*")}$`).test(
+              new RegExp(`^${words.join("[^/]*")}${inside ? "/.+" : ""}$`).test(
                 fixed ? path : basename(path),
               ),
           };
@@ -468,7 +482,7 @@ export function createRepositories() {
     cwd: string,
     answer: () => T,
   ): Promise<T> {
-    asked.push({ name, cwd });
+    asked.push({ name, cwd, args });
     for (const step of [...before]) await step(name, cwd);
     // As Node, when the folder where Git must start is gone.
     if (!existsSync(cwd)) throw failed("not installed");
@@ -537,7 +551,7 @@ export function createRepositories() {
     return path.includes(" ") ? `"${path}"` : path;
   };
 
-  const git: Git = {
+  const answers: Git = {
     sharedFolder: (cwd) => ask("sharedFolder", cwd, () => find(cwd).shared),
     sharedFolderOf: (cwd) => ask("sharedFolderOf", cwd, () => find(cwd).shared),
     checkoutOf: (cwd) =>
@@ -555,6 +569,7 @@ export function createRepositories() {
       ask("worktrees", cwd, () => {
         const { repo, shared } = find(cwd);
         const rows = repo.places
+          .filter((place) => place.name || !repo.bare)
           .map((place) => ({ place, path: pathOf(shared, place) }))
           .sort(
             (a, b) =>
@@ -849,6 +864,19 @@ export function createRepositories() {
       }),
     openStore,
   };
+  const git = Object.fromEntries(
+    Object.entries(answers).map(([name, answer]) => [
+      name,
+      (...given: unknown[]) => {
+        args = given;
+        try {
+          return (answer as (...given: unknown[]) => unknown)(...given);
+        } finally {
+          args = undefined;
+        }
+      },
+    ]),
+  ) as unknown as Git;
 
   function countBeyond(cwd: string, head: string, except: string) {
     const found = find(cwd);
@@ -877,7 +905,8 @@ export function createRepositories() {
       .sort((a, b) => byName(a.name, b.name));
   }
 
-  // Merges whole files. It does not know how Git joins two changes of one file.
+  // Merges whole files. It does not know how Git joins two changes of one file. A file in
+  // conflict has the text of the first side, and Git writes both.
   function openStore(root: string, path: string): Store {
     const store = {
       texts: new Map(),
@@ -938,12 +967,13 @@ export function createRepositories() {
           store.commits.set(id, { tree, parents, at: 1 });
           return id;
         }),
-      merge: (_base, a, b) =>
+      merge: (_base, a, b, ours = false) =>
         inStore("merge", (all) => {
           const common = commonOf(all, a, b);
           if (!common) return unknown("a merge without a common commit");
           const [old, mine, other] = [common, a, b].map((c) => treeOf(all, c));
           const merged: Tree = new Map();
+          const conflicts: string[] = [];
           const files = new Set([
             ...old.keys(),
             ...mine.keys(),
@@ -951,15 +981,18 @@ export function createRepositories() {
           ]);
           for (const file of files) {
             const [o, x, y] = [old, mine, other].map((t) => t.get(file));
-            if (!same(x, y) && !same(o, x) && !same(o, y))
-              unknown(`how Git merges two changes of ${file}`);
+            if (!same(x, y) && !same(o, x) && !same(o, y)) {
+              // Two new files always conflict, whatever their lines.
+              if (o || ours) unknown(`how Git merges two changes of ${file}`);
+              conflicts.push(file);
+            }
             const entry = same(o, x) ? y : x;
             if (entry) merged.set(file, entry);
           }
           for (const file of merged.keys())
             for (let dir = dirname(file); dir !== "."; dir = dirname(dir))
               if (merged.has(dir)) unknown("a file that is also a folder");
-          return { tree: keepTree(store, merged), paths: [] };
+          return { tree: keepTree(store, merged), paths: conflicts };
         }),
       changed: (a, b) =>
         inStore("changed", (all) => {
@@ -1027,7 +1060,7 @@ export function createRepositories() {
 
   const start = (top: string, folder: string) => {
     mkdirSync(folder, { recursive: true });
-    if (top !== dirname(folder))
+    if (top !== dirname(folder) && top !== folder)
       writeFileSync(join(top, ".git"), `gitdir: ${folder}\n`);
     writeIndex(folder, new Map());
   };
@@ -1129,7 +1162,24 @@ export function createRepositories() {
       moveHead(repo, place, id, at);
       return id;
     },
+    commitOn(cwd, name, message = "Work") {
+      const found = find(cwd);
+      const { repo } = found;
+      const parent = idOf(found, name);
+      const { tree } = commitOf(repo, parent);
+      const id = sha("commit", tree, parent, message, String(++made));
+      repo.commits.set(id, { tree, parents: [parent], at: later() });
+      return id;
+    },
     id: (cwd, name = "HEAD") => idOf(find(cwd), name),
+    commits(cwd) {
+      const { repo } = find(cwd);
+      return [...history(repo, ...repo.refs.values())].sort();
+    },
+    branchOf(cwd) {
+      const { head } = find(cwd).place;
+      return "branch" in head ? head.branch : "";
+    },
     setRef(cwd, ref, commit) {
       const found = find(cwd);
       moveRef(found.repo, ref, idOf(found, commit));
@@ -1186,6 +1236,19 @@ export function createRepositories() {
       start(top, folder);
       writeFileSync(join(folder, "gitdir"), join(top, ".git\n"));
       show(top, id, true);
+    },
+    cloneBare(from, path) {
+      author.init(path);
+      const id = readFileSync(join(path, ".git/repository"), "utf8");
+      rmSync(join(path, ".git"), { recursive: true });
+      const source = find(from).repo;
+      const repo = known.get(id)!;
+      copyObjects(source, repo);
+      for (const [ref, commit] of refsIn(source, "refs/heads"))
+        repo.refs.set(ref, commit);
+      Object.assign(repo, { bare: true, origin: from, remote: from });
+      start(path, path);
+      writeFileSync(join(path, "repository"), id);
     },
     removeWorktree: (cwd, path) => removePlace(cwd, path, true),
     lock(cwd, path) {
@@ -1263,3 +1326,6 @@ export function createRepositories() {
 }
 
 export type Repositories = ReturnType<typeof createRepositories>;
+
+// Those of this test file. The services for tests read them.
+export const memory = createRepositories();

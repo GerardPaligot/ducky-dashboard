@@ -1,12 +1,11 @@
+import { folder } from "../testing/folder.ts";
+import { memory } from "./repositories.fixture.ts";
 import { checkout, paseoProviders } from "./fixture.ts";
 import { fakeServices } from "./services.fixture.ts";
 import { enable } from "./prepared.fixture.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { once } from "node:events";
-import { mkdirSync, mkdtempSync, realpathSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { globalPrompt, launchPrompt } from "../shared/launch.ts";
 import { type Activity } from "../shared/schema/activity.ts";
@@ -19,7 +18,7 @@ import { createPaseo } from "./orchestrators/paseo.ts";
 import { createDucky } from "./server.ts";
 import { sourcesOf } from "./sources/sources.fixture.ts";
 
-process.env.PASEO_HOME = mkdtempSync(join(tmpdir(), "ducky-paseo-home-"));
+process.env.PASEO_HOME = folder("paseo-home");
 
 // GitHub, Asana and Paseo as Ducky sees them. The source code is the real one.
 const said = (stderr: string) => Object.assign(Error("private"), { stderr });
@@ -55,16 +54,11 @@ const pull = (repository: string, number: number, more: object = {}) => ({
 type Row = { number: number; state: string };
 
 async function world(t: TestContext) {
-  const tmp = realpathSync(mkdtempSync(join(tmpdir(), "ducky-issues-")));
+  const tmp = folder("issues");
   const repository = (name: string) => {
     const path = join(tmp, name);
-    mkdirSync(path);
-    for (const args of [
-      ["init", "-q"],
-      ["remote", "add", "origin", `git@github.com:Example/${name}.git`],
-      ["symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main"],
-    ])
-      execFileSync("git", args, { cwd: path });
+    memory.init(path, `git@github.com:Example/${name}.git`);
+    memory.setDefault(path, "main");
     return { projectId: name.toLowerCase(), kind: "git", path, name };
   };
   const projects = [

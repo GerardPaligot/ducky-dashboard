@@ -1,6 +1,7 @@
+import { folder } from "../testing/folder.ts";
 import { checkout } from "./fixture.ts";
 import { fakeServices } from "./services.fixture.ts";
-import { folder, link, prepared } from "./prepared.fixture.ts";
+import { link, prepared } from "./prepared.fixture.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -31,6 +32,7 @@ import { launchBranch } from "../shared/launch.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
 import { createOrca } from "./orchestrators/orca.ts";
 import { createPaseo } from "./orchestrators/paseo.ts";
+import { realGit } from "./git.ts";
 import { createDucky } from "./server.ts";
 import { type Services } from "./services.ts";
 import { createOutcomes, type Outcome } from "./sources/outcomes.ts";
@@ -45,11 +47,11 @@ delete process.env.PASEO_HOST;
 // Records every Git command of the server, then runs it.
 const bin = folder("git");
 const commandLog = join(bin, "log");
-const realGit = execFileSync("which", ["git"], { encoding: "utf8" }).trim();
+const gitPath = execFileSync("which", ["git"], { encoding: "utf8" }).trim();
 writeFileSync(commandLog, "");
 writeFileSync(
   join(bin, "git"),
-  `#!/bin/sh\nprintf '%s\\n' "$*" >> '${commandLog}'\nexec '${realGit}' "$@"\n`,
+  `#!/bin/sh\nprintf '%s\\n' "$*" >> '${commandLog}'\nexec '${gitPath}' "$@"\n`,
   { mode: 0o755 },
 );
 process.env.PATH = bin + ":" + process.env.PATH;
@@ -78,7 +80,7 @@ const pull = (headRefOid: string, extra: Partial<FakePR> = {}): FakePR => ({
 // Everything here happened a month ago, so nothing looks in use.
 const git = (cwd: string, ...args: string[]) =>
   execFileSync(
-    realGit,
+    gitPath,
     ["-c", "user.name=Test", "-c", "user.email=test@example.com", ...args],
     {
       cwd,
@@ -278,6 +280,7 @@ async function serve(
   const none = { tasks: [], prs: [], issues: [], errors: {} };
   const server = createDucky({
     ...fakeServices,
+    git: realGit,
     // A test can replace them later.
     orchestrators: [
       createOrca((args) => f.orca.run(args)),

@@ -9,6 +9,7 @@ import { type LaunchRequest } from "../shared/schema/launch.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type OrchestratorId } from "../shared/schema/tools.ts";
 import { fixture, serve, type Fixture } from "./worktrees.fixture.ts";
+import { memory } from "./repositories.fixture.ts";
 
 const tools = ["paseo", "orca"] as const;
 
@@ -121,14 +122,14 @@ const refusals: [string, OrchestratorId, string, (f: Fixture) => unknown][] = [
     "It has uncommitted changes.",
     (f) => {
       writeFileSync(join(f.tree, "new.txt"), "new");
-      f.git(f.tree, "add", ".");
+      memory.add(f.tree);
     },
   ],
   [
     "it is behind the pull request",
     "paseo",
     "It is not at the latest commit of the pull request.",
-    (f) => f.git(f.tree, "reset", "-q", "--hard", "HEAD~1"),
+    (f) => memory.reset(f.tree, "main"),
   ],
   [
     "it has a commit that is not pushed",
@@ -147,15 +148,15 @@ const refusals: [string, OrchestratorId, string, (f: Fixture) => unknown][] = [
     "paseo",
     "The branch is in the main checkout of the project.",
     (f) => {
-      f.git(f.tree, "checkout", "-q", "--detach");
-      f.git(f.root, "checkout", "-q", "topic");
+      memory.checkout(f.tree, { detach: "HEAD" });
+      memory.checkout(f.root, "topic");
     },
   ],
   [
     "no worktree is on the branch",
     "orca",
     "No worktree is on this branch.",
-    (f) => f.git(f.tree, "checkout", "-q", "--detach"),
+    (f) => memory.checkout(f.tree, { detach: "HEAD" }),
   ],
   [
     "Orca does not know it",
@@ -225,8 +226,8 @@ test("Nothing starts when the branch moved to another worktree", async (t) => {
   const s = await serve(t, f);
   const value = await s.request();
   const moved = f.tree + "-moved";
-  f.git(f.tree, "checkout", "-q", "--detach");
-  f.git(f.root, "worktree", "add", "-q", moved, "topic");
+  memory.checkout(f.tree, { detach: "HEAD" });
+  memory.addWorktree(f.root, moved, "topic");
   f.paseo.workspaces.push({
     workspaceId: "moved",
     name: "Moved",
@@ -246,9 +247,9 @@ test("Nothing starts when the branch moved to another worktree", async (t) => {
 test("The main checkout is not shared when the project is one of its worktrees", async (t) => {
   const f = fixture();
   const linked = f.tree + "-project";
-  f.git(f.tree, "checkout", "-q", "--detach");
-  f.git(f.root, "checkout", "-q", "topic");
-  f.git(f.root, "worktree", "add", "-q", "--detach", linked);
+  memory.checkout(f.tree, { detach: "HEAD" });
+  memory.checkout(f.root, "topic");
+  memory.addWorktree(f.root, linked, { detach: "HEAD" });
   f.paseo.projects[0].path = linked;
   f.orca.rows = [];
   const s = await serve(t, { ...f, root: linked });
@@ -425,7 +426,7 @@ test("An older unconfirmed launch of the branch does not take the new agent", as
   });
   await s.launch(author);
   f.pr.branch = "ducky/" + author.requestId;
-  f.git(f.tree, "branch", "-m", f.pr.branch);
+  memory.renameBranch(f.tree, f.pr.branch);
   Object.assign(f.orca.rows[1], { branch: "refs/heads/" + f.pr.branch });
   f.state.lists = true;
   await s.launch(await s.request({ orchestrator: "orca" }));
@@ -521,7 +522,7 @@ test("Every agent in a worktree appears on its pull request, except on the defau
   f.pr.branch = "main";
   assert.equal((await listed("snapshot")).main, 0);
   // Ducky links the branch when it cannot tell which one is the default.
-  f.git(f.root, "symbolic-ref", "--delete", "refs/remotes/origin/HEAD");
+  memory.setDefault(f.root, null);
   assert.equal((await listed("snapshot")).main, 1);
 });
 

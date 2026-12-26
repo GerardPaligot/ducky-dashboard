@@ -1,20 +1,14 @@
+import { folder } from "../testing/folder.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import {
-  mkdtempSync,
-  rmSync,
-  symlinkSync,
-  unlinkSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readChanges, readPatch } from "./changes.ts";
 import { realGit } from "./git.ts";
 
 function repository(t: TestContext) {
-  const root = mkdtempSync(join(tmpdir(), "ducky-changes-"));
+  const root = folder("changes");
   t.after(() => rmSync(root, { recursive: true }));
   const git = (...args: string[]) =>
     execFileSync(
@@ -68,7 +62,7 @@ test("Changes cover commits, edits and new files since the default branch", asyn
 test("Only files among the changes can be read", async (t) => {
   const { root, write } = repository(t);
   write("secret.env", "TOKEN=1\n");
-  const outside = mkdtempSync(join(tmpdir(), "ducky-outside-"));
+  const outside = folder("outside");
   t.after(() => rmSync(outside, { recursive: true }));
   writeFileSync(join(outside, "private.txt"), "hidden words\n");
   symlinkSync(join(outside, "private.txt"), join(root, "link"));

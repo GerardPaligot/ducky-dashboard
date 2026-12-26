@@ -1,5 +1,6 @@
-import { git, taskId, uuid } from "./workflows.fixture.ts";
+import { taskId, uuid } from "./workflows.fixture.ts";
 import { file, kindOf, refused, studio, type Form } from "./designs.fixture.ts";
+import { memory } from "./repositories.fixture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -23,7 +24,7 @@ for (const tool of ["paseo", "orca"] as const)
     assert.equal(asked.prompt, request.prompt.replaceAll(fileBlank, file));
     assert.match(asked.prompt, /Write the design in `specs\/issue-1\.md`/);
     // The pull request needs the branch of the builder.
-    assert.equal(git(s.tree, "branch", "--show-current"), branch);
+    assert.equal(memory.branchOf(s.tree), branch);
     assert.deepEqual(await s.shown(), [
       {
         ...{ id: request.requestId, projectId: s.project.id, taskId },
@@ -42,7 +43,7 @@ for (const tool of ["paseo", "orca"] as const)
     assert.deepEqual((await s.read()).workflows!.runs, []);
 
     s.write("# Plan\n\nKeep it small.\n");
-    assert.equal(s.status(), "");
+    assert.deepEqual(await s.status(), []);
     refused(await s.approve(), 409, /designer is working/);
     s.rest();
     const ready = await s.detail();
@@ -86,7 +87,7 @@ for (const tool of ["paseo", "orca"] as const)
       [run.id, run.createdAt, run.state.kind],
       [build.requestId, assignment.createdAt, "waiting"],
     );
-    git(s.tree, "commit", "-q", "--allow-empty", "-m", "Build");
+    memory.commit(s.tree, "Build");
     s.end(s.agent(build.requestId));
     await s.observe();
     assert.deepEqual(
@@ -349,13 +350,13 @@ test("The builder waits until the worktree has only the design", async (t) => {
   for (const n of [1, 2, 3, 4, 5, 6, 7])
     writeFileSync(join(s.tree, `file ${n}`), "");
   await blocked(/also changed file 1, .*, file 5 and 2 more\. Undo/);
-  git(s.tree, "add", ".");
-  git(s.tree, "commit", "-q", "-m", "Too early");
+  memory.add(s.tree);
+  memory.commit(s.tree, "Too early");
   await blocked(/made a commit/);
-  git(s.tree, "reset", "-q", "--hard", "origin/main");
-  git(s.tree, "switch", "-q", "-c", "elsewhere");
+  memory.reset(s.tree, "origin/main");
+  memory.checkout(s.tree, { create: "elsewhere" });
   await blocked(/not on its branch any more/);
-  git(s.tree, "switch", "-q", launchBranch(s.ids.build));
+  memory.checkout(s.tree, launchBranch(s.ids.build));
   s.state.agents.push({
     ...s.state.agents[0],
     ...{ id: "guest", status: "running", launchId: undefined },
@@ -460,7 +461,7 @@ test("A change after the approval waits for the owner, and only replaces the cop
   assert.equal(s.builds().length, 1);
   assert.deepEqual(s.state.sent, []);
   // The copy stays when the worktree goes.
-  git(s.root, "worktree", "remove", "--force", s.tree);
+  memory.removeWorktree(s.root, s.tree);
   s.state.workspaces.pop();
   s.state.agents = [];
   const last = await s.detail();
@@ -621,21 +622,21 @@ test("Once the project has files in the folder, Git hides only the designs", asy
   const first = s.tree;
   mkdirSync(join(s.github, "specs"));
   writeFileSync(join(s.github, "specs/team.md"), "Of the team.");
-  git(s.github, "add", ".");
-  git(s.github, "commit", "-q", "-m", "team");
-  git(s.root, "fetch", "-q", "origin");
+  memory.add(s.github);
+  memory.commit(s.github, "team");
+  memory.fetch(s.root);
   const other = { taskId: "example/app#2" };
   await s.start(s.form(other, other));
   await s.start(s.form(other, other));
   assert.deepEqual(s.rules().slice(0, 3), ["/specs/", "!/specs/", "/" + file]);
   // Not again at each start.
   assert.equal(s.rules().filter((rule) => rule === "!/specs/").length, 1);
-  const status = (path: string) =>
-    git(path, "status", "--porcelain", "--untracked-files=all");
-  assert.equal(status(first), "");
+  assert.deepEqual(await memory.git.uncommittedFiles(first), []);
   mkdirSync(join(s.root, "specs"));
   writeFileSync(join(s.root, "specs/mine.md"), "Mine.");
-  assert.equal(status(s.root), "?? specs/mine.md");
+  assert.deepEqual(await memory.git.uncommittedFiles(s.root), [
+    "specs/mine.md",
+  ]);
 });
 
 test("A rule of the owner for the whole folder stays", async (t) => {
@@ -668,7 +669,7 @@ test("The copy of an approved design stays with its task when a later one is sto
 test("A design whose worktree is gone says so", async (t) => {
   const s = await studio(t);
   await s.designed();
-  git(s.root, "worktree", "remove", "--force", s.tree);
+  memory.removeWorktree(s.root, s.tree);
   s.state.workspaces.pop();
   s.state.agents = [];
   // A tool can list a new agent late.

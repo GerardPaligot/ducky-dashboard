@@ -1,4 +1,4 @@
-import { git, uuid, world } from "./workflows.fixture.ts";
+import { uuid, world } from "./workflows.fixture.ts";
 import { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -14,6 +14,7 @@ import {
 import { type OrchestratorId } from "../shared/schema/tools.ts";
 import { type Workflow } from "../shared/schema/workflows.ts";
 import { type LaunchInput } from "./orchestrators/index.ts";
+import { memory } from "./repositories.fixture.ts";
 
 export const file = "specs/issue-1.md";
 
@@ -40,9 +41,9 @@ export async function studio(
   const w = await world(t, settings, tool);
   if (prepare) {
     prepare(w.github);
-    git(w.github, "add", "-f", ".");
-    git(w.github, "commit", "-q", "-m", "prepared");
-    git(w.root, "fetch", "-q", "origin");
+    memory.add(w.github);
+    memory.commit(w.github, "prepared");
+    memory.fetch(w.root);
   }
   const designer: Bot = {
     ...w.bots[0],
@@ -117,8 +118,7 @@ export async function studio(
       (await w.get("worktrees")).body.worktrees.find(
         (tree: { id: string }) => tree.id === s.tree,
       ),
-    status: (): string =>
-      git(s.tree, "status", "--porcelain", "--untracked-files=all"),
+    status: () => memory.git.uncommittedFiles(s.tree),
     rules: () =>
       readFileSync(join(w.root, ".git/info/exclude"), "utf8")
         .split("\n")

@@ -1,11 +1,12 @@
+import { folder } from "../testing/folder.ts";
 import { paseoProviders } from "./fixture.ts";
-import { folder, link, prepared } from "./prepared.fixture.ts";
+import { link } from "./prepared.fixture.ts";
+import { memory } from "./repositories.fixture.ts";
 import { fakeServices } from "./services.fixture.ts";
 import { type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { once } from "node:events";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { launchPrompt } from "../shared/launch.ts";
 import { type Thread } from "../shared/findings.ts";
@@ -25,74 +26,31 @@ import { type Outcome } from "./sources/outcomes.ts";
 process.env.PASEO_HOME = folder("paseo-home");
 delete process.env.PASEO_HOST;
 
-const git = (cwd: string, ...args: string[]) =>
-  execFileSync(
-    "git",
-    ["-c", "user.name=Test", "-c", "user.email=test@example.com", ...args],
-    { cwd, stdio: "pipe", encoding: "utf8" },
-  ).trim();
+const url = "https://github.com/example/app.git";
 
-const work = ["commit", "-q", "--allow-empty", "-m", "Work"];
-
-function build(tmp: string, root = join(tmp, "app")) {
-  const tree = join(tmp, "topic");
-  git(tmp, "init", "-q", "-b", "main", root);
-  mkdirSync(join(tmp, "hidden"));
-  git(
-    root,
-    "config",
-    "remote.origin.url",
-    "https://github.com/example/app.git",
-  );
-  git(root, "commit", "-q", "--allow-empty", "-m", "Start");
-  git(root, "update-ref", "refs/remotes/origin/main", "HEAD");
-  git(
-    root,
-    "symbolic-ref",
-    "refs/remotes/origin/HEAD",
-    "refs/remotes/origin/main",
-  );
-  git(root, "worktree", "add", "-q", "-b", "topic", tree);
-  git(tree, ...work);
-}
-
-const newWorktrees = prepared("worktrees", build);
-
-// The branch of the worktree is on GitHub.
-export const pushedWorktrees = prepared("worktrees", (tmp) => {
-  build(tmp);
-  git(
-    join(tmp, "topic"),
-    ...["update-ref", "refs/remotes/origin/topic"],
-    "HEAD",
-  );
-});
-
-// A real checkout with a worktree on the branch of a pull request, that both tools know.
-export function fixture(followed?: string, copy = newWorktrees) {
-  const tmp = followed ? folder("worktrees") : copy();
+// A checkout with a worktree on the branch of a pull request, that both tools know.
+export function fixture(followed?: string, pushed = false) {
+  const tmp = folder("worktrees");
   const root = followed ?? join(tmp, "app");
   const tree = join(tmp, "topic");
   const hidden = join(tmp, "hidden");
-  if (followed) build(tmp, root);
-  // The copies still name each other's first place.
-  else {
-    const link = join(root, ".git/worktrees/topic");
-    writeFileSync(join(tree, ".git"), `gitdir: ${link}\n`);
-    writeFileSync(join(link, "gitdir"), join(tree, ".git\n"));
-  }
-  const commit = () => git(tree, ...work);
+  mkdirSync(hidden);
+  if (followed) memory.setOrigin(root, url);
+  else memory.init(root, url);
+  memory.setRef(root, "refs/remotes/origin/main", memory.commit(root, "Start"));
+  memory.setDefault(root, "main");
+  memory.addWorktree(root, tree, { create: "topic" });
+  const commit = () => memory.commit(tree);
+  const head = commit();
+  // The branch of the worktree is on GitHub.
+  if (pushed) memory.setRef(root, "refs/remotes/origin/topic", head);
   const pr: PR = {
     number: 7,
     title: "Topic",
     url: "https://github.com/example/app/pull/7",
     branch: "topic",
     baseRefName: "main",
-    // The branch has just been made, so Git keeps its commit in this file.
-    headRefOid: readFileSync(
-      join(root, ".git/refs/heads/topic"),
-      "utf8",
-    ).trim(),
+    headRefOid: head,
     isCrossRepository: false,
     ci: "failed",
     review: "changes",
@@ -297,7 +255,6 @@ export function fixture(followed?: string, copy = newWorktrees) {
   return {
     root,
     tree,
-    git,
     commit,
     pr,
     state,

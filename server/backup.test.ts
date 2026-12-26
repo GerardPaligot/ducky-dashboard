@@ -1,22 +1,21 @@
+import { folder } from "../testing/folder.ts";
 import { fakeServices } from "./services.fixture.ts";
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { createDucky } from "./server.ts";
 import { sourcesOf } from "./sources/sources.fixture.ts";
 
 test("Watching keeps a daily copy, and a failure shows until it works", async (t) => {
-  const folder = mkdtempSync(join(tmpdir(), "ducky-daily-"));
-  t.after(() => rmSync(folder, { recursive: true }));
+  const home = folder("daily");
   const { local, observe } = createDucky({
     ...fakeServices,
     ...sourcesOf(async () => {
       throw Error("offline");
     }),
-    dbPath: join(folder, "test.sqlite"),
+    dbPath: join(home, "test.sqlite"),
     orchestrators: [],
   });
   local.listen(0, "127.0.0.1");
@@ -26,7 +25,7 @@ test("Watching keeps a daily copy, and a failure shows until it works", async (t
   const notice = async () =>
     (await (await fetch(`http://127.0.0.1:${port}/api/snapshot`)).json()).errors
       .backup;
-  const backups = join(folder, "backups");
+  const backups = join(home, "backups");
   writeFileSync(backups, "in the way");
   await observe();
   assert.match(await notice(), /could not be made/);
