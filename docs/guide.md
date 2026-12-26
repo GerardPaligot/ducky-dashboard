@@ -231,7 +231,7 @@ If GitHub, Asana, Paseo or Orca does not answer, the agent waits and its card sa
 
 **Start now** then sends the prompt that you approved, even if a new one would be different. If a start is not confirmed, Ducky never tries again. Check the orchestrator, then choose **Dismiss**.
 
-To pause every planned start, open [Agents](http://127.0.0.1:4179/#agents) and turn **Start planned agents** off. **Start now** still works. This also pauses every [workflow](#let-the-bots-continue-the-work-of-each-other).
+To pause every planned start, open [Agents](http://127.0.0.1:4179/#agents) and turn **Start planned agents** off. **Start now** still works. This also pauses every [workflow](#let-the-bots-continue-the-work-of-each-other). Ducky can also pause them itself, [after a restore](#workflows-and-planned-agents-after-a-return-or-a-restore). **Agents** then says why, until you change the switch.
 
 Paseo also calls an agent finished when you stop it. Ducky reads Paseo's local record of the conversation to tell the two apart, so it cannot wait for an agent on another host. **Review fixer**, a [fix of conflicts](#fix-the-conflicts-of-a-pull-request) and a [send of findings](#send-the-findings-of-a-review-to-the-author) cannot be planned, because they can push. Neither can a message to an existing agent. A planned **PR reviewer** can post comments. It does not start if your GitHub account or the visibility of the repository changed. A planned agent always gets a new worktree, also when you give it a pull request.
 
@@ -329,13 +329,14 @@ The task shows its steps, the step it is at and what it waits for. The steps con
 - If Git gives no address for the project, or another one than the linked one, the workflow [waits](#when-a-tool-does-not-answer) too. It also waits if the workspace of the project is not found, or if two projects have the same name. Then it continues from the same step by itself.
 - **Stop the workflow** ends it for one task, also when the task is ready. The agents that are working continue. If several reviewers work, you receive one notification, when the last one has finished. **Dismiss** only takes a ready task out of **Needs attention**. Ducky still watches its pull request for conflicts.
 - A change of the workflow or of a bot applies to the next tasks. If you delete a bot, it leaves its trigger, which can then be empty.
-- At most three agents that Ducky starts by itself run at the same time, planned ones included. **Start planned agents** in [Agents](http://127.0.0.1:4179/#agents) also pauses every workflow.
+- At most three agents that Ducky starts by itself run at the same time, planned ones included. **Start planned agents** in [Agents](http://127.0.0.1:4179/#agents) also pauses every workflow. While it is off, a task whose next step starts by itself says so, and links to the switch.
 - The workflow acts only on a task that you started with **Then the team continues** on, and only on its own pull request.
 
 **Resume** continues a workflow that stopped. It is in the task and on its card in **Attention**, also on a paired device. Try it with **Keep the screen on while cooking** in the [sample project](http://127.0.0.1:4179/?demo#projects/recipes).
 
 - It continues in less than a minute, from the step where it stopped, with the bots and prompts that you approved at the start.
 - A step that already started does not start again. If the cause is still there, the workflow stops again and gives the reason.
+- After [a restore where Ducky cannot tell](#workflows-and-planned-agents-after-a-return-or-a-restore) if a step started, **Resume** asks first. It names the steps that may run twice, and says where to check: the conversation of the agent that wrote the code, and the pull request.
 - If you did the step yourself since, for example with **Review PR**, Ducky uses the result: the pull request that you opened, the findings of your review, or your fix. If it cannot, for example because the pull request has newer commits than your review, it says so.
 - With several reviewers, those that finished or still work are kept, and the others start. If you started a review yourself since, it stands for the reviewers that failed, that did not start or that read an older commit. Ducky still waits for all of them before it sends the findings.
 - The limits stay the same: the switch of the project for conflicts, **Start planned agents**, three agents at the same time, three fixes of conflicts and 14 days.
@@ -432,9 +433,15 @@ When a newer commit of `main` on GitHub has passed its CI, **Update available** 
 3. Keep using Ducky while it downloads, checks and builds the new version. It then waits for any launch or message that is being sent, refuses new ones, and restarts. Running agents are not affected.
 4. The page reloads and says which version is live. If a form is open, it reloads after you close the form.
 
-If the checks fail, the live version stays. If the new version does not answer within a minute, the previous one returns. **Version** gives the reason, and `~/.ducky/update.log` has the details. If the Mac restarts during an update from the page, the update continues after you log in.
+If the checks fail, the live version stays. After the restart, Ducky waits up to 3 minutes for the new version to answer, because a busy Mac can be slow. If it does not answer, or if its process stops, the previous version returns. After a process that stopped, this takes less than a minute. Your workflows [continue](#workflows-and-planned-agents-after-a-return-or-a-restore).
 
-**Return to the previous version** goes back. It keeps the current database. If the database changed its format since then and the older version cannot read it, Ducky uses the copy from when that version was last live. The confirmation warns you when this can happen.
+- **Version** gives the reason. When the previous version returned, you also receive one notification, which says if some tasks need you.
+- `~/.ducky/update.log` keeps every failed update: its time, its version, how long Ducky waited and which request did not answer.
+- `~/.ducky/update-output.log` has the output of the last update from the page.
+
+If the Mac restarts during an update from the page, the update continues after you log in.
+
+**Return to the previous version** goes back. It keeps the current database. If the database changed its format since then and the older version cannot read it, Ducky uses the copy from when that version was last live. The confirmation warns you when this can happen. A failed update that goes back does the same.
 
 The same actions work in a terminal, in this folder:
 
@@ -460,7 +467,27 @@ npm run release -- restore                           # lists the copies
 npm run release -- restore daily-2026-01-31.sqlite   # uses that copy
 ```
 
-You lose what changed in Ducky since that copy, such as project links and paired devices. The replaced database stays in `replaced.sqlite` until the next restore. If the copy has planned agents or workflows that continue, Ducky pauses them, because some agents may have started since. Check **Overview**, cancel those, then turn **Start planned agents** on in **Agents**. Tasks, issues and pull requests are not affected. The copies are on this Mac only, so they do not help if you lose it. They hold work data, so do not put them on a server or in a cloud folder.
+You lose what changed in Ducky since that copy, such as project links and paired devices. The replaced database stays in `replaced.sqlite` until the next restore. Tasks, issues and pull requests are not affected, and [workflows and planned agents](#workflows-and-planned-agents-after-a-return-or-a-restore) continue when Ducky can tell where they were. The copies are on this Mac only, so they do not help if you lose it. They hold work data, so do not put them on a server or in a cloud folder.
+
+### Workflows and planned agents after a return or a restore
+
+A failed update, a return to the previous version and a restore can all replace the database with an older copy. If they keep the current database, nothing changes for your workflows and planned agents.
+
+With a copy, Ducky first compares it with the database that it replaces. That one knows every step that Ducky asked for, so no step starts twice:
+
+- A step that did not start continues by itself. One that Ducky already asked for does not start again, even if its result is not known.
+- A review, a fix of the findings or a fix of conflicts that you started yourself since the copy counts too.
+- A workflow that you stopped or dismissed since the copy stays so. A planned agent that you cancelled since does not start. It is in **Needs attention**, and you can cancel it again.
+- **Start planned agents** stays as you had set it. A project workflow that you turned off since the copy stays off.
+- A workflow that began after the copy is not in it. Its agent goes on, but Ducky starts no next step.
+
+Ducky cannot tell what already started if the replaced database is missing or cannot be read, or if it does not have the same workflows. It then starts nothing by itself:
+
+- It turns **Start planned agents** off, and **Agents** says why. In **Overview**, cancel the planned agents that already started. Then turn the switch on again.
+- A workflow stops if it has a message for the agent that wrote the code, and Ducky cannot tell if it was sent. The task names these steps: opening the pull request, fixing the findings or fixing the conflicts. Check them, then choose [**Resume**](#let-the-bots-continue-the-work-of-each-other). All the steps that you approved are back, with the same bots and prompts. They wait while the switch is off.
+- A step that a bot does in its own worktree does not stop the workflow, because the branch of the bot shows if it already started.
+- A task that is ready stays ready. Ducky stops its workflow only if conflicts come.
+- A workflow that ended, or that you stopped or dismissed, does not change.
 
 ### Turn on notifications
 

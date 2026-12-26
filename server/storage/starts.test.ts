@@ -1,0 +1,434 @@
+import {
+  automatic,
+  byHand,
+  review,
+  thread,
+  uuid,
+  world,
+  type World,
+} from "../workflows.fixture.ts";
+import assert from "node:assert/strict";
+import {
+  closeSync,
+  copyFileSync,
+  openSync,
+  rmSync,
+  writeFileSync,
+  writeSync,
+} from "node:fs";
+import { dirname, join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { test } from "node:test";
+import { type ApprovedLaunch } from "../../shared/schema/launch.ts";
+import { author } from "../../shared/schema/workflows.ts";
+import { backUp, restore } from "./backups.ts";
+import { openStores } from "./index.ts";
+
+const copy = "copy.sqlite";
+
+// The author does every step but the review.
+const byAuthor = { openPR: true, conflicts: author };
+
+// What a failed update does: Ducky stops, and goes back to the copy from before it.
+const goBack = (w: World, before = () => {}) =>
+  w.restart(() => {
+    before();
+    restore(w.dbPath, copy);
+  });
+
+const pause = (w: World, paused: boolean) =>
+  w.post("plans", { type: "pause", paused });
+
+const resume = async (w: World) =>
+  w.post("workflows", { type: "resume", id: (await w.run()).id });
+
+// Two checks, because a second start often comes with the second one.
+async function check(w: World) {
+  await w.observe();
+  await w.observe();
+}
+
+// What a start leaves until its tool answers.
+const unconfirmed = {
+  assignments:
+    "json_remove(json_set(record, '$.status', 'pending'), '$.agentId')",
+  publications: "json_set(record, '$.status', 'uncertain')",
+};
+
+// What the disk holds when Ducky is killed while it writes. Nothing was saved.
+function killWhileWriting(path: string) {
+  const db = new DatabaseSync(path);
+  db.exec("PRAGMA cache_size = 1; BEGIN; CREATE TABLE unfinished (value TEXT)");
+  const add = db.prepare("INSERT INTO unfinished VALUES (?)");
+  for (let i = 0; i < 100; i++) add.run("x".repeat(4000));
+  db.exec("DELETE FROM workflowRuns");
+  for (let i = 0; i < 100; i++) add.run("x".repeat(4000));
+  for (const end of ["", "-journal"])
+    copyFileSync(path + end, path + ".killed" + end);
+  db.exec("ROLLBACK");
+  db.close();
+  for (const end of ["", "-journal"])
+    copyFileSync(path + ".killed" + end, path + end);
+}
+
+test("A step that did not start before a restore starts by itself, as the switch says", async (t) => {
+  const w = await world(t, byAuthor);
+  w.write(await w.launch());
+  backUp(w.dbPath, copy);
+  await pause(w, true);
+  await goBack(w);
+  await check(w);
+  const { plans } = await w.read();
+  assert.deepEqual([plans!.paused, plans!.reason], [true, undefined]);
+  assert.equal(w.state.sent.length, 0);
+
+  backUp(w.dbPath, copy);
+  await pause(w, false);
+  await goBack(w, () => killWhileWriting(w.dbPath));
+  assert.equal((await w.read()).plans!.paused, false);
+  await check(w);
+  assert.equal(w.state.sent.length, 1);
+});
+
+test("A step asked for since the copy is never asked for again, and the workflow goes on", async (t) => {
+  for (const known of [true, false]) {
+    const w = await world(t, byAuthor);
+    const starts = () => [w.state.started.length, w.state.sent.length];
+    // Asks for one step after the copy, then goes back.
+    async function step(
+      table: "assignments" | "publications",
+      count: number[],
+    ) {
+      backUp(w.dbPath, copy);
+      await w.observe();
+      assert.deepEqual(starts(), count);
+      await goBack(w, () => {
+        if (!known)
+          w.sql(
+            `UPDATE ${table} SET record=${unconfirmed[table]} WHERE rowid=(SELECT max(rowid) FROM ${table})`,
+          );
+      });
+      await check(w);
+      assert.deepEqual(starts(), count);
+    }
+    const request = await w.launch();
+    const writer = w.agent(request.requestId);
+    w.write(request);
+    await step("publications", [1, 1]);
+    w.end(writer);
+    w.openPull(request, {
+      ...{
+        conflicts: false,
+        baseRefOid: "c".repeat(40),
+        intoDefault: true,
+        mine: true,
+      },
+    });
+    w.state.listed = true;
+    await step("assignments", [2, 1]);
+    w.state.threads = [thread(501)];
+    w.end(review(request));
+    w.pass(3);
+    await step("assignments", [2, 2]);
+    w.end(writer);
+    w.pass(3);
+    await w.observe();
+    const { state } = await w.run();
+    assert.ok(state.kind === "ready", JSON.stringify(state));
+    assert.equal(state.fixed, true);
+    w.pull({ conflicts: true });
+    await step("assignments", [2, 3]);
+    w.pull({ conflicts: false, headRefOid: "b".repeat(40) });
+    w.end(writer);
+    w.pass(3);
+    await w.observe();
+    const after = (await w.run()).state;
+    assert.ok(after.kind === "ready", JSON.stringify(after));
+    assert.equal(after.solved, true);
+    assert.equal((await w.read()).plans!.paused, false);
+    t.mock.timers.reset();
+  }
+});
+
+test("What a newer version asked for before it failed counts, whatever it added", async (t) => {
+  const w = await world(t, byAuthor);
+  const request = await w.launch();
+  w.write(request);
+  backUp(w.dbPath, copy);
+  await w.observe();
+  assert.equal(w.state.sent.length, 1);
+  await goBack(w, () => {
+    w.sql("PRAGMA user_version = 99");
+    for (const table of ["publications", "assignments"]) {
+      w.sql(`ALTER TABLE ${table} ADD COLUMN later TEXT DEFAULT 'later'`);
+      w.sql(`UPDATE ${table} SET record=json_set(record, '$.later', 1)`);
+    }
+    w.sql(
+      "UPDATE workflowRuns SET record=json_set(record, '$.later', 1, '$.state.later', 1, '$.next.later', 1, '$.next.open.later', 1)",
+    );
+  });
+  await check(w);
+  assert.equal(w.state.sent.length, 1);
+  w.end(w.agent(request.requestId));
+  w.openPull(request, { conflicts: false });
+  await w.observe();
+  assert.equal(await w.at(), "waiting review");
+});
+
+test("Without the replaced database, a workflow names its steps, and Resume brings them back", async (t) => {
+  const w = await world(t, byAuthor);
+  const request = await w.launch();
+  const writer = w.agent(request.requestId);
+  w.write(request);
+  backUp(w.dbPath, copy);
+  await w.observe();
+  assert.equal(w.state.sent.length, 1);
+  w.end(writer);
+  const { dbPath } = w;
+  const cases: Record<string, () => void> = {
+    missing: () => rmSync(dbPath),
+    damaged: () => writeFileSync(dbPath, "damaged".repeat(1000)),
+    // Only the check of the whole file sees it.
+    "partly damaged": () => {
+      const file = openSync(dbPath, "r+");
+      writeSync(file, Buffer.from([0, 0, 0, 9]), 0, 4, 36);
+      closeSync(file);
+    },
+    "without a table": () => w.sql("DROP TABLE plansPaused"),
+    "with another record": () =>
+      w.sql(
+        "UPDATE workflowRuns SET record=json_set(record, '$.state.kind', 'later')",
+      ),
+    empty() {
+      rmSync(dbPath);
+      openStores(dbPath).close();
+    },
+  };
+  for (const [name, spoil] of Object.entries(cases)) {
+    await goBack(w, spoil);
+    await check(w);
+    const { state, unsure } = await w.run();
+    assert.ok(state.kind === "stopped", name);
+    assert.match(state.reason, /^Ducky was restored from a copy/);
+    assert.match(
+      state.reason,
+      /“Open the pull request”, “Fix the findings”, “Fix the conflicts”/,
+    );
+    assert.deepEqual(unsure, ["open", "fix", "conflicts"], name);
+    const { plans } = await w.read();
+    assert.equal(plans!.paused, true, name);
+    assert.match(plans!.reason!, /restored from a copy/);
+    assert.equal(w.state.sent.length, 1, name);
+    // So the next case cannot take this stop from the replaced database.
+    assert.equal((await resume(w)).status, 200);
+    await pause(w, false);
+    assert.equal((await w.read()).plans!.reason, undefined);
+  }
+
+  w.pass(1);
+  await w.observe();
+  assert.equal((await w.run()).unsure, undefined);
+  const asked = (n: number) => w.state.sent[n];
+  assert.deepEqual(asked(1), asked(0));
+  w.end(writer);
+  w.openPull(request, { conflicts: false });
+  await w.observe();
+  const [first] = request.workflow!.review!;
+  assert.equal(w.state.started[1].requestId, first.requestId);
+  w.state.threads = [thread(501)];
+  w.end(review(request));
+  w.pass(3);
+  await w.observe();
+  assert.equal(w.state.sent.length, 3);
+  assert.match(asked(2).prompt, /501/);
+});
+
+test("A workflow that already stopped keeps its reason, and says what it cannot tell", async (t) => {
+  const w = await world(t, byAuthor);
+  const request = await w.launch();
+  w.end(w.agent(request.requestId), { status: "failed" });
+  await w.observe();
+  const before = (await w.run()).state;
+  assert.ok(before.kind === "stopped");
+  backUp(w.dbPath, copy);
+  // Twice, as a second failed update can do.
+  for (let i = 0; i < 2; i++) {
+    await goBack(w, () => rmSync(w.dbPath));
+    const { state } = await w.run();
+    assert.ok(state.kind === "stopped");
+    assert.equal(state.at, before.at);
+    assert.ok(state.reason.startsWith(before.reason + " Ducky was restored"));
+    assert.equal(state.reason.match(/restored/g)!.length, 1);
+    backUp(w.dbPath, copy);
+  }
+});
+
+test("What the owner stopped, before or after the copy, stays stopped", async (t) => {
+  const w = await world(t, byAuthor);
+  w.write(await w.launch());
+  const { id } = await w.run();
+  backUp(w.dbPath, copy);
+  assert.equal((await w.post("workflows", { type: "stop", id })).status, 200);
+  const expect = async () => {
+    await check(w);
+    const { dismissed, state, unsure } = await w.run(id);
+    assert.ok(state.kind === "stopped");
+    assert.deepEqual(
+      [state.reason, dismissed, unsure],
+      ["You stopped it.", true, undefined],
+    );
+    assert.equal(w.state.sent.length, 0);
+  };
+  await goBack(w);
+  await expect();
+  backUp(w.dbPath, copy);
+  await goBack(w, () => rmSync(w.dbPath));
+  await expect();
+  assert.equal((await w.read()).plans!.paused, false);
+});
+
+test("A plan that started or was cancelled since the copy does not start, and its workflow goes on", async (t) => {
+  const w = await world(t, { openPR: false });
+  const first = await w.launch(w.approved({}, []));
+  const [awaited] = w.state.agents;
+  const other = { ...awaited, id: "agent-other", launchId: undefined };
+  w.state.agents.push(other);
+  const plan = async (n: number, id: string): Promise<ApprovedLaunch> => {
+    const request = w.approved({ taskId: "example/app#" + n });
+    const condition = { type: "agent", id };
+    const body = { type: "create", request, condition };
+    const answer = await w.post("plans", body);
+    assert.equal(answer.status, 200, JSON.stringify(answer.body));
+    return request;
+  };
+  const started = await plan(2, awaited.id);
+  const cancelled = await plan(3, other.id);
+  const waiting = await plan(4, other.id);
+  const ids = () => w.state.started.map((s) => s.requestId);
+  const states = async () =>
+    Object.fromEntries(
+      (await w.read()).plans!.list.map((p) => [p.id, p.state.kind]),
+    );
+  backUp(w.dbPath, copy);
+  w.end(awaited.id);
+  w.pass(3);
+  await w.observe();
+  assert.deepEqual(ids(), [first.requestId, started.requestId]);
+  await w.post("plans", { type: "cancel", id: cancelled.requestId });
+  await goBack(w);
+  await check(w);
+  assert.deepEqual(ids(), [first.requestId, started.requestId]);
+  assert.deepEqual(await states(), {
+    [cancelled.requestId]: "stopped",
+    [waiting.requestId]: "waiting",
+  });
+  // The workflow of the one that started has its steps.
+  w.write(started);
+  w.openPull(started);
+  await w.observe();
+  assert.equal(ids().at(-1), started.workflow!.review![0].requestId);
+  w.end(other.id);
+  w.pass(3);
+  await w.observe();
+  assert.equal(ids().at(-1), waiting.requestId);
+  assert.deepEqual(await states(), { [cancelled.requestId]: "stopped" });
+});
+
+test("After a copy that did not start, the first database only learns what was asked for", async (t) => {
+  const w = await world(t, byAuthor);
+  const one = await w.launch();
+  backUp(w.dbPath, copy);
+  // The copy does not have this one.
+  const two = await w.launch(w.approved({ taskId: "example/app#2" }));
+  w.write(one);
+  await goBack(w);
+  await w.observe();
+  assert.equal(w.state.sent.length, 1);
+  await pause(w, true);
+  await w.restart(() => restore(w.dbPath, "replaced.sqlite", { tried: true }));
+  await check(w);
+  assert.equal(w.state.sent.length, 1);
+  assert.equal((await w.read()).plans!.paused, false);
+  for (const { requestId } of [one, two]) {
+    const { state, unsure } = await w.run(requestId);
+    assert.equal(state.kind, "waiting");
+    assert.equal(unsure, undefined);
+  }
+  w.write(two);
+  await w.observe();
+  assert.deepEqual(
+    w.state.sent.map((s) => s.id),
+    [w.agent(one.requestId), w.agent(two.requestId)],
+  );
+});
+
+test("What the owner started by hand since the copy still stands for the step", async (t) => {
+  // A job that only the newer release knows must not stop the older one.
+  const addLaterJob = (w: World) =>
+    w.sql(
+      "INSERT INTO assignments SELECT 'later', projectId, digest, json_remove(json_set(record, '$.requestId', 'later', '$.profile', 'later'), '$.workflow', '$.existingAgentId') FROM assignments LIMIT 1",
+    );
+  const w = await world(t, { ...automatic, fix: uuid(3) });
+  const request = await w.reviewing();
+  w.state.threads = [thread(501)];
+  w.end(review(request));
+  w.state.accounts = false;
+  await w.observe();
+  assert.equal(await w.at(), "stopped fix");
+  w.state.accounts = true;
+  backUp(w.dbPath, copy);
+  w.pass(1);
+  const own = await byHand(w, "review-fixer");
+  await goBack(w, () => addLaterJob(w));
+  assert.equal((await resume(w)).status, 200);
+  await check(w);
+  assert.equal(await w.at(), "waiting fix");
+  assert.equal(w.state.started.at(-1)!.requestId, own.requestId);
+  t.mock.timers.reset();
+
+  for (const conflicts of [uuid(4), author]) {
+    const w = await world(t, { ...automatic, conflicts });
+    const request = await w.reviewing({
+      ...{ conflicts: false, baseRefOid: "c".repeat(40) },
+      ...{ intoDefault: true, mine: true },
+    });
+    w.state.listed = true;
+    w.end(review(request));
+    w.pass(3);
+    await w.observe();
+    assert.equal(await w.at(), "ready");
+    backUp(w.dbPath, copy);
+    w.pull({ conflicts: true });
+    const own = await byHand(w, "conflict-fixer");
+    const sent = w.state.sent.length;
+    await goBack(w, () => addLaterJob(w));
+    await check(w);
+    assert.equal(w.state.started.at(-1)!.requestId, own.requestId);
+    assert.equal(w.state.sent.length, sent);
+    assert.equal((await w.read()).plans!.paused, false);
+    t.mock.timers.reset();
+  }
+});
+
+test("A project workflow that the owner turned off since the copy stays off", async (t) => {
+  const w = await world(t, byAuthor);
+  backUp(w.dbPath, copy);
+  const workflow = { ...w.workflow, on: false };
+  const answer = await w.post("workflows", { type: "save", workflow });
+  assert.equal(answer.status, 200, JSON.stringify(answer.body));
+  await goBack(w);
+  assert.deepEqual((await w.read()).workflows!.saved, [workflow]);
+});
+
+test("What a killed restore left does not reach the next one", async (t) => {
+  const w = await world(t, byAuthor);
+  backUp(w.dbPath, "other.sqlite");
+  const request = await w.launch();
+  backUp(w.dbPath, copy);
+  await goBack(w, () => {
+    const draft = w.dbPath + ".new";
+    copyFileSync(join(dirname(w.dbPath), "backups", "other.sqlite"), draft);
+    killWhileWriting(draft);
+  });
+  assert.equal((await w.run()).id, request.requestId);
+});

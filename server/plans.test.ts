@@ -1112,17 +1112,37 @@ test("A project without origin/HEAD says what to set", async (t) => {
   assert.equal(w.state.started.length, 0);
 });
 
-test("A restored database keeps its plans but pauses them", async (t) => {
+test("A restore pauses the plans only when it cannot tell what started", async (t) => {
   const w = await world(t);
   await plan(w, w.approved());
-  await w.close();
   backUp(w.dbPath, "copy.sqlite");
+  await w.close();
+  rmSync(w.dbPath);
   restore(w.dbPath, "copy.sqlite");
   w.finish();
   const next = await w.open();
   await next.observe();
-  assert.equal((await next.read()).plans!.paused, true);
+  const { plans } = await next.read();
+  assert.equal(plans!.paused, true);
+  assert.match(plans!.reason!, /restored from a copy/);
   assert.equal(w.state.started.length, 0);
+
+  // The owner uses the switch, and the start is recorded without an answer of the tool.
+  for (const paused of [true, false]) {
+    await next.post("/api/plans", { type: "pause", paused });
+    assert.equal((await next.read()).plans!.reason, undefined);
+  }
+  w.state.answer = () => Promise.reject(Error("private"));
+  await next.observe();
+  assert.equal(w.state.started.length, 1);
+  await next.close();
+  restore(w.dbPath, "copy.sqlite");
+  const last = await w.open();
+  await last.observe();
+  const after = (await last.read()).plans!;
+  assert.deepEqual([after.paused, after.reason], [false, undefined]);
+  assert.equal(only(last).state.kind, "unconfirmed");
+  assert.equal(w.state.started.length, 1);
 });
 
 test("A planned review posts comments only from the account that was approved", async (t) => {

@@ -124,6 +124,9 @@ export const run = z.object({
   resumed: z.iso.datetime().optional(),
   // The owner took it out of what needs them, and Ducky still watches for conflicts.
   seen: z.literal(true).optional(),
+  // The steps that Ducky may have asked for after the copy that it was restored from.
+  // They start only once the owner resumed it.
+  unsure: z.array(stepId).optional(),
 });
 
 export type Run = z.infer<typeof run>;

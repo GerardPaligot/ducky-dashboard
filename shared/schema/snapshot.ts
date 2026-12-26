@@ -52,7 +52,14 @@ export const snapshot = z.object({
   issues: z.array(issue),
   // Only the overview has them. Absent until the first comparison.
   overlaps: overlaps.optional(),
-  plans: z.object({ paused: z.boolean(), list: z.array(plan) }).optional(),
+  plans: z
+    .object({
+      paused: z.boolean(),
+      // Why Ducky paused them itself. Absent when the owner did.
+      reason: text.optional(),
+      list: z.array(plan),
+    })
+    .optional(),
   projects: z.array(linkedProject).optional(),
   prs: z.array(pr),
   // The latest request of each agent that is not done.

@@ -142,6 +142,11 @@ h4.any-time {
 .popup .task-workflow p {
   margin-block: 6px;
 }
+.task-workflow p a {
+  display: inline;
+  margin: 0;
+  text-decoration: underline;
+}
 .task-workflow :is(ol, ul) {
   margin-block: 10px;
 }

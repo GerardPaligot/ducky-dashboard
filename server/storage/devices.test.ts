@@ -483,6 +483,7 @@ test("A paired device can update Ducky, and nobody else on that address", async 
   const { mac, device, csrf } = await start(t, publicOrigin, undefined, {
     updates: {
       status: async () => ({ live: { commit }, sending: 0 }),
+      lastRun: () => undefined,
       hold: () => () => undefined,
       begin: async (request) => void asked.push(request),
     },

@@ -112,6 +112,7 @@ try {
   await page.keyboard.press("Escape");
   assert.deepEqual(sent, []);
   await button("Update").click();
+  await dialog.getByText("or some minutes on a busy Mac").waitFor();
   await shot("confirm");
   status = { live, run: run("check"), sending: 0 };
   await button("Confirm update").click();
@@ -127,7 +128,11 @@ try {
   await page.clock.runFor(16000);
   await see("Restarting");
   assert.equal(await page.getByText("Cannot refresh Ducky").count(), 0);
-  await page.clock.runFor(6 * 60000);
+  // A return to the previous version can wait four times, 3 minutes each.
+  await page.clock.runFor(12 * 60000);
+  await see("Restarting");
+  assert.equal(await page.getByText("Cannot refresh Ducky").count(), 0);
+  await page.clock.runFor(2 * 60000);
   await see("Cannot refresh Ducky");
   online = true;
   status = { live, run: run("restart"), sending: 1 };

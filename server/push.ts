@@ -72,17 +72,51 @@ const prAlerts: ActivityKind[] = [
   "pr-requested",
 ];
 
+// What an update that went back to the previous version left to the owner.
+export type WentBack = {
+  // The items of the workflows that the restore stopped.
+  stopped: string[];
+  // Ducky paused the planned starts.
+  paused: boolean;
+};
+
 export function messageFor(
   found: Found[],
   { agents, prs, titles }: NotificationChoices,
+  // Every device hears about it, and only once.
+  back?: WentBack,
 ): Message | undefined {
   const wanted = [...(agents ? agentAlerts : []), ...(prs ? prAlerts : [])];
-  const alerts = found.filter((f) => wanted.includes(f.kind));
+  const alerts = found.filter(
+    (f) => wanted.includes(f.kind) && !back?.stopped.includes(f.item),
+  );
+  const labels = [...new Set(alerts.map((f) => activityLabels[f.kind]))];
+  if (back) {
+    const { length } = back.stopped;
+    return {
+      title: "The update of Ducky failed",
+      body: [
+        "The previous version is live again.",
+        length
+          ? `${length} ${length === 1 ? "task needs" : "tasks need"} you.`
+          : back.paused && "Planned starts are paused.",
+        labels.length > 0 && `Also: ${labels.join(" · ")}.`,
+      ]
+        .filter(Boolean)
+        .join(" "),
+      path:
+        length || alerts.length
+          ? "/#attention"
+          : back.paused
+            ? "/#agents"
+            : "/#updates",
+    };
+  }
   if (!alerts.length) return;
   if (alerts.length > 1)
     return {
       title: alerts.length + " updates in Ducky",
-      body: [...new Set(alerts.map((f) => activityLabels[f.kind]))].join(" · "),
+      body: labels.join(" · "),
       path: "/#attention",
     };
   const [{ kind, item, title }] = alerts;

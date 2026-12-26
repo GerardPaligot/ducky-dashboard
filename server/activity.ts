@@ -42,6 +42,9 @@ export type Seen = {
   // When each of them ended. Absent in what older versions stored.
   endings?: Record<string, string | undefined>;
   ready?: string[];
+  // When the last update that went back to the previous version failed, once the owner
+  // was told. `observe` keeps it.
+  update?: string;
 };
 
 export type Found = Omit<Activity, "id" | "at">;

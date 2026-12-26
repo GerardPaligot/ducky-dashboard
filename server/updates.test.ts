@@ -7,6 +7,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   realpathSync,
   rmSync,
   symlinkSync,
@@ -296,10 +297,20 @@ esac
       }),
     );
   const plist = join(home, "Library/LaunchAgents/local.ducky.update.plist");
+  const log = join(home, "update.log");
+  const output = join(home, "update-output.log");
+  for (const file of [log, output]) writeFileSync(file, "from the last update");
   await startJob(home, ["release.mjs", "update", "one"]);
+  assert.equal(readFileSync(log, "utf8"), "from the last update");
+  assert.equal(existsSync(output), false);
   // The job of the last update stays loaded after it ends.
   await startJob(home, ["release.mjs", "update", "two"]);
-  const { ProgramArguments, RunAtLoad, EnvironmentVariables } = loaded();
+  const { ProgramArguments, RunAtLoad, EnvironmentVariables, ...others } =
+    loaded();
+  assert.deepEqual(
+    [others.StandardOutPath, others.StandardErrorPath],
+    [output, output],
+  );
   assert.deepEqual(ProgramArguments, [
     process.execPath,
     ...["release.mjs", "update", "two"],

@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createDucky } from "../../server/server.ts";
 import { answer, routes } from "./server.ts";
+import { change } from "./state.ts";
 
 const ask = async (path: string, value?: unknown) => {
   const response = await answer(
@@ -31,4 +32,26 @@ test("the demo remembers a change and refuses what it cannot do", async () => {
   const refused = await ask("/api/projects/missing");
   assert.equal(refused.status, 404);
   assert.equal(typeof refused.body.error, "string");
+});
+
+test("the switch of the demo removes the reason of a pause, and nothing else does", async () => {
+  const reason = "Sample reason.";
+  change((data) => ({
+    ...data,
+    plans: { ...data.plans!, paused: true, reason },
+  }));
+  const after = async (request: unknown) => {
+    await ask("/api/plans", request);
+    const { paused, reason } = (await ask("/api/snapshot")).body.plans;
+    return { paused, reason };
+  };
+  const id = crypto.randomUUID();
+  assert.deepEqual(await after({ type: "cancel", id }), {
+    paused: true,
+    reason,
+  });
+  assert.deepEqual(await after({ type: "pause", paused: false }), {
+    paused: false,
+    reason: undefined,
+  });
 });

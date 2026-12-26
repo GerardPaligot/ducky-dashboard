@@ -30,7 +30,7 @@ function Agents() {
           keeps the choice.
         </small>
       </div>
-      {data.plans && <PlanSwitch paused={data.plans.paused} />}
+      {data.plans && <PlanSwitch {...data.plans} />}
     </>
   );
 }

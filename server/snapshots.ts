@@ -341,7 +341,12 @@ export function createSnapshots(
       ...data,
       prs,
       assignments,
-      plans: { paused: plans.paused(), list: plans.list() },
+      plans: {
+        paused: plans.paused(),
+        // An older release can turn the switch and leave it behind.
+        reason: plans.paused() ? plans.reason() : undefined,
+        list: plans.list(),
+      },
       publications,
       findings,
       fixes: fixesOf(prs, work),

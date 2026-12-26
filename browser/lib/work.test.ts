@@ -730,6 +730,23 @@ test("A workflow needs attention once, and its agents again only for later work"
   assert.ok(busyTasks({ ...waiting, agents: [] }).has("42"));
 });
 
+test("A resumed workflow has no step left to ask about", () => {
+  const id = "00000000-0000-4000-8000-000000000001";
+  const at = "2026-01-01T12:00:00.000Z";
+  const stopped = {
+    ...{ id, projectId: id, taskId: "42", title: "Task 42", createdAt: at },
+    ...{ steps: [], unsure: ["open" as const] },
+    state: { kind: "stopped", step: "code", reason: "Restored.", at } as const,
+  };
+  const after = (type: "resume" | "dismiss") =>
+    withWorkflow({ saved: [], runs: [stopped] }, { type, id }).runs[0];
+  const resumed = after("resume");
+  assert.equal(resumed.state.kind, "waiting");
+  assert.equal(resumed.unsure, undefined);
+  // Nobody answered about it.
+  assert.deepEqual(after("dismiss").unsure, ["open"]);
+});
+
 test("Conflicts that a workflow handles need nobody, and the other ones do", () => {
   const id = "00000000-0000-4000-8000-000000000001";
   const stuck: PR = {

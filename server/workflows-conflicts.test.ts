@@ -1,6 +1,6 @@
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { copyFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { launchPrompt } from "../shared/launch.ts";
 import { type LaunchRequest } from "../shared/schema/launch.ts";
@@ -250,7 +250,7 @@ test("A crash around a fix of conflicts never starts it again", async (t) => {
   }
 });
 
-test("A restored database never repeats a fix of conflicts", async (t) => {
+test("After a restore that cannot tell, a ready task stops only once it has conflicts", async (t) => {
   for (const conflicts of [uuid(4), "author"]) {
     const { w } = await readyTask(t, { conflicts });
     const count = () => w.state.started.length + w.state.sent.length;
@@ -260,15 +260,29 @@ test("A restored database never repeats a fix of conflicts", async (t) => {
     await w.observe();
     assert.equal(count(), before + 1);
     for (const { id } of w.state.agents) w.end(id);
-    await w.restart(() => restore(w.dbPath, "before.sqlite"));
-    await w.observe();
-    // Paused, so the conflicts are for the owner.
-    assert.equal(await w.at(), "ready");
+    solve(w);
+    await w.restart(() => {
+      rmSync(w.dbPath);
+      restore(w.dbPath, "before.sqlite");
+    });
     await w.post("plans", { type: "pause", paused: false });
     w.pass(3);
     await w.observe();
-    assert.match(await reasonOf(w), /already started|restored from a copy/);
+    assert.equal(await w.at(), "ready");
+    conflict(w);
+    await w.observe();
+    await w.observe();
+    // The branch of a bot shows that it started.
+    assert.match(
+      await reasonOf(w),
+      conflicts === "author"
+        ? /restored from a copy.*“Fix the conflicts”/
+        : /already started/,
+    );
     assert.equal(count(), before + 1);
+    await w.post("workflows", { type: "resume", id: (await w.run()).id });
+    await w.observe();
+    assert.equal(count(), before + (conflicts === "author" ? 2 : 1));
     t.mock.timers.reset();
   }
 });

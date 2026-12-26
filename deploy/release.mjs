@@ -2,6 +2,7 @@
 // one, or restores a copy of the database. The terminal and the page both use it.
 import { execFileSync } from "node:child_process";
 import {
+  appendFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -42,13 +43,20 @@ const domain = "gui/" + process.getuid();
 const plist = servicePlist(label);
 const live = join(homedir(), ".ducky");
 const releases = join(live, "releases");
-const seconds = Number(process.env.DUCKY_RELEASE_SECONDS || 60);
+// A busy Mac can need minutes to start Ducky.
+const seconds = Number(process.env.DUCKY_RELEASE_SECONDS || 180);
 const waitSeconds = Number(process.env.DUCKY_RELEASE_WAIT_SECONDS || 600);
 
 const usage =
   "Usage: npm run release [-- local | -- rollback | -- restore <copy>]";
 
-class Problem extends Error {}
+// `facts` is what update.log and the progress keep of it.
+class Problem extends Error {
+  constructor(message, facts) {
+    super(message);
+    this.facts = facts;
+  }
+}
 const run = (command, args, options) =>
   execFileSync(command, args, { encoding: "utf8", ...options });
 const short = (commit) => commit.slice(0, 7);
@@ -175,14 +183,18 @@ function build({ commit, date, files, unpack = ["-x"] }) {
   }
 }
 
-const loaded = () => {
+// What launchd says of the service. Undefined when it is not loaded.
+const printed = () => {
   try {
-    run("launchctl", ["print", `${domain}/${label}`], { stdio: "ignore" });
-    return true;
+    return run("launchctl", ["print", `${domain}/${label}`], {
+      stdio: ["ignore", "pipe", "ignore"],
+    });
   } catch {
-    return false;
+    return;
   }
 };
+const loaded = () => printed() !== undefined;
+const processOf = () => printed()?.match(/^\tpid = (\d+)$/m)?.[1];
 
 async function stop() {
   if (!loaded()) return;
@@ -221,22 +233,53 @@ async function start(commit, service) {
   run("launchctl", ["bootstrap", domain, plist], { stdio: "ignore" });
   const port = portOf(service);
   const page = readFileSync(join(live, "current/dist/index.html"), "utf8");
-  const until = Date.now() + seconds * 1000;
-  const read = (path) =>
-    fetch(`http://127.0.0.1:${port}${path}`, {
-      signal: AbortSignal.timeout(Math.max(1, until - Date.now())),
-    });
-  while (Date.now() < until) {
+  const began = Date.now();
+  let until;
+  let request;
+  const read = async (path) => {
+    const asked = Date.now();
+    const after = () => `after ${Math.round((Date.now() - asked) / 1000)} s`;
+    try {
+      const response = await fetch(`http://127.0.0.1:${port}${path}`, {
+        signal: AbortSignal.timeout(Math.max(1, until - asked)),
+      });
+      const text = await response.text();
+      request = `GET ${path} answered ${response.status} ${after()}`;
+      return { ok: response.ok, text };
+    } catch (error) {
+      request =
+        error.name === "TimeoutError"
+          ? `GET ${path} had no answer ${after()}`
+          : `GET ${path} failed ${after()} (${error.cause?.code ?? error.name})`;
+      throw error;
+    }
+  };
+  let first;
+  let goneAt;
+  do {
+    const id = processOf();
+    first ??= id;
+    // macOS starts a process again after a crash, but that rarely helps.
+    goneAt = id && id === first ? undefined : (goneAt ?? Date.now());
+    until = Math.min(
+      began + seconds * 1000,
+      (goneAt ?? Infinity) + (seconds * 1000) / 4,
+    );
     try {
       const shown = await read("/");
-      if ((await shown.text()) === page && (await read("/api/snapshot")).ok)
-        return;
+      if (shown.text !== page) request = "GET / answered with another version";
+      else if ((await read("/api/snapshot")).ok) return;
     } catch {
       // It is still starting.
     }
     await sleep(500);
-  }
-  throw new Problem(`${short(commit)} does not answer.`);
+    // A shorter try would hide what the last one met.
+  } while (until - Date.now() > 500);
+  const waited = Math.round((Date.now() - began) / 1000);
+  throw new Problem(
+    `${short(commit)} does not answer. Ducky waited ${waited} s, and the last request was: ${request}.`,
+    { waited, request },
+  );
 }
 
 const database = (service) =>
@@ -253,7 +296,7 @@ async function startOn(copy, commit, service) {
     await start(commit, service);
   } catch (error) {
     await stop();
-    restore(db, basename(replaced));
+    restore(db, basename(replaced), { tried: true });
     throw error;
   }
   return `Ducky uses the database copy ${copy}. The replaced one is ${replaced}.`;
@@ -302,15 +345,27 @@ async function activate(commit, service, isRollback) {
     note = await (mayUseCopy ? startAgain : start)(commit, service);
   } catch (error) {
     if (!good) throw error;
-    const used = await startAgain(good, service);
+    const why =
+      error instanceof Problem
+        ? error.message
+        : `${short(commit)} does not start.`;
+    let used;
+    try {
+      used = await startAgain(good, service);
+    } catch (second) {
+      if (!(second instanceof Problem)) throw second;
+      throw new Problem(`${why} ${second.message}`, error.facts);
+    }
     if (older) point("previous", older);
     throw new Problem(
       [
-        `${short(commit)} does not answer. ${short(good)} is live again. Read ~/.ducky/server.log.`,
+        why,
+        `${short(good)} is live again. Read ~/.ducky/update.log and ~/.ducky/server.log.`,
         used,
       ]
         .filter(Boolean)
         .join(" "),
+      { ...error.facts, wentBack: !isRollback || undefined },
     );
   } finally {
     const kept = [linked("current"), linked("previous")];
@@ -330,10 +385,11 @@ async function useCopy(copy, commit, service) {
   finishAnyway();
   try {
     return await startOn(copy, commit, service);
-  } catch {
+  } catch (error) {
     await start(commit, service);
     throw new Problem(
       `${short(commit)} cannot use ${copy}. The database is as it was.`,
+      error.facts,
     );
   }
 }
@@ -365,10 +421,19 @@ const commands = {
   },
 };
 
+// The next update does not erase it.
+function keepFailure(command, commit, message, { waited, request } = {}) {
+  const at = new Date().toISOString();
+  const line = { at, command, commit, message, waited, request };
+  appendFileSync(join(live, "update.log"), JSON.stringify(line) + "\n", {
+    mode: 0o600,
+  });
+}
+
+const [command = "latest", ...rest] = process.argv.slice(2);
 let lock;
 let commit;
 try {
-  const [command = "latest", ...rest] = process.argv.slice(2);
   if (!Object.hasOwn(commands, command)) throw new Problem(usage);
   mkdirSync(live, { recursive: true, mode: 0o700 });
   lock = lockReleases(live, 5000);
@@ -385,13 +450,13 @@ try {
   console.log([`${short(commit)} is live.`, note].filter(Boolean).join("\n"));
 } catch (error) {
   const known = error instanceof Problem;
-  if (lock && commit)
-    writeProgress(
-      live,
-      commit,
-      "failed",
-      known ? error.message : "The release stopped because of an error.",
-    );
+  if (lock && commit) {
+    const message = known
+      ? error.message
+      : "The release stopped because of an error.";
+    writeProgress(live, commit, "failed", message, error.facts?.wentBack);
+    keepFailure(command, commit, message, error.facts);
+  }
   if (!known) throw error;
   console.error(error.message);
   process.exitCode = 1;

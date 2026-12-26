@@ -70,7 +70,7 @@ export function Version() {
               <b>Installing {short(run.commit)}</b>
               <small>
                 {restarting
-                  ? "Ducky is away for a few seconds. Agents keep running."
+                  ? "Ducky is away for a few seconds, or some minutes on a busy Mac. Agents keep running."
                   : "You can keep using Ducky."}
               </small>
             </span>

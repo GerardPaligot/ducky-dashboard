@@ -188,10 +188,11 @@ export function withWorkflow(
       const { state } = run;
       if (request.type === "dismiss" && isWatching(run))
         return { ...run, seen: true };
-      if (request.type === "resume")
-        return state.kind === "stopped"
-          ? { ...run, state: resumedState(state.step) }
-          : run;
+      if (request.type === "resume") {
+        if (state.kind !== "stopped") return run;
+        const { unsure: _, ...known } = run;
+        return { ...known, state: resumedState(state.step) };
+      }
       return {
         ...run,
         state:

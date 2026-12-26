@@ -371,7 +371,7 @@ function Details({
             <TaskState task={entry.value} data={data} />
           </p>
           <TaskCleanup task={entry.value} />
-          <TaskWorkflow taskId={entry.value.id} />
+          <TaskWorkflow taskId={entry.value.id} source={entry} />
           <Conflicts
             prs={taskPRs(entry.value.id, data)}
             data={data}

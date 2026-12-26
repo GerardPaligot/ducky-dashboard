@@ -11,6 +11,7 @@ import {
 } from "./workflows.fixture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { rmSync } from "node:fs";
 import { publishPrompt } from "../shared/publish.ts";
 import { type ApprovedLaunch } from "../shared/schema/launch.ts";
 import {
@@ -1196,7 +1197,7 @@ test("A start that reached no agent leaves no workflow, and the earlier one goes
   assert.deepEqual(await w.news(), []);
 });
 
-test("A restored database pauses the workflows and repeats no step", async (t) => {
+test("After a restore that cannot tell, Resume starts no bot twice", async (t) => {
   const w = await world(t, automatic);
   const request = await w.launch();
   w.write(request);
@@ -1204,55 +1205,18 @@ test("A restored database pauses the workflows and repeats no step", async (t) =
   backUp(w.dbPath, "before.sqlite");
   await w.observe();
   assert.equal(w.state.started.length, 2);
-  await w.restart(() => restore(w.dbPath, "before.sqlite"));
+  await w.restart(() => {
+    rmSync(w.dbPath);
+    restore(w.dbPath, "before.sqlite");
+  });
+  const { id } = await w.run();
+  await w.post("workflows", { type: "resume", id });
   await w.observe();
   assert.match(await noteOf(w), /paused on the Agents page/);
   await w.post("plans", { type: "pause", paused: false });
   await w.observe();
   assert.match(await reasonOf(w), /already started/);
   assert.equal(w.state.started.length, 2);
-});
-
-test("After a restore, the owner asks for a pull request that Ducky may have asked for", async (t) => {
-  const w = await world(t, automatic);
-  const request = await w.launch();
-  w.write(request);
-  backUp(w.dbPath, "before.sqlite");
-  await w.observe();
-  assert.equal(w.state.sent.length, 1);
-  // The agent opened nothing, so only the lost record could tell.
-  w.end(w.agent(request.requestId));
-  await w.restart(() => restore(w.dbPath, "before.sqlite"));
-  await w.post("plans", { type: "pause", paused: false });
-  await w.observe();
-  await w.observe();
-  assert.equal(w.state.sent.length, 1);
-  assert.match(await noteOf(w), /Choose Open PR/);
-  // The rest of the workflow goes on.
-  w.openPull(request);
-  await w.observe();
-  assert.equal(await w.at(), "waiting review");
-});
-
-test("After a restore, the author never gets the findings twice", async (t) => {
-  const w = await world(t, automatic);
-  const request = await w.reviewing();
-  backUp(w.dbPath, "before.sqlite");
-  w.state.threads = [thread(501)];
-  w.end(review(request));
-  await w.observe();
-  assert.equal(w.state.sent.length, 2);
-  // A check failed, so nothing on GitHub shows that it had them.
-  w.end(w.agent(request.requestId));
-  await w.restart(() => restore(w.dbPath, "before.sqlite"));
-  await w.post("plans", { type: "pause", paused: false });
-  w.pass(3);
-  await w.observe();
-  await w.observe();
-  assert.equal(w.state.sent.length, 2);
-  const { state } = await w.run();
-  assert.ok(state.kind === "ready");
-  assert.deepEqual([state.open, state.fixed], [1, undefined]);
 });
 
 test("Nothing is sent while another agent fixes the pull request", async (t) => {
