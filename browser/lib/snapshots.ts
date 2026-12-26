@@ -3,7 +3,7 @@ import { useEffect } from "react";
 import { snapshot, type Snapshot } from "../../shared/schema/snapshot.ts";
 import { planItem } from "../../shared/plans.ts";
 import { client } from "./client.ts";
-import { read, readSnapshot, Unreachable } from "./connection.ts";
+import { read, readSnapshot, Refused, Unreachable } from "./connection.ts";
 import { useTask } from "./task.ts";
 import {
   agentEntry,
@@ -65,6 +65,17 @@ let now = false;
 const findEntry = (data: Snapshot, item: string) =>
   entriesOf(data).find((entry) => key(entry) === item);
 
+function whyMissing(noProject: boolean, error: Error | null) {
+  // The page behind says why.
+  if (noProject) return { title: "Project unavailable" };
+  const refused = error instanceof Refused ? error : undefined;
+  return {
+    title:
+      refused?.status === 404 ? "Task unavailable" : "Could not read this task",
+    reason: refused?.message ?? "Ducky did not answer.",
+  };
+}
+
 export type Snapshots = ReturnType<typeof useSnapshots>;
 
 // Reads the overview, and the project and the task on screen.
@@ -107,6 +118,13 @@ export function useSnapshots(projectId?: string, taskId?: string) {
   const listed = projectId
     ? (project && !detail.isError && detail.data) || empty
     : data;
+  const own = listed.tasks.find((t) => t.id === taskId && !t.linkedOnly);
+  const info = useTask(project, taskId);
+  const gone = info.error instanceof Refused && info.error.status === 404;
+  // The lists do not hold every task of a project, and this one was read alone. Its
+  // agents come with the lists.
+  const alone = own || gone || !detail.isSuccess ? undefined : info.data?.task;
+  const task = own ?? alone;
   const isHere = (item: { projectId: string; taskId: string }) =>
     !projectId ||
     item.projectId === projectId ||
@@ -114,6 +132,13 @@ export function useSnapshots(projectId?: string, taskId?: string) {
   // Only the overview knows every agent of a worktree or a pull request.
   const known: Snapshot = {
     ...listed,
+    // Not one of the list on the page, like any task that only an agent brings.
+    tasks: alone
+      ? [
+          ...listed.tasks.filter((t) => t.id !== alone.id),
+          { ...alone, linkedOnly: true },
+        ]
+      : listed.tasks,
     publications: data.publications,
     findings: data.findings,
     fixes: data.fixes,
@@ -148,10 +173,8 @@ export function useSnapshots(projectId?: string, taskId?: string) {
     }),
   };
   const tasks = known.tasks.filter((t) => !t.linkedOnly);
-  const task = tasks.find((t) => t.id === taskId);
-  const info = useTask(project, task?.id);
   const checked: Snapshot =
-    info.isError || info.data?.partial
+    task && (info.isError || info.data?.partial)
       ? {
           ...known,
           errors: {
@@ -160,7 +183,7 @@ export function useSnapshots(projectId?: string, taskId?: string) {
           },
         }
       : known;
-  const linked = info.data?.prs;
+  const linked = task && info.data?.prs;
   const shown: Snapshot = !linked
     ? checked
     : {
@@ -199,13 +222,19 @@ export function useSnapshots(projectId?: string, taskId?: string) {
     project,
     tasks,
     task,
+    // Why the open task cannot be shown.
+    missing: whyMissing(!project && !!live.data, detail.error ?? info.error),
     // Every pull request, because a project can lack some of a stack.
     pulls: [
       ...shown.prs,
       ...data.prs.filter((p) => !shown.prs.some((x) => x.url === p.url)),
     ],
     // What the page shows is not known yet.
-    loading: live.isPending || (!!project && detail.isPending),
+    loading:
+      live.isPending ||
+      (!!project &&
+        (detail.isPending ||
+          (!!taskId && !task && !detail.isError && info.isPending))),
     // The tasks with a working agent.
     busy: busyTasks(data, known),
     // The latest state of an item, and the snapshot to show with it.

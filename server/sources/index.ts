@@ -110,6 +110,13 @@ type SourceKey = keyof typeof serviceOf;
 
 const answersSoon = 15;
 
+// How long GitHub can need to close the issues of a merge.
+const closesWithin = 300_000;
+
+// How long to wait for a list with a closed issue. A list never has one that was
+// closed long before the merge.
+const listedWithin = 86_400_000;
+
 export function createSources(
   read: Read,
   git: Pick<Git, "originUrl">,
@@ -161,10 +168,23 @@ export function createSources(
   const merged = new Set<string>();
   const notMerged = <P extends Pick<PR, "url">>(prs: P[]) =>
     prs.filter((pr) => !merged.has(pr.url.toLowerCase()));
-  // The issues that GitHub is about to close, and until when to expect it.
+  // The issues that a merge closes, and when it was done. Each one stays here until a
+  // list has it as closed.
   const closing = new Map<string, number>();
   const stillOpen = (id: string, completed?: boolean) =>
-    !completed && (closing.get(id) ?? 0) > Date.now();
+    !completed && Date.now() < (closing.get(id) ?? 0) + closesWithin;
+  // GitHub takes a closed issue out of the open list at once, but its search can find
+  // it much later. Until then no list has it.
+  function closingOutside(repository: string, listed: Task[]) {
+    const known = new Map(listed.map((task) => [task.id, task]));
+    for (const [id, mergedAt] of closing)
+      if (known.get(id)?.completed || Date.now() > mergedAt + listedWithin)
+        closing.delete(id);
+    return [...closing.keys()].filter(
+      (id) =>
+        issueRepository(id) === repository.toLowerCase() && !known.has(id),
+    );
+  }
   const issueLists = byKey(
     watched("GitHub", "issues", (repository) => listIssues(read, repository)),
     ({ rows }) =>
@@ -378,7 +398,10 @@ export function createSources(
         me().catch(() => undefined),
       ]);
       if (issue) return toIssueTask(issue, home, login);
-      throw new IssueProblem(404, "This issue is no longer on GitHub.");
+      throw new IssueProblem(
+        404,
+        "This issue is not on GitHub, or your account cannot see it.",
+      );
     }
     const row = await fetchTask(id, await workspace(), taskFields);
     if (!row) throw new UnknownAsanaSource();
@@ -860,7 +883,7 @@ export function createSources(
     );
     branches.forgetBranches(repository);
     for (const id of closes) {
-      closing.set(id, Date.now() + 300_000);
+      closing.set(id, Date.now());
       issueLists.forget(issueRepository(id)!);
       linked.forget(id);
     }
@@ -903,11 +926,16 @@ export function createSources(
         : [],
     ]);
     const own = await withRelations(relatedFor(older), list?.listed ?? []);
-    const all =
-      list && assignmentTaskIds.length
+    const unlisted =
+      source.tracker === "github" && list
+        ? closingOutside(repository, own)
+        : [];
+    const candidates = [...unlisted, ...assignmentTaskIds];
+    const found =
+      list && candidates.length
         ? await withLinked(
             own,
-            assignmentTaskIds,
+            candidates,
             source.tracker === "asana"
               ? {
                   workspaceId: await workspace(older ? quietly : undefined),
@@ -918,6 +946,9 @@ export function createSources(
             older,
           )
         : own;
+    const all = found.map((task) =>
+      unlisted.includes(task.id) ? { ...task, linkedOnly: undefined } : task,
+    );
     const tasks = await withoutClosedPRs(all, prs);
     if (list?.partial)
       errors[taskPlace] ??=
