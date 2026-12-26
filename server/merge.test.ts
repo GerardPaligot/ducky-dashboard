@@ -523,7 +523,6 @@ test("Ducky says what GitHub shows after gh fails", async (t) => {
 test("A merged pull request leaves every list, and its issue is read again", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   const { g, snapshot, post, merge } = await world(t);
-  await post("selection", { ids: [checkout], listed: [checkout] });
   const { project } = (
     await post("projects", {
       sourceId: checkout,

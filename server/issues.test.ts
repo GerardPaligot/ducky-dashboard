@@ -1,5 +1,6 @@
 import { checkout, paseoProviders } from "./fixture.ts";
 import { fakeServices } from "./services.fixture.ts";
+import { enable } from "./prepared.fixture.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -130,8 +131,10 @@ async function world(t: TestContext) {
     if (args.includes("review-requested:@me")) return [];
     return rows.filter((r) => r.state === option("--state").toUpperCase());
   });
+  const dbPath = join(tmp, "ducky.sqlite");
   const { local, observe } = createDucky({
     ...fakeServices,
+    dbPath,
     ...sources,
     orchestrators: [
       createPaseo(async (args) => {
@@ -198,8 +201,7 @@ async function world(t: TestContext) {
     });
     return { status: reply.status, body: await reply.json() };
   };
-  const all = projects.map((p) => p.path);
-  await post("selection", { ids: all, listed: all });
+  enable(dbPath, ...projects.map((p) => p.path));
   const link = (path: string, tasks: TaskSource = { tracker: "github" }) =>
     post("projects", {
       sourceId: path,

@@ -270,7 +270,6 @@ test("An agent never links to a PR of another repository", () => {
   const source = (repository: string) => ({
     id: "/work",
     name: "Work",
-    enabled: true,
     canStart: true,
     orchestrators: ["paseo" as const],
     repository,

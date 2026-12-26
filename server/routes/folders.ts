@@ -1,8 +1,9 @@
 import { resourceId } from "../../shared/schema/basics.ts";
-import { checkFolder, foldersBeside, onlyKnown } from "../folders.ts";
+import { listFolders } from "../browse.ts";
+import { checkFolder } from "../folders.ts";
 import { ok, refuse, type Routes } from "../route.ts";
 
-export const folders: Routes = ({ directory, projects, services, view }) => [
+export const folders: Routes = ({ directory, projects, services }) => [
   {
     method: "GET",
     path: "/api/folder",
@@ -15,7 +16,11 @@ export const folders: Routes = ({ directory, projects, services, view }) => [
           services.orchestrators,
           projects,
           path.data,
-          !!device,
+          {
+            home: services.home,
+            device: !!device,
+            added: projects.enabled(),
+          },
         ),
       );
     },
@@ -23,8 +28,14 @@ export const folders: Routes = ({ directory, projects, services, view }) => [
   {
     method: "GET",
     path: "/api/folders",
-    // The names of the folders of this Mac stay on it.
-    access: { only: "mac", refusal: onlyKnown },
-    answer: async () => ok(await foldersBeside(await view())),
+    // A paired device gets the same answer as the Mac.
+    answer: async ({ query }) =>
+      ok(
+        await listFolders(
+          services.home,
+          projects.enabled(),
+          query.get("path") ?? undefined,
+        ),
+      ),
   },
 ];

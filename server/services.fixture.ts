@@ -1,4 +1,5 @@
 import "./fixture.ts";
+import { folder } from "./prepared.fixture.ts";
 import { type Services } from "./services.ts";
 import { createSources } from "./sources/index.ts";
 
@@ -32,4 +33,5 @@ export const fakeServices: Services = {
   }),
   sendPush: async () => true,
   orchestrators: [],
+  home: folder("home"),
 };

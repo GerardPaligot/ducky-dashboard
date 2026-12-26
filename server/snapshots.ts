@@ -209,7 +209,7 @@ export function createSnapshots(
     return snapshot.parse(complete);
   }
   async function overview(catalog: Catalog): Promise<Snapshot> {
-    const sources = linkableSources(catalog);
+    const sources = linkableSources(projects, catalog);
     const {
       visible,
       unavailable,

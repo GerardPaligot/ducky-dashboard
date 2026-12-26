@@ -1,15 +1,43 @@
-// Git folders of the sample Mac that no agent tool knows yet.
-export const folders: { id: string; name: string; repository?: string }[] = [
-  {
-    id: "/Users/sample/projects/garden",
-    name: "garden",
-    repository: "example/garden",
-  },
+import { notes, repository } from "./basics.ts";
+
+export const home = "/Users/sample";
+
+// Holds most of the sample projects, so the list of folders starts there.
+export const work = home + "/projects";
+
+interface SampleFolder {
+  id: string;
+  // The other folders are plain, or inside a repository.
+  git?: boolean;
+  repository?: string;
+  // The main checkout, for a worktree.
+  main?: string;
+  // macOS does not let Ducky read it.
+  closed?: boolean;
+}
+
+const clone = (name: string, repository = "example/" + name): SampleFolder => ({
+  id: work + "/" + name,
+  git: true,
+  repository,
+});
+
+export const folders: SampleFolder[] = [
+  { id: home },
+  { id: home + "/Desktop" },
+  { id: home + "/Documents", closed: true },
+  { id: work },
+  clone("android", repository),
+  { id: work + "/android/app" },
+  { id: work + "/archive" },
+  { id: work + "/archive/empty" },
+  clone("archive/weather", "example/weather"),
+  clone("garden"),
+  { id: work + "/garden/plots" },
+  { id: work + "/garden-paths", git: true, main: work + "/garden" },
+  clone("notes", notes),
+  clone("recipes"),
   // It is only on this Mac, so Ducky refuses it.
-  { id: "/Users/sample/projects/scratch", name: "scratch" },
-  {
-    id: "/Users/sample/projects/weather",
-    name: "weather",
-    repository: "example/weather",
-  },
+  { id: work + "/scratch", git: true },
+  clone("tools"),
 ];

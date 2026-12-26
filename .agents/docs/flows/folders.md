@@ -1,11 +1,16 @@
 # Adding a project
 
-The form is `browser/components/AddProject.tsx`, and `AddProjectChoices.tsx` for a folder that Ducky accepted.
+A project is in Ducky because its folder is in the table `selection`. The snapshot has exactly these projects in `sources`, also when no agent tool answers. Paseo and Orca still own their projects.
 
-1. `GET /api/folders` lists the main checkouts beside the known projects. Only this Mac gets it.
-2. `GET /api/folder` examines one path and changes nothing. `examine` in `server/folders.ts` gives the real path, or a refusal that says what to do. A paired device gets the same refusal for each folder that no tool knows, so it cannot learn what exists.
-3. `POST /api/projects` examines the folder again. `bindProject` in `server/bindings.ts` makes every check before the first change. Then it adds the folder to the missing tools, opens a workspace or creates a worktree, saves the link and enables the project.
+The form is `browser/panels/AddProject.tsx`.
+
+1. `GET /api/folders` lists the folders of one folder. A paired device gets the same list as the Mac. `server/folders.ts` decides from the real path what can be shown: inside the home folder, not hidden, and not the `Library` of macOS. It gives the same refusal for a folder that is missing, hidden or outside, so nobody learns which one it is.
+2. `GET /api/folder` examines the chosen folder and changes nothing. `examine` gives the real path of the main checkout, also for a folder inside a repository or a worktree, or a refusal that says what to do. The Mac can choose any path. A paired device can choose only what the list can show, or a project that is already in Ducky.
+3. `POST /api/projects` examines the folder again. `bindProject` in `server/bindings.ts` makes every check before the first change. Then it adds the folder to the missing tools and, if there are tasks, opens a workspace or creates a worktree and saves the link. The project is in Ducky only at the end.
 4. After the commands, `register` reads the lists of the tools again. Only the lists decide what was added, because a tool can add a folder and still fail to answer. Nothing stores the progress, so a second try starts from these lists and asks only for what is missing.
+5. `POST /api/projects/remove` deletes only the row of `selection`. The links, bots, workflow and history stay, and are back when the folder is added again.
+
+macOS can wait for the owner before it lets Ducky read a folder such as Documents, and the read then holds a thread of Node. So a list never looks inside these folders only to find `.git`, the reads of one folder share one thread, and the caller stops waiting after some seconds.
 
 What the tools do, checked with Paseo 0.22.1 and in the code of Orca:
 

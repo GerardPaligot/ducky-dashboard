@@ -121,7 +121,7 @@ export function createPlanner(
       project: "status" in project ? undefined : project,
     });
     if (!projects.list().some((p) => p.id === request.projectId))
-      return answer(stop("Its project is hidden."));
+      return answer(stop("Its project is not in Ducky any more."));
     if (silent(catalog, orchestrator))
       return answer(unchecked(toolNames([orchestrator])));
     if ("status" in project) return answer(wait(project.body.error));
@@ -160,7 +160,7 @@ export function createPlanner(
           (awaitedIn ? silent(catalog, awaitedIn) : catalog.errors.length)
             ? unchecked(toolNames(awaitedIn ? [awaitedIn] : catalog.errors))
             : stop(
-                "The agent it waited for is gone, or its project is hidden.",
+                "The agent it waited for is gone, or its project is not in Ducky any more.",
               ),
         );
       const { title, status, updatedAt } = agent;

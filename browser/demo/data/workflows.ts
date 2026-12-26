@@ -16,6 +16,7 @@ import {
   type StepId,
 } from "../../../shared/schema/workflows.ts";
 import { ago, commitId } from "./basics.ts";
+import { work } from "./folders.ts";
 
 // A project whose bots continue the work of each other. Nothing here is in the other
 // projects of the demo.
@@ -23,11 +24,10 @@ const repository = "example/recipes";
 
 export const source: SourceProject = {
   orchestrators: ["paseo"],
-  id: "recipes",
+  id: work + "/recipes",
   name: "Recipes",
   repository,
   workspaceCount: 1,
-  enabled: true,
   canStart: false,
   workspaces: [{ id: "ws-6", name: "Main" }],
 };

@@ -249,7 +249,6 @@ async function live() {
           {
             id: "/work/app",
             name: "App",
-            enabled: true,
             canStart: true,
             repository: "example/app",
             workspaceCount: 1,

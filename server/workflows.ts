@@ -35,7 +35,7 @@ import {
 import { type Agents } from "./agents.ts";
 import { launch, type Planning } from "./launch.ts";
 import { findLinked } from "./linked.ts";
-import { toolErrors, uncheckedTools } from "./messages.ts";
+import { notInDucky, toolErrors, uncheckedTools } from "./messages.ts";
 import { hasBranch, type Catalog } from "./orchestrators/index.ts";
 import { nothingToSend, publish } from "./publish.ts";
 import { Refusal } from "./refusal.ts";
@@ -840,7 +840,7 @@ export function createWorkflows(
 
   function save({ workflow }: Extract<WorkflowRequest, { type: "save" }>) {
     if (!projects.enabled().has(workflow.sourceId))
-      return refuse(403, "Enable this project first.");
+      return refuse(403, notInDucky);
     for (const { id } of triggers) {
       const worker = workflow[id];
       if (!worker || worker === author) continue;

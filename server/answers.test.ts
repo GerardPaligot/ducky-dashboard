@@ -1,4 +1,5 @@
 import "./fixture.ts";
+import { openProjects } from "./storage/projects.ts";
 import { fakeServices } from "./services.fixture.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
@@ -103,9 +104,10 @@ async function world(t: TestContext) {
       limited: state.limited,
     });
   });
+  const dbPath = join(home, "ducky.sqlite");
   const { local } = createDucky({
     ...fakeServices,
-    dbPath: join(home, "ducky.sqlite"),
+    dbPath,
     orchestrators: [paseo, orca],
     readSources: async () => ({ tasks: [], prs: [], issues: [], errors: {} }),
   });
@@ -115,25 +117,14 @@ async function world(t: TestContext) {
   const address = local.address();
   assert.ok(address && typeof address === "object");
   const origin = "http://127.0.0.1:" + address.port;
-  const { csrf } = await fetch(origin + "/api/snapshot").then((r) => r.json());
-  const select = async (ids: string[]) => {
-    const reply = await fetch(origin + "/api/selection", {
-      method: "POST",
-      headers: {
-        origin,
-        "content-type": "application/json",
-        "x-ducky-token": csrf,
-      },
-      body: JSON.stringify({ ids, listed: [root] }),
-    });
-    assert.equal(reply.status, 200);
-  };
-  await select([root]);
+  const projects = openProjects(dbPath);
+  t.after(() => projects.close());
+  projects.enable(root);
   const ask = async (id: string) => {
     const reply = await fetch(origin + "/api/answer?id=" + id);
     return { status: reply.status, body: await reply.json() };
   };
-  return Object.assign(state, { ask, select });
+  return Object.assign(state, { ask, projects });
 }
 
 test("The answer is only what the agent wrote last", async (t) => {
@@ -244,16 +235,16 @@ test("Ducky does not ask Paseo when that would start the agent", async (t) => {
 test("Ducky does not read the answer of a Paseo agent on another host", async (t) => {
   const w = await world(t);
   process.env.PASEO_HOST = "elsewhere";
-  await w.select(["elsewhere:" + w.root]);
+  w.projects.enable("elsewhere:" + w.root);
   const { status, body } = await w.ask("one");
   assert.equal(status, 409);
   assert.match(body.error, /on another host.*Open it in Paseo/);
   assert.deepEqual(w.reads, []);
 });
 
-test("The agent of a hidden project cannot be read", async (t) => {
+test("The agent of a removed project cannot be read", async (t) => {
   const w = await world(t);
-  await w.select([]);
+  w.projects.disable(w.root);
   for (const id of ["one", "two", "other"])
     assert.equal((await w.ask(id)).status, 404);
   assert.deepEqual(w.reads, []);

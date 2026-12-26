@@ -292,7 +292,7 @@ async function serve(
     return { status: response.status, body: await response.json() };
   };
   const store = openProjects(dbPath);
-  store.select(enabled, enabled);
+  enabled.forEach(store.enable);
   store.close();
   const list = async () => {
     const response = await fetch(origin + "/api/worktrees");

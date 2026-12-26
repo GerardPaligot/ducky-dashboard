@@ -68,7 +68,7 @@ export function createSlots({
     );
     if (agents.some(isWorking)) return true;
     if (agents.some((a) => !agentId || a.id === agentId)) return false;
-    // Agents of hidden projects are only here.
+    // Agents of removed projects are only here.
     if (
       workspaceId &&
       catalog.working.some(

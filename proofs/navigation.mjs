@@ -31,7 +31,6 @@ await proveDemo(async (demo) => {
     "Worktrees",
     "Crashes",
     "ANRs",
-    "Local projects",
     "Agents",
     "Devices",
     "Updates",
@@ -47,8 +46,7 @@ await proveDemo(async (demo) => {
   await page.keyboard.press("Control+k");
   const jump = page.getByRole("dialog");
   await jump.getByText("Attention", { exact: true }).waitFor();
-  await jump.getByText("Local projects", { exact: true }).waitFor();
-  for (const name of ["Connections", "Settings"]) {
+  for (const name of ["Connections", "Local projects", "Settings"]) {
     assert.equal(await jump.getByText(name, { exact: true }).count(), 0);
   }
   await page.keyboard.press("Escape");

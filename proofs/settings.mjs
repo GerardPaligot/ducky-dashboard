@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { prove, proveDemo } from "./lib/demo.mjs";
 import { answerOverview } from "./lib/server.mjs";
 
-const names = ["Local projects", "Agents", "Devices", "Updates"];
+const names = ["Agents", "Devices", "Updates"];
 
 // Whether all of it is on screen.
 const inside = (target) =>
@@ -13,47 +13,61 @@ const inside = (target) =>
     );
   });
 
-// A project that is not selected takes its agents and runs with it.
+// A project that leaves Ducky takes its agents and runs with it.
 await proveDemo(async (demo) => {
-  const { page, map, dialog, button, unread, investigate } = demo;
+  const { page, map, dialog, button, unread, shot, investigate } = demo;
+  const { pickFolder } = demo;
   const start = button("Investigate with dstack");
+  const agents = map.locator("section").filter({
+    has: page.getByRole("heading", { name: /^Agents/ }),
+  });
+  const removed = async (name) => {
+    await button("Projects").click();
+    await map
+      .getByRole("region", { name, exact: true })
+      .getByRole("button", { name: "Remove from Ducky" })
+      .click();
+    await button("Confirm removal").click();
+    await dialog.waitFor({ state: "hidden" });
+  };
   await investigate();
   await page.getByRole("textbox").fill("Review new settings");
   await button("Start run").click();
-  await button("Local projects").click();
-  const android = map.getByRole("checkbox", { name: /Android/ });
-  assert(await android.isChecked());
+  await agents.getByText("Review new settings").waitFor();
   await page.getByText("Demo · Run started").waitFor({ state: "hidden" });
 
-  // A selection that is not saved is lost with the page.
-  await android.uncheck();
-  await button("Agents").click();
-  await button("Local projects").click();
-  assert(await android.isChecked());
-  assert(await button("Save selection").isDisabled());
-  await button("Crashes").click();
-  await map.getByText("WebView.onTouchEvent").click();
-  await start.waitFor();
-  await page.keyboard.press("Escape");
-
-  await button("Local projects").click();
-  await android.uncheck();
-  await button("Save selection").click();
+  await removed("Android");
   await button("Overview").click();
-  await map.getByText("No agents to display.").waitFor();
+  await agents.getByText("Search while typing").waitFor();
+  assert.equal(await page.getByText("Review new settings").count(), 0);
   assert.equal(await page.getByText("Review tab restoration").count(), 0);
+  // The button says what is missing.
   await button("Crashes").click();
   await map.getByText("WebView.onTouchEvent").click();
   await dialog.getByRole("heading", { name: "WebView.onTouchEvent" }).waitFor();
-  assert.equal(await start.count(), 0);
+  assert(await start.isDisabled());
+  await dialog
+    .getByText("Add the project of DUCKY_REPOSITORY to Ducky first.")
+    .waitFor();
+  await shot("not-followed");
   await page.keyboard.press("Escape");
-  await button("Local projects").click();
-  await android.check();
-  await button("Save selection").click();
-  await button("Projects").click();
+
+  // Without a project, there is nothing to follow.
+  await removed("Notes");
+  await removed("Recipes");
+  await map.getByText("There is no project in Ducky.").waitFor();
+  await button("Overview").click();
+  await map.getByText("No agents to display.").waitFor();
+  await shot("no-project");
+  await map.getByRole("button", { name: /^Add project Choose/ }).click();
+  await pickFolder("android");
+  await dialog.getByText("Comes back when you add the project").waitFor();
+  await button("Add").click();
   await map.getByText("Browser", { exact: true }).click();
   await unread.getByText("Review tab restoration").waitFor();
-  await page.getByText("Selection saved").waitFor({ state: "hidden" });
+  await button("Crashes").click();
+  await map.getByText("WebView.onTouchEvent").click();
+  assert(await start.isEnabled());
 });
 
 // Each subject has its page and its address, on a computer and on a phone.
@@ -62,9 +76,6 @@ await proveDemo(async (demo) => {
   const title = (name) =>
     map.getByRole("heading", { level: 1, name, exact: true });
   const content = {
-    "Local projects": map.getByRole("heading", {
-      name: /^Projects .* selected/,
-    }),
     Agents: map.getByLabel("Default orchestrator"),
     Devices: map.getByText("has no address for other devices yet"),
     Updates: map.getByRole("heading", { name: /^Version/ }),
@@ -83,7 +94,7 @@ await proveDemo(async (demo) => {
   assert.equal(await button("Settings").count(), 0);
 
   for (const name of names) {
-    const address = "#" + name.toLowerCase().replace(" ", "-");
+    const address = "#" + name.toLowerCase();
     await button(name).click();
     assert.equal(new URL(page.url()).hash, address);
     await page.reload();
@@ -113,11 +124,14 @@ await proveDemo(async (demo) => {
   await tool.waitFor();
   assert.equal(await tool.inputValue(), "orca");
 
-  // The address from before the pages were split.
-  await page.goto(base + "/?demo#settings");
-  await title("Local projects").waitFor();
-  await page.reload();
-  await title("Local projects").waitFor();
+  // The addresses of the pages that are gone.
+  for (const address of ["#settings", "#local-projects"]) {
+    await button("Agents").click();
+    await page.goto(base + "/?demo" + address);
+    await title("Projects").waitFor();
+    await page.reload();
+    await title("Projects").waitFor();
+  }
 
   // The mark beside Updates goes away with the update.
   await button("Updates").click();

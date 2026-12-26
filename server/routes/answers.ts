@@ -11,7 +11,7 @@ export const answers: Routes = ({ directory, services }) => [
     async answer({ query }) {
       const id = query.get("id");
       const catalog = await directory();
-      // The catalog has no agent of a hidden project.
+      // The catalog has no agent of a removed project.
       const agent = catalog.agents.find((a) => a.id === id);
       const tool = services.orchestrators.find(
         (o) => o.id === agent?.orchestrator,

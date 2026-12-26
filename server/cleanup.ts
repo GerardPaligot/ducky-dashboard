@@ -158,7 +158,8 @@ async function findRepositories(catalog: Catalog, projects: Projects) {
   await Promise.all(
     catalog.sources.map(async (source) => {
       if (!source.git) return;
-      const { id, name, enabled } = source.project;
+      const { enabled } = source;
+      const { id, name } = source.project;
       if (!isAbsolute(id)) {
         if (enabled)
           errors.push({
@@ -564,7 +565,7 @@ async function checkRepository(
       keep: row.main
         ? "It is the main checkout."
         : linked.has(id) || catalog.sources.some((s) => s.project.id === id)
-          ? "A project in Ducky uses it."
+          ? "A project in Ducky or in an agent tool uses it."
           : id === own
             ? "Ducky follows this checkout."
             : folders.some((path) => path !== id && inside(path, id))
@@ -804,7 +805,7 @@ export function removeWorktree(
       return kept(
         found.errors.length
           ? "Ducky could not read all the projects, so it kept this worktree. Try again."
-          : "Git does not list this worktree in an enabled project. Refresh the page.",
+          : "Git does not list this worktree in a project of Ducky. Refresh the page.",
       );
     const reason =
       refusal(row, request) ??

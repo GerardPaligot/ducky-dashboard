@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync } from "node:fs";
+import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { z } from "zod";
 import { orchestratorId } from "../shared/schema/tools.ts";
@@ -56,6 +57,7 @@ const services = {
   failures,
   shared: true,
   dbPath,
+  home: homedir(),
   orchestrators: [...new Set(chosen.data)].map((id) => create[id]()),
   sendPush,
   updates: openUpdates({

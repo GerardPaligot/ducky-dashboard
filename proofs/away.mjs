@@ -24,6 +24,7 @@ const git = (...args) =>
     { cwd: checkout },
   );
 git("init", "-q", "-b", "main");
+git("remote", "add", "origin", "https://github.com/example/app.git");
 await writeFile(join(checkout, "Tab.kt"), "one\ntwo\n");
 git("add", ".");
 git("commit", "-qm", "base");
@@ -82,6 +83,7 @@ const { local, remote, observe } = createDucky(
     async readSources() {
       return { tasks: [], prs: [{ ...pr }], issues: [], errors: {} };
     },
+    home: checkout,
     arrived: async () => false,
     async readPRState() {
       return "OPEN";
@@ -110,7 +112,9 @@ const post = async (path, body) =>
       body: JSON.stringify(body),
     })
   ).json();
-await post("/api/selection", { ids: [checkout], listed: [checkout] });
+assert.deepEqual(await post("/api/projects", { sourceId: checkout }), {
+  ok: true,
+});
 await observe();
 
 const browser = await chromium.launch({ channel: "chrome" });
@@ -147,9 +151,10 @@ try {
   await button("Pair device").click();
   // No page is empty here, and Devices says what only the Mac can do.
   const main = page.getByRole("main");
-  await button("Local projects").click();
-  await main.getByRole("checkbox", { name: /App/ }).waitFor();
-  await shot(page, "local-projects");
+  await button("Projects").click();
+  const project = main.getByRole("region", { name: "App", exact: true });
+  await project.getByRole("button", { name: "Remove from Ducky" }).waitFor();
+  await shot(page, "projects");
   await button("Agents").click();
   await main.getByLabel("Default orchestrator").waitFor();
   await main.getByRole("switch", { name: /Start planned agents/ }).waitFor();
@@ -238,7 +243,7 @@ try {
   await button("Turn off").click();
   await button("Turn on notifications").waitFor();
 
-  // Hiding a project also hides what its agents did.
+  // Removing a project also hides what its agents did.
   const history = async () =>
     (await (await fetch(mac + "/api/snapshot")).json()).activity.map(
       (a) => a.item,
@@ -246,7 +251,7 @@ try {
   phoneAgent.status = "waiting";
   await observe();
   assert.deepEqual(await history(), ["Agent:a1", "example/app#7"]);
-  await post("/api/selection", { ids: [], listed: [checkout] });
+  await post("/api/projects/remove", { sourceId: checkout });
   assert.deepEqual(await history(), ["example/app#7"]);
   assert.deepEqual(failures, []);
   console.log("notification, since you left, Paseo link and changes work");

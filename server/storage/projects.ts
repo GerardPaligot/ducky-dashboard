@@ -180,7 +180,7 @@ export function openProjects(path: string) {
         .get(requestId);
       return row && assignment.parse(JSON.parse(z.string().parse(row.record)));
     },
-    // What Ducky started without a click, from a plan or a workflow. Those of hidden
+    // What Ducky started without a click, from a plan or a workflow. Those of removed
     // projects too, because their agents still run.
     unattended(): Assignment[] {
       return db
@@ -335,26 +335,21 @@ export function openProjects(path: string) {
       else db.prepare("DELETE FROM agentAccounts WHERE agentId=?").run(agentId);
     },
     close: () => db.close(),
+    // The projects in Ducky, always in the same order.
     enabled() {
       return new Set(
         db
-          .prepare("SELECT id FROM selection")
+          .prepare("SELECT id FROM selection ORDER BY id")
           .all()
           .map((row) => z.string().parse(row.id)),
       );
     },
-    // Only replaces what the dashboard listed: a tool that is down, or an id that
-    // is not adopted yet, keeps its selection.
-    select(ids: string[], listed: string[]) {
-      transaction(() => {
-        const remove = db.prepare("DELETE FROM selection WHERE id=?");
-        for (const id of listed) remove.run(id);
-        const add = db.prepare("INSERT OR IGNORE INTO selection VALUES (?)");
-        for (const id of ids) add.run(id);
-      });
-    },
     enable(id: string) {
-      this.select([id], []);
+      db.prepare("INSERT OR IGNORE INTO selection VALUES (?)").run(id);
+    },
+    // Its links, bots, workflow and launches stay for when it is added again.
+    disable(id: string) {
+      db.prepare("DELETE FROM selection WHERE id=?").run(id);
     },
     adoptPaths(roots: Map<string, string>, workspaces: Map<string, string>) {
       const pending = db
@@ -413,7 +408,7 @@ export function openProjects(path: string) {
         .all()
         .map(fromRow);
     },
-    // Those of disabled projects too, which `list` leaves out.
+    // Those of removed projects too, which `list` leaves out.
     all() {
       return db.prepare("SELECT * FROM projects").all().map(fromRow);
     },

@@ -45,12 +45,16 @@ export const proveDemo = (run) =>
     const { page, base, dialog, button, requests } = demo;
     await page.goto(base + "/?demo");
     await page.evaluate(() => document.fonts.ready);
-    const addProject = async (tracker) => {
+    const pickFolder = (name) =>
+      dialog
+        .getByRole("button", { name: new RegExp(`^${name} Git repository`) })
+        .click();
+    // Links more tasks to the project whose folder has this name.
+    const addProject = async (tracker, folder = "android") => {
       await button("Add project").click();
-      // The demo's owner is not DuckDuckGo, so its tasks start as GitHub Issues.
-      assert(await dialog.getByLabel("GitHub Issues").isChecked());
+      await pickFolder(folder);
       await dialog.getByLabel(tracker, { exact: true }).check();
     };
-    await run({ ...demo, addProject });
+    await run({ ...demo, addProject, pickFolder });
     assert.deepEqual(requests, []);
   });

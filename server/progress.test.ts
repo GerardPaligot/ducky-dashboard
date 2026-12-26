@@ -1,4 +1,5 @@
 import { checkout } from "./fixture.ts";
+import { enable } from "./prepared.fixture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -313,10 +314,7 @@ test("A project without Git has nothing to push", async (t) => {
   );
   const s = await serve(t, f);
   const hidden = f.paseo.projects[1].path;
-  await s.post("selection", {
-    ids: [f.root, hidden],
-    listed: [f.root, hidden],
-  });
+  enable(f.state.dbPath, hidden);
   assert.equal(await label(s, "plain"), "Finished");
   // The fixture is a real folder that Git does not know.
   assert.throws(() =>

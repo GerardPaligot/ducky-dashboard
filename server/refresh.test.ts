@@ -301,10 +301,7 @@ async function world(
       },
       body: JSON.stringify(body),
     });
-  assert.equal(
-    (await post("selection", { ids: [f.root], listed: [f.root] })).status,
-    200,
-  );
+  assert.equal((await post("projects", { sourceId: f.root })).status, 200);
   return {
     f,
     add,
@@ -392,7 +389,7 @@ test("Three requests at once and the check of each minute start the commands onc
   const s = await world(t, 2, { shared: true });
   await s.get();
   await s.arrived();
-  await s.post("selection", { ids: [s.f.root], listed: [s.f.root] });
+  await s.post("projects", { sourceId: s.f.root });
   const before = s.listings();
   const answers = await Promise.all([s.get(), s.get(), s.get(), s.observe()]);
   // The answer to the change lists the agents too.
@@ -408,7 +405,7 @@ test("The next answer after a change includes it", async (t) => {
   // Nothing says that something changed, so the last result is still good.
   assert.equal((await s.get()).agents.length, 2);
   assert.equal((await s.get("snapshot?now")).agents.length, 3);
-  await s.post("selection", { ids: [], listed: [s.f.root] });
+  await s.post("projects/remove", { sourceId: s.f.root });
   assert.equal((await s.get()).agents.length, 0);
 });
 

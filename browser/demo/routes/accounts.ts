@@ -7,6 +7,7 @@ import {
   type OrchestratorId,
   type Provider,
 } from "../../../shared/schema/tools.ts";
+import { android } from "../data/projects.ts";
 import { type Call, type Route } from "../route.ts";
 import { changed } from "../state.ts";
 
@@ -38,8 +39,8 @@ const place = (
 ) => [sourceId, orchestrator, provider].join(" ");
 
 const defaults = new Map([
-  [place("mobile", "paseo", "claude"), "claude"],
-  [place("mobile", "orca", "claude"), "system"],
+  [place(android, "paseo", "claude"), "claude"],
+  [place(android, "orca", "claude"), "system"],
 ]);
 
 export const accounts: Route[] = [
@@ -51,7 +52,7 @@ export const accounts: Route[] = [
       const provider = query.get("provider") as Provider;
       // A run always starts in the same project here.
       const sourceId =
-        query.get("project") ?? (query.has("run") ? "mobile" : undefined);
+        query.get("project") ?? (query.has("run") ? android : undefined);
       return {
         accounts: known[orchestrator][provider],
         sourceId,

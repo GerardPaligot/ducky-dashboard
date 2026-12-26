@@ -387,7 +387,7 @@ await prove(async (tools) => {
     sources: [
       {
         ...{ id: root, name: "App", repository: "example/app" },
-        ...{ orchestrators: ["paseo"], enabled: true, canStart: true },
+        ...{ orchestrators: ["paseo"], canStart: true },
         ...{ workspaceCount: 1, workspaces: [{ id: root, name: "Base" }] },
       },
     ],

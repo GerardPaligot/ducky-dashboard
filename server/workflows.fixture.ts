@@ -281,7 +281,6 @@ export async function world(
     const answer = await ducky.post(path, body);
     assert.equal(answer.status, 200, JSON.stringify(answer.body));
   };
-  await post("selection", { ids: [root], listed: [root] });
   await post("projects", {
     ...{ sourceId: root, workspaceId: root, tasks: { tracker: "github" } },
   });

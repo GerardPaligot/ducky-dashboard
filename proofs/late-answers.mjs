@@ -51,14 +51,14 @@ await prove(async (tools) => {
   await pickBot("Builder");
   await button("Launch agent").click();
   await launch.asked;
-  await leave("#local-projects");
+  await leave("#agents");
   await dialog.waitFor({ state: "hidden" });
   const reread = page.waitForRequest("**/api/snapshot");
   launch.release();
   await toast.getByText("Agent launched").waitFor();
   await reread;
   // The page that the owner went to stays, without a dialog over it.
-  assert.equal(new URL(page.url()).hash, "#local-projects");
+  assert.equal(new URL(page.url()).hash, "#agents");
   assert.equal(await dialog.count(), 0);
 
   list([plan]);
@@ -71,7 +71,7 @@ await prove(async (tools) => {
   await map.getByText("Sample plan").click();
   await dialog.getByRole("button", { name: "Start now" }).click();
   await start.asked;
-  await leave("#local-projects");
+  await leave("#agents");
   await dialog.waitFor({ state: "hidden" });
   start.release();
   await toast.getByText("This agent already started.").waitFor();

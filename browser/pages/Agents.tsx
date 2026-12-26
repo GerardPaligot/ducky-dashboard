@@ -38,6 +38,7 @@ function Agents() {
 export const agents: View<"Agents"> = {
   name: "Agents",
   icon: Bot,
+  group: "Configuration",
   hasAddress: true,
   Content: Agents,
 };
