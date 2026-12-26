@@ -88,6 +88,18 @@ export const profiles = [
     review: "posts",
   },
   {
+    id: "architecture-reviewer",
+    label: "Architecture reviewer",
+    job: "Review the architecture",
+    bot: "Architecture reviewer",
+    picture: "shell",
+    description:
+      "Compare the pull request with its design and the rules of the project, without editing code.",
+    requiresPR: true,
+    edits: false,
+    review: "posts",
+  },
+  {
     id: "tester",
     label: "PR tester",
     job: "Test a pull request",

@@ -79,3 +79,12 @@
   max-width: 100%;
   overflow-wrap: anywhere;
 }
+.opinion {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--stroke);
+}
+.opinion h4 {
+  font-size: 13px;
+  font-weight: 600;
+}

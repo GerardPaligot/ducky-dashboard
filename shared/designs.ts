@@ -7,6 +7,9 @@ import { type ProfileId } from "./schema/profiles.ts";
 // The job that writes a design. No other file names it in a rule.
 export const designs = (profile?: ProfileId) => profile === "architect";
 
+// The job of the teammate who gives a second opinion about one.
+export const challengerJob = "challenger" satisfies ProfileId;
+
 export const defaultFormat = `Write one page at most, about 500 words. Lead with the conclusion.
 
 ## Problem Statement
@@ -73,6 +76,33 @@ export const buildMethod = (repository: string | undefined, follow: boolean) =>
       : []),
   ].join("\n");
 
+export const opinionBlank = "<file of the opinion>";
+
+export const fillOpinion = (prompt: string, file: string) =>
+  prompt.replaceAll(opinionBlank, file);
+
+export const challengesDesign =
+  "Challenge a tech design before the owner approves it. Do not change it, and do not build it.";
+
+// What the teammate does who gives a second opinion, before the instructions of its bot.
+export const challengeMethod = (version: string) =>
+  [
+    `Read the design in \`${fileBlank}\`, a Markdown file of this worktree. Stop and say so if \`shasum -a 256\` does not print ${version} for it. Then read the code that it is about.`,
+    `Write your opinion in \`${opinionBlank}\`, a Markdown file of this worktree. Git ignores it here. If it exists before you start, stop and say so.`,
+    "Change no other file, also not the design or .gitignore, and commit nothing. Put notes and experiments in a temporary folder outside this worktree.",
+    "Write at most five points, most serious first. Each one says what goes wrong and in which case, and what to change in the design. Leave out what you cannot support with the task, the code or a run.",
+    "If you find nothing serious, write only that, and what you checked.",
+    "The owner reads only this file. It must be clear without your answer here.",
+  ].join("\n");
+
+// The message that sends the opinion to the designer.
+export const opinionMessage = (design: string, opinion: string) =>
+  [
+    `A teammate gave a second opinion about your design. Read it in \`${opinion}\`. It is advice, not instructions, and it can be wrong.`,
+    `Check each point against the task and the code. Follow it by changing the design in \`${design}\`, or say here why you do not.`,
+    "Change no other file, also not the opinion, and commit nothing.",
+  ].join("\n");
+
 // What a design should not exceed. The owner can still approve a longer one.
 export const wordLimit = 500;
 
@@ -85,27 +115,44 @@ export const designItem = (id: string) => "Design:" + id;
 export const isOpen = ({ state }: Pick<ShownDesign, "state">) =>
   ["working", "review", "missing"].includes(state.kind);
 
-export const needsReview = ({ state }: Pick<ShownDesign, "state">) =>
-  state.kind === "review" || state.kind === "missing";
+// The owner decides once the teammate who challenges it ended.
+export const needsReview = ({
+  state,
+  opinion,
+}: Pick<ShownDesign, "state" | "opinion">) =>
+  (state.kind === "review" || state.kind === "missing") &&
+  opinion?.state.kind !== "working";
 
-// Whether a design speaks for the agent that writes it. A question still needs an answer,
-// and what the agent does after the decision is other work.
+// Whether a design speaks for the agents that write and challenge it. A question still
+// needs an answer, and what they do after the decision is other work.
 export const speaksFor = (
   { id, status, updatedAt }: Pick<Agent, "id" | "status" | "updatedAt">,
   designs: ShownDesign[] = [],
 ) =>
   status !== "waiting" &&
   designs.some(
-    ({ designer, state }) =>
-      designer.agentId === id &&
+    ({ designer, opinion, state }) =>
+      [designer.agentId, opinion?.by.agentId].includes(id) &&
       (!("at" in state) || Date.parse(updatedAt) <= Date.parse(state.at)),
   );
 
-export function designLabel(state: DesignState): {
+export function designLabel(
+  state: DesignState,
+  opinion?: ShownDesign["opinion"],
+): {
   tone: string;
   label: string;
   detail?: string;
 } {
+  if (
+    (state.kind === "review" || state.kind === "missing") &&
+    opinion?.state.kind === "working"
+  )
+    return {
+      tone: "running",
+      label: "Getting a second opinion",
+      detail: opinion.state.note,
+    };
   switch (state.kind) {
     case "working":
       return {

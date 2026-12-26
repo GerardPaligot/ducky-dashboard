@@ -154,6 +154,52 @@ test("A design speaks for its designer, except for a question and for later work
   assert.ok(!speaksFor({ id: "a", status: "done", updatedAt: at }));
 });
 
+test("While a teammate challenges a design, it runs, and speaks for the teammate too", () => {
+  const review = states[2];
+  const asked = (kind: "working" | "ready") => ({
+    ...{ id: projectId, version, state: { kind } },
+    by: { agentId: "b", orchestrator: "paseo" as const },
+  });
+  const design = (kind: "working" | "ready"): ShownDesign => ({
+    ...{ id: projectId, projectId, taskId: "1", title: "Task" },
+    ...{ path: "specs/task.md", createdAt: at, state: review },
+    designer: { agentId: "a", orchestrator: "paseo" },
+    opinion: asked(kind),
+    builder: { requestId: projectId },
+  });
+  assert.equal(needsReview(design("working")), false);
+  assert.equal(needsReview(design("ready")), true);
+  const label = (kind: "working" | "ready") => designLabel(review, asked(kind));
+  assert.equal(label("working").label, "Getting a second opinion");
+  assert.equal(label("working").tone, "running");
+  assert.equal(label("ready").label, "Design to review");
+  const agent = { id: "b", status: "done" as const, updatedAt: at };
+  assert.ok(speaksFor(agent, [design("ready")]));
+  assert.ok(!speaksFor({ ...agent, id: "c" }, [design("ready")]));
+});
+
+test("A teammate challenges one version of the design, and writes only its opinion", () => {
+  const text = prompt({
+    ...{ profile: "challenger", design: { kind: "challenge", version } },
+    bot: { id: projectId, instructions: "Of the bot." },
+    instructions: "Look at the data.",
+  });
+  for (const rule of [
+    /^[/$]dstack:interrogate Challenge a tech design before the owner approves it\. Do not change it/,
+    new RegExp(`\`<file of the design>\`.*Stop.*shasum -a 256.*${version}`),
+    /Write your opinion in `<file of the opinion>`.*Git ignores it/,
+    /Change no other file, also not the design or \.gitignore, and commit nothing/,
+    /at most five points, most serious first\. .*what goes wrong and in which case, and what to change/,
+    /If you find nothing serious, write only that/,
+    /Of the bot\.\nThe direction of the owner:\nLook at the data\.$/,
+  ])
+    assert.match(text, rule);
+  assert.doesNotMatch(
+    text,
+    /worktree starts at|shared with other agents|git merge/,
+  );
+});
+
 test("The label of a design says when it waits for the owner", () => {
   assert.deepEqual(
     states.map((state) => designLabel(state).label),

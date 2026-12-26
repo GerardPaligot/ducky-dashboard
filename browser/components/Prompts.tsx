@@ -7,7 +7,7 @@ import {
   promptLimit,
   type NextSteps,
 } from "../../shared/schema/launch.ts";
-import { Blanks } from "./NextSteps.tsx";
+import { Added, Blanks } from "./NextSteps.tsx";
 
 export type Prompt = {
   id: string;
@@ -58,19 +58,6 @@ const shorten: Record<string, string> = {
     "the direction, the format of the design or the instructions of its bot.",
   start: "your instructions, or those of the bot.",
 };
-
-// What Ducky fills in once the work reaches it.
-function filled(prompts: Prompt[]) {
-  const design = prompts.some((p) => p.id === "design");
-  const parts = [
-    ...(design ? ["the name of the file of the design"] : []),
-    ...(prompts.length > (design ? 2 : 1)
-      ? ["the number of the pull request", "its commit", "the findings"]
-      : []),
-  ];
-  const last = parts.pop();
-  return parts.length ? parts.join(", ") + " and " + last : last;
-}
 
 export const LongPrompts = ({
   prompts,
@@ -167,11 +154,7 @@ export function Prompts({
           </Tabs.Panel>
         ))}
       </Tabs.Root>
-      {prompts.length > 1 && (
-        <small>
-          Ducky adds only what is marked in the prompts: {filled(prompts)}.
-        </small>
-      )}
+      <Added prompts={prompts.map((p) => p.text)} />
       {waiting && <small role="status">{waiting}</small>}
     </div>
   );

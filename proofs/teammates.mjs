@@ -31,7 +31,7 @@ await proveDemo(async (demo) => {
   assert.equal(await dialog.getByLabel(/^Pull request/).count(), 0);
   // Only the bots that can do it are there, and the owner chooses between them.
   const who = dialog.getByRole("group", { name: "Who takes this task?" });
-  assert.equal(await who.getByRole("radio").count(), 2);
+  assert.equal(await who.getByRole("radio").count(), 3);
   assert.equal(await who.getByRole("radio", { checked: true }).count(), 0);
   assert(await button("Start agent").isDisabled());
   await dialog.getByText("Choose a teammate.", { exact: true }).waitFor();
@@ -131,8 +131,8 @@ await proveDemo(async (demo) => {
   for (const value of ["dark", "light"]) {
     await useTheme(page, value);
     const all = await colors(dialog.locator(".bot-pictures"));
-    assert.equal(all.length, 15);
-    assert.equal(new Set(all).size, 15);
+    assert.equal(all.length, 16);
+    assert.equal(new Set(all).size, 16);
     for (const picture of await dialog
       .locator(".bot-pictures .bot-picture")
       .all())

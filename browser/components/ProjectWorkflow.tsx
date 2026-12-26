@@ -1,5 +1,6 @@
 import { Plus, X } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
+import { reviewsArchitecture } from "../../shared/architecture.ts";
 import { botsOf } from "../../shared/bots.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
 import { profileOf } from "../../shared/schema/profiles.ts";
@@ -101,6 +102,15 @@ export function ProjectWorkflow({
           job={jobs[0]}
           create={() => show({ kind: "editBot", project, job: jobs[0] })}
         />
+      );
+    const comparing = reviewers.filter((b) => reviewsArchitecture(b.job));
+    if (id === "review" && comparing.length)
+      return (
+        <p>
+          {new Intl.ListFormat("en").format(comparing.map((b) => b.name))}{" "}
+          {comparing.length > 1 ? "start" : "starts"} only for a task with a
+          design, unless you choose otherwise when you start the task.
+        </p>
       );
     if (id === "fix" && workflow.fix) {
       if (!reviewers.length)

@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
+import { reviewsArchitecture } from "../../shared/architecture.ts";
 import { deletedBot, namesake, withBots } from "../../shared/bots.ts";
 import { chatJob } from "../../shared/chat.ts";
 import { taskWriters } from "../../shared/launch.ts";
@@ -91,6 +92,10 @@ export function openBots(path: string) {
         )
           raiseFormat(db, 6);
         if (saved.some((b) => b.format !== undefined)) raiseFormat(db, 7);
+        if (
+          saved.some((b) => reviewsArchitecture(b.job) || b.picture === "shell")
+        )
+          raiseFormat(db, 8);
         saved.forEach(write);
       });
     },

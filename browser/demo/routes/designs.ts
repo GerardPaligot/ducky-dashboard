@@ -3,6 +3,7 @@ import {
   designItem,
   isOpen,
   needsReview,
+  opinionMessage,
 } from "../../../shared/designs.ts";
 import { sameBot } from "../../../shared/bots.ts";
 import { type Agent } from "../../../shared/schema/agents.ts";
@@ -12,9 +13,17 @@ import {
   type DesignState,
   type ShownDesign,
 } from "../../../shared/schema/designs.ts";
+import { type Activity } from "../../../shared/schema/activity.ts";
 import { type Snapshot } from "../../../shared/schema/snapshot.ts";
+import { settledSteps } from "../../../shared/workflows.ts";
 import { ago } from "../data/basics.ts";
-import { pathOf, records, versionOf, type Record } from "../data/designs.ts";
+import {
+  opinionPathOf,
+  pathOf,
+  records,
+  versionOf,
+  type Record,
+} from "../data/designs.ts";
 import { work } from "../data/folders.ts";
 import { Refusal, type Call, type Route } from "../route.ts";
 import { change, read } from "../state.ts";
@@ -32,11 +41,24 @@ One new button on the page of a recipe. No API changes.
 Where does the button go? Recommended: next to **Save**.
 `;
 
+const thoughts = `1. **The button is easy to miss on a phone.** The page of a recipe is long, so a reader at the
+   bottom does not see it. Keep the button on screen while the page scrolls.
+
+I checked the page of a recipe on a phone. I found no other serious problem.
+`;
+
 const launchOf = (id: string, { assignments }: Snapshot) =>
   assignments!.find((a) => a.requestId === id)!;
 
 const designerOf = ({ design }: Record, data: Snapshot) =>
   data.agents.find((a) => a.id === launchOf(design.id, data).agentId);
+
+const teammateOf = ({ design }: Record, data: Snapshot) => {
+  const last = design.opinions?.at(-1);
+  return (
+    last && data.agents.find((a) => a.id === launchOf(last.id, data).agentId)
+  );
+};
 
 const busy = (agent?: Agent) =>
   !agent || agent.status === "running" || agent.status === "waiting";
@@ -57,13 +79,30 @@ function stateOf(record: Record, data: Snapshot): DesignState {
     : { kind: "missing", reason: "The designer ended without a file." };
 }
 
+function opinionOf(record: Record, data: Snapshot): ShownDesign["opinion"] {
+  const last = record.design.opinions?.at(-1);
+  if (!last) return;
+  const { id, version, message } = last;
+  const { agentId, botId, orchestrator } = launchOf(id, data);
+  return {
+    ...{ id, version, by: { agentId, botId, orchestrator } },
+    state: busy(teammateOf(record, data))
+      ? { kind: "working" }
+      : record.opinion
+        ? { kind: "ready" }
+        : { kind: "missing", reason: "The teammate ended without an opinion." },
+    sentAt: message && launchOf(message, data).createdAt,
+  };
+}
+
 function shown(record: Record, data: Snapshot): ShownDesign {
-  const { build, bots: _, end: __, ...design } = record.design;
+  const { build, bots: _, end: __, opinions: ___, ...design } = record.design;
   const { agentId, botId, orchestrator } = launchOf(design.id, data);
   return {
     ...design,
     state: stateOf(record, data),
     designer: { agentId, botId, orchestrator },
+    opinion: opinionOf(record, data),
     builder: { requestId: build.requestId, botId: build.bot?.id },
   };
 }
@@ -77,10 +116,14 @@ function find(id: string) {
   return record;
 }
 
+const challenging = "A teammate gives a second opinion. Wait until it ends.";
+
+const drawing = "The designer is working. Wait until it ends.";
+
 function detail(record: Record): DesignDetail {
   const data = read();
-  const { design, file } = record;
-  const { end, path } = design;
+  const { design, file, opinion } = record;
+  const { end, opinions, path } = design;
   const seen = shown(record, data);
   const open = isOpen(seen);
   return {
@@ -90,11 +133,21 @@ function detail(record: Record): DesignDetail {
       end?.kind === "approved"
         ? { text: end.text, version: end.version, at: end.at }
         : undefined,
+    opinion:
+      opinion && seen.opinion?.state.kind === "ready"
+        ? {
+            ...{ text: opinion, version: versionOf(opinion) },
+            message: opinionMessage(path, opinions!.at(-1)!.path),
+            unsendable: seen.state.kind === "working" ? drawing : undefined,
+          }
+        : undefined,
     file: `${work}/recipes-worktrees/${path.slice("specs/".length, -".md".length)}/${path}`,
     blocked:
       seen.state.kind === "working"
-        ? "The designer is working. Wait until it ends."
-        : undefined,
+        ? drawing
+        : seen.opinion?.state.kind === "working"
+          ? challenging
+          : undefined,
     notes: !open
       ? []
       : design.bots.flatMap((saved) => {
@@ -105,17 +158,16 @@ function detail(record: Record): DesignDetail {
   };
 }
 
-// The designer ends, with a file unless the owner stopped it.
-const finish = (record: Record) =>
+// An agent ends, and then its file is there, unless the owner stopped it.
+const finish = (id: string, write: () => Activity[]) =>
   change((data) => {
-    const agent = designerOf(record, data);
+    const agent = data.agents.find((a) => a.id === id);
     if (agent?.status !== "running") return data;
-    const { id, title } = record.design;
-    record.file = written(title);
+    const news = write();
     return {
       ...data,
       agents: data.agents.map((a) =>
-        a.id === agent.id
+        a.id === id
           ? {
               ...a,
               status: "done",
@@ -125,18 +177,23 @@ const finish = (record: Record) =>
             }
           : a,
       ),
-      activity: [
-        {
-          id: Date.now(),
-          at: ago(0),
-          kind: "design-ready",
-          item: designItem(id),
-          title,
-        },
-        ...(data.activity ?? []),
-      ],
+      activity: [...news, ...(data.activity ?? [])],
     };
   });
+
+// The designer writes for a while.
+function draw(record: Record, text: string) {
+  const { id, title } = record.design;
+  setTimeout(finish, 4000, designerOf(record, read())!.id, () => {
+    record.file = text;
+    return [
+      {
+        ...{ id: Date.now(), at: ago(0), kind: "design-ready", title },
+        item: designItem(id),
+      },
+    ];
+  });
+}
 
 function begin({ request, build }: Extract<DesignRequest, { type: "start" }>) {
   const known = records.find((r) => r.design.id === request.requestId);
@@ -163,7 +220,74 @@ function begin({ request, build }: Extract<DesignRequest, { type: "start" }>) {
   if (earlier >= 0) records.splice(earlier, 1);
   records.unshift(record);
   change((data) => startAgent(data, request));
-  setTimeout(finish, 4000, record);
+  draw(record, written(title));
+}
+
+function challenge({
+  id,
+  request,
+}: Extract<DesignRequest, { type: "challenge" }>) {
+  const record = find(id);
+  const { design } = record;
+  const { requestId } = request;
+  const answer = () => ({ assignment: launchOf(requestId, read()) });
+  if (design.opinions?.some((o) => o.id === requestId)) return answer();
+  const { opinion, state } = shown(record, read());
+  if (opinion?.state.kind === "working") throw new Refusal(409, challenging);
+  if (
+    request.design?.kind !== "challenge" ||
+    state.kind !== "review" ||
+    state.version !== request.design.version
+  )
+    throw new Refusal(
+      409,
+      "The design changed since the page showed it. Read it again.",
+    );
+  record.opinion = undefined;
+  design.opinions = [
+    ...(design.opinions ?? []),
+    {
+      ...{ id: requestId, version: state.version },
+      path: opinionPathOf(design.path),
+    },
+  ];
+  const { workspaceId } = launchOf(id, read());
+  change((data) => startAgent(data, { ...request, worktreeId: workspaceId }));
+  setTimeout(finish, 4000, teammateOf(record, read())!.id, () => {
+    record.opinion = thoughts;
+    return [];
+  });
+  return answer();
+}
+
+function send({
+  id,
+  requestId,
+  version,
+  message,
+}: Extract<DesignRequest, { type: "send" }>) {
+  const record = find(id);
+  const { design, opinion } = record;
+  const last = design.opinions?.at(-1);
+  if (last?.message !== requestId) {
+    if (!last || last.message || !opinion || versionOf(opinion) !== version)
+      throw new Refusal(409, "The opinion changed. Read it again.");
+    last.message = requestId;
+    const { agentId, orchestrator, profile, projectId, provider, taskId } =
+      launchOf(id, read());
+    change((data) =>
+      startAgent(data, {
+        ...{ requestId, projectId, taskId, orchestrator, profile, provider },
+        ...{ existingAgentId: agentId, instructions: "", prompt: message },
+      }),
+    );
+    draw(
+      record,
+      record.file +
+        "\n## After the second opinion\nThe first point is right, and the design now follows it.\n",
+    );
+  }
+  return { assignment: launchOf(requestId, read()) };
 }
 
 function decide({
@@ -181,8 +305,9 @@ function decide({
         ? "This design was stopped, so nothing can start from it. Start the task again."
         : "The builder already started from this design.",
     );
-  if (!end && !needsReview({ state }))
-    throw new Refusal(409, "The designer is working. Wait until it ends.");
+  const opinion = opinionOf(record, read());
+  if (!end && !needsReview({ state, opinion }))
+    throw new Refusal(409, state.kind === "working" ? drawing : challenging);
   if (request.type === "skip") design.end = { kind: "skipped", at: ago(0) };
   else {
     if (!file || versionOf(file) !== request.version)
@@ -196,7 +321,15 @@ function decide({
   // The builder that started is not told.
   if (end) return change((data) => ({ ...data }));
   const { workspaceId } = launchOf(id, read());
-  change((data) => startAgent(data, { ...build, worktreeId: workspaceId }));
+  const { workflow } = build;
+  change((data) =>
+    startAgent(data, {
+      ...build,
+      worktreeId: workspaceId,
+      workflow:
+        workflow && settledSteps(workflow, design.end?.kind === "approved"),
+    }),
+  );
   return { assignment: read().assignments![0] };
 }
 
@@ -214,6 +347,10 @@ export const designs: Route[] = [
         case "start":
           begin(value);
           return { assignment: launchOf(value.request.requestId, read()) };
+        case "challenge":
+          return challenge(value);
+        case "send":
+          return send(value);
         case "stop": {
           const { design } = find(value.id);
           if (design.end && design.end.kind !== "stopped")

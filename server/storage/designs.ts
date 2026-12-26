@@ -4,6 +4,7 @@ import {
   design,
   type Design,
   type DesignEnd,
+  type Opinion,
 } from "../../shared/schema/designs.ts";
 
 // The designs of the tasks, each with the copy that the owner approved.
@@ -81,6 +82,10 @@ export function openDesigns(path: string) {
     setEnd(id: string, end?: DesignEnd) {
       const known = get(id);
       if (known) replace({ ...known, end });
+    },
+    setOpinions(id: string, opinions?: Opinion[]) {
+      const known = get(id);
+      if (known) replace({ ...known, opinions });
     },
     close: () => db.close(),
   };

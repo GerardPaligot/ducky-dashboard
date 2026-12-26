@@ -1,9 +1,11 @@
 import { isDeepStrictEqual } from "node:util";
 import { sameBot } from "../shared/bots.ts";
 import {
+  challengerJob,
   countWords,
   designs as isDesigner,
   isOpen,
+  opinionMessage,
 } from "../shared/designs.ts";
 import { launchBranch, worktreeReasons } from "../shared/launch.ts";
 import { agentOf, endOf } from "../shared/launches.ts";
@@ -21,14 +23,24 @@ import {
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { orchestratorNames } from "../shared/schema/tools.ts";
-import { canFollow } from "../shared/workflows.ts";
+import { canFollow, settledSteps } from "../shared/workflows.ts";
 import { type Agents } from "./agents.ts";
 import { isGone } from "./cleanup.ts";
 import { decisionOn } from "./decisions.ts";
-import { launch, noDefaultBranch, stepIds, type Planning } from "./launch.ts";
+import {
+  launch,
+  noDefaultBranch,
+  readyAgents,
+  stepIds,
+  type Planning,
+} from "./launch.ts";
 import { findLinked, hiddenIn } from "./linked.ts";
 import { uncheckedTools, unknownProject, unsureTools } from "./messages.ts";
-import { defaultBranch, type Catalog } from "./orchestrators/index.ts";
+import {
+  cleanCheckout,
+  defaultBranch,
+  type Catalog,
+} from "./orchestrators/index.ts";
 import { Refusal } from "./refusal.ts";
 import { ok, refuse, type Answer } from "./route.ts";
 import { type Services } from "./services.ts";
@@ -36,6 +48,7 @@ import {
   changedFiles,
   hiddenFiles,
   hideSpec,
+  nameOpinion,
   nameSpec,
   narrowRules,
   readSpec,
@@ -47,6 +60,10 @@ import { alone, findDesigned, hasCommits } from "./worktrees.ts";
 type Start = Extract<DesignRequest, { type: "start" }>;
 
 type Decision = Extract<DesignRequest, { type: "approve" | "skip" }>;
+
+type Challenge = Extract<DesignRequest, { type: "challenge" }>;
+
+type Send = Extract<DesignRequest, { type: "send" }>;
 
 // What is true about a design now.
 type Seen = {
@@ -79,6 +96,7 @@ const withoutDesign = (
 ): ApprovedLaunch => ({
   ...build,
   design: { kind: "without" },
+  workflow: build.workflow && settledSteps(build.workflow, false),
   instructions,
 });
 
@@ -100,6 +118,7 @@ export function createDesigns(
       projects,
       bots,
       workflows,
+      designs,
       catalog,
       directory,
       projectSnapshot,
@@ -110,8 +129,11 @@ export function createDesigns(
   const failed = ({ agentId }: Assignment, { agents }: Catalog) =>
     agents.find((a) => a.id === agentId)?.status === "failed" || undefined;
 
-  // What the designer does. Undefined once it ended.
-  function workOf(launch: Assignment, catalog: Catalog) {
+  const nameOf = (id: string | undefined, other: string) =>
+    bots.list().find((b) => b.id === id)?.name ?? other;
+
+  // What the designer or the teammate who challenges it does. Undefined once it ended.
+  function workOf(launch: Assignment, catalog: Catalog, who = "The designer") {
     const tool = orchestratorNames[launch.orchestrator];
     const errors = unsureTools(catalog);
     const working = (note?: string, unread?: true) => ({
@@ -123,7 +145,7 @@ export function createDesigns(
     if (hidden) return working(hidden.reason, true);
     const assignments = projects.allAssignments();
     const work = { agents: catalog.agents, assignments, errors };
-    // A message that Ducky sent to the designer is its work too.
+    // A message that Ducky sent to it is its work too.
     const last = assignments
       .filter(
         (a) =>
@@ -138,7 +160,7 @@ export function createDesigns(
     if (endOf(last, work) !== undefined) return;
     return working(
       agentOf(launch, work)?.status === "waiting"
-        ? `The designer has a question. Answer it in ${tool}.`
+        ? `${who} has a question. Answer it in ${tool}.`
         : undefined,
     );
   }
@@ -203,14 +225,56 @@ export function createDesigns(
     };
   }
 
+  const by = ({ agentId, botId, orchestrator }: Assignment) => ({
+    ...{ agentId, botId, orchestrator },
+  });
+
+  // The second opinion about a design. `text` once its teammate ended.
+  async function hear({ opinions }: Design, catalog: Catalog, place?: string) {
+    const last = opinions?.at(-1);
+    const launch = last && projects.assignment(last.id);
+    if (!launch) return;
+    const { id, message, path, version } = last;
+    const who = nameOf(launch.botId, "The teammate");
+    const shown = {
+      ...{ id, version, by: by(launch) },
+      sentAt: message && projects.assignment(message)?.createdAt,
+    };
+    const working = workOf(launch, catalog, who);
+    if (working) return { path, who, shown: { ...shown, state: working } };
+    const found = place ? await readSpec(place, path, who) : undefined;
+    if (found && "text" in found) {
+      const state = { kind: "ready" as const, failed: failed(launch, catalog) };
+      return { path, who, shown: { ...shown, state }, text: found };
+    }
+    const state = {
+      ...{ kind: "missing" as const, failed: failed(launch, catalog) },
+      reason:
+        found?.reason ??
+        "The worktree of this design is gone, and the opinion with it.",
+    };
+    return { path, who, shown: { ...shown, state } };
+  }
+
+  type Heard = Awaited<ReturnType<typeof hear>>;
+
   const show = (
-    { build, bots: _, end: __, direction: ___, ...design }: Design,
-    { agentId, botId, orchestrator }: Assignment,
+    {
+      build,
+      bots: _,
+      end: __,
+      direction: ___,
+      opinions: ____,
+      ...design
+    }: Design,
+    launch: Assignment,
     state: DesignState,
+    heard: Heard,
   ): ShownDesign => ({
     ...design,
     state,
-    designer: { agentId, botId, orchestrator },
+    designer: by(launch),
+    opinion: heard?.shown,
     builder: { requestId: build.requestId, botId: build.bot?.id },
   });
 
@@ -227,7 +291,8 @@ export function createDesigns(
     if (!projects.assignment(id)!.agentId) await linkedAgents(catalog);
     const launch = projects.assignment(id)!;
     const seen = await look(design, launch, catalog, project.sourceId);
-    return { design, launch, catalog, project, ...seen };
+    const heard = await hear(design, catalog, seen.place);
+    return { design, launch, catalog, project, heard, ...seen };
   }
 
   type Found = Awaited<ReturnType<typeof find>>;
@@ -243,8 +308,13 @@ export function createDesigns(
 
   // The files beside the design where Git shows nothing.
   async function extras({ design, place, project }: Found) {
+    const opinions = design.opinions?.map((o) => o.path);
     const files = place
-      ? await hiddenFiles(place, design.path, project.sourceId).catch(() => [])
+      ? (
+          await hiddenFiles(place, design.path, project.sourceId).catch(
+            () => [],
+          )
+        ).filter((name) => !opinions?.includes(name))
       : [];
     return files.length
       ? [
@@ -262,9 +332,18 @@ export function createDesigns(
     project,
     place,
     state,
+    heard,
   }: Found): Promise<string | undefined> {
+    // Ducky cannot tell which of the two did it.
+    const who = heard ? "An agent" : "The designer";
+    const asked = heard ? "the agent" : "the designer";
     const branch = launchBranch(design.build.requestId);
     if (state.kind === "working") return waitFor(state);
+    if (heard?.shown.state.kind === "working")
+      return (
+        heard.shown.state.note ??
+        `${heard.who} gives a second opinion in the worktree of this design. Wait until it ends, or stop it.`
+      );
     if (catalog.errors.length) return uncheckedTools(catalog);
     const linked = findLinked(projects, catalog, project.id);
     if ("status" in linked) return linked.body.error;
@@ -294,10 +373,10 @@ export function createDesigns(
         case worktreeReasons.occupied:
           return "Another agent works in the worktree of this design. Wait until it ends.";
         case hasCommits:
-          return "The designer made a commit, and it would be in the pull request. Undo it in the worktree, or ask the designer to, then try again.";
+          return `${who} made a commit, and it would be in the pull request. Undo it in the worktree, or ask ${asked} to, then try again.`;
         case worktreeReasons.dirty: {
           const files = await changedFiles(place);
-          return `The designer also changed ${files.length ? shortList(files) : "other files"}. Undo this in the worktree, or ask the designer to, then try again.`;
+          return `${who} also changed ${files.length ? shortList(files) : "other files"}. Undo this in the worktree, or ask ${asked} to, then try again.`;
         }
         default:
           return found.reason;
@@ -305,6 +384,31 @@ export function createDesigns(
     } catch (error) {
       return error instanceof Refusal ? error.message : unread;
     }
+  }
+
+  const decided = "The builder already started from this design.";
+
+  // Why the designer cannot get the opinion now. The launch checks it again.
+  async function whyUnsendable(found: Found) {
+    const { catalog, heard, launch, place, project, state } = found;
+    if (!isOpen({ state }))
+      return state.kind === "stopped" ? "This design was stopped." : decided;
+    if (heard?.shown.sentAt) return "This opinion was already sent.";
+    if (state.kind === "working") return waitFor(state);
+    if (catalog.errors.length) return uncheckedTools(catalog);
+    const linked = findLinked(projects, catalog, project.id);
+    if ("status" in linked) return linked.body.error;
+    const name = nameOf(launch.botId, "The designer");
+    const ready = await readyAgents(
+      projects,
+      project,
+      catalog,
+      projects.allAssignments(),
+    );
+    if (!ready.some((a) => a.id === launch.agentId))
+      return `${name} cannot take a message from Ducky now. Copy the opinion, and give it to ${name} in ${orchestratorNames[launch.orchestrator]}.`;
+    if (!place || !(await cleanCheckout(place)))
+      return "The worktree of this design has other changes. Undo them there, then try again.";
   }
 
   // The bots of the start that are not the same any more.
@@ -336,13 +440,19 @@ export function createDesigns(
 
   async function read(id: string): Promise<DesignDetail> {
     const found = await find(id);
-    const { design, launch, now, place, state } = found;
+    const { design, heard, launch, now, place, state } = found;
     const open = isOpen({ state });
+    const { path, text } = heard ?? {};
     const changed = state.kind === "approved" && state.changed;
     return {
-      design: show(design, launch, state),
+      design: show(design, launch, state, heard),
       now,
       approved: approvedOf(design),
+      opinion: text && {
+        ...text,
+        message: opinionMessage(design.path, path!),
+        unsendable: await whyUnsendable(found),
+      },
       file: place && `${place}/${design.path}`,
       blocked: open
         ? await whyBlocked(found)
@@ -436,7 +546,10 @@ export function createDesigns(
       await narrowRules(
         sourceId,
         base,
-        known.map((d) => d.path),
+        known.flatMap((d) => [
+          d.path,
+          ...(d.opinions ?? []).map((o) => o.path),
+        ]),
       );
       // Before the designer writes it, so that no command can ever add it.
       const visible = await hideSpec(sourceId, path, base);
@@ -466,6 +579,119 @@ export function createDesigns(
     return started;
   }
 
+  async function isChanged(place: string, path: string, version: string) {
+    const last = await readSpec(place, path);
+    return !("version" in last) || last.version !== version;
+  }
+
+  async function challenge(
+    { id, request }: Challenge,
+    askedAt: string,
+  ): Promise<Answer> {
+    const { design: part, requestId } = request;
+    const known = projects.assignment(requestId);
+    // The answer to an earlier request may have been lost.
+    if (known && designs.get(id)!.opinions?.some((o) => o.id === requestId))
+      return ok({ assignment: known });
+    const found = await find(id);
+    const { design, now, place, state } = found;
+    if (
+      part?.kind !== "challenge" ||
+      request.profile !== challengerJob ||
+      request.taskId !== design.taskId ||
+      request.projectId !== design.projectId ||
+      request.prNumber ||
+      request.existingAgentId ||
+      request.worktreeId
+    )
+      return refuse(400, "Check the teammate, then try again.");
+    const { version } = part;
+    if (now && now.version !== version && isOpen({ state }))
+      return refuse(
+        409,
+        "The design changed since the page showed it. Nothing was started. Read the new version, then ask again.",
+      );
+    if (state.kind !== "review")
+      return refuse(
+        409,
+        (isOpen({ state }) && (await whyBlocked(found))) ||
+          "Only a design that waits for you can get a second opinion.",
+      );
+    const blocked = await whyBlocked(found);
+    if (blocked)
+      return refuse(found.catalog.errors.length ? 502 : 409, blocked);
+    const earlier = design.opinions ?? [];
+    const path = await nameOpinion(
+      place!,
+      design.path,
+      earlier.map((o) => o.path),
+    );
+    // Before the teammate writes it, so that no command can ever add it.
+    const visible = await hideSpec(place!, path, "HEAD");
+    if (visible) return refuse(409, visible);
+    return start({ ...request, worktreeId: place }, found.catalog, {
+      askedAt,
+      design: {
+        ...{ file: design.path, opinion: path },
+        branchOf: design.build.requestId,
+        keep() {
+          designs.setOpinions(id, [
+            ...earlier,
+            { id: requestId, path, version },
+          ]);
+          return () => designs.setOpinions(id, design.opinions);
+        },
+        refuse: async () =>
+          (await isChanged(place!, design.path, version))
+            ? "The design changed just now. Nothing was started. Read the new version, then ask again."
+            : undefined,
+      },
+    });
+  }
+
+  async function sendOpinion(
+    { id, message, requestId, version }: Send,
+    askedAt: string,
+  ): Promise<Answer> {
+    const known = projects.assignment(requestId);
+    if (known)
+      return designs.get(id)!.opinions?.some((o) => o.message === requestId)
+        ? ok({ assignment: known })
+        : refuse(409, "This launch ID was already used.");
+    const found = await find(id);
+    const { catalog, design, heard, launch, project } = found;
+    if (
+      heard?.text?.version !== version ||
+      message !== opinionMessage(design.path, heard.path)
+    )
+      return refuse(
+        409,
+        "The opinion changed since the page showed it. Nothing was sent. Read it again, then send it.",
+      );
+    const problem = await whyUnsendable(found);
+    if (problem) return refuse(catalog.errors.length ? 502 : 409, problem);
+    const { opinions } = design;
+    // A crash can come before the message, and then it does not count as sent.
+    designs.setOpinions(id, [
+      ...opinions!.slice(0, -1),
+      { ...opinions!.at(-1)!, message: requestId },
+    ]);
+    try {
+      return await start(
+        {
+          ...{ requestId, projectId: project.id, taskId: design.taskId },
+          ...{ orchestrator: launch.orchestrator, provider: launch.provider },
+          ...{ profile: launch.profile, existingAgentId: launch.agentId },
+          ...{ includeRelated: false, instructions: "", prompt: message },
+        },
+        catalog,
+        { asApproved: true, askedAt },
+      );
+    } finally {
+      if (!projects.assignment(requestId)) designs.setOpinions(id, opinions);
+    }
+  }
+
   async function decide(request: Decision, askedAt: string): Promise<Answer> {
     const { id, type } = request;
     const found = await find(id);
@@ -486,7 +712,7 @@ export function createDesigns(
         409,
         end.kind === "stopped"
           ? "This design was stopped, so nothing can start from it. Start the task again."
-          : "The builder already started from this design.",
+          : decided,
       );
     if (version && now?.version !== version)
       return refuse(
@@ -519,7 +745,12 @@ export function createDesigns(
     try {
       return await start(
         {
-          ...(type === "skip" ? withoutDesign(build, design.direction) : build),
+          ...(type === "skip"
+            ? withoutDesign(build, design.direction)
+            : {
+                ...build,
+                workflow: build.workflow && settledSteps(build.workflow, true),
+              }),
           worktreeId: place,
         },
         catalog,
@@ -528,12 +759,10 @@ export function createDesigns(
           askedAt,
           design: {
             file: design.path,
-            async refuse() {
-              if (!version) return;
-              const last = await readSpec(place!, design.path);
-              if (!("version" in last) || last.version !== version)
-                return "The design changed just now. Nothing was started. Read the new version, then approve it.";
-            },
+            refuse: async () =>
+              version && (await isChanged(place!, design.path, version))
+                ? "The design changed just now. Nothing was started. Read the new version, then approve it."
+                : undefined,
           },
         },
       );
@@ -544,8 +773,7 @@ export function createDesigns(
 
   function stop(id: string) {
     const end = decisionOn(designs.get(id)!, projects);
-    if (end && end.kind !== "stopped")
-      return refuse(409, "The builder already started from this design.");
+    if (end && end.kind !== "stopped") return refuse(409, decided);
     if (!end)
       designs.setEnd(id, { kind: "stopped", at: new Date().toISOString() });
     return ok();
@@ -587,8 +815,14 @@ export function createDesigns(
           const launch = projects.assignment(design.id);
           if (!project || !launch) return [];
           const { sourceId } = project;
-          const { state } = await look(design, launch, catalog, sourceId);
-          return [show(design, launch, state)];
+          const { state, place } = await look(
+            design,
+            launch,
+            catalog,
+            sourceId,
+          );
+          const heard = await hear(design, catalog, place);
+          return [show(design, launch, state, heard)];
         }),
       );
       return found.flat();
@@ -610,6 +844,10 @@ export function createDesigns(
             return begin(request, askedAt);
           case "stop":
             return stop(request.id);
+          case "challenge":
+            return challenge(request, askedAt);
+          case "send":
+            return sendOpinion(request, askedAt);
           default:
             return decide(request, askedAt);
         }

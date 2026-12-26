@@ -5,11 +5,13 @@ import {
   Copy,
   FastForward,
   ListChecks,
+  MessagesSquare,
   Rocket,
   Square,
 } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import {
+  challengerJob,
   countWords,
   designLabel,
   isOpen,
@@ -29,13 +31,20 @@ import { useDucky } from "../lib/ducky.ts";
 import { useGone } from "../lib/gone.ts";
 import { launchedOf, launchNotice } from "../lib/launch.ts";
 import { projectHash } from "../lib/navigation.ts";
-import { age, designEntry, designOf, projectFor } from "../lib/work.ts";
+import {
+  age,
+  designEntry,
+  designOf,
+  projectFor,
+  projectProblem,
+} from "../lib/work.ts";
 import { AgentLink } from "./AgentLink.tsx";
 import { BotTag } from "./BotTag.tsx";
-import { Markdown } from "./Markdown.tsx";
-import { Status } from "./ui.tsx";
+import { Folded, Text } from "./DesignText.tsx";
+import { Opinion } from "./Opinion.tsx";
+import { Reason, Status } from "./ui.tsx";
 
-type Change = Exclude<DesignRequest, { type: "start" }>;
+type Change = Exclude<DesignRequest, { type: "start" | "challenge" }>;
 
 const canApprove = (state: DesignState) =>
   state.kind === "review" || (state.kind === "approved" && !!state.changed);
@@ -73,7 +82,11 @@ function useFile(design: ShownDesign) {
   const refreshed = useRefreshed();
   // The overview says when anything else changes.
   const changes = isOpen(design) || canApprove(design.state);
-  const moment = JSON.stringify([design.state, changes && refreshed]);
+  const moment = JSON.stringify([
+    design.state,
+    design.opinion,
+    changes && refreshed,
+  ]);
   const file = useQuery<DesignDetail>({
     queryKey: ["design", design.id],
     retry: false,
@@ -97,7 +110,7 @@ function useFile(design: ShownDesign) {
     return () => window.removeEventListener("focus", returned);
   }, [refetch]);
   useEffect(() => void refetch({ cancelRefetch: false }), [moment, refetch]);
-  const state = (data?.design ?? design).state;
+  const { opinion, state } = data?.design ?? design;
   const [shown, show] = useState<Shown>();
   const latest = data && shownOf(data, dataUpdatedAt);
   // A click approves what is on screen, so a new text never takes its place just before.
@@ -108,7 +121,7 @@ function useFile(design: ShownDesign) {
     shown.at >= back;
   if (!newer && shown?.at !== latest?.at) show(latest);
   return {
-    ...{ file, state, shown, newer },
+    ...{ file, opinion, state, shown, newer },
     showLatest: () => show(latest),
     // Reads the file again, and shows it whatever is on screen.
     async readAgain() {
@@ -119,7 +132,10 @@ function useFile(design: ShownDesign) {
 }
 
 // Sends what the owner decided. `read` then reads the design again.
-function useChange(builder: string, read: () => Promise<void>) {
+function useChange(
+  { builder, designer }: { builder: string; designer: string },
+  read: () => Promise<void>,
+) {
   const { notify, refresh, report } = useDucky();
   const gone = useGone();
   const { mutate, error, isPending, variables } = useMutation({
@@ -131,12 +147,18 @@ function useChange(builder: string, read: () => Promise<void>) {
       const launched = launchedOf(answer);
       report(
         launched
-          ? launchNotice(launched, builder + " started")
+          ? launchNotice(
+              launched,
+              request.type === "send"
+                ? "Sent to " + designer
+                : builder + " started",
+            )
           : {
               approve: "Version approved",
               skip: builder + " started",
               stop: "Design stopped",
               open: "Opened in Orca",
+              send: "Sent to " + designer,
             }[request.type],
       );
       // Until then, the same button would offer it again.
@@ -159,35 +181,23 @@ function useChange(builder: string, read: () => Promise<void>) {
   };
 }
 
-const Text = ({ children }: { children: string }) => (
-  <div className="answer design-text">
-    <Markdown text={children} />
-  </div>
-);
-
-const Folded = ({ title, text }: { title: string; text: string }) => (
-  <details>
-    <summary>{title}</summary>
-    <Text>{text}</Text>
-  </details>
-);
-
 function Review({ design }: { design: ShownDesign }) {
-  const { data } = useDucky();
+  const { data, show } = useDucky();
   const { id, path, designer, builder } = design;
   const nameOf = (id?: string) => data.bots?.find((b) => b.id === id);
   const author = nameOf(designer.botId);
   const name = author?.name ?? "The designer";
   const next = nameOf(builder.botId)?.name ?? "the builder";
   const agent = data.agents.find((a) => a.id === designer.agentId);
-  const { file, state, shown, newer, showLatest, readAgain } = useFile(design);
+  const { file, opinion, state, ...reading } = useFile(design);
+  const { shown, newer, showLatest, readAgain } = reading;
   const { error, busy, asked, act } = useChange(
-    nameOf(builder.botId)?.name ?? "Builder",
+    { builder: nameOf(builder.botId)?.name ?? "Builder", designer: name },
     readAgain,
   );
   const copyText = useCopy("Design copied");
   const copyPath = useCopy("Path copied");
-  const { tone, label, detail } = designLabel(state);
+  const { tone, label, detail } = designLabel(state, opinion);
   const { approved, blocked, notes = [] } = file.data ?? {};
   const place = file.data?.file;
   const open = isOpen({ state });
@@ -204,6 +214,22 @@ function Review({ design }: { design: ShownDesign }) {
     (asked?.type === "approve" && shown && shown.version !== asked.version
       ? "The file changed, so nothing was approved. This is the new version."
       : error.message);
+  // Its teammate works where the builder would.
+  const challenged = open && opinion?.state.kind === "working";
+  const project = projectFor(designEntry(design), data);
+  const problem = projectProblem(project, data);
+  // One opinion is enough for each version.
+  const askable =
+    state.kind === "review" &&
+    !challenged &&
+    !(
+      opinion?.state.kind === "ready" &&
+      opinion.version === (shown?.version ?? state.version)
+    );
+  // The last review that needed this design.
+  const compared = data.assignments
+    ?.filter((a) => a.approved?.design === id)
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0];
   const actions: ReactNode[] = [
     here && !demoMode && designer.orchestrator === "orca" && (
       <button
@@ -269,6 +295,12 @@ function Review({ design }: { design: ShownDesign }) {
           text={approved.text}
         />
       )}
+      {compared?.approved?.unread && (
+        <p className="waiting">
+          {nameOf(compared.botId)?.name ?? "The architecture reviewer"} could
+          not read the approved design, so the design was not checked.
+        </p>
+      )}
       {(open || (decided && state.changed)) && shown && (
         <>
           {words > wordLimit && (
@@ -293,6 +325,19 @@ function Review({ design }: { design: ShownDesign }) {
           </p>
         )}
       </div>
+      {opinion && (
+        <Opinion
+          key={opinion.id}
+          design={{ ...design, state }}
+          opinion={opinion}
+          read={file.data?.opinion}
+          version={decided ? approved?.version : shown?.version}
+          designer={name}
+          busy={busy}
+          send={act}
+          refused={asked?.type === "send" ? error?.message : undefined}
+        />
+      )}
       {state.kind === "working" && (
         <p>
           {state.unread
@@ -306,17 +351,42 @@ function Review({ design }: { design: ShownDesign }) {
             {note}
           </p>
         ))}
-      {state.kind !== "working" && blocked && (
+      {state.kind !== "working" && !challenged && blocked && (
         <p role="alert" className="failed">
           {blocked}
         </p>
       )}
-      {refused && (
+      {refused && asked?.type !== "send" && (
         <p role="alert" className="failed">
           {refused}
         </p>
       )}
-      {state.kind === "review" && (
+      {askable && (
+        <div className="decision">
+          <span>
+            A teammate can look for problems first. This is optional.
+            <Reason>{blocked ? undefined : problem}</Reason>
+          </span>
+          <button
+            className="secondary"
+            disabled={
+              !shown || newer || !!blocked || busy || !project || !!problem
+            }
+            onClick={() =>
+              shown &&
+              show({
+                kind: "launch",
+                profile: challengerJob,
+                challenge: { design, version: shown.version },
+              })
+            }
+          >
+            <MessagesSquare />
+            Ask for a second opinion
+          </button>
+        </div>
+      )}
+      {state.kind === "review" && !challenged && (
         <div className="decision">
           <span>{next} gets exactly this version.</span>
           <button
@@ -331,7 +401,7 @@ function Review({ design }: { design: ShownDesign }) {
           </button>
         </div>
       )}
-      {state.kind === "missing" && (
+      {state.kind === "missing" && !challenged && (
         <div className="decision">
           <span>{next} can also work from the task.</span>
           <button
@@ -362,6 +432,7 @@ function Review({ design }: { design: ShownDesign }) {
         <div className="decision">
           <span>
             {state.kind === "review" &&
+              !challenged &&
               `To change it, edit the file or ask ${name}. `}
             If you stop, {next} does not start.
           </span>

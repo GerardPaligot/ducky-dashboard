@@ -1,9 +1,10 @@
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
+import { fillApproved, reviewsArchitecture } from "../shared/architecture.ts";
 import { botProblem } from "../shared/bots.ts";
 import { chatJob, onlyFromProject } from "../shared/chat.ts";
 import { isFixing } from "../shared/conflicts.ts";
-import { fillFile } from "../shared/designs.ts";
+import { fillFile, fillOpinion } from "../shared/designs.ts";
 import {
   accountFor,
   authorReasons,
@@ -37,6 +38,7 @@ import { orchestratorNames, providerNames } from "../shared/schema/tools.ts";
 import { taskErrors, taskLabel } from "../shared/tasks.ts";
 import { forkRefused, refusesFork } from "../shared/testing.ts";
 import { canFollow, stepsAfter, workflowOf } from "../shared/workflows.ts";
+import { giveDesign } from "./approved.ts";
 import { expandHome } from "./config.ts";
 import { accessTo, findLinked } from "./linked.ts";
 import {
@@ -68,6 +70,7 @@ import { Refusal } from "./refusal.ts";
 import { type Projects, type Services } from "./services.ts";
 import { explain } from "./sources/problems.ts";
 import { type Bots } from "./storage/bots.ts";
+import { type Designs } from "./storage/designs.ts";
 import { type Workflows } from "./storage/workflows.ts";
 import { alone, busy, findDesigned, findWorktree } from "./worktrees.ts";
 
@@ -201,7 +204,7 @@ export async function validateModel(
 }
 
 // The agents of a project that can receive a message now.
-const readyAgents = async (
+export const readyAgents = async (
   projects: Projects,
   project: DuckyProject,
   catalog: Catalog,
@@ -300,11 +303,13 @@ export type Planning = {
   design?: {
     // The file, for the prompt.
     file: string;
-    // For the designer: the launch of its builder, which gets the same branch.
+    // For the teammate who challenges it: the file of the opinion.
+    opinion?: string;
+    // For everyone but the builder: its launch, which names the branch.
     branchOf?: string;
-    // For the designer: keeps the design with its launch. The answer undoes it.
+    // Keeps the design or the opinion with its launch. The answer undoes it.
     keep?: () => () => void;
-    // For the builder: why this is not the design that the owner approved.
+    // Why this is not the design that the owner saw.
     refuse?: () => Promise<string | undefined>;
   };
 };
@@ -346,6 +351,9 @@ async function checkSteps(
       review: Object.fromEntries(
         (review ?? []).map((r) => [r.bot?.id, r.requestId]),
       ),
+      withDesign: (review ?? []).flatMap((r) =>
+        r.withDesign && r.bot ? [r.bot.id] : [],
+      ),
       fix: fix?.requestId ?? "",
       conflicts: conflicts?.requestIds ?? [],
     },
@@ -364,6 +372,7 @@ export async function launch(
   projects: Projects,
   bots: Bots,
   workflows: Workflows,
+  designs: Pick<Designs, "all">,
   catalog: Catalog,
   directory: () => Promise<Catalog>,
   projectSnapshot: (
@@ -398,8 +407,8 @@ export async function launch(
   if (profile === chatJob) return error(400, onlyFromProject);
   if (request.design && !planning.design)
     return error(400, "Start a design from the form of a task.");
-  // It shares the worktree of its designer.
-  const builds = !!request.design && request.design.kind !== "write";
+  // It works in the worktree of the design.
+  const inDesign = !!request.design && request.design.kind !== "write";
   const project = findLinked(projects, catalog, projectId);
   if ("status" in project) return project;
   const source = catalog.sources.find(
@@ -437,7 +446,7 @@ export async function launch(
       400,
       "Send the findings of a pull request to the agent that wrote it.",
     );
-  if (worktreeId && (existingAgentId || !(prNumber || builds)))
+  if (worktreeId && (existingAgentId || !(prNumber || inDesign)))
     return error(
       400,
       "Only a new agent on a pull request can share a worktree.",
@@ -595,8 +604,8 @@ export async function launch(
   let sent = checked && toSend(checked.found);
   const open = sent?.map((t) => t.id);
   const expected = launchPrompt(
-    // The prompt says itself that a builder has the worktree of its designer.
-    builds ? { ...request, worktreeId: undefined } : request,
+    // The prompt says itself that this worktree has a design.
+    inDesign ? { ...request, worktreeId: undefined } : request,
     {
       ...data,
       findings: open && [{ url: pr!.url, open, requestId }],
@@ -792,15 +801,19 @@ export async function launch(
     // This request must not make its own agent or worktree look busy.
     const others = () =>
       projects.allAssignments().filter((a) => a.requestId !== requestId);
+    const given = reviewsArchitecture(profile)
+      ? giveDesign({ designs, projects }, project, pr!)
+      : undefined;
+    const { file, opinion } = planning.design ?? {};
+    // The owner saw the prompt with a design, so nothing else has the one without.
+    const seen = request.design?.kind === "without" ? expected : prompt;
     const input = {
       ...request,
-      ...(planning.design && {
-        prompt: fillFile(
-          // The owner saw the prompt with a design, so nothing else has this one.
-          request.design!.kind === "without" ? expected : prompt,
-          planning.design.file,
-        ),
-      }),
+      prompt: given
+        ? fillApproved(seen, given.how)
+        : file === undefined
+          ? seen
+          : fillOpinion(fillFile(seen, file), opinion ?? ""),
       account: account!,
       title:
         (taskId ? taskLabel(taskId) : "PR #" + prNumber) +
@@ -864,7 +877,7 @@ export async function launch(
       start = async () => ({
         ...(await orchestrator.send(
           { ...target, account },
-          request.prompt,
+          input.prompt,
           ready,
         )),
         agentId: target.id,
@@ -885,7 +898,7 @@ export async function launch(
           : findDesigned(
               current,
               project.sourceId,
-              launchBranch(requestId),
+              launchBranch(planning.design?.branchOf ?? requestId),
               request.orchestrator,
               others(),
               projects.publications(),
@@ -957,6 +970,7 @@ export async function launch(
       planned: planning.workflow ? undefined : planning.planned,
       workflow: planning.workflow,
       baseRevision: planning.baseRevision,
+      approved: given?.approved,
       findings: sent,
     };
     // The wait does not count in the time that a tool has to list the agent.

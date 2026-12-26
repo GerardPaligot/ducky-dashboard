@@ -1,5 +1,10 @@
 import assert from "node:assert/strict";
-import { countWords, defaultFormat, wordLimit } from "../shared/designs.ts";
+import {
+  countWords,
+  defaultFormat,
+  opinionMessage,
+  wordLimit,
+} from "../shared/designs.ts";
 import { launchBranch } from "../shared/launch.ts";
 import { bot } from "./lib/bots.mjs";
 import { prove, proveDemo } from "./lib/demo.mjs";
@@ -205,6 +210,135 @@ await proveDemo(async (demo) => {
     "the design is on its task while it works, waits and is approved",
   );
 
+  // The opinion of a teammate is below its design, and the owner can send it.
+  const opinion = panel.getByRole("region", { name: "Second opinion" });
+  const askFor = panel.getByRole("button", {
+    name: "Ask for a second opinion",
+  });
+  const approve = button("Approve and start Cook");
+  await recipe(38);
+  await opinion.getByText("Critic", { exact: true }).waitFor();
+  await opinion.getByText("Two readers can lose a meal.").waitFor();
+  // One is enough for this version.
+  assert.equal(await askFor.count(), 0);
+  await approve.click({ trial: true });
+  await opinion.getByRole("button", { name: "Copy the opinion" }).click();
+  await page.getByText("Opinion copied").waitFor();
+  assert.match(
+    await page.evaluate(() => navigator.clipboard.readText()),
+    /^1\. \*\*Two readers can lose a meal\.\*\*/,
+  );
+  await later(page.locator(".toast"), { state: "hidden" });
+  const inView = (at) =>
+    at.evaluate((el) => el.scrollIntoView({ block: "start" }));
+  await inView(opinion);
+  await views("opinion");
+  // The owner sees the whole message first, and can still say no.
+  const sending = opinion.getByRole("button", { name: "Send to Sage" });
+  const confirm = opinion.getByRole("alertdialog", { name: "Send to Sage" });
+  await sending.focus();
+  await page.keyboard.press("Enter");
+  assert.equal(
+    await confirm.locator("pre").innerText(),
+    opinionMessage(
+      "specs/plan-the-meals-of-a-week.md",
+      "specs/plan-the-meals-of-a-week-opinion.md",
+    ),
+  );
+  assert(await focused(confirm.getByRole("button", { name: "Cancel" })));
+  await inView(confirm);
+  await views("opinion-send");
+  await page.keyboard.press("Enter");
+  await confirm.waitFor({ state: "detached" });
+  assert(await focused(sending));
+  await sending.click();
+  await confirm.getByRole("button", { name: "Send", exact: true }).dblclick();
+  await opinion.getByText(/^Sent to Sage · /).waitFor();
+  assert.equal(await sending.count(), 0);
+  await panel.getByText("Writing the design", { exact: true }).waitFor();
+  assert.equal(await approve.count(), 0);
+  await later(panel.getByText("Design to review", { exact: true }));
+  await panel.getByRole("heading", { name: "After the second" }).waitFor();
+  await opinion
+    .getByText("It is about an earlier version of the design.")
+    .waitFor();
+  await later(page.locator(".toast"), { state: "hidden" });
+  await inView(opinion);
+  await views("opinion-earlier");
+
+  // The new version can get one too. Nothing starts before the click in the form.
+  await askFor.click();
+  await dialog.getByRole("heading", { name: "Plan the meals" }).waitFor();
+  await dialog
+    .getByText("recipes · example/recipes#38 · Second opinion about its design")
+    .waitFor();
+  await dialog.getByRole("group", { name: "Who challenges the" }).waitFor();
+  assert(await mate("Critic").isChecked());
+  assert.equal(await dialog.locator(".cards .mate").count(), 1);
+  assert.equal(await dialog.getByRole("switch").count(), 0);
+  await adjust();
+  await dialog.getByText("It works in the worktree of the design.").waitFor();
+  await dialog
+    .getByText("A second opinion cannot be planned for later.")
+    .waitFor();
+  assert.equal(await dialog.getByText(/isolated worktree/).count(), 0);
+  assert.equal(await dialog.getByLabel("Start later").count(), 0);
+  await dialog.getByText("do not message the other agents of this").waitFor();
+  await views("ask");
+  await button("See the full prompts").click();
+  assert.deepEqual(await dialog.getByRole("tab").allInnerTexts(), ["Start"]);
+  assert.deepEqual(
+    [...new Set(await marks.allInnerTexts())],
+    ["<file of the design>", "<file of the opinion>"],
+  );
+  await dialog
+    .getByText(
+      "marked in the prompts: the name of the file of the design and the name of the file of the opinion.",
+    )
+    .waitFor();
+  await views("ask-prompt");
+  await button("Back").click();
+  await button("Cancel").click();
+  await opinion.getByText("earlier version of the design").waitFor();
+
+  // From the overview too, the form returns to the design.
+  await page.keyboard.press("Escape");
+  await demo.openTask("Plan the meals of a week");
+  await askFor.click();
+  await button("Start Critic").dblclick();
+  await panel.getByText("Getting a second opinion", { exact: true }).waitFor();
+  await page.getByText("Second opinion started").waitFor();
+  const wait =
+    "You cannot approve the design while Critic works in its worktree.";
+  await opinion.getByText(wait).waitFor();
+  assert.equal(await approve.count(), 0);
+  assert.equal(await askFor.count(), 0);
+  await panel.getByRole("button", { name: "Stop here" }).waitFor();
+  // The owner has nothing to do meanwhile.
+  await page.keyboard.press("Escape");
+  await nav.getByRole("button", { name: /^Attention/ }).click();
+  const cardOf = (lane) =>
+    demo.board
+      .locator(":scope > div")
+      .filter({ has: page.getByRole("heading", { name: lane }) })
+      .getByText("Plan the meals of a week");
+  await demo.board.getByText("Challenge a design or a change").waitFor();
+  assert.equal(await cardOf(/^Needs you/).count(), 0);
+  await demo.openTask("Plan the meals of a week");
+  await opinion.getByRole("button", { name: "Stop Critic" }).click();
+  await button("Confirm stop").click();
+  await opinion.getByText("The teammate ended without an opinion.").waitFor();
+  await approve.click({ trial: true });
+  await askFor.click({ trial: true });
+  await later(page.locator(".toast"), { state: "hidden" });
+  await inView(opinion);
+  await views("opinion-missing");
+  // Without the opinion, the design starts its builder as before.
+  await approve.click();
+  await panel.getByText(/^Design approved/).waitFor();
+  assert.equal(await opinion.count(), 0);
+  console.log("a teammate challenges a design, and the owner still decides");
+
   // A project without a designer creates one, and the form keeps the rest.
   const task = "Update tracker blocking rules";
   await visit("projects/browser");
@@ -346,9 +480,11 @@ await prove(
     const versions = { first: "1".repeat(64), second: "2".repeat(64) };
     let orchestrator = "orca";
     let state = { kind: "review", version: versions.first, words: 2 };
+    let opinion;
     let detail = {};
     let now = { text: "First version", version: versions.first };
     let failing = false;
+    let refused;
     const sent = [];
     let reads = 0;
     // When the server last read everything, on the clock of the page.
@@ -361,6 +497,7 @@ await prove(
       createdAt: new Date().toISOString(),
       designer: { agentId: "sample1", botId: sage.id, orchestrator },
       builder: { requestId, botId: cook.id },
+      opinion,
     });
     const agent = () => ({
       ...synthetic.agents[0],
@@ -423,6 +560,8 @@ await prove(
             });
       const value = request.postDataJSON();
       sent.push(value);
+      if (refused)
+        return route.fulfill({ status: 409, json: { error: refused } });
       if (value.type === "approve" && value.version !== now?.version)
         return route.fulfill({
           status: 409,
@@ -628,5 +767,180 @@ await prove(
     await text.getByText("First version").waitFor();
     await views("failed");
     console.log("a missing or later file never starts a builder by itself");
+
+    // Without a bot for a second opinion, the form offers to create one.
+    const askFor = button("Ask for a second opinion");
+    detail = {};
+    state = { kind: "review", version: versions.first, words: 2 };
+    now = { text: "First version", version: versions.first };
+    await open();
+    await askFor.click();
+    await dialog
+      .getByText(
+        "No bot of this project has the job “Challenge a design or a change”.",
+      )
+      .waitFor();
+    assert(await button("Start agent").isDisabled());
+    await views("ask-no-bot");
+    await button("Create a bot").click();
+    assert.deepEqual(
+      await dialog
+        .getByRole("combobox", { name: "Job", exact: true })
+        .locator("option")
+        .allInnerTexts(),
+      ["Challenge a design or a change"],
+    );
+    await button("Cancel").click();
+    await button("Cancel").click();
+    // They share a worktree, so another tool starts nothing.
+    const critic = bot("p1", "Critic", { job: "challenger", picture: "dog" });
+    synthetic.bots = [cook, sage, critic];
+    synthetic.sources[0].orchestrators = ["paseo", "orca"];
+    await open();
+    await askFor.click();
+    await dialog.getByText("Sage uses Orca and Critic uses Paseo.").waitFor();
+    await dialog.getByText("Change the tool in Details.").waitFor();
+    assert(await button("Start Critic").isDisabled());
+    await views("ask-two-tools");
+    await dialog
+      .getByRole("combobox", { name: "Orchestrator" })
+      .selectOption("orca");
+    // The request has the version on screen, and a retry has the same ID.
+    refused = "Another agent is working in this worktree.";
+    await button("Start Critic").click();
+    await dialog.getByText(refused).waitFor();
+    refused = undefined;
+    await button("Start Critic").click();
+    await page.getByText("Second opinion started").waitFor();
+    const [first, second] = sent.slice(-2);
+    assert.deepEqual(first, second);
+    assert.equal(first.type, "challenge");
+    assert.equal(first.id, shown().id);
+    const { request } = first;
+    assert.deepEqual(request.design, {
+      kind: "challenge",
+      version: versions.first,
+    });
+    assert.equal(request.profile, "challenger");
+    assert.equal(request.orchestrator, "orca");
+    assert.equal(request.taskId, task.id);
+    assert.equal(request.includeRelated, false);
+    for (const name of ["worktreeId", "prNumber", "workflow", "comments"])
+      assert(!(name in request), name);
+
+    // Another project does not list the task. The design still leads to the form.
+    synthetic.tasks = [];
+    await page.goto("about:blank");
+    await page.goto(`${base}/#open/Design%3A${shown().id}`);
+    await askFor.click();
+    await dialog.getByRole("heading", { name: task.title }).waitFor();
+    await dialog.getByText("Second opinion about its design").waitFor();
+    await button("Cancel").click();
+    await askFor.waitFor();
+    synthetic.tasks = [task];
+
+    // While the teammate works, or may work, nothing can be approved.
+    const by = { agentId: "sample1", botId: critic.id, orchestrator };
+    const about = { id: crypto.randomUUID(), version: versions.first, by };
+    const heardIn = panel.getByRole("region", { name: "Second opinion" });
+    opinion = { ...about, state: { kind: "working" } };
+    detail = { blocked: "Critic gives a second opinion." };
+    await open();
+    await heardIn.getByText("You cannot approve the design while").waitFor();
+    assert.equal(await approve.count(), 0);
+    assert.equal(await askFor.count(), 0);
+    await button("Stop Critic").click({ trial: true });
+    await button("Open Critic in Orca").click({ trial: true });
+    await views("opinion-working");
+    const silent = "Ducky cannot check Orca.";
+    opinion.state = { kind: "working", unread: true, note: silent };
+    await open();
+    await panel.getByText(silent).waitFor();
+    await heardIn.getByText("Ducky cannot check Critic now.").waitFor();
+    assert.equal(await approve.count(), 0);
+    // A teammate that failed does not stop the owner.
+    detail = {};
+    opinion.state = {
+      kind: "missing",
+      reason: "The run of Critic failed.",
+      failed: true,
+    };
+    await open();
+    await heardIn.getByText("The run of Critic failed.").waitFor();
+    await approve.click({ trial: true });
+    await askFor.click({ trial: true });
+    await views("opinion-failed");
+    // Without its designer, the opinion can still be copied.
+    const heard = {
+      text: "1. **It loses data.** Keep the old file.",
+      version: "a".repeat(64),
+      message: "Read the opinion in `specs/synthetic-task-opinion.md`.",
+    };
+    const unsendable = "Sage is not in Orca any more.";
+    opinion.state = { kind: "ready", failed: true };
+    detail = { opinion: { ...heard, unsendable } };
+    await open();
+    await heardIn.getByText("It loses data.").waitFor();
+    await heardIn.getByText("so this opinion may not be complete").waitFor();
+    await heardIn.getByText(unsendable).waitFor();
+    await button("Copy the opinion").click({ trial: true });
+    assert.equal(await button("Send to Sage").count(), 0);
+    await approve.click({ trial: true });
+    await views("opinion-unsendable");
+    // A refusal is beside the button, and the same opinion keeps its ID.
+    opinion.state = { kind: "ready" };
+    detail = { opinion: heard };
+    await open();
+    await button("Send to Sage").click();
+    refused = "Sage is working. Nothing was sent.";
+    const send = button("Send");
+    await send.click();
+    await heardIn.getByText(refused).waitFor();
+    refused = undefined;
+    await send.click();
+    await page.getByText("Sent to Sage", { exact: true }).waitFor();
+    const [tried, again] = sent.slice(-2);
+    assert.deepEqual(tried, again);
+    assert.deepEqual(tried, {
+      ...{ type: "send", id: shown().id, requestId: tried.requestId },
+      ...{ version: heard.version, message: heard.message },
+    });
+    // Another text needs another look before it is sent.
+    detail = { opinion: { ...heard, text: "Later", version: "b".repeat(64) } };
+    await refresh();
+    await heardIn.getByText("Later").waitFor();
+    assert.equal(await send.count(), 0);
+
+    // It stays readable after the approval, and says when it was about another version.
+    const kept = { text: "Second version", version: versions.second, at };
+    state = { kind: "approved", at };
+    detail = { opinion: heard, approved: kept };
+    synthetic.assignments = [
+      {
+        ...{ requestId: crypto.randomUUID(), projectId, status: "started" },
+        ...{ profile: "architecture-reviewer", provider: "codex" },
+        ...{ orchestrator, createdAt: at },
+        approved: { design: shown().id, unread: true },
+      },
+    ];
+    await open();
+    await heardIn.getByText("earlier version of the design").waitFor();
+    await heardIn.getByText("Read the second opinion").click();
+    await heardIn.getByText("It loses data.").waitFor();
+    assert.equal(await button("Send to Sage").count(), 0);
+    // A review that could not read the design did not check it.
+    const unread = panel.getByText("so the design was not checked.");
+    await unread.waitFor();
+    await views("not-checked");
+    synthetic.assignments.push({
+      ...synthetic.assignments[0],
+      requestId: crypto.randomUUID(),
+      createdAt: new Date(Date.parse(at) + 60_000).toISOString(),
+      approved: { design: shown().id },
+    });
+    await open();
+    await heardIn.waitFor();
+    assert.equal(await unread.count(), 0);
+    console.log("an opinion never approves, starts or sends by itself");
   },
 );

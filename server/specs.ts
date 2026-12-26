@@ -69,6 +69,28 @@ export async function nameSpec(cwd: string, commit: string, title: string) {
   return folder + "/" + name;
 }
 
+// A name beside the design that nothing in its worktree has. `taken` are those of
+// earlier opinions, which can still get their file.
+export async function nameOpinion(
+  worktree: string,
+  design: string,
+  taken: string[],
+) {
+  const start = design.replace(/\.md$/, "-opinion");
+  const isFree = (path: string) =>
+    !taken.includes(path) &&
+    lstat(join(worktree, path)).then(
+      () => false,
+      (error) => {
+        if (codeOf(error) === "ENOENT") return true;
+        throw error;
+      },
+    );
+  let path = start + ".md";
+  for (let n = 2; !(await isFree(path)); n++) path = `${start}-${n}.md`;
+  return path;
+}
+
 const isIgnored = (cwd: string, path: string) =>
   git(cwd, "check-ignore", "-q", "--no-index", path).then(
     () => true,
@@ -165,9 +187,11 @@ async function readAll(file: FileHandle) {
 export async function readSpec(
   worktree: string,
   path: string,
+  // Who can write it again.
+  writer = "the designer",
 ): Promise<Spec | { reason: string }> {
   const link = (name: string) => ({
-    reason: `${name} is a link, and Ducky opens only a real file of the worktree. Ask the designer to write it there.`,
+    reason: `${name} is a link, and Ducky opens only a real file of the worktree. Ask ${writer} to write it there.`,
   });
   let file: FileHandle | undefined;
   try {
@@ -183,7 +207,7 @@ export async function readSpec(
     const bytes = await readAll(file);
     if (bytes.length > sizeLimit)
       return {
-        reason: `${path} is larger than ${sizeLimit / 1024} KB. Ask the designer for a shorter design.`,
+        reason: `${path} is larger than ${sizeLimit / 1024} KB. Ask ${writer} for a shorter one.`,
       };
     let text;
     try {

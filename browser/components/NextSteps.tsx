@@ -20,7 +20,11 @@ import {
   stepsAfter,
   workflowOf,
 } from "../../shared/workflows.ts";
-import { fileBlank } from "../../shared/designs.ts";
+import {
+  approvedBlank,
+  reviewsArchitecture,
+} from "../../shared/architecture.ts";
+import { fileBlank, opinionBlank } from "../../shared/designs.ts";
 import { read } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useCommenter } from "./Commenter.tsx";
@@ -32,6 +36,8 @@ export function useNextSteps(
   project: DuckyProject | undefined,
   // Absent until the form is filled.
   request: LaunchRequest | undefined,
+  // Whether the launch starts with a design.
+  designed: boolean,
   // The plan that is changed.
   planned?: ApprovedLaunch,
 ) {
@@ -52,17 +58,26 @@ export function useNextSteps(
   const workflow =
     project && workflowOf(data.workflows?.saved, project.sourceId);
   const reviewers = workflow ? botsAt("review", workflow, bots) : [];
-  // The reviewers that the owner does not want for this task.
-  const [cleared, setCleared] = useState(() =>
-    planned?.workflow
-      ? reviewers
-          .map(({ id }) => id)
-          .filter(
-            (id) => !planned.workflow!.review?.some((r) => r.bot?.id === id),
-          )
-      : [],
+  // The reviewers that the owner put in or left out for this task, by ID.
+  const [chosen, choose] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries(
+      planned?.workflow
+        ? reviewers.map(({ id }) => [
+            id,
+            !!planned.workflow!.review?.some((r) => r.bot?.id === id),
+          ])
+        : [],
+    ),
   );
-  const wanted = reviewers.filter(({ id }) => !cleared.includes(id));
+  const wanted = reviewers.filter(
+    ({ id, job }) => chosen[id] ?? (designed || !reviewsArchitecture(job)),
+  );
+  // Who is there only because of the design.
+  const withDesign = !designed
+    ? []
+    : reviewers.filter(
+        ({ id, job }) => reviewsArchitecture(job) && chosen[id] === undefined,
+      );
   const offered =
     !!project && !!workflow?.on && !!request && canFollow(request);
   const on = offered && follow;
@@ -92,6 +107,7 @@ export function useNextSteps(
             review: Object.fromEntries(
               wanted.map(({ id }) => [id, reviewId(id)]),
             ),
+            withDesign: withDesign.map(({ id }) => id),
           },
         })
       : undefined;
@@ -109,8 +125,14 @@ export function useNextSteps(
     setFollow,
     reviewers,
     wanted,
-    want: (id: string, on: boolean) =>
-      setCleared((old) => (on ? old.filter((c) => c !== id) : [...old, id])),
+    want: (id: string, on: boolean) => choose((old) => ({ ...old, [id]: on })),
+    withDesign,
+    // Who does not review, because there is no design.
+    withoutDesign: designed
+      ? []
+      : reviewers.filter(
+          (bot) => reviewsArchitecture(bot.job) && !wanted.includes(bot),
+        ),
     posting,
     commenting,
     start,
@@ -158,12 +180,9 @@ export function StepList({
           </small>
         </>
       )}
-      {(review || fix || conflicts) && (
-        <small>
-          Ducky adds only what is marked in the prompts: the number of the pull
-          request, its commit and the findings.
-        </small>
-      )}
+      <Added
+        prompts={[...list, conflicts].flatMap((step) => step?.prompt ?? [])}
+      />
     </>
   );
 }
@@ -199,7 +218,28 @@ function Step({
   );
 }
 
-const names: string[] = [...Object.values(blanks), fileBlank];
+// What Ducky fills in later, and how the page names it.
+const filled: Record<string, string> = {
+  [fileBlank]: "the name of the file of the design",
+  [opinionBlank]: "the name of the file of the opinion",
+  [approvedBlank]: "how to read the approved design",
+  [blanks.prNumber]: "the number of the pull request",
+  [blanks.revision]: "its commit",
+  [blanks.findings]: "the findings",
+};
+
+const names = Object.keys(filled);
+
+// Says what the prompts do not have yet.
+export function Added({ prompts }: { prompts: string[] }) {
+  const parts = names
+    .filter((name) => prompts.some((text) => text.includes(name)))
+    .map((name) => filled[name]);
+  const last = parts.pop();
+  if (!last) return null;
+  const all = parts.length ? parts.join(", ") + " and " + last : last;
+  return <small>Ducky adds only what is marked in the prompts: {all}.</small>;
+}
 
 // Marks what Ducky fills in later.
 export const Blanks = ({ text }: { text: string }) =>

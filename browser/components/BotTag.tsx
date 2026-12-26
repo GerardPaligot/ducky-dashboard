@@ -9,6 +9,7 @@ import {
   Panda,
   Rabbit,
   Rat,
+  Shell,
   Shrimp,
   Snail,
   Squirrel,
@@ -39,6 +40,7 @@ const looks: Record<Picture, { icon: LucideIcon; hue: number }> = {
   worm: { icon: Worm, hue: 293 },
   rabbit: { icon: Rabbit, hue: 319 },
   bug: { icon: Bug, hue: 344 },
+  shell: { icon: Shell, hue: 23 },
 };
 
 // Gives an element and what it holds the color of a picture.

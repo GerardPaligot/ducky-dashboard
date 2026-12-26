@@ -16,6 +16,7 @@ export function Who({
   offered,
   wanted,
   onPR,
+  onDesign,
   job,
   setJob,
   create,
@@ -27,6 +28,7 @@ export function Who({
   // The only job that fits, if there is one.
   wanted?: ProfileId;
   onPR: boolean;
+  onDesign: boolean;
   // The job of an agent that gets no bot. Absent when it is not asked.
   job?: ProfileId;
   setJob: (job: ProfileId) => void;
@@ -54,9 +56,11 @@ export function Who({
             ? "Which agent continues?"
             : fixing
               ? "Who fixes the conflicts?"
-              : onPR
-                ? "Who takes this pull request?"
-                : "Who takes this task?"
+              : onDesign
+                ? "Who challenges the design?"
+                : onPR
+                  ? "Who takes this pull request?"
+                  : "Who takes this task?"
         }
         cards={only ? existing.cards : [...author, ...newAgents, ...others]}
         disabled={existing.checking}

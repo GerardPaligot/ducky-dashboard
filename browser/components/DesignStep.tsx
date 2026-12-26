@@ -16,6 +16,14 @@ import { Step, you, type Mate } from "./Team.tsx";
 
 export const designJob = profiles.find((p) => designs(p.id))!.id;
 
+type User = { name: string; orchestrator: OrchestratorId };
+
+// Why two bots cannot share the worktree of a design.
+export const twoTools = (first: User, second: User) =>
+  first.orchestrator === second.orchestrator
+    ? undefined
+    : `${first.name} uses ${orchestratorNames[first.orchestrator]} and ${second.name} uses ${orchestratorNames[second.orchestrator]}. They work in the same worktree, so both need the same tool.`;
+
 // Whether a bot first writes a design that the owner approves, and which bot.
 export function useDesignStep({
   project,
@@ -90,8 +98,14 @@ export function useDesignStep({
     // Why the builder could not work where the design is.
     conflictWith(builder: string, { value }: AgentChoice) {
       const { orchestrator } = choice.value;
-      if (!on || !picked || orchestrator === value.orchestrator) return;
-      return `${name} uses ${orchestratorNames[orchestrator]} and ${builder} uses ${orchestratorNames[value.orchestrator]}. They work in the same worktree, so both need the same tool. Change one of them in Details.`;
+      const reason =
+        on &&
+        picked &&
+        twoTools(
+          { name, orchestrator },
+          { name: builder, orchestrator: value.orchestrator },
+        );
+      return reason ? reason + " Change one of them in Details." : undefined;
     },
   };
 }

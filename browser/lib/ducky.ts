@@ -17,6 +17,8 @@ export interface Ducky extends Omit<Snapshots, "live"> {
   show(overlay?: Overlay): void;
   // The same, once that request is done.
   finish(overlay?: Overlay): void;
+  // Shows an item, once that request is done.
+  finishOn: Open;
   // Closes the dialog, and returns to the one it was opened from.
   close(): void;
   notify(text: string, failed?: boolean): void;

@@ -85,11 +85,20 @@ export const bots = [
     settings: { ...claude, account: "claude-side" },
   }),
   bot("Sage", { picture: "turtle", job: "architect", settings: claude }),
+  bot("Critic", { picture: "dog", job: "challenger", settings: claude }),
+  bot("Inspector", {
+    picture: "shell",
+    job: "architecture-reviewer",
+    settings: claude,
+    instructions: "The rules of the kitchen are in `docs/rules.md`.",
+    comments: true,
+  }),
   bot("Untangler", { picture: "fish", job: "conflict-fixer" }),
 ];
 
 export const writer = bots[0];
 export const designer = bots.find((b) => b.name === "Sage")!;
+export const challenger = bots.find((b) => b.name === "Critic")!;
 export const reviewers = [bots[1], bots[2]];
 const solver = bots.at(-1)!;
 

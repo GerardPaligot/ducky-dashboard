@@ -567,7 +567,7 @@ export function createWorkflows(
   // What the pages share.
   overview: () => Promise<Snapshot>,
 ) {
-  const { bots, projects, workflows } = stores;
+  const { bots, designs, projects, workflows } = stores;
 
   // The launch of each fix of conflicts, in their order.
   const fixesOf = ({ next }: Run) =>
@@ -1017,6 +1017,7 @@ export function createWorkflows(
           projects,
           bots,
           workflows,
+          designs,
           catalog,
           directory,
           projectSnapshot,

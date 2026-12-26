@@ -69,7 +69,8 @@ function Subtitle({ entry, data }: { entry: Entry; data: Snapshot }) {
       ? planStatus(entry.value, false).detail
       : entry.kind === "Workflow"
         ? runLabel(entry.value).detail
-        : entry.kind === "Design" && designLabel(entry.value.state).detail;
+        : entry.kind === "Design" &&
+          designLabel(entry.value.state, entry.value.opinion).detail;
   return detail ? <span className="agent-tasks">{detail}</span> : null;
 }
 

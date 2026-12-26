@@ -10,6 +10,9 @@ export type Mate = { name: string; picture?: Picture };
 
 export const you: Mate = { name: "You" };
 
+const namesOf = (bots: Bot[]) =>
+  new Intl.ListFormat("en").format(bots.map((b) => b.name));
+
 // Who continues after a launch, in the order of the work, until it comes back to the
 // owner.
 export function Team({
@@ -22,13 +25,13 @@ export function Team({
 }) {
   const { data, go } = useDucky();
   const { team, follow, setFollow, reviewers, wanted, want } = next;
-  const { posting, commenting, start } = next;
+  const { posting, commenting, start, withDesign, withoutDesign } = next;
   // Without a bot, a step goes to the agent that wrote the code.
   const by = (step: { bot?: { id: string } }) =>
     step.bot
       ? (data.bots?.find((b) => b.id === step.bot!.id) ?? author)
       : author;
-  const quiet = wanted.filter((b) => !b.comments).map((b) => b.name);
+  const quiet = wanted.filter((b) => !b.comments);
   return (
     <section className="team">
       <h3>
@@ -69,6 +72,19 @@ export function Team({
               Nobody reviews. The task is ready once its pull request is open.
             </p>
           )}
+          {withoutDesign.length > 0 && (
+            <p>
+              {namesOf(withoutDesign)} {withoutDesign.length > 1 ? "are" : "is"}{" "}
+              left out, because this task has no design.
+            </p>
+          )}
+          {withDesign.length > 0 && (
+            <p>
+              {namesOf(withDesign)}{" "}
+              {withDesign.length > 1 ? "review" : "reviews"} only if you approve
+              the design.
+            </p>
+          )}
           {team.conflicts && (
             <p className="solver">
               <Round picture={by(team.conflicts).picture} />
@@ -79,8 +95,8 @@ export function Team({
           )}
           {quiet.length > 0 && (
             <p>
-              {quiet.join(" and ")} {quiet.length > 1 ? "do" : "does"} not post
-              on GitHub.
+              {namesOf(quiet)} {quiet.length > 1 ? "do" : "does"} not post on
+              GitHub.
             </p>
           )}
           {posting && <CommenterNote {...commenting} short />}
