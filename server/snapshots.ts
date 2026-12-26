@@ -25,7 +25,8 @@ import {
   describeAgents,
   type Catalog,
 } from "./orchestrators/index.ts";
-import { createProgress } from "./progress.ts";
+import { type ShowOverlaps } from "./overlaps.ts";
+import { createProgress, isOver } from "./progress.ts";
 import { changesIn, readWork } from "./publish.ts";
 import { type Services } from "./services.ts";
 import { inBatches, type Late } from "./sources/cache.ts";
@@ -37,6 +38,7 @@ export function createSnapshots(
   services: Services,
   stores: Stores,
   { isTask, assignedAgents, linkedAgents }: Agents,
+  showOverlaps: ShowOverlaps,
   csrf: string,
 ) {
   const {
@@ -358,7 +360,7 @@ export function createSnapshots(
       csrf,
       activity: visibleActivity(activity.list(), connected),
     });
-    const agents = clear(
+    const kept = clear(
       result,
       unchecked,
       !catalog.errors.length && !catalog.older.length,
@@ -366,9 +368,16 @@ export function createSnapshots(
     const runs = workflows
       .runs()
       .map((run) => showRun(run, (id) => !!projects.assignment(id)));
+    const agents = progress.apply({ ...result, agents: kept }, checked, runs);
+    const overlaps = await showOverlaps(
+      { ...result, agents },
+      catalog,
+      (agent) => isOver(checked, agent, result),
+    );
     return snapshot.parse({
       ...result,
-      agents: progress.apply({ ...result, agents }, checked, runs),
+      agents,
+      overlaps,
       workflows: { saved: workflows.list(), runs },
       // Read last, so that a refresh after a change has them.
       bots: bots.list(),

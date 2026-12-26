@@ -32,6 +32,9 @@ export const fakeServices: Services = {
     audience: "public",
   }),
   sendPush: async () => true,
+  fetchCommit: async () => {
+    throw Error("This test did not say what origin has.");
+  },
   orchestrators: [],
   home: folder("home"),
 };

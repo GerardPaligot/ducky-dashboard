@@ -12,7 +12,8 @@ import {
 } from "../lib/launch.ts";
 import { usePlanning } from "../lib/plans.ts";
 import { type Popup } from "../lib/popup.ts";
-import { inProject, projectFor, taskEntry, toolsOf } from "../lib/work.ts";
+import { projectFor, taskEntry, toolsOf } from "../lib/work.ts";
+import { inProject } from "../../shared/tasks.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
 
 // Starts an agent in a project, now or later.

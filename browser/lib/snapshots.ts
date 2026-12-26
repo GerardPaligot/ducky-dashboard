@@ -110,6 +110,7 @@ export function useSnapshots(projectId?: string, taskId?: string) {
     publications: data.publications,
     findings: data.findings,
     fixes: data.fixes,
+    overlaps: data.overlaps,
     // Whether starts are paused. The project does not list the plans.
     plans: data.plans && {
       paused: data.plans.paused,

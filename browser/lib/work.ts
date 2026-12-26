@@ -35,7 +35,7 @@ import {
   type ShownRun,
   type WorkflowRequest,
 } from "../../shared/schema/workflows.ts";
-import { ownsIssue, shortName } from "../../shared/tasks.ts";
+import { inProject, shortName } from "../../shared/tasks.ts";
 import {
   agentsOf,
   endedQuietly,
@@ -46,7 +46,7 @@ import {
   resumedState,
   runLabel,
 } from "../../shared/workflows.ts";
-import { below } from "./stacks.ts";
+import { below } from "../../shared/stacks.ts";
 
 // The open pull request of an agent: the one that names it, or one from its
 // branch or from the branch that Ducky gave to one of its launches.
@@ -334,15 +334,6 @@ export function linkedTasks(
   }
   return data.tasks.filter((task) => linksTask(e.value, task));
 }
-
-export const inProject = (task: Task, project: DuckyProject) =>
-  project.tasks.tracker === "asana"
-    ? [
-        task.id,
-        task.parentId,
-        ...(task.projects ?? []).map((p) => p.id),
-      ].includes(project.tasks.id)
-    : ownsIssue(project, task.id);
 
 // The checkout of a task's projects, or undefined when they have none or several.
 export function taskCheckout(task: Task, { projects = [] }: Snapshot) {

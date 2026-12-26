@@ -23,6 +23,7 @@ import {
   ProgressNote,
 } from "../components/Progress.tsx";
 import { MergeButton, MergeState } from "../components/Merge.tsx";
+import { Overlaps } from "../components/Overlaps.tsx";
 import { Publish } from "../components/Publish.tsx";
 import { TaskRelations, TaskState } from "../components/TaskState.tsx";
 import { TaskCleanup } from "../components/TaskCleanup.tsx";
@@ -31,14 +32,13 @@ import { Checks, Reason, Status } from "../components/ui.tsx";
 import { reviewLabel, unresolvedLabel } from "../lib/labels.ts";
 import { usePlanning } from "../lib/plans.ts";
 import { type Popup } from "../lib/popup.ts";
-import { above, below } from "../lib/stacks.ts";
+import { above, below } from "../../shared/stacks.ts";
 import {
   agentEntry,
   byProgress,
   checkoutOf,
   followedProblem,
   taskCheckout,
-  inProject,
   key,
   label,
   linked,
@@ -64,6 +64,7 @@ import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
 import { handlesConflicts } from "../../shared/workflows.ts";
 import {
+  inProject,
   issueRepository,
   trackerNames,
   trackerOf,
@@ -369,6 +370,7 @@ function Details({
             project={project}
             from={entry}
           />
+          <Overlaps entry={entry} data={data} />
           <Findings
             prs={taskPRs(entry.value.id, data)}
             data={data}
@@ -400,6 +402,7 @@ function Details({
         <>
           <PullDetails pr={entry.value} data={data} />
           <Conflicts prs={[entry.value]} data={data} project={project} />
+          <Overlaps entry={entry} data={data} />
           <Findings prs={[entry.value]} data={data} project={project} />
         </>
       )}
@@ -429,6 +432,7 @@ function Details({
           )}
         </>
       )}
+      {entry.kind === "Agent" && <Overlaps entry={entry} data={data} />}
       {entry.kind === "Agent" && publish(entry.value)}
       {entry.kind === "Agent" && (
         <MarkFinished agent={entry.value} from={entry} />

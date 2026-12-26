@@ -7,6 +7,7 @@ import { fix } from "./conflicts.ts";
 import { finding } from "./findings.ts";
 import { issue } from "./issues.ts";
 import { assignment } from "./launch.ts";
+import { overlaps } from "./overlaps.ts";
 import { plan } from "./plans.ts";
 import {
   linkedProject,
@@ -46,6 +47,8 @@ export const snapshot = z.object({
   // One at most for each pull request.
   fixes: z.array(fix).optional(),
   issues: z.array(issue),
+  // Only the overview has them. Absent until the first comparison.
+  overlaps: overlaps.optional(),
   plans: z.object({ paused: z.boolean(), list: z.array(plan) }).optional(),
   projects: z.array(linkedProject).optional(),
   prs: z.array(pr),

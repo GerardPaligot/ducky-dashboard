@@ -10,6 +10,7 @@ import {
   type Orchestrator,
 } from "./orchestrators/index.ts";
 import { createMemory } from "./orchestrators/memory.ts";
+import { createOverlaps } from "./overlaps.ts";
 import { createPlanner } from "./plans.ts";
 import { type Message, type Subscription } from "./push.ts";
 import { createChanges, share } from "./refresh.ts";
@@ -76,7 +77,14 @@ export function createContext(services: Services, publicOrigin?: string) {
       ),
     );
   const agents = createAgents(projects);
-  const snapshots = createSnapshots(services, stores, agents, csrf);
+  const overlaps = createOverlaps(services);
+  const snapshots = createSnapshots(
+    services,
+    stores,
+    agents,
+    overlaps.show,
+    csrf,
+  );
   // A linked project to read only, so an outage does not hide it.
   async function viewProject(id: string) {
     const catalog = await view();
@@ -172,6 +180,7 @@ export function createContext(services: Services, publicOrigin?: string) {
     close() {
       for (const view of [overview, ...views.values()]) view.close();
       worktreeCheck.close();
+      void overlaps.close();
       stores.close();
     },
   };

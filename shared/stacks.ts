@@ -1,5 +1,5 @@
-import { longLived, repositoryOf } from "../../shared/links.ts";
-import { type PR } from "../../shared/schema/pulls.ts";
+import { longLived, repositoryOf } from "./links.ts";
+import { type PR } from "./schema/pulls.ts";
 
 // The pull request to merge before this one. A fork can use the same branch name.
 export const below = (pr: PR, prs: PR[]) =>

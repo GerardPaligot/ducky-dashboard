@@ -1,0 +1,570 @@
+import { join } from "node:path";
+import {
+  assignedTaskIds,
+  linksTask,
+  prAgents,
+  repositoryOf,
+} from "../shared/links.ts";
+import { type Agent } from "../shared/schema/agents.ts";
+import { type Overlap, type Overlaps } from "../shared/schema/overlaps.ts";
+import { type LinkedProject } from "../shared/schema/projects.ts";
+import { type Snapshot as Shown } from "../shared/schema/snapshot.ts";
+import { stacks } from "../shared/stacks.ts";
+import { inProject } from "../shared/tasks.ts";
+import { git, type Catalog, type Worktrees } from "./orchestrators/index.ts";
+import { isRemoved, lastIn } from "./progress.ts";
+import { onlyReads } from "./publish.ts";
+import {
+  openTrials,
+  UnfinishedMerge,
+  type FetchCommit,
+  type Snapshot,
+  type Trials,
+  type Work,
+} from "./trials.ts";
+
+const minute = 60_000;
+
+// While an agent works, its worktree changes all the time.
+const workingPause = 5 * minute;
+
+const taskLimit = 20;
+
+const storeAge = 24 * 60 * minute;
+
+interface Tree {
+  path: string;
+  head: string;
+  running: boolean;
+  // Changes when an agent there works or stops.
+  activity: string;
+}
+
+// The work of one task: a pull request, or a branch without one.
+interface Side {
+  item: string;
+  taskIds: string[];
+  branch: string;
+  base: string;
+  pull: boolean;
+  // The commits that GitHub has.
+  github?: string;
+  baseCommit?: string;
+  // The pull requests of one stack have the same number.
+  stack?: number;
+  tree?: Tree;
+  updated: number;
+}
+
+interface Base {
+  name: string;
+  // The commit of origin on this Mac.
+  tip?: string;
+  // The commits that GitHub gave with the pull requests.
+  commits: string[];
+}
+
+interface Pair {
+  key: string;
+  sides: [Side, Side];
+  base: Base;
+}
+
+interface Plan {
+  project: LinkedProject;
+  pairs: Pair[];
+}
+
+// What a worktree had when Ducky last read it.
+interface Read {
+  at: number;
+  // What makes a new read due at once.
+  state: string;
+  running: boolean;
+  head: string;
+  found: Snapshot | { problem: string };
+}
+
+interface Compared {
+  // What was compared, to tell when it is not true any more.
+  seen: string;
+  at: string;
+  local: boolean[];
+  // Absent when the two merge, or when one of them changed nothing.
+  result?: Overlap["result"];
+}
+
+type Prepared = { work: Work; local: boolean } | { problem: string };
+
+const time = (date?: string) => Date.parse(date ?? "") || 0;
+
+function sidesOf(
+  project: LinkedProject,
+  data: Shown,
+  isOver: (agent: Agent) => boolean,
+) {
+  const repository = project.repository.toLowerCase();
+  const isIn = (id: string) =>
+    inProject(
+      data.tasks.find((t) => t.id === id) ?? { id, title: "", url: "" },
+      project,
+    );
+  const onPull = prAgents(data);
+  const groups = new Map(
+    stacks(data.prs).flatMap((prs, i) => prs.map((pr) => [pr.url, i] as const)),
+  );
+  const open = data.prs.filter((pr) => repositoryOf(pr.url) === repository);
+  const pulls = open.flatMap((pr) => {
+    const agents = onPull.get(pr.url) ?? [];
+    const taskIds = [
+      ...new Set([
+        ...data.tasks.filter((t) => linksTask(pr, t)).map((t) => t.id),
+        ...agents.flatMap((a) => assignedTaskIds(a, data)),
+      ]),
+    ];
+    return pr.mine && (project.tasks.tracker === "github" || taskIds.some(isIn))
+      ? [{ pr, taskIds, stack: groups.get(pr.url), agents }]
+      : [];
+  });
+  const assignments = data.assignments ?? [];
+  const writers = data.agents.filter(
+    (a) =>
+      a.checkout &&
+      !onlyReads(a, assignments) &&
+      assignedTaskIds(a, data).some(isIn),
+  );
+  return {
+    // Less than two need no question to Git.
+    most: pulls.length + new Set(writers.map((a) => a.checkout)).size,
+    in(trees: Worktrees, main?: string): Side[] {
+      const treeAt = (path: string): Tree => {
+        const agents = data.agents.filter((a) => a.checkout === path);
+        return {
+          path,
+          head: trees.get(path)!.head,
+          running: agents.some((a) => a.status === "running"),
+          activity: agents
+            .map((a) => [a.id, a.status, a.updatedAt].join(" "))
+            .sort()
+            .join("\n"),
+        };
+      };
+      const own = pulls.flatMap(({ pr, taskIds, stack, agents }): Side[] => {
+        const base = pr.baseRefName ?? main;
+        if (!base) return [];
+        const path =
+          pr.isCrossRepository === false &&
+          [...trees].find(([, tree]) => tree.branch === pr.branch)?.[0];
+        return [
+          {
+            ...{ item: pr.url, taskIds, branch: pr.branch, base, stack },
+            pull: true,
+            github: pr.headRefOid,
+            baseCommit: pr.baseRefOid,
+            tree: path ? treeAt(path) : undefined,
+            updated: Math.max(
+              ...[pr, ...agents].map(({ updatedAt }) => time(updatedAt)),
+            ),
+          },
+        ];
+      });
+      const branches = [...trees].flatMap(([path, tree]): Side[] => {
+        const { branch } = tree;
+        const agents = writers.filter((a) => a.checkout === path);
+        const last = lastIn(agents, assignments);
+        if (!main || !last || tree.main || !branch || branch === main)
+          return [];
+        const isOpen =
+          agents.some((a) => a.branch === branch && a.branchPRs?.length) ||
+          open.some((p) => p.branch === branch && !p.isCrossRepository);
+        if (isOpen || isOver(last)) return [];
+        return [
+          {
+            ...{ item: last.id, branch, base: main, pull: false },
+            taskIds: [
+              ...new Set(agents.flatMap((a) => assignedTaskIds(a, data))),
+            ],
+            tree: treeAt(path),
+            updated: Math.max(...agents.map((a) => time(a.updatedAt))),
+          },
+        ];
+      });
+      return [...own, ...branches];
+    },
+  };
+}
+
+// The work of the tasks that changed last, and how many other tasks there are.
+function mostRecent(sides: Side[]) {
+  const updated = new Map<string, number>();
+  const taskOf = (side: Side) => side.taskIds[0] ?? side.item;
+  for (const side of sides)
+    updated.set(
+      taskOf(side),
+      Math.max(side.updated, updated.get(taskOf(side)) ?? 0),
+    );
+  const kept = new Set(
+    [...updated]
+      .sort(([a, x], [b, y]) => y - x || a.localeCompare(b))
+      .slice(0, taskLimit)
+      .map(([task]) => task),
+  );
+  return {
+    recent: sides.filter((side) => kept.has(taskOf(side))),
+    leftOut: updated.size - kept.size,
+  };
+}
+
+// Two that could conflict once one of them is merged.
+function pairsOf(projectId: string, sides: Side[]): Omit<Pair, "base">[] {
+  const sorted = [...sides].sort((a, b) => a.item.localeCompare(b.item));
+  return sorted.flatMap((a, i) =>
+    sorted
+      .slice(i + 1)
+      .filter(
+        (b) =>
+          a.base === b.base &&
+          (a.stack === undefined || a.stack !== b.stack) &&
+          !a.taskIds.some((id) => b.taskIds.includes(id)),
+      )
+      .map((b) => ({
+        key: JSON.stringify([projectId, a.item, b.item]),
+        sides: [a, b] as [Side, Side],
+      })),
+  );
+}
+
+async function readBases(root: string, pairs: Omit<Pair, "base">[]) {
+  const sides = pairs.flatMap((pair) => pair.sides);
+  const names = [...new Set(sides.map((side) => side.base))];
+  const ref = (name: string) => "refs/remotes/origin/" + name;
+  const rows = (
+    await git(
+      root,
+      ...["for-each-ref", "--format=%(refname) %(objectname)"],
+      ...names.map(ref),
+    )
+  ).split("\n");
+  return new Map(
+    names.map((name): [string, Base] => {
+      const commits = sides.flatMap((side) =>
+        side.base === name && side.baseCommit ? [side.baseCommit] : [],
+      );
+      return [
+        name,
+        {
+          name,
+          tip: rows
+            .find((row) => row.startsWith(ref(name) + " "))
+            ?.split(" ")[1],
+          commits: [...new Set(commits)].sort(),
+        },
+      ];
+    }),
+  );
+}
+
+async function readTree(
+  trials: Trials,
+  reads: Map<string, Read>,
+  { branch, github, tree }: Side,
+) {
+  if (!tree) return;
+  const { path, head, running, activity } = tree;
+  const last = reads.get(path);
+  const state = JSON.stringify([head, github, activity]);
+  const age = last ? Date.now() - last.at : Infinity;
+  if (running ? age < workingPause : age < minute && last!.state === state)
+    return;
+  const read = { at: Date.now(), state, running, head };
+  try {
+    const before = last && "stamp" in last.found ? last.found : undefined;
+    const found = await trials.read(path, before);
+    reads.set(path, { ...read, head: found.head, found });
+  } catch (error) {
+    const problem =
+      error instanceof UnfinishedMerge
+        ? `The merge in the worktree of ${branch} is not finished.`
+        : `Git could not read the worktree of ${branch}.`;
+    reads.set(path, { ...read, found: { problem } });
+  }
+}
+
+// Chooses between the commit of GitHub and the worktree.
+async function prepare(
+  trials: Trials,
+  { branch, github, pull, tree }: Side,
+  read?: Read,
+): Promise<Prepared> {
+  const published = async (): Promise<Prepared> =>
+    github && (await trials.obtain(github))
+      ? { work: { commit: github, unread: [] }, local: false }
+      : {
+          problem: `Ducky could not get the latest commit of ${branch} from GitHub.`,
+        };
+  if (!tree || !read) return published();
+  const { found } = read;
+  if ("problem" in found) return found;
+  const own = { work: found, local: pull };
+  if (!github) return own;
+  // The agent can have committed since, and what was read then says nothing now.
+  const uncommitted =
+    read.head === tree.head &&
+    (found.commit !== found.head || found.unread.length > 0);
+  if (github === tree.head) return uncommitted ? own : published();
+  const behind =
+    !(await trials.isLocal(github)) ||
+    (await trials.contains(github, tree.head));
+  if (!behind) return own;
+  return uncommitted
+    ? {
+        problem: `GitHub has newer commits of ${branch}, and its worktree has work that is not committed.`,
+      }
+    : published();
+}
+
+// GitHub can have a newer base than this Mac.
+async function findBase(trials: Trials, { tip, commits }: Base) {
+  let base = tip;
+  for (const commit of commits)
+    if (
+      commit !== base &&
+      (await trials.obtain(commit)) &&
+      !(base && (await trials.contains(base, commit)))
+    )
+      base = commit;
+  return base;
+}
+
+async function compare(
+  trials: Trials,
+  { sides: [a, b], base }: Pair,
+  works: Prepared[],
+): Promise<{ at?: string; result?: Overlap["result"] }> {
+  const failed = (reason: string) => ({
+    result: { kind: "failed" as const, reason },
+  });
+  const commit = await findBase(trials, base);
+  if (!commit)
+    return failed(
+      `Ducky could not find ${base.name}, the base of ${a.branch}, on this Mac.`,
+    );
+  const changes = await Promise.all(
+    works.map((w) => "work" in w && trials.changes(commit, w.work)),
+  );
+  // One that changed nothing has nothing to compare, also with one that failed.
+  if (works.some((w, i) => "work" in w && changes[i] === false)) return {};
+  const problem = works.flatMap((w) => ("problem" in w ? [w.problem] : []))[0];
+  if (problem) return failed(problem);
+  const unmerged = [a, b].find((_, i) => changes[i] === undefined);
+  if (unmerged)
+    return failed(
+      `Git could not bring ${unmerged.branch} up to date with ${base.name}.`,
+    );
+  const [x, y] = works.flatMap((w) => ("work" in w ? [w.work] : []));
+  const found = await trials.compare(commit, x, y);
+  if (!found)
+    return failed(`Git stopped while it merged ${a.branch} and ${b.branch}.`);
+  const { at, files, skipped } = found;
+  return files.length || skipped.length
+    ? { at, result: { kind: "compared", files, skipped } }
+    : { at };
+}
+
+// Finds the tasks in progress that Git cannot merge together. It compares them in the
+// background, and only what changed.
+export function createOverlaps({ fetchCommit }: { fetchCommit: FetchCommit }) {
+  const stop = new AbortController();
+  // By checkout. What was read from a worktree is only in its store.
+  const stores = new Map<
+    string,
+    { trials: Trials; reads: Map<string, Read> }
+  >();
+  const compared = new Map<string, Compared>();
+  let running: Promise<void> | undefined;
+  let next: Plan[] | undefined;
+  let shown: Overlaps | undefined;
+  let ready = false;
+
+  async function storeOf(root: string, working: boolean) {
+    const known = stores.get(root);
+    if (known) {
+      const { exists, openedAt, remove } = known.trials;
+      const old = Date.now() - openedAt >= storeAge;
+      if ((await exists()) && (working || !old)) return known;
+      stores.delete(root);
+      await remove().catch(() => {});
+    }
+    const trials = await openTrials(root, fetchCommit, stop.signal);
+    const store = { trials, reads: new Map<string, Read>() };
+    stores.set(root, store);
+    return store;
+  }
+
+  const readOf = (root: string, { tree }: Side) =>
+    tree && stores.get(root)?.reads.get(tree.path);
+
+  const seenIn = (read?: Read) =>
+    read &&
+    ("problem" in read.found
+      ? read.found.problem
+      : [read.found.commit, ...read.found.unread]);
+
+  // The same as `seen` until something that was compared is not true any more.
+  const now = (root: string, { sides, base }: Pair) =>
+    JSON.stringify([
+      base,
+      sides.map((side) => {
+        const read = readOf(root, side);
+        const stopped = !!read?.running && !side.tree?.running;
+        return [side.github, side.tree?.head, seenIn(read), stopped];
+      }),
+    ]);
+
+  async function compareAll({ project, pairs }: Plan) {
+    const root = project.sourceId;
+    const sides = [...new Set(pairs.flatMap((pair) => pair.sides))];
+    const store = await storeOf(
+      root,
+      sides.some((side) => side.tree?.running),
+    ).catch(() => undefined);
+    const trees = new Map(sides.map((side) => [side.tree?.path, side]));
+    if (store)
+      await Promise.all(
+        [...trees.values()].map((side) =>
+          readTree(store.trials, store.reads, side),
+        ),
+      );
+    const works = new Map(
+      sides.map((side) => {
+        const read = readOf(root, side);
+        return [
+          side,
+          {
+            work: store && prepare(store.trials, side, read),
+            seen: [side.github, read?.head, seenIn(read), false],
+          },
+        ];
+      }),
+    );
+    await Promise.all(
+      pairs.map(async (pair) => {
+        const [a, b] = pair.sides.map((side) => works.get(side)!);
+        const found = await Promise.all([a.work, b.work]);
+        const [x, y] = found;
+        const { at, result } =
+          store && x && y
+            ? await compare(store.trials, pair, [x, y])
+            : {
+                result: {
+                  kind: "failed" as const,
+                  reason: `Git could not read the repository of ${pair.sides[0].branch}.`,
+                },
+              };
+        const last = compared.get(pair.key);
+        const same = JSON.stringify(last?.result) === JSON.stringify(result);
+        compared.set(pair.key, {
+          seen: JSON.stringify([pair.base, [a.seen, b.seen]]),
+          at: at ?? (same && last ? last.at : new Date().toISOString()),
+          local: found.map((w) => !!w && "work" in w && w.local),
+          result,
+        });
+      }),
+    );
+  }
+
+  async function run() {
+    while (next && !stop.signal.aborted) {
+      const plans = next;
+      next = undefined;
+      for (const plan of plans) await compareAll(plan).catch(() => {});
+      ready = true;
+    }
+    running = undefined;
+  }
+
+  return {
+    // Answers with what is known now, and compares what changed later.
+    async show(
+      data: Shown,
+      catalog: Pick<Catalog, "worktrees" | "defaultBranch">,
+      isOver: (agent: Agent) => boolean,
+    ): Promise<Overlaps | undefined> {
+      const plans: Plan[] = [];
+      const leftOut: Overlaps["leftOut"] = {};
+      try {
+        for (const project of data.projects ?? []) {
+          const root = project.sourceId;
+          const sides = sidesOf(project, data, isOver);
+          if (sides.most < 2) continue;
+          const [trees, main] = await Promise.all([
+            catalog.worktrees(root),
+            catalog.defaultBranch(root),
+          ]);
+          if (!trees) continue;
+          // Git still lists a worktree that was deleted by hand. Its folder can stay,
+          // with files that a build left.
+          const present: Worktrees = new Map();
+          for (const [path, tree] of trees)
+            if (!(await isRemoved(join(path, ".git")).catch(() => false)))
+              present.set(path, tree);
+          const found = mostRecent(
+            sides.in(present, main?.slice("origin/".length)),
+          );
+          if (found.leftOut) leftOut[project.id] = found.leftOut;
+          const pairs = pairsOf(project.id, found.recent);
+          if (!pairs.length) continue;
+          const bases = await readBases(root, pairs);
+          plans.push({
+            project,
+            pairs: pairs.map((pair) => ({
+              ...pair,
+              base: bases.get(pair.sides[0].base)!,
+            })),
+          });
+        }
+      } catch {
+        // Git did not answer, which does not end an overlap.
+        return shown;
+      }
+      const current = new Set(plans.flatMap((p) => p.pairs.map((q) => q.key)));
+      for (const key of compared.keys())
+        if (!current.has(key)) compared.delete(key);
+      const list = plans.flatMap(({ project, pairs }) =>
+        pairs.flatMap((pair): Overlap[] => {
+          const known = compared.get(pair.key);
+          if (!known?.result) return [];
+          const { at, local, result, seen } = known;
+          const [a, b] = pair.sides.map(({ item, taskIds }, i) => ({
+            ...{ item, taskIds },
+            ...(local[i] && { local: true }),
+          }));
+          return [
+            {
+              projectId: project.id,
+              sides: [a, b],
+              at,
+              outdated: seen !== now(project.sourceId, pair),
+              result,
+            },
+          ];
+        }),
+      );
+      if (plans.length && !stop.signal.aborted) {
+        next = plans;
+        running ??= run();
+      }
+      return (shown = ready ? { list, leftOut } : undefined);
+    },
+    // Waits for the comparisons that run.
+    idle: async () => running,
+    async close() {
+      stop.abort();
+      await running;
+      for (const { trials } of stores.values())
+        await trials.remove().catch(() => {});
+    },
+  };
+}
+
+export type ShowOverlaps = ReturnType<typeof createOverlaps>["show"];

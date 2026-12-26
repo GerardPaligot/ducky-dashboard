@@ -8,12 +8,14 @@ import {
 } from "../../../shared/links.ts";
 import { withProgress } from "../../../shared/progress.ts";
 import { type Agent } from "../../../shared/schema/agents.ts";
+import { type Side } from "../../../shared/schema/overlaps.ts";
 import { type Snapshot } from "../../../shared/schema/snapshot.ts";
 import { issueRepository } from "../../../shared/tasks.ts";
 import { whyUnavailable } from "../../../shared/unavailable.ts";
 import { followedAs } from "../../../shared/workflows.ts";
 import { merged, unreadable } from "../data/agents.ts";
 import { repository } from "../data/basics.ts";
+import { overlaps } from "../data/overlaps.ts";
 import { findingsIn } from "../findings.ts";
 import { type Route } from "../route.ts";
 import { read } from "../state.ts";
@@ -74,12 +76,19 @@ function overview(): Snapshot {
     ...agents.flatMap((a) => taskIds(a, data)),
     ...prs.flatMap((p) => p.taskIds ?? p.taskId ?? []),
   ]);
+  // One that was merged or closed has nothing to compare any more.
+  const inProgress = ({ item }: Side) =>
+    prs.some((p) => p.url === item) || agents.some((a) => a.id === item);
   return {
     ...data,
     csrf: "demo",
     agents,
     findings: findingsIn(data),
     fixes: fixesOf(data.prs, data),
+    overlaps: {
+      list: overlaps.filter(({ sides }) => sides.every(inProgress)),
+      leftOut: {},
+    },
     prs,
     // Other people's issues are only in their project.
     tasks: data.tasks

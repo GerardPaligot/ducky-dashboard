@@ -1,5 +1,5 @@
 import { type DuckyProject } from "./schema/projects.ts";
-import { taskId, type TaskSource } from "./schema/tasks.ts";
+import { taskId, type Task, type TaskSource } from "./schema/tasks.ts";
 
 // Everything the pages, prompts and links say differently for each tracker.
 export type Tracker = TaskSource["tracker"];
@@ -87,6 +87,15 @@ export const ownsIssue = (
 ) =>
   tasks.tracker === "github" &&
   issueRepository(id) === repository.toLowerCase();
+
+export const inProject = (task: Task, project: DuckyProject) =>
+  project.tasks.tracker === "asana"
+    ? [
+        task.id,
+        task.parentId,
+        ...(task.projects ?? []).map((p) => p.id),
+      ].includes(project.tasks.id)
+    : ownsIssue(project, task.id);
 
 // Projects that share their tasks have the same one.
 export const listKey = ({

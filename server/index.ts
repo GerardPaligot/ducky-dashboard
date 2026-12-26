@@ -11,6 +11,7 @@ import { sendPush } from "./push.ts";
 import { readMain } from "./sources/main.ts";
 import { createFailureLog, guard } from "./sources/problems.ts";
 import { run } from "./sources/run.ts";
+import { fetchCommit } from "./trials.ts";
 import { openUpdates } from "./updates.ts";
 import { createSources } from "./sources/index.ts";
 
@@ -60,6 +61,7 @@ const services = {
   home: homedir(),
   orchestrators: [...new Set(chosen.data)].map((id) => create[id]()),
   sendPush,
+  fetchCommit,
   updates: openUpdates({
     readMain: () => readMain(read),
     dbPath,

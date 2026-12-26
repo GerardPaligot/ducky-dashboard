@@ -7,8 +7,12 @@ import {
 import { type Snapshot } from "../../../shared/schema/snapshot.ts";
 import { orchestratorId } from "../../../shared/schema/tools.ts";
 import { type AsanaSource } from "../../../shared/schema/tasks.ts";
-import { isParentTask, sameSource, shortName } from "../../../shared/tasks.ts";
-import { inProject } from "../../lib/work.ts";
+import {
+  inProject,
+  isParentTask,
+  sameSource,
+  shortName,
+} from "../../../shared/tasks.ts";
 import { folders } from "../data/folders.ts";
 import { asanaProjects, parentTasks, tools } from "../data/projects.ts";
 import { privacySubtasks, shortcuts } from "../data/tasks.ts";
