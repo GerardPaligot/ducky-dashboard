@@ -206,13 +206,11 @@ export function App() {
             failed={failed}
             loading={loading}
             refreshing={
-              live.isFetching ||
-              detail.isFetching ||
-              (page === "Worktrees" && worktrees.checking)
+              live.isFetching || detail.isFetching || worktrees.checking
             }
             refresh={() => {
               void refresh(true);
-              if (page === "Worktrees") worktrees.refresh();
+              void worktrees.refresh();
             }}
             toggleSidebar={() => setCollapsed(!collapsed)}
             toggleActivity={() => setRail(!rail)}

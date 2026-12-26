@@ -35,6 +35,7 @@ import {
   type Owners,
   type Standing,
 } from "./owners.ts";
+import { Refusal } from "./refusal.ts";
 import { type Projects } from "./services.ts";
 import { inBatches } from "./sources/cache.ts";
 import { type Published, type Push } from "./sources/github.ts";
@@ -112,6 +113,8 @@ interface Row {
 
 interface Repository {
   source: Source;
+  // Every project that uses it.
+  sourceIds: string[];
   // Where Git commands run when the worktree itself may be gone.
   root: string;
   rows: Row[];
@@ -164,7 +167,7 @@ interface Check {
 
 // Two projects can share a repository. Its main checkout names it.
 async function findRepositories(catalog: Catalog, projects: Projects) {
-  const errors: WorktreeList["errors"] = [];
+  const errors: (WorktreeList["errors"][number] & { sourceId: string })[] = [];
   const found = new Map<string, Repository>();
   const folders = [...catalog.workspaces.keys()];
   const unlisted: string[] = [];
@@ -176,6 +179,7 @@ async function findRepositories(catalog: Catalog, projects: Projects) {
       if (!isAbsolute(id)) {
         if (enabled)
           errors.push({
+            sourceId: id,
             project: name,
             reason: "It is on another computer. Ducky only checks this Mac.",
           });
@@ -194,16 +198,19 @@ async function findRepositories(catalog: Catalog, projects: Projects) {
           if (!(await isGone(row.id).catch(() => false))) folders.push(row.id);
         if (!enabled || !rows.length) return;
         const [first] = rows;
-        if (!found.has(first.id) || id === first.id)
-          found.set(first.id, {
-            source,
-            root: first.main ? first.id : id,
-            rows,
-          });
+        const known = found.get(first.id);
+        const sourceIds = [...(known?.sourceIds ?? []), id];
+        found.set(
+          first.id,
+          known && id !== first.id
+            ? { ...known, sourceIds }
+            : { source, sourceIds, root: first.main ? first.id : id, rows },
+        );
       } catch {
         if (!(await isGone(id).catch(() => false))) unlisted.push(name);
         if (enabled)
           errors.push({
+            sourceId: id,
             project: name,
             reason: "Git could not list its worktrees. Check its folder.",
           });
@@ -215,6 +222,7 @@ async function findRepositories(catalog: Catalog, projects: Projects) {
     for (const id of projects.enabled())
       if (!catalog.sources.some((s) => s.project.id === id))
         errors.push({
+          sourceId: id,
           project: basename(id),
           reason: uncheckedTools(catalog),
         });
@@ -517,7 +525,7 @@ function refusal(
 
 async function checkRepository(
   context: Check,
-  { source, root, rows }: Repository,
+  { source, sourceIds, root, rows }: Repository,
 ): Promise<{ rows: Checked[]; silent: boolean }> {
   const { ducky, catalog, assignments, linked, folders, unlisted } = context;
   const { services } = ducky;
@@ -703,6 +711,8 @@ async function checkRepository(
       root,
       missing,
       project: source.project.name,
+      sourceIds,
+      main: facts.main,
       branch: facts.branch || undefined,
       head: facts.head,
       activeAt:
@@ -730,8 +740,12 @@ async function checkRepository(
   };
 }
 
-// Checks every worktree, or only the one with this id.
-async function check(ducky: Ducky, catalog: Catalog, only?: string) {
+// Checks every worktree, or only those of a project, or only the one with this id.
+async function check(
+  ducky: Ducky,
+  catalog: Catalog,
+  { id, sourceId }: { id?: string; sourceId?: string } = {},
+) {
   const { projects } = ducky;
   const { repositories, errors, folders, unlisted } = await findRepositories(
     catalog,
@@ -741,7 +755,7 @@ async function check(ducky: Ducky, catalog: Catalog, only?: string) {
     ducky,
     catalog,
     agents: await ducky.linkedAgents(catalog),
-    fresh: !!only,
+    fresh: !!id,
     assignments: projects.allAssignments(),
     publications: projects.publications(),
     linked: new Set(projects.all().map((p) => p.workspaceId)),
@@ -750,9 +764,10 @@ async function check(ducky: Ducky, catalog: Catalog, only?: string) {
   };
   const found = await Promise.all(
     repositories
+      .filter((r) => !sourceId || r.sourceIds.includes(sourceId))
       .map((r) => ({
         ...r,
-        rows: only ? r.rows.filter((row) => row.id === only) : r.rows,
+        rows: id ? r.rows.filter((row) => row.id === id) : r.rows,
       }))
       .filter((r) => r.rows.length)
       .map((r) => checkRepository(context, r)),
@@ -785,13 +800,29 @@ function shareTasks(rows: Checked[]) {
   );
 }
 
-export async function listWorktrees(ducky: Ducky): Promise<Listing> {
+// Of every project, or only of this one.
+export async function listWorktrees(
+  ducky: Ducky,
+  sourceId?: string,
+): Promise<Listing> {
   const { worktrees, errors, silent } = await check(
     ducky,
     await ducky.directory(),
+    { sourceId },
   );
+  // The page keeps its last list after a failure, and an empty one would replace it.
+  if (sourceId && !worktrees.length)
+    throw new Refusal(
+      502,
+      errors.find((e) => e.sourceId === sourceId)?.reason ??
+        "Git lists no worktree in this project. Check its folder.",
+    );
   return {
-    list: worktreeList.parse({ worktrees: shareTasks(worktrees), errors }),
+    list: worktreeList.parse({
+      worktrees: shareTasks(worktrees),
+      // The other projects have their own page.
+      errors: sourceId ? [] : errors,
+    }),
     silent,
   };
 }
@@ -838,7 +869,7 @@ export function removeWorktree(
   return alone(request.id, async () => {
     const found = await ducky
       .directory()
-      .then((catalog) => check(ducky, catalog, request.id))
+      .then((catalog) => check(ducky, catalog, { id: request.id }))
       .catch(() => undefined);
     if (!found)
       return kept(

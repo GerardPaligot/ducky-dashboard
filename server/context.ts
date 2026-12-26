@@ -89,7 +89,9 @@ export function createContext(services: Services, publicOrigin?: string) {
     return view;
   }
   const cleanup = { ...stores, ...agents, directory, services };
-  const worktreeCheck = createWorktreeCheck(() => listWorktrees(cleanup));
+  const worktreeCheck = createWorktreeCheck((sourceId) =>
+    listWorktrees(cleanup, sourceId),
+  );
   const worktreeRemover = createRemover(
     stores.removals,
     worktreeCheck,

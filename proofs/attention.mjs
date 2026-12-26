@@ -271,6 +271,8 @@ await prove(async (tools) => {
     Array.from({ length: count }, (_, i) => ({
       id: "/work/safe-" + i,
       project: "Android",
+      sourceIds: ["/work/android"],
+      main: false,
       branch: "topic/safe-" + i,
       head: "a".repeat(40),
       group: "safe",

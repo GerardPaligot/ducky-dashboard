@@ -1,6 +1,7 @@
 import {
   isRemoving,
   type WorktreeRemoval,
+  type WorktreeRemovals,
   type WorktreeResult,
   type WorktreeRun,
 } from "../shared/schema/worktrees.ts";
@@ -16,9 +17,9 @@ const stopped = "Ducky stopped before it started this one. " + again;
 const updating = "Ducky had to restart for an update. " + again;
 
 // Resolves what a run did not finish, because nothing continues by itself.
-const halt = ({ id, results }: WorktreeRun, reason: string): WorktreeRun => ({
-  id,
-  results: results.map((result): WorktreeResult => {
+const halt = (run: WorktreeRun, reason: string): WorktreeRun => ({
+  ...run,
+  results: run.results.map((result): WorktreeResult => {
     if (result.state === "waiting") return { ...result, state: "kept", reason };
     if (result.state !== "removing") return result;
     return {
@@ -46,16 +47,16 @@ export function createRemover(
   };
   if (run && isRemoving(run)) save(halt(run, stopped));
 
-  async function work({ id, results }: WorktreeRun) {
+  async function work({ results, ...rest }: WorktreeRun) {
     const set = (index: number, change: Partial<WorktreeResult>) => {
       results = results.with(index, { ...results[index], ...change });
-      save({ id, results });
+      save({ ...rest, results });
     };
     for (const [index, { state: _, ...worktree }] of results.entries()) {
       // A restart for an update waits for one removal, not for all of them.
       const release = updates ? updates.hold() : () => {};
       if (!release) {
-        save(halt({ id, results }, updating));
+        save(halt({ ...rest, results }, updating));
         break;
       }
       try {
@@ -77,10 +78,11 @@ export function createRemover(
   return {
     last: () => run ?? null,
     // Undefined while it still removes others.
-    start(worktrees: WorktreeRemoval[]): WorktreeRun | undefined {
+    start({ worktrees, projectId }: WorktreeRemovals): WorktreeRun | undefined {
       if (isRemoving(run)) return;
       const next: WorktreeRun = {
         id: crypto.randomUUID(),
+        projectId,
         results: worktrees.map((w) => ({ ...w, state: "waiting" })),
       };
       save(next);

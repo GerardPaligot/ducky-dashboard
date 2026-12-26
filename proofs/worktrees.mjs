@@ -13,6 +13,8 @@ const browser = await chromium.launch({ channel: "chrome" });
 const worktree = (name, digit, more = {}) => ({
   id: "/work/" + name,
   project: "App",
+  sourceIds: ["/work/app"],
+  main: false,
   branch: "topic/" + name,
   head: digit.repeat(40),
   group: "safe",
@@ -183,7 +185,7 @@ try {
     el.click();
   });
   await main.getByText("Removing…").waitFor();
-  assert.equal(await dialog.count(), 0);
+  await dialog.waitFor({ state: "detached" });
   assert.equal(await main.getByText("Waiting", { exact: true }).count(), 3);
   assert(await main.getByLabel("topic/one").isDisabled());
   assert(await button("Clean up 3").isDisabled());
@@ -437,7 +439,7 @@ await proveDemo(async (demo) => {
       "Safe to remove\n4",
       "Waiting\n2",
       "In progress\n6",
-      "Kept\n1",
+      "Kept\n3",
     ],
   );
   const inGroup = async (title, ...texts) => {
@@ -450,7 +452,10 @@ await proveDemo(async (demo) => {
   // Those of a pull request that can be merged stay until then.
   await inGroup("Waiting", "review/search-note");
   await inGroup("In progress", "ui/privacy", "review/privacy", "search-note");
-  await inGroup("Kept", "This is the main checkout.");
+  assert.equal(
+    await group("Kept").getByText("This is the main checkout.").count(),
+    3,
+  );
   // Only the removable rows and the two "Select all" have a checkbox.
   assert.equal(await map.getByRole("checkbox").count(), 7);
   await shot("worktrees-dark");
@@ -478,7 +483,7 @@ await proveDemo(async (demo) => {
     await dialog.getByText(text).waitFor();
   await shot("worktrees-confirm-dark");
   await page.keyboard.press("Escape");
-  assert.equal(await map.locator(".worktree b").count(), 19);
+  assert.equal(await map.locator(".worktree b").count(), 21);
   await narrow();
   assert(await fits(map));
   await shot("worktrees-mobile");

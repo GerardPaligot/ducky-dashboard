@@ -14,17 +14,19 @@ import {
   worktreeName,
 } from "../lib/worktrees.ts";
 
-// The list that the owner read, even if a new check changes it.
+// The list that the owner read, even if a new check changes it. With a project, the
+// result is in its tab.
 type Props = {
   worktrees: Worktree[];
+  projectId?: string;
   // After a merge: the pull request, and its worktrees that stay.
   pull?: string;
   kept?: Worktree[];
 };
 
-function CleanUp({ worktrees: list, pull, kept = [] }: Props) {
+function CleanUp({ worktrees: list, projectId, pull, kept = [] }: Props) {
   const { data, worktrees } = useDucky();
-  const { error, remove } = useRemoval(pull);
+  const { error, remove } = useRemoval({ pull, projectId });
   const [cleared, setCleared] = useState<string[]>([]);
   const { data: measured, isPending } = useSizes();
   const selected = list.filter((w) => !cleared.includes(w.id));

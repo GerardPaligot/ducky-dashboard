@@ -10,24 +10,31 @@ const minutes = 60_000;
 
 const row = (id: string, group: Worktree["group"] = "safe"): Worktree => ({
   ...{ id, group, project: "App", head: "a".repeat(40) },
+  // "/a/topic" belongs to "/a".
+  ...{ sourceIds: [id.slice(0, 2)], main: false },
   ...{ removable: group === "safe", agents: [] },
+});
+
+const listing = (ids: string[], silent = false): Listing => ({
+  list: { worktrees: ids.map((id) => row(id)), errors: [] },
+  silent,
 });
 
 // The test answers each check, and moves the clock.
 function start() {
   const asked: {
+    sourceId?: string;
     resolve(found: Listing): void;
     reject(error: Error): void;
   }[] = [];
   const clock = { now: 0 };
   const checks = createWorktreeCheck(
-    () => new Promise((resolve, reject) => asked.push({ resolve, reject })),
+    (sourceId) =>
+      new Promise((resolve, reject) =>
+        asked.push({ sourceId, resolve, reject }),
+      ),
     { sizes: createSizes(async () => 5), now: () => clock.now },
   );
-  const listing = (ids: string[], silent = false): Listing => ({
-    list: { worktrees: ids.map((id) => row(id)), errors: [] },
-    silent,
-  });
   return {
     ...{ asked, clock, checks },
     async answer(ids: string[], silent?: boolean) {
@@ -142,4 +149,55 @@ test("A worktree that was removed leaves the list at once", async () => {
   checks.changed();
   await answer(["/b", "/c"]);
   assert.deepEqual(ids(), ["/b", "/c"]);
+});
+
+test("The check of one project does not wait for the others, and is not shared after a change", async () => {
+  const { asked, checks, answer, ids } = start();
+  checks.changed();
+  await answer(["/a/one", "/a/two", "/b/one"]);
+
+  const all = checks.read();
+  const early = [checks.readProject("/a"), checks.readProject("/a")];
+  const other = checks.readProject("/b");
+  assert.deepEqual(
+    asked.slice(1).map((a) => a.sourceId),
+    [undefined, "/a", "/b"],
+  );
+  await answer(["/b/one"]);
+  assert.equal((await other).worktrees.length, 1);
+
+  // It has already read this one.
+  checks.forget("/a/one");
+  checks.changed();
+  const late = checks.readProject("/a");
+  assert.equal(asked.length, 5);
+  await answer(["/a/two", "/a/new"]);
+  assert.equal((await late).worktrees.length, 2);
+  asked[2].resolve(listing(["/a/one", "/a/two"]));
+  for (const list of await Promise.all(early))
+    assert.deepEqual(
+      list.worktrees.map((w) => w.id),
+      ["/a/two"],
+    );
+  await setImmediate();
+  // The later one said what to measure, and the others keep their sizes.
+  assert.deepEqual(checks.sizes().sizes, {
+    ...{ "/a/two": 5, "/a/new": 5, "/b/one": 5 },
+  });
+  // Removing one keeps the size of another that only its project listed.
+  checks.forget("/a/two");
+  assert.deepEqual(checks.sizes().sizes, { "/a/new": 5, "/b/one": 5 });
+  assert.deepEqual(ids(), ["/b/one"]);
+
+  // An outage does not forget a size.
+  const poor = checks.readProject("/a");
+  await answer([], true);
+  assert.deepEqual((await poor).worktrees, []);
+  assert.equal(checks.sizeOf("/a/new"), 5);
+
+  asked[1].resolve(listing(["/a/one", "/a/two", "/b/one"]));
+  assert.deepEqual(
+    (await all).worktrees.map((w) => w.id),
+    ["/b/one"],
+  );
 });

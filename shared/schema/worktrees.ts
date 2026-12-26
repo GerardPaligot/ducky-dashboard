@@ -43,6 +43,10 @@ export const worktree = z.object({
   // The checkout path.
   id: resourceId,
   project: text,
+  // Every project in Ducky that uses its repository. Two can have the same name.
+  sourceIds: z.array(resourceId),
+  // The checkout that the others belong to.
+  main: z.boolean(),
   // Absent when no branch is checked out.
   branch: text.optional(),
   head,
@@ -101,8 +105,12 @@ export const worktreeRemoval = z.strictObject({
 
 export type WorktreeRemoval = z.infer<typeof worktreeRemoval>;
 
+// The project whose page asked for the removal. Only to show the result there.
+const projectId = text.max(1024).optional();
+
 // Ducky removes them one by one, also when the page is closed.
 export const worktreeRemovals = z.strictObject({
+  projectId,
   worktrees: z.array(worktreeRemoval).min(1).max(500),
 });
 
@@ -116,11 +124,14 @@ export const worktreeResult = z.object({
   freed: z.number().optional(),
 });
 
+export type WorktreeRemovals = z.infer<typeof worktreeRemovals>;
+
 export type WorktreeResult = z.infer<typeof worktreeResult>;
 
 // The last removal that the owner confirmed, on any device.
 export const worktreeRun = z.object({
   id: z.uuid(),
+  projectId,
   results: z.array(worktreeResult),
 });
 

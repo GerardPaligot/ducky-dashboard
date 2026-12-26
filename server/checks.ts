@@ -13,7 +13,8 @@ export type WorktreeChecks = ReturnType<typeof createWorktreeCheck>;
 // Shares each check of the worktrees between everything that asks, and keeps the last
 // good list for a page that does not wait.
 export function createWorktreeCheck(
-  check: () => Promise<Listing>,
+  // Of every project, or only of this one.
+  check: (sourceId?: string) => Promise<Listing>,
   { sizes = createSizes(), now = Date.now } = {},
 ) {
   let list: WorktreeList | undefined;
@@ -22,29 +23,48 @@ export function createWorktreeCheck(
   // Follows `running`, because something changed since that one started.
   let next: Promise<WorktreeList> | undefined;
   let startedAt = -Infinity;
-  // The ones that were removed while `running` reads. It may still list them.
-  const removed = new Set<string>();
+  // One project does not wait for the others, so its check runs beside `running`.
+  const projects = new Map<
+    string,
+    { change: number; value: Promise<WorktreeList> }
+  >();
+  // For each check that runs, the ones that were removed meanwhile. It may still list
+  // them.
+  const reading = new Set<Set<string>>();
   let closed = false;
 
-  function keep(found: WorktreeList) {
-    list = found;
+  const follow = ({ worktrees }: WorktreeList, sourceId?: string) =>
     sizes.follow(
-      found.worktrees.filter((w) => w.group === "safe").map((w) => w.id),
+      worktrees.filter((w) => w.group === "safe"),
+      sourceId,
     );
-  }
-  const without = (found: WorktreeList): WorktreeList => ({
+  const without = (
+    found: WorktreeList,
+    removed: Set<string>,
+  ): WorktreeList => ({
     ...found,
     worktrees: found.worktrees.filter((w) => !removed.has(w.id)),
   });
 
-  async function run() {
+  async function ask(sourceId?: string): Promise<Listing> {
     if (closed) throw Error("Ducky stopped.");
+    const removed = new Set<string>();
+    reading.add(removed);
+    try {
+      const found = await check(sourceId);
+      return { ...found, list: without(found.list, removed) };
+    } finally {
+      reading.delete(removed);
+    }
+  }
+  async function run() {
     startedAt = now();
-    removed.clear();
-    const found = await check();
-    const answer = without(found.list);
-    if (!closed && !found.silent) keep(answer);
-    return answer;
+    const found = await ask();
+    if (!closed && !found.silent) {
+      list = found.list;
+      follow(list);
+    }
+    return found.list;
   }
   function start() {
     next = undefined;
@@ -59,11 +79,29 @@ export function createWorktreeCheck(
     if (running.change === changes) return running.value;
     return (next = running.value.then(start, start));
   }
+  function readProject(sourceId: string) {
+    const last = projects.get(sourceId);
+    if (last?.change === changes) return last.value;
+    const value = ask(sourceId)
+      .then((found) => {
+        // A newer one knows better.
+        if (!closed && !found.silent && projects.get(sourceId) === mine)
+          follow(found.list, sourceId);
+        return found.list;
+      })
+      .finally(() => {
+        if (projects.get(sourceId) === mine) projects.delete(sourceId);
+      });
+    const mine = { change: changes, value };
+    projects.set(sourceId, mine);
+    return value;
+  }
   // The page then sees the last good list, without an error.
   const readLater = () => void read().catch(() => {});
 
   return {
     read,
+    readProject,
     // What Ducky knows now.
     known(): WorktreeCheck {
       if (now() - startedAt >= pause) readLater();
@@ -75,8 +113,9 @@ export function createWorktreeCheck(
       readLater();
     },
     forget(id: string) {
-      removed.add(id);
-      if (list) keep(without(list));
+      for (const removed of reading) removed.add(id);
+      if (list) list = without(list, new Set([id]));
+      sizes.forget(id);
     },
     sizes: sizes.read,
     sizeOf: sizes.of,

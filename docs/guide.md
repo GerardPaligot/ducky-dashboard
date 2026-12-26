@@ -390,16 +390,28 @@ Ducky also offers this list when there is something to remove:
 
 For **Attention**, Ducky checks the worktrees in the background while a page needs it, at most once every 30 minutes, and again after a merge or a removal in Ducky.
 
-You can also select worktrees in the page, under **Safe to remove** or **Folder missing**, and choose **Remove**. Ducky measures the sizes in the background, and you can remove a worktree before its size is known. The freed space is an estimate, because folders can share files on the disk.
+You can also select worktrees, under **Safe to remove** or **Folder missing**, and choose **Remove**. Ducky measures the sizes in the background, and you can remove a worktree before its size is known. The freed space is an estimate, because folders can share files on the disk.
 
 Paseo or Orca removes the worktrees that it manages, and also closes their agents and terminals. Paseo may run the teardown commands of the project. Git removes the others. Ducky never forces a removal, and the branches stay.
 
 - Ducky never removes the main checkout, the workspace of a linked project, or a worktree that contains another one.
 - Git and Orca remove a worktree with submodules only by force, so Ducky keeps it unless Paseo manages it.
 - For a missing folder, Git only forgets the entry. Ducky keeps the entry if it still holds staged changes or commits that are nowhere else. If you moved the folder, run `git worktree repair <new path>` in the project instead.
-- The removals run on the Mac, so they continue when you close the page or lock the phone. **Worktrees** shows the result of each one, on every device, until you choose **Dismiss**.
+- The removals run on the Mac, so they continue when you close the page or lock the phone. **Worktrees** shows the result of each one, on every device, until you choose **Dismiss** or start another removal.
 - Ducky removes one list at a time. While it works, another device cannot start a second one.
 - If Ducky restarts in the middle, the worktrees that it did not start stay. It does not continue by itself, and the result says so.
+
+### Clean up one project
+
+Open a project, then its **Worktrees** tab. It has the same groups as the page **Worktrees**, with only the worktrees of the repository of this project. The number on the tab is how many are safe to remove. It appears after Ducky checked them once.
+
+- Ducky checks them when you open the tab, without waiting for the other projects. The last result stays on screen during a new check, or when a check fails.
+- **Clean up**, **Select all** and **Remove** only cover this project. You stay in the project, and the result is in the tab. A selection in one project is not in another one, nor in the page.
+- Ducky removes one list at a time. While one that you started from another page runs, the buttons are disabled and say so.
+- When several projects in Ducky use the same repository, each one shows the same worktrees and names the others.
+- A project without tasks has no page of its own. Its worktrees are in the page **Worktrees**.
+
+Try the tab in the [sample project](http://127.0.0.1:4179/?demo#projects/browser).
 
 ## Send an agent's work to GitHub
 

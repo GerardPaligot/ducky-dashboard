@@ -4,12 +4,13 @@ import { useDucky } from "../lib/ducky.ts";
 import { type Popup } from "../lib/popup.ts";
 import { plural, useRemoval, worktreeName } from "../lib/worktrees.ts";
 
-// The list that the owner read, even if a new check changes it.
-type Props = { worktrees: Worktree[] };
+// The list that the owner read, even if a new check changes it. With a project, the
+// result is in its tab.
+type Props = { worktrees: Worktree[]; projectId?: string };
 
-function ConfirmRemoval({ worktrees: list }: Props) {
+function ConfirmRemoval({ worktrees: list, projectId }: Props) {
   const { worktrees } = useDucky();
-  const { error, remove } = useRemoval();
+  const { error, remove } = useRemoval({ projectId });
   const missing = list.filter((w) => w.group === "missing");
   const folders = list.filter((w) => w.group !== "missing");
   return (

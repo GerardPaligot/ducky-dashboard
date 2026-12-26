@@ -58,6 +58,16 @@ export const worktrees: Routes = ({
   },
   {
     method: "GET",
+    path: "/api/projects/:id/worktrees",
+    async answer({ params }) {
+      const project = projects.list().find((p) => p.id === params.id);
+      return project
+        ? ok(await worktreeCheck.readProject(project.sourceId))
+        : refuse(404, "This project is not available.");
+    },
+  },
+  {
+    method: "GET",
     path: "/api/worktrees/check",
     answer: () => ok(worktreeCheck.known()),
   },
@@ -77,7 +87,7 @@ export const worktrees: Routes = ({
     answer({ value }) {
       const { data } = worktreeRemovals.safeParse(value);
       if (!data) return refuse(400, "Choose worktrees from the list.");
-      const run = worktreeRemover.start(data.worktrees);
+      const run = worktreeRemover.start(data);
       return run ? ok(run) : refuse(409, removing);
     },
   },

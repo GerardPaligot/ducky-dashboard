@@ -294,6 +294,8 @@ await prove(async (tools) => {
   const worktree = (name, pr, more) => ({
     id: "/work/" + name,
     project: "Android",
+    sourceIds: ["/work/android"],
+    main: false,
     branch: "topic/" + name,
     head: "c".repeat(40),
     group: "safe",

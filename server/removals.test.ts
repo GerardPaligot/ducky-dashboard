@@ -25,15 +25,17 @@ test("When Ducky cannot write the result, it stops and does not block the next r
   const worktrees = ["/a", "/b"].map((id) => ({
     ...{ id, head: "a".repeat(40), missing: false },
   }));
-  assert.ok(remover.start(worktrees));
+  assert.ok(remover.start({ worktrees, projectId: "one" }));
   await setImmediate();
   assert.deepEqual(removed, ["/a"]);
   assert.deepEqual(
     remover.last()?.results.map((r) => r.state),
     ["unconfirmed", "kept"],
   );
+  // The page of its project still shows the result.
+  assert.equal(remover.last()?.projectId, "one");
   // One that cannot even begin blocks nothing either.
-  assert.throws(() => remover.start(worktrees));
+  assert.throws(() => remover.start({ worktrees, projectId: "one" }));
   removed.push("/other");
-  assert.ok(remover.start(worktrees));
+  assert.ok(remover.start({ worktrees, projectId: "one" }));
 });
