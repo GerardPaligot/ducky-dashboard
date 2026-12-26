@@ -36,7 +36,7 @@ export function createWorktreeCheck(
 
   const follow = ({ worktrees }: WorktreeList, sourceId?: string) =>
     sizes.follow(
-      worktrees.filter((w) => w.group === "safe"),
+      worktrees.filter((w) => w.group !== "missing"),
       sourceId,
     );
   const without = (
@@ -126,6 +126,16 @@ export function createWorktreeCheck(
       for (const removed of reading) removed.add(id);
       if (list) list = without(list, new Set([id]));
       sizes.forget(id);
+    },
+    // The owner chose to keep it, or not any more. A check that runs reads that by itself.
+    mark(id: string, kept: boolean) {
+      if (list)
+        list = {
+          ...list,
+          worktrees: list.worktrees.map((w) =>
+            w.id === id ? { ...w, kept } : w,
+          ),
+        };
     },
     sizes: sizes.read,
     sizeOf: sizes.of,

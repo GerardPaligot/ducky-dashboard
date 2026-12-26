@@ -135,34 +135,39 @@ await proveDemo(async (demo) => {
   assert.equal(await offer.count(), 0);
   await offer.getByText("1 worktree to remove").waitFor();
   await views("offer", pull("#8421"));
-  await cleanUp.click();
-  await dialog.getByRole("heading", { name: "Clean up worktrees" }).waitFor();
-  assert.equal(await dialog.getByRole("checkbox").count(), 1);
-  assert(await dialog.getByLabel("review/privacy").isChecked());
-  await dialog.getByRole("heading", { name: "1 worktree stays" }).waitFor();
-  await dialog
-    .locator(".row")
-    .filter({ hasText: "ui/privacy" })
-    .getByText("It has files that are not committed.")
-    .waitFor();
-  await dialog.getByText("1.2 GB").waitFor();
-  await views("offer-list");
-  await page.keyboard.press("Escape");
-  await closed(dialog);
-  // It follows the owner to the other pages, above the bar of a selection.
+  // It follows the owner to the other pages, away from the bar of a selection.
   await button("Worktrees").click();
-  await map.getByLabel("search-in-notes").check();
-  const selection = map.locator(".selection");
-  await selection.waitFor();
-  await apart(offer, selection);
+  await map
+    .getByLabel("Compare two ways to search in notes", { exact: true })
+    .check();
+  const bar = map.locator(".confirm");
+  await bar.getByText("1 selected").waitFor();
+  await apart(offer, bar);
   await narrow();
-  await apart(offer, selection);
+  await apart(offer, bar);
   await shot("offer-selection-mobile");
   await wide();
-  await offer.getByRole("button", { name: /^Dismiss/ }).click();
-  await offer.waitFor({ state: "detached" });
-  // Nothing was removed.
-  await map.getByLabel("review/privacy").waitFor();
+  // It opens the page with only the ones of the pull request, and the ready ones
+  // selected. The others say why they stay.
+  await cleanUp.click();
+  const only = map.getByText("Only the worktrees of the pull request #8428");
+  await only.waitFor();
+  assert.equal(await offer.count(), 0);
+  assert.equal(await map.locator(".worktree b").count(), 2);
+  assert(
+    await map
+      .getByLabel("Review privacy controls", { exact: true })
+      .isChecked(),
+  );
+  await bar.getByText("1 selected · 1.2 GB").waitFor();
+  const others = map.locator(".section").filter({ hasText: "Needs a look" });
+  await others.getByText("Migrate privacy settings to Compose").waitFor();
+  await others.getByText("3 files are not committed.").waitFor();
+  await views("offer-list");
+  // Nothing was removed. An address without a number gives the full list.
+  await page.evaluate(() => (location.hash = "#worktrees/pull/example"));
+  await map.getByText("Select all 5").waitFor();
+  assert.equal(await only.count(), 0);
 
   // The other one of the same repository starts with that method.
   await nav.getByRole("button", { name: "Attention" }).click();
@@ -208,17 +213,17 @@ await proveDemo(async (demo) => {
   const found = offerOf(page, "notes #17");
   await found.getByText("2 worktrees to remove").waitFor();
   await found.getByRole("button", { name: "Remove its worktrees" }).click();
-  for (const name of ["search-note", "review/search-note"])
-    assert(await dialog.getByLabel(name, { exact: true }).isChecked());
-  assert.equal(await dialog.getByRole("checkbox").count(), 2);
-  assert.equal(await dialog.getByText(/stays?$/).count(), 0);
+  await closed(dialog);
+  await map.getByText("Only the worktrees of the pull request #17").waitFor();
+  const [own, review] = ["Search inside a note", "Review the search in a note"];
+  for (const name of [own, review])
+    assert(await map.getByLabel(name, { exact: true }).isChecked());
   // The offer was used, so what the owner kept does not bring it back.
-  await dialog.getByLabel("review/search-note").uncheck();
-  await button("Remove 1 worktree").click();
+  await map.getByLabel(review, { exact: true }).uncheck();
+  await button("Clean up 1 worktree").click();
   await page.getByText("Demo · 1 of 1 worktree removed").waitFor();
-  assert.match(page.url(), /#worktrees$/);
   await map.getByText("Removed", { exact: true }).waitFor();
-  await map.getByLabel("review/search-note").waitFor();
+  await map.getByLabel(review, { exact: true }).waitFor();
   assert.equal(await found.count(), 0);
 
   // The panel of a task outside its project.
@@ -293,6 +298,7 @@ await prove(async (tools) => {
   // The worktrees of the pull requests, as the last check found them.
   const worktree = (name, pr, more) => ({
     id: "/work/" + name,
+    title: "Task " + name,
     project: "Android",
     sourceIds: ["/work/android"],
     main: false,
@@ -301,6 +307,7 @@ await prove(async (tools) => {
     group: "safe",
     reason: "pr-merged",
     removable: true,
+    kept: false,
     agents: [],
     pulls: [pr.url.toLowerCase()],
     ...more,
@@ -397,8 +404,7 @@ await prove(async (tools) => {
   assert.equal(await offers.count(), 0);
   // An agent still works there, so there is nothing to offer yet.
   const works = { group: "active", removable: false, reason: undefined };
-  const refusal = "An agent is working there.";
-  checked = check(false, worktree("one", first, { ...works, refusal }));
+  checked = check(false, worktree("one", first, works));
   const reading = nextCheck("requestfinished");
   await page.clock.runFor(61000);
   await reading;
@@ -407,8 +413,9 @@ await prove(async (tools) => {
   checked = check(
     false,
     worktree("one", first),
-    worktree("two", first, { ...works, refusal }),
-    worktree("three", first, { ...works, refusal: "It is locked in Git." }),
+    worktree("two", first, works),
+    // Nor what the owner keeps.
+    worktree("three", first, { kept: true }),
     worktree("four", last),
   );
   await page.clock.runFor(61000);

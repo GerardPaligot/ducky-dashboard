@@ -185,6 +185,10 @@ export function createSources(read: Read, log?: FailureLog) {
     undefined,
     1024,
   );
+  const toState = (title: string, completed: boolean) => ({
+    title,
+    state: completed ? ("complete" as const) : ("open" as const),
+  });
   // Undefined when the task does not exist, or is hidden from this account.
   const taskStates = byKey(
     watched(
@@ -193,13 +197,13 @@ export function createSources(read: Read, log?: FailureLog) {
       async (id: string) => {
         if (trackerOf(id) === "asana") {
           const task = await readRelated(read, id);
-          return task && (task.completed ? "complete" : "open");
+          return task && toState(task.title, task.completed);
         }
         const issue = await findIssue(read, id);
-        return issue && (issue.state === "CLOSED" ? "complete" : "open");
+        return issue && toState(issue.title, issue.state === "CLOSED");
       },
     ),
-    (state) => (state === "complete" ? 300 : 60),
+    (task) => (task?.state === "complete" ? 300 : 60),
     undefined,
     1024,
   );

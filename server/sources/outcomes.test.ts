@@ -6,6 +6,7 @@ import { isRefused } from "./problems.ts";
 
 const pull = (number: number, more: object = {}) => ({
   number,
+  title: "Topic " + number,
   url: `https://github.com/example/app/pull/${number}`,
   state: "OPEN",
   closedAt: null,
@@ -63,7 +64,7 @@ test("A fresh read does not use the last answer", async () => {
   assert.equal(await state("fresh"), "OPEN");
 });
 
-test("A pull request gives the tasks that it names", async () => {
+test("A pull request gives its title and the tasks that it names", async () => {
   const { read } = gitHub({
     9: [
       pull(9, {
@@ -76,6 +77,7 @@ test("A pull request gives the tasks that it names", async () => {
   });
   const [found] = await read("example/app", [9]).get(9)!;
   assert.deepEqual(found.taskIds, ["42", "example/app#12"]);
+  assert.equal(found.title, "Topic 9");
 });
 
 test("One number that does not exist hides no other", async () => {

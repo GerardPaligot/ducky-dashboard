@@ -256,6 +256,7 @@ async function world(
               by === "number"
                 ? {
                     number: Number(value),
+                    title: "Topic",
                     url: "https://github.com/example/app/pull/" + value,
                     state: "MERGED",
                     closedAt: "2026-01-01T00:00:00Z",

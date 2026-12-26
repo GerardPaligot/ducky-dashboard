@@ -9,10 +9,10 @@ import { createSizes } from "./sizes.ts";
 const minutes = 60_000;
 
 const row = (id: string, group: Worktree["group"] = "safe"): Worktree => ({
-  ...{ id, group, project: "App", head: "a".repeat(40) },
+  ...{ id, title: id, group, project: "App", head: "a".repeat(40) },
   // "/a/topic" belongs to "/a".
   ...{ sourceIds: [id.slice(0, 2)], main: false },
-  ...{ removable: group === "safe", agents: [] },
+  ...{ kept: false, removable: group === "safe", agents: [] },
 });
 
 const listing = (ids: string[], silent: string[] = []): Listing => ({
@@ -206,4 +206,16 @@ test("The check of one project does not wait for the others, and is not shared a
     (await all).worktrees.map((w) => w.id),
     ["/b/one"],
   );
+});
+
+test("A choice to keep shows in the last list at once", async () => {
+  const { checks, answer } = start();
+  checks.changed();
+  await answer(["/a", "/b"]);
+  const kept = () =>
+    checks.known().list?.worktrees.flatMap((w) => (w.kept ? [w.id] : []));
+  checks.mark("/a", true);
+  assert.deepEqual(kept(), ["/a"]);
+  checks.mark("/a", false);
+  assert.deepEqual(kept(), []);
 });

@@ -1,10 +1,12 @@
 import { z } from "zod";
 import { orchestratorId } from "../../shared/schema/tools.ts";
 import {
+  worktreeKeeping,
   worktreeOffer,
   worktreeRemovals,
   worktreeRun,
 } from "../../shared/schema/worktrees.ts";
+import { keepWorktree } from "../cleanup.ts";
 import { ok, refuse, type Routes } from "../route.ts";
 import { findWorktree } from "../worktrees.ts";
 
@@ -20,6 +22,7 @@ const removing =
 
 export const worktrees: Routes = ({
   findProject,
+  kept,
   projects,
   services,
   worktreeCheck,
@@ -74,7 +77,18 @@ export const worktrees: Routes = ({
   {
     method: "GET",
     path: "/api/worktrees/sizes",
-    answer: () => ok(worktreeCheck.sizes()),
+    answer: ({ query }) => ok(worktreeCheck.sizes(query.has("all"))),
+  },
+  {
+    method: "POST",
+    path: "/api/worktrees/keep",
+    async answer({ value }) {
+      const { data } = worktreeKeeping.safeParse(value);
+      if (!data) return refuse(400, "Choose a worktree from the list.");
+      const answer = await keepWorktree({ kept, projects }, data);
+      if (answer.status === 200) worktreeCheck.mark(data.id, data.kept);
+      return answer;
+    },
   },
   {
     method: "GET",
@@ -86,7 +100,8 @@ export const worktrees: Routes = ({
     path: "/api/worktrees/remove",
     answer({ value }) {
       const { data } = worktreeRemovals.safeParse(value);
-      if (!data) return refuse(400, "Choose worktrees from the list.");
+      if (!data)
+        return refuse(400, "Choose at most 250 worktrees from the list.");
       const run = worktreeRemover.start(data);
       return run ? ok(run) : refuse(409, removing);
     },

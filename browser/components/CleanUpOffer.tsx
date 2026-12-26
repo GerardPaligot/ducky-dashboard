@@ -1,25 +1,29 @@
 import { X } from "lucide-react";
 import { useDucky } from "../lib/ducky.ts";
+import { worktreeHash } from "../lib/navigation.ts";
 import { plural } from "../lib/worktrees.ts";
 
 // Offers to remove what a merge leaves on the Mac.
 export function CleanUpOffer() {
-  const { show, worktrees } = useDucky();
+  const { worktrees } = useDucky();
   const { offer } = worktrees;
   if (!offer) return null;
-  const { url, name, safe, kept } = offer;
+  const { url, name, ready } = offer;
   return (
     <div className="offer" role="status">
       <div>
         <b>{name} is merged</b>
-        <small>{plural(safe.length, "worktree")} to remove</small>
+        <small>{plural(ready.length, "worktree")} to remove</small>
       </div>
       <button
         className="secondary"
-        disabled={worktrees.removing}
-        onClick={() =>
-          show({ kind: "cleanUp", worktrees: safe, kept, pull: url })
-        }
+        onClick={() => {
+          worktrees.preload();
+          worktrees.drop(url);
+          // In the history, so Back returns to the page of the merge.
+          location.hash = worktreeHash({ pull: url });
+          document.querySelector("main")?.scrollTo(0, 0);
+        }}
       >
         Remove its worktrees
       </button>

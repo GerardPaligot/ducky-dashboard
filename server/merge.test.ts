@@ -588,7 +588,11 @@ test("An agent's pull request that no list holds is read again after a merge", a
         ? {
             data: {
               repository: {
-                p0: { number: 7, url, state: "OPEN", isCrossRepository: false },
+                p0: {
+                  ...{ number: 7, title: "Topic", url },
+                  state: "OPEN",
+                  isCrossRepository: false,
+                },
               },
             },
           }

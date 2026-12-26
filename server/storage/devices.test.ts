@@ -504,7 +504,7 @@ test("A paired device can update Ducky, and nobody else on that address", async 
   assert.deepEqual(asked, [body]);
 });
 
-test("A paired device can see and remove worktrees, until its access is removed", async (t) => {
+test("A paired device can see, keep and remove worktrees, until its access is removed", async (t) => {
   const { mac, device, csrf } = await start(t);
   const { key } = (await mac.post("/api/devices/key")).json();
   const cookie = cookieOf((await device.post("/api/pair", { key })).cookie);
@@ -513,32 +513,44 @@ test("A paired device can see and remove worktrees, until its access is removed"
   assert.equal(list.status, 200);
   assert.deepEqual(list.json(), { worktrees: [], errors: [] });
   const request = {
-    id: "/ducky-test/topic",
-    head: "a".repeat(40),
-    missing: false,
+    ...{ id: "/ducky-test/topic", title: "Topic", project: "App" },
+    ...{ head: "a".repeat(40), group: "safe" },
   };
   const token = { "x-ducky-token": csrf };
+  const paired = { ...token, cookie };
+  const keep = async (headers: object) =>
+    (
+      await device.post(
+        "/api/worktrees/keep",
+        { id: request.id, kept: true },
+        headers,
+      )
+    ).status;
   const remove = async (headers: object) =>
     (
       await device.post(
         "/api/worktrees/remove",
-        { worktrees: [request] },
+        { place: {}, worktrees: [request] },
         headers,
       )
     ).status;
   const lastRun = async () => (await mac.get("/api/worktrees/run")).json();
+  assert.equal(await keep(token), 401);
   assert.equal(await remove(token), 401);
   assert.equal(await lastRun(), null);
 
-  assert.equal(await remove({ ...token, cookie }), 200);
+  // It gets past the rules. This worktree does not exist.
+  assert.equal(await keep(paired), 409);
+  assert.equal(await remove(paired), 200);
   const run = await lastRun();
-  assert.equal(run.results[0].id, request.id);
+  assert.equal(run.results[0].worktree.id, request.id);
   const shown = await device.get("/api/worktrees/run", { cookie });
   assert.equal(shown.json().id, run.id);
 
   const { devices } = (await mac.get("/api/devices")).json();
   await mac.post("/api/devices/remove", { id: devices[0].id });
-  assert.equal(await remove({ ...token, cookie }), 401);
+  assert.equal(await keep(paired), 401);
+  assert.equal(await remove(paired), 401);
   // No other removal began.
   assert.equal((await lastRun()).id, run.id);
 });

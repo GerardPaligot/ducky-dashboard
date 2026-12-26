@@ -20,7 +20,8 @@ const updating = "Ducky had to restart for an update. " + again;
 const halt = (run: WorktreeRun, reason: string): WorktreeRun => ({
   ...run,
   results: run.results.map((result): WorktreeResult => {
-    if (result.state === "waiting") return { ...result, state: "kept", reason };
+    if (result.state === "waiting")
+      return { ...result, state: "stayed", reason };
     if (result.state !== "removing") return result;
     return {
       ...result,
@@ -52,7 +53,7 @@ export function createRemover(
       results = results.with(index, { ...results[index], ...change });
       save({ ...rest, results });
     };
-    for (const [index, { state: _, ...worktree }] of results.entries()) {
+    for (const [index, { worktree }] of results.entries()) {
       // A restart for an update waits for one removal, not for all of them.
       const release = updates ? updates.hold() : () => {};
       if (!release) {
@@ -62,7 +63,8 @@ export function createRemover(
       try {
         set(index, { state: "removing" });
         // The size is forgotten with the worktree.
-        const freed = worktree.missing ? undefined : check.sizeOf(worktree.id);
+        const freed =
+          worktree.group === "missing" ? undefined : check.sizeOf(worktree.id);
         const answer = await remove(worktree);
         const isGone = answer.state === "removed";
         if (isGone) check.forget(worktree.id);
@@ -78,12 +80,12 @@ export function createRemover(
   return {
     last: () => run ?? null,
     // Undefined while it still removes others.
-    start({ worktrees, projectId }: WorktreeRemovals): WorktreeRun | undefined {
+    start({ worktrees, place }: WorktreeRemovals): WorktreeRun | undefined {
       if (isRemoving(run)) return;
       const next: WorktreeRun = {
         id: crypto.randomUUID(),
-        projectId,
-        results: worktrees.map((w) => ({ ...w, state: "waiting" })),
+        place,
+        results: worktrees.map((worktree) => ({ worktree, state: "waiting" })),
       };
       save(next);
       work(next).catch(() => {

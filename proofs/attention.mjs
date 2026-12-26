@@ -270,6 +270,7 @@ await prove(async (tools) => {
   const safe = (count) =>
     Array.from({ length: count }, (_, i) => ({
       id: "/work/safe-" + i,
+      title: "Task safe-" + i,
       project: "Android",
       sourceIds: ["/work/android"],
       main: false,
@@ -278,13 +279,14 @@ await prove(async (tools) => {
       group: "safe",
       reason: "task-complete",
       removable: true,
+      kept: false,
       agents: [],
     }));
   const open = {
     ...{ ...safe(1)[0], id: "/work/open", branch: "topic/open" },
     ...{ group: "active", reason: undefined, removable: false },
-    refusal: "Its pull request is open.",
   };
+  const kept = { ...safe(1)[0], id: "/work/kept", kept: true };
   const check = (worktrees, sizes, measuring = false) => ({
     ...(worktrees && { list: { worktrees, errors: [] } }),
     checking: !worktrees,
@@ -324,7 +326,7 @@ await prove(async (tools) => {
   // Neither does the first check while it runs, nor one that finds nothing safe.
   for (const [answer, wait] of [
     [check(undefined, []), 61000],
-    [check([open], []), 3000],
+    [check([open, kept], []), 3000],
   ]) {
     known = answer;
     const read = next("requestfinished");
@@ -334,20 +336,20 @@ await prove(async (tools) => {
   }
 
   const all = safe(12);
-  known = check([...all, open], [], true);
+  known = check([...all, open, kept], [], true);
   await page.clock.runFor(61000);
   await map.getByText("12 worktrees to remove", { exact: true }).waitFor();
   // The sizes follow soon.
-  known = check([...all, open], sizesOf(all.slice(1), 7e8), true);
+  known = check([...all, open, kept], sizesOf(all.slice(1), 7e8), true);
   await page.clock.runFor(3000);
   await map.getByText("12 worktrees to remove · at least 7.7 GB").waitFor();
   known = check(
-    [...all, open],
+    [...all, open, kept],
     [[all[0].id, null], ...sizesOf(all.slice(1), 1e9)],
   );
   await page.clock.runFor(3000);
   await map.getByText("12 worktrees to remove · at least 11 GB").waitFor();
-  known = check([...all, open], sizesOf(all, (2 / 3) * 1e9));
+  known = check([...all, open, kept], sizesOf(all, (2 / 3) * 1e9));
   await page.clock.runFor(61000);
   await map
     .getByText("12 worktrees to remove · 8 GB", { exact: true })
@@ -357,11 +359,13 @@ await prove(async (tools) => {
   assert.deepEqual(await board.locator("h2").allInnerTexts(), lanes);
   await narrow();
   assert(await fits(map));
+  // The page shows the same list at once, while Ducky checks again.
   await button("Clean up").click();
-  assert.equal(await dialog.getByRole("checkbox").count(), 12);
-  assert.equal(await dialog.getByText("topic/open").count(), 0);
-  await button("Remove 12 worktrees").waitFor();
-  await page.keyboard.press("Escape");
+  await map.getByText("Select all 12").waitFor();
+  assert.equal(await map.getByRole("checkbox", { checked: true }).count(), 0);
+  const again = next("requestfinished");
+  await menu.click();
+  await again;
 
   // The last result stays when Ducky does not answer.
   known = undefined;

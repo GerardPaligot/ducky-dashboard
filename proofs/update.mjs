@@ -201,12 +201,13 @@ try {
 
   // Ducky removes worktrees without the page, so a new version does not wait for it.
   const worktree = {
-    ...{ id: "/work/one", branch: "topic/one", head: id("e") },
-    missing: false,
+    ...{ id: "/work/one", title: "Task one", project: "App" },
+    ...{ head: id("e"), group: "safe" },
   };
   const removal = (state) => ({
     id: crypto.randomUUID(),
-    results: [{ ...worktree, state }],
+    place: {},
+    results: [{ worktree, state }],
   });
   removing = removal("removing");
   await page.clock.runFor(16000);
