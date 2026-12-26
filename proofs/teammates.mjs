@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { bot } from "./lib/bots.mjs";
 import { prove, proveDemo } from "./lib/demo.mjs";
+import { later } from "./lib/page.mjs";
 import { answerProject } from "./lib/server.mjs";
 import { contrast, useTheme, viewsOf } from "./lib/views.mjs";
 
@@ -70,6 +71,16 @@ await proveDemo(async (demo) => {
     )
     .waitFor();
   await views("cook");
+
+  // Escape leaves the prompts, also after a click beside them, and keeps the form.
+  await known.fill("Keep the units.");
+  await button("See the full prompts").click();
+  await dialog.getByRole("heading", { name: "The full prompts" }).click();
+  await page.keyboard.press("Escape");
+  await dialog.getByRole("tabpanel").waitFor({ state: "detached" });
+  assert.equal(await known.inputValue(), "Keep the units.");
+  assert(await mate("Cook").isChecked());
+  await known.fill("");
 
   // On a phone, only the dialog scrolls to the button.
   await narrow();
@@ -181,4 +192,85 @@ await prove(async (live) => {
   await dialog.getByText("Write what it must do.").waitFor();
   await known.fill("Update the sample.");
   await button("Start Helper").click({ trial: true });
+});
+
+// Two bots with the same problem, then a project that Ducky cannot read.
+await prove(async (live) => {
+  const { page, base, dialog, button, pickBot } = live;
+  const { synthetic, projectId } = await answerProject(page);
+  synthetic.bots = [bot("p1", "Ann"), bot("p1", "Ben")];
+  await page.route("**/api/accounts?**", (route) =>
+    route.fulfill({
+      json: {
+        accounts: [
+          { id: "one", name: "One", usable: false },
+          { id: "two", name: "Two", usable: true },
+        ],
+      },
+    }),
+  );
+  const details = dialog.locator(".launch-details");
+  const isOpen = () => details.evaluate((el) => el.open);
+  const address = `${base}/#projects/${projectId}/tasks/123`;
+  await page.goto(address);
+  await button("New agent").click();
+  await pickBot("Ann");
+  await dialog.getByText("was signed out in Paseo").waitFor();
+  await details.locator(":scope > summary").click();
+  assert.equal(await isOpen(), false);
+  await pickBot("Ben");
+  await dialog.getByText("was signed out in Paseo").waitFor();
+  assert(await isOpen());
+
+  // The form keeps its title, and does not say that the task left the project.
+  const unread = dialog.getByText("Ducky could not read this project.");
+  const fail = (route) =>
+    route.fulfill({ status: 502, json: { error: "No." } });
+  const scope = "**/api/projects/" + projectId;
+  await page.route(scope, fail);
+  await later(unread, { within: 40000 });
+  await dialog.getByRole("heading", { name: "Example task" }).waitFor();
+  await dialog.getByText("Example project · Asana 123").waitFor();
+  assert.equal(
+    await dialog.getByText("not in the project any more").count(),
+    0,
+  );
+  assert(await button("Start Ben").isDisabled());
+  await live.shot("unread");
+  await page.unroute(scope, fail);
+  await later(unread, { state: "hidden", within: 40000 });
+  await dialog.getByText("It has no account to use.").waitFor();
+});
+
+// The pull request of a plan is gone, and the plan never had a task.
+await prove(async ({ page, base, map, dialog, button, shot }) => {
+  const { synthetic, projectId } = await answerProject(page);
+  const id = crypto.randomUUID();
+  const plan = {
+    id,
+    title: "Sample plan",
+    awaited: "Test session",
+    condition: { type: "agent", id: "sample1" },
+    request: {
+      ...{ requestId: id, projectId, profile: "auto", prNumber: 77 },
+      ...{ orchestrator: "paseo", provider: "codex", instructions: "" },
+      ...{ revision: "a".repeat(40), prompt: "Sample prompt" },
+    },
+    createdAt: new Date().toISOString(),
+    state: { kind: "waiting" },
+  };
+  synthetic.plans = { paused: false, list: [plan] };
+  await page.goto(base);
+  await map.getByText("Sample plan").click();
+  await button("Change").click();
+  await dialog
+    .getByText("The pull request changed or is unavailable.")
+    .waitFor();
+  assert.equal(
+    await dialog.getByText("not in the project any more").count(),
+    0,
+  );
+  await shot("lost-pr");
+  await button("Go on without it").click();
+  await dialog.getByText("Choose a task.", { exact: true }).waitFor();
 });

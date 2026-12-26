@@ -99,9 +99,11 @@ export function useNextSteps(
   return {
     // Whether the project has a workflow at all.
     on: !!workflow?.on,
-    // Who does each step. It does not depend on what Ducky still reads, but the
-    // prompts do, so only `steps` can be shown and sent.
-    team: after(""),
+    // Whether the team can continue this launch.
+    offered,
+    // Who does each step, unless the owner wants nobody. It does not depend on what
+    // Ducky still reads, but the prompts do, so only `steps` can be shown and sent.
+    team: steps ?? (on ? after("") : undefined),
     follow,
     setFollow,
     reviewers,

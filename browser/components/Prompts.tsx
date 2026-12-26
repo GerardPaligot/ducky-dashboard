@@ -99,18 +99,21 @@ export function Prompts({
     );
     return () => cancelAnimationFrame(frame);
   }, []);
+  useEffect(() => {
+    // It would close the dialog, and lose the form. A click on a text moves the focus
+    // out of this view, so the window listens, before the dialog.
+    const leave = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      back();
+    };
+    window.addEventListener("keydown", leave, true);
+    return () => window.removeEventListener("keydown", leave, true);
+  }, [back]);
   // A step can go away meanwhile.
   const { id } = prompts.find((p) => p.id === shown) ?? prompts[0];
   return (
-    <div
-      className="prompts"
-      onKeyDown={(e) => {
-        if (e.key !== "Escape") return;
-        // It would close the dialog, and lose the form.
-        e.stopPropagation();
-        back();
-      }}
-    >
+    <div className="prompts">
       <button className="textbtn" onClick={back}>
         <ArrowLeft />
         Back

@@ -172,12 +172,14 @@ export function LaunchDetails({
   fields?: ReactNode;
   children?: ReactNode;
 }) {
-  const [opened, setOpened] = useState(!!needs);
-  const [asked, setAsked] = useState(needs);
+  // The same text for another bot is a new problem.
+  const problem = needs && [bot?.picked?.id, needs].join(" ");
+  const [opened, setOpened] = useState(!!problem);
+  const [asked, setAsked] = useState(problem);
   // It opens for each new problem, and stays open once the owner solved it.
-  if (needs !== asked) {
-    setAsked(needs);
-    if (needs) setOpened(true);
+  if (problem !== asked) {
+    setAsked(problem);
+    if (problem) setOpened(true);
   }
   const account = choice?.accounts.account;
   const parts: Part[] = [

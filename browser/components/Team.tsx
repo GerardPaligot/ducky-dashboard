@@ -23,7 +23,6 @@ export function Team({
   const { data, go } = useDucky();
   const { team, follow, setFollow, reviewers, wanted, want } = next;
   const { posting, commenting, start } = next;
-  if (!team) return null;
   // Without a bot, a step goes to the agent that wrote the code.
   const by = (step: { bot?: { id: string } }) =>
     step.bot
@@ -43,7 +42,7 @@ export function Team({
           />
         </label>
       </h3>
-      {!follow ? (
+      {!team ? (
         <p>
           Nobody continues. You open the pull request, ask for its review and
           merge it.

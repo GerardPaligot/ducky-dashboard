@@ -11,8 +11,8 @@ import { colorOf, Round } from "./BotTag.tsx";
 export type Card = {
   id: string;
   picture?: Picture;
-  // Letters that stand for what has no picture.
-  sign?: string;
+  // What stands for something without a picture.
+  sign?: ReactNode;
   name: string;
   // Its job, or what it works on.
   details: string[];

@@ -12,6 +12,7 @@ import { AgentAccount } from "./Accounts.tsx";
 import { type Draft } from "./AgentActions.tsx";
 import { useBotOf } from "./BotTag.tsx";
 import { type Card } from "./Cards.tsx";
+import { ToolLogo } from "./ToolLogo.tsx";
 
 // The agent that gets the work instead of a new one.
 export function useExistingAgent({
@@ -70,7 +71,7 @@ export function useExistingAgent({
     return {
       id: a.id,
       picture: bot?.picture,
-      sign: tool[0],
+      sign: <ToolLogo tool={a.orchestrator} />,
       name: bot?.name ?? providerNames[a.provider],
       details: [a.title, `${tool} · ${a.branch ?? a.workspace?.name ?? a.id}`],
       badge: a.id === authorId ? "Wrote this pull request" : undefined,

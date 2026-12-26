@@ -64,6 +64,8 @@ type AgentProps = {
       project: DuckyProject;
       initialTask?: Task;
       draft: Draft;
+      // The last read of the project failed, so its lists are empty.
+      unread: boolean;
       // The agents of every project, and how many are planned.
       agents: Agent[];
       planned: number;
@@ -97,7 +99,11 @@ export function NewAgent(props: AgentProps) {
   const home = "home" in props ? props.home : project;
   const source = draft?.source;
   const plan = draft?.plan;
-  const initialTask = "initialTask" in props ? props.initialTask : undefined;
+  const unread = "unread" in props && props.unread;
+  // Kept, because the title needs it also when the project cannot be read.
+  const [initialTask] = useState(
+    "initialTask" in props ? props.initialTask : undefined,
+  );
   const ofProject = (p: PR) =>
     repositoryOf(p.url) === project?.repository.toLowerCase();
   const sourcePR =
@@ -280,15 +286,18 @@ export function NewAgent(props: AgentProps) {
     (plan &&
       !sourcePR &&
       !loading &&
+      !unread &&
       (plan.request.taskId
         ? !data.tasks.some((t) => t.id === plan.request.taskId)
         : !number));
   // Each reason why nothing can start, the first ones first.
   const reasons: [applies: unknown, reason?: string][] = [
+    [unread, "Ducky could not read this project."],
     [existing.checking, "Looking for its author…"],
     [reuse && !agent, "Choose an agent."],
     [
-      project && !sourcePR && !task,
+      // A plan for a pull request can have no task.
+      project && !sourcePR && !task && (loading || asksTask || taskId),
       loading
         ? "Reading the tasks…"
         : asksTask
@@ -408,7 +417,7 @@ export function NewAgent(props: AgentProps) {
             })}
           />
         )}
-        {next.team ? (
+        {next.offered ? (
           <Team
             next={next}
             author={{
@@ -431,7 +440,7 @@ export function NewAgent(props: AgentProps) {
           profile={profile}
           agent={agent}
           unchecked={detail.isError ? () => void detail.refetch() : undefined}
-          problem={pullProblem || undefined}
+          problem={(!unread && pullProblem) || undefined}
           goOn={plan && !sourcePR ? () => setNumber(undefined) : undefined}
           fork={!!fork}
           shared={!!worktree.id && !worktree.checking}

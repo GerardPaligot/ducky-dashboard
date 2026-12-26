@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { prove, proveDemo } from "./lib/demo.mjs";
 import { answerProject } from "./lib/server.mjs";
+import { contrast } from "./lib/views.mjs";
 
 const parts = ({ button, dialog }) => {
   const agents = dialog.getByRole("group", { name: "Which agent continues?" });
@@ -85,6 +86,13 @@ await proveDemo(async (demo) => {
   ]);
   await unsent();
   assert.equal(await gone.count(), 0);
+  // Without a bot, the logo of its tool stands for an agent.
+  assert.equal(await agents.locator(".round svg").count(), 5);
+  assert.deepEqual(
+    new Set(await agents.locator(".round").allInnerTexts()),
+    new Set([""]),
+  );
+  assert((await contrast(agents.locator(".round").first())) >= 3);
   // The keyboard chooses one.
   await agents.getByRole("radio").first().focus();
   await page.keyboard.press("Space");
