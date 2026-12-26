@@ -19,8 +19,28 @@ const wanted = z.object({
 export const worktrees: Routes = (ducky) => {
   const { findProject, projects, services } = ducky;
   const sizes = createSizes();
-  // Checks that overlap share one answer. Each reads every worktree.
-  let checking: Promise<WorktreeList> | undefined;
+  // Checks of the same project that overlap share one answer, and so do those of all
+  // the projects, which have no ID here.
+  const checking = new Map<string | undefined, Promise<WorktreeList>>();
+  function list(sourceId?: string) {
+    const running = checking.get(sourceId);
+    if (running) return running;
+    const check = listWorktrees(ducky, sourceId)
+      .then((list) => {
+        // Not after a removal, because it can hold the worktree that is gone.
+        if (checking.get(sourceId) === check)
+          sizes.follow(
+            list.worktrees.filter((w) => w.group === "safe"),
+            sourceId,
+          );
+        return list;
+      })
+      .finally(() => {
+        if (checking.get(sourceId) === check) checking.delete(sourceId);
+      });
+    checking.set(sourceId, check);
+    return check;
+  }
   return [
     {
       method: "GET",
@@ -51,21 +71,17 @@ export const worktrees: Routes = (ducky) => {
     {
       method: "GET",
       path: "/api/worktrees",
-      answer: async () =>
-        ok(
-          await (checking ??= listWorktrees(ducky)
-            .then((list) => {
-              sizes.follow(
-                list.worktrees
-                  .filter((w) => w.group === "safe")
-                  .map((w) => w.id),
-              );
-              return list;
-            })
-            .finally(() => {
-              checking = undefined;
-            })),
-        ),
+      answer: async () => ok(await list()),
+    },
+    {
+      method: "GET",
+      path: "/api/projects/:id/worktrees",
+      async answer({ params }) {
+        const project = projects.list().find((p) => p.id === params.id);
+        return project
+          ? ok(await list(project.sourceId))
+          : refuse(404, "This project is not available.");
+      },
     },
     {
       method: "GET",
@@ -82,6 +98,8 @@ export const worktrees: Routes = (ducky) => {
         // A new list forgets the size of a folder that is gone.
         const freed = data.missing ? undefined : sizes.of(data.id);
         const answer = await removeWorktree(ducky, data);
+        // A check that began before can still list it.
+        checking.clear();
         if (answer.status !== 200) return answer;
         const removed: WorktreeRemoved = {
           removed: true,

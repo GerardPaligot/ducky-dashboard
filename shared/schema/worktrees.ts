@@ -43,6 +43,10 @@ export const worktree = z.object({
   // The checkout path.
   id: resourceId,
   project: text,
+  // Every project in Ducky that uses its repository. Two can have the same name.
+  sourceIds: z.array(resourceId),
+  // The checkout that the others belong to.
+  main: z.boolean(),
   // Absent when no branch is checked out.
   branch: text.optional(),
   head,

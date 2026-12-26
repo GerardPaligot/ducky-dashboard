@@ -11,12 +11,14 @@ import { Empty, Section, Status } from "../components/ui.tsx";
 import { useFilter } from "../components/useFilter.tsx";
 import { type Open } from "../lib/navigation.ts";
 import { age, events, key, queue } from "../lib/work.ts";
+import { safeWorktrees, useProjectWorktrees } from "../lib/worktrees.ts";
 import { type LinkedProject } from "../../shared/schema/projects.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { isParentTask, sourceLink } from "../../shared/tasks.ts";
 import { Attention, Board } from "./Attention.tsx";
 import { ProjectTasks } from "./ProjectTasks.tsx";
 import { StackedPulls } from "./PullRequests.tsx";
+import { WorktreeBoard } from "./Worktrees.tsx";
 
 export function ProjectDetail({
   project,
@@ -29,6 +31,8 @@ export function ProjectDetail({
 }) {
   const [tab, setTab] = useState("Overview");
   const filter = useFilter();
+  const worktreeFilter = useFilter();
+  const checkouts = useProjectWorktrees(project, tab === "Worktrees");
   const subtasks = isParentTask(project.tasks);
   const github = project.tasks.tracker === "github";
   const link = sourceLink(project);
@@ -45,6 +49,7 @@ export function ProjectDetail({
     ["Bots", botsOf(overview.bots, project.sourceId).length],
     ["Workflow", undefined],
     ["Pull requests", data.prs.length],
+    ["Worktrees", checkouts.data && safeWorktrees(checkouts.data).length],
     ["Activity", recent.length],
   ] as const;
   return (
@@ -96,6 +101,7 @@ export function ProjectDetail({
           </button>
         ))}
         {tab === "Attention" && filter.input}
+        {tab === "Worktrees" && worktreeFilter.input}
       </div>
       {tab === "Overview" && (
         <Section
@@ -156,6 +162,13 @@ export function ProjectDetail({
             <StackedPulls data={data} list={data.prs} open={open} />
           </div>
         </>
+      )}
+      {tab === "Worktrees" && (
+        <WorktreeBoard
+          check={checkouts}
+          matches={worktreeFilter.matches}
+          project={project}
+        />
       )}
       {tab === "Activity" && (
         <div className="panel">

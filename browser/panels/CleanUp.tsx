@@ -14,11 +14,12 @@ import {
   worktreeName,
 } from "../lib/worktrees.ts";
 
-// The list that the owner read, even if a new check changes it.
-type Props = { worktrees: Worktree[] };
+// The list that the owner read, even if a new check changes it. With a project, the
+// result is in its tab.
+type Props = { worktrees: Worktree[]; projectId?: string };
 
-function CleanUp({ worktrees: list }: Props) {
-  const { data, go, worktrees } = useDucky();
+function CleanUp({ worktrees: list, projectId }: Props) {
+  const { data, go, show, worktrees } = useDucky();
   const [cleared, setCleared] = useState<string[]>([]);
   const { data: measured, isPending } = useSizes();
   const selected = list.filter((w) => !cleared.includes(w.id));
@@ -79,9 +80,10 @@ function CleanUp({ worktrees: list }: Props) {
             className="primary"
             disabled={!selected.length || !data.csrf || worktrees.removing}
             onClick={() => {
-              worktrees.remove(selected);
-              // The result is there.
-              go("Worktrees");
+              worktrees.remove(selected, projectId);
+              if (!projectId) return go("Worktrees");
+              show();
+              document.querySelector("main")?.scrollTo(0, 0);
             }}
           >
             <Trash2 />

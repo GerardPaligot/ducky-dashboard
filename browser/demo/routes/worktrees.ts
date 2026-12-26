@@ -13,13 +13,23 @@ import {
   type WorktreeSizes,
 } from "../../../shared/schema/worktrees.ts";
 import { ago, days, notes, pullUrl } from "../data/basics.ts";
+import { work } from "../data/folders.ts";
+import { android } from "../data/projects.ts";
 import { githubTasks, titles } from "../data/tasks.ts";
+import { source as recipes } from "../data/workflows.ts";
 import { Refusal, type Call, type Route } from "../route.ts";
 import { changed, read } from "../state.ts";
+import { projectOf, withOutage } from "./projects.ts";
 import { pullOf } from "./pulls.ts";
 
 // Its files change between the check and the removal.
 const busyWorktree = "/work/worktrees/android-tab-colors";
+
+const checkouts: Record<string, string> = {
+  Android: android,
+  Notes: work + "/notes",
+  Recipes: recipes.id,
+};
 
 let list: Worktree[] = (
   [
@@ -148,7 +158,8 @@ let list: Worktree[] = (
       manager: "orca",
     },
     {
-      id: "/work/android",
+      id: android,
+      main: true,
       branch: "develop",
       group: "kept",
       note: "This is the main checkout.",
@@ -156,9 +167,33 @@ let list: Worktree[] = (
       files: 0,
       commits: 0,
     },
+    {
+      id: checkouts.Notes,
+      project: "Notes",
+      main: true,
+      branch: "main",
+      group: "kept",
+      note: "This is the main checkout.",
+      activeAt: days(9),
+      files: 0,
+      commits: 0,
+    },
+    {
+      id: recipes.id,
+      project: "Recipes",
+      main: true,
+      branch: "main",
+      group: "kept",
+      note: "This is the main checkout.",
+      activeAt: days(8),
+      files: 0,
+      commits: 0,
+    },
   ] satisfies Partial<Worktree>[]
-).map((worktree, i) => ({
+).map((worktree: Partial<Worktree> & Pick<Worktree, "id" | "group">, i) => ({
   project: "Android",
+  main: false,
+  sourceIds: [checkouts[worktree.project ?? "Android"]],
   head: String(i % 10).repeat(40),
   removable: false,
   agents: [],
@@ -226,10 +261,24 @@ export const worktrees: Route[] = [
     path: "/api/worktrees",
     answer: (): WorktreeList => ({
       worktrees: list.filter((w) =>
-        read().sources!.some((p) => p.name === w.project),
+        read().sources!.some((p) => w.sourceIds.includes(p.id)),
       ),
       errors: [],
     }),
+  },
+  {
+    method: "GET",
+    path: "/api/projects/:id/worktrees",
+    answer({ params }): WorktreeList {
+      const { sourceId } = projectOf(params.id);
+      const source = withOutage(read()).sources?.find((s) => s.id === sourceId);
+      if (source?.outage?.blocked)
+        throw new Refusal(502, "Ducky could not check Paseo.");
+      return {
+        worktrees: list.filter((w) => w.sourceIds.includes(sourceId)),
+        errors: [],
+      };
+    },
   },
   { method: "GET", path: "/api/worktrees/sizes", answer: measure },
   {

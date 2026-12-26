@@ -19,7 +19,8 @@ test("Folders are measured one at a time, and one that fails stops no other", as
     asked.at(-1)!.answer(size);
     await setImmediate();
   };
-  sizes.follow(["/a", "/b", "/c"]);
+  const own = (id: string) => ({ id, sourceIds: ["/app"] });
+  sizes.follow([own("/a"), own("/b"), own("/c")]);
   assert.deepEqual(sizes.read(), { sizes: {}, measuring: true });
   assert.deepEqual(
     asked.map((a) => a.path),
@@ -32,7 +33,7 @@ test("Folders are measured one at a time, and one that fails stops no other", as
   assert.equal(sizes.of("/b"), undefined);
 
   // A known folder is not measured again, and one that left is forgotten.
-  sizes.follow(["/a", "/d"]);
+  sizes.follow([own("/a"), own("/d")]);
   await answer(3);
   await answer(4);
   assert.deepEqual(sizes.read(), {
@@ -43,4 +44,25 @@ test("Folders are measured one at a time, and one that fails stops no other", as
     asked.map((a) => a.path),
     ["/a", "/b", "/c", "/d"],
   );
+});
+
+test("The list of one project forgets only its own folders", async () => {
+  const measured: string[] = [];
+  const sizes = createSizes(async (path) => {
+    measured.push(path);
+    return 1;
+  });
+  const row = (id: string, ...sourceIds: string[]) => ({ id, sourceIds });
+  sizes.follow([
+    row("/a", "/app"),
+    row("/n", "/notes"),
+    row("/s", "/app", "/notes"),
+  ]);
+  await setImmediate();
+  sizes.follow([row("/b", "/app")], "/app");
+  await setImmediate();
+  assert.deepEqual(sizes.read().sizes, { "/n": 1, "/b": 1 });
+  sizes.follow([row("/n", "/notes")]);
+  assert.deepEqual(sizes.read().sizes, { "/n": 1 });
+  assert.deepEqual(measured, ["/a", "/n", "/s", "/b"]);
 });
