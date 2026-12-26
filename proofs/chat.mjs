@@ -21,7 +21,7 @@ function chatTools({ page, map, dialog, button, narrow, wide, fits, shot }) {
     open: () => group.locator("a, button").first().click(),
     async choose(step) {
       await more.click();
-      await page.getByRole("menuitem", { name: step }).click();
+      await group.locator(".menu").getByText(step).click();
       await dialog.waitFor();
     },
     // The same view in both themes, and on a phone.
@@ -100,7 +100,7 @@ await proveDemo(async (demo) => {
   // The keyboard reaches the menu, and the focus comes back to it.
   await more.focus();
   await page.keyboard.press("Enter");
-  const items = page.getByRole("menuitem");
+  const items = group.locator(".menu button");
   await items.first().waitFor();
   assert.deepEqual(await items.allInnerTexts(), [
     "Start a new one",
@@ -108,9 +108,8 @@ await proveDemo(async (demo) => {
     "Unlink",
   ]);
   await views("menu", map);
-  await page.keyboard.press("ArrowDown");
-  await page.keyboard.press("ArrowDown");
-  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
   await dialog.getByRole("heading", { name: "Unlink this" }).waitFor();
   await says("This conversation stays in Orca. Ducky does not stop");

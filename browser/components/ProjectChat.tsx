@@ -1,5 +1,6 @@
-import { Menu } from "@base-ui/react/menu";
+import { Dialog } from "@base-ui/react/dialog";
 import { ChevronDown, CircleX, Hand, MessagesSquare } from "lucide-react";
+import { useRef, useState } from "react";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { chatOf, type CurrentChat } from "../lib/chats.ts";
 import { useDucky } from "../lib/ducky.ts";
@@ -27,6 +28,8 @@ const steps: [ChatStep, string][] = [
 export function ProjectChat({ project }: { project: DuckyProject }) {
   const { data, show } = useDucky();
   const opening = useOpening();
+  const place = useRef<HTMLDivElement>(null);
+  const [choosing, setChoosing] = useState(false);
   const chat = chatOf(data, project.id);
   const ask = (step?: ChatStep) => show({ kind: "chat", project, step });
   const openable = chat?.problem ? undefined : chat?.agent;
@@ -45,7 +48,7 @@ export function ProjectChat({ project }: { project: DuckyProject }) {
     </>
   );
   return (
-    <div className="project-chat">
+    <div className="project-chat" ref={place}>
       {link ? (
         <a className="secondary" href={link}>
           {face}
@@ -60,25 +63,30 @@ export function ProjectChat({ project }: { project: DuckyProject }) {
         </button>
       )}
       {chat && (
-        <Menu.Root>
-          <Menu.Trigger
+        // The menu of Base UI would add 80 kB to the page. Every dialog uses this.
+        <Dialog.Root open={choosing} onOpenChange={setChoosing} modal={false}>
+          <Dialog.Trigger
             className="secondary"
             aria-label="Change the project chat"
           >
             <ChevronDown />
-          </Menu.Trigger>
-          <Menu.Portal>
-            <Menu.Positioner align="end" sideOffset={4}>
-              <Menu.Popup className="menu">
-                {steps.map(([step, text]) => (
-                  <Menu.Item key={step} onClick={() => ask(step)}>
-                    {text}
-                  </Menu.Item>
-                ))}
-              </Menu.Popup>
-            </Menu.Positioner>
-          </Menu.Portal>
-        </Menu.Root>
+          </Dialog.Trigger>
+          <Dialog.Portal container={place}>
+            <Dialog.Popup className="menu" aria-label="Change the project chat">
+              {steps.map(([step, text]) => (
+                <button
+                  key={step}
+                  onClick={() => {
+                    setChoosing(false);
+                    ask(step);
+                  }}
+                >
+                  {text}
+                </button>
+              ))}
+            </Dialog.Popup>
+          </Dialog.Portal>
+        </Dialog.Root>
       )}
     </div>
   );

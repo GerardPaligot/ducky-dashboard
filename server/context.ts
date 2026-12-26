@@ -63,7 +63,7 @@ export function createContext(services: Services, publicOrigin?: string) {
       tools,
     });
     trackProblems(projects, catalog, toolsOf, services.failures);
-    return { ...catalog, agents: chats.mark(catalog.agents) };
+    return { ...catalog, agents: chats.mark(catalog.agents, catalog) };
   };
   // Only what the tools and Git answer now. Every action uses it.
   const directory = () => read(services.orchestrators);
@@ -131,6 +131,7 @@ export function createContext(services: Services, publicOrigin?: string) {
     ...stores,
     ...agents,
     chatOwners: chats.owners,
+    releaseChat: chats.release,
     lastKnown: snapshots.lastKnown,
     projectSnapshot: snapshots.projectSnapshot,
     overview,

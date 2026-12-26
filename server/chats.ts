@@ -13,7 +13,7 @@ import { type DuckyProject } from "../shared/schema/projects.ts";
 import { orchestratorNames } from "../shared/schema/tools.ts";
 import { type Context } from "./context.ts";
 import { chooseAccount, validateModel } from "./launch.ts";
-import { accessTo, findLinked, hiddenIn } from "./linked.ts";
+import { accessTo, findLinked, hiddenIn, linkedProjects } from "./linked.ts";
 import { agentGone, notListed, silence, unknownProject } from "./messages.ts";
 import { NotStarted, sourceRef, type Catalog } from "./orchestrators/index.ts";
 import { ok, refuse, type Answer } from "./route.ts";
@@ -29,21 +29,29 @@ export function createChats({
   chats,
   projects,
 }: Pick<Stores, "chats" | "projects">) {
-  // The project of each agent that is a conversation.
-  const owners = () =>
-    new Map(
-      chats.list().flatMap(({ id, agentId, projectId }) => {
-        const agent = agentId ?? projects.assignment(id)?.agentId;
-        return agent ? [[agent, projectId] as const] : [];
+  const agentOf = ({ id, agentId }: SavedChat) =>
+    agentId ?? projects.assignment(id)?.agentId;
+
+  // The project of each agent that is a conversation. A project without a page has no
+  // button, so its conversation is an agent like the others until the page is back.
+  function owners(catalog: Catalog) {
+    const saved = chats.list();
+    if (!saved.length) return new Map<string, string>();
+    const shown = new Set(
+      linkedProjects(projects, catalog).shown.map((p) => p.id),
+    );
+    return new Map(
+      saved.flatMap((chat) => {
+        const agent = shown.has(chat.projectId) && agentOf(chat);
+        return agent ? [[agent, chat.projectId] as const] : [];
       }),
     );
+  }
 
-  function stateOf(
-    { id, projectId, orchestrator, agentId }: SavedChat,
-    catalog: Catalog,
-  ): Chat["state"] {
+  function stateOf(saved: SavedChat, catalog: Catalog): Chat["state"] {
+    const { id, projectId, orchestrator } = saved;
     const launch = projects.assignment(id);
-    const agent = agentId ?? launch?.agentId;
+    const agent = agentOf(saved);
     if (!agent) return { kind: starting.has(id) ? "starting" : "unconfirmed" };
     const { agents, errors, older, absent } = catalog;
     // After one failure, the page still trusts the last answer.
@@ -54,15 +62,24 @@ export function createChats({
     const access = accessTo(projects, catalog, projectId, orchestrator);
     if (access.kind !== "ready")
       return { kind: "unchecked", reason: access.reason };
-    return { kind: launch && justLaunched(launch) ? "starting" : "gone" };
+    const waits = launch && !launch.listed && justLaunched(launch);
+    return { kind: waits ? "starting" : "gone" };
   }
 
   return {
     owners,
+    // Another project takes it, so it is not the conversation of an earlier one.
+    release(agentId: string) {
+      for (const chat of chats.list())
+        if (agentOf(chat) === agentId) chats.remove(chat.projectId);
+    },
     // Nothing links a conversation to a task or a pull request. The main folder can be
     // on the branch of another agent, and a title can name anything.
-    mark<T extends Pick<Agent, "id" | "reusable">>(agents: T[]): T[] {
-      const known = owners();
+    mark<T extends Pick<Agent, "id" | "reusable">>(
+      agents: T[],
+      catalog: Catalog,
+    ): T[] {
+      const known = owners(catalog);
       return agents.map((agent) =>
         known.has(agent.id)
           ? {
@@ -119,7 +136,7 @@ const digestOf = (request: ChatStart) =>
   createHash("sha256").update(JSON.stringify(request)).digest("hex");
 
 async function link(
-  { chatOwners, chats, directory, projects }: Context,
+  { chatOwners, chats, directory, projects, releaseChat }: Context,
   { id, projectId, agentId }: Extract<ChatRequest, { type: "link" }>,
 ) {
   const catalog = await directory();
@@ -133,11 +150,12 @@ async function link(
       "This conversation is not in the main folder of this project. Choose another one.",
     );
   // Another project can have linked it since the catalog was read.
-  if ((chatOwners().get(agentId) ?? projectId) !== projectId)
+  if ((chatOwners(catalog).get(agentId) ?? projectId) !== projectId)
     return refuse(
       409,
       "This is the conversation of another project. Unlink it there first.",
     );
+  releaseChat(agentId);
   chats.save({ id, projectId, orchestrator: agent.orchestrator, agentId });
   return ok();
 }

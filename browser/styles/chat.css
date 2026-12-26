@@ -1,4 +1,5 @@
 .project-chat {
+  position: relative;
   display: flex;
 }
 .project-chat > .secondary + .secondary {
@@ -14,21 +15,29 @@
   gap: 5px;
 }
 .menu {
-  min-width: 170px;
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 1;
+  min-width: 100%;
   padding: 4px;
   border: 1px solid var(--stroke);
   border-radius: 8px;
   background: var(--card);
   box-shadow: 0 8px 32px #0003;
 }
-.menu [role="menuitem"] {
+.menu:focus {
+  outline: none;
+}
+.menu button {
+  width: 100%;
   padding: 8px 10px;
   border-radius: 5px;
+  text-align: left;
+  white-space: nowrap;
   color: var(--mid);
-  cursor: pointer;
 }
-.menu [data-highlighted] {
-  outline: none;
+.menu button:is(:hover, :focus-visible) {
   color: var(--text);
   background: var(--select);
 }

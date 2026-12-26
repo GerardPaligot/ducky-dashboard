@@ -448,6 +448,51 @@ test("The button says when a conversation is gone, and when nobody can tell", as
   });
 });
 
+test("A new conversation that its tool listed is gone as soon as it is deleted", async (t) => {
+  const w = await world(t);
+  await w.send(w.start());
+  assert.equal(await w.state(), "open");
+  w.f.paseo.agents = [];
+  assert.equal(await w.state(), "gone");
+});
+
+test("A project without a page hides no conversation, and keeps none from another project", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const f = fixture();
+  talks(f, "chat", { status: "waiting" });
+  const w = await world(t, f);
+  const other = w.other();
+  await w.send(w.link("chat"));
+  assert.deepEqual(await inAttention(w), []);
+  const theirs = w.link("chat", { projectId: other.id });
+  // Its workspace is gone. For some minutes the answer can be wrong.
+  const { workspaces } = f.paseo;
+  const { rows } = f.orca;
+  f.paseo.workspaces = workspaces.filter((x) => x.cwd !== f.tree);
+  f.orca.rows = rows.filter((x) => x.path !== f.tree);
+  assert.equal((await w.agent("chat"))?.chat, w.projectId);
+  assert.equal((await w.send(theirs)).status, 409);
+  t.mock.timers.tick(6 * minute);
+  assert.equal(await w.chat(), undefined);
+  assert.deepEqual(await inAttention(w), ["chat"]);
+  // The link is kept for when the project is back.
+  Object.assign(f.paseo, { workspaces });
+  Object.assign(f.orca, { rows });
+  assert.equal((await w.agent("chat"))?.chat, w.projectId);
+  f.paseo.workspaces = workspaces.filter((x) => x.cwd !== f.tree);
+  f.orca.rows = rows.filter((x) => x.path !== f.tree);
+  await w.read();
+  t.mock.timers.tick(6 * minute);
+  assert.equal((await w.send(theirs)).status, 200);
+  assert.equal((await w.agent("chat"))?.chat, other.id);
+  // It has one project, also after the first one is back.
+  Object.assign(f.paseo, { workspaces });
+  Object.assign(f.orca, { rows });
+  assert.equal((await w.agent("chat"))?.chat, other.id);
+  assert.equal(await w.chat(), undefined);
+  assert.deepEqual(f.state.writes, []);
+});
+
 test("A conversation asks for nobody, and unlinking it is not news", async (t) => {
   const f = fixture();
   const chat = talks(f, "chat", { status: "running" });
