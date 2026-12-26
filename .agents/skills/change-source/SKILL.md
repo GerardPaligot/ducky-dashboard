@@ -19,4 +19,4 @@ description: Fix or extend how Ducky reads tasks from Asana or GitHub Issues, Gi
 
 Declare a new read once, in the result of `createSources`. Put its code in a file of its own, as `merges.ts` does. A test that does not use it does not have to change, because it spreads `fakeServices` from `server/services.fixture.ts`.
 
-Test with a fake `read` passed to `createSources`, as `sources.test.ts` does. Use invented names and IDs in tests, never real ones. Finish with the `verify-ducky` skill.
+Test with a fake `read` passed to `createSources`, as `sources.test.ts` does. If the test needs a repository, use the one in memory. See [Git in the tests](../../docs/quality.md#git-in-the-tests). Use invented names and IDs in tests, never real ones. Finish with the `verify-ducky` skill.

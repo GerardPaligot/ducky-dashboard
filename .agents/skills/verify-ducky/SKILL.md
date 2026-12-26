@@ -5,7 +5,7 @@ description: Run, test and visually check Ducky. Use before calling any code cha
 
 # Verify Ducky
 
-1. Run `npm run check`. It covers formatting, types, tests and the build, and prints only failures. While iterating, run one file: `npm test -- server/sources/sources.test.ts`.
+1. Run `npm run check`. It covers formatting, types, tests and the build, and prints only failures. While iterating, run one file: `npm test -- server/sources/sources.test.ts`. If a run refuses a file because it started Git, use the repository in memory. Do not add the file to the list to make it pass. See [Git in the tests](../../docs/quality.md#git-in-the-tests).
 2. After a change in `browser/`, or in `shared/` code the page uses, run `npm run proof`. It drives the demo in Chrome with its own server and synthetic data. `npm run proof -- plans tasks` runs only those two. Each proof saves its screenshots in `proofs/output/<name>/`. Open only the ones your change affects.
 3. After a change to a command or parser in `server/orchestrators/` or `server/sources/`, check real output too. Start a second server on a scratch database, then read it with GET only:
 
