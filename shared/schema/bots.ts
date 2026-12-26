@@ -19,6 +19,7 @@ export const pictures = [
   "snail",
   "squirrel",
   "turtle",
+  "worm",
 ] as const;
 
 export type Picture = (typeof pictures)[number];

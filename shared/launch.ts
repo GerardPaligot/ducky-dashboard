@@ -19,6 +19,7 @@ import {
   type OrchestratorId,
   type Provider,
 } from "./schema/tools.ts";
+import { simplifyMethod } from "./simplify.ts";
 import { taskInstruction, trackerNames, trackerOf } from "./tasks.ts";
 import { testingMethod, testsProduct } from "./testing.ts";
 
@@ -372,6 +373,7 @@ export function launchPrompt(request: LaunchRequest, data: Snapshot): string {
             prNumber &&
               `Fetch the PR head${worktreeId ? "" : " and check it out detached before working"}. Stop if the revision changed.`,
             performanceMethod(request.profile),
+            request.profile === "simplifier" && simplifyMethod,
             testingMethod(request.profile),
             comments &&
               commentRules(comments.account, project?.repository, request),

@@ -75,9 +75,11 @@ export function openBots(path: string) {
         if (namesake(next, value)) return { bot: value, reason: "name" };
       }
       transaction(() => {
-        // An older release that meets this job or picture cannot list any bot.
+        // An older release that meets a new job or picture cannot list any bot.
         if (saved.some((b) => testsProduct(b.job) || b.picture === "rat"))
           raiseFormat(db, 4);
+        if (saved.some((b) => b.job === "simplifier" || b.picture === "worm"))
+          raiseFormat(db, 5);
         saved.forEach(write);
       });
     },

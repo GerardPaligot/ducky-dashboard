@@ -12,6 +12,7 @@ import {
   Snail,
   Squirrel,
   Turtle,
+  Worm,
 } from "lucide-react";
 import { botOf } from "../../shared/bots.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
@@ -32,6 +33,7 @@ const icons = {
   snail: Snail,
   squirrel: Squirrel,
   turtle: Turtle,
+  worm: Worm,
 };
 
 export function BotPicture({ picture }: { picture: Picture }) {

@@ -59,6 +59,13 @@ const team: Omit<Bot, "id" | "sourceId" | "comments">[] = [
     instructions: "",
   },
   {
+    name: "Simplifier",
+    picture: "worm",
+    job: "simplifier",
+    settings: { orchestrator: "paseo", account: "claude", provider: "claude" },
+    instructions: "",
+  },
+  {
     name: "Tester",
     picture: "rat",
     job: "tester",

@@ -119,10 +119,11 @@ await proveDemo(async (demo) => {
     .first()
     .getByRole("button")
     .allInnerTexts();
-  assert.deepEqual(names.slice(1, 5), [
+  assert.deepEqual(names.slice(1, 6), [
     "Review PR",
     "Interrogate",
     "Review performance",
+    "Simplify PR",
     "Test PR",
   ]);
   // Its only bot is chosen, and the preview has the whole method.
@@ -138,6 +139,18 @@ await proveDemo(async (demo) => {
     /pull\/8431 at a{40}[\s\S]*Read the base branch[\s\S]*Compare their merge base[\s\S]*Give the number in each finding[\s\S]*at least 5 runs[\s\S]*Keep a suspicion[\s\S]*Without a proven slowdown[\s\S]*You may publish one thing/,
   );
   await showMethod("review-performance");
+  await button("Simplify PR").first().click();
+  assert.equal(
+    await bot.locator("option:checked").innerText(),
+    "Simplifier · Simplify a pull request",
+  );
+  await dialog.getByText("sample-owner will post the comments").waitFor();
+  await dialog.getByText(/Prompt preview/).click();
+  assert.match(
+    await preview.innerText(),
+    /pull\/8431 at a{40}[\s\S]*Read the description of the pull request[\s\S]*Try each idea there[\s\S]*Never post more than five[\s\S]*You may publish one thing/,
+  );
+  await showMethod("simplify");
   // The test has its method before the instructions of its bot, which say how to start.
   await button("Test PR").first().click();
   assert.equal(
@@ -176,6 +189,7 @@ await proveDemo(async (demo) => {
   await dialog.getByText("Address feedback", { exact: true }).waitFor();
   await dialog.getByText("2 unresolved comments", { exact: true }).waitFor();
   await button("Review performance").waitFor();
+  await button("Simplify PR").waitFor();
   // The heading names what this job does.
   await button("Test PR").click();
   await dialog.getByText(/^Test #8431 · /).waitFor();
@@ -231,5 +245,6 @@ await proveDemo(async (demo) => {
   });
   await button("Review PR").first().waitFor();
   assert.equal(await button("Review performance").count(), 0);
+  assert.equal(await button("Simplify PR").count(), 0);
   assert.equal(await button("Test PR").count(), 0);
 });

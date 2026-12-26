@@ -1571,11 +1571,11 @@ test("A PR can be reviewed without a task, even from a fork", async (t) => {
   assert.equal(f.titles.length, 3);
 });
 
-test("A PR from a fork is never tested, because the agent runs its code", async (t) => {
+test("A PR from a fork is never tested or simplified, because the agent runs its code", async (t) => {
   const f = await bound();
   t.after(() => f.server.close());
   const { project } = await (await f.send("projects", f.binding)).json();
-  const launch = async (taskId?: string) => {
+  const launch = async (profile: "tester" | "simplifier", taskId?: string) => {
     const detail = await f.get("projects/" + project.id);
     const request: LaunchRequest = {
       requestId: crypto.randomUUID(),
@@ -1583,7 +1583,7 @@ test("A PR from a fork is never tested, because the agent runs its code", async 
       orchestrator: "paseo",
       provider: "claude",
       account: "claude",
-      profile: "tester",
+      profile,
       taskId,
       prNumber: 7,
       revision: f.toolsPR.headRefOid,
@@ -1595,16 +1595,18 @@ test("A PR from a fork is never tested, because the agent runs its code", async 
   // Without an answer about its origin, it can be a fork.
   for (const isCrossRepository of [true, undefined]) {
     Object.assign(f.toolsPR, { isCrossRepository });
-    for (const taskId of [undefined, "42"]) {
-      const refused = await launch(taskId);
-      assert.equal(refused.status, 409);
-      assert.match((await refused.json()).error, /cannot start for a fork/);
-    }
+    for (const profile of ["tester", "simplifier"] as const)
+      for (const taskId of [undefined, "42"]) {
+        const refused = await launch(profile, taskId);
+        assert.equal(refused.status, 409);
+        assert.match((await refused.json()).error, /cannot start for a fork/);
+      }
   }
   assert.deepEqual(f.titles, []);
   f.toolsPR.isCrossRepository = false;
-  assert.equal((await launch()).status, 200);
-  assert.deepEqual(f.titles, ["PR #7 · tester"]);
+  assert.equal((await launch("tester")).status, 200);
+  assert.equal((await launch("simplifier")).status, 200);
+  assert.deepEqual(f.titles, ["PR #7 · tester", "PR #7 · simplifier"]);
 });
 
 test("Reusing an agent for a PR keeps the task it was labelled with", async (t) => {

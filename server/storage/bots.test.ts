@@ -154,7 +154,7 @@ test("A deleted bot keeps its name and picture, and cannot come back", async (t)
   assert.equal(await ducky.save(one), 409);
 });
 
-test("A bot that reviews performance can post its findings", async (t) => {
+test("A bot of each other review can post its findings", async (t) => {
   const dbPath = newDatabase();
   const ducky = await start(t, dbPath);
   enable(dbPath, checkout);
@@ -162,13 +162,22 @@ test("A bot that reviews performance can post its findings", async (t) => {
     ...{ name: "Performance reviewer", picture: "shrimp" },
     job: "perf-reviewer",
   });
+  const simplifying = reviewer({
+    ...{ name: "Simplifier", picture: "worm", job: "simplifier" },
+  });
   assert.equal(await ducky.save(measuring), 200);
-  assert.deepEqual(await ducky.bots(), [measuring]);
+  assert.equal(await ducky.save(simplifying), 200);
+  assert.deepEqual(await ducky.bots(), [measuring, simplifying]);
 });
 
 test("Only a bot that an older release cannot read asks for its copy on a rollback", async (t) => {
   const known = ["cat", "shrimp"] as const;
-  for (const unknown of [{ job: "tester" }, { picture: "rat" }] as const) {
+  for (const unknown of [
+    { job: "tester" },
+    { picture: "rat" },
+    { job: "simplifier" },
+    { picture: "worm" },
+  ] as const) {
     const dbPath = newDatabase();
     const ducky = await start(t, dbPath);
     enable(dbPath, checkout);
@@ -185,6 +194,23 @@ test("Only a bot that an older release cannot read asks for its copy on a rollba
     assert.equal(await ducky.save(newer), 200);
     assert.notEqual(databaseFormat(dbPath), before);
     assert.deepEqual((await ducky.bots())!.at(-1), newer);
+  }
+});
+
+test("A release that can read a bot that tests cannot read one that simplifies", async (t) => {
+  for (const unknown of [{ job: "simplifier" }, { picture: "worm" }] as const) {
+    const dbPath = newDatabase();
+    const ducky = await start(t, dbPath);
+    enable(dbPath, checkout);
+    const testing = reviewer({ name: "Tester", picture: "rat", job: "tester" });
+    assert.equal(await ducky.save(testing), 200);
+    const before = databaseFormat(dbPath);
+    assert.equal(await ducky.save(reviewer({ name: "New", ...unknown })), 200);
+    const after = databaseFormat(dbPath);
+    assert.notEqual(after, before);
+    // Saving the older one again does not lower it.
+    assert.equal(await ducky.save(testing), 200);
+    assert.equal(databaseFormat(dbPath), after);
   }
 });
 

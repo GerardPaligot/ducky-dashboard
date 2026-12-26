@@ -305,6 +305,7 @@ for (const [profile, taskId] of [
   ["reviewer", undefined],
   ["reviewer", "42"],
   ["perf-reviewer", undefined],
+  ["simplifier", undefined],
   ["tester", undefined],
   ["challenger", "42"],
 ] as const)

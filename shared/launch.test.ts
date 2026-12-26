@@ -187,6 +187,33 @@ test("The job that reviews performance reports only what it measured", () => {
   assert.match(posting, /prints sample-owner, .* head still at a{40}/);
 });
 
+test("The job that simplifies reports only what it tried", () => {
+  const local = prompt("simplifier");
+  const posting = prompt("simplifier", undefined, { comments, taskId: "42" });
+  for (const text of [local, posting]) {
+    for (const rule of [
+      /pull\/7 at a{40}\.[\s\S]*Read the description of the pull request and its task, if any/,
+      /Read its base branch with gh and fetch it\. Look only at code that the pull request adds or makes useless since their merge base/,
+      /libraries already have, duplicates, unused code, a layer with one use, and an option that nobody asked for/,
+      /checks in a temporary copy that you delete at the end\. If they cannot run or already fail, post nothing and say why here/,
+      /Try each idea there\. .* only if the checks pass, the product behaves the same and there is less code/,
+      /Never propose to remove behaviour that the task asks for, error handling, a security or accessibility rule, or the only test of a behaviour/,
+      /Leave names, formatting, correctness and performance to other reviewers/,
+      /on a line of the diff, says what to remove, what to use instead and about how many lines go away/,
+      /Never post more than five, largest first\. Never post one under 10 lines, unless it removes a dependency\. Never post an untried or failed idea\. Keep the others in your answer here/,
+      /Without a finding, post nothing and say here what you checked/,
+    ])
+      assert.match(text, rule);
+    assert.doesNotMatch(text, /dstack:|undefined/);
+  }
+  assert.match(local, /Report findings locally/);
+  assert.match(local, /Do not publish, push/);
+  assert.doesNotMatch(local, /You may publish|gh api/);
+  assert.doesNotMatch(posting, /findings locally/);
+  assert.match(posting, /explicit permission for that review only/);
+  assert.match(posting, /prints sample-owner, .* head still at a{40}/);
+});
+
 test("The job that tests a pull request has its whole method", () => {
   const local = prompt("tester");
   const posting = prompt("tester", undefined, { comments });
@@ -230,7 +257,7 @@ test("Only a test posts a sentence about what it did not try, even without a fin
     text,
     /no line in the diff|findings without a line|move that finding|^Without a finding/m,
   );
-  for (const job of ["reviewer", "perf-reviewer"] as const) {
+  for (const job of ["reviewer", "perf-reviewer", "simplifier"] as const) {
     const other = prompt(job, undefined, { comments });
     assert.match(other, /^Put a finding that has no line in the diff in/m, job);
     assert.match(other, /^Without a finding left to post, post nothing\.$/m);
@@ -255,6 +282,10 @@ test("The instructions of a bot come after the method of its job", () => {
       "Without a proven slowdown",
     ],
     [
+      prompt("simplifier", undefined, { comments, ...more }),
+      "Without a finding, post nothing",
+    ],
+    [
       prompt("tester", undefined, { comments, ...more }),
       "List every criterion",
     ],
@@ -273,10 +304,47 @@ test("The longest instructions still fit in a prompt with the rules for comments
     const posting = { ...more, comments: { ...comments, account } };
     // The prompt names the repository twice, and it can have a longer name.
     const longer = 2 * 50;
-    for (const job of ["reviewer", "perf-reviewer", "tester"] as const)
+    for (const job of [
+      "reviewer",
+      "perf-reviewer",
+      "simplifier",
+      "tester",
+    ] as const)
       assert.ok(prompt(job, worktreeId, posting).length + longer < 8192, job);
     assert.ok(prompt("perf-improver", worktreeId, more).length < 8192);
     assert.ok(prompt("review-fixer", worktreeId, more).length < 8192);
+  }
+});
+
+test("The longest instructions of a review still fit with a long repository name and subtasks", () => {
+  const task = (n: number, parentId?: string) => ({
+    ...{ id: String(10 ** 15 + n), title: "Task", url: "", parentId },
+  });
+  const parent = task(0, task(99).id);
+  const children = Array.from({ length: 13 }, (_, n) => task(n + 1, parent.id));
+  const large: Snapshot = {
+    ...data,
+    projects: [
+      {
+        ...data.projects![0],
+        repository: "o".repeat(12) + "/" + "r".repeat(16),
+      },
+    ],
+    tasks: [parent, ...children],
+  };
+  for (const profile of ["reviewer", "perf-reviewer", "simplifier"] as const) {
+    const text = launchPrompt(
+      {
+        ...{ requestId: projectId, projectId, profile, taskId: parent.id },
+        ...{ orchestrator: "paseo", provider: "codex", includeRelated: true },
+        ...{ prNumber: 12345, revision, worktreeId: "/topic" },
+        comments: { ...comments, account: "a".repeat(39) },
+        instructions: "x".repeat(instructionLimit.project),
+      },
+      large,
+    );
+    assert.match(text, /Child tasks .*more in Asana/);
+    assert.ok(text.length <= promptLimit.project, `${profile}: ${text.length}`);
   }
 });
 

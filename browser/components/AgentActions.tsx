@@ -40,6 +40,7 @@ const reviewButtons: { job: ProfileId; label: string; always?: true }[] = [
   { job: "reviewer", label: "Review PR", always: true },
   { job: "challenger", label: "Interrogate", always: true },
   { job: "perf-reviewer", label: "Review performance" },
+  { job: "simplifier", label: "Simplify PR" },
   { job: "tester", label: "Test PR" },
 ];
 

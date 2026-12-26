@@ -75,6 +75,18 @@ export const profiles = [
     review: "posts",
   },
   {
+    id: "simplifier",
+    label: "PR simplifier",
+    job: "Simplify a pull request",
+    bot: "Simplifier",
+    picture: "worm",
+    description:
+      "Find the code to remove from the pull request, without changing the pull request itself.",
+    requiresPR: true,
+    edits: false,
+    review: "posts",
+  },
+  {
     id: "tester",
     label: "PR tester",
     job: "Test a pull request",

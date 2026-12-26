@@ -21,8 +21,12 @@ export function testingMethod(profile: ProfileId) {
 export const forkRefused =
   "This job runs the code of the pull request, so it cannot start for a fork.";
 
+// The jobs whose agents run the code of the pull request.
+const runsCode = (profile?: ProfileId) =>
+  testsProduct(profile) || profile === "simplifier";
+
 // Without an answer about its origin, a pull request counts as a fork.
 export const refusesFork = (
   profile: ProfileId | undefined,
   pr: Pick<PR, "isCrossRepository">,
-) => testsProduct(profile) && pr.isCrossRepository !== false;
+) => runsCode(profile) && pr.isCrossRepository !== false;
