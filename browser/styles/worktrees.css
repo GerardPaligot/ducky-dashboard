@@ -152,7 +152,7 @@ main:has(> .cleanup > .confirm) {
   flex: none;
 }
 /* Its text does not cover the bar. */
-.shell:has(.cleanup > div:not(:empty)) .toast {
+.shell:has(.cleanup > div:not(:empty)) .notices {
   top: 68px;
   bottom: auto;
 }
@@ -170,6 +170,38 @@ main:has(> .cleanup > .confirm) {
     align-self: center;
     gap: 14px;
   }
+}
+/* The end of a page can be scrolled above it. */
+.shell:has(.offer):not(:has(.cleanup > div:not(:empty))) main {
+  padding-bottom: 110px;
+}
+.offer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 100%;
+  padding: 10px 10px 10px 16px;
+  pointer-events: auto;
+}
+.offer > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.offer small {
+  display: block;
+  color: var(--dim);
+  font-size: 12px;
+}
+.offer button {
+  flex: none;
+}
+.clean-up {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 18px;
 }
 @media (max-width: 670px) {
   .confirm {

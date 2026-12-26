@@ -62,6 +62,7 @@ export function createSizes(measure = measureFolder) {
       }
       void run();
     },
+    forget: (path: string) => void folders.delete(path),
     of: (path: string) => folders.get(path)?.size ?? undefined,
     // With `all`, it also measures the folders that are not safe.
     read(all = false): WorktreeSizes {

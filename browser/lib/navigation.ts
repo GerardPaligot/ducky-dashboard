@@ -1,3 +1,4 @@
+import { type WorktreePlace } from "../../shared/schema/worktrees.ts";
 import { taskFromPath } from "../../shared/tasks.ts";
 import { type pages } from "../pages/index.ts";
 import type * as dialogs from "../panels/index.ts";
@@ -33,14 +34,26 @@ export const projectHash = (projectId: string, taskId?: string) =>
   projectId +
   (taskId ? "/tasks/" + encodeURIComponent(taskId) : "");
 
-// The task whose worktrees are on screen. Without one, the page has all of them.
-export function worktreeRoute() {
-  const task = location.hash.match(/^#worktrees\/task\/([^/]+)$/)?.[1];
-  return task ? taskFromPath(task) : undefined;
+const github = "https://github.com/";
+
+// The task or the pull request whose worktrees are on screen. Without one, the page has
+// all of them.
+export function worktreeRoute(): WorktreePlace {
+  const [, kind, item] =
+    location.hash.match(/^#worktrees\/(task|pull)\/(.+)$/) ?? [];
+  if (kind === "task")
+    return { taskId: item.includes("/") ? undefined : taskFromPath(item) };
+  const [, repository, number] =
+    item?.match(/^([\w.-]+\/[\w.-]+)\/(\d+)$/) ?? [];
+  return repository
+    ? { pull: `${github}${repository}/pull/${number}`.toLowerCase() }
+    : {};
 }
 
-export const worktreeHash = (taskId: string) =>
-  "#worktrees/task/" + encodeURIComponent(taskId);
+export const worktreeHash = ({ taskId, pull }: WorktreePlace) =>
+  "#worktrees" +
+  (taskId ? "/task/" + encodeURIComponent(taskId) : "") +
+  (pull ? "/pull/" + pull.slice(github.length).replace("/pull/", "/") : "");
 
 // A notification names its card here.
 export function openFromHash() {

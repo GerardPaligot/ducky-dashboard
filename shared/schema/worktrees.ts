@@ -62,6 +62,9 @@ export const worktree = z.object({
   reason: worktreeReason.optional(),
   // The tasks that it was made for, as far as Ducky knows.
   taskIds: z.array(taskId).optional(),
+  // The addresses of its pull requests, in lowercase, with those of its reviewers and
+  // fixers. Also the ones that ended before its last commit.
+  pulls: z.array(text).optional(),
   // False when the rules refuse to remove it. Only "safe" and "missing" can be true.
   removable: z.boolean(),
   // Absent when Ducky could not read it.
@@ -95,12 +98,16 @@ export const worktreeSizes = z.object({
 
 export type WorktreeSizes = z.infer<typeof worktreeSizes>;
 
-// What the page showed when the owner confirmed. A difference stops the removal.
-export const worktreeRemoval = z.strictObject({
-  id: resourceId,
-  head,
-  missing: z.boolean(),
-});
+// What the page showed when the owner confirmed. Another commit, or a folder that is
+// gone or back, stops the removal. The rest is only for the result, because the
+// worktree is not in the list any more.
+export const worktreeRemoval = worktree
+  .pick({
+    ...{ id: true, title: true, project: true, taskIds: true },
+    ...{ branch: true, head: true, group: true, reason: true },
+    ...{ activeAt: true, manager: true },
+  })
+  .strict();
 
 export type WorktreeRemoval = z.infer<typeof worktreeRemoval>;
 
@@ -112,10 +119,56 @@ export const worktreeKeeping = z.strictObject({
 
 export type WorktreeKeeping = z.infer<typeof worktreeKeeping>;
 
-export const worktreeRemoved = z.object({
-  removed: z.literal(true),
+// The list on screen: the one of a project, a task or a pull request, or else the page
+// Worktrees. Only to show the result there.
+export const worktreePlace = z.strictObject({
+  projectId: text.max(1024).optional(),
+  taskId: text.max(1024).optional(),
+  // Its address, in lowercase.
+  pull: text.max(1024).optional(),
+});
+
+export type WorktreePlace = z.infer<typeof worktreePlace>;
+
+// Ducky removes them one by one, also when the page is closed.
+export const worktreeRemovals = z.strictObject({
+  place: worktreePlace,
+  worktrees: z.array(worktreeRemoval).min(1).max(250),
+});
+
+export type WorktreeRemovals = z.infer<typeof worktreeRemovals>;
+
+export const worktreeResult = z.object({
+  worktree: worktreeRemoval,
+  // Unconfirmed: Ducky cannot say if the worktree is gone.
+  state: z.enum(["waiting", "removing", "removed", "stayed", "unconfirmed"]),
+  // Why it is not removed.
+  reason: text.optional(),
   // The bytes that it had on the disk. Absent when Ducky did not measure it.
   freed: z.number().optional(),
 });
 
-export type WorktreeRemoved = z.infer<typeof worktreeRemoved>;
+export type WorktreeResult = z.infer<typeof worktreeResult>;
+
+// The last removal that the owner confirmed, on any device.
+export const worktreeRun = z.object({
+  id: z.uuid(),
+  place: worktreePlace,
+  results: z.array(worktreeResult),
+});
+
+export type WorktreeRun = z.infer<typeof worktreeRun>;
+
+export const isRemoving = (run?: WorktreeRun | null) =>
+  !!run?.results.some(({ state }) => ["waiting", "removing"].includes(state));
+
+// The last check that Ducky made by itself, without a wait for the next one.
+export const worktreeCheck = z.object({
+  // Absent until a check succeeds.
+  list: worktreeList.optional(),
+  // A newer check runs or waits, for example after a merge.
+  checking: z.boolean(),
+  sizes: worktreeSizes,
+});
+
+export type WorktreeCheck = z.infer<typeof worktreeCheck>;

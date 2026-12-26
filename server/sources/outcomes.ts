@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { byKey, quietly, type Late } from "./cache.ts";
 import { matchesRepo, prTaskIds, validRepository } from "./github.ts";
+import { RepositoryRenamed } from "./problems.ts";
 import { type Read } from "./run.ts";
 
 const pull = z
@@ -109,9 +110,9 @@ export function createOutcomes(read: Read) {
         resolve(
           answer.then((rows) => {
             const found = rows["p" + n];
-            // GitHub answers with the new name of a repository that was renamed.
-            if (!found?.every((p) => matchesRepo(p, repository)))
-              throw Error("Incomplete answer");
+            if (!found) throw Error("Incomplete answer");
+            if (!found.every((p) => matchesRepo(p, repository)))
+              throw new RepositoryRenamed();
             // Branch names repeat in forks.
             return found.filter(
               (p) => typeof item === "number" || !p.isCrossRepository,

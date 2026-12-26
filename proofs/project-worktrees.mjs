@@ -51,7 +51,8 @@ await prove(async ({ page, base, map, button, tabs, shot }) => {
   let gate;
   // The same for the check of every project.
   let slow;
-  const removals = [];
+  // The last removal. The proof moves it forward.
+  let run = null;
   await page.route("**/api/projects/**", (route) => {
     const [, id, more] =
       new URL(route.request().url()).pathname.match(
@@ -73,7 +74,7 @@ await prove(async ({ page, base, map, button, tabs, shot }) => {
           });
     return gate ? gate.push(answer) : answer();
   });
-  await page.route("**/api/worktrees**", (route) => {
+  await page.route("**/api/worktrees", (route) => {
     reads.push("all");
     const json = { worktrees: rows, errors: [] };
     return slow
@@ -83,18 +84,25 @@ await prove(async ({ page, base, map, button, tabs, shot }) => {
   await page.route("**/api/worktrees/sizes*", (route) =>
     route.fulfill({ json: { sizes: {}, measuring: false } }),
   );
+  await page.route("**/api/worktrees/run", (route) =>
+    route.fulfill({ json: run }),
+  );
   await page.route("**/api/worktrees/keep", (route) => {
     const { id, kept } = route.request().postDataJSON();
     rows = rows.map((w) => (w.id === id ? { ...w, kept } : w));
     return route.fulfill({ json: { ok: true } });
   });
   await page.route("**/api/worktrees/remove", (route) => {
-    const { id } = route.request().postDataJSON();
-    sent.push(id);
-    removals.push(() => {
-      rows = rows.filter((w) => w.id !== id);
-      return route.fulfill({ json: { removed: true, freed: 5e8 } });
-    });
+    const { place, worktrees } = route.request().postDataJSON();
+    sent.push([place, ...worktrees.map((w) => w.id)]);
+    run = {
+      ...{ id: crypto.randomUUID(), place },
+      results: worktrees.map((worktree, i) => ({
+        worktree,
+        state: i ? "waiting" : "removing",
+      })),
+    };
+    return route.fulfill({ json: run });
   });
   const until = async (check, what) => {
     for (let i = 0; !check(); i++) {
@@ -262,12 +270,14 @@ await prove(async ({ page, base, map, button, tabs, shot }) => {
   await map.getByText(reason).waitFor();
   assert(await all.isDisabled());
 
-  for (const count of [1, 2]) {
-    await until(() => sent.length === count, "No removal was sent.");
-    await removals.shift()();
-  }
+  const gone = ["/work/one/a", "/work/one/b"];
+  assert.deepEqual(sent, [[{ projectId: one.id }, ...gone]]);
+  rows = rows.filter((w) => !gone.includes(w.id));
+  run = {
+    ...run,
+    results: run.results.map((r) => ({ ...r, state: "removed", freed: 5e8 })),
+  };
   await page.getByText("2 of 2 worktrees removed").waitFor();
-  assert.deepEqual(sent, ["/work/one/a", "/work/one/b"]);
   await has("Ready to clean", 1);
   assert(await all.isEnabled());
   assert.equal(await map.getByText("topic/work/one/a").count(), 0);
@@ -282,7 +292,20 @@ await prove(async ({ page, base, map, button, tabs, shot }) => {
   assert.equal(await map.getByText("Removed", { exact: true }).count(), 2);
   await map.getByText("no worktree other than its main checkout").waitFor();
   await shot("result");
-  assert(!sent.includes("/work/two/c"));
+  for (const answer of gate) await answer();
+  gate = undefined;
+  // Ducky keeps it, so it is also in the tab of a page that opens later, and the page
+  // Worktrees says where it is.
+  await page.goto(base + "/#worktrees");
+  await page.reload();
+  await map
+    .getByText("in Same name, in its tab Worktrees.", { exact: false })
+    .waitFor();
+  assert.equal(await map.getByText("About 1 GB freed.").count(), 0);
+  await button("Open it").click();
+  await tab.click();
+  await map.getByText("About 1 GB freed.").waitFor();
+  assert.equal(sent.length, 1);
 });
 
 await proveDemo(async (demo) => {
@@ -300,7 +323,7 @@ await proveDemo(async (demo) => {
   await map.getByText("Select all 2").waitFor();
   assert.match(await tab.innerText(), /2$/);
   const android = await names();
-  assert.equal(android.length, 9);
+  assert.equal(android.length, 13);
   await shot("tab-dark");
   // The name of the project is on no row, so it does not match all of them.
   const filter = tabs.getByRole("searchbox");

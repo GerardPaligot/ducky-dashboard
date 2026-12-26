@@ -1,0 +1,147 @@
+import {
+  type Worktree,
+  type WorktreeCheck,
+  type WorktreeList,
+} from "../shared/schema/worktrees.ts";
+import { type Listing } from "./cleanup.ts";
+import { createSizes } from "./sizes.ts";
+
+// A check reads every worktree, so a page that only asks starts one this rarely.
+const pause = 30 * 60_000;
+
+export type WorktreeChecks = ReturnType<typeof createWorktreeCheck>;
+
+// Shares each check of the worktrees between everything that asks, and keeps the last
+// good list for a page that does not wait.
+export function createWorktreeCheck(
+  // Of every project, or only of this one.
+  check: (sourceId?: string) => Promise<Listing>,
+  { sizes = createSizes(), now = Date.now } = {},
+) {
+  let list: WorktreeList | undefined;
+  let changes = 0;
+  let running: { change: number; value: Promise<WorktreeList> } | undefined;
+  // Follows `running`, because something changed since that one started.
+  let next: Promise<WorktreeList> | undefined;
+  let startedAt = -Infinity;
+  // One project does not wait for the others, so its check runs beside `running`.
+  const projects = new Map<
+    string,
+    { change: number; value: Promise<WorktreeList> }
+  >();
+  // For each check that runs, the ones that were removed meanwhile. It may still list
+  // them.
+  const reading = new Set<Set<string>>();
+  let closed = false;
+
+  const follow = ({ worktrees }: WorktreeList, sourceId?: string) =>
+    sizes.follow(
+      worktrees.filter((w) => w.group !== "missing"),
+      sourceId,
+    );
+  const without = (
+    found: WorktreeList,
+    removed: Set<string>,
+  ): WorktreeList => ({
+    ...found,
+    worktrees: found.worktrees.filter((w) => !removed.has(w.id)),
+  });
+
+  // The projects that are silent keep their earlier rows.
+  function keep({ list: found, silent }: Listing) {
+    const isSilent = (w: Worktree) =>
+      w.sourceIds.some((id) => silent.includes(id));
+    const heard = found.worktrees.filter((w) => !isSilent(w));
+    // Nothing is known yet, which is not an empty list.
+    if (!list && silent.length && !heard.length) return;
+    const earlier = list?.worktrees.filter(isSilent) ?? [];
+    list = { ...found, worktrees: [...heard, ...earlier] };
+    follow(list);
+  }
+
+  async function ask(sourceId?: string): Promise<Listing> {
+    if (closed) throw Error("Ducky stopped.");
+    const removed = new Set<string>();
+    reading.add(removed);
+    try {
+      const found = await check(sourceId);
+      return { ...found, list: without(found.list, removed) };
+    } finally {
+      reading.delete(removed);
+    }
+  }
+  async function run() {
+    startedAt = now();
+    const found = await ask();
+    if (!closed) keep(found);
+    return found.list;
+  }
+  function start() {
+    next = undefined;
+    const value = run().finally(() => (running = undefined));
+    running = { change: changes, value };
+    return value;
+  }
+  // One that started after the last change.
+  function read() {
+    if (next) return next;
+    if (!running) return start();
+    if (running.change === changes) return running.value;
+    return (next = running.value.then(start, start));
+  }
+  function readProject(sourceId: string) {
+    const last = projects.get(sourceId);
+    if (last?.change === changes) return last.value;
+    const value = ask(sourceId)
+      .then((found) => {
+        // A newer one knows better.
+        if (!closed && !found.silent.length && projects.get(sourceId) === mine)
+          follow(found.list, sourceId);
+        return found.list;
+      })
+      .finally(() => {
+        if (projects.get(sourceId) === mine) projects.delete(sourceId);
+      });
+    const mine = { change: changes, value };
+    projects.set(sourceId, mine);
+    return value;
+  }
+  // The page then sees the last good list, without an error.
+  const readLater = () => void read().catch(() => {});
+
+  return {
+    read,
+    readProject,
+    // What Ducky knows now.
+    known(): WorktreeCheck {
+      if (now() - startedAt >= pause) readLater();
+      return { list, checking: !!(running ?? next), sizes: sizes.read() };
+    },
+    // What was read before is not true any more.
+    changed() {
+      changes++;
+      readLater();
+    },
+    forget(id: string) {
+      for (const removed of reading) removed.add(id);
+      if (list) list = without(list, new Set([id]));
+      sizes.forget(id);
+    },
+    // The owner chose to keep it, or not any more. A check that runs reads that by itself.
+    mark(id: string, kept: boolean) {
+      if (list)
+        list = {
+          ...list,
+          worktrees: list.worktrees.map((w) =>
+            w.id === id ? { ...w, kept } : w,
+          ),
+        };
+    },
+    sizes: sizes.read,
+    sizeOf: sizes.of,
+    close() {
+      closed = true;
+      sizes.follow([]);
+    },
+  };
+}

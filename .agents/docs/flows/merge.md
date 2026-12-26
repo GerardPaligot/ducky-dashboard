@@ -6,3 +6,4 @@
 4. GitHub owns the result, so Ducky stores no request. Requests for one pull request wait for each other. A repeated one finds the pull request merged at the same commit, and succeeds.
 5. When `gh` fails, Ducky reads GitHub again before it answers. Without a clear answer it says that the merge is not confirmed, never that it failed.
 6. The lists of GitHub still hold the pull request for some seconds, so `settleMerge` in `server/sources/index.ts` hides it. It also reads the issue lists again until GitHub closes the issues, for five minutes at most.
+7. After a merge, the server checks the [worktrees](worktrees.md) again in the background. The answer does not wait for it. The page keeps the pull request in mind until the check shows one of its worktrees as safe, then it offers to remove them. A check that fails changes nothing about the merge.

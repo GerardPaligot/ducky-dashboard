@@ -3,10 +3,12 @@ import { useState } from "react";
 import { CleanupBar } from "../components/CleanupBar.tsx";
 import { Empty } from "../components/ui.tsx";
 import { WorktreeRow } from "../components/WorktreeRow.tsx";
-import { Refused, remote } from "../lib/connection.ts";
+import { Refused } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
+import { projectHash, worktreeHash } from "../lib/navigation.ts";
 import { type View } from "../lib/view.ts";
 import {
+  belongs,
   canSelect,
   readyWorktrees,
   sectionOf,
@@ -15,7 +17,6 @@ import {
   useSizes,
   useWorktreeList,
   type Checked,
-  type Place,
   type Result,
   type SectionName,
 } from "../lib/worktrees.ts";
@@ -23,17 +24,18 @@ import { type LinkedProject } from "../../shared/schema/projects.ts";
 import {
   type Worktree,
   type WorktreeList,
+  type WorktreePlace,
 } from "../../shared/schema/worktrees.ts";
 import { taskName } from "../../shared/tasks.ts";
 
 function Worktrees() {
-  const { filter, worktreeTaskId } = useDucky();
+  const { filter, worktreePlace: place } = useDucky();
   return (
     <WorktreeBoard
-      key={worktreeTaskId}
+      key={worktreeHash(place)}
       check={useWorktreeList(true)}
       matches={filter.matches}
-      taskId={worktreeTaskId}
+      {...place}
     />
   );
 }
@@ -52,18 +54,31 @@ function useSharing(project?: LinkedProject, worktrees: Worktree[] = []) {
   ].map((p) => p.name);
 }
 
-// Why nothing can be removed here while a removal runs in another place.
-function useElsewhere(running: boolean) {
+// Why nothing can be removed here while a removal runs in another place, or where its
+// result is.
+function useElsewhere(place: WorktreePlace) {
   const { data, worktrees } = useDucky();
-  const { from } = worktrees;
-  if (!from || running) return;
-  const project = data.projects?.find((p) => p.id === from.projectId);
-  const place = from.projectId
+  const { from, removing } = worktrees;
+  if (!from || worktrees.at(place).results.length) return {};
+  const { projectId, taskId, pull } = from;
+  const project = data.projects?.find((p) => p.id === projectId);
+  const name = projectId
     ? (project?.name ?? "another project")
-    : from.taskId
+    : taskId
       ? "the list of a task"
-      : "the page Worktrees";
-  return `Ducky is still removing worktrees from ${place}. Wait until it is done.`;
+      : pull
+        ? "the list of a pull request"
+        : "the page Worktrees";
+  if (removing)
+    return {
+      busy: `Ducky is still removing worktrees from ${name}. Wait until it is done.`,
+    };
+  return {
+    result: {
+      name: name + (project ? ", in its tab Worktrees" : ""),
+      hash: projectId ? project && projectHash(projectId) : worktreeHash(from),
+    },
+  };
 }
 
 interface Selection {
@@ -76,18 +91,18 @@ interface Selection {
 const pick = (list: Worktree[]) =>
   list.map((w) => ({ id: w.id, title: w.title, section: sectionOf(w) }));
 
-// It starts empty, or with the ready ones of a task, and ends with the page. A row with
+// It starts empty, or with the ready ones of a task or a pull request, and ends with the page. A row with
 // a result is not selected again.
 function useSelection(
   list: WorktreeList | undefined,
   results: Result[],
-  taskId?: string,
+  place: WorktreePlace,
 ) {
   const [selection, setSelection] = useState<Selection>();
   if (list && !selection) {
     const ready =
-      taskId && !remote
-        ? readyWorktrees(list, taskId).filter(
+      place.taskId || place.pull
+        ? readyWorktrees(list, place).filter(
             (w) => !results.some((r) => r.worktree.id === w.id),
           )
         : [];
@@ -135,21 +150,24 @@ function focusAfter(row: Element | null) {
   target?.focus();
 }
 
-// The worktrees of one project or of one task, or all of them.
+// The worktrees of one project, one task or one pull request, or all of them.
 export function WorktreeBoard({
   check,
   matches,
   project,
   taskId,
+  pull,
 }: {
   check: Checked;
   matches: (text: string) => boolean;
   project?: LinkedProject;
   taskId?: string;
+  pull?: string;
 }) {
   const { data, go, report, worktrees } = useDucky();
   const { data: list, error } = check;
-  const [open, setOpen] = useState({ ready: true, look: false, use: false });
+  // After a merge, the owner sees why the others stay.
+  const [open, setOpen] = useState({ ready: true, look: !!pull, use: !!pull });
   const {
     data: measured,
     isPending,
@@ -157,15 +175,14 @@ export function WorktreeBoard({
   } = useSizes(open.look || open.use, !!list);
   // The placeholder is an answer without the ones that are not safe.
   const measuring = isPending || isPlaceholderData || measured?.measuring;
-  const place: Place = { projectId: project?.id, taskId };
+  const place: WorktreePlace = { projectId: project?.id, taskId, pull };
   const { order, results, running, dismiss } = worktrees.at(place);
-  const { selected, left, select } = useSelection(list, results, taskId);
-  const busy = useElsewhere(running);
+  const { selected, left, select } = useSelection(list, results, place);
+  const { busy, result: elsewhere } = useElsewhere(place);
   const sharing = useSharing(project, list?.worktrees);
   const locked = !data.csrf || worktrees.removing;
 
-  const all =
-    list?.worktrees.filter((w) => !taskId || w.taskIds?.includes(taskId)) ?? [];
+  const all = list?.worktrees.filter((w) => belongs(w, place)) ?? [];
   // A row with a result stays where it was, whatever a new check says.
   const rest = all.filter((w) => !results.some((r) => r.worktree.id === w.id));
   const rows = [...results.map((r) => r.worktree), ...rest];
@@ -219,7 +236,7 @@ export function WorktreeBoard({
         size={sizeOf(w)}
         result={result}
         pick={
-          remote || section === "use" ? undefined : !result && canSelect(w) ? (
+          section === "use" ? undefined : !result && canSelect(w) ? (
             <input
               type="checkbox"
               id={w.id}
@@ -284,7 +301,7 @@ export function WorktreeBoard({
         )}
         {shown.length > 0 && (
           <div className="panel">
-            {name === "ready" && !remote && own.length > 0 && (
+            {name === "ready" && own.length > 0 && (
               <label className="row worktree pick">
                 <input
                   type="checkbox"
@@ -308,13 +325,15 @@ export function WorktreeBoard({
 
   return (
     <>
-      {taskId ? (
+      {taskId || pull ? (
         <div className="line mb-3">
           <p>
-            Only the worktrees of the task{" "}
+            Only the worktrees of the {taskId ? "task" : "pull request"}{" "}
             <b>
-              {rows.find((w) => w.taskIds?.[0] === taskId)?.title ??
-                taskName(taskId)}
+              {taskId
+                ? (rows.find((w) => w.taskIds?.[0] === taskId)?.title ??
+                  taskName(taskId))
+                : "#" + pull!.split("/").at(-1)}
             </b>
           </p>
           <button
@@ -326,11 +345,23 @@ export function WorktreeBoard({
         </div>
       ) : (
         <p className="muted">
-          A worktree is a copy of a project where an agent works.{" "}
-          {remote
-            ? "Choose the ones to keep here, and clean up the others on your Mac."
-            : "Select the ones that you no longer need. Ducky checks each one again before it removes it."}
+          A worktree is a copy of a project where an agent works. Select the
+          ones that you no longer need. Ducky checks each one again before it
+          removes it.
         </p>
+      )}
+      {!project && !taskId && !pull && elsewhere && (
+        <div className="line mt-3">
+          <p>The result of the last removal is in {elsewhere.name}.</p>
+          {elsewhere.hash && (
+            <button
+              className="secondary shrink-0"
+              onClick={() => (location.hash = elsewhere.hash!)}
+            >
+              Open it
+            </button>
+          )}
+        </div>
       )}
       {sharing.length > 0 && (
         <p className="muted">
@@ -365,13 +396,11 @@ export function WorktreeBoard({
         left={left}
         disabled={locked}
         clear={() => select(selected, false)}
-        confirm={() => {
-          select(selected, false);
-          void worktrees.remove(
-            selected,
-            place,
-            all.map((w) => w.id),
-          );
+        confirm={async () => {
+          const order = all.map((w) => w.id);
+          // They stay selected when Ducky did not start.
+          if (await worktrees.remove({ worktrees: selected, place, order }))
+            select(selected, false);
         }}
         dismiss={dismiss}
       />

@@ -12,6 +12,7 @@ import { useContext } from "react";
 import { AgentLink } from "../components/AgentLink.tsx";
 import { AgentTasks } from "../components/Agents.tsx";
 import { AgentBot } from "../components/BotTag.tsx";
+import { CleanUpLine } from "../components/CleanUpLine.tsx";
 import { MergeButton } from "../components/Merge.tsx";
 import { Busy } from "../components/TaskState.tsx";
 import { DismissRun } from "../components/TaskWorkflow.tsx";
@@ -268,6 +269,7 @@ function Page() {
   return (
     <>
       <Welcome />
+      <CleanUpLine />
       <Board
         data={data}
         attention={queue(data)}

@@ -368,20 +368,27 @@ A worktree is a copy of a project where an agent works. Open **Worktrees** to ch
 
 **Needs a look** and **In use** are closed when you open the page. Click one to open it. Each row has the title of its task, or else of its pull request, its agent or its branch. Below, it says why the worktree is in this section and what you can do. **Details** has the path, the branch, the commit, the files, the agents and the pull request.
 
-To clean up, on your Mac:
+To clean up, on your Mac or on a paired device:
 
 1. Select worktrees under **Ready to clean**, or choose **Select all**. With a filter, **Select all** only takes the rows on screen. Nothing is selected when you open the page.
 2. Read the bar at the bottom. It has the number selected, their total size and what is deleted: everything in the folders, including the files that Git ignores, such as build output and local settings. The branches stay.
 3. Choose **Clean up**. This is the confirmation, and no other window opens. Ducky checks each worktree again just before it removes it. If something changed, it keeps the worktree and says why.
 4. Read the result on each row. The line at the bottom has the number removed, the number that stayed and the space that was freed. Choose **Dismiss** when you are done.
 
-A completed task has **Remove its worktrees**. It opens the same page with only the worktrees of this task, and the ones that are ready are already selected. **Show all** gives the full list.
+Ducky also brings you to this page when there is something to clean:
+
+- **Attention** shows the number of worktrees that are ready to clean and their total size, with **Clean up**. This includes pull requests merged on GitHub and tasks completed outside Ducky, but not the worktrees that you keep. The size says **at least** while Ducky does not know all of them.
+- After you [merge a pull request](#merge-a-pull-request) in Ducky, the page offers **Remove its worktrees** as soon as one of them is ready to clean. You then see only the worktrees of the author, the reviewers and the fixers. The ready ones are already selected, and the others say why they stay. If you ignore the offer, nothing is removed.
+- A completed task has **Remove its worktrees**. It shows only the worktrees of this task, and the ready ones are already selected.
+
+**Show all** goes back to the full list. For **Attention**, Ducky checks the worktrees in the background while a page needs it, at most once every 30 minutes, and again after a merge or a removal in Ducky.
 
 - **Keep** moves a worktree to **In use**, so **Select all** and the numbers leave it out. It changes nothing in Git, Paseo or Orca. Ducky remembers it after a restart and on your other devices. **Stop keeping** puts the worktree back in its section.
 - A new check keeps your selection. A worktree that is no longer ready to clean leaves it, and the page says so.
 - Ducky measures the sizes in the background. The bar says when the total is partial, and you can clean up before every size is known. The freed space is an estimate, because folders can share files on the disk.
-- The removal continues when you open another page.
-- A paired device shows the page and can keep worktrees, but cannot remove anything.
+- The removals run on the Mac, so they continue when you close the page or lock the phone. Every device shows the result, in the list where you started, until you choose **Dismiss** or start another removal.
+- Ducky removes one list at a time. While it works, another device cannot start a second one.
+- If Ducky restarts in the middle, the worktrees that it did not start stay. It does not continue by itself, and the result says so.
 
 How Ducky decides:
 
@@ -452,7 +459,7 @@ A pull request is ready when its CI passed, it has no conflicts, nobody requeste
 
 - A pull request without CI has no button. Merge it on GitHub. The same applies when the base branch uses a merge queue.
 - Ducky never goes around the rules of the repository, also when your account could.
-- Ducky deletes no branch and no worktree. If the repository is set to delete a branch after a merge, GitHub does it, and the confirmation says so.
+- The merge deletes no branch and no worktree. If the repository is set to delete a branch after a merge, GitHub does it, and the confirmation says so. Ducky then offers to [remove its worktrees](#find-forgotten-work-and-clean-up-worktrees).
 - An Asana task stays open after the merge.
 - If the pull request changed since you opened the confirmation, nothing is merged. Choose **Check again**, read it, then confirm again.
 - If the merge is not confirmed, it may have worked. Choose **Check again** before you try again.

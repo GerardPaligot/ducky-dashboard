@@ -15,6 +15,7 @@ import {
   type WorktreeKeeping,
   type WorktreeList,
   type WorktreeRemoval,
+  type WorktreeResult,
 } from "../shared/schema/worktrees.ts";
 import { expandHome, repository as followed } from "./config.ts";
 import { type Context } from "./context.ts";
@@ -40,7 +41,7 @@ import { ok, refuse, type Answer } from "./route.ts";
 import { type Projects } from "./services.ts";
 import { inBatches } from "./sources/cache.ts";
 import { type Published, type Push } from "./sources/github.ts";
-import { explain } from "./sources/problems.ts";
+import { explain, isRefused } from "./sources/problems.ts";
 import { alone, busy } from "./worktrees.ts";
 
 // What a cleanup needs from the context.
@@ -48,6 +49,18 @@ type Ducky = Pick<
   Context,
   "directory" | "kept" | "linkedAgents" | "progress" | "projects" | "services"
 >;
+
+// `silent` has the projects for which an agent tool or GitHub did not answer, so the
+// list can lack what an earlier one had.
+export interface Listing {
+  list: WorktreeList;
+  silent: string[];
+}
+
+// How a removal ended.
+export type Removed = Pick<WorktreeResult, "reason"> & {
+  state: "removed" | "stayed" | "unconfirmed";
+};
 
 const week = 7 * 86_400_000;
 
@@ -535,7 +548,7 @@ function classify(
 async function checkRepository(
   context: Check,
   { source, sourceIds, root, rows }: Repository,
-): Promise<Omit<Checked, "kept">[]> {
+): Promise<{ rows: Omit<Checked, "kept">[]; silent: string[] }> {
   const { ducky, catalog, assignments, linked, folders, unlisted } = context;
   const { services } = ducky;
   const { repository } = source.project;
@@ -704,7 +717,7 @@ async function checkRepository(
       )
     : new Map<string, Owners>();
   const now = Date.now();
-  return all.map((facts) => {
+  const checked = all.map((facts) => {
     facts.owners = owners.get(facts.id);
     if (decides(facts)) facts.standing = facts.owners?.standing;
     if (!github) {
@@ -742,6 +755,7 @@ async function checkRepository(
       taskIds: facts.owners && [
         ...new Set([...facts.owners.tasks, ...facts.owners.named]),
       ],
+      pulls: facts.owners?.allPulls,
       owners: facts.owners,
       standing: facts.standing,
       // Git forgets an entry without a folder, whoever made it.
@@ -749,6 +763,11 @@ async function checkRepository(
       tool: missing ? undefined : manager,
     };
   });
+  const isSilent =
+    down.length > 0 ||
+    (failure !== undefined && !isRefused("GitHub", failure)) ||
+    [...owners.values()].some((o) => o.silent);
+  return { rows: checked, silent: isSilent ? sourceIds : [] };
 }
 
 // Checks every worktree, or only those of a project, or only the one with this id.
@@ -790,10 +809,16 @@ async function check(
       .filter((r) => r.rows.length)
       .map((r) => checkRepository(context, r)),
   );
-  // Read last, because the owner can choose while GitHub answers.
   return {
-    worktrees: found.flat().map((w) => ({ ...w, kept: kept.has(w.id) })),
+    // Read last, because the owner can choose while GitHub answers.
+    worktrees: found
+      .flatMap((r) => r.rows)
+      .map((w) => ({ ...w, kept: kept.has(w.id) })),
     errors,
+    // A tool that is down can hide any project.
+    silent: catalog.errors.length
+      ? [...projects.enabled()]
+      : found.flatMap((r) => r.silent),
   };
 }
 
@@ -822,10 +847,12 @@ function shareTasks(rows: Checked[]) {
 export async function listWorktrees(
   ducky: Ducky,
   sourceId?: string,
-): Promise<WorktreeList> {
-  const { worktrees, errors } = await check(ducky, await ducky.directory(), {
-    sourceId,
-  });
+): Promise<Listing> {
+  const { worktrees, errors, silent } = await check(
+    ducky,
+    await ducky.directory(),
+    { sourceId },
+  );
   // The page keeps its last list after a failure, and an empty one would replace it.
   if (sourceId && !worktrees.length)
     throw new Refusal(
@@ -833,16 +860,20 @@ export async function listWorktrees(
       errors.find((e) => e.sourceId === sourceId)?.reason ??
         "Git lists no worktree in this project. Check its folder.",
     );
-  return worktreeList.parse({
-    worktrees: shareTasks(worktrees),
-    // The other projects have their own page.
-    errors: sourceId ? [] : errors,
-  });
+  return {
+    list: worktreeList.parse({
+      worktrees: shareTasks(worktrees),
+      // The other projects have their own page.
+      errors: sourceId ? [] : errors,
+    }),
+    silent,
+  };
 }
 
 const chosen = "You chose to keep it.";
 
-function refusal(row: Checked, { head, missing }: WorktreeRemoval) {
+function refusal(row: Checked, { head, group }: WorktreeRemoval) {
+  const missing = group === "missing";
   if (missing && !row.missing) return "Its folder is back.";
   if (!missing && row.missing) return "Its folder is gone.";
   if (row.head !== head) return "Its commit changed.";
@@ -884,21 +915,24 @@ const isWhole = (id: string) =>
 export function removeWorktree(
   ducky: Ducky,
   request: WorktreeRemoval,
-): Promise<{ status: number; body: { removed: true } | { error: string } }> {
-  const kept = (error: string) => ({ status: 409, body: { error } });
-  const unsure = (error: string) => ({ status: 502, body: { error } });
+): Promise<Removed> {
+  const stayed = (reason: string): Removed => ({ state: "stayed", reason });
+  const unsure = (reason: string): Removed => ({
+    state: "unconfirmed",
+    reason,
+  });
   return alone(request.id, async () => {
     const found = await ducky
       .directory()
       .then((catalog) => check(ducky, catalog, { id: request.id }))
       .catch(() => undefined);
     if (!found)
-      return kept(
+      return stayed(
         "Ducky could not check this worktree, so it kept it. Try again.",
       );
     const [row] = found.worktrees;
     if (!row)
-      return kept(
+      return stayed(
         found.errors.length
           ? "Ducky could not read all the projects, so it kept this worktree. Try again."
           : "Git does not list this worktree in a project of Ducky. Refresh the page.",
@@ -908,7 +942,7 @@ export function removeWorktree(
       (await changed(ducky, row).catch(
         () => "Ducky could not check it again.",
       ));
-    if (reason) return kept(reason + " Ducky kept this worktree.");
+    if (reason) return stayed(reason + " Ducky kept this worktree.");
 
     const { path, root, tool } = row;
     const orchestrator = ducky.services.orchestrators.find(
@@ -930,14 +964,14 @@ export function removeWorktree(
       const gone = await isGone(path);
       if (!listed && gone) {
         ducky.kept.forget(row.id);
-        return { status: 200, body: { removed: true } };
+        return { state: "removed" };
       }
       if (listed && !gone && !(await isWhole(row.id)))
         return unsure(
           `${name} did not finish, and some files are deleted. Check ${row.id}.`,
         );
       if (listed && gone === row.missing)
-        return kept(
+        return stayed(
           tool
             ? `${name} did not remove it. Check it in ${name}, then refresh the page.`
             : `${name} did not remove it. Run git worktree remove in a terminal to see why.`,

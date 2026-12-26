@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { proveDemo } from "./lib/demo.mjs";
+import { prove, proveDemo } from "./lib/demo.mjs";
 
 // The demo of a cleanup: choose, keep, confirm once, and read the result in the list.
 // A completed task opens the same screen with only its own worktrees.
 await proveDemo(async (demo) => {
-  const { page, map, dialog, button, shot, wide, narrow, fits } = demo;
+  const { page, map, nav, dialog, button } = demo;
+  const { shot, wide, narrow, fits } = demo;
   const section = (title) =>
     map.locator(".section").filter({
       has: page.getByRole("heading", { name: new RegExp("^" + title) }),
@@ -28,7 +29,7 @@ await proveDemo(async (demo) => {
 
   await button("Worktrees").click();
   await page.reload();
-  await shows(4, 6, 6);
+  await shows(4, 6, 12);
   assert.equal(await map.getByRole("checkbox", { checked: true }).count(), 0);
   // Measured after the list.
   await row("worktrees/notes-search").getByText("96 MB").waitFor();
@@ -57,10 +58,10 @@ await proveDemo(async (demo) => {
   await page
     .getByText("Demo · Not kept any more. Find it under Ready to clean.")
     .waitFor();
-  await shows(5, 6, 5);
+  await shows(5, 6, 11);
   await button("Keep · Compare two ways to search in notes").click();
   await page.getByText("Demo · Kept. Find it under In use.").waitFor();
-  await shows(4, 6, 6);
+  await shows(4, 6, 12);
 
   await all.check();
   await map.getByLabel("perf/startup-trace").check();
@@ -97,7 +98,7 @@ await proveDemo(async (demo) => {
   await section("Ready to clean")
     .getByText("No worktree is ready to clean.")
     .waitFor();
-  await shows(0, 5, 6);
+  await shows(0, 5, 12);
   await shot("result-dark");
   await narrow();
   assert(await fits(map));
@@ -107,7 +108,7 @@ await proveDemo(async (demo) => {
   await shot("result-light");
   await button("Dismiss").click();
   // The one that stayed is now in use.
-  await shows(0, 5, 7);
+  await shows(0, 5, 13);
   await page.reload();
   await all.check();
   await bar.getByText("4 selected · 6.8 GB").waitFor();
@@ -160,7 +161,7 @@ await proveDemo(async (demo) => {
   await shot("task-view-mobile");
   await wide();
   await button("Show all").click();
-  await shows(4, 6, 6);
+  await shows(4, 6, 12);
   assert.equal(await map.getByText(own).count(), 0);
   assert.equal(await map.getByRole("checkbox", { checked: true }).count(), 0);
   assert.equal(await bar.count(), 0);
@@ -171,9 +172,9 @@ await proveDemo(async (demo) => {
   await button("Remove its worktrees").click();
   await onTask();
   await button("Worktrees").click();
-  await shows(4, 6, 6);
+  await shows(4, 6, 12);
   await page.evaluate(() => (location.hash = "#worktrees/task/%zz"));
-  await shows(4, 6, 6);
+  await shows(4, 6, 12);
   assert.equal(await button("Show all").count(), 0);
 
   // Its result is in its own view.
@@ -187,7 +188,7 @@ await proveDemo(async (demo) => {
     .waitFor();
   assert(await all.isDisabled());
   await page.getByText("Demo · 1 of 1 worktree removed").waitFor();
-  await shows(3, 6, 6);
+  await shows(3, 6, 12);
   assert(await all.isEnabled());
   await openTask();
   await dialog.getByRole("heading", { name: title }).waitFor();
@@ -201,4 +202,46 @@ await proveDemo(async (demo) => {
     .waitFor();
   await button("Dismiss").click();
   await shows(0, 1, 0);
+
+  // The line of Attention opens the page, with nothing selected.
+  await nav.getByRole("button", { name: /^Attention/ }).click();
+  await map.getByText("3 worktrees to remove · 6.4 GB").waitFor();
+  await shot("attention-dark");
+  await narrow();
+  assert(await fits(map));
+  await shot("attention-mobile");
+  await wide();
+  await button("Clean up").click();
+  await shows(3, 6, 12);
+  assert(page.url().endsWith("#worktrees"));
+  assert.equal(await map.getByRole("checkbox", { checked: true }).count(), 0);
+  // One that the owner keeps leaves the line.
+  await button("Keep · Compare two ways to search in notes").click();
+  await shows(2, 6, 13);
+  await nav.getByRole("button", { name: /^Attention/ }).click();
+  await map.getByText("2 worktrees to remove · 6.3 GB").waitFor();
+});
+
+// A paired phone can do the same as the Mac.
+await prove(async ({ page, base, map, button, narrow, fits, shot }) => {
+  await page.route("https://phone.test/**", async (route) =>
+    route.fulfill({
+      response: await route.fetch({
+        url: base + new URL(route.request().url()).pathname,
+        headers: { host: new URL(base).host },
+      }),
+    }),
+  );
+  await narrow();
+  await page.goto(
+    "https://phone.test/?demo#projects/notes/tasks/example%2Fnotes%239",
+  );
+  await button("Remove its worktrees").click();
+  await button("Clean up 1 worktree").waitFor();
+  assert(await fits(map));
+  await shot("task-list-mobile");
+  await button("Clean up 1 worktree").click();
+  await page.getByText("Demo · 1 of 1 worktree removed").waitFor();
+  await map.getByText("About 412 MB freed.").waitFor();
+  assert(await fits(map));
 });

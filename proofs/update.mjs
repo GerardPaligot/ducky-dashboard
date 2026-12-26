@@ -39,6 +39,7 @@ try {
   let loads = 0;
   let checks = 0;
   let slow = false;
+  let removing = null;
   const sent = [];
   async function afterChecks(count) {
     const wanted = checks + count;
@@ -84,6 +85,10 @@ try {
           ...{ workspaces: [], links: [] },
         },
       });
+    if (url.pathname === "/api/worktrees/run")
+      return route.fulfill({ json: removing });
+    if (url.pathname === "/api/worktrees")
+      return route.fulfill({ json: { worktrees: [], errors: [] } });
     if (url.pathname === "/api/devices")
       return route.fulfill({ json: { devices: [] } });
     return route.fulfill({
@@ -193,6 +198,29 @@ try {
   await page.clock.runFor(61000);
   await page.getByRole("status").getByText("aaaaaaa is live").waitFor();
   assert.equal(loads, kept + 1);
+
+  // Ducky removes worktrees without the page, so a new version does not wait for it.
+  const worktree = {
+    ...{ id: "/work/one", title: "Task one", project: "App" },
+    ...{ head: id("e"), group: "safe" },
+  };
+  const removal = (state) => ({
+    id: crypto.randomUUID(),
+    place: {},
+    results: [{ worktree, state }],
+  });
+  removing = removal("removing");
+  await page.clock.runFor(16000);
+  await button("Worktrees").click();
+  await see("Removing…");
+  status = { live: offer, sending: 0 };
+  await page.clock.runFor(61000);
+  await page.getByRole("status").getByText("ccccccc is live").waitFor();
+  assert.equal(loads, kept + 2);
+  await see("Removing…");
+  removing = { ...removing, results: removal("removed").results };
+  await page.clock.runFor(1500);
+  await see("1 of 1 worktree removed");
   await page.goto(base + "/#updates");
 
   // A release from before this feature has no such address.

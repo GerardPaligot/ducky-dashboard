@@ -3,7 +3,8 @@ import { prove } from "./lib/demo.mjs";
 import { tools } from "./lib/page.mjs";
 
 // The owner selects, keeps and cleans on one screen. A new check of the list never
-// selects, never hides what a removal did, and never brings back an old mark.
+// selects, never hides what a removal did, and never brings back an old mark. Ducky
+// works on a removal without the page, and every device sees it.
 const worktree = (name, digit, more = {}) => ({
   id: "/work/" + name,
   title: "Task " + name,
@@ -27,6 +28,17 @@ const snapshot = {
   ...{ agents: [], prs: [], issues: [], tasks: [], projects: [] },
   ...{ sources: [], errors: {}, csrf: "proof" },
 };
+// What the page sends about each worktree.
+const wanted = ({ id, title, project, taskIds, branch, head, ...more }) =>
+  JSON.parse(
+    JSON.stringify({
+      ...{ id, title, project, taskIds, branch, head },
+      ...{ group: more.group, reason: more.reason },
+      ...{ activeAt: more.activeAt, manager: more.manager },
+    }),
+  );
+const busy =
+  "Ducky is already removing worktrees. Wait for the result, then try again.";
 const long =
   "Make the list of worktrees readable for somebody who never used Git, also when the title of a task goes on and on";
 
@@ -70,8 +82,25 @@ await prove(async ({ page, base, shot }) => {
   // Checks wait here when the proof sets it. An answer is made when the check starts.
   let gate;
   const sent = [];
-  // Each removal waits here until the proof answers it.
-  const removals = [];
+  // The last removal. The proof moves it forward.
+  let run = null;
+  const start = ({ place, worktrees }) => {
+    run = {
+      ...{ id: crypto.randomUUID(), place },
+      results: worktrees.map((worktree, i) => ({
+        worktree,
+        state: i ? "waiting" : "removing",
+      })),
+    };
+  };
+  const progress = (...changes) => {
+    run = {
+      ...run,
+      results: run.results.map((r, i) => ({ ...r, ...changes[i] })),
+    };
+  };
+  // What Ducky does with the next removal or dismissal, when it is not the usual answer.
+  let instead;
   let refusal;
   const serve = (area) =>
     area.route("**/*", async (route) => {
@@ -95,9 +124,19 @@ await prove(async ({ page, base, shot }) => {
         return route.fulfill({ json: { ok: true } });
       }
       if (request.method() === "POST") {
-        sent.push([pathname, request.postDataJSON()]);
-        return removals.push((status, json) => route.fulfill({ status, json }));
+        const value = request.postDataJSON();
+        sent.push([pathname, value]);
+        if (instead) {
+          const answer = instead;
+          instead = undefined;
+          return answer(route, value);
+        }
+        if (pathname.endsWith("dismiss")) run = null;
+        else start(value);
+        return route.fulfill({ json: run ?? { ok: true } });
       }
+      if (pathname === "/api/worktrees/run")
+        return route.fulfill({ json: run });
       if (pathname === "/api/worktrees") {
         reads++;
         const json = { worktrees: rows, errors };
@@ -173,15 +212,6 @@ await prove(async ({ page, base, shot }) => {
     await button("Refresh").click();
     await until(() => reads > before, "The page did not check again.");
   };
-  const answer = async (count, status, json) => {
-    const removed = () => sent.filter(([path]) => path.endsWith("remove"));
-    await until(() => removed().length === count, "No removal was sent.");
-    // Another request would show here if they were not sent one at a time.
-    await page.waitForTimeout(200);
-    assert.equal(removed().length, count);
-    removals.shift()(status, json);
-  };
-
   // Other pages do not ask for the list, and a failure is not an empty list.
   await page.goto(base);
   await heading("Overview").waitFor();
@@ -385,24 +415,24 @@ await prove(async ({ page, base, shot }) => {
 
   // It goes on when another page opens.
   await button("Reviews").click();
-  await answer(1, 200, { removed: true, freed: 1_500_000_000 });
+  const chosen = ["one", "two", "three", "gone"].map((name) =>
+    wanted(rows.find((w) => w.id === "/work/" + name)),
+  );
   const reason = "It has 1 file that is not committed.";
-  await answer(2, 409, { error: reason });
   const unsure = "Ducky cannot tell if the folder is gone.";
-  await answer(3, 502, { error: unsure });
   rows = rows.filter((w) => !["/work/one", "/work/gone"].includes(w.id));
   change("two", { ...stays, group: "risk", files: 1 });
-  await answer(4, 200, { removed: true });
-  await page.getByText("2 of 4 worktrees removed").waitFor();
-  assert.deepEqual(
-    sent,
-    [
-      { id: "/work/one", head: "a".repeat(40), missing: false },
-      { id: "/work/two", head: "b".repeat(40), missing: false },
-      { id: "/work/three", head: "c".repeat(40), missing: false },
-      { id: "/work/gone", head: "f".repeat(40), missing: true },
-    ].map((body) => ["/api/worktrees/remove", body]),
+  progress(
+    { state: "removed", freed: 1_500_000_000 },
+    { state: "stayed", reason },
+    { state: "unconfirmed", reason: unsure },
+    { state: "removed" },
   );
+  await page.getByText("2 of 4 worktrees removed").waitFor();
+  // One request has them all, however fast the owner clicks.
+  assert.deepEqual(sent, [
+    ["/api/worktrees/remove", { place: {}, worktrees: chosen }],
+  ]);
 
   // Each row stays where it was, once, also when the new list has it elsewhere.
   await button("Worktrees").click();
@@ -429,8 +459,20 @@ await prove(async ({ page, base, shot }) => {
   assert.equal(await look.getByText(long).count(), 0);
   await row("gone").getByText("Removed", { exact: true }).waitFor();
   await shot("result");
+  // It is still there after a reload, but it is not news any more.
+  await page.reload();
+  await map.getByRole("status").getByText(line).waitFor();
+  await row("two").getByText("Not removed", { exact: true }).waitFor();
+  assert.equal(await page.getByText("2 of 4 worktrees removed").count(), 0);
+  instead = (route) => route.abort();
   await button("Dismiss").click();
-  assert.equal(await map.getByText(line).count(), 0);
+  await page.getByText("Ducky did not answer. Try again.").waitFor();
+  await map.getByText(line).waitFor();
+  const { id } = run;
+  await button("Dismiss").click();
+  await map.getByText(line).waitFor({ state: "detached" });
+  assert.deepEqual(sent.at(-1), ["/api/worktrees/dismiss", { id }]);
+  await heading("Needs a look").click();
   await shows(["Ready to clean 1", "Needs a look 5", "In use 3"]);
   await look.getByText(long).waitFor();
 
@@ -481,7 +523,8 @@ await prove(async ({ page, base, shot }) => {
     await press("Tab");
   }
   await press("Enter");
-  await answer(1, 200, { removed: true });
+  await bar.getByText("Removing 1 of 1…").waitFor();
+  progress({ state: "removed" });
   await map
     .getByText(/1 worktree removed, 0 stayed\. Ducky did not measure/)
     .waitFor();
@@ -495,7 +538,10 @@ await prove(async ({ page, base, shot }) => {
     "The result stays.",
   );
   await heading("In use").focus();
-  assert.equal(sent.length, 2);
+  assert.deepEqual(
+    sent.map(([path]) => path.split("/").at(-1)),
+    ["keep", "remove", "dismiss"],
+  );
 
   // The last Keep leaves the focus on its section.
   rows = [worktree("one", "a")];
@@ -519,7 +565,7 @@ await prove(async ({ page, base, shot }) => {
   await button("Reviews").click();
   await visit("#worktrees/task/123");
   await bar.getByText("Removing 1 of 1…").waitFor();
-  await answer(1, 409, { error: reason });
+  progress({ state: "stayed", reason });
   await map.getByText("0 worktrees removed, 1 stayed.").waitFor();
   assert.equal(await bar.count(), 0);
   rows = rows.slice(1);
@@ -531,9 +577,21 @@ await prove(async ({ page, base, shot }) => {
   assert.equal(await bar.count(), 0);
   assert.equal(await map.getByText("left the selection").count(), 0);
 
-  // A paired device keeps, and removes nothing.
+  // The page says where it is, also to somebody who did not start it.
+  await button("Worktrees").click();
+  await map
+    .getByText("The result of the last removal is in the list of a task.")
+    .waitFor();
+  await button("Open it").click();
+  await map.getByText("0 worktrees removed, 1 stayed.").waitFor();
+  assert(page.url().endsWith("#worktrees/task/123"));
+
+  // A paired device can do the same.
+  run = null;
   rows = [
     worktree("one", "a", { title: long }),
+    worktree("two", "b", { branch: undefined }),
+    worktree("three", "c"),
     worktree("gone", "d", { group: "missing", reason: undefined }),
   ];
   sent.length = 0;
@@ -545,28 +603,87 @@ await prove(async ({ page, base, shot }) => {
       serviceWorkers: "block",
     });
   await serve(phones);
-  const phone = await phones.newPage();
-  phone.setDefaultTimeout(5000);
-  const small = screen(phone);
-  await phone.goto("https://phone.test/#worktrees");
+  const open = async (hash) => {
+    const phone = await phones.newPage();
+    phone.setDefaultTimeout(5000);
+    await phone.goto("https://phone.test/" + hash);
+    return { phone, ...screen(phone) };
+  };
+  const fits = ({ map }) =>
+    map.evaluate((el) => el.scrollWidth <= el.clientWidth);
+  const small = await open("#worktrees");
+  const { phone } = small;
   await small.heading("Needs a look").click();
-  await small.row("gone").getByText("Select it on your Mac").waitFor();
-  assert.equal(await phone.getByRole("checkbox").count(), 0);
-  assert.equal(await small.bar.count(), 0);
+  await small.row("gone").getByText("Select it to forget it").waitFor();
   await small.button("Keep · " + long).click();
   await phone.getByText("Kept. Find it under In use.").waitFor();
   await small.heading("In use").click();
-  await small.button("Stop keeping · " + long).waitFor();
-  assert(await small.map.evaluate((el) => el.scrollWidth <= el.clientWidth));
-  assert.deepEqual(sent, [
-    ["/api/worktrees/keep", { id: "/work/one", kept: true }],
-  ]);
-  // Also for a task, whose rows are not selected here.
-  change("one", { kept: false, taskIds: ["123"] });
-  await phone.goto("https://phone.test/#worktrees/task/123");
-  await phone.reload();
-  await small.map.getByText("Only the worktrees of the task").waitFor();
-  assert.equal(await phone.getByRole("checkbox").count(), 0);
-  assert.equal(await small.bar.count(), 0);
+  await small.button("Stop keeping · " + long).click();
+  await small.button("Keep · " + long).waitFor();
+  assert(await fits(small));
+
+  // Nobody answers, and nothing started. The owner can ask again.
+  await small.box("Task two").check();
+  const unknown = "Ducky did not answer. If the removal started, it shows here";
+  sent.length = 0;
+  instead = (route) => route.abort();
+  await small.button("Clean up 1 worktree").click();
+  await phone.getByText(unknown).waitFor();
+  await small.bar.getByText("1 selected").waitFor();
+  assert(await small.box("Task two").isChecked());
+  // Another device is first. The page says so and keeps the selection.
+  instead = (route) => {
+    start({ place: {}, worktrees: [wanted(rows[2])] });
+    return route.fulfill({ status: 409, json: { error: busy } });
+  };
+  await small.button("Clean up 1 worktree").click();
+  await phone.getByText(busy).waitFor();
+  await small.row("three").getByText("Removing…").waitFor();
+  assert(await small.button("Clean up 1 worktree").isDisabled());
+  assert(await fits(small));
+  await phone.screenshot({
+    path: "proofs/output/worktrees/phone-refused.png",
+  });
+  rows = rows.filter((w) => w.id !== "/work/three");
+  progress({ state: "removed" });
+  await phone.getByText("1 of 1 worktree removed").waitFor();
+  assert(await small.box("Task two").isChecked());
+  await small.box("Task gone").check();
+  // Nobody answers, but it started. The owner cannot ask twice.
+  instead = (route, value) => {
+    start(value);
+    return route.abort();
+  };
+  await small.button("Clean up 2 worktrees").click();
+  await small.bar.getByText("Removing 1 of 2…").waitFor();
+  assert(await small.button("Clean up 2 worktrees").isDisabled());
+  assert.equal(sent.length, 3);
+
+  // It continues when the page closes, and on a device that did not ask for it.
+  await visit("#worktrees");
+  await page.reload();
+  await row("two").getByText("Removing…").waitFor();
+  await phone.close();
+  progress({ state: "removed", freed: 2e9 }, { state: "removing" });
+  await row("two").getByText("Removed", { exact: true }).waitFor();
+  await bar.getByText("Removing 2 of 2…").waitFor();
+  rows = rows.slice(0, 1);
+  progress({}, { state: "removed" });
+  await page.getByText("2 of 2 worktrees removed").waitFor();
+  const back = await open("#worktrees");
+  await back.map
+    .getByText("2 worktrees removed, 0 stayed. About 2 GB freed.")
+    .waitFor();
+  await back.row("two").getByText("Removed", { exact: true }).waitFor();
+  assert(await fits(back));
+  await back.phone.screenshot({
+    path: "proofs/output/worktrees/phone-result.png",
+  });
+  // It was locked for a while. The page reads at once what happened since.
+  start({ place: {}, worktrees: [wanted(rows[0])] });
+  await back.phone.evaluate(() =>
+    document.dispatchEvent(new Event("visibilitychange", { bubbles: true })),
+  );
+  await back.row("one").getByText("Removing…").waitFor();
   await phones.close();
 });
