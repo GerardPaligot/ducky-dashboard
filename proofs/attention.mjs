@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { serveApp, showFailure } from "./lib/app.mjs";
+import { readPrompt } from "./lib/bots.mjs";
 import { prove, proveDemo } from "./lib/demo.mjs";
 import { answerProject } from "./lib/server.mjs";
 
@@ -40,8 +41,7 @@ try {
   assert.equal(await count("New agent"), 1);
   assert.equal(await count("Reuse agent"), 1);
   await dialog.getByRole("button", { name: "New agent", exact: true }).click();
-  await dialog.locator("summary").click();
-  const prompt = await dialog.locator("details pre").innerText();
+  const prompt = await readPrompt(dialog);
   assert.match(prompt, /Evaluate PR feedback/);
   assert.match(prompt, /push to the PR branch/);
   assert.doesNotMatch(prompt, /Implement the task/);
@@ -66,7 +66,7 @@ await proveDemo(async (demo) => {
     inspectCard,
     feedback,
     taskChoice,
-    bot,
+    mate,
     pickBot,
     investigate,
   } = demo;
@@ -102,7 +102,11 @@ await proveDemo(async (demo) => {
   await dialog.getByText("New agent").click();
   assert.equal(await taskChoice.inputValue(), "1000");
   // Several bots can do it, so none is chosen for the owner.
-  assert.equal(await bot.inputValue(), "");
+  await mate("Implementer").waitFor();
+  await mate("Second opinion").waitFor();
+  assert.equal(await dialog.getByRole("radio", { checked: true }).count(), 0);
+  assert(await button("Start agent").isDisabled());
+  await dialog.getByText("Choose a teammate.").waitFor();
   await button("Cancel").click();
   await page.keyboard.press("Escape");
   await inspectCard("Restore focus on reopen");
@@ -131,13 +135,16 @@ await proveDemo(async (demo) => {
   await wide();
   await inspectCard("Review tab restoration");
   await dialog.getByText("Reuse agent").click();
-  assert.equal(
-    await dialog.getByLabel("Existing agent").inputValue(),
-    "demo-review",
+  const agents = dialog.getByRole("group", { name: "Which agent continues?" });
+  assert(
+    await agents
+      .getByRole("radio", { name: /Review tab restoration/ })
+      .isChecked(),
   );
   assert.equal(await taskChoice.inputValue(), "1000");
   await pickBot("Implementer");
-  await button("Send to agent").click();
+  await button("Send to Reviewer").click();
+  await button("Send to Reviewer").waitFor({ state: "detached" });
   await dialog
     .getByRole("heading", {
       name: "Fix native input focus after restoring a tab",
@@ -222,7 +229,7 @@ await proveDemo(async (demo) => {
   await card(old).getByRole("button").first().click();
   await dialog.getByText("New agent").click();
   await pickBot("Implementer");
-  await button("Launch agent").click();
+  await button("Start Implementer").click();
   await dialog.waitFor({ state: "hidden" });
   const after = await count();
   assert.deepEqual(after, {
@@ -258,7 +265,7 @@ await proveDemo(async (demo) => {
   await openTask("Fix native input focus");
   await dialog.getByRole("button", { name: "Run with dstack" }).click();
   await pickBot("Implementer");
-  await button("Start run").click();
+  await button("Start Implementer").click();
   await dialog.waitFor({ state: "hidden" });
   assert.deepEqual(await count(), after);
 });

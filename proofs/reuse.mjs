@@ -2,36 +2,33 @@ import assert from "node:assert/strict";
 import { prove, proveDemo } from "./lib/demo.mjs";
 import { answerProject } from "./lib/server.mjs";
 
-const parts = ({ button, dialog }) => ({
-  reuse: dialog.getByRole("button", { name: "Reuse agent" }),
-  send: button("Send to agent"),
-  // Send stays disabled after the check of the task, which also disables it.
-  unsent: async () => {
-    await dialog
-      .getByText("Checking task references…")
-      .waitFor({ state: "detached" });
-    assert(await button("Send to agent").isDisabled());
-  },
-  existing: dialog.getByLabel("Existing agent"),
-  gone: dialog.getByText("This agent is busy or unavailable."),
-  // The titles in the list, without the empty choice.
-  titles: async () =>
-    (
-      await dialog
-        .getByLabel("Existing agent")
-        .locator("option")
-        .allInnerTexts()
-    )
-      .slice(1)
-      .map((text) => text.split(" · ")[0]),
-});
+const parts = ({ button, dialog }) => {
+  const agents = dialog.getByRole("group", { name: "Which agent continues?" });
+  // Its name also has the bot that started the agent.
+  const send = dialog.getByRole("button", { name: /^Send to / });
+  return {
+    reuse: dialog.getByRole("button", { name: "Reuse agent" }),
+    send,
+    agents,
+    agent: (title) => agents.getByRole("radio", { name: title }),
+    chosen: agents.getByRole("radio", { checked: true }),
+    // Without an agent, the form says why it cannot send.
+    unsent: async () => {
+      await dialog.getByText("Choose an agent.", { exact: true }).waitFor();
+      assert(await button("Send to agent").isDisabled());
+    },
+    gone: dialog.getByText("This agent is busy or unavailable."),
+    titles: () => agents.locator("small:first-of-type").allInnerTexts(),
+  };
+};
 
 // A task offers only its own agents. The demo has a task with one, with several and
 // with none.
 await proveDemo(async (demo) => {
   const { page, base, dialog, button, shot, narrow, wide, fits } = demo;
   const { taskChoice, pickBot } = demo;
-  const { reuse, send, unsent, existing, gone, titles } = parts(demo);
+  const { reuse, send, unsent, agents, agent, chosen, gone, titles } =
+    parts(demo);
   const openTask = (project, id) =>
     page.goto(
       `${base}/?demo#projects/${project}/tasks/${encodeURIComponent(id)}`,
@@ -42,23 +39,15 @@ await proveDemo(async (demo) => {
   // The keyboard opens the form with the only agent already chosen.
   await reuse.focus();
   await page.keyboard.press("Enter");
-  await existing.waitFor();
-  assert.equal(await existing.inputValue(), "demo-review");
+  await agents.waitFor();
+  assert(await agent("Review tab restoration").isChecked());
   assert.deepEqual(await titles(), ["Review tab restoration"]);
+  // The form is about this task, so it has no field to choose another one.
+  await dialog.getByText("Browser · Asana 1000", { exact: true }).waitFor();
+  assert.equal(await taskChoice.count(), 0);
   await pickBot("Implementer");
-  await send.click({ trial: true });
+  await button("Send to Reviewer").click({ trial: true });
   await shot("one-light");
-
-  // Another task clears the agent, and the first one does not choose it again.
-  await taskChoice.selectOption("2000");
-  assert.equal(await existing.inputValue(), "");
-  assert.deepEqual(await titles(), []);
-  await unsent();
-  assert.equal(await gone.count(), 0);
-  await shot("task-changed-light");
-  await taskChoice.selectOption("1000");
-  assert.equal(await existing.inputValue(), "");
-  await unsent();
 
   await button("Cancel").click();
 
@@ -74,9 +63,9 @@ await proveDemo(async (demo) => {
   // The panel of an agent still offers it for any task.
   await page.goto(base + "/?demo#open/Agent%3Ademo-review");
   await reuse.click();
-  assert.equal(await existing.inputValue(), "demo-review");
+  assert(await agent("Review tab restoration").isChecked());
   await taskChoice.selectOption("1004");
-  assert.equal(await existing.inputValue(), "demo-review");
+  assert(await agent("Review tab restoration").isChecked());
   await pickBot("Implementer");
   await send.click({ trial: true });
   await button("Cancel").click();
@@ -85,7 +74,8 @@ await proveDemo(async (demo) => {
   await button("Dark mode").click();
   await openTask("notes", "example/notes#19");
   await reuse.click();
-  assert.equal(await existing.inputValue(), "");
+  await agents.waitFor();
+  assert.equal(await chosen.count(), 0);
   assert.deepEqual((await titles()).sort(), [
     "Highlight the words found",
     "Ignore accents in a search",
@@ -96,18 +86,23 @@ await proveDemo(async (demo) => {
   await unsent();
   assert.equal(await gone.count(), 0);
   // The keyboard chooses one.
-  await existing.focus();
-  await page.keyboard.type("Keep");
-  assert.equal(await existing.inputValue(), "demo-search-index");
+  await agents.getByRole("radio").first().focus();
+  await page.keyboard.press("Space");
+  assert.equal(await chosen.count(), 1);
+  const wanted = agent("Keep the index up to date");
+  for (let n = 0; n < 5 && !(await wanted.isChecked()); n++)
+    await page.keyboard.press("ArrowDown");
+  assert(await wanted.isChecked());
   await send.click({ trial: true });
   await shot("several-dark");
   await narrow();
   assert(await fits(dialog));
   await shot("several-mobile");
   await wide();
-  // Without a task, the list has the agents of the whole project.
-  await taskChoice.selectOption("");
-  assert.equal(await existing.inputValue(), "demo-search-index");
+  // From an agent, the list has the agents of the whole project.
+  await page.goto(base + "/?demo#open/Agent%3Ademo-search-index");
+  await reuse.click();
+  assert(await wanted.isChecked());
   const all = await titles();
   assert(all.includes("Keep the index up to date"));
   assert(all.includes("Sync notes between devices"));
@@ -116,7 +111,15 @@ await proveDemo(async (demo) => {
 // On the live page, agents change while the panel or the form is open.
 await prove(async (live) => {
   const { page, base, dialog, button, shot, taskChoice } = live;
-  const { reuse, send, unsent, existing, gone, titles } = parts(live);
+  const {
+    reuse,
+    send,
+    unsent,
+    agent: card,
+    chosen,
+    gone,
+    titles,
+  } = parts(live);
   const { synthetic, scoped, projectId } = await answerProject(page);
   const agent = (id, title, tasks, status = "done") => ({
     ...synthetic.agents[0],
@@ -156,57 +159,63 @@ await prove(async (live) => {
     await reuse.waitFor();
   };
 
+  // An agent of both tasks is offered for each. The others only for their own.
+  await openTask("456");
+  await reuse.click();
+  await card("Shared session").waitFor();
+  assert(await card("Shared session").isChecked());
+  assert.deepEqual(await titles(), ["Shared session"]);
   await openTask("123");
   await reuse.click();
-  assert.equal(await existing.inputValue(), "");
+  await card("Own session").waitFor();
+  assert.equal(await chosen.count(), 0);
   assert.deepEqual(await titles(), ["Shared session", "Own session"]);
-  await existing.selectOption("shared");
+  await unsent();
+  await card("Shared session").check();
   await live.pickBot("Builder");
   await send.click({ trial: true });
 
-  // An agent of both tasks stays. One of the first task only does not.
-  await taskChoice.selectOption("456");
-  assert.equal(await existing.inputValue(), "shared");
+  // The chosen agent starts to work, and the other one does not replace it.
+  await card("Own session").check();
   await send.click({ trial: true });
-  await taskChoice.selectOption("123");
-  await existing.selectOption("own");
-  await taskChoice.selectOption("456");
-  assert.equal(await existing.inputValue(), "");
+  own.status = "running";
+  await page.clock.runFor(16000);
+  await gone.waitFor();
   assert.deepEqual(await titles(), ["Shared session"]);
+  assert.equal(await chosen.count(), 0);
   await unsent();
+  await shot("busy");
+  // Another refresh does not choose the only one left. The owner does.
+  await page.clock.runFor(16000);
+  assert.equal(await chosen.count(), 0);
+  await unsent();
+  await card("Shared session").check();
   assert.equal(await gone.count(), 0);
-  await taskChoice.selectOption("");
+  await send.click({ trial: true });
+  await button("Cancel").click();
+
+  // From the panel of an agent, the form offers every agent for any task.
+  own.status = "done";
+  await page.goto("about:blank");
+  await page.goto(base + "/#projects/" + projectId);
+  await live.tabs.getByText("Agents").click();
+  await live.map.locator(".agent", { hasText: "Shared session" }).click();
+  await reuse.click();
+  await card("Third session").waitFor();
+  assert(await card("Shared session").isChecked());
   assert.deepEqual(await titles(), [
     "Shared session",
     "Own session",
     "Third session",
   ]);
-
-  // The chosen agent starts to work, and the other one does not replace it.
-  await taskChoice.selectOption("123");
-  await existing.selectOption("own");
+  await taskChoice.selectOption("789");
+  assert(await card("Shared session").isChecked());
+  await live.pickBot("Builder");
   await send.click({ trial: true });
-  own.status = "running";
-  await page.clock.runFor(16000);
-  await gone.waitFor();
-  assert.deepEqual(await titles(), [
-    "Agent no longer available",
-    "Shared session",
-  ]);
-  assert.equal(await existing.inputValue(), "own");
-  await unsent();
-  await shot("busy");
-  // A change of task clears it too, with its warning.
-  await taskChoice.selectOption("456");
-  assert.equal(await existing.inputValue(), "");
-  assert.equal(await gone.count(), 0);
-  // A refresh with only one agent left does not choose it.
-  await page.clock.runFor(16000);
-  assert.equal(await existing.inputValue(), "");
   await button("Cancel").click();
 
   // Every agent of the task is busy, while one of another task is not.
-  shared.status = "running";
+  shared.status = own.status = "running";
   await openTask("123");
   const busy = dialog.getByText(
     "The agents of this task cannot be reused now.",

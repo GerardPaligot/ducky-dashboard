@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { pick } from "./bots.mjs";
+import { mate, openDetails, readPrompt } from "./bots.mjs";
 
 export const computer = { width: 1500, height: 1000 };
 
@@ -38,7 +38,6 @@ export function tools(page) {
   const button = (name) => page.getByRole("button", { name, exact: true });
   const field = (name) => dialog.getByRole("combobox", { name, exact: true });
   const taskChoice = field("Task");
-  const bot = field("Bot");
   const preview = dialog.locator("pre");
   const board = map.locator(".board");
   const card = (text) =>
@@ -53,7 +52,7 @@ export function tools(page) {
     await target.click();
     await dialog.getByRole("button", { name: "New agent" }).waitFor();
     await dialog.getByRole("button", { name: "Reuse agent" }).waitFor();
-    assert.equal(await button("Launch agent").count(), 0);
+    assert.equal(await dialog.locator(".launch-actions").count(), 0);
   }
 
   // Opens the form that sends the feedback of a pull request to an agent.
@@ -65,8 +64,7 @@ export function tools(page) {
       .click();
     assert.equal(await taskChoice.count(), 0);
     if (!reuse) {
-      await dialog.getByText(/Prompt preview/).click();
-      const text = await preview.innerText();
+      const text = await readPrompt(dialog);
       assert(text.includes("/pull/" + number + " at " + "a".repeat(40)));
       assert.match(
         text,
@@ -106,17 +104,19 @@ export function tools(page) {
     // The form that starts an agent.
     field,
     taskChoice,
-    bot,
-    pickBot: (name) => pick(bot, name),
+    // The card of a bot, which is a radio button.
+    mate: (name) => mate(dialog, name),
+    pickBot: (name) => mate(dialog, name).check(),
+    // The exact text of a prompt, by the name of its tab.
+    readPrompt: (tab) => readPrompt(dialog, tab),
     // Shows the fields that can change for one start.
-    adjust: () => dialog.getByText("Change for this time").click(),
+    adjust: () => openDetails(dialog),
     // Creates the bot that the form lacks, with its suggested choices.
     async addBot() {
       await button("Create a bot").click();
       await button("Create bot").click();
       await button("Create bot").waitFor({ state: "detached" });
     },
-    job: field("Job"),
     provider: field("Provider"),
     model: field("Model"),
     reasoning: field("Reasoning"),

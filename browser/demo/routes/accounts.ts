@@ -17,6 +17,7 @@ const known: Record<OrchestratorId, Record<Provider, Account[]>> = {
     claude: [
       { id: "claude", name: "Claude", usable: true },
       { id: "claude-personal", name: "Claude (Personal)", usable: true },
+      { id: "claude-side", name: "Claude (Side projects)", usable: false },
     ],
   },
   orca: {

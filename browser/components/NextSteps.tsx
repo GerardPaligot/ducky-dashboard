@@ -2,7 +2,6 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import {
   conflictLimit,
-  promptLimit,
   type ApprovedLaunch,
   type LaunchRequest,
   type NextSteps,
@@ -23,10 +22,8 @@ import {
 } from "../../shared/workflows.ts";
 import { read } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { BotTag } from "./BotTag.tsx";
-import { CommenterNote, useCommenter } from "./Commenter.tsx";
+import { useCommenter } from "./Commenter.tsx";
 import { StepBot } from "./TaskWorkflow.tsx";
-import { TooLong } from "./TooLong.tsx";
 
 // What continues the work of a launch, if the project has a workflow and the owner
 // wants it for this task.
@@ -85,9 +82,8 @@ export function useNextSteps(
       }),
   });
   const base = start.isFetching ? undefined : start.data?.base;
-  // A reviewer that cannot post never starts in silence.
-  const steps =
-    on && base && (!posting || comments)
+  const after = (base: string) =>
+    offered
       ? stepsAfter(request, {
           ...{ workflow, bots, project, base, comments },
           ids: {
@@ -98,11 +94,14 @@ export function useNextSteps(
           },
         })
       : undefined;
-  const long = Object.values(steps ?? {})
-    .flat()
-    .some((step) => step && step.prompt.length > promptLimit.project);
+  // A reviewer that cannot post never starts in silence.
+  const steps = on && base && (!posting || comments) ? after(base) : undefined;
   return {
-    offered,
+    // Whether the project has a workflow at all.
+    on: !!workflow?.on,
+    // Who does each step. It does not depend on what Ducky still reads, but the
+    // prompts do, so only `steps` can be shown and sent.
+    team: after(""),
     follow,
     setFollow,
     reviewers,
@@ -113,86 +112,8 @@ export function useNextSteps(
     commenting,
     start,
     steps,
-    blocked: on && (!steps || long),
+    missing: on && !steps,
   };
-}
-
-export function FollowOption({
-  next,
-}: {
-  next: ReturnType<typeof useNextSteps>;
-}) {
-  const { data } = useDucky();
-  const { offered, follow, setFollow, posting, commenting, start, steps } =
-    next;
-  if (!offered) return null;
-  return (
-    <div className="follow">
-      <label className="related-option">
-        <input
-          type="checkbox"
-          checked={follow}
-          onChange={(e) => setFollow(e.target.checked)}
-        />
-        Follow the workflow
-      </label>
-      {!follow ? (
-        <small>Nothing starts by itself after this agent.</small>
-      ) : (
-        <>
-          <Reviewers {...next} />
-          {posting && <CommenterNote {...commenting} />}
-          {start.isFetching ? (
-            <small role="status">Reading the default branch…</small>
-          ) : (
-            start.isError && (
-              <p role="alert">
-                {start.error.message}{" "}
-                <button onClick={() => start.refetch()}>Retry</button>
-              </p>
-            )
-          )}
-          {steps && <StepList steps={steps} />}
-          {steps && data.plans?.paused && (
-            <p className="waiting">
-              Planned starts are paused on the Agents page, so the next steps
-              wait.
-            </p>
-          )}
-        </>
-      )}
-    </div>
-  );
-}
-
-// Who reviews the pull request of this task.
-function Reviewers({
-  reviewers,
-  wanted,
-  want,
-}: Pick<ReturnType<typeof useNextSteps>, "reviewers" | "wanted" | "want">) {
-  if (!reviewers.length) return null;
-  return (
-    <fieldset className="reviewers">
-      <legend>Reviewers for this task</legend>
-      {reviewers.map((bot) => (
-        <label key={bot.id}>
-          <input
-            type="checkbox"
-            checked={wanted.includes(bot)}
-            onChange={(e) => want(bot.id, e.target.checked)}
-          />
-          <BotTag bot={bot} />
-          {!bot.comments && <small>Does not post on GitHub</small>}
-        </label>
-      ))}
-      {!wanted.length && (
-        <small>
-          Nobody reviews. The task is ready once its pull request is open.
-        </small>
-      )}
-    </fieldset>
-  );
 }
 
 // The steps after the code, with the exact prompt of each one.
@@ -271,7 +192,6 @@ function Step({
           </pre>
         </details>
       )}
-      {prompt && <TooLong length={prompt.length} limit={promptLimit.project} />}
     </li>
   );
 }
@@ -279,7 +199,7 @@ function Step({
 const names: string[] = Object.values(blanks);
 
 // Marks what Ducky fills in later.
-const Blanks = ({ text }: { text: string }) =>
+export const Blanks = ({ text }: { text: string }) =>
   text
     .split(new RegExp(`(${names.join("|")})`))
     .map((part, i) =>

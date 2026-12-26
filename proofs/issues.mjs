@@ -3,7 +3,7 @@ import { mkdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import { serveApp, showFailure } from "./lib/app.mjs";
-import { bot } from "./lib/bots.mjs";
+import { bot, openDetails } from "./lib/bots.mjs";
 import { proveDemo } from "./lib/demo.mjs";
 import { openTask } from "./lib/page.mjs";
 
@@ -158,7 +158,7 @@ try {
     ["/api/projects/" + notes.id + "/tasks/example%2Fnotes%2312"],
   );
   await button("New agent").click();
-  await button("Launch agent").click();
+  await button("Start Builder").click();
   await dialog.getByText(/^Proof/).waitFor();
   const [, launch] = sent.at(-1);
   assert.equal(launch.taskId, "example/notes#12");
@@ -180,6 +180,7 @@ try {
   await page.keyboard.press("Escape");
   await openTask(page, mine.title);
   await button("Run with dstack").click();
+  await openDetails(dialog);
   await dialog.getByText(/origin\/HEAD of Example\/notes · notes/).waitFor();
   await button("Cancel").click();
   await page.keyboard.press("Escape");
@@ -281,7 +282,8 @@ try {
 // A project of GitHub Issues in the demo, from its page to a launch.
 await proveDemo(async (demo) => {
   const { page, map, dialog, button, shot, wide, narrow, fits } = demo;
-  const { tabs, rows, taskChoice, preview, addBot } = demo;
+  const { tabs, rows, taskChoice, mate, addBot, adjust, readPrompt } = demo;
+  const notes = dialog.getByLabel(/should know\?/);
   await button("Light mode").click();
   await button("Projects").click();
   await map.getByRole("button", { name: /^notes/ }).click();
@@ -320,21 +322,22 @@ await proveDemo(async (demo) => {
   assert.equal(await dialog.getByText(/\bCI\b|unknown/).count(), 0);
   await shot("issue-panel-dark");
   await dialog.getByText("New agent").click();
-  assert.equal(await taskChoice.inputValue(), "example/notes#13");
+  await dialog.getByText("notes · example/notes#13", { exact: true }).waitFor();
+  assert.equal(await taskChoice.count(), 0);
   // This project has no bot yet, and the form keeps what I wrote.
-  await dialog.getByLabel(/^Instructions/).fill("Keep both versions");
+  await notes.fill("Keep both versions");
+  await shot("no-bot-dark");
   await addBot();
-  assert.equal(
-    await dialog.getByLabel(/^Instructions/).inputValue(),
-    "Keep both versions",
-  );
-  await dialog.getByRole("checkbox").check();
-  await dialog.getByText(/Prompt preview/).click();
+  assert(await mate("Implementer").isChecked());
+  assert.equal(await notes.inputValue(), "Keep both versions");
+  await adjust();
+  await dialog.getByLabel(/^Include parent and subtask IDs/).check();
   assert.match(
-    await preview.innerText(),
+    await readPrompt(),
     /Read GitHub issue https:\/\/github\.com\/example\/notes\/issues\/13 with gh\.\n.*`Fixes #13`[\s\S]*Parent task example\/notes#12/,
   );
-  await button("Launch agent").click();
+  await button("Start Implementer").click();
+  await button("Start Implementer").waitFor({ state: "detached" });
   await dialog.getByText("Implement a task", { exact: true }).first().waitFor();
   await page.keyboard.press("Escape");
 });

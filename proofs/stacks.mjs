@@ -87,8 +87,10 @@ await proveDemo(async (demo) => {
     .waitFor();
   // Its agent starts in the project it belongs to, not in the one on screen.
   await button("Review PR").click();
-  await dialog.getByText("Browser · example/android").waitFor();
-  await button("Launch agent").click({ trial: true });
+  await dialog
+    .getByText("Browser · #8423 · Review a pull request", { exact: true })
+    .waitFor();
+  await button("Start Reviewer").click({ trial: true });
   await button("Cancel").click();
   await neighbour("Next in the stack").click();
   await dialog.getByRole("heading", { name: "Show tabs in a grid" }).waitFor();
@@ -105,7 +107,7 @@ await proveDemo(async (demo) => {
   await linkedRow("Agent").first().click();
   await button("New agent").click();
   await pickBot("Implementer");
-  await button("Launch agent").click();
+  await button("Start Implementer").click();
   await page.getByText("Demo · Agent launched").waitFor();
   await dialog.waitFor({ state: "hidden" });
   assert.equal(page.url(), address);

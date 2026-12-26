@@ -44,7 +44,9 @@ await proveDemo(async (demo) => {
   );
   await views("author-working");
   await block.getByRole("button", { name: "Start another agent" }).click();
-  await dialog.getByText("Address feedback on #8431").waitFor();
+  await dialog
+    .getByText("Browser · #8431 · Address feedback", { exact: true })
+    .waitFor();
   await button("Cancel").click();
 
   // The panel of the pull request and the one of its task say the same.

@@ -17,6 +17,8 @@
   --clay: #ee996d;
   --primary: #99aeff;
   --on: #101832;
+  --picture-light: 0.78;
+  --picture-chroma: 0.13;
 }
 :root[data-theme="light"] {
   color-scheme: light;
@@ -37,4 +39,6 @@
   --clay: #af512a;
   --primary: #405ec3;
   --on: #fff;
+  --picture-light: 0.52;
+  --picture-chroma: 0.14;
 }

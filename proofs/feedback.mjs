@@ -8,7 +8,9 @@ await prove(async (tools) => {
   const { page, base, map, dialog, button, shot } = tools;
   const { tabs, rows, unread, board, card, working } = tools;
   const { inspectCard, feedback } = tools;
-  const { taskChoice, job, model, reasoning, preview, pickBot, adjust } = tools;
+  const { taskChoice, model, reasoning, readPrompt, pickBot, adjust } = tools;
+  const agents = dialog.getByRole("group", { name: "Which agent continues?" });
+  const session = agents.getByRole("radio", { name: /Test session/ });
   const { synthetic, scoped, projectId } = await answerProject(page);
   const launches = [];
   await page.route("**/api/launch", (route) => {
@@ -72,19 +74,14 @@ await prove(async (tools) => {
   assert.equal(await rows.getByText("Linked only").count(), 0);
   await shot("linked-session");
   await dialog.getByText("New agent").click();
-  assert.equal(
-    await dialog.getByRole("option", { name: "Linked only" }).count(),
-    0,
-  );
   await pickBot("Builder");
-  await dialog.getByText(/Prompt preview/).click();
-  const prompt = await preview.innerText();
+  const prompt = await readPrompt();
   assert.match(prompt, /123[\s\S]*example\/android/);
   assert(!prompt.includes("Private Asana description"));
   assert.equal(launches.length, 0);
-  await button("Launch agent").click();
+  await button("Start Builder").click();
   await dialog.getByText(/Test interruption/).waitFor();
-  await button("Launch agent").click();
+  await button("Start Builder").click();
   await dialog.getByText(/Unconfirmed/).waitFor();
   assert.equal(launches.length, 2);
   assert.deepEqual(launches[0], launches[1]);
@@ -105,6 +102,10 @@ await prove(async (tools) => {
   await inspectCard("Finished without PR");
   await dialog.getByText("New agent").click();
   assert.equal(await taskChoice.inputValue(), "789");
+  // A task that only a branch names cannot be chosen.
+  const tasks = await taskChoice.locator("option").allInnerTexts();
+  assert(tasks.some((text) => text.startsWith("Second task")));
+  assert(!tasks.some((text) => text.startsWith("Linked only")));
   await button("Cancel").click();
   await page.keyboard.press("Escape");
   await feedback("Shared PR", "42");
@@ -112,8 +113,8 @@ await prove(async (tools) => {
   await model.selectOption("sample-model");
   await reasoning.selectOption("low");
   await shot("pr-feedback-new");
-  const freshPrompt = await preview.innerText();
-  await button("Launch agent").click();
+  const freshPrompt = await readPrompt();
+  await button("Start Fixer").click();
   await working.getByText("New review fixer").waitFor();
   assert.equal(launches.length, 3);
   assert.equal(launches[2].projectId, projectId);
@@ -131,11 +132,9 @@ await prove(async (tools) => {
   );
   await feedback("Shared PR", "42", true);
   assert(await button("Send to agent").isDisabled());
-  const existing = dialog.getByLabel("Existing agent");
-  await existing.selectOption("sample1");
-  assert.equal(await existing.getByText(/Unlinked session/).count(), 0);
-  await dialog.getByText(/Prompt preview/).click();
-  const reusePrompt = await preview.innerText();
+  await session.check();
+  assert.equal(await agents.getByText(/Unlinked session/).count(), 0);
+  const reusePrompt = await readPrompt();
   assert.match(
     reusePrompt,
     /pull\/42[\s\S]*comments[\s\S]*verification succeeds[\s\S]*push/i,
@@ -174,10 +173,13 @@ await prove(async (tools) => {
   await page.goto("about:blank");
   await page.goto(base + "/#projects/" + projectId + "/tasks/123");
   await button("Reuse agent").click();
-  await existing.selectOption("sample1");
-  await job.selectOption("investigator");
+  await session.check();
+  await dialog
+    .getByRole("group", { name: "Which job does it get?" })
+    .getByRole("radio", { name: /^Find a cause/ })
+    .check();
   assert.equal(await button("Create a bot").count(), 0);
-  assert.match(await preview.textContent(), /Investigate the cause/);
+  assert.match(await readPrompt(), /Investigate the cause/);
   await shot("reuse-without-bot");
   await button("Send to agent").click();
   await dialog.getByRole("link", { name: "Open Asana" }).waitFor();

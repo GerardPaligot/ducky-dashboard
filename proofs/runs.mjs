@@ -5,13 +5,18 @@ import { answerOverview } from "./lib/server.mjs";
 // A run outside any project: its form, its defaults, its start and its panel.
 await proveDemo(async (demo) => {
   const { page, dialog, button, shot, investigate } = demo;
-  const { job, provider, model, reasoning } = demo;
+  const { provider, model, reasoning, adjust } = demo;
+  const job = (name) =>
+    dialog
+      .getByRole("group", { name: "What does the agent do?" })
+      .getByRole("radio", { name: new RegExp("^" + name) });
   await investigate();
   assert.match(
     await dialog.getByRole("textbox").inputValue(),
     /android-vitals/,
   );
-  await job.selectOption("architect");
+  await job("Compare designs").check();
+  await adjust();
   await model.selectOption("demo-codex");
   await reasoning.selectOption("high");
   await model.selectOption("demo-fast");
@@ -25,9 +30,10 @@ await proveDemo(async (demo) => {
   await shot("global-launch");
   await page.reload();
   await investigate();
-  assert.equal(await job.inputValue(), "auto");
+  assert(await job("Implement a task").isChecked());
+  await adjust();
   assert.equal(await provider.inputValue(), "codex");
-  await job.selectOption("architect");
+  await job("Compare designs").check();
   assert.equal(await provider.inputValue(), "claude");
   assert.equal(await model.inputValue(), "demo-claude");
   assert.equal(await reasoning.inputValue(), "medium");
@@ -60,7 +66,8 @@ await proveDemo(async (demo) => {
 
 // Outside the demo: no answer at first, then a report, a stop and a run.
 await prove(async (tools) => {
-  const { page, base, requests, map, dialog, button, model, reasoning } = tools;
+  const { page, base, requests, map, dialog, button } = tools;
+  const { model, reasoning, adjust, readPrompt } = tools;
   await page.goto(base);
   await page.getByRole("alert").waitFor();
   assert(requests.some((r) => r.endsWith("/api/snapshot")));
@@ -95,9 +102,10 @@ await prove(async (tools) => {
   await button("Confirm stop").click();
   await tools.openTask("Synthetic task");
   await button("Run with dstack").click();
+  await adjust();
   await model.selectOption("sample-model");
   await reasoning.selectOption("low");
-  const globalPrompt = await dialog.locator("pre").textContent();
+  const globalPrompt = await readPrompt();
   assert.match(globalPrompt, /\$dstack:auto[\s\S]*Asana task 123/);
   await button("Start run").click();
   await page.getByRole("heading", { name: "Overview", exact: true }).waitFor();

@@ -77,6 +77,12 @@ export const bots = [
   }),
   bot("Quiet taster", { picture: "fish", job: "reviewer", settings: claude }),
   bot("Mender", { picture: "snail", job: "review-fixer" }),
+  // Its account is signed out.
+  bot("Swift", {
+    picture: "panda",
+    job: "perf-improver",
+    settings: { ...claude, account: "claude-side" },
+  }),
   bot("Untangler", { picture: "fish", job: "conflict-fixer" }),
 ];
 

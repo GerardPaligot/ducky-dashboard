@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { showFailure } from "./lib/app.mjs";
+import { openDetails, readPrompt } from "./lib/bots.mjs";
 
 // Reads the owner's running copy, only when the owner asks. It sends nothing but GET.
 if (process.env.DUCKY_LIVE_READ !== "1") {
@@ -68,17 +69,18 @@ try {
         .waitForResponse((r) => r.url().startsWith(base + "/api/models?"))
         .catch(() => undefined);
       await panel.getByText("New agent").click();
-      const bots = panel.getByRole("combobox", { name: "Bot", exact: true });
-      const bot =
-        (await bots.count()) &&
-        (await bots.locator("option").nth(1).getAttribute("value"));
-      if (!bot) console.log("No live bot to preview a launch with");
+      const bots = panel
+        .getByRole("group", { name: "Who takes this task?" })
+        .getByRole("radio");
+      await panel.locator(".launch-actions").waitFor();
+      if (!(await bots.count()))
+        console.log("No live bot to preview a launch with");
       else {
-        await bots.selectOption(bot);
-        await panel.getByText("Change for this time").click();
+        await bots.first().check();
+        await openDetails(panel);
         // The prompt names an issue by its address.
         const named = task.id.replace("#", "/issues/");
-        assert((await panel.locator("pre").textContent()).includes(named));
+        assert((await readPrompt(panel)).includes(named));
         const modelResponse = await catalog;
         if (modelResponse?.ok()) {
           const models = await modelResponse.json();

@@ -44,12 +44,13 @@ const parts = (map) => ({
 
 const opens = "A pull request opens";
 const found = "A review has findings";
+const followed = "Then the team continues";
 const conflicts = "A pull request has conflicts";
 
 // The project of the demo with a workflow, and one without.
 await proveDemo(async (demo) => {
   const { page, base, map, dialog, button, field, tabs, shot } = demo;
-  const { pickBot, board, nav, narrow, wide, fits } = demo;
+  const { pickBot, adjust, board, nav, narrow, wide, fits } = demo;
   const views = viewsOf(demo);
   const { toggle, opening, trigger, menu, adding, chip } = parts(map);
   const visit = async (hash) => {
@@ -194,12 +195,31 @@ await proveDemo(async (demo) => {
     await dialog.getByRole("button", { name: "New agent" }).click();
     await pickBot("Cook");
   };
-  const follow = dialog.getByLabel("Follow the workflow");
+  const follow = dialog.getByRole("switch", { name: followed });
   const steps = dialog.getByRole("list", { name: "Next steps" });
+  // Each step of the team, with the words that a screen reader adds.
+  const team = async () =>
+    (await steps.getByRole("listitem").allInnerTexts()).map((text) =>
+      text.replace(/\s+/g, " ").trim(),
+    );
+  // Opens one of the prompts, and checks what Ducky fills in later.
+  const showPrompt = async (name) => {
+    await button("See the full prompts").click();
+    await dialog.getByRole("tab", { name, exact: true }).click();
+    const prompt = dialog.getByRole("tabpanel").locator("pre");
+    assert.deepEqual(
+      [...new Set(await prompt.locator("mark").allTextContents())].sort(),
+      ["<commit of the pull request>", "<number of the pull request>"],
+    );
+    await dialog
+      .getByText("Ducky adds only what is marked in the prompts")
+      .waitFor();
+    return prompt;
+  };
   await toggle.click();
   await map.locator("h2 code").getByText("Off").waitFor();
   await start();
-  await button("Launch agent").click({ trial: true });
+  await button("Start Cook").click({ trial: true });
   assert.equal(await follow.count(), 0);
   await button("Cancel").click();
   await page.keyboard.press("Escape");
@@ -210,37 +230,38 @@ await proveDemo(async (demo) => {
   // It is on for a new task, with each step and its prompt.
   await start();
   assert(await follow.isChecked());
-  await steps.getByText("Mender").waitFor();
-  assert.deepEqual(await steps.locator("li > b").allTextContents(), [
-    "Open the pull request",
-    "Review it",
-    "Review it",
-    "Fix the findings",
+  assert.deepEqual(await team(), [
+    "Cook opens the pull request",
+    "Reviewers for this task Taster Stopwatch review",
+    "Mender fixes the findings",
+    "You merge",
   ]);
-  const apart = dialog.getByRole("list", { name: "If it gets conflicts" });
-  await apart.getByText("Untangler").waitFor();
-  await apart.locator("summary").click();
-  assert.deepEqual(
-    [...new Set(await apart.locator("mark").allTextContents())].sort(),
-    ["<commit of the pull request>", "<number of the pull request>"],
-  );
-  await views("form-conflicts", dialog, apart);
-  await dialog.getByText("sample-owner will post the comments").waitFor();
-  const review = steps.getByRole("listitem").nth(1);
-  await review.locator("summary").click();
-  assert.deepEqual(
-    [...new Set(await review.locator("mark").allTextContents())].sort(),
-    ["<commit of the pull request>", "<number of the pull request>"],
-  );
+  await dialog.getByText("Untangler helps if there are conflicts.").waitFor();
   await dialog
-    .getByText("Ducky adds only what is marked in the prompts")
+    .getByText(
+      "Reviews are posted as sample-owner, and everyone can read them.",
+    )
     .waitFor();
-  await views("form", dialog, review.locator("summary"));
-  await steps
-    .getByRole("listitem")
-    .nth(2)
-    .getByText("Look only at what makes a page slow.")
-    .waitFor({ state: "attached" });
+  await views("form", dialog, steps);
+  await button("See the full prompts").click();
+  assert.deepEqual(await dialog.getByRole("tab").allTextContents(), [
+    "Start",
+    "Open PR",
+    "Review · Taster",
+    "Review · Stopwatch",
+    "Fix findings",
+    "Fix conflicts",
+  ]);
+  await button("Back").click();
+  const conflictPrompt = await showPrompt("Fix conflicts");
+  await dialog.getByText("at most 3 times").waitFor();
+  await views("form-conflicts", dialog, conflictPrompt);
+  await button("Back").click();
+  await views("form-review", dialog, await showPrompt("Review · Taster"));
+  await button("Back").click();
+  const second = await showPrompt("Review · Stopwatch");
+  await second.getByText("Look only at what makes a page slow.").waitFor();
+  await button("Back").click();
   // Each reviewer can be left out for this task, also with the keyboard.
   const wanted = dialog.getByRole("group", { name: "Reviewers for this task" });
   const taster = wanted.getByLabel("Taster");
@@ -249,24 +270,34 @@ await proveDemo(async (demo) => {
   assert(await stopwatch.isChecked());
   await taster.focus();
   await page.keyboard.press("Space");
-  assert.equal(await steps.getByText("Review it").count(), 1);
-  assert.equal(await steps.getByText("Taster").count(), 0);
+  // It stays there, so that a click brings it back, but it has no prompt.
+  assert.equal(await taster.isChecked(), false);
+  assert(await stopwatch.isChecked());
+  await button("See the full prompts").click();
+  await dialog
+    .getByRole("tab", { name: "Review · Stopwatch", exact: true })
+    .waitFor();
+  assert.equal(await dialog.getByRole("tab", { name: /^Review/ }).count(), 1);
+  await button("Back").click();
   await views("form-one-reviewer", dialog, wanted);
   await stopwatch.uncheck();
-  await wanted.getByText("Nobody reviews.").waitFor();
-  assert.deepEqual(await steps.locator("li > b").allTextContents(), [
-    "Open the pull request",
+  await dialog.getByText("Nobody reviews.").waitFor();
+  // Without a review, there is nothing to fix.
+  assert.deepEqual(await team(), [
+    "Cook opens the pull request",
+    "Reviewers for this task Taster Stopwatch review",
+    "You merge",
   ]);
-  assert.equal(await dialog.getByText("will post the comments").count(), 0);
+  assert.equal(await dialog.getByText("Reviews are posted as").count(), 0);
   await views("form-no-reviewer", dialog, wanted);
   await taster.check();
   await stopwatch.check();
   // The owner can turn it off for this task.
   await follow.uncheck();
-  await dialog.getByText("Nothing starts by itself after").waitFor();
+  await dialog.getByText("Nobody continues.").waitFor();
   assert.equal(await steps.count(), 0);
   await shot("form-off-dark");
-  await button("Launch agent").click();
+  await button("Start Cook").click();
   const panel = dialog.getByRole("region", { name: "Workflow" });
   await dialog.locator(".session", { hasText: "Cook" }).waitFor();
   assert.equal(await panel.count(), 0);
@@ -275,7 +306,7 @@ await proveDemo(async (demo) => {
   await dialog.getByRole("button", { name: "New agent" }).click();
   await pickBot("Cook");
   await steps.waitFor();
-  await button("Launch agent").click();
+  await button("Start Cook").click();
   await panel.getByText("Writing the code").waitFor();
   assert.match(
     await panel.innerText(),
@@ -292,11 +323,12 @@ await proveDemo(async (demo) => {
   await map.getByText("Scale a recipe for more people").click();
   await dialog.getByRole("button", { name: "New agent" }).click();
   await pickBot("Cook");
+  await adjust();
   await dialog.getByLabel("Start later").check();
   await field("Agent to wait for").selectOption({ index: 1 });
   await steps.waitFor();
   await taster.uncheck();
-  await button("Plan agent").click();
+  await button("Plan Cook").click();
   const planned = map
     .locator(".plan .row")
     .filter({ hasText: "Scale a recipe for more people" });
@@ -306,7 +338,12 @@ await proveDemo(async (demo) => {
   await stopwatch.waitFor();
   assert.equal(await taster.isChecked(), false);
   assert(await stopwatch.isChecked());
-  assert.equal(await steps.getByText("Taster").count(), 0);
+  await button("See the full prompts").click();
+  await dialog
+    .getByRole("tab", { name: "Review · Stopwatch", exact: true })
+    .waitFor();
+  assert.equal(await dialog.getByRole("tab", { name: /^Review/ }).count(), 1);
+  await button("Back").click();
   await button("Cancel").click();
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "detached" });
@@ -560,10 +597,10 @@ await prove(async (tools) => {
     await page.goto("about:blank");
     await page.goto(base + "/#projects/" + id + "/tasks/42");
     await dialog.getByRole("button", { name: "New agent" }).click();
-    await dialog.getByLabel("Follow the workflow").waitFor();
+    await follow.waitFor();
   };
-  const launch = button("Launch agent");
-  const follow = dialog.getByLabel("Follow the workflow");
+  const launch = button("Start Coder");
+  const follow = dialog.getByRole("switch", { name: followed });
 
   // Without the account, no reviewer starts in silence. The task can start alone.
   await open({ unread: true });
@@ -579,9 +616,15 @@ await prove(async (tools) => {
   await open({ noBase: true });
   await dialog.getByText("Git did not answer.").waitFor();
   assert(await launch.isDisabled());
+  await dialog.getByText("The next steps are not ready.").waitFor();
   server.noBase = false;
   await button("Retry").click();
-  await dialog.getByText("You, with Open PR").waitFor();
+  await launch.click({ trial: true });
+  const steps = dialog.getByRole("list", { name: "Next steps" });
+  assert.match(
+    await steps.getByRole("listitem").first().innerText(),
+    /^You\s+open the pull request$/,
+  );
 
   // A retry sends the same steps, so that none starts twice.
   server.refused = "The workflow changed. Check the next steps again.";

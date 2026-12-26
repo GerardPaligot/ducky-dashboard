@@ -13,33 +13,53 @@ import {
   Squirrel,
   Turtle,
   Worm,
+  type LucideIcon,
 } from "lucide-react";
+import { type CSSProperties, type ReactNode } from "react";
 import { botOf } from "../../shared/bots.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { type Bot, type Picture } from "../../shared/schema/bots.ts";
 import { useDucky } from "../lib/ducky.ts";
 
-const icons = {
-  bird: Bird,
-  bot: Robot,
-  bug: Bug,
-  cat: Cat,
-  dog: Dog,
-  fish: Fish,
-  panda: Panda,
-  rabbit: Rabbit,
-  rat: Rat,
-  shrimp: Shrimp,
-  snail: Snail,
-  squirrel: Squirrel,
-  turtle: Turtle,
-  worm: Worm,
+// Each picture has its own color, a hue in degrees. The theme sets how light it is.
+const looks: Record<Picture, { icon: LucideIcon; hue: number }> = {
+  shrimp: { icon: Shrimp, hue: 10 },
+  cat: { icon: Cat, hue: 36 },
+  squirrel: { icon: Squirrel, hue: 61 },
+  dog: { icon: Dog, hue: 87 },
+  snail: { icon: Snail, hue: 113 },
+  turtle: { icon: Turtle, hue: 139 },
+  panda: { icon: Panda, hue: 164 },
+  fish: { icon: Fish, hue: 190 },
+  bot: { icon: Robot, hue: 216 },
+  bird: { icon: Bird, hue: 241 },
+  rat: { icon: Rat, hue: 267 },
+  worm: { icon: Worm, hue: 293 },
+  rabbit: { icon: Rabbit, hue: 319 },
+  bug: { icon: Bug, hue: 344 },
 };
 
+// Gives an element and what it holds the color of a picture.
+export const colorOf = (picture?: Picture) =>
+  (picture && { "--hue": looks[picture].hue }) as CSSProperties | undefined;
+
 export function BotPicture({ picture }: { picture: Picture }) {
-  const Icon = icons[picture];
-  return <Icon className="bot-picture" aria-hidden />;
+  const Icon = looks[picture].icon;
+  return <Icon className="bot-picture" style={colorOf(picture)} aria-hidden />;
 }
+
+// The same picture in a round shape. Someone who is not a bot has another sign there.
+export const Round = ({
+  picture,
+  children,
+}: {
+  picture?: Picture;
+  children?: ReactNode;
+}) => (
+  <span className="round" style={colorOf(picture)} aria-hidden>
+    {picture ? <BotPicture picture={picture} /> : children}
+  </span>
+);
 
 export const BotTag = ({ bot }: { bot: Pick<Bot, "name" | "picture"> }) => (
   <span className="bot-tag">

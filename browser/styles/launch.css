@@ -1,0 +1,409 @@
+.launch-form h2 {
+  margin-right: 36px;
+}
+.launch-form .place {
+  margin: -8px 0 0;
+  color: var(--dim);
+  font-size: 12px;
+}
+.launch-form .place code {
+  color: var(--mid);
+}
+.launch-form .cards {
+  margin-top: 18px;
+}
+.launch-form .cards + small {
+  margin-top: 8px;
+}
+.cards legend,
+.launch-form .notes > span,
+.team h3 {
+  font-size: 14px;
+  font-weight: 560;
+}
+.cards legend {
+  margin-bottom: 8px;
+}
+.cards > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr));
+  gap: 10px;
+}
+.launch-form .mate {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  margin: 0;
+  padding: 14px 10px 12px;
+  border: 1px solid var(--stroke);
+  border-radius: 10px;
+  text-align: center;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.mate:hover {
+  background: var(--hover);
+}
+.mate:has(:checked) {
+  border-color: var(--picture, var(--accent));
+  box-shadow: inset 0 0 0 1px var(--picture, var(--accent));
+  background: color-mix(
+    in oklab,
+    var(--picture, var(--accent)) 7%,
+    var(--card)
+  );
+}
+.mate:has(:focus-visible),
+.mate:focus-visible,
+.member:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+/* It covers its card, so a finger that explores the screen finds it. */
+.launch-form :is(.mate, .member) input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+}
+.mate .round {
+  width: 52px;
+  height: 52px;
+  margin-bottom: 6px;
+}
+.mate b {
+  font-weight: 560;
+}
+.launch-form .mate small {
+  margin: 0;
+}
+.launch-form .mate .badge {
+  margin-top: 4px;
+  color: var(--mid);
+  font-weight: 560;
+}
+.mate:has(:disabled) {
+  cursor: default;
+}
+.mate.create {
+  border-style: dashed;
+}
+.mate .chosen,
+.member .mark {
+  position: absolute;
+  display: none;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--picture, var(--accent));
+  color: var(--card);
+}
+.mate .chosen {
+  top: 8px;
+  right: 8px;
+  width: 20px;
+  height: 20px;
+}
+.mate:has(:checked) .chosen,
+.member .mark {
+  display: grid;
+}
+.mate .chosen svg,
+.member .mark svg {
+  width: 70%;
+  height: 70%;
+  stroke-width: 3;
+}
+
+.launch-form .team {
+  margin-top: 16px;
+}
+.team p,
+.team > small {
+  margin-block: 6px 0;
+  font-size: 12px;
+  color: var(--mid);
+}
+.team p.waiting {
+  color: var(--orange);
+}
+.launch-form .team h3 label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+}
+.launch-form .team [role="switch"] {
+  appearance: none;
+  position: relative;
+  width: 36px;
+  height: 20px;
+  border: 1px solid var(--dim);
+  border-radius: 10px;
+  background: var(--bg);
+  cursor: pointer;
+}
+.team [role="switch"]::before {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--dim);
+}
+.launch-form .team [role="switch"]:checked {
+  border-color: var(--primary);
+  background: var(--primary);
+}
+.team [role="switch"]:checked::before {
+  left: 19px;
+  background: var(--on);
+}
+.team [role="switch"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+/* A line joins the pictures, in the order of the work. */
+.team ol {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  margin-top: 10px;
+}
+.team ol::before {
+  content: "";
+  position: absolute;
+  top: 19px;
+  inset-inline: 60px 39px;
+  border-top: 2px solid var(--stroke);
+}
+.team li {
+  position: relative;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.team fieldset {
+  display: flex;
+  justify-content: center;
+}
+.launch-form .member {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 78px;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.member .round {
+  box-shadow: 0 0 0 5px var(--card);
+}
+.member b {
+  font-size: 12px;
+  font-weight: 560;
+  line-height: 1.25;
+}
+.launch-form .team li > small {
+  margin-top: 1px;
+}
+.member .mark {
+  top: 26px;
+  left: calc(50% + 7px);
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--card);
+  box-sizing: content-box;
+  margin: -2px;
+  background: var(--mid);
+}
+.member:has(input:not(:checked)) .round {
+  background: var(--card);
+  outline: 1px dashed var(--dim);
+  outline-offset: -1px;
+}
+.member:has(input:not(:checked)) .bot-picture {
+  opacity: 0.75;
+}
+.member:has(input:not(:checked)) b {
+  color: var(--dim);
+  font-weight: 450;
+  text-decoration: line-through;
+}
+.member:has(input:not(:checked)) .mark {
+  background: var(--dim);
+}
+.team .solver {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 10px;
+}
+.solver .round {
+  width: 24px;
+  height: 24px;
+}
+.solver b {
+  font-weight: 560;
+  color: var(--text);
+}
+
+.launch-form .notes {
+  margin-top: 16px;
+}
+.notes > span {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.launch-form .notes small {
+  flex: none;
+  font-weight: 400;
+}
+.launch-form .notes textarea {
+  min-height: 56px;
+  margin: 6px 0 12px;
+}
+
+.launch-details > summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 14px;
+}
+.launch-details > summary b {
+  font-weight: 560;
+}
+.launch-details > summary b::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin: 0 9px 2px 1px;
+  border: solid var(--dim);
+  border-width: 0 1.5px 1.5px 0;
+  rotate: -45deg;
+}
+.launch-details[open] > summary b::before {
+  rotate: 45deg;
+}
+.launch-details[open] {
+  padding-bottom: 14px;
+}
+.launch-details > summary > span {
+  font-size: 12px;
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+.launch-details .changed {
+  color: var(--accent);
+  font-weight: 560;
+}
+.launch-details .changed svg {
+  display: inline;
+  width: 11px;
+  height: 11px;
+  margin-right: 3px;
+  vertical-align: -1px;
+}
+.launch-details > p {
+  margin-block: 0 10px;
+  font-size: 12px;
+  color: var(--mid);
+}
+
+.launch-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--stroke);
+}
+.launch-actions .textbtn {
+  padding-left: 0;
+  color: var(--accent);
+}
+.launch-form .launch-actions small {
+  flex: 1;
+  min-width: 90px;
+  margin: 0;
+  text-align: right;
+}
+.launch-actions .primary {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.prompts .textbtn {
+  padding-left: 0;
+}
+.prompt-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 4px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--stroke);
+}
+.prompt-tabs button {
+  padding: 7px 9px;
+  border-radius: 5px 5px 0 0;
+  font-size: 12px;
+}
+.prompt-tabs [aria-selected="true"] {
+  color: var(--accent);
+  box-shadow: inset 0 -2px var(--accent);
+}
+.prompts .muted {
+  margin-block: 0;
+}
+
+@media (max-width: 500px) {
+  /* Both buttons stay together, under the link and the reason. */
+  .launch-actions .textbtn,
+  .launch-form .launch-actions small {
+    flex: 1 0 100%;
+    text-align: left;
+  }
+  .launch-actions small:empty {
+    display: none;
+  }
+  /* There is no room for a line of pictures, so it goes down. */
+  .team ol {
+    flex-direction: column;
+    gap: 14px;
+  }
+  .team ol::before {
+    display: none;
+  }
+  .team li {
+    flex-direction: row;
+    gap: 12px;
+    text-align: left;
+  }
+  .team li:not(:last-child)::after {
+    content: "";
+    position: absolute;
+    top: calc(100% + 1px);
+    left: 38px;
+    height: 12px;
+    border-left: 2px solid var(--stroke);
+  }
+  .launch-form .member {
+    text-align: center;
+  }
+}

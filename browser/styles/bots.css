@@ -1,6 +1,28 @@
+/* Each picture sets its hue, and the theme how light it is. */
+.bot-picture,
+.round,
+.mate {
+  --picture: oklch(var(--picture-light) var(--picture-chroma) var(--hue));
+}
 .bot-picture {
   flex-shrink: 0;
-  color: var(--accent);
+  color: var(--picture);
+}
+.round {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--picture, var(--mid)) 14%, var(--card));
+  color: var(--mid);
+  font-size: 17px;
+  font-weight: 600;
+}
+.round svg {
+  width: 55%;
+  height: 55%;
 }
 .bot-tag {
   display: inline-flex;
@@ -68,9 +90,6 @@
   width: 1px;
   height: 1px;
   opacity: 0;
-}
-.bot-setup details {
-  margin-bottom: 8px;
 }
 .missing-bot button {
   margin-top: 6px;

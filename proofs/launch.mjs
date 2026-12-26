@@ -3,7 +3,7 @@ import { mkdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import { serveApp, showFailure } from "./lib/app.mjs";
-import { bot, pick } from "./lib/bots.mjs";
+import { bot, mate, openDetails, readPrompt } from "./lib/bots.mjs";
 
 // A form must never start work in a tool that the user did not choose.
 const output = fileURLToPath(new URL("output", import.meta.url));
@@ -149,9 +149,8 @@ try {
     });
   });
   const dialog = page.getByRole("dialog");
-  const choose = (name) =>
-    pick(dialog.getByRole("combobox", { name: "Bot", exact: true }), name);
-  const adjust = () => dialog.getByText("Change for this time").click();
+  const choose = (name) => mate(dialog, name).check();
+  const adjust = () => openDetails(dialog);
   const button = (name) => dialog.getByRole("button", { name, exact: true });
 
   async function eventually(check) {
@@ -185,7 +184,7 @@ try {
   await choose("Builder");
   await adjust();
   await losesOrca(
-    "Launch agent",
+    "Start Builder",
     "launch-tool-missing",
     dialog.getByLabel("Orchestrator"),
   );
@@ -227,26 +226,36 @@ try {
   prs = [pull];
   await page.goto(base + "/#projects/" + id + "/tasks/42");
   await page.reload();
-  await button("New agent").click();
   const worktree = dialog.getByRole("combobox", {
     name: "Worktree",
     exact: true,
   });
-  const number = dialog.getByLabel(/^Pull request/);
-  await choose("Checker");
+  // Without a pull request there is no worktree to share, and no bot that needs one.
+  await button("New agent").click();
+  await choose("Builder");
+  await adjust();
+  await dialog.getByLabel("Start later").waitFor();
   assert.equal(await worktree.count(), 0);
-  await number.selectOption("7");
+  assert.equal(await mate(dialog, "Checker").count(), 0);
+  await button("Cancel").click();
+  await button("Review PR").click();
+  assert(await mate(dialog, "Checker").isChecked());
+  await adjust();
   await dialog
     .getByText("Ducky could not check the worktree of this pull request.")
     .waitFor();
   assert.equal(await worktree.inputValue(), "new");
   offer = { id: "/work/topic" };
-  await number.selectOption("");
-  await number.selectOption("7");
+  await button("Cancel").click();
+  await button("Review PR").click();
   await dialog.getByText("Until this agent finishes").waitFor();
+  await dialog
+    .locator(".launch-details > summary")
+    .getByText("Worktree of this pull request")
+    .waitFor();
+  await adjust();
   assert.equal(await worktree.inputValue(), "shared");
-  await dialog.getByText("Worktree of this pull request").first().waitFor();
-  await button("Launch agent").click();
+  await button("Start Checker").click();
   await dialog.getByText("Nothing was started.").waitFor();
   await dialog
     .getByText("An agent is working there.", { exact: true })
@@ -254,40 +263,45 @@ try {
   assert.equal(launches.at(-1).worktreeId, "/work/topic");
   assert.equal(await worktree.inputValue(), "new");
   await page.screenshot({ path: output + "/launch-worktree-taken.png" });
-  await button("Launch agent").click();
+  await button("Start Checker").click();
   await dialog.getByText("Proof", { exact: false }).last().waitFor();
   assert.equal(launches.at(-1).worktreeId, undefined);
   assert.equal(launches.at(-1).requestId, launches.at(-2).requestId);
   assert.doesNotMatch(launches.at(-1).prompt, /shared/);
   // Comments wait for the account that posts them, and follow a change of it.
   const posting = dialog.getByLabel("Post comments on GitHub");
-  await adjust();
   assert(!(await posting.isChecked()));
   assert.equal(launches.at(-1).comments, undefined);
   await posting.check();
   await dialog.getByText("Ducky could not read your GitHub account.").waitFor();
-  assert(await button("Launch agent").isDisabled());
+  assert(await button("Start Checker").isDisabled());
   await page.screenshot({ path: output + "/launch-commenter-unread.png" });
   commenter = { account: "sample-owner", audience: "private" };
   await button("Retry").click();
-  await dialog.getByText("sample-owner will post the comments").waitFor();
-  await dialog.getByText("Only people with access").waitFor();
+  await dialog
+    .getByText(
+      "Reviews are posted as sample-owner, and only people with access",
+    )
+    .waitFor();
   const changed = { account: "sample-other", audience: "internal" };
   const shown = commenter;
   commenter = changed;
-  await button("Launch agent").click();
-  await dialog.getByText("sample-other will post the comments").waitFor();
-  await dialog.getByText("Everyone in the enterprise").waitFor();
+  await button("Start Checker").click();
+  await dialog
+    .getByText(
+      "Reviews are posted as sample-other, and everyone in the enterprise",
+    )
+    .waitFor();
   assert.deepEqual(launches.at(-1).comments, shown);
   assert.match(launches.at(-1).prompt, /prints sample-owner,/);
-  await button("Launch agent").click();
+  await button("Start Checker").click();
   await dialog.getByText("Proof", { exact: false }).last().waitFor();
   await eventually(() => launches.at(-1).comments.account === "sample-other");
   assert.deepEqual(launches.at(-1).comments, changed);
   assert.match(launches.at(-1).prompt, /prints sample-other,/);
-  await button("Launch agent").click({ trial: true });
+  await button("Start Checker").click({ trial: true });
   await posting.uncheck();
-  await button("Launch agent").click();
+  await button("Start Checker").click();
   await eventually(() => !launches.at(-1).comments);
   assert.doesNotMatch(launches.at(-1).prompt, /You may publish/);
   console.log(
@@ -300,16 +314,16 @@ try {
     await button("Review PR").waitFor();
   };
   await panel();
-  await button("Simplify PR").waitFor();
+  // It can turn out to be from a fork while the form is open.
+  await button("Simplify PR").click();
+  await button("Start Trimmer").click({ trial: true });
   prs = [{ ...pull, isCrossRepository: true }];
+  await page.clock.runFor(61000);
+  await dialog.getByText("it cannot start for a fork").waitFor();
+  assert(await button("Start Trimmer").isDisabled());
   await panel();
   assert.equal(await button("Simplify PR").count(), 0);
   await page.screenshot({ path: output + "/launch-fork.png" });
-  await button("New agent").click();
-  await choose("Trimmer");
-  await number.selectOption("7");
-  await dialog.getByText("it cannot start for a fork").waitFor();
-  assert(await button("Launch agent").isDisabled());
   console.log("a pull request from a fork cannot be simplified");
   // The live page sends the approved plan, and an unsure one never starts again.
   prs = [];
@@ -331,11 +345,11 @@ try {
   await page.reload();
   await button("New agent").click();
   await choose("Builder");
+  await adjust();
   await dialog.getByLabel("Start later").check();
   await dialog.getByLabel("Agent to wait for").selectOption("busy");
-  await dialog.getByText(/Prompt preview/).click();
-  const approved = await dialog.locator("details pre").innerText();
-  await button("Plan agent").click();
+  const approved = await readPrompt(dialog);
+  await button("Plan Builder").click();
   await dialog.waitFor({ state: "detached" });
   const [create] = planned.splice(0);
   assert.equal(create.type, "create");
@@ -377,8 +391,8 @@ try {
   await page.reload();
   await dialog.getByText("The agent it waited for failed.").waitFor();
   await button("Change").click();
-  await dialog.getByText("Change planned agent").waitFor();
-  await button("Save plan").click();
+  await dialog.locator(".place").getByText("Planned agent").waitFor();
+  await button("Plan Builder").click();
   await dialog.waitFor({ state: "detached" });
   const [replaced] = planned.splice(0);
   assert.equal(replaced.replaces, saved.id);

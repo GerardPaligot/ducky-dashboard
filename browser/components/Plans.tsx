@@ -1,9 +1,13 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { ChevronRight, Play, X } from "lucide-react";
+import { useState } from "react";
+import { type Agent } from "../../shared/schema/agents.ts";
 import { type Condition, type Plan } from "../../shared/schema/plans.ts";
 import { profileOf } from "../../shared/schema/profiles.ts";
+import { type PR } from "../../shared/schema/pulls.ts";
+import { type Task } from "../../shared/schema/tasks.ts";
 import { orchestratorNames, providerNames } from "../../shared/schema/tools.ts";
-import { conditionLabel } from "../../shared/plans.ts";
+import { conditionLabel, planLimits } from "../../shared/plans.ts";
 import { taskLabel } from "../../shared/tasks.ts";
 import { meetCondition } from "../demo/routes/plans.ts";
 import { demoMode } from "../lib/connection.ts";
@@ -26,19 +30,21 @@ const kinds: Record<Condition["type"], [label: string, item: string]> = {
   task: ["A task is completed", "Task to wait for"],
 };
 
-export const conditionItem = (condition: Condition) =>
+const conditionItem = (condition: Condition) =>
   condition.type === "pr" ? String(condition.number) : condition.id;
+
+type ConditionOption = { name: string; condition: Condition };
 
 type Choice = { type: Condition["type"]; item: string };
 
-export function ConditionPicker({
+function ConditionPicker({
   value,
   change,
   options,
 }: {
   value: Choice;
   change: (value: Choice) => void;
-  options: { name: string; condition: Condition }[];
+  options: ConditionOption[];
 }) {
   const items = options.map((o) => conditionItem(o.condition));
   return (
@@ -80,6 +86,120 @@ export function ConditionPicker({
         </select>
       </label>
     </div>
+  );
+}
+
+type Awaitable = Record<Condition["type"], ConditionOption[]>;
+
+// Whether a launch starts now or later, and what it then waits for.
+export function useSchedule({
+  plan,
+  plannable,
+  full,
+  agents,
+  prs,
+  tasks,
+}: {
+  // The plan that is changed.
+  plan?: Plan;
+  plannable: boolean;
+  // No other agent can be planned.
+  full: boolean;
+  // What a launch of the project can wait for.
+  agents: Agent[];
+  prs: PR[];
+  tasks: Pick<Task, "id" | "title">[];
+}) {
+  const awaitable: Awaitable = {
+    agent: agents
+      .filter((a) => a.status === "running" || a.status === "waiting")
+      .map((a) => ({
+        name: `${a.title} · ${a.workspace?.name ?? a.provider}`,
+        condition: { type: "agent", id: a.id },
+      })),
+    pr: prs.map((p) => ({
+      name: `#${p.number} · ${p.title}`,
+      condition: { type: "pr", number: p.number },
+    })),
+    task: tasks.map((t) => ({
+      name: t.title,
+      condition: { type: "task", id: t.id },
+    })),
+  };
+  const [later, setLater] = useState(!!plan);
+  const [condition, change] = useState<Choice>({
+    type: plan?.condition.type ?? "agent",
+    item: plan ? conditionItem(plan.condition) : "",
+  });
+  const planning = plannable && later;
+  const options = awaitable[condition.type];
+  const awaited = options.find(
+    (o) => conditionItem(o.condition) === condition.item,
+  )?.condition;
+  return {
+    fixed: !!plan,
+    plannable,
+    later,
+    setLater(value: boolean, first?: string) {
+      setLater(value);
+      if (value && !condition.item && first)
+        change({ type: "task", item: first });
+    },
+    condition,
+    change,
+    options,
+    planning,
+    // What the launch waits for. Absent when it starts now.
+    awaited: planning ? awaited : undefined,
+    full,
+    problem: planning
+      ? full
+        ? "Too many agents are already planned."
+        : awaited
+          ? undefined
+          : "Choose what the start waits for."
+      : plan
+        ? "This job cannot be planned."
+        : undefined,
+  };
+}
+
+export function ScheduleFields({
+  schedule: { fixed, later, setLater, condition, change, options, full },
+  first,
+}: {
+  schedule: ReturnType<typeof useSchedule>;
+  // The task to wait for unless the owner chooses something else.
+  first?: string;
+}) {
+  return (
+    <fieldset className="plan-choice">
+      <legend className="sr-only">Start</legend>
+      {!fixed && (
+        <div className="flex flex-wrap gap-4">
+          {[false, true].map((value) => (
+            <label key={String(value)}>
+              <input
+                type="radio"
+                name="start"
+                checked={later === value}
+                onChange={() => setLater(value, first)}
+              />
+              {value ? "Start later" : "Start now"}
+            </label>
+          ))}
+        </div>
+      )}
+      {later && (
+        <ConditionPicker value={condition} change={change} options={options} />
+      )}
+      {later && full && (
+        <small role="alert">
+          {planLimits.planned} agents are already planned. Cancel one in
+          Overview first.
+        </small>
+      )}
+    </fieldset>
   );
 }
 
