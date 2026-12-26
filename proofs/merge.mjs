@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { prove, proveDemo } from "./lib/demo.mjs";
+import { later } from "./lib/page.mjs";
 import { answerProject } from "./lib/server.mjs";
 
 // Takes the same view on a phone and in both themes.
@@ -133,7 +134,7 @@ await proveDemo(async (demo) => {
   const offer = offerOf(page, "android #8428");
   const cleanUp = offer.getByRole("button", { name: "Remove its worktrees" });
   assert.equal(await offer.count(), 0);
-  await offer.getByText("1 worktree to remove").waitFor();
+  await later(offer.getByText("1 worktree to remove"));
   await views("offer", pull("#8421"));
   // It follows the owner to the other pages, away from the bar of a selection.
   await button("Worktrees").click();
@@ -207,7 +208,7 @@ await proveDemo(async (demo) => {
   await dialog.getByText("No linked open pull requests.").waitFor();
   await shot("task-merged");
   // Both worktrees of the pull request. The task knows only the one of its author.
-  await button("Remove its worktrees").waitFor();
+  await later(button("Remove its worktrees"));
   await page.keyboard.press("Escape");
   await closed(dialog);
   const found = offerOf(page, "notes #17");
@@ -221,7 +222,7 @@ await proveDemo(async (demo) => {
   // The offer was used, so what the owner kept does not bring it back.
   await map.getByLabel(review, { exact: true }).uncheck();
   await button("Clean up 1 worktree").click();
-  await page.getByText("Demo · 1 of 1 worktree removed").waitFor();
+  await later(page.getByText("Demo · 1 of 1 worktree removed"));
   await map.getByText("Removed", { exact: true }).waitFor();
   await map.getByLabel(review, { exact: true }).waitFor();
   assert.equal(await found.count(), 0);
@@ -241,7 +242,7 @@ await proveDemo(async (demo) => {
   assert.equal(await dialog.getByRole("button", { name: /^Merge/ }).count(), 0);
   await page.keyboard.press("Escape");
   await closed(dialog);
-  await offer.getByText("1 worktree to remove").waitFor();
+  await later(offer.getByText("1 worktree to remove"));
 });
 
 // What the page sends, and what it does with each answer.
@@ -327,7 +328,6 @@ await prove(async (tools) => {
       predicate: (r) => r.url().endsWith("/api/worktrees/check"),
     });
   const offers = page.getByRole("status").filter({ hasText: "is merged" });
-  await page.clock.install();
   await page.goto(base + "/#pull%20requests");
   await button("Pull requests").click();
   await button("Merge #42").waitFor();

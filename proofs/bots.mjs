@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { bot } from "./lib/bots.mjs";
 import { prove, proveDemo } from "./lib/demo.mjs";
+import { later } from "./lib/page.mjs";
 
 const setTheme = (page, name) =>
   page.evaluate((value) => {
@@ -180,7 +181,7 @@ await proveDemo(async (demo) => {
   );
   assert(await posting.isChecked());
   await hint.waitFor();
-  await page.locator(".toast").waitFor({ state: "hidden" });
+  await later(page.locator(".toast"), { state: "hidden" });
   await views("test-form", dialog);
   await button("Create bot").click();
   await rows.getByText("Tester").waitFor();
@@ -344,7 +345,6 @@ await prove(async (tools) => {
     return route.fulfill({ json: overview() });
   };
   await page.route("**/api/**", answer);
-  await page.clock.install();
   const says = (text) => dialog.getByText(text, { exact: true }).waitFor();
   const go = async (address, state) => {
     server = { ...usual(), ...state };

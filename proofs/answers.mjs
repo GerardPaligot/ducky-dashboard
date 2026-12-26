@@ -96,7 +96,6 @@ await prove(async (demo) => {
     reads++;
     return route.fulfill(reply);
   });
-  await page.clock.install();
   await page.goto(base);
   await map.getByText("Test session").first().waitFor();
   assert.equal(reads, 0);

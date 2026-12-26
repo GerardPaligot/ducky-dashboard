@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { noRoom } from "../shared/plans.ts";
 import { bot } from "./lib/bots.mjs";
 import { prove, proveDemo } from "./lib/demo.mjs";
+import { later } from "./lib/page.mjs";
 
 const setTheme = (page, name) =>
   page.evaluate((value) => {
@@ -15,7 +16,7 @@ const viewsOf =
     const show = () =>
       at.first().evaluate((el) => el.scrollIntoView({ block: "center" }));
     // A notice would cover the view.
-    await page.locator(".toast").waitFor({ state: "hidden" });
+    await later(page.locator(".toast"), { state: "hidden" });
     await show();
     await shot(title + "-dark");
     await setTheme(page, "light");

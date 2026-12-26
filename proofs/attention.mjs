@@ -304,7 +304,6 @@ await prove(async (tools) => {
     page.waitForEvent(event, {
       predicate: (r) => r.url().endsWith("/api/worktrees/check"),
     });
-  await page.clock.install();
   await page.goto(base);
   const menu = nav.getByRole("button", { name: /^Attention/ });
   // The menu has no number until the page knows what needs the owner.

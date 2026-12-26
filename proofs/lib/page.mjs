@@ -3,6 +3,18 @@ import { pick } from "./bots.mjs";
 
 export const computer = { width: 1500, height: 1000 };
 
+// Moves the clock of the page until the target is visible or hidden. A small step does
+// not jump past a short notice, and an answer can arrive between two retries.
+export async function later(target, { state = "visible", within = 5000 } = {}) {
+  const { clock } = target.page();
+  const wanted = state === "visible";
+  for (let ms = 0; ms < within; ms += 500) {
+    if ((await target.isVisible()) === wanted) break;
+    await clock.runFor(500);
+  }
+  await target.waitFor({ state });
+}
+
 // Opens a task outside its project, from the search.
 export async function openTask(page, title) {
   const dialog = page.getByRole("dialog");
