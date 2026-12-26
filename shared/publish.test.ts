@@ -46,6 +46,19 @@ test("The prompt allows one push to one branch after the checks", () => {
   }
 });
 
+test("The prompt allows other pushes only where the project waits for its CI", () => {
+  for (const prNumber of [undefined, 13]) {
+    const text = lines({ taskId: "example/app#12", prNumber });
+    const again = text.findIndex((l) => /wait for its CI after a push/.test(l));
+    assert.match(
+      text[again],
+      /^Only if the instructions of this project say.* to the same branch, as often as those instructions allow\. Every other rule here stays, except that the pull request is then open, with your own last pushed commit as its head/,
+    );
+    // CI starts with the pull request, and its description has only the line above.
+    if (!prNumber) assert.equal(text[again - 1], "Fixes #12");
+  }
+});
+
 test("The prompt says which pull request to open or update", () => {
   assert.match(lines().join("\n"), /against `develop`, ready for review/);
   assert.match(lines({}, true).join("\n"), /against `develop`, as a draft/);

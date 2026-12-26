@@ -660,6 +660,8 @@ When a finished or idle agent has uncommitted changes or commits that are not on
 
 The message allows this action only. It forbids a force push, a merge and a push to the default branch. A new pull request gets a line that links it to the task: `Fixes #12`, or `Asana:` with the address of the task. The task is the one the agent started with, even if you reused the agent later. When Ducky does not know it, or found it only by a matching name, the confirmation says that no task will be linked.
 
+If the instructions of your project, such as its `AGENTS.md`, say to wait for CI after a push, the agent waits for the result. If CI fails, the message allows the agent to push a fix to the same branch, as often as these instructions say. The same is true when an agent fixes conflicts, feedback or findings. In any other project, nothing changes.
+
 - **Request sent** stays until the agent finishes. If the agent still has the label **Not pushed** then, open it to read why.
 - **Not confirmed** means that Paseo or Orca did not answer. Ducky never sends the message again by itself, and starts no other agent in that worktree until the agent shows new activity.
 - The button is disabled, with the reason, when another agent works in the same worktree, when Paseo, Orca or GitHub does not answer, or when the agent cannot receive a message.
