@@ -26,6 +26,7 @@ import { Team } from "./Team.tsx";
 import { useDetour } from "./useDetour.ts";
 import { Who } from "./Who.tsx";
 import { useDucky } from "../lib/ducky.ts";
+import { type Awaited } from "../lib/plans.ts";
 import { useTask } from "../lib/task.ts";
 import { blockers, linkedTasks, projectFor, type Entry } from "../lib/work.ts";
 import { designs } from "../../shared/designs.ts";
@@ -45,7 +46,6 @@ import {
   type ApprovedLaunch,
   type LaunchRequest,
 } from "../../shared/schema/launch.ts";
-import { type Condition } from "../../shared/schema/plans.ts";
 import {
   canPost,
   profileOf,
@@ -78,7 +78,7 @@ type AgentProps = {
       // The agents of every project, and how many are planned.
       agents: Agent[];
       planned: number;
-      submit: (value: ApprovedLaunch, condition?: Condition) => void;
+      submit: (value: ApprovedLaunch, awaited?: Awaited) => void;
       // The same launch, once the owner approved what `designer` writes.
       submitDesign: (designer: ApprovedLaunch, value: ApprovedLaunch) => void;
     }

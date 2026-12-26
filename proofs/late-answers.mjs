@@ -61,6 +61,36 @@ await prove(async (tools) => {
   assert.equal(new URL(page.url()).hash, "#agents");
   assert.equal(await dialog.count(), 0);
 
+  // The same for a plan. A refused one keeps its form, with the choices and the reason.
+  await page.goto(base + "/" + project);
+  await map.getByText("Example task").first().click();
+  await button("New agent").click();
+  await pickBot("Builder");
+  await tools.adjust();
+  await dialog.getByLabel("Start later").check();
+  await tools.field("Start when").selectOption("agent");
+  await tools.field("Agent to wait for").selectOption("other");
+  const no = await hold("/api/plans", {
+    status: 409,
+    json: { error: "This is already done. Start the agent now." },
+  });
+  no.release();
+  await button("Plan Builder").click();
+  await dialog.getByText("This is already done.").waitFor();
+  assert.equal(await tools.field("Agent to wait for").inputValue(), "other");
+  const late = await hold("/api/plans", { json: { ok: true } });
+  await button("Plan Builder").click();
+  await late.asked;
+  await leave("#devices");
+  await dialog.waitFor({ state: "hidden" });
+  late.release();
+  await toast
+    .getByText("Agent planned. It starts when the agent “Unlinked session”")
+    .waitFor();
+  assert.equal(new URL(page.url()).hash, "#devices");
+  await map.getByRole("heading", { name: "Devices", exact: true }).waitFor();
+  assert.equal(await dialog.count(), 0);
+
   list([plan]);
   await page.goto(base + "/?again");
   const refused = {
