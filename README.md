@@ -50,13 +50,14 @@ deploy/             Mac services, releases and VPS gateway
 
 ## Change it
 
-| Command           | What it does                                             |
-| ----------------- | -------------------------------------------------------- |
-| `npm run check`   | Formatting, types, tests and build, all at once          |
-| `npm run proof`   | Drives the demo in Chrome and saves screenshots          |
-| `npm test`        | Tests with full output, or `npm test -- <file>` for one  |
-| `npm run release` | Makes the latest checked commit of `main` the live Ducky |
+| Command                | What it does                                                                          |
+| ---------------------- | ------------------------------------------------------------------------------------- |
+| `npm run check`        | Formatting, types, build and the tests close to your change                           |
+| `npm run check -- all` | The same, with every test                                                             |
+| `npm run proof`        | Drives the demo in Chrome and saves screenshots, or `npm run proof -- <name>` for one |
+| `npm test`             | Every test with full output, or `npm test -- <file>` for one                          |
+| `npm run release`      | Makes the latest checked commit of `main` the live Ducky                              |
 
-GitHub runs the same checks and the proofs on each pull request and on `main`. A commit of `main` with exactly the files of a pull request that passed does not run them again. Its result links to that run. The release tests need macOS, so GitHub skips them. `npm run release` runs them on your Mac.
+GitHub runs every check, every test and every proof on each pull request and on `main`, so `npm run check` is enough before a push. On one Mac, one full run works at a time, and a full run that passed is not repeated for the same files. [Quality](.agents/docs/quality.md#what-to-run-and-when) says more. A commit of `main` with exactly the files of a pull request that passed does not run them again. Its result links to that run. The release tests need macOS, so GitHub skips them. `npm run release` runs them on your Mac.
 
 Coding agents start from [AGENTS.md](AGENTS.md). Claude Code reads the same skills as Codex through `.claude/skills`.

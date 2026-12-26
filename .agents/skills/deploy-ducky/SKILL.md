@@ -30,7 +30,7 @@ The gateway releases itself with the `vps:app-release` skill. The archive holds 
 
 ## Deploy
 
-1. On the Mac, run `npm run check`, then `npm run remote:setup -- https://ducky.gerard.paligot.com hermes@vps-0bf2916c.vps.ovh.net`. It creates a key and two services, starts nothing and prints the next commands.
+1. On the Mac, run `npm run check -- all`, then `npm run remote:setup -- https://ducky.gerard.paligot.com hermes@vps-0bf2916c.vps.ovh.net`. It creates a key and two services, starts nothing and prints the next commands.
 2. On the VPS, back up `~/.ssh/authorized_keys` and append the printed line. Keep your session open and confirm that a new normal login works.
 3. Release the gateway with `vps:app-release`. The VPS firewall drops port 4181 by default, so the owner must run this once, with `sudo`: `sudo ufw allow from 172.21.0.3 to 172.17.0.1 port 4181 proto tcp`.
 4. On the Mac, stop the running copy. Run `npm run release`, which starts the server, then the printed `launchctl bootstrap` command for the tunnel. macOS may ask to let `node` read Documents. If `~/.ducky/server.log` shows `Operation not permitted`, the owner must allow it in System Settings.

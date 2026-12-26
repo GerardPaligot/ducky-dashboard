@@ -2,7 +2,7 @@
 
 - Test what a caller can observe: HTTP answers, commands sent to a tool, visible text. Do not test private functions.
 - Put each test beside its code as `<name>.test.ts`. Fake the command runner or `read`. Never call a real CLI from a test.
-- Run tests with `npm test`, or `npm test -- server/plans.test.ts` for one file. `npm test -- --test-name-pattern=<name> <file>` runs one test. At most 6 files run at once.
+- Run one test file with `npm test -- server/plans.test.ts`. `npm test -- --test-name-pattern=<name> <file>` runs one test. At most 6 files run at once.
 - Every test file imports `testing/setup.ts` first. It refuses Git outside a short list. See [Git in the tests](#git-in-the-tests). `npm test` also refuses it in a file that forgets this import. `node --test` cannot, so do not use it.
 - Get a temporary folder from `folder(name)` in `testing/folder.ts`, in a test, a fixture or a proof. It goes when the process ends, also after a failure. The next run removes what a killed run left, after a day. Never make one in another way.
 - `link` in `server/prepared.fixture.ts` links a project without a refresh. Do not read the page again when nothing changed.
@@ -14,6 +14,47 @@
 - Error messages say what the user can do. They never contain command output. The only exception is the sentence that GitHub gives for a merge that it refused.
 - Prefer deleting code to adding options. Add an abstraction when a second caller exists.
 - Comment only a reason that the code cannot show. Keep it short.
+
+## What to run, and when
+
+CI runs every test, every proof, the types, the build and the format on each pull request. On the Mac, run only what is close to your change.
+
+1. **While you work**, run the files that you name: `npm test -- <file>`. After a visible change, run `npm run build`, then its proofs, such as `npm run proof -- plans tasks`. A named proof uses the last build.
+2. **Before a push**, run `npm run check`. It runs the format, the types, the build, the test files that changed and those beside the changed code. It can miss a failure. CI then finds it.
+3. **After a push to a pull request**, wait for the result of CI before you end your turn. A commit that arrives during a review stops a workflow of Ducky.
+
+   ```sh
+   gh run list --workflow CI --commit "$(git rev-parse HEAD)" --json databaseId,status,url
+   gh run watch <id> --interval 30 --exit-status > /dev/null
+   gh run view <id> --log-failed
+   ```
+
+4. **If CI fails**, read the log and run only what failed. If that passes on the Mac or the cause is not clear, run everything: `npm run check -- all` and `npm run proof`. Fix the cause, run the short check, push and wait again. After two pushes that did not make CI pass, stop and say what fails.
+5. **If CI cannot run**, or gives no result 20 minutes after the push, run everything on the Mac and say so. This happens when no minutes are left, or when the pull request has conflicts.
+
+Push again only if you already have the permission to push to this branch. If you have no permission to push, end with the short check and say that CI did not run.
+
+**A reviewer** does not run everything again. Read the result of CI, and run only what you need to prove a finding.
+
+### The short check
+
+`npm run check` compares the files with the commit where the branch left `origin/HEAD`, also those that are not committed. `scripts/choose.mjs` has the rules:
+
+- Beside `x.ts` are `x.test.ts` and `x-*.test.ts`. A fixture `x.fixture.ts` has the same ones, and the tests that import it, also through another fixture. Give a test the name of the code that it tests, or the short check does not find it.
+- Everything runs if a file changed that every test needs: `package.json`, the lock file, `tsconfig.json`, `.nvmrc`, `testing/`, a script of `scripts/`, or a fixture without a test beside it. Everything also runs if Git cannot say what changed, as in a release.
+
+### Full runs on one Mac
+
+`npm run check -- all`, `npm test` and `npm run proof` without a name are full runs. All the worktrees of this repository share what follows, in `~/.cache/ducky-checks/`. CI and a release use none of it.
+
+- **The queue.** One full run of the tests or of the proofs works at a time, in the order of arrival. The others print what they wait for. The place of a run that was killed is free again. After 15 minutes, a run starts anyway. `--now` does not wait. Named files and the short check never wait.
+- **The reuse.** A full run that passed is remembered for 7 days, with the content of the files, the version of Node, the packages and the system. For the same content, the next one answers at once and says where it passed. `--again` runs it in any case. A run that failed or stopped, or during which a file changed, is not remembered. The page in `dist/` is not built again either: use `npm run build` if you need it.
+
+To count the full runs of each day, for the last 30 days:
+
+```sh
+for db in ~/.cache/ducky-checks/*/queue-1.sqlite; do sqlite3 "$db" "SELECT date(started/1000, 'unixepoch', 'localtime') AS day, kind, count(*) FROM runs WHERE started IS NOT NULL AND result IS NOT 'reused' GROUP BY day, kind"; done
+```
 
 ## Git in the tests
 
