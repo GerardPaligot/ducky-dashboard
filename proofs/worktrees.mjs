@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { prove } from "./lib/demo.mjs";
-import { tools } from "./lib/page.mjs";
+import { later, tools } from "./lib/page.mjs";
 
 // The owner selects, keeps and cleans on one screen. A new check of the list never
 // selects, never hides what a removal did, and never brings back an old mark. Ducky
@@ -428,7 +428,7 @@ await prove(async ({ page, base, shot }) => {
     { state: "unconfirmed", reason: unsure },
     { state: "removed" },
   );
-  await page.getByText("2 of 4 worktrees removed").waitFor();
+  await later(page.getByText("2 of 4 worktrees removed"));
   // One request has them all, however fast the owner clicks.
   assert.deepEqual(sent, [
     ["/api/worktrees/remove", { place: {}, worktrees: chosen }],
@@ -525,9 +525,9 @@ await prove(async ({ page, base, shot }) => {
   await press("Enter");
   await bar.getByText("Removing 1 of 1…").waitFor();
   progress({ state: "removed" });
-  await map
-    .getByText(/1 worktree removed, 0 stayed\. Ducky did not measure/)
-    .waitFor();
+  await later(
+    map.getByText(/1 worktree removed, 0 stayed\. Ducky did not measure/),
+  );
   await until(
     async () => /Dismiss/.test(await focused()),
     "The focus is not on the result.",
@@ -566,7 +566,7 @@ await prove(async ({ page, base, shot }) => {
   await visit("#worktrees/task/123");
   await bar.getByText("Removing 1 of 1…").waitFor();
   progress({ state: "stayed", reason });
-  await map.getByText("0 worktrees removed, 1 stayed.").waitFor();
+  await later(map.getByText("0 worktrees removed, 1 stayed."));
   assert.equal(await bar.count(), 0);
   rows = rows.slice(1);
   await refresh();
@@ -602,6 +602,7 @@ await prove(async ({ page, base, shot }) => {
       viewport: { width: 390, height: 844 },
       serviceWorkers: "block",
     });
+  await phones.clock.install();
   await serve(phones);
   const open = async (hash) => {
     const phone = await phones.newPage();
@@ -646,7 +647,7 @@ await prove(async ({ page, base, shot }) => {
   });
   rows = rows.filter((w) => w.id !== "/work/three");
   progress({ state: "removed" });
-  await phone.getByText("1 of 1 worktree removed").waitFor();
+  await later(phone.getByText("1 of 1 worktree removed"));
   assert(await small.box("Task two").isChecked());
   await small.box("Task gone").check();
   // Nobody answers, but it started. The owner cannot ask twice.
@@ -665,11 +666,11 @@ await prove(async ({ page, base, shot }) => {
   await row("two").getByText("Removing…").waitFor();
   await phone.close();
   progress({ state: "removed", freed: 2e9 }, { state: "removing" });
-  await row("two").getByText("Removed", { exact: true }).waitFor();
+  await later(row("two").getByText("Removed", { exact: true }));
   await bar.getByText("Removing 2 of 2…").waitFor();
   rows = rows.slice(0, 1);
   progress({}, { state: "removed" });
-  await page.getByText("2 of 2 worktrees removed").waitFor();
+  await later(page.getByText("2 of 2 worktrees removed"));
   const back = await open("#worktrees");
   await back.map
     .getByText("2 worktrees removed, 0 stayed. About 2 GB freed.")

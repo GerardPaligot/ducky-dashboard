@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { prove, proveDemo } from "./lib/demo.mjs";
+import { later } from "./lib/page.mjs";
 
 // The demo of a cleanup: choose, keep, confirm once, and read the result in the list.
 // A completed task opens the same screen with only its own worktrees.
@@ -86,7 +87,7 @@ await proveDemo(async (demo) => {
   await bar.getByText("Removing 1 of 5…").waitFor();
   await map.evaluate((el) => el.scrollTo(0, 0));
   await shot("removing-dark");
-  await page.getByText("Demo · 4 of 5 worktrees removed").waitFor();
+  await later(page.getByText("Demo · 4 of 5 worktrees removed"));
   await map
     .getByText("4 worktrees removed, 1 stayed. About 6.6 GB freed.")
     .waitFor();
@@ -187,7 +188,7 @@ await proveDemo(async (demo) => {
     .getByText("still removing worktrees from the list of a task")
     .waitFor();
   assert(await all.isDisabled());
-  await page.getByText("Demo · 1 of 1 worktree removed").waitFor();
+  await later(page.getByText("Demo · 1 of 1 worktree removed"));
   await shows(3, 6, 12);
   assert(await all.isEnabled());
   await openTask();
@@ -241,7 +242,7 @@ await prove(async ({ page, base, map, button, narrow, fits, shot }) => {
   assert(await fits(map));
   await shot("task-list-mobile");
   await button("Clean up 1 worktree").click();
-  await page.getByText("Demo · 1 of 1 worktree removed").waitFor();
+  await later(page.getByText("Demo · 1 of 1 worktree removed"));
   await map.getByText("About 412 MB freed.").waitFor();
   assert(await fits(map));
 });

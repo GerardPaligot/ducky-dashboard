@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { prove, proveDemo } from "./lib/demo.mjs";
+import { later } from "./lib/page.mjs";
 
 // The robot comments of a pull request go to its author with one click, and the task
 // says what became of them.
@@ -75,9 +76,10 @@ await proveDemo(async (demo) => {
   await block.getByText("Fixing the findings", { exact: true }).waitFor();
   assert.equal(await send.count(), 0);
   await views("working");
-  await block
-    .getByText("1 resolved, 1 answered and open, 0 without an answer")
-    .waitFor({ timeout: 8000 });
+  await later(
+    block.getByText("1 resolved, 1 answered and open, 0 without an answer"),
+    { within: 8000 },
+  );
   await block.getByText(/#17: 1 robot comment is not resolved/).waitFor();
   // The one that is left can be sent again.
   await send.waitFor();

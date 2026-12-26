@@ -19,6 +19,8 @@ export async function prove(run) {
   try {
     const page = await browser.newPage({ viewport: computer });
     page.setDefaultTimeout(5000);
+    // Time still passes, and a proof can also move it.
+    await page.clock.install();
     const failures = [];
     page.on("pageerror", (e) => failures.push(e.message));
     const requests = [];

@@ -1,3 +1,14 @@
+import {
+  automatic,
+  git,
+  noteOf,
+  reasonOf,
+  review,
+  thread,
+  uuid,
+  world,
+  type World,
+} from "./workflows.fixture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { publishPrompt } from "../shared/publish.ts";
@@ -11,17 +22,6 @@ import {
 import { NotStarted } from "./orchestrators/index.ts";
 import { backUp, restore } from "./storage/backups.ts";
 import { decide, type Facts, type Turn } from "./workflows.ts";
-import {
-  automatic,
-  git,
-  noteOf,
-  reasonOf,
-  review,
-  thread,
-  uuid,
-  world,
-  type World,
-} from "./workflows.fixture.ts";
 
 const head = "a".repeat(40);
 const start = Date.parse("2026-01-01T00:00:00.000Z");

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { prove, proveDemo } from "./lib/demo.mjs";
+import { later } from "./lib/page.mjs";
 import { answerProject } from "./lib/server.mjs";
 
 // The tab of a project shows and removes only its own worktrees, even when another
@@ -277,7 +278,7 @@ await prove(async ({ page, base, map, button, tabs, shot }) => {
     ...run,
     results: run.results.map((r) => ({ ...r, state: "removed", freed: 5e8 })),
   };
-  await page.getByText("2 of 2 worktrees removed").waitFor();
+  await later(page.getByText("2 of 2 worktrees removed"));
   await has("Ready to clean", 1);
   assert(await all.isEnabled());
   assert.equal(await map.getByText("topic/work/one/a").count(), 0);
@@ -355,7 +356,7 @@ await proveDemo(async (demo) => {
   await map.getByText("Select all 2").click();
   await shot("selected-dark");
   await button("Clean up 2 worktrees").click();
-  await page.getByText("Demo · 2 of 2 worktrees removed").waitFor();
+  await later(page.getByText("Demo · 2 of 2 worktrees removed"));
   await map
     .getByText("2 worktrees removed, 0 stayed. About 508 MB freed.")
     .waitFor();

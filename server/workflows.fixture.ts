@@ -1,3 +1,4 @@
+import { canChange, forget } from "./git.fixture.ts";
 import { fakeServices } from "./services.fixture.ts";
 import { type TestContext } from "node:test";
 import assert from "node:assert/strict";
@@ -33,12 +34,17 @@ export const uuid = (n: number) =>
 
 const folder = (name: string) =>
   realpathSync(mkdtempSync(join(tmpdir(), "ducky-" + name + "-")));
-export const git = (cwd: string, ...args: string[]) =>
-  execFileSync(
-    "git",
-    ["-c", "user.name=T", "-c", "user.email=t@example.com", ...args],
-    { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
-  ).trim();
+export function git(cwd: string, ...args: string[]) {
+  try {
+    return execFileSync(
+      "git",
+      ["-c", "user.name=T", "-c", "user.email=t@example.com", ...args],
+      { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
+    ).trim();
+  } finally {
+    if (canChange(args)) forget();
+  }
+}
 
 export const taskId = "example/app#1";
 export const minute = 60_000;

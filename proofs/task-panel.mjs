@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { proveDemo } from "./lib/demo.mjs";
+import { later } from "./lib/page.mjs";
 
 // What the panel of a task shows, and every agent that it can start.
 await proveDemo(async (demo) => {
@@ -99,7 +100,7 @@ await proveDemo(async (demo) => {
         document.documentElement.dataset.theme = value;
       }, theme);
     assert(await button("Launch agent").isEnabled());
-    await page.locator(".toast").waitFor({ state: "hidden" });
+    await later(page.locator(".toast"), { state: "hidden" });
     await preview.evaluate((el) => (el.scrollTop = 150));
     await preview.scrollIntoViewIfNeeded();
     await shot(name + "-light");

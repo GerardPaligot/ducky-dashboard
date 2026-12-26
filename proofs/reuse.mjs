@@ -150,7 +150,6 @@ await prove(async (live) => {
     const task = scoped.tasks.find((t) => t.id === id);
     return route.fulfill({ json: { task, prs: [] } });
   });
-  await page.clock.install();
   const openTask = async (id) => {
     await page.goto("about:blank");
     await page.goto(`${base}/#projects/${projectId}/tasks/${id}`);

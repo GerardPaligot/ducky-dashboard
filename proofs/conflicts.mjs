@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import { serveApp, showFailure } from "./lib/app.mjs";
 import { bot } from "./lib/bots.mjs";
-import { openTask } from "./lib/page.mjs";
+import { later, openTask } from "./lib/page.mjs";
 
 // A task shows its conflicts, and nothing is sent before the prompt is confirmed.
 const output = fileURLToPath(new URL("output/conflicts", import.meta.url));
@@ -19,6 +19,7 @@ async function open(answer) {
     viewport: { width: 1500, height: 1000 },
   });
   page.setDefaultTimeout(8000);
+  await page.clock.install();
   await page.route("**/*", (route) => {
     const url = new URL(route.request().url());
     if (url.origin !== base) return route.abort();
@@ -114,10 +115,10 @@ async function demo() {
   await dialog.getByText("Fixing conflicts", { exact: true }).last().waitFor();
   assert.equal(await button("Fix conflicts").count(), 0);
   await views("fixing");
-  await dialog
-    .getByText(/Fixing conflicts/)
-    .first()
-    .waitFor({ state: "hidden", timeout: 8000 });
+  await later(dialog.getByText(/Fixing conflicts/).first(), {
+    state: "hidden",
+    within: 8000,
+  });
   assert.equal(await dialog.getByText(/conflicts with/).count(), 0);
   await page.keyboard.press("Escape");
   assert.equal(await badge.innerText(), "Blocked by 1 task");

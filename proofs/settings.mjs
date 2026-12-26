@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { prove, proveDemo } from "./lib/demo.mjs";
+import { later } from "./lib/page.mjs";
 import { answerOverview } from "./lib/server.mjs";
 
 const names = ["Agents", "Devices", "Updates"];
@@ -34,7 +35,9 @@ await proveDemo(async (demo) => {
   await page.getByRole("textbox").fill("Review new settings");
   await button("Start run").click();
   await agents.getByText("Review new settings").waitFor();
-  await page.getByText("Demo · Run started").waitFor({ state: "hidden" });
+  const notice = page.getByText("Demo · Run started");
+  await notice.waitFor();
+  await later(notice, { state: "hidden" });
 
   await removed("Android");
   await button("Overview").click();
@@ -150,7 +153,7 @@ await proveDemo(async (demo) => {
   assert(await inside(mark));
   await button("Update").click();
   await button("Confirm update").click();
-  await map.getByText("Up to date").waitFor({ timeout: 10000 });
+  await later(map.getByText("Up to date"), { within: 10000 });
   assert.equal(await mark.count(), 0);
   assert.equal(await button("Updates").getAttribute("title"), "Updates");
   await shot("updated-phone");
@@ -183,8 +186,10 @@ await proveDemo(async (demo) => {
 await prove(async ({ page, base, map, button, shot }) => {
   await answerOverview(page);
   const held = Promise.withResolvers();
+  const asked = [];
   const hold = (path) =>
     page.route(path, async (route) => {
+      asked.push(path);
       await held.promise;
       return route.abort();
     });
@@ -197,12 +202,14 @@ await prove(async ({ page, base, map, button, shot }) => {
   held.resolve();
   await map.getByRole("alert").getByText("Cannot read the version").waitFor();
   await shot("updates-failed");
+  asked.length = 0;
   await button("Devices").click();
+  await later(
+    map.getByRole("alert").getByText("Cannot read the paired devices"),
+    { within: 15000 },
+  );
   // The page first asks a few more times.
-  await map
-    .getByRole("alert")
-    .getByText("Cannot read the paired devices")
-    .waitFor({ timeout: 15000 });
+  assert(asked.length >= 4, "It asked only " + asked.length + " times.");
   await shot("devices-failed");
   const pairedAt = new Date().toISOString();
   await page.route("**/api/devices", (route) =>
@@ -213,9 +220,9 @@ await prove(async ({ page, base, map, button, shot }) => {
       },
     }),
   );
-  await map
-    .getByRole("heading", { name: "Paired devices 1" })
-    .waitFor({ timeout: 15000 });
+  await later(map.getByRole("heading", { name: "Paired devices 1" }), {
+    within: 15000,
+  });
   await button("Remove iPhone").waitFor();
   await button("Pair a device").waitFor();
   assert.equal(await map.getByText("Notifications").count(), 0);
