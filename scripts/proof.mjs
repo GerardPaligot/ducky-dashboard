@@ -2,7 +2,7 @@
 // line for each, and output only for failures.
 import { execFile } from "node:child_process";
 import { readdirSync } from "node:fs";
-import { availableParallelism } from "node:os";
+import { availableParallelism, constants } from "node:os";
 // The temporary folders of the proofs and of Chrome go with this process.
 import "../testing/folder.ts";
 import { full } from "./full.mjs";
@@ -26,6 +26,13 @@ if (unknown.length || !found.length) {
 const waiting = named.length ? named : found;
 // A proof waits a few seconds for what it expects, so a busy machine can fail it.
 const together = Math.min(Math.ceil(availableParallelism() / 2), 6);
+const running = new Set();
+// Without this, the proofs go on after the place in the queue is free.
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"])
+  process.on(signal, () => {
+    for (const { pid } of running) stopTree(pid);
+    process.exit(128 + constants.signals[signal]);
+  });
 const prove = (name) =>
   new Promise((resolve) => {
     const start = Date.now();
@@ -37,6 +44,7 @@ const prove = (name) =>
       { cwd: root },
       (error, stdout, stderr) => {
         clearTimeout(timer);
+        running.delete(proof);
         const bad = error || late;
         const seconds = ((Date.now() - start) / 1000).toFixed(1);
         const passed = stdout.startsWith("Skipped") ? "skip" : "ok  ";
@@ -49,6 +57,7 @@ const prove = (name) =>
         resolve();
       },
     );
+    running.add(proof);
     if (limit)
       timer = setTimeout(() => {
         late = true;
