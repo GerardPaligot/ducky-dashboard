@@ -33,7 +33,8 @@ const script = fileURLToPath(new URL("release.mjs", import.meta.url));
 const setup = fileURLToPath(new URL("mac-services.mjs", import.meta.url));
 
 // A small app, a home folder and a launchctl that starts the app from them.
-async function world(t: TestContext) {
+// Its npm does what a release needs without starting Node, unless `realNpm` is set.
+async function world(t: TestContext, { realNpm = false } = {}) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "ducky-release-")));
   const home = join(root, "home");
   const app = join(root, "app");
@@ -80,6 +81,20 @@ esac
 `,
   );
   chmodSync(join(bin, "gh"), 0o755);
+  if (!realNpm) {
+    writeFileSync(
+      join(bin, "npm"),
+      `#!/bin/sh
+case "$1 $2" in
+  "ci "*) [ -f package-lock.json ] ;;
+  "run check") sh -c "$(plutil -extract scripts.check raw -o - package.json)" ;;
+  "prune "*) ;;
+  *) exit 1 ;;
+esac
+`,
+    );
+    chmodSync(join(bin, "npm"), 0o755);
+  }
   t.after(() => {
     spawnSync(join(bin, "launchctl"), ["bootout"]);
     rmSync(root, { recursive: true });
@@ -228,8 +243,8 @@ createServer((req, res) => {
 const skip = process.platform !== "darwin" && "plutil exists only on macOS";
 // Each test waits for its own processes, so they can share the time.
 describe("release", { concurrency: 8, skip }, () => {
-  test("A release serves a commit, whatever happens later in the workspace", async (t) => {
-    const f = await world(t);
+  test("A release with the real npm serves a commit, whatever happens later in the workspace", async (t) => {
+    const f = await world(t, { realNpm: true });
     const one = await f.release("one");
     assert.equal(await f.page(), "one");
     f.write("draft");
