@@ -2,7 +2,7 @@ import { ChevronRight, Plus } from "lucide-react";
 import { useState } from "react";
 import { botsOf } from "../../shared/bots.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
-import { profileOf } from "../../shared/schema/profiles.ts";
+import { canPost, profileOf } from "../../shared/schema/profiles.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { firstLook, useBotChange } from "../lib/bots.ts";
 import { useDucky } from "../lib/ducky.ts";
@@ -87,7 +87,7 @@ function SuggestedBots({ project }: { project: DuckyProject }) {
             {(choice.problem || choice.changed) && (
               <AgentFields choice={choice} />
             )}
-            {job === "reviewer" && <CommenterNote {...commenting} />}
+            {canPost(job) && <CommenterNote {...commenting} />}
           </fieldset>
         ))}
       </div>
@@ -128,7 +128,7 @@ function useSuggested(project: DuckyProject, job: "auto" | "reviewer") {
           job,
           settings: { ...choice.value, account: account.id },
           instructions: "",
-          comments: job === "reviewer",
+          comments: canPost(job),
         }
       : undefined;
   return { job, look, choice, bot };

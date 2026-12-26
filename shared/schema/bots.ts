@@ -2,7 +2,7 @@ import { z } from "zod";
 import { accountId } from "./accounts.ts";
 import { resourceId, text } from "./basics.ts";
 import { instructionLimit, instructions, launchSettings } from "./launch.ts";
-import { profiles } from "./profiles.ts";
+import { canPost, profiles } from "./profiles.ts";
 import { orchestratorId } from "./tools.ts";
 
 export const pictures = [
@@ -12,7 +12,9 @@ export const pictures = [
   "cat",
   "dog",
   "fish",
+  "panda",
   "rabbit",
+  "shrimp",
   "snail",
   "squirrel",
   "turtle",
@@ -48,15 +50,15 @@ const fields = z.strictObject({
   job,
   settings,
   instructions: instructions.max(instructionLimit.project),
-  // Whether its agents post their review on GitHub. Only a reviewer can.
+  // Whether its agents post their review on GitHub. Only some jobs can.
   comments: z.boolean(),
 });
 
-const onlyReviewers = ({
+const onlyPosters = ({
   job,
   comments,
 }: Pick<z.infer<typeof fields>, "job" | "comments">) =>
-  !comments || job === "reviewer";
+  !comments || canPost(job);
 
 // A deleted bot keeps its name and picture for the agents that it started.
 export const bot = fields.extend({ deleted: z.boolean().optional() });
@@ -76,7 +78,7 @@ export const botRequest = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("save"),
     // All or none. An ID that Ducky does not know is a new bot.
-    bots: z.array(fields.refine(onlyReviewers)).min(1).max(10),
+    bots: z.array(fields.refine(onlyPosters)).min(1).max(10),
   }),
   z.strictObject({ type: z.literal("delete"), id: z.uuid() }),
 ]);

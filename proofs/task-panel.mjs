@@ -97,7 +97,43 @@ await proveDemo(async (demo) => {
     .first()
     .getByRole("button")
     .allInnerTexts();
-  assert.deepEqual(names.slice(1, 3), ["Review PR", "Interrogate"]);
+  assert.deepEqual(names.slice(1, 4), [
+    "Review PR",
+    "Interrogate",
+    "Review performance",
+  ]);
+  // Its only bot is chosen, and the preview has the whole method.
+  await button("Review performance").first().click();
+  assert.equal(
+    await bot.locator("option:checked").innerText(),
+    "Performance reviewer · Review performance",
+  );
+  await dialog.getByText("sample-owner will post the comments").waitFor();
+  await dialog.getByText(/Prompt preview/).click();
+  assert.match(
+    await preview.innerText(),
+    /pull\/8431 at a{40}[\s\S]*Read the base branch[\s\S]*Compare their merge base[\s\S]*Give the number in each finding[\s\S]*at least 5 runs[\s\S]*Keep a suspicion[\s\S]*Without a proven slowdown[\s\S]*You may publish one thing/,
+  );
+  assert(await button("Launch agent").isEnabled());
+  // The pictures show the method, which is below the lines about the pull request.
+  await page.locator(".toast").waitFor({ state: "hidden" });
+  await preview.evaluate((el) => (el.scrollTop = 150));
+  await preview.scrollIntoViewIfNeeded();
+  await shot("review-performance-light");
+  await narrow();
+  await preview.scrollIntoViewIfNeeded();
+  assert(await fits(dialog));
+  await shot("review-performance-phone");
+  await wide();
+  await page.evaluate(() => {
+    document.documentElement.dataset.theme = "dark";
+  });
+  await preview.scrollIntoViewIfNeeded();
+  await shot("review-performance-dark");
+  await page.evaluate(() => {
+    document.documentElement.dataset.theme = "light";
+  });
+  await button("Cancel").click();
   // Nobody requested changes, but two comments are open.
   await dialog.getByText("2 unresolved comments", { exact: true }).waitFor();
   await button("Address feedback").click();
@@ -118,10 +154,11 @@ await proveDemo(async (demo) => {
     .getByText("Challenge a design or a change", { exact: true })
     .first()
     .waitFor();
-  // The panel of the PR starts both reviews without a task.
+  // The panel of the PR starts the reviews without a task.
   await dialog.locator(".task-pr .row").first().click();
   await dialog.getByText("Address feedback", { exact: true }).waitFor();
   await dialog.getByText("2 unresolved comments", { exact: true }).waitFor();
+  await button("Review performance").waitFor();
   await shot("pr-reviews-light");
   await narrow();
   await shot("pr-reviews-mobile");
@@ -165,4 +202,11 @@ await proveDemo(async (demo) => {
   await narrow();
   assert(await fits(map));
   await wide();
+
+  // A project without a bot for it has no button.
+  await page.evaluate(() => {
+    location.hash = "projects/recipes/tasks/example%2Frecipes%2333";
+  });
+  await button("Review PR").first().waitFor();
+  assert.equal(await button("Review performance").count(), 0);
 });

@@ -703,7 +703,8 @@ export function createWorkflows(
       .map((r) => r.createdAt)
       .sort((a, b) => Date.parse(a) - Date.parse(b))
       .at(-1);
-    const [reviewing, ...others] = own(["reviewer"], since, lastReview);
+    const { jobs } = triggers.find((t) => t.id === "review")!;
+    const [reviewing, ...others] = own(jobs, since, lastReview);
     if (reviewing) {
       const { revision } = reviewing;
       const stays = ({ requestId, turn }: Review) =>

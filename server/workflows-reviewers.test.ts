@@ -262,8 +262,14 @@ test("A stop by the owner between two starts is a stop of the reviews", async (t
 });
 
 test("A push between two starts, or after a crash there, stops at the review", async (t) => {
-  for (const crash of [false, true]) {
+  for (const [crash, job] of [
+    [false, "reviewer"],
+    [true, "reviewer"],
+    [false, "perf-reviewer"],
+  ] as const) {
     const w = await team(t, 2, 5);
+    w.bots.find((b) => b.id === uuid(5))!.job = job;
+    await w.post("bots", { type: "save", bots: w.bots });
     const request = await w.launch();
     w.write(request);
     await w.observe();

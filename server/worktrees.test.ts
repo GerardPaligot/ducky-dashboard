@@ -761,6 +761,7 @@ test("A review is posted only as the account and to the readers of the form", as
   };
   for (const change of [
     { profile: "challenger" },
+    { profile: "perf-improver" },
     { profile: "review-fixer" },
     { revision: undefined },
   ] as const)
@@ -789,10 +790,20 @@ test("A review is posted only as the account and to the readers of the form", as
   assert.equal(body.assignment.status, "started");
   assert.equal(f.state.writes.length, 1);
   assert.equal(f.state.writes[0].at(-1), value.prompt);
+  // The other review that can post has the same checks.
+  f.state.commenter = { ...shown, account: "sample-other" };
+  const measuring = await s.request({
+    ...{ comments: shown, profile: "perf-reviewer", worktreeId: undefined },
+  });
+  await refused(measuring, 409, /account or the visibility.*changed/);
+  f.state.commenter = shown;
+  assert.equal((await s.launch(measuring)).status, 200);
+  const { length } = f.state.writes;
+  assert.equal(f.state.writes[length - 1].at(-1), measuring.prompt);
   // The answer of a launch that started does not depend on the account.
   f.state.commenter = undefined;
   assert.equal((await s.launch(value)).status, 200);
-  assert.equal(f.state.writes.length, 1);
+  assert.equal(f.state.writes.length, length);
 });
 
 test("An old answer does not confirm a launch", async (t) => {

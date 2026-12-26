@@ -121,34 +121,35 @@ test("Two clicks resume a workflow once, and an old page cannot do it again", as
   assert.match(await reasonOf(w), /The agent failed/);
 });
 
-test("Resume uses the review that the owner started since", async (t) => {
-  const w = await world(t, automatic);
-  const request = await failedReview(w);
-  w.pass(1);
-  const own = await byHand(w, "reviewer");
-  assert.equal((await resume(w)).status, 200);
-  await w.observe();
-  assert.equal(await w.at(), "waiting review");
-  w.state.threads = [thread(501)];
-  w.end(w.agent(own.requestId));
-  await w.observe();
-  // Its findings go to the author, as approved.
-  assert.equal(await w.at(), "waiting fix");
-  assert.equal(w.state.started.length, 3);
-  assert.equal(w.state.sent.length, 2);
-  assert.match(w.state.sent[1].prompt, /501/);
-  // The task is ready only after that fix.
-  await w.observe();
-  assert.equal(await w.at(), "waiting fix");
-  w.state.threads = [thread(501, { resolved: true })];
-  w.end(w.agent(request.requestId));
-  w.pass(3);
-  await w.observe();
-  const { state } = await w.run();
-  assert.ok(state.kind === "ready", JSON.stringify(state));
-  assert.deepEqual([state.open, state.fixed], [0, true]);
-  assert.equal(w.state.sent.length, 2);
-});
+for (const job of ["reviewer", "perf-reviewer"] as const)
+  test(`Resume uses the review that the owner started since, as ${job}`, async (t) => {
+    const w = await world(t, automatic);
+    const request = await failedReview(w);
+    w.pass(1);
+    const own = await byHand(w, job);
+    assert.equal((await resume(w)).status, 200);
+    await w.observe();
+    assert.equal(await w.at(), "waiting review");
+    w.state.threads = [thread(501)];
+    w.end(w.agent(own.requestId));
+    await w.observe();
+    // Its findings go to the author, as approved.
+    assert.equal(await w.at(), "waiting fix");
+    assert.equal(w.state.started.length, 3);
+    assert.equal(w.state.sent.length, 2);
+    assert.match(w.state.sent[1].prompt, /501/);
+    // The task is ready only after that fix.
+    await w.observe();
+    assert.equal(await w.at(), "waiting fix");
+    w.state.threads = [thread(501, { resolved: true })];
+    w.end(w.agent(request.requestId));
+    w.pass(3);
+    await w.observe();
+    const { state } = await w.run();
+    assert.ok(state.kind === "ready", JSON.stringify(state));
+    assert.deepEqual([state.open, state.fixed], [0, true]);
+    assert.equal(w.state.sent.length, 2);
+  });
 
 test("Resume says what it cannot read in the review of the owner", async (t) => {
   const w = await world(t, automatic);

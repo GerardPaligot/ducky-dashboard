@@ -271,21 +271,43 @@ test("The reviewers of a workflow need the owner once", () => {
   assert.equal(as({ ...working, dismissed: true })[2], undefined);
 });
 
+test("A performance reviewer that posts sends its findings to the fix", () => {
+  const measuring = bot(2, "perf-reviewer", { comments: true });
+  const next = steps(saved(), [measuring]);
+  assert.equal(next.review![0].profile, "perf-reviewer");
+  assert.equal(next.review![0].comments!.account, "robot");
+  // The pull request can have another base than the default branch.
+  assert.match(
+    next.review![0].prompt,
+    /base branch .* with gh[\s\S]*You may publish/,
+  );
+  assert.doesNotMatch(next.review![0].prompt, /develop/);
+  assert.equal(next.fix!.profile, "findings-fixer");
+});
+
 test("A trigger says why it refuses a bot", () => {
   assert.equal(misfit("review", reviewer), undefined);
   assert.equal(misfit("fix", fixer), undefined);
   assert.equal(misfit("conflicts", solver), undefined);
   assert.match(misfit("conflicts", fixer)!, /has conflicts.*“Fix conflicts”/);
   assert.match(misfit("fix", reviewer)!, /A review has findings.*Bot 2/);
+  // Every job that can post its findings fits, so not Interrogate.
+  assert.equal(misfit("review", bot(5, "perf-reviewer")), undefined);
+  assert.equal(
+    misfit("review", bot(5, "challenger")),
+    "“A pull request opens” needs a bot with the job “Review a pull request” or “Review performance”. The job of Bot 5 is “Challenge a design or a change”.",
+  );
 });
 
 test("Only a new agent that writes code from a task has next steps", () => {
   assert.ok(canFollow(request));
+  assert.ok(canFollow({ ...request, profile: "perf-improver" }));
   for (const extra of [
     { taskId: undefined },
     { prNumber: 13 },
     { existingAgentId: "a" },
     { profile: "reviewer" as const },
+    { profile: "perf-reviewer" as const },
   ])
     assert.equal(canFollow({ ...request, ...extra } as LaunchRequest), false);
 });

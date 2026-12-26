@@ -1,7 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { launchPrompt } from "./launch.ts";
-import { instructionLimit, type LaunchRequest } from "./schema/launch.ts";
+import { globalPrompt, launchPrompt } from "./launch.ts";
+import {
+  instructionLimit,
+  promptLimit,
+  type LaunchRequest,
+} from "./schema/launch.ts";
 import { profiles, type ProfileId } from "./schema/profiles.ts";
 import { type Snapshot } from "./schema/snapshot.ts";
 
@@ -51,8 +55,8 @@ test("The prompt of a shared worktree protects the work of the others", () => {
     assert.match(text, /This worktree is shared with other agents/, id);
     assert.doesNotMatch(text, /isolated|check it out|\/topic/, id);
     const fixes = [
-      ...["auto", "ci-fixer", "review-fixer", "conflict-fixer"],
-      ...["findings-fixer", "custom"],
+      ...["auto", "perf-improver", "ci-fixer", "review-fixer"],
+      ...["conflict-fixer", "findings-fixer", "custom"],
     ].includes(id);
     assert.equal(/Commit on that branch/.test(text), fixes, id);
     assert.equal(/Do not change its branch/.test(text), !fixes, id);
@@ -132,14 +136,98 @@ test("A fixer answers and resolves only the robot comments it fixed", () => {
   assert.doesNotMatch(text, /post comments, resolve threads/);
 });
 
+const fromTask = { taskId: "42", prNumber: undefined, revision: undefined };
+
+test("The job that improves performance has its whole method", () => {
+  const text = prompt("perf-improver", undefined, fromTask);
+  assert.ok(text.startsWith("$dstack:auto Reproduce a slowdown"));
+  const claude = { ...fromTask, provider: "claude" as const };
+  assert.ok(
+    prompt("perf-improver", undefined, claude).startsWith("/dstack:auto "),
+  );
+  const rules = [
+    /playbook of dstack:auto, its playbook for performance issues/,
+    /Before you change any code, reproduce the slowness and measure it\. If you cannot reproduce it, stop, change nothing/,
+    /work to remove before you make work faster\. Change one thing at a time/,
+    /Keep a change only if its gain is larger than the noise/,
+    /at least 5 runs before and 5 runs after, alternating.* Say if the computer was busy/,
+    /When times are not reliable, count work instead, such as requests or files read/,
+    /Keep the behaviour of the product/,
+    /Report the value before, the value after, the range of the runs and the command\. .*pull request, put them in its description too/,
+  ];
+  for (const rule of rules) assert.match(text, rule);
+  // A run outside a project offers this job too.
+  const run = globalPrompt({
+    ...{ requestId: projectId, orchestrator: "paseo", provider: "codex" },
+    ...{ profile: "perf-improver", instructions: "Mine." },
+  });
+  for (const rule of rules) assert.match(run, rule);
+});
+
+test("The job that reviews performance reports only what it measured", () => {
+  const local = prompt("perf-reviewer");
+  const posting = prompt("perf-reviewer", undefined, { comments });
+  for (const text of [local, posting]) {
+    for (const rule of [
+      /pull\/7 at a{40}\.[\s\S]*Read the base branch of the pull request with gh, and fetch it\. Compare their merge base with the revision above/,
+      /Report only a slowdown that this pull request adds and that you measured or counted on both sides\. Give the number in each finding, for example one more request for each row/,
+      /at least 5 runs of each side.* larger than the noise\. Say if the computer was busy/,
+      /Keep a suspicion without proof in your answer here\. Never post it on GitHub/,
+      /Leave correctness, style and missing tests to the other reviewers/,
+      /Without a proven slowdown, post nothing and say here what you checked/,
+    ])
+      assert.match(text, rule);
+    assert.doesNotMatch(text, /dstack:|undefined/);
+  }
+  assert.match(local, /Report findings locally/);
+  assert.match(local, /Do not publish, push/);
+  assert.doesNotMatch(local, /You may publish|gh api/);
+  assert.doesNotMatch(posting, /findings locally/);
+  assert.match(posting, /explicit permission for that review only/);
+  assert.match(posting, /prints sample-owner, .* head still at a{40}/);
+});
+
+test("The instructions of a performance bot come after its method", () => {
+  const bot = { id: projectId, instructions: "Of the bot." };
+  const more = { bot, instructions: "Of the owner." };
+  for (const [text, last] of [
+    [
+      prompt("perf-improver", undefined, { ...fromTask, ...more }),
+      "Report the value before",
+    ],
+    [
+      prompt("perf-reviewer", undefined, { comments, ...more }),
+      "Without a proven slowdown",
+    ],
+  ]) {
+    assert.ok(text.indexOf(last) > 0);
+    assert.ok(text.indexOf(last) < text.indexOf("Of the bot."));
+    assert.ok(text.endsWith("Of the bot.\nOf the owner."));
+  }
+});
+
 test("The longest instructions still fit in a prompt with the rules for comments", () => {
   const instructions = "x".repeat(instructionLimit.project);
   const account = "a".repeat(64);
   for (const worktreeId of [undefined, "/topic"]) {
     const more = { instructions, taskId: "1".repeat(32) };
     const posting = { ...more, comments: { ...comments, account } };
-    assert.ok(prompt("reviewer", worktreeId, posting).length < 8192);
+    for (const job of ["reviewer", "perf-reviewer"] as const)
+      assert.ok(prompt(job, worktreeId, posting).length < 8192, job);
+    assert.ok(prompt("perf-improver", worktreeId, more).length < 8192);
     assert.ok(prompt("review-fixer", worktreeId, more).length < 8192);
+  }
+});
+
+test("The longest instructions of a run without a project fit in its prompt", () => {
+  const taskId = `${"o".repeat(39)}/${"r".repeat(100)}#${"9".repeat(10)}`;
+  for (const { id } of profiles.filter((p) => !p.requiresPR)) {
+    const { length } = globalPrompt({
+      ...{ requestId: projectId, orchestrator: "paseo", provider: "claude" },
+      ...{ profile: id, taskId },
+      instructions: "x".repeat(instructionLimit.global),
+    });
+    assert.ok(length <= promptLimit.global, `${id}: ${length}`);
   }
 });
 

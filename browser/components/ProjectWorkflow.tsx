@@ -12,6 +12,7 @@ import {
 import {
   authorName,
   botsAt,
+  jobNames,
   misfit,
   noPlace,
   triggers,
@@ -90,15 +91,15 @@ export function ProjectWorkflow({
     );
   // Why a trigger does nothing, or needs something.
   function noteOf(id: TriggerId): ReactNode {
-    const { job } = triggers.find((t) => t.id === id)!;
+    const { jobs } = triggers.find((t) => t.id === id)!;
     const lost = bots.filter((b) => workersAt(id, saved).includes(b.id));
     const reason = lost.flatMap((b) => misfit(id, b) ?? []).join(" ");
     if (reason) return <p className="waiting">{reason}</p>;
-    if (id === "review" && !bots.some((b) => b.job === job))
+    if (id === "review" && !bots.some((b) => jobs.includes(b.job)))
       return (
         <MissingBot
-          job={job}
-          create={() => show({ kind: "editBot", project, job })}
+          job={jobs[0]}
+          create={() => show({ kind: "editBot", project, job: jobs[0] })}
         />
       );
     if (id === "fix" && workflow.fix) {
@@ -128,7 +129,7 @@ export function ProjectWorkflow({
     }
     return null;
   }
-  function slotOf({ id, title, job, author: byAuthor, most }: Trigger) {
+  function slotOf({ id, title, jobs, author: byAuthor, most }: Trigger) {
     const several = most > 1;
     const chosen = id === "review" ? undefined : workflow[id];
     const here = botsAt(id, workflow, bots);
@@ -241,8 +242,8 @@ export function ProjectWorkflow({
         )}
         <small>
           It takes {byAuthor && "the bot that wrote the code, or "}
-          {several ? `up to ${most} bots` : "a bot"} with the job “
-          {profileOf(job).job}”.
+          {several ? `up to ${most} bots` : "a bot"} with the job{" "}
+          {jobNames(jobs)}.
           {several && " They start together, and Ducky waits for all of them."}
         </small>
         {refusal?.id === id && (
