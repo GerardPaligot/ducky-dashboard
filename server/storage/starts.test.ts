@@ -363,11 +363,21 @@ test("After a copy that did not start, the first database only learns what was a
 });
 
 test("What the owner started by hand since the copy still stands for the step", async (t) => {
-  // A job that only the newer release knows must not stop the older one.
-  const addLaterJob = (w: World) =>
+  // What the older release and the copy do not know must not stop the others: a job, and
+  // a fix in a project that was linked since.
+  function addLater(w: World) {
+    const add = (id: string, project: string, profile: string) =>
+      w.sql(
+        `INSERT INTO assignments SELECT '${id}', ${project}, digest,
+          json_remove(json_set(record, '$.requestId', '${id}', '$.projectId', ${project}, '$.profile', '${profile}'),
+            '$.workflow', '$.existingAgentId') FROM assignments LIMIT 1`,
+      );
+    add(uuid(901), "projectId", "later");
     w.sql(
-      "INSERT INTO assignments SELECT 'later', projectId, digest, json_remove(json_set(record, '$.requestId', 'later', '$.profile', 'later'), '$.workflow', '$.existingAgentId') FROM assignments LIMIT 1",
+      "INSERT INTO projects SELECT 'later', 'later', taskSource, 'later', name, workspaceName, 'example/later' FROM projects LIMIT 1",
     );
+    add(uuid(902), "'later'", "review-fixer");
+  }
   const w = await world(t, { ...automatic, fix: uuid(3) });
   const request = await w.reviewing();
   w.state.threads = [thread(501)];
@@ -379,7 +389,8 @@ test("What the owner started by hand since the copy still stands for the step", 
   backUp(w.dbPath, copy);
   w.pass(1);
   const own = await byHand(w, "review-fixer");
-  await goBack(w, () => addLaterJob(w));
+  await goBack(w, () => addLater(w));
+  assert.equal((await w.read()).plans!.paused, false);
   assert.equal((await resume(w)).status, 200);
   await check(w);
   assert.equal(await w.at(), "waiting fix");
@@ -401,7 +412,7 @@ test("What the owner started by hand since the copy still stands for the step", 
     w.pull({ conflicts: true });
     const own = await byHand(w, "conflict-fixer");
     const sent = w.state.sent.length;
-    await goBack(w, () => addLaterJob(w));
+    await goBack(w, () => addLater(w));
     await check(w);
     assert.equal(w.state.started.at(-1)!.requestId, own.requestId);
     assert.equal(w.state.sent.length, sent);
@@ -431,4 +442,19 @@ test("What a killed restore left does not reach the next one", async (t) => {
     killWhileWriting(draft);
   });
   assert.equal((await w.run()).id, request.requestId);
+});
+
+test("A second restore keeps why Ducky paused the planned starts", async (t) => {
+  const w = await world(t, byAuthor);
+  w.write(await w.launch());
+  backUp(w.dbPath, copy);
+  const paused = async () => {
+    const { paused, reason } = (await w.read()).plans!;
+    return { paused, reason };
+  };
+  await goBack(w, () => rmSync(w.dbPath));
+  const before = await paused();
+  assert.match(before.reason!, /restored from a copy/);
+  await goBack(w);
+  assert.deepEqual(await paused(), { ...before, paused: true });
 });

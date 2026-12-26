@@ -96,6 +96,25 @@ export function copyNeeded(dbPath: string, commit: string) {
   return statSync(copy).mtime.toISOString();
 }
 
+// Whether something wrote what the release that left this copy cannot read. See `raiseFormat`.
+export function outgrown(dbPath: string, commit: string) {
+  const formatOf = (path: string) => {
+    const db = new DatabaseSync(path, { readOnly: true, timeout: 5000 });
+    try {
+      return Number(db.prepare("PRAGMA user_version").get()!.user_version);
+    } finally {
+      db.close();
+    }
+  };
+  try {
+    const copy = join(backupFolder(dbPath), releaseCopy(commit));
+    return formatOf(copy) < formatOf(dbPath);
+  } catch {
+    // Only a start can tell.
+    return false;
+  }
+}
+
 // Ducky must be stopped. Returns where the replaced database went. `tried` puts one back
 // after a release did not start on a copy.
 export function restore(

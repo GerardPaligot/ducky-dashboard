@@ -59,6 +59,20 @@ async function world(t: TestContext, { realNpm = false } = {}) {
     );
   plist(join(live, "current"));
   const pid = join(root, "pid");
+  // Like the service, it starts the app again whenever it stops.
+  const keeper = join(root, "keeper");
+  const starts = join(root, "starts");
+  writeFileSync(
+    keeper + ".sh",
+    `trap 'kill $(jobs -p) 2>/dev/null; exit' TERM
+while :; do
+  node server.mjs ${port} &
+  echo $! >${pid}
+  wait $!
+  sleep 0.1
+done
+`,
+  );
   writeFileSync(
     join(bin, "launchctl"),
     `#!/bin/sh
@@ -67,8 +81,16 @@ case $1 in
     [ -f ${pid} ] || exit 1
     kill -0 $(cat ${pid}) 2>/dev/null && printf '\\tpid = %s\\n' $(cat ${pid})
     exit 0 ;;
-  bootout) [ -f ${pid} ] && kill $(cat ${pid}); rm -f ${pid} ;;
-  bootstrap) cd ${live}/current && { node server.mjs ${port} >/dev/null 2>&1 & echo $! >${pid}; } ;;
+  bootout)
+    [ -f ${pid} ] || exit 1
+    kill $(cat ${keeper}) 2>/dev/null
+    while kill -0 $(cat ${keeper}) 2>/dev/null; do sleep 0.05; done
+    rm -f ${pid} ;;
+  bootstrap)
+    cd ${live}/current && readlink ${live}/current >>${starts} || exit 1
+    sh ${keeper}.sh >/dev/null 2>&1 &
+    echo $! >${keeper}
+    while [ ! -s ${pid} ]; do sleep 0.05; done ;;
 esac
 `,
   );
@@ -126,7 +148,7 @@ esac
     {
       check = "true",
       snapshot = 200,
-      // How long it takes to start, in milliseconds.
+      // How long it takes to start, or to stop when it is broken, in milliseconds.
       delay = 0,
       broken = false,
       format = 1,
@@ -160,11 +182,11 @@ esac
     writeFileSync(join(app, "page.html"), version);
     writeFileSync(
       join(app, "server.mjs"),
-      `if (${broken}) throw Error("broken");
-import { createServer } from "node:http";
+      `import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 await new Promise((resolve) => setTimeout(resolve, ${delay}));
+if (${broken}) throw Error("broken");
 const db = new DatabaseSync(process.env.HOME + "/.ducky/projects.sqlite");
 const { user_version } = db.prepare("PRAGMA user_version").get();
 if (user_version > ${format}) throw Error("This database is newer.");
@@ -241,6 +263,12 @@ createServer((req, res) => {
       existsSync(join(live, name)) && basename(readlinkSync(join(live, name))),
     kept: () => readdirSync(join(live, "releases")).sort(),
     copies: () => readdirSync(join(live, "backups")).sort(),
+    // The releases that the service started, the first one first.
+    starts: () =>
+      readFileSync(starts, "utf8")
+        .trim()
+        .split("\n")
+        .map((path) => basename(path)),
     sql: (text: string) => {
       const db = new DatabaseSync(join(live, "projects.sqlite"));
       try {
@@ -300,7 +328,7 @@ describe("release", { concurrency: 8, skip }, () => {
     const silent = f.commit("silent", { snapshot: 502 });
     assert.equal((await f.run("local")).ok, false);
     assert.equal(f.progress()?.wentBack, true);
-    const broken = f.commit("broken", { broken: true });
+    const broken = f.commit("broken", { broken: true, delay: 300 });
     assert.equal((await f.run("local")).ok, false);
     assert.equal(f.linked("current"), slow);
 
@@ -384,18 +412,35 @@ describe("release", { concurrency: 8, skip }, () => {
 
   test("A release that upgrades the database and fails gives both back", async (t) => {
     const f = await world(t);
-    await f.release("one");
+    const one = await f.release("one");
     f.sql("INSERT INTO note VALUES ('kept')");
-    f.commit("two", { format: 2, snapshot: 502 });
+    const two = f.commit("two", { format: 2, snapshot: 502 });
     const failed = await f.run("local");
     assert.equal(failed.ok, false);
-    assert.match(failed.text, /is live again/);
+    assert.match(failed.text, /is live again.*uses the database copy/);
+    // No time is lost on a database that the older release cannot read.
+    assert.deepEqual(f.starts(), [one, two, one]);
     assert.equal(await f.page(), "one");
     assert.deepEqual(
       { ...f.sql("PRAGMA user_version")[0] },
       { user_version: 1 },
     );
     assert.equal(f.sql("SELECT value FROM note")[0].value, "kept");
+  });
+
+  test("A live release that fails when it is installed again does not bring an old copy back", async (t) => {
+    const f = await world(t);
+    // It can read format 2, but left its copy in format 1.
+    await f.release("one", { format: 2 });
+    f.sql("PRAGMA user_version = 1");
+    const two = await f.release("two", { format: 2 });
+    f.sql("INSERT INTO note VALUES ('new')");
+    const server = join(f.app, "../home/.ducky/current/server.mjs");
+    writeFileSync(server, "throw Error('broken')");
+    assert.equal(f.linked("current"), two);
+    assert.equal((await f.run("local")).ok, false);
+    assert.equal(await f.page(), "one");
+    assert.equal(f.sql("SELECT value FROM note")[0].value, "new");
   });
 
   test("A copy can be restored while the release stays", async (t) => {

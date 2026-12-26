@@ -22,6 +22,7 @@ import {
   backUp,
   backupFolder,
   copyNeeded,
+  outgrown,
   releaseCopy,
   restore,
 } from "../server/storage/backups.ts";
@@ -337,6 +338,8 @@ async function activate(commit, service, isRollback) {
     } catch {
       throw new Problem("The database could not be copied. Nothing changed.");
     }
+  // Otherwise its copy can be old, and Ducky would lose what changed since.
+  const copyIsNew = before !== commit || resumed;
   // Only a rollback warns about an older copy, and only when the format changed.
   const mayUseCopy = isRollback && copyNeeded(db, commit);
   if (good) point("previous", good);
@@ -351,7 +354,11 @@ async function activate(commit, service, isRollback) {
         : `${short(commit)} does not start.`;
     let used;
     try {
-      used = await startAgain(good, service);
+      await stop();
+      // A start on a database that it cannot read only takes time.
+      used = await (copyIsNew && outgrown(db, good)
+        ? startOn(releaseCopy(good), good, service)
+        : startAgain(good, service));
     } catch (second) {
       if (!(second instanceof Problem)) throw second;
       throw new Problem(`${why} ${second.message}`, error.facts);
