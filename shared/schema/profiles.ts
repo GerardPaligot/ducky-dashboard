@@ -160,6 +160,19 @@ export const profiles = [
     review: false,
   },
   {
+    // Only "Project chat" offers it. It works in the main folder, without a task.
+    id: "project-chat",
+    label: "Project chat",
+    job: "Talk about the project",
+    bot: "Teammate",
+    picture: "duck",
+    description:
+      "Answer the questions of the owner about the project, and help with ideas. Do not edit files.",
+    requiresPR: false,
+    edits: false,
+    review: false,
+  },
+  {
     id: "custom",
     label: "Custom",
     job: "Follow its instructions",

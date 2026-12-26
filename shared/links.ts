@@ -49,6 +49,7 @@ export function agentPulls(
   agent: Agent,
   data: Pick<Snapshot, "assignments" | "prs" | "tasks">,
 ): PR[] {
+  if (agent.chat) return [];
   const own = agentPRs(agent, data.prs);
   // One of its own that is not listed must not send it to another.
   if (own.length || agent.prNumber || agent.branchPRs?.length) return own;
@@ -75,6 +76,7 @@ export function taskPRs(
 }
 
 export function taskIds(agent: Agent, data: Pick<Snapshot, "assignments">) {
+  if (agent.chat) return [];
   return [
     ...new Set([
       ...(agent.taskId ? [agent.taskId] : []),

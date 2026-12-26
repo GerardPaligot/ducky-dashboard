@@ -115,7 +115,8 @@ export async function compare(
   // One reviewer speaks for the others of its workflow, first of all one that failed.
   const reviewers = new Map<string, Found>();
   for (const agent of data.agents) {
-    // Stored even when it is cleared, so showing the agent again is not news.
+    // Stored even when it is cleared, so showing the agent again is not news. The same
+    // for a conversation that is unlinked.
     const need = agentOutcome(agent);
     // A question needs the owner, also in a workflow.
     const followed =
@@ -138,7 +139,8 @@ export async function compare(
       before === undefined
         ? Date.now() - Date.parse(agent.updatedAt) < recently
         : before !== need;
-    if (!seen || !need || !news || followed || agent.cleared) continue;
+    if (!seen || !need || !news || followed || agent.cleared || agent.chat)
+      continue;
     const { id, title } = agent;
     const item: Found = { kind: need, item: "Agent:" + id, title };
     if (!together) found.push(item);

@@ -112,7 +112,9 @@ export function useSchedule({
 }) {
   const awaitable: Awaitable = {
     agent: agents
-      .filter((a) => a.status === "running" || a.status === "waiting")
+      .filter(
+        (a) => !a.chat && (a.status === "running" || a.status === "waiting"),
+      )
       .map((a) => ({
         name: `${a.title} · ${a.workspace?.name ?? a.provider}`,
         condition: { type: "agent", id: a.id },

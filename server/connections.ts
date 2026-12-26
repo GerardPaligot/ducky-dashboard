@@ -82,7 +82,7 @@ export function localReferences(
   isTask: (id: string) => boolean,
 ): References {
   // The timeline database is Paseo's.
-  const known = agents.filter((a) => a.orchestrator === "paseo");
+  const known = agents.filter((a) => a.orchestrator === "paseo" && !a.chat);
   if (process.env.PASEO_HOST || !known.length) return new Map();
   try {
     const db = openTimeline();
@@ -99,6 +99,7 @@ export function localReferences(
 
 export function connect(data: Snapshot, refs: References): Agent[] {
   return data.agents.map((row): Agent => {
+    if (row.chat) return row;
     // Numbers and branch names repeat across repositories.
     const repository = data.sources?.find((s) =>
       s.workspaces.some((w) => w.id === row.workspace?.id),

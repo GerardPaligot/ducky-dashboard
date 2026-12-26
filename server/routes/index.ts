@@ -3,6 +3,7 @@ export { accounts } from "./accounts.ts";
 export { answers } from "./answers.ts";
 export { bots } from "./bots.ts";
 export { changes } from "./changes.ts";
+export { chats } from "./chats.ts";
 export { cleared } from "./cleared.ts";
 export { comments } from "./comments.ts";
 export { conflicts } from "./conflicts.ts";

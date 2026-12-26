@@ -11,6 +11,7 @@ export const pictures = [
   "bug",
   "cat",
   "dog",
+  "duck",
   "fish",
   "panda",
   "rabbit",
@@ -54,13 +55,17 @@ const fields = z.strictObject({
   instructions: instructions.max(instructionLimit.project),
   // Whether its agents post their review on GitHub. Only some jobs can.
   comments: z.boolean(),
+  // Whether it can create and edit issues on GitHub, each after a yes of the owner.
+  // Only for the job that talks about the project. Absent means no.
+  createsIssues: z.boolean().optional(),
 });
 
-const onlyPosters = ({
+const fitsJob = ({
   job,
   comments,
-}: Pick<z.infer<typeof fields>, "job" | "comments">) =>
-  !comments || canPost(job);
+  createsIssues,
+}: Pick<z.infer<typeof fields>, "job" | "comments" | "createsIssues">) =>
+  (!comments || canPost(job)) && (!createsIssues || job === "project-chat");
 
 // A deleted bot keeps its name and picture for the agents that it started.
 export const bot = fields.extend({ deleted: z.boolean().optional() });
@@ -80,7 +85,7 @@ export const botRequest = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("save"),
     // All or none. An ID that Ducky does not know is a new bot.
-    bots: z.array(fields.refine(onlyPosters)).min(1).max(10),
+    bots: z.array(fields.refine(fitsJob)).min(1).max(10),
   }),
   z.strictObject({ type: z.literal("delete"), id: z.uuid() }),
 ]);

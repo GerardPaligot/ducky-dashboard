@@ -177,6 +177,9 @@ test("Only a bot that an older release cannot read asks for its copy on a rollba
     { picture: "rat" },
     { job: "simplifier" },
     { picture: "worm" },
+    { job: "project-chat", comments: false },
+    { picture: "duck" },
+    { job: "auto", comments: false, createsIssues: false },
   ] as const) {
     const dbPath = newDatabase();
     const ducky = await start(t, dbPath);
@@ -214,6 +217,24 @@ test("A release that can read a bot that tests cannot read one that simplifies",
   }
 });
 
+test("A release that can read a bot that simplifies cannot read one that talks", async (t) => {
+  const dbPath = newDatabase();
+  const ducky = await start(t, dbPath);
+  enable(dbPath, checkout);
+  assert.equal(
+    await ducky.save(reviewer({ picture: "worm", job: "simplifier" })),
+    200,
+  );
+  const before = databaseFormat(dbPath);
+  const talking = reviewer({
+    ...{ name: "Teammate", picture: "duck", job: "project-chat" },
+    ...{ comments: false, createsIssues: true },
+  });
+  assert.equal(await ducky.save(talking), 200);
+  assert.notEqual(databaseFormat(dbPath), before);
+  assert.deepEqual((await ducky.bots())!.at(-1), talking);
+});
+
 test("A bot that Ducky must not keep is refused", async (t) => {
   const dbPath = newDatabase();
   const ducky = await start(t, dbPath);
@@ -230,6 +251,9 @@ test("A bot that Ducky must not keep is refused", async (t) => {
     // Only a review posts comments.
     { job: "auto" },
     { job: "perf-improver" },
+    { job: "project-chat" },
+    // Only the one that talks about the project creates issues.
+    { createsIssues: true },
     { instructions: "a".repeat(4097) },
     { settings: withoutModel },
     { settings: withoutAccount },

@@ -129,7 +129,7 @@ export function useSnapshots(projectId?: string, taskId?: string) {
       if (!latest) return a;
       // Read together, so that they agree.
       const { status, unread, updatedAt } = latest;
-      const { progress, unpushed, unsent, cleared } = latest;
+      const { progress, unpushed, unsent, cleared, chat } = latest;
       return {
         ...a,
         status,
@@ -139,6 +139,7 @@ export function useSnapshots(projectId?: string, taskId?: string) {
         unpushed,
         unsent,
         cleared,
+        chat,
       };
     }),
   };

@@ -49,7 +49,7 @@ export const instructions = text.regex(/^[^\0]*$/u);
 
 // The bot that starts the agent, with its instructions as the form showed them. A
 // plan keeps them when the bot changes.
-const launchedBot = z.strictObject({
+export const launchedBot = z.strictObject({
   id: z.uuid(),
   instructions: instructions.max(instructionLimit.project),
 });

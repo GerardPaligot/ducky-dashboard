@@ -15,7 +15,7 @@ import { firstOrchestrator } from "./OrchestratorSelect.tsx";
 // changes it.
 type Picked = Pick<
   Bot,
-  "name" | "picture" | "job" | "instructions" | "comments"
+  "name" | "picture" | "job" | "instructions" | "comments" | "createsIssues"
 > & {
   // Absent for a plan that was made before bots.
   id?: string;
@@ -45,7 +45,7 @@ export function plannedBot(request: LaunchRequest, bots: Bot[] = []): Picked {
 }
 
 const same = (a: Picked, b: Picked) =>
-  (["job", "instructions", "comments"] as const).every(
+  (["job", "instructions", "comments", "createsIssues"] as const).every(
     (key) => a[key] === b[key],
   ) &&
   (

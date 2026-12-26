@@ -131,8 +131,8 @@ await proveDemo(async (demo) => {
   for (const value of ["dark", "light"]) {
     await useTheme(page, value);
     const all = await colors(dialog.locator(".bot-pictures"));
-    assert.equal(all.length, 14);
-    assert.equal(new Set(all).size, 14);
+    assert.equal(all.length, 15);
+    assert.equal(new Set(all).size, 15);
     for (const picture of await dialog
       .locator(".bot-pictures .bot-picture")
       .all())
