@@ -1,0 +1,673 @@
+import "./git.fixture.ts";
+import { fixture, serve, type Fixture } from "./worktrees.fixture.ts";
+import { link } from "./prepared.fixture.ts";
+import { test, type TestContext } from "node:test";
+import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { queue } from "../browser/lib/work.ts";
+import { chatPrompt } from "../shared/chat.ts";
+import { eligibleAgents, globalPrompt } from "../shared/launch.ts";
+import { noRoom, planLimits } from "../shared/plans.ts";
+import { type Bot } from "../shared/schema/bots.ts";
+import { type ChatStart } from "../shared/schema/chats.ts";
+import { type LaunchRequest } from "../shared/schema/launch.ts";
+import { type DuckyProject } from "../shared/schema/projects.ts";
+import { type GlobalRequest } from "../shared/schema/runs.ts";
+import { type Snapshot } from "../shared/schema/snapshot.ts";
+import { type OrchestratorId } from "../shared/schema/tools.ts";
+import { type Catalog } from "./orchestrators/index.ts";
+import { createSlots } from "./slots.ts";
+import { openStores } from "./storage/index.ts";
+
+const tools = ["paseo", "orca"] as const;
+const minute = 60_000;
+
+// A project whose workspace is not its main folder, with a bot that talks about it.
+async function world(t: TestContext, f: Fixture = fixture()) {
+  const s = await serve(t, f);
+  const bot: Bot = {
+    ...{ id: crypto.randomUUID(), sourceId: f.root, name: "Teammate" },
+    ...{ picture: "duck", job: "project-chat", comments: false },
+    settings: { orchestrator: "paseo", account: "codex", provider: "codex" },
+    instructions: "Be brief.",
+  };
+  const saveBot = async (change: Partial<Bot> = {}) => {
+    Object.assign(bot, change);
+    const { status } = await s.post("bots", { type: "save", bots: [bot] });
+    assert.equal(status, 200);
+  };
+  await saveBot();
+  const read = (): Promise<Snapshot> => s.get("snapshot");
+  const project = (await read()).projects![0];
+  // What the form sends for what it shows.
+  const start = (
+    more: Partial<ChatStart> = {},
+    of: DuckyProject = project,
+    createsIssues = false,
+  ): ChatStart => {
+    const request = {
+      ...{ type: "start" as const, id: crypto.randomUUID(), projectId: of.id },
+      ...{ orchestrator: "paseo" as const, provider: "codex" as const },
+      bot: { id: bot.id, instructions: bot.instructions },
+      instructions: "What is next?",
+      ...more,
+    };
+    return { prompt: chatPrompt(of, request, createsIssues), ...request };
+  };
+  return {
+    ...{ ...s, f, bot, saveBot, read, start },
+    linked: project,
+    send: (body: unknown) => s.post("chats", body),
+    link: (agentId: string, more: object = {}) => ({
+      ...{ type: "link", id: crypto.randomUUID(), projectId: project.id },
+      ...{ agentId, ...more },
+    }),
+    unlink: (id: string) => ({ type: "unlink", id, projectId: project.id }),
+    chat: async (projectId = project.id) =>
+      (await read()).chats!.find((c) => c.projectId === projectId),
+    async state() {
+      return (await this.chat())?.state.kind;
+    },
+    agent: async (id: string) => (await read()).agents.find((a) => a.id === id),
+    // Another project in the same folder.
+    other(tasks: DuckyProject["tasks"] = { tracker: "github" }): DuckyProject {
+      const [found] = link(f.state.dbPath, [
+        {
+          ...{ name: "Issues", repository: "example/app", sourceId: f.root },
+          ...{ workspaceId: f.root, workspaceName: "Base", tasks },
+        },
+      ]);
+      return found;
+    },
+  };
+}
+
+type World = Awaited<ReturnType<typeof world>>;
+
+const inMain = (f: Fixture, id: string, more: object = {}) =>
+  f.paseoAgent(id, { workspaceId: "base", cwd: f.root, ...more });
+
+// An agent that the owner started in the main folder.
+function talks(f: Fixture, id: string, more: object = {}) {
+  const agent = inMain(f, id, more);
+  f.paseo.agents.push(agent);
+  return agent;
+}
+
+// The tool lists the agent of a start that it did not confirm.
+const appears = (
+  f: Fixture,
+  tool: OrchestratorId,
+  id: string,
+  start: string,
+) =>
+  tool === "paseo"
+    ? f.paseo.agents.push(inMain(f, id, { labels: { ducky: start } }))
+    : f.orca.rows[0].agents.push(f.orcaAgent(id));
+
+const inAttention = async (w: World) =>
+  queue(await w.read())
+    .flatMap(({ entry }) => (entry.kind === "Agent" ? [entry.value.id] : []))
+    .sort();
+
+// Runs when Orca reads its accounts again, because the turn of a start came. It read
+// them before to check the choice.
+function onTurn(f: Fixture, act: () => unknown) {
+  const { run } = f.orca;
+  let reads = 0;
+  f.orca.run = async (args) => {
+    if (args[0] === "account" && ++reads === 2) await act();
+    return run(args);
+  };
+}
+
+for (const orchestrator of tools)
+  test(`A ${orchestrator} conversation starts in the main folder, whatever is there`, async (t) => {
+    const f = fixture();
+    writeFileSync(join(f.root, "draft.txt"), "not finished");
+    talks(f, "busy", { status: "running" });
+    f.orca.rows[0].agents.push(f.orcaAgent("busy-too", true));
+    const w = await world(t, f);
+    const value = w.start({ orchestrator });
+    const { status, body } = await w.send(value);
+    assert.deepEqual([status, body.assignment.status], [200, "started"]);
+    // The only command that changes something. It makes no worktree and no branch.
+    assert.deepEqual(f.state.writes, [
+      orchestrator === "paseo"
+        ? [
+            ...["run", "--json", "--no-wait", "--provider", "codex"],
+            ...["--workspace", "base", "--label", "ducky=" + value.id],
+            ...["--title", "Project chat · Input", "--", value.prompt],
+          ]
+        : [
+            ...["agent", "launch", "--agent", "codex"],
+            ...["--worktree", "path:" + f.root, "--surface", "chat"],
+            ...["--prompt", value.prompt],
+          ],
+    ]);
+    assert.deepEqual(await w.chat(), {
+      ...{ id: value.id, projectId: w.projectId, orchestrator },
+      state: { kind: "open" },
+    });
+    const agent = await w.agent("new-1");
+    assert.deepEqual(
+      [agent?.chat, agent?.progress],
+      [w.projectId, { kind: "chat" }],
+    );
+    // The page of the project has it too, although its workspace is another one.
+    const { agents } = await w.project();
+    assert.equal(agents.find((a) => a.id === "new-1")?.chat, w.projectId);
+  });
+
+test("Paseo opens the main folder first when it does not have it", async (t) => {
+  const f = fixture();
+  const { paseo, root, state } = f;
+  const [main] = paseo.workspaces.splice(0, 1);
+  const { run } = paseo;
+  const opened: string[][] = [];
+  paseo.run = async (args) => {
+    if (args[0] !== "workspace" || args[1] !== "create") return run(args);
+    opened.push(args);
+    paseo.workspaces.push(main);
+    return { isolation: "local", name: "App" } as never;
+  };
+  const w = await world(t, f);
+  const { status } = await w.send(w.start());
+  assert.equal(status, 200);
+  assert.deepEqual(
+    opened.map((args) => [
+      args[args.indexOf("--isolation") + 1],
+      args[args.indexOf("--path") + 1],
+    ]),
+    [["local", root]],
+  );
+  assert.equal(state.writes.length, 1);
+  assert.equal(await w.state(), "open");
+});
+
+test("Two clicks start one conversation", async (t) => {
+  const w = await world(t);
+  const value = w.start();
+  const same = await Promise.all([w.send(value), w.send(value)]);
+  assert.deepEqual(
+    same.map(({ status, body }) => [status, body.assignment?.agentId]),
+    [
+      [200, "new-1"],
+      [200, "new-1"],
+    ],
+  );
+  // Two devices that both show the first one replace it once.
+  const replaces = value.id;
+  const both = await Promise.all([
+    w.send(w.start({ replaces })),
+    w.send(w.start({ replaces })),
+  ]);
+  assert.deepEqual(both.map((r) => r.status).sort(), [200, 409]);
+  assert.equal(w.f.state.writes.length, 2);
+  // An ID is only for one request, also once its conversation was replaced.
+  const { chats } = await w.read();
+  const now = chats![0].id;
+  const reused = { ...value, id: now, replaces: undefined };
+  assert.equal((await w.send(reused)).status, 409);
+  assert.equal((await w.send({ ...value, replaces: now })).status, 409);
+  assert.equal(w.f.state.writes.length, 2);
+});
+
+for (const orchestrator of tools)
+  test(`A ${orchestrator} start without an answer is not repeated, and is found later`, async (t) => {
+    const w = await world(t);
+    const { state } = w.f;
+    state.lists = false;
+    state.fails = true;
+    const value = w.start({ orchestrator });
+    const first = await w.send(value);
+    assert.deepEqual(
+      [first.status, first.body.assignment.status],
+      [200, "uncertain"],
+    );
+    assert.equal(await w.state(), "unconfirmed");
+    // The same click again, and another one that does not know about it.
+    assert.equal((await w.send(value)).body.assignment.status, "uncertain");
+    assert.equal((await w.send(w.start({ orchestrator }))).status, 409);
+    assert.equal(state.writes.length, 1);
+    appears(w.f, orchestrator, "late", value.id);
+    assert.equal(await w.state(), "open");
+    assert.equal((await w.agent("late"))?.chat, w.projectId);
+    assert.equal((await w.send(value)).body.assignment.agentId, "late");
+    assert.equal(state.writes.length, 1);
+  });
+
+test("The owner can start another one when a start was not confirmed", async (t) => {
+  const w = await world(t);
+  w.f.state.lists = false;
+  w.f.state.fails = true;
+  const lost = w.start();
+  await w.send(lost);
+  Object.assign(w.f.state, { lists: true, fails: false });
+  const { status } = await w.send(w.start({ replaces: lost.id }));
+  assert.equal(status, 200);
+  assert.equal((await w.agent("new-2"))?.chat, w.projectId);
+  // The first one did start. It is an agent like the others.
+  appears(w.f, "paseo", "late", lost.id);
+  const late = await w.agent("late");
+  assert.ok(late && !late.chat);
+});
+
+test("A start that waits for its turn is not called unconfirmed", async (t) => {
+  const w = await world(t);
+  let open = () => {};
+  w.f.state.gate = new Promise((resolve) => (open = resolve));
+  const starting = w.send(w.start());
+  while (!w.f.state.writes.length)
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  const meanwhile = await w.state();
+  open();
+  assert.equal((await starting).status, 200);
+  assert.equal(meanwhile, "starting");
+  assert.equal(await w.state(), "open");
+});
+
+test("A start that reached no agent keeps the earlier conversation, and can be tried again", async (t) => {
+  const f = fixture();
+  talks(f, "first");
+  onTurn(f, () => {
+    throw Error("secret");
+  });
+  const w = await world(t, f);
+  const first = w.link("first");
+  assert.equal((await w.send(first)).status, 200);
+  const next = w.start({ orchestrator: "orca", replaces: first.id });
+  const refused = await w.send(next);
+  assert.equal(refused.status, 409);
+  assert.match(refused.body.error, /started nothing/);
+  assert.equal((await w.chat())?.id, first.id);
+  assert.equal((await w.agent("first"))?.chat, w.projectId);
+  assert.equal((await w.send(next)).status, 200);
+  assert.equal((await w.chat())?.id, next.id);
+  assert.equal(f.state.writes.length, 1);
+});
+
+test("A project that is removed while a start waits gets no conversation", async (t) => {
+  const f = fixture();
+  let remove = async () => {};
+  onTurn(f, () => remove());
+  const w = await world(t, f);
+  remove = async () => {
+    await w.post("projects/remove", { sourceId: f.root });
+  };
+  const { status } = await w.send(w.start({ orchestrator: "orca" }));
+  assert.equal(status, 409);
+  assert.deepEqual(w.f.state.writes, []);
+});
+
+test("A linked conversation gets no message", async (t) => {
+  const f = fixture();
+  talks(f, "mine", { status: "running" });
+  f.orca.rows[0].agents.push(f.orcaAgent("orca-one"));
+  const w = await world(t, f);
+  const value = w.link("mine");
+  assert.equal((await w.send(value)).status, 200);
+  // The answer was lost, so the page sends it again.
+  assert.equal((await w.send(value)).status, 200);
+  assert.equal((await w.send({ ...value, agentId: "orca-one" })).status, 409);
+  assert.equal((await w.agent("mine"))?.chat, w.projectId);
+  const next = w.link("orca-one", { replaces: value.id });
+  assert.equal((await w.send(next)).status, 200);
+  assert.deepEqual(await w.chat(), {
+    ...{ id: next.id, projectId: w.projectId, orchestrator: "orca" },
+    state: { kind: "open" },
+  });
+  assert.deepEqual(f.state.writes, []);
+});
+
+test("Only a listed conversation in the main folder of this project can be linked", async (t) => {
+  const f = fixture();
+  f.paseo.agents.push(f.paseoAgent("in-worktree"));
+  talks(f, "theirs");
+  const w = await world(t, f);
+  const other = w.other();
+  const taken = w.link("theirs", { projectId: other.id });
+  assert.equal((await w.send(taken)).status, 200);
+  const refusal = async (id: string) => {
+    const { status, body } = await w.send(w.link(id));
+    return [status, body.error];
+  };
+  assert.deepEqual(await refusal("in-worktree"), [
+    409,
+    "This conversation is not in the main folder of this project. Choose another one.",
+  ]);
+  assert.deepEqual(await refusal("theirs"), [
+    409,
+    "This is the conversation of another project. Unlink it there first.",
+  ]);
+  assert.equal((await refusal("unknown"))[0], 404);
+  f.state.paseoDown = true;
+  assert.equal((await refusal("theirs"))[0], 502);
+  assert.equal(await w.chat(), undefined);
+});
+
+test("Two projects with one folder have their own conversations", async (t) => {
+  const w = await world(t);
+  const other = w.other();
+  const orchestrator = "orca";
+  // This one never started, and the next one must not pass for it.
+  Object.assign(w.f.state, { lists: false, fails: true });
+  await w.send(w.start({ orchestrator }));
+  Object.assign(w.f.state, { lists: true, fails: false });
+  const theirs = w.start({ orchestrator }, other);
+  assert.equal((await w.send(theirs)).status, 200);
+  const chats = async () =>
+    Object.fromEntries(
+      (await w.read()).chats!.map((c) => [c.projectId, c.state.kind]),
+    );
+  assert.deepEqual(await chats(), {
+    [w.projectId]: "unconfirmed",
+    [other.id]: "open",
+  });
+  assert.equal((await w.agent("new-2"))?.chat, other.id);
+  // Also once it is an agent like the others.
+  await w.send({ type: "unlink", id: theirs.id, projectId: other.id });
+  assert.deepEqual(await chats(), { [w.projectId]: "unconfirmed" });
+  talks(w.f, "mine");
+  const { id: replaces } = (await w.chat())!;
+  assert.equal((await w.send(w.link("mine", { replaces }))).status, 200);
+  const shown = async (id: string) =>
+    (await w.project(id)).agents.map((a) => a.id);
+  assert.deepEqual(await shown(w.projectId), ["mine"]);
+  // Its workspace is the main folder, so it has every other agent there.
+  assert.deepEqual(await shown(other.id), ["new-2"]);
+});
+
+test("Replacing and unlinking stop nothing, and leave an agent like the others", async (t) => {
+  const f = fixture();
+  talks(f, "first", { status: "done", labels: { asana: "42" } });
+  const w = await world(t, f);
+  const first = w.link("first");
+  await w.send(first);
+  assert.equal((await w.agent("first"))?.taskId, undefined);
+  const second = w.start({ replaces: first.id });
+  await w.send(second);
+  const before = await w.agent("first");
+  assert.deepEqual([before?.chat, before?.taskId], [undefined, "42"]);
+  // A page that is late must not take the new one away.
+  assert.equal((await w.send(w.unlink(first.id))).status, 200);
+  assert.equal((await w.chat())?.id, second.id);
+  // It needs no tool.
+  Object.assign(f.state, { paseoDown: true, orcaDown: true });
+  for (let i = 0; i < 2; i++)
+    assert.equal((await w.send(w.unlink(second.id))).status, 200);
+  Object.assign(f.state, { paseoDown: false, orcaDown: false });
+  assert.equal(await w.chat(), undefined);
+  const after = await w.agent("new-1");
+  assert.deepEqual(
+    [after?.chat, after?.progress?.kind],
+    [undefined, "working"],
+  );
+  assert.deepEqual(
+    f.state.writes.map(([command]) => command),
+    ["run"],
+  );
+  // Its bot is still known.
+  assert.equal(
+    (await w.read()).assignments!.find((a) => a.agentId === "new-1")?.botId,
+    w.bot.id,
+  );
+});
+
+test("The button says when a conversation is gone, and when nobody can tell", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const w = await world(t);
+  const { paseo, state } = w.f;
+  state.lists = false;
+  const value = w.start();
+  await w.send(value);
+  assert.equal(await w.state(), "starting");
+  t.mock.timers.tick(6 * minute);
+  assert.equal(await w.state(), "gone");
+  // Ducky keeps the link, so it is back when the tool lists it again.
+  const agent = inMain(w.f, "new-1", { labels: { ducky: value.id } });
+  paseo.agents.push(agent);
+  assert.equal(await w.state(), "open");
+  // One failure proves nothing.
+  state.paseoDown = true;
+  assert.equal(await w.state(), "open");
+  assert.deepEqual((await w.chat())?.state, {
+    kind: "unchecked",
+    reason: "Paseo did not answer.",
+  });
+  state.paseoDown = false;
+  paseo.agents = [];
+  assert.equal(await w.state(), "gone");
+  // The tool answers, but does not show the project any more.
+  paseo.projects = paseo.projects.slice(1);
+  paseo.workspaces = paseo.workspaces.slice(2);
+  assert.deepEqual((await w.chat())?.state, {
+    kind: "unchecked",
+    reason: "Paseo does not list this project.",
+  });
+});
+
+test("A conversation asks for nobody, and unlinking it is not news", async (t) => {
+  const f = fixture();
+  const chat = talks(f, "chat", { status: "running" });
+  const usual = talks(f, "usual", { status: "running" });
+  const w = await world(t, f);
+  const value = w.link("chat");
+  await w.send(value);
+  await w.observe();
+  const news = async () => {
+    await w.observe();
+    return (await w.read()).activity!.map((a) => a.item);
+  };
+  const change = (status: string) => {
+    const updatedAt = new Date().toISOString();
+    for (const agent of [chat, usual])
+      Object.assign(agent, { status, updatedAt });
+  };
+  change("waiting");
+  assert.deepEqual(await news(), ["Agent:usual"]);
+  assert.deepEqual(await inAttention(w), ["usual"]);
+  // The page shows it beside the button.
+  assert.equal((await w.agent("chat"))?.status, "waiting");
+  change("failed");
+  assert.deepEqual(await news(), ["Agent:usual", "Agent:usual"]);
+  assert.deepEqual(await inAttention(w), ["usual"]);
+  await w.send(w.unlink(value.id));
+  assert.deepEqual(await news(), ["Agent:usual", "Agent:usual"]);
+  assert.deepEqual(await inAttention(w), ["chat", "usual"]);
+});
+
+test("The work in the main folder is not the work of the conversation", async (t) => {
+  const f = fixture();
+  writeFileSync(join(f.root, "draft.txt"), "not finished");
+  talks(f, "chat", { updatedAt: "2026-01-02" });
+  const w = await world(t, f);
+  const value = w.link("chat");
+  const facts = async (id: string) => {
+    const agent = await w.agent(id);
+    return [agent?.progress?.kind, agent?.unpushed?.files];
+  };
+  assert.deepEqual(await facts("chat"), ["not-pushed", 1]);
+  await w.send(value);
+  assert.deepEqual(await facts("chat"), ["chat", undefined]);
+  // It is still the work of an agent that worked there before.
+  talks(f, "writer", { updatedAt: "2026-01-01" });
+  assert.deepEqual(await facts("writer"), ["not-pushed", 1]);
+  assert.deepEqual(await facts("chat"), ["chat", undefined]);
+});
+
+test("A conversation is about no task and no pull request, whatever names one", async (t) => {
+  const f = fixture();
+  const launch = crypto.randomUUID();
+  const branch = "ducky/" + launch;
+  // The owner left the main folder on the branch of a pull request.
+  f.git(f.root, "checkout", "-q", "-b", branch);
+  f.pr.branch = branch;
+  Object.assign(f.orca.rows[0], { branch: "refs/heads/" + branch });
+  f.orca.rows[0].agents.push(f.orcaAgent("branch"));
+  talks(f, "title", { name: "PR #7 of a task", labels: { asana: "42" } });
+  const w = await world(t, f);
+  const links = async (id: string, of?: string) => {
+    const { agents } = of ? await w.project(of) : await w.read();
+    const agent = agents.find((a) => a.id === id)!;
+    return {
+      ...{ task: agent.taskId, tasks: agent.taskLinks?.length },
+      ...{ number: agent.prNumber, pulls: agent.branchPRs?.length },
+      ...{ launch: agent.launchId, reusable: agent.reusable },
+      repository: agent.branchRepository,
+    };
+  };
+  const usual = {
+    ...{ tasks: 1, number: 7, pulls: 1 },
+    repository: "example/app",
+  };
+  const onBranch = await links("branch");
+  assert.deepEqual(onBranch, {
+    ...{ ...usual, task: undefined, launch, reusable: true },
+  });
+  assert.deepEqual(await links("title"), {
+    ...{ ...usual, task: "42", launch: undefined, reusable: true },
+  });
+  let replaces: string | undefined;
+  for (const id of ["branch", "title"]) {
+    const value = w.link(id, { replaces });
+    assert.equal((await w.send(value)).status, 200);
+    replaces = value.id;
+    for (const of of [undefined, w.projectId])
+      assert.deepEqual(await links(id, of), {
+        ...{ task: undefined, tasks: undefined, number: undefined },
+        ...{ pulls: undefined, launch: undefined, reusable: false },
+        repository: undefined,
+      });
+  }
+  assert.deepEqual(await links("branch"), onBranch);
+});
+
+test("A conversation is never cleared or given other work", async (t) => {
+  const f = fixture();
+  const w = await world(t, f);
+  const other = w.other();
+  talks(f, "chat", { status: "failed", labels: { asana: "42" } });
+  const value = w.link("chat", { projectId: other.id });
+  await w.send(value);
+  // A review of the same task, which clears the agents that ended before.
+  assert.equal((await w.launch(await w.request())).status, 200);
+  assert.equal((await w.agent("chat"))?.cleared, undefined);
+  Object.assign(f.paseo.agents[0], { status: "idle" });
+  f.paseo.agents.length = 1;
+  const free = async () =>
+    eligibleAgents(await w.project(other.id), other.id).map((a) => a.id);
+  assert.deepEqual(await free(), []);
+  const given = await w.request({
+    ...{ projectId: other.id, existingAgentId: "chat", worktreeId: undefined },
+    ...{ prNumber: undefined, revision: undefined, profile: "investigator" },
+  });
+  assert.equal((await w.launch(given)).status, 409);
+  const plan = await w.post("plans", {
+    type: "create",
+    request: await w.request({
+      ...{ worktreeId: undefined, account: "codex", profile: "investigator" },
+      ...{ prNumber: undefined, revision: undefined },
+    }),
+    condition: { type: "agent", id: "chat" },
+  });
+  assert.equal(plan.status, 409);
+  assert.match(plan.body.error, /conversation of a project/);
+  await w.send({ type: "unlink", id: value.id, projectId: other.id });
+  assert.deepEqual(await free(), ["chat"]);
+});
+
+test("Conversations take no place of the agents that Ducky starts by itself", () => {
+  const stores = openStores();
+  const project: DuckyProject = {
+    ...{ id: crypto.randomUUID(), name: "App", repository: "example/app" },
+    ...{ sourceId: "/app", workspaceId: "/app", workspaceName: "Base" },
+    tasks: { tracker: "github" },
+  };
+  stores.projects.save(project);
+  const slots = createSlots(stores);
+  const catalog = { agents: [], working: [], errors: [], absent: [] };
+  const fill = (planned?: true) => {
+    for (let i = 0; i < planLimits.running; i++)
+      stores.projects.reserve(
+        {
+          ...{ requestId: crypto.randomUUID(), projectId: project.id, planned },
+          ...{ profile: planned ? "auto" : "project-chat", provider: "codex" },
+          ...{ orchestrator: "paseo", worktreeId: "/app", status: "started" },
+          createdAt: new Date().toISOString(),
+        },
+        "",
+      );
+    return slots.held(catalog as unknown as Catalog, "");
+  };
+  assert.equal(fill(), undefined);
+  assert.equal(fill(true), noRoom);
+  stores.close();
+});
+
+test("The switch of the bot decides if the prompt allows an issue, never for Asana", async (t) => {
+  const w = await world(t);
+  const issues = w.other();
+  const allowed = () => w.start({}, issues, true);
+  // Nobody can send a permission that the bot does not have.
+  assert.equal((await w.send(allowed())).status, 409);
+  await w.saveBot({ createsIssues: true });
+  assert.equal((await w.send(w.start({}, issues))).status, 409);
+  assert.equal((await w.send(allowed())).status, 200);
+  assert.match(w.f.state.writes[0].at(-1)!, /You may create or edit an issue/);
+  // This one has its tasks in Asana, and the same bot.
+  assert.equal((await w.send(w.start({}, w.linked, true))).status, 409);
+  assert.equal((await w.send(w.start())).status, 200);
+  assert.match(w.f.state.writes[1].at(-1)!, /Never create or edit an issue/);
+});
+
+test("A start needs a bot of this job, as the form showed it", async (t) => {
+  const w = await world(t);
+  const seen = w.start();
+  await w.saveBot({ instructions: "Answer in French." });
+  assert.equal((await w.send(seen)).status, 409);
+  const reviewer = { ...w.bot, id: crypto.randomUUID(), name: "Reviewer" };
+  await w.post("bots", {
+    type: "save",
+    bots: [{ ...reviewer, job: "reviewer" }],
+  });
+  const { instructions } = reviewer;
+  const wrong = w.start({ bot: { id: reviewer.id, instructions } });
+  assert.equal((await w.send(wrong)).status, 409);
+  const { bot: _, ...without } = w.start();
+  assert.equal((await w.send(without)).status, 400);
+  assert.deepEqual(w.f.state.writes, []);
+  assert.equal(await w.chat(), undefined);
+});
+
+test("Nothing else starts an agent that talks about the project", async (t) => {
+  const w = await world(t);
+  const only = [
+    400,
+    "Open this conversation with Project chat, on the page of the project.",
+  ];
+  const request: LaunchRequest = {
+    ...{ requestId: crypto.randomUUID(), orchestrator: "paseo" },
+    ...{ projectId: w.projectId, taskId: "42", provider: "codex" },
+    ...{ account: "codex", profile: "project-chat", instructions: "" },
+  };
+  const { projectId: _, ...task } = request;
+  const run: GlobalRequest = { ...task };
+  const approved = { ...request, prompt: "Talk" };
+  for (const [route, body] of [
+    ["launch", approved],
+    ["action", { type: "start", ...run, prompt: globalPrompt(run) }],
+    [
+      "plans",
+      {
+        ...{ type: "create", request: approved },
+        condition: { type: "task", id: "43" },
+      },
+    ],
+  ] as const) {
+    const { status, body: answer } = await w.post(route, body);
+    assert.deepEqual([status, answer.error], only, route);
+  }
+  assert.deepEqual(w.f.state.writes, []);
+});

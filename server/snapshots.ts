@@ -16,6 +16,7 @@ import { type Unsent } from "../shared/schema/publish.ts";
 import { snapshot, type Snapshot } from "../shared/schema/snapshot.ts";
 import { showRun } from "../shared/workflows.ts";
 import { type Agents } from "./agents.ts";
+import { type Chats } from "./chats.ts";
 import { connect, localReferences } from "./connections.ts";
 import { readFindings } from "./findings.ts";
 import { linkableSources, originProblem } from "./linked.ts";
@@ -37,6 +38,7 @@ export function createSnapshots(
   services: Services,
   stores: Stores,
   { isTask, assignedAgents, linkedAgents }: Agents,
+  chats: Pick<Chats, "shown">,
   csrf: string,
 ) {
   const {
@@ -148,12 +150,7 @@ export function createSnapshots(
   ): Promise<Snapshot> {
     const inventory = await describeAgents(catalog, project.sourceId);
     const assignments = projects.assignments(project.id);
-    const rows = assignedAgents(
-      inventory,
-      assignments,
-      catalog,
-      project.workspaceId,
-    );
+    const rows = assignedAgents(inventory, assignments, catalog, project);
     const isClean = older
       ? await readClean(catalog, project.sourceId, rows).catch(() => undefined)
       : undefined;
@@ -371,6 +368,7 @@ export function createSnapshots(
       agents: progress.apply({ ...result, agents }, checked, runs),
       workflows: { saved: workflows.list(), runs },
       // Read last, so that a refresh after a change has them.
+      chats: chats.shown(catalog, visible),
       bots: bots.list(),
       suggestions: bots.suggestions(),
     });

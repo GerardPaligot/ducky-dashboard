@@ -5,6 +5,7 @@ import { Age } from "./components/Age.tsx";
 import { CleanUpOffer } from "./components/CleanUpOffer.tsx";
 import { Header } from "./components/Header.tsx";
 import { LatestUpdates } from "./components/LatestUpdates.tsx";
+import { ProjectChat } from "./components/ProjectChat.tsx";
 import { Sidebar } from "./components/Sidebar.tsx";
 import { Busy } from "./components/TaskState.tsx";
 import { Empty } from "./components/ui.tsx";
@@ -224,13 +225,16 @@ export function App() {
             <div className="heading">
               <h1 className="break-anywhere">{project?.name ?? page}</h1>
               {projectId && (
-                <button
-                  className="secondary shrink-0"
-                  onClick={() => go("Projects")}
-                >
-                  <ArrowLeft />
-                  All projects
-                </button>
+                <div className="flex flex-wrap gap-2">
+                  {project && <ProjectChat project={project} />}
+                  <button
+                    className="secondary shrink-0"
+                    onClick={() => go("Projects")}
+                  >
+                    <ArrowLeft />
+                    All projects
+                  </button>
+                </div>
               )}
               {view.filter && filter.input}
             </div>

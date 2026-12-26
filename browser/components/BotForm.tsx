@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { chatJob } from "../../shared/chat.ts";
 import { pictures, nameLimit, type Bot } from "../../shared/schema/bots.ts";
 import { instructionLimit } from "../../shared/schema/launch.ts";
 import {
@@ -56,7 +57,9 @@ export function BotForm({
   const [touched, setTouched] = useState({ name: !!bot, picture: !!bot });
   const [instructions, setInstructions] = useState(bot?.instructions ?? "");
   const [posting, setPosting] = useState(bot?.comments ?? true);
+  const [createsIssues, setCreatesIssues] = useState(!!bot?.createsIssues);
   const postable = canPost(job);
+  const chats = job === chatJob;
   const commenting = useCommenter(project.id, postable);
   const choice = useAgentChoice({
     tools,
@@ -96,6 +99,7 @@ export function BotForm({
           settings,
           instructions,
           comments: postable && posting,
+          createsIssues: (chats && createsIssues) || undefined,
         },
       ],
     });
@@ -157,6 +161,23 @@ export function BotForm({
             {posting && <CommenterNote {...commenting} />}
           </>
         )}
+        {chats && project.tasks.tracker === "github" && (
+          <>
+            <label className="related-option">
+              <input
+                type="checkbox"
+                checked={createsIssues}
+                onChange={(e) => setCreatesIssues(e.target.checked)}
+              />
+              Can create issues
+            </label>
+            <small>
+              {createsIssues
+                ? "Its prompt allows it to create or edit an issue only after you say yes to its text."
+                : "It gives you the text of an issue, and creates nothing."}
+            </small>
+          </>
+        )}
         <label>
           Instructions of this bot (optional)
           <textarea
@@ -172,8 +193,14 @@ export function BotForm({
             write it here.
           </small>
         )}
-        <p className="muted">
-          {concurrency}
+        {chats && (
+          <small className="mb-3">
+            Say what this conversation is for in this project. A project has one
+            at a time.
+          </small>
+        )}
+        <p className="muted empty:hidden">
+          {!chats && concurrency}
           {bot &&
             " A change applies to the next starts. It changes no running agent and no planned agent."}
         </p>

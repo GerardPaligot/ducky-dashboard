@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { createAgents } from "./agents.ts";
+import { createChats } from "./chats.ts";
 import { createWorktreeCheck } from "./checks.ts";
 import { listWorktrees, removeWorktree } from "./cleanup.ts";
 import { findLinked, trackProblems, withLinkedOrigins } from "./linked.ts";
@@ -28,6 +29,7 @@ export function createContext(services: Services, publicOrigin?: string) {
   const stores = openStores(services.dbPath);
   const { bots, devices, plans, projects, tools, workflows } = stores;
   const slots = createSlots(stores);
+  const chats = createChats(stores);
   const memory = createMemory();
   // The tools that its workflows use, also for what the owner started on their pull
   // requests.
@@ -61,7 +63,7 @@ export function createContext(services: Services, publicOrigin?: string) {
       tools,
     });
     trackProblems(projects, catalog, toolsOf, services.failures);
-    return catalog;
+    return { ...catalog, agents: chats.mark(catalog.agents) };
   };
   // Only what the tools and Git answer now. Every action uses it.
   const directory = () => read(services.orchestrators);
@@ -75,8 +77,8 @@ export function createContext(services: Services, publicOrigin?: string) {
         (root) => projects.list().find((p) => p.sourceId === root)?.repository,
       ),
     );
-  const agents = createAgents(projects);
-  const snapshots = createSnapshots(services, stores, agents, csrf);
+  const agents = createAgents(projects, chats.mark);
+  const snapshots = createSnapshots(services, stores, agents, chats, csrf);
   // A linked project to read only, so an outage does not hide it.
   async function viewProject(id: string) {
     const catalog = await view();
@@ -128,6 +130,7 @@ export function createContext(services: Services, publicOrigin?: string) {
   return {
     ...stores,
     ...agents,
+    chatOwners: chats.owners,
     lastKnown: snapshots.lastKnown,
     projectSnapshot: snapshots.projectSnapshot,
     overview,

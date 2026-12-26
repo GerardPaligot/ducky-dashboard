@@ -1,0 +1,59 @@
+.project-chat {
+  display: flex;
+}
+.project-chat > .secondary + .secondary {
+  border-left: none;
+  border-radius: 0 6px 6px 0;
+}
+.project-chat > .secondary:has(+ .secondary) {
+  border-radius: 6px 0 0 6px;
+}
+.chat-sign {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.menu {
+  min-width: 170px;
+  padding: 4px;
+  border: 1px solid var(--stroke);
+  border-radius: 8px;
+  background: var(--card);
+  box-shadow: 0 8px 32px #0003;
+}
+.menu [role="menuitem"] {
+  padding: 8px 10px;
+  border-radius: 5px;
+  color: var(--mid);
+  cursor: pointer;
+}
+.menu [data-highlighted] {
+  outline: none;
+  color: var(--text);
+  background: var(--select);
+}
+.chat-list {
+  margin: 8px 0 12px;
+}
+.launch-form .chat-list label {
+  display: flex;
+  margin: 0;
+}
+.launch-form .chat-list label + label {
+  border-top: 1px solid var(--stroke);
+}
+.chat-list label:has(:disabled) b {
+  color: var(--dim);
+}
+.chat-list :is(b, small) {
+  white-space: normal;
+}
+@media (max-width: 670px) {
+  .heading:has(.project-chat) {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .heading:has(.project-chat) h1 {
+    width: 100%;
+  }
+}

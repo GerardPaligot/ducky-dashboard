@@ -22,7 +22,9 @@ export function AgentTasks({ agent, data }: { agent: Agent; data: Snapshot }) {
               {data.tasks.find((t) => t.id === id)?.title ?? taskName(id)}
             </span>
           ))
-        : "No linked task"}
+        : agent.chat
+          ? "About the project"
+          : "No linked task"}
     </span>
   );
 }

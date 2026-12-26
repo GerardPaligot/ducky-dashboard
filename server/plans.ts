@@ -400,6 +400,14 @@ export function createPlanner(
         JSON.stringify(old.bot) === JSON.stringify(request.bot),
     });
     if (checked.status !== 200) return checked;
+    if (
+      condition.type === "agent" &&
+      catalog.agents.some((a) => a.id === condition.id && a.chat)
+    )
+      return failure(
+        409,
+        "This agent is the conversation of a project. Choose something else to wait for.",
+      );
     const work = await checkWork(request, catalog);
     const refuse = (verdict: Verdict) =>
       verdict.kind === "waiting"

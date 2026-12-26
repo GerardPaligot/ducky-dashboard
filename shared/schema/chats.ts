@@ -1,0 +1,64 @@
+import { z } from "zod";
+import { accountId } from "./accounts.ts";
+import { resourceId, text } from "./basics.ts";
+import {
+  instructionLimit,
+  instructions,
+  launchedBot,
+  launchSettings,
+  promptLimit,
+} from "./launch.ts";
+import { orchestratorId } from "./tools.ts";
+
+// The current conversation of a project. Its agent has the project in `chat`.
+export const chat = z.object({
+  // A new one for each start and each link.
+  id: z.uuid(),
+  projectId: text,
+  orchestrator: orchestratorId,
+  state: z.discriminatedUnion("kind", [
+    z.object({ kind: z.literal("open") }),
+    // It started, and its tool does not list it yet.
+    z.object({ kind: z.literal("starting") }),
+    // Nobody knows if it started. Ducky does not start another one by itself.
+    z.object({ kind: z.literal("unconfirmed") }),
+    // The tool did not answer. The agent can still be listed, as it was before.
+    z.object({ kind: z.literal("unchecked"), reason: text }),
+    // The tool answered without it, so it was archived or deleted there.
+    z.object({ kind: z.literal("gone") }),
+  ]),
+});
+
+export type Chat = z.infer<typeof chat>;
+
+const next = {
+  id: z.uuid(),
+  projectId: z.uuid(),
+  // The conversation that the page showed. Ducky refuses the change if the project has
+  // another one now, so two devices never start two.
+  replaces: z.uuid().optional(),
+};
+
+export const chatRequest = z.discriminatedUnion("type", [
+  z.strictObject({
+    type: z.literal("start"),
+    ...next,
+    orchestrator: orchestratorId,
+    ...launchSettings.shape,
+    account: accountId.optional(),
+    bot: launchedBot,
+    // The first question. Empty when the owner has none.
+    instructions: instructions.max(instructionLimit.project),
+    prompt: text.min(1).max(promptLimit.project),
+  }),
+  z.strictObject({ type: z.literal("link"), ...next, agentId: resourceId }),
+  z.strictObject({
+    type: z.literal("unlink"),
+    id: z.uuid(),
+    projectId: z.uuid(),
+  }),
+]);
+
+export type ChatRequest = z.infer<typeof chatRequest>;
+
+export type ChatStart = Extract<ChatRequest, { type: "start" }>;

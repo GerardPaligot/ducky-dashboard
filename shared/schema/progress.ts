@@ -16,6 +16,8 @@ export const progress = z.discriminatedUnion("kind", [
   z.object({
     kind: z.enum([
       "working",
+      // The conversation of a project, whatever it does.
+      "chat",
       "answer",
       // The next step of its workflow takes over.
       "followed",

@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import { deletedBot, namesake, withBots } from "../../shared/bots.ts";
+import { chatJob } from "../../shared/chat.ts";
 import { taskWriters } from "../../shared/launch.ts";
 import {
   bot,
@@ -80,6 +81,15 @@ export function openBots(path: string) {
           raiseFormat(db, 4);
         if (saved.some((b) => b.job === "simplifier" || b.picture === "worm"))
           raiseFormat(db, 5);
+        if (
+          saved.some(
+            (b) =>
+              b.job === chatJob ||
+              b.picture === "duck" ||
+              b.createsIssues !== undefined,
+          )
+        )
+          raiseFormat(db, 6);
         saved.forEach(write);
       });
     },

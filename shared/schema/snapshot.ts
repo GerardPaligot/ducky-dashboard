@@ -3,6 +3,7 @@ import { activity } from "./activity.ts";
 import { agent } from "./agents.ts";
 import { text } from "./basics.ts";
 import { bot, suggestion } from "./bots.ts";
+import { chat } from "./chats.ts";
 import { fix } from "./conflicts.ts";
 import { finding } from "./findings.ts";
 import { issue } from "./issues.ts";
@@ -25,6 +26,8 @@ export const snapshot = z.object({
   assignments: z.array(assignment).optional(),
   // The bots of every project, also the deleted ones. Only the overview has them.
   bots: z.array(bot).optional(),
+  // One at most for each project. Only the overview has them.
+  chats: z.array(chat).optional(),
   csrf: text.optional(),
   // The page shows them in this order.
   errors: z.object({
