@@ -114,7 +114,11 @@ const sha = (...parts: (string | Buffer)[]) => {
 
 const textId = (text: Buffer) => sha(`blob ${text.length}\0`, text);
 
-const later = () => Math.floor(Date.now() / 1000);
+// As Git, which a test can also give a date.
+const later = () => {
+  const { GIT_COMMITTER_DATE: date } = process.env;
+  return Math.floor((date ? Date.parse(date) : Date.now()) / 1000);
+};
 
 const byName = (a: string, b: string) => Buffer.from(a).compare(Buffer.from(b));
 
