@@ -1,3 +1,4 @@
+import { checkout } from "../fixture.ts";
 import { fakeServices } from "../services.fixture.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
@@ -187,7 +188,7 @@ test("A device pairs once, then keeps access until the Mac removes it", async (t
 });
 
 test("Only a paired device can save the default account of a project", async (t) => {
-  const root = "/ducky-test/app";
+  const root = checkout;
   const { mac, device, csrf } = await start(t, publicOrigin, undefined, {
     orchestrators: [
       {
@@ -211,7 +212,7 @@ test("Only a paired device can save the default account of a project", async (t)
       },
     ],
   });
-  await mac.post("/api/selection", { ids: [root], listed: [root] });
+  await mac.post("/api/projects", { sourceId: root });
   const { key } = (await mac.post("/api/devices/key")).json();
   const value = {
     sourceId: root,

@@ -12,7 +12,7 @@ import { type Snapshot } from "../../../shared/schema/snapshot.ts";
 import { issueRepository } from "../../../shared/tasks.ts";
 import { followedAs } from "../../../shared/workflows.ts";
 import { merged, unreadable } from "../data/agents.ts";
-import { notes } from "../data/basics.ts";
+import { repository } from "../data/basics.ts";
 import { findingsIn } from "../findings.ts";
 import { type Route } from "../route.ts";
 import { read } from "../state.ts";
@@ -48,17 +48,26 @@ function labelled(data: Snapshot): Agent[] {
   });
 }
 
-// What the overview shows of the projects that are selected.
+// What the overview shows of the projects in Ducky.
 function overview(): Snapshot {
   const data = withOutage(read());
-  const enabled = data.sources!.filter((p) => p.enabled);
-  const agents = enabled.some((p) => p.id === "mobile") ? labelled(data) : [];
-  const shown = (repository?: string) =>
-    repository !== notes || enabled.some((p) => p.repository === notes);
-  const prs = data.prs.filter((p) => shown(repositoryOf(p.url)));
-  const projects = data.projects!.filter((p) =>
-    enabled.some((e) => e.id === p.sourceId),
+  const inDucky = (id: string) => data.sources!.some((s) => s.id === id);
+  // The pull requests of the followed repository need no project.
+  const shown = (name = repository) =>
+    name === repository || data.sources!.some((s) => s.repository === name);
+  const agents = labelled(data).filter(
+    ({ prRepository, taskId, workspace }) => {
+      const project = data.projects!.find(
+        (p) => p.workspaceId === workspace?.id,
+      );
+      const name = prRepository ?? issueRepository(taskId ?? "") ?? repository;
+      return project
+        ? inDucky(project.sourceId)
+        : data.sources!.some((s) => s.repository === name);
+    },
   );
+  const prs = data.prs.filter((p) => shown(repositoryOf(p.url)));
+  const projects = data.projects!.filter((p) => inDucky(p.sourceId));
   const own = new Set(projects.flatMap(tasksOf).map((t) => t.id));
   const linked = new Set([
     ...agents.flatMap((a) => taskIds(a, data)),
@@ -89,8 +98,11 @@ function overview(): Snapshot {
     activity: visibleActivity(data.activity ?? [], agents),
     projects,
     unavailable: data.projects
-      ?.filter((p) => !enabled.some((e) => e.id === p.sourceId))
-      .map(({ id, name }) => ({ id, name, reason: "disabled" })),
+      ?.filter((p) => !inDucky(p.sourceId))
+      .map(({ id, name, sourceId }) => ({
+        ...{ id, name, sourceId },
+        reason: "removed",
+      })),
   };
 }
 

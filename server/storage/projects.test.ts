@@ -96,6 +96,7 @@ for (const [name, schema, expected] of [
     db.close();
 
     const first = openProjects(path);
+    assert.deepEqual([...first.enabled()], ["/work/app"]);
     assert.deepEqual(first.list(), expected);
     const [launch] = first.assignments(id);
     assert.deepEqual([launch.agentId, launch.taskId], ["agent", "42"]);
@@ -128,7 +129,7 @@ for (const [name, schema, expected] of [
 test("A new database stores each task source and makes no copy", () => {
   const path = file();
   const projects = openProjects(path);
-  projects.select(["/work/app"], []);
+  projects.enable("/work/app");
   for (const project of [backlog, parent, issues]) projects.save(project);
   // A checkout has one project for its issues.
   assert.throws(() =>

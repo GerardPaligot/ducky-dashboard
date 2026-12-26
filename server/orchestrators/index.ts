@@ -406,7 +406,6 @@ export async function discover(
       const project: SourceProject = {
         id,
         name,
-        enabled,
         orchestrators: answers
           .map((a) => a.tool.id)
           .filter((tool) => handles[tool]),
@@ -422,7 +421,7 @@ export async function discover(
         canStart: !!memory.followed && origin?.folder === memory.followed,
       };
       // `unread` when Git could not read its origin.
-      return { project, handles, git: isGit, unread };
+      return { project, enabled, handles, git: isGit, unread };
     }),
   );
   const unread = new Set(
@@ -455,8 +454,8 @@ export async function discover(
         other.workspace.id === agent.workspace.id &&
         ["running", "waiting"].includes(other.status),
     );
-  // Agents of hidden projects count too, and a Paseo agent can work outside its
-  // workspace.
+  // Agents of projects that are not in Ducky count too, and a Paseo agent can work
+  // outside its workspace.
   const working = await Promise.all(
     answers.flatMap(({ agents, busy }) => [
       ...busy,

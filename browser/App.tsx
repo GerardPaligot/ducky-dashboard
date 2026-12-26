@@ -34,8 +34,8 @@ import * as dialogs from "./panels/index.ts";
 
 function pageFromHash(): Page {
   const hash = location.hash.split("/")[0];
-  // The address of a page that was split. Old links still use it.
-  if (hash === "#settings") return "Local projects";
+  // The addresses of pages that are gone. Old links still use them.
+  if (["#local-projects", "#settings"].includes(hash)) return "Projects";
   return pages.find((p) => pageHash(p.name) === hash)?.name ?? "Overview";
 }
 
@@ -147,8 +147,7 @@ export function App() {
     const shortcut = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        if (!shown && !document.querySelector(".project-form"))
-          show({ kind: "search" });
+        if (!shown) show({ kind: "search" });
       }
     };
     window.addEventListener("keydown", shortcut);

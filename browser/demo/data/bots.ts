@@ -1,5 +1,7 @@
 import { type Bot, type Suggestion } from "../../../shared/schema/bots.ts";
 import { profiles } from "../../../shared/schema/profiles.ts";
+import { work } from "./folders.ts";
+import { android } from "./projects.ts";
 
 // The Android project has a team. Notes has none, and the choices of an older
 // version.
@@ -41,7 +43,7 @@ const team: Omit<Bot, "id" | "sourceId" | "comments">[] = [
 export const bots = team.map((bot): Bot => ({
   ...bot,
   id: crypto.randomUUID(),
-  sourceId: "mobile",
+  sourceId: android,
   comments: bot.job === "reviewer",
 }));
 
@@ -54,7 +56,7 @@ const shared: Suggestion["settings"] = {
 };
 
 export const suggestions: Suggestion[] = profiles.map(({ id }) => ({
-  sourceId: "notes",
+  sourceId: work + "/notes",
   job: id,
   settings:
     id === "investigator"

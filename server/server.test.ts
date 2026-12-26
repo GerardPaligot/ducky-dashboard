@@ -1,4 +1,5 @@
 import { checkout as path, paseoProviders } from "./fixture.ts";
+import { enable } from "./prepared.fixture.ts";
 import { fakeServices } from "./services.fixture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -162,7 +163,12 @@ test("Only a same-origin dashboard can launch or stop exact Paseo agents", async
     instructions: "Fix issue",
   };
   const start = { ...request, type: "start", prompt: globalPrompt(request) };
-  assert.equal((await post(start)).status, 403);
+  const early = await post(start);
+  assert.equal(early.status, 403);
+  assert.equal(
+    (await early.json()).error,
+    "Add the project of DUCKY_REPOSITORY to Ducky first.",
+  );
   assert.deepEqual(
     await (
       await fetch(origin + "/api/models?orchestrator=paseo&provider=codex")
@@ -177,14 +183,14 @@ test("Only a same-origin dashboard can launch or stop exact Paseo agents", async
   assert.equal((await post({ type: "stop", id })).status, 404);
   assert.ok(
     (
-      await fetch(origin + "/api/selection", {
+      await fetch(origin + "/api/projects", {
         method: "POST",
         headers: {
           origin,
           "content-type": "application/json",
           "x-ducky-token": csrf,
         },
-        body: JSON.stringify({ ids: [path], listed: [path] }),
+        body: JSON.stringify({ sourceId: path }),
       })
     ).ok,
   );
@@ -259,7 +265,7 @@ test("Only a same-origin dashboard can launch or stop exact Paseo agents", async
   assert.equal(calls.length, 6);
 });
 
-test("Only enabled workspaces can be linked or accessed, including after a server restart", async (t) => {
+test("Only workspaces of projects in Ducky can be linked or accessed, including after a server restart", async (t) => {
   const dbPath = join(
     mkdtempSync(join(tmpdir(), "ducky-projects-")),
     "settings.db",
@@ -349,15 +355,9 @@ test("Only enabled workspaces can be linked or accessed, including after a serve
     workspaceId: path,
     tasks: { tracker: "asana", kind: "task", id: "12" },
   };
-  assert.equal(
-    (await post("selection", { ids: [path], listed: [path] }, "bad")).status,
-    403,
-  );
-  assert.equal(
-    (await post("selection", { ids: ["unknown"], listed: [path] })).status,
-    400,
-  );
-  assert.ok((await post("selection", { ids: [path], listed: [path] })).ok);
+  assert.equal((await post("projects", { sourceId: path }, "bad")).status, 403);
+  assert.equal((await post("projects", { sourceId: "unknown" })).status, 400);
+  assert.ok((await post("projects", { sourceId: path })).ok);
   const snapshot = await (await get()).json();
   assert.equal(snapshot.agents.length, 1);
   assert.equal(snapshot.agents[0].url, undefined);
@@ -434,14 +434,12 @@ test("Only enabled workspaces can be linked or accessed, including after a serve
     "project",
   );
   assert.equal(restored.agents.length, 2);
-  assert.ok((await again.post("selection", { ids: [], listed: [path] })).ok);
+  assert.ok((await again.post("projects/remove", { sourceId: path })).ok);
   const empty = await (await again.get()).json();
   assert.deepEqual(empty.agents, []);
   assert.deepEqual(empty.projects, []);
   assert.equal((await again.get(link)).status, 404);
-  assert.ok(
-    (await again.post("selection", { ids: [path], listed: [path] })).ok,
-  );
+  assert.ok((await again.post("projects", { sourceId: path })).ok);
   assert.equal((await again.get(link)).status, 200);
 });
 
@@ -621,7 +619,7 @@ test("Task launches survive restart, retries, missing confirmations and project 
     return { server, get, post };
   }
   const { get, post, server } = await start();
-  assert.ok((await post("selection", { ids: [path], listed: [path] })).ok);
+  assert.ok((await post("projects", { sourceId: path })).ok);
   const {
     project: { id: projectId },
   } = await (
@@ -820,7 +818,7 @@ test("Task launches survive restart, retries, missing confirmations and project 
     (await (await again.post("launch", retry)).json()).assignment.agentId,
     "agent2",
   );
-  assert.ok((await again.post("selection", { ids: [], listed: [path] })).ok);
+  assert.ok((await again.post("projects/remove", { sourceId: path })).ok);
   assert.equal((await again.post("launch", retry)).status, 404);
   assert.equal(runs.length, 2);
 });
@@ -926,7 +924,6 @@ test("PR-only feedback uses the exact preview for a fresh or eligible existing a
       },
       body: JSON.stringify(body),
     });
-  assert.ok((await post("selection", { ids: [cwd], listed: [cwd] })).ok);
   const {
     project: { id: projectId },
   } = await (
@@ -1095,8 +1092,10 @@ async function bound(tools: Orchestrator[] = [], others: string[] = []) {
   const toolsPR = makePR("example/tools", "42");
   // The real source answers every refresh from one cached array.
   const personal = [makePR("example/checkout", "99")];
+  const dbPath = join(tmp, "ducky.sqlite");
   const server = createDucky({
     ...fakeServices,
+    dbPath,
     orchestrators: [
       createPaseo(async (args) => {
         const option = (name: string) => args[args.indexOf(name) + 1];
@@ -1207,8 +1206,7 @@ async function bound(tools: Orchestrator[] = [], others: string[] = []) {
       },
       body: JSON.stringify(value),
     });
-  const all = [...projects.map((p) => p.path), ...others];
-  await send("selection", { ids: all, listed: all });
+  enable(dbPath, ...projects.map((p) => p.path), ...others);
   const binding = {
     tasks: { tracker: "asana", kind: "project", id: "7" },
     workspaceId: toolsRepo,
@@ -1858,22 +1856,19 @@ test("An assigned PR leaves Overview with its project and reports a failed looku
   assert.ok(failed.errors.github);
   assert.doesNotMatch(JSON.stringify(failed), /secret/);
   f.state.prFails = false;
-  await f.send("selection", { ids: [path], listed: [path, f.toolsRepo] });
+  await f.send("projects/remove", { sourceId: f.toolsRepo });
   assert.deepEqual(await urls(), ["checkout"]);
 });
 
-test("Saving Local projects leaves a project that was not listed selected", async (t) => {
+test("Removing a project leaves the others in Ducky", async (t) => {
   const f = await bound();
   t.after(() => f.server.close());
-  const saved = await f.send("selection", { ids: [], listed: [path] });
-  assert.equal(saved.status, 200);
+  const removed = await f.send("projects/remove", { sourceId: path });
+  assert.equal(removed.status, 200);
   const { sources } = await f.get("snapshot");
   assert.deepEqual(
-    sources.map((s: { name: string; enabled: boolean }) => [s.name, s.enabled]),
-    [
-      ["Checkout", false],
-      ["Tools", true],
-    ],
+    sources.map((s: { name: string }) => s.name),
+    ["Tools"],
   );
 });
 
@@ -1922,7 +1917,8 @@ test("An Asana outage is not reported as a missing task", async (t) => {
 
 test("Upgrading keeps a project that already used its path as its Paseo id", () => {
   const projects = openProjects(":memory:");
-  projects.select(["old", "/work/local"], []);
+  projects.enable("old");
+  projects.enable("/work/local");
   projects.adoptPaths(
     new Map([
       ["old", "/work/app"],

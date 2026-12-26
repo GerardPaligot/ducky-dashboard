@@ -243,7 +243,7 @@ async function world(
     const [from, to] = fails ? [".git", ".away"] : [".away", ".git"];
     renameSync(join(roots[name], from), join(roots[name], to));
   };
-  return { ...ducky, start, state, roots, ids, launchOf, toggleGit };
+  return { ...ducky, start, state, known, roots, ids, launchOf, toggleGit };
 }
 
 const shown = ({ projects = [] }: Snapshot) =>
@@ -326,8 +326,8 @@ describe("Outages", { concurrency: 5 }, () => {
   test("Nothing starts or is linked while Git cannot read the address", async (t) => {
     const w = await world(t);
     // The task then belongs to one project only.
-    const listed = Object.values(w.roots);
-    assert.ok((await w.post("selection", { ids: [w.roots.orca], listed })).ok);
+    for (const sourceId of [w.roots.paseo, w.roots.both])
+      assert.ok((await w.post("projects/remove", { sourceId })).ok);
     const { projectId: _, prompt: __, ...request } = w.launchOf("orca");
     const run = { ...request, type: "start", prompt: globalPrompt(request) };
     const link = {
@@ -426,15 +426,50 @@ describe("Outages", { concurrency: 5 }, () => {
     assert.equal((await w.post("launch", w.launchOf("both"))).status, 409);
   });
 
-  test("The selection can be saved while a tool does not answer", async (t) => {
+  test("A project can be removed while a tool does not answer", async (t) => {
     const w = await world(t);
     w.state.orca = "fails";
-    const { sources = [] } = await w.snapshot();
-    const listed = sources.map((s) => s.id);
-    assert.equal(listed.length, 3);
-    const ids = listed.filter((id) => id !== w.roots.paseo);
-    assert.equal((await w.post("selection", { ids, listed })).status, 200);
-    assert.deepEqual(shown(await w.snapshot()), ["both", "orca"]);
+    const listed = async () =>
+      ((await w.snapshot()).sources ?? []).map((s) => s.id);
+    assert.equal((await listed()).length, 3);
+    // Orca alone knows this one.
+    const removal = { sourceId: w.roots.orca };
+    assert.equal((await w.post("projects/remove", removal)).status, 200);
+    assert.deepEqual(shown(await w.snapshot()), ["both", "paseo"]);
+    assert.deepEqual(await listed(), [w.roots.both, w.roots.paseo].sort());
+  });
+
+  test("A project that no tool lists stays, and says if a tool is silent", async (t) => {
+    const w = await world(t, { without: "paseo" });
+    const sourceOf = (data: Snapshot) =>
+      data.sources?.find((s) => s.id === w.roots.orca);
+    const project = { id: w.roots.orca, repository: "example/orca" };
+    assert.equal(sourceOf(await w.snapshot())?.name, "orca");
+    w.state.orca = "fails";
+    // Also when Ducky starts again, and nothing remembers the last answer.
+    for (const ducky of [w, await w.start()]) {
+      await ducky.snapshot();
+      const { outage, ...silent } = sourceOf(await ducky.snapshot())!;
+      assert.match(outage?.reason ?? "", /^Orca did not answer/);
+      assert.ok(outage?.blocked);
+      assert.deepEqual(silent.orchestrators, []);
+      assert.equal(silent.repository, project.repository);
+    }
+    w.state.orca = "answers";
+    w.known.orca = ["both"];
+    const data = await w.snapshot();
+    assert.deepEqual(sourceOf(data), {
+      ...{ ...project, name: "orca", orchestrators: [] },
+      ...{ workspaceCount: 0, workspaces: [], canStart: false },
+    });
+    assert.deepEqual(
+      data.unavailable?.map((p) => [p.id, p.sourceId, p.reason]),
+      [[w.ids.orca, w.roots.orca, "workspace"]],
+    );
+    // Every page still works with it.
+    for (const path of ["worktrees", "projects/" + w.ids.both])
+      assert.equal((await w.get(path)).status, 200, path);
+    await w.observe();
   });
 
   test("A project is unavailable only when the answer is certain, with its reason", async (t) => {
@@ -474,10 +509,9 @@ describe("Outages", { concurrency: 5 }, () => {
     address("orca");
     assert.deepEqual(shown(await w.snapshot()), ["both", "orca"]);
 
-    const { orca, both } = w.roots;
-    const [listed, ids] = [[orca, both], [both]];
-    assert.ok((await w.post("selection", { ids, listed })).ok);
-    assert.equal(await reasonOf("orca"), "disabled");
+    const removal = { sourceId: w.roots.orca };
+    assert.ok((await w.post("projects/remove", removal)).ok);
+    assert.equal(await reasonOf("orca"), "removed");
     assert.equal((await w.get("projects/" + crypto.randomUUID())).status, 404);
   });
 

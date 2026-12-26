@@ -1,19 +1,19 @@
-import { ArrowRight, FolderCog } from "lucide-react";
+import { ArrowRight, FolderPlus } from "lucide-react";
 import { useDucky } from "../lib/ducky.ts";
 
-// Until a project is selected, there is nothing to follow.
+// Until a project is added, there is nothing to follow.
 export function Welcome() {
-  const { data, go } = useDucky();
-  const { errors, sources } = data;
-  if (sources?.some((p) => p.enabled)) return null;
-  // A tool that does not answer may still know projects.
-  if (!sources?.length && (errors.paseo || errors.orca)) return null;
+  const { data, show } = useDucky();
+  if (data.sources?.length) return null;
   return (
-    <button className="panel welcome" onClick={() => go("Local projects")}>
-      <FolderCog />
+    <button
+      className="panel welcome"
+      onClick={() => show({ kind: "addProject" })}
+    >
+      <FolderPlus />
       <span>
-        <b>Choose projects</b>
-        <small>Include agents and workspaces in Ducky.</small>
+        <b>Add project</b>
+        <small>Choose its folder to follow its agents and tasks.</small>
       </span>
       <ArrowRight className="ml-auto" />
     </button>

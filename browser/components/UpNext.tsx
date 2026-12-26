@@ -15,16 +15,28 @@ const blockedNote = (count: number) =>
 
 // The tasks that the owner can start now, with the reason of their order.
 export function UpNext() {
-  const { data, go, open } = useDucky();
+  const { data, go, open, show } = useDucky();
   const { ready, blocked, incomplete } = upNext(data, useContext(Busy));
-  if (!data.projects?.length && !data.unavailable?.length)
+  if (
+    !data.projects?.length &&
+    !data.unavailable?.some((p) => p.reason !== "removed")
+  )
     return (
       <Section title="Up next" count={0}>
         <Empty>
           Link a project to see which of its tasks to start first.
-          <button className="textbtn mx-auto" onClick={() => go("Projects")}>
-            Open Projects <ArrowRight />
-          </button>
+          {data.sources?.length ? (
+            <button className="textbtn mx-auto" onClick={() => go("Projects")}>
+              Open Projects <ArrowRight />
+            </button>
+          ) : (
+            <button
+              className="textbtn mx-auto"
+              onClick={() => show({ kind: "addProject" })}
+            >
+              Add project <ArrowRight />
+            </button>
+          )}
         </Empty>
       </Section>
     );

@@ -14,7 +14,6 @@ const id = "11111111-1111-4111-8111-111111111111";
 const source = {
   id: "/work/app",
   name: "App",
-  enabled: true,
   canStart: true,
   repository: "example/app",
   workspaceCount: 1,
@@ -95,10 +94,17 @@ try {
           ],
         },
       });
+    if (url.pathname === "/api/folders")
+      return route.fulfill({
+        json: {
+          ...{ id: "/work", name: "~/work" },
+          folders: [{ id: source.id, name: "app", git: true, added: true }],
+        },
+      });
     if (url.pathname === "/api/folder")
       return route.fulfill({
         json: {
-          ...{ id: source.id, name: source.name, enabled: true },
+          ...{ id: source.id, name: source.name, added: true },
           repository: source.repository,
           tools: ["paseo", "orca"].map((id) => ({ id, known: true })),
           workspaces: source.workspaces,
@@ -142,7 +148,6 @@ try {
     });
   });
   const dialog = page.getByRole("dialog");
-  const tool = dialog.getByLabel("Orchestrator");
   const choose = (name) =>
     pick(dialog.getByRole("combobox", { name: "Bot", exact: true }), name);
   const adjust = () => dialog.getByText("Change for this time").click();
@@ -156,7 +161,7 @@ try {
     }
   }
 
-  async function losesOrca(submit, name) {
+  async function losesOrca(submit, name, tool) {
     await tool.selectOption("orca");
     // The form first reads the accounts. A trial click waits for the button.
     await button(submit).click({ trial: true });
@@ -178,26 +183,38 @@ try {
   await button("New agent").click();
   await choose("Builder");
   await adjust();
-  await losesOrca("Launch agent", "launch-tool-missing");
+  await losesOrca(
+    "Launch agent",
+    "launch-tool-missing",
+    dialog.getByLabel("Orchestrator"),
+  );
   await dialog.getByText("Proof", { exact: false }).last().waitFor();
   assert.deepEqual(sent, [["/api/launch", "orca"]]);
 
+  const addProject = async () => {
+    await page.getByRole("button", { name: "Add project" }).click();
+    await dialog.getByRole("button", { name: /^app Git repository/ }).click();
+  };
   await page.goto(base + "/#projects");
   await page.reload();
-  await page.getByRole("button", { name: "Add project" }).first().click();
+  await addProject();
   await dialog.getByLabel("Asana", { exact: true }).check();
   await dialog.getByText("Roadmap").click();
   await dialog.getByLabel("Workspace name").fill("Sample");
-  await losesOrca("Add to Ducky", "project-tool-missing");
+  await losesOrca(
+    "Add",
+    "project-tool-missing",
+    dialog.getByLabel("Agent tool of the worktree"),
+  );
   await dialog.getByText("Proof", { exact: false }).last().waitFor();
   const roadmap = { tracker: "asana", kind: "project", id: "8" };
   assert.deepEqual(sent.at(-1), ["/api/projects", "orca", roadmap]);
 
   searches = 0;
   await page.reload();
-  await page.getByRole("button", { name: "Add project" }).first().click();
-  await dialog.getByText("Issues of example/app").waitFor();
-  await button("Add to Ducky").click();
+  await addProject();
+  await dialog.getByText("Everyone who can see the repository").waitFor();
+  await button("Add").click();
   await dialog.getByText("Proof", { exact: false }).last().waitFor();
   assert.deepEqual(sent.at(-1), [
     "/api/projects",

@@ -24,12 +24,18 @@ export function prepared(name: string, build: (path: string) => void) {
   };
 }
 
+// Puts projects in Ducky without the checks of a request. `folders.test.ts` tests these.
+export function enable(dbPath: string, ...ids: string[]) {
+  const store = openProjects(dbPath);
+  ids.forEach(store.enable);
+  store.close();
+}
+
 // Enables and links projects without the refreshes that each request of the page
 // needs. `server.test.ts` checks these requests. As there, a linked project stays.
 export function link(dbPath: string, projects: Omit<DuckyProject, "id">[]) {
+  enable(dbPath, ...projects.map((p) => p.sourceId));
   const store = openProjects(dbPath);
-  const ids = projects.map((p) => p.sourceId);
-  store.select(ids, ids);
   const linked = projects.map((p): DuckyProject => {
     const known = store
       .all()

@@ -255,9 +255,6 @@ async function serve(t: TestContext, f: Fixture, dbPath?: string) {
       body: JSON.stringify(body),
     });
   const bind = async () => {
-    assert.ok(
-      (await post("selection", { ids: [f.root], listed: [f.root] })).ok,
-    );
     const reply = await post("projects", {
       sourceId: f.root,
       workspaceId: f.root,
@@ -431,7 +428,9 @@ test("One tool down leaves the other usable, except for reuse", async (t) => {
   const updating: Snapshot = await s.get("snapshot");
   assert.match(updating.errors.paseo ?? "", /paseo was not found/);
   assert.deepEqual(ids(updating), ["one", "two"]);
-  const absent: Snapshot = await (await serve(t, f)).get("snapshot");
+  const fresh = await serve(t, f);
+  assert.ok((await fresh.post("projects", { sourceId: f.root })).ok);
+  const absent: Snapshot = await fresh.get("snapshot");
   assert.deepEqual(absent.errors, {});
   assert.deepEqual(absent.sources?.[0].orchestrators, ["orca"]);
 });
@@ -558,9 +557,7 @@ test("Orca rows map to statuses and leave out checkouts Ducky cannot use", async
     hidden("folder", { workspaceKind: "folder" }),
   );
   const s = await serve(t, f);
-  assert.ok(
-    (await s.post("selection", { ids: [f.root], listed: [f.root] })).ok,
-  );
+  assert.ok((await s.post("projects", { sourceId: f.root })).ok);
   const snapshot: Snapshot = await s.get("snapshot");
   assert.deepEqual(
     Object.fromEntries(
@@ -651,11 +648,15 @@ async function upgrade(t: TestContext, conflict: boolean) {
     return rows;
   };
 
-  // Saving Local projects before Paseo answers must not drop the old selection.
+  // Removing a project before Paseo answers must not drop the old selection.
   f.paseo.down = Error();
   const offline = await serve(t, f, dbPath);
-  assert.ok(
-    (await offline.post("selection", { ids: [], listed: [f.root] })).ok,
+  assert.ok((await offline.post("projects/remove", { sourceId: f.root })).ok);
+  // Its old ID is not a path, and still names it.
+  const { sources }: Snapshot = await offline.get("snapshot");
+  assert.deepEqual(
+    sources?.map((s) => [s.id, s.outage?.blocked]),
+    [["android", true]],
   );
   await offline.close();
   assert.deepEqual(

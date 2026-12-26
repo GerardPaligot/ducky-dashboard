@@ -1,5 +1,6 @@
 import { nameTaken } from "../../shared/bots.ts";
 import { botRequest } from "../../shared/schema/bots.ts";
+import { notInDucky } from "../messages.ts";
 import { ok, refuse, type Routes } from "../route.ts";
 
 export const bots: Routes = ({ bots, projects, workflows }) => [
@@ -19,7 +20,7 @@ export const bots: Routes = ({ bots, projects, workflows }) => [
       }
       const enabled = projects.enabled();
       if (request.bots.some((b) => !enabled.has(b.sourceId)))
-        return refuse(403, "Enable this project first.");
+        return refuse(403, notInDucky);
       const refused = bots.save(request.bots);
       if (!refused) return ok();
       return refuse(

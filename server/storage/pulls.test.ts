@@ -101,7 +101,6 @@ async function world(t: TestContext) {
     };
   }
   let ducky = await start();
-  await ducky.post("selection", { ids: [checkout], listed: [checkout] });
   const linked = await ducky.post("projects", {
     sourceId: checkout,
     workspaceId: checkout,

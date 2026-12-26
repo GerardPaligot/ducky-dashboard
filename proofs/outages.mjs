@@ -15,7 +15,7 @@ await proveDemo(async (demo) => {
     .getByRole("status")
     .filter({ hasText: "Paseo did not answer. Trying again." });
   await notice.waitFor();
-  assert.doesNotMatch(await notice.innerText(), /Local projects/);
+  assert.doesNotMatch(await notice.innerText(), /Add project/);
   assert.equal(await count.innerText(), before);
   await shot("project-dark");
   await narrow();
@@ -60,12 +60,13 @@ await proveDemo(async (demo) => {
 
 // The same on the live page, which hears of the end at a refresh, and what it says
 // when a project is certainly not there.
-await prove(async ({ page, base, map, button, shot }) => {
+await prove(async ({ page, base, map, dialog, button, shot }) => {
   const { synthetic, scoped, projectId } = await answerProject(page);
   const [project] = synthetic.projects;
   const outage = { reason: "Orca did not answer.", blocked: true };
   synthetic.projects = scoped.projects = [{ ...project, outage }];
-  synthetic.sources = [];
+  const [source] = synthetic.sources;
+  synthetic.sources = [{ ...source, orchestrators: [], outage }];
   await page.goto(base + "/#projects/" + projectId);
   await map
     .getByText(/^Orca did not answer\. Trying again\. There is no answer/)
@@ -82,29 +83,48 @@ await prove(async ({ page, base, map, button, shot }) => {
     ["workspace", "Its workspace is gone"],
     ["repository", "is not the GitHub repository"],
     [undefined, "Its link was removed"],
-    ["disabled", "It is disabled in Local projects."],
+    ["removed", "It is not in Ducky any more."],
   ]) {
     synthetic.unavailable = reason
-      ? [{ id: projectId, name: project.name, reason }]
+      ? [{ ...{ id: projectId, name: project.name }, sourceId: "p1", reason }]
       : [];
     await button("Refresh").click();
     await map.getByText(text).waitFor();
     await map.getByText("Project unavailable.").waitFor();
     assert.equal(
-      await button("Open Local projects").count(),
-      reason === "disabled" ? 1 : 0,
+      await button("Add project").count(),
+      reason === "removed" ? 1 : 0,
     );
   }
-  await shot("disabled");
 
-  // Each link that chooses the projects of Ducky opens their page.
-  const opened = map.getByRole("heading", { level: 1, name: "Local projects" });
-  await button("Open Local projects").click();
-  await opened.waitFor();
-  await button("Projects").click();
-  await button("0 projects enabled").click();
-  await opened.waitFor();
-  await button("Overview").click();
-  await map.getByRole("button", { name: /^Choose projects/ }).click();
-  await opened.waitFor();
+  // The list says why a link is not there, and why a tool shows nothing.
+  await button("All projects").click();
+  const listed = map.getByRole("region", { name: "Android" });
+  await listed.getByText("Orca did not answer. Trying again.").waitFor();
+  synthetic.sources = [source];
+  synthetic.unavailable = [
+    {
+      ...{ id: projectId, name: project.name, sourceId: "p1" },
+      reason: "workspace",
+    },
+  ];
+  await button("Refresh").click();
+  await listed.getByText("Its workspace is gone").waitFor();
+  await listed.getByRole("button", { name: "Choose tasks" }).waitFor();
+  await shot("unavailable");
+
+  // A run without a project needs the followed one, unless a tool only is silent.
+  const start = button("Investigate with dstack");
+  const investigate = async (sources, reason) => {
+    synthetic.sources = sources;
+    await button("Refresh").click();
+    await button("Crashes").click();
+    await map.getByText("Crash sample").click();
+    assert(await start.isDisabled());
+    await dialog.getByText(reason).waitFor();
+    await button("Close").click();
+  };
+  const other = { ...source, canStart: false };
+  await investigate([other], "Add the project of DUCKY_REPOSITORY to Ducky");
+  await investigate([{ ...other, canStart: true, outage }], outage.reason);
 });

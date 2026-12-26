@@ -226,7 +226,7 @@ export const worktrees: Route[] = [
     path: "/api/worktrees",
     answer: (): WorktreeList => ({
       worktrees: list.filter((w) =>
-        read().sources!.some((p) => p.enabled && p.name === w.project),
+        read().sources!.some((p) => p.name === w.project),
       ),
       errors: [],
     }),

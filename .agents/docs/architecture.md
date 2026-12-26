@@ -61,6 +61,7 @@ Every page, phone and minute check shares one refresh:
 ## Decisions
 
 - **Each project names its own task source**: an Asana project or parent task, or the GitHub Issues of its repository. `shared/tasks.ts` holds what differs between the two. The form of a task ID tells them apart: `123` is in Asana, `owner/repo#12` is an issue.
+- **A project is in Ducky because the owner added its [folder](flows/folders.md).** Paseo and Orca can know other projects. Nothing about them reaches the page.
 - **The tools own the data.** Ducky stores only what they do not keep, such as the links between projects and a launch that it must not repeat. The files of `server/storage/` say what.
 - **"Did not answer" is not "is not there".** A reader throws when it cannot tell, and never returns an empty value instead. `keepInventories` keeps the last answers of the agent tools and `server/orchestrators/memory.ts` those of Git, until Ducky stops and for reading only. An action uses `directory()`, which has only fresh answers. `server/linked.ts` decides if a linked project is shown, blocked or gone.
 - **`DUCKY_REPOSITORY` is the followed checkout**, not this one. It sets the GitHub repository and the project for global runs.

@@ -1,19 +1,156 @@
 import assert from "node:assert/strict";
 import { prove, proveDemo } from "./lib/demo.mjs";
 
-// A project follows a project of Asana or the issues of a repository.
-const demo = proveDemo(async (demo) => {
+const focused = (target) =>
+  target.evaluate((el) => el === document.activeElement);
+
+// The folders of the Mac, and what each kind of folder answers.
+const folders = proveDemo(async (demo) => {
   const { page, map, dialog, button, shot, wide, narrow, fits } = demo;
-  const { tabs, board, feedback, addProject } = demo;
+  const { pickFolder } = demo;
+  const place = (name) => dialog.locator(".place b").getByText(name);
+  const row = (name) => dialog.getByRole("button", { name, exact: true });
+  const field = dialog.getByLabel("Folder", { exact: true });
+  const add = button("Add");
   await button("Projects").click();
-  await map.getByText("Projects come from Paseo and Orca").waitFor();
-  await addProject("Asana");
+  await button("Add project").click();
+  // It starts where most projects are, and says which ones are in Ducky.
+  await place("~/projects").waitFor();
+  await row("android Git repository In Ducky").waitFor();
+  await row("tools Git repository").waitFor();
+  assert.equal(await dialog.getByText(/Paseo|Orca/).count(), 0);
+  await page.evaluate(() => document.fonts.ready);
+  await shot("folders-dark");
+  // The search does not take the place of the form.
+  await page.keyboard.press("Control+k");
+  await place("~/projects").waitFor();
+
+  // The filter is only for the folders on screen.
+  await field.fill("GARD");
+  await row("garden Git repository").waitFor();
+  assert.equal(await dialog.locator(".folder").count(), 2);
+  await field.fill("nothing");
+  await dialog.getByText("No folder here has this name.").waitFor();
+  await field.fill("arch");
+  await row("archive").click();
+  await place("~/projects/archive").waitFor();
+  assert.equal(await field.inputValue(), "");
+  assert(await focused(dialog.locator(".place b")));
+  await row("empty").click();
+  await dialog.getByText("There is no other folder in this one.").waitFor();
+
+  // Up, to the home folder at most.
+  await button("Up").click();
+  await button("Up").click();
+  await place("~/projects").waitFor();
+  await button("Up").click();
+  await place("Home folder").waitFor();
+  assert.equal(await button("Up").count(), 0);
+
+  // A folder that macOS protects says so, and the others still work.
+  await row("Documents").click();
+  const closed = dialog.getByRole("alert").getByText(/^Your Mac does not let/);
+  await closed.waitFor();
+  await place("Home folder").waitFor();
+  await shot("protected");
+  await row("projects").click();
+  await place("~/projects").waitFor();
+  assert.equal(await closed.count(), 0);
+
+  // A refused repository changes nothing.
+  await pickFolder("scratch");
+  await dialog.getByText("This repository has no GitHub origin.").waitFor();
+  await row("garden Git repository").waitFor();
+  assert.equal(await add.count(), 0);
+  await shot("refused");
+  await row("archive").click();
+  await place("~/projects/archive").waitFor();
+  assert.equal(await dialog.getByRole("alert").count(), 0);
+  await button("Use this folder").click();
+  await dialog.getByText("This folder is not in a Git repository.").waitFor();
+  await button("Up").click();
+
+  // Inside a repository, and in a worktree, Ducky takes the main checkout.
+  const garden = "/Users/sample/projects/garden";
+  await button("Open garden").click();
+  await row("plots").click();
+  await place("~/projects/garden/plots").waitFor();
+  await button("Use this folder").click();
+  await dialog.getByText(/is inside this repository/).waitFor();
+  await dialog.getByText(garden, { exact: true }).waitFor();
+  await button("Change repository").click();
+  // The list is where it was.
+  await place("~/projects/garden/plots").waitFor();
+  await button("Up").click();
+  await button("Up").click();
+  await pickFolder("garden-paths");
+  await dialog.getByText(/is a worktree of this repository/).waitFor();
+  await dialog.getByText(garden, { exact: true }).waitFor();
+  await shot("worktree");
+  await button("Change repository").click();
+
+  // The Mac also takes a path.
+  await field.fill("~/projects/missing");
+  await field.press("Enter");
+  await dialog.getByText("This folder does not exist").waitFor();
+  assert.equal(await button("Use this folder").count(), 0);
+  await shot("path");
+  await field.fill("~/projects/garden/");
+  await button("Use this path").click();
+  await dialog.getByText("example/garden", { exact: true }).waitFor();
+  await button("Change repository").click();
+
+  await narrow();
+  await place("~/projects").waitFor();
+  assert(await fits(dialog));
+  for (const target of await dialog.locator(".folder button").all()) {
+    const { width, height } = await target.boundingBox();
+    assert(width >= 42 && height >= 42);
+  }
+  await shot("folders-phone-dark");
+  await button("Cancel").click();
+  await button("Light mode").click();
+  await button("Add project").click();
+  await place("~/projects").waitFor();
+  await shot("folders-phone-light");
+  await wide();
+  await shot("folders-light");
+  await button("Close").click();
+  assert.equal(await map.getByText("example/garden").count(), 0);
+});
+
+// What the form does with a folder that Ducky accepts.
+const projects = proveDemo(async (demo) => {
+  const { page, map, nav, dialog, button, shot, wide, narrow, fits } = demo;
+  const { tabs, board, feedback, addProject, pickFolder } = demo;
+  const line = (name) => dialog.getByRole("group", { name, exact: true });
+  const add = button("Add");
+  const project = (name) => map.getByRole("region", { name, exact: true });
+  const count = nav.getByRole("button", { name: "Projects" }).locator("code");
+  await button("Projects").click();
+  await button("Add project").click();
+  await pickFolder("android");
+  // The demo's owner is not DuckDuckGo, so its tasks start as GitHub Issues.
+  assert(await dialog.getByLabel("GitHub Issues").isChecked());
+  await dialog.getByLabel("Asana", { exact: true }).check();
+  // What is linked is on screen, and the same tasks cannot be linked twice.
+  await line("Tasks").getByText("Asana project · Linked in").waitFor();
+  assert(await add.isDisabled());
+  await dialog.getByRole("searchbox").fill("Browser");
+  await dialog.getByRole("button", { name: /^Browser/ }).click();
+  await dialog.getByText("already linked in this project").waitFor();
+  assert(await add.isDisabled());
+  await button("Change tasks").click();
   await dialog.getByRole("searchbox").fill("Autofill");
-  await dialog.getByText("Autofill", { exact: true }).click();
+  await dialog.getByRole("button", { name: /^Autofill/ }).click();
+  assert(await focused(button("Change tasks")));
+  await button("Change workspace").click();
   await dialog.getByLabel("Use existing workspace").check();
-  await dialog.getByLabel("Workspace", { exact: true }).selectOption("ws-1");
+  await dialog
+    .getByLabel("Existing workspace", { exact: true })
+    .selectOption("ws-1");
   await shot("existing");
-  await button("Add to Ducky").click();
+  await add.click();
   await map.getByText("Smooth tab gestures").first().waitFor();
   await tabs.getByText("Attention").click();
   await board.getByText("Smooth tab gestures").waitFor();
@@ -25,10 +162,11 @@ const demo = proveDemo(async (demo) => {
   await button("Projects").click();
   await addProject("Asana");
   await dialog.getByText("Performance", { exact: true }).click();
+  await button("Change workspace").click();
   await dialog.getByLabel("Create worktree").check();
   await dialog.getByLabel("Workspace name").fill("Startup research");
-  await dialog.getByText("Creates a Git worktree").waitFor();
-  await button("Add to Ducky").click();
+  await dialog.getByText("Ducky creates it from origin/HEAD").waitFor();
+  await add.click();
   await map.getByText("Startup research", { exact: true }).waitFor();
   await map.getByText("Investigate slow startup on Android 14").waitFor();
   assert.equal(await map.getByText("Profile cold starts").count(), 0);
@@ -37,123 +175,215 @@ const demo = proveDemo(async (demo) => {
   await page.reload();
   await button("Projects").click();
   await addProject("GitHub Issues");
-  await dialog.getByText(/Issues of example\/android/).waitFor();
   assert.equal(await dialog.getByRole("searchbox").count(), 0);
-  assert(await dialog.getByLabel("Use main checkout").isChecked());
-  const project = dialog.getByLabel("Project", { exact: true });
-  await project.selectOption("notes");
-  await dialog.getByText(/already linked/).waitFor();
-  assert(await button("Add to Ducky").isDisabled());
+  await line("Workspace").getByText("Main checkout").waitFor();
+  assert.equal(await dialog.getByLabel("Use main checkout").count(), 0);
+  await button("Change repository").click();
+  await pickFolder("notes");
+  assert(await dialog.getByLabel("Asana", { exact: true }).isChecked());
+  await dialog.getByLabel("GitHub Issues").check();
+  await dialog.getByText("Issues of this project are already").waitFor();
+  assert(await add.isDisabled());
 
   // Its other tool can still get it, and the link stays.
+  await dialog.getByLabel("No other tasks").check();
+  assert(await add.isDisabled());
+  await button("Change agent tool").click();
+  assert(await dialog.getByLabel(/^Paseo/).isDisabled());
   await dialog.getByLabel(/^Orca/).check();
-  await dialog.getByText("Adds notes to Orca.").waitFor();
-  await dialog.getByText("Keeps its link with the workspace Main.").waitFor();
-  assert.equal(await dialog.getByText(/already linked/).count(), 0);
-  await button("Add to Ducky").click();
+  await dialog.getByText("Ducky adds the folder to Orca.").waitFor();
+  await add.click();
   await dialog.waitFor({ state: "hidden" });
-  await button("Projects").click();
+  await project("Notes").getByText("GitHub Issues").waitFor();
   await button("Add project").click();
-  await project.selectOption("notes");
-  await dialog.getByText(/already linked/).waitFor();
-  assert(await dialog.getByLabel(/^Orca/).isDisabled());
-
-  await dialog.getByLabel("Asana", { exact: true }).check();
+  await pickFolder("notes");
+  await line("Agent tool").getByText("Paseo and Orca").waitFor();
   await dialog.getByText("Settings", { exact: true }).click();
+  await button("Change workspace").click();
   await dialog.getByLabel("Create worktree").check();
   await dialog.getByLabel("Workspace name").fill("-cleanup");
   await dialog.getByText("does not start with a hyphen").waitFor();
-  assert(await button("Add to Ducky").isDisabled());
+  assert(await add.isDisabled());
 
-  // A disabled project is enabled by the same form.
-  await project.selectOption("tools");
-  await dialog.getByText("Enables the project in Ducky.").waitFor();
-  assert(await dialog.getByLabel(/^Orca/).isDisabled());
-  assert(!(await dialog.getByLabel(/^Paseo/).isChecked()));
-  await shot("disabled");
-  await button("Add to Ducky").click();
+  // A folder that a tool knows joins no other tool. GitHub Issues ask nothing more.
+  await button("Change repository").click();
+  await pickFolder("tools");
+  await line("Agent tool").getByText("Already has this project.").waitFor();
+  assert.equal(await dialog.getByText(/Ducky adds the folder/).count(), 0);
+  await line("Tasks").getByText("GitHub Issues").waitFor();
+  assert.equal(await dialog.locator("input").count(), 0);
+  await dialog.getByText("It starts no agent and changes no file").waitFor();
+  await shot("summary-dark");
+  await add.click();
   await map.getByText("No tasks to display.").waitFor();
+  await page.getByText("Demo · Project linked").waitFor();
 
-  // Its main checkout is taken now, also when the form opens again at once.
+  // Its main checkout is taken now, so other tasks need another place.
   await button("Projects").click();
+  await project("Developer tools").waitFor();
+  assert.equal(await count.innerText(), "4");
   await button("Add project").click();
-  await project.selectOption("tools");
-  await dialog.getByLabel("Asana", { exact: true }).check();
+  await pickFolder("tools");
   await dialog.getByText("Settings", { exact: true }).click();
   assert(await dialog.getByLabel("Create worktree").isChecked());
   assert.equal(await dialog.getByLabel("Use main checkout").count(), 0);
-  await dialog.getByText("Creates a Git worktree").waitFor();
+  await dialog.getByText("The main checkout has other tasks.").waitFor();
+  await shot("taken");
   await page.keyboard.press("Escape");
 
-  // A folder that no tool knows.
-  await button("Projects").click();
+  // A folder that no tool knows, without tasks for now.
   await button("Add project").click();
-  await project.selectOption({ label: "Another folder on this Mac" });
-  await dialog.getByText("weather", { exact: true }).waitFor();
-  await shot("folders");
-  await dialog.getByText("scratch", { exact: true }).click();
-  await dialog.getByText("This repository has no GitHub origin.").waitFor();
-  assert.equal(await button("Add to Ducky").count(), 0);
-  await shot("refused");
-  await dialog.getByLabel("Folder").fill("gard");
-  assert.equal(await dialog.getByText("weather", { exact: true }).count(), 0);
-  await dialog.getByLabel("Folder").fill("~/projects/garden");
-  await dialog.getByLabel(/^Paseo/).waitFor();
-  assert(await dialog.getByLabel(/^Paseo/).isChecked());
-  await dialog.getByText("opens it as a workspace in Paseo").waitFor();
+  await pickFolder("garden");
+  await dialog.getByText("Ducky adds the folder to Paseo.").waitFor();
+  await dialog.getByText("Ducky opens it as a workspace in Paseo").waitFor();
+  await button("Change agent tool").click();
   await dialog.getByLabel(/^Paseo/).uncheck();
   await dialog.getByText("Choose Paseo, Orca or both.").waitFor();
-  assert(await button("Add to Ducky").isDisabled());
+  assert(await add.isDisabled());
   await dialog.getByLabel(/^Paseo/).check();
   await dialog.getByLabel(/^Orca/).check();
-  await dialog
-    .getByText("Adds /Users/sample/projects/garden to Paseo and Orca.")
-    .waitFor();
-  await dialog.getByText("It starts no agent").scrollIntoViewIfNeeded();
-  await shot("new-dark");
+  await dialog.getByText("Ducky adds the folder to Paseo and Orca.").waitFor();
+  await button("Change tasks").click();
+  await dialog.getByLabel("No tasks for now").check();
+  assert.equal(await line("Workspace").count(), 0);
   await narrow();
   assert(await fits(dialog));
-  await shot("new-mobile");
+  await shot("changes-phone");
   await wide();
-  await button("Add to Ducky").click();
-  await map.getByText("No tasks to display.").waitFor();
-  await button("Projects").click();
-  await map.getByText("example/garden").waitFor();
+  await add.click();
+  await dialog.waitFor({ state: "hidden" });
+  const garden = project("garden");
+  await garden.getByText("No tasks yet").waitFor();
+  await shot("list-dark");
   await button("Light mode").click();
   await shot("list-light");
+  await narrow();
+  assert(await fits(map));
+  await garden.scrollIntoViewIfNeeded();
+  await shot("list-phone-light");
+  await button("Dark mode").click();
+  await shot("list-phone-dark");
+  await wide();
+  await button("Light mode").click();
+
+  // Its tasks come later, and the form starts at the summary.
+  await garden.getByRole("button", { name: "Choose tasks" }).click();
+  await dialog.getByText("example/garden", { exact: true }).waitFor();
+  assert(await dialog.getByLabel("GitHub Issues").isChecked());
+  await shot("summary-light");
+  await narrow();
+  assert(await fits(dialog));
+  await shot("summary-phone-light");
+  await wide();
+  await add.click();
+  await map.getByText("No tasks to display.").waitFor();
+
+  // A project leaves Ducky, and comes back with everything that it had.
+  await page.reload();
+  await button("Projects").click();
+  const recipes = project("Recipes");
+  const remove = recipes.getByRole("button", { name: "Remove from Ducky" });
+  await remove.click();
+  await dialog.getByText("Its running agents continue").waitFor();
+  await dialog.getByText("workflows do not start any more").waitFor();
+  await dialog.getByText("The folder, Paseo, Orca and GitHub do not").waitFor();
+  await shot("remove-light");
+  await button("Cancel").click();
+  await remove.click();
+  await button("Confirm removal").click();
+  await recipes.waitFor({ state: "detached" });
+  assert.equal(await count.innerText(), "2");
+  await page.goto(page.url().replace(/#.*/, "#projects/recipes"));
+  await map.getByText("It is not in Ducky any more.").waitFor();
+  await shot("removed");
   await button("Add project").click();
-  await dialog.getByText("What Ducky will do").waitFor();
-  await shot("form-light");
+  await line("Tasks").getByText("Comes back when you add").waitFor();
+  await line("Tasks").getByText("No other tasks").waitFor();
+  await shot("returning");
+  await add.click();
+  await recipes.getByText("recipes", { exact: true }).click();
+  await tabs.getByText("Bots").click();
+  await map.getByText("Untangler").first().waitFor();
+});
+
+// From the first folder to the project without a mouse.
+const keyboard = proveDemo(async (demo) => {
+  const { page, map, dialog, button } = demo;
+  async function reach(target) {
+    for (let i = 0; i < 40 && !(await focused(target)); i++)
+      await page.keyboard.press("Tab");
+    assert(await focused(target));
+  }
+  const press = async (name) => {
+    await reach(button(name));
+    await page.keyboard.press("Enter");
+  };
+  await button("Projects").click();
+  await press("Add project");
+  await dialog.getByText("~/projects", { exact: true }).waitFor();
+  await press("archive");
+  await dialog.getByText("~/projects/archive", { exact: true }).waitFor();
+  await press("weather Git repository");
+  await dialog.getByText("example/weather", { exact: true }).waitFor();
+  await press("Change tasks");
+  await reach(dialog.getByLabel("GitHub Issues"));
+  await page.keyboard.press("ArrowRight");
+  await reach(dialog.getByRole("button", { name: /^Settings/ }));
+  await page.keyboard.press("Enter");
+  await press("Add");
+  await map.getByRole("heading", { level: 1, name: "Settings" }).waitFor();
 });
 
 const root = "/work/fresh";
 
-// What a tool that fails, an empty list and a paired device change in the form.
-const live = prove(async ({ page, base, map, dialog, button, shot }) => {
+// What a tool that fails, a list that fails and a paired device change in the form.
+const live = prove(async (tools) => {
+  const { page, base, map, dialog, button, shot, narrow, fits } = tools;
   const sent = [];
+  const asked = [];
   const known = [];
   let sources = [];
-  await page.route("**/api/**", (route) => {
+  let listed = true;
+  let name = "fresh";
+  let absent;
+  let held;
+  await page.route("**/api/**", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
     const answer = (json, status = 200) => route.fulfill({ json, status });
     if (request.method() === "POST") {
       sent.push(request.postDataJSON());
       known.push("paseo");
+      await held?.promise;
       return answer(
         { error: "Orca did not add this folder. Paseo has it." },
         502,
       );
     }
-    if (url.pathname === "/api/folders")
-      return answer({ folders: [{ id: root, name: "fresh" }] });
+    if (url.pathname === "/api/folders") {
+      if (!listed) return route.abort();
+      asked.push(url.searchParams.get("path"));
+      return answer({
+        ...{ id: "/work", name: "~/work/" + name, parent: "/" },
+        folders: [
+          { id: root, name, git: true, added: true },
+          {
+            id: "/work/plain",
+            name: name + "-plain",
+            git: false,
+            added: false,
+          },
+        ],
+      });
+    }
     if (url.pathname === "/api/folder")
       return answer({
-        ...{ id: root, name: "fresh", repository: "example/fresh" },
-        enabled: false,
+        ...{ id: root, name, repository: "example/" + name },
+        added: false,
         tools: ["paseo", "orca"].map((id) => ({
           id,
           known: known.includes(id),
+          problem: id === absent ? "Paseo is not installed." : undefined,
         })),
         ...{ workspaces: [], links: [] },
       });
@@ -162,17 +392,45 @@ const live = prove(async ({ page, base, map, dialog, button, shot }) => {
       ...{ sources, errors: {}, csrf: "proof" },
     });
   });
-  await page.goto(base + "/#projects");
+  const fresh = dialog.getByRole("button", { name: /^fresh Git repository/ });
+
+  // Without a project, the overview leads to the form.
+  await page.goto(base);
+  await map.getByRole("button", { name: /^Add project Choose/ }).click();
+  await fresh.waitFor();
+  await page.keyboard.press("Escape");
   await button("Add project").click();
-  await dialog.getByText("fresh", { exact: true }).click();
+  await fresh.waitFor();
+  await page.keyboard.press("Escape");
+  await button("Projects").click();
+  await map.getByText("There is no project in Ducky.").waitFor();
+  await shot("empty");
+  listed = false;
+  await page.reload();
+  await button("Add project").click();
+  await dialog.getByText("Ducky could not list the folders.").waitFor();
+  listed = true;
+  await button("Try again").click();
+  await fresh.click();
+  // Ducky chooses the first folder.
+  assert.deepEqual([...new Set(asked)], [null]);
+
+  await button("Change agent tool").click();
   await dialog.getByLabel(/^Orca/).check();
-  await dialog.getByLabel("GitHub Issues").check();
+  await button("Change workspace").click();
   await dialog.getByLabel("Create worktree").check();
   await dialog.getByLabel("Workspace name").fill("My place");
-  await button("Add to Ducky").click();
+  held = Promise.withResolvers();
+  await button("Add").click();
+  // The form stays while Ducky works.
+  await button("Adding…").waitFor();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Control+k");
+  assert(await button("Adding…").isDisabled());
+  held.resolve();
   await dialog.getByText("Orca did not add this folder.").waitFor();
   // The choices stay, and only the missing tool is left.
-  await dialog.getByText(`Adds ${root} to Orca.`).waitFor();
+  await dialog.getByText("Ducky adds the folder to Orca.").waitFor();
   assert.equal(
     await dialog.getByLabel("Workspace name").inputValue(),
     "My place",
@@ -182,16 +440,26 @@ const live = prove(async ({ page, base, map, dialog, button, shot }) => {
   await shot("partial");
   await button("Try again").click();
   await dialog.getByText("Orca did not add this folder.").waitFor();
-  assert.deepEqual(
-    sent.map((r) => r.orchestrators),
-    [["paseo", "orca"], ["orca"]],
-  );
+  const choice = {
+    ...{ sourceId: root, tasks: { tracker: "github" } },
+    ...{ workspaceName: "My place", orchestrator: "paseo" },
+  };
+  assert.deepEqual(sent, [
+    { ...choice, orchestrators: ["paseo", "orca"] },
+    { ...choice, orchestrators: ["orca"] },
+  ]);
+  // Without tasks, Ducky gets only the folder and its tools.
+  await button("Change tasks").click();
+  await dialog.getByLabel("No tasks for now").check();
+  await button("Add").click();
+  await dialog.getByText("Orca did not add this folder.").waitFor();
+  assert.deepEqual(sent.at(-1), { sourceId: root, orchestrators: ["orca"] });
 
   // The page of a paired device has another host name.
   sources = [
     {
-      ...{ id: root, name: "fresh", enabled: false, canStart: false },
-      ...{ orchestrators: ["paseo"], workspaceCount: 0, workspaces: [] },
+      ...{ id: root, name: "fresh", canStart: false, orchestrators: [] },
+      ...{ workspaceCount: 0, workspaces: [] },
     },
   ];
   const device = base.replace("127.0.0.1", "localhost");
@@ -205,13 +473,48 @@ const live = prove(async ({ page, base, map, dialog, button, shot }) => {
     },
   );
   await page.goto(device + "/#projects");
-  await map.getByText("0 projects enabled").waitFor();
+  // Its tools forgot this folder, and the form gives it back to them.
+  await map.getByText("No agent tool has this folder any more").waitFor();
+  await shot("no-tool");
+  known.length = 0;
+  await button("Add it again").click();
+  await dialog.getByText("Ducky adds the folder to Paseo.").waitFor();
+  await page.keyboard.press("Escape");
+  // It sees the same folders, and can enter no path.
   await button("Add project").click();
-  await dialog.getByText("you can choose only a project").waitFor();
-  const other = dialog.getByRole("option", { name: /^Another folder/ });
-  assert(await other.isDisabled());
-  await dialog.getByText("Enables the project in Ducky.").waitFor();
+  await fresh.waitFor();
+  const field = dialog.getByLabel("Folder", { exact: true });
+  assert.equal(await field.getAttribute("placeholder"), "Filter these folders");
+  await field.fill("/work/fresh");
+  await field.press("Enter");
+  await dialog.getByText("No folder here has this name.").waitFor();
+  assert.equal(await button("Use this path").count(), 0);
+  await field.fill("fre");
   await shot("paired-device");
+  await fresh.click();
+  await button("Add").waitFor();
+  await button("Close").click();
+
+  // Without the default tool, Ducky takes the other one.
+  absent = "paseo";
+  await button("Add project").click();
+  await fresh.click();
+  await dialog.getByText("Ducky adds the folder to Orca.").waitFor();
+  assert(await button("Add").isEnabled());
+  await button("Close").click();
+
+  // Long names stay inside a phone.
+  name = "a-folder-with-a-very-long-name".repeat(6);
+  await narrow();
+  await button("Add project").click();
+  await dialog.getByRole("button", { name: name + "-plain" }).waitFor();
+  assert(await fits(dialog));
+  assert(await fits(dialog.locator(".folders")));
+  await shot("long-phone");
+  await dialog.getByRole("button", { name: name + " Git" }).click();
+  await button("Add").waitFor();
+  assert(await fits(dialog));
+  await shot("long-summary-phone");
 });
 
-await Promise.all([demo, live]);
+await Promise.all([folders, projects, keyboard, live]);

@@ -657,7 +657,10 @@ test("A tool that cannot tell how an agent ended never meets the condition", asy
 test("Work that changed since the approval needs the owner", async (t) => {
   const cases: [RegExp, (w: World) => unknown, Partial<LaunchRequest>?][] = [
     [/completed/, (w) => (w.state.tasks[0].completed = true)],
-    [/hidden/, (w) => w.post("/api/selection", { ids: [], listed: [w.root] })],
+    [
+      /not in Ducky any more/,
+      (w) => w.post("/api/projects/remove", { sourceId: w.root }),
+    ],
     [/model/, (w) => (w.state.models = ["other"])],
     [
       /prompt/,

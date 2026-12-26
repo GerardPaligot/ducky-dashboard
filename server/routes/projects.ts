@@ -1,7 +1,9 @@
-import { projectRequest, selection } from "../../shared/schema/projects.ts";
+import {
+  projectRemoval,
+  projectRequest,
+} from "../../shared/schema/projects.ts";
 import { trackerNames } from "../../shared/tasks.ts";
 import { bindProject } from "../bindings.ts";
-import { notListed } from "../messages.ts";
 import { ok, refuse, type Answer, type Call, type Routes } from "../route.ts";
 import { isNow, shown } from "./snapshot.ts";
 
@@ -50,9 +52,11 @@ export const projects: Routes = ({
       answer: exclusive(async (call) => {
         const parsed = projectRequest.safeParse(call.value);
         if (!parsed.success)
-          return refuse(400, "Choose a project, its tasks and a workspace.");
-        const { tracker } = parsed.data.tasks;
-        call.failure = `Could not bind the project. Check ${trackerNames[tracker]} and the workspace list in the agent tool before retrying.`;
+          return refuse(400, "Choose a folder, its tasks and a workspace.");
+        call.failure =
+          "tasks" in parsed.data
+            ? `Could not bind the project. Check ${trackerNames[parsed.data.tasks.tracker]} and the workspace list in the agent tool before retrying.`
+            : "Could not add the project. Check the list of projects in the agent tool before retrying.";
         return bindProject(
           services,
           projects,
@@ -64,22 +68,11 @@ export const projects: Routes = ({
     },
     {
       method: "POST",
-      path: "/api/selection",
+      path: "/api/projects/remove",
       answer: exclusive(async ({ value }) => {
-        const parsed = selection.safeParse(value);
-        if (!parsed.success) return refuse(400, "Choose valid projects.");
-        const { ids, listed } = parsed.data;
-        const catalog = await directory();
-        const known = new Set([
-          ...catalog.sources.map((d) => d.project.id),
-          // A tool that does not answer cannot undo the selection.
-          ...projects.enabled(),
-        ]);
-        if (ids.some((id) => !known.has(id)))
-          return catalog.errors.length
-            ? notListed(catalog, "")
-            : refuse(400, "Refresh the list of projects.");
-        projects.select(ids, listed);
+        const parsed = projectRemoval.safeParse(value);
+        if (!parsed.success) return refuse(400, "Choose a project.");
+        projects.disable(parsed.data.sourceId);
         return ok();
       }),
     },

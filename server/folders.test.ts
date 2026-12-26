@@ -1,14 +1,16 @@
-import "./fixture.ts";
+import { checkout } from "./fixture.ts";
 import { folder, prepared } from "./prepared.fixture.ts";
 import { fakeServices } from "./services.fixture.ts";
 import { describe, test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { once } from "node:events";
-import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { join } from "node:path";
-import { type FolderCheck } from "../shared/schema/folders.ts";
+import { globalPrompt } from "../shared/launch.ts";
+import { type FolderCheck, type FolderList } from "../shared/schema/folders.ts";
+import { type SourceProject } from "../shared/schema/projects.ts";
 import { createOrca } from "./orchestrators/orca.ts";
 import { createPaseo } from "./orchestrators/paseo.ts";
 import { createDucky } from "./server.ts";
@@ -26,22 +28,27 @@ const git = (cwd: string, ...args: string[]) =>
 
 const phone = "https://ducky.example.com";
 
-// `known` is in Paseo. `fresh` and `local` are beside it, and no tool has them.
+function clone(parent: string, name: string) {
+  const root = join(parent, name);
+  git(parent, "init", "-q", "-b", "main", root);
+  git(root, "commit", "-q", "--allow-empty", "-m", "Start");
+  const address = `https://github.com/example/${name}.git`;
+  git(root, "remote", "add", "origin", address);
+  git(root, "update-ref", "refs/remotes/origin/main", "HEAD");
+  git(root, "remote", "set-head", "origin", "main");
+}
+
+// The home folder. `known` is in Paseo. `fresh` and `local` are beside it, and no tool
+// has them.
 const mac = prepared("folders", (tmp) => {
-  for (const name of ["known", "fresh", "local"]) {
-    const root = join(tmp, name);
-    git(tmp, "init", "-q", "-b", "main", root);
-    git(root, "commit", "-q", "--allow-empty", "-m", "Start");
-    if (name === "local") continue;
-    const address = `https://github.com/example/${name}.git`;
-    git(root, "remote", "add", "origin", address);
-    git(root, "update-ref", "refs/remotes/origin/main", "HEAD");
-    git(root, "remote", "set-head", "origin", "main");
-  }
+  for (const name of ["known", "fresh", "local"]) clone(tmp, name);
+  git(join(tmp, "local"), "remote", "remove", "origin");
   mkdirSync(join(tmp, "fresh/inside"));
   mkdirSync(join(tmp, "plain"));
   writeFileSync(join(tmp, "file"), "");
 });
+// A clone outside the home folder.
+const elsewhere = prepared("elsewhere", (tmp) => clone(tmp, "away"));
 
 type Mode =
   | "works"
@@ -69,6 +76,7 @@ async function world(
   const inPaseo = [at("known")];
   const paseoNames = new Map<string, string>();
   const checkouts: string[] = [];
+  const agents: Record<string, unknown>[] = [];
   const inOrca: string[] = [];
   const nameOf = (path: string) =>
     paseoNames.get(path) ?? path.slice(tmp.length + 1);
@@ -96,7 +104,7 @@ async function world(
     answers("paseo");
     const [topic, verb] = args;
     if (topic === "daemon") return { serverId: "host" };
-    if (topic === "ls") return [];
+    if (topic === "ls") return agents;
     if (topic === "project" && verb === "ls")
       return inPaseo.map((path) => ({
         ...{ projectId: "id:" + path, name: nameOf(path), kind: "git", path },
@@ -136,6 +144,7 @@ async function world(
     {
       ...fakeServices,
       dbPath,
+      home: tmp,
       orchestrators: [paseo, orca],
       checkIssues: async () => {},
       readSources: async () => ({ tasks: [], prs: [], issues: [], errors: {} }),
@@ -177,53 +186,63 @@ async function world(
       orchestrators,
       ...extra,
     });
-  // Asks as a paired device.
+  // Asks as a device, which is paired when it has a cookie.
+  const ask = (path: string, body?: unknown, cookie = "") =>
+    new Promise<{ status: number; body: any; cookie: string }>(
+      (resolve, reject) => {
+        const sent = request({
+          ...{ host: "127.0.0.1", port: ports[1], path: "/api/" + path },
+          method: body ? "POST" : "GET",
+          headers: {
+            ...headers,
+            host: new URL(phone).host,
+            origin: phone,
+            cookie,
+          },
+        });
+        sent.on("error", reject);
+        sent.on("response", async (response) => {
+          let text = "";
+          for await (const part of response) text += part;
+          resolve({
+            status: response.statusCode!,
+            body: JSON.parse(text),
+            cookie: response.headers["set-cookie"]?.[0].split(";")[0] ?? "",
+          });
+        });
+        sent.end(body && JSON.stringify(body));
+      },
+    );
   async function pair() {
-    const ask = (path: string, body?: unknown, cookie = "") =>
-      new Promise<{ status: number; body: any; cookie: string }>(
-        (resolve, reject) => {
-          const sent = request({
-            ...{ host: "127.0.0.1", port: ports[1], path: "/api/" + path },
-            method: body ? "POST" : "GET",
-            headers: {
-              ...headers,
-              host: new URL(phone).host,
-              origin: phone,
-              cookie,
-            },
-          });
-          sent.on("error", reject);
-          sent.on("response", async (response) => {
-            let text = "";
-            for await (const part of response) text += part;
-            resolve({
-              status: response.statusCode!,
-              body: JSON.parse(text),
-              cookie: response.headers["set-cookie"]?.[0].split(";")[0] ?? "",
-            });
-          });
-          sent.end(body && JSON.stringify(body));
-        },
-      );
     const { key } = (await post("devices/key", {})).body;
     const { cookie } = await ask("pair", { key });
     return (path: string, body?: unknown) => ask(path, body, cookie);
   }
-  const check = (path: string) =>
-    get("folder?path=" + encodeURIComponent(path));
+  const check = (path: string) => get(checking(path));
+  const sources = async (): Promise<SourceProject[]> =>
+    (await get("snapshot")).body.sources;
   return {
+    agents,
+    ask,
     at,
     changes,
     check,
+    checkouts,
     get,
+    inPaseo,
     link,
     pair,
     paseoNames,
     post,
+    sources,
     state,
     store,
   };
 }
+
+const checking = (path: string) => "folder?path=" + encodeURIComponent(path);
+const listing = (path: string) => "folders?path=" + encodeURIComponent(path);
+const names = (list: FolderList) => list.folders.map((f) => f.name);
 
 const adds = (changes: string[][]) =>
   changes
@@ -231,13 +250,13 @@ const adds = (changes: string[][]) =>
     .map((c) => c[0]);
 
 describe("Adding a project", { concurrency: 5 }, () => {
-  test("One request adds a folder to both tools, enables it and links it", async (t) => {
+  test("One request adds a folder to both tools and to Ducky, and links it", async (t) => {
     const w = await world(t);
     const root = w.at("fresh");
     const before: FolderCheck = (await w.check(root)).body;
     assert.equal(before.id, root);
     assert.equal(before.repository, "example/fresh");
-    assert.equal(before.enabled, false);
+    assert.equal(before.added, false);
     assert.deepEqual(before.tools, [
       { id: "paseo", known: false },
       { id: "orca", known: false },
@@ -258,7 +277,6 @@ describe("Adding a project", { concurrency: 5 }, () => {
     );
     const source = sources.find((s: { id: string }) => s.id === root);
     assert.deepEqual(source.orchestrators, ["paseo", "orca"]);
-    assert.ok(source.enabled);
     assert.equal(git(root, "status", "--porcelain"), "");
     // The same request again changes nothing.
     assert.deepEqual((await w.link("fresh", ["paseo", "orca"])).body, body);
@@ -286,14 +304,13 @@ describe("Adding a project", { concurrency: 5 }, () => {
 
   test("A folder that cannot be used is refused before anything changes", async (t) => {
     const w = await world(t);
-    git(w.at("fresh"), "worktree", "add", "-q", "-b", "topic", w.at("topic"));
-    git(w.at("plain"), "init", "-q", "--bare", w.at("bare"));
+    git(w.at("."), "clone", "-q", "--bare", w.at("fresh"), w.at("bare"));
+    git(w.at("bare"), "worktree", "add", "-q", "-b", "topic", w.at("topic"));
     for (const [name, reason] of [
       ["missing", /does not exist/],
       ["file", /is a file/],
       ["plain", /not a Git repository/],
-      ["fresh/inside", /inside a repository. Choose .*fresh instead/],
-      ["topic", /is a worktree. Choose its main checkout instead: .*fresh\./],
+      ["topic", /a worktree without a main checkout. Choose a normal clone/],
       ["bare", /Choose a normal clone/],
       ["local", /no GitHub origin/],
     ] as const) {
@@ -455,62 +472,315 @@ describe("Adding a project", { concurrency: 5 }, () => {
     assert.deepEqual(adds(w.changes), ["orca"]);
   });
 
-  test("A list of folders that cannot be read is not an empty one", async (t) => {
-    const w = await world(t, { paseo: "silent" });
-    const { status, body } = await w.get("folders");
-    assert.equal(status, 502);
-    assert.match(body.error, /Paseo/);
+  test("A folder inside a repository, or a worktree, gives the main checkout", async (t) => {
+    const w = await world(t);
+    const root = w.at("fresh");
+    git(root, "worktree", "add", "-q", "-b", "topic", w.at("topic"));
+    mkdirSync(w.at("topic/deep"));
+    for (const [name, moved] of [
+      ["fresh", undefined],
+      ["fresh/inside", "inside"],
+      ["topic", "worktree"],
+      ["topic/deep", "worktree"],
+    ] as const) {
+      const { body } = await w.check(w.at(name));
+      assert.deepEqual([body.id, body.moved], [root, moved], name);
+    }
+    const added = { sourceId: w.at("topic/deep"), orchestrators: ["orca"] };
+    assert.equal((await w.post("projects", added)).status, 200);
+    assert.deepEqual(w.changes, [["orca", "repo", "add", "--path", root]]);
+    assert.deepEqual([...w.store.enabled()], [root]);
   });
 
-  test("A disabled project is enabled, and the other choices stay", async (t) => {
+  test("A project without tasks is added, and a second try does only what is missing", async (t) => {
+    const w = await world(t, { orca: "refuses" });
+    const root = w.at("fresh");
+    const request = { sourceId: root, orchestrators: ["paseo", "orca"] };
+    const none = await w.post("projects", { sourceId: root });
+    assert.equal(none.status, 400);
+    assert.match(none.body.error, /Choose Paseo, Orca/);
+    const failed = await w.post("projects", request);
+    assert.equal(failed.status, 502);
+    assert.match(failed.body.error, /^Orca did not add this folder/);
+    assert.deepEqual([...w.store.enabled()], []);
+    w.state.orca = "works";
+    w.changes.length = 0;
+    for (const _ of ["again", "after an answer that was lost"])
+      assert.deepEqual(await w.post("projects", request), {
+        status: 200,
+        body: { ok: true },
+      });
+    assert.deepEqual(w.changes, [["orca", "repo", "add", "--path", root]]);
+    // A project that only a tool knows is not there.
+    assert.deepEqual(
+      (await w.sources()).map((s) => [s.id, s.orchestrators, s.repository]),
+      [[root, ["paseo", "orca"], "example/fresh"]],
+    );
+    assert.deepEqual((await w.get("snapshot")).body.projects, []);
+    assert.equal((await w.check(root)).body.added, true);
+  });
+
+  test("A removed project hides its agents, and comes back with its links and bots", async (t) => {
     const w = await world(t);
+    const [known, fresh] = [w.at("known"), w.at("fresh")];
+    w.checkouts.push(known);
+    w.agents.push({
+      ...{ id: "one", name: "Work", provider: "codex", status: "running" },
+      ...{ updatedAt: "2026-01-01", cwd: known, workspaceId: "ws:" + known },
+    });
     const first = await w.link("known", []);
     assert.equal(first.status, 200);
-    assert.deepEqual(adds(w.changes), []);
     assert.equal((await w.link("fresh", ["orca"])).status, 200);
-    const [known, fresh] = [w.at("known"), w.at("fresh")];
-    await w.post("selection", { ids: [], listed: [known, fresh] });
+    const bot = {
+      ...{ id: crypto.randomUUID(), sourceId: known, name: "Reviewer" },
+      ...{ picture: "cat", job: "reviewer", instructions: "", comments: true },
+      settings: {
+        ...{ orchestrator: "paseo", account: "codex", provider: "codex" },
+        ...{ model: "one", reasoning: "high" },
+      },
+    };
+    const saving = { type: "save", bots: [bot] };
+    assert.equal((await w.post("bots", saving)).status, 200);
+    const read = async () => {
+      const { agents, bots, projects } = (await w.get("snapshot")).body;
+      return { agents, bots, projects };
+    };
+    const before = await read();
+    assert.equal(before.agents.length, 1);
+    w.changes.length = 0;
+    for (const _ of ["once", "twice"])
+      assert.deepEqual(await w.post("projects/remove", { sourceId: known }), {
+        status: 200,
+        body: { ok: true },
+      });
+    const { agents, projects } = await read();
+    assert.deepEqual(agents, []);
+    assert.deepEqual(
+      projects.map((p: { sourceId: string }) => p.sourceId),
+      [fresh],
+    );
+    const refused = await w.post("bots", saving);
+    assert.equal(refused.status, 403);
+    assert.equal(refused.body.error, "Add this project to Ducky first.");
     const { body } = await w.check(known);
-    assert.equal(body.enabled, false);
-    assert.equal(body.links[0].gone, false);
-    const again = await w.link("known", []);
-    assert.equal(again.body.project.id, first.body.project.id);
-    assert.deepEqual([...w.store.enabled()], [known]);
+    assert.deepEqual([body.added, body.links[0].gone], [false, false]);
+    assert.equal((await w.post("projects", { sourceId: known })).status, 200);
+    assert.deepEqual(await read(), before);
+    // Nothing changed in the tools.
+    assert.deepEqual(w.changes, []);
+    assert.equal((await w.post("projects/remove", {})).status, 400);
   });
 
-  test("Ducky finds the main checkouts beside the known projects", async (t) => {
+  test("The followed project says if it is in Ducky, also when no tool lists it", async (t) => {
     const w = await world(t);
-    git(w.at("fresh"), "worktree", "add", "-q", "-b", "topic", w.at("topic"));
-    assert.deepEqual((await w.get("folders")).body, {
-      folders: ["fresh", "local"].map((name) => ({ id: w.at(name), name })),
+    const place = async () => {
+      const request = {
+        ...{ requestId: crypto.randomUUID(), orchestrator: "paseo" as const },
+        ...{ provider: "codex" as const, profile: "auto" as const },
+        instructions: "Fix it",
+      };
+      const run = { ...request, type: "start", prompt: globalPrompt(request) };
+      return (await w.post("action", run)).body.error;
+    };
+    assert.equal(
+      await place(),
+      "Add the project of DUCKY_REPOSITORY to Ducky first.",
+    );
+    w.store.enable(checkout);
+    assert.deepEqual(
+      (await w.sources()).map((s) => [s.canStart, s.orchestrators, s.outage]),
+      [[true, [], undefined]],
+    );
+    assert.match(await place(), /^No agent tool has the current repository/);
+    w.state.orca = "silent";
+    assert.match(await place(), /^Ducky could not check Orca/);
+    await w.post("projects/remove", { sourceId: checkout });
+    assert.equal(
+      await place(),
+      "Add the project of DUCKY_REPOSITORY to Ducky first.",
+    );
+  });
+});
+
+describe("Browsing the folders of the Mac", { concurrency: 5 }, () => {
+  test("The list has the visible folders only, and marks repositories and projects", async (t) => {
+    const w = await world(t);
+    for (const name of [".secret", "Library", "Documents", "Pictures"])
+      mkdirSync(w.at(name));
+    mkdirSync(w.at("Pictures/Photos Library.photoslibrary"));
+    mkdirSync(w.at("plain/deep"));
+    // Ducky does not look in Documents only for this.
+    git(w.at("Documents"), "init", "-q");
+    symlinkSync(w.at("plain/deep"), w.at("way"));
+    symlinkSync(w.at("file"), w.at("note"));
+    symlinkSync(w.at("nowhere"), w.at("broken"));
+    symlinkSync(w.at("Library"), w.at("caches"));
+    symlinkSync(elsewhere(), w.at("out"));
+    w.store.enable(w.at("known"));
+    const row = (name: string, more: object = {}) => ({
+      ...{ id: w.at(name), name, git: false, added: false },
+      ...more,
     });
+    const { status, body } = await w.get(listing(w.at(".")));
+    assert.equal(status, 200);
+    assert.deepEqual(body, {
+      ...{ id: w.at("."), name: "~" },
+      folders: [
+        row("Documents"),
+        row("fresh", { git: true }),
+        row("known", { git: true, added: true }),
+        row("local", { git: true }),
+        row("Pictures"),
+        row("plain"),
+        row("way", { id: w.at("plain/deep") }),
+      ],
+    });
+    assert.deepEqual((await w.get(listing(w.at("Pictures")))).body.folders, []);
   });
 
-  test("A paired device can choose only a project that a tool knows", async (t) => {
+  test("It starts where most projects are, and ends at the home folder", async (t) => {
     const w = await world(t);
-    const ask = await w.pair();
-    assert.equal((await ask("folders")).status, 403);
-    // It cannot learn which folders exist.
-    const answers = await Promise.all(
-      ["fresh", "missing"].map((name) =>
-        ask("folder?path=" + encodeURIComponent(w.at(name))),
+    const start = async (): Promise<FolderList> =>
+      (await w.get("folders")).body;
+    assert.equal((await start()).id, w.at("."));
+    const away = folder("others");
+    const ids = [
+      ...["work/a", "work/b", "known"].map(w.at),
+      ...["a", "b", "c"].map((name) => join(away, name)),
+      // An old Paseo project, and one on another host.
+      ...["android", "box:/work/a", "box:/work/b", "box:/work/c"],
+    ];
+    mkdirSync(w.at("work/a"), { recursive: true });
+    ids.forEach((id) => w.store.enable(id));
+    const work = await start();
+    assert.deepEqual(
+      [work.id, work.name, work.parent, names(work)],
+      [w.at("work"), "~/work", w.at("."), ["a"]],
+    );
+    const { body: home } = await w.get(listing(work.parent!));
+    assert.equal(home.parent, undefined);
+    chmodSync(w.at("work"), 0);
+    assert.equal((await start()).id, w.at("."));
+    chmodSync(w.at("work"), 0o700);
+  });
+
+  test("Nobody can open another folder, or learn if it exists", async (t) => {
+    const w = await world(t);
+    const away = elsewhere();
+    mkdirSync(w.at(".secret/in"), { recursive: true });
+    mkdirSync(w.at("Library/in"), { recursive: true });
+    symlinkSync(away, w.at("out"));
+    const home = w.at(".");
+    const forbidden = [
+      ...["missing", "file", ".secret", ".secret/in", "Library", "library/in"],
+      ...["out", "out/away", "out/..", "out/../missing", "..", "plain/../.."],
+    ].map((name) => home + "/" + name);
+    forbidden.push(away, "/", "/missing", "", "fresh", "~/fresh", "/a\0b");
+    const device = await w.pair();
+    const refusals = await Promise.all(
+      forbidden.flatMap((path) =>
+        [w.get, device].map(async (ask) => {
+          const { status, body } = await ask(listing(path));
+          return JSON.stringify({ path: undefined, status, body });
+        }),
       ),
     );
-    for (const { status, body } of answers) {
-      assert.equal(status, 403);
-      assert.match(
-        body.error,
-        /only a project that Paseo or Orca already knows/,
-      );
+    assert.equal(new Set(refusals).size, 1);
+    assert.match(refusals[0], /403.*Ducky cannot show this folder/);
+    // A path that leads back is the folder itself.
+    const { body } = await w.get(listing(home + "/plain/../fresh/"));
+    assert.equal(body.id, w.at("fresh"));
+  });
+
+  test("A paired device gets the same folders as the Mac, and any other nothing", async (t) => {
+    const w = await world(t);
+    w.store.enable(w.at("known"));
+    const device = await w.pair();
+    const change = { sourceId: w.at("fresh"), orchestrators: ["orca"] };
+    for (const path of ["folders", listing(w.at("fresh"))])
+      assert.deepEqual((await device(path)).body, (await w.get(path)).body);
+    for (const [path, body] of [
+      ["folders"],
+      [listing(w.at("."))],
+      [checking(w.at("fresh"))],
+      ["projects", change],
+      ["projects/remove", { sourceId: w.at("known") }],
+    ] as const) {
+      const { status, body: answer } = await w.ask(path, body);
+      assert.equal(status, 401, path);
+      assert.deepEqual(Object.keys(answer), ["error"]);
     }
-    const request = (name: string) => ({
-      sourceId: w.at(name),
-      workspaceId: w.at(name),
-      tasks: { tracker: "github" },
-      orchestrators: ["orca"],
-    });
-    assert.equal((await ask("projects", request("fresh"))).status, 403);
     assert.deepEqual(w.changes, []);
-    assert.equal((await ask("projects", request("known"))).status, 200);
+    assert.equal((await device("projects", change)).status, 200);
+    const removal = { sourceId: w.at("known") };
+    assert.equal((await device("projects/remove", removal)).status, 200);
+    assert.deepEqual([...w.store.enabled()], [w.at("fresh")]);
+  });
+
+  test("A folder that macOS closes says to allow it, and the others still open", async (t) => {
+    const w = await world(t);
+    const closed = w.at("fresh");
+    chmodSync(closed, 0);
+    const device = await w.pair();
+    for (const ask of [w.get, device]) {
+      for (const path of [listing(closed), checking(closed)]) {
+        const { status, body } = await ask(path);
+        assert.equal(status, 502);
+        assert.match(
+          body.error,
+          /on your Mac, in System Settings, Privacy & Security, Files/,
+        );
+      }
+      const { body: home } = await ask(listing(w.at(".")));
+      assert.deepEqual(names(home), ["fresh", "known", "local", "plain"]);
+      assert.equal(home.folders[0].git, false);
+      assert.equal((await ask(listing(w.at("plain")))).status, 200);
+    }
+    chmodSync(closed, 0o700);
+    assert.equal((await w.get(listing(closed))).status, 200);
+  });
+
+  test("The Mac can choose any folder, and a device only one that it can see", async (t) => {
+    const w = await world(t);
+    const away = join(elsewhere(), "away");
+    mkdirSync(w.at(".secret"));
+    clone(w.at(".secret"), "vault");
+    symlinkSync(away, w.at("out"));
+    // Its main checkout is outside the home folder.
+    git(away, "worktree", "add", "-q", "-b", "topic", w.at("topic"));
+    const device = await w.pair();
+    const request = (sourceId: string) => ({
+      ...{ sourceId, workspaceId: sourceId, orchestrators: ["orca"] },
+      tasks: { tracker: "github" },
+    });
+    const forbidden = [
+      ...["missing", "file", ".secret", ".secret/vault", "out", "topic"].map(
+        w.at,
+      ),
+      ...[away, "/missing", "/", "fresh", w.at(".") + "/out/../away"],
+    ];
+    const seen = new Set<string>();
+    for (const path of forbidden)
+      for (const [route, change] of [
+        [checking(path)],
+        ["projects", request(path)],
+        ["projects", { sourceId: path, orchestrators: ["orca"] }],
+      ] as const) {
+        const { status, body } = await device(route, change);
+        seen.add(JSON.stringify({ status, body }));
+      }
+    assert.equal(seen.size, 1);
+    assert.match([...seen][0], /403.*Add another folder on your Mac/);
+    assert.deepEqual(w.changes, []);
+    assert.equal((await w.check("~/fresh")).body.id, w.at("fresh"));
+    assert.equal((await w.check(w.at("topic"))).body.id, away);
+    const added = await w.post("projects", {
+      ...{ sourceId: away, orchestrators: ["paseo"] },
+    });
+    assert.equal(added.status, 200);
+    // Its path is on the page of the device since then.
+    const { status, body } = await device(checking(away));
+    assert.deepEqual([status, body.added], [200, true]);
+    assert.equal((await device("projects", request(away))).status, 200);
   });
 });

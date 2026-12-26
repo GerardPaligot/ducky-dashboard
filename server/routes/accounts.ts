@@ -1,6 +1,7 @@
 import { accountDefault } from "../../shared/schema/accounts.ts";
 import { provider } from "../../shared/schema/tools.ts";
 import { readAccounts } from "../launch.ts";
+import { notInDucky } from "../messages.ts";
 import { ok, refuse, type Routes } from "../route.ts";
 import { placeRun } from "../runs.ts";
 
@@ -51,8 +52,7 @@ export const accounts: Routes = (ducky) => {
         const parsed = accountDefault.safeParse(value);
         if (!parsed.success) return refuse(400, "Choose an account.");
         const { sourceId, orchestrator: id, provider, account } = parsed.data;
-        if (!projects.enabled().has(sourceId))
-          return refuse(403, "Enable this project first.");
+        if (!projects.enabled().has(sourceId)) return refuse(403, notInDucky);
         const orchestrator = services.orchestrators.find((o) => o.id === id);
         if (!orchestrator)
           return refuse(400, "Choose a configured orchestrator.");

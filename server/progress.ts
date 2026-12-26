@@ -74,8 +74,8 @@ async function readWorktrees(
     { branch: string; head: string; origin: string; repository?: string }
   >();
   await Promise.all(
-    catalog.sources.map(async ({ git: isGit, project }) => {
-      if (!isGit || !project.enabled) return;
+    catalog.sources.map(async ({ git: isGit, enabled, project }) => {
+      if (!isGit || !enabled) return;
       try {
         const [found, origin] = await Promise.all([
           catalog.git.worktrees(project.id),

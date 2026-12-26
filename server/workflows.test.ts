@@ -801,9 +801,9 @@ const stops: [string, RegExp, (w: World, r: ApprovedLaunch) => unknown][] = [
   ],
   ["14 days pass", /14 days/, (w) => w.pass(15 * 24 * 60)],
   [
-    "the project is hidden",
+    "the project is removed",
     /unavailable/,
-    (w) => w.post("selection", { ids: [], listed: [w.root] }),
+    (w) => w.post("projects/remove", { sourceId: w.root }),
   ],
   [
     "the account of the next step is gone",
@@ -824,8 +824,8 @@ for (const [name, reason, change] of stops)
     const request = await w.reviewing();
     await change(w, request);
     await w.observe();
-    if (name.includes("hidden"))
-      await w.post("selection", { ids: [w.root], listed: [w.root] });
+    if (name.includes("removed"))
+      await w.post("projects", { sourceId: w.root });
     assert.match(await reasonOf(w), reason);
     // It does not go on later either.
     w.state.completed = true;

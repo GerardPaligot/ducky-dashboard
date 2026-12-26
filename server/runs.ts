@@ -12,8 +12,8 @@ import { issueRepository } from "../shared/tasks.ts";
 import { boundProjects } from "./bindings.ts";
 import { type Context } from "./context.ts";
 import { chooseAccount, validateModel } from "./launch.ts";
-import { linkedProjects } from "./linked.ts";
-import { notListed, unknownProject } from "./messages.ts";
+import { linkableSources, linkedProjects } from "./linked.ts";
+import { notInDucky, notListed, unknownProject } from "./messages.ts";
 import {
   NotStarted,
   defaultBranch,
@@ -56,11 +56,13 @@ export async function placeRun(
         502,
         "Git could not check which project is the current repository. Try again.",
       )
-    : notListed(
-        catalog,
-        "Enable the current repository in Local projects first.",
-        403,
-      );
+    : linkableSources(projects, catalog).some((s) => s.canStart)
+      ? notListed(
+          catalog,
+          "No agent tool has the current repository any more. Choose Add project and its folder.",
+          409,
+        )
+      : refuse(403, "Add the project of DUCKY_REPOSITORY to Ducky first.");
 }
 
 // Starts an agent from outside a project.
@@ -119,7 +121,7 @@ export async function startRun(
   const problem = await validateModel(orchestrator, run, account);
   if (problem) return problem;
   if (!projects.enabled().has(current.project.id))
-    return refuse(403, "Project disabled.");
+    return refuse(403, notInDucky);
   const base = bound.length
     ? await defaultBranch(current.project.id)
     : "origin/develop";

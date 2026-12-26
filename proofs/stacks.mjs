@@ -67,15 +67,17 @@ await proveDemo(async (demo) => {
   // From a project that has only one pull request of the stack.
   await button("Projects").click();
   await addProject("GitHub Issues");
-  await button("Add to Ducky").click();
+  await button("Add").click();
   await map.getByText("No tasks to display.").waitFor();
   await button("Projects").click();
   await addProject("Asana");
   await dialog.getByRole("searchbox").fill("Autofill");
   await dialog.getByText("Autofill", { exact: true }).click();
   await dialog.getByLabel("Use existing workspace").check();
-  await dialog.getByLabel("Workspace", { exact: true }).selectOption("ws-1");
-  await button("Add to Ducky").click();
+  await dialog
+    .getByLabel("Existing workspace", { exact: true })
+    .selectOption("ws-1");
+  await button("Add").click();
   await tabs.getByText("Pull requests").click();
   assert.equal(await stack.count(), 0);
   await map.locator(".pull").filter({ hasText: "#8424" }).click();

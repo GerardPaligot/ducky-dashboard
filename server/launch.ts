@@ -42,7 +42,12 @@ import {
   sendProblem,
   toSend,
 } from "./findings.ts";
-import { toolErrors, uncheckedTools, unknownProject } from "./messages.ts";
+import {
+  notInDucky,
+  toolErrors,
+  uncheckedTools,
+  unknownProject,
+} from "./messages.ts";
 import {
   NotStarted,
   cleanCheckout,
@@ -856,7 +861,7 @@ export async function launch(
     }
     await checkPull();
     if (!projects.enabled().has(project.sourceId))
-      return error(404, "Project disabled.");
+      return error(404, notInDucky);
     pass();
     const record: Assignment = {
       requestId,

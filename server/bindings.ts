@@ -53,20 +53,23 @@ export async function boundProjects<P extends DuckyProject>(
   return unread ? undefined : matches.filter((p) => !!p);
 }
 
-// Links tasks to a workspace of a folder. It first adds the folder to the tools that
-// were chosen, and enables it. Everything that can be refused is checked before the
+// Adds a folder to the tools that were chosen and to Ducky, and links its tasks to a
+// workspace when there are some. Everything that can be refused is checked before the
 // first change, and a second try does only what is missing.
 export async function bindProject(
   services: Services,
   projects: Projects,
   directory: () => Promise<Catalog>,
   data: ProjectRequest,
-  knownOnly: boolean,
+  device: boolean,
 ) {
   const { orchestrators } = services;
-  const { tasks } = data;
   let catalog = await directory();
-  const folder = await examine(catalog, data.sourceId, knownOnly);
+  const folder = await examine(catalog, data.sourceId, {
+    home: services.home,
+    device,
+    added: projects.enabled(),
+  });
   const { root, repository } = folder;
   const tools = toolsFor(catalog, orchestrators, folder);
   const missing = tools.filter(
@@ -76,6 +79,23 @@ export async function bindProject(
   if (problem) return refuse(409, problem + " Nothing was changed.");
   if (!missing.length && !tools.some((t) => t.known))
     return notListed(catalog, "Choose Paseo, Orca or both.", 400);
+  const add = async () => {
+    if (!missing.length) return folder.source!;
+    const added = await register(
+      directory,
+      orchestrators,
+      root,
+      missing.map((t) => t.id),
+    );
+    catalog = added.catalog;
+    return added.source;
+  };
+  if (!("tasks" in data)) {
+    await add();
+    projects.enable(root);
+    return ok();
+  }
+  const { tasks } = data;
   const usable = tools
     .filter((t) => !t.problem && (t.known || missing.includes(t)))
     .map((t) => t.id);
@@ -88,17 +108,6 @@ export async function bindProject(
     existing && isGone(existing, repository, workspaces) ? existing : undefined;
   // A missing workspace may only be hidden by the tool that did not answer.
   if (stale && catalog.errors.length) return notListed(catalog, "");
-  const add = async () => {
-    if (!missing.length) return folder.source!;
-    const added = await register(
-      directory,
-      orchestrators,
-      root,
-      missing.map((t) => t.id),
-    );
-    catalog = added.catalog;
-    return added.source;
-  };
   if (existing && !stale) {
     const same =
       "workspaceId" in data

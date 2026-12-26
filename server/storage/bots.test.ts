@@ -1,4 +1,5 @@
 import { checkout } from "../fixture.ts";
+import { enable } from "../prepared.fixture.ts";
 import { fakeServices } from "../services.fixture.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
@@ -92,8 +93,6 @@ async function start(t: TestContext, dbPath: string) {
       (await post("/api/bots", { type: "save", bots })).status,
     remove: async (id: string) =>
       (await post("/api/bots", { type: "delete", id })).status,
-    select: (ids: string[]) =>
-      post("/api/selection", { ids, listed: [checkout, other] }),
     bots: async () => (await snapshot()).bots,
     stop: () => new Promise((resolve) => local.close(resolve)),
   };
@@ -105,7 +104,7 @@ const newDatabase = () =>
 test("A bot reaches every page, changes and lasts after a restart", async (t) => {
   const dbPath = newDatabase();
   let ducky = await start(t, dbPath);
-  await ducky.select([checkout, other]);
+  enable(dbPath, checkout, other);
   assert.deepEqual(await ducky.bots(), []);
   const one = reviewer();
   const two = reviewer({ name: "Implementer", job: "auto", comments: false });
@@ -120,8 +119,9 @@ test("A bot reaches every page, changes and lasts after a restart", async (t) =>
 });
 
 test("Two bots of a project cannot have the same name, and two projects can", async (t) => {
-  const ducky = await start(t, newDatabase());
-  await ducky.select([checkout, other]);
+  const dbPath = newDatabase();
+  const ducky = await start(t, dbPath);
+  enable(dbPath, checkout, other);
   const one = reviewer();
   assert.equal(await ducky.save(one), 200);
   const answer = await ducky.send({
@@ -141,8 +141,9 @@ test("Two bots of a project cannot have the same name, and two projects can", as
 });
 
 test("A deleted bot keeps its name and picture, and cannot come back", async (t) => {
-  const ducky = await start(t, newDatabase());
-  await ducky.select([checkout]);
+  const dbPath = newDatabase();
+  const ducky = await start(t, dbPath);
+  enable(dbPath, checkout);
   const one = reviewer();
   await ducky.save(one);
   assert.equal(await ducky.remove(one.id), 200);
@@ -153,9 +154,10 @@ test("A deleted bot keeps its name and picture, and cannot come back", async (t)
 });
 
 test("A bot that Ducky must not keep is refused", async (t) => {
-  const ducky = await start(t, newDatabase());
+  const dbPath = newDatabase();
+  const ducky = await start(t, dbPath);
   assert.equal(await ducky.save(reviewer()), 403);
-  await ducky.select([checkout]);
+  enable(dbPath, checkout);
   const { model: _, ...withoutModel } = settings;
   const { account: __, ...withoutAccount } = settings;
   for (const wrong of [
@@ -206,7 +208,7 @@ test("The saved configurations of an older version become what new bots start wi
   await ducky.stop();
   // A restart finds the same.
   ducky = await start(t, dbPath);
-  await ducky.select([checkout]);
+  enable(dbPath, checkout);
   const { suggestions, bots } = await ducky.snapshot();
   assert.deepEqual(bots, []);
   const accountOf = (job: Bot["job"]) =>

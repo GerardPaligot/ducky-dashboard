@@ -1,10 +1,13 @@
+import { basename, join } from "node:path";
 import {
   unavailableReasons,
   type DuckyProject,
   type LinkedProject,
   type Outage,
+  type SourceProject,
   type UnavailableProject,
 } from "../shared/schema/projects.ts";
+import { shortName } from "../shared/tasks.ts";
 import { silence, unreadOrigin } from "./messages.ts";
 import { type Catalog } from "./orchestrators/index.ts";
 import { type Projects } from "./services.ts";
@@ -48,7 +51,7 @@ function locate(
   enabled: Set<string>,
 ): LinkedProject | UnavailableProject["reason"] {
   const { sourceId, workspaceId, repository } = project;
-  if (!enabled.has(sourceId)) return "disabled";
+  if (!enabled.has(sourceId)) return "removed";
   const source = catalog.sources.find((s) => s.project.id === sourceId);
   if (source && !source.unread && source.project.repository !== repository)
     return "repository";
@@ -74,7 +77,12 @@ export function linkedProjects(projects: Projects, catalog: Catalog) {
   for (const project of projects.all()) {
     const found = locate(project, catalog, enabled);
     if (typeof found === "string")
-      unavailable.push({ id: project.id, name: project.name, reason: found });
+      unavailable.push({
+        id: project.id,
+        name: project.name,
+        sourceId: project.sourceId,
+        reason: found,
+      });
     else shown.push(found);
   }
   return { shown, unavailable };
@@ -106,9 +114,30 @@ export function findLinked(
   );
 }
 
-// The checkouts of the tools, with what did not answer about them.
-export const linkableSources = (catalog: Catalog) =>
-  catalog.sources.map(({ project, handles }) => ({
-    ...project,
-    outage: outageOf(catalog, project.id, answered(handles)),
-  }));
+// The projects in Ducky, with what did not answer about them. A tool may not list one of
+// them now, or not have it any more.
+export function linkableSources(
+  projects: Projects,
+  catalog: Catalog,
+): SourceProject[] {
+  const { memory, sources } = catalog;
+  return [...projects.enabled()].map((id) => {
+    const source = sources.find((s) => s.project.id === id);
+    const linked = projects.all().find((p) => p.sourceId === id)?.repository;
+    const project = source?.project ?? {
+      id,
+      name: linked ? shortName(linked) : basename(id),
+      orchestrators: [],
+      repository: linked,
+      workspaceCount: 0,
+      workspaces: [],
+    };
+    return {
+      ...project,
+      // Also when Git or a tool is silent, so that the page does not ask to add it.
+      canStart:
+        source?.project.canStart || memory.followed === join(id, ".git"),
+      outage: outageOf(catalog, id, !!source && answered(source.handles)),
+    };
+  });
+}

@@ -4,9 +4,22 @@ import { workspace } from "./projects.ts";
 import { taskSource } from "./tasks.ts";
 import { orchestratorId } from "./tools.ts";
 
-// Git folders that Ducky found beside the known projects.
+// One folder of the Mac, as the owner browses it. It holds only the names of folders.
 export const folderList = z.object({
-  folders: z.array(z.object({ id: resourceId, name: text })),
+  id: resourceId,
+  // Its path from the home folder, such as "~/projects".
+  name: text,
+  // Absent in the home folder, where the list ends.
+  parent: resourceId.optional(),
+  folders: z.array(
+    z.object({
+      id: resourceId,
+      name: text,
+      git: z.boolean(),
+      // It is the main checkout of a project in Ducky.
+      added: z.boolean(),
+    }),
+  ),
 });
 
 export type FolderList = z.infer<typeof folderList>;
@@ -27,7 +40,10 @@ export const folderCheck = z.object({
   id: resourceId,
   name: text,
   repository: text,
-  enabled: z.boolean(),
+  // Where the chosen folder was, when it is not the main checkout itself.
+  moved: z.enum(["inside", "worktree"]).optional(),
+  // It is in Ducky now. A removed project still has its links.
+  added: z.boolean(),
   tools: z.array(folderTool),
   // Those that the tools list. The main checkout has the ID of the folder.
   workspaces: z.array(workspace),

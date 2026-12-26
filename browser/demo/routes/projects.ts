@@ -2,6 +2,7 @@ import { repositoryOf, taskPRs } from "../../../shared/links.ts";
 import {
   type DuckyProject,
   type ProjectRequest,
+  type SourceProject,
 } from "../../../shared/schema/projects.ts";
 import { type Snapshot } from "../../../shared/schema/snapshot.ts";
 import { orchestratorId } from "../../../shared/schema/tools.ts";
@@ -9,7 +10,7 @@ import { type AsanaSource } from "../../../shared/schema/tasks.ts";
 import { isParentTask, sameSource, shortName } from "../../../shared/tasks.ts";
 import { inProject } from "../../lib/work.ts";
 import { folders } from "../data/folders.ts";
-import { asanaProjects, parentTasks } from "../data/projects.ts";
+import { asanaProjects, parentTasks, tools } from "../data/projects.ts";
 import { privacySubtasks, shortcuts } from "../data/tasks.ts";
 import { Refusal, type Call, type Route } from "../route.ts";
 import { change, read } from "../state.ts";
@@ -118,42 +119,52 @@ function view(project: DuckyProject): Snapshot {
   };
 }
 
-// Links tasks to a workspace, and makes the workspace when it is a new one.
-function link(request: ProjectRequest): DuckyProject {
-  const { sourceId, tasks } = request;
-  const { sources } = read();
-  const folder = folders.find((f) => f.id === sourceId);
-  if (folder && !sources!.some((p) => p.id === sourceId))
-    change((old) => ({
-      ...old,
-      sources: [
-        ...old.sources!,
-        {
-          ...folder,
-          enabled: true,
-          canStart: false,
-          orchestrators: [],
-          workspaceCount: 0,
-          workspaces: [],
-        },
-      ],
-    }));
+// What the agent tools know of the checkouts that are not in Ducky.
+let others = [tools];
+
+export const checkouts = () => [...read().sources!, ...others];
+
+// Puts a folder in Ducky, and in the tools that miss it.
+function add({ sourceId, orchestrators }: ProjectRequest) {
+  const source: SourceProject = checkouts().find((p) => p.id === sourceId) ?? {
+    id: sourceId,
+    name: sourceId.split("/").at(-1)!,
+    repository: folders.find((f) => f.id === sourceId)!.repository,
+    canStart: false,
+    orchestrators: [],
+    workspaceCount: 0,
+    workspaces: [],
+  };
+  others = others.filter((p) => p.id !== sourceId);
   change((old) => ({
     ...old,
-    sources: old.sources!.map((p) =>
-      p.id === sourceId
-        ? {
-            ...p,
-            enabled: true,
-            orchestrators: orchestratorId.options.filter(
-              (id) =>
-                p.orchestrators.includes(id) ||
-                request.orchestrators.includes(id),
-            ),
-          }
-        : p,
-    ),
+    sources: [
+      ...old.sources!.filter((p) => p.id !== sourceId),
+      {
+        ...source,
+        orchestrators: orchestratorId.options.filter(
+          (id) =>
+            source.orchestrators.includes(id) || orchestrators.includes(id),
+        ),
+      },
+    ].sort((a, b) => a.name.localeCompare(b.name)),
   }));
+}
+
+// Its links, bots and workflow stay, so they are back when its folder is added again.
+function remove(sourceId: string) {
+  others.push(...read().sources!.filter((p) => p.id === sourceId));
+  change((old) => ({
+    ...old,
+    sources: old.sources!.filter((p) => p.id !== sourceId),
+  }));
+}
+
+// Links tasks to a workspace, and makes the workspace when it is a new one.
+function link(
+  request: Extract<ProjectRequest, { tasks: unknown }>,
+): DuckyProject {
+  const { sourceId, tasks } = request;
   const linked = read().projects!.find(
     (p) => p.sourceId === sourceId && sameSource(p.tasks, tasks),
   );
@@ -209,19 +220,14 @@ export const projects: Route[] = [
   {
     method: "POST",
     path: "/api/projects",
-    answer: ({ value }: Call<ProjectRequest>) => ({ project: link(value) }),
+    answer({ value }: Call<ProjectRequest>) {
+      add(value);
+      if ("tasks" in value) return { project: link(value) };
+    },
   },
   {
     method: "POST",
-    path: "/api/selection",
-    answer({ value: { ids } }: Call<{ ids: string[] }>) {
-      change((old) => ({
-        ...old,
-        sources: old.sources!.map((p) => ({
-          ...p,
-          enabled: ids.includes(p.id),
-        })),
-      }));
-    },
+    path: "/api/projects/remove",
+    answer: ({ value }: Call<{ sourceId: string }>) => remove(value.sourceId),
   },
 ];

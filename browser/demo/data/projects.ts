@@ -3,6 +3,7 @@ import {
   type SourceProject,
 } from "../../../shared/schema/projects.ts";
 import { notes, repository } from "./basics.ts";
+import { work } from "./folders.ts";
 
 export const asanaProjects = [
   "Browser",
@@ -17,36 +18,37 @@ export const parentTasks = [
   { id: "9002", name: "Plan the release", children: [] },
 ];
 
+export const android = work + "/android";
+
+// Orca has this one, and it is not in Ducky.
+export const tools: SourceProject = {
+  orchestrators: ["orca"],
+  id: work + "/tools",
+  name: "Developer tools",
+  repository: "example/tools",
+  workspaceCount: 1,
+  canStart: false,
+  workspaces: [{ id: "ws-4", name: "Tooling" }],
+};
+
 export const sources: SourceProject[] = [
   {
     orchestrators: ["paseo", "orca"],
-    id: "mobile",
+    id: android,
     name: "Android",
     repository,
     workspaceCount: 4,
-    enabled: true,
     canStart: true,
     workspaces: ["Browser UI", "Autofill", "Performance", "Privacy"].map(
       (name, i) => ({ name, id: "ws-" + i }),
     ),
   },
   {
-    orchestrators: ["orca"],
-    id: "tools",
-    name: "Developer tools",
-    repository: "example/tools",
-    workspaceCount: 1,
-    enabled: false,
-    canStart: false,
-    workspaces: [{ id: "ws-4", name: "Tooling" }],
-  },
-  {
     orchestrators: ["paseo"],
-    id: "notes",
+    id: work + "/notes",
     name: "Notes",
     repository: notes,
     workspaceCount: 1,
-    enabled: true,
     canStart: false,
     workspaces: [{ id: "ws-5", name: "Main" }],
   },
@@ -55,7 +57,7 @@ export const sources: SourceProject[] = [
 export const projects: DuckyProject[] = [
   {
     id: "browser",
-    sourceId: "mobile",
+    sourceId: android,
     workspaceId: "ws-0",
     workspaceName: "Browser UI",
     tasks: { tracker: "asana", kind: "project", id: "200" },
@@ -64,7 +66,7 @@ export const projects: DuckyProject[] = [
   },
   {
     id: "notes",
-    sourceId: "notes",
+    sourceId: work + "/notes",
     workspaceId: "ws-5",
     workspaceName: "Main",
     tasks: { tracker: "github" },

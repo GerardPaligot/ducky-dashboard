@@ -15,7 +15,6 @@ const source = {
   id: "/work/app",
   orchestrators: ["paseo", "orca"],
   name: "App",
-  enabled: true,
   canStart: true,
   repository: "example/app",
   workspaceCount: 1,

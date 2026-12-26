@@ -42,7 +42,6 @@ export async function answerOverview(page) {
         orchestrators: ["paseo"],
         id: "p1",
         name: "Android",
-        enabled: true,
         canStart: true,
         workspaceCount: 0,
         workspaces: [],

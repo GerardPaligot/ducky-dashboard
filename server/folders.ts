@@ -1,18 +1,15 @@
-import { readdir, realpath, stat } from "node:fs/promises";
-import { basename, dirname, isAbsolute, join } from "node:path";
-import {
-  type FolderCheck,
-  type FolderList,
-  type FolderTool,
-} from "../shared/schema/folders.ts";
+import { realpath } from "node:fs/promises";
+import { basename, isAbsolute } from "node:path";
+import { type FolderCheck, type FolderTool } from "../shared/schema/folders.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import {
   orchestratorId,
   orchestratorNames,
   type OrchestratorId,
 } from "../shared/schema/tools.ts";
+import { readFolder, showable } from "./browse.ts";
 import { expandHome } from "./config.ts";
-import { toolNames, uncheckedTools, unreadOrigin } from "./messages.ts";
+import { toolNames, unreadOrigin } from "./messages.ts";
 import {
   execute,
   options,
@@ -25,17 +22,18 @@ import {
 import { Refusal } from "./refusal.ts";
 import { type Projects } from "./services.ts";
 
-export const onlyKnown =
-  "From this device, you can choose only a project that Paseo or Orca already knows. Add another folder on your Mac.";
+// Who chooses a folder. A paired device can choose only one that the page shows, or a
+// project that is in Ducky.
+export interface Chooser {
+  home: string;
+  device: boolean;
+  added: Set<string>;
+}
 
-const codeOf = (error: unknown) => (error as NodeJS.ErrnoException).code;
-
-async function findFolder(path: string) {
-  try {
-    const root = await realpath(path);
-    if ((await stat(root)).isDirectory()) return root;
-  } catch (error) {
-    if (!["ENOENT", "ENOTDIR"].includes(codeOf(error) ?? ""))
+async function findFolder(home: string, path: string) {
+  const code = (error: unknown) => (error as NodeJS.ErrnoException).code ?? "";
+  const root = await realpath(path).catch((error) => {
+    if (!["ENOENT", "ENOTDIR"].includes(code(error)))
       throw new Refusal(
         502,
         "Ducky cannot open this folder. Check its permissions on this Mac.",
@@ -44,12 +42,21 @@ async function findFolder(path: string) {
       400,
       "This folder does not exist on this Mac. Check the path.",
     );
-  }
-  throw new Refusal(400, "This is a file. Enter the path of its folder.");
+  });
+  // Git would not say that macOS refused.
+  await readFolder(home, root).catch((error) => {
+    throw code(error) === "ENOTDIR"
+      ? new Refusal(400, "This is a file. Enter the path of its folder.")
+      : error;
+  });
+  return root;
 }
 
-// Rejects unless the folder is the main checkout of a repository.
-async function checkMain(root: string) {
+// The main checkout of the repository that has this folder, and where the folder was
+// when it is another one.
+async function findMain(
+  root: string,
+): Promise<{ root: string; moved?: FolderCheck["moved"] }> {
   const { stdout } = await execute(
     "git",
     [
@@ -73,45 +80,49 @@ async function checkMain(root: string) {
     throw new Refusal(502, "Git could not read this folder. Try again.");
   });
   const [top, folder, shared] = stdout.trim().split("\n");
-  if ((await real(top)) !== root)
+  if (folder === shared) {
+    const main = await real(top);
+    return { root: main, moved: main === root ? undefined : "inside" };
+  }
+  const main = [...(await worktrees(root))].find(([, w]) => w.main)?.[0];
+  if (!main)
     throw new Refusal(
       400,
-      `This folder is inside a repository. Choose ${top} instead.`,
+      "This is a worktree without a main checkout. Choose a normal clone.",
     );
-  if (folder === shared) return;
-  const main = [...(await worktrees(root))].find(([, w]) => w.main)?.[0];
-  throw new Refusal(
-    400,
-    main
-      ? `This is a worktree. Choose its main checkout instead: ${main}.`
-      : "This is a worktree without a main checkout. Choose a normal clone.",
-  );
+  return { ...(await findMain(await real(main))), moved: "worktree" };
 }
 
-// The folder that a path names, or a refusal that says what to do. Changes nothing.
+// The main checkout that a path leads to, or a refusal that says what to do. Changes
+// nothing.
 export async function examine(
   catalog: Catalog,
   path: string,
-  // A paired device cannot look at the other folders of this Mac.
-  knownOnly: boolean,
+  { home, device, added }: Chooser,
 ) {
-  const given = expandHome(path.trim());
+  const given = expandHome(path.trim(), home);
+  // The same answer for every other folder, so a device cannot learn what exists.
+  const checkReach = async (path: string) => {
+    if (device && !added.has(path) && !(await showable(home, path)))
+      throw new Refusal(
+        403,
+        "From this device, you can choose only a visible folder in your home folder. Add another folder on your Mac.",
+      );
+  };
+  const find = (root: string) =>
+    catalog.sources.find((s) => s.project.id === root);
   const known = await real(given);
-  const source = catalog.sources.find((s) => s.project.id === known);
-  if (!source && knownOnly)
-    throw catalog.errors.length
-      ? new Refusal(502, uncheckedTools(catalog))
-      : new Refusal(403, onlyKnown);
+  await checkReach(known);
   if (!isAbsolute(given))
     throw new Refusal(
       400,
-      source
+      find(known) || added.has(known)
         ? "This project is on another host. Choose a project of this Mac."
         : "Enter the whole path of the folder, such as ~/projects/app.",
     );
-  if (source?.unread) throw new Refusal(502, unreadOrigin + " Try again.");
-  const root = await findFolder(given);
-  await checkMain(root);
+  if (find(known)?.unread) throw new Refusal(502, unreadOrigin + " Try again.");
+  const { root, moved } = await findMain(await findFolder(home, given));
+  await checkReach(root);
   const { repository } = await readOrigin(root).catch(() => {
     throw new Refusal(502, unreadOrigin + " Try again.");
   });
@@ -120,7 +131,7 @@ export async function examine(
       400,
       "This repository has no GitHub origin. Set the remote origin to its GitHub address, then try again.",
     );
-  return { root, repository, source };
+  return { root, moved, repository, source: find(root) };
 }
 
 export type Folder = Awaited<ReturnType<typeof examine>>;
@@ -186,16 +197,17 @@ export async function checkFolder(
   orchestrators: Orchestrator[],
   projects: Projects,
   path: string,
-  knownOnly: boolean,
+  chooser: Chooser,
 ): Promise<FolderCheck> {
-  const folder = await examine(catalog, path, knownOnly);
-  const { root, repository, source } = folder;
+  const folder = await examine(catalog, path, chooser);
+  const { root, moved, repository, source } = folder;
   const workspaces = workspacesOf(catalog, root);
   return {
     id: root,
     name: source?.project.name ?? basename(root),
     repository,
-    enabled: projects.enabled().has(root),
+    moved,
+    added: chooser.added.has(root),
     tools: toolsFor(catalog, orchestrators, folder),
     workspaces,
     links: projects
@@ -209,37 +221,6 @@ export async function checkFolder(
         gone: !catalog.errors.length && isGone(p, repository, workspaces),
       })),
   };
-}
-
-// Main checkouts beside the known projects. A worktree has a file named .git.
-export async function foldersBeside(catalog: Catalog): Promise<FolderList> {
-  const known = new Set(catalog.sources.map((s) => s.project.id));
-  const parents = new Set([...known].filter(isAbsolute).map(dirname));
-  if (!known.size && catalog.errors.length)
-    throw new Refusal(502, uncheckedTools(catalog));
-  let unread = false;
-  const found = await Promise.all(
-    [...parents].map(async (parent) => {
-      const names = await readdir(parent).catch(() => {
-        unread = true;
-        return [];
-      });
-      return Promise.all(
-        names.map(async (name) => {
-          const path = join(parent, name);
-          const git = await stat(join(path, ".git")).catch(() => undefined);
-          return git?.isDirectory() ? [await real(path)] : [];
-        }),
-      );
-    }),
-  );
-  const folders = [...new Set(found.flat(2))]
-    .filter((path) => !known.has(path))
-    .map((path) => ({ id: path, name: basename(path) }))
-    .sort((a, b) => a.name.localeCompare(b.name));
-  if (!folders.length && unread)
-    throw new Refusal(502, "Ducky could not list the folders of this Mac.");
-  return { folders };
 }
 
 // Adds the folder to the tools that lack it, and returns what they list after that.

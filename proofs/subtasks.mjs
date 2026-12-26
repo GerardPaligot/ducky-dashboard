@@ -13,9 +13,12 @@ await proveDemo(async (demo) => {
   await dialog.getByText("Parent task", { exact: true }).waitFor();
   await shot("parent-search");
   await dialog.getByText("9001", { exact: true }).click();
+  await button("Change workspace").click();
   await dialog.getByLabel("Use existing workspace").check();
-  await dialog.getByLabel("Workspace", { exact: true }).selectOption("ws-3");
-  await button("Add to Ducky").click();
+  await dialog
+    .getByLabel("Existing workspace", { exact: true })
+    .selectOption("ws-3");
+  await button("Add").click();
   await tabs.getByText("Subtasks").click();
   await map.getByText("Migrate privacy settings to Compose").waitFor();
   await rows
@@ -64,6 +67,6 @@ await proveDemo(async (demo) => {
   await addProject("Asana");
   await dialog.getByRole("searchbox").fill("9002");
   await dialog.getByText("9002", { exact: true }).click();
-  await button("Add to Ducky").click();
+  await button("Add").click();
   await map.getByText("No subtasks to display.").waitFor();
 });

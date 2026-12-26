@@ -27,7 +27,7 @@ import { Publish } from "../components/Publish.tsx";
 import { TaskRelations, TaskState } from "../components/TaskState.tsx";
 import { TaskCleanup } from "../components/TaskCleanup.tsx";
 import { RunDetails, TaskWorkflow } from "../components/TaskWorkflow.tsx";
-import { Checks, Status } from "../components/ui.tsx";
+import { Checks, Reason, Status } from "../components/ui.tsx";
 import { reviewLabel, unresolvedLabel } from "../lib/labels.ts";
 import { usePlanning } from "../lib/plans.ts";
 import { type Popup } from "../lib/popup.ts";
@@ -36,6 +36,7 @@ import {
   agentEntry,
   byProgress,
   checkoutOf,
+  followedProblem,
   taskCheckout,
   inProject,
   key,
@@ -200,8 +201,7 @@ function Details({
   const { agents } = overview;
   // Where a run starts. A project page starts its agents in another way.
   const checkout = checkoutOf(overview)?.repository;
-  const readOnly =
-    (!!projectId || !checkoutOf(overview)) && entry.kind !== "Agent";
+  const readOnly = !!projectId && entry.kind !== "Agent";
   const related = linked(entry, data);
   const bound =
     entry.kind === "PR" || entry.kind === "Agent"
@@ -219,17 +219,15 @@ function Details({
       ),
   });
   const { value: v } = entry;
+  // Where the start form would start it.
+  const home =
+    entry.kind === "Task" ? taskCheckout(entry.value, overview) : undefined;
   const problem =
     entry.kind === "Agent"
       ? toolProblem(entry.value.orchestrator, overview)
-      : sourceProblem(
-          // Where the start form would start it.
-          (entry.kind === "Task" &&
-            overview.sources?.find(
-              (s) => s.id === taskCheckout(entry.value, overview),
-            )) ||
-            checkoutOf(overview),
-        );
+      : home
+        ? sourceProblem(overview.sources?.find((s) => s.id === home))
+        : followedProblem(overview);
   const publish = (agent: Agent) => (
     <Publish
       agent={agent}
@@ -278,7 +276,8 @@ function Details({
   const foreign =
     entry.kind === "PR" &&
     !bound &&
-    repositoryOf(entry.value.url) !== checkout?.toLowerCase()
+    checkout &&
+    repositoryOf(entry.value.url) !== checkout.toLowerCase()
       ? "This PR is in another repository. Start an agent from its project."
       : entry.kind === "Task" &&
           issueRepository(entry.value.id) &&
@@ -483,15 +482,17 @@ function Details({
           </button>
         )
       ) : (
-        <button
-          className="primary"
-          disabled={!!problem}
-          title={problem}
-          onClick={() => show({ kind: "start", entry })}
-        >
-          <Zap />
-          {entry.kind === "Issue" ? "Investigate" : "Run"} with dstack
-        </button>
+        <>
+          <button
+            className="primary"
+            disabled={!!problem}
+            onClick={() => show({ kind: "start", entry })}
+          >
+            <Zap />
+            {entry.kind === "Issue" ? "Investigate" : "Run"} with dstack
+          </button>
+          <Reason>{problem}</Reason>
+        </>
       )}
     </>
   );

@@ -9,6 +9,8 @@ import { type Updates } from "./updates.ts";
 export interface Services extends Sources {
   orchestrators: Orchestrator[];
   dbPath?: string;
+  // The folder where the owner browses. Tests give a temporary one.
+  home: string;
   sendPush: Send;
   failures?: FailureLog;
   // Shares each refresh between everything that asks. Tests change what the tools

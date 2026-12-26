@@ -3,36 +3,84 @@ import {
   type FolderList,
 } from "../../../shared/schema/folders.ts";
 import { orchestratorId } from "../../../shared/schema/tools.ts";
-import { folders as samples } from "../data/folders.ts";
+import { folders as samples, home, work } from "../data/folders.ts";
 import { Refusal, type Route } from "../route.ts";
 import { read } from "../state.ts";
-import { withOutage } from "./projects.ts";
+import { checkouts, withOutage } from "./projects.ts";
 
-const unknown = () => {
-  const known = new Set(read().sources!.map((s) => s.id));
-  return samples.filter((f) => !known.has(f.id));
-};
+const parentOf = (id: string) => id.slice(0, id.lastIndexOf("/"));
+
+const added = (id: string) => read().sources!.some((s) => s.id === id);
+
+// The sample folder, unless macOS keeps it from Ducky.
+function find(id: string) {
+  const folder = samples.find((f) => f.id === id);
+  if (folder?.closed)
+    throw new Refusal(
+      502,
+      "Your Mac does not let Ducky read this folder. Allow it on your Mac, in System Settings, Privacy & Security, Files and Folders. Then try again.",
+    );
+  return folder;
+}
+
+function list(path: string): FolderList {
+  const folder = find(path);
+  if (!folder)
+    throw new Refusal(
+      403,
+      "Ducky cannot show this folder. Choose a visible one in your home folder.",
+    );
+  const { id } = folder;
+  return {
+    id,
+    name: id.replace(home, "~"),
+    parent: id === home ? undefined : parentOf(id),
+    folders: samples
+      .filter((f) => f.id !== home && parentOf(f.id) === id)
+      .map((f) => ({
+        id: f.id,
+        name: f.id.slice(id.length + 1),
+        git: !!f.git,
+        added: added(f.id),
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name)),
+  };
+}
 
 function check(path: string): FolderCheck {
-  const { errors, projects, sources } = withOutage(read());
-  const id = path.replace(/^~/, "/Users/sample").replace(/\/+$/, "");
-  const source = sources!.find((s) => s.id === id);
-  const folder = source ?? samples.find((f) => f.id === id);
-  if (!folder)
+  const chosen = find(path.replace(/^~/, home).replace(/\/+$/, ""));
+  if (!chosen)
     throw new Refusal(
       400,
       "This folder does not exist in the demo. Choose one of the list.",
     );
-  if (!folder.repository)
+  const { main } = chosen;
+  const root = main ?? chosen.id;
+  const checkout = samples.find(
+    (f) => f.git && !f.main && (root + "/").startsWith(f.id + "/"),
+  );
+  if (!checkout)
+    throw new Refusal(
+      400,
+      "This folder is not in a Git repository. Choose the folder of a clone.",
+    );
+  const { id, repository } = checkout;
+  if (!repository)
     throw new Refusal(
       400,
       "This repository has no GitHub origin. Set the remote origin to its GitHub address, then try again.",
     );
+  const { errors, projects, sources } = withOutage({
+    ...read(),
+    sources: checkouts(),
+  });
+  const source = sources!.find((s) => s.id === id);
   return {
     id,
-    name: folder.name,
-    repository: folder.repository,
-    enabled: !!source?.enabled,
+    name: source?.name ?? id.slice(parentOf(id).length + 1),
+    repository,
+    moved: main ? "worktree" : root === id ? undefined : "inside",
+    added: added(id),
     tools: orchestratorId.options.map((tool) => ({
       id: tool,
       known: !!source?.orchestrators.includes(tool),
@@ -57,8 +105,6 @@ export const folders: Route[] = [
   {
     method: "GET",
     path: "/api/folders",
-    answer: (): FolderList => ({
-      folders: unknown().map(({ id, name }) => ({ id, name })),
-    }),
+    answer: ({ query }) => list(query.get("path") ?? work),
   },
 ];

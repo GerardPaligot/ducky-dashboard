@@ -14,7 +14,7 @@ const at = new Date().toISOString();
 const live = { commit: id("a"), date: at };
 const previous = { commit: id("b"), date: at };
 const source = {
-  ...{ id: "/work/app", name: "App", enabled: true, canStart: true },
+  ...{ id: "/work/app", name: "App", canStart: true },
   ...{ repository: "example/app", workspaceCount: 1 },
   workspaces: [{ id: "/work/app", name: "Base" }],
   orchestrators: ["paseo"],
@@ -68,10 +68,17 @@ try {
       return route.fulfill(
         status ? { json: status } : { status: 404, json: {} },
       );
+    if (url.pathname === "/api/folders")
+      return route.fulfill({
+        json: {
+          ...{ id: "/work", name: "~/work" },
+          folders: [{ id: source.id, name: "app", git: true, added: true }],
+        },
+      });
     if (url.pathname === "/api/folder")
       return route.fulfill({
         json: {
-          ...{ id: source.id, name: source.name, enabled: true },
+          ...{ id: source.id, name: source.name, added: true },
           repository: source.repository,
           tools: ["paseo", "orca"].map((id) => ({ id, known: true })),
           ...{ workspaces: [], links: [] },
@@ -167,6 +174,8 @@ try {
   await page.goto(base + "/#projects");
   await page.reload();
   await button("Add project").click();
+  await dialog.getByRole("button", { name: /^app Git repository/ }).click();
+  await button("Change workspace").click();
   await dialog.getByLabel("Create worktree").check();
   await dialog.getByLabel("Workspace name").fill("Sample draft");
   const kept = loads;

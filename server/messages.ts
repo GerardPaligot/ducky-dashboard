@@ -13,6 +13,8 @@ export const toolSilent = (id: OrchestratorId) =>
 export const unreadOrigin =
   "Git could not read the GitHub address of this project.";
 
+export const notInDucky = "Add this project to Ducky first.";
+
 // Says which of these tools did not answer, or were not found.
 export function silence(ids: OrchestratorId[], { absent }: Catalog) {
   const lost = ids.filter((id) => absent.includes(id));

@@ -15,7 +15,6 @@ const browser = await chromium.launch({ channel: "chrome" });
 const source = (name) => ({
   id: "/work/" + name,
   name,
-  enabled: true,
   canStart: name === "app",
   repository: "Example/" + name,
   orchestrators: ["paseo"],
