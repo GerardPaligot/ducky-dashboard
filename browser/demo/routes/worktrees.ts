@@ -6,6 +6,7 @@ import {
 import { type OrchestratorId } from "../../../shared/schema/tools.ts";
 import {
   type Worktree,
+  type WorktreeKeeping,
   type WorktreeList,
   type WorktreeOffer,
   type WorktreeRemoval,
@@ -15,7 +16,7 @@ import {
 import { ago, days, notes, pullUrl } from "../data/basics.ts";
 import { work } from "../data/folders.ts";
 import { android } from "../data/projects.ts";
-import { githubTasks, titles } from "../data/tasks.ts";
+import { asanaTasks, githubTasks, titles } from "../data/tasks.ts";
 import { source as recipes } from "../data/workflows.ts";
 import { Refusal, type Call, type Route } from "../route.ts";
 import { changed, read } from "../state.ts";
@@ -35,11 +36,13 @@ let list: Worktree[] = (
   [
     {
       id: "/work/worktrees/android-privacy",
+      title: titles[3],
       branch: "ui/privacy-settings",
       group: "risk",
       activeAt: days(16),
       files: 3,
       commits: 2,
+      taskIds: [asanaTasks[3].id],
     },
     {
       id: "/work/worktrees/notes-import",
@@ -54,6 +57,7 @@ let list: Worktree[] = (
     {
       id: "/work/worktrees/notes-cursor-tests",
       project: "Notes",
+      title: githubTasks[3].title,
       branch: "test/cursor-after-sync",
       group: "risk",
       activeAt: ago(190),
@@ -64,6 +68,7 @@ let list: Worktree[] = (
     {
       id: "/work/worktrees/notes-cursor",
       project: "Notes",
+      title: githubTasks[3].title,
       branch: "fix/cursor-after-sync",
       group: "safe",
       reason: "task-complete",
@@ -76,9 +81,10 @@ let list: Worktree[] = (
     },
     {
       id: "/work/worktrees/android-tracker-rules",
+      title: titles[6],
       branch: "update/tracker-rules",
       group: "unknown",
-      note: "Ducky could not read its files.",
+      note: "Git could not read it. Run git status there to see why.",
       activeAt: days(12),
       commits: 0,
     },
@@ -93,11 +99,12 @@ let list: Worktree[] = (
       id: "/work/old/android-experiment",
       branch: undefined,
       group: "missing",
-      note: "It has no branch, and its commits may not be on GitHub.",
+      note: "It has no branch, and its commits may be nowhere else. Create a branch from its commit first.",
       activeAt: days(70),
     },
     {
       id: "/work/worktrees/android-downloads",
+      title: "Show the progress of each download",
       branch: "fix/download-progress",
       group: "safe",
       reason: "pr-merged",
@@ -110,6 +117,7 @@ let list: Worktree[] = (
     },
     {
       id: busyWorktree,
+      title: "Give each group of tabs its own color",
       branch: "ui/tab-colors",
       group: "safe",
       reason: "pr-closed",
@@ -122,6 +130,7 @@ let list: Worktree[] = (
     {
       id: "/work/worktrees/notes-search",
       project: "Notes",
+      title: "Compare two ways to search in notes",
       branch: "search-in-notes",
       group: "safe",
       reason: "inactive",
@@ -129,10 +138,30 @@ let list: Worktree[] = (
       activeAt: days(22),
       files: 0,
       commits: 0,
+      agents: [
+        {
+          id: "demo-search",
+          title: "Compare two ways to search in notes",
+          status: "done",
+        },
+      ],
+    },
+    // The owner keeps it.
+    {
+      id: "/work/worktrees/android-reader",
+      branch: "try/reader-mode",
+      group: "safe",
+      kept: true,
+      reason: "inactive",
+      removable: true,
+      activeAt: days(34),
+      files: 0,
+      commits: 0,
     },
     {
       id: "/work/worktrees/notes-export",
       project: "Notes",
+      title: "Write notes as Markdown files",
       branch: "export-markdown",
       group: "waiting",
       activeAt: days(8),
@@ -146,8 +175,10 @@ let list: Worktree[] = (
     },
     {
       id: "/work/worktrees/android-input-focus",
+      title: titles[0],
       branch: "fix/input-focus",
       group: "active",
+      note: "An agent is working there.",
       activeAt: ago(4),
       files: 2,
       commits: 0,
@@ -162,7 +193,7 @@ let list: Worktree[] = (
       main: true,
       branch: "develop",
       group: "kept",
-      note: "This is the main checkout.",
+      note: "It is the main checkout.",
       activeAt: days(11),
       files: 0,
       commits: 0,
@@ -173,7 +204,7 @@ let list: Worktree[] = (
       main: true,
       branch: "main",
       group: "kept",
-      note: "This is the main checkout.",
+      note: "It is the main checkout.",
       activeAt: days(9),
       files: 0,
       commits: 0,
@@ -184,7 +215,7 @@ let list: Worktree[] = (
       main: true,
       branch: "main",
       group: "kept",
-      note: "This is the main checkout.",
+      note: "It is the main checkout.",
       activeAt: days(8),
       files: 0,
       commits: 0,
@@ -194,7 +225,9 @@ let list: Worktree[] = (
   project: "Android",
   main: false,
   sourceIds: [checkouts[worktree.project ?? "Android"]],
+  title: worktree.branch ?? "No branch · " + String(i % 10).repeat(7),
   head: String(i % 10).repeat(40),
+  kept: false,
   removable: false,
   agents: [],
   ...worktree,
@@ -204,14 +237,31 @@ let list: Worktree[] = (
 const sizes: Record<string, number> = {
   "/work/worktrees/notes-cursor": 412e6,
   "/work/worktrees/android-downloads": 3.4e9,
+  "/work/worktrees/android-reader": 2.8e9,
   [busyWorktree]: 2.9e9,
   "/work/worktrees/notes-search": 96e6,
 };
 let measuring = true;
 
-function measure(): WorktreeSizes {
+// The ones that are not safe, which the page asks for apart.
+const otherSizes: Record<string, number> = {
+  "/work/worktrees/android-privacy": 3.1e9,
+  "/work/worktrees/notes-import": 380e6,
+  "/work/worktrees/notes-cursor-tests": 415e6,
+  "/work/worktrees/android-tracker-rules": 2.7e9,
+  "/work/worktrees/notes-export": 402e6,
+  "/work/worktrees/android-input-focus": 3.6e9,
+  [checkouts.Android]: 5.2e9,
+  [checkouts.Notes]: 640e6,
+  [checkouts.Recipes]: 210e6,
+};
+
+function measure(all: boolean): WorktreeSizes {
   const shown = Object.entries(sizes).slice(0, measuring ? -1 : undefined);
-  const answer = { sizes: Object.fromEntries(shown), measuring };
+  const answer = {
+    sizes: { ...Object.fromEntries(shown), ...(all && otherSizes) },
+    measuring,
+  };
   measuring = false;
   return answer;
 }
@@ -280,7 +330,20 @@ export const worktrees: Route[] = [
       };
     },
   },
-  { method: "GET", path: "/api/worktrees/sizes", answer: measure },
+  {
+    method: "GET",
+    path: "/api/worktrees/sizes",
+    answer: ({ query }) => measure(query.has("all")),
+  },
+  {
+    method: "POST",
+    path: "/api/worktrees/keep",
+    answer({ value }: Call<WorktreeKeeping>) {
+      list = list.map((w) =>
+        w.id === value.id ? { ...w, kept: value.kept } : w,
+      );
+    },
+  },
   {
     method: "POST",
     path: "/api/worktrees/remove",

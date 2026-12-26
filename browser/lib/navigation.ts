@@ -33,6 +33,15 @@ export const projectHash = (projectId: string, taskId?: string) =>
   projectId +
   (taskId ? "/tasks/" + encodeURIComponent(taskId) : "");
 
+// The task whose worktrees are on screen. Without one, the page has all of them.
+export function worktreeRoute() {
+  const task = location.hash.match(/^#worktrees\/task\/([^/]+)$/)?.[1];
+  return task ? taskFromPath(task) : undefined;
+}
+
+export const worktreeHash = (taskId: string) =>
+  "#worktrees/task/" + encodeURIComponent(taskId);
+
 // A notification names its card here.
 export function openFromHash() {
   const item = location.hash.match(/^#open\/(.+)$/)?.[1];

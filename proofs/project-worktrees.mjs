@@ -4,7 +4,7 @@ import { answerProject } from "./lib/server.mjs";
 
 // The tab of a project shows and removes only its own worktrees, even when another
 // project has the same name.
-await prove(async ({ page, base, map, dialog, button, tabs, shot }) => {
+await prove(async ({ page, base, map, button, tabs, shot }) => {
   const { synthetic, scoped } = await answerProject(page);
   const [first] = synthetic.projects;
   const project = (name, sourceId, task) => ({
@@ -19,12 +19,14 @@ await prove(async ({ page, base, map, dialog, button, tabs, shot }) => {
   synthetic.projects = [one, two, third];
   const row = (path, digit, more = {}) => ({
     id: path,
+    title: "topic" + path,
     project: "Same name",
     sourceIds: [path.split("/").slice(0, 3).join("/")],
     main: false,
     branch: "topic" + path,
     head: digit.repeat(40),
     group: "safe",
+    kept: false,
     reason: "inactive",
     removable: true,
     activeAt: "2026-01-31T10:00:00Z",
@@ -78,9 +80,14 @@ await prove(async ({ page, base, map, dialog, button, tabs, shot }) => {
       ? slow.push(() => route.fulfill({ json }))
       : route.fulfill({ json });
   });
-  await page.route("**/api/worktrees/sizes", (route) =>
+  await page.route("**/api/worktrees/sizes*", (route) =>
     route.fulfill({ json: { sizes: {}, measuring: false } }),
   );
+  await page.route("**/api/worktrees/keep", (route) => {
+    const { id, kept } = route.request().postDataJSON();
+    rows = rows.map((w) => (w.id === id ? { ...w, kept } : w));
+    return route.fulfill({ json: { ok: true } });
+  });
   await page.route("**/api/worktrees/remove", (route) => {
     const { id } = route.request().postDataJSON();
     sent.push(id);
@@ -95,6 +102,13 @@ await prove(async ({ page, base, map, dialog, button, tabs, shot }) => {
       await page.waitForTimeout(50);
     }
   };
+  const section = (name) =>
+    map.getByRole("heading", { name: new RegExp("^" + name) });
+  const has = (name, count) =>
+    section(name)
+      .locator("code")
+      .getByText(String(count), { exact: true })
+      .waitFor();
   const tab = tabs.getByRole("button", { name: /^Worktrees/ });
   const visit = async ({ id }) => {
     await page.evaluate((hash) => (location.hash = hash), "#projects/" + id);
@@ -120,11 +134,14 @@ await prove(async ({ page, base, map, dialog, button, tabs, shot }) => {
   await until(() => gate.length, "The tab did not ask.");
   gate.shift()();
   gate = undefined;
-  await map.getByText("topic/work/one/a").waitFor();
+  await map.getByLabel("topic/work/one/a", { exact: true }).waitFor();
   assert.match(await tab.innerText(), /^Worktrees\s*2$/);
   assert.deepEqual(reads, [one.id]);
   assert.equal(await map.locator(".worktree b").count(), 3);
   assert.equal(await map.getByText("Same name ·").count(), 0);
+  await has("Ready to clean", 2);
+  await has("Needs a look", 0);
+  await has("In use", 1);
   await map.getByText("These worktrees are shared with Third").waitFor();
 
   // A failure gives its reason, and the last list stays.
@@ -132,7 +149,7 @@ await prove(async ({ page, base, map, dialog, button, tabs, shot }) => {
   await button("Refresh").click();
   await map.getByRole("alert").getByText(failure).waitFor();
   await map.getByText("Showing the last check.").waitFor();
-  await map.getByText("topic/work/one/a").waitFor();
+  await map.getByLabel("topic/work/one/a", { exact: true }).waitFor();
   assert.match(await tab.innerText(), /2$/);
   await shot("failed");
   failure = undefined;
@@ -144,31 +161,42 @@ await prove(async ({ page, base, map, dialog, button, tabs, shot }) => {
   gate = [];
   const before = reads.length;
   await tab.click();
-  await map.getByText("topic/work/one/a").waitFor();
+  await map.getByLabel("topic/work/one/a", { exact: true }).waitFor();
   await until(() => gate.length, "The tab did not check again.");
   assert.deepEqual(reads.slice(before), [one.id]);
   for (const answer of gate) await answer();
   gate = undefined;
 
+  // Keep counts on the tab and on the page, without another check.
+  const checks = reads.length;
+  await button("Keep · topic/work/one/a").click();
+  await has("In use", 2);
+  assert.match(await tab.innerText(), /1$/);
+  await section("In use").click();
+  await button("Stop keeping · topic/work/one/a").click();
+  await has("Ready to clean", 2);
+  assert.match(await tab.innerText(), /2$/);
+  assert.equal(reads.length, checks);
+
   // The other projects do not share the selection, even with the same worktrees.
-  await map.getByLabel("topic/work/one/a").check();
-  await button("Remove 1 worktree").waitFor();
+  const checked = map.getByRole("checkbox", { checked: true });
+  await map.getByLabel("topic/work/one/a", { exact: true }).check();
+  await button("Clean up 1 worktree").waitFor();
   for (const other of [two, third]) {
     await visit(other);
     await tab.click();
     await map.getByRole("checkbox").first().waitFor();
-    assert.equal(await map.getByRole("checkbox", { checked: true }).count(), 0);
-    assert.equal(await map.locator(".selection").count(), 0);
+    assert.equal(await checked.count(), 0);
+    assert.equal(await map.locator(".confirm").count(), 0);
   }
   await visit(two);
   await tab.click();
-  await map.getByText("topic/work/two/c").waitFor();
+  await map.getByLabel("topic/work/two/c", { exact: true }).check();
   assert.equal(await map.getByText("/work/one").count(), 0);
   assert.equal(await map.getByText("are shared with").count(), 0);
-  await map.getByLabel("topic/work/two/c").check();
   await button("Worktrees").click();
-  await map.getByText("topic/work/one/a").waitFor();
-  assert.equal(await map.getByRole("checkbox", { checked: true }).count(), 0);
+  await map.getByLabel("topic/work/one/a", { exact: true }).waitFor();
+  assert.equal(await checked.count(), 0);
 
   // A check of every project that began before the one of the tab does not replace it.
   await visit(two);
@@ -176,73 +204,63 @@ await prove(async ({ page, base, map, dialog, button, tabs, shot }) => {
   await button("Worktrees").click();
   await until(() => slow.length, "The page did not ask.");
   const safe = rows;
-  rows = rows.map((w) =>
+  const used = rows.map((w) =>
     w.id === "/work/two/c" ? { ...w, group: "active", removable: false } : w,
   );
+  rows = used;
   await visit(two);
   await tab.click();
-  await map.getByRole("heading", { name: /^In progress/ }).waitFor();
+  await has("In use", 2);
   await slow.shift()();
   slow = undefined;
   await page.waitForTimeout(300);
-  await map.getByRole("heading", { name: /^In progress/ }).waitFor();
+  await has("In use", 2);
   assert.match(await tab.innerText(), /0$/);
+  await map.getByText("No worktree is ready to clean.").waitFor();
   rows = safe;
   await button("Refresh").click();
-  await button("Clean up 1").waitFor();
+  await has("Ready to clean", 1);
 
   // A later one does, before the tab checks again.
-  rows = rows.map((w) =>
-    w.id === "/work/two/c" ? { ...w, group: "active", removable: false } : w,
-  );
+  rows = used;
   await button("Worktrees").click();
-  await map.getByRole("heading", { name: /^In progress/ }).waitFor();
+  await has("In use", 3);
   gate = [];
   await visit(two);
   assert.match(await tab.innerText(), /0$/);
   await tab.click();
   await until(() => gate.length, "The tab did not check again.");
-  await map.getByRole("heading", { name: /^In progress/ }).waitFor();
+  await has("In use", 2);
   rows = safe;
   for (const answer of gate) await answer();
   gate = undefined;
-  await button("Clean up 1").waitFor();
+  await has("Ready to clean", 1);
 
-  // Its own clean-up, whose result stays in the project.
+  // Its own cleanup, whose result stays in the project.
   await visit(one);
   assert.match(await tab.innerText(), /2$/);
   await tab.click();
-  await button("Clean up 2").click();
-  assert.equal(await dialog.locator(".row").count(), 2);
-  await button("Remove 2 worktrees").click();
-  await map.getByRole("heading", { name: /^Removing/ }).waitFor();
+  await map.getByText("Select all 2").click();
+  await button("Clean up 2 worktrees").click();
+  await map.getByText("Removing 1 of 2…").waitFor();
+  assert.match(await tab.innerText(), /2$/);
   await shot("removing");
 
   const reason =
     "Ducky is still removing worktrees from Same name. Wait until it is done.";
+  const all = map.getByRole("checkbox", { name: /^Select all/ });
   await visit(two);
   await tab.click();
-  await map.getByText(reason).first().waitFor();
-  assert(await button("Clean up 1").isDisabled());
-  assert(await button("Remove 1 worktree").isDisabled());
-  assert.equal(
-    await map.getByRole("heading", { name: /^Removing/ }).count(),
-    0,
-  );
-  await shot("busy");
-  // Also when nothing is safe or selected.
-  rows = rows.map((w) =>
-    w.id === "/work/two/c" ? { ...w, group: "missing" } : w,
-  );
-  await button("Refresh").click();
-  await map.getByRole("heading", { name: /^Folder missing/ }).waitFor();
-  await button("Clear selection").click();
   await map.getByText(reason).waitFor();
-  assert(await map.getByLabel("topic/work/two/c").isDisabled());
-  rows = safe;
+  assert(await all.isDisabled());
+  assert(
+    await map.getByLabel("topic/work/two/c", { exact: true }).isDisabled(),
+  );
+  assert.equal(await map.getByText("Removing 1 of 2…").count(), 0);
+  await shot("busy");
   await button("Worktrees").click();
   await map.getByText(reason).waitFor();
-  assert(await button("Clean up 3").isDisabled());
+  assert(await all.isDisabled());
 
   for (const count of [1, 2]) {
     await until(() => sent.length === count, "No removal was sent.");
@@ -250,24 +268,28 @@ await prove(async ({ page, base, map, dialog, button, tabs, shot }) => {
   }
   await page.getByText("2 of 2 worktrees removed").waitFor();
   assert.deepEqual(sent, ["/work/one/a", "/work/one/b"]);
-  await button("Clean up 1").waitFor();
+  await has("Ready to clean", 1);
+  assert(await all.isEnabled());
   assert.equal(await map.getByText("topic/work/one/a").count(), 0);
   // Before the next check of the project.
   gate = [];
   await visit(one);
   assert.match(await tab.innerText(), /0$/);
   await tab.click();
-  await map.getByText("About 1 GB freed.").waitFor();
+  await map
+    .getByText("2 worktrees removed, 0 stayed. About 1 GB freed.")
+    .waitFor();
   assert.equal(await map.getByText("Removed", { exact: true }).count(), 2);
   await map.getByText("no worktree other than its main checkout").waitFor();
-  assert.equal(await map.getByText("topic/work/one/a").count(), 1);
   await shot("result");
   assert(!sent.includes("/work/two/c"));
 });
 
 await proveDemo(async (demo) => {
-  const { map, dialog, page, button, shot, tabs, wide, narrow, fits } = demo;
+  const { map, page, button, shot, tabs, wide, narrow, fits } = demo;
   const tab = tabs.getByRole("button", { name: /^Worktrees/ });
+  const heading = (title) =>
+    map.getByRole("heading", { name: new RegExp("^" + title) });
   const enter = async (name) => {
     await button("Projects").click();
     await map.locator(".project-list").filter({ hasText: name }).click();
@@ -275,16 +297,16 @@ await proveDemo(async (demo) => {
   };
   const names = () => map.locator(".worktree b").allInnerTexts();
   await enter("Browser");
-  await button("Clean up 2").waitFor();
+  await map.getByText("Select all 2").waitFor();
   assert.match(await tab.innerText(), /2$/);
   const android = await names();
-  assert.equal(android.length, 8);
+  assert.equal(android.length, 9);
   await shot("tab-dark");
   // The name of the project is on no row, so it does not match all of them.
   const filter = tabs.getByRole("searchbox");
   for (const [text, count] of [
     ["tab-colors", 1],
-    ["folder missing", 2],
+    ["ready to clean", 2],
     ["show progress", 1],
     ["#8431", 1],
     ["/work/old", 2],
@@ -294,29 +316,26 @@ await proveDemo(async (demo) => {
     assert.equal((await names()).length, count, text);
   }
   await filter.clear();
+  await heading("In use").click();
+  await button("Stop keeping · try/reader-mode").click();
+  await map.getByText("Select all 3").click();
   await narrow();
   assert(await fits(map));
   await shot("tab-mobile");
   await wide();
+  await button("Clear").click();
+  await button("Keep · try/reader-mode").click();
+  await map.getByText("Select all 2").waitFor();
+  await page.getByText("Demo · Kept. Find it under In use.").waitFor();
 
   await enter("notes");
-  await button("Clean up 2").waitFor();
-  const notes = await names();
-  assert.deepEqual(
-    notes.filter((name) => android.includes(name)),
-    [],
-  );
-  await map.getByLabel("Select all · Safe to remove").check();
-  await button("Remove 2 worktrees").click();
-  await dialog.getByText("Remove 2 worktrees?").waitFor();
-  await page.keyboard.press("Escape");
-  await button("Clear selection").click();
-  await button("Clean up 2").click();
-  assert.equal(await dialog.locator(".row").count(), 2);
-  await shot("clean-up-dark");
-  await button("Remove 2 worktrees").click();
+  await map.getByText("Select all 2").click();
+  await shot("selected-dark");
+  await button("Clean up 2 worktrees").click();
   await page.getByText("Demo · 2 of 2 worktrees removed").waitFor();
-  await map.getByText("About 508 MB freed.").waitFor();
+  await map
+    .getByText("2 worktrees removed, 0 stayed. About 508 MB freed.")
+    .waitFor();
   await tabs.waitFor();
   await shot("result-dark");
   await button("Light mode").click();
@@ -325,7 +344,8 @@ await proveDemo(async (demo) => {
   // Paseo is the only tool of this project.
   await button("Simulate: Paseo does not answer").click();
   await map.getByRole("alert").getByText("could not check Paseo").waitFor();
-  await map.getByText("import-from-html").waitFor();
+  await heading("Needs a look").click();
+  await map.getByText("import-from-html", { exact: true }).first().waitFor();
   await button("Simulate: Paseo answers again").click();
   await map.getByRole("alert").waitFor({ state: "detached" });
 
@@ -333,6 +353,6 @@ await proveDemo(async (demo) => {
   await map.getByText("no worktree other than its main checkout").waitFor();
   await shot("only-main-light");
   await enter("Browser");
-  await button("Clean up 2").waitFor();
+  await map.getByText("Select all 2").waitFor();
   assert.deepEqual(await names(), android);
 });

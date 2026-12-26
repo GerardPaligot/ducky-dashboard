@@ -18,6 +18,7 @@ import {
   pageHash,
   projectHash,
   projectRoute,
+  worktreeRoute,
   type Overlay,
   type Page,
 } from "./lib/navigation.ts";
@@ -43,6 +44,7 @@ export function App() {
   const [page, setPage] = useState(pageFromHash);
   const [projectId, setProjectId] = useState(projectRoute().projectId);
   const [taskId, setTaskId] = useState(projectRoute().taskId);
+  const [worktreeTaskId, setWorktreeTaskId] = useState(worktreeRoute);
   const [overlay, setOverlay] = useState<Overlay>();
   const [wanted, setWanted] = useState(openFromHash);
   const [collapsed, setCollapsed] = useState(false);
@@ -52,7 +54,7 @@ export function App() {
   const away = useAway(demoMode);
   const { live, ...snapshots } = useSnapshots(projectId, taskId);
   const { data, detail, project, refresh, tasks } = snapshots;
-  const worktrees = useWorktrees(notice.report);
+  const worktrees = useWorktrees(notice);
   const update = useUpdate(notice.report, worktrees.removing);
   const view: View<Page> = pages.find((p) => p.name === page)!;
 
@@ -62,6 +64,7 @@ export function App() {
       setPage(pageFromHash());
       setProjectId(route.projectId);
       setTaskId(route.taskId);
+      setWorktreeTaskId(worktreeRoute());
       setOverlay(undefined);
       setWanted(openFromHash());
       filter.setQuery("");
@@ -88,6 +91,7 @@ export function App() {
     setPage(next);
     setProjectId(id);
     setTaskId(undefined);
+    setWorktreeTaskId(undefined);
     const { hasAddress }: View<Page> = pages.find((p) => p.name === next)!;
     history.replaceState(
       null,
@@ -178,6 +182,7 @@ export function App() {
     show,
     update,
     worktrees,
+    worktreeTaskId,
   };
   // A restart for an update is expected, and the page shows its progress.
   const failed = live.isError && !update.restarting;

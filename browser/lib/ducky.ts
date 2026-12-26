@@ -25,6 +25,8 @@ export interface Ducky extends Omit<Snapshots, "live"> {
   away: ReturnType<typeof useAway>;
   update: Update;
   worktrees: Worktrees;
+  // The page Worktrees only shows the ones of this task.
+  worktreeTaskId?: string;
 }
 
 export const DuckyContext = createContext<Ducky | undefined>(undefined);

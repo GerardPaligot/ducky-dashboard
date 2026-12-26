@@ -1,0 +1,121 @@
+import { ArrowUpRight } from "lucide-react";
+import { type ReactNode } from "react";
+import { progressTone } from "../../shared/progress.ts";
+import { orchestratorNames } from "../../shared/schema/tools.ts";
+import { type Worktree } from "../../shared/schema/worktrees.ts";
+import { useDucky } from "../lib/ducky.ts";
+import { agentEntry, age } from "../lib/work.ts";
+import { plural, reasonOf, type Result } from "../lib/worktrees.ts";
+import { Status } from "./ui.tsx";
+
+const outcomes: Record<Result["state"], [tone: string, label: string]> = {
+  waiting: ["idle", "Waiting"],
+  removing: ["running", "Removing…"],
+  removed: ["passed", "Removed"],
+  stayed: ["waiting", "Not removed"],
+  unconfirmed: ["failed", "Not confirmed"],
+};
+
+export function WorktreeRow({
+  worktree: w,
+  showProject,
+  size,
+  result,
+  pick,
+  action,
+}: {
+  worktree: Worktree;
+  showProject: boolean;
+  size?: string;
+  // What a removal does with it.
+  result?: Result;
+  // Its checkbox. Null keeps its place empty.
+  pick?: ReactNode;
+  action?: ReactNode;
+}) {
+  const [tone, label] = result ? outcomes[result.state] : [];
+  const missing = w.group === "missing";
+  // Once it is removed, the owner has nothing to do about a missing folder.
+  const reason = result?.reason ?? (result && missing ? "" : reasonOf(w));
+  return (
+    <div className={"row worktree" + (pick === undefined ? "" : " pick")}>
+      {pick}
+      <div className="what">
+        <label htmlFor={w.id}>
+          <b>{w.title}</b>
+        </label>
+        <small className={result?.reason && "reason"}>
+          {[showProject && w.project, reason].filter(Boolean).join(" · ")}
+        </small>
+      </div>
+      <div className="when">
+        <small title={w.activeAt && new Date(w.activeAt).toLocaleString()}>
+          {w.activeAt &&
+            (missing ? "Last commit " : "Active ") +
+              age(w.activeAt).replace(/\d+.$/, "$& ago")}
+        </small>
+        <small>{size}</small>
+      </div>
+      <div className="act">
+        {tone ? <Status tone={tone}>{label}</Status> : action}
+      </div>
+      <Details worktree={w} />
+    </div>
+  );
+}
+
+function Details({
+  worktree: { id, branch, head, files, commits, agents: here, pr, manager },
+}: {
+  worktree: Worktree;
+}) {
+  const { data, open } = useDucky();
+  const facts: [name: string, value: ReactNode][] = [
+    ["Path", id],
+    ["Branch", branch ?? "None"],
+    ["Commit", head.slice(0, 7)],
+    ["Not committed", files !== undefined && plural(files, "file")],
+    ["Not on GitHub", commits !== undefined && plural(commits, "commit")],
+    [
+      "Agents",
+      here.length > 0 &&
+        here.map(({ id, title, status }) => {
+          const agent = data.agents.find((a) => a.id === id);
+          const tone = agent ? progressTone(agent) : status;
+          const label = <Status tone={tone}>{title}</Status>;
+          return agent ? (
+            <button key={id} onClick={() => open(agentEntry(agent))}>
+              {label}
+            </button>
+          ) : (
+            <span key={id}>{label}</span>
+          );
+        }),
+    ],
+    [
+      "Pull request",
+      pr?.url.startsWith("https://") && (
+        <a href={pr.url} target="_blank" rel="noreferrer">
+          #{pr.number} {pr.title} <ArrowUpRight />
+        </a>
+      ),
+    ],
+    ["Tool", manager ? orchestratorNames[manager] : "Git"],
+  ];
+  return (
+    <details>
+      <summary>Details</summary>
+      <dl>
+        {facts.map(
+          ([name, value]) =>
+            value && (
+              <div key={name}>
+                <dt>{name}</dt>
+                <dd>{value}</dd>
+              </div>
+            ),
+        )}
+      </dl>
+    </details>
+  );
+}

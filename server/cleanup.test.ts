@@ -30,6 +30,7 @@ import { createDucky } from "./server.ts";
 import { type Services } from "./services.ts";
 import { type Outcome } from "./sources/outcomes.ts";
 import { createSources } from "./sources/index.ts";
+import { openKept } from "./storage/kept.ts";
 import { openProgress } from "./storage/progress.ts";
 import { openProjects } from "./storage/projects.ts";
 
@@ -321,13 +322,15 @@ async function serve(
       worktrees: response.ok ? worktreeList.parse(body).worktrees : [],
     };
   };
-  const sizes = async () => {
-    const response = await fetch(origin + "/api/worktrees/sizes");
+  const sizes = async (query = "") => {
+    const response = await fetch(origin + "/api/worktrees/sizes" + query);
     return worktreeSizes.parse(await response.json());
   };
+  const keep = (id: string, kept = true) =>
+    post("worktrees/keep", { id, kept });
   const remove = (request: WorktreeRemoval) =>
     post("worktrees/remove", request);
-  return { post, list, listOf, find, findAll, sizes, remove };
+  return { post, list, listOf, find, findAll, sizes, keep, remove };
 }
 
 const confirm = ({ id, head, group }: Worktree): WorktreeRemoval => ({
@@ -587,6 +590,8 @@ for (const [name, note, prepare] of doubts)
     assert.ok(row);
     assert.deepEqual([row.group, row.removable], ["unknown", false]);
     assert.match(row.note ?? "", note);
+    // What is wrong, then what the owner can do.
+    assert.match(row.note ?? "", /\. .+\.$/);
     assert.doesNotMatch(JSON.stringify(row), /secret/);
     const { status, body } = await remove(confirm(row));
     assert.equal(status, 409);
@@ -675,6 +680,7 @@ test("Ducky never removes a checkout that something else needs", async (t) => {
   rmSync(linked, { recursive: true });
   const row = await find(linked);
   assert.deepEqual([row.group, row.removable], ["missing", false]);
+  assert.match(row.note ?? "", /project in Ducky.*Restore its folder/);
   assert.equal((await remove(confirm(row))).status, 409);
 });
 
@@ -829,6 +835,7 @@ test("Commits that are only in the history of the worktree are at risk", async (
   rmSync(path, { recursive: true });
   const missing = await find(path);
   assert.deepEqual([missing.group, missing.removable], ["missing", false]);
+  assert.match(missing.note ?? "", /only in its history.*restore its folder/);
   assert.equal((await remove(confirm(missing))).status, 409);
 });
 
@@ -980,6 +987,13 @@ for (const [name, reason, change] of changes)
     assert.deepEqual(f.paseo.writes, []);
   });
 
+// The owner keeps it from another device.
+function mark(f: Fixture, id: string) {
+  const store = openKept(join(f.tmp, "db.sqlite"));
+  store.keep({ id, root: f.root });
+  store.close();
+}
+
 const during: [string, RegExp, (f: Fixture, path: string) => unknown][] = [
   ["a new commit", /commit changed/, (f, path) => f.commit(path)],
   [
@@ -989,6 +1003,7 @@ const during: [string, RegExp, (f: Fixture, path: string) => unknown][] = [
       f.paseo.agents.push(f.agent("one", path, { status: "running" })),
   ],
   ["a tool that stopped", /check Paseo/, (f) => (f.paseo.down = true)],
+  ["a choice to keep it", /chose to keep it/, (f, path) => mark(f, path)],
 ];
 for (const [name, reason, change] of during)
   test(`A removal stops after ${name} while GitHub answers`, async (t) => {
@@ -1186,7 +1201,8 @@ function owned(t: TestContext) {
     serve(t, f, [f.root], dbPath, {
       readTaskState: async (id) => {
         if (!tasks.has(id)) throw Error("secret");
-        return tasks.get(id);
+        const state = tasks.get(id);
+        return state && { state, title: "Task " + id };
       },
       readOutcomes: (_repository, wanted, late) =>
         new Map(
@@ -1208,6 +1224,7 @@ function owned(t: TestContext) {
                   ? [
                       {
                         ...{ number, url, state, isCrossRepository: false },
+                        title: "Pull " + item,
                         closedAt: new Date().toISOString(),
                         ...details.get(item),
                       },
@@ -1334,11 +1351,11 @@ test("After a week, an open or unread task still keeps its worktree", async (t) 
   f.failing.add("offline");
   const expected: [string, Partial<Assignment>, RegExp | undefined][] = [
     ["open", { taskId: "2" }, /task is not complete/],
-    ["unread", { taskId: "4" }, /could not check if its task/],
+    ["unread", { taskId: "4" }, /could not check if its task.*refresh/],
     ["reviewer", { prNumber: 6 }, /pull request is still open/],
-    ["offline", {}, /could not check if its pull request/],
+    ["offline", {}, /could not check if its pull request.*refresh/],
     // This account cannot see it, so it may be open.
-    ["hidden", { taskId: "3" }, /could not check if its task/],
+    ["hidden", { taskId: "3" }, /could not check if its task.*refresh/],
     ["free", {}, undefined],
   ];
   // No agent, and all commits are a month old.
@@ -1670,5 +1687,277 @@ test(
     assert.deepEqual(paths((await list()).worktrees), [f.root]);
     answer();
     assert.equal((await before).worktrees.length, 2);
+  },
+);
+
+test("Each worktree has the title of its work, or else its branch", async (t) => {
+  const f = owned(t);
+  f.tasks.set("1", "complete").set("2", "open").set("3", undefined);
+  f.pulls.set("merged", "MERGED").set("review", "MERGED").set(5, "CLOSED");
+  f.failing.add("offline");
+  // Without an agent, and a month old.
+  const plain = (name: string) => {
+    const path = join(f.tmp, name);
+    f.git(f.root, "worktree", "add", "-q", "-b", name, path);
+    return path;
+  };
+  const finished = plain("finished");
+  f.launched(finished, { taskId: "1" });
+  // The first task cannot be read, and this account cannot see the second.
+  const second = plain("second");
+  for (const taskId of ["4", "3", "2"]) f.launched(second, { taskId });
+  const review = f.add("review", 1);
+  f.push("review");
+  f.github.prs.set("review", [pull(f.head(review), { title: "In review" })]);
+  const talked = f.add("talked");
+  f.paseo.agents.push(
+    f.agent("last", talked, { updatedAt: "2999-01-01T00:00:00.000Z" }),
+    f.agent("first", talked),
+  );
+  const offline = f.add("offline");
+  f.launched(offline, { taskId: "4" });
+  const detached = join(f.tmp, "detached");
+  f.git(f.root, "worktree", "add", "-q", "--detach", detached);
+  const closed = plain("closed");
+  f.launched(closed, { prNumber: 5 });
+  const expected = new Map([
+    [finished, "Task 1"],
+    [second, "Task 2"],
+    [review, "In review"],
+    [f.add("merged"), "Pull merged"],
+    [closed, "Pull 5"],
+    [talked, "Agent last"],
+    [offline, "Agent at-offline"],
+    [plain("empty"), "empty"],
+    [detached, "No branch · " + f.head(f.root).slice(0, 7)],
+  ]);
+  const rows = await (await f.start()).findAll(...expected.keys());
+  assert.deepEqual(new Map(rows.map((w) => [w.id, w.title])), expected);
+});
+
+test("A finished task names a worktree that is in use, kept or missing, and changes nothing else", async (t) => {
+  const f = owned(t);
+  f.tasks.set("1", "complete").set("2", "open");
+  const busy = f.add("busy");
+  f.paseo.agents.push(f.agent("one", busy, { status: "running" }));
+  // Without an agent, and a month old.
+  const plain = (name: string, path = join(f.tmp, name)) => {
+    f.git(f.root, "worktree", "add", "-q", "-b", name, path);
+    return path;
+  };
+  const outer = plain("outer");
+  plain("inner", join(outer, "ignored"));
+  const recent = f.add("recent");
+  plain("in", join(recent, "ignored"));
+  const missing = plain("missing");
+  rmSync(missing, { recursive: true });
+  const locked = plain("locked");
+  f.git(f.root, "worktree", "lock", locked);
+  rmSync(locked, { recursive: true });
+  const paths = [busy, outer, recent, missing, locked];
+  for (const path of paths) f.launched(path, { taskId: "1" });
+  f.launched(f.root, { taskId: "1" });
+  const { findAll, remove } = await f.start();
+  const [main, ...rows] = await findAll(f.root, ...paths);
+  assert.deepEqual(
+    rows.map((w) => [w.group, w.reason, w.removable]),
+    [
+      ["active", undefined, false],
+      ["kept", undefined, false],
+      ["active", undefined, false],
+      ["missing", undefined, true],
+      ["missing", undefined, false],
+    ],
+  );
+  for (const row of rows)
+    assert.deepEqual([row.title, row.taskIds], ["Task 1", ["1"]], row.id);
+  // Many tasks go through the main checkout, so it only has the name of an agent.
+  assert.deepEqual([main.title, main.taskIds], ["Agent at-recent", []]);
+  const refused = await remove(confirm(rows[2]));
+  assert.match(refused.body.error, /^It was used in the last 7 days\./);
+});
+
+test("Ducky keeps the worktree that the owner chose, until the owner changes that", async (t) => {
+  const f = fixture();
+  const path = f.add("topic");
+  const files = f.add("files");
+  f.write(files, "new");
+  const first = await serve(t, f);
+  const request = confirm(await first.find(path));
+  for (const id of [path, path, files])
+    assert.equal((await first.keep(id)).status, 200);
+  const facts = ({ group, kept, removable }: Worktree) => [
+    group,
+    kept,
+    removable,
+  ];
+  // Ducky starts again.
+  const { keep, find, findAll, remove } = await serve(t, f);
+  assert.deepEqual((await findAll(path, files, f.root)).map(facts), [
+    ["safe", true, true],
+    ["risk", true, false],
+    ["kept", false, false],
+  ]);
+  const { status, body } = await remove(request);
+  assert.equal(status, 409);
+  assert.equal(body.error, "You chose to keep it. Ducky kept this worktree.");
+  kept(f, path);
+
+  for (let i = 0; i < 2; i++)
+    assert.equal((await keep(path, false)).status, 200);
+  assert.deepEqual(facts(await find(path)), ["safe", false, true]);
+  assert.equal((await remove(request)).status, 200);
+});
+
+test("A choice to keep goes away with its worktree, and not before", async (t) => {
+  const f = fixture();
+  const path = f.add("topic");
+  const { keep, find, list, remove } = await serve(t, f);
+  assert.equal((await keep(path)).status, 200);
+  const again = () => f.git(f.root, "worktree", "add", "-q", path, "topic");
+
+  // Git cannot say what is there.
+  const config = join(f.root, ".git", "config");
+  const saved = readFileSync(config, "utf8");
+  writeFileSync(config, saved + "[broken\n");
+  assert.equal((await list()).errors.length, 1);
+  writeFileSync(config, saved);
+  assert.equal((await find(path)).kept, true);
+
+  // Its folder can come back.
+  rmSync(path, { recursive: true });
+  const missing = await find(path);
+  assert.deepEqual([missing.group, missing.kept], ["missing", true]);
+  assert.equal((await remove(confirm(missing))).status, 200);
+  again();
+  assert.equal((await find(path)).kept, false);
+
+  // Removed outside Ducky.
+  assert.equal((await keep(path)).status, 200);
+  f.git(f.root, "worktree", "remove", path);
+  await list();
+  again();
+  assert.equal((await find(path)).kept, false);
+});
+
+test("The owner can only keep a worktree that Git lists", async (t) => {
+  const f = neighbours();
+  const path = f.add("topic");
+  const { post, keep, find } = await serve(t, f, [f.root, f.other], f.dbPath);
+  for (const body of [{ id: path }, { id: path, kept: true, force: true }])
+    assert.equal((await post("worktrees/keep", body)).status, 400);
+  const elsewhere = join(f.tmp, "elsewhere");
+  const unknown = await keep(elsewhere);
+  assert.equal(unknown.status, 409);
+  assert.match(unknown.body.error, /does not list.*Refresh the page/);
+  // To stop is always possible.
+  assert.equal((await keep(elsewhere, false)).status, 200);
+
+  rmSync(join(f.other, ".git"), { recursive: true });
+  const unsure = await keep(elsewhere);
+  assert.equal(unsure.status, 502);
+  assert.match(unsure.body.error, /could not list.*try again/);
+  // Neither the other project nor the tools and GitHub matter for this one.
+  f.paseo.down = f.orca.down = f.github.down = true;
+  assert.equal((await keep(path)).status, 200);
+  f.paseo.down = f.orca.down = f.github.down = false;
+  assert.equal((await find(path)).kept, true);
+});
+
+test("A removal stops when the owner keeps the worktree at the last moment", async (t) => {
+  const f = fixture();
+  const path = f.add("topic");
+  const run = f.paseo.run;
+  let checks = 0;
+  f.paseo.run = async (args) => {
+    // The second check of a removal is after the answer of GitHub.
+    if (args[0] === "project" && ++checks === 2) mark(f, path);
+    return run(args);
+  };
+  const { find, remove } = await serve(t, f);
+  checks = -100;
+  const row = await find(path);
+  checks = 0;
+  const { status, body } = await remove(confirm(row));
+  assert.equal(checks, 2);
+  assert.equal(status, 409);
+  assert.match(body.error, /chose to keep it/);
+  kept(f, path);
+});
+
+// The first check waits until the test lets GitHub answer.
+function slowGitHub(t: TestContext, f: Fixture) {
+  const { readPublished } = createSources(f.github.run);
+  let answer = () => {};
+  let reached = () => {};
+  const waiting = new Promise<void>((resolve) => (answer = resolve));
+  const started = new Promise<void>((resolve) => (reached = resolve));
+  t.after(() => answer());
+  let first = true;
+  const more: Partial<Services> = {
+    readPublished: async (...asked) => {
+      if (first) {
+        first = false;
+        reached();
+        await waiting;
+      }
+      return readPublished(...asked);
+    },
+  };
+  return { answer, started, more };
+}
+
+test(
+  "A check that began before a choice to keep is not the answer after it",
+  { timeout: 30_000 },
+  async (t) => {
+    const f = fixture();
+    const path = f.add("topic");
+    const github = slowGitHub(t, f);
+    const { find, keep, list } = await serve(
+      t,
+      f,
+      undefined,
+      undefined,
+      github.more,
+    );
+    const before = list();
+    await github.started;
+    assert.equal((await keep(path)).status, 200);
+    assert.equal((await find(path)).kept, true);
+    github.answer();
+    assert.equal((await before).worktrees.length, 2);
+  },
+);
+
+test(
+  "A choice to keep during a check does not lose the sizes",
+  { timeout: 30_000 },
+  async (t) => {
+    const f = fixture();
+    const path = f.add("topic");
+    const risky = f.add("risky");
+    f.write(risky, "new");
+    const github = slowGitHub(t, f);
+    const { keep, list, sizes } = await serve(
+      t,
+      f,
+      undefined,
+      undefined,
+      github.more,
+    );
+    const before = list();
+    await github.started;
+    assert.equal((await keep(path)).status, 200);
+    github.answer();
+    await before;
+    const measured = async (query?: string) => {
+      let found: WorktreeSizes;
+      do found = await sizes(query);
+      while (found.measuring);
+      return Object.keys(found.sizes).sort();
+    };
+    assert.deepEqual(await measured(), [path]);
+    assert.deepEqual(await measured("?all"), [f.root, risky, path].sort());
   },
 );

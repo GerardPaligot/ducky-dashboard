@@ -36,6 +36,9 @@ export interface Owners {
   // Their URLs, in lowercase.
   pulls: string[];
   standing: Standing;
+  // Of its first task and its first pull request that could be read.
+  taskTitle?: string;
+  pullTitle?: string;
 }
 
 type TaskState = "open" | "complete" | "unread";
@@ -51,7 +54,7 @@ function judge(
 ): Standing {
   const unsure = (what: string): Standing => ({
     kind: "unsure",
-    note: `Ducky could not check if its ${what} is finished.`,
+    note: `Ducky could not check if its ${what} is finished. Check that you can open it, then refresh the page.`,
   });
   if (pullsUnread) return unsure("pull request");
   if (pulls.some((p) => p.state === "OPEN"))
@@ -152,7 +155,7 @@ export async function readOwners(
   // Each one is handled below, after the tasks.
   for (const answer of answers.values())
     for (const outcome of answer.values()) outcome.catch(() => {});
-  const states = new Map<string, TaskState>();
+  const states = new Map<string, { state: TaskState; title?: string }>();
   await inBatches(
     [...new Set(found.flatMap(({ tasks }) => tasks))],
     async (task) => {
@@ -160,8 +163,8 @@ export async function readOwners(
         task,
         await services.readTaskState(task, fresh).then(
           // One that this account cannot see may be open.
-          (state) => state ?? "unread",
-          () => "unread" as const,
+          (task) => task ?? { state: "unread" as const },
+          () => ({ state: "unread" as const }),
         ),
       );
     },
@@ -189,10 +192,12 @@ export async function readOwners(
       named: outcomes.flatMap((p) => p.taskIds ?? []),
       pulls: [...new Set(outcomes.map((p) => p.url.toLowerCase()))],
       standing: judge(
-        tasks.map((task) => states.get(task)!),
+        tasks.map((task) => states.get(task)!.state),
         outcomes,
         unread,
       ),
+      taskTitle: tasks.map((task) => states.get(task)!.title).find(Boolean),
+      pullTitle: outcomes.map((p) => p.title).find(Boolean),
     });
   }
   return owners;
