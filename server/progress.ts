@@ -35,7 +35,7 @@ export type Checked = {
 const unreadable = "Ducky could not read its worktree.";
 
 // The agent that worked last in a worktree, among those that may write there.
-const lastIn = (agents: Agent[], assignments: Assignment[]) =>
+export const lastIn = (agents: Agent[], assignments: Assignment[]) =>
   agents
     .filter((a) => !onlyReads(a, assignments))
     .sort(
@@ -49,7 +49,7 @@ const newest = <P extends { number: number }>(pulls: P[]) =>
   [...pulls].sort((a, b) => b.number - a.number).at(0);
 
 // A folder on a disk that is not connected may come back.
-async function isRemoved(path: string) {
+export async function isRemoved(path: string) {
   const disk = path.match(/^\/Volumes\/[^/]+/)?.[0];
   if (!isAbsolute(path) || (disk && (await isGone(disk)))) return false;
   return isGone(path);
@@ -159,6 +159,36 @@ async function readWorktrees(
       else work.delete(id);
     }
   return work;
+}
+
+// Work after a merge is not in it.
+const endedAfter = (pull: Outcome, { updatedAt }: Agent) =>
+  pull.state !== "OPEN" &&
+  Date.parse(pull.closedAt ?? "") >= Date.parse(updatedAt);
+
+// Whether its pull request was merged or closed after its last work.
+const hasEnded = ({ pulls }: Pick<Checked, "pulls">, agent: Agent) => {
+  const { found = [], past = [] } = pulls.get(agent.id) ?? {};
+  return [...found, ...past].some((p) => endedAfter(p, agent));
+};
+
+// Whether nothing of its work can still be merged. An agent is also finished when it
+// pushed everything, and its branch can still wait for a pull request.
+export function isOver(
+  checked: Pick<Checked, "pulls">,
+  agent: Agent,
+  data: Pick<Snapshot, "assignments" | "tasks">,
+) {
+  if (hasEnded(checked, agent)) return true;
+  if (agent.progress?.kind !== "finished") return false;
+  const { found = [], past = [] } = checked.pulls.get(agent.id) ?? {};
+  return (
+    !!agent.progress.marked ||
+    [...found, ...past].some((p) => p.state !== "OPEN") ||
+    assignedTaskIds(agent, data).every(
+      (id) => data.tasks.find((t) => t.id === id)?.completed,
+    )
+  );
 }
 
 // Works out what remains to do about each agent.
@@ -329,10 +359,7 @@ export function createProgress(
           ...known.found.filter((p) => p.state === "OPEN"),
         ];
         for (const { url } of open) progress.rememberPull(id, url);
-        // Work after a merge is not in it.
-        const ended = (p: Outcome) =>
-          p.state !== "OPEN" &&
-          Date.parse(p.closedAt ?? "") >= Date.parse(agent.updatedAt);
+        const ended = (p: Outcome) => endedAfter(p, agent);
         // Nothing links the agent to a past one now, so a current one comes first.
         const left =
           agentPR(agent, open) ??
@@ -340,8 +367,8 @@ export function createProgress(
           (known.found.some(ended)
             ? undefined
             : newest(known.past.filter((p) => p.state === "OPEN")));
-        const done = [...known.found, ...known.past].some(ended);
-        const pull = left?.number ?? (done ? "closed" : undefined);
+        const pull =
+          left?.number ?? (hasEnded({ pulls }, agent) ? "closed" : undefined);
         const tasks = assignedTaskIds(agent, data).map((taskId) =>
           data.tasks.find((t) => t.id === taskId),
         );

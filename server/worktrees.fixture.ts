@@ -13,6 +13,7 @@ import { type Commenter } from "../shared/schema/comments.ts";
 import { type LaunchRequest } from "../shared/schema/launch.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
+import { type Task } from "../shared/schema/tasks.ts";
 import { type OrchestratorId } from "../shared/schema/tools.ts";
 import { createOrca } from "./orchestrators/orca.ts";
 import { createPaseo } from "./orchestrators/paseo.ts";
@@ -118,6 +119,10 @@ export function fixture(followed?: string, copy = newWorktrees) {
     branchPRs: async (_repository: string, _branch: string) => [] as string[],
     // The pull requests of every branch and number. Absent when gh cannot tell.
     outcomes: [] as Outcome[] | undefined,
+    tasks: [
+      { id: "42", title: "Task", url: "" },
+      { id: "43", title: "Other", url: "" },
+    ] as Task[],
     // The tasks that are completed, and the error of the pull request lists.
     completed: [] as string[],
     listError: undefined as string | undefined,
@@ -309,10 +314,10 @@ export type Fixture = ReturnType<typeof fixture>;
 export async function serve(t: TestContext, f: Fixture, publicOrigin?: string) {
   const sources = () =>
     structuredClone({
-      tasks: [
-        { id: "42", title: "Task", url: "" },
-        { id: "43", title: "Other", url: "" },
-      ].map((t) => ({ ...t, completed: f.state.completed.includes(t.id) })),
+      tasks: f.state.tasks.map((t) => ({
+        ...t,
+        completed: f.state.completed.includes(t.id),
+      })),
       prs: [f.pr],
       issues: [],
       errors: { github: f.state.listError },

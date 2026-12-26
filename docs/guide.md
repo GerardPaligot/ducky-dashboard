@@ -88,7 +88,7 @@ Ducky checks for links among the 50 latest open PRs in that repository. Asana ta
 
 For GitHub Issues, Ducky reads the 200 latest open issues and the 50 closed issues that changed last. A notice appears when there are more open issues. An issue opened by someone else shows its author. Read it before you give it to an agent, because anyone can write in a public repository.
 
-An open task says **Ready** or **Blocked by 1 task** in the lists, in its panel and in **Open tasks**. Ducky reads this from the dependencies in Asana or GitHub, not from the description. **Ready** means that nothing open blocks the task, no agent is working on it and Ducky knows no open PR for it or from its agents. The panel lists the tasks that block it and the tasks that wait for it. A blocking task that Ducky cannot read still counts, and the panel says so. It also says **Conflicts** when one of its open pull requests has conflicts, and **Fixing conflicts** while an agent [solves them](#fix-the-conflicts-of-a-pull-request). While the author works on the [findings of a review](#send-the-findings-of-a-review-to-the-author), it says **Fixing the findings**. A blocked task can be started like any other. If Ducky cannot read the dependencies, or cannot tell if work has started, for example because it cannot check a linked PR, it does not say **Ready**.
+An open task says **Ready** or **Blocked by 1 task** in the lists, in its panel and in **Open tasks**. Ducky reads this from the dependencies in Asana or GitHub, not from the description. **Ready** means that nothing open blocks the task, no agent is working on it and Ducky knows no open PR for it or from its agents. The panel lists the tasks that block it and the tasks that wait for it. A blocking task that Ducky cannot read still counts, and the panel says so. It also says **Conflicts** when one of its open pull requests has conflicts, and **Fixing conflicts** while an agent [solves them](#fix-the-conflicts-of-a-pull-request). While the author works on the [findings of a review](#send-the-findings-of-a-review-to-the-author), it says **Fixing the findings**. The label **Overlaps 1 task** means that its changes [conflict with another task in progress](#see-which-tasks-conflict-with-each-other). A blocked task can be started like any other. If Ducky cannot read the dependencies, or cannot tell if work has started, for example because it cannot check a linked PR, it does not say **Ready**.
 
 **Up next** on **Overview** suggests the tasks to start first, from your linked projects. It takes the open Asana tasks that are assigned to you, and the open issues that you opened or that are assigned to you. A task is there when it is **Ready** and has no open subtask, not even one that belongs to someone else. Subtasks in the **Meta** section do not count. The earliest due date comes first, then the task that unblocks the most open tasks, then the order of the task list of its project. Each one gives its reason, for example **Overdue by 2 days · Unblocks 1 task**. Select it to start an agent. When Ducky could not check everything, the section says that it may be incomplete.
 
@@ -265,6 +265,28 @@ Choose **Fix conflicts** there, or in the panel of the pull request. Nothing is 
 - If the pull request changed before the start, nothing starts. Refresh, then open the form again.
 
 One agent at a time can fix a pull request. **Conflicts** disappears when GitHub reports that they are solved. If the agent finished and they are still there after two minutes, the task is in **Needs attention** with **Conflicts remain**. The button is not offered for the branch of a fork.
+
+### See which tasks conflict with each other
+
+Two tasks in progress can change the same lines. Ducky finds this before you merge one of them. In each project, it tries to merge the work of your tasks two by two, with Git. The label **Overlaps 2 tasks** means that Git cannot merge this work with the work of two other tasks without help. Two tasks that change the same file, but that Git can merge, have no label. Try the [sample project](http://127.0.0.1:4179/?demo#projects/notes).
+
+The label is on the tasks of the project and on the cards in **Attention**. It is not the same as **Conflicts**, which is about the pull request and its base branch. A task can have both. Lines that already conflict with the base branch are not reported again.
+
+- Ducky compares your open pull requests, and the branches of agents that have no pull request yet. Work that is not committed counts too. Files that Git ignores do not.
+- For a pull request, Ducky compares the commit on GitHub. If its worktree has newer work, Ducky compares that work and the panel says so.
+- Only work with the same base branch is compared. Pull requests of the same stack are not compared with each other.
+
+The panel of a task and of its pull request lists the other tasks, with the files in conflict and the time of the comparison. Select a task to open it. When one of the two changed since, the panel says that a new comparison is on its way. The confirmation of a [merge](#merge-a-pull-request) names the tasks that will then have conflicts. You can still merge.
+
+No label does not mean that two tasks are safe together. Two changes can merge without a conflict and still not work together. For example, one renames a function and the other adds a call to its old name.
+
+- If Ducky could not compare two tasks, their panels say why. A file that needs a program of the repository, such as a filter or a merge driver, is named as not compared.
+- A comparison changes nothing in the repository or its worktrees, and runs none of its programs.
+- While an agent works, Ducky reads its worktree at most every five minutes, and once more when it stops.
+- When a project has more than 20 tasks in progress, Ducky compares the 20 most recent. The project says how many it left out.
+- An overlap sends no notification and does not put a task in **Needs attention**. It starts and stops no agent, and a workflow does not wait for it.
+
+The label goes away at the next check after the conflict is gone, or after one of the two tasks is merged, closed or cleaned up.
 
 ### Send the findings of a review to the author
 
@@ -571,7 +593,7 @@ Sometimes everything answers, but not what you linked: another GitHub address or
 **Merge** appears on your own pull request when it is ready: in **Pull requests**, on its card in **Attention**, in its panel and in the panel of its task. Try it in the [demo](http://127.0.0.1:4179/?demo#attention). The merge is the only change that Ducky itself makes on GitHub, and only after you confirm it. It uses the account of `gh`.
 
 1. Choose **Merge**. Ducky reads the pull request again on GitHub.
-2. Check the base branch, the number of commits and changed files, the issues that GitHub will close, the unresolved comments, and the agents that are not done with it.
+2. Check the base branch, the number of commits and changed files, the issues that GitHub will close, the unresolved comments, and the agents that are not done with it. It also names the tasks that [will then have conflicts](#see-which-tasks-conflict-with-each-other), and those that Ducky could not compare.
 3. If the repository allows several methods, choose one. Ducky remembers the last one for each repository.
 4. Choose **Merge** to confirm, or **Cancel**.
 

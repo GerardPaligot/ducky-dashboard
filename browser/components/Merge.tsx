@@ -1,6 +1,6 @@
 import { GitMerge } from "lucide-react";
 import { useDucky } from "../lib/ducky.ts";
-import { below } from "../lib/stacks.ts";
+import { below } from "../../shared/stacks.ts";
 import { label, prEntry, type Entry } from "../lib/work.ts";
 import { mergeRefusal } from "../../shared/merge.ts";
 import { type PR } from "../../shared/schema/pulls.ts";

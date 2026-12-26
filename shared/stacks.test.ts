@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { type PR } from "../../shared/schema/pulls.ts";
+import { type PR } from "./schema/pulls.ts";
 import { above, below, stacks } from "./stacks.ts";
 
 const pr = (

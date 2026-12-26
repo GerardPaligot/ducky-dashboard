@@ -7,6 +7,7 @@ import { BotPicture, BotTag, useBotOf } from "../components/BotTag.tsx";
 import { Conflicts } from "../components/Conflicts.tsx";
 import { Findings } from "../components/Findings.tsx";
 import { MergeButton } from "../components/Merge.tsx";
+import { Overlaps } from "../components/Overlaps.tsx";
 import { Publish } from "../components/Publish.tsx";
 import { TaskRelations, TaskState } from "../components/TaskState.tsx";
 import { TaskCleanup } from "../components/TaskCleanup.tsx";
@@ -137,6 +138,7 @@ function TaskPanel({ project, task }: { project: DuckyProject; task: Task }) {
         project={project}
         from={taskEntry(task)}
       />
+      <Overlaps entry={taskEntry(task)} data={data} />
       <Findings
         prs={prs}
         data={data}

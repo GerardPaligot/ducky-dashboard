@@ -4,7 +4,7 @@ import { MergeButton } from "../components/Merge.tsx";
 import { emptyLabel, reviewLabel } from "../lib/labels.ts";
 import { Checks, Empty, Status } from "../components/ui.tsx";
 import { type Open } from "../lib/navigation.ts";
-import { below, stacks } from "../lib/stacks.ts";
+import { below, stacks } from "../../shared/stacks.ts";
 import { type View } from "../lib/view.ts";
 import {
   approvedFilter,

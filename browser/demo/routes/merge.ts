@@ -6,7 +6,7 @@ import {
   type MergeRequest,
 } from "../../../shared/schema/merges.ts";
 import { trackerOf } from "../../../shared/tasks.ts";
-import { below } from "../../lib/stacks.ts";
+import { below } from "../../../shared/stacks.ts";
 import { notes } from "../data/basics.ts";
 import { Refusal, type Call, type Route } from "../route.ts";
 import { change, read } from "../state.ts";

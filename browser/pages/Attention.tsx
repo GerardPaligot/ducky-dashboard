@@ -14,6 +14,7 @@ import { AgentTasks } from "../components/Agents.tsx";
 import { AgentBot } from "../components/BotTag.tsx";
 import { CleanUpLine } from "../components/CleanUpLine.tsx";
 import { MergeButton } from "../components/Merge.tsx";
+import { OverlapLabel } from "../components/Overlaps.tsx";
 import { Busy } from "../components/TaskState.tsx";
 import { RunActions } from "../components/TaskWorkflow.tsx";
 import { Checks, Empty, Status } from "../components/ui.tsx";
@@ -101,6 +102,7 @@ export function Attention({
             <b>
               <span>{entry.value.title}</span>
               <Subtitle entry={entry} data={data} />
+              <OverlapLabel entry={entry} data={data} />
             </b>
             <code>
               {entry.kind === "Agent"
@@ -233,6 +235,7 @@ export function Board({
               <div key={key(entry)}>
                 <button onClick={() => open(entry)}>
                   <Status tone={tone}>{reason}</Status>
+                  <OverlapLabel entry={entry} data={data} />
                   <b>{entry.value.title}</b>
                   <Subtitle entry={entry} data={data} />
                   <span className="line">

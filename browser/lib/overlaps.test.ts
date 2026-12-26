@@ -1,0 +1,149 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { type Agent } from "../../shared/schema/agents.ts";
+import { type Overlap, type Side } from "../../shared/schema/overlaps.ts";
+import { type PR } from "../../shared/schema/pulls.ts";
+import { type Snapshot } from "../../shared/schema/snapshot.ts";
+import { type Task } from "../../shared/schema/tasks.ts";
+import { itemsOf, overlapLabel, overlapsOf } from "./overlaps.ts";
+import {
+  agentEntry,
+  key,
+  prEntry,
+  queue,
+  runEntry,
+  taskEntry,
+} from "./work.ts";
+
+const task = (id: string): Task => ({ id, title: "Task " + id, url: "" });
+const pr = (number: number, taskIds: string[]): PR => ({
+  number,
+  title: "Change " + number,
+  url: "https://github.com/Example/app/pull/" + number,
+  branch: "topic-" + number,
+  taskIds,
+  ci: "passed",
+  review: "changes",
+});
+const agent = (id: string, more?: Partial<Agent>): Agent => ({
+  orchestrator: "paseo",
+  canStop: true,
+  canOpen: false,
+  id,
+  title: "Agent " + id,
+  provider: "codex",
+  updatedAt: "",
+  status: "running",
+  ...more,
+});
+const pulls = [pr(1, ["1"]), pr(2, ["2"]), pr(3, ["2"]), pr(4, [])];
+const agents = [agent("author", { prNumber: 1 }), agent("branch"), agent("x")];
+
+// GitHub and the agent tools can write the same address differently.
+const side = (number: number): Side => ({
+  item: pulls[number - 1].url.toLowerCase(),
+  taskIds: pulls[number - 1].taskIds!,
+});
+const branch: Side = { item: "branch", taskIds: ["3"] };
+const overlap = (
+  sides: Overlap["sides"],
+  files: string[] | undefined,
+  skipped: string[] = [],
+): Overlap => ({
+  projectId: "p",
+  sides,
+  at: "2030-01-01T00:00:00Z",
+  outdated: false,
+  result: files
+    ? { kind: "compared", files, skipped }
+    : { kind: "failed", reason: "Sample reason." },
+});
+
+const view = (...list: Overlap[]): Snapshot => ({
+  agents,
+  prs: pulls,
+  tasks: ["1", "2", "3"].map(task),
+  issues: [],
+  errors: {},
+  overlaps: { list, leftOut: {} },
+});
+const labelOf = (id: string, data: Snapshot) =>
+  overlapLabel(taskEntry(task(id)), data);
+
+test("Two tasks in conflict show the same files, each from its side", () => {
+  const data = view(overlap([side(1), branch], ["a.ts"]));
+  const [one] = overlapsOf(taskEntry(task("1")), data);
+  const [three] = overlapsOf(taskEntry(task("3")), data);
+  assert.deepEqual(one.other, branch);
+  assert.deepEqual(three.other, side(1));
+  assert.deepEqual(one.result, three.result);
+  assert.deepEqual(overlapsOf(taskEntry(task("2")), data), []);
+});
+
+test("The label counts each other task once", () => {
+  const twice = [
+    overlap([side(2), side(1)], ["a.ts"]),
+    overlap([side(1), side(3)], ["b.ts"]),
+  ];
+  assert.equal(labelOf("1", view(...twice)), "Overlaps 1 task");
+  const more = view(...twice, overlap([branch, side(1)], ["a.ts"]));
+  assert.equal(labelOf("1", more), "Overlaps 2 tasks");
+  assert.equal(labelOf("3", more), "Overlaps 1 task");
+  // A pull request without a task still counts.
+  const alone = view(overlap([side(4), side(1)], ["a.ts"]));
+  assert.equal(labelOf("1", alone), "Overlaps 1 task");
+});
+
+test("What Ducky could not compare has no label, and is still listed", () => {
+  const data = view(
+    overlap([side(1), side(2)], undefined),
+    overlap([side(1), branch], [], ["image.bin"]),
+  );
+  assert.equal(labelOf("1", data), undefined);
+  assert.equal(overlapsOf(taskEntry(task("1")), data).length, 2);
+});
+
+test("A pull request, its agent and a workflow have the overlaps of their work", () => {
+  const data = view(overlap([side(1), branch], ["a.ts"]));
+  const run = runEntry({
+    id: "run",
+    projectId: "p",
+    taskId: "1",
+    title: "Task 1",
+    createdAt: "2030-01-01T00:00:00Z",
+    state: { kind: "waiting", step: "code" },
+    steps: [],
+  });
+  for (const entry of [
+    prEntry(pulls[0]),
+    agentEntry(agents[0]),
+    agentEntry(agents[1]),
+    run,
+  ])
+    assert.equal(overlapLabel(entry, data), "Overlaps 1 task", key(entry));
+  assert.equal(overlapLabel(prEntry(pulls[1]), data), undefined);
+  assert.equal(overlapLabel(agentEntry(agents[2]), data), undefined);
+});
+
+test("A side opens its task, else its pull request, else its agent", () => {
+  const data = view();
+  const opens = (some: Side, known = data) => itemsOf(some, known).map(key);
+  assert.deepEqual(opens(side(1)), ["Task:1"]);
+  assert.deepEqual(opens(side(1), { ...data, tasks: [] }), ["example/app#1"]);
+  assert.deepEqual(opens(branch, { ...data, tasks: [] }), ["Agent:branch"]);
+  assert.deepEqual(opens({ item: "gone", taskIds: [] }), []);
+});
+
+test("An overlap does not change what needs the owner", () => {
+  const without = queue(view());
+  assert.ok(without.length > 0);
+  assert.deepEqual(
+    queue(
+      view(
+        overlap([side(1), branch], ["a.ts"]),
+        overlap([side(2), branch], undefined),
+      ),
+    ),
+    without,
+  );
+});
