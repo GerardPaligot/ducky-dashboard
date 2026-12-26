@@ -39,8 +39,9 @@ export const onlyReads = (agent: Agent, assignments: Assignment[]) => {
     (a) => a.agentId === agent.id || a.existingAgentId === agent.id,
   );
   return (
-    given.some((a) => !a.existingAgentId) &&
-    given.every((a) => !profiles.find((p) => p.id === a.profile)!.edits)
+    !!agent.chat ||
+    (given.some((a) => !a.existingAgentId) &&
+      given.every((a) => !profiles.find((p) => p.id === a.profile)!.edits))
   );
 };
 

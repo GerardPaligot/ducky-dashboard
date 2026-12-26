@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { prove, proveDemo } from "./lib/demo.mjs";
+import { pairedDevice } from "./lib/page.mjs";
 
 const focused = (target) =>
   target.evaluate((el) => el === document.activeElement);
@@ -462,23 +463,13 @@ const live = prove(async (tools) => {
   await dialog.getByText("Orca did not add this folder.").waitFor();
   assert.deepEqual(sent.at(-1), { sourceId: root, orchestrators: ["orca"] });
 
-  // The page of a paired device has another host name.
   sources = [
     {
       ...{ id: root, name: "fresh", canStart: false, orchestrators: [] },
       ...{ workspaceCount: 0, workspaces: [] },
     },
   ];
-  const device = base.replace("127.0.0.1", "localhost");
-  // Ducky refuses this name, so the files of the page come from the usual one.
-  await page.route(
-    (url) => url.origin === device && !url.pathname.startsWith("/api/"),
-    async (route) => {
-      const { pathname } = new URL(route.request().url());
-      const response = await route.fetch({ url: base + pathname, headers: {} });
-      return route.fulfill({ response });
-    },
-  );
+  const device = await pairedDevice(page, base);
   await page.goto(device + "/#projects");
   // Its tools forgot this folder, and the form gives it back to them.
   await map.getByText("No agent tool has this folder any more").waitFor();

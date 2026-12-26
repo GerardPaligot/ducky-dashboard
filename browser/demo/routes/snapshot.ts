@@ -19,6 +19,7 @@ import { overlaps } from "../data/overlaps.ts";
 import { findingsIn } from "../findings.ts";
 import { type Route } from "../route.ts";
 import { read } from "../state.ts";
+import { withChats } from "./chats.ts";
 import { clear } from "./cleared.ts";
 import { marks } from "./finished.ts";
 import { tasksOf, withOutage } from "./projects.ts";
@@ -53,7 +54,7 @@ function labelled(data: Snapshot): Agent[] {
 
 // What the overview shows of the projects in Ducky.
 function overview(): Snapshot {
-  const data = withOutage(read());
+  const data = withChats(withOutage(read()));
   const inDucky = (id: string) => data.sources!.some((s) => s.id === id);
   // The pull requests of the followed repository need no project.
   const shown = (name = repository) =>
@@ -61,7 +62,7 @@ function overview(): Snapshot {
   const agents = labelled(data).filter(
     ({ prRepository, taskId, workspace }) => {
       const project = data.projects!.find(
-        (p) => p.workspaceId === workspace?.id,
+        (p) => workspace && [p.workspaceId, p.sourceId].includes(workspace.id),
       );
       const name = prRepository ?? issueRepository(taskId ?? "") ?? repository;
       return project

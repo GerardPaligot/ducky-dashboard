@@ -15,6 +15,21 @@ export async function later(target, { state = "visible", within = 5000 } = {}) {
   await target.waitFor({ state });
 }
 
+// The address of a page on a paired device, which has another host name.
+export async function pairedDevice(page, base) {
+  const device = base.replace("127.0.0.1", "localhost");
+  // Ducky refuses this name, so the files of the page come from the usual one.
+  await page.route(
+    (url) => url.origin === device && !url.pathname.startsWith("/api/"),
+    async (route) => {
+      const { pathname } = new URL(route.request().url());
+      const response = await route.fetch({ url: base + pathname, headers: {} });
+      return route.fulfill({ response });
+    },
+  );
+  return device;
+}
+
 // Opens a task outside its project, from the search.
 export async function openTask(page, title) {
   const dialog = page.getByRole("dialog");

@@ -8,12 +8,13 @@ import { plans } from "./data/plans.ts";
 import { projects, sources } from "./data/projects.ts";
 import { prs } from "./data/pulls.ts";
 import { tasks } from "./data/tasks.ts";
+import { agents as conversations } from "./data/chats.ts";
 import * as recipes from "./data/workflows.ts";
 
 // What the demo knows, until the page is loaded again.
 let data: Snapshot = {
   activity,
-  agents: [...agents, ...recipes.agents],
+  agents: [...agents, ...recipes.agents, ...conversations],
   assignments: [...assignments, ...recipes.assignments],
   bots: [...bots, ...recipes.bots],
   errors: {},

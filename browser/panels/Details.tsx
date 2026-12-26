@@ -220,6 +220,8 @@ function Details({
       ),
   });
   const { value: v } = entry;
+  // The conversation of a project does no work to read, send or finish here.
+  const chat = entry.kind === "Agent" && !!entry.value.chat;
   // Where the start form would start it.
   const home =
     entry.kind === "Task" ? taskCheckout(entry.value, overview) : undefined;
@@ -320,6 +322,12 @@ function Details({
             </span>
             <Progress agent={entry.value} />
           </div>
+          {chat && (
+            <p>
+              This conversation is about {bound?.name ?? "a project"}, not about
+              a task. Read it in {orchestratorNames[entry.value.orchestrator]}.
+            </p>
+          )}
           <ProgressNote agent={entry.value} />
           <Cleared agent={entry.value} />
           <p className="wrap-anywhere">
@@ -434,7 +442,7 @@ function Details({
       )}
       {entry.kind === "Agent" && <Overlaps entry={entry} data={data} />}
       {entry.kind === "Agent" && publish(entry.value)}
-      {entry.kind === "Agent" && (
+      {entry.kind === "Agent" && !chat && (
         <MarkFinished agent={entry.value} from={entry} />
       )}
       {bound && entry.kind === "PR" && (
@@ -449,7 +457,7 @@ function Details({
           />
         </div>
       )}
-      {bound && (entry.kind === "PR" || entry.kind === "Agent") && (
+      {bound && !chat && (entry.kind === "PR" || entry.kind === "Agent") && (
         <AgentActions project={bound} data={data} source={entry} />
       )}
       {entry.kind === "PR" &&
@@ -467,8 +475,8 @@ function Details({
           <FinishedAgents agents={finished} row={(a) => row(agentEntry(a))} />
         </>
       )}
-      {entry.kind === "Agent" && <Answer agent={entry.value} />}
-      {entry.kind === "Agent" && (
+      {entry.kind === "Agent" && !chat && <Answer agent={entry.value} />}
+      {entry.kind === "Agent" && !chat && (
         <Changes agent={entry.value} data={data} open={open} />
       )}
       {!readOnly && foreign && <p>{foreign}</p>}

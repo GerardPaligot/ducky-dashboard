@@ -2,23 +2,36 @@ import { ArrowUpRight } from "lucide-react";
 import { useMutation } from "@tanstack/react-query";
 import { remote, send } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { toolProblem } from "../lib/work.ts";
+import { appLink, toolProblem } from "../lib/work.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
 
-export function AgentLink({ agent }: { agent: Agent }) {
-  const { data, notify, report } = useDucky();
-  const problem = toolProblem(agent.orchestrator, data);
-  const opening = useMutation({
-    mutationFn: () =>
-      send("/api/action", { type: "open", id: agent.id }, "Action failed"),
-    onSuccess: () =>
-      report("Opened in " + orchestratorNames[agent.orchestrator]),
+// Asks the Mac to show an agent in its tool. Orca shows only its folder.
+export function useOpening() {
+  const { notify, report } = useDucky();
+  return useMutation({
+    mutationFn: ({ id }: Agent) =>
+      send("/api/action", { type: "open", id }, "Action failed"),
+    onSuccess(_, { chat, orchestrator, title }) {
+      const tool = orchestratorNames[orchestrator];
+      report(
+        chat
+          ? `${tool} shows the folder of this project. Look for “${title}”.`
+          : "Opened in " + tool,
+      );
+    },
     onError: (error) => notify(error.message, true),
   });
-  if (agent.url?.startsWith("paseo://h/"))
+}
+
+export function AgentLink({ agent }: { agent: Agent }) {
+  const { data } = useDucky();
+  const problem = toolProblem(agent.orchestrator, data);
+  const opening = useOpening();
+  const link = appLink(agent);
+  if (link)
     return (
-      <a className="agent-link" href={agent.url}>
+      <a className="agent-link" href={link}>
         Open in Paseo <ArrowUpRight />
       </a>
     );
@@ -30,7 +43,7 @@ export function AgentLink({ agent }: { agent: Agent }) {
       className="agent-link"
       disabled={!!problem}
       title={problem}
-      onClick={() => opening.mutate()}
+      onClick={() => opening.mutate(agent)}
     >
       Open in {orchestratorNames[agent.orchestrator]} <ArrowUpRight />
     </button>

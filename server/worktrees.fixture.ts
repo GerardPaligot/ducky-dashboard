@@ -224,6 +224,9 @@ export function fixture(followed?: string, copy = newWorktrees) {
           paseoAgent(id, {
             status: "running",
             workspaceId,
+            cwd:
+              paseo.workspaces.find((w) => w.workspaceId === workspaceId)
+                ?.cwd ?? tree,
             labels: Object.fromEntries([label]),
           }),
         ),
@@ -279,8 +282,10 @@ export function fixture(followed?: string, copy = newWorktrees) {
         return { status: "accepted" };
       }
       orca.used.push(orca.active);
+      const place = args[args.indexOf("--worktree") + 1];
+      const row = orca.rows.find((r) => "path:" + r.path === place);
       const sessionId = await start(args, (id) =>
-        orca.rows[1].agents.push(orcaAgent(id, true)),
+        (row ?? orca.rows[1]).agents.push(orcaAgent(id, true)),
       );
       const launch = {
         worktreeId: "repo-1::" + tree,
@@ -317,7 +322,7 @@ export async function serve(t: TestContext, f: Fixture, publicOrigin?: string) {
       issues: [],
       errors: { github: f.state.listError },
     });
-  const { local, remote } = createDucky(
+  const { local, remote, observe } = createDucky(
     {
       ...fakeServices,
       dbPath: f.state.dbPath,
@@ -445,6 +450,7 @@ export async function serve(t: TestContext, f: Fixture, publicOrigin?: string) {
     get,
     post,
     remote,
+    observe,
     read,
     bind,
     projectId,

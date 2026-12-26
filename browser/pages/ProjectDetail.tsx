@@ -151,7 +151,14 @@ export function ProjectDetail({
       )}
       {tab === "Agents" && (
         <div className="panel">
-          <Agents data={data} list={data.agents} open={open} />
+          <Agents
+            data={data}
+            list={[
+              ...data.agents.filter((a) => a.chat),
+              ...data.agents.filter((a) => !a.chat),
+            ]}
+            open={open}
+          />
         </div>
       )}
       {tab === "Bots" && <ProjectBots project={project} />}

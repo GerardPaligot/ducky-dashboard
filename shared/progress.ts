@@ -20,9 +20,15 @@ export interface Facts {
 // that the owner saw when they marked it. Newer work on its task settles a failure
 // and a result to read, but not work that is only on this Mac.
 export function decide(
-  { status, unread, cleared }: Pick<Agent, "status" | "unread" | "cleared">,
+  {
+    chat,
+    status,
+    unread,
+    cleared,
+  }: Pick<Agent, "chat" | "status" | "unread" | "cleared">,
   facts: Facts,
 ): Progress {
+  if (chat) return { kind: "chat" };
   const { pull, worktreeProblem } = facts;
   const note = worktreeProblem ?? facts.pullProblem;
   if (status === "running") return { kind: "working" };
@@ -49,7 +55,8 @@ export function withProgress(agent: Agent, facts: Facts): Agent {
   const before = decide({ ...agent, cleared: undefined }, facts);
   return {
     ...agent,
-    unpushed: facts.unpushed,
+    // The work in the main folder is not its work.
+    unpushed: agent.chat ? undefined : facts.unpushed,
     progress,
     cleared: asks(before) && !asks(progress) ? agent.cleared : undefined,
   };
@@ -62,6 +69,7 @@ export const progressOf = (agent: Agent): Progress =>
 
 const labels = {
   working: "Working",
+  chat: "Project chat",
   answer: "Needs an answer",
   followed: "In a workflow",
   "not-pushed": "Not pushed",
@@ -79,6 +87,7 @@ export function progressLabel(agent: Agent) {
 
 const tones = {
   working: "running",
+  chat: "blue",
   answer: "waiting",
   followed: "blue",
   "not-pushed": "waiting",

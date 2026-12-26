@@ -1,23 +1,27 @@
 import { justLaunched } from "../shared/launch.ts";
 import { type Agent } from "../shared/schema/agents.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
+import { type DuckyProject } from "../shared/schema/projects.ts";
 import { issueRepository, ownsIssue } from "../shared/tasks.ts";
+import { type Chats } from "./chats.ts";
 import { localReferences } from "./connections.ts";
 import { describeAgents, type Catalog } from "./orchestrators/index.ts";
 import { type Projects } from "./services.ts";
 import { linkedProjects } from "./linked.ts";
 
 // Finds the task and the launch of each agent.
-export function createAgents(projects: Projects) {
+export function createAgents(projects: Projects, markChats: Chats["mark"]) {
   // Anyone can mention an issue. It is a task only in a repository that is linked.
   const isTask = (id: string) =>
     !issueRepository(id) || projects.list().some((p) => ownsIssue(p, id));
   function assignedAgents(
     found: Agent[],
     assignments: Assignment[],
-    { errors, older }: Pick<Catalog, "errors" | "older">,
-    workspaceId?: string,
+    catalog: Catalog,
+    // For the page of this project.
+    project?: Pick<DuckyProject, "id" | "workspaceId">,
   ) {
+    const { errors, older } = catalog;
     // An old answer teaches nothing new about a launch.
     const isOld = (id?: string) =>
       found.some(
@@ -32,6 +36,18 @@ export function createAgents(projects: Projects) {
       const found = inventory.filter(matches);
       return found.length === 1 ? found[0].id : undefined;
     };
+    // Several conversations can start in one main folder, also for two projects. Only
+    // a launch that nobody confirmed needs this, so the launches are read once for it.
+    let ownAgents: Set<string> | undefined;
+    const isTaken = ({ id, chat }: Agent, { projectId }: Assignment) => {
+      if (chat && chat !== projectId) return true;
+      ownAgents ??= new Set(
+        projects
+          .allAssignments()
+          .flatMap((a) => (a.existingAgentId ? [] : (a.agentId ?? []))),
+      );
+      return ownAgents.has(id);
+    };
     // The branch of a shared Orca worktree has the launch id of another agent, or
     // none. The agent of this launch is the one that appeared there since.
     const joined = (a: Assignment) =>
@@ -41,7 +57,9 @@ export function createAgents(projects: Projects) {
           agent.orchestrator === a.orchestrator &&
           agent.provider.split("/")[0] === a.provider &&
           (a.orchestrator === "orca"
-            ? justLaunched(a) && !a.agentsBefore?.includes(agent.id)
+            ? justLaunched(a) &&
+              !a.agentsBefore?.includes(agent.id) &&
+              !isTaken(agent, a)
             : agent.launchId === a.requestId),
       );
     // Every chat in an Orca workspace has its launch id. With several, Ducky
@@ -73,7 +91,7 @@ export function createAgents(projects: Projects) {
               ),
         ]),
     );
-    return inventory.flatMap((row) => {
+    const rows = inventory.flatMap((row) => {
       const agent = {
         ...row,
         taskId: row.taskId ?? runs.find((r) => r.agentId === row.id)?.taskId,
@@ -87,7 +105,9 @@ export function createAgents(projects: Projects) {
         (a) => given.includes(a) || started.get(a) === agent.id,
       );
       if (!record)
-        return !workspaceId || agent.workspace?.id === workspaceId
+        return !project ||
+          agent.workspace?.id === project.workspaceId ||
+          agent.chat === project.id
           ? [agent]
           : [];
       if (
@@ -117,6 +137,10 @@ export function createAgents(projects: Projects) {
         },
       ];
     });
+    // Again, because a launch above can be one that nobody confirmed until now.
+    return markChats(rows, catalog).filter(
+      ({ chat }) => !project || !chat || chat === project.id,
+    );
   }
   // Every agent with its task, whatever its project.
   async function linkedAgents(catalog: Catalog) {
