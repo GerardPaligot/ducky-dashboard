@@ -10,6 +10,7 @@ import { withProgress } from "../../../shared/progress.ts";
 import { type Agent } from "../../../shared/schema/agents.ts";
 import { type Snapshot } from "../../../shared/schema/snapshot.ts";
 import { issueRepository } from "../../../shared/tasks.ts";
+import { whyUnavailable } from "../../../shared/unavailable.ts";
 import { followedAs } from "../../../shared/workflows.ts";
 import { merged, unreadable } from "../data/agents.ts";
 import { repository } from "../data/basics.ts";
@@ -101,7 +102,8 @@ function overview(): Snapshot {
       ?.filter((p) => !inDucky(p.sourceId))
       .map(({ id, name, sourceId }) => ({
         ...{ id, name, sourceId },
-        reason: "removed",
+        reason: "removed" as const,
+        detail: Object.values(whyUnavailable("removed")).join(" "),
       })),
   };
 }

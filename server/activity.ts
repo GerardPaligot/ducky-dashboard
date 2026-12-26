@@ -1,6 +1,7 @@
 import { agentOutcome, prNeeds } from "../shared/attention.ts";
 import { repositoryOf } from "../shared/links.ts";
 import { type Activity, type ActivityKind } from "../shared/schema/activity.ts";
+import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { planItem } from "../shared/plans.ts";
@@ -8,6 +9,7 @@ import { listKey, taskName } from "../shared/tasks.ts";
 import {
   followedAs,
   handlesConflicts,
+  lacksProject,
   needsLook,
   runItem,
 } from "../shared/workflows.ts";
@@ -32,6 +34,8 @@ export type Seen = {
   lists?: string[];
   // The plans that needed the owner, and those that Ducky started.
   plans?: { attention: string[]; started: string[] };
+  // The checkouts whose workflows wait for the owner, until their projects are back.
+  projects?: string[];
   // The workflows that ended, and those of them whose task was ready.
   workflows?: string[];
   ready?: string[];
@@ -56,13 +60,22 @@ export async function compare(
   seen: Seen | undefined,
   data: Snapshot,
   closedAs: (url: string) => Promise<"MERGED" | "CLOSED" | "OPEN">,
+  // The projects whose problem goes on, also when a page cannot tell now.
+  inDoubt: Pick<DuckyProject, "sourceId" | "repository">[] = [],
 ): Promise<{ seen: Seen; found: Found[] }> {
   const found: Found[] = [];
   const listed = new Set(data.agents.map((a) => a.id));
   const missing = Object.entries(seen?.agents ?? {}).filter(
     ([id]) => !listed.has(id),
   );
-  const silent = !!data.errors.paseo || !!data.errors.orca;
+  const doubted = [
+    ...inDoubt,
+    ...(data.projects ?? []).filter((p) => p.outage?.blocked),
+  ];
+  const repositories = new Set(doubted.map((p) => p.repository.toLowerCase()));
+  // A project that is not found hides its agents too.
+  const silent =
+    !!data.errors.paseo || !!data.errors.orca || doubted.length > 0;
   const next: Seen = {
     agents: silent ? Object.fromEntries(missing.slice(-agentLimit)) : {},
     prs: {},
@@ -147,7 +160,12 @@ export async function compare(
     const state = data.errors.github
       ? undefined
       : await closedAs(pr.url).catch(() => undefined);
-    if (!state) next.prs[item] = pr;
+    // One of a project in doubt comes back with it, and is not new then.
+    if (
+      !state ||
+      (state === "OPEN" && repositories.has(repositoryOf(pr.url) ?? ""))
+    )
+      next.prs[item] = pr;
     else if (state !== "OPEN")
       found.push({
         kind: state === "MERGED" ? "pr-merged" : "pr-closed",
@@ -211,6 +229,28 @@ export async function compare(
       -startLimit,
     ),
   };
+  // One for a checkout, however many tasks and links it has.
+  const lacking = (data.workflows?.runs ?? []).filter(lacksProject);
+  const projectOf = ({ projectId }: (typeof lacking)[number]) =>
+    [...(data.unavailable ?? []), ...(data.projects ?? [])].find(
+      (p) => p.id === projectId,
+    );
+  // The project can be back a moment before its workflows know it.
+  const unsolved = new Set(
+    [...doubted, ...lacking.map(projectOf)].map((p) => p?.sourceId),
+  );
+  next.projects = (seen?.projects ?? []).filter((id) => unsolved.has(id));
+  for (const run of lacking) {
+    const project = projectOf(run);
+    if (!project || next.projects.includes(project.sourceId)) continue;
+    next.projects.push(project.sourceId);
+    if (seen)
+      found.push({
+        kind: "project-missing",
+        item: runItem(run.id),
+        title: project.name,
+      });
+  }
   if (seen)
     for (const { id, pull, state, title } of ended.filter(needsLook))
       if (!told(id))

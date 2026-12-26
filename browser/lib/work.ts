@@ -40,7 +40,9 @@ import {
   agentsOf,
   handlesConflicts,
   isWatching,
+  lacksProject,
   needsLook,
+  resumedState,
   runLabel,
 } from "../../shared/workflows.ts";
 import { below } from "./stacks.ts";
@@ -163,9 +165,10 @@ export const runOf = (taskId: string, { workflows }: Snapshot) =>
     .filter((r) => r.taskId === taskId)
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0];
 
-// The workflows that need the owner.
-const endedRuns = ({ workflows }: Snapshot) =>
-  (workflows?.runs ?? []).filter(needsLook);
+// The workflows that need the owner: those that ended, and those whose project is not
+// found.
+const urgentRuns = ({ workflows }: Snapshot) =>
+  (workflows?.runs ?? []).filter((run) => needsLook(run) || lacksProject(run));
 
 // What Ducky knows once it accepted a change of the workflows.
 export function withWorkflow(
@@ -184,6 +187,10 @@ export function withWorkflow(
       const { state } = run;
       if (request.type === "dismiss" && isWatching(run))
         return { ...run, seen: true };
+      if (request.type === "resume")
+        return state.kind === "stopped"
+          ? { ...run, state: resumedState(state.step) }
+          : run;
       return {
         ...run,
         state:
@@ -448,7 +455,7 @@ export function queue(data: Snapshot) {
       const { tone, label } = planStatus(plan, false);
       return { entry: planEntry(plan), tone, reason: "Plan · " + label };
     });
-  const ended = endedRuns(data);
+  const urgent = urgentRuns(data);
   // A workflow speaks for its agents, also after the owner dismissed it. What they do
   // later is other work.
   const told = (agent: Agent) =>
@@ -466,7 +473,7 @@ export function queue(data: Snapshot) {
       tone: progressTone(agent),
       reason: progressLabel(agent),
     });
-  for (const run of ended) {
+  for (const run of urgent) {
     const { tone, label } = runLabel(run);
     items.push({ entry: runEntry(run), tone, reason: label });
   }
@@ -476,7 +483,7 @@ export function queue(data: Snapshot) {
     const prs = taskPRs(task.id, data);
     for (const p of prs) owned.add(p);
     // The workflow says it for its task.
-    const said = ended.some((r) => r.taskId === task.id);
+    const said = urgent.some((r) => r.taskId === task.id);
     const reasons = [
       ...(!said &&
       prs.some(

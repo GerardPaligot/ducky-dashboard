@@ -9,7 +9,6 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import {
-  unavailableReasons,
   type LinkedProject,
   type Outage,
   type SourceProject,
@@ -58,19 +57,26 @@ function Projects() {
   );
 }
 
-function OutageNotice({ outage: { reason, readAt } }: { outage: Outage }) {
+function OutageNotice({
+  outage: { reason, readAt, since },
+}: {
+  outage: Outage;
+}) {
   const past = age(readAt);
   return (
     <div className="warning" role="status">
       {reason} Trying again.{" "}
-      {readAt
-        ? `Showing what was known ${past === "now" ? "less than a minute" : past} ago.`
-        : "There is no answer since Ducky started, so agents and links can be missing."}
+      {since
+        ? "This can be wrong for a moment. Nothing starts here until then, and agents can be missing."
+        : readAt
+          ? `Showing what was known ${past === "now" ? "less than a minute" : past} ago.`
+          : "There is no answer since Ducky started, so agents and links can be missing."}
     </div>
   );
 }
 
-// Only for an answer that is certain. An outage keeps the project on screen.
+// Only for an answer that is certain. An outage, or an answer that can still be wrong,
+// keeps the project on screen.
 function Unavailable({ id }: { id: string }) {
   const { data, show } = useDucky();
   const known = data.unavailable?.find((p) => p.id === id);
@@ -79,7 +85,7 @@ function Unavailable({ id }: { id: string }) {
       <p>
         Project unavailable.{" "}
         {known
-          ? unavailableReasons[known.reason]
+          ? known.detail
           : "Its link was removed, or the address of this page is wrong."}
       </p>
       {known?.reason === "removed" && (
@@ -158,7 +164,7 @@ function Source({ source }: { source: SourceProject }) {
             <TriangleAlert className="waiting" />
             <div>
               <b>{p.name}</b>
-              <small className="waiting">{unavailableReasons[p.reason]}</small>
+              <small className="waiting">{p.detail}</small>
             </div>
           </div>
         ))}

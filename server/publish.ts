@@ -9,9 +9,13 @@ import {
   type Publication,
   type Unsent,
 } from "../shared/schema/publish.ts";
-import { orchestratorNames } from "../shared/schema/tools.ts";
+import {
+  orchestratorNames,
+  type OrchestratorId,
+} from "../shared/schema/tools.ts";
 import { countChanges } from "./changes.ts";
 import { expandHome } from "./config.ts";
+import { accessTo, originProblem } from "./linked.ts";
 import { uncheckedTools, unreadOrigin } from "./messages.ts";
 import {
   NotStarted,
@@ -286,7 +290,13 @@ export async function publish(
   // Only for a workflow, which sends it without a click, with the prompt that the owner
   // approved for this branch. The gate runs just before the message, with no wait in
   // between. A reason refuses it.
-  workflow?: { branch: string; gate: () => string | undefined },
+  workflow?: {
+    projectId: string;
+    // The tool of the agent.
+    tool: OrchestratorId;
+    branch: string;
+    gate: () => string | undefined;
+  },
 ) {
   const error = (status: number, error: string) => ({
     status,
@@ -314,6 +324,12 @@ export async function publish(
     const { catalog, rows, workTaskOf } = await read();
     if (catalog.errors.length)
       throw new NotStarted(uncheckedTools(catalog) + nothing, true);
+    // Its agent can be missing for the same reason, so this comes first.
+    const access =
+      workflow &&
+      accessTo(projects, catalog, workflow.projectId, workflow.tool);
+    if (access && access.kind !== "ready")
+      throw new NotStarted(access.reason + nothing, access.kind !== "gone");
     const agent = rows.find((a) => a.id === agentId);
     if (!agent?.workspace)
       throw new NotStarted("This agent is no longer available." + nothing);
@@ -326,6 +342,8 @@ export async function publish(
     const { root } = catalog.workspaces.get(path)!;
     if (catalog.sources.find((s) => s.project.id === root)?.unread)
       throw new NotStarted(unreadOrigin + nothing, true);
+    const problem = originProblem(projects, catalog, root);
+    if (problem) throw new NotStarted(problem + nothing, true);
     const work = await readWork(
       services,
       projects,

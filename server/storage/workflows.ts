@@ -6,6 +6,8 @@ import {
   type Run,
   type Workflow,
 } from "../../shared/schema/workflows.ts";
+import { resumedState } from "../../shared/workflows.ts";
+import { raiseFormat } from "./format.ts";
 
 const recordOf = (row: Record<string, unknown>): unknown =>
   JSON.parse(z.string().parse(row.record));
@@ -50,8 +52,7 @@ export function openWorkflows(path: string) {
         .all()
         .map((row) => workflow.parse(recordOf(row))),
     save(value: Workflow) {
-      // Older releases cannot read this trigger, so a rollback must offer its copy.
-      if (value.conflicts) db.exec("PRAGMA user_version = 1");
+      if (value.conflicts) raiseFormat(db, 1);
       db.prepare(
         "INSERT INTO workflows VALUES (?,?) ON CONFLICT(sourceId) DO UPDATE SET record=excluded.record",
       ).run(value.sourceId, JSON.stringify(value));
@@ -116,11 +117,35 @@ export function openWorkflows(path: string) {
           others.forEach(replace);
         });
     },
-    // Never one that ended, so nothing brings back one that the owner stopped.
+    // Never one that ended. Only `resume` brings one back.
     change(id: string, value: Omit<Partial<Run>, "id">) {
       const known = get(id);
       if (known && !known.dismissed && known.state.kind !== "stopped")
         replace({ ...known, ...value });
+    },
+    // Never one that the owner stopped, because that one is dismissed.
+    resume(id: string) {
+      const known = get(id);
+      if (!known || known.dismissed || known.state.kind !== "stopped") return;
+      const { step, at } = known.state;
+      replace({
+        ...known,
+        state: resumedState(step),
+        resumed: known.resumed ?? at ?? known.createdAt,
+      });
+    },
+    // Remembers whether the pull request of a stopped one is closed.
+    markClosed(id: string, closed: boolean) {
+      const known = get(id);
+      if (
+        known?.state.kind === "stopped" &&
+        !known.dismissed &&
+        !!known.state.closed !== closed
+      )
+        replace({
+          ...known,
+          state: { ...known.state, closed: closed || undefined },
+        });
     },
     dismiss(id: string) {
       const known = get(id);

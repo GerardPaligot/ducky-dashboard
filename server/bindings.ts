@@ -1,6 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
 import {
-  unavailableReasons,
   type DuckyProject,
   type ProjectRequest,
 } from "../shared/schema/projects.ts";
@@ -10,6 +9,7 @@ import {
   sameSource,
   shortName,
 } from "../shared/tasks.ts";
+import { whyUnavailable } from "../shared/unavailable.ts";
 import {
   examine,
   isGone,
@@ -132,8 +132,10 @@ export async function bindProject(
     )
       return refuse(400, "Choose a workspace in this project.");
     const listed = workspaces.some((w) => w.id === data.workspaceId);
-    if (!listed && catalog.ambiguous.has(data.workspaceId))
-      return refuse(409, unavailableReasons.name);
+    if (!listed && catalog.ambiguous.has(data.workspaceId)) {
+      const { fact, help } = whyUnavailable("name");
+      return refuse(409, `${fact} ${help}`);
+    }
     if (!listed && !usable.length)
       return refuse(409, tools.find((t) => t.known)!.problem!);
     if (

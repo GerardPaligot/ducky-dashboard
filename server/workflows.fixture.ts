@@ -76,6 +76,11 @@ export async function world(
     agents: [] as Row[],
     workspaces: [{ path: root, root, name: "Main", handle: "main" }],
     down: [] as OrchestratorId[],
+    // These answer, but without the project.
+    hiding: [] as OrchestratorId[],
+    // Paseo has another project with the same name, so it cannot tell whose are the
+    // workspaces.
+    twin: false,
     completed: true as boolean | Error,
     accounts: true,
     // Runs before a tool answers a start or a message.
@@ -105,8 +110,17 @@ export async function world(
     id,
     async inventory() {
       if (state.down.includes(id)) throw Error("private");
+      const app = { root, name: "App", handle: "app", git: true };
+      const none = { projects: [], workspaces: [], agents: [], busy: [] };
+      if (state.hiding.includes(id)) return none;
+      if (state.twin && id === "paseo")
+        return {
+          ...none,
+          projects: [app, { ...app, root: github, handle: "other" }],
+          ambiguous: state.workspaces.map((w) => w.path),
+        };
       return {
-        projects: [{ root, name: "App", handle: "app", git: true }],
+        projects: [app],
         workspaces: state.workspaces,
         agents: state.agents
           .filter((a) => a.tool === id)

@@ -123,7 +123,11 @@ export function createAgents(projects: Projects) {
     const { shown: visible, unavailable } = linkedProjects(projects, catalog);
     const found = await describeAgents(catalog);
     // Read after the wait, because a launch can change its record meanwhile.
-    const assignments = visible.flatMap((p) => projects.assignments(p.id));
+    // The agents of a project that is not found for now keep their launch.
+    const assignments = [
+      ...visible,
+      ...unavailable.filter((p) => p.reason !== "removed"),
+    ].flatMap((p) => projects.assignments(p.id));
     const rows = assignedAgents(found, assignments, catalog);
     const refs = localReferences(
       rows.filter((a) => !a.launchId),

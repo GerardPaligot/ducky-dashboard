@@ -11,6 +11,7 @@ const notices: Record<WorkflowRequest["type"], string> = {
   save: "Workflow saved",
   stop: "Workflow stopped",
   dismiss: "Workflow dismissed",
+  resume: "Workflow resumed",
 };
 
 // Changes the workflow of a project, or of a task. Its place shows `error`. A list has

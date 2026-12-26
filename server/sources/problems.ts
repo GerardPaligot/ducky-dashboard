@@ -187,6 +187,8 @@ export function createFailureLog(
   const line = (service: Service, text: string) =>
     write(`${new Date().toISOString()} ${service} · ${text}\n`);
   return {
+    // Something else that the owner may have to explain later.
+    note: (text: string) => write(`${new Date().toISOString()} ${text}\n`),
     // `key` names the read, to know when the same one works again.
     failed(service: Service, key: string, error: unknown, ms: number) {
       if (error instanceof Refusal) return;
