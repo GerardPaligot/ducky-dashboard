@@ -48,7 +48,7 @@ function remove(folder) {
 const given = process.argv.slice(2);
 const everything = !given.some((arg) => !arg.startsWith("-"));
 const files = everything
-  ? [...given, "{browser,deploy,server,shared}/**/*.test.ts"]
+  ? [...given, "{browser,deploy,scripts,server,shared}/**/*.test.ts"]
   : given;
 // More files at once are hardly faster, and leave no core for the owner.
 const together = Math.min(Math.max(availableParallelism() - 1, 1), 6);

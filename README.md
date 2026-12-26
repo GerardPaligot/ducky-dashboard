@@ -57,6 +57,6 @@ deploy/             Mac services, releases and VPS gateway
 | `npm test`        | Tests with full output, or `npm test -- <file>` for one  |
 | `npm run release` | Makes the latest checked commit of `main` the live Ducky |
 
-GitHub runs the same checks and the proofs on each pull request and on `main`. Each check has its own result. The release tests need macOS, so GitHub skips them. `npm run release` runs them on your Mac.
+GitHub runs the same checks and the proofs on each pull request and on `main`. A commit of `main` with exactly the files of a pull request that passed does not run them again. Its result links to that run. The release tests need macOS, so GitHub skips them. `npm run release` runs them on your Mac.
 
 Coding agents start from [AGENTS.md](AGENTS.md). Claude Code reads the same skills as Codex through `.claude/skills`.
