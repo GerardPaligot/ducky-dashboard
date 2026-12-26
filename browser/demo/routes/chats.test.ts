@@ -12,15 +12,37 @@ const post = async (path: string, value: unknown) =>
 const chats = (value: unknown) => post("/api/chats", value);
 const overview = async (): Promise<Snapshot> =>
   (await answer("/api/snapshot")).json();
-const chatOf = async (projectId: string) =>
-  (await overview()).chats!.find((c) => c.projectId === projectId);
+const chatOf = async (projectId: string, botId?: string) =>
+  (await overview()).chats!.find(
+    (c) => c.projectId === projectId && c.botId === botId,
+  );
 const newId = () => crypto.randomUUID();
+const unlink = (id: string, projectId = "notes") => ({
+  ...{ type: "unlink", id, projectId },
+});
 const link = (agentId: string, more = {}) => ({
   ...{ type: "link", id: newId(), projectId: "notes", agentId },
   ...more,
 });
 
-test("a project has one conversation, and only a page that knows it replaces it", async () => {
+// A new teammate of Notes, whose name no other bot has.
+async function teammate(name: string, more: Partial<Bot> = {}) {
+  const bot: Bot = {
+    id: newId(),
+    sourceId: (await overview()).sources!.find((s) => s.name === "Notes")!.id,
+    name,
+    picture: "duck",
+    job: chatJob,
+    settings: { orchestrator: "paseo", account: "codex", provider: "codex" },
+    instructions: "",
+    comments: false,
+    ...more,
+  };
+  assert.equal(await post("/api/bots", { type: "save", bots: [bot] }), 200);
+  return bot;
+}
+
+test("a conversation without a teammate is replaced only by a page that knows it", async () => {
   const first = link("demo-ideas");
   assert.equal(await chats(first), 200);
   // The same request again does nothing more.
@@ -35,7 +57,6 @@ test("a project has one conversation, and only a page that knows it replaces it"
     ["demo-formats"],
   );
   // An older page cannot unlink what it does not show.
-  const unlink = (id: string) => ({ type: "unlink", id, projectId: "notes" });
   assert.equal(await chats(unlink(first.id)), 200);
   assert.equal((await chatOf("notes"))?.id, second.id);
   assert.equal(await chats(unlink(second.id)), 200);
@@ -49,20 +70,8 @@ test("only a conversation of the main folder that no project uses can be linked"
 });
 
 test("a start needs the prompt of its bot, and happens once", async () => {
-  const { projects, sources } = await overview();
-  const project = projects!.find((p) => p.id === "notes")!;
-  const bot: Bot = {
-    id: newId(),
-    sourceId: sources!.find((s) => s.name === "Notes")!.id,
-    name: "Teammate",
-    picture: "duck",
-    job: chatJob,
-    settings: { orchestrator: "paseo", account: "codex", provider: "codex" },
-    instructions: "",
-    comments: false,
-    createsIssues: true,
-  };
-  assert.equal(await post("/api/bots", { type: "save", bots: [bot] }), 200);
+  const project = (await overview()).projects!.find((p) => p.id === "notes")!;
+  const bot = await teammate("Teammate", { createsIssues: true });
   const { id, instructions } = bot;
   const words = { bot: { id, instructions }, instructions: "" };
   const start = {
@@ -79,6 +88,48 @@ test("a start needs the prompt of its bot, and happens once", async () => {
   assert.equal(more.length, 0);
   assert.equal(agent.chat, "notes");
   assert.equal(agent.workspace?.id, bot.sourceId);
+  assert.equal((await chatOf("notes", bot.id))?.agentId, agent.id);
+  // A second page that did not know it starts nothing.
+  assert.equal(await chats({ ...right, id: newId() }), 409);
+  assert.equal(await chats(unlink(start.id)), 200);
+});
+
+test("each teammate has one conversation, and a change leaves the others", async () => {
+  const [first, second] = [await teammate("First"), await teammate("Second")];
+  const ideas = link("demo-ideas", { botId: first.id });
+  const formats = link("demo-formats", { botId: second.id });
+  assert.equal(await chats(ideas), 200);
+  // It is the conversation of the other teammate.
+  assert.equal(await chats(link("demo-ideas", { botId: second.id })), 409);
+  assert.equal(await chats(formats), 200);
+  assert.equal(await chats(link("demo-formats", { botId: first.id })), 409);
+  assert.equal(await chats(unlink(formats.id)), 200);
+  assert.equal(await chatOf("notes", second.id), undefined);
+  assert.equal((await chatOf("notes", first.id))?.id, ideas.id);
+  // A deleted teammate keeps its conversation, and cannot get another one.
+  await post("/api/bots", { type: "delete", id: first.id });
+  assert.equal((await chatOf("notes", first.id))?.id, ideas.id);
+  const next = { botId: first.id, replaces: ideas.id };
+  assert.equal(await chats(link("demo-formats", next)), 409);
+  assert.equal(await chats(unlink(ideas.id)), 200);
+});
+
+test("a conversation without a teammate gets one that has none", async () => {
+  const bot = await teammate("Third");
+  const plain = link("demo-ideas");
+  assert.equal(await chats(plain), 200);
+  assert.equal(await chats(link("demo-ideas", { botId: bot.id })), 409);
+  const given = link("demo-ideas", { botId: bot.id, replaces: plain.id });
+  assert.equal(await chats(given), 200);
+  assert.equal(await chatOf("notes"), undefined);
+  assert.equal((await chatOf("notes", bot.id))?.agentId, "demo-ideas");
+  // Its teammate has one now, so another one cannot take this place.
+  const other = link("demo-formats");
+  assert.equal(await chats(other), 200);
+  const twice = { botId: bot.id, replaces: other.id };
+  assert.equal(await chats(link("demo-formats", twice)), 409);
+  assert.equal(await chats(unlink(other.id)), 200);
+  assert.equal(await chats(unlink(given.id)), 200);
 });
 
 test("a deleted conversation is gone only when its tool answers", async () => {

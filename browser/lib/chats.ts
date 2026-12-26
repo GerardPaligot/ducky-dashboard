@@ -1,6 +1,10 @@
 import { useMutation } from "@tanstack/react-query";
+import { botsOf } from "../../shared/bots.ts";
+import { chatJob } from "../../shared/chat.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
+import { type Bot } from "../../shared/schema/bots.ts";
 import { type Chat, type ChatRequest } from "../../shared/schema/chats.ts";
+import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
 import { holding, isHeld } from "./client.ts";
@@ -33,20 +37,53 @@ function problemOf(chat: Chat, agent: Agent | undefined, data: Snapshot) {
   } In ${tool}, look for “${agent.title}”.`;
 }
 
-// The conversation of a project, as the overview knows it.
-export function chatOf(data: Snapshot, projectId: string) {
-  const chat = data.chats?.find((c) => c.projectId === projectId);
-  if (!chat) return;
-  const agent = data.agents.find((a) => a.chat === projectId);
+function current(chat: Chat, data: Snapshot) {
+  const agent = data.agents.find((a) => a.id === chat.agentId);
   return { ...chat, agent, problem: problemOf(chat, agent, data) };
 }
 
-export type CurrentChat = NonNullable<ReturnType<typeof chatOf>>;
+export type CurrentChat = ReturnType<typeof current>;
 
-// What becomes of a conversation that the project does not use any more.
+// The place of one conversation in a project. Each teammate has one, and so has the
+// conversation without a teammate.
+export type Conversation = {
+  botId?: string;
+  bot?: Bot;
+  chat?: CurrentChat;
+  // Why its teammate cannot have another one here.
+  left?: "Deleted" | "Another job";
+};
+
+export function conversationsOf(
+  data: Snapshot,
+  { id, sourceId }: DuckyProject,
+): Conversation[] {
+  const chats = (data.chats ?? [])
+    .filter((c) => c.projectId === id)
+    .map((c) => current(c, data));
+  const team = botsOf(data.bots, sourceId).filter((b) => b.job === chatJob);
+  const plain = chats.find((c) => !c.botId);
+  return [
+    ...(plain || !team.length ? [{ chat: plain }] : []),
+    ...team.map((bot) => ({
+      ...{ botId: bot.id, bot },
+      chat: chats.find((c) => c.botId === bot.id),
+    })),
+    ...chats
+      .filter((c) => c.botId && !team.some((b) => b.id === c.botId))
+      .map((chat): Conversation => {
+        const { botId } = chat;
+        const bot = data.bots?.find((b) => b.id === botId);
+        const left = !bot || bot.deleted ? "Deleted" : "Another job";
+        return { botId, bot, chat, left };
+      }),
+  ];
+}
+
+// What becomes in its tool of a conversation that a teammate or a project gives up.
 export function leftBehind(
-  { orchestrator, state }: CurrentChat,
-  which: "The earlier" | "This" = "The earlier",
+  { orchestrator, state }: Chat,
+  which: "The earlier" | "This" | "Its" = "The earlier",
 ) {
   const tool = orchestratorNames[orchestrator];
   if (state.kind === "gone")
@@ -66,7 +103,7 @@ function failure(error: Error, { type }: ChatRequest) {
     : "Ducky gave no answer. Try again.";
 }
 
-// Starts, links or unlinks the conversation of a project.
+// Starts, links or unlinks one conversation of a project.
 export function useChatChange() {
   const { finish, notify, refresh, report } = useDucky();
   const gone = useGone();

@@ -38,29 +38,35 @@ export function createAgents(projects: Projects, markChats: Chats["mark"]) {
     };
     // Several conversations can start in one main folder, also for two projects. Only
     // a launch that nobody confirmed needs this, so the launches are read once for it.
-    let ownAgents: Set<string> | undefined;
-    const isTaken = ({ id, chat }: Agent, { projectId }: Assignment) => {
-      if (chat && chat !== projectId) return true;
-      ownAgents ??= new Set(
-        projects
-          .allAssignments()
-          .flatMap((a) => (a.existingAgentId ? [] : (a.agentId ?? []))),
-      );
-      return ownAgents.has(id);
-    };
+    let launches: Assignment[] | undefined;
+    const allLaunches = () => (launches ??= projects.allAssignments());
+    const isTaken = ({ id, chat }: Agent) =>
+      !!chat ||
+      allLaunches().some((a) => !a.existingAgentId && a.agentId === id);
+    const isIn = (agent: Agent, a: Assignment) =>
+      agent.workspace?.id === a.worktreeId &&
+      agent.orchestrator === a.orchestrator &&
+      agent.provider.split("/")[0] === a.provider;
     // The branch of a shared Orca worktree has the launch id of another agent, or
     // none. The agent of this launch is the one that appeared there since.
+    const appeared = (agent: Agent, a: Assignment) =>
+      isIn(agent, a) && justLaunched(a) && !a.agentsBefore?.includes(agent.id);
+    // It can be the agent of another launch that waits for its own too.
+    const isDoubtful = (agent: Agent, { requestId }: Assignment) =>
+      allLaunches().some(
+        (a) =>
+          a.requestId !== requestId &&
+          !a.agentId &&
+          !a.existingAgentId &&
+          appeared(agent, a),
+      );
     const joined = (a: Assignment) =>
       only(
         (agent) =>
-          agent.workspace?.id === a.worktreeId &&
-          agent.orchestrator === a.orchestrator &&
-          agent.provider.split("/")[0] === a.provider &&
           (a.orchestrator === "orca"
-            ? justLaunched(a) &&
-              !a.agentsBefore?.includes(agent.id) &&
-              !isTaken(agent, a)
-            : agent.launchId === a.requestId),
+            ? appeared(agent, a) && !isDoubtful(agent, a)
+            : isIn(agent, a) && agent.launchId === a.requestId) &&
+          !isTaken(agent),
       );
     // Every chat in an Orca workspace has its launch id. With several, Ducky
     // cannot tell which one it started, so the launch stays unconfirmed.
@@ -85,7 +91,7 @@ export function createAgents(projects: Projects, markChats: Chats["mark"]) {
                 // The worktree of a designer has the branch of its builder.
                 (a.orchestrator === "orca" && a.branchOf) || a.requestId,
                 (agent) =>
-                  !(a.branchOf && isTaken(agent, a)) &&
+                  !(a.branchOf && isTaken(agent)) &&
                   // An Orca launch id comes from the branch, which a Paseo launch also names.
                   a.orchestrator === agent.orchestrator &&
                   (!agent.taskId || agent.taskId === a.taskId) &&

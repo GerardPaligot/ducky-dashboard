@@ -1,6 +1,6 @@
 import "../testing/setup.ts";
 import { fixture, serve, type Fixture } from "./worktrees.fixture.ts";
-import { link } from "./prepared.fixture.ts";
+import { enable, link } from "./prepared.fixture.ts";
 import { memory } from "./repositories.fixture.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
@@ -39,6 +39,13 @@ async function world(t: TestContext, f: Fixture = fixture()) {
     assert.equal(status, 200);
   };
   await saveBot();
+  // Another bot, as a start names it.
+  const hire = async (more: Partial<Bot> = {}) => {
+    const other = { ...bot, id: crypto.randomUUID(), name: "Second", ...more };
+    const { status } = await s.post("bots", { type: "save", bots: [other] });
+    assert.equal(status, 200);
+    return { id: other.id, instructions: other.instructions };
+  };
   const read = (): Promise<Snapshot> => s.get("snapshot");
   const project = (await read()).projects![0];
   // What the form sends for what it shows.
@@ -57,7 +64,7 @@ async function world(t: TestContext, f: Fixture = fixture()) {
     return { prompt: chatPrompt(of, request, createsIssues), ...request };
   };
   return {
-    ...{ ...s, f, bot, saveBot, read, start },
+    ...{ ...s, f, bot, saveBot, hire, read, start },
     linked: project,
     send: (body: unknown) => s.post("chats", body),
     link: (agentId: string, more: object = {}) => ({
@@ -70,6 +77,11 @@ async function world(t: TestContext, f: Fixture = fixture()) {
     async state() {
       return (await this.chat())?.state.kind;
     },
+    // The agent of each teammate in this project.
+    pairs: async () =>
+      (await read())
+        .chats!.filter((c) => c.projectId === project.id)
+        .map((c) => [c.botId, c.agentId]),
     agent: async (id: string) => (await read()).agents.find((a) => a.id === id),
     // Another project in the same folder.
     other(tasks: DuckyProject["tasks"] = { tracker: "github" }): DuckyProject {
@@ -139,7 +151,7 @@ for (const orchestrator of tools)
         ? [
             ...["run", "--json", "--no-wait", "--provider", "codex"],
             ...["--workspace", "base", "--label", "ducky=" + value.id],
-            ...["--title", "Project chat · Input", "--", value.prompt],
+            ...["--title", "Teammate · Input", "--", value.prompt],
           ]
         : [
             ...["agent", "launch", "--agent", "codex"],
@@ -149,6 +161,7 @@ for (const orchestrator of tools)
     ]);
     assert.deepEqual(await w.chat(), {
       ...{ id: value.id, projectId: w.projectId, orchestrator },
+      ...{ botId: w.bot.id, agentId: "new-1" },
       state: { kind: "open" },
     });
     const agent = await w.agent("new-1");
@@ -214,6 +227,251 @@ test("Two clicks start one conversation", async (t) => {
   assert.equal((await w.send({ ...value, replaces: now })).status, 409);
   assert.equal(w.f.state.writes.length, 2);
 });
+
+test("Two teammates have two conversations, and a change of one leaves the other", async (t) => {
+  const f = fixture();
+  talks(f, "mine");
+  const w = await world(t, f);
+  const bot = await w.hire({ instructions: "Be bold." });
+  await w.send(w.start());
+  const first = await w.chat();
+  const rest = async () =>
+    (await w.read()).chats!.filter((c) => c.id !== first!.id);
+  const second = w.start({ bot });
+  assert.equal((await w.send(second)).status, 200);
+  const [, write] = f.state.writes;
+  assert.equal(write[write.indexOf("--title") + 1], "Second · Input");
+  assert.match(write.at(-1)!, /Be bold\./);
+  for (const id of ["new-1", "new-2"])
+    assert.equal((await w.agent(id))?.chat, w.projectId);
+  assert.deepEqual(await w.chat(), first);
+  assert.deepEqual(await rest(), [
+    {
+      ...{ id: second.id, projectId: w.projectId, orchestrator: "paseo" },
+      ...{ botId: bot.id, agentId: "new-2", state: { kind: "open" } },
+    },
+  ]);
+  const linked = w.link("mine", { botId: bot.id, replaces: second.id });
+  assert.equal((await w.send(linked)).status, 200);
+  assert.deepEqual(await w.pairs(), [
+    [w.bot.id, "new-1"],
+    [bot.id, "mine"],
+  ]);
+  assert.equal((await w.agent("new-2"))?.chat, undefined);
+  // The one of the other teammate is not what this one replaces.
+  const wrong = w.start({ bot, replaces: first!.id });
+  assert.equal((await w.send(wrong)).status, 409);
+  await w.send(w.unlink(linked.id));
+  assert.equal((await w.send(wrong)).status, 409);
+  assert.deepEqual(await rest(), []);
+  assert.deepEqual(await w.chat(), first);
+  assert.equal(f.state.writes.length, 2);
+});
+
+for (const failing of [0, 1])
+  test(`A failed start of teammate ${failing + 1} leaves both conversations`, async (t) => {
+    const f = fixture();
+    talks(f, "one");
+    talks(f, "two");
+    onTurn(f, () => {
+      throw Error("secret");
+    });
+    const w = await world(t, f);
+    const { id, instructions } = w.bot;
+    const both = [{ id, instructions }, await w.hire()];
+    const links = ["one", "two"].map((agent, i) =>
+      w.link(agent, { botId: both[i].id }),
+    );
+    for (const value of links) assert.equal((await w.send(value)).status, 200);
+    const { chats } = await w.read();
+    assert.equal(chats!.length, 2);
+    const next = w.start({
+      ...{ bot: both[failing], orchestrator: "orca" },
+      replaces: links[failing].id,
+    });
+    assert.equal((await w.send(next)).status, 409);
+    assert.deepEqual((await w.read()).chats, chats);
+    assert.deepEqual(f.state.writes, []);
+  });
+
+test("Two devices start one conversation for each of two teammates", async (t) => {
+  const w = await world(t);
+  const bot = await w.hire();
+  const answers = await Promise.all(
+    [w.start(), w.start({ bot }), w.start(), w.start({ bot })].map(w.send),
+  );
+  assert.deepEqual(
+    answers.map(({ status }) => status),
+    [200, 200, 409, 409],
+  );
+  assert.equal(w.f.state.writes.length, 2);
+  assert.deepEqual(await w.pairs(), [
+    [w.bot.id, "new-1"],
+    [bot.id, "new-2"],
+  ]);
+});
+
+test("The conversation without a teammate can be given one", async (t) => {
+  const f = fixture();
+  talks(f, "mine");
+  const w = await world(t, f);
+  const linked = w.link("mine");
+  await w.send(linked);
+  assert.deepEqual(await w.pairs(), [[undefined, "mine"]]);
+  const given = w.link("mine", { botId: w.bot.id, replaces: linked.id });
+  assert.equal((await w.send(given)).status, 200);
+  // The answer was lost, so the page sends it again.
+  assert.equal((await w.send(given)).status, 200);
+  assert.deepEqual(await w.pairs(), [[w.bot.id, "mine"]]);
+  // This ID is for this teammate only.
+  const without = { ...given, botId: undefined };
+  assert.equal((await w.send(without)).status, 409);
+  assert.deepEqual(f.state.writes, []);
+});
+
+test("A start takes the place of the conversation without a teammate only when asked", async (t) => {
+  const f = fixture();
+  talks(f, "mine");
+  const w = await world(t, f);
+  const bot = await w.hire();
+  const linked = w.link("mine");
+  await w.send(linked);
+  assert.equal((await w.send(w.start())).status, 200);
+  const both = [
+    [undefined, "mine"],
+    [w.bot.id, "new-1"],
+  ];
+  assert.deepEqual(await w.pairs(), both);
+  // This teammate has one already, so the page that sent this is late.
+  const { id: replaces } = linked;
+  assert.equal((await w.send(w.start({ replaces }))).status, 409);
+  assert.deepEqual(await w.pairs(), both);
+  assert.equal((await w.send(w.start({ bot, replaces }))).status, 200);
+  assert.deepEqual(
+    new Map((await w.pairs()) as [string, string][]),
+    new Map([
+      [w.bot.id, "new-1"],
+      [bot.id, "new-2"],
+    ]),
+  );
+  assert.equal((await w.agent("mine"))?.chat, undefined);
+});
+
+test("A link needs a teammate that talks about this project, and a free conversation", async (t) => {
+  const f = fixture();
+  talks(f, "mine");
+  talks(f, "theirs");
+  const w = await world(t, f);
+  enable(f.state.dbPath, "/ducky-test/other");
+  const second = await w.hire();
+  const deleted = await w.hire({ name: "Deleted" });
+  await w.post("bots", { type: "delete", id: deleted.id });
+  const elsewhere = await w.hire({ sourceId: "/ducky-test/other" });
+  const reviewer = await w.hire({ name: "Reviewer", job: "reviewer" });
+  const taken = w.link("theirs", { botId: second.id });
+  assert.equal((await w.send(taken)).status, 200);
+  const refusal = async (agentId: string, botId?: string) => {
+    const { status, body } = await w.send(w.link(agentId, { botId }));
+    return [status, body.error];
+  };
+  for (const { id } of [deleted, elsewhere, reviewer])
+    assert.deepEqual(await refusal("mine", id), [
+      409,
+      "This teammate cannot talk about this project any more. Choose another one.",
+    ]);
+  for (const id of [w.bot.id, undefined])
+    assert.deepEqual(await refusal("theirs", id), [
+      409,
+      "This is already another conversation of this project. Unlink it first, or choose another one.",
+    ]);
+  assert.deepEqual(await w.pairs(), [[second.id, "theirs"]]);
+  assert.equal((await refusal("mine", w.bot.id))[0], 200);
+});
+
+test("A deleted teammate keeps its conversation, quiet, until the owner unlinks it", async (t) => {
+  const f = fixture();
+  talks(f, "mine", { status: "waiting" });
+  const w = await world(t, f);
+  await w.send(w.start());
+  const { id } = (await w.chat())!;
+  const bot = await w.hire();
+  const linked = w.link("mine", { botId: bot.id });
+  await w.send(linked);
+  Object.assign(f.paseo.agents.at(-1)!, { status: "waiting" });
+  const { chats } = await w.read();
+  for (const bot of await w.pairs())
+    await w.post("bots", { type: "delete", id: bot[0] });
+  assert.deepEqual((await w.read()).chats, chats);
+  assert.deepEqual(await inAttention(w), []);
+  // Nobody can start another one for it.
+  assert.equal((await w.send(w.start({ replaces: id }))).status, 409);
+  await w.send(w.unlink(id));
+  assert.deepEqual(await w.pairs(), [[bot.id, "mine"]]);
+  await w.send(w.unlink(linked.id));
+  assert.deepEqual(await w.pairs(), []);
+  assert.deepEqual(await inAttention(w), ["mine", "new-1"]);
+});
+
+for (const orchestrator of tools)
+  test(`A ${orchestrator} conversation is not the one that another teammate waits for`, async (t) => {
+    const w = await world(t);
+    const bot = await w.hire();
+    Object.assign(w.f.state, { lists: false, fails: true });
+    const lost = w.start({ orchestrator });
+    await w.send(lost);
+    appears(w.f, orchestrator, "mine", lost.id);
+    // Before any page could show that it is there.
+    const linked = w.link("mine", { botId: bot.id });
+    assert.equal((await w.send(linked)).status, 200);
+    assert.deepEqual(await w.pairs(), [
+      [w.bot.id, undefined],
+      [bot.id, "mine"],
+    ]);
+    assert.equal(await w.state(), "unconfirmed");
+    appears(w.f, orchestrator, "late", lost.id);
+    assert.deepEqual(await w.pairs(), [
+      [w.bot.id, "late"],
+      [bot.id, "mine"],
+    ]);
+  });
+
+test("A lost Orca start is found later beside a conversation that Orca confirmed", async (t) => {
+  const w = await world(t);
+  const bot = await w.hire();
+  const orchestrator = "orca";
+  await w.send(w.start({ orchestrator }));
+  Object.assign(w.f.state, { lists: false, fails: true });
+  await w.send(w.start({ orchestrator, bot }));
+  appears(w.f, orchestrator, "late", "");
+  assert.deepEqual(await w.pairs(), [
+    [w.bot.id, "new-1"],
+    [bot.id, "late"],
+  ]);
+});
+
+for (const where of ["one project", "two projects"])
+  test(`Two lost Orca starts in ${where} do not share the agent that appears`, async (t) => {
+    const w = await world(t);
+    const bot = await w.hire();
+    const place = where === "one project" ? w.linked : w.other();
+    Object.assign(w.f.state, { lists: false, fails: true });
+    const orchestrator = "orca";
+    for (const value of [
+      w.start({ orchestrator }),
+      w.start({ orchestrator, bot }, place),
+    ])
+      assert.equal((await w.send(value)).body.assignment.status, "uncertain");
+    appears(w.f, orchestrator, "late", "");
+    // The page of a project knows only its own launches.
+    for (const id of [w.projectId, place.id]) await w.project(id);
+    const { agents, chats } = await w.read();
+    assert.deepEqual(
+      chats!.map((c) => c.state.kind),
+      ["unconfirmed", "unconfirmed"],
+    );
+    const late = agents.find((a) => a.id === "late");
+    assert.deepEqual([late?.chat, late?.launchId], [undefined, undefined]);
+  });
 
 for (const orchestrator of tools)
   test(`A ${orchestrator} start without an answer is not repeated, and is found later`, async (t) => {
@@ -317,6 +575,7 @@ test("A linked conversation gets no message", async (t) => {
   assert.equal((await w.send(next)).status, 200);
   assert.deepEqual(await w.chat(), {
     ...{ id: next.id, projectId: w.projectId, orchestrator: "orca" },
+    agentId: "orca-one",
     state: { kind: "open" },
   });
   assert.deepEqual(f.state.writes, []);
@@ -372,7 +631,8 @@ test("Two projects with one folder have their own conversations", async (t) => {
   assert.deepEqual(await chats(), { [w.projectId]: "unconfirmed" });
   talks(w.f, "mine");
   const { id: replaces } = (await w.chat())!;
-  assert.equal((await w.send(w.link("mine", { replaces }))).status, 200);
+  const linked = w.link("mine", { botId: w.bot.id, replaces });
+  assert.equal((await w.send(linked)).status, 200);
   const shown = async (id: string) =>
     (await w.project(id)).agents.map((a) => a.id);
   assert.deepEqual(await shown(w.projectId), ["mine"]);
@@ -522,6 +782,42 @@ test("A conversation asks for nobody, and unlinking it is not news", async (t) =
   await w.send(w.unlink(value.id));
   assert.deepEqual(await news(), ["Agent:usual", "Agent:usual"]);
   assert.deepEqual(await inAttention(w), ["chat", "usual"]);
+});
+
+test("Two conversations of a project are both quiet, and never reused", async (t) => {
+  const f = fixture();
+  const all = ["one", "two", "usual"].map((id) =>
+    talks(f, id, { status: "running" }),
+  );
+  const w = await world(t, f);
+  const { id: projectId } = w.other();
+  const second = await w.hire();
+  for (const [id, botId] of [
+    ["one", w.bot.id],
+    ["two", second.id],
+  ]) {
+    const { status } = await w.send(w.link(id, { projectId, botId }));
+    assert.equal(status, 200);
+  }
+  await w.observe();
+  const change = (status: string) => {
+    const updatedAt = new Date().toISOString();
+    for (const agent of all) Object.assign(agent, { status, updatedAt });
+  };
+  change("waiting");
+  await w.observe();
+  const { activity } = await w.read();
+  assert.deepEqual(
+    activity!.map((a) => a.item),
+    ["Agent:usual"],
+  );
+  assert.deepEqual(await inAttention(w), ["usual"]);
+  change("idle");
+  const free = eligibleAgents(await w.project(projectId), projectId);
+  assert.deepEqual(
+    free.map((a) => a.id),
+    ["usual"],
+  );
 });
 
 test("The work in the main folder is not the work of the conversation", async (t) => {
@@ -689,10 +985,7 @@ test("A start needs a bot of this job, as the form showed it", async (t) => {
 
 test("Nothing else starts an agent that talks about the project", async (t) => {
   const w = await world(t);
-  const only = [
-    400,
-    "Open this conversation with Project chat, on the page of the project.",
-  ];
+  const only = [400, "Start this conversation on the page of the project."];
   const request: LaunchRequest = {
     ...{ requestId: crypto.randomUUID(), orchestrator: "paseo" },
     ...{ projectId: w.projectId, taskId: "42", provider: "codex" },

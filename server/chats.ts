@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { botProblem } from "../shared/bots.ts";
+import { botProblem, botsOf } from "../shared/bots.ts";
 import { canCreateIssues, chatJob, chatPrompt } from "../shared/chat.ts";
 import { justLaunched } from "../shared/launch.ts";
 import { type Agent } from "../shared/schema/agents.ts";
@@ -17,7 +17,6 @@ import { accessTo, findLinked, hiddenIn, linkedProjects } from "./linked.ts";
 import { agentGone, notListed, silence, unknownProject } from "./messages.ts";
 import { NotStarted, sourceRef, type Catalog } from "./orchestrators/index.ts";
 import { ok, refuse, type Answer } from "./route.ts";
-import { type SavedChat } from "./storage/chats.ts";
 import { type Stores } from "./storage/index.ts";
 import { alone } from "./worktrees.ts";
 
@@ -29,33 +28,50 @@ export function createChats({
   chats,
   projects,
 }: Pick<Stores, "chats" | "projects">) {
-  const agentOf = ({ id, agentId }: SavedChat) =>
-    agentId ?? projects.assignment(id)?.agentId;
+  const known = (): Omit<Chat, "state">[] =>
+    chats.list().map((saved) => {
+      const launch = projects.assignment(saved.id);
+      return {
+        ...saved,
+        botId: saved.botId ?? launch?.botId,
+        agentId: saved.agentId ?? launch?.agentId,
+      };
+    });
+
+  // An older version knows one conversation of each project. It can have given its agent
+  // or its teammate to another one, and the choice that the owner made there wins.
+  const seen = new Set<string>();
+  for (const { id, projectId, botId = "", agentId = id } of known()) {
+    const places = [`${projectId} ${botId}`, agentId];
+    if (places.some((place) => seen.has(place))) chats.remove(id);
+    else places.forEach((place) => seen.add(place));
+  }
 
   // The project of each agent that is a conversation. A project without a page has no
   // button, so its conversation is an agent like the others until the page is back.
   function owners(catalog: Catalog) {
-    const saved = chats.list();
+    const saved = known();
     if (!saved.length) return new Map<string, string>();
     const shown = new Set(
       linkedProjects(projects, catalog).shown.map((p) => p.id),
     );
     return new Map(
-      saved.flatMap((chat) => {
-        const agent = shown.has(chat.projectId) && agentOf(chat);
-        return agent ? [[agent, chat.projectId] as const] : [];
-      }),
+      saved.flatMap(({ agentId, projectId }) =>
+        agentId && shown.has(projectId) ? [[agentId, projectId] as const] : [],
+      ),
     );
   }
 
-  function stateOf(saved: SavedChat, catalog: Catalog): Chat["state"] {
-    const { id, projectId, orchestrator } = saved;
+  function stateOf(
+    { id, projectId, agentId, orchestrator }: Omit<Chat, "state">,
+    catalog: Catalog,
+  ): Chat["state"] {
     const launch = projects.assignment(id);
-    const agent = agentOf(saved);
-    if (!agent) return { kind: starting.has(id) ? "starting" : "unconfirmed" };
+    if (!agentId)
+      return { kind: starting.has(id) ? "starting" : "unconfirmed" };
     const { agents, errors, older, absent } = catalog;
     // After one failure, the page still trusts the last answer.
-    if (!errors.includes(orchestrator) && agents.some((a) => a.id === agent))
+    if (!errors.includes(orchestrator) && agents.some((a) => a.id === agentId))
       return { kind: "open" };
     if ([errors, older, absent].flat().includes(orchestrator))
       return { kind: "unchecked", reason: silence([orchestrator], catalog) };
@@ -68,11 +84,8 @@ export function createChats({
 
   return {
     owners,
-    // Another project takes it, so it is not the conversation of an earlier one.
-    release(agentId: string) {
-      for (const chat of chats.list())
-        if (agentOf(chat) === agentId) chats.remove(chat.projectId);
-    },
+    // Each with its teammate and its agent, also when only its launch has them.
+    known,
     // Nothing links a conversation to a task or a pull request. The main folder can be
     // on the branch of another agent, and a title can name anything.
     mark<T extends Pick<Agent, "id" | "reusable">>(
@@ -94,54 +107,72 @@ export function createChats({
       );
     },
     shown: (catalog: Catalog, visible: Pick<DuckyProject, "id">[]): Chat[] =>
-      chats
-        .list()
+      known()
         .filter((c) => visible.some((p) => p.id === c.projectId))
-        .map((saved) => ({ ...saved, state: stateOf(saved, catalog) })),
+        .map((chat) => ({ ...chat, state: stateOf(chat, catalog) })),
   };
 }
 
 export type Chats = ReturnType<typeof createChats>;
 
-const changed =
-  "The conversation of this project changed. Refresh the page, then try again.";
+const changed = "This conversation changed. Refresh the page, then try again.";
 
-// Starts, links or unlinks the conversation of a project. It never touches the earlier
+// Starts, links or unlinks one conversation of a project. It never touches the earlier
 // one in its tool.
 export const changeChat = (ducky: Context, request: ChatRequest) =>
   alone("chat:" + request.projectId, async (): Promise<Answer> => {
-    const { chats, projects } = ducky;
+    const { chats, knownChats, projects } = ducky;
     const { id, projectId } = request;
-    const current = chats.get(projectId);
+    const known = knownChats();
+    const current = known.find((c) => c.id === id);
     if (request.type === "unlink") {
-      if (current?.id === id) chats.remove(projectId);
+      if (current?.projectId === projectId) chats.remove(id);
       return ok();
     }
-    if (current?.id === id) {
-      if (request.type === "link" && request.agentId === current.agentId)
+    const { type, replaces } = request;
+    const botId = type === "start" ? request.bot.id : request.botId;
+    if (current) {
+      if (
+        type === "link" &&
+        current.projectId === projectId &&
+        current.agentId === request.agentId &&
+        current.botId === botId
+      )
         return ok();
       const launch =
-        request.type === "start" && projects.previous(id, digestOf(request));
+        type === "start" && projects.previous(id, digestOf(request));
       return launch
         ? ok({ assignment: launch })
         : refuse(409, "This request ID was already used.");
     }
-    if (current?.id !== request.replaces) return refuse(409, changed);
-    return request.type === "start"
-      ? start(ducky, request, current)
-      : link(ducky, request);
+    const placeOf = (bot?: string) =>
+      known.find((c) => c.projectId === projectId && c.botId === bot)?.id;
+    const place = placeOf(botId);
+    // The one without a teammate can give its place to a teammate that has none.
+    if (replaces !== place && (place || replaces !== placeOf(undefined)))
+      return refuse(409, changed);
+    return type === "start" ? start(ducky, request) : link(ducky, request);
   });
 
 const digestOf = (request: ChatStart) =>
   createHash("sha256").update(JSON.stringify(request)).digest("hex");
 
 async function link(
-  { chatOwners, chats, directory, projects, releaseChat }: Context,
-  { id, projectId, agentId }: Extract<ChatRequest, { type: "link" }>,
+  { bots, chatOwners, chats, directory, knownChats, projects }: Context,
+  request: Extract<ChatRequest, { type: "link" }>,
 ) {
+  const { id, projectId, agentId, botId = null, replaces } = request;
   const catalog = await directory();
   const project = findLinked(projects, catalog, projectId);
   if ("status" in project) return project;
+  const talks = botsOf(bots.list(), project.sourceId).some(
+    (b) => b.id === botId && b.job === chatJob,
+  );
+  if (botId && !talks)
+    return refuse(
+      409,
+      "This teammate cannot talk about this project any more. Choose another one.",
+    );
   const agent = catalog.agents.find((a) => a.id === agentId);
   if (!agent) return notListed(catalog, agentGone);
   if (agent.workspace.id !== project.sourceId)
@@ -149,21 +180,30 @@ async function link(
       409,
       "This conversation is not in the main folder of this project. Choose another one.",
     );
+  const holders = knownChats().filter(
+    (c) => c.agentId === agentId && c.id !== replaces,
+  );
+  if (holders.some((c) => c.projectId === projectId))
+    return refuse(
+      409,
+      "This is already another conversation of this project. Unlink it first, or choose another one.",
+    );
   // Another project can have linked it since the catalog was read.
   if ((chatOwners(catalog).get(agentId) ?? projectId) !== projectId)
     return refuse(
       409,
       "This is the conversation of another project. Unlink it there first.",
     );
-  releaseChat(agentId);
-  chats.save({ id, projectId, orchestrator: agent.orchestrator, agentId });
+  // Left are those of projects without a page. An agent has one project.
+  for (const holder of holders) chats.remove(holder.id);
+  const { orchestrator } = agent;
+  chats.save({ id, projectId, botId, orchestrator, agentId }, replaces);
   return ok();
 }
 
 async function start(
   { bots, chats, directory, projects, services }: Context,
   request: ChatStart,
-  earlier?: SavedChat,
 ): Promise<Answer> {
   const askedAt = new Date().toISOString();
   const { id, projectId, bot, provider, model, reasoning, prompt } = request;
@@ -175,10 +215,8 @@ async function start(
   const known = bots.list();
   const changedBot = botProblem({ bot, profile: chatJob }, sourceId, known);
   if (changedBot) return refuse(409, changedBot);
-  const createsIssues = canCreateIssues(
-    project,
-    known.find((b) => b.id === bot.id),
-  );
+  const teammate = known.find((b) => b.id === bot.id)!;
+  const createsIssues = canCreateIssues(project, teammate);
   if (chatPrompt(project, request, createsIssues) !== prompt)
     return refuse(
       409,
@@ -225,14 +263,18 @@ async function start(
     status: "uncertain",
   };
   if (!projects.reserve(record, digestOf(request))) return refuse(409, changed);
-  chats.save({ id, projectId, orchestrator: tool, agentId: null });
+  const earlier = chats.list().find((c) => c.id === request.replaces);
+  chats.save(
+    { id, projectId, botId: null, orchestrator: tool, agentId: null },
+    request.replaces,
+  );
   starting.add(id);
   try {
     const { agentId, account: used } = await orchestrator.launchIn(
       handle,
       {
         ...{ requestId: id, provider, account, model, reasoning, prompt },
-        title: "Project chat · " + project.name,
+        title: `${teammate.name} · ${project.name}`,
       },
       async () => {
         record.agentsBefore = (await find()).agents;
@@ -251,8 +293,8 @@ async function start(
   } catch (error) {
     if (!(error instanceof NotStarted)) return ok({ assignment: record });
     projects.release(id);
-    if (earlier) chats.save(earlier);
-    else chats.remove(projectId);
+    if (earlier) chats.save(earlier, id);
+    else chats.remove(id);
     throw error;
   } finally {
     starting.delete(id);
