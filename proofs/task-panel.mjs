@@ -144,7 +144,7 @@ await proveDemo(async (demo) => {
   await dialog.getByText(/Prompt preview/).click();
   assert.match(
     await preview.innerText(),
-    /pull\/8431 at a{40}[\s\S]*First read the description[\s\S]*Try each idea alone[\s\S]*never post more than five[\s\S]*You may publish one thing/,
+    /pull\/8431 at a{40}[\s\S]*Read the description of the pull request[\s\S]*Try each idea there[\s\S]*Never post more than five[\s\S]*You may publish one thing/,
   );
   assert(await button("Launch agent").isEnabled());
   await preview.evaluate((el) => (el.scrollTop = 150));
