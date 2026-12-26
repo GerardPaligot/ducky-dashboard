@@ -233,6 +233,34 @@ test("A reviewer that disappears after a stop does not hide the end of the other
   assert.deepEqual(await w.news(), ["agent-finished"]);
 });
 
+test("A stop by the owner between two starts is a stop of the reviews", async (t) => {
+  const w = await team(t, 2, 5, 6);
+  const request = await w.launch();
+  const id = request.requestId;
+  w.write(request);
+  await w.observe();
+  w.end(w.agent(id));
+  w.openPull(request);
+  // The second reviewer is already starting.
+  w.state.answer = async () => {
+    if (startedReviews(w, request).length < 2) return;
+    w.state.answer = undefined;
+    assert.equal((await w.post("workflows", { type: "stop", id })).status, 200);
+  };
+  await w.observe();
+  await w.observe();
+  assert.equal(await w.at(), "stopped review");
+  assert.equal(await reasonOf(w), "You stopped it.");
+  assert.deepEqual(startedReviews(w, request), [0, 1]);
+  assert.deepEqual(await reviewsOf(w), ["working", "working", "waiting"]);
+  w.end(review(request));
+  await w.observe();
+  assert.deepEqual(await w.news(), []);
+  w.end(review(request, 1));
+  await w.observe();
+  assert.deepEqual(await w.news(), ["agent-finished"]);
+});
+
 test("A push between two starts, or after a crash there, stops at the review", async (t) => {
   for (const crash of [false, true]) {
     const w = await team(t, 2, 5);

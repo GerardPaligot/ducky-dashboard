@@ -923,6 +923,8 @@ export function createWorkflows(
         // A crash during the start must not lose what the steps ended with.
         if (decision.step === "conflicts") change(wait("conflicts"));
         if (decision.step === "review") {
+          // The owner can also stop it between two starts.
+          change(wait("review"));
           const { next, failed } = await startReviews(
             run,
             decision,
