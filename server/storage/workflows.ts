@@ -22,6 +22,8 @@ export function openWorkflows(path: string) {
     CREATE TABLE IF NOT EXISTS workflowRuns (
       id TEXT PRIMARY KEY, record TEXT NOT NULL
     ) STRICT;
+    -- Older releases cannot read several reviewers, so a rollback must offer its copy.
+    PRAGMA user_version = 2;
   `);
   function transaction(write: () => void) {
     db.exec("BEGIN IMMEDIATE");
@@ -50,22 +52,22 @@ export function openWorkflows(path: string) {
         .all()
         .map((row) => workflow.parse(recordOf(row))),
     save(value: Workflow) {
-      // Older releases cannot read this trigger, so a rollback must offer its copy.
-      if (value.conflicts) db.exec("PRAGMA user_version = 1");
       db.prepare(
         "INSERT INTO workflows VALUES (?,?) ON CONFLICT(sourceId) DO UPDATE SET record=excluded.record",
       ).run(value.sourceId, JSON.stringify(value));
     },
-    // Leaves its triggers empty.
+    // Its triggers keep only their other bots.
     removeBot(id: string) {
-      for (const { review, fix, conflicts, ...others } of this.list())
-        if ([review, fix, conflicts].includes(id))
+      for (const { review = [], fix, conflicts, ...others } of this.list())
+        if ([...review, fix, conflicts].includes(id)) {
+          const left = review.filter((bot) => bot !== id);
           this.save({
             ...others,
-            ...(review !== id && { review }),
+            ...(left.length && { review: left }),
             ...(fix !== id && { fix }),
             ...(conflicts !== id && { conflicts }),
           });
+        }
     },
     // The latest one of each task and those that still need something, the latest first.
     runs: (): Run[] =>
@@ -121,6 +123,11 @@ export function openWorkflows(path: string) {
       const known = get(id);
       if (known && !known.dismissed && known.state.kind !== "stopped")
         replace({ ...known, ...value });
+    },
+    // Also for one that stopped, because its reviewers go on.
+    review(id: string, reviews: Run["reviews"]) {
+      const known = get(id);
+      if (known) replace({ ...known, reviews });
     },
     dismiss(id: string) {
       const known = get(id);

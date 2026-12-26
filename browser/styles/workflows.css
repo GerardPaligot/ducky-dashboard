@@ -73,6 +73,28 @@ h4.any-time {
 .trigger .slot .muted {
   margin: 0;
 }
+.trigger .slot:has(.chosen-bot) {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.chosen-bot {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding-left: 10px;
+  border: 1px solid var(--stroke);
+  border-radius: 6px;
+}
+.chosen-bot button {
+  flex: none;
+  min-width: 36px;
+  min-height: 36px;
+  padding: 0;
+  justify-content: center;
+  border: 0;
+  background: none;
+}
 .trigger.fit .slot {
   border-color: var(--accent);
 }
@@ -162,6 +184,28 @@ h4.any-time {
 }
 .follow .any-time {
   margin-top: 14px;
+}
+.follow .reviewers {
+  margin-block: 10px;
+}
+.reviewers legend {
+  font-weight: 500;
+}
+.reviewers label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  margin: 0;
+  cursor: pointer;
+}
+.reviewers input {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--primary);
 }
 .next-steps {
   margin-block: 10px;

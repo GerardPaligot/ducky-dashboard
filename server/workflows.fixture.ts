@@ -293,11 +293,13 @@ export async function world(
   const bots = [
     ...[bot(1, "auto"), bot(2, "reviewer"), bot(3, "review-fixer")],
     bot(4, "conflict-fixer"),
+    // They review too, and the last one does not post.
+    ...[bot(5, "reviewer"), { ...bot(6, "reviewer"), comments: false }],
   ];
   await post("bots", { type: "save", bots });
   const workflow: Workflow = {
     ...firstWorkflow(root),
-    ...{ on: true, review: uuid(2) },
+    ...{ on: true, review: [uuid(2)] },
     ...settings,
   };
   await post("workflows", { type: "save", workflow });
@@ -318,7 +320,11 @@ export async function world(
       ducky = await serve();
     },
     // What the form sends for what it shows.
-    approved(more: Partial<LaunchRequest> = {}): ApprovedLaunch {
+    approved(
+      more: Partial<LaunchRequest> = {},
+      // Those that the owner keeps for this task.
+      reviewers = workflow.review ?? [],
+    ): ApprovedLaunch {
       const request: LaunchRequest = {
         ...{ requestId: crypto.randomUUID(), orchestrator: tool, taskId },
         ...{ projectId: project.id, profile: "auto", provider: "codex" },
@@ -328,7 +334,9 @@ export async function world(
       };
       const ids = {
         open: crypto.randomUUID(),
-        review: crypto.randomUUID(),
+        review: Object.fromEntries(
+          reviewers.map((id) => [id, crypto.randomUUID()]),
+        ),
         fix: crypto.randomUUID(),
         conflicts: [1, 2, 3].map(() => crypto.randomUUID()),
       };
@@ -373,6 +381,10 @@ export async function world(
         ...more,
       };
     },
+    // GitHub changes its answer about the pull request.
+    pull(change: Partial<PR>) {
+      Object.assign(state.pull!, change);
+    },
     async run(id?: string) {
       const { runs } = (await ducky.read()).workflows!;
       return id ? runs.find((r) => r.id === id)! : runs[0];
@@ -401,7 +413,10 @@ export async function world(
       if (request.workflow!.open) this.end(this.agent(request.requestId));
       this.openPull(request, more);
       await ducky.observe();
-      assert.equal(state.started.length, 2);
+      assert.equal(
+        state.started.length,
+        1 + (request.workflow!.review ?? []).length,
+      );
       return request;
     },
   };
@@ -425,5 +440,5 @@ export const noteOf = async (w: World) => {
   return state.note ?? "";
 };
 
-export const review = ({ workflow }: ApprovedLaunch) =>
-  "agent-" + workflow!.review!.requestId;
+export const review = ({ workflow }: ApprovedLaunch, place = 0) =>
+  "agent-" + workflow!.review![place].requestId;

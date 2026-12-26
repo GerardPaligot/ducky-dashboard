@@ -5,10 +5,12 @@ import {
   CircleDot,
   CircleMinus,
   CirclePause,
+  CircleX,
   ListChecks,
   Square,
   X,
 } from "lucide-react";
+import { noRoom } from "../../shared/plans.ts";
 import { conflictLimit } from "../../shared/schema/launch.ts";
 import {
   author,
@@ -38,11 +40,36 @@ const states = {
   stopped: { icon: CirclePause, tone: "waiting", label: "Stopped here" },
 };
 
+// Several reviewers work at once, so each one has its own state.
+const reviews = {
+  waiting: { ...states.next, label: "Waiting to start" },
+  working: { ...states.now, label: "Working" },
+  done: { ...states.done, label: "Finished" },
+  failed: { icon: CircleX, tone: "failed", label: "Failed" },
+  unsure: { icon: CirclePause, tone: "waiting", label: "Check its agent" },
+};
+
+function stateOf(run: ShownRun, { id, review }: ShownRun["steps"][number]) {
+  const { state } = run;
+  const became = stepState(run, id);
+  if (review && ["now", "stopped"].includes(became)) {
+    if (review !== "waiting") return reviews[review];
+    if (state.kind === "waiting")
+      return state.note === noRoom
+        ? { ...reviews.waiting, label: "Waiting for room" }
+        : reviews.waiting;
+  }
+  return state.kind === "stopped" && (became === "next" || review === "waiting")
+    ? { ...states.next, label: "Not started" }
+    : states[became];
+}
+
 // Where the owner can do by hand what the workflow did not do.
 const byHand: Record<StepId, string> = {
   code: "You can start another agent on this task.",
   open: "You can still choose Open PR on its agent.",
-  review: "You can still choose Review PR on its pull request.",
+  review:
+    "You can still choose Review PR on its pull request, or send the findings that are already there.",
   fix: "You can still send the findings, or choose Address feedback on its pull request.",
   conflicts: "You can still choose Fix conflicts on its pull request.",
 };
@@ -111,11 +138,11 @@ function Run({ run }: { run: ShownRun }) {
         <p className={state.kind === "ready" ? undefined : tone}>{detail}</p>
       )}
       <ol>
-        {run.steps.map(({ id, by }) => {
-          const became = stepState(run, id);
-          const { icon: Icon, tone, label } = states[became];
+        {run.steps.map((step) => {
+          const { id, by, requestId } = step;
+          const { icon: Icon, tone, label } = stateOf(run, step);
           return (
-            <li key={id}>
+            <li key={requestId ?? id}>
               <Icon className={tone} aria-hidden />
               <span>
                 <b>{stepNames[id]}</b>
@@ -123,11 +150,7 @@ function Run({ run }: { run: ShownRun }) {
                   <StepBot by={by} />
                 </small>
               </span>
-              <span className={tone}>
-                {became === "next" && state.kind === "stopped"
-                  ? "Not started"
-                  : label}
-              </span>
+              <span className={tone}>{label}</span>
             </li>
           );
         })}

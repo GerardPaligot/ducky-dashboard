@@ -11,6 +11,7 @@ import {
   misfit,
   showRun,
   triggers,
+  workersAt,
 } from "../../../shared/workflows.ts";
 import { withWorkflow } from "../../lib/work.ts";
 import { ago, repository } from "../data/basics.ts";
@@ -55,17 +56,18 @@ function check(request: WorkflowRequest) {
     return;
   }
   const { workflow } = request;
-  for (const { id } of triggers) {
-    const worker = workflow[id];
-    if (!worker || worker === author) continue;
-    const bot = bots.find(
-      (b) => b.id === worker && !b.deleted && b.sourceId === workflow.sourceId,
-    );
-    const reason = bot
-      ? misfit(id, bot)
-      : "This bot is no longer in this project. Choose another one.";
-    if (reason) throw new Refusal(409, reason);
-  }
+  for (const { id } of triggers)
+    for (const worker of workersAt(id, workflow)) {
+      if (worker === author) continue;
+      const bot = bots.find(
+        (b) =>
+          b.id === worker && !b.deleted && b.sourceId === workflow.sourceId,
+      );
+      const reason = bot
+        ? misfit(id, bot)
+        : "This bot is no longer in this project. Choose another one.";
+      if (reason) throw new Refusal(409, reason);
+    }
 }
 
 export const workflows: Route[] = [

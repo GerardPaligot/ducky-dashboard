@@ -68,13 +68,20 @@ export const bots = [
     settings: claude,
     comments: true,
   }),
+  bot("Stopwatch", {
+    picture: "rabbit",
+    job: "reviewer",
+    settings: claude,
+    instructions: "Look only at what makes a page slow.",
+    comments: true,
+  }),
   bot("Quiet taster", { picture: "fish", job: "reviewer", settings: claude }),
   bot("Mender", { picture: "snail", job: "review-fixer" }),
   bot("Untangler", { picture: "fish", job: "conflict-fixer" }),
 ];
 
 const writer = bots[0];
-const reviewer = bots[1];
+const reviewers = [bots[1], bots[2]];
 const solver = bots.at(-1)!;
 
 const none = { tasks: [], unchecked: 0 };
@@ -100,7 +107,8 @@ const stages: {
   state: RunState;
   // Only once every step ended.
   result?: Result;
-  reviewed: Agent["status"];
+  // One for each reviewer, in their order.
+  reviewed: [Agent["status"], Agent["status"]];
   // The agent that solves its conflicts, or did.
   solving?: Agent["status"];
 }[] = [
@@ -109,14 +117,14 @@ const stages: {
     task: task(32, "Print a shopping list"),
     pull: 42,
     state: { kind: "waiting", step: "review" },
-    reviewed: "running",
+    reviewed: ["done", "running"],
   },
   {
     id: "10000000-0000-4000-8000-000000000002",
     task: task(33, "Convert cups to grams"),
     pull: 43,
     state: { kind: "ready", at: ago(12), open: 1, fixed: true },
-    reviewed: "done",
+    reviewed: ["done", "done"],
   },
   {
     id: "10000000-0000-4000-8000-000000000003",
@@ -125,10 +133,10 @@ const stages: {
     state: {
       kind: "stopped",
       step: "review",
-      reason: "The agent of the review failed.",
+      reason: "Stopwatch: The agent failed.",
       at: ago(28),
     },
-    reviewed: "failed",
+    reviewed: ["done", "failed"],
   },
   {
     id: "10000000-0000-4000-8000-000000000004",
@@ -136,7 +144,7 @@ const stages: {
     pull: 45,
     state: { kind: "waiting", step: "conflicts" },
     result: { open: 0 },
-    reviewed: "done",
+    reviewed: ["done", "done"],
     solving: "running",
   },
   {
@@ -145,7 +153,7 @@ const stages: {
     pull: 46,
     state: { kind: "ready", at: ago(6), open: 0, solved: true },
     result: { open: 0, solved: true },
-    reviewed: "done",
+    reviewed: ["done", "done"],
     solving: "done",
   },
   {
@@ -160,7 +168,7 @@ const stages: {
       at: ago(9),
     },
     result: { open: 0 },
-    reviewed: "done",
+    reviewed: ["done", "done"],
     solving: "done",
   },
 ];
@@ -200,6 +208,8 @@ export const threads: Record<string, Thread[]> = {
   })),
 };
 
+const reviewStates = { running: "working", failed: "failed" } as const;
+
 type Part = [
   step: StepId,
   requestId: string,
@@ -207,6 +217,8 @@ type Part = [
   profile: ProfileId,
   status: Agent["status"],
   minutes: number,
+  // Makes the names of two reviewers differ.
+  place?: string,
 ];
 
 // The agents of each task, and their launches.
@@ -214,7 +226,15 @@ const workers = stages.flatMap(({ id, task, pull, reviewed, solving }) =>
   (
     [
       ["code", id, writer, "auto", "done", 95],
-      ["review", crypto.randomUUID(), reviewer, "reviewer", reviewed, 30],
+      ...reviewed.map((status, i) => [
+        "review",
+        crypto.randomUUID(),
+        reviewers[i],
+        "reviewer",
+        status,
+        30,
+        i ? "-" + (i + 1) : "",
+      ]),
       ...(solving
         ? [
             [
@@ -228,11 +248,11 @@ const workers = stages.flatMap(({ id, task, pull, reviewed, solving }) =>
           ]
         : []),
     ] as Part[]
-  ).map(([step, requestId, bot, profile, status, minutes]) => ({
+  ).map(([step, requestId, bot, profile, status, minutes, place = ""]) => ({
     run: id,
     step,
     agent: {
-      id: `demo-recipes-${pull}-${step}`,
+      id: `demo-recipes-${pull}-${step}${place}`,
       orchestrator: "paseo",
       canStop: true,
       canOpen: false,
@@ -241,7 +261,7 @@ const workers = stages.flatMap(({ id, task, pull, reviewed, solving }) =>
         step === "code"
           ? task.title
           : (step === "review" ? "Review #" : "Fix conflicts of #") + pull,
-      workspace: { id: `recipes-${pull}-${step}`, name: task.title },
+      workspace: { id: `recipes-${pull}-${step}${place}`, name: task.title },
       branch: step === "code" ? "recipes-" + pull : undefined,
       prNumber: pull,
       prRepository: repository,
@@ -264,14 +284,14 @@ const workers = stages.flatMap(({ id, task, pull, reviewed, solving }) =>
     assignment: {
       requestId,
       projectId: project.id,
-      workspaceId: `recipes-${pull}-${step}`,
+      workspaceId: `recipes-${pull}-${step}${place}`,
       taskId: task.id,
       botId: bot.id,
       profile,
       orchestrator: "paseo",
       provider: bot.settings.provider,
       prNumber: step === "code" ? undefined : pull,
-      agentId: `demo-recipes-${pull}-${step}`,
+      agentId: `demo-recipes-${pull}-${step}${place}`,
       createdAt: ago(minutes + 10),
       status: "started",
       workflow: step === "code" ? undefined : id,
@@ -289,7 +309,7 @@ export const workflows: NonNullable<Snapshot["workflows"]> = {
       sourceId: source.id,
       on: true,
       openPR: true,
-      review: reviewer.id,
+      review: reviewers.map((b) => b.id),
       fix: "author",
       conflicts: solver.id,
     },
@@ -313,12 +333,17 @@ export const workflows: NonNullable<Snapshot["workflows"]> = {
     steps: [
       { id: "code", by: writer.id, requestId: id },
       { id: "open", by: "author", requestId: crypto.randomUUID() },
-      {
-        id: "review",
-        by: reviewer.id,
-        requestId: workers.find((w) => w.run === id && w.step === "review")!
-          .assignment.requestId,
-      },
+      ...workers
+        .filter((w) => w.run === id && w.step === "review")
+        .map(({ agent: { status }, assignment }) => ({
+          id: "review" as const,
+          by: assignment.botId,
+          requestId: assignment.requestId,
+          review:
+            status === "running" || status === "failed"
+              ? reviewStates[status]
+              : ("done" as const),
+        })),
       { id: "fix", by: "author", requestId: crypto.randomUUID() },
     ],
   })),

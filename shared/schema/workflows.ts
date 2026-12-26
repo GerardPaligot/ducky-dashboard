@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { resourceId, text } from "./basics.ts";
-import { nextSteps } from "./launch.ts";
+import { nextSteps, reviewersOf } from "./launch.ts";
 import { taskId } from "./tasks.ts";
 
 // What starts a bot. Each one is a line of `triggers` in `shared/workflows.ts`.
@@ -22,7 +22,9 @@ export const workflow = z.strictObject({
   // Ducky asks for the pull request without a click.
   openPR: z.boolean(),
   // An absent one starts nothing.
-  review: z.uuid().optional(),
+  review: reviewersOf(z.uuid()).refine(
+    (ids = []) => new Set(ids).size === ids.length,
+  ),
   fix: worker.optional(),
   conflicts: worker.optional(),
 });
@@ -71,6 +73,23 @@ export const runState = z.discriminatedUnion("kind", [
 
 export type RunState = z.infer<typeof runState>;
 
+// How the agent of a reviewer ended. `unsure` when its tool cannot tell.
+const reviewEnd = z.enum(["done", "failed", "unsure"]);
+
+const reviewed = z.object({
+  end: reviewEnd,
+  // Until then, its workflow speaks for it. Absent when it ended after the owner took
+  // the workflow away.
+  at: z.iso.datetime().optional(),
+});
+
+export type Reviewed = z.infer<typeof reviewed>;
+
+// `waiting` until it starts.
+const reviewState = z.enum(["waiting", "working", ...reviewEnd.options]);
+
+export type ReviewState = z.infer<typeof reviewState>;
+
 // The workflow of one task, from the start of its implementer.
 export const run = z.object({
   // The request ID of the launch of its implementer.
@@ -91,6 +110,8 @@ export const run = z.object({
   settled: z.number().optional(),
   // The steps whose agent ended well. It can be archived since.
   done: z.array(stepId).optional(),
+  // The reviewers that ended, by the request ID of their launch.
+  reviews: z.record(z.uuid(), reviewed).optional(),
   // It needs nobody any more, and starts nothing.
   dismissed: z.literal(true).optional(),
   // The owner took it out of what needs them, and Ducky still watches for conflicts.
@@ -101,7 +122,7 @@ export type Run = z.infer<typeof run>;
 
 // What the page shows of it, without the prompts.
 export const shownRun = run
-  .omit({ next: true, done: true, settled: true })
+  .omit({ next: true, done: true, reviews: true, settled: true })
   .extend({
     // Who fixes its conflicts, and the launches that did or do it. Absent when nobody
     // does.
@@ -115,6 +136,9 @@ export const shownRun = run
         by: z.union([z.literal("you"), worker]).optional(),
         // The launch of the step, or its message to the author.
         requestId: z.uuid().optional(),
+        // Only for a reviewer. Each one is a step.
+        review: reviewState.optional(),
+        endedAt: z.iso.datetime().optional(),
       }),
     ),
   });

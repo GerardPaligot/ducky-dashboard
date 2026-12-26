@@ -1,6 +1,6 @@
 import { sep } from "node:path";
 import { justLaunched } from "../shared/launch.ts";
-import { planLimits } from "../shared/plans.ts";
+import { noRoom, planLimits } from "../shared/plans.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
 import { type OrchestratorId } from "../shared/schema/tools.ts";
 import { type Run } from "../shared/schema/workflows.ts";
@@ -106,9 +106,7 @@ export function createSlots({
       const agents = new Set(
         taken.map((a) => a.agentId ?? a.existingAgentId ?? a.requestId),
       );
-      return agents.size >= planLimits.running
-        ? `${planLimits.running} agents that Ducky started are running, or cannot be checked.`
-        : undefined;
+      return agents.size >= planLimits.running ? noRoom : undefined;
     },
   };
 }

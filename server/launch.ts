@@ -304,7 +304,7 @@ async function checkSteps(
   const base = await defaultBranch(project.sourceId);
   if (!base) return refuse(409, "Set origin/HEAD before launching a worktree.");
   let comments;
-  if (review?.comments)
+  if (review?.some((r) => r.comments))
     try {
       comments = await services.readCommenter(project.repository);
     } catch (error) {
@@ -316,7 +316,10 @@ async function checkSteps(
     base: base.slice("origin/".length),
     ids: {
       open: open?.requestId ?? "",
-      review: review?.requestId ?? "",
+      // The owner can leave some out for one task, but cannot add one.
+      review: Object.fromEntries(
+        (review ?? []).map((r) => [r.bot?.id, r.requestId]),
+      ),
       fix: fix?.requestId ?? "",
       conflicts: conflicts?.requestIds ?? [],
     },
@@ -423,7 +426,9 @@ export async function launch(
         "Only a new agent that writes code from a task can follow the workflow.",
       );
     const idsOf = ({ open, review, fix, conflicts }: NextSteps) => [
-      ...[open, review, fix].flatMap((step) => step?.requestId ?? []),
+      ...[open, ...(review ?? []), fix].flatMap(
+        (step) => step?.requestId ?? [],
+      ),
       ...(conflicts?.requestIds ?? []),
     ];
     const { conflicts } = request.workflow;
@@ -447,7 +452,8 @@ export async function launch(
   // A workflow reads the pull request again and decides again, instead of asking the
   // owner to do it.
   const solving = conflicts && !!planning.workflow;
-  const stale = solving ? 502 : 409;
+  const stale =
+    solving || (planning.workflow && profile === "reviewer") ? 502 : 409;
   const isOurs = (found?: PR) =>
     found?.branch === branch && found?.isCrossRepository === false;
   let data: Pick<Snapshot, "tasks" | "prs" | "errors">;

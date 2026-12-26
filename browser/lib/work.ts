@@ -38,6 +38,7 @@ import {
 import { ownsIssue, shortName } from "../../shared/tasks.ts";
 import {
   agentsOf,
+  endedQuietly,
   handlesConflicts,
   isWatching,
   needsLook,
@@ -456,6 +457,7 @@ export function queue(data: Snapshot) {
       const { state, dismissed } = run;
       if (state.kind === "waiting") return false;
       if (!agentsOf(run, data.assignments).has(agent.id)) return false;
+      if (endedQuietly(run, agent, data.assignments)) return true;
       return state.at
         ? Date.parse(agent.updatedAt) <= Date.parse(state.at)
         : !dismissed;

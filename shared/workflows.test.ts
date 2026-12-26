@@ -3,14 +3,19 @@ import assert from "node:assert/strict";
 import { launchBranch, launchPrompt } from "./launch.ts";
 import { type Bot } from "./schema/bots.ts";
 import { approvedLaunch, type LaunchRequest } from "./schema/launch.ts";
-import { type ShownRun, type Workflow } from "./schema/workflows.ts";
 import {
-  botAt,
+  workflow as workflowSchema,
+  type ShownRun,
+  type Workflow,
+} from "./schema/workflows.ts";
+import {
+  botsAt,
   canFollow,
   fillBlanks,
   firstWorkflow,
   followedAs,
   misfit,
+  noPlace,
   runLabel,
   stepsAfter,
   stepState,
@@ -42,13 +47,14 @@ const reviewer = bot(2, "reviewer");
 const fixer = bot(3, "review-fixer");
 const solver = bot(4, "conflict-fixer");
 const ids = {
-  ...{ open: uuid(21), review: uuid(22), fix: uuid(23) },
+  ...{ open: uuid(21), fix: uuid(23) },
+  review: { [uuid(2)]: uuid(22), [uuid(5)]: uuid(27) },
   conflicts: [uuid(24), uuid(25), uuid(26)],
 };
 const saved = (extra: Partial<Workflow> = {}): Workflow => ({
   ...firstWorkflow(sourceId),
   on: true,
-  review: reviewer.id,
+  review: [reviewer.id],
   ...extra,
 });
 const steps = (workflow: Workflow, bots = [reviewer, fixer, solver]) =>
@@ -75,12 +81,12 @@ test("Each step has the prompt of its launch, with only the unknown left blank",
   const known = { prNumber: 13, revision: pr.headRefOid };
   for (const fix of ["author" as const, fixer.id]) {
     const next = steps(saved({ fix }));
-    assert.match(next.review!.prompt, /<commit of the pull request>/);
+    assert.match(next.review![0].prompt, /<commit of the pull request>/);
     assert.match(
       next.fix!.prompt,
       fix === "author" ? /<IDs of the comments>/ : /<number of the pull/,
     );
-    for (const { prompt, ...step } of [next.review!, next.fix!]) {
+    for (const { prompt, ...step } of [next.review![0], next.fix!]) {
       assert.doesNotMatch(prompt, /90000000000\d|0{40}/);
       assert.equal(
         fillBlanks(prompt, { ...known, findings: [5, 6] }),
@@ -146,14 +152,123 @@ test("An empty trigger starts nothing", () => {
     bot(2, "auto"),
     bot(2, "reviewer", { sourceId: "/other" }),
   ])
-    assert.equal(botAt("review", saved(), [gone]), undefined);
+    assert.deepEqual(botsAt("review", saved(), [gone]), []);
 });
 
 test("A reviewer that cannot post comments has nothing to send", () => {
   const next = steps(saved(), [bot(2, "reviewer", { comments: false })]);
   assert.ok(next.review);
-  assert.equal(next.review.comments, undefined);
+  assert.equal(next.review[0].comments, undefined);
   assert.equal(next.fix, undefined);
+});
+
+test("Each reviewer has its own launch, in the order of the workflow", () => {
+  const second = bot(5, "reviewer", {
+    ...{ instructions: "Be fast.", comments: false },
+  });
+  const workflow = saved({ review: [second.id, reviewer.id] });
+  const next = steps(workflow, [reviewer, second]);
+  assert.deepEqual(
+    next.review!.map((r) => [r.bot!.id, r.requestId, !!r.comments]),
+    [
+      [second.id, uuid(27), false],
+      [reviewer.id, uuid(22), true],
+    ],
+  );
+  assert.match(next.review![0].prompt, /Be fast\./);
+  // One that can post is enough to have something to send.
+  assert.ok(next.fix);
+});
+
+test("The owner can leave reviewers out for one task", () => {
+  const second = bot(5, "reviewer");
+  const workflow = saved({ review: [reviewer.id, second.id] });
+  const of = (review: Record<string, string>) =>
+    stepsAfter(request, {
+      ...{ workflow, bots: [reviewer, second], project, base: "develop" },
+      ids: { ...ids, review },
+      comments: { account: "robot", audience: "public" },
+    });
+  assert.deepEqual(
+    of({ [second.id]: uuid(27) }).review!.map((r) => r.bot!.id),
+    [second.id],
+  );
+  assert.equal(of({}).review, undefined);
+  assert.equal(of({}).fix, undefined);
+});
+
+test("What was saved with one reviewer still has it", () => {
+  const one = saved();
+  const old = { ...one, review: reviewer.id };
+  assert.deepEqual(workflowSchema.parse(old), one);
+  const { review, ...others } = steps(one);
+  const launched = { ...request, prompt: "Start" };
+  assert.deepEqual(
+    approvedLaunch.parse({
+      ...launched,
+      workflow: { ...others, review: review![0] },
+    }).workflow!.review,
+    review,
+  );
+  assert.equal(
+    workflowSchema.parse(saved({ review: undefined })).review,
+    undefined,
+  );
+});
+
+test("A trigger takes three reviewers, each one once", () => {
+  const bots = [2, 5, 6, 7].map((n) => bot(n, "reviewer"));
+  assert.equal(noPlace("review", bots[2], bots.slice(0, 2)), undefined);
+  assert.match(noPlace("review", bots[1], bots.slice(0, 2))!, /already in/);
+  assert.match(noPlace("review", bots[3], bots.slice(0, 3))!, /at most 3 bots/);
+  const review = bots.map((b) => b.id);
+  const accepts = (value: string[]) =>
+    workflowSchema.safeParse(saved({ review: value })).success;
+  assert.ok(accepts(review.slice(0, 3)));
+  assert.equal(accepts(review), false);
+  assert.equal(accepts([review[0], review[0]]), false);
+});
+
+test("The reviewers of a workflow need the owner once", () => {
+  const assignments = [9, 22, 27].map((n) => ({
+    ...{ requestId: uuid(n), agentId: "agent-" + n },
+  })) as unknown as Parameters<typeof followedAs>[2];
+  const run = (
+    state: ShownRun["state"],
+    ...reviews: Partial<ShownRun["steps"][number]>[]
+  ): ShownRun => ({
+    ...shown(state),
+    steps: [
+      { id: "code", requestId: uuid(9) },
+      { id: "review", requestId: uuid(22), ...reviews[0] },
+      { id: "review", requestId: uuid(27), ...reviews[1] },
+    ],
+  });
+  const early = "2026-01-01T12:00:00.000Z";
+  const late = "2026-01-02T00:00:00.000Z";
+  const as = (r: ShownRun, updatedAt = late) =>
+    [9, 22, 27].map((n) =>
+      followedAs({ id: "agent-" + n, updatedAt }, [r], assignments),
+    );
+  const unsure = { review: "unsure" } as const;
+  const asks = { kind: "waiting", step: "review", you: true } as const;
+  assert.deepEqual(as(run(asks, { review: "done" }, unsure)), [
+    ...["next", "next", undefined],
+  ]);
+  assert.deepEqual(as(run(asks, unsure, unsure)), ["next", undefined, "next"]);
+
+  // One failed, and the other one goes on after the stop.
+  const stopped = { kind: "stopped", step: "review", reason: "No." } as const;
+  const failed = { review: "failed", endedAt: early } as const;
+  const end = { ...stopped, at: early };
+  const working = run(end, failed, { review: "working" });
+  assert.deepEqual(as(working), [undefined, undefined, "next"]);
+  const ended = run(end, failed, { review: "done", endedAt: late });
+  assert.deepEqual(as(ended), [undefined, undefined, "ready"]);
+  assert.equal(as({ ...ended, dismissed: true })[2], "ready");
+  // What it does later is other work.
+  assert.equal(as(ended, "2026-01-03T00:00:00.000Z")[2], undefined);
+  assert.equal(as({ ...working, dismissed: true })[2], undefined);
 });
 
 test("A trigger says why it refuses a bot", () => {
@@ -182,7 +297,7 @@ const shown = (state: ShownRun["state"]): ShownRun => ({
   steps: [
     { id: "code", requestId: uuid(9) },
     { id: "open", by: "you" },
-    { id: "review", by: reviewer.id, requestId: ids.review },
+    { id: "review", by: reviewer.id, requestId: uuid(22), review: "working" },
     { id: "fix", by: "author", requestId: ids.fix },
   ],
 });
