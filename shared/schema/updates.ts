@@ -17,6 +17,8 @@ export const progress = z.object({
   at: z.iso.datetime(),
   // Why it failed, or what to know about a release that worked.
   message: text.optional(),
+  // The new version was tried, and the previous one is live again.
+  wentBack: z.literal(true).optional(),
 });
 
 export type Progress = z.infer<typeof progress>;

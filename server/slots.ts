@@ -1,6 +1,6 @@
 import { sep } from "node:path";
 import { justLaunched } from "../shared/launch.ts";
-import { noRoom, planLimits } from "../shared/plans.ts";
+import { noRoom, pausedNote, planLimits } from "../shared/plans.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
 import { type OrchestratorId } from "../shared/schema/tools.ts";
 import { type Run } from "../shared/schema/workflows.ts";
@@ -107,8 +107,7 @@ export function createSlots({
     },
     // What holds back every start, however ready it is.
     held(catalog: Catalog, id: string) {
-      if (plans.paused())
-        return "Planned starts are paused on the Agents page.";
+      if (plans.paused()) return pausedNote;
       const taken = [
         ...projects.unattended(),
         ...workflows.runs().flatMap((run) => openingOf(run, projects) ?? []),

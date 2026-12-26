@@ -1,15 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { launchBranch, launchPrompt } from "../shared/launch.ts";
-import {
-  type ApprovedLaunch,
-  type LaunchRequest,
-} from "../shared/schema/launch.ts";
-import { type ProfileId } from "../shared/schema/profiles.ts";
-import { type OrchestratorId } from "../shared/schema/tools.ts";
+import { launchBranch } from "../shared/launch.ts";
+import { type ApprovedLaunch } from "../shared/schema/launch.ts";
 import { backUp, restore } from "./storage/backups.ts";
 import {
   automatic,
+  byHand,
   git,
   noteOf,
   reasonOf,
@@ -24,28 +20,6 @@ const resume = async (w: World, more: object = {}) => {
   const { id } = await w.run();
   return w.post("workflows", { type: "resume", id, ...more });
 };
-
-// What the owner starts from the pull request, without the workflow.
-async function byHand(
-  w: World,
-  profile: ProfileId,
-  orchestrator: OrchestratorId = w.tool,
-) {
-  const pull = w.state.pull!;
-  const request: LaunchRequest = {
-    ...{ requestId: crypto.randomUUID(), orchestrator },
-    ...{ projectId: w.project.id, provider: "codex", account: "codex" },
-    ...{ instructions: "", profile, prNumber: pull.number },
-    revision: pull.headRefOid,
-  };
-  const prompt = launchPrompt(request, {
-    ...{ agents: [], issues: [], errors: {}, tasks: [], prs: [pull] },
-    projects: [w.project],
-  });
-  const answer = await w.post("launch", { ...request, prompt });
-  assert.equal(answer.status, 200, JSON.stringify(answer.body));
-  return request;
-}
 
 // A workflow whose reviewer failed.
 async function failedReview(w: World) {

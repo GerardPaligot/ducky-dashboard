@@ -2,6 +2,24 @@ import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import { plan, type Plan, type PlanState } from "../../shared/schema/plans.ts";
 
+// A table of its own, because an older release cannot write in one that changed.
+const reasonTable = `
+  CREATE TABLE IF NOT EXISTS plansPauseReason (
+    id INTEGER PRIMARY KEY CHECK (id = 1), reason TEXT NOT NULL
+  ) STRICT;`;
+
+// The switch of the planned starts. `reason` when Ducky pauses them itself.
+export function setPaused(db: DatabaseSync, paused: boolean, reason?: string) {
+  db.exec(reasonTable + "DELETE FROM plansPauseReason");
+  db.exec(
+    paused
+      ? "INSERT OR IGNORE INTO plansPaused VALUES (1)"
+      : "DELETE FROM plansPaused",
+  );
+  if (paused && reason)
+    db.prepare("INSERT INTO plansPauseReason VALUES (1,?)").run(reason);
+}
+
 export function openPlans(path: string) {
   const db = new DatabaseSync(path);
   db.exec(`
@@ -11,6 +29,7 @@ export function openPlans(path: string) {
     CREATE TABLE IF NOT EXISTS plansPaused (
       id INTEGER PRIMARY KEY CHECK (id = 1)
     ) STRICT;
+    ${reasonTable}
   `);
   const parse = (row: Record<string, unknown>) =>
     plan.parse(JSON.parse(z.string().parse(row.record)));
@@ -47,13 +66,12 @@ export function openPlans(path: string) {
       db.prepare("DELETE FROM plans WHERE id=?").run(id);
     },
     paused: () => !!db.prepare("SELECT 1 FROM plansPaused").get(),
-    pause(paused: boolean) {
-      db.exec(
-        paused
-          ? "INSERT OR IGNORE INTO plansPaused VALUES (1)"
-          : "DELETE FROM plansPaused",
-      );
+    // Why Ducky paused them itself. Undefined when the owner did.
+    reason(): string | undefined {
+      const row = db.prepare("SELECT reason FROM plansPauseReason").get();
+      return row && z.string().parse(row.reason);
     },
+    pause: (paused: boolean) => setPaused(db, paused),
     close: () => db.close(),
   };
 }

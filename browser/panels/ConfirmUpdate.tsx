@@ -32,8 +32,8 @@ function ConfirmUpdate({ type }: Props) {
         </div>
       )}
       <p>
-        Ducky stays available until it restarts, then is away for a few seconds.
-        Running agents are not affected.
+        Ducky stays available until it restarts, then is away for a few seconds,
+        or some minutes on a busy Mac. Running agents are not affected.
       </p>
       {type === "update" && status?.offer?.gateway && (
         <p className="waiting">{gatewayNote}</p>

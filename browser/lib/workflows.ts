@@ -1,6 +1,9 @@
 import { useMutation } from "@tanstack/react-query";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { type WorkflowRequest } from "../../shared/schema/workflows.ts";
+import {
+  type ShownRun,
+  type WorkflowRequest,
+} from "../../shared/schema/workflows.ts";
 import { client, holding, isHeld } from "./client.ts";
 import { send } from "./connection.ts";
 import { useDucky } from "./ducky.ts";
@@ -14,9 +17,18 @@ const notices: Record<WorkflowRequest["type"], string> = {
   resume: "Workflow resumed",
 };
 
+// The stop on screen, so that an old page cannot resume a later one.
+export const resumeOf = ({ id, state }: ShownRun): WorkflowRequest => ({
+  ...{ type: "resume", id },
+  at: state.kind === "stopped" ? state.at : undefined,
+});
+
 // Changes the workflow of a project, or of a task. Its place shows `error`. A list has
-// no place for it, so it asks for a notice.
-export function useWorkflowChange({ notice = false } = {}) {
+// no place for it, so it asks for a notice. A dialog closes itself in `done`.
+export function useWorkflowChange({
+  notice = false,
+  done,
+}: { notice?: boolean; done?: () => void } = {}) {
   const { notify, refresh, report } = useDucky();
   const gone = useGone();
   const { mutate, error, isPending, variables } = useMutation({
@@ -30,7 +42,10 @@ export function useWorkflowChange({ notice = false } = {}) {
           old && { ...old, workflows: withWorkflow(old.workflows, request) },
       );
     },
-    onSuccess: (_, { type }) => report(notices[type]),
+    onSuccess(_, { type }) {
+      if (!gone.current) done?.();
+      report(notices[type]);
+    },
     onError(error) {
       if (notice || gone.current) notify(error.message, true);
     },

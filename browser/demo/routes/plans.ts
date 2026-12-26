@@ -115,14 +115,17 @@ export const meetCondition = (id: string) =>
   });
 
 function handle(data: Snapshot, value: PlanRequest): Snapshot {
-  const { paused, list } = data.plans!;
+  const { list } = data.plans!;
   switch (value.type) {
     case "pause":
       return settle({ ...data, plans: { paused: value.paused, list } });
     case "cancel":
       return {
         ...data,
-        plans: { paused, list: list.filter((p) => p.id !== value.id) },
+        plans: {
+          ...data.plans!,
+          list: list.filter((p) => p.id !== value.id),
+        },
       };
     case "start": {
       const plan = list.find((p) => p.id === value.id);
@@ -151,7 +154,7 @@ function handle(data: Snapshot, value: PlanRequest): Snapshot {
       return {
         ...data,
         plans: {
-          paused,
+          ...data.plans!,
           list: [...list.filter((p) => p.id !== replaces), plan],
         },
       };

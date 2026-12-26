@@ -1,0 +1,274 @@
+import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
+import { pathToFileURL } from "node:url";
+import { z } from "zod";
+import { assignment, type NextSteps } from "../../shared/schema/launch.ts";
+import { plan, type Plan, type PlanState } from "../../shared/schema/plans.ts";
+import { publication } from "../../shared/schema/publish.ts";
+import { run, type Run, type StepId } from "../../shared/schema/workflows.ts";
+import { restoredReason, triggers } from "../../shared/workflows.ts";
+import { setPaused } from "./plans.ts";
+
+type Row = Record<string, SQLOutputValue>;
+
+// The launches and the messages. They are the only proof that a step started.
+const proofs = { assignments: assignment, publications: publication };
+
+type Proofs = keyof typeof proofs;
+
+// What the owner starts by hand with these jobs stands for a step.
+const ownJobs = ["findings-fixer", ...triggers.flatMap((t) => t.jobs)];
+
+const has = (db: DatabaseSync, table: string) =>
+  !!db.prepare("SELECT 1 FROM sqlite_master WHERE name=?").get(table);
+
+const recordOf = (row: Row): unknown =>
+  JSON.parse(z.string().parse(row.record));
+
+const proofOf = (db: DatabaseSync, table: Proofs, id: string) =>
+  db.prepare(`SELECT * FROM ${table} WHERE requestId=?`).get(id);
+
+// The workflows that can still start something, also when the owner resumes them.
+const liveRuns = (db: DatabaseSync): Run[] =>
+  !has(db, "workflowRuns")
+    ? []
+    : db
+        .prepare(
+          "SELECT record FROM workflowRuns WHERE json_extract(record, '$.dismissed') IS NULL",
+        )
+        .all()
+        .map((row) => run.parse(recordOf(row)))
+        .filter(
+          ({ next, state }) => state.kind !== "ready" || !!next.conflicts,
+        );
+
+const plansOf = (db: DatabaseSync): Plan[] =>
+  !has(db, "plans")
+    ? []
+    : db
+        .prepare("SELECT record FROM plans")
+        .all()
+        .map((row) => plan.parse(recordOf(row)));
+
+const setState = (db: DatabaseSync, id: string, state: PlanState) =>
+  db
+    .prepare(
+      "UPDATE plans SET record=json_set(record, '$.state', json(?)) WHERE id=?",
+    )
+    .run(JSON.stringify(state), id);
+
+// The other release can have more columns.
+function insert(db: DatabaseSync, table: Proofs, row: Row) {
+  const names = db
+    .prepare("SELECT name FROM pragma_table_info(?)")
+    .all(table)
+    .map(({ name }) => String(name))
+    .filter((name) => name in row);
+  db.prepare(
+    `INSERT INTO ${table} (${names.join()}) VALUES (${names.map(() => "?").join()})`,
+  ).run(...names.map((name) => row[name]));
+}
+
+function pause(db: DatabaseSync) {
+  // The owner may have paused them before.
+  if (has(db, "plansPaused") && !db.prepare("SELECT 1 FROM plansPaused").get())
+    setPaused(
+      db,
+      true,
+      "It was restored from a copy, and cannot tell what it already started. Check your tasks first.",
+    );
+}
+
+// The steps that may have started without a trace. The author gets them as a message. A
+// bot works in a new worktree, whose branch prevents a second start.
+function unsureOf(db: DatabaseSync, { next, pull, result, state }: Run) {
+  const asked = (table: Proofs, id: string) =>
+    has(db, table) && !!proofOf(db, table, id);
+  const { open, fix, conflicts } = next;
+  const over = !!result || state.kind === "ready";
+  const found: StepId[] = [];
+  if (open && !over && !pull && !asked("publications", open.requestId))
+    found.push("open");
+  if (fix && !over && !fix.bot && !asked("assignments", fix.requestId))
+    found.push("fix");
+  if (
+    conflicts &&
+    !conflicts.bot &&
+    conflicts.requestIds.some((id) => !asked("assignments", id))
+  )
+    found.push("conflicts");
+  return found;
+}
+
+function holdRuns(db: DatabaseSync, runs: Run[]) {
+  for (const value of runs) {
+    const { id, state, unsure: known = [] } = value;
+    const found = unsureOf(db, value).filter((step) => !known.includes(step));
+    if (!found.length) continue;
+    const reason = restoredReason(found);
+    const held: Run["state"] =
+      state.kind === "ready"
+        ? state
+        : state.kind === "stopped"
+          ? { ...state, reason: `${state.reason} ${reason}` }
+          : {
+              ...{ kind: "stopped", step: state.step, reason },
+              at: new Date().toISOString(),
+            };
+    db.prepare(
+      "UPDATE workflowRuns SET record=json_set(record, '$.state', json(?), '$.unsure', json(?)) WHERE id=?",
+    ).run(JSON.stringify(held), JSON.stringify([...known, ...found]), id);
+  }
+}
+
+// Nothing tells what started since the copy.
+function hold(db: DatabaseSync) {
+  const runs = liveRuns(db);
+  holdRuns(db, runs);
+  if (runs.length || plansOf(db).length) pause(db);
+}
+
+const idsOf = (
+  id: string,
+  { open, review = [], fix, conflicts }: NextSteps = {},
+) =>
+  [
+    ...[id, open?.requestId, fix?.requestId],
+    ...review.map((r) => r.requestId),
+    ...(conflicts?.requestIds ?? []),
+  ].filter((step) => step !== undefined);
+
+// Takes from the replaced database what started since the copy.
+function compare(db: DatabaseSync, theirs: DatabaseSync, tried: boolean) {
+  if (theirs.prepare("PRAGMA quick_check").get()?.quick_check !== "ok")
+    throw Error("The replaced database is damaged.");
+  // A release that stopped before it made its tables asked for nothing.
+  const lacks = (table: string) => tried && !has(theirs, table);
+  const find = (table: "plans" | "workflowRuns", id: string) => {
+    const row =
+      !lacks(table) &&
+      theirs.prepare(`SELECT record FROM ${table} WHERE id=?`).get(id);
+    return row ? recordOf(row) : undefined;
+  };
+  // Its steps stay as in the copy, because the release that goes live wrote them there.
+  const findRun = (id: string) => {
+    const found = find("workflowRuns", id);
+    return found ? run.omit({ next: true }).parse(found) : undefined;
+  };
+  const runs = liveRuns(db);
+  const plans = plansOf(db);
+  const steps = [
+    ...runs.map(({ id, next }) => idsOf(id, next)),
+    ...plans.map(({ id, request }) => idsOf(id, request.workflow)),
+  ].flat();
+  // Of the other launches, an older release may not know the job or the project.
+  const projects = db
+    .prepare("SELECT id FROM projects")
+    .all()
+    .map(({ id }) => id);
+  const wanted: Record<Proofs, () => Row[]> = {
+    assignments: () =>
+      theirs
+        .prepare(
+          `SELECT * FROM assignments WHERE requestId IN (SELECT value FROM json_each(?))
+            OR (json_extract(record, '$.workflow') IS NULL
+              AND json_extract(record, '$.profile') IN (SELECT value FROM json_each(?))
+              AND projectId IN (SELECT value FROM json_each(?))) ORDER BY rowid`,
+        )
+        .all(...[steps, ownJobs, projects].map((ids) => JSON.stringify(ids))),
+    publications: () =>
+      theirs.prepare("SELECT * FROM publications ORDER BY rowid").all(),
+  };
+  for (const table of Object.keys(proofs) as Proofs[])
+    for (const row of lacks(table) ? [] : wanted[table]()) {
+      if (proofOf(db, table, z.string().parse(row.requestId))) continue;
+      proofs[table].parse(recordOf(row));
+      insert(db, table, row);
+    }
+  const unknown: Run[] = [];
+  for (const value of tried ? [] : runs) {
+    const since = findRun(value.id);
+    if (since)
+      db.prepare(
+        "UPDATE workflowRuns SET record=json_set(?, '$.next', json_extract(record, '$.next')) WHERE id=?",
+      ).run(JSON.stringify(since), value.id);
+    // It does not continue this copy, as an empty one that Ducky just made.
+    else unknown.push(value);
+  }
+  for (const { id, request, state } of plans) {
+    const started = !!proofOf(db, "assignments", id);
+    const since = started && request.workflow && findRun(id);
+    if (since)
+      db.prepare(
+        "INSERT INTO workflowRuns (id, record) SELECT id, json_set(?, '$.next', json_extract(record, '$.request.workflow')) FROM plans WHERE id=? ON CONFLICT DO NOTHING",
+      ).run(JSON.stringify(since), id);
+    if (tried) continue;
+    const known = find("plans", id);
+    if (known) {
+      if (state.kind !== "unconfirmed")
+        setState(db, id, plan.pick({ state: true }).parse(known).state);
+    } else if (!started && state.kind === "waiting")
+      setState(db, id, {
+        kind: "stopped",
+        reason:
+          "Ducky was restored from a copy. The database that it replaced did not have this plan any more, so it does not start by itself.",
+      });
+  }
+  if (tried) return;
+  // The owner may have turned a workflow off to stop its messages.
+  if (has(db, "workflows"))
+    for (const { sourceId } of theirs
+      .prepare(
+        "SELECT sourceId FROM workflows WHERE json_extract(record, '$.on') = 0",
+      )
+      .all())
+      db.prepare(
+        "UPDATE workflows SET record=json_set(record, '$.on', json('false')) WHERE sourceId=?",
+      ).run(sourceId);
+  if (unknown.length) {
+    holdRuns(db, unknown);
+    pause(db);
+  } else if (has(db, "plansPaused")) {
+    const paused = !!theirs.prepare("SELECT 1 FROM plansPaused").get();
+    const why =
+      has(theirs, "plansPauseReason") &&
+      theirs.prepare("SELECT reason FROM plansPauseReason").get();
+    setPaused(db, paused, why ? z.string().parse(why.reason) : undefined);
+  }
+}
+
+// An older copy does not know what started since. The database that it replaces does.
+// With `tried`, that one was live only while a release failed to start on it, so
+// nothing else of it counts.
+export function settleStarts(copy: string, replaced: string, tried: boolean) {
+  const db = new DatabaseSync(copy);
+  const attempts = [
+    () => {
+      // Unlike a read-only one, it recovers an unfinished write. It creates no file.
+      const file = new URL("?mode=rw", pathToFileURL(replaced));
+      const theirs = new DatabaseSync(file, { timeout: 5000 });
+      try {
+        compare(db, theirs, tried);
+      } finally {
+        theirs.close();
+      }
+    },
+    () => hold(db),
+    // Even the copy is not clear.
+    () => pause(db),
+  ];
+  try {
+    for (const attempt of attempts) {
+      db.exec("BEGIN IMMEDIATE");
+      try {
+        attempt();
+        db.exec("COMMIT");
+        return;
+      } catch (error) {
+        db.exec("ROLLBACK");
+        if (attempt === attempts.at(-1)) throw error;
+      }
+    }
+  } finally {
+    db.close();
+  }
+}

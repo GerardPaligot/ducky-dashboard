@@ -2,6 +2,7 @@ import {
   chmodSync,
   copyFileSync,
   existsSync,
+  linkSync,
   mkdirSync,
   readdirSync,
   renameSync,
@@ -10,6 +11,7 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { settleStarts } from "./starts.ts";
 
 const keptDays = 7;
 
@@ -94,67 +96,45 @@ export function copyNeeded(dbPath: string, commit: string) {
   return statSync(copy).mtime.toISOString();
 }
 
-// A workflow that can still start something, also when the owner resumes it.
-const canGoOn = `(json_extract(record, '$.dismissed') IS NULL AND (
-  json_extract(record, '$.state.kind') IN ('waiting', 'stopped') OR (
-    json_extract(record, '$.state.kind') = 'ready' AND
-    json_extract(record, '$.next.conflicts') IS NOT NULL)))`;
-
-// An older copy can hold a plan, or a step of a workflow, that has started since.
-// Only the owner can tell.
-function holdStarts(path: string) {
-  const db = new DatabaseSync(path);
-  const has = (table: string, rows: string) =>
-    db.prepare("SELECT 1 FROM sqlite_master WHERE name=?").get(table) &&
-    db.prepare(rows).get();
+// Whether something wrote what the release that left this copy cannot read. See `raiseFormat`.
+export function outgrown(dbPath: string, commit: string) {
+  const formatOf = (path: string) => {
+    const db = new DatabaseSync(path, { readOnly: true, timeout: 5000 });
+    try {
+      return Number(db.prepare("PRAGMA user_version").get()!.user_version);
+    } finally {
+      db.close();
+    }
+  };
   try {
-    // A message to the author leaves no branch, so nothing shows that it was already
-    // sent. The owner does that step.
-    for (const [step, sent] of [
-      ["open", "publications"],
-      ["fix", "assignments"],
-    ])
-      if (has("workflowRuns", "SELECT 1") && has(sent, "SELECT 1"))
-        db.exec(`
-          UPDATE workflowRuns SET record = json_remove(record, '$.next.${step}')
-          WHERE ${canGoOn}
-            AND json_extract(record, '$.next.${step}.bot') IS NULL
-            AND json_extract(record, '$.next.${step}.requestId')
-              NOT IN (SELECT requestId FROM ${sent})`);
-    // The same for the conflicts, which a ready task can still get. The fixes that the
-    // copy knows stay.
-    if (has("workflowRuns", "SELECT 1") && has("assignments", "SELECT 1"))
-      db.exec(`
-        UPDATE workflowRuns SET record = json_set(record,
-          '$.next.conflicts.requestIds', json((
-            SELECT json_group_array(value)
-            FROM json_each(record, '$.next.conflicts.requestIds')
-            WHERE value IN (SELECT requestId FROM assignments))))
-        WHERE ${canGoOn}
-          AND json_extract(record, '$.next.conflicts') IS NOT NULL
-          AND json_extract(record, '$.next.conflicts.bot') IS NULL`);
-    if (
-      has("plansPaused", "SELECT 1 FROM plans") ||
-      has("workflowRuns", "SELECT 1 FROM workflowRuns WHERE " + canGoOn)
-    )
-      db.exec("INSERT OR IGNORE INTO plansPaused VALUES (1)");
-  } finally {
-    db.close();
+    const copy = join(backupFolder(dbPath), releaseCopy(commit));
+    return formatOf(copy) < formatOf(dbPath);
+  } catch {
+    // Only a start can tell.
+    return false;
   }
 }
 
-// Ducky must be stopped. Returns where the replaced database went.
-export function restore(dbPath: string, name: string) {
+// Ducky must be stopped. Returns where the replaced database went. `tried` puts one back
+// after a release did not start on a copy.
+export function restore(
+  dbPath: string,
+  name: string,
+  { tried = false }: { tried?: boolean } = {},
+) {
   const folder = backupFolder(dbPath);
   const draft = dbPath + ".new";
+  // A restore that was killed can leave an unfinished write of another copy.
+  rmSync(draft + "-journal", { force: true });
   copyFileSync(join(folder, name), draft);
-  holdStarts(draft);
+  settleStarts(draft, dbPath, tried);
   const replaced = join(folder, "replaced.sqlite");
+  for (const end of ["", "-journal"]) rmSync(replaced + end, { force: true });
+  // The database keeps its name until the copy takes it, so Ducky never finds none.
+  if (existsSync(dbPath)) linkSync(dbPath, replaced);
   // An unfinished write must stay with the database that it belongs to.
-  for (const end of ["", "-journal"]) {
-    rmSync(replaced + end, { force: true });
-    if (existsSync(dbPath + end)) renameSync(dbPath + end, replaced + end);
-  }
+  if (existsSync(dbPath + "-journal"))
+    renameSync(dbPath + "-journal", replaced + "-journal");
   renameSync(draft, dbPath);
   return replaced;
 }

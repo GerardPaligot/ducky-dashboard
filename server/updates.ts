@@ -39,7 +39,7 @@ export async function startJob(folder: string, args: string[]) {
   const domain = "gui/" + process.getuid!();
   const target = `${domain}/${updateLabel}`;
   const plist = servicePlist(updateLabel);
-  const log = join(folder, "update.log");
+  const output = join(folder, "update-output.log");
   const loaded = () =>
     execute("launchctl", ["print", target]).then(
       () => true,
@@ -49,7 +49,7 @@ export async function startJob(folder: string, args: string[]) {
     await execute("launchctl", ["bootout", target]).catch(() => {});
     for (let i = 0; i < 50 && (await loaded()); i++) await sleep(100);
   }
-  await rm(log, { force: true });
+  await rm(output, { force: true });
   await mkdir(dirname(plist), { recursive: true });
   const draft = join(folder, "update.plist");
   await writeFile(
@@ -60,8 +60,8 @@ export async function startJob(folder: string, args: string[]) {
       // The job must use the same ~/.ducky as this server.
       EnvironmentVariables: { PATH: process.env.PATH, HOME: homedir() },
       WorkingDirectory: folder,
-      StandardOutPath: log,
-      StandardErrorPath: log,
+      StandardOutPath: output,
+      StandardErrorPath: output,
       RunAtLoad: true,
     }),
     { mode: 0o600 },
@@ -197,6 +197,7 @@ export function openUpdates({
 
   return {
     status,
+    lastRun,
     // Marks a request that a restart must wait for. Refused once the restart began.
     hold() {
       const run = lastRun();
