@@ -191,6 +191,23 @@ await prove(async ({ page, base, map, dialog, button, tabs, shot }) => {
   await button("Refresh").click();
   await button("Clean up 1").waitFor();
 
+  // A later one does, before the tab checks again.
+  rows = rows.map((w) =>
+    w.id === "/work/two/c" ? { ...w, group: "active", removable: false } : w,
+  );
+  await button("Worktrees").click();
+  await map.getByRole("heading", { name: /^In progress/ }).waitFor();
+  gate = [];
+  await visit(two);
+  assert.match(await tab.innerText(), /0$/);
+  await tab.click();
+  await until(() => gate.length, "The tab did not check again.");
+  await map.getByRole("heading", { name: /^In progress/ }).waitFor();
+  rows = safe;
+  for (const answer of gate) await answer();
+  gate = undefined;
+  await button("Clean up 1").waitFor();
+
   // Its own clean-up, whose result stays in the project.
   await visit(one);
   assert.match(await tab.innerText(), /2$/);

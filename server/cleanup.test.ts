@@ -1572,6 +1572,29 @@ test(
   },
 );
 
+test("The list of one project keeps the sizes of the others", async (t) => {
+  const f = neighbours();
+  const topic = f.add("topic");
+  const {
+    list,
+    listOf,
+    sizes: read,
+  } = await serve(t, f, [f.root, f.other], f.dbPath);
+  await list();
+  let sizes: WorktreeSizes;
+  do sizes = await read();
+  while (sizes.measuring);
+  const size = sizes.sizes[topic];
+  assert.ok(size, String(size));
+
+  assert.equal((await listOf(f.theirs)).status, 200);
+  assert.equal((await read()).sizes[topic], size);
+  // Its own list forgets it, once it is gone.
+  f.git(f.root, "worktree", "remove", topic);
+  assert.equal((await listOf(f.mine)).status, 200);
+  assert.equal((await read()).sizes[topic], undefined);
+});
+
 test("A project whose worktrees cannot be listed gives the reason, not an empty list", async (t) => {
   const f = neighbours();
   f.add("topic");
