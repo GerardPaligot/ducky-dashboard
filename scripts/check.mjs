@@ -4,7 +4,8 @@
 import { execFile } from "node:child_process";
 import { createInterface } from "node:readline";
 import { nearChanges } from "./choose.mjs";
-import { mark } from "./say.mjs";
+import { known, record } from "./reuse.mjs";
+import { mark, say } from "./say.mjs";
 
 const names = ["format", "types", "test", "build"];
 const given = process.argv.slice(2);
@@ -19,12 +20,15 @@ if (unknown.length) {
   process.exit(1);
 }
 
-let checks = named.length && !named.includes("all") ? named : names;
+let everything = named.includes("all");
+let checks = named.length && !everything ? named : names;
 let tests = [];
 if (!named.length) {
   const near = nearChanges();
-  if (near.why) console.log(`Every test runs, because ${near.why}.`);
-  else {
+  if (near.why) {
+    everything = true;
+    console.log(`Every test runs, because ${near.why}.`);
+  } else {
     tests = near.tests;
     if (!tests.length) checks = names.filter((name) => name !== "test");
     console.log(
@@ -36,14 +40,30 @@ if (!named.length) {
   }
 }
 
+let remember;
+if (everything) {
+  // `npm test` keeps the result of the tests. Without one, everything runs.
+  const tests = !options.includes("--again") && known("tests");
+  const others = tests && known("check");
+  if (others) {
+    say(
+      `nothing ran again, and dist/ was not built again. The tests passed with the same files ${tests}. The format, the types and the build passed ${others}. \`--again\` runs everything.`,
+    );
+    process.exit();
+  }
+  remember = record("check");
+}
+
 const failed = [];
 const running = [];
+let stopped = false;
 // Without this, a check would go on alone.
 for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"])
-  process.on(signal, () =>
+  process.on(signal, () => {
+    stopped = true;
     // npm passes this one on, but not SIGHUP.
-    running.forEach((check) => check.kill("SIGTERM")),
-  );
+    running.forEach((check) => check.kill("SIGTERM"));
+  });
 await Promise.all(
   checks.map(
     (name) =>
@@ -66,6 +86,7 @@ await Promise.all(
       }),
   ),
 );
+remember?.(stopped ? "stopped" : failed.length ? "failed" : "passed");
 if (failed.length) {
   process.exitCode = 1;
   console.log("Failed: " + failed.join(", "));

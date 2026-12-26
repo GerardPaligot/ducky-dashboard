@@ -8,6 +8,7 @@ import { testFiles } from "./choose.mjs";
 import { full } from "./full.mjs";
 import { root } from "./git.mjs";
 import { limit } from "./processes.mjs";
+import { unlessPassed } from "./unless-passed.mjs";
 
 // /usr/bin/git of Apple looks for the real Git at each call, which costs more than
 // most calls. Without a real one, the tests use the PATH as it is.
@@ -82,4 +83,6 @@ async function run() {
   return code ? "failed" : "passed";
 }
 
-await (everything ? full("tests", run) : run());
+if (!everything) await run();
+// With an option, it can be some of the tests.
+else await (given.length ? full : unlessPassed)("tests", run);

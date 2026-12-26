@@ -35,6 +35,8 @@ export function world() {
   "diff --name-only -z --no-renames ba5e0000") cat "${at("changed")}" ;;
   "ls-files -z --others --exclude-standard") cat "${at("new")}" ;;
   "rev-parse --path-format=absolute --git-common-dir") echo "${at("repository")}" ;;
+  "ls-files -z --cached --others --exclude-per-directory=.gitignore")
+    find . \\( -name node_modules -o -name .git \\) -prune -o \\( -type f -o -type l \\) -print0 ;;
   *) exit 1 ;;
 esac
 `,
@@ -70,7 +72,7 @@ esac
           cpSync(join(root, from, name), join(app, from, name));
     write(".git");
     write("package.json", '{ "type": "module" }');
-    mkdirSync(join(app, "node_modules"));
+    write("node_modules/.package-lock.json", "{}");
     symlinkSync(join(root, "node_modules/tsx"), join(app, "node_modules/tsx"));
     const command = (script: string, args: string[]) => [
       join(app, "scripts", script),
