@@ -1,59 +1,117 @@
 import "../testing/setup.ts";
-import { folder } from "../testing/folder.ts";
+import { world } from "./app.fixture.ts";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
-import { test, type TestContext } from "node:test";
-import { fileURLToPath } from "node:url";
+import { test } from "node:test";
 
-const script = fileURLToPath(new URL("check.mjs", import.meta.url));
+const everything = ["build", "format", "test", "types"];
+const tests = [
+  "server/plans.test.ts",
+  "server/plans-late.test.ts",
+  "server/tasks.test.ts",
+  "server/deep/plans-other.test.ts",
+  "shared/lists.test.ts",
+];
 
-// Runs the script with an npm that records each check and fails the given ones.
-function check(t: TestContext, names: string[], failing: string[] = []) {
-  const bin = folder("check");
-  t.after(() => rmSync(bin, { recursive: true }));
-  const log = join(bin, "log");
-  writeFileSync(
-    join(bin, "npm"),
-    `#!/bin/sh
-for name; do :; done
-echo "$name" >> "${log}"
-case " ${failing.join(" ")} " in
-  *" $name "*) echo "Problem in $name" >&2; exit 2 ;;
-esac
-`,
-    { mode: 0o755 },
-  );
-  const { status, stdout, stderr } = spawnSync(
-    process.execPath,
-    [script, ...names],
-    {
-      encoding: "utf8",
-      env: { ...process.env, PATH: bin + ":" + process.env.PATH },
-    },
-  );
-  const ran = existsSync(log) ? readFileSync(log, "utf8") : "";
-  return {
-    status,
-    stdout,
-    stderr,
-    ran: ran.split("\n").filter(Boolean).sort(),
-  };
+function repository(given: Parameters<ReturnType<typeof world>["git"]>[0]) {
+  const f = world();
+  for (const name of tests) f.write(name);
+  f.git(given);
+  return f;
 }
 
-test("Without a name, every check runs and passes", (t) => {
-  const { status, stdout, ran } = check(t, []);
+test("The short check runs the changed tests and those next to the changed code", () => {
+  const f = repository({
+    // A test that is gone cannot run.
+    changed: ["shared/lists.test.ts", "server/gone.test.ts", "README.md"],
+    untracked: ["server/plans.ts"],
+  });
+  const { status, stdout } = f.run("check.mjs", []);
   assert.equal(status, 0);
-  assert.deepEqual(ran, ["build", "format", "test", "types"]);
+  const chosen = [
+    "server/plans-late.test.ts",
+    "server/plans.test.ts",
+    "shared/lists.test.ts",
+  ];
+  assert.deepEqual(f.ran(), [
+    "build",
+    "format",
+    "test -- " + chosen.join(" "),
+    "types",
+  ]);
+  assert.match(stdout, /^3 of 5 test files .* since ba5e000\. CI runs the oth/);
+  for (const name of chosen)
+    assert.match(stdout, new RegExp(`^  ${name}$`, "m"));
+});
+
+test("A change without a test next to it runs none", () => {
+  const f = repository({ changed: ["docs/guide.md", "browser/App.tsx"] });
+  const { status, stdout } = f.run("check.mjs", []);
+  assert.equal(status, 0);
+  assert.deepEqual(f.ran(), ["build", "format", "types"]);
+  assert.match(stdout, /^0 of 5 test files/);
+});
+
+test("The fixture of a test runs that test, and the others that import it", () => {
+  const f = repository({ changed: ["server/plans.fixture.ts"] });
+  f.write("shared/lists.test.ts", 'import "../server/plans.fixture.ts";');
+  const { stdout } = f.run("check.mjs", []);
+  assert.match(stdout, /^3 of 5 test files/);
+  assert.match(stdout, /^  shared\/lists\.test\.ts$/m);
+});
+
+for (const name of [
+  "package.json",
+  "package-lock.json",
+  "scripts/check.mjs",
+  "scripts/app.fixture.ts",
+  "testing/setup.ts",
+  "server/fixture.ts",
+  "server/services.fixture.ts",
+])
+  test(`A change of ${name} runs every test, and says why`, () => {
+    const f = repository({ changed: ["server/plans.ts", name] });
+    const { status, stdout } = f.run("check.mjs", []);
+    assert.equal(status, 0);
+    assert.deepEqual(f.ran(), everything);
+    assert.match(
+      stdout,
+      new RegExp(`^Every test runs, because ${name} changed`),
+    );
+  });
+
+test("Without an answer from Git, every test runs", () => {
+  const f = repository({ changed: ["server/plans.ts"] });
+  f.noGit();
+  const { stdout } = f.run("check.mjs", []);
+  assert.deepEqual(f.ran(), everything);
+  assert.match(stdout, /^Every test runs, because Git cannot compare/);
+});
+
+test("In the folder of a release, every test runs", () => {
+  // This Git answers for a repository around the folder.
+  const f = repository({ changed: ["server/plans.ts"] });
+  rmSync(join(f.app, ".git"));
+  const { stdout } = f.run("check.mjs", []);
+  assert.deepEqual(f.ran(), everything);
+  assert.match(stdout, /^Every test runs, because this folder is not/);
+});
+
+test("`all` runs everything, whatever changed", () => {
+  const f = repository({ changed: ["README.md"] });
+  const { status, stdout } = f.run("check.mjs", ["all"]);
+  assert.equal(status, 0);
+  assert.deepEqual(f.ran(), everything);
   assert.doesNotMatch(stdout, /fail/i);
 });
 
-test("Each failed check is named, and the others still run", (t) => {
-  const names = ["types", "build", "format"];
-  const { status, stdout, ran } = check(t, names, ["types", "format"]);
+test("Each failed check is named, and the others still run", () => {
+  const f = world();
+  f.npm(["types", "format"]);
+  const { status, stdout } = f.run("check.mjs", ["types", "build", "format"]);
   assert.equal(status, 1);
-  assert.deepEqual(ran, ["build", "format", "types"]);
+  assert.deepEqual(f.ran(), ["build", "format", "types"]);
   assert.match(stdout, /^ok   build$/m);
   for (const name of ["types", "format"]) {
     assert.match(stdout, new RegExp(`^FAIL ${name}$`, "m"));
@@ -63,9 +121,10 @@ test("Each failed check is named, and the others still run", (t) => {
   assert.doesNotMatch(stdout, /^Failed: .*build/m);
 });
 
-test("An unknown name is refused before any check runs", (t) => {
-  const { status, stderr, ran } = check(t, ["types", "typos"]);
+test("An unknown name is refused before any check runs", () => {
+  const f = world();
+  const { status, stderr } = f.run("check.mjs", ["types", "typos"]);
   assert.equal(status, 1);
   assert.match(stderr, /typos/);
-  assert.deepEqual(ran, []);
+  assert.deepEqual(f.ran(), []);
 });

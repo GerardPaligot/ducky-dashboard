@@ -1,21 +1,48 @@
-// Runs every check at once, or only the named ones: `npm run check -- types build`.
-// Prints one line for each, and output only for failures.
+// The short check: the format, the types, the build and the tests near the change.
+// `npm run check -- all` runs every test, and `npm run check -- types build` only these
+// two. Prints one line for each check, and output only for failures.
 import { execFile } from "node:child_process";
+import { nearChanges } from "./choose.mjs";
 
-const all = ["format", "types", "test", "build"];
+const names = ["format", "types", "test", "build"];
 const given = process.argv.slice(2);
-const unknown = given.filter((name) => !all.includes(name));
+// `npm test` gets the options, and refuses those that it does not know.
+const options = given.filter((arg) => arg.startsWith("-"));
+const named = given.filter((arg) => !arg.startsWith("-"));
+const unknown = named.filter((name) => ![...names, "all"].includes(name));
 if (unknown.length) {
-  console.error(`Unknown: ${unknown.join(", ")}. Use ${all.join(", ")}.`);
+  console.error(
+    `Unknown: ${unknown.join(", ")}. Use all, ${names.join(", ")}.`,
+  );
   process.exit(1);
 }
-const checks = given.length ? given : all;
+
+let checks = named.length && !named.includes("all") ? named : names;
+let tests = [];
+if (!named.length) {
+  const near = nearChanges();
+  if (near.why) console.log(`Every test runs, because ${near.why}.`);
+  else {
+    tests = near.tests;
+    if (!tests.length) checks = names.filter((name) => name !== "test");
+    console.log(
+      [
+        `${tests.length} of ${near.all.length} test files are near what changed since ${near.base.slice(0, 7)}. CI runs the others and the proofs.`,
+        ...tests,
+      ].join("\n  "),
+    );
+  }
+}
+
 const failed = [];
 await Promise.all(
   checks.map(
     (name) =>
       new Promise((resolve) => {
-        execFile("npm", ["run", "--silent", name], (error, stdout, stderr) => {
+        const more = name === "test" ? [...options, ...tests] : [];
+        const args = ["run", "--silent", name];
+        if (more.length) args.push("--", ...more);
+        execFile("npm", args, (error, stdout, stderr) => {
           console.log((error ? "FAIL " : "ok   ") + name);
           if (error) {
             failed.push(name);

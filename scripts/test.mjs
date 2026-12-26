@@ -3,7 +3,8 @@ import { execFileSync, spawn } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { availableParallelism, constants } from "node:os";
 import { delimiter, dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { testFiles } from "./choose.mjs";
+import { root } from "./git.mjs";
 
 // /usr/bin/git of Apple looks for the real Git at each call, which costs more than
 // most calls. Without a real one, the tests use the PATH as it is.
@@ -20,9 +21,7 @@ function realGit() {
 
 const given = process.argv.slice(2);
 const everything = !given.some((arg) => !arg.startsWith("-"));
-const files = everything
-  ? [...given, "{browser,deploy,scripts,server,shared,testing}/**/*.test.ts"]
-  : given;
+const files = everything ? [...given, testFiles] : given;
 // More files at once are hardly faster, and leave no core for the owner.
 const together = Math.min(Math.max(availableParallelism() - 1, 1), 6);
 // Only a full run needs its own folder, and plain Node takes time to load TypeScript.
@@ -46,7 +45,7 @@ const tests = spawn(
     ...["--test", `--test-concurrency=${together}`, ...files],
   ],
   {
-    cwd: fileURLToPath(new URL("..", import.meta.url)),
+    cwd: root,
     stdio: "inherit",
     env: {
       ...process.env,

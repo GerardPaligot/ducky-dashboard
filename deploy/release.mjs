@@ -174,6 +174,7 @@ function build({ commit, date, files, unpack = ["-x"] }) {
       npm("ci", "--prefer-offline", "--no-audit", "--no-fund"),
     );
     attempt("check", "The checks or the build failed for", () => {
+      // Without Git in this folder, it runs every test.
       npm("run", "check");
       npm("prune", "--omit=dev", "--no-audit", "--no-fund");
       writeFileSync(join(draft, "release.json"), JSON.stringify({ date }));
