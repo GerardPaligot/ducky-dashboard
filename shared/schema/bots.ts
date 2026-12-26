@@ -1,7 +1,13 @@
 import { z } from "zod";
+import { designs } from "../designs.ts";
 import { accountId } from "./accounts.ts";
 import { resourceId, text } from "./basics.ts";
-import { instructionLimit, instructions, launchSettings } from "./launch.ts";
+import {
+  format,
+  instructionLimit,
+  instructions,
+  launchSettings,
+} from "./launch.ts";
 import { canPost, profiles } from "./profiles.ts";
 import { orchestratorId } from "./tools.ts";
 
@@ -58,14 +64,22 @@ const fields = z.strictObject({
   // Whether it can create and edit issues on GitHub, each after a yes of the owner.
   // Only for the job that talks about the project. Absent means no.
   createsIssues: z.boolean().optional(),
+  // How it writes a design. Only for the job that designs. Absent means the default one.
+  format: format.optional(),
 });
 
 const fitsJob = ({
   job,
   comments,
   createsIssues,
-}: Pick<z.infer<typeof fields>, "job" | "comments" | "createsIssues">) =>
-  (!comments || canPost(job)) && (!createsIssues || job === "project-chat");
+  format,
+}: Pick<
+  z.infer<typeof fields>,
+  "job" | "comments" | "createsIssues" | "format"
+>) =>
+  (!comments || canPost(job)) &&
+  (!createsIssues || job === "project-chat") &&
+  (!format || designs(job));
 
 // A deleted bot keeps its name and picture for the agents that it started.
 export const bot = fields.extend({ deleted: z.boolean().optional() });

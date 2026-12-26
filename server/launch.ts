@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import { botProblem } from "../shared/bots.ts";
 import { chatJob, onlyFromProject } from "../shared/chat.ts";
 import { isFixing } from "../shared/conflicts.ts";
+import { fillFile } from "../shared/designs.ts";
 import {
   accountFor,
   authorReasons,
@@ -21,6 +22,7 @@ import { type AuthorOffer } from "../shared/schema/conflicts.ts";
 import {
   approvedLaunch,
   conflictLimit,
+  promptLimit,
   type ApprovedLaunch,
   type Assignment,
   type NextSteps,
@@ -67,7 +69,7 @@ import { type Projects, type Services } from "./services.ts";
 import { explain } from "./sources/problems.ts";
 import { type Bots } from "./storage/bots.ts";
 import { type Workflows } from "./storage/workflows.ts";
-import { alone, busy, findWorktree } from "./worktrees.ts";
+import { alone, busy, findDesigned, findWorktree } from "./worktrees.ts";
 
 const trackerServices = { asana: "Asana", github: "GitHub" } as const;
 
@@ -294,7 +296,23 @@ export type Planning = {
   sending?: number[];
   // When the owner clicked.
   askedAt?: string;
+  // Only for the design of a task. No other start may have a part in one.
+  design?: {
+    // The file, for the prompt.
+    file: string;
+    // For the designer: the launch of its builder, which gets the same branch.
+    branchOf?: string;
+    // For the designer: keeps the design with its launch. The answer undoes it.
+    keep?: () => () => void;
+    // For the builder: why this is not the design that the owner approved.
+    refuse?: () => Promise<string | undefined>;
+  };
 };
+
+export const stepIds = ({ open, review, fix, conflicts }: NextSteps) => [
+  ...[open, ...(review ?? []), fix].flatMap((step) => step?.requestId ?? []),
+  ...(conflicts?.requestIds ?? []),
+];
 
 const newSteps = "The workflow changed. Check the next steps again.";
 
@@ -378,6 +396,10 @@ export async function launch(
     prompt,
   } = request;
   if (profile === chatJob) return error(400, onlyFromProject);
+  if (request.design && !planning.design)
+    return error(400, "Start a design from the form of a task.");
+  // It shares the worktree of its designer.
+  const builds = !!request.design && request.design.kind !== "write";
   const project = findLinked(projects, catalog, projectId);
   if ("status" in project) return project;
   const source = catalog.sources.find(
@@ -415,7 +437,7 @@ export async function launch(
       400,
       "Send the findings of a pull request to the agent that wrote it.",
     );
-  if (worktreeId && (existingAgentId || !prNumber))
+  if (worktreeId && (existingAgentId || !(prNumber || builds)))
     return error(
       400,
       "Only a new agent on a pull request can share a worktree.",
@@ -434,17 +456,11 @@ export async function launch(
         400,
         "Only a new agent that writes code from a task can follow the workflow.",
       );
-    const idsOf = ({ open, review, fix, conflicts }: NextSteps) => [
-      ...[open, ...(review ?? []), fix].flatMap(
-        (step) => step?.requestId ?? [],
-      ),
-      ...(conflicts?.requestIds ?? []),
-    ];
     const { conflicts } = request.workflow;
     if (conflicts && conflicts.requestIds.length !== conflictLimit)
       return error(400, "Check the launch options and instructions.");
-    const ids = idsOf(request.workflow);
-    const others = workflows.runs().flatMap(({ next }) => idsOf(next));
+    const ids = stepIds(request.workflow);
+    const others = workflows.runs().flatMap(({ next }) => stepIds(next));
     if (
       new Set([requestId, ...ids]).size <= ids.length ||
       others.some((id) => ids.includes(id)) ||
@@ -578,14 +594,18 @@ export async function launch(
   // The robot comments that the message names.
   let sent = checked && toSend(checked.found);
   const open = sent?.map((t) => t.id);
-  const expected = launchPrompt(request, {
-    ...data,
-    findings: open && [{ url: pr!.url, open, requestId }],
-    prs: pr ? [pr] : [],
-    agents: [],
-    issues: [],
-    projects: [project],
-  });
+  const expected = launchPrompt(
+    // The prompt says itself that a builder has the worktree of its designer.
+    builds ? { ...request, worktreeId: undefined } : request,
+    {
+      ...data,
+      findings: open && [{ url: pr!.url, open, requestId }],
+      prs: pr ? [pr] : [],
+      agents: [],
+      issues: [],
+      projects: [project],
+    },
+  );
   if (planning.workflow) {
     // Only Ducky filled in the approved prompt. An update can word it in another way.
     if (findings && open!.join() !== planning.sending?.join())
@@ -596,6 +616,13 @@ export async function launch(
       findings
         ? changed
         : "The prompt would now be different. Refresh the task and review it.",
+    );
+  // The owner cannot shorten it any more when the builder starts.
+  const excess = expected.length - promptLimit.project;
+  if (planning.check && request.design?.kind === "without" && excess > 0)
+    return error(
+      400,
+      `The direction is ${excess} characters too long for the prompt of the builder, which gets it if there is no design. Shorten it, then try again.`,
     );
   if (comments) {
     let problem = "";
@@ -634,7 +661,7 @@ export async function launch(
   }
   const problem = await validateModel(orchestrator, request, account);
   if (problem) return problem;
-  if (planning.check) return { status: 200, body: {} };
+  if (planning.check) return { status: 200, body: { title } };
   const shared =
     worktreeId ??
     catalog.agents.find((a) => a.id === existingAgentId)?.workspace.id;
@@ -767,6 +794,13 @@ export async function launch(
       projects.allAssignments().filter((a) => a.requestId !== requestId);
     const input = {
       ...request,
+      ...(planning.design && {
+        prompt: fillFile(
+          // The owner saw the prompt with a design, so nothing else has this one.
+          request.design!.kind === "without" ? expected : prompt,
+          planning.design.file,
+        ),
+      }),
       account: account!,
       title:
         (taskId ? taskLabel(taskId) : "PR #" + prNumber) +
@@ -838,20 +872,33 @@ export async function launch(
       });
     } else if (worktreeId) {
       const find = async () => {
-        const found = await findWorktree(
-          await directory(),
-          project.sourceId,
-          pr!,
-          request.orchestrator,
-          others(),
-          projects.publications(),
-        );
+        const current = await directory();
+        const found = await (pr
+          ? findWorktree(
+              current,
+              project.sourceId,
+              pr,
+              request.orchestrator,
+              others(),
+              projects.publications(),
+            )
+          : findDesigned(
+              current,
+              project.sourceId,
+              launchBranch(requestId),
+              request.orchestrator,
+              others(),
+              projects.publications(),
+            ));
         if ("reason" in found)
           throw new NotStarted("Nothing was started. " + found.reason);
         if (found.id !== worktreeId)
           throw new NotStarted(
             "Nothing was started. The branch is in another worktree now.",
           );
+        // Last, because not every tool calls `ready` before it starts the agent.
+        const refusal = await planning.design?.refuse?.();
+        if (refusal) throw new NotStarted(refusal);
         return found;
       };
       const { handle, agents } = await find();
@@ -873,7 +920,7 @@ export async function launch(
         orchestrator.launch(
           ref,
           base,
-          launchBranch(requestId),
+          launchBranch(planning.design?.branchOf ?? requestId),
           input,
           async () => {
             await checkAuthor();
@@ -901,6 +948,7 @@ export async function launch(
       revision,
       existingAgentId,
       worktreeId,
+      branchOf: planning.design?.branchOf,
       previousUpdate,
       agentsBefore,
       createdAt: new Date().toISOString(),
@@ -918,15 +966,15 @@ export async function launch(
     };
     if (!projects.reserve(record, digest))
       return replay() ?? error(409, "Refresh the launch history.");
-    const forget =
-      request.workflow &&
-      workflows.add({
-        ...{ id: requestId, projectId, taskId: taskId!, title },
-        botId: request.bot?.id,
-        createdAt: record.createdAt,
-        next: request.workflow,
-        state: { kind: "waiting", step: "code" },
-      });
+    const forget = request.workflow
+      ? workflows.add({
+          ...{ id: requestId, projectId, taskId: taskId!, title },
+          botId: request.bot?.id,
+          createdAt: record.createdAt,
+          next: request.workflow,
+          state: { kind: "waiting", step: "code" },
+        })
+      : planning.design?.keep?.();
     try {
       const { account: used, ...launched } = await start();
       const confirmed: Assignment = {

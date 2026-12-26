@@ -9,12 +9,16 @@ import {
   launch as sendLaunch,
   launchNotice,
   refreshAccounts,
+  startDesign,
 } from "../lib/launch.ts";
 import { usePlanning } from "../lib/plans.ts";
 import { type Popup } from "../lib/popup.ts";
 import { projectFor, taskEntry, toolsOf } from "../lib/work.ts";
+import { type ApprovedLaunch } from "../../shared/schema/launch.ts";
 import { inProject } from "../../shared/tasks.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
+
+type Start = { request: ApprovedLaunch; build?: ApprovedLaunch };
 
 // Starts an agent in a project, now or later.
 function Launch(draft: Draft) {
@@ -30,15 +34,21 @@ function Launch(draft: Draft) {
   const launching = useMutation({
     mutationKey: holding("launch"),
     retry: false,
-    mutationFn: sendLaunch,
-    onSuccess(launched, value) {
+    // With `build`, the agent writes the design of that launch.
+    mutationFn: ({ request, build }: Start) =>
+      build ? startDesign(request, build) : sendLaunch(request),
+    onSuccess(launched, { request, build }) {
       finish();
-      const task = here && ducky.tasks.find((t) => t.id === value.taskId);
+      const task = here && ducky.tasks.find((t) => t.id === request.taskId);
       if (task && !gone.current) open(taskEntry(task));
       report(
         launchNotice(
           launched,
-          value.existingAgentId ? "Sent to agent" : undefined,
+          build
+            ? "Design started"
+            : request.existingAgentId
+              ? "Sent to agent"
+              : undefined,
         ),
       );
     },
@@ -47,6 +57,7 @@ function Launch(draft: Draft) {
   });
   if (!project) return null;
   const { error, variables } = launching;
+  const sent = variables?.request;
   const view = elsewhere ? data : ducky.shown;
   return (
     <>
@@ -75,24 +86,25 @@ function Launch(draft: Draft) {
               condition,
               replaces: plan?.id,
             });
-          else if (!isHeld("launch")) launching.mutate(request);
+          else if (!isHeld("launch")) launching.mutate({ request });
+        }}
+        submitDesign={(request, build) => {
+          if (!isHeld("launch")) launching.mutate({ request, build });
         }}
         cancel={close}
       />
       {error && (
         <p role="alert" className="failed">
           {error.message} Check{" "}
-          {variables
-            ? orchestratorNames[variables.orchestrator]
-            : "the agent tool"}{" "}
+          {sent ? orchestratorNames[sent.orchestrator] : "the agent tool"}{" "}
           before retrying.
         </p>
       )}
       {launching.isPending && (
         <p role="status">
-          {variables?.existingAgentId
+          {sent?.existingAgentId
             ? "Sending to agent…"
-            : variables?.worktreeId
+            : sent?.worktreeId
               ? "Starting agent…"
               : "Creating worktree and starting agent…"}
         </p>

@@ -1228,3 +1228,19 @@ test("Orca lists the local worktrees of one repository and removes one by its pa
   f.state.down = notInstalled();
   assert.deepEqual(await tool.worktrees(f.root), []);
 });
+
+test("Orca opens a file in its worktree and brings the owner there", async () => {
+  const asked: string[][] = [];
+  const tool = createOrca(async (args) => {
+    asked.push(args);
+    return {};
+  });
+  await tool.openFile!("/ducky-test/one", "specs/plan.md");
+  assert.deepEqual(asked, [
+    [
+      ...["file", "open", "specs/plan.md"],
+      ...["--worktree", "path:/ducky-test/one", "--focus"],
+    ],
+  ]);
+  assert.equal(createPaseo(async () => ({})).openFile, undefined);
+});

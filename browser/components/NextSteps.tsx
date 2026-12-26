@@ -20,6 +20,7 @@ import {
   stepsAfter,
   workflowOf,
 } from "../../shared/workflows.ts";
+import { fileBlank } from "../../shared/designs.ts";
 import { read } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useCommenter } from "./Commenter.tsx";
@@ -198,7 +199,7 @@ function Step({
   );
 }
 
-const names: string[] = Object.values(blanks);
+const names: string[] = [...Object.values(blanks), fileBlank];
 
 // Marks what Ducky fills in later.
 export const Blanks = ({ text }: { text: string }) =>

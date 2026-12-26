@@ -1,10 +1,11 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Copy } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { agentAnswer, type AgentAnswer } from "../../shared/schema/answers.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
 import { read } from "../lib/connection.ts";
+import { useCopy } from "../lib/copy.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { Markdown } from "./Markdown.tsx";
 
@@ -44,7 +45,7 @@ function Message({ text }: { text: string }) {
 }
 
 export function Answer({ agent }: { agent: Agent }) {
-  const { notify, readAt, report } = useDucky();
+  const { readAt } = useDucky();
   const { id, status, updatedAt } = agent;
   const tool = orchestratorNames[agent.orchestrator];
   const working = status === "running" || status === "waiting";
@@ -62,11 +63,7 @@ export function Answer({ agent }: { agent: Agent }) {
       }),
   });
   const text = answer.data?.text;
-  const copying = useMutation({
-    mutationFn: (value: string) => navigator.clipboard.writeText(value),
-    onSuccess: () => report("Answer copied"),
-    onError: () => notify("This browser did not allow the copy.", true),
-  });
+  const copy = useCopy("Answer copied");
   // A failure or a partial read still shows, because a message may exist.
   if (answer.isSuccess && !text && answer.data.whole) return null;
   return (
@@ -74,10 +71,7 @@ export function Answer({ agent }: { agent: Agent }) {
       <h2>
         Last message
         {text && (
-          <button
-            className="textbtn ml-auto"
-            onClick={() => copying.mutate(text)}
-          >
+          <button className="textbtn ml-auto" onClick={() => copy(text)}>
             <Copy /> Copy
           </button>
         )}

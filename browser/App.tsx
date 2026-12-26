@@ -113,9 +113,9 @@ export function App() {
     setTaskId(id);
   }
   function open(asked: Entry) {
-    // A workflow is shown on its task.
+    // A workflow or a design is shown on its task.
     const followed =
-      asked.kind === "Workflow" &&
+      (asked.kind === "Workflow" || asked.kind === "Design") &&
       [...tasks, ...data.tasks].find((t) => t.id === asked.value.taskId);
     const entry = followed ? taskEntry(followed) : asked;
     const task = entry.kind === "Task" ? entry.value.id : undefined;

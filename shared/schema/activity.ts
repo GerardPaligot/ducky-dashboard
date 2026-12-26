@@ -12,6 +12,7 @@ export const activityKind = z.enum([
   "pr-approved",
   "pr-merged",
   "pr-closed",
+  "design-ready",
   "task-added",
   "plan-started",
   "plan-attention",

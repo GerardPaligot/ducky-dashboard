@@ -11,6 +11,7 @@ import { useDucky } from "../lib/ducky.ts";
 import { type Popup } from "../lib/popup.ts";
 import { agentEntry } from "../lib/work.ts";
 import { canCreateIssues, chatJob } from "../../shared/chat.ts";
+import { designs } from "../../shared/designs.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
 import { profileOf } from "../../shared/schema/profiles.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
@@ -135,6 +136,12 @@ function Details({ project, bot }: { project: DuckyProject; bot: Bot }) {
         <>
           <h3>Instructions</h3>
           <pre>{bot.instructions}</pre>
+        </>
+      )}
+      {designs(bot.job) && (
+        <>
+          <h3>Format of the design</h3>
+          {bot.format ? <pre>{bot.format}</pre> : <p>The default format.</p>}
         </>
       )}
       <h3>

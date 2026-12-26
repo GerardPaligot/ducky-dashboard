@@ -2,7 +2,7 @@
 
 In a project, a [bot](bots.md) fills the form. A run outside any project asks for a job, and starts from the defaults of the browser. A refresh never changes a field.
 
-`browser/components/NewAgent.tsx` holds the state of the form and builds the request. Each part of the dialog has its own component: `Who`, `Team`, `LaunchDetails`, `LaunchNotes` and `Prompts`. `reasons` lists all that can prevent a start, in order. The first that applies turns the main button off and is shown next to it, so a new rule is a new line there. What the owner must read before a start goes in `LaunchNotes`, never in Details, which is closed.
+`browser/components/NewAgent.tsx` holds the state of the form and builds the request. Each part of the dialog has its own component: `Who`, `DesignStep`, `Team`, `LaunchDetails`, `LaunchNotes` and `Prompts`. `reasons` lists all that can prevent a start, in order. The first that applies turns the main button off and is shown next to it, so a new rule is a new line there. What the owner must read before a start goes in `LaunchNotes`, never in Details, which is closed.
 
 1. The page builds the prompt with `shared/launch.ts` and shows it.
 2. `server/launch.ts` rebuilds it and refuses a mismatch. `server/runs.ts` starts the runs of **Run with dstack** and **Investigate with dstack**.
@@ -10,4 +10,5 @@ In a project, a [bot](bots.md) fills the form. A run outside any project asks fo
    - A new agent on a pull request can share the worktree that has its branch. `server/worktrees.ts` finds it for the form, and checks it again before the start.
    - `alone` runs one start at a time in each shared checkout, for a new agent and for a reused one. The tools list a new agent late, so `occupied` in `shared/launch.ts` also counts recent launches.
    - The branch of a shared Orca worktree has the launch ID of another agent. If a launch there is not confirmed, Ducky links it to the only agent that appeared in the worktree within five minutes.
+   - The builder of a [design](designs.md) works in the worktree of its designer. Only `server/designs.ts` can start these two launches, and the usual routes refuse them.
 4. The launch is confirmed. Without an answer it stays `uncertain` and is never repeated.

@@ -21,6 +21,7 @@ import { type Route } from "../route.ts";
 import { read } from "../state.ts";
 import { withChats } from "./chats.ts";
 import { clear } from "./cleared.ts";
+import { shownDesigns } from "./designs.ts";
 import { marks } from "./finished.ts";
 import { tasksOf, withOutage } from "./projects.ts";
 
@@ -83,6 +84,7 @@ function overview(): Snapshot {
   return {
     ...data,
     csrf: "demo",
+    designs: shownDesigns(data),
     agents,
     findings: findingsIn(data),
     fixes: fixesOf(data.prs, data),
