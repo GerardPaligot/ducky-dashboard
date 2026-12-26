@@ -309,13 +309,25 @@ async function serve(
     });
   };
   const find = async (id: string) => (await findAll(id))[0];
+  // The answer about one linked project.
+  const listOf = async (projectId: string) => {
+    const response = await fetch(
+      `${origin}/api/projects/${projectId}/worktrees`,
+    );
+    const body = await response.json();
+    return {
+      status: response.status,
+      error: body.error as string | undefined,
+      worktrees: response.ok ? worktreeList.parse(body).worktrees : [],
+    };
+  };
   const sizes = async () => {
     const response = await fetch(origin + "/api/worktrees/sizes");
     return worktreeSizes.parse(await response.json());
   };
   const remove = (request: WorktreeRemoval) =>
     post("worktrees/remove", request);
-  return { post, list, find, findAll, sizes, remove };
+  return { post, list, listOf, find, findAll, sizes, remove };
 }
 
 const confirm = ({ id, head, group }: Worktree): WorktreeRemoval => ({
@@ -1471,3 +1483,169 @@ test("A removal reads the pull request again", async (t) => {
   assert.match(body.error, /pull request is still open/);
   kept(f, path);
 });
+
+// Two projects with the same name, each with its own repository and page.
+function neighbours() {
+  const f = fixture();
+  const other = join(f.tmp, "other");
+  mkdirSync(other);
+  f.git(other, "init", "-q", "-b", "main");
+  f.git(other, "remote", "add", "origin", "git@github.com:example/other.git");
+  f.commit(other);
+  f.paseo.projects.push({
+    projectId: "other",
+    name: "App",
+    kind: "git",
+    path: other,
+  });
+  const dbPath = join(f.tmp, "db.sqlite");
+  const [mine, theirs] = link(
+    dbPath,
+    [
+      { sourceId: f.root, repository: "example/app", id: "7" },
+      { sourceId: other, repository: "example/other", id: "8" },
+    ].map(({ sourceId, repository, id }) => ({
+      ...{ sourceId, repository, workspaceId: sourceId },
+      ...{ name: "App", workspaceName: "Base" },
+      tasks: { tracker: "asana", kind: "project", id },
+    })),
+  );
+  return { ...f, other, dbPath, mine: mine.id, theirs: theirs.id };
+}
+
+const paths = (worktrees: Worktree[]) => worktrees.map((w) => w.id).sort();
+
+test(
+  "A project lists its own worktrees, and does not wait for the others",
+  { timeout: 30_000 },
+  async (t) => {
+    const f = neighbours();
+    const topic = f.add("topic");
+    const outer = f.add("outer");
+    const inner = join(outer, "ignored", "inner");
+    f.git(f.other, "worktree", "add", "-q", "-b", "inner", inner);
+    const { readPublished } = createSources(f.github.run);
+    let answer = () => {};
+    const silent = new Promise<void>((resolve) => (answer = resolve));
+    t.after(() => answer());
+    const asked: string[] = [];
+    const { list, listOf, remove } = await serve(
+      t,
+      f,
+      [f.root, f.other],
+      f.dbPath,
+      {
+        readPublished: async (repository, wanted) => {
+          asked.push(repository);
+          if (repository === "example/other") await silent;
+          return readPublished(repository, wanted);
+        },
+      },
+    );
+    const mine = await listOf(f.mine);
+    assert.deepEqual(paths(mine.worktrees), [f.root, outer, topic].sort());
+    assert.deepEqual(asked, ["example/app"]);
+    assert.deepEqual(
+      mine.worktrees.filter((w) => w.main).map((w) => w.id),
+      [f.root],
+    );
+    // The quick list still covers every project.
+    const around = mine.worktrees.find((w) => w.id === outer)!;
+    assert.equal(around.group, "kept");
+    assert.match(around.note ?? "", /inside it/);
+    assert.equal((await remove(confirm(around))).status, 409);
+    assert.ok(existsSync(inner));
+
+    // The check of every project still waits, and that of this one does not.
+    const all = list();
+    assert.equal((await listOf(f.mine)).worktrees.length, 3);
+    answer();
+    const { worktrees } = await all;
+    assert.equal(worktrees.length, 5);
+    assert.deepEqual(
+      new Set(worktrees.map((w) => w.project)),
+      new Set(["App"]),
+    );
+    const theirs = await listOf(f.theirs);
+    assert.deepEqual(paths(theirs.worktrees), [f.other, inner].sort());
+    for (const w of theirs.worktrees) assert.deepEqual(w.sourceIds, [f.other]);
+  },
+);
+
+test("A project whose worktrees cannot be listed gives the reason, not an empty list", async (t) => {
+  const f = neighbours();
+  f.add("topic");
+  const { listOf } = await serve(t, f, [f.root, f.other], f.dbPath);
+  rmSync(join(f.other, ".git"), { recursive: true });
+  const failed = await listOf(f.theirs);
+  assert.equal(failed.status, 502);
+  assert.match(failed.error ?? "", /could not list its worktrees/);
+  assert.equal((await listOf(f.mine)).worktrees.length, 2);
+
+  f.paseo.down = f.orca.down = true;
+  const silent = await listOf(f.mine);
+  assert.equal(silent.status, 502);
+  assert.match(silent.error ?? "", /could not check Paseo and Orca/);
+  assert.equal((await listOf(crypto.randomUUID())).status, 404);
+});
+
+test("Two projects of one repository list the same worktrees and name each other", async (t) => {
+  const f = fixture();
+  const topic = f.add("topic");
+  f.paseo.projects.push({
+    projectId: "topic",
+    name: "Topic",
+    kind: "git",
+    path: topic,
+  });
+  const dbPath = join(f.tmp, "db.sqlite");
+  const linked = link(
+    dbPath,
+    [f.root, topic].map((sourceId, i) => ({
+      ...{ sourceId, workspaceId: sourceId, repository: "example/app" },
+      ...{ name: "App", workspaceName: "Base" },
+      tasks: { tracker: "asana", kind: "project", id: String(7 + i) },
+    })),
+  );
+  const { listOf } = await serve(t, f, [f.root, topic], dbPath);
+  for (const { id } of linked) {
+    const { worktrees } = await listOf(id);
+    assert.deepEqual(paths(worktrees), [f.root, topic].sort());
+    for (const { sourceIds } of worktrees)
+      assert.deepEqual([...sourceIds].sort(), [f.root, topic].sort());
+  }
+});
+
+test(
+  "A check that began before a removal is not the answer after it",
+  { timeout: 30_000 },
+  async (t) => {
+    const f = fixture();
+    const path = f.add("topic");
+    const { readPublished } = createSources(f.github.run);
+    let waiting: Promise<void> | undefined;
+    let reached = () => {};
+    const { find, list, remove } = await serve(t, f, undefined, undefined, {
+      readPublished: async (...asked) => {
+        const wait = waiting;
+        waiting = undefined;
+        if (wait) {
+          reached();
+          await wait;
+        }
+        return readPublished(...asked);
+      },
+    });
+    const row = await find(path);
+    let answer = () => {};
+    waiting = new Promise((resolve) => (answer = resolve));
+    t.after(() => answer());
+    const started = new Promise<void>((resolve) => (reached = resolve));
+    const before = list();
+    await started;
+    assert.equal((await remove(confirm(row))).status, 200);
+    assert.deepEqual(paths((await list()).worktrees), [f.root]);
+    answer();
+    assert.equal((await before).worktrees.length, 2);
+  },
+);

@@ -13,6 +13,8 @@ const browser = await chromium.launch({ channel: "chrome" });
 const worktree = (name, digit, more = {}) => ({
   id: "/work/" + name,
   project: "App",
+  sourceIds: ["/work/app"],
+  main: false,
   branch: "topic/" + name,
   head: digit.repeat(40),
   group: "safe",
@@ -272,7 +274,7 @@ await proveDemo(async (demo) => {
       "Safe to remove\n4",
       "Waiting\n1",
       "In progress\n1",
-      "Kept\n1",
+      "Kept\n3",
     ],
   );
   const inGroup = async (title, ...texts) => {
@@ -282,7 +284,10 @@ await proveDemo(async (demo) => {
   await inGroup("Unknown", "Ducky could not read its files.");
   await inGroup("Folder missing", /^No branch/);
   await inGroup("Waiting", "#16 Write notes as Markdown files");
-  await inGroup("Kept", "This is the main checkout.");
+  assert.equal(
+    await group("Kept").getByText("This is the main checkout.").count(),
+    3,
+  );
   // Only the removable rows and the two "Select all" have a checkbox.
   assert.equal(await map.getByRole("checkbox").count(), 7);
   await shot("worktrees-dark");
@@ -310,7 +315,7 @@ await proveDemo(async (demo) => {
     await dialog.getByText(text).waitFor();
   await shot("worktrees-confirm-dark");
   await page.keyboard.press("Escape");
-  assert.equal(await map.locator(".worktree b").count(), 13);
+  assert.equal(await map.locator(".worktree b").count(), 15);
   await narrow();
   assert(await fits(map));
   await shot("worktrees-mobile");

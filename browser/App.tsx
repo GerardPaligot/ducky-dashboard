@@ -52,7 +52,7 @@ export function App() {
   const away = useAway(demoMode);
   const { live, ...snapshots } = useSnapshots(projectId, taskId);
   const { data, detail, project, refresh, tasks } = snapshots;
-  const worktrees = useWorktrees(page === "Worktrees", notice.report);
+  const worktrees = useWorktrees(notice.report);
   const update = useUpdate(notice.report, worktrees.removing);
   const view: View<Page> = pages.find((p) => p.name === page)!;
 
@@ -205,13 +205,11 @@ export function App() {
             failed={failed}
             loading={loading}
             refreshing={
-              live.isFetching ||
-              detail.isFetching ||
-              (page === "Worktrees" && worktrees.checking)
+              live.isFetching || detail.isFetching || worktrees.checking
             }
             refresh={() => {
               void refresh(true);
-              if (page === "Worktrees") worktrees.refresh();
+              void worktrees.refresh();
             }}
             toggleSidebar={() => setCollapsed(!collapsed)}
             toggleActivity={() => setRail(!rail)}

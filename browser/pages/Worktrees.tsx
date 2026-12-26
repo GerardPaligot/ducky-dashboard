@@ -1,6 +1,6 @@
 import { ArrowUpRight, Check, GitBranch, Trash2 } from "lucide-react";
-import { Empty, Section, Status } from "../components/ui.tsx";
-import { remote } from "../lib/connection.ts";
+import { Empty, Reason, Section, Status } from "../components/ui.tsx";
+import { Refused, remote } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { type Open } from "../lib/navigation.ts";
 import { type View } from "../lib/view.ts";
@@ -10,11 +10,14 @@ import {
   plural,
   reasons,
   safeWorktrees,
+  useWorktreeList,
   worktreeName as name,
+  type Checked,
   type Result,
 } from "../lib/worktrees.ts";
 import { progressTone } from "../../shared/progress.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
+import { type LinkedProject } from "../../shared/schema/projects.ts";
 import {
   worktreeGroup,
   type Worktree,
@@ -61,17 +64,64 @@ const outcomes: Record<Result["state"], [tone: string, label: string]> = {
 };
 
 function Worktrees() {
-  const { data, filter, open, show, worktrees } = useDucky();
-  const { list, failed, selected, select, results, removing } = worktrees;
+  const { filter } = useDucky();
+  return (
+    <WorktreeBoard check={useWorktreeList(true)} matches={filter.matches} />
+  );
+}
+
+// The other projects whose pages show the same worktrees.
+function useSharing(project?: LinkedProject, worktrees: Worktree[] = []) {
+  const { projects = [], sources = [] } = useDucky().data;
+  if (!project) return [];
+  const shared = new Set(worktrees.flatMap((w) => w.sourceIds));
+  return [
+    ...projects.filter((p) => p.id !== project.id && shared.has(p.sourceId)),
+    // Those without tasks have no page, but their worktrees are here too.
+    ...sources.filter(
+      (s) => shared.has(s.id) && !projects.some((p) => p.sourceId === s.id),
+    ),
+  ].map((p) => p.name);
+}
+
+// The worktrees of one project, or of all of them.
+export function WorktreeBoard({
+  check,
+  matches,
+  project,
+}: {
+  check: Checked;
+  matches: (text: string) => boolean;
+  project?: LinkedProject;
+}) {
+  const { data, open, show, worktrees } = useDucky();
+  const { data: list, error } = check;
+  const { results, select, ticked, dismiss } = worktrees.at(project?.id);
+  const { from } = worktrees;
+  const here = !!from && from.projectId === project?.id;
+  const selected =
+    list?.worktrees.filter((w) => w.removable && ticked.includes(w.id)) ?? [];
   const ids = selected.map((w) => w.id);
   const safe = safeWorktrees(list);
-  const freed = removing ? undefined : freedText(results);
+  const freed = here ? undefined : freedText(results);
+  const only = !!project && !!list && list.worktrees.every((w) => w.main);
+  const sharing = useSharing(project, list?.worktrees);
+  const busy =
+    from && !here
+      ? `Ducky is still removing worktrees from ${
+          from.projectId
+            ? (data.projects?.find((p) => p.id === from.projectId)?.name ??
+              "another project")
+            : "the page Worktrees"
+        }. Wait until it is done.`
+      : undefined;
   const shown =
     list?.worktrees.filter((w) =>
-      filter.matches(
+      matches(
         [
           name(w),
-          w.project,
+          // It would match every row of the project.
+          project ? undefined : w.project,
           w.id,
           groups[w.group].title,
           w.pr && `#${w.pr.number} ${w.pr.title}`,
@@ -86,10 +136,18 @@ function Worktrees() {
           ? "Work that is not on GitHub, and worktrees that you can remove on your Mac."
           : "Find work that is not on GitHub, and remove the worktrees that you no longer need. Ducky checks each one again before it removes it."}
       </p>
-      {failed && (
+      {sharing.length > 0 && (
+        <p className="muted">
+          These worktrees are shared with {sharing.join(", ")}, because the
+          repository is the same.
+        </p>
+      )}
+      {error && (
         <div className="warning" role="alert">
-          Cannot check the worktrees. {list && "Showing the last check. "}
-          <button disabled={worktrees.checking} onClick={worktrees.refresh}>
+          Cannot check the worktrees.{" "}
+          {error instanceof Refused ? error.message : "Ducky did not answer."}{" "}
+          {list && "Showing the last check. "}
+          <button disabled={check.isFetching} onClick={() => check.refetch()}>
             Retry
           </button>
         </div>
@@ -101,24 +159,37 @@ function Worktrees() {
       ))}
       {list &&
         (safe.length ? (
-          <button
-            className="primary"
-            disabled={removing}
-            onClick={() => show({ kind: "cleanUp", worktrees: safe })}
-          >
-            <Trash2 />
-            Clean up {safe.length}
-          </button>
+          <>
+            <button
+              className="primary"
+              disabled={!!from}
+              onClick={() =>
+                show({
+                  kind: "cleanUp",
+                  worktrees: safe,
+                  projectId: project?.id,
+                })
+              }
+            >
+              <Trash2 />
+              Clean up {safe.length}
+            </button>
+          </>
         ) : (
-          <p>No worktree is safe to remove.</p>
+          <p>
+            {only
+              ? "This project has no worktree other than its main checkout."
+              : "No worktree is safe to remove."}
+          </p>
         ))}
+      {list && <Reason>{busy}</Reason>}
       {results.length > 0 && (
         <section>
           <h2>
-            {removing ? "Removing" : "Result"}
+            {here ? "Removing" : "Result"}
             <code>{results.length}</code>
-            {!removing && (
-              <button className="textbtn ml-auto" onClick={worktrees.dismiss}>
+            {!here && (
+              <button className="textbtn ml-auto" onClick={dismiss}>
                 <Check /> Dismiss
               </button>
             )}
@@ -138,7 +209,7 @@ function Worktrees() {
           </div>
         </section>
       )}
-      {!list && !failed && <Empty>Checking worktrees…</Empty>}
+      {!list && !error && <Empty>Checking worktrees…</Empty>}
       {list &&
       !shown.length &&
       (list.worktrees.length || !list.errors.length) ? (
@@ -158,7 +229,7 @@ function Worktrees() {
                     type="checkbox"
                     aria-label={"Select all · " + title}
                     checked={all.every((id) => ids.includes(id))}
-                    disabled={removing}
+                    disabled={!!from}
                     onChange={(e) => select(all, e.target.checked)}
                   />
                   <span>Select all</span>
@@ -174,7 +245,7 @@ function Worktrees() {
                       type="checkbox"
                       id={w.id}
                       checked={ids.includes(w.id)}
-                      disabled={removing}
+                      disabled={!!from}
                       onChange={(e) => select([w.id], e.target.checked)}
                     />
                   ) : (
@@ -185,7 +256,8 @@ function Worktrees() {
                       <b>{name(w)}</b>
                     </label>
                     <small>
-                      {w.project} · {w.id}
+                      {!project && w.project + " · "}
+                      {w.id}
                     </small>
                     <Facts worktree={w} agents={data.agents} open={open} />
                     {w.reason && <small>{reasons[w.reason]}</small>}
@@ -205,11 +277,18 @@ function Worktrees() {
       })}
       {!remote && selected.length > 0 && (
         <div className="selection">
+          <Reason>{busy}</Reason>
           <button onClick={() => select(ids, false)}>Clear selection</button>
           <button
             className="primary"
-            disabled={!data.csrf}
-            onClick={() => show({ kind: "worktrees", worktrees: selected })}
+            disabled={!data.csrf || !!from}
+            onClick={() =>
+              show({
+                kind: "worktrees",
+                worktrees: selected,
+                projectId: project?.id,
+              })
+            }
           >
             <Trash2 />
             Remove {plural(selected.length, "worktree")}
