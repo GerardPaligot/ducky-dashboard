@@ -1,6 +1,8 @@
 // What an agent can be asked to do, which the page calls a job. `label` is the name
 // of an agent that no bot started. `bot` is the first name of a bot for this job, and
 // `picture` its first picture. `edits` is false when it only reads the checkout.
+// `review` is set when it only reads a pull request to report on it, so it can start
+// without a task. "posts" can also publish its findings on GitHub, "local" cannot.
 export const profiles = [
   {
     id: "auto",
@@ -11,6 +13,19 @@ export const profiles = [
     description: "Implement the task and verify the result.",
     requiresPR: false,
     edits: true,
+    review: false,
+  },
+  {
+    id: "perf-improver",
+    label: "Performance improver",
+    job: "Improve performance",
+    bot: "Performance improver",
+    picture: "panda",
+    description:
+      "Reproduce a slowdown, measure it and keep only the changes with a proven gain.",
+    requiresPR: false,
+    edits: true,
+    review: false,
   },
   {
     id: "architect",
@@ -21,6 +36,7 @@ export const profiles = [
     description: "Compare designs and recommend an approach. Do not edit code.",
     requiresPR: false,
     edits: false,
+    review: false,
   },
   {
     // Saved defaults and past launches use this ID.
@@ -33,6 +49,7 @@ export const profiles = [
       "Challenge the assumptions and identify risks. Do not edit code.",
     requiresPR: false,
     edits: false,
+    review: "local",
   },
   {
     id: "reviewer",
@@ -40,10 +57,22 @@ export const profiles = [
     job: "Review a pull request",
     bot: "Reviewer",
     picture: "cat",
-    description:
-      "Review the diff for regressions and missing tests. Report findings locally.",
+    description: "Review the diff for regressions and missing tests.",
     requiresPR: true,
     edits: false,
+    review: "posts",
+  },
+  {
+    id: "perf-reviewer",
+    label: "Performance reviewer",
+    job: "Review performance",
+    bot: "Performance reviewer",
+    picture: "shrimp",
+    description:
+      "Report only the slowdowns that the pull request adds, each with its number, without editing code.",
+    requiresPR: true,
+    edits: false,
+    review: "posts",
   },
   {
     id: "investigator",
@@ -54,6 +83,7 @@ export const profiles = [
     description: "Investigate the cause and report evidence. Do not edit code.",
     requiresPR: false,
     edits: false,
+    review: false,
   },
   {
     id: "ci-fixer",
@@ -65,6 +95,7 @@ export const profiles = [
       "Diagnose failing checks, fix the cause locally and rerun affected tests.",
     requiresPR: true,
     edits: true,
+    review: false,
   },
   {
     id: "review-fixer",
@@ -76,6 +107,7 @@ export const profiles = [
       "Evaluate PR feedback, fix valid issues, verify and push to the PR branch.",
     requiresPR: true,
     edits: true,
+    review: false,
   },
   {
     // Only "Fix conflicts" offers it.
@@ -88,6 +120,7 @@ export const profiles = [
       "Merge the base branch into the PR branch, solve the conflicts, verify and push.",
     requiresPR: true,
     edits: true,
+    review: false,
   },
   {
     // Only "Send to" offers it, to the agent that wrote the pull request.
@@ -100,6 +133,7 @@ export const profiles = [
       "Check the robot comments of the PR, fix the valid ones, verify and push to the PR branch.",
     requiresPR: true,
     edits: true,
+    review: false,
   },
   {
     id: "custom",
@@ -110,9 +144,12 @@ export const profiles = [
     description: "Follow the supplied instructions.",
     requiresPR: false,
     edits: true,
+    review: false,
   },
 ] as const;
 
 export type ProfileId = (typeof profiles)[number]["id"];
 
 export const profileOf = (id: ProfileId) => profiles.find((p) => p.id === id)!;
+
+export const canPost = (id: ProfileId) => profileOf(id).review === "posts";

@@ -24,7 +24,7 @@ import {
   type Assignment,
   type NextSteps,
 } from "../shared/schema/launch.ts";
-import { profiles } from "../shared/schema/profiles.ts";
+import { canPost, profiles } from "../shared/schema/profiles.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import { type GlobalRequest } from "../shared/schema/runs.ts";
@@ -391,7 +391,7 @@ export async function launch(
   const changedBot =
     !planning.approvedBot && botProblem(request, project.sourceId, bots.list());
   if (changedBot) return error(409, changedBot);
-  if (comments && (profile !== "reviewer" || !revision))
+  if (comments && (!canPost(profile) || !revision))
     return error(
       400,
       "Only a review of a pull request on a known revision can post comments.",

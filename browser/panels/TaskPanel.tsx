@@ -203,6 +203,7 @@ function TaskPanel({ project, task }: { project: DuckyProject; task: Task }) {
             <div className="flex flex-wrap gap-2">
               <MergeButton pr={pr} />
               <ReviewButtons
+                project={project}
                 disabled={!!problem}
                 start={(profile) =>
                   show({ kind: "launch", profile, prNumber: pr.number })

@@ -48,6 +48,7 @@ import {
 } from "../../shared/schema/launch.ts";
 import { type Condition } from "../../shared/schema/plans.ts";
 import {
+  canPost,
   profileOf,
   profiles,
   type ProfileId,
@@ -268,7 +269,7 @@ export function NewAgent(props: AgentProps) {
     !!plan?.request.prNumber && !plan.request.worktreeId,
   );
   const worktreeId = separate || reuse || planning ? undefined : existing;
-  const posting = !!project && profile === "reviewer" && chosen.posting;
+  const posting = !!project && !!profile && canPost(profile) && chosen.posting;
   const commenting = useCommenter(project?.id, posting);
   const { comments } = commenting;
   const common = {

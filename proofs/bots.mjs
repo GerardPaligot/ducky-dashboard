@@ -7,7 +7,7 @@ const setTheme = (page, name) =>
     document.documentElement.dataset.theme = value;
   }, name);
 
-// The demo has a project with three bots, and one without.
+// The demo has a project with five bots, and one without.
 await proveDemo(async (demo) => {
   const { page, base, map, dialog, button, field, tabs, shot } = demo;
   const { narrow, wide, fits, preview, model, reasoning } = demo;
@@ -37,9 +37,14 @@ await proveDemo(async (demo) => {
     "Implementer",
     "Second opinion",
     "Reviewer",
+    "Performance improver",
+    "Performance reviewer",
   ]);
   await map.getByText(/without memory of the others/).waitFor();
-  await rows.getByText("Paseo · Codex · Codex · Codex demo · high").waitFor();
+  const implementer = rows.filter({ hasText: "Implement a task" }).first();
+  await implementer
+    .getByText("Paseo · Codex · Codex · Codex demo · high")
+    .waitFor();
   await views("list", map);
 
   // The keyboard creates a bot. Its look follows its job until the owner changes it.
@@ -130,6 +135,26 @@ await proveDemo(async (demo) => {
     "Implementer",
     "Reviewer",
   ]);
+  // The method is in the performance jobs, so their bots need no instructions.
+  await button("New bot").click();
+  await field("Job").selectOption({ label: "Improve performance" });
+  assert.equal(await name.inputValue(), "Performance improver");
+  assert(await dialog.getByRole("radio", { name: "panda" }).isChecked());
+  await says(
+    "Reproduce a slowdown, measure it and keep only the changes with a proven gain.",
+  );
+  assert.equal(await posting.count(), 0);
+  await views("improve-form", dialog);
+  await field("Job").selectOption({ label: "Review performance" });
+  assert.equal(await name.inputValue(), "Performance reviewer");
+  assert(await dialog.getByRole("radio", { name: "shrimp" }).isChecked());
+  await says(
+    "Report only the slowdowns that the pull request adds, each with its number, without editing code.",
+  );
+  assert(await posting.isChecked());
+  await views("review-form", dialog);
+  await button("Create bot").click();
+  await rows.getByText("Performance reviewer").waitFor();
   // A task without a pull request leaves one bot, so it is chosen.
   await tabs.getByText("Tasks").click();
   await map.getByText("Paste text without its style").click();
@@ -172,7 +197,7 @@ await proveDemo(async (demo) => {
   await shot("task-dark");
   await page.keyboard.press("Escape");
   await tabs.getByText("Bots").click();
-  await rows.getByText("Codex demo · high").waitFor();
+  await implementer.getByText("Codex demo · high").waitFor();
 
   // A task that belongs to a project is run by its bots.
   await demo.openTask("Fix native input focus");

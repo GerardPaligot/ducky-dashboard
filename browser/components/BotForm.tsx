@@ -2,6 +2,7 @@ import { useState } from "react";
 import { pictures, nameLimit, type Bot } from "../../shared/schema/bots.ts";
 import { instructionLimit } from "../../shared/schema/launch.ts";
 import {
+  canPost,
   profileOf,
   profiles,
   type ProfileId,
@@ -54,8 +55,8 @@ export function BotForm({
   const [touched, setTouched] = useState({ name: !!bot, picture: !!bot });
   const [instructions, setInstructions] = useState(bot?.instructions ?? "");
   const [posting, setPosting] = useState(bot?.comments ?? true);
-  const reviewer = job === "reviewer";
-  const commenting = useCommenter(project.id, reviewer);
+  const postable = canPost(job);
+  const commenting = useCommenter(project.id, postable);
   const choice = useAgentChoice({
     tools,
     place: { project: sourceId },
@@ -93,7 +94,7 @@ export function BotForm({
           job,
           settings,
           instructions,
-          comments: reviewer && posting,
+          comments: postable && posting,
         },
       ],
     });
@@ -149,7 +150,7 @@ export function BotForm({
         </label>
         <small>{profileOf(job).description}</small>
         <AgentFields choice={choice} />
-        {reviewer && (
+        {postable && (
           <>
             <CommentsOption checked={posting} onChange={setPosting} />
             {posting && <CommenterNote {...commenting} />}

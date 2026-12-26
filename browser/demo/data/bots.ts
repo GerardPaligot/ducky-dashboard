@@ -1,5 +1,5 @@
 import { type Bot, type Suggestion } from "../../../shared/schema/bots.ts";
-import { profiles } from "../../../shared/schema/profiles.ts";
+import { canPost, profiles } from "../../../shared/schema/profiles.ts";
 import { work } from "./folders.ts";
 import { android } from "./projects.ts";
 
@@ -38,13 +38,33 @@ const team: Omit<Bot, "id" | "sourceId" | "comments">[] = [
     settings: { orchestrator: "paseo", account: "claude", provider: "claude" },
     instructions: "",
   },
+  {
+    name: "Performance improver",
+    picture: "panda",
+    job: "perf-improver",
+    settings: {
+      orchestrator: "paseo",
+      account: "codex",
+      provider: "codex",
+      model: "demo-codex",
+      reasoning: "high",
+    },
+    instructions: "",
+  },
+  {
+    name: "Performance reviewer",
+    picture: "shrimp",
+    job: "perf-reviewer",
+    settings: { orchestrator: "paseo", account: "claude", provider: "claude" },
+    instructions: "",
+  },
 ];
 
 export const bots = team.map((bot): Bot => ({
   ...bot,
   id: crypto.randomUUID(),
   sourceId: android,
-  comments: bot.job === "reviewer",
+  comments: canPost(bot.job),
 }));
 
 const shared: Suggestion["settings"] = {

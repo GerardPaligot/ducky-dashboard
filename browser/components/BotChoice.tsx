@@ -2,7 +2,11 @@ import { useState } from "react";
 import { botsOf } from "../../shared/bots.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
 import { type LaunchRequest } from "../../shared/schema/launch.ts";
-import { profileOf, type ProfileId } from "../../shared/schema/profiles.ts";
+import {
+  canPost,
+  profileOf,
+  type ProfileId,
+} from "../../shared/schema/profiles.ts";
 import { type OrchestratorId } from "../../shared/schema/tools.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { standard, type Setup } from "../lib/setup.ts";
@@ -191,7 +195,7 @@ export function BotSetup({
 }) {
   const [opened, setOpened] = useState(false);
   if (!picked) return null;
-  const reviews = picked.job === "reviewer" && !!commenting;
+  const reviews = canPost(picked.job) && !!commenting;
   // What waits for a choice is never hidden.
   const problem =
     (setup && !!choice.problem) ||
