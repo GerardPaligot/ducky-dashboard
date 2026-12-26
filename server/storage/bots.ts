@@ -90,6 +90,7 @@ export function openBots(path: string) {
           )
         )
           raiseFormat(db, 6);
+        if (saved.some((b) => b.format !== undefined)) raiseFormat(db, 7);
         saved.forEach(write);
       });
     },

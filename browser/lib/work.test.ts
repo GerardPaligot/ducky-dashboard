@@ -1,16 +1,21 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { type Agent } from "../../shared/schema/agents.ts";
+import {
+  type DesignState,
+  type ShownDesign,
+} from "../../shared/schema/designs.ts";
 import { type Plan, type PlanState } from "../../shared/schema/plans.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
-import { type RunState } from "../../shared/schema/workflows.ts";
+import { type RunState, type ShownRun } from "../../shared/schema/workflows.ts";
 import { assignedTaskIds, prAgents, taskIds } from "../../shared/links.ts";
 import {
   agentEntry,
   busyTasks,
+  designEntry,
   events,
   isApproved,
   key,
@@ -820,4 +825,109 @@ test("the conversation of a project is no work, and belongs to its project", () 
   assert.equal(queue(shown(plain)).length, 1);
   assert.equal(events(shown(plain)).length, 1);
   assert.equal(projectFor(agentEntry(plain), shown(plain))?.id, "a");
+});
+
+test("A design needs attention once, and its designer again only for other work", () => {
+  const id = "00000000-0000-4000-8000-000000000001";
+  const builder = "00000000-0000-4000-8000-000000000002";
+  const at = "2026-01-02T12:00:00.000Z";
+  const earlier = "2026-01-02T11:00:00.000Z";
+  const design = (state: DesignState): ShownDesign => ({
+    ...{ id, projectId: id, taskId: "42", title: "Task 42", state },
+    ...{ path: "specs/task-42.md", createdAt: earlier },
+    designer: { agentId: agent.id, orchestrator: "paseo" },
+    builder: { requestId: builder },
+  });
+  const view = (
+    state: DesignState,
+    more: Partial<Agent> = {},
+    runs: ShownRun[] = [],
+  ): Snapshot => ({
+    ...{ prs: [], issues: [], errors: {}, tasks: [task("42")] },
+    agents: [
+      {
+        ...agent,
+        ...{ status: "done", taskId: "42", updatedAt: earlier },
+        ...{ prNumber: undefined, prRepository: undefined },
+        ...more,
+      },
+    ],
+    designs: [design(state)],
+    workflows: { saved: [], runs },
+  });
+  const keys = (data: Snapshot) => queue(data).map(({ entry }) => key(entry));
+  const noteOf = (data: Snapshot) =>
+    taskNote(data.tasks[0], data, busyTasks(data));
+  const version = "a".repeat(64);
+  const review = { kind: "review", version, words: 9 } as const;
+  const missing = { kind: "missing", reason: "There is no file." } as const;
+  const entry = ["Design:" + id];
+
+  // The design speaks for the designer, whether it wrote a file or failed.
+  assert.deepEqual(keys(view(review)), entry);
+  assert.deepEqual(keys(view(missing, { status: "failed" })), entry);
+  assert.deepEqual(keys(view({ kind: "working" })), []);
+  // A question still needs an answer, and later work is not the design.
+  const asks = view({ kind: "working" }, { status: "waiting" });
+  assert.deepEqual(keys(asks), ["Agent:agent"]);
+  const failed = { status: "failed", updatedAt: earlier } as const;
+  const approved = { kind: "approved", at } as const;
+  assert.deepEqual(keys(view(approved, failed)), []);
+  const later = { ...failed, updatedAt: "2026-01-02T13:00:00.000Z" };
+  assert.deepEqual(keys(view(approved, later)), ["Agent:agent"]);
+
+  // An earlier workflow of the task waits behind an open design.
+  const stopped: ShownRun = {
+    ...{ id: builder, projectId: id, taskId: "42", title: "Task 42" },
+    ...{ createdAt: earlier, steps: [{ id: "code", requestId: builder }] },
+    state: { kind: "stopped", step: "code", reason: "No.", at: earlier },
+  };
+  assert.deepEqual(keys(view(review, {}, [stopped])), entry);
+  assert.deepEqual(keys(view(approved, {}, [stopped])), [
+    "Workflow:" + builder,
+  ]);
+
+  // Nobody is told to start a task whose design is open.
+  const alone = (state: DesignState) => ({ ...view(state), agents: [] });
+  for (const state of [review, missing, { kind: "working" } as const])
+    assert.ok(busyTasks(alone(state)).has("42"));
+  assert.ok(!busyTasks(alone(approved)).has("42"));
+
+  // Once the owner decided, only a later change of the file is news.
+  const notes = [
+    [{ kind: "working" }, "Writing the design", "running"],
+    [review, "Design to review", "waiting"],
+    [missing, "No design", "waiting"],
+    [{ ...review, failed: true }, "Designer failed", "waiting"],
+    [{ ...approved, changed: true }, "Design changed", "waiting"],
+  ] as const;
+  for (const [state, text, tone] of notes) {
+    const note = noteOf(view(state));
+    assert.ok(note?.text.includes(text), text);
+    assert.equal(note?.tone, tone);
+  }
+  for (const state of [approved, { kind: "skipped", at } as const])
+    assert.ok(!noteOf(view(state))?.text.includes("esign"));
+});
+
+test("A design belongs to the project it started in", () => {
+  const project = (id: string): DuckyProject => ({
+    ...{ id, workspaceId: "/" + id, workspaceName: "Main", name: id },
+    ...{ sourceId: "/" + id, repository: "example/app" },
+    tasks: { tracker: "github" },
+  });
+  const [mine, other] = [
+    "00000000-0000-4000-8000-000000000003",
+    "00000000-0000-4000-8000-000000000004",
+  ];
+  const entry = designEntry({
+    ...{ id: other, projectId: mine, taskId: "42", title: "Task 42" },
+    ...{ path: "specs/task-42.md", createdAt: "2026-01-02T11:00:00.000Z" },
+    state: { kind: "working" },
+    designer: { orchestrator: "paseo" },
+    builder: { requestId: mine },
+  });
+  const both = { ...data, projects: [project(other), project(mine)] };
+  assert.equal(projectFor(entry, both)?.id, mine);
+  assert.deepEqual(linked(entry, both), []);
 });

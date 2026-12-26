@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { lstat, readdir, readFile } from "node:fs/promises";
 import { basename, isAbsolute, join, resolve, sep } from "node:path";
-import { worktreeReasons } from "../shared/launch.ts";
+import { launchBranch, worktreeReasons } from "../shared/launch.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
 import { type Publication } from "../shared/schema/publish.ts";
 import {
@@ -19,6 +19,7 @@ import {
 } from "../shared/schema/worktrees.ts";
 import { expandHome, repository as followed } from "./config.ts";
 import { type Context } from "./context.ts";
+import { decisionOn, undecided } from "./decisions.ts";
 import { toolNames, uncheckedTools } from "./messages.ts";
 import {
   defaultBranch,
@@ -39,6 +40,7 @@ import {
 import { Refusal } from "./refusal.ts";
 import { ok, refuse, type Answer } from "./route.ts";
 import { type Projects } from "./services.ts";
+import { readSpec } from "./specs.ts";
 import { inBatches } from "./sources/cache.ts";
 import { type Published, type Push } from "./sources/github.ts";
 import { explain, isRefused } from "./sources/problems.ts";
@@ -47,7 +49,13 @@ import { alone, busy } from "./worktrees.ts";
 // What a cleanup needs from the context.
 type Ducky = Pick<
   Context,
-  "directory" | "kept" | "linkedAgents" | "progress" | "projects" | "services"
+  | "designs"
+  | "directory"
+  | "kept"
+  | "linkedAgents"
+  | "progress"
+  | "projects"
+  | "services"
 >;
 
 // `silent` has the projects for which an agent tool or GitHub did not answer, so the
@@ -135,6 +143,8 @@ interface Facts extends Row {
   // Why Ducky never removes it, even when nothing would be lost.
   keep?: string;
   running: boolean;
+  // Why a design there still needs the owner. Only this folder has its file.
+  design?: string;
   agents: Catalog["agents"];
   activeAt?: number;
   committedAt?: number;
@@ -169,6 +179,7 @@ interface Check {
   assignments: Assignment[];
   publications: Publication[];
   linked: Set<string>;
+  designAt: DesignAt;
   // Every worktree and workspace that exists, to find one inside another.
   folders: string[];
   // Projects whose worktrees Git could not list. One can be inside another.
@@ -501,6 +512,40 @@ function titleOf({ owners, pr, agents, branch, head }: Facts) {
   );
 }
 
+const designWaits = "Its design waits for you. Approve it or stop it first.";
+
+type DesignAt = (row: Pick<Row, "id" | "branch">) => string | undefined;
+
+// Why the design of a worktree still needs the owner.
+async function openPlaces(
+  stores: Pick<Ducky, "designs" | "projects">,
+): Promise<DesignAt> {
+  const { designs, projects } = stores;
+  const waiting = undecided(stores);
+  const places = new Map<string | undefined, string>();
+  await Promise.all(
+    designs.all().map(async (design) => {
+      const end = decisionOn(design, projects);
+      const place = projects.assignment(design.id)?.workspaceId;
+      if (end?.kind !== "approved" || !place) return;
+      const now = await readSpec(place, design.path);
+      if ("version" in now && now.version !== end.version)
+        places.set(
+          place,
+          `${design.path} changed after you approved it. Approve the new version, or delete this file, first.`,
+        );
+    }),
+  );
+  for (const { id } of waiting)
+    places.set(projects.assignment(id)?.workspaceId, designWaits);
+  // The start of a designer that was not confirmed has only its branch.
+  const branches = new Set(
+    waiting.map(({ build }) => launchBranch(build.requestId)),
+  );
+  return ({ id, branch }) =>
+    places.get(id) ?? (branches.has(branch) ? designWaits : undefined);
+}
+
 const noteOf = (standing?: Standing) =>
   standing && "note" in standing ? standing.note : undefined;
 
@@ -529,6 +574,7 @@ function classify(
     removable: false,
   });
   if (facts.running) return stays("active", worktreeReasons.occupied);
+  if (facts.design) return stays("waiting", facts.design);
   const finished = standing?.kind === "finished";
   if (!finished && now - activeAt < week) return stays("active");
   if (problem) return stays("unknown", problem);
@@ -628,6 +674,7 @@ async function checkRepository(
               ? "Another worktree is inside it."
               : undefined,
       running: busy(catalog, id, assignments, context.publications),
+      design: context.designAt(row),
       agents: agents
         .filter(
           ({ agent, cwd }) => agent.workspace.id === id || inside(cwd, id),
@@ -796,6 +843,7 @@ async function check(
     assignments: projects.allAssignments(),
     publications: projects.publications(),
     linked: new Set(projects.all().map((p) => p.workspaceId)),
+    designAt: await openPlaces(ducky),
     folders,
     unlisted,
   };
@@ -888,7 +936,7 @@ function refusal(row: Checked, { head, group }: WorktreeRemoval) {
 
 // GitHub took a while to answer. Git keeps new files by itself, but not the rest.
 async function changed(
-  { directory, kept, projects }: Ducky,
+  { designs, directory, kept, projects }: Ducky,
   { id, path, root, head, missing }: Checked,
 ) {
   const catalog = await directory();
@@ -901,6 +949,10 @@ async function changed(
     return worktreeReasons.occupied;
   if (projects.all().some((p) => p.workspaceId === id))
     return "A project in Ducky uses it.";
+  const design = missing
+    ? undefined
+    : (await openPlaces({ designs, projects }))({ id, branch: row.branch });
+  if (design) return design;
   // From another device.
   if (!missing && kept.has(id)) return chosen;
 }

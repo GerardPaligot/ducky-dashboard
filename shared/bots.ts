@@ -1,5 +1,11 @@
+import { designs, formatOf } from "./designs.ts";
+import { launchPrompt } from "./launch.ts";
 import { type Bot, type Suggestion } from "./schema/bots.ts";
-import { type Assignment, type LaunchRequest } from "./schema/launch.ts";
+import {
+  promptLimit,
+  type Assignment,
+  type LaunchRequest,
+} from "./schema/launch.ts";
 import { type ProfileId } from "./schema/profiles.ts";
 
 export const botsOf = (bots: Bot[] = [], sourceId?: string) =>
@@ -55,7 +61,7 @@ export const suggestedFor = (
 // Why a launch cannot use its bot. The form shows a copy of the bot, which can be
 // older than the bot.
 export function botProblem(
-  { bot, profile }: Pick<LaunchRequest, "bot" | "profile">,
+  { bot, design, profile }: Pick<LaunchRequest, "bot" | "design" | "profile">,
   sourceId: string,
   bots: Bot[],
 ) {
@@ -63,6 +69,65 @@ export function botProblem(
   const current = botsOf(bots, sourceId).find((b) => b.id === bot.id);
   if (!current)
     return "This bot is no longer in this project. Choose another one.";
-  if (current.job !== profile || current.instructions !== bot.instructions)
+  if (
+    current.job !== profile ||
+    current.instructions !== bot.instructions ||
+    (design?.kind === "write" && design.format !== formatOf(current))
+  )
     return "This bot changed. Choose it again, then check the prompt.";
+}
+
+// Whether two copies of a bot start the same agent. Its name and picture do not count.
+export const sameBot = <
+  T extends Pick<
+    Bot,
+    "job" | "instructions" | "comments" | "createsIssues" | "format"
+  > & { settings: Partial<Bot["settings"]> },
+>(
+  a: T,
+  b: T,
+) =>
+  (
+    ["job", "instructions", "comments", "createsIssues", "format"] as const
+  ).every((key) => a[key] === b[key]) &&
+  (
+    ["orchestrator", "account", "provider", "model", "reasoning"] as const
+  ).every((key) => a.settings[key] === b.settings[key]);
+
+// How many characters a design prompt of this bot is over the limit, before the owner
+// writes a direction. Its task is an issue with a long number.
+export function formatExcess(
+  {
+    format,
+    instructions,
+    job,
+    settings,
+  }: Pick<Bot, "format" | "instructions" | "job"> & {
+    settings: Pick<Bot["settings"], "provider" | "orchestrator">;
+  },
+  repository: string,
+) {
+  if (!designs(job)) return 0;
+  const projectId = "";
+  const prompt = launchPrompt(
+    {
+      ...{ requestId: "", projectId, profile: job, instructions: "" },
+      taskId: repository.toLowerCase() + "#1000000",
+      provider: settings.provider,
+      orchestrator: settings.orchestrator,
+      bot: { id: "", instructions },
+      design: { kind: "write", format: formatOf({ format }) },
+      includeRelated: false,
+    },
+    {
+      ...{ agents: [], errors: {}, issues: [], prs: [], tasks: [] },
+      projects: [
+        {
+          ...{ id: projectId, sourceId: "", workspaceId: "", name: "" },
+          ...{ workspaceName: "", tasks: { tracker: "github" }, repository },
+        },
+      ],
+    },
+  );
+  return Math.max(0, prompt.length - promptLimit.project);
 }

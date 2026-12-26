@@ -155,6 +155,8 @@ export interface Orchestrator {
   removeWorktree(path: string): Promise<void>;
   stop?(agent: Agent): Promise<void>;
   open?(agent: Agent): Promise<void>;
+  // Shows a file of the workspace with this handle, on this Mac. Its path is relative.
+  openFile?(workspace: string, file: string): Promise<void>;
 }
 
 // Node reports the same code when the folder the command runs in is missing.

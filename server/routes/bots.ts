@@ -1,4 +1,4 @@
-import { nameTaken } from "../../shared/bots.ts";
+import { formatExcess, nameTaken } from "../../shared/bots.ts";
 import { botRequest } from "../../shared/schema/bots.ts";
 import { notInDucky } from "../messages.ts";
 import { ok, refuse, type Routes } from "../route.ts";
@@ -21,6 +21,18 @@ export const bots: Routes = ({ bots, projects, workflows }) => [
       const enabled = projects.enabled();
       if (request.bots.some((b) => !enabled.has(b.sourceId)))
         return refuse(403, notInDucky);
+      for (const bot of request.bots) {
+        // Without a linked project, this bot cannot write a design yet.
+        const project = projects
+          .list()
+          .find((p) => p.sourceId === bot.sourceId);
+        const excess = project ? formatExcess(bot, project.repository) : 0;
+        if (excess)
+          return refuse(
+            400,
+            `The format of the design is ${excess} characters too long for the prompt. Shorten it, then save again.`,
+          );
+      }
       const refused = bots.save(request.bots);
       if (!refused) return ok();
       return refuse(

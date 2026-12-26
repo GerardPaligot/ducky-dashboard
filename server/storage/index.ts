@@ -3,6 +3,7 @@ import { openBackups } from "./backups.ts";
 import { openBots } from "./bots.ts";
 import { openChats } from "./chats.ts";
 import { openCleared } from "./cleared.ts";
+import { openDesigns } from "./designs.ts";
 import { openDevices } from "./devices.ts";
 import { openKept } from "./kept.ts";
 import { openMerges } from "./merges.ts";
@@ -24,6 +25,7 @@ export function openStores(dbPath?: string) {
     bots: openBots(path),
     chats: openChats(path),
     cleared: openCleared(path),
+    designs: openDesigns(path),
     devices: openDevices(path),
     kept: openKept(path),
     merges: openMerges(path),

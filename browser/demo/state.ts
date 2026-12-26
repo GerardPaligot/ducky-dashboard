@@ -9,13 +9,14 @@ import { projects, sources } from "./data/projects.ts";
 import { prs } from "./data/pulls.ts";
 import { tasks } from "./data/tasks.ts";
 import { agents as conversations } from "./data/chats.ts";
+import * as drawn from "./data/designs.ts";
 import * as recipes from "./data/workflows.ts";
 
 // What the demo knows, until the page is loaded again.
 let data: Snapshot = {
   activity,
-  agents: [...agents, ...recipes.agents, ...conversations],
-  assignments: [...assignments, ...recipes.assignments],
+  agents: [...agents, ...recipes.agents, ...drawn.agents, ...conversations],
+  assignments: [...assignments, ...recipes.assignments, ...drawn.assignments],
   bots: [...bots, ...recipes.bots],
   errors: {},
   issues,
@@ -25,7 +26,10 @@ let data: Snapshot = {
   sources: [...sources, recipes.source],
   suggestions,
   tasks: [...tasks, ...recipes.tasks],
-  workflows: recipes.workflows,
+  workflows: {
+    ...recipes.workflows,
+    runs: [...recipes.workflows.runs, drawn.run],
+  },
 };
 
 let reread = () => {};

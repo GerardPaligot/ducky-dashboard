@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { botsOf } from "../../shared/bots.ts";
+import { botsOf, sameBot } from "../../shared/bots.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
 import { type LaunchRequest } from "../../shared/schema/launch.ts";
 import { profileOf, type ProfileId } from "../../shared/schema/profiles.ts";
@@ -15,7 +15,13 @@ import { firstOrchestrator } from "./OrchestratorSelect.tsx";
 // changes it.
 type Picked = Pick<
   Bot,
-  "name" | "picture" | "job" | "instructions" | "comments" | "createsIssues"
+  | "name"
+  | "picture"
+  | "job"
+  | "instructions"
+  | "comments"
+  | "createsIssues"
+  | "format"
 > & {
   // Absent for a plan that was made before bots.
   id?: string;
@@ -39,18 +45,12 @@ export function plannedBot(request: LaunchRequest, bots: Bot[] = []): Picked {
     job: profile,
     instructions: bot?.instructions ?? "",
     comments: !!comments,
+    // The plan does not use it, so it is no difference.
+    format: known?.format,
     settings: { orchestrator, provider, model, reasoning, account },
     planned: true,
   };
 }
-
-const same = (a: Picked, b: Picked) =>
-  (["job", "instructions", "comments", "createsIssues"] as const).every(
-    (key) => a[key] === b[key],
-  ) &&
-  (
-    ["orchestrator", "account", "provider", "model", "reasoning"] as const
-  ).every((key) => a.settings[key] === b.settings[key]);
 
 // The bot of one agent, and its setup for this start.
 export function useBotChoice({
@@ -85,7 +85,7 @@ export function useBotChoice({
       ? undefined
       : !live
         ? "gone"
-        : same(picked, live)
+        : sameBot(picked, live)
           ? undefined
           : "changed";
   function pick(bot?: Picked) {
@@ -121,7 +121,7 @@ export function botCards(
   const chosen = picked && keyOf(picked);
   // The bot itself is another choice than the plan only once it differs.
   const others = offered.filter(
-    (b) => b.id === chosen || b.id !== kept?.id || !same(b, kept),
+    (b) => b.id === chosen || b.id !== kept?.id || !sameBot<Picked>(b, kept),
   );
   const options: Picked[] = [...(kept ? [kept] : []), ...others];
   const missing = picked && !options.some((b) => keyOf(b) === chosen);

@@ -29,7 +29,9 @@ export async function readPrompt(dialog, tab = "Start") {
   const button = (name) => dialog.getByRole("button", { name, exact: true });
   await button("See the full prompts").click();
   await dialog.getByRole("tab", { name: tab, exact: true }).click();
-  const text = await dialog.getByRole("tabpanel").locator("pre").innerText();
+  // The panel of the tab before it can stay for a moment.
+  const panel = dialog.getByRole("tabpanel", { name: tab, exact: true });
+  const text = await panel.locator("pre").innerText();
   await button("Back").click();
   return text;
 }

@@ -1,4 +1,5 @@
 import { agentOutcome, prNeeds } from "../shared/attention.ts";
+import { designItem, needsReview, speaksFor } from "../shared/designs.ts";
 import { repositoryOf } from "../shared/links.ts";
 import { type Activity, type ActivityKind } from "../shared/schema/activity.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
@@ -42,6 +43,8 @@ export type Seen = {
   // When each of them ended. Absent in what older versions stored.
   endings?: Record<string, string | undefined>;
   ready?: string[];
+  // The designs that the owner was told about, until their designers work again.
+  designs?: string[];
 };
 
 export type Found = Omit<Activity, "id" | "at">;
@@ -141,6 +144,7 @@ export async function compare(
         : before !== need;
     if (!seen || !need || !news || followed || agent.cleared || agent.chat)
       continue;
+    if (speaksFor(agent, data.designs)) continue;
     const { id, title } = agent;
     const item: Found = { kind: need, item: "Agent:" + id, title };
     if (!together) found.push(item);
@@ -250,6 +254,24 @@ export async function compare(
       -startLimit,
     ),
   };
+  const designs = data.designs ?? [];
+  const toldOf = new Set(seen?.designs);
+  for (const design of designs) {
+    const { id, state, title } = design;
+    if (needsReview(design)) {
+      if (seen && !toldOf.has(id))
+        found.push({
+          kind:
+            "failed" in state && state.failed ? "agent-failed" : "design-ready",
+          ...{ item: designItem(id), title },
+        });
+      toldOf.add(id);
+    }
+    // While its tool is silent, it may still wait as it did.
+    else if (!("unread" in state && state.unread)) toldOf.delete(id);
+  }
+  // One that is not shown now can come back with its project.
+  next.designs = [...toldOf].slice(-startLimit);
   // One for a checkout, however many tasks and links it has.
   const lacking = (data.workflows?.runs ?? []).filter(lacksProject);
   const projectOf = ({ projectId }: (typeof lacking)[number]) =>

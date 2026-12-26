@@ -192,7 +192,7 @@
   align-items: center;
   text-align: center;
 }
-.team fieldset {
+.team li fieldset {
   display: flex;
   justify-content: center;
 }

@@ -27,6 +27,7 @@ import { Overlaps } from "../components/Overlaps.tsx";
 import { Publish } from "../components/Publish.tsx";
 import { TaskRelations, TaskState } from "../components/TaskState.tsx";
 import { TaskCleanup } from "../components/TaskCleanup.tsx";
+import { DesignDetails, TaskDesign } from "../components/DesignReview.tsx";
 import { RunDetails, TaskWorkflow } from "../components/TaskWorkflow.tsx";
 import { Checks, Reason, Status } from "../components/ui.tsx";
 import { reviewLabel, unresolvedLabel } from "../lib/labels.ts";
@@ -177,6 +178,7 @@ function Inspect({ entry: asked }: Props) {
       </>
     );
   if (entry.kind === "Workflow") return <RunDetails run={entry.value} />;
+  if (entry.kind === "Design") return <DesignDetails design={entry.value} />;
   return (
     <Details
       key={key(entry)}
@@ -192,7 +194,7 @@ function Details({
   data,
   project,
 }: {
-  entry: Exclude<Entry, { kind: "Plan" | "Workflow" }>;
+  entry: Exclude<Entry, { kind: "Plan" | "Workflow" | "Design" }>;
   data: Snapshot;
   // The project on screen, when it has this item.
   project?: DuckyProject;
@@ -371,6 +373,7 @@ function Details({
             <TaskState task={entry.value} data={data} />
           </p>
           <TaskCleanup task={entry.value} />
+          <TaskDesign taskId={entry.value.id} />
           <TaskWorkflow taskId={entry.value.id} />
           <Conflicts
             prs={taskPRs(entry.value.id, data)}

@@ -1,5 +1,4 @@
 import { Dialog } from "@base-ui/react/dialog";
-import { useMutation } from "@tanstack/react-query";
 import { Copy, Link, MessagesSquare } from "lucide-react";
 import { useState } from "react";
 import { botsOf } from "../../shared/bots.ts";
@@ -31,6 +30,7 @@ import {
   type CurrentChat,
 } from "../lib/chats.ts";
 import { demoMode } from "../lib/connection.ts";
+import { useCopy } from "../lib/copy.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { emptyLabel } from "../lib/labels.ts";
 import { type Popup } from "../lib/popup.ts";
@@ -339,13 +339,8 @@ function LinkOne({ project, earlier }: StepProps) {
 
 // What a conversation that Ducky did not start does not know.
 function Rules({ project }: { project: DuckyProject }) {
-  const { notify, report } = useDucky();
   const rules = chatRules(project);
-  const copying = useMutation({
-    mutationFn: () => navigator.clipboard.writeText(rules),
-    onSuccess: () => report("Rules copied"),
-    onError: () => notify("This browser did not allow the copy.", true),
-  });
+  const copy = useCopy("Rules copied");
   return (
     <>
       <p>
@@ -356,7 +351,7 @@ function Rules({ project }: { project: DuckyProject }) {
         <summary>Rules of a project chat</summary>
         <pre>{rules}</pre>
       </details>
-      <button className="secondary mb-4" onClick={() => copying.mutate()}>
+      <button className="secondary mb-4" onClick={() => copy(rules)}>
         <Copy />
         Copy the rules
       </button>

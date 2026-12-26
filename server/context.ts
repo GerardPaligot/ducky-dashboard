@@ -4,6 +4,8 @@ import { createAgents } from "./agents.ts";
 import { createChats } from "./chats.ts";
 import { createWorktreeCheck } from "./checks.ts";
 import { listWorktrees, removeWorktree } from "./cleanup.ts";
+import { undecided } from "./decisions.ts";
+import { createDesigns } from "./designs.ts";
 import { findLinked, trackProblems, withLinkedOrigins } from "./linked.ts";
 import {
   discover,
@@ -32,8 +34,8 @@ export function createContext(services: Services, publicOrigin?: string) {
   const slots = createSlots(stores);
   const chats = createChats(stores);
   const memory = createMemory();
-  // The tools that its workflows use, also for what the owner started on their pull
-  // requests.
+  // The tools that its workflows and its open designs use, also for what the owner
+  // started on their pull requests.
   const toolsOf = (projectId: string) => {
     const live = workflows
       .runs()
@@ -49,8 +51,13 @@ export function createContext(services: Services, publicOrigin?: string) {
           .allAssignments()
           .filter((a) => a.projectId === projectId && pulls.has(a.prNumber!))
       : [];
+    const designers = undecided(stores)
+      .filter((design) => design.projectId === projectId)
+      .map((design) => projects.assignment(design.id));
     return new Set(
-      [...steps, ...launches].flatMap((step) => step?.orchestrator ?? []),
+      [...steps, ...launches, ...designers].flatMap(
+        (step) => step?.orchestrator ?? [],
+      ),
     );
   };
   const read = async (
@@ -80,11 +87,19 @@ export function createContext(services: Services, publicOrigin?: string) {
     );
   const agents = createAgents(projects, chats.mark);
   const overlaps = createOverlaps(services);
+  const designEngine = createDesigns(
+    services,
+    stores,
+    agents.linkedAgents,
+    directory,
+    (project, catalog) => snapshots.projectSnapshot(project, catalog),
+  );
   const snapshots = createSnapshots(
     services,
     stores,
     agents,
     chats,
+    designEngine,
     overlaps.show,
     csrf,
   );
@@ -162,6 +177,7 @@ export function createContext(services: Services, publicOrigin?: string) {
       directory,
       snapshots.projectSnapshot,
     ),
+    designEngine,
     workflowEngine: createWorkflows(
       services,
       stores,

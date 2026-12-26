@@ -47,6 +47,9 @@ export const promptLimit = { project: 8192, global: 10_240 };
 
 export const instructions = text.regex(/^[^\0]*$/u);
 
+// What a design must look like.
+export const format = instructions.trim().min(1).max(promptLimit.project);
+
 // The bot that starts the agent, with its instructions as the form showed them. A
 // plan keeps them when the bot changes.
 export const launchedBot = z.strictObject({
@@ -56,6 +59,15 @@ export const launchedBot = z.strictObject({
 
 export const launchRequest = z.strictObject({
   ...launchFields,
+  // Its part in the design of a task. The designer writes it in this format. The builder
+  // follows it, or works in the same worktree without it.
+  design: z
+    .discriminatedUnion("kind", [
+      z.strictObject({ kind: z.literal("write"), format }),
+      z.strictObject({ kind: z.literal("follow") }),
+      z.strictObject({ kind: z.literal("without") }),
+    ])
+    .optional(),
   // Absent for an agent that no bot starts.
   bot: launchedBot.optional(),
   // What the form showed. Its presence lets the reviewer post comments.
@@ -124,6 +136,8 @@ export const assignment = z.object({
   previousUpdate: text.optional(),
   agentId: resourceId.optional(),
   workspaceId: resourceId.optional(),
+  // The launch whose branch it works on, for a designer: its builder gets the branch.
+  branchOf: z.uuid().optional(),
   // For a shared worktree: the agents there before the start, and whether a tool
   // has listed the new one since.
   agentsBefore: z.array(resourceId).optional(),

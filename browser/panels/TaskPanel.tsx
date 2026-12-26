@@ -5,6 +5,7 @@ import { AgentActions, ReviewButtons } from "../components/AgentActions.tsx";
 import { AgentLink } from "../components/AgentLink.tsx";
 import { BotPicture, BotTag, useBotOf } from "../components/BotTag.tsx";
 import { Conflicts } from "../components/Conflicts.tsx";
+import { TaskDesign } from "../components/DesignReview.tsx";
 import { Findings } from "../components/Findings.tsx";
 import { MergeButton } from "../components/Merge.tsx";
 import { Overlaps } from "../components/Overlaps.tsx";
@@ -131,6 +132,7 @@ function TaskPanel({ project, task }: { project: DuckyProject; task: Task }) {
         )}
       </div>
       <TaskCleanup task={task} />
+      <TaskDesign taskId={task.id} />
       <TaskWorkflow taskId={task.id} />
       <Conflicts
         prs={prs}

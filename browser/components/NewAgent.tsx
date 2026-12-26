@@ -6,6 +6,7 @@ import { plannedBot, useBotChoice } from "./BotChoice.tsx";
 import { BotForm } from "./BotForm.tsx";
 import { canDo, Cards, jobCards } from "./Cards.tsx";
 import { CommenterNote, useCommenter } from "./Commenter.tsx";
+import { designJob, DesignStep, useDesignStep } from "./DesignStep.tsx";
 import { useExistingAgent } from "./ExistingAgent.tsx";
 import { LaunchDetails, useWorktree } from "./LaunchDetails.tsx";
 import { LaunchNotes } from "./LaunchNotes.tsx";
@@ -22,6 +23,7 @@ import { Who } from "./Who.tsx";
 import { useDucky } from "../lib/ducky.ts";
 import { useTask } from "../lib/task.ts";
 import { blockers, linkedTasks, projectFor, type Entry } from "../lib/work.ts";
+import { designs } from "../../shared/designs.ts";
 import {
   canFixFeedback,
   globalPrompt,
@@ -36,6 +38,7 @@ import {
   instructionLimit,
   promptLimit,
   type ApprovedLaunch,
+  type LaunchRequest,
 } from "../../shared/schema/launch.ts";
 import { type Condition } from "../../shared/schema/plans.ts";
 import {
@@ -52,6 +55,7 @@ import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
 import { type OrchestratorId } from "../../shared/schema/tools.ts";
 import { refusesFork } from "../../shared/testing.ts";
+import { canFollow } from "../../shared/workflows.ts";
 
 type AgentProps = {
   data: Snapshot;
@@ -70,6 +74,8 @@ type AgentProps = {
       agents: Agent[];
       planned: number;
       submit: (value: ApprovedLaunch, condition?: Condition) => void;
+      // The same launch, once the owner approved what `designer` writes.
+      submitDesign: (designer: ApprovedLaunch, value: ApprovedLaunch) => void;
     }
   | {
       entry: Entry;
@@ -139,8 +145,12 @@ export function NewAgent(props: AgentProps) {
   const place = project
     ? { project: project.sourceId }
     : { run: entry?.kind === "Task" ? entry.value.id : "" };
+  // From a task of a project, the switch starts this job, before the one chosen here.
+  const switched = !!project && !number && !reuse;
   const able = (job: ProfileId) =>
-    wanted ? job === wanted : canDo(job, !!project && !!number);
+    wanted
+      ? job === wanted
+      : canDo(job, !!project && !!number) && !(switched && designs(job));
   const offered = botsOf(overview.bots, home?.sourceId).filter((b) =>
     able(b.job),
   );
@@ -195,7 +205,16 @@ export function NewAgent(props: AgentProps) {
   const others = data.tasks.filter(
     (t) => !t.completed && t.id !== taskId && !open.some((o) => o.id === t.id),
   );
-  const plannable = !!project && !reuse && (!profile || canPlan(profile));
+  const design = useDesignStep({
+    ...{ project, tools },
+    offered:
+      switched &&
+      !plan &&
+      !!profile &&
+      canFollow({ profile, taskId: task?.id }),
+  });
+  const plannable =
+    !!project && !reuse && !design.on && (!profile || canPlan(profile));
   const schedule = useSchedule({
     plan,
     plannable,
@@ -233,6 +252,11 @@ export function NewAgent(props: AgentProps) {
     (!sourcePR || (pr && !unsafePR)) &&
     (!reuse || agent) && {
       ...common,
+      // The design holds what the owner has to say.
+      ...(design.on && {
+        design: { kind: "follow" as const },
+        instructions: "",
+      }),
       projectId: project.id,
       taskId: task?.id,
       existingAgentId: agent?.id,
@@ -251,20 +275,23 @@ export function NewAgent(props: AgentProps) {
       : entry?.kind === "Task" && data.projects?.length
         ? "origin/develop, or origin/HEAD of the project this task belongs to"
         : "origin/develop";
-  const prompt = project
-    ? request
-      ? launchPrompt(request, { ...data, projects: [project], prs })
-      : ""
-    : globalPrompt(global);
+  const promptOf = (launch?: LaunchRequest | false) =>
+    project && launch
+      ? launchPrompt(launch, { ...data, projects: [project], prs })
+      : "";
+  const prompt = project ? promptOf(request) : globalPrompt(global);
+  const designing = request ? design.requestFor(request) : undefined;
+  const designPrompt = promptOf(designing);
   const prompts = promptsOf(
     prompt,
     project ? promptLimit.project : promptLimit.global,
     next.steps,
     overview.bots,
+    design.on ? designPrompt : undefined,
   );
   const required =
     (!project && !global.taskId) ||
-    lacksInstructions({ ...common, instructions: "" });
+    (!design.on && lacksInstructions({ ...common, instructions: "" }));
   // A message to an agent needs only its job.
   const optional = reuse && (!!wanted || !offered.length);
   const lostPR = !pr && !!number;
@@ -290,6 +317,7 @@ export function NewAgent(props: AgentProps) {
       (plan.request.taskId
         ? !data.tasks.some((t) => t.id === plan.request.taskId)
         : !number));
+  const clash = design.conflictWith(chosen.name ?? "the builder", choice);
   // Each reason why nothing can start, the first ones first.
   const reasons: [applies: unknown, reason?: string][] = [
     [unread, "Ducky could not read this project."],
@@ -317,6 +345,8 @@ export function NewAgent(props: AgentProps) {
     [!pr && selected?.requiresPR, "This job needs a pull request."],
     [fork, "This job cannot start for a fork."],
     [!reuse && choice.blocked, choice.blocked],
+    ...design.reasons,
+    [clash, "They need the same tool."],
     [schedule.problem, schedule.problem],
     [required && !instructions.trim(), "Write what it must do."],
     [prompts.some((p) => p.excess > 0), "A prompt is too long."],
@@ -343,18 +373,22 @@ export function NewAgent(props: AgentProps) {
   // What waits for the owner in Details.
   const needs =
     (!reuse && choice.problem) ||
+    (design.on && design.designer.choice.problem) ||
+    clash ||
     (posting && poster.isError && "commenter") ||
     (schedule.planning && !loading && schedule.problem) ||
     undefined;
-  const { away, form, leaveTo, back } = useDetour<"bot" | "prompts">();
+  const { away, form, leaveTo, back } = useDetour<
+    "bot" | "designer" | "prompts"
+  >();
   const [tab, setTab] = useState("start");
   function submit() {
     if ("project" in props) {
-      if (request)
-        props.submit(
-          { ...request, prompt, workflow: next.steps },
-          schedule.awaited,
-        );
+      if (!request) return;
+      const launch = { ...request, prompt, workflow: next.steps };
+      if (designing)
+        props.submitDesign({ ...designing, prompt: designPrompt }, launch);
+      else props.submit(launch, schedule.awaited);
     } else
       props.submit({
         ...global,
@@ -364,8 +398,12 @@ export function NewAgent(props: AgentProps) {
       });
   }
   // Who gets the work, if it has a name.
-  const mate = reuse ? existing.name : chosen.name;
+  const mate = design.on ? design.name : reuse ? existing.name : chosen.name;
   const later = schedule.planning || plan;
+  const author = {
+    name: chosen.name ?? "The agent",
+    picture: (chosen.live ?? picked)?.picture,
+  };
   const content = (
     <>
       <LaunchTitle
@@ -417,14 +455,15 @@ export function NewAgent(props: AgentProps) {
             })}
           />
         )}
-        {next.offered ? (
-          <Team
-            next={next}
-            author={{
-              name: chosen.name ?? "The agent",
-              picture: (chosen.live ?? picked)?.picture,
-            }}
+        {design.offered && (
+          <DesignStep
+            step={design}
+            builder={author}
+            create={() => leaveTo("designer")}
           />
+        )}
+        {next.offered ? (
+          <Team next={next} author={author} />
         ) : (
           next.on &&
           !picked &&
@@ -445,23 +484,41 @@ export function NewAgent(props: AgentProps) {
           fork={!!fork}
           shared={!!worktree.id && !worktree.checking}
         />
+        {clash && (
+          <p role="alert" className="waiting">
+            {clash}
+          </p>
+        )}
         {posting && <CommenterNote {...commenting} short />}
         <label className="notes">
           <span>
-            Something {mate ?? "the agent"} should know?{" "}
+            {design.on
+              ? `Which direction should ${design.name} take?`
+              : `Something ${mate ?? "the agent"} should know?`}{" "}
             <small>{required ? "Required" : "Optional"}</small>
           </span>
           <textarea
-            placeholder="A constraint, a file or a link…"
-            value={instructions}
+            placeholder={
+              design.on
+                ? "The approach you expect, or one to avoid…"
+                : "A constraint, a file or a link…"
+            }
+            value={design.on ? design.direction : instructions}
             maxLength={
               project ? instructionLimit.project : instructionLimit.global
             }
-            onChange={(e) => setInstructions(e.target.value)}
+            onChange={(e) =>
+              (design.on ? design.setDirection : setInstructions)(
+                e.target.value,
+              )
+            }
           />
         </label>
         <LaunchDetails
           bot={picked && chosen}
+          designer={
+            design.on && design.designer.picked ? design.designer : undefined
+          }
           choice={(home ? picked && !reuse : true) ? choice : undefined}
           agent={agent}
           worktree={worktree}
@@ -470,7 +527,7 @@ export function NewAgent(props: AgentProps) {
           place={
             reuse || worktree.id
               ? undefined
-              : `New isolated worktree${sourcePR ? "" : " from " + base}.`
+              : `New isolated worktree${sourcePR ? "" : " from " + base}${design.on ? ", for the design and then for the code" : ""}.`
           }
           first={open[0]?.id}
           needs={needs}
@@ -486,7 +543,10 @@ export function NewAgent(props: AgentProps) {
             )
           }
         >
-          {project && !reuse && selected && !plannable && (
+          {design.on && (
+            <small>A start with a design cannot be planned for later.</small>
+          )}
+          {project && !reuse && !design.on && selected && !plannable && (
             <small>
               “{selected.job}” can push, so it cannot be planned. It only starts
               when you start it.
@@ -549,6 +609,21 @@ export function NewAgent(props: AgentProps) {
               existing.pick("");
               chosen.pick(bot);
               back(".cards input:checked:enabled");
+            }}
+            cancel={() => back()}
+          />
+        </>
+      )}
+      {away === "designer" && project && (
+        <>
+          <h2>New bot</h2>
+          <BotForm
+            project={project}
+            job={designJob}
+            jobs={[designJob]}
+            saved={(bot) => {
+              design.designer.pick(bot);
+              back(".design-step input:checked:enabled");
             }}
             cancel={() => back()}
           />

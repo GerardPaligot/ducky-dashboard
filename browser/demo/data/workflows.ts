@@ -14,6 +14,7 @@ import {
   type Result,
   type RunState,
   type StepId,
+  type Workflow,
 } from "../../../shared/schema/workflows.ts";
 import { ago, commitId } from "./basics.ts";
 import { work } from "./folders.ts";
@@ -83,11 +84,13 @@ export const bots = [
     job: "perf-improver",
     settings: { ...claude, account: "claude-side" },
   }),
+  bot("Sage", { picture: "turtle", job: "architect", settings: claude }),
   bot("Untangler", { picture: "fish", job: "conflict-fixer" }),
 ];
 
-const writer = bots[0];
-const reviewers = [bots[1], bots[2]];
+export const writer = bots[0];
+export const designer = bots.find((b) => b.name === "Sage")!;
+export const reviewers = [bots[1], bots[2]];
 const solver = bots.at(-1)!;
 
 const none = { tasks: [], unchecked: 0 };
@@ -179,10 +182,18 @@ const stages: {
   },
 ];
 
+// Each one has a design, in `designs.ts`.
+export const designed = {
+  review: task(38, "Plan the meals of a week"),
+  working: task(39, "Suggest a recipe from what is left"),
+  approved: task(40, "Import a recipe from a photo"),
+};
+
 export const tasks = [
   // Nobody started it. It is the issue of somebody else, so only its project lists it.
   task(31, "Scale a recipe for more people", { author: "sample-reader" }),
   ...stages.map((s) => s.task),
+  ...Object.values(designed),
 ];
 
 export const prs = stages.map(({ task, pull }): PR => ({
@@ -307,17 +318,17 @@ export const agents: Agent[] = workers.map((w) => w.agent);
 
 export const assignments: Assignment[] = workers.map((w) => w.assignment);
 
+export const workflow: Workflow = {
+  sourceId: source.id,
+  on: true,
+  openPR: true,
+  review: reviewers.map((b) => b.id),
+  fix: "author",
+  conflicts: solver.id,
+};
+
 export const workflows: NonNullable<Snapshot["workflows"]> = {
-  saved: [
-    {
-      sourceId: source.id,
-      on: true,
-      openPR: true,
-      review: reviewers.map((b) => b.id),
-      fix: "author",
-      conflicts: solver.id,
-    },
-  ],
+  saved: [workflow],
   runs: stages.map(({ id, task, pull, state, result }) => ({
     id,
     projectId: project.id,

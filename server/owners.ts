@@ -115,7 +115,8 @@ export async function readOwners(
       const started = launches.filter(
         (a) =>
           (a.workspaceId ?? a.worktreeId) === id ||
-          (!a.existingAgentId && launchBranch(a.requestId) === branch),
+          (!a.existingAgentId &&
+            launchBranch(a.branchOf ?? a.requestId) === branch),
       );
       const tasks = new Set(
         [

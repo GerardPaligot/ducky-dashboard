@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { globalPrompt, launchPrompt } from "./launch.ts";
+import { globalPrompt, lacksInstructions, launchPrompt } from "./launch.ts";
 import {
   instructionLimit,
   promptLimit,
@@ -484,4 +484,15 @@ test("The author gets the exact robot comments to answer, and nothing else to do
   // A hundred comments still fit in what the server accepts.
   const ids = Array.from({ length: 100 }, (_, i) => 5_000_000_000 + i);
   assert.ok(send(ids).length < 8192);
+});
+
+test("An agent without a job needs instructions, unless it works on a design", () => {
+  const empty = { profile: "custom" as const, instructions: " " };
+  const saved = { id: projectId, instructions: "" };
+  assert.ok(lacksInstructions({ ...empty, bot: saved }));
+  const told = { ...saved, instructions: "Be brief." };
+  assert.ok(!lacksInstructions({ ...empty, bot: told }));
+  assert.ok(!lacksInstructions({ ...empty, instructions: "Fix it." }));
+  assert.ok(!lacksInstructions({ ...empty, design: { kind: "follow" } }));
+  assert.ok(!lacksInstructions({ ...empty, profile: "auto" }));
 });

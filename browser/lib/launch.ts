@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { type DesignRequest } from "../../shared/schema/designs.ts";
 import { assignment, type ApprovedLaunch } from "../../shared/schema/launch.ts";
 import {
   orchestratorNames,
@@ -24,8 +25,8 @@ export function launchedOf(answer: unknown): Launched | undefined {
 
 const refused = "Launch unconfirmed.";
 
-export async function launch(value: ApprovedLaunch): Promise<Launched> {
-  const answer = await send("/api/launch", value, refused).catch((error) => {
+async function start(path: string, value: unknown): Promise<Launched> {
+  const answer = await send(path, value, refused).catch((error) => {
     // The form must show where the agent can work and who posts now.
     if (error instanceof Refused && error.status === 409)
       for (const name of ["worktree", "author", "commenter", "base"])
@@ -36,6 +37,19 @@ export async function launch(value: ApprovedLaunch): Promise<Launched> {
   if (!result) throw new Error(refused);
   return result;
 }
+
+export const launch = (value: ApprovedLaunch) => start("/api/launch", value);
+
+// Starts the designer. The builder waits until the owner approves the design.
+export const startDesign = (
+  request: Omit<ApprovedLaunch, "workflow">,
+  build: ApprovedLaunch,
+) =>
+  start("/api/designs", {
+    type: "start",
+    request,
+    build,
+  } satisfies DesignRequest);
 
 // A refused request can mean that the accounts in the form are out of date.
 export const refreshAccounts = () =>

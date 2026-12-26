@@ -24,15 +24,23 @@ export function useOpening() {
   });
 }
 
-export function AgentLink({ agent }: { agent: Agent }) {
+export function AgentLink({
+  agent,
+  name,
+}: {
+  agent: Agent;
+  // Its bot, where the button must say whom it opens.
+  name?: string;
+}) {
   const { data } = useDucky();
   const problem = toolProblem(agent.orchestrator, data);
   const opening = useOpening();
   const link = appLink(agent);
+  const open = name ? "Open " + name : "Open";
   if (link)
     return (
       <a className="agent-link" href={link}>
-        Open in Paseo <ArrowUpRight />
+        {open} in Paseo <ArrowUpRight />
       </a>
     );
   // Ducky opens the others with a command on the Mac. Orca's phone app cannot
@@ -45,7 +53,7 @@ export function AgentLink({ agent }: { agent: Agent }) {
       title={problem}
       onClick={() => opening.mutate(agent)}
     >
-      Open in {orchestratorNames[agent.orchestrator]} <ArrowUpRight />
+      {open} in {orchestratorNames[agent.orchestrator]} <ArrowUpRight />
     </button>
   );
 }

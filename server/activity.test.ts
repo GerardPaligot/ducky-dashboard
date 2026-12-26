@@ -4,6 +4,10 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Agent } from "../shared/schema/agents.ts";
+import {
+  type DesignState,
+  type ShownDesign,
+} from "../shared/schema/designs.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
@@ -454,4 +458,60 @@ test("A workflow that does not know yet that its project is back repeats nothing
     ["project-missing"],
   );
   assert.deepEqual((await compare(told.seen, now, open)).found, []);
+});
+
+const design = (state: DesignState): ShownDesign => ({
+  ...{ id: "d1", projectId: "p1", taskId: "1", title: "Secret plan" },
+  ...{ path: "specs/plan.md", createdAt: "2026-01-01T00:00:00Z", state },
+  designer: { agentId: "a1", orchestrator: "paseo" },
+  builder: { requestId: "b1" },
+});
+
+test("A design is told once each time it is ready, instead of the end of its designer", async () => {
+  const step = (state: DesignState, status: Agent["status"] = "done") => ({
+    designs: [design(state)],
+    agents: [agent(status, { unread: status === "done" })],
+  });
+  const working = step({ kind: "working" }, "running");
+  const review = step({
+    ...{ kind: "review", words: 3 },
+    version: "a".repeat(64),
+  });
+  const missing = step({ kind: "missing", reason: "No file." });
+  const unread = step({ kind: "working", unread: true });
+  assert.deepEqual(
+    await play([
+      working,
+      // The designer ended, and its tool may still show an older state.
+      step({ kind: "working" }),
+      review,
+      unread,
+      // Its project is not shown for a moment.
+      { agents: [] },
+      review,
+      missing,
+      working,
+      missing,
+      step({ kind: "stopped", at: new Date().toISOString() }),
+    ]),
+    [
+      ...[[], [], ["design-ready Design:d1"], [], [], [], [], []],
+      ...[["design-ready Design:d1"], []],
+    ],
+  );
+  // The first look at Ducky says nothing about what waited before.
+  assert.deepEqual(await play([review, review]), [[], []]);
+});
+
+test("The notification of a design is one of those about agents", () => {
+  const found = [
+    { kind: "design-ready", item: "Design:d1", title: "Secret plan" } as const,
+  ];
+  const choices = { agents: true, prs: false, titles: false };
+  assert.deepEqual(messageFor(found, choices), {
+    title: "Design to review",
+    body: "Open Ducky to see it.",
+    path: "/#open/Design%3Ad1",
+  });
+  assert.equal(messageFor(found, { ...choices, agents: false }), undefined);
 });

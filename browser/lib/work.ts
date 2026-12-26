@@ -1,4 +1,10 @@
 import { prReasons, readyLabel } from "../../shared/attention.ts";
+import {
+  designLabel,
+  isOpen,
+  needsReview,
+  speaksFor,
+} from "../../shared/designs.ts";
 import { eligibleAgents, launchBranch } from "../../shared/launch.ts";
 import {
   agentPR,
@@ -17,6 +23,7 @@ import {
   progressTone,
 } from "../../shared/progress.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
+import { type ShownDesign } from "../../shared/schema/designs.ts";
 import { type Issue } from "../../shared/schema/issues.ts";
 import { type Assignment } from "../../shared/schema/launch.ts";
 import { type Plan } from "../../shared/schema/plans.ts";
@@ -90,9 +97,9 @@ export function byProgress(agents: Agent[]) {
 export type TaskState = { kind: "ready" } | { kind: "blocked"; count: number };
 
 // The tasks that an agent is working on, or may be. One that waits for an
-// answer counts, and so does a launch that is not confirmed or a workflow that goes
-// on. An agent that is done still counts while its pull request is open, in any of
-// the views.
+// answer counts, and so does a launch that is not confirmed, a workflow that goes
+// on or a design that nobody decided about. An agent that is done still counts while
+// its pull request is open, in any of the views.
 export function busyTasks(...views: Snapshot[]) {
   const hasPR = (agent: Agent, data: Snapshot) =>
     views.some(({ prs }) => !!pullOf(agent, data.assignments, prs));
@@ -112,6 +119,7 @@ export function busyTasks(...views: Snapshot[]) {
       ...(data.workflows?.runs ?? []).flatMap((r) =>
         r.state.kind === "waiting" ? [r.taskId] : [],
       ),
+      ...(data.designs ?? []).filter(isOpen).map((d) => d.taskId),
     ]),
   );
 }
@@ -166,10 +174,22 @@ export const runOf = (taskId: string, { workflows }: Snapshot) =>
     .filter((r) => r.taskId === taskId)
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0];
 
+export const designOf = (taskId: string, { designs }: Snapshot) =>
+  designs?.find((d) => d.taskId === taskId);
+
+// A new design of the task takes the place of its earlier workflow.
+const designing = (taskId: string, data: Snapshot) => {
+  const design = designOf(taskId, data);
+  return !!design && isOpen(design);
+};
+
 // The workflows that need the owner: those that ended, and those whose project is not
 // found.
-const urgentRuns = ({ workflows }: Snapshot) =>
-  (workflows?.runs ?? []).filter((run) => needsLook(run) || lacksProject(run));
+const urgentRuns = (data: Snapshot) =>
+  (data.workflows?.runs ?? []).filter(
+    (run) =>
+      (needsLook(run) || lacksProject(run)) && !designing(run.taskId, data),
+  );
 
 // What Ducky knows once it accepted a change of the workflows.
 export function withWorkflow(
@@ -209,8 +229,8 @@ export function withWorkflow(
   };
 }
 
-// What the lists say about a task: if it is ready or blocked, where its workflow is,
-// and what its pull requests need.
+// What the lists say about a task: if it is ready or blocked, where its design and its
+// workflow are, and what its pull requests need.
 export function taskNote(task: Task, data: Snapshot, busy: Set<string>) {
   const state = taskState(task, data, busy);
   const prs = taskPRs(task.id, data);
@@ -224,9 +244,18 @@ export function taskNote(task: Task, data: Snapshot, busy: Set<string>) {
     (p) => findingOf(p, data)?.sent?.state === "working",
   );
   const run = runOf(task.id, data);
-  const at = run && !run.dismissed ? runLabel(run) : undefined;
+  const open = designing(task.id, data);
+  const at = run && !run.dismissed && !open ? runLabel(run) : undefined;
+  const design = designOf(task.id, data);
+  // Once the owner decided, only a later change of the file is news.
+  const drawn =
+    design &&
+    (open || (design.state.kind === "approved" && design.state.changed))
+      ? designLabel(design.state)
+      : undefined;
   const texts = [
     ...(state ? [stateLabel(state)] : []),
+    ...(drawn ? [drawn.label] : []),
     ...(at ? [at.label] : []),
     ...(conflicts ? ["Conflicts"] : []),
     ...(fixing.length ? ["Fixing conflicts"] : []),
@@ -241,9 +270,14 @@ export function taskNote(task: Task, data: Snapshot, busy: Set<string>) {
       conflicts ||
       ignored ||
       state?.kind === "blocked" ||
+      drawn?.tone === "waiting" ||
+      drawn?.tone === "failed" ||
       at?.tone === "waiting"
         ? "waiting"
-        : fixing.length || answering || at?.tone === "running"
+        : fixing.length ||
+            answering ||
+            drawn?.tone === "running" ||
+            at?.tone === "running"
           ? "running"
           : "done",
     stuck: stuck.some((p) => !handlesConflicts(p, data)),
@@ -256,7 +290,8 @@ export type Entry =
   | { kind: "Task"; value: Task }
   | { kind: "Issue"; value: Issue }
   | { kind: "Plan"; value: Plan }
-  | { kind: "Workflow"; value: ShownRun };
+  | { kind: "Workflow"; value: ShownRun }
+  | { kind: "Design"; value: ShownDesign };
 
 export type QueueItem = { entry: Entry; reason: string; tone: string };
 
@@ -273,6 +308,12 @@ export const planEntry = (value: Plan): Entry => ({ kind: "Plan", value });
 // Its key is the item of its notification.
 export const runEntry = (value: ShownRun): Entry => ({
   kind: "Workflow",
+  value,
+});
+
+// Its key is the item of its notification.
+export const designEntry = (value: ShownDesign): Entry => ({
+  kind: "Design",
   value,
 });
 
@@ -388,7 +429,7 @@ export function projectFor(e: Entry, data: Snapshot) {
   const projects = data.projects ?? [];
   if (e.kind === "Plan")
     return projects.find((p) => p.id === e.value.request.projectId);
-  if (e.kind === "Workflow")
+  if (e.kind === "Workflow" || e.kind === "Design")
     return projects.find((p) => p.id === e.value.projectId);
   if (e.kind === "Agent" && e.value.chat)
     return projects.find((p) => p.id === e.value.chat);
@@ -413,7 +454,12 @@ export function projectFor(e: Entry, data: Snapshot) {
 
 export function linked(e: Entry, data: Snapshot) {
   const records: Entry[] = [];
-  if (e.kind === "Issue" || e.kind === "Plan" || e.kind === "Workflow")
+  if (
+    e.kind === "Issue" ||
+    e.kind === "Plan" ||
+    e.kind === "Workflow" ||
+    e.kind === "Design"
+  )
     return records;
   if (e.kind === "Agent") {
     const agents = prAgents(data);
@@ -453,6 +499,7 @@ export function queue(data: Snapshot) {
       const { tone, label } = planStatus(plan, false);
       return { entry: planEntry(plan), tone, reason: "Plan · " + label };
     });
+  const reviews = (data.designs ?? []).filter(needsReview);
   const urgent = urgentRuns(data);
   // A workflow speaks for its agents, also after the owner dismissed it. What they do
   // later is other work.
@@ -466,12 +513,18 @@ export function queue(data: Snapshot) {
         ? Date.parse(agent.updatedAt) <= Date.parse(state.at)
         : !dismissed;
     });
-  for (const agent of data.agents.filter((a) => needsOwner(a) && !told(a)))
+  for (const agent of data.agents.filter(
+    (a) => needsOwner(a) && !told(a) && !speaksFor(a, data.designs),
+  ))
     items.push({
       entry: agentEntry(agent),
       tone: progressTone(agent),
       reason: progressLabel(agent),
     });
+  for (const design of reviews) {
+    const { tone, label } = designLabel(design.state);
+    items.push({ entry: designEntry(design), tone, reason: label });
+  }
   for (const run of urgent) {
     const { tone, label } = runLabel(run);
     items.push({ entry: runEntry(run), tone, reason: label });
@@ -481,8 +534,8 @@ export function queue(data: Snapshot) {
   for (const task of data.tasks) {
     const prs = taskPRs(task.id, data);
     for (const p of prs) owned.add(p);
-    // The workflow says it for its task.
-    const said = urgent.some((r) => r.taskId === task.id);
+    // The design or the workflow says it for its task.
+    const said = [...reviews, ...urgent].some((x) => x.taskId === task.id);
     const reasons = [
       ...(!said &&
       prs.some(

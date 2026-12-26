@@ -15,7 +15,7 @@ await proveDemo(async (demo) => {
     await dialog.getByRole("textbox").inputValue(),
     /android-vitals/,
   );
-  await job("Compare designs").check();
+  await job("Design a task").check();
   await adjust();
   await model.selectOption("demo-codex");
   await reasoning.selectOption("high");
@@ -33,7 +33,7 @@ await proveDemo(async (demo) => {
   assert(await job("Implement a task").isChecked());
   await adjust();
   assert.equal(await provider.inputValue(), "codex");
-  await job("Compare designs").check();
+  await job("Design a task").check();
   assert.equal(await provider.inputValue(), "claude");
   assert.equal(await model.inputValue(), "demo-claude");
   assert.equal(await reasoning.inputValue(), "medium");

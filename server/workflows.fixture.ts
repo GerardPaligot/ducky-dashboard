@@ -4,8 +4,7 @@ import { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { once } from "node:events";
-import { chmodSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { type Thread } from "../shared/findings.ts";
@@ -25,6 +24,7 @@ import {
   type LaunchInput,
   type Orchestrator,
 } from "./orchestrators/index.ts";
+import { folder, prepared } from "./prepared.fixture.ts";
 import { type Message } from "./push.ts";
 import { createDucky } from "./server.ts";
 import { type Services } from "./services.ts";
@@ -32,8 +32,6 @@ import { type Services } from "./services.ts";
 export const uuid = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
-const folder = (name: string) =>
-  realpathSync(mkdtempSync(join(tmpdir(), "ducky-" + name + "-")));
 export function git(cwd: string, ...args: string[]) {
   try {
     return execFileSync(
@@ -54,6 +52,27 @@ export const thread = (id: number, more: Partial<Thread> = {}): Thread => ({
   ...more,
 });
 
+const published = prepared("github", (github) => {
+  git(github, "init", "-q", "-b", "main");
+  git(github, "commit", "-q", "--allow-empty", "-m", "base");
+});
+
+// The address of GitHub leads to this folder.
+function answerFrom(github: string, root: string) {
+  const ssh = join(folder("ssh"), "ssh");
+  writeFileSync(ssh, `#!/bin/sh\nexec git-upload-pack "${github}"\n`);
+  chmodSync(ssh, 0o755);
+  git(root, "config", "core.sshCommand", ssh);
+}
+
+const cloned = prepared("app", (root) => {
+  git(root, "init", "-q", "-b", "main");
+  git(root, "remote", "add", "origin", "git@github.com:example/app.git");
+  answerFrom(published(), root);
+  git(root, "fetch", "-q", "origin");
+  git(root, "remote", "set-head", "origin", "main");
+});
+
 // A project with three bots and a workflow. Its tools make real worktrees, and record
 // what they are asked.
 export async function world(
@@ -63,18 +82,9 @@ export async function world(
 ) {
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   const now = () => new Date().toISOString();
-  const github = folder("github");
-  git(github, "init", "-q", "-b", "main");
-  git(github, "commit", "-q", "--allow-empty", "-m", "base");
-  const root = folder("app");
-  const ssh = join(folder("ssh"), "ssh");
-  writeFileSync(ssh, `#!/bin/sh\nexec git-upload-pack "${github}"\n`);
-  chmodSync(ssh, 0o755);
-  git(root, "init", "-q", "-b", "main");
-  git(root, "remote", "add", "origin", "git@github.com:example/app.git");
-  git(root, "config", "core.sshCommand", ssh);
-  git(root, "fetch", "-q", "origin");
-  git(root, "remote", "set-head", "origin", "main");
+  const github = published();
+  const root = cloned();
+  answerFrom(github, root);
   const trees = folder("trees");
 
   type Row = InventoryAgent & { tool: OrchestratorId };
@@ -106,11 +116,30 @@ export async function world(
     inText: [] as string[],
     started: [] as LaunchInput[],
     sent: [] as { id: string; prompt: string }[],
+    // The workspace and the path of each file that Orca was asked to show.
+    opened: [] as string[][],
     pushed: [] as Message[],
   };
   const online = <T>(value: T) => {
     if (state.githubDown) throw Error("private");
     return value;
+  };
+  // A new agent, which starts at once.
+  const work = (
+    tool: OrchestratorId,
+    path: string,
+    branch: string,
+    { account, requestId }: LaunchInput,
+  ) => {
+    const agentId = "agent-" + requestId;
+    state.agents.push({
+      ...{ id: agentId, tool, provider: "codex", account: "codex" },
+      ...{ title: "Work", parsableTitle: "", status: "running" },
+      ...{ updatedAt: now(), cwd: path, path, reusable: true, unread: false },
+      // Orca has no labels, so it knows the launch from the branch.
+      launchId: tool === "orca" ? branch.replace("ducky/", "") : requestId,
+    });
+    return { agentId, account };
   };
   const create = (id: OrchestratorId): Orchestrator => ({
     id,
@@ -139,7 +168,19 @@ export async function world(
     ],
     models: async () => [],
     createWorkspace: () => Promise.reject(Error()),
-    launchIn: () => Promise.reject(Error()),
+    async launchIn(path, input, ready) {
+      await state.queue?.();
+      if (id === "orca") await ready();
+      state.started.push(input);
+      await state.answer?.();
+      const branch = git(path, "branch", "--show-current");
+      return work(id, path, branch, input);
+    },
+    ...(id === "orca" && {
+      openFile: async (...asked: string[]) => {
+        state.opened.push(asked);
+      },
+    }),
     // Only Orca makes a start wait for its turn.
     async launch(_, base, branch, input, ready) {
       await state.queue?.();
@@ -149,18 +190,7 @@ export async function world(
       git(root, "worktree", "add", "-q", "-b", branch, path, base);
       await state.answer?.();
       state.workspaces.push({ path, root, name: "New", handle: path });
-      state.agents.push({
-        ...{ id: "agent-" + input.requestId, tool: id, provider: "codex" },
-        ...{ title: "Work", parsableTitle: "", status: "running" },
-        ...{ updatedAt: now(), cwd: path, path, reusable: true, unread: false },
-        launchId: input.requestId,
-        account: "codex",
-      });
-      return {
-        agentId: "agent-" + input.requestId,
-        workspaceId: path,
-        account: input.account,
-      };
+      return { ...work(id, path, branch, input), workspaceId: path };
     },
     async send(agent, prompt, ready) {
       await state.queue?.();
@@ -328,7 +358,7 @@ export async function world(
   await ducky.observe();
 
   const w = {
-    ...{ state, set, tool, github, root, project, bots, workflow },
+    ...{ state, set, tool, github, root, trees, project, bots, workflow },
     dbPath: services.dbPath!,
     pass: (minutes: number) => t.mock.timers.tick(minutes * minute),
     observe: () => ducky.observe(),

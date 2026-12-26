@@ -1,0 +1,149 @@
+import { useState } from "react";
+import { botsOf } from "../../shared/bots.ts";
+import { designs, formatOf } from "../../shared/designs.ts";
+import { type LaunchRequest } from "../../shared/schema/launch.ts";
+import { profiles } from "../../shared/schema/profiles.ts";
+import { type DuckyProject } from "../../shared/schema/projects.ts";
+import {
+  orchestratorNames,
+  type OrchestratorId,
+} from "../../shared/schema/tools.ts";
+import { useDucky } from "../lib/ducky.ts";
+import { type AgentChoice } from "./AgentFields.tsx";
+import { BotAlert, botCards, missingBot, useBotChoice } from "./BotChoice.tsx";
+import { Cards, CreateCard } from "./Cards.tsx";
+import { Step, you, type Mate } from "./Team.tsx";
+
+export const designJob = profiles.find((p) => designs(p.id))!.id;
+
+// Whether a bot first writes a design that the owner approves, and which bot.
+export function useDesignStep({
+  project,
+  offered,
+  tools,
+}: {
+  project?: DuckyProject;
+  // Whether this launch can start with one.
+  offered: boolean;
+  tools: OrchestratorId[];
+}) {
+  const { data } = useDucky();
+  const sourceId = project?.sourceId;
+  const designers = botsOf(data.bots, sourceId).filter((b) => designs(b.job));
+  const [wanted, want] = useState(false);
+  const on = offered && wanted;
+  const designer = useBotChoice({
+    ...{ sourceId, tools },
+    place: { project: sourceId ?? "" },
+    enabled: on,
+    // The owner chooses between several.
+    initial: designers.length === 1 ? designers[0] : undefined,
+  });
+  const [direction, setDirection] = useState("");
+  // A retry in the same form must never start a second designer.
+  const [requestId] = useState(() => crypto.randomUUID());
+  const { picked, choice, stale } = designer;
+  const name = designer.name ?? "the designer";
+  return {
+    offered,
+    on,
+    want,
+    designer,
+    designers,
+    name,
+    direction,
+    setDirection,
+    // Why the design cannot start, the first ones first.
+    reasons: (on
+      ? [
+          [
+            !picked,
+            designers.length
+              ? "Choose who writes the design."
+              : "Create a bot for the design first.",
+          ],
+          [stale, `Check ${name} first.`],
+          [picked && !designs(picked.job), `${name} writes no design.`],
+          [
+            choice.blocked,
+            choice.blocked &&
+              `${name}: ${choice.blocked[0].toLowerCase()}${choice.blocked.slice(1)}`,
+          ],
+        ]
+      : []) as [applies: unknown, reason?: string][],
+    // The launch of the designer, for what the builder then works on.
+    requestFor: ({
+      projectId,
+      taskId,
+      includeRelated,
+    }: LaunchRequest): LaunchRequest | undefined =>
+      on && picked
+        ? {
+            ...{ requestId, projectId, taskId, includeRelated },
+            ...choice.value,
+            profile: picked.job,
+            bot: designer.bot,
+            design: { kind: "write", format: formatOf(picked) },
+            instructions: direction,
+          }
+        : undefined,
+    // Why the builder could not work where the design is.
+    conflictWith(builder: string, { value }: AgentChoice) {
+      const { orchestrator } = choice.value;
+      if (!on || !picked || orchestrator === value.orchestrator) return;
+      return `${name} uses ${orchestratorNames[orchestrator]} and ${builder} uses ${orchestratorNames[value.orchestrator]}. They work in the same worktree, so both need the same tool. Change one of them in Details.`;
+    },
+  };
+}
+
+export type DesignChoice = ReturnType<typeof useDesignStep>;
+
+// The switch, and who does what until the code starts.
+export function DesignStep({
+  step: { on, want, designer, designers, name },
+  builder,
+  create,
+}: {
+  step: DesignChoice;
+  builder: Mate;
+  create: () => void;
+}) {
+  const { picked, live, stale } = designer;
+  const cards = botCards(designer, designers);
+  return (
+    <section className="team design-step">
+      <h3>
+        <label>
+          Start with a design
+          <input
+            type="checkbox"
+            role="switch"
+            checked={on}
+            onChange={(e) => want(e.target.checked)}
+          />
+        </label>
+      </h3>
+      {on && (
+        <>
+          {(!picked || cards.length > 1 || stale === "gone") && (
+            <Cards legend="Who writes the design?" cards={cards}>
+              {!designers.length && (
+                <CreateCard reason={missingBot(designJob)} create={create} />
+              )}
+            </Cards>
+          )}
+          <BotAlert choice={designer} offered={designers} />
+          {picked && (
+            <ol aria-label="Design">
+              <Step who={{ name, picture: (live ?? picked).picture }}>
+                writes the design
+              </Step>
+              <Step who={you}>edit and approve</Step>
+              <Step who={builder}>builds from it</Step>
+            </ol>
+          )}
+        </>
+      )}
+    </section>
+  );
+}

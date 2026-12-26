@@ -17,6 +17,7 @@ import { snapshot, type Snapshot } from "../shared/schema/snapshot.ts";
 import { showRun } from "../shared/workflows.ts";
 import { type Agents } from "./agents.ts";
 import { type Chats } from "./chats.ts";
+import { type createDesigns } from "./designs.ts";
 import { connect, localReferences } from "./connections.ts";
 import { readFindings } from "./findings.ts";
 import { linkableSources, originProblem } from "./linked.ts";
@@ -40,6 +41,7 @@ export function createSnapshots(
   stores: Stores,
   { isTask, assignedAgents, linkedAgents }: Agents,
   chats: Pick<Chats, "shown">,
+  designs: Pick<ReturnType<typeof createDesigns>, "shown">,
   showOverlaps: ShowOverlaps,
   csrf: string,
 ) {
@@ -371,6 +373,7 @@ export function createSnapshots(
       catalog,
       (agent) => isOver(checked, agent, result),
     );
+    const shownDesigns = await designs.shown(catalog, visible);
     return snapshot.parse({
       ...result,
       agents,
@@ -378,6 +381,7 @@ export function createSnapshots(
       workflows: { saved: workflows.list(), runs },
       // Read last, so that a refresh after a change has them.
       chats: chats.shown(catalog, visible),
+      designs: shownDesigns,
       bots: bots.list(),
       suggestions: bots.suggestions(),
     });

@@ -17,6 +17,7 @@ function isWorkOf({ item, taskIds }: Side, entry: Entry, data: Snapshot) {
     case "Task":
       return taskIds.includes(entry.value.id);
     case "Workflow":
+    case "Design":
       return taskIds.includes(entry.value.taskId);
     case "PR":
       return sameUrl(item, entry.value.url);
