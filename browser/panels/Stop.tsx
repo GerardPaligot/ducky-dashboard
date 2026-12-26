@@ -2,18 +2,25 @@ import { Dialog } from "@base-ui/react/dialog";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { ActionState } from "../components/ActionState.tsx";
 import { useDucky } from "../lib/ducky.ts";
+import { useGone } from "../lib/gone.ts";
 import { type Popup } from "../lib/popup.ts";
 import { Reason } from "../components/ui.tsx";
 import { useAction } from "../lib/runs.ts";
-import { toolProblem } from "../lib/work.ts";
+import { toolProblem, type Entry } from "../lib/work.ts";
 
-type Props = { agent: Agent };
+type Props = {
+  agent: Agent;
+  // The panel to return to.
+  from?: Entry;
+};
 
-function Stop({ agent }: Props) {
-  const { data, finish, report } = useDucky();
+function Stop({ agent, from }: Props) {
+  const { data, finish, finishOn, report } = useDucky();
+  const gone = useGone();
   const problem = toolProblem(agent.orchestrator, data);
   const action = useAction(() => {
-    finish();
+    if (from && !gone.current) finishOn(from);
+    else finish();
     report("Stop requested");
   });
   return (
@@ -33,4 +40,7 @@ function Stop({ agent }: Props) {
   );
 }
 
-export const stop: Popup<Props> = { Content: Stop };
+export const stop: Popup<Props> = {
+  origin: ({ from }) => from,
+  Content: Stop,
+};

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { architectureMethod } from "../shared/architecture.ts";
 import { bot } from "./lib/bots.mjs";
 import { prove, proveDemo } from "./lib/demo.mjs";
 import { later } from "./lib/page.mjs";
@@ -167,6 +168,15 @@ await proveDemo(async (demo) => {
   );
   assert(await posting.isChecked());
   await views("simplify-form", dialog);
+  await field("Job").selectOption({ label: "Review the architecture" });
+  assert.equal(await name.inputValue(), "Architecture reviewer");
+  assert(await dialog.getByRole("radio", { name: "shell" }).isChecked());
+  await says(
+    "Compare the pull request with its design and the rules of the project, without editing code.",
+  );
+  assert(await posting.isChecked());
+  await dialog.getByText("sample-owner will post the comments").waitFor();
+  await views("architecture-form", dialog);
   await field("Job").selectOption({ label: "Review performance" });
   await button("Create bot").click();
   await rows.getByText("Performance reviewer").waitFor();
@@ -209,10 +219,43 @@ await proveDemo(async (demo) => {
   assert.equal(await reasoning.inputValue(), "high");
   await button("Cancel").click();
 
+  // The pull request of a project with a bot for its architecture has a button, and the
+  // method comes before the words of the bot.
+  await page.goto("about:blank");
+  await page.goto(
+    base + "/?demo#projects/recipes/tasks/example%2Frecipes%2333",
+  );
+  await button("Review architecture").click();
+  assert(await mate("Inspector").isChecked());
+  await dialog
+    .getByText("Reviews are posted as sample-owner, and everyone can")
+    .waitFor();
+  await views("architecture-launch", dialog);
+  const review = await readPrompt();
+  assert(review.includes(architectureMethod));
+  assert(review.endsWith("\nThe rules of the kitchen are in `docs/rules.md`."));
+  await button("See the full prompts").click();
+  assert.deepEqual(
+    await dialog.getByRole("tabpanel").locator("mark").allInnerTexts(),
+    ["<how to read the approved design>"],
+  );
+  await dialog
+    .getByText("marked in the prompts: how to read the approved design.")
+    .waitFor();
+  await views("architecture-prompt", dialog);
+  await button("Back").click();
+  await button("Start Inspector").click();
+  await dialog.locator(".session", { hasText: "Inspector" }).waitFor();
+  await dialog
+    .locator(".session", { hasText: "Review the architecture" })
+    .waitFor();
+
   // A card has the bot and its job, and one line its setup. A change is for this
   // start only.
   await page.goto("about:blank");
   await page.goto(base + "/?demo#projects/browser/tasks/1000");
+  await button("Review PR").first().waitFor();
+  assert.equal(await button("Review architecture").count(), 0);
   await button("New agent").click();
   await pickBot("Implementer");
   await dialog.getByLabel(/^Something Implementer should know/).fill("Mine");

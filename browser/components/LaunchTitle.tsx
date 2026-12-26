@@ -26,7 +26,7 @@ export function LaunchTitle({
   entry?: Entry;
   draft?: Draft;
 }) {
-  const { plan, profile, source } = draft ?? {};
+  const { challenge, plan, profile, source } = draft ?? {};
   const from = pr ?? task ?? plan ?? entry?.value ?? source?.value;
   const item = number
     ? "#" + number
@@ -42,7 +42,9 @@ export function LaunchTitle({
         {[
           project,
           item,
-          profile && profileOf(profile).job,
+          challenge
+            ? "Second opinion about its design"
+            : profile && profileOf(profile).job,
           plan && "Planned agent",
         ]
           .filter(Boolean)

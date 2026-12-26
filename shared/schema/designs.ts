@@ -1,12 +1,9 @@
 import { z } from "zod";
 import { resourceId, text } from "./basics.ts";
 import { bot } from "./bots.ts";
-import { approvedLaunch, instructions } from "./launch.ts";
+import { approvedLaunch, instructions, version } from "./launch.ts";
 import { taskId } from "./tasks.ts";
 import { orchestratorId } from "./tools.ts";
-
-// Identifies the text of a design.
-const version = text.regex(/^[a-f0-9]{64}$/);
 
 const copy = z.object({ text: z.string(), version });
 
@@ -21,6 +18,20 @@ const end = z.discriminatedUnion("kind", [
 ]);
 
 export type DesignEnd = z.infer<typeof end>;
+
+// What a teammate thinks of a design, in a file beside it.
+const opinion = z.object({
+  // The request ID of the launch of the teammate.
+  id: z.uuid(),
+  path: text,
+  // The design that it is about.
+  version,
+  // The request ID of the message that sent it to the designer. It counts only once that
+  // launch is known.
+  message: z.uuid().optional(),
+});
+
+export type Opinion = z.infer<typeof opinion>;
 
 // The design of one task, as Ducky keeps it.
 export const design = z.object({
@@ -38,6 +49,8 @@ export const design = z.object({
   direction: instructions.optional(),
   // Its bots as they were then.
   bots: z.array(bot),
+  // The last one is the one to show. The files of the others stay hidden.
+  opinions: z.array(opinion).optional(),
   // Absent while nobody decided.
   end: end.optional(),
 });
@@ -79,17 +92,53 @@ export const designState = z.discriminatedUnion("kind", [
 
 export type DesignState = z.infer<typeof designState>;
 
+const by = z.object({
+  // Absent until a tool lists it.
+  agentId: resourceId.optional(),
+  botId: z.uuid().optional(),
+  orchestrator: orchestratorId,
+});
+
+const opinionState = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("working"),
+    note: text.optional(),
+    unread: z.literal(true).optional(),
+  }),
+  z.object({
+    kind: z.literal("ready"),
+    // The run of the teammate failed, so this may be only a part.
+    failed: z.literal(true).optional(),
+  }),
+  // The teammate ended without an opinion that Ducky can show.
+  z.object({
+    kind: z.literal("missing"),
+    reason: text,
+    failed: z.literal(true).optional(),
+  }),
+]);
+
+export type OpinionState = z.infer<typeof opinionState>;
+
 // What the page shows of it, without its text and the prompts.
 export const shownDesign = design
-  .omit({ build: true, direction: true, bots: true, end: true })
+  .omit({
+    ...{ build: true, direction: true, bots: true, end: true },
+    opinions: true,
+  })
   .extend({
     state: designState,
-    designer: z.object({
-      // Absent until a tool lists it.
-      agentId: resourceId.optional(),
-      botId: z.uuid().optional(),
-      orchestrator: orchestratorId,
-    }),
+    designer: by,
+    // Absent while nobody gave one.
+    opinion: opinion
+      .pick({ id: true, version: true })
+      .extend({
+        by,
+        // Absent in the overview once the builder started.
+        state: opinionState.optional(),
+        sentAt: at.optional(),
+      })
+      .optional(),
     builder: z.object({ requestId: z.uuid(), botId: z.uuid().optional() }),
   });
 
@@ -102,6 +151,11 @@ export const designDetail = z.object({
   now: copy.optional(),
   // What the owner approved last for this task. `earlier` when it was another design.
   approved: copy.extend({ at, earlier: z.literal(true).optional() }).optional(),
+  // The second opinion. `message` is what the designer gets, and `unsendable` why it
+  // cannot get it now.
+  opinion: copy
+    .extend({ message: text, unsendable: text.optional() })
+    .optional(),
   // The place of the file on the Mac. Absent once its worktree is gone.
   file: text.optional(),
   // Why the builder cannot start now, with or without a design. After the approval, why
@@ -125,6 +179,20 @@ export const designRequest = z.discriminatedUnion("type", [
   // Starts the builder without a design.
   z.strictObject({ type: z.literal("skip"), id: z.uuid() }),
   z.strictObject({ type: z.literal("stop"), id: z.uuid() }),
+  // Starts a teammate who challenges the design.
+  z.strictObject({
+    type: z.literal("challenge"),
+    id: z.uuid(),
+    request: approvedLaunch.omit({ workflow: true }),
+  }),
+  // Sends the opinion with this text to the designer, with the message that the owner saw.
+  z.strictObject({
+    type: z.literal("send"),
+    id: z.uuid(),
+    requestId: z.uuid(),
+    version,
+    message: text,
+  }),
   // Shows the file in its tool, on the Mac.
   z.strictObject({ type: z.literal("open"), id: z.uuid() }),
 ]);

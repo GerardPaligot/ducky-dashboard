@@ -5,6 +5,7 @@ import { Reason } from "./ui.tsx";
 import { botsOf } from "../../shared/bots.ts";
 import { canFixFeedback } from "../../shared/launch.ts";
 import { taskIds } from "../../shared/links.ts";
+import { type ShownDesign } from "../../shared/schema/designs.ts";
 import { type Plan } from "../../shared/schema/plans.ts";
 import { type ProfileId } from "../../shared/schema/profiles.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
@@ -30,6 +31,8 @@ export type Draft = {
   prNumber?: number;
   // The plan that this form changes.
   plan?: Plan;
+  // The design to challenge, in the version that the owner reads.
+  challenge?: { design: ShownDesign; version: string };
 };
 
 export const feedback =
@@ -40,6 +43,7 @@ const reviewButtons: { job: ProfileId; label: string; always?: true }[] = [
   { job: "reviewer", label: "Review PR", always: true },
   { job: "challenger", label: "Interrogate", always: true },
   { job: "perf-reviewer", label: "Review performance" },
+  { job: "architecture-reviewer", label: "Review architecture" },
   { job: "simplifier", label: "Simplify PR" },
   { job: "tester", label: "Test PR" },
 ];

@@ -104,7 +104,7 @@ Open **Projects**, choose a project, then open **Attention**. Select a task, pul
 
 - Choose **New agent** to start an independent session in a visible worktree under the linked project. It is a new worktree, unless you share [the one of a pull request](#share-the-worktree-of-a-pull-request). Starting Ducky from a Paseo or Orca chat does not make the new agent a child of that chat.
 - Choose **Reuse agent** to continue an existing conversation in its current workspace with its current model. Select an idle or finished agent. Each agent has a card with the picture of its bot, or the logo of its tool. From a task, only the agents of the task have a card, and the only one is already chosen. To use another agent, open its own panel, choose **Reuse agent** there and select the task. Then choose the bot whose job and instructions it gets. If no bot of the project can do the work, choose a job instead. Ducky checks for a clean checkout before sending. If a message was not confirmed, Ducky refuses to reuse any agent in that checkout until the first agent shows new activity.
-- On a PR, **Review PR** starts one agent that reads the change. **Interrogate** runs at least two more reviewers, by default one Codex and one Claude, and uses more of both subscriptions. **Review performance** starts an agent that reports only [the slowdowns that it measured](#improve-and-review-performance). **Simplify PR** starts an agent that finds [the code to remove](#simplify-a-pull-request). **Test PR** starts an agent that [uses the product](#test-a-pull-request) and tries each success criterion. These three buttons are there when the project has a bot with that job. The last two are not there for a pull request from a fork, because the agent runs its code. Each button asks for a [bot](#create-the-bots-of-a-project) with that job, opens the form first and leaves the code of the PR unchanged. The findings of **Interrogate** stay with the agent. A review bot can [post its findings on GitHub](#post-the-review-on-github). The panel of a task shows the same buttons for each linked PR.
+- On a PR, **Review PR** starts one agent that reads the change. **Interrogate** runs at least two more reviewers, by default one Codex and one Claude, and uses more of both subscriptions. **Review performance** starts an agent that reports only [the slowdowns that it measured](#improve-and-review-performance). **Review architecture** starts an agent that compares the pull request with [its design and the rules of the project](#review-the-architecture). **Simplify PR** starts an agent that finds [the code to remove](#simplify-a-pull-request). **Test PR** starts an agent that [uses the product](#test-a-pull-request) and tries each success criterion. These four buttons are there when the project has a bot with that job. The last two are not there for a pull request from a fork, because the agent runs its code. Each button asks for a [bot](#create-the-bots-of-a-project) with that job, opens the form first and leaves the code of the PR unchanged. The findings of **Interrogate** stay with the agent. A review bot can [post its findings on GitHub](#post-the-review-on-github). The panel of a task shows the same buttons for each linked PR.
 - On a PR, **Address feedback** asks the agent to read the conversation and review threads, fix valid issues, and verify the changes. The prompt authorizes a push to the PR branch only if checks pass and the head still matches the selected revision. After a push, the agent answers and resolves the robot comments that it fixed, with your GitHub account. It gives the reason for each one that it does not fix, and leaves it open. It never answers a person, and lists those comments in its result. Ducky requires a branch in the same repository.
 - Choose **See the full prompts** before you start. The main button names who gets the work, such as **Start Cook** or **Send to agent**. It sends the work to the orchestrator.
 - Check **Working** for each running agent. The PR keeps its own card. Choose **Open in Paseo** on an agent card when a local session link is available, or **Open in Orca**.
@@ -134,22 +134,23 @@ A bot is a name, a picture, one job, a way to start and its own instructions. Tr
 2. Choose **New bot** for another one. Two bots of a project cannot share a name.
 3. Choose its job, orchestrator, provider, account, model and reasoning. Add the instructions that each of its agents must follow.
 
-| Job                            | What its agents do                                                                 |
-| ------------------------------ | ---------------------------------------------------------------------------------- |
-| Implement a task               | Implement and check the task.                                                      |
-| Improve performance            | [Measure a slowdown](#improve-and-review-performance), and keep only proven gains. |
-| Design a task                  | [Write a short tech design](#start-a-task-with-a-design) before any code.          |
-| Challenge a design or a change | Run more reviewers, and report only proven findings.                               |
-| Review a pull request          | Read the change, and [post comments](#post-the-review-on-github) if you allow it.  |
-| Review performance             | [Report the slowdowns](#improve-and-review-performance) that a pull request adds.  |
-| Simplify a pull request        | [Find the code to remove](#simplify-a-pull-request), and try each removal.         |
-| Test a pull request            | [Use the product](#test-a-pull-request), and try each success criterion.           |
-| Find a cause                   | Look for the cause of a problem.                                                   |
-| Fix CI                         | Fix the failed checks of a pull request.                                           |
-| Address feedback               | Fix, push, then answer robot comments.                                             |
-| Fix conflicts                  | Merge the base branch into the pull request.                                       |
-| Talk about the project         | Answer questions and help with ideas in the [project chat](#talk-about-a-project). |
-| Follow its instructions        | Only what the instructions say.                                                    |
+| Job                            | What its agents do                                                                     |
+| ------------------------------ | -------------------------------------------------------------------------------------- |
+| Implement a task               | Implement and check the task.                                                          |
+| Improve performance            | [Measure a slowdown](#improve-and-review-performance), and keep only proven gains.     |
+| Design a task                  | [Write a short tech design](#start-a-task-with-a-design) before any code.              |
+| Challenge a design or a change | Give a [second opinion on a design](#ask-for-a-second-opinion), or challenge a change. |
+| Review a pull request          | Read the change, and [post comments](#post-the-review-on-github) if you allow it.      |
+| Review performance             | [Report the slowdowns](#improve-and-review-performance) that a pull request adds.      |
+| Review the architecture        | [Compare a pull request](#review-the-architecture) with its design and the rules.      |
+| Simplify a pull request        | [Find the code to remove](#simplify-a-pull-request), and try each removal.             |
+| Test a pull request            | [Use the product](#test-a-pull-request), and try each success criterion.               |
+| Find a cause                   | Look for the cause of a problem.                                                       |
+| Fix CI                         | Fix the failed checks of a pull request.                                               |
+| Address feedback               | Fix, push, then answer robot comments.                                                 |
+| Fix conflicts                  | Merge the base branch into the pull request.                                           |
+| Talk about the project         | Answer questions and help with ideas in the [project chat](#talk-about-a-project).     |
+| Follow its instructions        | Only what the instructions say.                                                        |
 
 One bot can work on several tasks at the same time. Each start is a new agent, without memory of the others. The cards, the panels and the task show the bot of each agent. Each picture has its own color, which is the same everywhere. Select a bot to see its agents. An agent that you started before bots, or outside Ducky, looks as it did.
 
@@ -182,6 +183,7 @@ To review, open the task:
 - **Design** shows the latest text of the file and its path. If it has more than 500 words, it says how many. You can still approve it.
 - To change the design, edit the file, or ask the bot in its conversation. With Orca, **Open the file in Orca** opens it on your Mac. With Paseo, open the bot, or choose **Copy the path**. While the bot works, you cannot approve.
 - **Copy the text** also works on a paired device. Share the design with your team as you like. Ducky never posts or sends it.
+- **Ask for a second opinion** lets [another bot look for problems](#ask-for-a-second-opinion) first. You never need it.
 - **Approve and start Cook** starts the builder with the text on screen. Only this click starts it. If the file changed since the page showed it, nothing starts and you see the new version.
 - **Stop here** ends the design, and the builder does not start.
 - If the bot ended without a file that Ducky can show, the task says **No design** and why. Open the bot, start the builder without a design, or stop. Without a design, the builder gets the direction that you wrote.
@@ -201,6 +203,41 @@ To change the format of the designs of a project:
 3. Choose **Save bot**. The new format applies to the next designs. If it is too long for the prompt, the form says by how much and does not save it. **Use the default format** brings the first one back.
 
 In a run without a project, a bot does not write a file. The job **Design a task** then answers in its conversation.
+
+### Ask for a second opinion
+
+Before you approve a design, another bot can challenge it. This is useful when a mistake would cost a lot, for example in a data format, a public API or a change that is hard to undo. For a small design, reading it yourself is enough. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/recipes), with **Plan the meals of a week**.
+
+1. In the design, choose **Ask for a second opinion**. The form shows the bots with the job **Challenge a design or a change**. If the project has none, choose **Create a bot**.
+2. Choose **Start Critic**, where Critic is the name of your bot. Nothing starts before. It works in the worktree of the design, so it needs the same tool as the designer. It cannot be planned for later.
+3. Read **Second opinion** below the design. It has at most five points, the most serious first. Each one says what goes wrong, in which case, and what to change. If the bot found nothing serious, it says so.
+
+- The bot reads the version of the design that the page showed. It changes no code and does not change the design.
+- While it works, you cannot approve, because the builder needs the same worktree. Choose **Stop Critic** to end it. If it fails or gives no opinion, the page says why, and you can approve or ask again.
+- **Send to Sage** first shows the message, then sends it to the designer. Sage changes the design, or says in its conversation why it does not follow a point. You can send an opinion once. If Sage cannot take a message, the page says why. **Copy the opinion** always works.
+- If the design changed since, the page says that the opinion is about an earlier version. You can then ask for a new one. The page shows only the last one.
+- The opinion is a file next to the design, with the same rules. It is not in the pull request, and Ducky never shares it.
+
+### Review the architecture
+
+A bot with the job **Review the architecture** compares a pull request with the design that you approved and with the written rules of the project. Its method is in the job, so it needs no instructions. Ducky does not suggest this bot. Create it with **New bot**, then choose **Review architecture** on a pull request, or add the bot to the [workflow](#let-the-bots-continue-the-work-of-each-other).
+
+This review is useful after a design, or in a project that has written rules, for example in `AGENTS.md` or in its architecture documents. Without a design or a rule, it has almost nothing to compare, so choose another review.
+
+It reports only these problems, when the pull request adds them:
+
+- The code departs from the approved design, and the description of the pull request does not say so.
+- The code breaks a written rule. The rules come from the base branch. If the pull request changes a rule, the agent reports it only when neither the task nor the design mentions that change.
+- The pull request changes a public API, a saved data format or a dependency, and neither the task nor the design mentions it.
+- The same data or the same decision now has two owners that can disagree.
+
+Each finding names the rule or what was agreed, and one consequence. The agent does not run the code of the pull request, and leaves bugs, speed, extra code and missing tests to the other reviewers. It can [post its findings on GitHub](#post-the-review-on-github), at most five, the most serious first. The others stay in its answer, with older problems and preferences without a rule. Without a finding, it posts nothing and says what it checked.
+
+The design stays private:
+
+- The agent reads exactly the version that you approved last, also if the file changed since or its worktree is gone. Ducky puts this copy in the local Git data of the project, where no branch has it, so it is never pushed. No other reviewer receives the design.
+- A comment on GitHub describes the problem in other words. It never quotes the design, names its file or says where it is.
+- If the agent cannot get the design, it checks the other points. **Design** in the task then says that the design was not checked.
 
 ### Improve and review performance
 
@@ -239,7 +276,7 @@ The agent runs the code of the pull request, so a pull request from a fork has n
 
 ### Post the review on GitHub
 
-A bot with the job **Review a pull request**, **Review performance**, **Simplify a pull request** or **Test a pull request** has **Post comments on GitHub**, which lets its agents publish their findings. It is on for a new bot. You can also change it once, under **Details**. The bot and the form show the GitHub account that will post, and who can read the comments. Other people see your name. If the account or the visibility of the repository changed since then, nothing starts.
+A bot with the job **Review a pull request**, **Review performance**, **Simplify a pull request**, **Review the architecture** or **Test a pull request** has **Post comments on GitHub**, which lets its agents publish their findings. It is on for a new bot. You can also change it once, under **Details**. The bot and the form show the GitHub account that will post, and who can read the comments. Other people see your name. If the account or the visibility of the repository changed since then, nothing starts.
 
 - The agent sends one review, with a comment on the line of each finding. It never approves or requests changes. If the PR has a new commit, it posts nothing. Without a finding, it posts something only after [a test that could not try everything](#test-a-pull-request).
 - A comment starts with a type such as `fix(tasks):` and ends with 🤖. A robot comment is one that your account wrote and that ends with 🤖.
@@ -347,18 +384,19 @@ Ducky reads the pull request again before it sends. If it has a new commit or ot
 A workflow says once which bot continues when another one finishes. A task then goes from its start to a reviewed and fixed pull request without messages from you. Try the [sample project](http://127.0.0.1:4179/?demo#projects/recipes).
 
 1. Open a project and choose **Workflow**. Drag a bot to a trigger, or choose it in the menu of the trigger.
-   - **A pull request opens** takes up to three bots with the job **Review a pull request**, **Review performance**, **Simplify a pull request** or **Test a pull request**, for example one for correctness, one for performance and one that uses the product. Add each one, and remove it with its **×**. Two bots can have the same job, because their instructions can differ. The same bot cannot be there twice.
+   - **A pull request opens** takes up to three bots with the job **Review a pull request**, **Review performance**, **Simplify a pull request**, **Review the architecture** or **Test a pull request**, for example one for correctness, one for performance and one that uses the product. Add each one, and remove it with its **×**. Two bots can have the same job, because their instructions can differ. The same bot cannot be there twice. A bot that [reviews the architecture](#review-the-architecture) starts only for a task with a design, unless you choose otherwise when you start the task.
    - **A review has findings** takes **The bot that wrote the code**, or a bot that addresses feedback. It needs a reviewer that can [post its findings on GitHub](#post-the-review-on-github). The page names those that cannot.
    - **A pull request has conflicts** takes **The bot that wrote the code**, or a bot with the job **Fix conflicts**. It is not a step, because conflicts can come at any time. It is empty at first.
    - An empty trigger starts nothing.
 2. To let Ducky ask for the pull request, select **Open the pull request without asking me**. Otherwise the workflow waits until you choose **Open PR**. The agent opens nothing if its work is not finished, if it has a question or if a check fails. The task then needs you.
 3. Turn the workflow of the project on. It is off at first.
-4. Start a bot that writes code on a task. In the form, **Then the team continues** shows the bots in the order of the work, and you where a step is yours. All the reviewers are in one step. Select a reviewer to leave it out for this task, and select it again to bring it back. Without any, there is no review, and the task is ready once its pull request is open. The bot that helps with conflicts is on its own line, because conflicts can come at any time. To start the bot alone, turn the switch off.
-5. Choose **See the full prompts** to read the prompt of each step. Ducky adds only the number of the pull request, its commit and the findings, because they are not known yet. They are marked in the text.
+4. Start a bot that writes code on a task. In the form, **Then the team continues** shows the bots in the order of the work, and you where a step is yours. All the reviewers are in one step. Select a reviewer to leave it out for this task, and select it again to bring it back. A bot that reviews the architecture is selected only while **Start with a design** is on. If you select it or leave it out yourself, your choice stays. Without any reviewer, there is no review, and the task is ready once its pull request is open. The form says so before you start. The bot that helps with conflicts is on its own line, because conflicts can come at any time. To start the bot alone, turn the switch off.
+5. Choose **See the full prompts** to read the prompt of each step. Ducky adds only what is not known yet, such as the number of the pull request, its commit and the findings. It is marked in the text, and the form lists it.
 
 The task shows its steps, the step it is at and what it waits for. The steps continue without an open page.
 
 - The review starts when the pull request of this task opens, also when you open it by hand. A draft waits until it is ready for review.
+- If you started with a design and approved none, for example because the builder started without one, a bot that reviews the architecture is left out. It stays if you selected it yourself.
 - All the reviewers start together on the same commit, each one in its own new worktree. If there is no room for all of them, the others start later. The task shows if each one waits, works, finished or failed. They do not see the comments of each other, so two can report the same problem.
 - When every reviewer has finished, Ducky sends all the findings once, in one message. The findings of a reviewer that does not post on GitHub are not sent. The task says that they are in the answer of its agent.
 - After the fix, the task is ready for you, with the number of findings that stay open. Ducky never starts a second round and never merges.

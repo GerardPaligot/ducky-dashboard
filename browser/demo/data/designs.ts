@@ -11,6 +11,7 @@ import { showRun, stepsAfter } from "../../../shared/workflows.ts";
 import { ago } from "./basics.ts";
 import {
   bots,
+  challenger,
   designed,
   designer,
   project,
@@ -66,6 +67,16 @@ The other approach sends the photo to a server. It reads handwriting better, but
 photo would leave the device.
 `;
 
+const doubts = `1. **Two readers can lose a meal.** Both open Tuesday, and each adds a recipe. \`PUT\` replaces
+   the whole day, so the first recipe is gone. Add and remove one recipe at a time instead.
+2. **Week 53 is missing.** The address uses the number of the week. At the end of a long
+   year, the page would open week 1 of the wrong year. Say which calendar counts, and test it.
+3. **The shopping list can be old.** It is copied from the week once. When a meal changes, the
+   list keeps the old ingredients. Read it from the week each time.
+
+I checked the page of a recipe and the shopping list. I found no problem in the rest.
+`;
+
 // Enough to tell two texts apart, and to look like a version.
 export function versionOf(text: string) {
   let hash = 5381;
@@ -77,8 +88,12 @@ export function versionOf(text: string) {
 export const pathOf = (title: string) =>
   `specs/${title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.md`;
 
-// A design, and what its file holds. Absent while nobody wrote it.
-export type Record = { design: Design; file?: string };
+export const opinionPathOf = (path: string) =>
+  path.replace(/\.md$/, "-opinion.md");
+
+// A design, and what its file and the one of its last opinion hold. Absent while nobody
+// wrote them.
+export type Record = { design: Design; file?: string; opinion?: string };
 
 function build(id: string, task: Task): ApprovedLaunch {
   const { instructions, settings } = writer;
@@ -140,12 +155,23 @@ approved.design.end = {
   at: ago(40),
 };
 
+review.opinion = doubts;
+review.design.opinions = [
+  {
+    id: "20000000-0000-4000-8000-000000000013",
+    path: opinionPathOf(review.design.path),
+    version: versionOf(mealPlan),
+  },
+];
+
 export const records = [review, working, approved];
 
 export const worktreeOf = ({ build }: Design) => ({
   id: "recipes-design-" + build.requestId.slice(-3),
   branch: launchBranch(build.requestId),
 });
+
+type Job = "design" | "build" | "challenge";
 
 const agentOf = (
   design: Design,
@@ -154,14 +180,26 @@ const agentOf = (
     status,
     minutes,
   }: {
-    job: "design" | "build";
+    job: Job;
     status: Agent["status"];
     minutes: number;
   },
 ) => {
   const { build, taskId, title } = design;
-  const bot = job === "design" ? designer : writer;
-  const requestId = job === "design" ? design.id : build.requestId;
+  const { bot, requestId, name, stage } = {
+    design: {
+      ...{ bot: designer, requestId: design.id },
+      ...{ name: "Design: " + title, stage: "Comparing two approaches" },
+    },
+    build: {
+      ...{ bot: writer, requestId: build.requestId },
+      ...{ name: title, stage: "Reading the design" },
+    },
+    challenge: {
+      ...{ bot: challenger, requestId: design.opinions?.at(-1)?.id ?? "" },
+      ...{ name: "Challenge: " + title, stage: "Reading the design" },
+    },
+  }[job];
   const { id: workspaceId, branch } = worktreeOf(design);
   const id = "demo-" + workspaceId + "-" + job;
   const { provider, account } = bot.settings;
@@ -173,15 +211,11 @@ const agentOf = (
       canStop: true,
       canOpen: false,
       launchId: requestId,
-      title: job === "design" ? "Design: " + title : title,
+      title: name,
       workspace: { id: workspaceId, name: title },
       taskLinks: [{ taskId, via: "agent" }],
       unread: !working,
-      stage: !working
-        ? undefined
-        : job === "design"
-          ? "Comparing two approaches"
-          : "Reading the design",
+      stage: working ? stage : undefined,
       updatedAt: ago(minutes),
     } satisfies Agent as Agent,
     assignment: {
@@ -190,7 +224,7 @@ const agentOf = (
       profile: bot.job,
       orchestrator: "paseo",
       agentId: id,
-      branchOf: job === "design" ? build.requestId : undefined,
+      branchOf: job === "build" ? undefined : build.requestId,
       createdAt: ago(minutes + 10),
       status: "started",
     } satisfies Assignment as Assignment,
@@ -199,6 +233,7 @@ const agentOf = (
 
 const workers = [
   agentOf(review.design, { job: "design", status: "done", minutes: 8 }),
+  agentOf(review.design, { job: "challenge", status: "done", minutes: 5 }),
   agentOf(working.design, { job: "design", status: "running", minutes: 1 }),
   agentOf(approved.design, { job: "design", status: "done", minutes: 45 }),
   agentOf(approved.design, { job: "build", status: "running", minutes: 2 }),

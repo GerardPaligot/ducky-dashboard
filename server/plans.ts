@@ -30,6 +30,7 @@ import { silent, type Slots } from "./slots.ts";
 import { RestrictedTask, UnknownAsanaSource } from "./sources/asana.ts";
 import { IssueProblem } from "./sources/github-issues.ts";
 import { type Bots } from "./storage/bots.ts";
+import { type Designs } from "./storage/designs.ts";
 import { type Plans } from "./storage/plans.ts";
 import { type Workflows } from "./storage/workflows.ts";
 import { alone } from "./worktrees.ts";
@@ -60,6 +61,7 @@ export function createPlanner(
   bots: Bots,
   plans: Plans,
   workflows: Workflows,
+  designs: Designs,
   slots: Slots,
   directory: () => Promise<Catalog>,
   projectSnapshot: (
@@ -87,6 +89,7 @@ export function createPlanner(
       projects,
       bots,
       workflows,
+      designs,
       catalog,
       directory,
       projectSnapshot,

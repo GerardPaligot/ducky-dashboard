@@ -1,3 +1,4 @@
+import { reviewsArchitecture } from "./architecture.ts";
 import { type Findings } from "./findings.ts";
 import { launchBranch, launchPrompt, taskWriters } from "./launch.ts";
 import { publishPrompt } from "./publish.ts";
@@ -212,6 +213,8 @@ export function stepsAfter(
       // By the ID of the bot, only for the reviewers that the owner wants for this task.
       review: Record<string, string>;
       conflicts: string[];
+      // The bots among the reviewers that only an approved design starts.
+      withDesign?: string[];
     };
   },
 ): NextSteps {
@@ -294,13 +297,16 @@ export function stepsAfter(
         }
       : undefined,
     review: reviewers.length
-      ? reviewers.map((bot) =>
-          byBot(
+      ? reviewers.map((bot) => ({
+          ...byBot(
             ids.review[bot.id],
             bot,
             bot.comments && comments ? { comments } : {},
           ),
-        )
+          ...(request.design?.kind === "follow" &&
+            reviewsArchitecture(bot.job) &&
+            ids.withDesign?.includes(bot.id) && { withDesign: true as const }),
+        }))
       : undefined,
     fix: !posts
       ? undefined
@@ -308,6 +314,25 @@ export function stepsAfter(
         ? byAuthor(ids.fix, "findings-fixer")
         : fixer && byBot(ids.fix, fixer),
     conflicts: solving && severalTimes(solving, ids.conflicts),
+  };
+}
+
+// The steps once the owner decided about the design. A reviewer that needs one leaves
+// without it, and then there can be nothing to fix.
+export function settledSteps(
+  { review, fix, ...steps }: NextSteps,
+  designed: boolean,
+): NextSteps {
+  const left = review?.flatMap(({ withDesign, ...step }) =>
+    withDesign && !designed ? [] : [step],
+  );
+  return {
+    ...steps,
+    review: left?.length ? left : undefined,
+    fix:
+      left?.length === review?.length || left?.some((step) => step.comments)
+        ? fix
+        : undefined,
   };
 }
 

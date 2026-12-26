@@ -6,6 +6,7 @@ import { holding, isHeld } from "../lib/client.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useGone } from "../lib/gone.ts";
 import {
+  challengeDesign,
   launch as sendLaunch,
   launchNotice,
   refreshAccounts,
@@ -13,7 +14,7 @@ import {
 } from "../lib/launch.ts";
 import { usePlanning } from "../lib/plans.ts";
 import { type Popup } from "../lib/popup.ts";
-import { projectFor, taskEntry, toolsOf } from "../lib/work.ts";
+import { designEntry, projectFor, taskEntry, toolsOf } from "../lib/work.ts";
 import { type ApprovedLaunch } from "../../shared/schema/launch.ts";
 import { inProject } from "../../shared/tasks.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
@@ -22,13 +23,17 @@ type Start = { request: ApprovedLaunch; build?: ApprovedLaunch };
 
 // Starts an agent in a project, now or later.
 function Launch(draft: Draft) {
-  const { source, plan } = draft;
+  const { challenge, source, plan } = draft;
   const ducky = useDucky();
-  const { close, data, finish, open, refresh, report } = ducky;
-  const elsewhere = !!source && ducky.locate(source).elsewhere;
+  const { close, data, finish, finishOn, open, refresh, report } = ducky;
+  // Another project can list the task of a design too.
+  const elsewhere = challenge
+    ? challenge.design.projectId !== ducky.projectId
+    : !!source && ducky.locate(source).elsewhere;
   const here = elsewhere ? undefined : ducky.project;
+  const about = challenge ? designEntry(challenge.design) : source;
   // Kept with the form, so a failed poll cannot remove it and its launch ID.
-  const [project] = useState(here ?? (source && projectFor(source, data)));
+  const [project] = useState(here ?? (about && projectFor(about, data)));
   const planning = usePlanning();
   const gone = useGone();
   const launching = useMutation({
@@ -36,19 +41,28 @@ function Launch(draft: Draft) {
     retry: false,
     // With `build`, the agent writes the design of that launch.
     mutationFn: ({ request, build }: Start) =>
-      build ? startDesign(request, build) : sendLaunch(request),
+      challenge
+        ? challengeDesign(challenge.design.id, request)
+        : build
+          ? startDesign(request, build)
+          : sendLaunch(request),
     onSuccess(launched, { request, build }) {
       finish();
       const task = here && ducky.tasks.find((t) => t.id === request.taskId);
-      if (task && !gone.current) open(taskEntry(task));
+      if (!gone.current) {
+        if (challenge) finishOn(designEntry(challenge.design));
+        else if (task) open(taskEntry(task));
+      }
       report(
         launchNotice(
           launched,
-          build
-            ? "Design started"
-            : request.existingAgentId
-              ? "Sent to agent"
-              : undefined,
+          challenge
+            ? "Second opinion started"
+            : build
+              ? "Design started"
+              : request.existingAgentId
+                ? "Sent to agent"
+                : undefined,
         ),
       );
     },
@@ -59,6 +73,14 @@ function Launch(draft: Draft) {
   const { error, variables } = launching;
   const sent = variables?.request;
   const view = elsewhere ? data : ducky.shown;
+  const tasks = here
+    ? ducky.tasks
+    : data.tasks.filter((t) => inProject(t, project));
+  // The overview does not list the task of each design.
+  const asked = challenge && {
+    ...{ id: challenge.design.taskId, title: challenge.design.title, url: "" },
+    ...tasks.find((t) => t.id === challenge.design.taskId),
+  };
   return (
     <>
       <NewAgent
@@ -68,11 +90,11 @@ function Launch(draft: Draft) {
           ...view,
           // The project lists only the pull requests of its tasks.
           prs: plan ? ducky.pulls : view.prs,
-          tasks: here
-            ? ducky.tasks
-            : data.tasks.filter((t) => inProject(t, project)),
+          tasks: asked
+            ? [...tasks.filter((t) => t.id !== asked.id), asked]
+            : tasks,
         }}
-        initialTask={ducky.task}
+        initialTask={asked ?? ducky.task}
         draft={draft}
         unread={!!here && ducky.detail.isError}
         agents={data.agents}
@@ -104,7 +126,7 @@ function Launch(draft: Draft) {
         <p role="status">
           {sent?.existingAgentId
             ? "Sending to agent…"
-            : sent?.worktreeId
+            : sent?.worktreeId || challenge
               ? "Starting agent…"
               : "Creating worktree and starting agent…"}
         </p>
@@ -120,6 +142,7 @@ function Launch(draft: Draft) {
 
 export const launch: Popup<Draft> = {
   className: "project-form launch-form",
-  origin: ({ from, source }) => from ?? source,
+  origin: ({ challenge, from, source }) =>
+    challenge ? designEntry(challenge.design) : (from ?? source),
   Content: Launch,
 };

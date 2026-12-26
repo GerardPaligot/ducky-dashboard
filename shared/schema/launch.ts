@@ -57,15 +57,20 @@ export const launchedBot = z.strictObject({
   instructions: instructions.max(instructionLimit.project),
 });
 
+// Identifies the text of a file, such as a design.
+export const version = text.regex(/^[a-f0-9]{64}$/);
+
 export const launchRequest = z.strictObject({
   ...launchFields,
   // Its part in the design of a task. The designer writes it in this format. The builder
-  // follows it, or works in the same worktree without it.
+  // follows it, or works in the same worktree without it. A teammate challenges the
+  // version that the page showed.
   design: z
     .discriminatedUnion("kind", [
       z.strictObject({ kind: z.literal("write"), format }),
       z.strictObject({ kind: z.literal("follow") }),
       z.strictObject({ kind: z.literal("without") }),
+      z.strictObject({ kind: z.literal("challenge"), version }),
     ])
     .optional(),
   // Absent for an agent that no bot starts.
@@ -103,7 +108,13 @@ export const nextSteps = z.strictObject({
   // The message that asks for the pull request. Absent when the owner asks for it.
   open: z.strictObject({ requestId: z.uuid(), prompt }).optional(),
   // They start together, on the same commit.
-  review: reviewersOf(launchRequest.extend({ prompt })),
+  review: reviewersOf(
+    launchRequest.extend({
+      prompt,
+      // Only the approval of the design starts it, because the owner did not choose it.
+      withDesign: z.literal(true).optional(),
+    }),
+  ),
   // Without a bot, it goes to the agent that wrote the code.
   fix: launchRequest.extend({ prompt }).optional(),
   // It can start several times, each time with the next ID. A restored database can
@@ -150,6 +161,11 @@ export const assignment = z.object({
   workflow: z.uuid().optional(),
   // The commit of the base branch that a workflow found in conflict with `revision`.
   baseRevision: commitId.optional(),
+  // For a review of the architecture: the design of its pull request. `unread` when Ducky
+  // could not give it to the reviewer.
+  approved: z
+    .object({ design: z.uuid(), unread: z.literal(true).optional() })
+    .optional(),
   // The robot comments that were sent, and how many comments each thread had.
   findings: z
     .array(z.object({ id: z.number(), comments: z.number() }))

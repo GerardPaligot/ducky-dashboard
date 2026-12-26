@@ -112,7 +112,7 @@ export function App() {
     else history.replaceState(null, "", url);
     setTaskId(id);
   }
-  function open(asked: Entry) {
+  function open(asked: Entry, place = show) {
     // A workflow or a design is shown on its task.
     const followed =
       (asked.kind === "Workflow" || asked.kind === "Design") &&
@@ -121,9 +121,9 @@ export function App() {
     const task = entry.kind === "Task" ? entry.value.id : undefined;
     // Only a task of the project on screen has an address there.
     if (project && tasks.some((t) => t.id === task)) {
-      show();
+      place();
       viewTask(task);
-    } else show({ kind: "inspect", entry });
+    } else place({ kind: "inspect", entry });
   }
 
   const shown: Overlay | undefined =
@@ -177,9 +177,10 @@ export function App() {
     close,
     filter,
     finish: setOverlay,
+    finishOn: (entry) => open(entry, setOverlay),
     go,
     notify: notice.notify,
-    open,
+    open: (entry) => open(entry),
     report: notice.report,
     show,
     update,

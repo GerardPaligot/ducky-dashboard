@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { type Agent } from "../../shared/schema/agents.ts";
 import {
   type DesignState,
+  type OpinionState,
   type ShownDesign,
 } from "../../shared/schema/designs.ts";
 import { type Plan, type PlanState } from "../../shared/schema/plans.ts";
@@ -925,6 +926,28 @@ test("A design needs attention once, and its designer again only for other work"
   }
   for (const state of [approved, { kind: "skipped", at } as const])
     assert.ok(!noteOf(view(state))?.text.includes("esign"));
+
+  // While a teammate challenges it, the owner has nothing to decide.
+  const challenged = (state: OpinionState, more?: Partial<Agent>) => {
+    const by = { agentId: agent.id, orchestrator: "paseo" } as const;
+    const data = view(review, more);
+    const [shown] = data.designs!;
+    const designer = { ...by, agentId: "other" };
+    return {
+      ...data,
+      designs: [{ ...shown, designer, opinion: { id, version, by, state } }],
+    };
+  };
+  const working = challenged({ kind: "working" }, { status: "running" });
+  assert.deepEqual(keys(working), []);
+  const note = noteOf(working);
+  assert.ok(note?.text.includes("Getting a second opinion"));
+  assert.equal(note?.tone, "running");
+  const asking = challenged({ kind: "working" }, { status: "waiting" });
+  assert.deepEqual(keys(asking), ["Agent:agent"]);
+  assert.deepEqual(keys(challenged({ kind: "ready" })), entry);
+  const gone = { kind: "missing", reason: "It failed." } as const;
+  assert.deepEqual(keys(challenged(gone, { status: "failed" })), entry);
 });
 
 test("A design belongs to the project it started in", () => {

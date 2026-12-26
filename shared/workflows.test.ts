@@ -2,7 +2,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { launchBranch, launchPrompt } from "./launch.ts";
 import { type Bot } from "./schema/bots.ts";
-import { approvedLaunch, type LaunchRequest } from "./schema/launch.ts";
+import {
+  approvedLaunch,
+  type LaunchRequest,
+  type NextSteps,
+} from "./schema/launch.ts";
 import {
   workflow as workflowSchema,
   type ShownRun,
@@ -17,6 +21,7 @@ import {
   misfit,
   noPlace,
   runLabel,
+  settledSteps,
   startsNext,
   stepsAfter,
   stepState,
@@ -315,7 +320,7 @@ test("A trigger says why it refuses a bot", () => {
   assert.equal(misfit("review", bot(5, "tester")), undefined);
   assert.equal(
     misfit("review", bot(5, "challenger")),
-    "“A pull request opens” needs a bot with the job “Review a pull request”, “Review performance”, “Simplify a pull request” or “Test a pull request”. The job of Bot 5 is “Challenge a design or a change”.",
+    "“A pull request opens” needs a bot with the job “Review a pull request”, “Review performance”, “Simplify a pull request”, “Review the architecture” or “Test a pull request”. The job of Bot 5 is “Challenge a design or a change”.",
   );
 });
 
@@ -412,6 +417,50 @@ test("A task shows what each step became", () => {
     runLabel(shown({ ...ready, open: 1, fixed: true })).detail,
     "1 finding stays open.",
   );
+});
+
+test("A reviewer that only the design starts leaves without one, and the fix with the last that posts", () => {
+  const architect = bot(5, "architecture-reviewer", { comments: true });
+  const both = [reviewer, architect];
+  const after = (reviewers: Bot[], more: Partial<LaunchRequest> = {}) =>
+    stepsAfter(
+      { ...request, design: { kind: "follow" }, ...more },
+      {
+        ...{ project, base: "main", bots: [...both, fixer] },
+        comments: { account: "robot", audience: "public" },
+        workflow: saved({ review: reviewers.map((b) => b.id) }),
+        ids: {
+          ...ids,
+          review: Object.fromEntries(reviewers.map((b) => [b.id, b.id])),
+          // Only one of them can wait for a design.
+          withDesign: both.map((b) => b.id),
+        },
+      },
+    );
+  const marks = ({ review }: NextSteps) =>
+    review?.map((step) => [step.bot!.id, step.withDesign]);
+  const steps = after(both);
+  assert.deepEqual(marks(steps), [
+    [reviewer.id, undefined],
+    [architect.id, true],
+  ]);
+  assert.deepEqual(marks(after(both, { design: undefined })), [
+    [reviewer.id, undefined],
+    [architect.id, undefined],
+  ]);
+  assert.deepEqual(marks(settledSteps(steps, true)), [
+    [reviewer.id, undefined],
+    [architect.id, undefined],
+  ]);
+  assert.deepEqual(marks(settledSteps(steps, false)), [
+    [reviewer.id, undefined],
+  ]);
+  assert.ok(settledSteps(steps, false).fix);
+  const only = after([architect]);
+  assert.ok(only.fix);
+  const left = settledSteps(only, false);
+  assert.deepEqual([left.review, left.fix], [undefined, undefined]);
+  assert.ok(settledSteps(only, true).fix);
 });
 
 test("A task knows the step that starts next without the owner", () => {

@@ -391,6 +391,8 @@ export async function world(
         review: Object.fromEntries(
           reviewers.map((id) => [id, crypto.randomUUID()]),
         ),
+        // Only a design with a reviewer of the architecture uses them.
+        withDesign: reviewers,
         fix: crypto.randomUUID(),
         conflicts: [1, 2, 3].map(() => crypto.randomUUID()),
       };

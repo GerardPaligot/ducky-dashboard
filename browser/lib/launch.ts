@@ -51,6 +51,17 @@ export const startDesign = (
     build,
   } satisfies DesignRequest);
 
+// Starts the teammate who challenges a design.
+export const challengeDesign = (
+  id: string,
+  request: Omit<ApprovedLaunch, "workflow">,
+) =>
+  start("/api/designs", {
+    type: "challenge",
+    id,
+    request,
+  } satisfies DesignRequest);
+
 // A refused request can mean that the accounts in the form are out of date.
 export const refreshAccounts = () =>
   client.invalidateQueries({ queryKey: ["accounts"] });

@@ -260,7 +260,7 @@ export async function compare(
   const designs = data.designs ?? [];
   const toldOf = new Set(seen?.designs);
   for (const design of designs) {
-    const { id, state, title } = design;
+    const { id, opinion, state, title } = design;
     if (needsReview(design)) {
       if (seen && !toldOf.has(id))
         found.push({
@@ -271,7 +271,10 @@ export async function compare(
       toldOf.add(id);
     }
     // While its tool is silent, it may still wait as it did.
-    else if (!("unread" in state && state.unread)) toldOf.delete(id);
+    else if (
+      ![state, opinion?.state].some((s) => s && "unread" in s && s.unread)
+    )
+      toldOf.delete(id);
   }
   // One that is not shown now can come back with its project.
   next.designs = [...toldOf].slice(-startLimit);

@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { approvedAs, approvedBlank, fillApproved } from "./architecture.ts";
 import { globalPrompt, lacksInstructions, launchPrompt } from "./launch.ts";
 import {
   instructionLimit,
@@ -239,6 +240,39 @@ test("The job that tests a pull request has its whole method", () => {
   assert.doesNotMatch(local, /You may publish|gh api|text of the review/);
 });
 
+test("The job that reviews the architecture reports only what a rule or the design proves", () => {
+  const local = prompt("architecture-reviewer");
+  const posting = prompt("architecture-reviewer", undefined, { comments });
+  for (const text of [local, posting]) {
+    for (const rule of [
+      /pull\/7 at a{40}\.[\s\S]*Read the description of the pull request and its task, if any/,
+      /Look only at what the pull request adds since their merge base\. Do not run its code/,
+      /The design that the owner approved: <how to read the approved design>/,
+      /written rules on the base branch, such as AGENTS\.md/,
+      /departs from the design, and the pull request does not say so/,
+      /breaks a written rule, or changes one that neither the task nor the design mentions/,
+      /a public API, a saved data format or a dependency, and neither the task nor the design/,
+      /two owners that can disagree/,
+      /names the rule or what was agreed, and gives one concrete consequence/,
+      /Never post more than five, most serious first\. Keep the others in your answer here/,
+      /Leave bugs, speed, extra code and missing tests to other reviewers/,
+      /design is private\. On GitHub, describe a problem in your own words\. Never quote it, name its file or say where it is/,
+      /Without a finding, post nothing and say here what you checked/,
+    ])
+      assert.match(text, rule);
+    assert.doesNotMatch(text, /dstack:|undefined/);
+  }
+  assert.match(local, /Report findings locally/);
+  assert.doesNotMatch(local, /You may publish|gh api/);
+  assert.match(posting, /explicit permission for that review only/);
+  for (const { id } of profiles)
+    assert.equal(
+      prompt(id).includes(approvedBlank),
+      id === "architecture-reviewer",
+      id,
+    );
+});
+
 test("Only a test posts a sentence about what it did not try, even without a finding", () => {
   const text = prompt("tester", undefined, { comments });
   for (const rule of [
@@ -257,7 +291,12 @@ test("Only a test posts a sentence about what it did not try, even without a fin
     text,
     /no line in the diff|findings without a line|move that finding|^Without a finding/m,
   );
-  for (const job of ["reviewer", "perf-reviewer", "simplifier"] as const) {
+  for (const job of [
+    "reviewer",
+    "perf-reviewer",
+    "simplifier",
+    "architecture-reviewer",
+  ] as const) {
     const other = prompt(job, undefined, { comments });
     assert.match(other, /^Put a finding that has no line in the diff in/m, job);
     assert.match(other, /^Without a finding left to post, post nothing\.$/m);
@@ -286,6 +325,10 @@ test("The instructions of a bot come after the method of its job", () => {
       "Without a finding, post nothing",
     ],
     [
+      prompt("architecture-reviewer", undefined, { comments, ...more }),
+      "Without a finding, post nothing",
+    ],
+    [
       prompt("tester", undefined, { comments, ...more }),
       "List every criterion",
     ],
@@ -308,9 +351,13 @@ test("The longest instructions still fit in a prompt with the rules for comments
       "reviewer",
       "perf-reviewer",
       "simplifier",
+      "architecture-reviewer",
       "tester",
-    ] as const)
-      assert.ok(prompt(job, worktreeId, posting).length + longer < 8192, job);
+    ] as const) {
+      const text = prompt(job, worktreeId, posting);
+      const filled = fillApproved(text, approvedAs.object("a".repeat(64)));
+      assert.ok(filled.length + longer < 8192, `${job}: ${filled.length}`);
+    }
     assert.ok(prompt("perf-improver", worktreeId, more).length < 8192);
     assert.ok(prompt("review-fixer", worktreeId, more).length < 8192);
   }
@@ -332,7 +379,12 @@ test("The longest instructions of a review still fit with a long repository name
     ],
     tasks: [parent, ...children],
   };
-  for (const profile of ["reviewer", "perf-reviewer", "simplifier"] as const) {
+  for (const profile of [
+    "reviewer",
+    "perf-reviewer",
+    "simplifier",
+    "architecture-reviewer",
+  ] as const) {
     const text = launchPrompt(
       {
         ...{ requestId: projectId, projectId, profile, taskId: parent.id },

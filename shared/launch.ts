@@ -1,4 +1,11 @@
-import { buildMethod, designMethod, writesDesign } from "./designs.ts";
+import { architectureMethod, reviewsArchitecture } from "./architecture.ts";
+import {
+  buildMethod,
+  challengeMethod,
+  challengesDesign,
+  designMethod,
+  writesDesign,
+} from "./designs.ts";
 import { performanceMethod } from "./performance.ts";
 import { type Account, type AccountChoices } from "./schema/accounts.ts";
 import { type Agent } from "./schema/agents.ts";
@@ -304,6 +311,8 @@ export function launchPrompt(request: LaunchRequest, data: Snapshot): string {
     request;
   const { design } = request;
   const writing = design?.kind === "write";
+  const challenge = design?.kind === "challenge" && design;
+  const builds = design && !writing && !challenge;
   const project = data.projects?.find((p) => p.id === request.projectId);
   const feedback = request.profile === "review-fixer";
   const interrogate = request.profile === "challenger" && !!prNumber;
@@ -333,8 +342,12 @@ export function launchPrompt(request: LaunchRequest, data: Snapshot): string {
   return [
     interrogate
       ? profilePrompt(request, "Review the change in this pull request.")
-      : profilePrompt(request, writing ? writesDesign : undefined),
-    taskId && (writing ? readTask(taskId) : taskInstruction(taskId)),
+      : profilePrompt(
+          request,
+          writing ? writesDesign : challenge ? challengesDesign : undefined,
+        ),
+    taskId &&
+      (writing || challenge ? readTask(taskId) : taskInstruction(taskId)),
     worktreeId &&
       "This worktree is shared with other agents. It is on the branch of the pull request below, at its latest commit. Check that before working, and that nothing is uncommitted. Stop otherwise.",
     worktreeId &&
@@ -382,11 +395,12 @@ export function launchPrompt(request: LaunchRequest, data: Snapshot): string {
             prNumber &&
               `Fetch the PR head${worktreeId ? "" : " and check it out detached before working"}. Stop if the revision changed.`,
             writing && designMethod(request, design.format),
-            design &&
-              !writing &&
+            challenge && challengeMethod(challenge.version),
+            builds &&
               buildMethod(project?.repository, design.kind === "follow"),
             performanceMethod(request.profile),
             request.profile === "simplifier" && simplifyMethod,
+            reviewsArchitecture(request.profile) && architectureMethod,
             testingMethod(request.profile),
             comments &&
               commentRules(comments.account, project?.repository, request),

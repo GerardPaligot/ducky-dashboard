@@ -252,7 +252,7 @@ export function taskNote(task: Task, data: Snapshot, busy: Set<string>) {
   const drawn =
     design &&
     (open || (design.state.kind === "approved" && design.state.changed))
-      ? designLabel(design.state)
+      ? designLabel(design.state, design.opinion)
       : undefined;
   const texts = [
     ...(state ? [stateLabel(state)] : []),
@@ -523,7 +523,7 @@ export function queue(data: Snapshot) {
       reason: progressLabel(agent),
     });
   for (const design of reviews) {
-    const { tone, label } = designLabel(design.state);
+    const { tone, label } = designLabel(design.state, design.opinion);
     items.push({ entry: designEntry(design), tone, reason: label });
   }
   for (const run of urgent) {

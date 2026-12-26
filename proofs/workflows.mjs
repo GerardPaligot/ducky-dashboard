@@ -125,7 +125,7 @@ await proveDemo(async (demo) => {
   await chip("Cook").dragTo(trigger(opens));
   await trigger(opens)
     .getByText(
-      "“A pull request opens” needs a bot with the job “Review a pull request”, “Review performance”, “Simplify a pull request” or “Test a pull request”. The job of Cook is “Implement a task”.",
+      "“A pull request opens” needs a bot with the job “Review a pull request”, “Review performance”, “Simplify a pull request”, “Review the architecture” or “Test a pull request”. The job of Cook is “Implement a task”.",
     )
     .waitFor();
   await reviewers("Taster", "Stopwatch");
@@ -173,6 +173,7 @@ await proveDemo(async (demo) => {
     "Choose a bot",
     "Taster",
     "Stopwatch",
+    "Inspector",
   ]);
   await adding.focus();
   await page.keyboard.press("T");
@@ -490,6 +491,106 @@ await proveDemo(async (demo) => {
   assert(await fits(map));
   await wide();
 
+  // One that compares the code with a design starts only with one.
+  await tab("recipes");
+  await adding.selectOption({ label: "Inspector" });
+  await reviewers("Taster", "Stopwatch", "Inspector");
+  await trigger(opens)
+    .getByText("Inspector starts only for a task with a design")
+    .waitFor();
+  await views("architecture", map, trigger(opens));
+  await start();
+  const inspector = wanted.getByLabel("Inspector");
+  const designing = dialog.getByRole("switch", { name: "Start with a design" });
+  const leftOut = dialog.getByText(
+    "Inspector is left out, because this task has no design.",
+  );
+  assert.equal(await inspector.isChecked(), false);
+  assert(await taster.isChecked());
+  await leftOut.waitFor();
+  await views("architecture-left-out", dialog, wanted);
+  await designing.check();
+  assert(await inspector.isChecked());
+  assert.equal(await leftOut.count(), 0);
+  await dialog
+    .getByText("Inspector reviews only if you approve the design.")
+    .waitFor();
+  await views("architecture-with-design", dialog, wanted);
+  await button("See the full prompts").click();
+  await dialog
+    .getByRole("tab", { name: "Review · Inspector", exact: true })
+    .click();
+  assert.deepEqual(
+    [
+      ...new Set(
+        await dialog
+          .getByRole("tabpanel", { name: "Review · Inspector" })
+          .locator("mark")
+          .allInnerTexts(),
+      ),
+    ].sort(),
+    [
+      "<commit of the pull request>",
+      "<how to read the approved design>",
+      "<number of the pull request>",
+    ],
+  );
+  await dialog
+    .getByText(
+      "marked in the prompts: the name of the file of the design, how to read the approved design, the number of the pull request, its commit and the findings.",
+    )
+    .waitFor();
+  await button("Back").click();
+  // It follows the switch until the owner chooses for this task.
+  await designing.uncheck();
+  assert.equal(await inspector.isChecked(), false);
+  await inspector.focus();
+  await page.keyboard.press("Space");
+  assert(await inspector.isChecked());
+  assert.equal(await leftOut.count(), 0);
+  await designing.check();
+  assert(await inspector.isChecked());
+  assert.equal(await dialog.getByText("only if you approve").count(), 0);
+  await designing.uncheck();
+  assert(await inspector.isChecked());
+  // A plan keeps that choice.
+  await adjust();
+  await dialog.getByLabel("Start later").check();
+  await field("Agent to wait for").selectOption({ index: 1 });
+  await button("Plan Cook").click();
+  await planned.click();
+  await button("Change").click();
+  await inspector.waitFor();
+  assert(await inspector.isChecked());
+  await button("Cancel").click();
+  await page.keyboard.press("Escape");
+  await start();
+  await inspector.click();
+  await inspector.click();
+  await designing.check();
+  assert.equal(await inspector.isChecked(), false);
+  await button("Cancel").click();
+  await page.keyboard.press("Escape");
+  // Alone, it leaves a task without a design without a review.
+  await tabs.getByText("Workflow").click();
+  await remove("Taster").click();
+  await remove("Stopwatch").click();
+  await reviewers("Inspector");
+  await start();
+  await dialog.getByText("Nobody reviews.").waitFor();
+  await leftOut.waitFor();
+  assert.deepEqual(await team(), [
+    "Cook opens the pull request",
+    "Reviewers for this task Inspector review",
+    "You merge",
+  ]);
+  await views("architecture-alone", dialog, wanted);
+  await designing.check();
+  await dialog.getByText("Nobody reviews.").waitFor({ state: "detached" });
+  await dialog.getByText("fixes the findings").waitFor();
+  await button("Cancel").click();
+  await page.keyboard.press("Escape");
+
   // Deleting a bot says which trigger loses it. The tasks keep its name.
   await tab("recipes");
   await tabs.getByText("Bots").click();
@@ -552,7 +653,7 @@ await prove(async (tools) => {
   const overview = () => ({
     ...{ agents: [], prs: [], issues: [], errors: {}, csrf: "proof" },
     tasks: server.tasks ?? [task],
-    bots: [coder, checker, second],
+    bots: server.bots ?? [coder, checker, second],
     projects: server.projects ?? [project],
     workflows: server.workflows,
     ...{ assignments: server.assignments, plans: server.plans },
@@ -668,6 +769,40 @@ await prove(async (tools) => {
     4,
   );
 
+  // Only the approval of the design starts who compares the code with it, unless the
+  // owner chose it.
+  const sage = bot(root, "Sage", { job: "architect" });
+  const inspector = bot(root, "Inspector", {
+    ...{ job: "architecture-reviewer", comments: true },
+  });
+  const { workflows } = server;
+  server.bots = [coder, checker, sage, inspector];
+  server.workflows = {
+    saved: [{ ...saved, review: [checker.id, inspector.id] }],
+    runs: [],
+  };
+  const reviewOf = async (clicks) => {
+    await open();
+    await dialog.getByRole("switch", { name: "Start with a design" }).check();
+    const box = dialog.getByRole("checkbox", { name: "Inspector" });
+    for (let n = 0; n < clicks; n++) await box.click();
+    await button("Start Sage").click();
+    await page.getByText("Design started").waitFor();
+    const [path, { type, build }] = server.posts[0];
+    assert.deepEqual([path, type], ["/api/designs", "start"]);
+    return build.workflow.review.map((r) => [r.bot.id, r.withDesign]);
+  };
+  assert.deepEqual(await reviewOf(0), [
+    [checker.id, undefined],
+    [inspector.id, true],
+  ]);
+  assert.deepEqual(await reviewOf(1), [[checker.id, undefined]]);
+  assert.deepEqual(await reviewOf(2), [
+    [checker.id, undefined],
+    [inspector.id, undefined],
+  ]);
+  Object.assign(server, { workflows, bots: undefined });
+
   // A change that Ducky refuses is not shown as saved.
   await page.goto("about:blank");
   await page.goto(base + "/#projects/" + id);
@@ -689,6 +824,7 @@ await prove(async (tools) => {
   await toggle.click();
   await page.getByText("Workflow saved").waitFor();
   assert.equal(server.posts.at(-1)[1].workflow.on, false);
+  server.bots = undefined;
 
   // One reviewer works, and the other one waits.
   const waits = (note) => ({

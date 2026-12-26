@@ -6,7 +6,12 @@ import { plannedBot, useBotChoice } from "./BotChoice.tsx";
 import { BotForm } from "./BotForm.tsx";
 import { canDo, Cards, jobCards } from "./Cards.tsx";
 import { CommenterNote, useCommenter } from "./Commenter.tsx";
-import { designJob, DesignStep, useDesignStep } from "./DesignStep.tsx";
+import {
+  designJob,
+  DesignStep,
+  twoTools,
+  useDesignStep,
+} from "./DesignStep.tsx";
 import { useExistingAgent } from "./ExistingAgent.tsx";
 import { LaunchDetails, useWorktree } from "./LaunchDetails.tsx";
 import { LaunchNotes } from "./LaunchNotes.tsx";
@@ -95,6 +100,13 @@ function initialInstructions(entry?: Entry) {
   return "";
 }
 
+const designerOf = (
+  { design }: NonNullable<Draft["challenge"]>,
+  data: Snapshot,
+) =>
+  data.bots?.find((b) => b.id === design.designer.botId)?.name ??
+  "The designer";
+
 export function NewAgent(props: AgentProps) {
   const { data, busy, cancel, tools } = props;
   const project = "project" in props ? props.project : undefined;
@@ -105,6 +117,7 @@ export function NewAgent(props: AgentProps) {
   const home = "home" in props ? props.home : project;
   const source = draft?.source;
   const plan = draft?.plan;
+  const challenge = draft?.challenge;
   const unread = "unread" in props && props.unread;
   // Kept, because the title needs it also when the project cannot be read.
   const [initialTask] = useState(
@@ -214,7 +227,11 @@ export function NewAgent(props: AgentProps) {
       canFollow({ profile, taskId: task?.id }),
   });
   const plannable =
-    !!project && !reuse && !design.on && (!profile || canPlan(profile));
+    !!project &&
+    !reuse &&
+    !design.on &&
+    !challenge &&
+    (!profile || canPlan(profile));
   const schedule = useSchedule({
     plan,
     plannable,
@@ -257,6 +274,9 @@ export function NewAgent(props: AgentProps) {
         design: { kind: "follow" as const },
         instructions: "",
       }),
+      ...(challenge && {
+        design: { kind: "challenge" as const, version: challenge.version },
+      }),
       projectId: project.id,
       taskId: task?.id,
       existingAgentId: agent?.id,
@@ -266,7 +286,12 @@ export function NewAgent(props: AgentProps) {
       revision: pr?.headRefOid,
       comments,
     };
-  const next = useNextSteps(project, request || undefined, plan?.request);
+  const next = useNextSteps(
+    project,
+    request || undefined,
+    design.on,
+    plan?.request,
+  );
   const bound = entry?.kind === "Task" ? projectFor(entry, data) : undefined;
   const base = project
     ? "origin/HEAD"
@@ -317,7 +342,13 @@ export function NewAgent(props: AgentProps) {
       (plan.request.taskId
         ? !data.tasks.some((t) => t.id === plan.request.taskId)
         : !number));
-  const clash = design.conflictWith(chosen.name ?? "the builder", choice);
+  const clash = challenge
+    ? picked &&
+      twoTools(
+        { name: designerOf(challenge, overview), ...challenge.design.designer },
+        { name: chosen.name ?? "the bot", orchestrator },
+      )
+    : design.conflictWith(chosen.name ?? "the builder", choice);
   // Each reason why nothing can start, the first ones first.
   const reasons: [applies: unknown, reason?: string][] = [
     [unread, "Ducky could not read this project."],
@@ -442,6 +473,7 @@ export function NewAgent(props: AgentProps) {
             offered={offered}
             wanted={wanted}
             onPR={!!number}
+            onDesign={!!challenge}
             job={asksJob ? job : undefined}
             setJob={setJob}
             create={() => leaveTo("bot")}
@@ -482,11 +514,12 @@ export function NewAgent(props: AgentProps) {
           problem={(!unread && pullProblem) || undefined}
           goOn={plan && !sourcePR ? () => setNumber(undefined) : undefined}
           fork={!!fork}
-          shared={!!worktree.id && !worktree.checking}
+          shared={!!challenge || (!!worktree.id && !worktree.checking)}
         />
         {clash && (
           <p role="alert" className="waiting">
             {clash}
+            {challenge && " Change the tool in Details."}
           </p>
         )}
         {posting && <CommenterNote {...commenting} short />}
@@ -525,9 +558,11 @@ export function NewAgent(props: AgentProps) {
           schedule={project && schedule}
           postable={!!project && !!picked && canPost(picked.job)}
           place={
-            reuse || worktree.id
-              ? undefined
-              : `New isolated worktree${sourcePR ? "" : " from " + base}${design.on ? ", for the design and then for the code" : ""}.`
+            challenge
+              ? "It works in the worktree of the design."
+              : reuse || worktree.id
+                ? undefined
+                : `New isolated worktree${sourcePR ? "" : " from " + base}${design.on ? ", for the design and then for the code" : ""}.`
           }
           first={open[0]?.id}
           needs={needs}
@@ -546,13 +581,21 @@ export function NewAgent(props: AgentProps) {
           {design.on && (
             <small>A start with a design cannot be planned for later.</small>
           )}
-          {project && !reuse && !design.on && selected && !plannable && (
-            <small>
-              “{selected.job}” can push, so it cannot be planned. It only starts
-              when you start it.
-            </small>
+          {challenge && (
+            <small>A second opinion cannot be planned for later.</small>
           )}
-          {task && (
+          {project &&
+            !reuse &&
+            !design.on &&
+            !challenge &&
+            selected &&
+            !plannable && (
+              <small>
+                “{selected.job}” can push, so it cannot be planned. It only
+                starts when you start it.
+              </small>
+            )}
+          {task && !challenge && (
             <RelatedOption
               task={task}
               tasks={data.tasks}

@@ -13,7 +13,7 @@ import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // Starting Git is most of the cost of a run. Raise this only for a test that needs it.
-const gitLimit = 37_700;
+const gitLimit = 42_200;
 
 // /usr/bin/git of Apple looks for the real Git at each call, which costs more than
 // most calls. Without a real one, the tests use the PATH as it is.

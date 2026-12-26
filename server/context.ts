@@ -30,7 +30,7 @@ export function createContext(services: Services, publicOrigin?: string) {
   // The page token.
   const csrf = randomBytes(32).toString("hex");
   const stores = openStores(services.dbPath);
-  const { bots, devices, plans, projects, tools, workflows } = stores;
+  const { bots, designs, devices, plans, projects, tools, workflows } = stores;
   const slots = createSlots(stores);
   const chats = createChats(stores);
   const memory = createMemory();
@@ -53,7 +53,8 @@ export function createContext(services: Services, publicOrigin?: string) {
       : [];
     const designers = undecided(stores)
       .filter((design) => design.projectId === projectId)
-      .map((design) => projects.assignment(design.id));
+      .flatMap(({ id, opinions = [] }) => [id, ...opinions.map((o) => o.id)])
+      .map((id) => projects.assignment(id));
     return new Set(
       [...steps, ...launches, ...designers].flatMap(
         (step) => step?.orchestrator ?? [],
@@ -173,6 +174,7 @@ export function createContext(services: Services, publicOrigin?: string) {
       bots,
       plans,
       workflows,
+      designs,
       slots,
       directory,
       snapshots.projectSnapshot,
