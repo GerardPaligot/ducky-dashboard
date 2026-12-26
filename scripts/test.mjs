@@ -66,7 +66,7 @@ function tooMuchGit() {
       readFileSync(join(traces, name), "utf8").split(/^start /m).length - 1,
   }));
   const total = counts.reduce((sum, { count }) => sum + count, 0);
-  if (!everything || (total && total <= gitLimit)) {
+  if (total && total <= gitLimit) {
     console.log(`Git processes: ${total}`);
     return false;
   }
@@ -84,7 +84,9 @@ function tooMuchGit() {
 const tests = spawn(
   process.execPath,
   [
-    ...["--import", "tsx", "--import", "./scripts/git-trace.mjs"],
+    ...["--import", "tsx"],
+    // The trace costs time, and only a full run has a limit.
+    ...(everything ? ["--import", "./scripts/git-trace.mjs"] : []),
     ...["--test", `--test-concurrency=${together}`, ...files],
   ],
   {
@@ -108,5 +110,5 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"])
   process.on(signal, () => tests.kill(signal));
 tests.on("exit", (code, signal) => {
   process.exitCode = code ?? 128 + constants.signals[signal];
-  if (code === 0 && tooMuchGit()) process.exitCode = 1;
+  if (code === 0 && everything && tooMuchGit()) process.exitCode = 1;
 });
