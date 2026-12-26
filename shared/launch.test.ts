@@ -1,7 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { globalPrompt, launchPrompt } from "./launch.ts";
-import { instructionLimit, type LaunchRequest } from "./schema/launch.ts";
+import {
+  instructionLimit,
+  promptLimit,
+  type LaunchRequest,
+} from "./schema/launch.ts";
 import { profiles, type ProfileId } from "./schema/profiles.ts";
 import { type Snapshot } from "./schema/snapshot.ts";
 
@@ -212,6 +216,18 @@ test("The longest instructions still fit in a prompt with the rules for comments
       assert.ok(prompt(job, worktreeId, posting).length < 8192, job);
     assert.ok(prompt("perf-improver", worktreeId, more).length < 8192);
     assert.ok(prompt("review-fixer", worktreeId, more).length < 8192);
+  }
+});
+
+test("The longest instructions of a run without a project fit in its prompt", () => {
+  const taskId = `${"o".repeat(39)}/${"r".repeat(100)}#${"9".repeat(10)}`;
+  for (const { id } of profiles.filter((p) => !p.requiresPR)) {
+    const { length } = globalPrompt({
+      ...{ requestId: projectId, orchestrator: "paseo", provider: "claude" },
+      ...{ profile: id, taskId },
+      instructions: "x".repeat(instructionLimit.global),
+    });
+    assert.ok(length <= promptLimit.global, `${id}: ${length}`);
   }
 });
 
