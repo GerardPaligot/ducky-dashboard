@@ -1,7 +1,7 @@
 import "../testing/setup.ts";
 import { world } from "./app.fixture.ts";
 import assert from "node:assert/strict";
-import { rmSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
@@ -127,4 +127,18 @@ test("An unknown name is refused before any check runs", () => {
   assert.equal(status, 1);
   assert.match(stderr, /typos/);
   assert.deepEqual(f.ran(), []);
+});
+
+test("What a full run says of itself shows before the end", async () => {
+  const f = world();
+  const go = join(f.top, "go");
+  f.command(
+    "npm",
+    `echo "Details"; echo "Full run: waits"; until [ -e "${go}" ]; do sleep 0.05; done`,
+  );
+  const check = f.start("check.mjs", ["test"]);
+  await check.until("Full run: waits");
+  writeFileSync(go, "");
+  assert.equal(await check.ended, 0);
+  assert.equal(check.output(), "Full run: waits\nok   test\n");
 });

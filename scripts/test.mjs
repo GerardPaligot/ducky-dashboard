@@ -1,9 +1,11 @@
 // Runs every test, or only the named files: `npm test -- server/plans.test.ts`.
 import { execFileSync, spawn } from "node:child_process";
+import { once } from "node:events";
 import { readdirSync, readFileSync } from "node:fs";
 import { availableParallelism, constants } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { testFiles } from "./choose.mjs";
+import { full } from "./full.mjs";
 import { root } from "./git.mjs";
 import { limit } from "./processes.mjs";
 
@@ -37,38 +39,47 @@ function countGit() {
   console.log(`Git processes: ${total}`);
 }
 
-const tests = spawn(
-  process.execPath,
-  [
-    ...["--import", "tsx"],
-    // Also for a test file that forgets it.
-    ...["--import", "./testing/setup.ts"],
-    ...(limit
-      ? ["spec", "./scripts/limit.mjs"].flatMap((reporter) => [
-          "--test-reporter=" + reporter,
-          "--test-reporter-destination=stdout",
-        ])
-      : []),
-    ...["--test", `--test-concurrency=${together}`, ...files],
-  ],
-  {
-    cwd: root,
-    stdio: "inherit",
-    env: {
-      ...process.env,
-      PATH: [...realGit(), process.env.PATH].join(delimiter),
-      // The trace costs time, so only a full run has it.
-      // Without the folder of a full run, tsx would leave its cache on the disk.
-      ...(everything
-        ? { DUCKY_GIT_TRACES: traces }
-        : { TSX_DISABLE_CACHE: "1" }),
+async function run() {
+  const tests = spawn(
+    process.execPath,
+    [
+      ...["--import", "tsx"],
+      // Also for a test file that forgets it.
+      ...["--import", "./testing/setup.ts"],
+      ...(limit
+        ? ["spec", "./scripts/limit.mjs"].flatMap((reporter) => [
+            "--test-reporter=" + reporter,
+            "--test-reporter-destination=stdout",
+          ])
+        : []),
+      ...["--test", `--test-concurrency=${together}`, ...files],
+    ],
+    {
+      cwd: root,
+      stdio: "inherit",
+      env: {
+        ...process.env,
+        PATH: [...realGit(), process.env.PATH].join(delimiter),
+        // The trace costs time, so only a full run has it.
+        // Without the folder of a full run, tsx would leave its cache on the disk.
+        ...(everything
+          ? { DUCKY_GIT_TRACES: traces }
+          : { TSX_DISABLE_CACHE: "1" }),
+      },
     },
-  },
-);
-// The folder goes after the tests that write in it.
-for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"])
-  process.on(signal, () => tests.kill(signal));
-tests.on("exit", (code, signal) => {
+  );
+  let stopped = false;
+  // The folder goes after the tests that write in it.
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"])
+    process.on(signal, () => {
+      stopped = true;
+      tests.kill(signal);
+    });
+  const [code, signal] = await once(tests, "exit");
   process.exitCode = code ?? 128 + constants.signals[signal];
   if (everything) countGit();
-});
+  if (stopped || signal) return "stopped";
+  return code ? "failed" : "passed";
+}
+
+await (everything ? full("tests", run) : run());

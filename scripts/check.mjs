@@ -2,7 +2,9 @@
 // `npm run check -- all` runs every test, and `npm run check -- types build` only these
 // two. Prints one line for each check, and output only for failures.
 import { execFile } from "node:child_process";
+import { createInterface } from "node:readline";
 import { nearChanges } from "./choose.mjs";
+import { mark } from "./say.mjs";
 
 const names = ["format", "types", "test", "build"];
 const given = process.argv.slice(2);
@@ -35,6 +37,13 @@ if (!named.length) {
 }
 
 const failed = [];
+const running = [];
+// Without this, a check would go on alone.
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"])
+  process.on(signal, () =>
+    // npm passes this one on, but not SIGHUP.
+    running.forEach((check) => check.kill("SIGTERM")),
+  );
 await Promise.all(
   checks.map(
     (name) =>
@@ -42,13 +51,17 @@ await Promise.all(
         const more = name === "test" ? [...options, ...tests] : [];
         const args = ["run", "--silent", name];
         if (more.length) args.push("--", ...more);
-        execFile("npm", args, (error, stdout, stderr) => {
+        const check = execFile("npm", args, (error, stdout, stderr) => {
           console.log((error ? "FAIL " : "ok   ") + name);
           if (error) {
             failed.push(name);
             console.log((stdout + stderr).trim().slice(-6000));
           }
           resolve();
+        });
+        running.push(check);
+        createInterface({ input: check.stdout }).on("line", (line) => {
+          if (line.startsWith(mark)) console.log(line);
         });
       }),
   ),
