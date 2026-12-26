@@ -54,6 +54,7 @@ import {
   type ProfileId,
 } from "../../shared/schema/profiles.ts";
 import { botsOf } from "../../shared/bots.ts";
+import { chatJob } from "../../shared/chat.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type Action } from "../../shared/schema/runs.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
@@ -338,7 +339,9 @@ export function NewAgent(props: AgentProps) {
   );
   const awaitable = {
     agent: ("agents" in props ? props.agents : [])
-      .filter((a) => a.status === "running" || a.status === "waiting")
+      .filter(
+        (a) => !a.chat && (a.status === "running" || a.status === "waiting"),
+      )
       .map((a) => ({
         name: `${a.title} · ${a.workspace?.name ?? a.provider}`,
         condition: { type: "agent" as const, id: a.id },
@@ -795,7 +798,8 @@ const JobSelect = ({
   </label>
 );
 
-// Only "Fix conflicts" and "Send to" ask for their jobs, and a run has no pull request.
+// Only "Fix conflicts", "Send to" and "Project chat" ask for their jobs, and a run has
+// no pull request.
 const canDo = (job: ProfileId, inProject: boolean) =>
-  !["conflict-fixer", "findings-fixer"].includes(job) &&
+  !["conflict-fixer", "findings-fixer", chatJob].includes(job) &&
   (inProject || !profileOf(job).requiresPR);

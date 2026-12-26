@@ -387,6 +387,10 @@ export function projectProblem(
 export const toolProblem = (tool: OrchestratorId, overview: Snapshot) =>
   overview.errors[tool] && `${orchestratorNames[tool]} does not answer now.`;
 
+// The address that opens an agent in Paseo, from any device.
+export const appLink = ({ url }: Agent) =>
+  url?.startsWith("paseo://h/") ? url : undefined;
+
 // The one bound project a global card belongs to, or undefined when none or several do.
 export function projectFor(e: Entry, data: Snapshot) {
   if (e.kind === "Issue") return;
@@ -395,6 +399,8 @@ export function projectFor(e: Entry, data: Snapshot) {
     return projects.find((p) => p.id === e.value.request.projectId);
   if (e.kind === "Workflow")
     return projects.find((p) => p.id === e.value.projectId);
+  if (e.kind === "Agent" && e.value.chat)
+    return projects.find((p) => p.id === e.value.chat);
   const byWorkspace =
     e.kind === "Agent"
       ? projects.filter((p) => p.workspaceId === e.value.workspace?.id)
@@ -538,7 +544,8 @@ export function age(date?: string) {
 }
 
 export function events(data: Snapshot) {
-  return [...data.agents.map(agentEntry), ...data.prs.map(prEntry)]
+  const agents = data.agents.filter((a) => !a.chat);
+  return [...agents.map(agentEntry), ...data.prs.map(prEntry)]
     .flatMap((entry) => {
       if (
         (entry.kind !== "Agent" && entry.kind !== "PR") ||

@@ -14,6 +14,7 @@ import { asanaProjects, parentTasks, tools } from "../data/projects.ts";
 import { privacySubtasks, shortcuts } from "../data/tasks.ts";
 import { Refusal, type Call, type Route } from "../route.ts";
 import { change, read } from "../state.ts";
+import { withChats } from "./chats.ts";
 
 function search(term: string): AsanaSource[] {
   const id = term.match(/\/(?:task|project)\/(\d+)\/?$/)?.[1] ?? term;
@@ -94,7 +95,7 @@ export function withOutage(data: Snapshot): Snapshot {
 }
 
 function view(project: DuckyProject): Snapshot {
-  const data = withOutage(read());
+  const data = withChats(withOutage(read()));
   const tasks = tasksOf(project);
   const assignments = data.assignments?.filter(
     (a) => a.projectId === project.id,
@@ -102,10 +103,11 @@ function view(project: DuckyProject): Snapshot {
   return {
     projects: data.projects?.filter((p) => p.id === project.id),
     assignments,
-    agents: data.agents.filter(
-      (a) =>
-        a.workspace?.id === project.workspaceId ||
-        assignments?.some((assignment) => assignment.agentId === a.id),
+    agents: data.agents.filter((a) =>
+      a.chat
+        ? a.chat === project.id
+        : a.workspace?.id === project.workspaceId ||
+          assignments?.some((assignment) => assignment.agentId === a.id),
     ),
     tasks,
     prs: data.prs.filter(

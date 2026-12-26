@@ -150,7 +150,8 @@ export function findCleared(data: Work, starts: Start[]): Clearing[] {
 
 // A failure needs an answer even after it was read.
 const canClear = (agent: Agent) =>
-  agent.status === "failed" || agentOutcome(agent) === "agent-finished";
+  !agent.chat &&
+  (agent.status === "failed" || agentOutcome(agent) === "agent-finished");
 
 export function withCleared(agents: Agent[], clearings: Clearing[]): Agent[] {
   const known = new Map(clearings.map((c) => [c.agentId, c]));

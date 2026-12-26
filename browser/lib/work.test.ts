@@ -794,3 +794,30 @@ test("Conflicts that a workflow handles need nobody, and the other ones do", () 
     ...left,
   ]);
 });
+
+test("the conversation of a project is no work, and belongs to its project", () => {
+  const project = (id: string, workspaceId: string): DuckyProject => ({
+    ...{ id, workspaceId, workspaceName: "Main", name: id, sourceId: "/app" },
+    repository: "example/app",
+    tasks: { tracker: "github" },
+  });
+  const chat: Agent = {
+    ...agent,
+    status: "waiting",
+    updatedAt: "2026-01-01T00:00:00Z",
+    workspace: { id: "/app", name: "Main" },
+    chat: "b",
+  };
+  const shown = (agent: Agent): Snapshot => ({
+    ...{ agents: [agent], tasks: [], prs: [], issues: [], errors: {} },
+    projects: [project("a", "/app"), project("b", "other")],
+  });
+  assert.deepEqual(queue(shown(chat)), []);
+  assert.deepEqual(events(shown(chat)), []);
+  assert.equal(projectFor(agentEntry(chat), shown(chat))?.id, "b");
+  // The same agent once it is unlinked.
+  const plain = { ...chat, chat: undefined };
+  assert.equal(queue(shown(plain)).length, 1);
+  assert.equal(events(shown(plain)).length, 1);
+  assert.equal(projectFor(agentEntry(plain), shown(plain))?.id, "a");
+});

@@ -10,6 +10,7 @@ import { useBotChange } from "../lib/bots.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { type Popup } from "../lib/popup.ts";
 import { agentEntry } from "../lib/work.ts";
+import { canCreateIssues, chatJob } from "../../shared/chat.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
 import { profileOf } from "../../shared/schema/profiles.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
@@ -61,7 +62,15 @@ function Details({ project, bot }: { project: DuckyProject; bot: Bot }) {
       <p>{profileOf(bot.job).job}</p>
       <BotState key={setupKey(bot)} bot={bot} project={project} />
       {bot.comments && <CommenterNote {...commenting} />}
-      <p className="muted">{concurrency}</p>
+      {bot.job !== chatJob ? (
+        <p className="muted">{concurrency}</p>
+      ) : (
+        <p>
+          {canCreateIssues(project, bot)
+            ? "It can create an issue on GitHub, each after you say yes to its text."
+            : "It creates no issue or task. It gives you the text."}
+        </p>
+      )}
       <div className="flex flex-wrap gap-2 my-4">
         <button
           className="secondary"

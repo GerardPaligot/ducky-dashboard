@@ -62,6 +62,8 @@ export type InventoryAgent = Pick<
   | "launchId"
   | "taskId"
   | "account"
+  // No tool knows it. `server/chats.ts` adds it.
+  | "chat"
 > & {
   path: string;
   cwd: string;

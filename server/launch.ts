@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { botProblem } from "../shared/bots.ts";
+import { chatJob, onlyFromProject } from "../shared/chat.ts";
 import { isFixing } from "../shared/conflicts.ts";
 import {
   accountFor,
@@ -165,7 +166,11 @@ export async function chooseAccount(
 
 export async function validateModel(
   orchestrator: Orchestrator,
-  { provider, model, reasoning }: GlobalRequest,
+  {
+    provider,
+    model,
+    reasoning,
+  }: Pick<GlobalRequest, "provider" | "model" | "reasoning">,
   account?: string,
 ) {
   if (!model && !reasoning) return;
@@ -372,6 +377,7 @@ export async function launch(
     comments,
     prompt,
   } = request;
+  if (profile === chatJob) return error(400, onlyFromProject);
   const project = findLinked(projects, catalog, projectId);
   if ("status" in project) return project;
   const source = catalog.sources.find(

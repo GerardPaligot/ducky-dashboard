@@ -16,6 +16,9 @@ export const agent = z.object({
   // What the owner did after this agent ended, so that it needs nobody. It is
   // still unread in its tool.
   cleared: text.optional(),
+  // The project whose conversation it is. Then it is about no task and no pull request,
+  // and it never asks for the owner outside the page of that project.
+  chat: text.optional(),
   id: text,
   title: text,
   provider: text,

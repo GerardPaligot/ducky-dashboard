@@ -17,7 +17,7 @@ function Overview() {
   const { data, filter, go, open } = useDucky();
   const { agents, issues, prs } = data;
   const attention = queue(data);
-  const active = agents.filter((a) => a.status === "running");
+  const active = agents.filter((a) => a.status === "running" && !a.chat);
   const failed = prs.filter((p) => p.ci === "failed");
   const approved = prs.filter(isApproved);
   // `query` is what the filter of the page then starts with.
@@ -85,10 +85,10 @@ function Overview() {
       <Section title="Agents" count={agents.length}>
         <Agents
           data={data}
-          list={[
-            ...active,
-            ...agents.filter((a) => a.status !== "running"),
-          ].slice(0, 6)}
+          list={[...active, ...agents.filter((a) => !active.includes(a))].slice(
+            0,
+            6,
+          )}
           open={open}
         />
       </Section>

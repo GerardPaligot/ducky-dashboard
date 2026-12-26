@@ -230,6 +230,7 @@ export function eligibleAgents(
       !parsed.success ||
       !id.safeParse(agent.id).success ||
       !agent.workspace ||
+      !!agent.chat ||
       agent.reusable === false ||
       !["idle", "done"].includes(agent.status) ||
       (agent.workspace.id !== project.workspaceId &&

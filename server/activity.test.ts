@@ -103,6 +103,21 @@ test("An agent is reported once each time it needs the owner", async () => {
   );
 });
 
+test("The conversation of a project is never news, also once it is unlinked", async () => {
+  const chat = { chat: "p1" };
+  const done = { unread: true };
+  assert.deepEqual(
+    await play([
+      { agents: [agent("running", chat)] },
+      { agents: [agent("waiting", chat)] },
+      { agents: [agent("done", { ...done, ...chat })] },
+      { agents: [agent("done", done)] },
+      { agents: [agent("failed")] },
+    ]),
+    [[], [], [], [], ["agent-failed Agent:a1"]],
+  );
+});
+
 test("Clearing an agent and showing it again are not news", async () => {
   const done = { unread: true };
   const cleared = { ...done, cleared: "you started PR reviewer" };
