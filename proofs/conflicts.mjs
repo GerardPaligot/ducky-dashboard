@@ -314,6 +314,8 @@ async function live() {
   await button("Fix conflicts").click();
   await dialog.getByText("Ducky could not check it.").waitFor();
   assert.equal(await agent.inputValue(), "");
+  // The form looks for the worktree only after this check.
+  await dialog.getByText("Until this agent finishes").waitFor();
   assert.equal(await worktree.inputValue(), "shared");
   await button("Cancel").click();
 
