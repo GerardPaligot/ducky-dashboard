@@ -33,14 +33,25 @@ export const projectHash = (projectId: string, taskId?: string) =>
   projectId +
   (taskId ? "/tasks/" + encodeURIComponent(taskId) : "");
 
+// A title is absent when only the address is known.
+export type WorktreeTask = { id: string; title?: string };
+
 // The task whose worktrees are on screen. Without one, the page has all of them.
-export function worktreeRoute() {
+export function worktreeRoute(): WorktreeTask | undefined {
   const task = location.hash.match(/^#worktrees\/task\/([^/]+)$/)?.[1];
-  return task ? taskFromPath(task) : undefined;
+  const id = task ? taskFromPath(task) : undefined;
+  const title: unknown = history.state?.taskTitle;
+  return id
+    ? { id, title: typeof title === "string" ? title : undefined }
+    : undefined;
 }
 
-export const worktreeHash = (taskId: string) =>
-  "#worktrees/task/" + encodeURIComponent(taskId);
+// In the history, so Back returns to the task. The entry keeps the title, because the
+// overview does not have the old completed tasks.
+export function openWorktrees({ id, title }: WorktreeTask) {
+  location.hash = "#worktrees/task/" + encodeURIComponent(id);
+  history.replaceState({ taskTitle: title }, "");
+}
 
 // A notification names its card here.
 export function openFromHash() {

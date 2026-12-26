@@ -73,6 +73,8 @@ await prove(async ({ page, base, shot }) => {
   // Each removal waits here until the proof answers it.
   const removals = [];
   let refusal;
+  // The answer about a mark waits here when the proof sets it.
+  let marks;
   const serve = (area) =>
     area.route("**/*", async (route) => {
       const request = route.request();
@@ -89,6 +91,7 @@ await prove(async ({ page, base, shot }) => {
       if (pathname === "/api/worktrees/keep") {
         const { id, kept } = request.postDataJSON();
         sent.push([pathname, { id, kept }]);
+        if (marks) await new Promise((resolve) => marks.push(resolve));
         if (refusal)
           return route.fulfill({ status: 409, json: { error: refusal } });
         rows = rows.map((w) => (w.id === id ? { ...w, kept } : w));
@@ -359,12 +362,38 @@ await prove(async ({ page, base, shot }) => {
   await page.waitForTimeout(300);
   await shows(["Ready to clean 3", "Needs a look 5", "In use 3"]);
 
-  // A refusal changes nothing.
+  // A refusal changes nothing, also not the selection. Until Ducky answers, the row
+  // cannot be cleaned up.
   refusal = "Git does not list this worktree. Refresh the page.";
+  marks = [];
+  await box("Task one").check();
+  await button("Clean up 1 worktree").waitFor();
   await button("Keep · Task one").click();
+  await until(() => marks.length === 1, "The page did not send the mark.");
+  await bar.waitFor({ state: "detached" });
+  await box("Task three").check();
+  await button("Clean up 1 worktree").waitFor();
+  marks.shift()();
   await page.getByText(refusal).waitFor();
+  await button("Clean up 2 worktrees").waitFor();
+  assert(await box("Task one").isChecked());
+  assert(await box("Task three").isChecked());
   await shows(["Ready to clean 3", "Needs a look 5", "In use 3"]);
   refusal = undefined;
+  // Once it is kept, the others that were selected meanwhile stay selected.
+  await box("Task three").uncheck();
+  await button("Keep · Task one").click();
+  await until(() => marks.length === 1, "The page did not send the mark.");
+  await box("Task three").check();
+  marks.shift()();
+  marks = undefined;
+  await shows(["Ready to clean 2", "Needs a look 5", "In use 4"]);
+  assert.equal(await map.getByText("left the selection").count(), 0);
+  assert(await box("Task three").isChecked());
+  await button("Clean up 1 worktree").waitFor();
+  await button("Stop keeping · Task one").click();
+  await shows(["Ready to clean 3", "Needs a look 5", "In use 3"]);
+  await box("Task three").uncheck();
 
   // A double click starts one cleanup, and there is no other window.
   await heading("Needs a look").click();
@@ -530,6 +559,35 @@ await prove(async ({ page, base, shot }) => {
   await page.waitForTimeout(300);
   assert.equal(await bar.count(), 0);
   assert.equal(await map.getByText("left the selection").count(), 0);
+
+  // The page names the task, not the pull request that names it. The entry keeps the
+  // title for when the task leaves the overview.
+  const task = { id: "123", title: "Sample task", url: "", completed: true };
+  const named = "Only the worktrees of the task ";
+  rows = [
+    worktree("one", "a", { title: "Pull request one", taskIds: ["123"] }),
+    worktree("two", "b"),
+  ];
+  await visit("#worktrees");
+  await page.reload();
+  await visit("#worktrees/task/123");
+  await map.getByText(named + "Asana task #123").waitFor();
+  snapshot.tasks = [task];
+  await page.reload();
+  await map.getByText(named + task.title).waitFor();
+  // The same address again, from the search over the list.
+  const dialog = page.getByRole("dialog");
+  await press("Control+k");
+  await dialog.getByRole("textbox", { name: "Search" }).fill(task.title);
+  await dialog.locator(".row").filter({ hasText: task.title }).click();
+  await button("Remove its worktrees").click();
+  await dialog.waitFor({ state: "detached" });
+  await button("Clean up 1 worktree").waitFor();
+  assert(page.url().endsWith("#worktrees/task/123"));
+  snapshot.tasks = [];
+  await page.reload();
+  await map.getByText(named + task.title).waitFor();
+  assert.equal(await map.getByText(named + "Pull request").count(), 0);
 
   // A paired device keeps, and removes nothing.
   rows = [

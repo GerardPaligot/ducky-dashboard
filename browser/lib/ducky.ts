@@ -1,7 +1,12 @@
 import { createContext, useContext } from "react";
 import { type useFilter } from "../components/useFilter.tsx";
 import { type useAway } from "./away.ts";
-import { type Open, type Overlay, type Page } from "./navigation.ts";
+import {
+  type Open,
+  type Overlay,
+  type Page,
+  type WorktreeTask,
+} from "./navigation.ts";
 import { type Snapshots } from "./snapshots.ts";
 import { type Update } from "./update.ts";
 import { type Worktrees } from "./worktrees.ts";
@@ -26,7 +31,7 @@ export interface Ducky extends Omit<Snapshots, "live"> {
   update: Update;
   worktrees: Worktrees;
   // The page Worktrees only shows the ones of this task.
-  worktreeTaskId?: string;
+  worktreeTask?: WorktreeTask;
 }
 
 export const DuckyContext = createContext<Ducky | undefined>(undefined);

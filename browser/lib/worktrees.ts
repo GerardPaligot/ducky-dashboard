@@ -308,8 +308,8 @@ export function useWorktrees({
     void client.invalidateQueries({ queryKey });
   }
 
-  // Says if Ducky saved the mark.
-  async function keep({ id }: Worktree, kept: boolean) {
+  // Says if Ducky saved the mark. `saved` runs just before the lists have it.
+  async function keep({ id }: Worktree, kept: boolean, saved: () => void) {
     setSaving((old) => [...old, id]);
     try {
       const wanted: WorktreeKeeping = { id, kept };
@@ -319,6 +319,7 @@ export function useWorktrees({
         .getQueryCache()
         .findAll({ queryKey, fetchStatus: "fetching" });
       await client.cancelQueries({ queryKey });
+      saved();
       changeLists((rows) =>
         rows.map((w) => (w.id === id ? { ...w, kept } : w)),
       );

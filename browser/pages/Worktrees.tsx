@@ -5,6 +5,7 @@ import { Empty } from "../components/ui.tsx";
 import { WorktreeRow } from "../components/WorktreeRow.tsx";
 import { Refused, remote } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
+import { type WorktreeTask } from "../lib/navigation.ts";
 import { type View } from "../lib/view.ts";
 import {
   canSelect,
@@ -27,13 +28,13 @@ import {
 import { taskName } from "../../shared/tasks.ts";
 
 function Worktrees() {
-  const { filter, worktreeTaskId } = useDucky();
+  const { filter, worktreeTask } = useDucky();
   return (
     <WorktreeBoard
-      key={worktreeTaskId}
+      key={worktreeTask?.id}
       check={useWorktreeList(true)}
       matches={filter.matches}
-      taskId={worktreeTaskId}
+      task={worktreeTask}
     />
   );
 }
@@ -108,17 +109,20 @@ function useSelection(
       ],
     });
   return {
-    selected:
+    picked:
       list?.worktrees.filter((w) => picked.some(({ id }) => id === w.id)) ?? [],
     left,
     select: (worktrees: Worktree[], on: boolean) =>
-      setSelection({
+      // The owner can select others while Ducky answers.
+      setSelection((old) => ({
         picked: [
-          ...picked.filter(({ id }) => !worktrees.some((w) => w.id === id)),
+          ...(old?.picked ?? []).filter(
+            ({ id }) => !worktrees.some((w) => w.id === id),
+          ),
           ...(on ? pick(worktrees) : []),
         ],
         left: [],
-      }),
+      })),
   };
 }
 
@@ -140,15 +144,16 @@ export function WorktreeBoard({
   check,
   matches,
   project,
-  taskId,
+  task,
 }: {
   check: Checked;
   matches: (text: string) => boolean;
   project?: LinkedProject;
-  taskId?: string;
+  task?: WorktreeTask;
 }) {
   const { data, go, report, worktrees } = useDucky();
   const { data: list, error } = check;
+  const taskId = task?.id;
   const [open, setOpen] = useState({ ready: true, look: false, use: false });
   const {
     data: measured,
@@ -159,7 +164,10 @@ export function WorktreeBoard({
   const measuring = isPending || isPlaceholderData || measured?.measuring;
   const place: Place = { projectId: project?.id, taskId };
   const { order, results, running, dismiss } = worktrees.at(place);
-  const { selected, left, select } = useSelection(list, results, taskId);
+  const { picked, left, select } = useSelection(list, results, taskId);
+  // One that Ducky is about to keep cannot be cleaned up meanwhile. It is selected again
+  // if Ducky refuses.
+  const selected = picked.filter((w) => !worktrees.saving.includes(w.id));
   const busy = useElsewhere(running);
   const sharing = useSharing(project, list?.worktrees);
   const locked = !data.csrf || worktrees.removing;
@@ -197,8 +205,8 @@ export function WorktreeBoard({
     return size === undefined && measuring ? "Measuring…" : "Size unknown";
   };
   async function keep(w: Worktree, kept: boolean, row: Element | null) {
-    if (kept) select([w], false);
-    if (!(await worktrees.keep(w, kept))) return;
+    const unselect = () => select([w], false);
+    if (!(await worktrees.keep(w, kept, unselect))) return;
     // Unless the owner went on to something else.
     const { activeElement: focused, body } = document;
     if (focused === body || row?.contains(focused)) focusAfter(row);
@@ -308,13 +316,14 @@ export function WorktreeBoard({
 
   return (
     <>
-      {taskId ? (
+      {task ? (
         <div className="line mb-3">
           <p>
             Only the worktrees of the task{" "}
             <b>
-              {rows.find((w) => w.taskIds?.[0] === taskId)?.title ??
-                taskName(taskId)}
+              {data.tasks.find((t) => t.id === task.id)?.title ??
+                task.title ??
+                taskName(task.id)}
             </b>
           </p>
           <button
