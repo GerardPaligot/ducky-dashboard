@@ -71,6 +71,19 @@ await proveDemo(async (demo) => {
   await trigger(found).getByText("No bot reviews the pull request").waitFor();
   await map.getByText("A change applies to the next tasks.").waitFor();
   await shot("off-dark");
+  // Every job that can post its findings can start there.
+  assert.deepEqual(await menu(opens).locator("option").allTextContents(), [
+    "No bot",
+    "Reviewer",
+    "Performance reviewer",
+  ]);
+  await chip("Performance reviewer").dragTo(trigger(opens));
+  await trigger(opens)
+    .locator(".slot")
+    .getByText("Performance reviewer")
+    .waitFor();
+  assert.equal(await trigger(opens).getByRole("alert").count(), 0);
+  await views("performance", map, trigger(opens));
 
   // One without bots says how to make them.
   await tab("notes");
@@ -90,7 +103,7 @@ await proveDemo(async (demo) => {
   await chip("Cook").dragTo(trigger(opens));
   await trigger(opens)
     .getByText(
-      "“A pull request opens” needs a bot with the job “Review a pull request”. The job of Cook is “Implement a task”.",
+      "“A pull request opens” needs a bot with the job “Review a pull request” or “Review performance”. The job of Cook is “Implement a task”.",
     )
     .waitFor();
   assert.equal(await chosen(opens), "Taster");

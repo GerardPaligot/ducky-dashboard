@@ -10,7 +10,12 @@ import {
   type LaunchRequest,
   type NextSteps,
 } from "./schema/launch.ts";
-import { profileOf, type ProfileId } from "./schema/profiles.ts";
+import {
+  canPost,
+  profileOf,
+  profiles,
+  type ProfileId,
+} from "./schema/profiles.ts";
 import { type DuckyProject } from "./schema/projects.ts";
 import { type PR } from "./schema/pulls.ts";
 import { type Snapshot } from "./schema/snapshot.ts";
@@ -26,8 +31,8 @@ import {
 export type Trigger = {
   id: TriggerId;
   title: string;
-  // The only job that fits.
-  job: ProfileId;
+  // The jobs that fit.
+  jobs: ProfileId[];
   // The agent that wrote the code can do it too.
   author: boolean;
 };
@@ -38,19 +43,20 @@ export const triggers: Trigger[] = [
   {
     id: "review",
     title: "A pull request opens",
-    job: "reviewer",
+    // The next trigger needs its comments.
+    jobs: profiles.map((p) => p.id).filter(canPost),
     author: false,
   },
   {
     id: "fix",
     title: "A review has findings",
-    job: "review-fixer",
+    jobs: ["review-fixer"],
     author: true,
   },
   {
     id: "conflicts",
     title: "A pull request has conflicts",
-    job: "conflict-fixer",
+    jobs: ["conflict-fixer"],
     author: true,
   },
 ];
@@ -78,11 +84,14 @@ export const firstWorkflow = (sourceId: string): Workflow => ({
 export const workflowOf = (workflows: Workflow[] = [], sourceId: string) =>
   workflows.find((w) => w.sourceId === sourceId) ?? firstWorkflow(sourceId);
 
+export const jobNames = (jobs: ProfileId[]) =>
+  jobs.map((job) => `“${profileOf(job).job}”`).join(" or ");
+
 // Why a trigger refuses a bot.
 export function misfit(id: TriggerId, bot: Pick<Bot, "name" | "job">) {
-  const { title, job } = triggers.find((t) => t.id === id)!;
-  if (bot.job !== job)
-    return `“${title}” needs a bot with the job “${profileOf(job).job}”. The job of ${bot.name} is “${profileOf(bot.job).job}”.`;
+  const { title, jobs } = triggers.find((t) => t.id === id)!;
+  if (!jobs.includes(bot.job))
+    return `“${title}” needs a bot with the job ${jobNames(jobs)}. The job of ${bot.name} is ${jobNames([bot.job])}.`;
 }
 
 // The bot of a trigger. One that was deleted or got another job starts nothing.

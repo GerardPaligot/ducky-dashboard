@@ -2,6 +2,7 @@ import { Bot, Plus } from "lucide-react";
 import { useDucky } from "../lib/ducky.ts";
 import { projectProblem, reusableAgents, type Entry } from "../lib/work.ts";
 import { Reason } from "./ui.tsx";
+import { botsOf } from "../../shared/bots.ts";
 import { canFixFeedback } from "../../shared/launch.ts";
 import { taskIds } from "../../shared/links.ts";
 import { type Plan } from "../../shared/schema/plans.ts";
@@ -33,12 +34,18 @@ export const feedback =
   "The agent reads the latest PR comments and applies valid fixes. It can push to the PR branch only if verification passes. Then it can answer and resolve robot comments with your GitHub account. It never answers a person.";
 
 export function ReviewButtons({
+  project,
   start,
   disabled,
 }: {
+  project: DuckyProject;
   start: (profile: ProfileId) => void;
   disabled: boolean;
 }) {
+  const { data } = useDucky();
+  const measures = botsOf(data.bots, project.sourceId).some(
+    (b) => b.job === "perf-reviewer",
+  );
   return (
     <>
       <button
@@ -55,6 +62,15 @@ export function ReviewButtons({
       >
         Interrogate
       </button>
+      {measures && (
+        <button
+          className="secondary"
+          disabled={disabled}
+          onClick={() => start("perf-reviewer")}
+        >
+          Review performance
+        </button>
+      )}
     </>
   );
 }

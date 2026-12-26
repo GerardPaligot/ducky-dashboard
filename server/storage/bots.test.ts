@@ -153,6 +153,18 @@ test("A deleted bot keeps its name and picture, and cannot come back", async (t)
   assert.equal(await ducky.save(one), 409);
 });
 
+test("A bot that reviews performance can post its findings", async (t) => {
+  const dbPath = newDatabase();
+  const ducky = await start(t, dbPath);
+  enable(dbPath, checkout);
+  const measuring = reviewer({
+    ...{ name: "Performance reviewer", picture: "shrimp" },
+    job: "perf-reviewer",
+  });
+  assert.equal(await ducky.save(measuring), 200);
+  assert.deepEqual(await ducky.bots(), [measuring]);
+});
+
 test("A bot that Ducky must not keep is refused", async (t) => {
   const dbPath = newDatabase();
   const ducky = await start(t, dbPath);
@@ -166,8 +178,9 @@ test("A bot that Ducky must not keep is refused", async (t) => {
     { name: "a".repeat(61) },
     { picture: "https://example.com/me.png" },
     { job: "other" },
-    // Only a reviewer posts comments.
+    // Only a review posts comments.
     { job: "auto" },
+    { job: "perf-improver" },
     { instructions: "a".repeat(4097) },
     { settings: withoutModel },
     { settings: withoutAccount },
@@ -225,6 +238,7 @@ test("The saved configurations of an older version become what new bots start wi
     .map((r) => [r.job, JSON.parse(String(r.settings)).account]);
   assert.deepEqual(second, [
     ["auto", "rival"],
+    ["perf-improver", "rival"],
     ["custom", "rival-custom"],
   ]);
   stored.close();

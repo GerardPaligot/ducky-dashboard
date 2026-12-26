@@ -12,6 +12,7 @@ import {
 import {
   authorName,
   botAt,
+  jobNames,
   misfit,
   triggers,
   workflowOf,
@@ -77,15 +78,15 @@ export function ProjectWorkflow({
     );
   // Why a trigger does nothing, or needs something.
   function noteOf(id: TriggerId): ReactNode {
-    const { job } = triggers.find((t) => t.id === id)!;
+    const { jobs } = triggers.find((t) => t.id === id)!;
     const lost = bots.find((b) => b.id === saved[id]);
     const reason = lost && misfit(id, lost);
     if (reason) return <p className="waiting">{reason}</p>;
-    if (id === "review" && !bots.some((b) => b.job === job))
+    if (id === "review" && !bots.some((b) => jobs.includes(b.job)))
       return (
         <MissingBot
-          job={job}
-          create={() => show({ kind: "editBot", project, job })}
+          job={jobs[0]}
+          create={() => show({ kind: "editBot", project, job: jobs[0] })}
         />
       );
     if (id === "fix" && workflow.fix) {
@@ -105,7 +106,7 @@ export function ProjectWorkflow({
     }
     return null;
   }
-  function slotOf({ id, title, job, author: byAuthor }: Trigger) {
+  function slotOf({ id, title, jobs, author: byAuthor }: Trigger) {
     const chosen = workflow[id];
     const bot = bots.find((b) => b.id === chosen);
     const target = dragged && (misfit(id, dragged) ? "misfit" : "fit");
@@ -165,7 +166,7 @@ export function ProjectWorkflow({
         </label>
         <small>
           It takes {byAuthor && "the bot that wrote the code, or "}a bot with
-          the job “{profileOf(job).job}”.
+          the job {jobNames(jobs)}.
         </small>
         {refusal?.id === id && (
           <p role="alert" className="failed">

@@ -1,8 +1,14 @@
+import { performanceMethod } from "./performance.ts";
 import { type Account, type AccountChoices } from "./schema/accounts.ts";
 import { type Agent } from "./schema/agents.ts";
 import { id } from "./schema/basics.ts";
 import { type Assignment, type LaunchRequest } from "./schema/launch.ts";
-import { profiles, type ProfileId } from "./schema/profiles.ts";
+import {
+  canPost,
+  profileOf,
+  profiles,
+  type ProfileId,
+} from "./schema/profiles.ts";
 import { type Publication } from "./schema/publish.ts";
 import { type PR } from "./schema/pulls.ts";
 import { type GlobalRequest } from "./schema/runs.ts";
@@ -19,22 +25,38 @@ import { taskInstruction, trackerNames, trackerOf } from "./tasks.ts";
 export const launchBranch = (requestId: string) => "ducky/" + requestId;
 
 // These only read a pull request, so they can start without a task.
-export const reviews: ProfileId[] = ["reviewer", "challenger"];
+export const reviews: ProfileId[] = profiles
+  .filter((p) => p.review)
+  .map((p) => p.id);
 
 // The name that a tool shows for a launch.
 export const launchName = (profile: ProfileId) =>
   profile === "challenger" ? "interrogate" : profile;
 
+// The jobs that start with a skill of dstack.
+const skills: Partial<Record<ProfileId, string>> = {
+  auto: "auto",
+  "perf-improver": "auto",
+  architect: "architect",
+  challenger: "interrogate",
+};
+
 function profilePrompt(
-  { profile, provider }: GlobalRequest,
-  description: string | undefined = profiles.find((p) => p.id === profile)
-    ?.description,
+  {
+    profile,
+    provider,
+    comments,
+  }: GlobalRequest & Pick<LaunchRequest, "comments">,
+  description: string = profileOf(profile).description,
 ) {
-  const skill = launchName(profile);
-  const command = ["auto", "architect", "interrogate"].includes(skill)
-    ? (provider === "claude" ? "/" : "$") + "dstack:" + skill + " "
-    : "";
-  return command + description;
+  const skill = skills[profile];
+  return [
+    skill && (provider === "claude" ? "/" : "$") + "dstack:" + skill,
+    description,
+    canPost(profile) && !comments && "Report findings locally.",
+  ]
+    .filter(Boolean)
+    .join(" ");
 }
 
 // Whether this job only says to follow instructions, and nobody gave any.
@@ -86,6 +108,7 @@ export function globalPrompt(request: GlobalRequest): string {
   return [
     profilePrompt(request),
     request.taskId && taskInstruction(request.taskId),
+    performanceMethod(request.profile),
     externalContent,
     request.bot?.instructions.trim(),
     request.instructions.trim(),
@@ -293,12 +316,7 @@ export function launchPrompt(request: LaunchRequest, data: Snapshot): string {
   return [
     interrogate
       ? profilePrompt(request, "Review the change in this pull request.")
-      : comments
-        ? profilePrompt(
-            request,
-            "Review the diff for regressions and missing tests.",
-          )
-        : profilePrompt(request),
+      : profilePrompt(request),
     taskId && taskInstruction(taskId),
     worktreeId &&
       "This worktree is shared with other agents. It is on the branch of the pull request below, at its latest commit. Check that before working, and that nothing is uncommitted. Stop otherwise.",
@@ -345,6 +363,7 @@ export function launchPrompt(request: LaunchRequest, data: Snapshot): string {
         : [
             prNumber &&
               `Fetch the PR head${worktreeId ? "" : " and check it out detached before working"}. Stop if the revision changed.`,
+            performanceMethod(request.profile),
             comments &&
               commentRules(comments.account, project?.repository, request),
             interrogate &&

@@ -1546,14 +1546,18 @@ test("A PR can be reviewed without a task, even from a fork", async (t) => {
     const prompt = launchPrompt(request, detail);
     return f.send("launch", { ...request, prompt });
   };
-  for (const profile of ["reviewer", "challenger"] as const) {
+  for (const profile of ["reviewer", "challenger", "perf-reviewer"] as const) {
     const { assignment } = await (await launch(profile)).json();
     assert.equal(assignment.status, "started");
     assert.equal(assignment.profile, profile);
     assert.equal(assignment.prNumber, 7);
     assert.equal(assignment.taskId, undefined);
   }
-  assert.deepEqual(f.titles, ["PR #7 · reviewer", "PR #7 · interrogate"]);
+  assert.deepEqual(f.titles, [
+    "PR #7 · reviewer",
+    "PR #7 · interrogate",
+    "PR #7 · perf-reviewer",
+  ]);
   assert.equal((await launch("auto")).status, 400);
   assert.equal(
     (await launch("challenger", { revision: undefined })).status,
@@ -1564,7 +1568,7 @@ test("A PR can be reviewed without a task, even from a fork", async (t) => {
   f.toolsPR.headRefOid = "b".repeat(40);
   const stale = { revision: "a".repeat(40) };
   assert.equal((await launch("challenger", stale)).status, 409);
-  assert.equal(f.titles.length, 2);
+  assert.equal(f.titles.length, 3);
 });
 
 test("Reusing an agent for a PR keeps the task it was labelled with", async (t) => {
