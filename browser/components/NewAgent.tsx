@@ -1,46 +1,37 @@
-import { Dialog } from "@base-ui/react/dialog";
-import { useQuery } from "@tanstack/react-query";
-import { Clock, Rocket } from "lucide-react";
-import { useState } from "react";
-import { AgentAccount, OrcaNote } from "./Accounts.tsx";
-import { feedback, type Draft } from "./AgentActions.tsx";
+import { Clock, Rocket, Send } from "lucide-react";
+import { useId, useState } from "react";
+import { type Draft } from "./AgentActions.tsx";
 import { AgentFields, useAgentChoice } from "./AgentFields.tsx";
-import {
-  BotSelect,
-  BotSetup,
-  MissingBot,
-  plannedBot,
-  useBotChoice,
-} from "./BotChoice.tsx";
+import { plannedBot, useBotChoice } from "./BotChoice.tsx";
 import { BotForm } from "./BotForm.tsx";
-import { useCommenter } from "./Commenter.tsx";
-import { FollowOption, useNextSteps } from "./NextSteps.tsx";
+import { canDo, Cards, jobCards } from "./Cards.tsx";
+import { CommenterNote, useCommenter } from "./Commenter.tsx";
+import { useExistingAgent } from "./ExistingAgent.tsx";
+import { LaunchDetails, useWorktree } from "./LaunchDetails.tsx";
+import { LaunchNotes } from "./LaunchNotes.tsx";
+import { LaunchTitle } from "./LaunchTitle.tsx";
+import { useNextSteps } from "./NextSteps.tsx";
 import { firstOrchestrator } from "./OrchestratorSelect.tsx";
-import { ConditionPicker, conditionItem } from "./Plans.tsx";
+import { useSchedule } from "./Plans.tsx";
+import { LongPrompts, Prompts, promptsOf } from "./Prompts.tsx";
 import { RunDefaults, startOfRun } from "./RunDefaults.tsx";
-import { BlockedBy, RelatedOption } from "./TaskState.tsx";
-import { TooLong } from "./TooLong.tsx";
-import { demoMode, read } from "../lib/connection.ts";
+import { RelatedOption } from "./TaskState.tsx";
+import { Team } from "./Team.tsx";
+import { useDetour } from "./useDetour.ts";
+import { Who } from "./Who.tsx";
 import { useDucky } from "../lib/ducky.ts";
 import { useTask } from "../lib/task.ts";
-import {
-  blockers,
-  linkedTasks,
-  projectFor,
-  reusableAgents,
-  type Entry,
-} from "../lib/work.ts";
+import { blockers, linkedTasks, projectFor, type Entry } from "../lib/work.ts";
 import {
   canFixFeedback,
   globalPrompt,
   lacksInstructions,
   launchPrompt,
+  taskWriters,
 } from "../../shared/launch.ts";
 import { repositoryOf, taskPRs } from "../../shared/links.ts";
 import { canPlan, planLimits } from "../../shared/plans.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
-import { type Bot } from "../../shared/schema/bots.ts";
-import { authorOffer } from "../../shared/schema/conflicts.ts";
 import {
   instructionLimit,
   promptLimit,
@@ -54,21 +45,13 @@ import {
   type ProfileId,
 } from "../../shared/schema/profiles.ts";
 import { botsOf } from "../../shared/bots.ts";
-import { chatJob } from "../../shared/chat.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
+import { type PR } from "../../shared/schema/pulls.ts";
 import { type Action } from "../../shared/schema/runs.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
-import {
-  orchestratorNames,
-  type OrchestratorId,
-} from "../../shared/schema/tools.ts";
-import { worktreeOffer } from "../../shared/schema/worktrees.ts";
-import {
-  forkRefused,
-  refusesFork,
-  testsProduct,
-} from "../../shared/testing.ts";
+import { type OrchestratorId } from "../../shared/schema/tools.ts";
+import { refusesFork } from "../../shared/testing.ts";
 
 type AgentProps = {
   data: Snapshot;
@@ -81,6 +64,8 @@ type AgentProps = {
       project: DuckyProject;
       initialTask?: Task;
       draft: Draft;
+      // The last read of the project failed, so its lists are empty.
+      unread: boolean;
       // The agents of every project, and how many are planned.
       agents: Agent[];
       planned: number;
@@ -109,98 +94,69 @@ export function NewAgent(props: AgentProps) {
   const project = "project" in props ? props.project : undefined;
   const entry = "entry" in props ? props.entry : undefined;
   const draft = "draft" in props ? props.draft : undefined;
-  const { data: overview } = useDucky();
+  const { data: overview, loading } = useDucky();
   // Without it, the run has no bot and the form asks for a job.
   const home = "home" in props ? props.home : project;
   const source = draft?.source;
   const plan = draft?.plan;
+  const unread = "unread" in props && props.unread;
+  // Kept, because the title needs it also when the project cannot be read.
+  const [initialTask] = useState(
+    "initialTask" in props ? props.initialTask : undefined,
+  );
+  const ofProject = (p: PR) =>
+    repositoryOf(p.url) === project?.repository.toLowerCase();
   const sourcePR =
     source?.kind === "PR"
       ? source.value
       : plan && !plan.request.taskId
         ? data.prs.find(
-            (p) =>
-              p.number === plan.request.prNumber &&
-              repositoryOf(p.url) === project?.repository.toLowerCase(),
+            (p) => p.number === plan.request.prNumber && ofProject(p),
           )
         : undefined;
   const linked = source?.kind === "Agent" ? linkedTasks(source, data) : [];
-  const initialId = source
-    ? linked.length === 1
-      ? linked[0].id
-      : undefined
-    : "initialTask" in props
-      ? props.initialTask?.id
-      : undefined;
-  const fixing = draft?.profile === "conflict-fixer";
   const [taskId, setTaskId] = useState(
-    plan ? (plan.request.taskId ?? "") : (initialId ?? ""),
+    () =>
+      (plan
+        ? plan.request.taskId
+        : source
+          ? linked.length === 1
+            ? linked[0].id
+            : undefined
+          : initialTask?.id) ?? "",
   );
-  // Opened from a task, the form offers only the agents of the selected one.
-  const scoped = !!draft?.reuse && !source;
-  const agentsFor = (id: string) =>
-    (fixing || draft?.reuse) && project
-      ? reusableAgents(data, project.id, scoped ? id : undefined)
-      : [];
-  const agents = agentsFor(taskId);
-  const [picked, setAgentId] = useState(() => {
-    if (scoped) return agents.length === 1 ? agents[0].id : undefined;
-    return source?.kind === "Agent" &&
-      agents.some((a) => a.id === source.value.id)
-      ? source.value.id
-      : undefined;
+  // Only what opens the form names a pull request.
+  const [number, setNumber] = useState(
+    plan?.request.prNumber ?? sourcePR?.number ?? draft?.prNumber,
+  );
+  const existing = useExistingAgent({
+    ...{ project, data, draft, taskId },
+    pr: sourcePR,
   });
-  const author = useQuery({
-    enabled: fixing && !!project && !!sourcePR,
-    queryKey: ["author", project?.id, sourcePR?.number, sourcePR?.headRefOid],
-    gcTime: 0,
-    retry: false,
-    refetchOnWindowFocus: false,
-    queryFn: ({ signal }) =>
-      read(
-        `/api/projects/${project!.id}/author?pr=${sourcePR!.number}`,
-        authorOffer,
-        { signal },
-      ),
-  });
-  const authorId =
-    !author.isError && author.data && "id" in author.data
-      ? author.data.id
-      : undefined;
-  const unselected = author.isError
-    ? "Ducky could not check it."
-    : author.data && "reason" in author.data && author.data.reason;
-  // The agent that wrote the pull request, until the owner chooses.
-  const agentId = picked ?? authorId ?? "";
-  const reuse = fixing ? !!agentId : draft?.reuse;
-  const agent = agents.find((a) => a.id === agentId);
+  const { agent, fixing, reuse } = existing;
   // The only job that this action accepts, if there is one.
   const wanted = draft?.profile;
   const place = project
     ? { project: project.sourceId }
     : { run: entry?.kind === "Task" ? entry.value.id : "" };
-  // A job that needs a pull request is no use for a task without one.
-  const able = (job: ProfileId, id: string, hasPR: boolean) =>
-    wanted
-      ? job === wanted
-      : canDo(job, !!project) && (!profileOf(job).requiresPR || !id || hasPR);
-  // The bot to choose for the owner, when there is no other.
-  function onlyBot(id: string, hasPR: boolean) {
-    const found = botsOf(overview.bots, home?.sourceId).filter((b) =>
-      able(b.job, id, hasPR),
-    );
-    return found.length === 1 ? found[0] : undefined;
-  }
+  const able = (job: ProfileId) =>
+    wanted ? job === wanted : canDo(job, !!project && !!number);
+  const offered = botsOf(overview.bots, home?.sourceId).filter((b) =>
+    able(b.job),
+  );
   const chosen = useBotChoice({
     sourceId: home?.sourceId,
     place,
     tools,
     enabled: !!home && !reuse,
+    // The owner chooses between several.
     initial: plan
       ? plannedBot(plan.request, overview.bots)
-      : onlyBot(taskId, !!sourcePR || taskPRs(taskId, data).length > 0),
+      : offered.length === 1
+        ? offered[0]
+        : undefined,
   });
-  const [creating, setCreating] = useState(false);
+  const { picked } = chosen;
   const [job, setJob] = useState<ProfileId>("auto");
   const [opening] = useState(() => firstOrchestrator(tools));
   const run = useAgentChoice({
@@ -211,10 +167,6 @@ export function NewAgent(props: AgentProps) {
   });
   const choice = home ? chosen.choice : run;
   const { orchestrator } = choice.value;
-  const { account } = choice.accounts;
-  const [number, setNumber] = useState(
-    plan?.request.prNumber ?? sourcePR?.number ?? draft?.prNumber,
-  );
   const [includeRelated, setIncludeRelated] = useState(
     plan?.request.includeRelated ?? false,
   );
@@ -227,12 +179,10 @@ export function NewAgent(props: AgentProps) {
   const target = entry?.kind === "Task" ? entry.value : task;
   const prs = (
     sourcePR ? data.prs : (detail.data?.prs ?? taskPRs(taskId, data))
-  ).filter((p) => repositoryOf(p.url) === project?.repository.toLowerCase());
-  const usable = (job: ProfileId) => able(job, task?.id ?? "", prs.length > 0);
-  const offered = chosen.bots.filter((b) => usable(b.job));
+  ).filter(ofProject);
   // An agent that is reused has its own setup, so without a bot it needs only a job.
-  const asksJob = !!reuse && !wanted && !offered.length && !chosen.picked;
-  const profile = home && !asksJob ? (chosen.picked?.job ?? wanted) : job;
+  const asksJob = reuse && !wanted && !offered.length && !picked;
+  const profile = home && !asksJob ? (picked?.job ?? wanted) : job;
   const selected = profile && profileOf(profile);
   const pr = prs.find((p) => p.number === number);
   const unsafePR =
@@ -241,44 +191,29 @@ export function NewAgent(props: AgentProps) {
       (sourcePR && sourcePR.headRefOid !== pr.headRefOid) ||
       (fixing && sourcePR?.baseRefName !== pr.baseRefName));
   const fork = pr && refusesFork(profile, pr);
-  const [later, setLater] = useState(!!plan);
-  const plannable = !!project && !reuse && (!profile || canPlan(profile));
-  // A planned agent always gets a new worktree.
-  const planning = plannable && later;
-  const offer = useQuery({
-    enabled: !planning && !!project && !reuse && !!pr && !author.isFetching,
-    queryKey: [
-      "worktree",
-      project?.id,
-      pr?.number,
-      pr?.headRefOid,
-      orchestrator,
-    ],
-    gcTime: 0,
-    retry: false,
-    refetchOnWindowFocus: false,
-    queryFn: ({ signal }) =>
-      read(
-        `/api/projects/${project!.id}/worktree?` +
-          new URLSearchParams({ pr: String(pr!.number), orchestrator }),
-        worktreeOffer,
-        { signal },
-      ),
-  });
-  const existing =
-    !offer.isError && offer.data && "id" in offer.data
-      ? offer.data.id
-      : undefined;
-  const reason = offer.isError
-    ? "Ducky could not check the worktree of this pull request."
-    : offer.data && "reason" in offer.data && offer.data.reason;
-  const [separate, setSeparate] = useState(
-    !!plan?.request.prNumber && !plan.request.worktreeId,
+  const open = (target && blockers(target))?.open ?? [];
+  const others = data.tasks.filter(
+    (t) => !t.completed && t.id !== taskId && !open.some((o) => o.id === t.id),
   );
-  const worktreeId = separate || reuse || planning ? undefined : existing;
+  const plannable = !!project && !reuse && (!profile || canPlan(profile));
+  const schedule = useSchedule({
+    plan,
+    plannable,
+    full: !plan && "planned" in props && props.planned >= planLimits.planned,
+    agents: "agents" in props ? props.agents : [],
+    prs: data.prs.filter(ofProject),
+    tasks: [...open, ...others],
+  });
+  const worktree = useWorktree({
+    ...{ project, pr, orchestrator },
+    // A planned agent always gets a new worktree.
+    offered: !!project && !reuse && !schedule.planning,
+    ready: !existing.checking,
+    separate: !!plan?.request.prNumber && !plan.request.worktreeId,
+  });
   const posting = !!project && !!profile && canPost(profile) && chosen.posting;
   const commenting = useCommenter(project?.id, posting);
-  const { comments } = commenting;
+  const { comments, poster } = commenting;
   const common = {
     requestId,
     ...(agent
@@ -301,7 +236,7 @@ export function NewAgent(props: AgentProps) {
       projectId: project.id,
       taskId: task?.id,
       existingAgentId: agent?.id,
-      worktreeId,
+      worktreeId: worktree.id,
       includeRelated,
       prNumber: pr?.number,
       revision: pr?.headRefOid,
@@ -321,68 +256,104 @@ export function NewAgent(props: AgentProps) {
       ? launchPrompt(request, { ...data, projects: [project], prs })
       : ""
     : globalPrompt(global);
+  const prompts = promptsOf(
+    prompt,
+    project ? promptLimit.project : promptLimit.global,
+    next.steps,
+    overview.bots,
+  );
   const required =
     (!project && !global.taskId) ||
     lacksInstructions({ ...common, instructions: "" });
-  const limit = project ? promptLimit.project : promptLimit.global;
   // A message to an agent needs only its job.
   const optional = reuse && (!!wanted || !offered.length);
-  const [condition, setCondition] = useState({
-    type: plan?.condition.type ?? ("agent" as const),
-    item: plan ? conditionItem(plan.condition) : "",
-  });
-  const full =
-    !plan && "planned" in props && props.planned >= planLimits.planned;
-  const open = (target && blockers(target))?.open ?? [];
-  const others = data.tasks.filter(
-    (t) => !t.completed && t.id !== taskId && !open.some((o) => o.id === t.id),
-  );
-  const awaitable = {
-    agent: ("agents" in props ? props.agents : [])
-      .filter(
-        (a) => !a.chat && (a.status === "running" || a.status === "waiting"),
-      )
-      .map((a) => ({
-        name: `${a.title} · ${a.workspace?.name ?? a.provider}`,
-        condition: { type: "agent" as const, id: a.id },
-      })),
-    pr: data.prs
-      .filter((p) => repositoryOf(p.url) === project?.repository.toLowerCase())
-      .map((p) => ({
-        name: `#${p.number} · ${p.title}`,
-        condition: { type: "pr" as const, number: p.number },
-      })),
-    task: [...open, ...others].map((t) => ({
-      name: t.title,
-      condition: { type: "task" as const, id: t.id },
-    })),
-  };
-  const awaited = awaitable[condition.type].find(
-    (o) => conditionItem(o.condition) === condition.item,
-  )?.condition;
-  const unplanned = plan
-    ? !planning || !awaited
-    : planning && (!awaited || full);
-  const blocked =
-    unplanned ||
-    (reuse ? !agent : choice.blocked) ||
-    (home && (chosen.blocked || !profile || (!chosen.picked && !optional))) ||
-    prompt.length > limit ||
-    (project && !sourcePR && (!task || detail.isPending)) ||
-    unsafePR ||
-    fork ||
-    author.isFetching ||
-    offer.isFetching ||
-    (posting && !comments) ||
-    next.blocked ||
-    (!pr && (!!selected?.requiresPR || !!number)) ||
-    (required && !instructions.trim());
+  const lostPR = !pr && !!number;
+  const pullProblem = sourcePR
+    ? (lostPR || unsafePR) &&
+      "This PR changed or is unavailable. " +
+        (fixing
+          ? "Refresh Ducky, then open this form again."
+          : "Reopen it before continuing.")
+    : unsafePR
+      ? "This job needs a verified PR branch in this repository."
+      : lostPR &&
+        !loading &&
+        !(taskId && detail.isPending) &&
+        `Pull request #${number} is not available any more.`;
+  // The task of a plan can be gone. Otherwise what opens the form has it.
+  const asksTask =
+    source?.kind === "Agent" ||
+    (plan &&
+      !sourcePR &&
+      !loading &&
+      !unread &&
+      (plan.request.taskId
+        ? !data.tasks.some((t) => t.id === plan.request.taskId)
+        : !number));
+  // Each reason why nothing can start, the first ones first.
+  const reasons: [applies: unknown, reason?: string][] = [
+    [unread, "Ducky could not read this project."],
+    [existing.checking, "Looking for its author…"],
+    [reuse && !agent, "Choose an agent."],
+    [
+      // A plan for a pull request can have no task.
+      project && !sourcePR && !task && (loading || asksTask || taskId),
+      loading
+        ? "Reading the tasks…"
+        : asksTask
+          ? "Choose a task."
+          : "This task is not in the project any more.",
+    ],
+    [unsafePR || lostPR, "The pull request changed or is unavailable."],
+    [chosen.stale, "Check your teammate first."],
+    [
+      home && (!profile || (!picked && !optional)),
+      reuse
+        ? "Choose which job it gets."
+        : offered.length
+          ? "Choose a teammate."
+          : "Create a bot first.",
+    ],
+    [!pr && selected?.requiresPR, "This job needs a pull request."],
+    [fork, "This job cannot start for a fork."],
+    [!reuse && choice.blocked, choice.blocked],
+    [schedule.problem, schedule.problem],
+    [required && !instructions.trim(), "Write what it must do."],
+    [prompts.some((p) => p.excess > 0), "A prompt is too long."],
+    [
+      project && !sourcePR && detail.isPending,
+      "Checking the references of the task…",
+    ],
+    [worktree.checking, "Looking for its worktree…"],
+    [
+      posting && !comments,
+      poster.isFetching
+        ? "Checking who posts the review…"
+        : "Ducky does not know who posts the review.",
+    ],
+    [
+      next.missing,
+      next.start.isError || next.commenting.poster.isError
+        ? "The next steps are not ready."
+        : "Preparing the next steps…",
+    ],
+  ];
+  const reason = reasons.find(([applies]) => applies)?.[1];
+  const reasonId = useId();
+  // What waits for the owner in Details.
+  const needs =
+    (!reuse && choice.problem) ||
+    (posting && poster.isError && "commenter") ||
+    (schedule.planning && !loading && schedule.problem) ||
+    undefined;
+  const { away, form, leaveTo, back } = useDetour<"bot" | "prompts">();
+  const [tab, setTab] = useState("start");
   function submit() {
     if ("project" in props) {
       if (request)
         props.submit(
           { ...request, prompt, workflow: next.steps },
-          planning ? awaited : undefined,
+          schedule.awaited,
         );
     } else
       props.submit({
@@ -392,100 +363,21 @@ export function NewAgent(props: AgentProps) {
         prompt,
       });
   }
-  function created(bot: Bot) {
-    setCreating(false);
-    chosen.pick(bot);
-  }
+  // Who gets the work, if it has a name.
+  const mate = reuse ? existing.name : chosen.name;
+  const later = schedule.planning || plan;
   const content = (
     <>
-      <Dialog.Title>
-        {fixing
-          ? "Fix conflicts"
-          : plan
-            ? "Change planned agent"
-            : reuse
-              ? "Reuse agent"
-              : project
-                ? "New agent"
-                : "New run"}
-      </Dialog.Title>
-      {sourcePR && (
-        <strong>
-          {fixing
-            ? ""
-            : profile === "review-fixer"
-              ? "Address feedback on "
-              : testsProduct(profile)
-                ? "Test "
-                : "Review "}
-          #{sourcePR.number} · {sourcePR.title}
-        </strong>
-      )}
-      {fixing && (
-        <p>
-          Conflicts with <code>{sourcePR?.baseRefName}</code>
-        </p>
-      )}
-      {entry && <strong>{entry.value.title}</strong>}
-      <small>
-        {project && `${project.name} · ${project.repository} · `}
-        {demoMode
-          ? "Simulation"
-          : reuse
-            ? "Continue the conversation with the agent’s current model."
-            : worktreeId
-              ? "Worktree of this pull request"
-              : sourcePR
-                ? "New isolated worktree"
-                : "New isolated worktree from " + base}
-      </small>
+      <LaunchTitle
+        project={(home ?? bound)?.name}
+        number={number}
+        pr={pr ?? sourcePR}
+        task={target ?? (source || plan ? undefined : initialTask)}
+        entry={entry}
+        draft={draft}
+      />
       <fieldset disabled={busy}>
-        {(fixing || reuse) && (
-          <label>
-            {fixing ? "Agent" : "Existing agent"}
-            <select
-              value={agentId}
-              disabled={author.isFetching}
-              onChange={(e) => setAgentId(e.target.value)}
-            >
-              <option value="">
-                {fixing ? "New agent" : "Choose an agent"}
-              </option>
-              {agentId && !agent && (
-                <option value={agentId} disabled>
-                  Agent no longer available
-                </option>
-              )}
-              {agents.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.title} · {a.provider} · {orchestratorNames[a.orchestrator]}{" "}
-                  · {a.branch ?? a.workspace?.name ?? a.id}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        {reuse && agentId && !agent && (
-          <p role="alert">
-            This agent is busy or unavailable. Choose another agent.
-          </p>
-        )}
-        {fixing &&
-          (author.isFetching ? (
-            <small role="status">
-              Checking which agent wrote this pull request…
-            </small>
-          ) : unselected ? (
-            <small>
-              The agent that wrote this pull request is not selected.{" "}
-              <span>{unselected}</span>
-            </small>
-          ) : (
-            agentId === authorId && (
-              <small>This agent wrote the pull request.</small>
-            )
-          ))}
-        {project && !sourcePR && (
+        {asksTask && (
           <label>
             Task
             <select
@@ -494,11 +386,6 @@ export function NewAgent(props: AgentProps) {
                 setTaskId(e.target.value);
                 setNumber(undefined);
                 setIncludeRelated(false);
-                const next = e.target.value;
-                if (scoped && !agentsFor(next).some((a) => a.id === picked))
-                  setAgentId(undefined);
-                const only = onlyBot(next, taskPRs(next, data).length > 0);
-                if (home && !reuse && !chosen.picked && only) chosen.pick(only);
               }}
             >
               <option value="">Choose a task</option>
@@ -510,131 +397,62 @@ export function NewAgent(props: AgentProps) {
             </select>
           </label>
         )}
-        {target && <BlockedBy task={target} />}
-        {task && (
-          <RelatedOption
-            task={task}
-            tasks={data.tasks}
-            checked={includeRelated}
-            onChange={setIncludeRelated}
+        {home ? (
+          <Who
+            existing={existing}
+            chosen={chosen}
+            offered={offered}
+            wanted={wanted}
+            onPR={!!number}
+            job={asksJob ? job : undefined}
+            setJob={setJob}
+            create={() => leaveTo("bot")}
+          />
+        ) : (
+          <Cards
+            legend="What does the agent do?"
+            cards={jobCards(job, (id) => {
+              setJob(id);
+              run.fill(startOfRun(id, orchestrator), true);
+            })}
           />
         )}
-        {home ? (
-          <>
-            {(offered.length > 0 || chosen.picked) && (
-              <BotSelect
-                choice={chosen}
-                offered={offered}
-                none={optional ? "No bot" : undefined}
-              />
-            )}
-            {!offered.length && !optional && !chosen.kept && (
-              <MissingBot job={wanted} create={() => setCreating(true)} />
-            )}
-            {asksJob && <JobSelect job={job} change={setJob} />}
-            <BotSetup
-              choice={chosen}
-              setup={!reuse}
-              commenting={project && commenting}
-            />
-          </>
+        {next.offered ? (
+          <Team
+            next={next}
+            author={{
+              name: chosen.name ?? "The agent",
+              picture: (chosen.live ?? picked)?.picture,
+            }}
+          />
         ) : (
-          <>
-            <AgentFields
-              choice={choice}
-              setTool={(tool) => run.fill(startOfRun(job, tool), true)}
-            >
-              <JobSelect
-                job={job}
-                change={(id) => {
-                  setJob(id);
-                  run.fill(startOfRun(id, orchestrator), true);
-                }}
-              />
-            </AgentFields>
-            <RunDefaults job={job} choice={run} />
-          </>
+          next.on &&
+          !picked &&
+          !number &&
+          !reuse &&
+          offered.some((b) => taskWriters.some((p) => p.id === b.job)) && (
+            <p className="muted">
+              Choose a teammate to see who continues the work.
+            </p>
+          )
         )}
-        {project && !sourcePR && (
-          <label>
-            Pull request {selected?.requiresPR ? "(required)" : "(optional)"}
-            <select
-              value={number ?? ""}
-              onChange={(e) => setNumber(Number(e.target.value) || undefined)}
-            >
-              <option value="">
-                {selected?.requiresPR
-                  ? prs.length
-                    ? "Choose a pull request"
-                    : "No linked PR available"
-                  : "None"}
-              </option>
-              {prs.map((p) => (
-                <option key={p.number} value={p.number}>
-                  #{p.number} · {p.title}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        {detail.isPending && task && <small>Checking task references…</small>}
-        {detail.isError && (
-          <p role="alert">
-            Cannot verify task references.{" "}
-            <button onClick={() => detail.refetch()}>Retry</button>
-          </p>
-        )}
-        {sourcePR && (!pr || unsafePR) && (
-          <p role="alert">
-            This PR changed or is unavailable.{" "}
-            {fixing
-              ? "Refresh Ducky, then open this form again."
-              : "Reopen it before continuing."}
-          </p>
-        )}
-        {!sourcePR && unsafePR && (
-          <p role="alert">Choose a verified PR branch in this repository.</p>
-        )}
-        {fork && <p role="alert">{forkRefused}</p>}
-        {task && number && !pr && (
-          <p role="alert">This PR is unavailable. Select another PR.</p>
-        )}
-        {project && !reuse && pr && !planning && (
-          <>
-            <label>
-              Worktree
-              <select
-                value={worktreeId ? "shared" : "new"}
-                disabled={offer.isFetching}
-                onChange={(e) => setSeparate(e.target.value === "new")}
-              >
-                <option value="shared" disabled={!existing}>
-                  Worktree of this pull request
-                </option>
-                <option value="new">New worktree</option>
-              </select>
-            </label>
-            {offer.isFetching ? (
-              <small role="status">Checking the worktree…</small>
-            ) : worktreeId ? (
-              <p>
-                Until this agent finishes, do not message the other agents of
-                this worktree in Paseo or Orca. Ducky cannot prevent it.
-              </p>
-            ) : (
-              reason && (
-                <small>
-                  The worktree of this pull request is not available.{" "}
-                  <span>{reason}</span>
-                </small>
-              )
-            )}
-          </>
-        )}
-        <label>
-          Instructions {required ? "(required)" : "(optional)"}
+        <LaunchNotes
+          profile={profile}
+          agent={agent}
+          unchecked={detail.isError ? () => void detail.refetch() : undefined}
+          problem={(!unread && pullProblem) || undefined}
+          goOn={plan && !sourcePR ? () => setNumber(undefined) : undefined}
+          fork={!!fork}
+          shared={!!worktree.id && !worktree.checking}
+        />
+        {posting && <CommenterNote {...commenting} short />}
+        <label className="notes">
+          <span>
+            Something {mate ?? "the agent"} should know?{" "}
+            <small>{required ? "Required" : "Optional"}</small>
+          </span>
           <textarea
-            placeholder="Add constraints, file paths or context links…"
+            placeholder="A constraint, a file or a link…"
             value={instructions}
             maxLength={
               project ? instructionLimit.project : instructionLimit.global
@@ -642,164 +460,117 @@ export function NewAgent(props: AgentProps) {
             onChange={(e) => setInstructions(e.target.value)}
           />
         </label>
-        {project && !reuse && selected && !plannable && (
-          <small>
-            “{selected.job}” can push, so it cannot be planned. It only starts
-            when you start it.
-          </small>
-        )}
-        {plannable && (
-          <fieldset className="plan-choice">
-            <legend className="sr-only">Start</legend>
-            {!plan && (
-              <div className="flex flex-wrap gap-4">
-                {[false, true].map((value) => (
-                  <label key={String(value)}>
-                    <input
-                      type="radio"
-                      name="start"
-                      checked={later === value}
-                      onChange={() => {
-                        setLater(value);
-                        if (value && !condition.item && open.length)
-                          setCondition({ type: "task", item: open[0].id });
-                      }}
-                    />
-                    {value ? "Start later" : "Start now"}
-                  </label>
-                ))}
-              </div>
-            )}
-            {later && (
-              <ConditionPicker
-                value={condition}
-                change={setCondition}
-                options={awaitable[condition.type]}
-              />
-            )}
-            {later && full && (
-              <small role="alert">
-                {planLimits.planned} agents are already planned. Cancel one in
-                Overview first.
-              </small>
-            )}
-          </fieldset>
-        )}
-        <FollowOption next={next} />
-        {profile === "review-fixer" && <p>{feedback}</p>}
-        {profile === "challenger" && (
-          <p>
-            This starts at least two more reviewers, by default one Codex and
-            one Claude. It uses more of both subscriptions than Review PR.
-          </p>
-        )}
-        {(account || agent) && (
-          <small className="wrap-anywhere">
-            {agent ? (
+        <LaunchDetails
+          bot={picked && chosen}
+          choice={(home ? picked && !reuse : true) ? choice : undefined}
+          agent={agent}
+          worktree={worktree}
+          schedule={project && schedule}
+          postable={!!project && !!picked && canPost(picked.job)}
+          place={
+            reuse || worktree.id
+              ? undefined
+              : `New isolated worktree${sourcePR ? "" : " from " + base}.`
+          }
+          first={open[0]?.id}
+          needs={needs}
+          fields={
+            home ? undefined : (
               <>
-                <AgentAccount agent={agent} />
-                {agent.orchestrator === "orca" &&
-                  !agent.account &&
-                  ". Orca may use its active account."}
+                <AgentFields
+                  choice={run}
+                  setTool={(tool) => run.fill(startOfRun(job, tool), true)}
+                />
+                <RunDefaults job={job} choice={run} />
               </>
-            ) : (
-              <>Account · {account?.name}</>
-            )}
-          </small>
-        )}
-        {agent?.orchestrator === "orca" && agent.account && (
-          <OrcaNote provider={agent.provider} />
-        )}
-        <TooLong length={prompt.length} limit={limit} />
-        <details open={fixing}>
-          <summary>
-            Prompt preview <code>{prompt.length} characters</code>
-          </summary>
-          <pre>
-            {prompt ||
-              (reuse && !agent
-                ? "Choose an agent to preview the prompt."
-                : !profile
-                  ? "Choose a bot to preview the prompt."
-                  : sourcePR
-                    ? "Reopen the PR to preview the prompt."
-                    : "Select a task to preview the prompt.")}
-          </pre>
-        </details>
-        <div className="flex justify-end gap-2">
+            )
+          }
+        >
+          {project && !reuse && selected && !plannable && (
+            <small>
+              “{selected.job}” can push, so it cannot be planned. It only starts
+              when you start it.
+            </small>
+          )}
+          {task && (
+            <RelatedOption
+              task={task}
+              tasks={data.tasks}
+              checked={includeRelated}
+              onChange={setIncludeRelated}
+            />
+          )}
+        </LaunchDetails>
+        <LongPrompts
+          prompts={prompts}
+          show={(id) => {
+            setTab(id);
+            leaveTo("prompts");
+          }}
+        />
+        <div className="launch-actions">
+          <button className="textbtn" onClick={() => leaveTo("prompts")}>
+            See the full prompts
+          </button>
+          <small id={reasonId}>{!busy && reason}</small>
           <button className="secondary" onClick={cancel}>
             Cancel
           </button>
           <button
             className="primary"
-            disabled={blocked || busy}
+            disabled={!!reason || busy}
+            aria-describedby={reasonId}
             onClick={submit}
           >
-            {planning ? <Clock /> : <Rocket />}
-            {plan
-              ? "Save plan"
-              : planning
-                ? "Plan agent"
-                : reuse
-                  ? "Send to agent"
-                  : project
-                    ? "Launch agent"
-                    : "Start run"}
+            {reuse ? <Send /> : later ? <Clock /> : <Rocket />}
+            {reuse
+              ? `Send to ${mate ?? "agent"}`
+              : !home
+                ? "Start run"
+                : `${later ? "Plan" : "Start"} ${mate ?? "agent"}`}
           </button>
         </div>
       </fieldset>
     </>
   );
 
-  // It stays on the page meanwhile, so it keeps what the owner wrote.
+  // The form stays on the page meanwhile, so it keeps what the owner wrote.
   return (
     <>
-      {creating && home && (
+      {away === "bot" && home && (
         <>
           <h2>New bot</h2>
           <BotForm
             project={home}
             job={wanted}
-            jobs={profiles.map((p) => p.id).filter(usable)}
-            saved={created}
-            cancel={() => setCreating(false)}
+            jobs={profiles.map((p) => p.id).filter(able)}
+            saved={(bot) => {
+              // It is a new agent, also where one that exists was selected.
+              existing.pick("");
+              chosen.pick(bot);
+              back(".cards input:checked:enabled");
+            }}
+            cancel={() => back()}
           />
         </>
       )}
-      <div hidden={creating}>{content}</div>
+      {away === "prompts" && (
+        <Prompts
+          prompts={prompts}
+          shown={tab}
+          show={setTab}
+          empty={reason}
+          waiting={
+            next.missing
+              ? "The prompts of the next steps are not ready yet."
+              : undefined
+          }
+          back={() => back()}
+        />
+      )}
+      <div ref={form} tabIndex={-1} hidden={!!away}>
+        {content}
+      </div>
     </>
   );
 }
-
-// The jobs that need no pull request.
-const JobSelect = ({
-  job,
-  change,
-}: {
-  job: ProfileId;
-  change: (job: ProfileId) => void;
-}) => (
-  <label>
-    Job
-    <select
-      value={job}
-      onChange={(e) =>
-        change(profiles.find((p) => p.id === e.target.value)!.id)
-      }
-    >
-      {profiles
-        .filter((p) => canDo(p.id, false))
-        .map((p) => (
-          <option key={p.id} value={p.id}>
-            {p.job}
-          </option>
-        ))}
-    </select>
-  </label>
-);
-
-// Only "Fix conflicts", "Send to" and "Project chat" ask for their jobs, and a run has
-// no pull request.
-const canDo = (job: ProfileId, inProject: boolean) =>
-  !["conflict-fixer", "findings-fixer", chatJob].includes(job) &&
-  (inProject || !profileOf(job).requiresPR);

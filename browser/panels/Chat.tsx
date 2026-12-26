@@ -14,12 +14,14 @@ import { instructionLimit, promptLimit } from "../../shared/schema/launch.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
 import {
-  BotSelect,
-  BotSetup,
-  MissingBot,
+  BotAlert,
+  botCards,
+  missingBot,
   useBotChoice,
 } from "../components/BotChoice.tsx";
 import { BotForm } from "../components/BotForm.tsx";
+import { Cards, CreateCard } from "../components/Cards.tsx";
+import { LaunchDetails, useWorktree } from "../components/LaunchDetails.tsx";
 import { TooLong } from "../components/TooLong.tsx";
 import { Empty } from "../components/ui.tsx";
 import {
@@ -125,6 +127,11 @@ function Start({ project, earlier }: StepProps) {
     initial: offered.length === 1 ? offered[0] : undefined,
   });
   const { bot, picked, choice } = chosen;
+  // It works in the main folder, so there is no worktree to choose.
+  const worktree = useWorktree({
+    orchestrator: choice.value.orchestrator,
+    ...{ offered: false, ready: false, separate: false },
+  });
   const prompt = bot
     ? chatPrompt(
         project,
@@ -136,7 +143,8 @@ function Start({ project, earlier }: StepProps) {
   const ready =
     !!bot &&
     !problem &&
-    !chosen.blocked &&
+    !chosen.stale &&
+    !choice.blocked &&
     prompt.length <= promptLimit.project;
   return (
     <>
@@ -165,18 +173,15 @@ function Start({ project, earlier }: StepProps) {
         </p>
         {earlier && <p>{leftBehind(earlier)}</p>}
         <fieldset disabled={busy || !!lost}>
-          {(offered.length > 0 || picked) && (
-            <BotSelect
-              choice={chosen}
-              offered={offered}
-              label="Teammate"
-              none="Choose a teammate"
-            />
-          )}
-          {!offered.length && (
-            <MissingBot job={chatJob} create={() => setCreating(true)} />
-          )}
-          <BotSetup choice={chosen} />
+          <Cards legend="Teammate" cards={botCards(chosen, offered)}>
+            {!offered.length && (
+              <CreateCard
+                reason={missingBot(chatJob)}
+                create={() => setCreating(true)}
+              />
+            )}
+          </Cards>
+          <BotAlert choice={chosen} offered={offered} />
           <label>
             First question (optional)
             <textarea
@@ -189,6 +194,15 @@ function Start({ project, earlier }: StepProps) {
           <small className="mb-3">
             Without one, the teammate says that it is ready, and waits.
           </small>
+          {picked && (
+            <LaunchDetails
+              bot={chosen}
+              choice={choice}
+              worktree={worktree}
+              postable={false}
+              needs={choice.problem || undefined}
+            />
+          )}
           <TooLong length={prompt.length} limit={promptLimit.project} />
           <details>
             <summary>

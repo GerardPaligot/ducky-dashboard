@@ -46,7 +46,7 @@ await proveDemo(async (demo) => {
     .waitFor();
   await button("Run with dstack").click();
   await demo.addBot();
-  await button("Start run").click({ trial: true });
+  await button("Start Implementer").click({ trial: true });
   await shot("launch");
   await button("Cancel").click();
   await page.keyboard.press("Escape");

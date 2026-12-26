@@ -2,6 +2,8 @@
 
 In a project, a [bot](bots.md) fills the form. A run outside any project asks for a job, and starts from the defaults of the browser. A refresh never changes a field.
 
+`browser/components/NewAgent.tsx` holds the state of the form and builds the request. Each part of the dialog has its own component: `Who`, `Team`, `LaunchDetails`, `LaunchNotes` and `Prompts`. `reasons` lists all that can prevent a start, in order. The first that applies turns the main button off and is shown next to it, so a new rule is a new line there. What the owner must read before a start goes in `LaunchNotes`, never in Details, which is closed.
+
 1. The page builds the prompt with `shared/launch.ts` and shows it.
 2. `server/launch.ts` rebuilds it and refuses a mismatch. `server/runs.ts` starts the runs of **Run with dstack** and **Investigate with dstack**.
 3. The request ID is reserved in SQLite, then the adapter creates a worktree and starts the agent. `server/orchestrators/orca.ts` first selects the account. It runs one launch at a time for each provider, because Orca has one active account. A `NotStarted` error releases the ID, since nothing reached an agent.

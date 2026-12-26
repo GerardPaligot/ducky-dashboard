@@ -3,7 +3,7 @@ import { mkdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import { serveApp, showFailure } from "./lib/app.mjs";
-import { bot } from "./lib/bots.mjs";
+import { bot, mate, openDetails, readPrompt } from "./lib/bots.mjs";
 import { later, openTask } from "./lib/page.mjs";
 
 // A task shows its conflicts, and nothing is sent before the prompt is confirmed.
@@ -41,9 +41,10 @@ async function open(answer) {
         .getByRole("navigation")
         .getByRole("button", { name, exact: true })
         .click(),
-    agent: dialog.getByRole("combobox", { name: "Agent", exact: true }),
+    // The agents that exist and the bots that start a new one, in one choice.
+    who: dialog.getByRole("group", { name: "Who fixes the conflicts?" }),
+    author: dialog.getByRole("radio", { name: /Wrote this pull request$/ }),
     worktree: dialog.getByRole("combobox", { name: "Worktree", exact: true }),
-    preview: dialog.locator("details pre"),
     // Takes the same view in both themes, wide and on a phone.
     async views(name, area = dialog) {
       for (const theme of ["dark", "light"]) {
@@ -68,8 +69,7 @@ async function demo() {
     requests.push(url.pathname);
     return route.abort();
   });
-  const { page, dialog, map, button, nav, agent, worktree, preview, views } =
-    ui;
+  const { page, dialog, map, button, nav, who, author, worktree, views } = ui;
   await page.goto(base + "/?demo");
   await page.evaluate(() => document.fonts.ready);
   await page.goto(base + "/?demo#projects/notes");
@@ -86,21 +86,38 @@ async function demo() {
   await dialog.getByText("notes #15 conflicts with main").waitFor();
   await views("details");
   await button("Fix conflicts").click();
-  await dialog.getByText("This agent wrote the pull request.").waitFor();
-  assert.equal(await agent.inputValue(), "demo-offline");
+  await dialog
+    .getByText("notes · #15 · Fix conflicts · Conflicts with main")
+    .waitFor();
+  // The agent that wrote the pull request is chosen already.
+  await dialog
+    .getByRole("radio", {
+      name: "Claude Code Resolve edits made offline Paseo · sync-offline Wrote this pull request",
+      checked: true,
+    })
+    .waitFor();
+  await views("form-author");
+  // It keeps its worktree, so there is nothing to choose.
+  await openDetails(dialog);
+  await dialog.getByText("with its current model").waitFor();
   assert.equal(await worktree.count(), 0);
-  // The prompt is open before anything is sent.
-  assert(await preview.isVisible());
+  // The prompt can be read before anything is sent.
   assert.match(
-    await preview.innerText(),
+    await readPrompt(dialog),
     /merge the latest `origin\/main`[\s\S]*only to `sync-offline`[\s\S]*Never rebase, force push/,
   );
-  await views("form-author");
-  await agent.selectOption("");
+  // A bot starts a new agent instead.
+  await button("Create a bot").click();
+  await button("Create bot").click();
   await dialog.getByText("Until this agent finishes").waitFor();
+  assert(await mate(who, "Conflict fixer").isChecked());
+  assert.equal(await author.isChecked(), false);
   assert.equal(await worktree.inputValue(), "shared");
-  await button("Launch agent").waitFor();
-  await agent.selectOption("demo-offline");
+  await button("Start Conflict fixer").click({ trial: true });
+  await author.check();
+  assert.equal(await mate(who, "Conflict fixer").isChecked(), false);
+  assert.equal(await dialog.getByText("Until this agent").count(), 0);
+  await button("Send to agent").click({ trial: true });
   await button("Cancel").click();
   await dialog.getByRole("heading", { name: task }).waitFor();
 
@@ -146,16 +163,19 @@ async function demo() {
   await dialog.getByText("#8423 conflicts with tabs/model").waitFor();
   await button("Fix conflicts").click();
   await dialog.getByText("Ducky does not know which agent wrote it.").waitFor();
-  assert.equal(await agent.inputValue(), "");
-  assert.equal(await worktree.inputValue(), "new");
-  assert.match(await preview.innerText(), /latest `origin\/tabs\/model`/);
+  assert.equal(await author.count(), 0);
+  assert.equal(await who.getByRole("radio", { checked: true }).count(), 0);
   // The project has no bot for it, so the form offers to create one.
   await views("form-new");
-  assert(await button("Launch agent").isDisabled());
+  await openDetails(dialog);
+  assert.equal(await worktree.inputValue(), "new");
+  assert.match(await readPrompt(dialog), /latest `origin\/tabs\/model`/);
+  assert(await button("Start agent").isDisabled());
+  await dialog.getByText("Create a bot first.").waitFor();
   await button("Create a bot").click();
   await views("form-bot");
   await button("Create bot").click();
-  await button("Launch agent").click();
+  await button("Start Conflict fixer").click();
   await page.getByText("Demo · Agent launched").waitFor();
   await lane.getByText("Fixing conflicts", { exact: true }).waitFor();
   await views("board-fixing", map);
@@ -181,7 +201,7 @@ async function live() {
     ...more,
   });
   const prs = [pull(7), pull(8, { isCrossRepository: true })];
-  const author = {
+  const writer = {
     id: "author",
     orchestrator: "paseo",
     canStop: true,
@@ -193,6 +213,7 @@ async function live() {
     branch: "topic-7",
     workspace: { id: "/work/app", name: "Base" },
   };
+  const bots = [bot("/work/app", "Fixer", { job: "conflict-fixer" })];
   const project = {
     id,
     name: "Backlog",
@@ -232,8 +253,8 @@ async function live() {
       return route.fulfill({ status: 404, json: { error: "Proof" } });
     return route.fulfill({
       json: {
-        agents: [author],
-        bots: [bot("/work/app", "Fixer", { job: "conflict-fixer" })],
+        agents: [writer],
+        bots,
         tasks: [
           {
             id: "42",
@@ -262,8 +283,8 @@ async function live() {
       },
     });
   });
-  const { page, dialog, map, button, nav, agent, worktree, preview, views } =
-    ui;
+  const { page, dialog, map, button, nav, who, author, worktree, views } = ui;
+  const fixer = mate(who, "Fixer");
   await page.goto(base + "/");
   await nav("Attention");
   await map
@@ -285,18 +306,23 @@ async function live() {
   hold = new Promise((resolve) => (release = resolve));
   await button("Fix conflicts").click();
   await dialog.getByText("Checking which agent wrote").waitFor();
-  assert(await button("Launch agent").isDisabled());
+  assert(await button("Start Fixer").isDisabled());
+  await dialog.getByText("Looking for its author…").waitFor();
+  assert(await fixer.isDisabled());
   release();
-  await dialog.getByText("This agent wrote the pull request.").waitFor();
+  await dialog
+    .getByRole("radio", { name: /The author .*Wrote this/, checked: true })
+    .waitFor();
   assert.equal(launches.length, 0);
 
   // The owner can choose another agent.
-  await agent.selectOption("");
+  await fixer.check();
   await dialog.getByText("Until this agent finishes").waitFor();
+  await openDetails(dialog);
   assert.equal(await worktree.inputValue(), "shared");
-  assert.match(await preview.innerText(), /Work in this worktree/);
-  await agent.selectOption("author");
-  const shown = await preview.innerText();
+  assert.match(await readPrompt(dialog), /Work in this worktree/);
+  await author.check();
+  const shown = await readPrompt(dialog);
   await button("Send to agent").click();
   await dialog.getByText("Nothing was started.").waitFor();
   assert.equal(launches[0].existingAgentId, "author");
@@ -314,9 +340,15 @@ async function live() {
   written = undefined;
   await button("Fix conflicts").click();
   await dialog.getByText("Ducky could not check it.").waitFor();
-  assert.equal(await agent.inputValue(), "");
+  assert.equal(await author.count(), 0);
+  assert.equal(
+    await who.getByRole("radio", { name: /The author/ }).isChecked(),
+    false,
+  );
+  assert(await fixer.isChecked());
   // The form looks for the worktree only after this check.
   await dialog.getByText("Until this agent finishes").waitFor();
+  await openDetails(dialog);
   assert.equal(await worktree.inputValue(), "shared");
   await button("Cancel").click();
 

@@ -10,6 +10,14 @@ const readers: Record<Commenter["audience"], string> = {
   private: "Only people with access to this repository can read them.",
 };
 
+// The same, in the sentence that says who posts.
+const readersInShort: Record<Commenter["audience"], string> = {
+  public: "everyone can read them",
+  internal:
+    "everyone in the enterprise that owns this repository can read them",
+  private: "only people with access to this repository can read them",
+};
+
 // The GitHub account that would post the comments, and who can read them.
 export function useCommenter(projectId: string | undefined, enabled: boolean) {
   const poster = useQuery({
@@ -33,8 +41,14 @@ export function useCommenter(projectId: string | undefined, enabled: boolean) {
 export const CommenterNote = ({
   comments,
   poster,
-}: ReturnType<typeof useCommenter>) =>
-  comments ? (
+  short,
+}: ReturnType<typeof useCommenter> & { short?: boolean }) =>
+  comments && short ? (
+    <p>
+      Reviews are posted as {comments.account}, and{" "}
+      {readersInShort[comments.audience]}.
+    </p>
+  ) : comments ? (
     <p>
       {comments.account} will post the comments on GitHub.{" "}
       {readers[comments.audience]}
@@ -44,7 +58,9 @@ export const CommenterNote = ({
   ) : (
     <p role="alert">
       {poster.error?.message ?? unreadCommenter}{" "}
-      <button onClick={() => poster.refetch()}>Retry</button>
+      <button className="inline-action" onClick={() => poster.refetch()}>
+        Retry
+      </button>
     </p>
   );
 

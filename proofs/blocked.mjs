@@ -4,8 +4,9 @@ import { proveDemo } from "./lib/demo.mjs";
 // A blocked task keeps the same buttons and says what it waits for.
 await proveDemo(async (demo) => {
   const { page, map, dialog, button, shot, wide, narrow, fits } = demo;
-  const { board, card, working, inspectCard, taskChoice, pickBot, preview } =
-    demo;
+  const { board, card, working, inspectCard } = demo;
+  const { taskChoice, pickBot, readPrompt } = demo;
+  const start = button("Start Implementer");
   await button("Projects").click();
   await map.getByText("Browser", { exact: true }).click();
   await map.getByText("View all").click();
@@ -22,9 +23,8 @@ await proveDemo(async (demo) => {
     .getByText("Add a shortcut for new tabs")
     .waitFor();
   await pickBot("Implementer");
-  await button("Launch agent").click({ trial: true });
-  await dialog.getByText(/Prompt preview/).click();
-  assert.doesNotMatch(await preview.innerText(), /block/i);
+  await start.click({ trial: true });
+  assert.doesNotMatch(await readPrompt(), /block/i);
   await shot("blocked-launch-dark");
   await narrow();
   assert(await fits(dialog));
@@ -40,9 +40,15 @@ await proveDemo(async (demo) => {
   await page.keyboard.press("Escape");
   await inspectCard("Add a shortcut for new tabs");
   await dialog.getByText("New agent").click();
-  assert.equal(await taskChoice.inputValue(), "2000");
+  // The form is about this task, so it has no field to choose one.
+  await dialog.getByText("Browser · Asana 2000", { exact: true }).waitFor();
+  await dialog
+    .getByRole("heading", { name: "Add a shortcut for new tabs" })
+    .waitFor();
+  assert.equal(await taskChoice.count(), 0);
   await pickBot("Implementer");
-  await button("Launch agent").click();
+  await start.click();
+  await start.waitFor({ state: "detached" });
   await dialog.getByText("Implement a task", { exact: true }).first().waitFor();
   assert.match(page.url(), /tasks\/2000$/);
   await page.keyboard.press("Escape");

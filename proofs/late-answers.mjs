@@ -49,7 +49,7 @@ await prove(async (tools) => {
   await map.getByText("Example task").first().click();
   await button("New agent").click();
   await pickBot("Builder");
-  await button("Launch agent").click();
+  await button("Start Builder").click();
   await launch.asked;
   await leave("#agents");
   await dialog.waitFor({ state: "hidden" });

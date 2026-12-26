@@ -4,7 +4,7 @@ import { proveDemo } from "./lib/demo.mjs";
 // A project that follows one task shows its subtasks.
 await proveDemo(async (demo) => {
   const { page, map, dialog, button, shot, wide, narrow, fits } = demo;
-  const { tabs, rows, preview, addProject, pickBot } = demo;
+  const { tabs, rows, readPrompt, adjust, addProject, pickBot } = demo;
   await button("Projects").click();
   await addProject("Asana");
   await dialog
@@ -41,15 +41,15 @@ await proveDemo(async (demo) => {
   await map.getByText(child, { exact: true }).click();
   await dialog.getByText("New agent").click();
   await pickBot("Implementer");
-  await dialog.getByText(/Prompt preview/).click();
-  assert.doesNotMatch(await preview.innerText(), /Parent task|Child tasks/);
-  await dialog.getByRole("checkbox").check();
-  assert.match(
-    await preview.innerText(),
-    /Parent task 1003[\s\S]*Child tasks 9011/,
-  );
-  await dialog.getByRole("checkbox").uncheck();
-  assert.doesNotMatch(await preview.innerText(), /Parent task|Child tasks/);
+  assert.doesNotMatch(await readPrompt(), /Parent task|Child tasks/);
+  await adjust();
+  const related = dialog.getByRole("checkbox", {
+    name: "Include parent and subtask IDs when available",
+  });
+  await related.check();
+  assert.match(await readPrompt(), /Parent task 1003[\s\S]*Child tasks 9011/);
+  await related.uncheck();
+  assert.doesNotMatch(await readPrompt(), /Parent task|Child tasks/);
   await button("Cancel").click();
   await dialog.getByText(grandchild).click();
   await dialog.getByRole("heading", { name: grandchild }).waitFor();

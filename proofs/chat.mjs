@@ -49,7 +49,8 @@ function chatTools({ page, map, dialog, button, narrow, wide, fits, shot }) {
 // The demo has a project with a conversation, one without, and one whose conversation
 // was deleted.
 await proveDemo(async (demo) => {
-  const { page, base, map, nav, dialog, button, field, tabs, shot } = demo;
+  const { page, base, map, nav, dialog, button, field, mate, tabs, shot } =
+    demo;
   const { narrow, wide, fits, preview, working } = demo;
   const { group, more, open, choose, views, says, toast, start, link } =
     chatTools(demo);
@@ -62,7 +63,6 @@ await proveDemo(async (demo) => {
     await group.waitFor();
   };
   const session = (title) => map.locator(".session").filter({ hasText: title });
-  const teammate = field("Teammate");
   const question = dialog.getByLabel("First question (optional)");
   const running = map
     .locator(".summaries button")
@@ -263,10 +263,7 @@ await proveDemo(async (demo) => {
   await says("The earlier conversation stays in Paseo.");
   await button("Create a bot").click();
   await button("Create bot").click();
-  assert.equal(
-    await teammate.locator("option:checked").innerText(),
-    "Teammate · Talk about the project",
-  );
+  assert(await mate("Teammate").isChecked());
   assert(await fits(dialog));
   await shot("replace-phone");
   await start.click();
@@ -376,7 +373,7 @@ await prove(async (tools) => {
   await open();
   await button("Start a conversation").click();
   // The only teammate is chosen.
-  await dialog.getByText(/Paseo · Codex · One/).waitFor();
+  await dialog.getByText("Paseo · Codex · Default model").waitFor();
   await start.dblclick();
   await says("Ducky gave no answer, so the conversation may have started.");
   await views("no-answer");

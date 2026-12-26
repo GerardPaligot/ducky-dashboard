@@ -11,8 +11,9 @@ const setTheme = (page, name) =>
 // The demo has a project with seven bots, and one without.
 await proveDemo(async (demo) => {
   const { page, base, map, dialog, button, field, tabs, shot } = demo;
-  const { narrow, wide, fits, preview, model, reasoning } = demo;
-  const { pickBot, adjust } = demo;
+  const { narrow, wide, fits, model, reasoning } = demo;
+  const { mate, pickBot, adjust, readPrompt } = demo;
+  const setup = dialog.locator(".launch-details > summary");
   const name = dialog.getByLabel("Name");
   const rows = map.locator(".row.bot");
   const says = (text) => dialog.getByText(text, { exact: true }).waitFor();
@@ -119,9 +120,11 @@ await proveDemo(async (demo) => {
     .filter({ hasText: "When the agent “Downloads shortcuts”" })
     .click();
   await button("Change").click();
-  await dialog.getByText("As planned").waitFor({ state: "attached" });
-  assert.match(await preview.textContent(), /Keep each change small\./);
-  await button("Save plan").click({ trial: true });
+  const planned = dialog.getByRole("radio", { name: /^Builder .*As planned$/ });
+  assert(await planned.isChecked());
+  assert.match(await readPrompt(), /Keep each change small\./);
+  await button("Plan Builder").click({ trial: true });
+  await shot("planned-dark");
 
   // One click creates both suggested bots, with what the project had saved.
   await project("notes");
@@ -189,7 +192,10 @@ await proveDemo(async (demo) => {
   await tabs.getByText("Tasks").click();
   await map.getByText("Paste text without its style").click();
   await button("New agent").click();
-  await dialog.getByText(/Implement a task · Paseo · Codex/).waitFor();
+  await mate("Implementer").waitFor();
+  assert(await mate("Implementer").isChecked());
+  assert.equal(await mate("Tester").count(), 0);
+  await setup.getByText(/^Paseo · Codex/).waitFor();
   await button("Cancel").click();
   await page.keyboard.press("Escape");
   await tabs.getByText("Bots").click();
@@ -203,25 +209,26 @@ await proveDemo(async (demo) => {
   assert.equal(await reasoning.inputValue(), "high");
   await button("Cancel").click();
 
-  // One line has the bot, its job and its setup. A change is for this start only.
+  // A card has the bot and its job, and one line its setup. A change is for this
+  // start only.
   await page.goto("about:blank");
   await page.goto(base + "/?demo#projects/browser/tasks/1000");
   await button("New agent").click();
   await pickBot("Implementer");
-  const notes = dialog.getByLabel(/^Instructions/);
-  await notes.fill("Mine");
-  await dialog
-    .getByText("Implement a task · Paseo · Codex · Codex · Codex demo · high")
+  await dialog.getByLabel(/^Something Implementer should know/).fill("Mine");
+  await setup
+    .getByText("Paseo · Codex · Codex demo · Starts now", { exact: true })
     .waitFor();
-  await dialog.getByText(/Prompt preview/).click();
-  assert.match(await preview.innerText(), /Keep each change small\.\s+Mine/);
+  assert.match(await readPrompt(), /Keep each change small\.\s+Mine/);
   await views("launch", dialog);
   await adjust();
-  await says("The bot does not change.");
+  await says("These changes are for this time only.");
+  assert.equal(await reasoning.inputValue(), "high");
   await reasoning.selectOption("low");
-  await says("Changed for this launch only.");
+  await setup.getByText("low (changed)").waitFor();
   await views("launch-changed", dialog);
-  await button("Launch agent").click();
+  await button("Start Implementer").click();
+  await button("Start Implementer").waitFor({ state: "detached" });
   await dialog.getByText("Implement a task", { exact: true }).waitFor();
   await dialog.locator(".session", { hasText: "Implementer" }).waitFor();
   await shot("task-dark");
@@ -233,9 +240,9 @@ await proveDemo(async (demo) => {
   await demo.openTask("Fix native input focus");
   await button("Run with dstack").click();
   await pickBot("Second opinion");
-  assert.match(await preview.textContent(), /Start with the simplest design/);
+  assert.match(await readPrompt(), /Start with the simplest design/);
   await shot("outside-project-dark");
-  await button("Start run").click();
+  await button("Start Second opinion").click();
   await dialog.waitFor({ state: "detached" });
   await map.getByText("Second opinion").first().waitFor();
 });
@@ -243,8 +250,10 @@ await proveDemo(async (demo) => {
 // Outside the demo: what a bot uses can be lost, and the page can be old.
 await prove(async (tools) => {
   const { page, base, map, dialog, button, field, tabs, shot } = tools;
-  const { narrow, wide, fits, preview, model, reasoning } = tools;
-  const { pickBot, adjust } = tools;
+  const { narrow, wide, fits, model, reasoning } = tools;
+  const { mate, pickBot, adjust, readPrompt } = tools;
+  const setup = dialog.locator(".launch-details > summary");
+  const notes = dialog.getByLabel(/should know\?/);
   const root = "/work/app";
   const id = "11111111-1111-4111-8111-111111111111";
   const work = { id: "work", name: "Work", usable: true };
@@ -355,7 +364,7 @@ await prove(async (tools) => {
   const open = async (state) => {
     await go("#projects/" + id + "/tasks/42", state);
     await dialog.getByRole("button", { name: "New agent" }).click();
-    await dialog.getByText(/Prompt preview/).waitFor();
+    await setup.waitFor();
   };
   const refreshed = async () => {
     const before = server.snapshots;
@@ -365,12 +374,15 @@ await prove(async (tools) => {
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
   };
-  const launch = button("Launch agent");
+  // Its name also has the one of the bot.
+  const launch = dialog.getByRole("button", { name: /^Start / });
 
   // The launch has the bot and its choices, and not the default account.
   await open();
-  await dialog.getByText("Account · Personal").waitFor();
-  await launch.click();
+  await adjust();
+  await field("Account").waitFor();
+  assert.equal(await field("Account").inputValue(), "personal");
+  await button("Start Coder").click();
   await page.getByText("Agent launched").waitFor();
   const [path, sent] = server.posts[0];
   assert.equal(path, "/api/launch");
@@ -382,28 +394,30 @@ await prove(async (tools) => {
   await open();
   await adjust();
   await reasoning.selectOption("");
-  await dialog.getByLabel(/^Instructions/).fill("Mine");
+  await notes.fill("Mine");
   server.bots = [{ ...coder, name: "Coder of today" }];
   await refreshed();
   assert.equal(await reasoning.inputValue(), "");
-  await says("Coder of today");
+  await mate("Coder of today").waitFor();
+  await button("Start Coder of today").waitFor();
   assert.equal(await reasoning.inputValue(), "");
   await launch.click({ trial: true });
   server.bots = [{ ...coder, instructions: "Other words." }];
   await refreshed();
   await dialog.getByText("This bot changed.").waitFor();
   assert(await launch.isDisabled());
-  assert.match(await preview.textContent(), /Own words/);
+  assert.match(await readPrompt(), /Own words/);
   await shot("changed-dark");
   await button("Use it as it is now").click();
-  assert.match(await preview.textContent(), /Other words\.\s+Mine/);
+  assert.match(await readPrompt(), /Other words\.\s+Mine/);
   await launch.click({ trial: true });
   server.bots = [{ ...coder, deleted: true, instructions: "" }];
   await refreshed();
   await dialog.getByText("This bot was deleted.").waitFor();
   assert(await launch.isDisabled());
 
-  // Each lost choice is named in the form, and nothing takes its place.
+  // Each lost choice is named in the form, where Details opens by itself, and nothing
+  // takes its place.
   const lost = [
     [
       "account-removed",
@@ -461,14 +475,20 @@ await prove(async (tools) => {
 
   // Too long: the form says by how much, and starts nothing.
   await open({ bots: [{ ...coder, instructions: "a".repeat(4096) }] });
-  await dialog.getByLabel(/^Instructions/).fill("b".repeat(4096));
-  await dialog.getByText(/^The prompt is \d+ characters too long/).waitFor();
+  await notes.fill("b".repeat(4096));
+  const long = dialog.getByText(
+    /^The prompt “Start” is \d+ characters too long/,
+  );
+  const [excess] = (await long.innerText()).match(/\d+/);
   assert(await launch.isDisabled());
   await shot("too-long-dark");
+  await button("See it").click();
+  await dialog.getByText(excess + " too many").waitFor();
+  await button("Back").click();
 
   // Without a bot, the form creates one and keeps what was written.
   await open({ bots: [] });
-  await dialog.getByLabel(/^Instructions/).fill("Mine");
+  await notes.fill("Mine");
   await button("Create a bot").click();
   await dialog.getByLabel("Name").fill("Coder");
   server.refused = "Enable this project first.";
@@ -477,20 +497,24 @@ await prove(async (tools) => {
   await says(server.refused);
   server.refused = undefined;
   await button("Create bot").click();
-  await dialog.getByText(/Implement a task · Paseo · Claude Code/).waitFor();
-  assert.equal(await dialog.getByLabel(/^Instructions/).inputValue(), "Mine");
+  await setup.getByText(/^Paseo · Claude Code/).waitFor();
+  assert(await mate("Coder").isChecked());
+  assert.equal(await notes.inputValue(), "Mine");
   await launch.click({ trial: true });
 
   // A bot that needs a pull request is not chosen for a task without one, and no
   // new one can have such a job.
   const checker = bot(root, "Checker", { job: "reviewer" });
   await open({ bots: [checker] });
+  await button("Create a bot").waitFor();
+  assert.equal(await mate("Checker").count(), 0);
   await button("Create a bot").click();
   const jobs = await field("Job").innerText();
   assert.match(jobs, /Find a cause/);
   assert.doesNotMatch(jobs, /Fix CI|Review a pull request/);
   await button("Create bot").click();
-  await dialog.getByText(/Implement a task · Paseo · Codex/).waitFor();
+  await setup.getByText(/^Paseo · Codex/).waitFor();
+  assert(await mate("Implementer").isChecked());
   // Another device has it too.
   const other = await page.context().browser().newPage();
   await other.route("**/api/**", answer);
@@ -515,9 +539,17 @@ await prove(async (tools) => {
   await go("#projects/" + id + "/tasks/42", { bots: team, prs: [pull(true)] });
   await button("Review PR").waitFor();
   assert.equal(await button("Test PR").count(), 0);
-  await button("New agent").click();
-  await pickBot("Tester");
-  await dialog.getByLabel(/^Pull request/).selectOption("7");
+  await button("Review PR").click();
+  assert(await mate("Reviewer").isChecked());
+  await launch.click({ trial: true });
+  assert.equal(await refusal.count(), 0);
+  await go("#projects/" + id + "/tasks/42", { bots: team, prs: [pull(false)] });
+  await button("Test PR").click();
+  assert(await mate("Tester").isChecked());
+  await launch.click({ trial: true });
+  // The form was open already when Ducky learned that it is a fork.
+  server.prs = [pull(true)];
+  await page.clock.runFor(61000);
   await refusal.waitFor();
   assert.equal(await dialog.getByRole("alert").count(), 1);
   assert(await launch.isDisabled());
@@ -526,9 +558,6 @@ await prove(async (tools) => {
   await refusal.scrollIntoViewIfNeeded();
   await shot("test-fork-phone");
   await wide();
-  await pickBot("Reviewer");
-  await refusal.waitFor({ state: "detached" });
-  await launch.click({ trial: true });
   await go("#projects/" + id + "/tasks/42", { bots: team, prs: [pull(false)] });
   await button("Test PR").click();
   await launch.click();
@@ -540,8 +569,10 @@ await prove(async (tools) => {
   await go("#open/Task%3A42");
   await button("Run with dstack").click();
   await pickBot("Coder");
-  await dialog.getByText("Account · Personal").waitFor();
-  await button("Start run").click();
+  await adjust();
+  await field("Account").waitFor();
+  assert.equal(await field("Account").inputValue(), "personal");
+  await button("Start Coder").click();
   await page.getByText("Run started").waitFor();
   assert.equal(server.posts[0][1].account, "personal");
   assert.equal(server.posts[0][1].bot.id, coder.id);

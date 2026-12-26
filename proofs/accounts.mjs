@@ -3,7 +3,7 @@ import { mkdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import { serveApp, showFailure } from "./lib/app.mjs";
-import { bot, pick } from "./lib/bots.mjs";
+import { bot, mate, openDetails, readPrompt } from "./lib/bots.mjs";
 
 // A form must never start work on an account that the user did not choose.
 const output = fileURLToPath(new URL("output", import.meta.url));
@@ -163,14 +163,12 @@ try {
       await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth),
       "The form overflows",
     );
+  const setup = dialog.locator(".launch-details > summary");
   const launchOf = async (name) => {
     await page.goto("about:blank");
     await page.goto(base + "/#projects/" + id + "/tasks/42");
     await button("New agent").click();
-    await pick(
-      dialog.getByRole("combobox", { name: "Bot", exact: true }),
-      name,
-    );
+    await mate(dialog, name).check();
   };
   // The form of a new bot, where the default account of the project applies.
   const open = async (address = "/#projects/" + id) => {
@@ -183,9 +181,13 @@ try {
 
   // One account needs no choice.
   await launchOf("Coder");
-  await dialog.getByText("Account · Codex").waitFor();
+  await openDetails(dialog);
+  await dialog.getByText("Account · Codex", { exact: true }).waitFor();
+  await button("Start Coder").click({ trial: true });
   assert.equal(await field.count(), 0);
-  await button("Launch agent").click({ trial: true });
+  await button("Start Coder").click();
+  await page.getByText("Agent launched").waitFor();
+  assert.equal(sent.at(-1).account, "codex");
 
   // Several accounts and no default.
   await open();
@@ -219,15 +221,18 @@ try {
   assert.ok(await button("Create bot").isDisabled());
   await fits();
   await launchOf("Second");
-  await dialog.getByText("Change for this time").click();
+  await openDetails(dialog);
   await tool.selectOption("orca");
   await dialog.getByText(/that you start there by hand/).waitFor();
   assert.equal(await field.inputValue(), "");
-  assert.ok(await button("Launch agent").isDisabled());
+  assert.ok(await button("Start Second").isDisabled());
   await field.selectOption("work");
-  await dialog.getByText("Account · work@example.com").waitFor();
+  await setup.getByText("Orca (changed)").waitFor();
+  assert.ok(!(await readPrompt(dialog)).includes("@"));
+  await fits();
+  await page.screenshot({ path: output + "/account-orca-phone.png" });
   server.changed = true;
-  await button("Launch agent").click();
+  await button("Start Second").click();
   await page.getByText(/Ducky cannot confirm its account/).waitFor();
   assert.equal(sent.at(-1).account, "work");
   assert.ok(!sent.at(-1).prompt.includes("@"));
@@ -235,20 +240,20 @@ try {
   // A refusal reads the accounts again. The one that is left is not taken silently.
   const both = server.claude;
   await launchOf("Second");
-  await dialog.getByText("Change for this time").click();
+  await openDetails(dialog);
   await tool.selectOption("orca");
   await field.selectOption("personal");
   server.claude = [both[0]];
   server.refused = "This account was removed.";
-  await button("Launch agent").click();
+  await button("Start Second").click();
   await dialog.getByText(server.refused).waitFor();
   await field
     .locator("option", { hasText: long })
     .waitFor({ state: "detached" });
   assert.equal(await field.inputValue(), "");
-  assert.ok(await button("Launch agent").isDisabled());
+  assert.ok(await button("Start Second").isDisabled());
   await field.selectOption("work");
-  await button("Launch agent").click({ trial: true });
+  await button("Start Second").click({ trial: true });
   server.claude = both;
   server.refused = undefined;
 
@@ -309,14 +314,20 @@ try {
   await fits();
   await page.screenshot({ path: output + "/account-agent.png" });
   await button("Reuse agent").click();
-  await dialog.getByText("Existing agent").waitFor();
+  const chosen = dialog
+    .getByRole("group", { name: "Which agent continues?" })
+    .getByRole("radio", { checked: true });
+  await chosen
+    .and(dialog.getByRole("radio", { name: /Known agent/ }))
+    .waitFor();
+  await openDetails(dialog);
   await dialog.getByText("Account · " + long).waitFor();
   await page.goto("about:blank");
   await page.goto(base + "/#open/Agent%3Aother");
   await dialog.getByText("Account unknown").waitFor();
   await button("Reuse agent").click();
   await dialog.getByText(/Orca may use its active account/).waitFor();
-  // Ducky switches Orca to the account of the agent, so the form says it.
+  // Ducky switches Orca to the account of the agent, so the form says it, also while Details is closed.
   await page.goto("about:blank");
   await page.goto(base + "/#open/Agent%3Aorca-known");
   await button("Reuse agent").click();
@@ -328,6 +339,7 @@ try {
   await page.goto("about:blank");
   await page.goto(base + "/#open/Task%3A43");
   await button("Run with dstack").click();
+  await openDetails(dialog);
   await provider.selectOption("claude");
   await field.selectOption("work");
   server.changed = false;
@@ -336,11 +348,15 @@ try {
   assert.deepEqual([sent.at(-1).type, sent.at(-1).account], ["start", "work"]);
   assert.equal(sent.at(-1).sourceId, source.id);
 
-  // The demo has two accounts and a project with a default.
+  // The demo has two accounts, a third that is signed out, and a project with a default.
   await open("/?demo#projects/browser");
   await provider.selectOption("claude");
   assert.equal(await field.inputValue(), "claude");
-  assert.equal(await field.locator("option").count(), 3);
+  assert.equal(await field.locator("option:enabled").count(), 2);
+  assert.deepEqual(await field.locator("option:disabled").allInnerTexts(), [
+    "Choose an account",
+    "Claude (Side projects) · Signed out",
+  ]);
   await open("/?demo#projects/notes");
   await provider.selectOption("claude");
   assert.equal(await field.inputValue(), "");

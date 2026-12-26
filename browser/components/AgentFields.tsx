@@ -124,12 +124,23 @@ export function useAgentChoice({
         ...(keep && { picks: old.picks }),
       })),
     value: { ...settings, orchestrator, account: account?.id } as Setup,
-    blocked: unavailable || !account || !tools.includes(orchestrator),
+    // The short reason why it cannot start, also while Ducky still reads.
+    blocked: !tools.includes(orchestrator)
+      ? "Its tool is not available."
+      : accounts.query.isPending
+        ? "Reading the accounts…"
+        : !account
+          ? "It has no account to use."
+          : !unavailable
+            ? undefined
+            : catalog.isPending
+              ? "Reading the models…"
+              : "Its model cannot be used.",
     changed:
       orchestrator !== filled.orchestrator ||
       !sameSettings(settings, filled) ||
       (accounts.picked !== filled.account && account?.id !== usual?.id),
-    // Why it cannot start now. Nothing while Ducky still reads.
+    // What the owner must change. Nothing while Ducky still reads.
     problem: !enabled
       ? undefined
       : !tools.includes(orchestrator)

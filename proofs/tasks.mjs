@@ -4,7 +4,7 @@ import { proveDemo } from "./lib/demo.mjs";
 // The tasks of both trackers, in their project and outside it.
 await proveDemo(async (demo) => {
   const { page, base, map, dialog, button, shot, rows } = demo;
-  const { wide, narrow, fits, openTask, preview } = demo;
+  const { wide, narrow, fits, openTask, readPrompt } = demo;
   const state = (title) =>
     rows.filter({ hasText: title }).locator(".task-state");
   await page.goto(base + "/?demo#projects/notes");
@@ -46,7 +46,7 @@ await proveDemo(async (demo) => {
   await page.keyboard.press("Escape");
   await openTask("Sync notes between devices");
   await button("Run with dstack").click();
-  assert.match(await preview.textContent(), /issues\/12 with gh/);
+  assert.match(await readPrompt(), /issues\/12 with gh/);
   await button("Cancel").click();
   await page.keyboard.press("Escape");
 });

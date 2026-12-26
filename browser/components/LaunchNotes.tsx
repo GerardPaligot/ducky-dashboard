@@ -1,0 +1,77 @@
+import { type ProfileId, profileOf } from "../../shared/schema/profiles.ts";
+import { forkRefused } from "../../shared/testing.ts";
+import { type Agent } from "../../shared/schema/agents.ts";
+import { type Provider } from "../../shared/schema/tools.ts";
+import { OrcaNote } from "./Accounts.tsx";
+import { feedback } from "./AgentActions.tsx";
+
+// What the owner must read before the start, so it is never in Details.
+export function LaunchNotes({
+  profile,
+  agent,
+  unchecked,
+  problem,
+  goOn,
+  fork,
+  shared,
+}: {
+  profile?: ProfileId;
+  // The agent that exists and gets the work.
+  agent?: Agent & { provider: Provider };
+  // Reads the references of the task again, after Ducky could not.
+  unchecked?: () => void;
+  // Why the pull request cannot be used.
+  problem?: string;
+  // Goes on without this pull request, where that is possible.
+  goOn?: () => void;
+  // The job does not accept a pull request from a fork.
+  fork: boolean;
+  // Other agents work in the same worktree.
+  shared: boolean;
+}) {
+  return (
+    <>
+      {unchecked && (
+        <p role="alert">
+          Cannot verify task references.{" "}
+          <button className="inline-action" onClick={unchecked}>
+            Retry
+          </button>
+        </p>
+      )}
+      {problem && (
+        <p role="alert">
+          {problem}{" "}
+          {goOn && !(profile && profileOf(profile).requiresPR) && (
+            <button className="inline-action" onClick={goOn}>
+              Go on without it
+            </button>
+          )}
+        </p>
+      )}
+      {agent?.orchestrator === "orca" &&
+        (agent.account ? (
+          <OrcaNote provider={agent.provider} />
+        ) : (
+          <small>
+            Ducky does not know the account of this agent. Orca may use its
+            active account.
+          </small>
+        ))}
+      {fork && <p role="alert">{forkRefused}</p>}
+      {shared && (
+        <p>
+          Until this agent finishes, do not message the other agents of this
+          worktree in Paseo or Orca. Ducky cannot prevent it.
+        </p>
+      )}
+      {profile === "review-fixer" && <p>{feedback}</p>}
+      {profile === "challenger" && (
+        <p>
+          This starts at least two more reviewers, by default one Codex and one
+          Claude. It uses more of both subscriptions than Review PR.
+        </p>
+      )}
+    </>
+  );
+}

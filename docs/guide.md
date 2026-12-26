@@ -46,10 +46,10 @@ Orca has no agent labels. Ducky recognizes its own Orca launches by their `ducky
 
 ## Choose an account
 
-When the chosen tool has several accounts for the chosen provider, the forms of **New agent**, **Run with dstack** and **Investigate with dstack** show an **Account** field. It lists the accounts of Claude Code or Codex with the names they have in that tool. Ducky reads them each time, and stores only the ID of an account.
+When the chosen tool has several accounts for the chosen provider, the forms of **New agent**, **Run with dstack** and **Investigate with dstack** show an **Account** field under **Details**. It lists the accounts of Claude Code or Codex with the names they have in that tool. Ducky reads them each time, and stores only the ID of an account.
 
 - **Set as project default** keeps the account for this checkout, tool and provider. It is stored on the Mac, so every device starts with it. Links to the same checkout share it.
-- Without a default, choose an account before you launch. If the default account was removed or signed out, the form says so and waits for your choice.
+- Without a default, choose an account before you launch. If the default account was removed or signed out, **Details** opens by itself, says so and waits for your choice.
 - **With Paseo**, an account is a provider with its own ID, such as `claude-personal`. The agent starts with it, and Orca is not affected.
 - **With Orca**, one account is active for each provider. Ducky selects yours, checks it, starts the agent, then checks again. It does not switch back, so the next agents that you start in Orca by hand use it too. Orca can also ask about Claude terminals that are already running, or move them, as set in its own settings. Launches that need different accounts wait for each other.
 
@@ -103,22 +103,27 @@ Try the [sample project](http://127.0.0.1:4179/?demo#projects/browser), or the o
 Open **Projects**, choose a project, then open **Attention**. Select a task, pull request, or agent card to open its panel.
 
 - Choose **New agent** to start an independent session in a visible worktree under the linked project. It is a new worktree, unless you share [the one of a pull request](#share-the-worktree-of-a-pull-request). Starting Ducky from a Paseo or Orca chat does not make the new agent a child of that chat.
-- Choose **Reuse agent** to continue an existing conversation in its current workspace with its current model. Select an idle or finished agent. From a task, the list has only the agents of the task, and the only one is already chosen. To use another agent, open its own panel, choose **Reuse agent** there and select the task. If no bot of the project can do the work, choose a job instead. Ducky checks for a clean checkout before sending. If a message was not confirmed, Ducky refuses to reuse any agent in that checkout until the first agent shows new activity.
+- Choose **Reuse agent** to continue an existing conversation in its current workspace with its current model. Select an idle or finished agent. Each agent has a card with the picture of its bot, or the logo of its tool. From a task, only the agents of the task have a card, and the only one is already chosen. To use another agent, open its own panel, choose **Reuse agent** there and select the task. Then choose the bot whose job and instructions it gets. If no bot of the project can do the work, choose a job instead. Ducky checks for a clean checkout before sending. If a message was not confirmed, Ducky refuses to reuse any agent in that checkout until the first agent shows new activity.
 - On a PR, **Review PR** starts one agent that reads the change. **Interrogate** runs at least two more reviewers, by default one Codex and one Claude, and uses more of both subscriptions. **Review performance** starts an agent that reports only [the slowdowns that it measured](#improve-and-review-performance). **Simplify PR** starts an agent that finds [the code to remove](#simplify-a-pull-request). **Test PR** starts an agent that [uses the product](#test-a-pull-request) and tries each success criterion. These three buttons are there when the project has a bot with that job. The last two are not there for a pull request from a fork, because the agent runs its code. Each button asks for a [bot](#create-the-bots-of-a-project) with that job, opens the form first and leaves the code of the PR unchanged. The findings of **Interrogate** stay with the agent. A review bot can [post its findings on GitHub](#post-the-review-on-github). The panel of a task shows the same buttons for each linked PR.
 - On a PR, **Address feedback** asks the agent to read the conversation and review threads, fix valid issues, and verify the changes. The prompt authorizes a push to the PR branch only if checks pass and the head still matches the selected revision. After a push, the agent answers and resolves the robot comments that it fixed, with your GitHub account. It gives the reason for each one that it does not fix, and leaves it open. It never answers a person, and lists those comments in its result. Ducky requires a branch in the same repository.
-- Expand **Prompt preview** before you choose **Launch agent** or **Send to agent**. Both actions send work to the orchestrator.
+- Choose **See the full prompts** before you start. The main button names who gets the work, such as **Start Cook** or **Send to agent**. It sends the work to the orchestrator.
 - Check **Working** for each running agent. The PR keeps its own card. Choose **Open in Paseo** on an agent card when a local session link is available, or **Open in Orca**.
 
 ## Assign agents to a task
 
 Try the [sample task](http://127.0.0.1:4179/?demo#projects/browser/tasks/1000) first. Demo launches stay in the browser until you reload.
 
-1. In a linked project, open a task and choose **New agent**.
-2. Choose a [bot](#create-the-bots-of-a-project). The form shows its job, orchestrator, provider, account, model and reasoning in one line. If only one bot can do the work, it is already chosen. If none can, choose **Create a bot**. The form keeps what you wrote.
-3. To use another orchestrator, account, model or reasoning level once, open **Change for this time**. The bot does not change.
-4. For a bot that reviews, fixes CI or addresses feedback, select a linked open PR. The prompt asks the agent to stop if the selected revision has changed. A bot that addresses feedback can push verified fixes to that PR, then answer and resolve robot comments.
-5. Add any file paths, links or constraints in **Instructions**. Select the checkbox to include parent and subtask IDs. Expand **Prompt preview** to check what the agent will receive. It has the instructions of the bot, then yours. If it is too long, the form says by how much and does not start.
-6. Choose **Launch agent** to create an isolated worktree from `origin/HEAD`, or to use the worktree of the pull request if you selected it. Setup scripts and agent instructions can change local files. The task panel lists multiple agents, their status, linked PRs and recent activity. Choose **Open in Paseo** or **Open in Orca** to continue the session in the desktop app. Select a running Paseo agent to request a stop.
+1. In a linked project, open a task and choose **New agent**. The title of the form is the title of the task.
+2. Under **Who takes this task?**, choose the card of a [bot](#create-the-bots-of-a-project). Only the bots that can do this work have a card. If there is only one, it is already chosen. If there is none, choose **Create a bot**. The form keeps what you wrote.
+3. If the [workflow](#let-the-bots-continue-the-work-of-each-other) of the project is on, look at **Then the team continues**. It shows who does each step after this bot, and which steps are yours.
+4. If the bot needs to know something else, such as a constraint, a file or a link, write it. The field is required only for a bot that follows its instructions and has none.
+5. To change something for this time only, open **Details**. It has the start, now or [later](#plan-an-agent-for-later), the orchestrator, the account, the model, the reasoning level, and the parent and subtask IDs. The bot does not change. The line of **Details** marks each choice that differs from the bot. If something there needs you, **Details** opens by itself.
+6. Choose **See the full prompts** to check what each agent will receive. There is one tab for each step. A prompt has the instructions of the bot, then yours. If it is too long, the form says by how much and does not start.
+7. Choose **Start**, followed by the name of the bot. Ducky creates an isolated worktree from `origin/HEAD` and starts the agent there. If the button is off, the reason is next to it.
+
+Setup scripts and agent instructions can change local files. The task panel lists multiple agents, their status, linked PRs and recent activity. Choose **Open in Paseo** or **Open in Orca** to continue the session in the desktop app. Select a running Paseo agent to request a stop.
+
+For work on a pull request, use its buttons in the panel of the task or of the pull request, such as **Review PR** or **Fix CI**. The title of the form is then the pull request, and only the bots with that job have a card. The prompt asks the agent to stop if the selected revision has changed. A bot that addresses feedback can push verified fixes to that PR, then answer and resolve robot comments.
 
 ### Create the bots of a project
 
@@ -145,16 +150,16 @@ A bot is a name, a picture, one job, a way to start and its own instructions. Tr
 | Talk about the project         | Answer questions and help with ideas in the [project chat](#talk-about-a-project). |
 | Follow its instructions        | Only what the instructions say.                                                    |
 
-One bot can work on several tasks at the same time. Each start is a new agent, without memory of the others. The cards, the panels and the task show the bot of each agent. Select a bot to see its agents. An agent that you started before bots, or outside Ducky, looks as it did.
+One bot can work on several tasks at the same time. Each start is a new agent, without memory of the others. The cards, the panels and the task show the bot of each agent. Each picture has its own color, which is the same everywhere. Select a bot to see its agents. An agent that you started before bots, or outside Ducky, looks as it did.
 
 - **Change** applies to the next starts. It changes no running agent and no planned agent. A new name also shows on the older agents.
 - **Delete** first says how many planned agents use the bot. They keep their settings, and older agents keep its name.
 
-If an account, model or reasoning level of a bot is not available any more, the bot and the form say so and wait for your choice. If its orchestrator does not answer, the form keeps it and waits.
+If an account, model or reasoning level of a bot is not available any more, the bot and **Details** in the form say so and wait for your choice. If its orchestrator does not answer, the form keeps it and waits.
 
 Ducky stores bots on your Mac, so your paired devices have them too. Two links to the same local project share them. The configurations that you saved in an older version now fill the suggested bots and each new bot with the same job.
 
-A run of a task from **Up next** or the search uses the bots of its project. In a run without a project, you choose the job, and **Save defaults** stores the provider, model and reasoning for this job and orchestrator in this browser. **Reset defaults** restores Codex with provider defaults. Demo settings stay separate.
+A run of a task from **Up next** or the search uses the bots of its project. In a run without a project, each job has a card. Under **Details**, **Save defaults** stores the provider, model and reasoning for this job and orchestrator in this browser. **Reset defaults** restores Codex with provider defaults. Demo settings stay separate.
 
 Ducky stores assignments locally in the project database. If a launch remains pending or unconfirmed, check the orchestrator before starting another agent. Retrying in the same form uses the same launch ID. Opening a new form creates a new ID.
 
@@ -167,7 +172,7 @@ Two jobs measure. Their method is in the job, so their bots need no instructions
 
 Several agents often work on your Mac at the same time, so times vary. The agents alternate at least 5 runs of each side, and say if the computer was busy. When times are not reliable, they count work, such as requests or files read.
 
-Add instructions to the bot for what is special to the project, such as the command that measures it. They come after the method. **Prompt preview** shows both.
+Add instructions to the bot for what is special to the project, such as the command that measures it. They come after the method. **See the full prompts** shows both.
 
 ### Simplify a pull request
 
@@ -195,7 +200,7 @@ The agent runs the code of the pull request, so a pull request from a fork has n
 
 ### Post the review on GitHub
 
-A bot with the job **Review a pull request**, **Review performance**, **Simplify a pull request** or **Test a pull request** has **Post comments on GitHub**, which lets its agents publish their findings. It is on for a new bot. You can also change it once, under **Change for this time**. The bot and the form show the GitHub account that will post, and who can read the comments. Other people see your name. If the account or the visibility of the repository changed since then, nothing starts.
+A bot with the job **Review a pull request**, **Review performance**, **Simplify a pull request** or **Test a pull request** has **Post comments on GitHub**, which lets its agents publish their findings. It is on for a new bot. You can also change it once, under **Details**. The bot and the form show the GitHub account that will post, and who can read the comments. Other people see your name. If the account or the visibility of the repository changed since then, nothing starts.
 
 - The agent sends one review, with a comment on the line of each finding. It never approves or requests changes. If the PR has a new commit, it posts nothing. Without a finding, it posts something only after [a test that could not try everything](#test-a-pull-request).
 - A comment starts with a type such as `fix(tasks):` and ends with 🤖. A robot comment is one that your account wrote and that ends with 🤖.
@@ -206,7 +211,7 @@ Ducky itself posts nothing. The agent posts with `gh`, because its prompt allows
 
 ### Plan an agent for later
 
-In the **New agent** form of a project, choose **Start later** to prepare an agent now and let Ducky start it when other work is finished. Choose one condition.
+In the **New agent** form of a project, open **Details** and choose **Start later** to prepare an agent now and let Ducky start it when other work is finished. Choose one condition.
 
 - **An agent finishes.** It ended its turn without a failure. Ducky cannot know if its result is good.
 - **A pull request is merged**, into the default branch of the project's repository.
@@ -232,7 +237,7 @@ Paseo also calls an agent finished when you stop it. Ducky reads Paseo's local r
 
 ### Share the worktree of a pull request
 
-When you start a new agent on a pull request, **Worktree** shows where it will work. **Worktree of this pull request** is the worktree that already has its branch. **New worktree** makes another copy. You can change the choice.
+When you start a new agent on a pull request, **Worktree** under **Details** shows where it will work. **Worktree of this pull request** is the worktree that already has its branch. **New worktree** makes another copy. You can change the choice.
 
 Ducky selects the existing worktree when all of these are true. Otherwise it selects a new one and gives the reason.
 
@@ -252,9 +257,9 @@ The new agent has its own conversation. Its prompt says that the worktree is sha
 
 The panel of a task names each pull request that has conflicts, and the branch it conflicts with. While GitHub has not decided, Ducky keeps the last known answer.
 
-Choose **Fix conflicts** there, or in the panel of the pull request. The form opens with the prompt visible. Nothing is sent before you confirm.
+Choose **Fix conflicts** there, or in the panel of the pull request. Nothing is sent before you confirm. To read the prompt first, choose **See the full prompts**.
 
-- **Agent** selects the agent that wrote the pull request, because it knows the reason of its changes. It must be available, on that branch, with nothing uncommitted and no commit that GitHub lacks. Otherwise the form selects a new agent, in the worktree of the pull request when possible, and gives the reason. You can change the choice.
+- **Who fixes the conflicts?** has a card for each agent that can continue, and for each bot with this job. A bot means a new agent. The agent that wrote the pull request is marked and selected, because it knows the reason of its changes. It must be available, on that branch, with nothing uncommitted and no commit that GitHub lacks. Otherwise the form gives the reason, and a new agent works in the worktree of the pull request when possible. You can change the choice.
 - The agent merges the latest base branch into the branch of the pull request, runs the checks of the project and pushes. For a pull request that builds on another one, the base is the branch of that other one. The prompt forbids a rebase, a force push, a push to another branch and merging the pull request.
 - If the two changes contradict each other, or a check fails, the agent pushes nothing and explains why.
 - If the pull request changed before the start, nothing starts. Refresh, then open the form again.
@@ -287,7 +292,8 @@ A workflow says once which bot continues when another one finishes. A task then 
    - An empty trigger starts nothing.
 2. To let Ducky ask for the pull request, select **Open the pull request without asking me**. Otherwise the workflow waits until you choose **Open PR**. The agent opens nothing if its work is not finished, if it has a question or if a check fails. The task then needs you.
 3. Turn the workflow of the project on. It is off at first.
-4. Start a bot that writes code on a task. **Follow the workflow** is on, and you can turn it off for this task. **Reviewers for this task** lists the reviewers. Clear one to leave it out this time. Without any, there is no review, and the task is ready once its pull request is open. The form lists the next steps with their bots and prompts, and apart from them what happens **If it gets conflicts**. Ducky adds only the number of the pull request, its commit and the findings, because they are not known yet.
+4. Start a bot that writes code on a task. In the form, **Then the team continues** shows the bots in the order of the work, and you where a step is yours. All the reviewers are in one step. Select a reviewer to leave it out for this task, and select it again to bring it back. Without any, there is no review, and the task is ready once its pull request is open. The bot that helps with conflicts is on its own line, because conflicts can come at any time. To start the bot alone, turn the switch off.
+5. Choose **See the full prompts** to read the prompt of each step. Ducky adds only the number of the pull request, its commit and the findings, because they are not known yet. They are marked in the text.
 
 The task shows its steps, the step it is at and what it waits for. The steps continue without an open page.
 
@@ -302,7 +308,7 @@ The task shows its steps, the step it is at and what it waits for. The steps con
 - **Stop the workflow** ends it for one task, also when the task is ready. The agents that are working continue. If several reviewers work, you receive one notification, when the last one has finished. **Dismiss** only takes a ready task out of **Needs attention**. Ducky still watches its pull request for conflicts.
 - A change of the workflow or of a bot applies to the next tasks. If you delete a bot, it leaves its trigger, which can then be empty.
 - At most three agents that Ducky starts by itself run at the same time, planned ones included. **Start planned agents** in [Agents](http://127.0.0.1:4179/#agents) also pauses every workflow.
-- The workflow acts only on a task that you started with **Follow the workflow**, and only on its own pull request.
+- The workflow acts only on a task that you started with **Then the team continues** on, and only on its own pull request.
 
 **Resume** continues a workflow that stopped. It is in the task and on its card in **Attention**, also on a paired device. Try it with **Keep the screen on while cooking** in the [sample project](http://127.0.0.1:4179/?demo#projects/recipes).
 
@@ -332,7 +338,7 @@ Each project can have one conversation with an AI teammate, for ideas and questi
 ### Start the conversation
 
 1. Choose a teammate, which is a [bot](#create-the-bots-of-a-project) with the job **Talk about the project**. If the project has none, choose **Create a bot**. No other form offers this job.
-2. To use another orchestrator, account, model or reasoning level once, open **Change for this time**.
+2. To use another orchestrator, account, model or reasoning level once, open **Details**.
 3. Write a first question, or leave it empty. The teammate then says that it is ready, and waits.
 4. Expand **Prompt preview** to read the whole prompt, then choose **Start conversation**.
 

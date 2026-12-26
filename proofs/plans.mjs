@@ -4,7 +4,7 @@ import { proveDemo } from "./lib/demo.mjs";
 // A planned agent, from its form to its start. Nothing leaves the browser.
 await proveDemo(async (demo) => {
   const { page, base, map, dialog, button, shot, wide, narrow, fits } = demo;
-  const { field, pickBot, adjust, addBot } = demo;
+  const { field, mate, pickBot, adjust, addBot } = demo;
   const waiting = page
     .locator("section")
     .filter({ has: page.getByRole("heading", { name: /^Planned agents/ }) });
@@ -14,6 +14,7 @@ await proveDemo(async (demo) => {
   const agentRow = (title) =>
     map.locator(".row.agent").filter({ hasText: title });
   const overview = () => button("Overview").click();
+  const summary = dialog.locator(".launch-details > summary");
   async function openPlan(title) {
     await waiting.locator(".row").filter({ hasText: title }).click();
     await dialog.getByText("Approved prompt").waitFor();
@@ -42,20 +43,30 @@ await proveDemo(async (demo) => {
 
   // The form starts from the plan and saves another one in its place.
   await button("Change").click();
-  const notes = dialog.getByLabel(/^Instructions/);
+  const notes = dialog.getByRole("textbox", {
+    name: "Something Implementer should know? Optional",
+  });
   // The project page has just opened, so its tasks arrive after the form.
-  await field("Task")
-    .locator("option:checked", { hasText: "Add a shortcut for new tabs" })
-    .waitFor({ state: "attached" });
-  assert.equal(await field("Task").inputValue(), "2000");
-  await dialog.getByText("As planned").waitFor({ state: "attached" });
+  await dialog
+    .getByText("Browser · Asana 2000 · Planned agent", { exact: true })
+    .waitFor();
+  await dialog
+    .getByRole("heading", { name: "Add a shortcut for new tabs" })
+    .waitFor();
+  assert.equal(await field("Task").count(), 0);
+  assert(await mate("Implementer").isChecked());
+  await dialog
+    .getByRole("radio", { name: /As planned$/, checked: true })
+    .waitFor();
+  await summary.getByText("Starts later").waitFor();
+  await shot("change-dark");
   await adjust();
   assert.equal(await field("Model").inputValue(), "demo-codex");
   assert.equal(await field("Reasoning").inputValue(), "high");
   assert.equal(await field("Start when").inputValue(), "agent");
   assert.equal(await field("Agent to wait for").inputValue(), "demo-4");
   await notes.fill("Use the new dialog.");
-  await button("Save plan").click();
+  await button("Plan Implementer").click();
   await dialog.waitFor({ state: "detached" });
   assert.equal(await waiting.locator(".plan").count(), 1);
   await openPlan("Add a shortcut for new tabs");
@@ -66,19 +77,21 @@ await proveDemo(async (demo) => {
   await page.goto(base + "/?demo#projects/browser/tasks/2001");
   await dialog.getByRole("button", { name: "New agent", exact: true }).click();
   await pickBot("Implementer");
+  await adjust();
   await dialog.getByLabel("Start later").check();
   assert.equal(await field("Start when").inputValue(), "task");
   assert.equal(await field("Task to wait for").inputValue(), "2000");
   await field("Start when").selectOption("agent");
-  assert(await button("Plan agent").isDisabled());
+  assert(await button("Plan Implementer").isDisabled());
+  await dialog.getByText("Choose what the start waits for.").waitFor();
   const offered = await field("Agent to wait for").innerText();
   assert.match(offered, /Profile cold starts/);
   // It is at rest, so there is nothing to wait for.
   assert.doesNotMatch(offered, /Check password handoff/);
   await field("Start when").selectOption("pr");
-  assert(await button("Plan agent").isDisabled());
+  assert(await button("Plan Implementer").isDisabled());
   await field("Pull request to wait for").selectOption("8431");
-  await button("Plan agent").click({ trial: true });
+  await button("Plan Implementer").click({ trial: true });
   await dialog.getByLabel("Start later").scrollIntoViewIfNeeded();
   await shot("form-dark");
   await narrow();
@@ -86,7 +99,7 @@ await proveDemo(async (demo) => {
   await dialog.getByLabel("Start later").scrollIntoViewIfNeeded();
   await shot("form-mobile");
   await wide();
-  await button("Plan agent").click();
+  await button("Plan Implementer").click();
   await waiting.getByText("When #8431").waitFor();
   assert.equal(await waiting.locator(".plan").count(), 2);
 
@@ -148,7 +161,9 @@ await proveDemo(async (demo) => {
   await page.goto(base + "/?demo#projects/browser/tasks/1000");
   await button("Address feedback").first().click();
   await addBot();
+  await adjust();
   await dialog.getByText("it cannot be planned").waitFor();
   assert.equal(await dialog.getByLabel("Start later").count(), 0);
-  assert.equal(await button("Plan agent").count(), 0);
+  assert.equal(await dialog.getByRole("button", { name: /^Plan / }).count(), 0);
+  await button("Start Feedback fixer").click({ trial: true });
 });

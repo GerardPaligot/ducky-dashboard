@@ -1,3 +1,5 @@
+import { profiles } from "../../shared/schema/profiles.ts";
+
 // A bot as the server lists it. A proof names only what matters to it.
 export const bot = (sourceId, name, { settings, ...more } = {}) => ({
   id: crypto.randomUUID(),
@@ -16,10 +18,25 @@ export const bot = (sourceId, name, { settings, ...more } = {}) => ({
   ...more,
 });
 
-// Chooses a bot by its name. The options also say its job.
-export async function pick(select, name) {
-  const option = select.locator("option", {
-    hasText: new RegExp("^" + name + " · "),
-  });
-  await select.selectOption(await option.first().getAttribute("value"));
+const jobs = profiles.map((p) => p.job).join("|");
+
+// The card of a bot. An agent that this bot started has its name too, but no job.
+export const mate = (dialog, name) =>
+  dialog.getByRole("radio", { name: new RegExp(`^${name} (${jobs})`) });
+
+// What the form would send, one text for each tab. It then returns to the form.
+export async function readPrompt(dialog, tab = "Start") {
+  const button = (name) => dialog.getByRole("button", { name, exact: true });
+  await button("See the full prompts").click();
+  await dialog.getByRole("tab", { name: tab, exact: true }).click();
+  const text = await dialog.getByRole("tabpanel").locator("pre").innerText();
+  await button("Back").click();
+  return text;
+}
+
+// Opens Details, unless it opened by itself.
+export async function openDetails(dialog) {
+  const details = dialog.locator(".launch-details");
+  if (!(await details.evaluate((el) => el.open)))
+    await details.locator(":scope > summary").click();
 }

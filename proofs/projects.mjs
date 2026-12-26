@@ -8,10 +8,17 @@ await proveDemo(async (demo) => {
   await button("Projects").click();
   await map.getByText("Browser", { exact: true }).click();
   await unread.getByText("Review tab restoration").waitFor();
-  // Two clicks from here to the form, which has the task.
+  // Two clicks from here to the form, which is about the task.
   await rows.getByText("Fix native input").click();
   await button("New agent").click();
-  assert.equal(await taskChoice.inputValue(), "1000");
+  await dialog.getByText("Browser · Asana 1000", { exact: true }).waitFor();
+  await dialog
+    .getByRole("heading", {
+      name: "Fix native input focus after restoring a tab",
+    })
+    .waitFor();
+  assert.equal(await taskChoice.count(), 0);
+  await shot("launch-dark");
   await button("Cancel").click();
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "hidden" });

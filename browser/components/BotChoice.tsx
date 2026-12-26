@@ -2,22 +2,13 @@ import { useState } from "react";
 import { botsOf } from "../../shared/bots.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
 import { type LaunchRequest } from "../../shared/schema/launch.ts";
-import {
-  canPost,
-  profileOf,
-  type ProfileId,
-} from "../../shared/schema/profiles.ts";
+import { profileOf, type ProfileId } from "../../shared/schema/profiles.ts";
 import { type OrchestratorId } from "../../shared/schema/tools.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { standard, type Setup } from "../lib/setup.ts";
-import { AgentFields, SetupLine, useAgentChoice } from "./AgentFields.tsx";
+import { useAgentChoice } from "./AgentFields.tsx";
 import { type Place } from "./Accounts.tsx";
-import { BotTag } from "./BotTag.tsx";
-import {
-  CommenterNote,
-  CommentsOption,
-  type useCommenter,
-} from "./Commenter.tsx";
+import { type Card } from "./Cards.tsx";
 import { firstOrchestrator } from "./OrchestratorSelect.tsx";
 
 // A copy of the bot that the form uses, or what a plan kept of it. A refresh never
@@ -53,6 +44,14 @@ export function plannedBot(request: LaunchRequest, bots: Bot[] = []): Picked {
   };
 }
 
+const same = (a: Picked, b: Picked) =>
+  (["job", "instructions", "comments", "createsIssues"] as const).every(
+    (key) => a[key] === b[key],
+  ) &&
+  (
+    ["orchestrator", "account", "provider", "model", "reasoning"] as const
+  ).every((key) => a.settings[key] === b.settings[key]);
+
 // The bot of one agent, and its setup for this start.
 export function useBotChoice({
   sourceId,
@@ -79,15 +78,8 @@ export function useBotChoice({
     enabled: enabled && !!picked,
     initial: initial?.settings ?? { ...standard, orchestrator: opening },
   });
-  const bots = botsOf(data.bots, sourceId);
-  const live = picked && bots.find((b) => b.id === picked.id);
-  const same = (a: Picked, b: Picked) =>
-    (["job", "instructions", "comments", "createsIssues"] as const).every(
-      (key) => a[key] === b[key],
-    ) &&
-    (
-      ["orchestrator", "account", "provider", "model", "reasoning"] as const
-    ).every((key) => a.settings[key] === b.settings[key]);
+  const live =
+    picked && botsOf(data.bots, sourceId).find((b) => b.id === picked.id);
   const stale: "gone" | "changed" | undefined =
     !picked || picked.planned
       ? undefined
@@ -102,8 +94,9 @@ export function useBotChoice({
     if (bot) choice.fill(bot.settings);
   }
   return {
-    bots,
     picked,
+    // A plan can be older than bots.
+    name: picked?.id && (live ?? picked).name,
     kept,
     live,
     pick,
@@ -115,127 +108,69 @@ export function useBotChoice({
     bot: picked?.id
       ? { id: picked.id, instructions: picked.instructions }
       : undefined,
-    blocked: !!stale || (enabled && (!picked || choice.blocked)),
   };
 }
 
 export type BotChoice = ReturnType<typeof useBotChoice>;
 
-export function BotSelect({
-  choice: { picked, kept, live, pick, stale },
-  offered,
-  label = "Bot",
-  none = "Choose a bot",
-}: {
-  choice: BotChoice;
-  // The bots that can do the work.
-  offered: Bot[];
-  label?: string;
-  // What to show while no bot is chosen.
-  none?: string;
-}) {
-  const options: Picked[] = [...(kept ? [kept] : []), ...offered];
-  const missing =
-    picked && !options.some((b) => keyOf(b) === keyOf(picked)) && picked;
-  return (
-    <>
-      <label>
-        {label}
-        <select
-          value={picked ? keyOf(picked) : ""}
-          onChange={(e) =>
-            pick(options.find((b) => keyOf(b) === e.target.value))
-          }
-        >
-          <option value="">{none}</option>
-          {missing && (
-            <option value={keyOf(missing)} disabled>
-              {missing.name}
-            </option>
-          )}
-          {options.map((b) => (
-            <option key={keyOf(b)} value={keyOf(b)}>
-              {b.name} · {profileOf(b.job).job}
-              {b.planned && " · As planned"}
-            </option>
-          ))}
-        </select>
-      </label>
-      {stale === "gone" ? (
-        <p role="alert">This bot was deleted. Choose another one.</p>
-      ) : stale === "changed" ? (
-        <p role="alert">
-          This bot changed.{" "}
-          <button className="inline-action" onClick={() => pick(live)}>
-            Use it as it is now
-          </button>
-        </p>
-      ) : (
-        missing && (
-          <small role="alert">
-            This bot cannot do this work. Choose another one.
-          </small>
-        )
-      )}
-    </>
+// The cards of the bots that can do the work, and of the one that is chosen.
+export function botCards(
+  { picked, name, kept, pick }: BotChoice,
+  offered: Bot[],
+): Card[] {
+  const chosen = picked && keyOf(picked);
+  // The bot itself is another choice than the plan only once it differs.
+  const others = offered.filter(
+    (b) => b.id === chosen || b.id !== kept?.id || !same(b, kept),
   );
+  const options: Picked[] = [...(kept ? [kept] : []), ...others];
+  const missing = picked && !options.some((b) => keyOf(b) === chosen);
+  if (missing) options.unshift(picked);
+  return options.map((bot) => ({
+    id: keyOf(bot),
+    picture: bot.picture,
+    name: keyOf(bot) === chosen ? (name ?? bot.name) : bot.name,
+    details: [profileOf(bot.job).job],
+    badge: bot.planned && "As planned",
+    checked: keyOf(bot) === chosen,
+    disabled: missing && keyOf(bot) === chosen,
+    pick: () => pick(bot),
+  }));
 }
 
-// The bot, its job and its setup in one line, and what can change for this start.
-export function BotSetup({
-  choice: { picked, live, choice, posting, setPosting },
-  setup = true,
-  commenting,
+// What is wrong with the bot that is chosen.
+export function BotAlert({
+  choice: { picked, live, pick, stale },
+  offered,
 }: {
   choice: BotChoice;
-  // Off for an agent that keeps its own.
-  setup?: boolean;
-  // Only where the bot can post comments.
-  commenting?: ReturnType<typeof useCommenter>;
+  offered: Bot[];
 }) {
-  const [opened, setOpened] = useState(false);
-  if (!picked) return null;
-  const reviews = canPost(picked.job) && !!commenting;
-  // What waits for a choice is never hidden.
-  const problem =
-    (setup && !!choice.problem) ||
-    (reviews && posting && commenting.poster.isError);
-  return (
-    <div className="bot-setup">
-      <p className="wrap-anywhere">
-        <BotTag bot={live ?? picked} />{" "}
-        <span className="muted">
-          · {profileOf(picked.job).job}
-          {setup && (
-            <>
-              {" · "}
-              <SetupLine choice={choice} />
-            </>
-          )}
-        </span>
+  if (!picked || picked.planned) return null;
+  if (stale === "gone")
+    return <p role="alert">This bot was deleted. Choose another one.</p>;
+  if (stale === "changed")
+    return (
+      <p role="alert">
+        This bot changed.{" "}
+        <button className="inline-action" onClick={() => pick(live)}>
+          Use it as it is now
+        </button>
       </p>
-      {reviews && posting && <CommenterNote {...commenting} />}
-      {(setup || reviews) && (
-        <details
-          open={opened || problem}
-          onToggle={(e) => setOpened(e.currentTarget.open)}
-        >
-          <summary>Change for this time</summary>
-          {setup && <AgentFields choice={choice} provider={false} />}
-          {reviews && (
-            <CommentsOption checked={posting} onChange={setPosting} />
-          )}
-          <small role="status">
-            {(setup && choice.changed) ||
-            (reviews && posting !== picked.comments)
-              ? "Changed for this launch only."
-              : "The bot does not change."}
-          </small>
-        </details>
-      )}
-    </div>
-  );
+    );
+  if (!offered.some((b) => b.id === picked.id))
+    return (
+      <small role="alert">
+        This bot cannot do this work. Choose another one.
+      </small>
+    );
+  return null;
 }
+
+export const missingBot = (job?: ProfileId) =>
+  job
+    ? `No bot of this project has the job “${profileOf(job).job}”.`
+    : "No bot of this project can do this.";
 
 // Offers to create the bot that the work needs.
 export const MissingBot = ({
@@ -246,9 +181,7 @@ export const MissingBot = ({
   create: () => void;
 }) => (
   <p className="missing-bot">
-    {job
-      ? `No bot of this project has the job “${profileOf(job).job}”.`
-      : "No bot of this project can do this."}{" "}
+    {missingBot(job)}{" "}
     <button className="secondary" onClick={create}>
       Create a bot
     </button>

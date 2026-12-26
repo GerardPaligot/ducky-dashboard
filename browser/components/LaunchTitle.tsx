@@ -1,0 +1,60 @@
+import { Dialog } from "@base-ui/react/dialog";
+import { type PR } from "../../shared/schema/pulls.ts";
+import { profileOf } from "../../shared/schema/profiles.ts";
+import { type Task } from "../../shared/schema/tasks.ts";
+import { taskLabel } from "../../shared/tasks.ts";
+import { type Entry } from "../lib/work.ts";
+import { type Draft } from "./AgentActions.tsx";
+import { BlockedBy } from "./TaskState.tsx";
+
+// What the launch is about. The pull request comes first, then the task.
+export function LaunchTitle({
+  project,
+  number,
+  pr,
+  task,
+  entry,
+  draft,
+}: {
+  // The name of the project.
+  project?: string;
+  number?: number;
+  // Absent while Ducky did not find it.
+  pr?: PR;
+  task?: Task;
+  // What a run without a project is about.
+  entry?: Entry;
+  draft?: Draft;
+}) {
+  const { plan, profile, source } = draft ?? {};
+  const from = pr ?? task ?? plan ?? entry?.value ?? source?.value;
+  const item = number
+    ? "#" + number
+    : task
+      ? taskLabel(task.id)
+      : entry?.kind === "PR"
+        ? "#" + entry.value.number
+        : entry?.kind === "Issue" && "Play Console";
+  return (
+    <>
+      <Dialog.Title>{from?.title}</Dialog.Title>
+      <p className="place">
+        {[
+          project,
+          item,
+          profile && profileOf(profile).job,
+          plan && "Planned agent",
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+        {profile === "conflict-fixer" && (
+          <>
+            {" · Conflicts with "}
+            <code>{pr?.baseRefName}</code>
+          </>
+        )}
+      </p>
+      {task && <BlockedBy task={task} />}
+    </>
+  );
+}
