@@ -113,6 +113,10 @@ export function AddProjectChoices({
       : [firstOrchestrator(open)];
   });
   const known = tools.filter((t) => t.known).map((t) => t.id);
+  // Ducky took a tool because none had the folder. When one has it after all, only
+  // the owner can want another one.
+  const [decided, setDecided] = useState(false);
+  if (!decided && known.length && wanted.length) setWanted([]);
   const missing = tools.filter((t) => !t.known && wanted.includes(t.id));
   const adding = missing.map((t) => t.id);
   const usable = tools
@@ -215,7 +219,8 @@ export function AddProjectChoices({
     setName(shortName(repository));
     onChange();
   }
-  const submit = () =>
+  const submit = () => {
+    setDecided(true);
     onSubmit({
       sourceId: folder.id,
       orchestrators: adding,
@@ -226,6 +231,7 @@ export function AddProjectChoices({
           : { workspaceId: place === "main" ? folder.id : workspace }),
       }),
     });
+  };
   const sourceName = (tasks: TaskSource) =>
     sourceLink({ tasks, repository }).label;
   const noTasks = kept.length ? "No other tasks" : "No tasks for now";
@@ -284,6 +290,7 @@ export function AddProjectChoices({
                 // A choice that cannot be made any more can still be undone.
                 disabled={t.known || (!!t.problem && !wanted.includes(t.id))}
                 onChange={(e) => {
+                  setDecided(true);
                   setWanted(
                     e.target.checked
                       ? [...wanted, t.id]

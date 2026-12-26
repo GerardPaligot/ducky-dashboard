@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { ChevronRight, CornerLeftUp, Folder, FolderGit2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { folderList, type FolderList } from "../../shared/schema/folders.ts";
 import { read, Refused, remote } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
@@ -8,6 +8,7 @@ import { useDucky } from "../lib/ducky.ts";
 // The folders of the Mac, one level at a time.
 export function FolderPicker({
   place,
+  last,
   arrive,
   checking,
   choose,
@@ -15,10 +16,12 @@ export function FolderPicker({
 }: {
   // Ducky chooses the first one.
   place?: string;
+  // A folder that cannot be opened leaves the last list on screen.
+  last?: FolderList;
   arrive: (step: HTMLElement | null) => void;
   checking: boolean;
   choose: (path: string) => void;
-  open: (id: string) => void;
+  open: (id: string, last?: FolderList) => void;
 }) {
   const { close } = useDucky();
   const [text, setText] = useState("");
@@ -35,14 +38,11 @@ export function FolderPicker({
         { signal },
       ),
   });
-  // A folder that cannot be opened leaves the last one on screen.
-  const [last, setLast] = useState<FolderList>();
-  if (list.data && list.data !== last) setLast(list.data);
   const here = list.data ?? last;
-  useEffect(() => setText(""), [here?.id]);
   const enter = (id: string) => {
     if (id === place) void list.refetch();
-    open(id);
+    setText("");
+    open(id, here);
   };
   const found = here?.folders.filter(
     (f) => path || f.name.toLowerCase().includes(typed.toLowerCase()),

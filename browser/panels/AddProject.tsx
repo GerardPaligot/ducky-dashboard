@@ -9,7 +9,11 @@ import { useDucky } from "../lib/ducky.ts";
 import { useGone } from "../lib/gone.ts";
 import { type Popup } from "../lib/popup.ts";
 import { useSaved } from "../lib/saved.ts";
-import { folderCheck, type FolderCheck } from "../../shared/schema/folders.ts";
+import {
+  folderCheck,
+  type FolderCheck,
+  type FolderList,
+} from "../../shared/schema/folders.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 
 // The folder to start with, when the owner chose its project already.
@@ -21,6 +25,8 @@ function AddProject({ folder }: Props) {
   const saved = useSaved();
   // The folder whose content is on screen. At first, Ducky chooses it.
   const [place, setPlace] = useState<string>();
+  // The list that the owner opened it from.
+  const [last, setLast] = useState<FolderList>();
   const [chosen, setChosen] = useState(folder);
   const check = useQuery<FolderCheck>({
     queryKey: ["folder", chosen],
@@ -94,11 +100,13 @@ function AddProject({ folder }: Props) {
       ) : (
         <FolderPicker
           place={place}
+          last={last}
           arrive={arrive}
           checking={check.isFetching}
           choose={choose}
-          open={(id) => {
+          open={(id, from) => {
             setPlace(id);
+            setLast(from);
             setChosen(undefined);
           }}
         />

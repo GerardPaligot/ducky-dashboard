@@ -347,6 +347,7 @@ const live = prove(async (tools) => {
   let name = "fresh";
   let absent;
   let held;
+  let reading;
   await page.route("**/api/**", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -362,7 +363,10 @@ const live = prove(async (tools) => {
     }
     if (url.pathname === "/api/folders") {
       if (!listed) return route.abort();
+      await reading?.promise;
       asked.push(url.searchParams.get("path"));
+      if (asked.at(-1) === "/work/plain")
+        return answer({ error: "Ducky cannot open this folder." }, 400);
       return answer({
         ...{ id: "/work", name: "~/work/" + name, parent: "/" },
         folders: [
@@ -393,6 +397,9 @@ const live = prove(async (tools) => {
     });
   });
   const fresh = dialog.getByRole("button", { name: /^fresh Git repository/ });
+  // Ducky checks the folder again when the owner comes back to the page.
+  const again = () =>
+    page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
 
   // Without a project, the overview leads to the form.
   await page.goto(base);
@@ -501,6 +508,49 @@ const live = prove(async (tools) => {
   await fresh.click();
   await dialog.getByText("Ducky adds the folder to Orca.").waitFor();
   assert(await button("Add").isEnabled());
+
+  // Paseo comes back and has the folder, so Ducky drops the tool that it took.
+  absent = undefined;
+  known.push("paseo");
+  await again();
+  await dialog.getByText("Already has this project.").first().waitFor();
+  assert.equal(await dialog.getByText("Ducky adds the folder to").count(), 0);
+  await button("Close").click();
+
+  // A tool that the owner chose stays.
+  absent = "paseo";
+  known.length = 0;
+  await button("Add project").click();
+  await fresh.click();
+  await button("Change agent tool").click();
+  await dialog.getByLabel(/^Orca/).uncheck();
+  await dialog.getByLabel(/^Orca/).check();
+  await button("Change agent tool").click();
+  absent = undefined;
+  known.push("paseo");
+  await again();
+  await dialog.getByText("Paseo: Already has this project.").waitFor();
+  await dialog.getByText("Ducky adds the folder to Orca.").waitFor();
+  await button("Close").click();
+
+  // A path that the owner enters before the folders arrive stays.
+  reading = Promise.withResolvers();
+  await page.goto(base + "/#projects");
+  await button("Add project").click();
+  await field.fill("/work/f");
+  reading.resolve();
+  await fresh.waitFor();
+  assert.equal(await field.inputValue(), "/work/f");
+  await field.fill("");
+
+  // After a folder that cannot be opened, the last list comes back too.
+  await dialog.getByRole("button", { name: "fresh-plain" }).click();
+  await dialog.getByText("Ducky cannot open this folder.").waitFor();
+  await fresh.click();
+  await button("Change repository").click();
+  await dialog.getByText("Ducky cannot open this folder.").waitFor();
+  await fresh.waitFor();
+  await button("Up").waitFor();
   await button("Close").click();
 
   // Long names stay inside a phone.
