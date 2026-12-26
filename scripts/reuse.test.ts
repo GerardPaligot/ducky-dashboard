@@ -71,10 +71,13 @@ test("The same files in another worktree are not tested again", () => {
   assert.deepEqual(f.ran(), ["build"]);
   assert.match(f.other.run("proof.mjs", []).stdout, nothingRan);
   assert.equal(f.runs(), 2);
+  // The proof `live` reads more than the files.
+  assert.equal(f.run("proof.mjs", [], { DUCKY_LIVE_READ: "1" }).status, 0);
+  assert.equal(f.runs(), 3);
   // Named files, and `--again`, always run.
   f.run("test.mjs", ["server/a.test.ts"]);
   f.run("test.mjs", ["--again"]);
-  assert.equal(f.runs(), 4);
+  assert.equal(f.runs(), 5);
 });
 
 // What makes a passed run useless for the next one, and the environment of that one.
@@ -207,18 +210,37 @@ test("A run that waited for the same files does not run them again", async () =>
   assert.equal(f.runs(), 1);
 });
 
-test("A full check is reused only with the result of its tests", () => {
-  const f = repository();
-  // `npm test` is the real script here.
+const others = ["build", "format", "types"];
+
+// An npm where only `npm test` is the real script. It fails the check that has a file with
+// its name.
+const realTests = (f: World) =>
   f.command(
     "npm",
-    `[ "$3" = test ] || { echo "$*" >> "${f.top}/log"; exit; }
+    `[ "$3" = test ] || { echo "$*" >> "${f.top}/log"; [ ! -e "${f.top}/$3" ]; exit; }
 shift 3
 [ "$1" = -- ] && shift
 exec "${process.execPath}" scripts/test.mjs "$@"
 `,
   );
-  const others = ["build", "format", "types"];
+
+for (const name of others)
+  test(`A full check where the ${name} failed is not reused`, () => {
+    const f = repository();
+    realTests(f);
+    f.has(name);
+    assert.equal(f.run("check.mjs", ["all"]).status, 1);
+    f.hasNot(name);
+    rmSync(join(f.top, "log"));
+    // Its tests passed, so only the others run again.
+    assert.equal(f.run("check.mjs", ["all"]).status, 0);
+    assert.deepEqual(f.ran(), others);
+    assert.equal(f.runs(), 1);
+  });
+
+test("A full check is reused only with the result of its tests", () => {
+  const f = repository();
+  realTests(f);
   const check = (place: Pick<World, "run">, ...args: string[]) => {
     rmSync(join(f.top, "log"), { force: true });
     const { status, stdout } = place.run("check.mjs", args);
