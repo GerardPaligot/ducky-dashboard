@@ -45,7 +45,6 @@ import { Refusal } from "./refusal.ts";
 import { ok, refuse, type Answer } from "./route.ts";
 import { type Services } from "./services.ts";
 import {
-  changedFiles,
   hiddenFiles,
   hideSpec,
   nameOpinion,
@@ -112,6 +111,7 @@ export function createDesigns(
     catalog: Catalog,
   ) => Promise<Snapshot>,
 ) {
+  const { git } = services;
   const start = (value: unknown, catalog: Catalog, how: Planning) =>
     launch(
       services,
@@ -317,7 +317,7 @@ export function createDesigns(
     const opinions = design.opinions?.map((o) => o.path);
     const files = place
       ? (
-          await hiddenFiles(place, design.path, project.sourceId).catch(
+          await hiddenFiles(git, place, design.path, project.sourceId).catch(
             () => [],
           )
         ).filter((name) => !opinions?.includes(name))
@@ -360,9 +360,10 @@ export function createDesigns(
       "Git could not read the worktree of this design. Run git status there to see why.";
     try {
       // The rules of its own .gitignore can differ from those of the main checkout.
-      const visible = await hideSpec(place, design.path, "HEAD");
+      const visible = await hideSpec(git, place, design.path, "HEAD");
       if (visible) return visible;
       const found = await findDesigned(
+        git,
         catalog,
         project.sourceId,
         branch,
@@ -381,7 +382,7 @@ export function createDesigns(
         case hasCommits:
           return `${who} made a commit, and it would be in the pull request. Undo it in the worktree, or ask ${asked} to, then try again.`;
         case worktreeReasons.dirty: {
-          const files = await changedFiles(place);
+          const files = await git.uncommittedFiles(place);
           return `${who} also changed ${files.length ? shortList(files) : "other files"}. Undo this in the worktree, or ask ${asked} to, then try again.`;
         }
         default:
@@ -414,7 +415,7 @@ export function createDesigns(
     );
     if (!ready.some((a) => a.id === launch.agentId))
       return `${name} cannot take a message from Ducky now. Copy the opinion, and give it to ${name} in ${orchestratorNames[launch.orchestrator]}.`;
-    if (!place || !(clean || (await cleanCheckout(place))))
+    if (!place || !(clean || (await cleanCheckout(git, place))))
       return "The worktree of this design has other changes. Undo them there, then try again.";
   }
 
@@ -541,9 +542,9 @@ export function createDesigns(
     const { sourceId } = project;
     let path;
     try {
-      const base = await defaultBranch(sourceId);
+      const base = await defaultBranch(git, sourceId);
       if (!base) return refuse(409, noDefaultBranch);
-      path = await nameSpec(sourceId, base, title);
+      path = await nameSpec(git, sourceId, base, title);
       // Projects of one repository can share the rules.
       const same = new Set(
         projects
@@ -553,6 +554,7 @@ export function createDesigns(
       );
       const known = designs.all().filter((d) => same.has(d.projectId));
       await narrowRules(
+        git,
         sourceId,
         base,
         known.flatMap((d) => [
@@ -561,7 +563,7 @@ export function createDesigns(
         ]),
       );
       // Before the designer writes it, so that no command can ever add it.
-      const visible = await hideSpec(sourceId, path, base);
+      const visible = await hideSpec(git, sourceId, path, base);
       if (visible) return refuse(409, visible);
     } catch (error) {
       if (error instanceof Refusal) throw error;
@@ -584,7 +586,7 @@ export function createDesigns(
     );
     const place = projects.assignment(id)?.workspaceId;
     // The page says it when this fails, because the check of the builder does it again.
-    if (place) await hideSpec(place, path, "HEAD").catch(() => {});
+    if (place) await hideSpec(git, place, path, "HEAD").catch(() => {});
     return started;
   }
 
@@ -636,7 +638,7 @@ export function createDesigns(
       earlier.map((o) => o.path),
     );
     // Before the teammate writes it, so that no command can ever add it.
-    const visible = await hideSpec(place!, path, "HEAD");
+    const visible = await hideSpec(git, place!, path, "HEAD");
     if (visible) return refuse(409, visible);
     return start({ ...request, worktreeId: place }, found.catalog, {
       askedAt,

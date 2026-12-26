@@ -59,13 +59,11 @@ import {
   cleanCheckout,
   defaultBranch,
   describeAgents,
-  git,
   sourceRef,
-  uncommitted,
   type Catalog,
   type Orchestrator,
 } from "./orchestrators/index.ts";
-import { notOnOrigin, ownerOf } from "./publish.ts";
+import { ownerOf } from "./publish.ts";
 import { Refusal } from "./refusal.ts";
 import { type Projects, type Services } from "./services.ts";
 import { explain } from "./sources/problems.ts";
@@ -224,7 +222,7 @@ export const readyAgents = async (
 // Finds the agent that wrote a pull request, if it can work on it now. The page only
 // shows it. The launch checks the agent again.
 export async function findAuthor(
-  services: Pick<Services, "readBranch">,
+  services: Pick<Services, "git" | "readBranch">,
   projects: Projects,
   project: DuckyProject,
   catalog: Catalog,
@@ -258,12 +256,13 @@ export async function findAuthor(
   if (!author.cwd || !ready.some((a) => a.id === author.id))
     return { reason: authorReasons.unavailable };
   if (author.branch !== branch) return { reason: authorReasons.branch };
+  const { git } = services;
   try {
     const cwd = expandHome(author.cwd);
-    if (await uncommitted(cwd)) return { reason: authorReasons.dirty };
-    const head = await git(cwd, "rev-parse", "HEAD");
+    if (await git.uncommitted(cwd)) return { reason: authorReasons.dirty };
+    const head = await git.head(cwd);
     if (
-      (await notOnOrigin(cwd, head)) &&
+      (await git.beyondOrigin(cwd, head)) &&
       !(await services.readBranch(project.repository, branch, head, "fresh"))
         .pushed
     )
@@ -332,7 +331,7 @@ async function checkSteps(
 ): Promise<{ status: number; error: string } | undefined> {
   const { open, review, fix, conflicts } = request.workflow!;
   const refuse = (status: number, error: string) => ({ status, error });
-  const base = await defaultBranch(project.sourceId);
+  const base = await defaultBranch(services.git, project.sourceId);
   if (!base) return refuse(409, "Set origin/HEAD before launching a worktree.");
   let comments;
   if (review?.some((r) => r.comments))
@@ -802,7 +801,7 @@ export async function launch(
     const others = () =>
       projects.allAssignments().filter((a) => a.requestId !== requestId);
     const given = reviewsArchitecture(profile)
-      ? giveDesign({ designs, projects }, project, pr!)
+      ? giveDesign(services.git, { designs, projects }, project, pr!)
       : undefined;
     const { file, opinion } = planning.design ?? {};
     // The owner saw the prompt with a design, so nothing else has the one without.
@@ -850,7 +849,7 @@ export async function launch(
             a.orchestrator === request.orchestrator &&
             a.provider === request.provider,
         );
-        if (!target?.cwd || !(await cleanCheckout(target.cwd)))
+        if (!target?.cwd || !(await cleanCheckout(services.git, target.cwd)))
           return error(
             stale,
             "Select an idle project agent with a clean checkout.",
@@ -888,6 +887,7 @@ export async function launch(
         const current = await directory();
         const found = await (pr
           ? findWorktree(
+              services.git,
               current,
               project.sourceId,
               pr,
@@ -896,6 +896,7 @@ export async function launch(
               projects.publications(),
             )
           : findDesigned(
+              services.git,
               current,
               project.sourceId,
               launchBranch(planning.design?.branchOf ?? requestId),
@@ -927,7 +928,7 @@ export async function launch(
         workspaceId: worktreeId,
       });
     } else {
-      const base = await defaultBranch(source.project.id);
+      const base = await defaultBranch(services.git, source.project.id);
       if (!base) return error(409, noDefaultBranch);
       start = () =>
         orchestrator.launch(

@@ -9,14 +9,12 @@ import {
 } from "../shared/schema/tools.ts";
 import { readFolder, showable } from "./browse.ts";
 import { expandHome } from "./config.ts";
+import { type Git } from "./git.ts";
 import { toolNames, unreadOrigin } from "./messages.ts";
 import {
-  execute,
-  options,
   readOrigin,
   repositoryIn,
   real,
-  worktrees,
   type Catalog,
   type Orchestrator,
 } from "./orchestrators/index.ts";
@@ -56,17 +54,10 @@ async function findFolder(home: string, path: string) {
 // The main checkout of the repository that has this folder, and where the folder was
 // when it is another one.
 async function findMain(
+  git: Git,
   root: string,
 ): Promise<{ root: string; moved?: FolderCheck["moved"] }> {
-  const { stdout } = await execute(
-    "git",
-    [
-      ...["rev-parse", "--path-format=absolute"],
-      ...["--show-toplevel", "--git-dir", "--git-common-dir"],
-    ],
-    // The refusals below read the message, so it must be in English.
-    { ...options, cwd: root, env: { ...process.env, LC_ALL: "C" } },
-  ).catch((error) => {
+  const { top, folder, shared } = await git.checkoutOf(root).catch((error) => {
     const said = String(error.stderr);
     if (/not a git repository/.test(said))
       throw new Refusal(
@@ -80,23 +71,23 @@ async function findMain(
       );
     throw new Refusal(502, "Git could not read this folder. Try again.");
   });
-  const [top, folder, shared] = stdout.trim().split("\n");
   if (folder === shared) {
     const main = await real(top);
     return { root: main, moved: main === root ? undefined : "inside" };
   }
-  const main = [...(await worktrees(root))].find(([, w]) => w.main)?.[0];
+  const main = [...(await git.worktrees(root))].find(([, w]) => w.main)?.[0];
   if (!main)
     throw new Refusal(
       400,
       "This is a worktree without a main checkout. Choose a normal clone.",
     );
-  return { ...(await findMain(await real(main))), moved: "worktree" };
+  return { ...(await findMain(git, await real(main))), moved: "worktree" };
 }
 
 // The main checkout that a path leads to, or a refusal that says what to do. Changes
 // nothing.
 export async function examine(
+  git: Git,
   catalog: Catalog,
   path: string,
   { home, device, added }: Chooser,
@@ -122,10 +113,10 @@ export async function examine(
         : "Enter the whole path of the folder, such as ~/projects/app.",
     );
   if (find(known)?.unread) throw new Refusal(502, unreadOrigin + " Try again.");
-  const { root, moved } = await findMain(await findFolder(home, given));
+  const { root, moved } = await findMain(git, await findFolder(home, given));
   await checkReach(root);
   const repository = repositoryIn(
-    await readOrigin(root).catch(() => {
+    await readOrigin(git, root).catch(() => {
       throw new Refusal(502, unreadOrigin + " Try again.");
     }),
   );
@@ -196,13 +187,14 @@ export const isGone = (
   !workspaces.some((w) => w.id === link.workspaceId);
 
 export async function checkFolder(
+  git: Git,
   catalog: Catalog,
   orchestrators: Orchestrator[],
   projects: Projects,
   path: string,
   chooser: Chooser,
 ): Promise<FolderCheck> {
-  const folder = await examine(catalog, path, chooser);
+  const folder = await examine(git, catalog, path, chooser);
   const { root, moved, repository, source } = folder;
   const workspaces = workspacesOf(catalog, root);
   return {

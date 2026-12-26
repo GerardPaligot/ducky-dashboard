@@ -17,7 +17,7 @@ import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type Task, type TaskSource } from "../shared/schema/tasks.ts";
 import { createPaseo } from "./orchestrators/paseo.ts";
 import { createDucky } from "./server.ts";
-import { createSources } from "./sources/index.ts";
+import { sourcesOf } from "./sources/sources.fixture.ts";
 
 process.env.PASEO_HOME = mkdtempSync(join(tmpdir(), "ducky-paseo-home-"));
 
@@ -92,9 +92,8 @@ async function world(t: TestContext) {
   const creates: string[] = [];
   const runs: string[][] = [];
   const reads: string[][] = [];
-  const sources = createSources(async (command, args) => {
+  const sources = sourcesOf(async (command, args) => {
     const option = (name: string) => args[args.indexOf(name) + 1];
-    if (command === "git") return "https://github.com/example/android.git";
     if (command === "uv")
       return { type: args.includes("ANR") ? "ANR" : "CRASH", issues: [] };
     if (command !== "gh") {
@@ -130,7 +129,7 @@ async function world(t: TestContext) {
     }
     if (args.includes("review-requested:@me")) return [];
     return rows.filter((r) => r.state === option("--state").toUpperCase());
-  });
+  }, "https://github.com/example/android.git");
   const dbPath = join(tmp, "ducky.sqlite");
   const { local, observe } = createDucky({
     ...fakeServices,

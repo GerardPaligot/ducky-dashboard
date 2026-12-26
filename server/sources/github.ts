@@ -3,6 +3,8 @@ import { commenter, type Commenter } from "../../shared/schema/comments.ts";
 import { type CI, type PR } from "../../shared/schema/pulls.ts";
 import { longLived } from "../../shared/links.ts";
 import { asanaReferences, issueReferences } from "../../shared/tasks.ts";
+import { repository as followed } from "../config.ts";
+import { type Git } from "../git.ts";
 import { Refusal } from "../refusal.ts";
 import { cached } from "./cache.ts";
 import { type Read } from "./run.ts";
@@ -364,10 +366,9 @@ export async function toPR(
   };
 }
 
-export async function repository(read: Read) {
-  const remote = z
-    .string()
-    .parse(await read("git", ["remote", "get-url", "origin"]));
+// The one of the checkout that Ducky follows.
+export async function repository(git: Pick<Git, "originUrl">) {
+  const remote = await git.originUrl(followed, 18_000);
   const repo = remote.match(
     /^(?:https:\/\/github\.com\/|(?:ssh:\/\/)?git@github\.com[:/])([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/,
   )?.[1];

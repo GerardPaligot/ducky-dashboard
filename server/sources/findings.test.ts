@@ -1,7 +1,7 @@
 import "../fixture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createSources } from "./index.ts";
+import { sourcesOf } from "./sources.fixture.ts";
 
 type Comment = [body: string, mine?: boolean];
 
@@ -58,7 +58,7 @@ test("reads the threads that a robot started, and who wrote in them", async () =
       thread(false, [["fix: long 🤖"]], 51),
     ]),
   ];
-  const { readFindings } = createSources(async (command, args) => {
+  const { readFindings } = sourcesOf(async (command, args) => {
     assert.deepEqual([command, ...args.slice(0, 2)], ["gh", "api", "graphql"]);
     assert.ok(args.includes("owner=example") && args.includes("name=app"));
     queries.push(args.at(-1)!);
@@ -98,7 +98,7 @@ test("names the commits whose review has a robot finding in its text", async () 
       ],
     },
   });
-  const { readFindings } = createSources(async () => answer);
+  const { readFindings } = sourcesOf(async () => answer);
   const found = await readFindings("example/app", 7, "", quiet);
   assert.deepEqual(found.inText, ["one"]);
   assert.doesNotMatch(JSON.stringify(found), /close it/);
@@ -106,7 +106,7 @@ test("names the commits whose review has a robot finding in its text", async () 
 
 test("reads the threads again only for a change or a decision", async () => {
   let calls = 0;
-  const { readFindings } = createSources(async () => {
+  const { readFindings } = sourcesOf(async () => {
     calls++;
     return page([]);
   });
@@ -129,9 +129,9 @@ test("an answer that is not complete is a failure", async () => {
   const other = page([], null, "b".repeat(40));
   for (const second of [undefined, other, { data: { repository: null } }]) {
     const pages: unknown[] = [page([], "next"), second];
-    const { readFindings } = createSources(async () => pages.shift());
+    const { readFindings } = sourcesOf(async () => pages.shift());
     await assert.rejects(readFindings("example/app", 7, "", "fresh"));
   }
-  const { readFindings } = createSources(async () => page([]));
+  const { readFindings } = sourcesOf(async () => page([]));
   await assert.rejects(readFindings("not a repository", 7, "", "fresh"));
 });

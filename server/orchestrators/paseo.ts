@@ -9,6 +9,7 @@ import {
   type Provider,
 } from "../../shared/schema/tools.ts";
 import { trackerOf } from "../../shared/tasks.ts";
+import { removeTimeout } from "../git.ts";
 import { byKey } from "../sources/cache.ts";
 import { Refusal } from "../refusal.ts";
 import { canReadAtRest, openTimeline, turnCompleted } from "./timeline.ts";
@@ -19,7 +20,6 @@ import {
   notInstalled,
   options,
   real,
-  removeTimeout,
   type Inventory,
   type LaunchInput,
   type Orchestrator,

@@ -34,7 +34,7 @@ import { createPaseo } from "./orchestrators/paseo.ts";
 import { createDucky } from "./server.ts";
 import { type Services } from "./services.ts";
 import { createOutcomes, type Outcome } from "./sources/outcomes.ts";
-import { createSources } from "./sources/index.ts";
+import { sourcesOf } from "./sources/sources.fixture.ts";
 import { openKept } from "./storage/kept.ts";
 import { openProgress } from "./storage/progress.ts";
 import { openProjects } from "./storage/projects.ts";
@@ -291,8 +291,7 @@ async function serve(
     searchAsanaProjects: async () => [],
     readProjectSources: async () => none,
     readSources: async () => none,
-    readPublished: createSources((...args) => f.github.run(...args))
-      .readPublished,
+    readPublished: sourcesOf((...args) => f.github.run(...args)).readPublished,
     readTrace: async () => "",
     dbPath,
     ...more,
@@ -2008,7 +2007,7 @@ test(
     const outer = f.add("outer");
     const inner = join(outer, "ignored", "inner");
     f.git(f.other, "worktree", "add", "-q", "-b", "inner", inner);
-    const { readPublished } = createSources(f.github.run);
+    const { readPublished } = sourcesOf(f.github.run);
     let answer = () => {};
     const silent = new Promise<void>((resolve) => (answer = resolve));
     t.after(() => answer());
@@ -2129,7 +2128,7 @@ test(
   async (t) => {
     const f = fixture();
     const path = f.add("topic");
-    const { readPublished } = createSources(f.github.run);
+    const { readPublished } = sourcesOf(f.github.run);
     let waiting: Promise<void> | undefined;
     let reached = () => {};
     const { find, list, removeOnly } = await serve(t, f, undefined, undefined, {
@@ -2357,7 +2356,7 @@ test("A removal stops when the owner keeps the worktree at the last moment", asy
 
 // The first check waits until the test lets GitHub answer.
 function slowGitHub(t: TestContext, f: Fixture) {
-  const { readPublished } = createSources(f.github.run);
+  const { readPublished } = sourcesOf(f.github.run);
   let answer = () => {};
   let reached = () => {};
   const waiting = new Promise<void>((resolve) => (answer = resolve));

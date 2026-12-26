@@ -12,6 +12,7 @@ export const folders: Routes = ({ directory, projects, services }) => [
       if (!path.success) return refuse(400, "Enter the path of a folder.");
       return ok(
         await checkFolder(
+          services.git,
           await directory(),
           services.orchestrators,
           projects,

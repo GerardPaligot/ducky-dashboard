@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
+import { realGit } from "../git.ts";
 import { createPaseo, paseo } from "./paseo.ts";
 import { describeAgents, discover } from "./index.ts";
 import { queue } from "../../browser/lib/work.ts";
@@ -19,12 +20,13 @@ async function agents(daemon: unknown, rows: unknown) {
     return args[0] === "daemon" ? daemon : rows;
   });
   return describeAgents(
-    await discover([tool], () => new Set([root, "remote:" + root])),
+    await discover(realGit, [tool], () => new Set([root, "remote:" + root])),
   );
 }
 
 test("A workspace is ambiguous when two projects have its project's name", async () => {
   const { ambiguous, workspaces } = await discover(
+    realGit,
     [
       createPaseo(async ([command]) =>
         command === "project"

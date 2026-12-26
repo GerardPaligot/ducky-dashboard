@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
+import { realGit } from "../server/git.ts";
 import { createDucky } from "../server/server.ts";
 import { showFailure } from "./lib/app.mjs";
 
@@ -76,6 +77,7 @@ const phoneAgent = agent("a1", { url });
 const sent = [];
 const { local, remote, observe } = createDucky(
   {
+    git: realGit,
     orchestrators: [
       tool("paseo", [phoneAgent]),
       tool("orca", [agent("o1")], { async open() {} }),

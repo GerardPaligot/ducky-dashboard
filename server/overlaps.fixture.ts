@@ -13,10 +13,10 @@ import { join } from "node:path";
 import { type Agent } from "../shared/schema/agents.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
-import { defaultBranch, worktrees } from "./orchestrators/index.ts";
+import { realGit, type Git } from "./git.ts";
+import { defaultBranch } from "./orchestrators/index.ts";
 import { createOverlaps } from "./overlaps.ts";
 import { folder, prepared } from "./prepared.fixture.ts";
-import { type FetchCommit } from "./trials.ts";
 
 export const git = (cwd: string, ...args: string[]) =>
   execFileSync(
@@ -151,14 +151,16 @@ const stores = () =>
   );
 
 // What the overview would ask, for these pull requests and agents.
-export function start(t: TestContext, f: Repository, fetch?: FetchCommit) {
+export function start(
+  t: TestContext,
+  f: Repository,
+  fetchCommit: Git["fetchCommit"] = async () => {
+    throw Error("Nothing should be fetched");
+  },
+) {
   const before = new Set(stores());
   const overlaps = createOverlaps({
-    fetchCommit:
-      fetch ??
-      (async () => {
-        throw Error("Nothing should be fetched");
-      }),
+    git: { ...realGit, fetchCommit },
   });
   t.after(() => overlaps.close());
   const state = {
@@ -182,7 +184,10 @@ export function start(t: TestContext, f: Repository, fetch?: FetchCommit) {
         ...state,
         ...state.more,
       } as Snapshot,
-      { worktrees, defaultBranch },
+      {
+        worktrees: realGit.worktrees,
+        defaultBranch: (root) => defaultBranch(realGit, root),
+      },
       ({ id }) => state.over.includes(id),
     );
   return {

@@ -6,14 +6,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { createDucky } from "./server.ts";
-import { createSources } from "./sources/index.ts";
+import { sourcesOf } from "./sources/sources.fixture.ts";
 
 test("Watching keeps a daily copy, and a failure shows until it works", async (t) => {
   const folder = mkdtempSync(join(tmpdir(), "ducky-daily-"));
   t.after(() => rmSync(folder, { recursive: true }));
   const { local, observe } = createDucky({
     ...fakeServices,
-    ...createSources(async () => {
+    ...sourcesOf(async () => {
       throw Error("offline");
     }),
     dbPath: join(folder, "test.sqlite"),

@@ -20,7 +20,7 @@ import { keepInventories, type Inventory } from "./orchestrators/index.ts";
 import { createPaseo } from "./orchestrators/paseo.ts";
 import { createChanges, share } from "./refresh.ts";
 import { createDucky } from "./server.ts";
-import { createSources } from "./sources/index.ts";
+import { sourcesOf } from "./sources/sources.fixture.ts";
 import { type Read } from "./sources/run.ts";
 
 // An answer that comes when the test says so.
@@ -233,7 +233,6 @@ async function world(
   const commands: string[] = [];
   let listings = 0;
   const run: Read = async (command, args) => {
-    if (command === "git") return "https://github.com/example/app.git";
     const text = args.join(" ");
     commands.push(command + " " + text);
     if (command === "uv")
@@ -270,7 +269,7 @@ async function world(
     }
     return args[0] === "api" ? { login: "owner" } : [];
   };
-  const sources = createSources(run);
+  const sources = sourcesOf(run);
   const { local, observe } = createDucky({
     ...fakeServices,
     ...sources,

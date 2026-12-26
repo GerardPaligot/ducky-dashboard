@@ -1,46 +1,20 @@
-import { execFile } from "node:child_process";
 import { lstat, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { promisify } from "node:util";
 import { type AgentChanges, type FilePatch } from "../shared/schema/changes.ts";
+import { type Git } from "./git.ts";
 import { defaultBranch } from "./orchestrators/index.ts";
-
-const execute = promisify(execFile);
 
 const fileLimit = 300;
 
 const patchLimit = 200_000;
 
-// Read-only. A repository's own diff programs never run.
-async function git(cwd: string, ...args: string[]) {
-  const { stdout } = await execute("git", ["--no-optional-locks", ...args], {
-    cwd,
-    timeout: 15000,
-    maxBuffer: 33554432,
-    encoding: "utf8",
-  });
-  return stdout;
-}
-
-const plain = ["--no-ext-diff", "--no-textconv", "--no-renames", "--no-color"];
-
-async function locate(cwd: string) {
-  const root = (await git(cwd, "rev-parse", "--show-toplevel")).replace(
-    /\n$/,
-    "",
-  );
-  const branch = await defaultBranch(root);
+async function locate(git: Git, cwd: string) {
+  const root = await git.topFolder(cwd);
+  const branch = await defaultBranch(git, root);
   // Without a default branch, only work that is not committed can be shown.
-  const commit = branch
-    ? (await git(root, "merge-base", "HEAD", branch)).trim()
-    : "HEAD";
+  const commit = branch ? await git.mergeBase(root, branch) : "HEAD";
   return { root, commit, base: branch ?? "the last commit" };
 }
-
-const untracked = async (root: string) =>
-  (await git(root, "ls-files", "--others", "--exclude-standard", "-z"))
-    .split("\0")
-    .filter(Boolean);
 
 async function lines(path: string) {
   const info = await lstat(path);
@@ -51,46 +25,32 @@ async function lines(path: string) {
 }
 
 // Counts the files that changed since `known`, a branch that GitHub has.
-export async function countChanges(root: string, known: string) {
-  const commit = (await git(root, "merge-base", "HEAD", known)).trim();
-  const [names, created] = await Promise.all([
-    git(root, "diff", ...plain, "--name-only", "-z", commit, "--"),
-    untracked(root),
+export async function countChanges(git: Git, root: string, known: string) {
+  const commit = await git.mergeBase(root, known);
+  const [changed, created] = await Promise.all([
+    git.changedSince(root, commit),
+    git.untracked(root),
   ]);
-  return names.split("\0").filter(Boolean).length + created.length;
+  return changed.length + created.length;
 }
 
 const states = { A: "added", D: "deleted" } as const;
 
-export async function readChanges(cwd: string): Promise<AgentChanges> {
-  const { root, commit, base } = await locate(cwd);
-  const [names, counts, created] = await Promise.all([
-    git(root, "diff", ...plain, "--name-status", "-z", commit, "--"),
-    git(root, "diff", ...plain, "--numstat", "-z", commit, "--"),
-    untracked(root),
+export async function readChanges(
+  git: Git,
+  cwd: string,
+): Promise<AgentChanges> {
+  const { root, commit, base } = await locate(git, cwd);
+  const [changed, totals, created] = await Promise.all([
+    git.statusSince(root, commit),
+    git.linesSince(root, commit),
+    git.untracked(root),
   ]);
-  const totals = new Map(
-    counts
-      .split("\0")
-      .filter(Boolean)
-      .map((row) => {
-        const [added, removed, ...path] = row.split("\t");
-        return [
-          path.join("\t"),
-          added === "-"
-            ? {}
-            : { added: Number(added), removed: Number(removed) },
-        ] as const;
-      }),
-  );
-  const fields = names.split("\0").filter(Boolean);
-  const files: AgentChanges["files"] = [];
-  for (let i = 0; i + 1 < fields.length; i += 2)
-    files.push({
-      path: fields[i + 1],
-      status: states[fields[i] as keyof typeof states] ?? "changed",
-      ...totals.get(fields[i + 1]),
-    });
+  const files: AgentChanges["files"] = changed.map(({ status, path }) => ({
+    path,
+    status: states[status as keyof typeof states] ?? "changed",
+    ...totals.get(path),
+  }));
   const room = Math.max(0, fileLimit - files.length);
   const fresh = await Promise.all(
     created.slice(0, room).map(async (path) => {
@@ -114,34 +74,15 @@ export async function readChanges(cwd: string): Promise<AgentChanges> {
 
 // Undefined when the file is not among the changes, so no other file can be read.
 export async function readPatch(
+  git: Git,
   cwd: string,
   path: string,
 ): Promise<FilePatch | undefined> {
-  const { root, commit } = await locate(cwd);
-  let patch = await git(
-    root,
-    "--literal-pathspecs",
-    "diff",
-    ...plain,
-    commit,
-    "--",
-    path,
-  );
+  const { root, commit } = await locate(git, cwd);
+  let patch = await git.patchSince(root, commit, path);
   if (!patch) {
-    if (!(await untracked(root)).includes(path)) return;
-    // Git exits with 1 when the two sides differ, which they always do here.
-    patch = await git(
-      root,
-      "diff",
-      "--no-index",
-      ...plain,
-      "--",
-      "/dev/null",
-      path,
-    ).catch((error: { code?: unknown; stdout?: string }) => {
-      if (error.code !== 1 || !error.stdout) throw error;
-      return error.stdout;
-    });
+    if (!(await git.untracked(root)).includes(path)) return;
+    patch = await git.patchOfNew(root, path);
   }
   return { patch: patch.slice(0, patchLimit), cut: patch.length > patchLimit };
 }

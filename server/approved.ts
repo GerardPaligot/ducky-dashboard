@@ -1,24 +1,16 @@
-import { execFileSync } from "node:child_process";
 import { approvedAs } from "../shared/architecture.ts";
 import { launchBranch } from "../shared/launch.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import { decisionOn } from "./decisions.ts";
-import { options } from "./orchestrators/index.ts";
+import { type Git } from "./git.ts";
 import { type Stores } from "./storage/index.ts";
-
-// Puts a text in the Git store of the project, which all its worktrees read. No branch
-// leads to it, so no push sends it, and Git removes it after some weeks.
-const keepObject = (cwd: string, text: string) =>
-  execFileSync("git", ["hash-object", "-w", "--stdin"], {
-    ...{ ...options, cwd, input: text, encoding: "utf8" },
-    stdio: ["pipe", "pipe", "ignore"],
-  }).trim();
 
 // How a reviewer reads the design that the owner approved last for a pull request. Its
 // file can have changed or be gone, and no agent may read the database of Ducky.
 export function giveDesign(
+  git: Git,
   {
     designs,
     projects,
@@ -49,7 +41,9 @@ export function giveDesign(
   if (end?.kind !== "approved") return { how: approvedAs.none };
   try {
     return {
-      how: approvedAs.object(keepObject(sourceId, end.text)),
+      // Every worktree of the project can read it. No push sends it, and Git removes it
+      // after some weeks.
+      how: approvedAs.object(git.keepText(sourceId, end.text)),
       approved: { design: design!.id },
     };
   } catch {

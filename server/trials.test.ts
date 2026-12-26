@@ -10,12 +10,13 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { setTimeout } from "node:timers/promises";
+import { realGit } from "./git.ts";
 import { digest, git, repository, text } from "./overlaps.fixture.ts";
 import { folder } from "./prepared.fixture.ts";
-import { fetchCommit, openTrials } from "./trials.ts";
+import { openTrials } from "./trials.ts";
 
-async function open(t: TestContext, root: string, fetch = fetchCommit) {
-  const trials = await openTrials(root, fetch, new AbortController().signal);
+async function open(t: TestContext, root: string) {
+  const trials = await openTrials(realGit, root, new AbortController().signal);
   t.after(trials.remove);
   return trials;
 }

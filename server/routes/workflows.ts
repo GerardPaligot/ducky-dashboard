@@ -5,14 +5,18 @@ import {
 import { startBranch } from "../orchestrators/index.ts";
 import { ok, refuse, type Routes } from "../route.ts";
 
-export const workflows: Routes = ({ findProject, workflowEngine }) => [
+export const workflows: Routes = ({
+  findProject,
+  services,
+  workflowEngine,
+}) => [
   {
     method: "GET",
     path: "/api/projects/:id/start",
     async answer({ params }) {
       const found = await findProject(params.id);
       if ("status" in found) return found;
-      const base = await startBranch(found.project.sourceId);
+      const base = await startBranch(services.git, found.project.sourceId);
       return base
         ? ok({ base } satisfies ProjectStart)
         : refuse(409, "Set origin/HEAD before launching a worktree.");

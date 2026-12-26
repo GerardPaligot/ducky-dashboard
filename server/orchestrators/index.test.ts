@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { renameSync } from "node:fs";
+import { realGit } from "../git.ts";
 import { toolErrors } from "../messages.ts";
 import { discover } from "./index.ts";
 import { createPaseo } from "./paseo.ts";
@@ -23,8 +24,10 @@ test("An action that holds its catalog sees what Git says now, and a page shows 
       execFileSync("git", ["symbolic-ref", name, target], { cwd: checkout });
   };
   point("before", "develop");
-  const action = await discover([], () => new Set());
-  const page = await discover([], () => new Set(), { saved: () => undefined });
+  const action = await discover(realGit, [], () => new Set());
+  const page = await discover(realGit, [], () => new Set(), {
+    saved: () => undefined,
+  });
   const before = ["before", "origin/develop"];
   assert.deepEqual(await read(action), before);
   assert.deepEqual(await read(page), before);
@@ -38,7 +41,7 @@ test("A followed checkout that moved is an error, not a missing CLI", async () =
   const paseo = createPaseo(async () => {
     throw Object.assign(Error(), { code: "ENOENT" });
   });
-  const read = () => discover([paseo], () => new Set());
+  const read = () => discover(realGit, [paseo], () => new Set());
   assert.deepEqual((await read()).errors, []);
   renameSync(checkout, checkout + "-moved");
   const catalog = await read();

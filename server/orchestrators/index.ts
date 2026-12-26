@@ -18,6 +18,7 @@ import {
 import { taskReferences } from "../../shared/tasks.ts";
 import { type Address } from "../../shared/unavailable.ts";
 import { expandHome, repository } from "../config.ts";
+import { type Git, type Worktrees } from "../git.ts";
 import { Refusal } from "../refusal.ts";
 import { type Late } from "../sources/cache.ts";
 import { explain, type FailureLog } from "../sources/problems.ts";
@@ -33,9 +34,6 @@ export const options = {
 };
 
 export const createTimeout = 120_000;
-
-// A deletion that is stopped halfway leaves a part of the folder.
-export const removeTimeout = 600_000;
 
 export interface Inventory {
   // `handle` is the tool's own id and never reaches the browser.
@@ -167,10 +165,6 @@ export const notInstalled = (error: unknown) =>
 export const real = async (path: string) =>
   isAbsolute(path) ? realpath(path).catch(() => path) : path;
 
-export async function git(cwd: string, ...args: string[]) {
-  return (await execute("git", args, { ...options, cwd })).stdout.trim();
-}
-
 type Handles = Partial<
   Record<OrchestratorId, { handle: string; name: string }>
 >;
@@ -205,12 +199,9 @@ async function withRealPaths(inventory: Inventory): Promise<Inventory> {
   return { ...inventory, projects, workspaces, agents, ambiguous, busy };
 }
 
-const gitFolder = (cwd: string) =>
-  git(cwd, "rev-parse", "--path-format=absolute", "--git-common-dir");
-
-export async function readOrigin(root: string): Promise<Origin> {
+export async function readOrigin(git: Git, root: string): Promise<Origin> {
   const [{ remote, code }, folder] = await Promise.all([
-    git(root, "remote", "get-url", "origin").then(
+    git.originUrl(root).then(
       (remote) => ({ remote, code: 0 }),
       (error) => {
         // Git has this code for a checkout without an origin, and also when it could not
@@ -219,7 +210,7 @@ export async function readOrigin(root: string): Promise<Origin> {
         throw error;
       },
     ),
-    gitFolder(root),
+    git.sharedFolder(root),
   ]);
   const repository = remote.match(
     /^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/i,
@@ -282,6 +273,7 @@ export function keepInventories(
 // With `saved`, what Git did not answer is replaced with what it said last. That is
 // only for reading: an action needs a fresh answer.
 export async function discover(
+  git: Git,
   orchestrators: Orchestrator[],
   enabled: () => Set<string>,
   {
@@ -407,17 +399,17 @@ export async function discover(
     };
   };
   const reads = {
-    worktrees: once(worktrees),
-    defaultBranch: once(defaultBranch),
-    originState: once(originState),
+    worktrees: once((root) => git.worktrees(root)),
+    defaultBranch: once((root) => defaultBranch(git, root)),
+    originState: once((root) => originState(git, root)),
   };
-  memory.followed ??= await gitFolder(repository).catch(() => undefined);
+  memory.followed ??= await git.sharedFolder(repository).catch(() => undefined);
   const sources = await Promise.all(
     [...projects].map(async ([id, { name, git: isGit, handles }]) => {
       const enabled = active.has(id);
       const local = enabled && isGit && isAbsolute(id);
       const { value: origin, failed: unread } = local
-        ? await recall(memory.origins, id, () => readOrigin(id))
+        ? await recall(memory.origins, id, () => readOrigin(git, id))
         : { value: undefined, failed: false };
       const matches = [...workspaces].filter(([, w]) => w.root === id);
       const project: SourceProject = {
@@ -526,54 +518,10 @@ export const sourceRef = (
 };
 
 // Changes when Git fetches or pushes a branch of origin.
-export const originState = async (cwd: string) =>
+const originState = async (git: Git, cwd: string) =>
   createHash("sha1")
-    .update(
-      await git(
-        cwd,
-        "for-each-ref",
-        "--format=%(objectname) %(refname)",
-        "refs/remotes/origin",
-      ),
-    )
+    .update(await git.originBranches(cwd))
     .digest("base64");
-
-export type Worktrees = Map<
-  string,
-  { branch: string; head: string; main: boolean; locked: boolean }
->;
-
-// The first worktree that Git lists is the main checkout.
-export async function worktrees(cwd: string) {
-  const { stdout } = await execute(
-    "git",
-    ["worktree", "list", "--porcelain", "-z"],
-    { ...options, cwd },
-  );
-  const found: Worktrees = new Map();
-  const entry = (main: boolean) => ({
-    branch: "",
-    head: "",
-    main,
-    locked: false,
-  });
-  let current = entry(true);
-  let path = "";
-  for (const field of stdout.split("\0")) {
-    if (field.startsWith("worktree ")) {
-      current = entry(!path);
-      path = field.slice("worktree ".length);
-      found.set(path, current);
-    }
-    // A bare repository has no files of its own.
-    if (field === "bare") found.delete(path);
-    if (/^locked\b/.test(field)) current.locked = true;
-    if (field.startsWith("HEAD ")) current.head = field.slice("HEAD ".length);
-    if (field.startsWith("branch refs/heads/"))
-      current.branch = field.slice("branch refs/heads/".length);
-  }
-  return found;
-}
 
 export async function describeAgents(
   catalog: Catalog,
@@ -636,104 +584,47 @@ export async function describeAgents(
 }
 
 // Null when origin/HEAD is not set. Rejects when Git does not answer.
-export async function defaultBranch(cwd: string) {
-  const base = await git(
-    cwd,
-    ...["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"],
-  ).catch((error) => {
-    // Git has this code for a name that does not exist.
-    if (error.code === 1) return "";
+export const defaultBranch = (git: Git, cwd: string) =>
+  git.defaultBranch(cwd).catch(() => {
     throw new NotStarted(
       "Git could not read the default branch of the project, so Ducky started nothing. Try again.",
       true,
     );
   });
-  return base.startsWith("origin/") ? base : null;
-}
 
 // Brings the default branch up to date with GitHub, so that a new worktree has
 // the latest merge. Rejects when GitHub does not answer.
 export async function fetchDefault(
+  git: Git,
   cwd: string,
 ): Promise<{ base: string } | { reason: string }> {
-  const base = await defaultBranch(cwd);
+  const base = await defaultBranch(git, cwd);
   if (!base) return { reason: "Set origin/HEAD before launching a worktree." };
-  const remote = {
-    ...options,
-    cwd,
-    timeout: 30_000,
-    // Nobody is there to type a password.
-    env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
-  };
-  const { stdout } = await execute(
-    "git",
-    ["ls-remote", "--symref", "origin", "HEAD"],
-    remote,
-  );
-  const current = stdout.match(/^ref: refs\/heads\/(\S+)\tHEAD$/m)?.[1];
+  const current = await git.remoteDefault(cwd);
   if (!current) throw Error("GitHub named no default branch");
   if ("origin/" + current !== base)
     return {
       reason: `The default branch is ${current} on GitHub, but origin/HEAD is ${base} on this Mac. Run git remote set-head origin --auto in the project.`,
     };
-  await execute(
-    "git",
-    [
-      "fetch",
-      "--no-tags",
-      "--no-write-fetch-head",
-      "--no-recurse-submodules",
-      "origin",
-      `+refs/heads/${current}:refs/remotes/${base}`,
-    ],
-    { ...remote, timeout: 120_000 },
-  );
+  await git.fetchBranch(cwd, current);
   return { base };
 }
 
-export const contains = (cwd: string, branch: string, commit: string) =>
-  git(cwd, "merge-base", "--is-ancestor", commit, branch).then(
-    () => true,
-    () => false,
-  );
-
-export const hasBranch = async (cwd: string, branch: string) =>
-  !!(await git(cwd, "for-each-ref", "refs/heads/" + branch));
-
 // The default branch, or null without one. Gets its latest commit first, if origin
 // answers.
-export async function startBranch(cwd: string): Promise<string | null> {
-  const base = await defaultBranch(cwd);
+export async function startBranch(
+  git: Git,
+  cwd: string,
+): Promise<string | null> {
+  const base = await defaultBranch(git, cwd);
   if (!base) return null;
   const branch = base.slice("origin/".length);
-  const ref = "refs/remotes/origin/" + branch;
-  await execute(
-    "git",
-    [
-      ...["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "origin"],
-      `+refs/heads/${branch}:${ref}`,
-    ],
-    {
-      ...options,
-      cwd,
-      timeout: 60_000,
-      env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
-    },
-  ).catch(() => {});
-  return git(cwd, "rev-parse", "--verify", ref + "^{commit}").then(
+  await git.refreshBranch(cwd, branch).catch(() => {});
+  return git.commitAt(cwd, "refs/remotes/" + base).then(
     () => branch,
     () => null,
   );
 }
 
-export const uncommitted = (cwd: string) =>
-  git(
-    expandHome(cwd),
-    "--no-optional-locks",
-    "status",
-    "--porcelain",
-    "--untracked-files=normal",
-  );
-
-export const cleanCheckout = async (cwd: string) =>
-  (await uncommitted(cwd).catch(() => null)) === "";
+export const cleanCheckout = async (git: Git, cwd: string) =>
+  (await git.uncommitted(expandHome(cwd)).catch(() => null)) === "";

@@ -19,7 +19,7 @@ import { createOrca } from "./orchestrators/orca.ts";
 import { createPaseo } from "./orchestrators/paseo.ts";
 import { createDucky } from "./server.ts";
 import { createFindings } from "./sources/findings.ts";
-import { createSources } from "./sources/index.ts";
+import { sourcesOf } from "./sources/sources.fixture.ts";
 import { type Outcome } from "./sources/outcomes.ts";
 
 process.env.PASEO_HOME = folder("paseo-home");
@@ -379,7 +379,7 @@ export async function serve(t: TestContext, f: Fixture, publicOrigin?: string) {
         if (!f.state.commenter) throw Error("secret");
         return f.state.commenter;
       },
-      readBranch: createSources(f.github.run).readBranch,
+      readBranch: sourcesOf(f.github.run).readBranch,
       readTrace: async () => "",
     },
     publicOrigin,

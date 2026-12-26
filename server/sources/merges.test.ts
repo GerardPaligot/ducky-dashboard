@@ -1,7 +1,7 @@
 import "../fixture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createSources } from "./index.ts";
+import { sourcesOf } from "./sources.fixture.ts";
 
 const commit = "c".repeat(40);
 
@@ -15,7 +15,7 @@ test("Reading a merge asks GitHub each time and refuses another repository", asy
     mergeCommit: { oid: commit },
   };
   let reads = 0;
-  const { readMerge } = createSources(async () => {
+  const { readMerge } = sourcesOf(async () => {
     reads++;
     return row;
   });
@@ -31,7 +31,7 @@ test("Reading a merge asks GitHub each time and refuses another repository", asy
 
 test("Only an issue closed as completed counts as finished work", async () => {
   const read = async (state: string, stateReason: string | null) => {
-    const { readTaskDetail } = createSources(async (_, args) =>
+    const { readTaskDetail } = sourcesOf(async (_, args) =>
       args[0] === "api"
         ? { login: "owner" }
         : {

@@ -1,4 +1,5 @@
-import { type Origin, type Worktrees } from "./index.ts";
+import { type Worktrees } from "../git.ts";
+import { type Origin } from "./index.ts";
 
 interface Kept<T> {
   value: T;
