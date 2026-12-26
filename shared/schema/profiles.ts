@@ -79,9 +79,21 @@ export const profiles = [
     label: "PR simplifier",
     job: "Simplify a pull request",
     bot: "Simplifier",
-    picture: "rat",
+    picture: "worm",
     description:
       "Find the code to remove from the pull request, without changing the pull request itself.",
+    requiresPR: true,
+    edits: false,
+    review: "posts",
+  },
+  {
+    id: "tester",
+    label: "PR tester",
+    job: "Test a pull request",
+    bot: "Tester",
+    picture: "rat",
+    description:
+      "Use the product, try each success criterion and report what fails, without editing code.",
     requiresPR: true,
     edits: false,
     review: "posts",
@@ -165,11 +177,3 @@ export type ProfileId = (typeof profiles)[number]["id"];
 export const profileOf = (id: ProfileId) => profiles.find((p) => p.id === id)!;
 
 export const canPost = (id: ProfileId) => profileOf(id).review === "posts";
-
-// The reviews that need a bot. When the project has one, a pull request shows `button`.
-// `forks` is false when the agent must not run the code of a pull request from a fork.
-export const botReviews: { job: ProfileId; button: string; forks: boolean }[] =
-  [
-    { job: "perf-reviewer", button: "Review performance", forks: true },
-    { job: "simplifier", button: "Simplify PR", forks: false },
-  ];

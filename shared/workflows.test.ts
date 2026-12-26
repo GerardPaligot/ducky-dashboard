@@ -285,6 +285,23 @@ test("A performance reviewer that posts sends its findings to the fix", () => {
   assert.equal(next.fix!.profile, "findings-fixer");
 });
 
+test("A tester works next to a reviewer, and its findings go to the fix", () => {
+  const testing = bot(5, "tester", { comments: true });
+  const next = steps(saved({ review: [reviewer.id, testing.id] }), [
+    reviewer,
+    testing,
+  ]);
+  assert.deepEqual(
+    next.review!.map((r) => r.profile),
+    ["reviewer", "tester"],
+  );
+  assert.match(
+    next.review![1].prompt,
+    /success criteria from the task[\s\S]*You may publish[\s\S]*criteria were not tested/,
+  );
+  assert.equal(next.fix!.profile, "findings-fixer");
+});
+
 test("A trigger says why it refuses a bot", () => {
   assert.equal(misfit("review", reviewer), undefined);
   assert.equal(misfit("fix", fixer), undefined);
@@ -294,9 +311,10 @@ test("A trigger says why it refuses a bot", () => {
   // Every job that can post its findings fits, so not Interrogate.
   assert.equal(misfit("review", bot(5, "perf-reviewer")), undefined);
   assert.equal(misfit("review", bot(5, "simplifier")), undefined);
+  assert.equal(misfit("review", bot(5, "tester")), undefined);
   assert.equal(
     misfit("review", bot(5, "challenger")),
-    "“A pull request opens” needs a bot with the job “Review a pull request”, “Review performance” or “Simplify a pull request”. The job of Bot 5 is “Challenge a design or a change”.",
+    "“A pull request opens” needs a bot with the job “Review a pull request”, “Review performance”, “Simplify a pull request” or “Test a pull request”. The job of Bot 5 is “Challenge a design or a change”.",
   );
 });
 

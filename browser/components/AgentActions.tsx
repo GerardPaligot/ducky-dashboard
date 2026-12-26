@@ -3,10 +3,10 @@ import { useDucky } from "../lib/ducky.ts";
 import { projectProblem, reusableAgents, type Entry } from "../lib/work.ts";
 import { Reason } from "./ui.tsx";
 import { botsOf } from "../../shared/bots.ts";
-import { acceptsFork, canFixFeedback } from "../../shared/launch.ts";
+import { canFixFeedback } from "../../shared/launch.ts";
 import { taskIds } from "../../shared/links.ts";
 import { type Plan } from "../../shared/schema/plans.ts";
-import { botReviews, type ProfileId } from "../../shared/schema/profiles.ts";
+import { type ProfileId } from "../../shared/schema/profiles.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
@@ -15,6 +15,7 @@ import {
   orchestratorId,
   orchestratorNames,
 } from "../../shared/schema/tools.ts";
+import { refusesFork } from "../../shared/testing.ts";
 
 type Source = Extract<Entry, { kind: "PR" | "Agent" }>;
 
@@ -34,6 +35,15 @@ export type Draft = {
 export const feedback =
   "The agent reads the latest PR comments and applies valid fixes. It can push to the PR branch only if verification passes. Then it can answer and resolve robot comments with your GitHub account. It never answers a person.";
 
+// The reviews of a pull request. One that is not always there needs a bot with its job.
+const reviewButtons: { job: ProfileId; label: string; always?: true }[] = [
+  { job: "reviewer", label: "Review PR", always: true },
+  { job: "challenger", label: "Interrogate", always: true },
+  { job: "perf-reviewer", label: "Review performance" },
+  { job: "simplifier", label: "Simplify PR" },
+  { job: "tester", label: "Test PR" },
+];
+
 export function ReviewButtons({
   project,
   pr,
@@ -47,37 +57,21 @@ export function ReviewButtons({
 }) {
   const { data } = useDucky();
   const bots = botsOf(data.bots, project.sourceId);
-  const offered = botReviews.filter(
-    ({ job }) => bots.some((b) => b.job === job) && acceptsFork(job, pr),
-  );
-  return (
-    <>
+  return reviewButtons
+    .filter(
+      ({ job, always }) =>
+        (always || bots.some((b) => b.job === job)) && !refusesFork(job, pr),
+    )
+    .map(({ job, label }) => (
       <button
+        key={job}
         className="secondary"
         disabled={disabled}
-        onClick={() => start("reviewer")}
+        onClick={() => start(job)}
       >
-        Review PR
+        {label}
       </button>
-      <button
-        className="secondary"
-        disabled={disabled}
-        onClick={() => start("challenger")}
-      >
-        Interrogate
-      </button>
-      {offered.map(({ job, button }) => (
-        <button
-          key={job}
-          className="secondary"
-          disabled={disabled}
-          onClick={() => start(job)}
-        >
-          {button}
-        </button>
-      ))}
-    </>
-  );
+    ));
 }
 
 export function AgentActions({

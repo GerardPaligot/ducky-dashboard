@@ -31,7 +31,6 @@ import {
   type Entry,
 } from "../lib/work.ts";
 import {
-  acceptsFork,
   canFixFeedback,
   globalPrompt,
   lacksInstructions,
@@ -64,6 +63,11 @@ import {
   type OrchestratorId,
 } from "../../shared/schema/tools.ts";
 import { worktreeOffer } from "../../shared/schema/worktrees.ts";
+import {
+  forkRefused,
+  refusesFork,
+  testsProduct,
+} from "../../shared/testing.ts";
 
 type AgentProps = {
   data: Snapshot;
@@ -233,9 +237,9 @@ export function NewAgent(props: AgentProps) {
   const unsafePR =
     pr &&
     (((profile === "review-fixer" || fixing) && !canFixFeedback(pr)) ||
-      (profile && !acceptsFork(profile, pr)) ||
       (sourcePR && sourcePR.headRefOid !== pr.headRefOid) ||
       (fixing && sourcePR?.baseRefName !== pr.baseRefName));
+  const fork = pr && refusesFork(profile, pr);
   const [later, setLater] = useState(!!plan);
   const plannable = !!project && !reuse && (!profile || canPlan(profile));
   // A planned agent always gets a new worktree.
@@ -363,6 +367,7 @@ export function NewAgent(props: AgentProps) {
     prompt.length > limit ||
     (project && !sourcePR && (!task || detail.isPending)) ||
     unsafePR ||
+    fork ||
     author.isFetching ||
     offer.isFetching ||
     (posting && !comments) ||
@@ -407,7 +412,9 @@ export function NewAgent(props: AgentProps) {
             ? ""
             : profile === "review-fixer"
               ? "Address feedback on "
-              : "Review "}
+              : testsProduct(profile)
+                ? "Test "
+                : "Review "}
           #{sourcePR.number} · {sourcePR.title}
         </strong>
       )}
@@ -585,6 +592,7 @@ export function NewAgent(props: AgentProps) {
         {!sourcePR && unsafePR && (
           <p role="alert">Choose a verified PR branch in this repository.</p>
         )}
+        {fork && <p role="alert">{forkRefused}</p>}
         {task && number && !pr && (
           <p role="alert">This PR is unavailable. Select another PR.</p>
         )}

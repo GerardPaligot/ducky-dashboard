@@ -308,7 +308,7 @@ try {
   await button("New agent").click();
   await choose("Trimmer");
   await number.selectOption("7");
-  await dialog.getByText("Choose a verified PR branch in this").waitFor();
+  await dialog.getByText("it cannot start for a fork").waitFor();
   assert(await button("Launch agent").isDisabled());
   console.log("a pull request from a fork cannot be simplified");
   // The live page sends the approved plan, and an unsure one never starts again.

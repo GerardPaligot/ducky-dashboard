@@ -92,16 +92,39 @@ await proveDemo(async (demo) => {
     assert.match(text, /dstack:interrogate Review[\s\S]*origin\/develop/);
     assert(await button("Launch agent").isEnabled());
   }
+  // The pictures show the method, which is below the lines about the pull request.
+  async function showMethod(name) {
+    const setTheme = (theme) =>
+      page.evaluate((value) => {
+        document.documentElement.dataset.theme = value;
+      }, theme);
+    assert(await button("Launch agent").isEnabled());
+    await page.locator(".toast").waitFor({ state: "hidden" });
+    await preview.evaluate((el) => (el.scrollTop = 150));
+    await preview.scrollIntoViewIfNeeded();
+    await shot(name + "-light");
+    await narrow();
+    await preview.scrollIntoViewIfNeeded();
+    assert(await fits(dialog));
+    await shot(name + "-phone");
+    await wide();
+    await setTheme("dark");
+    await preview.scrollIntoViewIfNeeded();
+    await shot(name + "-dark");
+    await setTheme("light");
+    await button("Cancel").click();
+  }
   const names = await dialog
     .locator(".task-pr")
     .first()
     .getByRole("button")
     .allInnerTexts();
-  assert.deepEqual(names.slice(1, 5), [
+  assert.deepEqual(names.slice(1, 6), [
     "Review PR",
     "Interrogate",
     "Review performance",
     "Simplify PR",
+    "Test PR",
   ]);
   // Its only bot is chosen, and the preview has the whole method.
   await button("Review performance").first().click();
@@ -115,26 +138,7 @@ await proveDemo(async (demo) => {
     await preview.innerText(),
     /pull\/8431 at a{40}[\s\S]*Read the base branch[\s\S]*Compare their merge base[\s\S]*Give the number in each finding[\s\S]*at least 5 runs[\s\S]*Keep a suspicion[\s\S]*Without a proven slowdown[\s\S]*You may publish one thing/,
   );
-  assert(await button("Launch agent").isEnabled());
-  // The pictures show the method, which is below the lines about the pull request.
-  await page.locator(".toast").waitFor({ state: "hidden" });
-  await preview.evaluate((el) => (el.scrollTop = 150));
-  await preview.scrollIntoViewIfNeeded();
-  await shot("review-performance-light");
-  await narrow();
-  await preview.scrollIntoViewIfNeeded();
-  assert(await fits(dialog));
-  await shot("review-performance-phone");
-  await wide();
-  await page.evaluate(() => {
-    document.documentElement.dataset.theme = "dark";
-  });
-  await preview.scrollIntoViewIfNeeded();
-  await shot("review-performance-dark");
-  await page.evaluate(() => {
-    document.documentElement.dataset.theme = "light";
-  });
-  await button("Cancel").click();
+  await showMethod("review-performance");
   await button("Simplify PR").first().click();
   assert.equal(
     await bot.locator("option:checked").innerText(),
@@ -146,16 +150,20 @@ await proveDemo(async (demo) => {
     await preview.innerText(),
     /pull\/8431 at a{40}[\s\S]*Read the description of the pull request[\s\S]*Try each idea there[\s\S]*Never post more than five[\s\S]*You may publish one thing/,
   );
-  assert(await button("Launch agent").isEnabled());
-  await preview.evaluate((el) => (el.scrollTop = 150));
-  await preview.scrollIntoViewIfNeeded();
-  await shot("simplify-light");
-  await narrow();
-  await preview.scrollIntoViewIfNeeded();
-  assert(await fits(dialog));
-  await shot("simplify-phone");
-  await wide();
-  await button("Cancel").click();
+  await showMethod("simplify");
+  // The test has its method before the instructions of its bot, which say how to start.
+  await button("Test PR").first().click();
+  assert.equal(
+    await bot.locator("option:checked").innerText(),
+    "Tester · Test a pull request",
+  );
+  await dialog.getByText("sample-owner will post the comments").waitFor();
+  await dialog.getByText(/Prompt preview/).click();
+  assert.match(
+    await preview.innerText(),
+    /pull\/8431 at a{40}[\s\S]*Take the success criteria from the task[\s\S]*Use only test data[\s\S]*You may publish one thing[\s\S]*If criteria were not tested[\s\S]*Start a new emulator with `scripts\/emulator --test-data`/,
+  );
+  await showMethod("test-pr");
   // Nobody requested changes, but two comments are open.
   await dialog.getByText("2 unresolved comments", { exact: true }).waitFor();
   await button("Address feedback").click();
@@ -182,6 +190,11 @@ await proveDemo(async (demo) => {
   await dialog.getByText("2 unresolved comments", { exact: true }).waitFor();
   await button("Review performance").waitFor();
   await button("Simplify PR").waitFor();
+  // The heading names what this job does.
+  await button("Test PR").click();
+  await dialog.getByText(/^Test #8431 · /).waitFor();
+  await button("Cancel").click();
+  await button("Test PR").waitFor();
   await shot("pr-reviews-light");
   await narrow();
   await shot("pr-reviews-mobile");
@@ -233,4 +246,5 @@ await proveDemo(async (demo) => {
   await button("Review PR").first().waitFor();
   assert.equal(await button("Review performance").count(), 0);
   assert.equal(await button("Simplify PR").count(), 0);
+  assert.equal(await button("Test PR").count(), 0);
 });

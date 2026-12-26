@@ -1004,6 +1004,30 @@ test("A plan never shares a worktree, and a started one cannot be cancelled", as
   assert.equal(late.status, 409);
 });
 
+test("A test of a pull request can be planned, unless it comes from a fork", async (t) => {
+  const w = await world(t);
+  const pull = {
+    ...{ number: 9, title: "Fix", branch: "fix", baseRefName: "main" },
+    url: "https://github.com/example/app/pull/9",
+    ...{ headRefOid: "b".repeat(40), review: "changes" as const },
+    taskId: "example/app#1",
+  };
+  const request = w.approved({
+    ...{ prNumber: 9, revision: pull.headRefOid, profile: "tester" },
+  });
+  const create = () =>
+    w.post("/api/plans", { type: "create", request, condition: onAgent });
+  w.state.openPR = { ...pull, isCrossRepository: true };
+  const refused = await create();
+  assert.equal(refused.status, 409);
+  assert.match(refused.body.error, /cannot start for a fork/);
+  w.state.openPR = { ...pull, isCrossRepository: false };
+  assert.equal((await create()).status, 200);
+  w.finish();
+  await w.observe();
+  assert.equal(w.state.started.length, 1);
+});
+
 test("A task source that is down does not end a plan for a pull request", async (t) => {
   const w = await world(t);
   const url = "https://github.com/example/app/pull/9";

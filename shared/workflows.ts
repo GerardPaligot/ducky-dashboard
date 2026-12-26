@@ -92,10 +92,11 @@ export const firstWorkflow = (sourceId: string): Workflow => ({
 export const workflowOf = (workflows: Workflow[] = [], sourceId: string) =>
   workflows.find((w) => w.sourceId === sourceId) ?? firstWorkflow(sourceId);
 
-export const jobNames = (jobs: ProfileId[]) =>
-  new Intl.ListFormat("en-GB", { type: "disjunction" }).format(
-    jobs.map((job) => `“${profileOf(job).job}”`),
-  );
+export function jobNames(jobs: ProfileId[]) {
+  const names = jobs.map((job) => `“${profileOf(job).job}”`);
+  const last = names.splice(-2).join(" or ");
+  return [...names, last].join(", ");
+}
 
 // Why a trigger refuses a bot.
 export function misfit(id: TriggerId, bot: Pick<Bot, "name" | "job">) {

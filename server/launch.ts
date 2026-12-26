@@ -3,7 +3,6 @@ import { isDeepStrictEqual } from "node:util";
 import { botProblem } from "../shared/bots.ts";
 import { isFixing } from "../shared/conflicts.ts";
 import {
-  acceptsFork,
   accountFor,
   authorReasons,
   canFixFeedback,
@@ -33,6 +32,7 @@ import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { taskContext } from "../shared/schema/tasks.ts";
 import { orchestratorNames, providerNames } from "../shared/schema/tools.ts";
 import { taskErrors, taskLabel } from "../shared/tasks.ts";
+import { forkRefused, refusesFork } from "../shared/testing.ts";
 import { canFollow, stepsAfter, workflowOf } from "../shared/workflows.ts";
 import { expandHome } from "./config.ts";
 import { accessTo, findLinked } from "./linked.ts";
@@ -537,11 +537,6 @@ export async function launch(
       stale,
       "Refresh the project and check the pull request revision.",
     );
-  if (pr && !acceptsFork(profile, pr))
-    return error(
-      409,
-      "This job runs the code of the pull request, so it cannot start on one from a fork.",
-    );
   if (
     (profile === "review-fixer" || findings) &&
     (!revision || !pr || !canFixFeedback(pr))
@@ -555,6 +550,7 @@ export async function launch(
       409,
       "A fix of conflicts requires a current head branch in this repository.",
     );
+  if (pr && refusesFork(profile, pr)) return error(409, forkRefused);
   // A child that Ducky could not read would be missing from the prompt.
   const partial = data.errors[taskErrors[project.tasks.tracker]];
   if (

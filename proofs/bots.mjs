@@ -7,7 +7,7 @@ const setTheme = (page, name) =>
     document.documentElement.dataset.theme = value;
   }, name);
 
-// The demo has a project with six bots, and one without.
+// The demo has a project with seven bots, and one without.
 await proveDemo(async (demo) => {
   const { page, base, map, dialog, button, field, tabs, shot } = demo;
   const { narrow, wide, fits, preview, model, reasoning } = demo;
@@ -40,6 +40,7 @@ await proveDemo(async (demo) => {
     "Performance improver",
     "Performance reviewer",
     "Simplifier",
+    "Tester",
   ]);
   await map.getByText(/without memory of the others/).waitFor();
   const implementer = rows.filter({ hasText: "Implement a task" }).first();
@@ -156,7 +157,7 @@ await proveDemo(async (demo) => {
   await views("review-form", dialog);
   await field("Job").selectOption({ label: "Simplify a pull request" });
   assert.equal(await name.inputValue(), "Simplifier");
-  assert(await dialog.getByRole("radio", { name: "rat" }).isChecked());
+  assert(await dialog.getByRole("radio", { name: "worm" }).isChecked());
   await says(
     "Find the code to remove from the pull request, without changing the pull request itself.",
   );
@@ -165,6 +166,24 @@ await proveDemo(async (demo) => {
   await field("Job").selectOption({ label: "Review performance" });
   await button("Create bot").click();
   await rows.getByText("Performance reviewer").waitFor();
+  // Only the bot that tests must know how to start the app.
+  await button("New bot").click();
+  const hint = dialog.getByText(
+    "If the project does not explain how to start the app with test data, write it here.",
+  );
+  assert.equal(await hint.count(), 0);
+  await field("Job").selectOption({ label: "Test a pull request" });
+  assert.equal(await name.inputValue(), "Tester");
+  assert(await dialog.getByRole("radio", { name: "rat" }).isChecked());
+  await says(
+    "Use the product, try each success criterion and report what fails, without editing code.",
+  );
+  assert(await posting.isChecked());
+  await hint.waitFor();
+  await page.locator(".toast").waitFor({ state: "hidden" });
+  await views("test-form", dialog);
+  await button("Create bot").click();
+  await rows.getByText("Tester").waitFor();
   // A task without a pull request leaves one bot, so it is chosen.
   await tabs.getByText("Tasks").click();
   await map.getByText("Paste text without its style").click();
@@ -246,6 +265,7 @@ await prove(async (tools) => {
     models: [opus],
     orchestrators: ["paseo", "orca"],
     posts: [],
+    prs: [],
     snapshots: 0,
   });
   let server = usual();
@@ -257,7 +277,7 @@ await prove(async (tools) => {
   };
   const overview = () => ({
     agents: [],
-    prs: [],
+    prs: server.prs,
     issues: [],
     tasks: [task],
     errors: {},
@@ -319,7 +339,7 @@ await prove(async (tools) => {
         json: { account: "sample-owner", audience: "private" },
       });
     if (pathname.includes("/tasks/"))
-      return route.fulfill({ json: { task, prs: [] } });
+      return route.fulfill({ json: { task, prs: server.prs } });
     if (pathname === "/api/snapshot") server.snapshots++;
     return route.fulfill({ json: overview() });
   };
@@ -478,6 +498,43 @@ await prove(async (tools) => {
   await other.locator(".project-tabs").getByText("Bots").click();
   await other.locator(".row.bot").getByText("Implementer").waitFor();
   await other.close();
+
+  // A test runs the code of the pull request, so a fork has no button and no start.
+  const pull = (isCrossRepository) => ({
+    ...{ number: 7, title: "Sample change", branch: "topic", taskId: "42" },
+    ...{ url: "https://github.com/example/app/pull/7", review: "pending" },
+    ...{ baseRefName: "main", headRefOid: "a".repeat(40), isCrossRepository },
+  });
+  const team = [
+    bot(root, "Tester", { job: "tester", picture: "rat", settings }),
+    bot(root, "Reviewer", { job: "reviewer", settings }),
+  ];
+  const refusal = dialog.getByText(
+    "This job runs the code of the pull request, so it cannot start for a fork.",
+  );
+  await go("#projects/" + id + "/tasks/42", { bots: team, prs: [pull(true)] });
+  await button("Review PR").waitFor();
+  assert.equal(await button("Test PR").count(), 0);
+  await button("New agent").click();
+  await pickBot("Tester");
+  await dialog.getByLabel(/^Pull request/).selectOption("7");
+  await refusal.waitFor();
+  assert.equal(await dialog.getByRole("alert").count(), 1);
+  assert(await launch.isDisabled());
+  await narrow();
+  assert(await fits(dialog));
+  await refusal.scrollIntoViewIfNeeded();
+  await shot("test-fork-phone");
+  await wide();
+  await pickBot("Reviewer");
+  await refusal.waitFor({ state: "detached" });
+  await launch.click({ trial: true });
+  await go("#projects/" + id + "/tasks/42", { bots: team, prs: [pull(false)] });
+  await button("Test PR").click();
+  await launch.click();
+  await page.getByText("Agent launched").waitFor();
+  assert.equal(server.posts[0][1].profile, "tester");
+  assert.equal(server.posts[0][1].prNumber, 7);
 
   // A run outside the project uses the bots of the project of its task.
   await go("#open/Task%3A42");

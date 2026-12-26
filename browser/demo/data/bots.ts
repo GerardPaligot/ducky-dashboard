@@ -60,10 +60,18 @@ const team: Omit<Bot, "id" | "sourceId" | "comments">[] = [
   },
   {
     name: "Simplifier",
-    picture: "rat",
+    picture: "worm",
     job: "simplifier",
     settings: { orchestrator: "paseo", account: "claude", provider: "claude" },
     instructions: "",
+  },
+  {
+    name: "Tester",
+    picture: "rat",
+    job: "tester",
+    settings: { orchestrator: "paseo", account: "claude", provider: "claude" },
+    instructions:
+      "Start a new emulator with `scripts/emulator --test-data`, then install the debug build.",
   },
 ];
 
