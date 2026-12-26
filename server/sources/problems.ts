@@ -49,6 +49,13 @@ export class LimitReached extends Error {
   }
 }
 
+// GitHub still answers for the old name of a repository, but with its new one.
+export class RepositoryRenamed extends Error {
+  constructor() {
+    super("Repository renamed");
+  }
+}
+
 const said = (error: unknown) =>
   error instanceof Error && "stderr" in error ? String(error.stderr) : "";
 
@@ -95,6 +102,11 @@ const isAnswer = (error: unknown) =>
   /Asana API returned HTTP 40[34]\b|could not resolve to an? (?!repository)|has disabled issues/i.test(
     said(error),
   );
+
+// The service answered that this account cannot read it, or not with this name. It will
+// say so each time, so it is no outage.
+export const isRefused = (service: Service, error: unknown) =>
+  error instanceof RepositoryRenamed || reasonOf(error, service) === "denied";
 
 const clock = (time: number) =>
   new Date(time).toLocaleTimeString("en-GB", {
@@ -175,6 +187,8 @@ export function createFailureLog(
   const line = (service: Service, text: string) =>
     write(`${new Date().toISOString()} ${service} · ${text}\n`);
   return {
+    // Something else that the owner may have to explain later.
+    note: (text: string) => write(`${new Date().toISOString()} ${text}\n`),
     // `key` names the read, to know when the same one works again.
     failed(service: Service, key: string, error: unknown, ms: number) {
       if (error instanceof Refusal) return;

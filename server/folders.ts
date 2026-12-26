@@ -14,6 +14,7 @@ import {
   execute,
   options,
   readOrigin,
+  repositoryIn,
   real,
   worktrees,
   type Catalog,
@@ -123,9 +124,11 @@ export async function examine(
   if (find(known)?.unread) throw new Refusal(502, unreadOrigin + " Try again.");
   const { root, moved } = await findMain(await findFolder(home, given));
   await checkReach(root);
-  const { repository } = await readOrigin(root).catch(() => {
-    throw new Refusal(502, unreadOrigin + " Try again.");
-  });
+  const repository = repositoryIn(
+    await readOrigin(root).catch(() => {
+      throw new Refusal(502, unreadOrigin + " Try again.");
+    }),
+  );
   if (!repository)
     throw new Refusal(
       400,

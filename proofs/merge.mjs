@@ -23,10 +23,23 @@ function viewsOf({ page, map, dialog, shot, wide, narrow, fits }) {
   };
 }
 
+// The card that offers to remove what a merge left.
+const offerOf = (page, name) =>
+  page.getByRole("status").filter({ hasText: name + " is merged" });
+
+// The card, the toast and the bar of the selection are all readable.
+async function apart(...parts) {
+  const boxes = await Promise.all(parts.map((part) => part.boundingBox()));
+  for (const [i, a] of boxes.entries())
+    for (const b of boxes.slice(i + 1))
+      assert(a.y + a.height <= b.y || b.y + b.height <= a.y);
+}
+
 const closed = (dialog) => dialog.waitFor({ state: "hidden" });
 
 await proveDemo(async (demo) => {
   const { page, base, map, dialog, nav, button, card, openTask, shot } = demo;
+  const { wide, narrow } = demo;
   const views = viewsOf(demo);
   const pull = (text) => map.locator(".pull").filter({ hasText: text });
   const mergeOf = (name) => button("Merge " + name);
@@ -116,6 +129,46 @@ await proveDemo(async (demo) => {
   await closed(dialog);
   assert.equal(await pull("#8428").count(), 0);
 
+  // The merge does not wait for the check that finds what it left.
+  const offer = offerOf(page, "android #8428");
+  const cleanUp = offer.getByRole("button", { name: "Remove its worktrees" });
+  assert.equal(await offer.count(), 0);
+  await offer.getByText("1 worktree to remove").waitFor();
+  await views("offer", pull("#8421"));
+  // It follows the owner to the other pages, away from the bar of a selection.
+  await button("Worktrees").click();
+  await map
+    .getByLabel("Compare two ways to search in notes", { exact: true })
+    .check();
+  const bar = map.locator(".confirm");
+  await bar.getByText("1 selected").waitFor();
+  await apart(offer, bar);
+  await narrow();
+  await apart(offer, bar);
+  await shot("offer-selection-mobile");
+  await wide();
+  // It opens the page with only the ones of the pull request, and the ready ones
+  // selected. The others say why they stay.
+  await cleanUp.click();
+  const only = map.getByText("Only the worktrees of the pull request #8428");
+  await only.waitFor();
+  assert.equal(await offer.count(), 0);
+  assert.equal(await map.locator(".worktree b").count(), 2);
+  assert(
+    await map
+      .getByLabel("Review privacy controls", { exact: true })
+      .isChecked(),
+  );
+  await bar.getByText("1 selected · 1.2 GB").waitFor();
+  const others = map.locator(".section").filter({ hasText: "Needs a look" });
+  await others.getByText("Migrate privacy settings to Compose").waitFor();
+  await others.getByText("3 files are not committed.").waitFor();
+  await views("offer-list");
+  // Nothing was removed. An address without a number gives the full list.
+  await page.evaluate(() => (location.hash = "#worktrees/pull/example"));
+  await map.getByText("Select all 5").waitFor();
+  assert.equal(await only.count(), 0);
+
   // The other one of the same repository starts with that method.
   await nav.getByRole("button", { name: "Attention" }).click();
   const waiting = card("Test tab restore on API 35");
@@ -142,7 +195,9 @@ await proveDemo(async (demo) => {
   await fact("2 unresolved comments").waitFor();
   await fact("Method").getByText("Squash and merge").waitFor();
   assert.equal(await dialog.getByRole("radio").count(), 0);
-  await dialog.getByText("The branch and its worktree stay.").waitFor();
+  await dialog
+    .getByText("The branch stays. Its worktrees stay until you")
+    .waitFor();
   await views("confirm-one");
   await confirm.click();
   await page.getByText("Demo · Merged notes #17").waitFor();
@@ -151,6 +206,25 @@ await proveDemo(async (demo) => {
   await dialog.getByText("Completed", { exact: false }).first().waitFor();
   await dialog.getByText("No linked open pull requests.").waitFor();
   await shot("task-merged");
+  // Both worktrees of the pull request. The task knows only the one of its author.
+  await button("Remove its worktrees").waitFor();
+  await page.keyboard.press("Escape");
+  await closed(dialog);
+  const found = offerOf(page, "notes #17");
+  await found.getByText("2 worktrees to remove").waitFor();
+  await found.getByRole("button", { name: "Remove its worktrees" }).click();
+  await closed(dialog);
+  await map.getByText("Only the worktrees of the pull request #17").waitFor();
+  const [own, review] = ["Search inside a note", "Review the search in a note"];
+  for (const name of [own, review])
+    assert(await map.getByLabel(name, { exact: true }).isChecked());
+  // The offer was used, so what the owner kept does not bring it back.
+  await map.getByLabel(review, { exact: true }).uncheck();
+  await button("Clean up 1 worktree").click();
+  await page.getByText("Demo · 1 of 1 worktree removed").waitFor();
+  await map.getByText("Removed", { exact: true }).waitFor();
+  await map.getByLabel(review, { exact: true }).waitFor();
+  assert.equal(await found.count(), 0);
 
   // The panel of a task outside its project.
   await page.goto(base + "/?demo&again");
@@ -165,6 +239,9 @@ await proveDemo(async (demo) => {
     .getByRole("heading", { name: "Migrate privacy settings to Compose" })
     .waitFor();
   assert.equal(await dialog.getByRole("button", { name: /^Merge/ }).count(), 0);
+  await page.keyboard.press("Escape");
+  await closed(dialog);
+  await offer.getByText("1 worktree to remove").waitFor();
 });
 
 // What the page sends, and what it does with each answer.
@@ -185,9 +262,10 @@ await prove(async (tools) => {
   });
   synthetic.errors = {};
   synthetic.prs = [pull(42), pull(43, { mine: false }), pull(44)];
-  const [first] = synthetic.prs;
+  const [first, , last] = synthetic.prs;
   const changed =
     "This pull request changed. Nothing was merged. Check it again.";
+  let opened = first;
   let head = "a".repeat(40);
   let reads = 0;
   const sent = [];
@@ -199,12 +277,13 @@ await prove(async (tools) => {
       return answers.shift()(route);
     }
     reads++;
-    assert.equal(new URL(request.url()).searchParams.get("url"), first.url);
+    const { url, number, title } = opened;
+    assert.equal(new URL(request.url()).searchParams.get("url"), url);
     return route.fulfill({
       json: {
-        url: first.url,
-        number: 42,
-        title: first.title,
+        url,
+        number,
+        title,
         head,
         base: "develop",
         commits: 1,
@@ -216,6 +295,39 @@ await prove(async (tools) => {
       },
     });
   });
+  // The worktrees of the pull requests, as the last check found them.
+  const worktree = (name, pr, more) => ({
+    id: "/work/" + name,
+    title: "Task " + name,
+    project: "Android",
+    sourceIds: ["/work/android"],
+    main: false,
+    branch: "topic/" + name,
+    head: "c".repeat(40),
+    group: "safe",
+    reason: "pr-merged",
+    removable: true,
+    kept: false,
+    agents: [],
+    pulls: [pr.url.toLowerCase()],
+    ...more,
+  });
+  const check = (checking, ...worktrees) => ({
+    list: { worktrees, errors: [] },
+    checking,
+    sizes: { sizes: {}, measuring: false },
+  });
+  // Ducky does not answer without one.
+  let checked;
+  await page.route("**/api/worktrees/check", (route) =>
+    checked ? route.fulfill({ json: checked }) : route.abort(),
+  );
+  const nextCheck = (event) =>
+    page.waitForEvent(event, {
+      predicate: (r) => r.url().endsWith("/api/worktrees/check"),
+    });
+  const offers = page.getByRole("status").filter({ hasText: "is merged" });
+  await page.clock.install();
   await page.goto(base + "/#pull%20requests");
   await button("Pull requests").click();
   await button("Merge #42").waitFor();
@@ -273,7 +385,10 @@ await prove(async (tools) => {
   await page.keyboard.press("Escape");
   assert(await dialog.isVisible());
   held.resolve();
+  // The check fails, and the merge is still done.
+  const failed = nextCheck("requestfailed");
   await page.getByText("Merged #42").waitFor();
+  await failed;
   await closed(dialog);
   await button("Merge #42").waitFor({ state: "hidden" });
   await button("Merge #44").waitFor();
@@ -286,4 +401,59 @@ await prove(async (tools) => {
       method: "rebase",
     })),
   );
+  assert.equal(await offers.count(), 0);
+  // An agent still works there, so there is nothing to offer yet.
+  const works = { group: "active", removable: false, reason: undefined };
+  checked = check(false, worktree("one", first, works));
+  const reading = nextCheck("requestfinished");
+  await page.clock.runFor(61000);
+  await reading;
+  assert.equal(await offers.count(), 0);
+  // It is done when a later check runs. The other one never offers what is not safe.
+  checked = check(
+    false,
+    worktree("one", first),
+    worktree("two", first, works),
+    // Nor what the owner keeps.
+    worktree("three", first, { kept: true }),
+    worktree("four", last),
+  );
+  await page.clock.runFor(61000);
+  await offerOf(page, "#42").getByText("1 worktree to remove").waitFor();
+
+  // What Ducky knew before this merge is not shown, not even while it checks again.
+  // The dialog of this merge is gone when Ducky answers.
+  await button("Merge #44").waitFor();
+  opened = last;
+  await button("Merge #44").click();
+  const merged = Promise.withResolvers();
+  answers.push(async (route) => {
+    await merged.promise;
+    checked = { ...checked, checking: true };
+    synthetic.prs = synthetic.prs.slice(0, 1);
+    return route.fulfill({ json: { ok: true } });
+  });
+  await button("Merge").click();
+  await button("Merging…").waitFor();
+  await page.evaluate(() => {
+    location.hash = "#worktrees";
+  });
+  await closed(dialog);
+  const during = nextCheck("requestfinished");
+  merged.resolve();
+  await page.getByText("Merged #44").waitFor();
+  await during;
+  // The first offer waits for its owner, one at a time.
+  await offerOf(page, "#42").waitFor();
+  assert.equal(await offers.count(), 1);
+  await offers.getByRole("button", { name: /^Dismiss/ }).click();
+  await offers.waitFor({ state: "detached" });
+  const still = nextCheck("requestfinished");
+  await page.clock.runFor(3000);
+  await still;
+  assert.equal(await offers.count(), 0);
+  checked = { ...checked, checking: false };
+  await page.clock.runFor(3000);
+  await offerOf(page, "#44").getByText("1 worktree to remove").waitFor();
+  await shot("offer-later");
 });

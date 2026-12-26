@@ -17,7 +17,6 @@ import {
   projectProblem,
   toolProblem,
 } from "../lib/work.ts";
-import { unavailableReasons } from "../../shared/schema/projects.ts";
 import { StepList } from "./NextSteps.tsx";
 import { Section, Status } from "./ui.tsx";
 
@@ -236,9 +235,7 @@ export function PlanDetails({
         )}
       </div>
       {!project && state.kind !== "unconfirmed" && (
-        <p className="muted">
-          Its project is unavailable. {gone && unavailableReasons[gone.reason]}
-        </p>
+        <p className="muted">Its project is unavailable. {gone?.detail}</p>
       )}
       {facts.map(
         ([name, value]) =>

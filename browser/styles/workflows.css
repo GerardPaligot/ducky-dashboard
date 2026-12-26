@@ -169,12 +169,19 @@ h4.any-time {
   color: var(--dim);
   font-size: 12px;
 }
-.dismiss-run {
+.run-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.run-actions button {
   font-size: 12px;
 }
-.session .dismiss-run {
+.session .run-actions {
   flex: none;
   margin-right: 16px;
+}
+.session .run-actions button {
   padding: 4px 8px;
 }
 .follow {
@@ -235,7 +242,7 @@ h4.any-time {
   }
 }
 @media (max-width: 670px) {
-  .session .dismiss-run {
+  .session .run-actions {
     margin: 0 10px 10px;
   }
 }

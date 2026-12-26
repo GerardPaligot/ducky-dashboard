@@ -15,6 +15,7 @@ export const activityKind = z.enum([
   "task-added",
   "plan-started",
   "plan-attention",
+  "project-missing",
   "workflow-ready",
   "workflow-stopped",
 ]);

@@ -1,49 +1,136 @@
 import {
+  keepPreviousData,
   useIsFetching,
   useMutation,
   useQuery,
   type UseQueryResult,
 } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { type LinkedProject } from "../../shared/schema/projects.ts";
 import {
+  isRemoving,
+  worktreeCheck,
   worktreeList,
-  worktreeRemoved,
+  worktreeRemoval,
+  worktreeRun,
   worktreeSizes,
   type Worktree,
+  type WorktreeCheck,
+  type WorktreeKeeping,
   type WorktreeList,
+  type WorktreePlace,
   type WorktreeReason,
   type WorktreeRemoval,
+  type WorktreeRemovals,
+  type WorktreeResult,
+  type WorktreeRun,
 } from "../../shared/schema/worktrees.ts";
 import { client } from "./client.ts";
 import { read, Refused, send } from "./connection.ts";
+import { type Page } from "./navigation.ts";
+import { type useNotice } from "./notice.ts";
 
-export type Result = {
-  worktree: Worktree;
-  // Unconfirmed: the server cannot say if the worktree is gone.
-  state: "waiting" | "removing" | "removed" | "kept" | "unconfirmed";
-  reason?: string;
-  // In bytes, when Ducky measured it.
-  freed?: number;
-};
+export type Result = Omit<WorktreeResult, "worktree"> & { worktree: Worktree };
+
+// What a merge can leave, once Ducky knows it.
+export interface Offer {
+  // The pull request, in lowercase.
+  url: string;
+  name: string;
+  ready: Worktree[];
+}
 
 export type Worktrees = ReturnType<typeof useWorktrees>;
 
 // The list of every project. The one of a project adds the ID of its checkout.
 const queryKey = ["worktrees"];
+const sizesKey = ["worktree-sizes"];
+const runKey = ["worktree-run"];
+const checkKey = ["worktree-check"];
+const removalKey = ["worktree-removal"];
 
 export const plural = (count: number, one: string) =>
   `${count} ${one}${count === 1 ? "" : "s"}`;
 
-export const worktreeName = (w: Worktree) =>
-  w.branch ?? "No branch · " + w.head.slice(0, 7);
+// In the order of the page.
+export const sections = {
+  ready: "Ready to clean",
+  look: "Needs a look",
+  use: "In use",
+};
 
-export const reasons: Record<WorktreeReason, string> = {
+export type SectionName = keyof typeof sections;
+
+export function sectionOf({ group, kept }: Worktree): SectionName {
+  if (group === "missing") return "look";
+  if (kept) return "use";
+  if (group === "safe") return "ready";
+  return group === "risk" || group === "unknown" ? "look" : "use";
+}
+
+// The mark of the owner protects files, and a missing folder has none.
+export const canSelect = ({ removable, kept, group }: Worktree) =>
+  removable && (!kept || group === "missing");
+
+// A worktree of the task or the pull request, or any one without them.
+export const belongs = (w: Worktree, { taskId, pull }: WorktreePlace) =>
+  (!taskId || !!w.taskIds?.includes(taskId)) &&
+  (!pull || !!w.pulls?.includes(pull));
+
+// The ones that nobody needs any more.
+export const readyWorktrees = (
+  list?: WorktreeList,
+  place: WorktreePlace = {},
+) =>
+  list?.worktrees.filter(
+    (w) => sectionOf(w) === "ready" && canSelect(w) && belongs(w, place),
+  ) ?? [];
+
+const reasons: Record<WorktreeReason, string> = {
   "task-complete": "Task complete",
   "pr-merged": "Pull request merged",
   "pr-closed": "Pull request closed",
   inactive: "No activity for seven days",
 };
+
+// Such as "2 files are".
+export const are = (count: number, one: string) =>
+  `${plural(count, one)} ${count === 1 ? "is" : "are"}`;
+
+function riskOf({ files = 0, commits = 0 }: Worktree) {
+  const lost = [
+    files && are(files, "file") + " not committed",
+    commits && are(commits, "commit") + " not on GitHub",
+  ].filter(Boolean);
+  const them = files + commits === 1 ? "it" : "them";
+  const save = files ? "Commit and push" : "Push";
+  return `${lost.join(" and ")}. ${save} ${them}, or discard ${them} if you do not need ${them}.`;
+}
+
+// Why a worktree is in its section, and what the owner can do about it.
+export function reasonOf(w: Worktree): string {
+  const { group, kept, note, pr, reason = "inactive" } = w;
+  if (kept && group !== "missing") return "Kept by you";
+  if (note) return note;
+  switch (group) {
+    case "safe":
+      return reasons[reason];
+    case "risk":
+      return riskOf(w);
+    case "missing":
+      return `Its folder is gone, but Git still lists it. Select it to forget it, or run git worktree repair <new path> if you moved it.`;
+    case "unknown":
+      return "Ducky could not check everything there. Refresh to try again.";
+    case "active":
+      return "There was activity in the last seven days.";
+    case "waiting":
+      return pr
+        ? `Its pull request #${pr.number} is open.`
+        : "Its task is still open.";
+    case "kept":
+      return "Ducky never removes it.";
+  }
+}
 
 // As the Finder counts.
 export function sizeText(bytes: number) {
@@ -54,7 +141,7 @@ export function sizeText(bytes: number) {
 }
 
 // The space that a removal freed. A missing folder had none.
-export function freedText(results: Result[]) {
+function freedText(results: Result[]) {
   const removed = results.filter(
     (r) => r.state === "removed" && r.worktree.group !== "missing",
   );
@@ -68,14 +155,19 @@ export function freedText(results: Result[]) {
   );
 }
 
-// The ones that nobody needs any more, or only those of a task.
-export const safeWorktrees = (list?: WorktreeList, taskId?: string) =>
-  list?.worktrees.filter(
-    (w) =>
-      w.group === "safe" &&
-      w.removable &&
-      (!taskId || w.taskIds?.includes(taskId)),
-  ) ?? [];
+// What a cleanup did, in one line.
+export function resultText(results: Result[]) {
+  const count = (state: Result["state"]) =>
+    results.filter((r) => r.state === state).length;
+  const unknown = count("unconfirmed");
+  return [
+    `${plural(count("removed"), "worktree")} removed, ${count("stayed")} stayed` +
+      (unknown ? `, ${unknown} not confirmed.` : "."),
+    freedText(results),
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
 
 // With when the page asked, because a check of every project ends long after that.
 type Read = WorktreeList & { askedAt: number };
@@ -97,7 +189,10 @@ const check = (
   refetchOnWindowFocus: false,
   queryFn: async (): Promise<Read> => {
     const askedAt = Date.now();
-    return { ...(await read(path, worktreeList)), askedAt };
+    const list = await read(path, worktreeList);
+    // Ducky measures the folders of each new list.
+    void client.invalidateQueries({ queryKey: sizesKey });
+    return { ...list, askedAt };
   },
 });
 
@@ -132,128 +227,273 @@ export function useProjectWorktrees(
   };
 }
 
-// Ducky measures them in the background, so the list does not wait.
-export const useSizes = () =>
+// Ducky measures them in the background, so the list does not wait. With `all`, it also
+// measures the ones that are not safe.
+export const useSizes = (all: boolean, enabled: boolean) =>
   useQuery({
-    queryKey: ["worktree-sizes"],
+    queryKey: [...sizesKey, all],
+    enabled,
     retry: false,
     networkMode: "always",
+    placeholderData: keepPreviousData,
     queryFn: ({ signal }) =>
-      read("/api/worktrees/sizes", worktreeSizes, { signal }),
+      read("/api/worktrees/sizes" + (all ? "?all" : ""), worktreeSizes, {
+        signal,
+      }),
     refetchInterval: ({ state }) => (state.data?.measuring ? 1500 : false),
   });
 
-const failure = (error: unknown): Pick<Result, "state" | "reason"> =>
-  error instanceof Refused
-    ? {
-        state: error.status < 500 ? "kept" : "unconfirmed",
-        reason: error.message,
-      }
-    : {
-        state: "unconfirmed",
-        reason: "Ducky did not answer. Refresh to see if it is still there.",
-      };
+type Check = WorktreeCheck & {
+  // When the page asked for the first answer that had this list. 0 while the first
+  // check runs.
+  since: number;
+};
 
-// What the owner selected and removed in one list.
-type Place = { ticked: string[]; results: Result[] };
-
-const untouched: Place = { ticked: [], results: [] };
-
-// The name of the page Worktrees among the projects.
-const everywhere = "";
-
-type Removal = { worktrees: Worktree[]; projectId?: string };
-
-// Lives with the app, so a removal continues when the owner opens another page. Each
-// linked project has its own selection and results, and so does the page Worktrees.
-export function useWorktrees(report: (text: string) => void) {
-  const [places, setPlaces] = useState<Record<string, Place>>({});
-  const change = (id = everywhere, next: (old: Place) => Partial<Place>) =>
-    setPlaces((old) => {
-      const place = old[id] ?? untouched;
-      return { ...old, [id]: { ...place, ...next(place) } };
-    });
-  const removal = useMutation({
-    mutationKey: queryKey,
+// What Ducky knows without a wait.
+const useCheck = (enabled: boolean) =>
+  useQuery<Check>({
+    queryKey: checkKey,
+    enabled,
+    retry: false,
     networkMode: "always",
-    mutationFn: async ({ worktrees, projectId }: Removal) => {
-      const done: Result[] = worktrees.map((worktree) => ({
-        worktree,
-        state: "waiting",
-      }));
-      const tell = (i: number, result: Omit<Result, "worktree">) => {
-        done[i] = { ...done[i], ...result };
-        const results = [...done];
-        change(projectId, () => ({ results }));
+    refetchInterval: ({ state: { data } }) =>
+      data?.checking || data?.sizes.measuring ? 2500 : 60000,
+    queryFn: async ({ signal }) => {
+      const asked = Date.now();
+      const check = await read("/api/worktrees/check", worktreeCheck, {
+        signal,
+      });
+      // The list stays the earlier one until the check ends.
+      const since = check.checking
+        ? (client.getQueryData<Check>(checkKey)?.since ?? 0)
+        : asked;
+      return { ...check, since };
+    },
+  });
+
+const samePlace = (a: WorktreePlace, b: WorktreePlace) =>
+  a.projectId === b.projectId && a.taskId === b.taskId && a.pull === b.pull;
+
+const changeLists = (next: (rows: Worktree[]) => Worktree[]) =>
+  client.setQueriesData<Read>(
+    { queryKey },
+    (list) => list && { ...list, worktrees: next(list.worktrees) },
+  );
+
+type Removal = {
+  worktrees: Worktree[];
+  place: WorktreePlace;
+  // The IDs of the list on screen, so that each result stays where its row was.
+  order: string[];
+};
+
+// Another page, or this one before a reload, only sent this much.
+const rowOf = (worktree: WorktreeRemoval): Worktree => ({
+  ...worktree,
+  ...{ main: false, kept: false, removable: false },
+  ...{ sourceIds: [], agents: [] },
+});
+
+const unconfirmed =
+  "Ducky did not answer. If the removal started, it shows here soon.";
+
+// Lives with the app, so every page knows the removal that runs and the offers.
+export function useWorktrees(
+  page: Page,
+  { notify, report }: Pick<ReturnType<typeof useNotice>, "notify" | "report">,
+) {
+  // The worktrees whose mark is being saved.
+  const [saving, setSaving] = useState<string[]>([]);
+  // The merges whose worktrees were not removed yet.
+  const [merges, setMerges] = useState<
+    (Pick<Offer, "url" | "name"> & { at: number })[]
+  >([]);
+  // The run that this page saw at work.
+  const watched = useRef<string>(undefined);
+  const { data: known } = useCheck(page === "Attention" || merges.length > 0);
+  const { data: run } = useQuery<WorktreeRun | null>({
+    queryKey: runKey,
+    retry: false,
+    networkMode: "always",
+    refetchInterval: ({ state }) => (isRemoving(state.data) ? 1000 : 15000),
+    queryFn: ({ signal }) =>
+      read("/api/worktrees/run", worktreeRun.nullable(), { signal }),
+  });
+  useEffect(() => {
+    if (!run) return;
+    if (isRemoving(run)) {
+      watched.current = run.id;
+      return;
+    }
+    if (watched.current !== run.id) return;
+    watched.current = undefined;
+    const removed = run.results.flatMap(({ state, worktree }) =>
+      state === "removed" ? [worktree.id] : [],
+    );
+    report(
+      `${removed.length} of ${plural(run.results.length, "worktree")} removed`,
+    );
+    void leave(removed);
+  }, [run]);
+  // Takes the ones that are gone out of every list.
+  async function leave(removed: string[]) {
+    // A check that began before can still list them.
+    await client.cancelQueries({ queryKey });
+    changeLists((rows) => rows.filter((w) => !removed.includes(w.id)));
+    void client.invalidateQueries({ queryKey });
+    void client.invalidateQueries({ queryKey: checkKey });
+  }
+
+  const drop = (url: string) =>
+    setMerges((old) => old.filter((m) => m.url !== url));
+  const asking = useMutation({
+    mutationKey: removalKey,
+    networkMode: "always",
+    mutationFn: async ({ worktrees, place }: Removal) => {
+      const wanted: WorktreeRemovals = {
+        place,
+        worktrees: worktrees.map((w) => worktreeRemoval.strip().parse(w)),
       };
-      for (const [i, { id, head, group }] of worktrees.entries()) {
-        tell(i, { state: "removing" });
-        try {
-          const wanted: WorktreeRemoval = {
-            id,
-            head,
-            missing: group === "missing",
-          };
-          const { freed } = worktreeRemoved.parse(
-            await send("/api/worktrees/remove", wanted),
-          );
-          tell(i, { state: "removed", freed });
-        } catch (error) {
-          tell(i, failure(error));
-        }
+      try {
+        return worktreeRun.parse(
+          await send("/api/worktrees/remove", wanted, unconfirmed),
+        );
+      } catch (error) {
+        throw error instanceof Refused ? error : new Error(unconfirmed);
       }
-      return done;
     },
-    onSuccess: async (done) => {
-      const removed = done.flatMap(({ state, worktree }) =>
-        state === "removed" ? [worktree.id] : [],
-      );
-      report(`${removed.length} of ${plural(done.length, "worktree")} removed`);
-      // A check that began before can still list them.
+    async onSuccess(run, { place }) {
+      if (place.pull) drop(place.pull);
+      // An answer from before the removal must not replace this one.
+      await client.cancelQueries({ queryKey: runKey });
+      client.setQueryData(runKey, run);
+    },
+    onError(error) {
+      notify(error.message, true);
+      void client.invalidateQueries({ queryKey: runKey });
+    },
+  });
+  const sent = asking.variables;
+  // Undefined when another page started it.
+  const own = run && asking.data?.id === run.id ? sent : undefined;
+  const last: { place: WorktreePlace; results: Result[] } | undefined =
+    asking.isPending && sent
+      ? {
+          place: sent.place,
+          results: sent.worktrees.map((worktree, i) => ({
+            worktree,
+            state: i ? "waiting" : "removing",
+          })),
+        }
+      : run
+        ? {
+            place: run.place,
+            results: run.results.map((result) => ({
+              ...result,
+              worktree:
+                own?.worktrees.find((w) => w.id === result.worktree.id) ??
+                rowOf(result.worktree),
+            })),
+          }
+        : undefined;
+  const removing = asking.isPending || isRemoving(run);
+
+  // Says if Ducky started it.
+  async function remove(removal: Removal) {
+    // The page shows it too late for the second click of a double click.
+    if (client.isMutating({ mutationKey: removalKey })) return false;
+    return asking.mutateAsync(removal).then(
+      () => true,
+      () => false,
+    );
+  }
+
+  const dismissal = useMutation({
+    networkMode: "always",
+    mutationFn: (id: string) => send("/api/worktrees/dismiss", { id }),
+    onError: (error) =>
+      notify(
+        error instanceof Refused
+          ? error.message
+          : "Ducky did not answer. Try again.",
+        true,
+      ),
+    onSettled: () => client.invalidateQueries({ queryKey: runKey }),
+  });
+
+  // Says if Ducky saved the mark.
+  async function keep({ id }: Worktree, kept: boolean) {
+    setSaving((old) => [...old, id]);
+    try {
+      const wanted: WorktreeKeeping = { id, kept };
+      await send("/api/worktrees/keep", wanted);
+      // A check that began before can still have the last mark.
+      const running = client
+        .getQueryCache()
+        .findAll({ queryKey, fetchStatus: "fetching" });
       await client.cancelQueries({ queryKey });
-      client.setQueriesData<Read>(
-        { queryKey },
-        (list) =>
-          list && {
-            ...list,
-            worktrees: list.worktrees.filter((w) => !removed.includes(w.id)),
-          },
+      changeLists((rows) =>
+        rows.map((w) => (w.id === id ? { ...w, kept } : w)),
       );
-      setPlaces((old) =>
-        Object.fromEntries(
-          Object.entries(old).map(([place, { ticked, results }]) => [
-            place,
-            { results, ticked: ticked.filter((id) => !removed.includes(id)) },
-          ]),
-        ),
+      void client.refetchQueries({ predicate: (q) => running.includes(q) });
+      void client.invalidateQueries({ queryKey: checkKey });
+      return true;
+    } catch (error) {
+      notify(
+        error instanceof Refused
+          ? error.message
+          : "Ducky did not answer. Refresh to see if it is kept.",
+        true,
       );
-      void client.invalidateQueries({ queryKey });
-    },
+      return false;
+    } finally {
+      setSaving((old) => old.filter((other) => other !== id));
+    }
+  }
+
+  const offers = merges.flatMap(({ url, name, at }): Offer[] => {
+    // What Ducky knew before the merge says nothing about it.
+    if (!known?.list || known.since < at) return [];
+    const ready = readyWorktrees(known.list, { pull: url });
+    return ready.length ? [{ url, name, ready }] : [];
   });
   const checks = { queryKey, type: "active" } as const;
   return {
     checking: useIsFetching(checks) > 0,
     // Checks again the list on screen, if there is one.
     refresh: () => client.refetchQueries(checks),
-    // What was done in the list of a linked project, or in the page Worktrees.
-    at: (projectId?: string) => ({
-      ...(places[projectId ?? everywhere] ?? untouched),
-      select: (ids: string[], on: boolean) =>
-        change(projectId, ({ ticked }) => ({
-          ticked: [
-            ...ticked.filter((id) => !ids.includes(id)),
-            ...(on ? ids : []),
-          ],
-        })),
-      dismiss: () => change(projectId, () => ({ results: [] })),
-    }),
-    removing: removal.isPending,
-    // Where the removal that runs was started. No project means the page Worktrees.
-    from: removal.isPending ? removal.variables : undefined,
-    remove: (worktrees: Worktree[], projectId?: string) => {
-      if (client.isMutating({ mutationKey: queryKey })) return;
-      change(projectId, () => ({ ticked: [] }));
-      removal.mutate({ worktrees, projectId });
+    at(place: WorktreePlace) {
+      const here = last && samePlace(last.place, place);
+      return {
+        results: here ? last.results : [],
+        order: (here && (asking.isPending ? sent : own)?.order) || [],
+        running: !!here && removing,
+        dismiss: () => run && dismissal.mutate(run.id),
+      };
+    },
+    removing,
+    // Where the last removal was started. It can still run.
+    from: last?.place,
+    remove,
+    keep,
+    saving,
+    // The last list that Ducky checked by itself.
+    check: known,
+    // The page Worktrees then shows that list at once, and checks again.
+    preload() {
+      if (known?.list)
+        client.setQueryData<Read>(queryKey, { ...known.list, askedAt: 0 });
+    },
+    // One at a time.
+    offer: offers.at(0),
+    drop,
+    merged(address: string, name: string) {
+      const url = address.toLowerCase();
+      setMerges((old) => [
+        ...old.filter((m) => m.url !== url),
+        { url, name, at: Date.now() },
+      ]);
+      void client.invalidateQueries({ queryKey: checkKey });
     },
   };
 }

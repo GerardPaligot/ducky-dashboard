@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { serveApp, showFailure } from "./lib/app.mjs";
-import { proveDemo } from "./lib/demo.mjs";
+import { prove, proveDemo } from "./lib/demo.mjs";
+import { answerProject } from "./lib/server.mjs";
 
 const { base, close } = await serveApp();
 const browser = await chromium.launch({ channel: "chrome" });
@@ -260,4 +261,125 @@ await proveDemo(async (demo) => {
   await button("Start run").click();
   await dialog.waitFor({ state: "hidden" });
   assert.deepEqual(await count(), after);
+});
+
+// The worktrees that nobody needs have a line above the board, once Ducky knows them.
+await prove(async (tools) => {
+  const { page, base, map, nav, dialog, board, button, narrow, fits } = tools;
+  await answerProject(page);
+  const safe = (count) =>
+    Array.from({ length: count }, (_, i) => ({
+      id: "/work/safe-" + i,
+      title: "Task safe-" + i,
+      project: "Android",
+      sourceIds: ["/work/android"],
+      main: false,
+      branch: "topic/safe-" + i,
+      head: "a".repeat(40),
+      group: "safe",
+      reason: "task-complete",
+      removable: true,
+      kept: false,
+      agents: [],
+    }));
+  const open = {
+    ...{ ...safe(1)[0], id: "/work/open", branch: "topic/open" },
+    ...{ group: "active", reason: undefined, removable: false },
+  };
+  const kept = { ...safe(1)[0], id: "/work/kept", kept: true };
+  const check = (worktrees, sizes, measuring = false) => ({
+    ...(worktrees && { list: { worktrees, errors: [] } }),
+    checking: !worktrees,
+    sizes: { sizes: Object.fromEntries(sizes), measuring },
+  });
+  const sizesOf = (worktrees, bytes) => worktrees.map((w) => [w.id, bytes]);
+  // Ducky does not answer without one.
+  let known;
+  const held = Promise.withResolvers();
+  await page.route("**/api/worktrees/check", async (route) => {
+    await held.promise;
+    return known ? route.fulfill({ json: known }) : route.abort();
+  });
+  const next = (event) =>
+    page.waitForEvent(event, {
+      predicate: (r) => r.url().endsWith("/api/worktrees/check"),
+    });
+  await page.clock.install();
+  await page.goto(base);
+  const menu = nav.getByRole("button", { name: /^Attention/ });
+  // The menu has no number until the page knows what needs the owner.
+  await menu.getByText(/^\d+$/).waitFor();
+  const count = await menu.innerText();
+  const line = map.getByText(/worktrees? to remove/);
+
+  // The board does not wait for the answer.
+  await menu.click();
+  await board.getByText("Test session").waitFor();
+  assert.equal(await line.count(), 0);
+  const lanes = await board.locator("h2").allInnerTexts();
+  // A check that fails says nothing.
+  const failed = next("requestfailed");
+  held.resolve();
+  await failed;
+  assert.equal(await line.count(), 0);
+  assert.equal(await map.getByRole("alert").count(), 0);
+  // Neither does the first check while it runs, nor one that finds nothing safe.
+  for (const [answer, wait] of [
+    [check(undefined, []), 61000],
+    [check([open, kept], []), 3000],
+  ]) {
+    known = answer;
+    const read = next("requestfinished");
+    await page.clock.runFor(wait);
+    await read;
+    assert.equal(await line.count(), 0);
+  }
+
+  const all = safe(12);
+  known = check([...all, open, kept], [], true);
+  await page.clock.runFor(61000);
+  await map.getByText("12 worktrees to remove", { exact: true }).waitFor();
+  // The sizes follow soon.
+  known = check([...all, open, kept], sizesOf(all.slice(1), 7e8), true);
+  await page.clock.runFor(3000);
+  await map.getByText("12 worktrees to remove · at least 7.7 GB").waitFor();
+  known = check(
+    [...all, open, kept],
+    [[all[0].id, null], ...sizesOf(all.slice(1), 1e9)],
+  );
+  await page.clock.runFor(3000);
+  await map.getByText("12 worktrees to remove · at least 11 GB").waitFor();
+  known = check([...all, open, kept], sizesOf(all, (2 / 3) * 1e9));
+  await page.clock.runFor(61000);
+  await map
+    .getByText("12 worktrees to remove · 8 GB", { exact: true })
+    .waitFor();
+  // It is not a card, and nobody has to act.
+  assert.equal(await menu.innerText(), count);
+  assert.deepEqual(await board.locator("h2").allInnerTexts(), lanes);
+  await narrow();
+  assert(await fits(map));
+  // The page shows the same list at once, while Ducky checks again.
+  await button("Clean up").click();
+  await map.getByText("Select all 12").waitFor();
+  assert.equal(await map.getByRole("checkbox", { checked: true }).count(), 0);
+  const again = next("requestfinished");
+  await menu.click();
+  await again;
+
+  // The last result stays when Ducky does not answer.
+  known = undefined;
+  const lost = next("requestfailed");
+  await page.clock.runFor(61000);
+  await lost;
+  await line.waitFor();
+  known = check(safe(1), []);
+  await page.clock.runFor(61000);
+  await map.getByText("1 worktree to remove", { exact: true }).waitFor();
+  // The board of a project has no such line.
+  await button("Projects").click();
+  await map.getByText("Example project", { exact: true }).click();
+  await map.getByText("View all").click();
+  await board.waitFor();
+  assert.equal(await line.count(), 0);
 });

@@ -18,7 +18,7 @@ import { showRun } from "../shared/workflows.ts";
 import { type Agents } from "./agents.ts";
 import { connect, localReferences } from "./connections.ts";
 import { readFindings } from "./findings.ts";
-import { linkableSources } from "./linked.ts";
+import { linkableSources, originProblem } from "./linked.ts";
 import { toolErrors, unreadOrigin, unsureTools } from "./messages.ts";
 import {
   cleanCheckout,
@@ -291,13 +291,18 @@ export function createSnapshots(
       { ...data, prs, agents: rows, sources },
       refs,
     ).map((a) => {
-      const root = catalog.workspaces.get(a.workspace?.id ?? "")?.root;
-      if (!catalog.sources.some((s) => s.unread && s.project.id === root)) {
+      const root = catalog.workspaces.get(a.workspace?.id ?? "")?.root ?? "";
+      const blocked = catalog.sources.some(
+        (s) => s.unread && s.project.id === root,
+      )
+        ? unreadOrigin
+        : originProblem(projects, catalog, root);
+      if (!blocked) {
         lastUnsent.set(a.id, unsent.get(a.id));
         return { ...a, unsent: unsent.get(a.id) };
       }
       const known = unsent.get(a.id) ?? lastUnsent.get(a.id);
-      return { ...a, unsent: known && { ...known, blocked: unreadOrigin } };
+      return { ...a, unsent: known && { ...known, blocked } };
     });
     const publications = requests.filter((p) => {
       const agent = rows.find((a) => a.id === p.agentId);

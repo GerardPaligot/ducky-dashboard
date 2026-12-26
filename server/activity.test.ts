@@ -403,3 +403,40 @@ test("Notifications follow the device's choices and hide titles by default", () 
   assert.equal(messageFor([waiting], { ...choices, agents: false }), undefined);
   assert.equal(messageFor([merged], choices), undefined);
 });
+
+test("A project in doubt keeps its own pull requests, and is told once", async () => {
+  const asked = { reviewRequestedFromMe: true };
+  const seenAt = async (repository: string) => {
+    const inDoubt = [{ sourceId: "/app", repository }];
+    const open = async () => "OPEN" as const;
+    const first = await compare(undefined, data({ prs: [pr(asked)] }), open);
+    const gone = await compare(first.seen, data({}), open, inDoubt);
+    const back = await compare(gone.seen, data({ prs: [pr(asked)] }), open);
+    return back.found.map((f) => f.kind);
+  };
+  assert.deepEqual(await seenAt("Example/App"), []);
+  assert.deepEqual(await seenAt("example/other"), ["pr-requested"]);
+});
+
+test("A workflow that does not know yet that its project is back repeats nothing", async () => {
+  const project: DuckyProject = {
+    ...{ id: crypto.randomUUID(), name: "App", sourceId: "/app" },
+    ...{ workspaceId: "/app", workspaceName: "Main" },
+    ...{ repository: "example/app", tasks: { tracker: "github" } },
+  };
+  const run = {
+    ...{ id: crypto.randomUUID(), projectId: project.id, taskId: "1" },
+    ...{ title: "Task", createdAt: new Date().toISOString(), steps: [] },
+    state: { kind: "waiting", step: "code", project: "missing" },
+  } as const;
+  const workflows = { saved: [], runs: [{ ...run, steps: [] }] };
+  const now = data({ workflows, projects: [project] });
+  const open = async () => "OPEN" as const;
+  const first = await compare(undefined, data({}), open);
+  const told = await compare(first.seen, now, open, [project]);
+  assert.deepEqual(
+    told.found.map((f) => f.kind),
+    ["project-missing"],
+  );
+  assert.deepEqual((await compare(told.seen, now, open)).found, []);
+});

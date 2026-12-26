@@ -1395,7 +1395,8 @@ test("Importing a replacement workspace rebinds an archived workspace's project"
     name: "Replacement",
     cwd: f.replacement,
   });
-  assert.equal((await f.get("snapshot")).projects.length, 0);
+  const [lost] = (await f.get("snapshot")).projects;
+  assert(lost.outage.blocked && lost.outage.since);
   const rebound = await f.send("projects", {
     ...f.binding,
     workspaceId: f.replacement,
@@ -1405,6 +1406,7 @@ test("Importing a replacement workspace rebinds an archived workspace's project"
   assert.equal(projects.length, 1);
   assert.equal(projects[0].id, project.id);
   assert.equal(projects[0].workspaceId, f.replacement);
+  assert.equal(projects[0].outage, undefined);
 });
 
 const myTask = (): GlobalRequest => ({
@@ -1608,11 +1610,13 @@ test("A project whose repository moved can be bound again", async (t) => {
     ["remote", "set-url", "origin", "https://github.com/new-owner/tools.git"],
     { cwd: f.toolsRepo },
   );
-  assert.equal((await f.get("snapshot")).projects.length, 0);
+  const [moved] = (await f.get("snapshot")).projects;
+  assert.match(moved.outage.reason, /new-owner\/tools/);
   assert.equal((await f.send("projects", f.binding)).status, 200);
   const { projects } = await f.get("snapshot");
   assert.equal(projects[0].id, project.id);
   assert.equal(projects[0].repository, "new-owner/tools");
+  assert.equal(projects[0].outage, undefined);
 });
 
 test("Recreating an archived workspace uses a new branch", async (t) => {

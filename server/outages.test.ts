@@ -6,6 +6,7 @@ import { execFileSync } from "node:child_process";
 import { once } from "node:events";
 import { renameSync } from "node:fs";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { globalPrompt, launchPrompt } from "../shared/launch.ts";
 import { type LaunchRequest } from "../shared/schema/launch.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
@@ -17,6 +18,7 @@ import {
 import { type Message } from "./push.ts";
 import { createDucky } from "./server.ts";
 import { type Services } from "./services.ts";
+import { createFailureLog } from "./sources/problems.ts";
 
 const git = (cwd: string, ...args: string[]) =>
   execFileSync(
@@ -138,8 +140,11 @@ async function world(
     prs: [],
     errors: {},
   };
+  // What the log of the server has.
+  const lines: string[] = [];
   const services: Services = {
     ...fakeServices,
+    failures: createFailureLog((line) => lines.push(line)),
     dbPath: join(folder("outages"), "projects.sqlite"),
     orchestrators: [tool("orca"), tool("paseo")],
     readSources: async () => ({ ...sources, issues: [] }),
@@ -243,8 +248,32 @@ async function world(
     const [from, to] = fails ? [".git", ".away"] : [".away", ".git"];
     renameSync(join(roots[name], from), join(roots[name], to));
   };
-  return { ...ducky, start, state, known, roots, ids, launchOf, toggleGit };
+  // An answer that does not fit a link is checked again for some minutes. This one was
+  // already there before them.
+  const passMinutes = () => {
+    const db = new DatabaseSync(services.dbPath!);
+    db.exec(`UPDATE projectProblems SET since = since - ${5 * minute}`);
+    db.close();
+  };
+  // The answer that Ducky trusts in the end.
+  const settled = async () => {
+    await ducky.snapshot();
+    passMinutes();
+    return ducky.snapshot();
+  };
+  return {
+    ...{ ...ducky, start, state, known, roots, ids, launchOf, toggleGit },
+    ...{ passMinutes, settled, lines },
+    address: (repository: string) =>
+      git(
+        roots.orca,
+        ...["remote", "set-url", "origin"],
+        `git@github.com:example/${repository}.git`,
+      ),
+  };
 }
+
+type World = Awaited<ReturnType<typeof world>>;
 
 const shown = ({ projects = [] }: Snapshot) =>
   projects.map((p) => p.repository.split("/")[1]).sort();
@@ -321,6 +350,89 @@ describe("Outages", { concurrency: 5 }, () => {
     w.toggleGit("orca", false);
     assert.deepEqual((await w.snapshot()).projects, before.projects);
     assert.equal((await w.post("launch", w.launchOf("orca"))).status, 200);
+  });
+
+  for (const [name, change, said] of [
+    [
+      "Git gives another address",
+      (w) => w.address("other"),
+      /repository of this project is example\/other, and you linked example\/orca/,
+    ],
+    [
+      "Git gives no address",
+      (w) => git(w.roots.orca, "remote", "remove", "origin"),
+      /^Git gave no address for this project, and you linked example\/orca/,
+    ],
+    [
+      "its workspace is not found",
+      (w) => (w.state.removed = "orca"),
+      /workspace of this project is gone/,
+    ],
+    [
+      "another project has its name",
+      (w) => (w.state.ambiguous = "orca"),
+      /have the same name/,
+    ],
+  ] as [string, (w: World) => unknown, RegExp][])
+    test(`A project stays for some minutes when ${name}, and starts nothing`, async (t) => {
+      const w = await world(t, { without: "paseo" });
+      const before = await w.snapshot();
+      change(w);
+      const during = await w.snapshot();
+      assert.deepEqual(shown(during), shown(before));
+      assert.deepEqual(during.unavailable, []);
+      const outage = outageOf(during, w.ids.orca);
+      assert.match(outage?.reason ?? "", said);
+      assert.ok(outage?.blocked && outage.since);
+      assert.equal(outageOf(during, w.ids.both), undefined);
+      const page = await w.get("projects/" + w.ids.orca);
+      assert.equal(page.status, 200);
+      assert.equal((await page.json()).tasks.length, 1);
+      const refused = await w.post("launch", w.launchOf("orca"));
+      assert.equal(refused.status, 502);
+      assert.match((await refused.json()).error, said);
+      assert.deepEqual(w.state.launched, []);
+      // A restart does not start the minutes again.
+      w.passMinutes();
+      const again = await (await w.start()).snapshot();
+      assert.match(again.unavailable?.[0].detail ?? "", said);
+      assert.deepEqual(shown(again), ["both"]);
+    });
+
+  test("The log has the start and the end of a wrong answer, and no address", async (t) => {
+    const w = await world(t, { without: "paseo" });
+    git(
+      w.roots.orca,
+      ...["remote", "set-url", "origin"],
+      "https://robot:secret@github.com/example/orca.git",
+    );
+    const { projects } = await w.snapshot();
+    assert.match(
+      projects?.find((p) => p.id === w.ids.orca)?.outage?.reason ?? "",
+      /address that is not on GitHub/,
+    );
+    await w.snapshot();
+    git(w.roots.orca, "remote", "remove", "origin");
+    await w.snapshot();
+    w.passMinutes();
+    git(w.roots.orca, "remote", "add", "origin", "x");
+    w.address("orca");
+    await w.snapshot();
+    await w.snapshot();
+    const said = w.lines.map((line) => line.replace(/^\S+ /, "").trim());
+    assert.equal(said.length, 2, w.lines.join(""));
+    assert.equal(
+      said[0],
+      "Project · not the linked address · Git exit code 0, another address",
+    );
+    assert.match(
+      said[1],
+      /^Project · works again after 30\d s · Git exit code 0, an address on GitHub$/,
+    );
+    git(w.roots.orca, "remote", "remove", "origin");
+    await w.snapshot();
+    assert.match(w.lines.at(-1)!, /Git exit code 2, no address$/m);
+    assert.doesNotMatch(w.lines.join(""), /secret|robot|example/);
   });
 
   test("Nothing starts or is linked while Git cannot read the address", async (t) => {
@@ -457,7 +569,7 @@ describe("Outages", { concurrency: 5 }, () => {
     }
     w.state.orca = "answers";
     w.known.orca = ["both"];
-    const data = await w.snapshot();
+    const data = await w.settled();
     assert.deepEqual(sourceOf(data), {
       ...{ ...project, name: "orca", orchestrators: [] },
       ...{ workspaceCount: 0, workspaces: [], canStart: false },
@@ -475,7 +587,7 @@ describe("Outages", { concurrency: 5 }, () => {
   test("A project is unavailable only when the answer is certain, with its reason", async (t) => {
     const w = await world(t, { without: "paseo" });
     const reasonOf = async (name: keyof typeof w.ids) => {
-      const data = await w.snapshot();
+      const data = await w.settled();
       assert.ok(!data.projects?.some((p) => p.id === w.ids[name]));
       const page = await w.get("projects/" + w.ids[name]);
       assert.equal(page.status, 404);
@@ -495,18 +607,12 @@ describe("Outages", { concurrency: 5 }, () => {
     w.state.paseo = "answers";
     w.state.removed = undefined;
 
-    const address = (repository: string) =>
-      git(
-        w.roots.orca,
-        ...["remote", "set-url", "origin"],
-        `git@github.com:example/${repository}.git`,
-      );
-    address("moved");
+    w.address("moved");
     assert.equal(await reasonOf("orca"), "repository");
     git(w.roots.orca, "remote", "remove", "origin");
     assert.equal(await reasonOf("orca"), "repository");
     git(w.roots.orca, "remote", "add", "origin", "x");
-    address("orca");
+    w.address("orca");
     assert.deepEqual(shown(await w.snapshot()), ["both", "orca"]);
 
     const removal = { sourceId: w.roots.orca };
@@ -519,7 +625,7 @@ describe("Outages", { concurrency: 5 }, () => {
     const w = await world(t);
     // The last answer that the page got does not have the workspace.
     w.state.removed = "orca";
-    assert.deepEqual(shown(await w.snapshot()), ["both", "paseo"]);
+    assert.deepEqual(shown(await w.settled()), ["both", "paseo"]);
     w.state.removed = undefined;
     const linked = await w.post("projects", {
       sourceId: w.roots.orca,
@@ -543,7 +649,7 @@ describe("Outages", { concurrency: 5 }, () => {
     assert.deepEqual(before.errors, {});
     assert.deepEqual(shown(before), ["both", "paseo"]);
     w.state.removed = "paseo";
-    const { unavailable } = await w.snapshot();
+    const { unavailable } = await w.settled();
     assert.deepEqual(
       unavailable?.map((p) => [p.id, p.reason]),
       [[w.ids.paseo, "workspace"]],

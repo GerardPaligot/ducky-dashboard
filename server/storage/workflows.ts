@@ -6,6 +6,8 @@ import {
   type Run,
   type Workflow,
 } from "../../shared/schema/workflows.ts";
+import { resumedState } from "../../shared/workflows.ts";
+import { raiseFormat } from "./format.ts";
 
 const recordOf = (row: Record<string, unknown>): unknown =>
   JSON.parse(z.string().parse(row.record));
@@ -22,9 +24,9 @@ export function openWorkflows(path: string) {
     CREATE TABLE IF NOT EXISTS workflowRuns (
       id TEXT PRIMARY KEY, record TEXT NOT NULL
     ) STRICT;
-    -- Older releases cannot read several reviewers, so a rollback must offer its copy.
-    PRAGMA user_version = 2;
   `);
+  // Older releases cannot read several reviewers.
+  raiseFormat(db, 3);
   function transaction(write: () => void) {
     db.exec("BEGIN IMMEDIATE");
     try {
@@ -118,7 +120,7 @@ export function openWorkflows(path: string) {
           others.forEach(replace);
         });
     },
-    // Never one that ended, so nothing brings back one that the owner stopped.
+    // Never one that ended. Only `resume` brings one back.
     change(id: string, value: Omit<Partial<Run>, "id">) {
       const known = get(id);
       if (known && !known.dismissed && known.state.kind !== "stopped")
@@ -128,6 +130,30 @@ export function openWorkflows(path: string) {
     review(id: string, reviews: Run["reviews"]) {
       const known = get(id);
       if (known) replace({ ...known, reviews });
+    },
+    // Never one that the owner stopped, because that one is dismissed.
+    resume(id: string) {
+      const known = get(id);
+      if (!known || known.dismissed || known.state.kind !== "stopped") return;
+      const { step, at } = known.state;
+      replace({
+        ...known,
+        state: resumedState(step),
+        resumed: known.resumed ?? at ?? known.createdAt,
+      });
+    },
+    // Remembers whether the pull request of a stopped one is closed.
+    markClosed(id: string, closed: boolean) {
+      const known = get(id);
+      if (
+        known?.state.kind === "stopped" &&
+        !known.dismissed &&
+        !!known.state.closed !== closed
+      )
+        replace({
+          ...known,
+          state: { ...known.state, closed: closed || undefined },
+        });
     },
     dismiss(id: string) {
       const known = get(id);

@@ -308,7 +308,7 @@ function reviewOf(
 }
 
 export function showRun(
-  { next, done, reviews, settled: _, ...run }: Run,
+  { next, done, reviews, settled: _, resumed: __, ...run }: Run,
   // Whether this launch was started.
   started: (requestId: string) => boolean = () => false,
 ): ShownRun {
@@ -361,6 +361,26 @@ export const needsLook = ({ dismissed, seen, state }: ShownRun) =>
 export const canStop = (run: ShownRun) =>
   run.state.kind === "waiting" || isWatching(run);
 
+// A run that the owner stopped or dismissed, or that a newer one replaced, is dismissed.
+export const canResume = ({
+  dismissed,
+  state,
+}: Pick<ShownRun, "dismissed" | "state">) =>
+  state.kind === "stopped" && !dismissed && !state.closed;
+
+// What to say until the next check, a minute later at most.
+export const resumedState = (step: StepId) => ({
+  ...{ kind: "waiting" as const, step },
+  note: "Ducky continues it in less than a minute.",
+});
+
+// Its project is not what the owner linked for some minutes, so nothing continues.
+export const lacksProject = ({
+  dismissed,
+  state,
+}: Pick<ShownRun, "dismissed" | "state">) =>
+  !dismissed && state.kind === "waiting" && state.project === "missing";
+
 // Whether a workflow takes care of the conflicts of this pull request, so they do not
 // need the owner. `data` is the overview.
 export function handlesConflicts(
@@ -405,8 +425,8 @@ export function handlesConflicts(
 }
 
 // The next step can start, or runs, without the owner.
-export const goesOn = ({ state }: Pick<ShownRun, "state">) =>
-  state.kind === "waiting" && !state.you;
+export const goesOn = (run: Pick<ShownRun, "dismissed" | "state">) =>
+  run.state.kind === "waiting" && !run.state.you && !lacksProject(run);
 
 // The agents that did a step of a workflow.
 export function agentsOf(
@@ -491,7 +511,9 @@ export function followedAs(
   assignments: Assignment[] = [],
 ): "next" | "ready" | undefined {
   const mine = runs.filter((r) => agentsOf(r, assignments).has(agent.id));
-  if (mine.some(goesOn)) return "next";
+  // The notification about the project speaks for the agent too.
+  if (mine.some(({ state }) => state.kind === "waiting" && !state.you))
+    return "next";
   const said = mine.flatMap((r) => duringReviews(r, agent, assignments) ?? []);
   if (said.length) return said[0];
   // Its agents ended long ago. Only its conflicts wait for the owner.
@@ -552,9 +574,16 @@ export function runLabel({ state, steps, pull }: ShownRun): {
         fix: "Fixing the findings",
         conflicts: "Fixing conflicts",
       }[state.step];
+      if (state.project === "checking")
+        return {
+          tone: "running",
+          label: "Checking its project again",
+          detail: state.note,
+        };
+      const needsOwner = state.you || state.project;
       return {
-        tone: state.you ? "waiting" : "running",
-        label: state.you ? "Waits for you" : at,
+        tone: needsOwner ? "waiting" : "running",
+        label: needsOwner ? "Waits for you" : at,
         detail: state.note,
       };
     }

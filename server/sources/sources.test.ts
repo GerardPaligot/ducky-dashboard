@@ -1794,6 +1794,7 @@ test("drops a task's link to a pull request that is no longer open", async (t) =
           states[number!]
             ? {
                 number: Number(number),
+                title: "Topic",
                 url: link(Number(number)),
                 state: states[number!],
                 isCrossRepository: false,
@@ -1835,6 +1836,7 @@ test("says when a linked pull request could not be read and none is known to be 
             ? null
             : {
                 number: Number(number),
+                title: "Topic",
                 url: link(Number(number)),
                 state: number === "13" ? "OPEN" : "CLOSED",
                 isCrossRepository: false,
@@ -2087,13 +2089,20 @@ test("The state of a task is read again when a decision needs it", async () => {
   });
   assert.equal(await readTaskState("example/app#404"), undefined);
   for (const id of ["example/app#12", "42"])
-    assert.equal(await readTaskState(id), "open");
+    assert.equal((await readTaskState(id))?.state, "open");
   states["12"] = "CLOSED";
   completed = true;
   const before = reads;
   for (const id of ["example/app#12", "42"]) {
-    assert.equal(await readTaskState(id), "open");
-    assert.equal(await readTaskState(id, true), "complete");
+    assert.equal((await readTaskState(id))?.state, "open");
+    assert.equal((await readTaskState(id, true))?.state, "complete");
   }
+  assert.equal(reads, before + 2);
+  // The state and the title come from the same read.
+  assert.equal((await readTaskState("example/app#12"))?.title, "Sync");
+  assert.equal(
+    (await readTaskState("42"))?.title,
+    "Sensitive task · Title withheld",
+  );
   assert.equal(reads, before + 2);
 });

@@ -107,8 +107,8 @@ const stages: {
   state: RunState;
   // Only once every step ended.
   result?: Result;
-  // One for each reviewer, in their order.
-  reviewed: [Agent["status"], Agent["status"]];
+  // One for each reviewer, in their order. Absent when its review could not start.
+  reviewed: [Agent["status"], Agent["status"]?];
   // The agent that solves its conflicts, or did.
   solving?: Agent["status"];
 }[] = [
@@ -133,10 +133,10 @@ const stages: {
     state: {
       kind: "stopped",
       step: "review",
-      reason: "Stopwatch: The agent failed.",
+      reason: "Stopwatch: Choose a Claude account that is signed in.",
       at: ago(28),
     },
-    reviewed: ["done", "failed"],
+    reviewed: ["done"],
   },
   {
     id: "10000000-0000-4000-8000-000000000004",
@@ -207,8 +207,6 @@ export const threads: Record<string, Thread[]> = {
     robot: true,
   })),
 };
-
-const reviewStates = { running: "working", failed: "failed" } as const;
 
 type Part = [
   step: StepId,
@@ -333,17 +331,21 @@ export const workflows: NonNullable<Snapshot["workflows"]> = {
     steps: [
       { id: "code", by: writer.id, requestId: id },
       { id: "open", by: "author", requestId: crypto.randomUUID() },
-      ...workers
-        .filter((w) => w.run === id && w.step === "review")
-        .map(({ agent: { status }, assignment }) => ({
+      ...reviewers.map((bot) => {
+        const worker = workers.find(
+          (w) => w.run === id && w.assignment.botId === bot.id,
+        );
+        return {
           id: "review" as const,
-          by: assignment.botId,
-          requestId: assignment.requestId,
-          review:
-            status === "running" || status === "failed"
-              ? reviewStates[status]
+          by: bot.id,
+          requestId: worker?.assignment.requestId ?? crypto.randomUUID(),
+          review: !worker
+            ? ("failed" as const)
+            : worker.agent.status === "running"
+              ? ("working" as const)
               : ("done" as const),
-        })),
+        };
+      }),
       { id: "fix", by: "author", requestId: crypto.randomUUID() },
     ],
   })),

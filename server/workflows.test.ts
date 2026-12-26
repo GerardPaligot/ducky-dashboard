@@ -438,14 +438,14 @@ const cases: [string, Run, Facts, RegExp][] = [
   [
     "the project is gone",
     aRun(),
-    facts({}, { project: { gone: true, reason: "Hidden." } }),
+    facts({}, { project: { kind: "gone", reason: "Hidden." } }),
     /^stopped code Hidden/,
   ],
   [
     "the project cannot be checked",
     aRun(),
-    facts({}, { project: { gone: false, reason: "Git." } }),
-    /^waiting code Git/,
+    facts({}, { project: { kind: "missing", reason: "Git." } }),
+    /^waiting code Git\. Then the workflow continues by itself/,
   ],
 ];
 
@@ -562,8 +562,14 @@ cases.push(
   [
     "the project of a ready task with conflicts cannot be checked",
     ended(),
-    facts({}, { project: { gone: false, reason: "Git." } }),
+    facts({}, { project: { kind: "silent", reason: "Git." } }),
     /^waiting conflicts Git/,
+  ],
+  [
+    "the project of a ready task is not found",
+    ended(),
+    facts({}, { project: { kind: "missing", reason: "Git." } }),
+    /^same$/,
   ],
   [
     "GitHub does not answer about a ready task with conflicts",

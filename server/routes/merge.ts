@@ -3,7 +3,7 @@ import { pullUrl } from "../../shared/schema/pulls.ts";
 import { merge as send, offerMerge } from "../merge.ts";
 import { ok, refuse, type Routes } from "../route.ts";
 
-export const merge: Routes = ({ changed, merges, services }) => [
+export const merge: Routes = ({ changed, merges, services, worktreeCheck }) => [
   {
     method: "GET",
     path: "/api/merge",
@@ -30,6 +30,8 @@ export const merge: Routes = ({ changed, merges, services }) => [
       const { data } = mergeRequest.safeParse(value);
       if (!data) return refuse(400, "Open the confirmation again.");
       await send(services, merges, data);
+      // In the background, because it takes long.
+      worktreeCheck.changed();
       return ok();
     },
   },

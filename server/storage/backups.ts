@@ -94,11 +94,11 @@ export function copyNeeded(dbPath: string, commit: string) {
   return statSync(copy).mtime.toISOString();
 }
 
-// A workflow that can still start something.
-const goesOn = `json_extract(record, '$.dismissed') IS NULL AND (
-  json_extract(record, '$.state.kind') = 'waiting' OR (
+// A workflow that can still start something, also when the owner resumes it.
+const canGoOn = `(json_extract(record, '$.dismissed') IS NULL AND (
+  json_extract(record, '$.state.kind') IN ('waiting', 'stopped') OR (
     json_extract(record, '$.state.kind') = 'ready' AND
-    json_extract(record, '$.next.conflicts') IS NOT NULL))`;
+    json_extract(record, '$.next.conflicts') IS NOT NULL)))`;
 
 // An older copy can hold a plan, or a step of a workflow, that has started since.
 // Only the owner can tell.
@@ -117,7 +117,7 @@ function holdStarts(path: string) {
       if (has("workflowRuns", "SELECT 1") && has(sent, "SELECT 1"))
         db.exec(`
           UPDATE workflowRuns SET record = json_remove(record, '$.next.${step}')
-          WHERE json_extract(record, '$.state.kind') = 'waiting'
+          WHERE ${canGoOn}
             AND json_extract(record, '$.next.${step}.bot') IS NULL
             AND json_extract(record, '$.next.${step}.requestId')
               NOT IN (SELECT requestId FROM ${sent})`);
@@ -130,12 +130,12 @@ function holdStarts(path: string) {
             SELECT json_group_array(value)
             FROM json_each(record, '$.next.conflicts.requestIds')
             WHERE value IN (SELECT requestId FROM assignments))))
-        WHERE ${goesOn}
+        WHERE ${canGoOn}
           AND json_extract(record, '$.next.conflicts') IS NOT NULL
           AND json_extract(record, '$.next.conflicts.bot') IS NULL`);
     if (
       has("plansPaused", "SELECT 1 FROM plans") ||
-      has("workflowRuns", "SELECT 1 FROM workflowRuns WHERE " + goesOn)
+      has("workflowRuns", "SELECT 1 FROM workflowRuns WHERE " + canGoOn)
     )
       db.exec("INSERT OR IGNORE INTO plansPaused VALUES (1)");
   } finally {

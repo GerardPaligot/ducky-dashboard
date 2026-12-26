@@ -10,49 +10,74 @@ async function measureFolder(path: string) {
   return Number.parseInt(stdout, 10) * 1024;
 }
 
+interface Folder {
+  sourceIds: string[];
+  safe: boolean;
+  // A page asked for its size. A safe one does not wait for that.
+  asked: boolean;
+  // Null when it could not be measured, and undefined while it waits.
+  size?: number | null;
+}
+
 // Measures folders in the background, one at a time, because it reads every file.
 export function createSizes(measure = measureFolder) {
-  // A size is null when it could not be measured, and undefined while it waits.
-  const folders = new Map<
-    string,
-    { sourceIds: string[]; size: number | null | undefined }
-  >();
-  let measuring = false;
+  const folders = new Map<string, Folder>();
+  let running = false;
+  const waiting = () =>
+    [...folders].filter(([, f]) => (f.safe || f.asked) && f.size === undefined);
   async function run() {
-    if (measuring) return;
-    measuring = true;
+    if (running) return;
+    running = true;
     for (;;) {
-      const next = [...folders].find(([, f]) => f.size === undefined)?.[0];
-      if (next === undefined) break;
-      const size = await measure(next).catch(() => null);
-      // It can have left the list meanwhile.
-      const folder = folders.get(next);
-      if (folder) folder.size = Number.isNaN(size) ? null : size;
+      const rows = waiting();
+      const next = rows.find(([, f]) => f.safe) ?? rows[0];
+      if (!next) break;
+      const [path, folder] = next;
+      const size = await measure(path).catch(() => null);
+      // Nobody reads this folder any more if it left the list or became safe meanwhile.
+      folder.size = Number.isNaN(size) ? null : size;
     }
-    measuring = false;
+    running = false;
   }
   return {
-    // Measures these folders and forgets the others, or only the others of one project.
-    // A folder that stays keeps its size.
-    follow(list: Pick<Worktree, "id" | "sourceIds">[], sourceId?: string) {
+    // Measures the safe folders and forgets the ones that left, or only those of one
+    // project. A folder that stays keeps its size, unless it becomes safe, because its
+    // size can be old.
+    follow(
+      list: Pick<Worktree, "id" | "sourceIds" | "group">[],
+      sourceId?: string,
+    ) {
       for (const [path, { sourceIds }] of folders)
         if (
           (!sourceId || sourceIds.includes(sourceId)) &&
           !list.some(({ id }) => id === path)
         )
           folders.delete(path);
-      for (const { id, sourceIds } of list)
-        folders.set(id, { sourceIds, size: folders.get(id)?.size });
+      for (const { id, sourceIds, group } of list) {
+        const safe = group === "safe";
+        const known = folders.get(id);
+        if (known && (known.safe || !safe))
+          Object.assign(known, { sourceIds, safe });
+        else folders.set(id, { sourceIds, safe, asked: false });
+      }
       void run();
     },
+    forget: (path: string) => void folders.delete(path),
     of: (path: string) => folders.get(path)?.size ?? undefined,
-    read: (): WorktreeSizes => ({
-      sizes: Object.fromEntries(
-        [...folders].flatMap(([path, { size }]) =>
-          size === undefined ? [] : [[path, size]],
+    // With `all`, it also measures the folders that are not safe.
+    read(all = false): WorktreeSizes {
+      if (all) {
+        for (const folder of folders.values()) folder.asked = true;
+        void run();
+      }
+      return {
+        sizes: Object.fromEntries(
+          [...folders].flatMap(([path, { size }]) =>
+            size === undefined ? [] : [[path, size]],
+          ),
         ),
-      ),
-      measuring,
-    }),
+        measuring: waiting().some(([, folder]) => all || folder.safe),
+      };
+    },
   };
 }

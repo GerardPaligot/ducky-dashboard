@@ -1,7 +1,9 @@
 import { randomBytes } from "node:crypto";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { createAgents } from "./agents.ts";
-import { findLinked } from "./linked.ts";
+import { createWorktreeCheck } from "./checks.ts";
+import { listWorktrees, removeWorktree } from "./cleanup.ts";
+import { findLinked, trackProblems, withLinkedOrigins } from "./linked.ts";
 import {
   discover,
   keepInventories,
@@ -11,6 +13,7 @@ import { createMemory } from "./orchestrators/memory.ts";
 import { createPlanner } from "./plans.ts";
 import { type Message, type Subscription } from "./push.ts";
 import { createChanges, share } from "./refresh.ts";
+import { createRemover } from "./removals.ts";
 import { type Answer } from "./route.ts";
 import { type Services } from "./services.ts";
 import { createSlots } from "./slots.ts";
@@ -26,24 +29,51 @@ export function createContext(services: Services, publicOrigin?: string) {
   const { bots, devices, plans, projects, tools, workflows } = stores;
   const slots = createSlots(stores);
   const memory = createMemory();
-  const read = (
+  // The tools that its workflows use, also for what the owner started on their pull
+  // requests.
+  const toolsOf = (projectId: string) => {
+    const live = workflows
+      .runs()
+      .filter((run) => !run.dismissed && run.state.kind !== "stopped");
+    const pulls = new Set(live.flatMap((run) => run.pull?.number ?? []));
+    const steps = live
+      .filter((run) => run.projectId === projectId)
+      .flatMap(({ id, next: { review, fix, conflicts } }) => [
+        ...[projects.assignment(id), ...(review ?? []), fix, conflicts],
+      ]);
+    const launches = pulls.size
+      ? projects
+          .allAssignments()
+          .filter((a) => a.projectId === projectId && pulls.has(a.prNumber!))
+      : [];
+    return new Set(
+      [...steps, ...launches].flatMap((step) => step?.orchestrator ?? []),
+    );
+  };
+  const read = async (
     orchestrators: Orchestrator[],
     saved?: (root: string) => string | undefined,
-  ) =>
-    discover(orchestrators, projects.enabled, {
+  ) => {
+    const catalog = await discover(orchestrators, projects.enabled, {
       adopt: projects.adoptPaths,
       memory,
       saved,
       tools,
     });
+    trackProblems(projects, catalog, toolsOf, services.failures);
+    return catalog;
+  };
   // Only what the tools and Git answer now. Every action uses it.
   const directory = () => read(services.orchestrators);
   const kept = keepInventories(services.orchestrators, services.failures);
   // For what a page shows: the last known answer replaces a missing one.
-  const view = () =>
-    read(
-      kept,
-      (root) => projects.list().find((p) => p.sourceId === root)?.repository,
+  const view = async () =>
+    withLinkedOrigins(
+      projects,
+      await read(
+        kept,
+        (root) => projects.list().find((p) => p.sourceId === root)?.repository,
+      ),
     );
   const agents = createAgents(projects);
   const snapshots = createSnapshots(services, stores, agents, csrf);
@@ -85,6 +115,16 @@ export function createContext(services: Services, publicOrigin?: string) {
     }
     return view;
   }
+  const cleanup = { ...stores, ...agents, directory, services };
+  const worktreeCheck = createWorktreeCheck((sourceId) =>
+    listWorktrees(cleanup, sourceId),
+  );
+  const worktreeRemover = createRemover(
+    stores.removals,
+    worktreeCheck,
+    (worktree) => removeWorktree(cleanup, worktree),
+    { changed: changes.add, updates: services.updates },
+  );
   return {
     ...stores,
     ...agents,
@@ -125,10 +165,13 @@ export function createContext(services: Services, publicOrigin?: string) {
       return "status" in project ? project : { catalog, project };
     },
     viewProject,
+    worktreeCheck,
+    worktreeRemover,
     notify: (to: Subscription, message: Message) =>
       services.sendPush(to, message, devices.pushKeys(), publicOrigin!),
     close() {
       for (const view of [overview, ...views.values()]) view.close();
+      worktreeCheck.close();
       stores.close();
     },
   };

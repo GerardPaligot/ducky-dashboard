@@ -7,6 +7,7 @@ import {
   type WorkflowRequest,
 } from "../../../shared/schema/workflows.ts";
 import {
+  canResume,
   canStop,
   misfit,
   showRun,
@@ -51,6 +52,11 @@ function check(request: WorkflowRequest) {
   if (request.type !== "save") {
     const run = workflows?.runs.find((r) => r.id === request.id);
     if (!run) throw new Refusal(404, "This workflow is no longer available.");
+    if (request.type === "resume") {
+      if (run.state.kind === "stopped" && !canResume(run))
+        throw new Refusal(409, "This workflow ended, so it cannot continue.");
+      return;
+    }
     if (request.type === "stop" ? !canStop(run) : run.state.kind === "waiting")
       throw new Refusal(409, "This workflow changed. Check it again.");
     return;

@@ -34,7 +34,7 @@ import { orchestratorNames, providerNames } from "../shared/schema/tools.ts";
 import { taskErrors, taskLabel } from "../shared/tasks.ts";
 import { canFollow, stepsAfter, workflowOf } from "../shared/workflows.ts";
 import { expandHome } from "./config.ts";
-import { findLinked } from "./linked.ts";
+import { accessTo, findLinked } from "./linked.ts";
 import {
   changed,
   checkFindings,
@@ -110,6 +110,8 @@ export async function context(
     problem: linked.problem,
   };
 }
+
+export const noDefaultBranch = "Set origin/HEAD before launching a worktree.";
 
 const unreadPull = (problem = "") =>
   `Ducky could not read the pull request on GitHub. ${problem}`.trim();
@@ -629,6 +631,16 @@ export async function launch(
   const shared =
     worktreeId ??
     catalog.agents.find((a) => a.id === existingAgentId)?.workspace.id;
+  // The project once more, because the answer about it can change while the start waits.
+  // A workflow then waits, unless the owner removed the project.
+  const findAgain = (current: Catalog) => {
+    if (!planning.workflow) return findLinked(projects, current, projectId);
+    const { orchestrator } = request;
+    const access = accessTo(projects, current, projectId, orchestrator);
+    return access.kind === "ready"
+      ? access.project
+      : error(access.kind === "gone" ? 404 : 502, access.reason);
+  };
   // Reads the pull request again, because it can change while the start waits.
   const checkPull = async () => {
     if (!conflicts && !findings) return;
@@ -668,13 +680,13 @@ export async function launch(
   // in the same way.
   const toAuthor = findings || (solving && !!existingAgentId);
   const checkAuthor = async () => {
-    if (
-      !toAuthor &&
-      !solving &&
-      !(planning.workflow && profile === "review-fixer")
-    )
-      return;
+    if (!toAuthor && !planning.workflow) return;
     const current = await directory();
+    // An answer that hides the project can hide its agents too.
+    const now = findAgain(current);
+    if ("status" in now)
+      throw new NotStarted(now.body.error, now.status === 502);
+    if (!toAuthor && !solving && profile !== "review-fixer") return;
     const problem = sendProblem(pr!, {
       agents: current.agents,
       assignments: projects
@@ -768,7 +780,7 @@ export async function launch(
     if (existingAgentId) {
       const readAgent = async () => {
         const current = await directory();
-        const now = findLinked(projects, current, project.id);
+        const now = findAgain(current);
         if ("status" in now) return now;
         if (current.errors.length)
           return error(
@@ -849,8 +861,7 @@ export async function launch(
       });
     } else {
       const base = await defaultBranch(source.project.id);
-      if (!base)
-        return error(409, "Set origin/HEAD before launching a worktree.");
+      if (!base) return error(409, noDefaultBranch);
       start = () =>
         orchestrator.launch(
           ref,

@@ -135,6 +135,19 @@ test("Only the Mac manages devices", async (t) => {
   }
 });
 
+test("A paired device can resume a workflow", async (t) => {
+  const { send, token, pair } = await start(t);
+  const { status, error } = await send(
+    "device",
+    { method: "POST", path: "/api/workflows" },
+    { ...token, ...(await pair()) },
+    JSON.stringify({ type: "resume", id: crypto.randomUUID() }),
+  );
+  // It was asked for, and there is no such workflow.
+  assert.equal(status, 404);
+  assert.match(error!, /workflow is no longer available/);
+});
+
 test("Every change needs the page token, except pairing", async (t) => {
   const { send, token, pair, routes } = await start(t);
   const cookie = await pair();
@@ -213,7 +226,6 @@ test("Only these routes have rules of their own", async (t) => {
       "POST /api/pair": "newcomer",
       "GET /api/notifications": "device",
       "POST /api/notifications": "device",
-      "POST /api/worktrees/remove": "mac",
     },
   );
   assert.equal(new Set(routes.map(name)).size, routes.length);

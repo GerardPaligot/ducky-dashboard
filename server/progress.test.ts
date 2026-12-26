@@ -20,6 +20,7 @@ const outcome = (
   closedAt = "2026-02-01T00:00:00Z",
 ): Outcome => ({
   number: 27,
+  title: "Topic",
   url: "https://github.com/example/app/pull/27",
   state,
   closedAt: state === "OPEN" ? null : closedAt,

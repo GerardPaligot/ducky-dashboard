@@ -212,6 +212,13 @@ test("New conflicts start again, at most three times", async (t) => {
   conflict(w, { baseRefOid: "9".repeat(40) });
   await w.observe();
   assert.match(await reasonOf(w), /already started 3 fixes/);
+  // The owner cannot get a fourth one by resuming it, and the switch still counts.
+  const { length } = w.state.started;
+  const { id } = await w.run();
+  await w.post("workflows", { type: "resume", id });
+  await w.observe();
+  assert.match(await reasonOf(w), /already started 3 fixes/);
+  assert.equal(w.state.started.length, length);
   assert.equal(w.state.started.length, before + 3);
 });
 
@@ -479,10 +486,30 @@ test("A completed task whose pull request is still open gets its fix", async (t)
 test("A rollback offers the copy of an older release, which has one reviewer", async (t) => {
   const w = await world(t);
   const now = databaseFormat(w.dbPath);
-  for (const older of [0, 1]) {
+  for (const older of [0, 1, 2]) {
     w.sql("PRAGMA user_version = " + older);
     assert.notEqual(databaseFormat(w.dbPath), now);
     await w.restart();
     assert.equal(databaseFormat(w.dbPath), now);
   }
+});
+
+test("A resumed workflow still obeys the switch of its project", async (t) => {
+  const { w, before } = await readyTask(t);
+  w.state.accounts = false;
+  conflict(w);
+  await w.observe();
+  assert.match(await reasonOf(w), /account/);
+  w.state.accounts = true;
+  const change = (on: boolean) =>
+    w.post("workflows", { type: "save", workflow: { ...w.workflow, on } });
+  await change(false);
+  await w.post("workflows", { type: "resume", id: (await w.run()).id });
+  await w.observe();
+  assert.match(await noteOf(w), /workflow of this project is off/);
+  assert.equal(w.state.started.length, before);
+  await change(true);
+  await w.observe();
+  assert.equal(await w.at(), "waiting conflicts");
+  assert.equal(w.state.started.length, before + 1);
 });

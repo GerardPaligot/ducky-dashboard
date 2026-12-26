@@ -10,6 +10,7 @@ import { below } from "../../lib/stacks.ts";
 import { notes } from "../data/basics.ts";
 import { Refusal, type Call, type Route } from "../route.ts";
 import { change, read } from "../state.ts";
+import { checkAfter } from "./worktrees.ts";
 
 // Whether a pull request is in the notes, whose repository has its own rules.
 const inNotes = (url: string) => url.includes("/" + notes + "/");
@@ -74,6 +75,7 @@ export const merge: Route[] = [
           closed.includes(t.id) ? { ...t, completed: true } : t,
         ),
       }));
+      checkAfter(url);
     },
   },
 ];

@@ -12,9 +12,10 @@ import { useContext } from "react";
 import { AgentLink } from "../components/AgentLink.tsx";
 import { AgentTasks } from "../components/Agents.tsx";
 import { AgentBot } from "../components/BotTag.tsx";
+import { CleanUpLine } from "../components/CleanUpLine.tsx";
 import { MergeButton } from "../components/Merge.tsx";
 import { Busy } from "../components/TaskState.tsx";
-import { DismissRun } from "../components/TaskWorkflow.tsx";
+import { RunActions } from "../components/TaskWorkflow.tsx";
 import { Checks, Empty, Status } from "../components/ui.tsx";
 import { Welcome } from "../components/Welcome.tsx";
 import { useDucky } from "../lib/ducky.ts";
@@ -45,7 +46,11 @@ import {
 } from "../../shared/progress.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
-import { handlesConflicts, runLabel } from "../../shared/workflows.ts";
+import {
+  handlesConflicts,
+  needsLook,
+  runLabel,
+} from "../../shared/workflows.ts";
 
 // What a card says under its title.
 function Subtitle({ entry, data }: { entry: Entry; data: Snapshot }) {
@@ -106,7 +111,7 @@ export function Attention({
           </button>
           {entry.kind === "Agent" && <AgentLink agent={entry.value} />}
           {entry.kind === "PR" && <MergeButton pr={entry.value} />}
-          {entry.kind === "Workflow" && <DismissRun run={entry.value} />}
+          {entry.kind === "Workflow" && <RunActions run={entry.value} />}
         </div>
       );
     })
@@ -249,9 +254,9 @@ export function Board({
                     <MergeButton pr={entry.value} />
                   </footer>
                 )}
-                {entry.kind === "Workflow" && (
+                {entry.kind === "Workflow" && needsLook(entry.value) && (
                   <footer>
-                    <DismissRun run={entry.value} />
+                    <RunActions run={entry.value} />
                   </footer>
                 )}
               </div>
@@ -268,6 +273,7 @@ function Page() {
   return (
     <>
       <Welcome />
+      <CleanUpLine />
       <Board
         data={data}
         attention={queue(data)}

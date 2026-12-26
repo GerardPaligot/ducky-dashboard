@@ -4,6 +4,7 @@ import { noRoom, planLimits } from "../shared/plans.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
 import { type OrchestratorId } from "../shared/schema/tools.ts";
 import { type Run } from "../shared/schema/workflows.ts";
+import { hiddenIn } from "./linked.ts";
 import { type Catalog } from "./orchestrators/index.ts";
 import { type Projects } from "./services.ts";
 import { type Stores } from "./storage/index.ts";
@@ -50,13 +51,19 @@ export function createSlots({
     return !!plans.get(requestId) || (!!run && !run.dismissed);
   };
 
+  // Its agent may still work. After some minutes without its project, it is gone.
+  const unseen = (record: Assignment, catalog: Catalog) =>
+    silent(catalog, record.orchestrator) ||
+    ["silent", "checking"].includes(
+      hiddenIn(projects, catalog, record)?.kind ?? "",
+    );
+
   function takesPlace(record: Assignment, catalog: Catalog) {
-    const { requestId, agentId, existingAgentId, workspaceId, orchestrator } =
-      record;
+    const { requestId, agentId, existingAgentId, workspaceId } = record;
     if (existingAgentId) {
       if (record.ended) return false;
       const agent = catalog.agents.find((a) => a.id === existingAgentId);
-      if (!agent) return silent(catalog, orchestrator) || justLaunched(record);
+      if (!agent) return unseen(record, catalog) || justLaunched(record);
       return (
         isWorking(agent) ||
         (agent.updatedAt === record.previousUpdate && justLaunched(record))
@@ -76,7 +83,7 @@ export function createSlots({
       )
     )
       return true;
-    if (silent(catalog, orchestrator)) return !record.ended;
+    if (unseen(record, catalog)) return !record.ended;
     return justLaunched(record) || (!agentId && isOpen(record));
   }
 
@@ -89,9 +96,13 @@ export function createSlots({
     // Remembers which agents are at rest, for when their tool does not answer.
     settle(catalog: Catalog) {
       for (const record of started()) {
+        if (
+          silent(catalog, record.orchestrator) ||
+          hiddenIn(projects, catalog, record)
+        )
+          continue;
         const ended = !takesPlace(record, catalog);
-        if (!silent(catalog, record.orchestrator) && ended !== !!record.ended)
-          projects.confirm({ ...record, ended });
+        if (ended !== !!record.ended) projects.confirm({ ...record, ended });
       }
     },
     // What holds back every start, however ready it is.

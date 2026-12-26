@@ -32,7 +32,8 @@ const methodNames: Record<MergeMethod, string> = {
 type Props = { pr: PR; source?: Entry };
 
 function ConfirmMerge({ pr, source }: Props) {
-  const { close, data, finish, notify, refresh, report } = useDucky();
+  const { close, data, finish, notify, refresh, report, worktrees } =
+    useDucky();
   const gone = useGone();
   const name = label(prEntry(pr), data);
   const reading = useQuery<MergeOffer>({
@@ -67,6 +68,7 @@ function ConfirmMerge({ pr, source }: Props) {
       if (!gone.current)
         finish(back ? { kind: "inspect", entry: source } : undefined);
       report("Merged " + name);
+      worktrees.merged(pr.url, name);
     },
     onError(error) {
       if (gone.current) notify(error.message, true);
@@ -112,8 +114,10 @@ function ConfirmMerge({ pr, source }: Props) {
           )}
           <p>
             {offer.deletesBranch
-              ? "GitHub deletes the branch. Its worktree stays."
-              : "The branch and its worktree stay."}
+              ? "GitHub deletes the branch."
+              : "The branch stays."}{" "}
+            Its worktrees stay until you remove them. After the merge, Ducky
+            offers to do it when it is safe.
           </p>
         </>
       )}

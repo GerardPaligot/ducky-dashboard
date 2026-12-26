@@ -99,6 +99,10 @@ export function openProjects(path: string) {
     CREATE TABLE IF NOT EXISTS agentAccounts (
       agentId TEXT PRIMARY KEY, account TEXT NOT NULL
     ) STRICT;
+    CREATE TABLE IF NOT EXISTS projectProblems (
+      projectId TEXT NOT NULL, tool TEXT NOT NULL, since INTEGER NOT NULL,
+      PRIMARY KEY (projectId, tool)
+    ) STRICT;
     CREATE TABLE IF NOT EXISTS publications (
       requestId TEXT PRIMARY KEY, agentId TEXT NOT NULL,
       previousUpdate TEXT NOT NULL, digest TEXT NOT NULL, record TEXT NOT NULL,
@@ -334,6 +338,38 @@ export function openProjects(path: string) {
         );
       else db.prepare("DELETE FROM agentAccounts WHERE agentId=?").run(agentId);
     },
+    // Since when what the tools and Git answer does not fit the link of a project. With
+    // a tool, since when only that one hides the project.
+    problemSince(projectId: string, tool = ""): number | undefined {
+      const row = db
+        .prepare(
+          "SELECT since FROM projectProblems WHERE projectId=? AND tool=?",
+        )
+        .get(projectId, tool);
+      return row && z.number().parse(row.since);
+    },
+    // Whether it is a new one.
+    startProblem: (projectId: string, since: number, tool = "") =>
+      db
+        .prepare(
+          "INSERT INTO projectProblems VALUES (?,?,?) ON CONFLICT DO NOTHING",
+        )
+        .run(projectId, tool, since).changes === 1,
+    endProblem(projectId: string, tool = "") {
+      db.prepare(
+        "DELETE FROM projectProblems WHERE projectId=? AND tool=?",
+      ).run(projectId, tool);
+    },
+    // The projects that have one.
+    inDoubt: () =>
+      z.array(z.object({ sourceId: z.string(), repository: z.string() })).parse(
+        db
+          .prepare(
+            `SELECT DISTINCT sourceId, repository FROM projects
+              JOIN projectProblems ON projectId = id`,
+          )
+          .all(),
+      ),
     close: () => db.close(),
     // The projects in Ducky, always in the same order.
     enabled() {

@@ -183,19 +183,24 @@
   margin-bottom: 16px;
   overflow-wrap: anywhere;
 }
-.toast {
+.notices {
   position: fixed;
-  bottom: 20px;
-  left: 50%;
-  transform: translateX(-50%);
+  inset: auto 10px 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  /* A panel fills a phone, so its notices go above it. */
+  z-index: 1;
+  pointer-events: none;
+}
+.toast,
+.offer {
   background: var(--card);
   padding: 12px 20px;
   border-radius: 6px;
   border: 1px solid var(--stroke);
   box-shadow: 0 8px 32px #0002;
-  /* A panel fills a phone, so its notices go above it. */
-  z-index: 1;
-  pointer-events: none;
 }
 @media (max-width: 670px) {
   .row {

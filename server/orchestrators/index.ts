@@ -16,6 +16,7 @@ import {
   type Provider,
 } from "../../shared/schema/tools.ts";
 import { taskReferences } from "../../shared/tasks.ts";
+import { type Address } from "../../shared/unavailable.ts";
 import { expandHome, repository } from "../config.ts";
 import { Refusal } from "../refusal.ts";
 import { type Late } from "../sources/cache.ts";
@@ -171,8 +172,9 @@ type Handles = Partial<
 >;
 
 export interface Origin {
-  // Undefined when the checkout has no origin on GitHub.
-  repository?: string;
+  address: Address;
+  // The exit code of Git, for the log.
+  code: number;
   // Its Git folder, which its worktrees share.
   folder: string;
 }
@@ -203,21 +205,32 @@ const gitFolder = (cwd: string) =>
   git(cwd, "rev-parse", "--path-format=absolute", "--git-common-dir");
 
 export async function readOrigin(root: string): Promise<Origin> {
-  const [remote, folder] = await Promise.all([
-    git(root, "remote", "get-url", "origin").catch((error) => {
-      // Git has this code for a checkout without an origin.
-      if (error.code === 2) return "";
-      throw error;
-    }),
+  const [{ remote, code }, folder] = await Promise.all([
+    git(root, "remote", "get-url", "origin").then(
+      (remote) => ({ remote, code: 0 }),
+      (error) => {
+        // Git has this code for a checkout without an origin, and also when it could not
+        // read its settings for a moment.
+        if (error.code === 2) return { remote: "", code: 2 };
+        throw error;
+      },
+    ),
     gitFolder(root),
   ]);
+  const repository = remote.match(
+    /^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/i,
+  )?.[1];
   return {
-    repository: remote.match(
-      /^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/i,
-    )?.[1],
+    address: repository
+      ? { kind: "github", repository }
+      : { kind: remote ? "other" : "none" },
+    code,
     folder,
   };
 }
+
+export const repositoryIn = (origin?: Origin) =>
+  origin?.address.kind === "github" ? origin.address.repository : undefined;
 
 const notFound = () => Object.assign(Error("Not found"), { code: "ENOENT" });
 
@@ -409,19 +422,22 @@ export async function discover(
         orchestrators: answers
           .map((a) => a.tool.id)
           .filter((tool) => handles[tool]),
-        repository: origin
-          ? origin.repository
-          : unread
-            ? saved?.(id)
-            : undefined,
+        repository: unread
+          ? (saved?.(id) ?? repositoryIn(origin))
+          : repositoryIn(origin),
         workspaceCount: matches.length,
         workspaces: enabled
           ? matches.map(([id, { name }]) => ({ id, name }))
           : [],
         canStart: !!memory.followed && origin?.folder === memory.followed,
       };
-      // `unread` when Git could not read its origin.
-      return { project, enabled, handles, git: isGit, unread };
+      return {
+        ...{ project, enabled, handles, git: isGit },
+        // Git could not read its origin.
+        unread,
+        // What Git says now.
+        origin: unread ? undefined : origin,
+      };
     }),
   );
   const unread = new Set(

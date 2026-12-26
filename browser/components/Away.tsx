@@ -21,6 +21,7 @@ const tones: Record<ActivityKind, string> = {
   "task-added": "idle",
   "plan-started": "running",
   "plan-attention": "waiting",
+  "project-missing": "waiting",
   "workflow-ready": "passed",
   "workflow-stopped": "waiting",
 };

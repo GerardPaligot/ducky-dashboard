@@ -1,11 +1,13 @@
 import { z } from "zod";
 import { byKey, quietly, type Late } from "./cache.ts";
 import { matchesRepo, prTaskIds, validRepository } from "./github.ts";
+import { RepositoryRenamed } from "./problems.ts";
 import { type Read } from "./run.ts";
 
 const pull = z
   .object({
     number: z.int(),
+    title: z.string(),
     url: z.string(),
     state: z.enum(["OPEN", "CLOSED", "MERGED"]),
     closedAt: z.string().nullish(),
@@ -29,7 +31,7 @@ export type Outcome = Omit<z.infer<typeof pull>, "taskIds"> & {
 };
 
 const fields =
-  "number url state closedAt isCrossRepository body closingIssuesReferences(first: 10) { nodes { url } }";
+  "number title url state closedAt isCrossRepository body closingIssuesReferences(first: 10) { nodes { url } }";
 
 const size = 40;
 
@@ -108,9 +110,9 @@ export function createOutcomes(read: Read) {
         resolve(
           answer.then((rows) => {
             const found = rows["p" + n];
-            // GitHub answers with the new name of a repository that was renamed.
-            if (!found?.every((p) => matchesRepo(p, repository)))
-              throw Error("Incomplete answer");
+            if (!found) throw Error("Incomplete answer");
+            if (!found.every((p) => matchesRepo(p, repository)))
+              throw new RepositoryRenamed();
             // Branch names repeat in forks.
             return found.filter(
               (p) => typeof item === "number" || !p.isCrossRepository,

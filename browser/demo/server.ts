@@ -21,7 +21,7 @@ export async function answer(
     const value = body && JSON.parse(String(body));
     try {
       const answer = await route.answer({ params, query: searchParams, value });
-      return reply(200, answer ?? { ok: true });
+      return reply(200, answer === undefined ? { ok: true } : answer);
     } catch (error) {
       if (error instanceof Refusal)
         return reply(error.status, { error: error.message });

@@ -3,11 +3,13 @@ import { openBackups } from "./backups.ts";
 import { openBots } from "./bots.ts";
 import { openCleared } from "./cleared.ts";
 import { openDevices } from "./devices.ts";
+import { openKept } from "./kept.ts";
 import { openMerges } from "./merges.ts";
 import { openPlans } from "./plans.ts";
 import { openProgress } from "./progress.ts";
 import { openProjects } from "./projects.ts";
 import { openPulls } from "./pulls.ts";
+import { openRemovals } from "./removals.ts";
 import { openTools } from "./tools.ts";
 import { openWorkflows } from "./workflows.ts";
 
@@ -21,11 +23,13 @@ export function openStores(dbPath?: string) {
     bots: openBots(path),
     cleared: openCleared(path),
     devices: openDevices(path),
+    kept: openKept(path),
     merges: openMerges(path),
     plans: openPlans(path),
     progress: openProgress(path),
     projects: openProjects(path),
     pulls: openPulls(path),
+    removals: openRemovals(path),
     tools: openTools(path),
     workflows: openWorkflows(path),
   };
