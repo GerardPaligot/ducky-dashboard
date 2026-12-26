@@ -7,7 +7,7 @@ import { delimiter, dirname, join } from "node:path";
 import { testFiles } from "./choose.mjs";
 import { full } from "./full.mjs";
 import { root } from "./git.mjs";
-import { limit } from "./processes.mjs";
+import { limit, stopTree } from "./processes.mjs";
 import { unlessPassed } from "./unless-passed.mjs";
 
 // /usr/bin/git of Apple looks for the real Git at each call, which costs more than
@@ -69,15 +69,20 @@ async function run() {
       },
     },
   );
-  let stopped = false;
+  let stopped;
   // The folder goes after the tests that write in it.
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"])
     process.on(signal, () => {
-      stopped = true;
-      tests.kill(signal);
+      stopped = signal;
+      // A test file can ignore the signal, and the place in the queue is then free. All
+      // the folders of a full run are in the one of this process.
+      if (everything) stopTree(tests.pid);
+      else tests.kill(signal);
     });
   const [code, signal] = await once(tests, "exit");
-  process.exitCode = code ?? 128 + constants.signals[signal];
+  process.exitCode = stopped
+    ? 128 + constants.signals[stopped]
+    : (code ?? 128 + constants.signals[signal]);
   if (everything) countGit();
   if (stopped || signal) return "stopped";
   return code ? "failed" : "passed";

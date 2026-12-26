@@ -124,19 +124,29 @@ test("A killed run gives its place, and one stopped while it waits leaves at onc
   one.go();
 });
 
-test("The proofs of a stopped run stop before its place is free", async () => {
-  const f = worktrees("one");
-  const [one] = f.places;
-  const run = one.start("proof.mjs");
-  await f.started(run);
-  run.child.kill("SIGTERM");
-  assert.equal(await run.ended, 143);
-  assert.deepEqual(f.results(), ["one proofs stopped"]);
-  one.go();
-  // Longer than the proof that was stopped would need to end.
-  assert.equal(one.run("proof.mjs", ["slow"]).status, 0);
-  assert.equal(f.order(), "start one\nstart one\nend one\n");
-});
+for (const [script, kind, name] of [
+  ["test.mjs", "tests", "server/slow.test.ts"],
+  ["proof.mjs", "proofs", "slow"],
+])
+  test(`The ${kind} of a stopped run stop before its place is free`, async () => {
+    const f = worktrees("one");
+    const [one] = f.places;
+    // Like a file that does not end by itself.
+    for (const file of ["server/slow.test.ts", "proofs/slow.mjs"])
+      one.write(
+        file,
+        `process.on("SIGTERM", () => {});\n${readFileSync(join(one.app, file), "utf8")}`,
+      );
+    const run = one.start(script);
+    await f.started(run);
+    run.child.kill("SIGTERM");
+    assert.equal(await run.ended, 143);
+    assert.deepEqual(f.results(), [`one ${kind} stopped`]);
+    one.go();
+    // Longer than what was stopped would need to end.
+    assert.equal(one.run(script, [name]).status, 0);
+    assert.equal(f.order(), "start one\nstart one\nend one\n");
+  });
 
 test("A run from before a restart does not block, also when its number is used again", () => {
   const f = worktrees("one");
