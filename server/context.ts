@@ -213,6 +213,7 @@ export function createContext(
       workflows,
       designs,
       slots,
+      agents.linkedAgents,
       directory,
       snapshots.projectSnapshot,
     ),

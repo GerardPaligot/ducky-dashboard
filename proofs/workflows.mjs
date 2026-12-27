@@ -495,9 +495,10 @@ await proveDemo(async (demo) => {
   const needs = board.locator(":scope > div").first();
   const cards = needs.locator(":scope > div");
   assert.deepEqual(await cards.locator(".status").allTextContents(), [
-    // The planned agents of two other tasks.
+    // The planned agents of three other tasks.
     "Plan · Not started",
     "Plan · Unconfirmed",
+    "Plan · Your choice",
     // The plan of the Chief of Staff.
     "Plan · Needs you",
     "Design to review",

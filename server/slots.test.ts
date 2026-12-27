@@ -31,10 +31,12 @@ const own = (
 ): LimitRequest => ({ type: "project", sourceId, running });
 
 // An agent that is planned in this project, and ready once `after` ended.
+// Each one has its own task, because a planned agent asks when somebody is on its task.
 const plan = (w: World, project: DuckyProject, after = "before") =>
   w.plan(after, {
     ...w.approved({
       ...{ projectId: project.id, bot: undefined },
+      taskId: w.addTask(),
       instructions: "Keep it small.",
     }),
     workflow: undefined,

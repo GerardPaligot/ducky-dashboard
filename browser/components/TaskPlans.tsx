@@ -1,9 +1,12 @@
 import { ListChecks, User } from "lucide-react";
 import { type ReactNode } from "react";
-import { taskIds } from "../../shared/links.ts";
-import { pausedNote } from "../../shared/plans.ts";
+import { linksTask, taskIds } from "../../shared/links.ts";
+import { whoIsOn } from "../../shared/occupied.ts";
+import { nobodyThere, pausedNote } from "../../shared/plans.ts";
 import { type NextSteps } from "../../shared/schema/launch.ts";
-import { type Plan } from "../../shared/schema/plans.ts";
+import { type Condition, type Plan } from "../../shared/schema/plans.ts";
+import { type DuckyProject } from "../../shared/schema/projects.ts";
+import { type PR } from "../../shared/schema/pulls.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
 import { orchestratorNames, providerNames } from "../../shared/schema/tools.ts";
@@ -262,7 +265,10 @@ function PlanCard({
   const unconfirmed = state.kind === "unconfirmed";
   return (
     <>
-      <Card plan={plan} until={<Awaited plan={plan} />}>
+      <Card
+        plan={plan}
+        until={plan.afterOthers ? nobodyThere : <Awaited plan={plan} />}
+      >
         <Held
           plan={plan}
           projectId={request.projectId}
@@ -425,10 +431,15 @@ export function AlreadyPlanned({
       {plans.map((plan) => {
         const { label, detail } = planSummary(plan, data);
         // A step already names the task that it waits for.
-        const title = isStep(plan) ? undefined : awaitedOf(plan, data).title;
+        const title =
+          isStep(plan) || plan.afterOthers
+            ? undefined
+            : awaitedOf(plan, data).title;
+        const asks = plan.state.kind === "stopped" && plan.state.asks;
         return (
           <p key={plan.id} className="waiting">
-            {label} for this task. {detail.replace(/\.$/, "")}
+            {label}
+            {!asks && " for this task"}. {detail.replace(/\.$/, "")}
             {plan.state.kind === "waiting" && title && ` (${title})`}.
             {plan.state.kind === "waiting" &&
               data.plans?.paused &&
@@ -436,6 +447,51 @@ export function AlreadyPlanned({
           </p>
         );
       })}
+    </div>
+  );
+}
+
+// Says that somebody works where the owner plans an agent, because Ducky asks then.
+export function AlreadyThere({
+  project,
+  task,
+  pr,
+  condition,
+}: {
+  project: DuckyProject;
+  task?: Task;
+  pr?: PR;
+  // What the planned agent waits for, once the owner chose it.
+  condition?: Condition;
+}) {
+  const { data, pulls } = useDucky();
+  const reason = whoIsOn(
+    {
+      id: "",
+      condition,
+      request: {
+        projectId: project.id,
+        prNumber: pr?.number,
+        taskId: task?.id,
+      },
+      taskIds:
+        pr && data.tasks.filter((t) => linksTask(pr, t)).map((t) => t.id),
+    },
+    {
+      ...{ agents: data.agents, prs: pulls, tasks: data.tasks },
+      assignments: data.assignments ?? [],
+      bots: data.bots ?? [],
+      projects: data.projects ?? [],
+      runs: data.workflows?.runs ?? [],
+    },
+  );
+  if (!reason) return null;
+  return (
+    <div className="already-planned" role="note">
+      <p className="waiting">
+        {reason} Ducky asks you again when it is time to start, if this is still
+        true.
+      </p>
     </div>
   );
 }

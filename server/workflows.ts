@@ -9,7 +9,11 @@ import {
   mayMerge,
 } from "../shared/final.ts";
 import { isBeingFixed, openThreads } from "../shared/findings.ts";
-import { justLaunched, launchBranch } from "../shared/launch.ts";
+import {
+  isLaunchBranch,
+  justLaunched,
+  launchBranch,
+} from "../shared/launch.ts";
 import { agentOf, endOf, hasRested, launchesOn } from "../shared/launches.ts";
 import { limitsOf, reviewersName } from "../shared/limits.ts";
 import { pausedNote, planLimits } from "../shared/plans.ts";
@@ -39,6 +43,7 @@ import {
   canResume,
   canStop,
   fillBlanks,
+  fillBranch,
   isWatching,
   misfit,
   removeFirst,
@@ -109,6 +114,8 @@ type Pull = {
   number: number;
   url: string;
   state: "OPEN" | "CLOSED" | "MERGED";
+  // Absent once it ended.
+  branch?: string;
   head?: string;
   draft?: boolean;
   // Absent while GitHub has not decided.
@@ -150,6 +157,10 @@ export type Facts = {
   byHand?: "working" | "ended" | Hidden;
   // Absent when there is none.
   pull?: Pull | "unread";
+  // The branch of the launch, as its tool named it. Only once a step can need it.
+  branch?: string;
+  // Why nobody can tell which one it is: several local ones fit, or Git did not answer.
+  unclear?: string[] | "unread";
   // The commit that the reviews are about.
   reviewed?: string;
   // The owner started one of the reviews since the workflow stopped.
@@ -219,6 +230,8 @@ const withTime = (next: Next): RunState =>
   next.kind === "waiting" ? next : { ...next, at: new Date().toISOString() };
 
 const github = "Ducky cannot check GitHub.";
+
+const git = "Ducky cannot check Git.";
 
 // Its project cannot be used now. Nothing of the workflow is lost meanwhile.
 const withoutProject = (
@@ -445,7 +458,7 @@ function finish(
 // What a workflow does now. It only reads its arguments.
 export function decide(run: Run, facts: Facts): Decided {
   const { createdAt, next, result, settled = 0, state } = run;
-  const { fixes = [], project, pull, turns } = facts;
+  const { fixes = [], project, pull, turns, unclear } = facts;
   const ready = state.kind === "ready";
   const at = ready ? (next.final ? "final" : "conflicts") : state.step;
   const only = (decision: Decision): Decided => ({ decision, result });
@@ -486,6 +499,15 @@ export function decide(run: Run, facts: Facts): Decided {
         : { ...stop(at, reason), closed: true },
     );
   }
+  if (unclear === "unread")
+    return only(ready ? { kind: "same" } : still(run, at, git));
+  if (unclear)
+    return only(
+      stop(
+        at,
+        `Several branches have the name of this launch: ${unclear.join(" and ")}. Keep the one with the work of its agent, delete or rename the other, then choose Resume.`,
+      ),
+    );
   const last = fixes.length > settled ? fixes.at(-1) : undefined;
   // The fix that the owner started since the stop says more than the last one of Ducky.
   const byOwner = run.resumed && facts.byHand;
@@ -869,14 +891,30 @@ export function createWorkflows(
     if (mending) facts.turns.fix = await turn(mending);
   }
 
-  // Only the branch of this workflow leads to its pull request.
+  // The local branches that can be the one of the launch. Without any, the name that
+  // Ducky asked for.
+  async function branchesFor({ id }: Run, sourceId: string): Promise<string[]> {
+    const asked = launchBranch(id);
+    const found = await services.git.branchesOf(sourceId, asked);
+    if (found.length > 1) return found;
+    const [branch = asked] = found;
+    const place = projects.assignment(id)?.workspaceId;
+    if (branch === asked || !place) return [branch];
+    const tree = (await services.git.worktrees(sourceId)).get(place);
+    // The agent is on another branch, so somebody else made this one.
+    return [tree?.branch && tree.branch !== branch ? asked : branch];
+  }
+
+  // Only the branch of this workflow leads to its pull request. Without a branch, only a
+  // pull request that is already known is read.
   async function readPull(
     { id, pull, checks }: Run,
     repository: string,
+    branch: string | undefined,
   ): Promise<Pull | undefined> {
-    const branch = launchBranch(id);
     let known = pull;
     if (!known) {
+      if (!branch) return;
       let problem: unknown;
       const found = await services
         .readOutcomes(repository, [branch], (error) => (problem = error))
@@ -901,14 +939,14 @@ export function createWorkflows(
       return { number, url, state, head };
     }
     if (
-      pr.branch !== branch ||
+      !isLaunchBranch(id, pr.branch) ||
       pr.isCrossRepository !== false ||
       !pr.headRefOid
     )
       throw Error("Another pull request");
     return {
       ...{ number, url, state: "OPEN", head: pr.headRefOid, draft: pr.draft },
-      conflicts: pr.conflicts,
+      ...{ branch: pr.branch, conflicts: pr.conflicts },
       ...{ base: pr.baseRefOid, into: pr.baseRefName, ci: pr.ci },
       intoDefault: pr.intoDefault,
     };
@@ -917,8 +955,9 @@ export function createWorkflows(
   // The reviewers only read, and nothing but their prompt says so. The author would take
   // what they left for its own work.
   async function changesOf(
-    { id, resumed }: Run,
+    { resumed }: Run,
     sourceId: string,
+    { branch }: Pull,
     revision: string | undefined,
     reviewed: Assignment[],
   ): Promise<Facts["changes"]> {
@@ -937,7 +976,7 @@ export function createWorkflows(
           : ["It is gone. Choose Resume to continue without it."];
       const files = await services.git.uncommittedFiles(path);
       const changes = [
-        tree.branch !== launchBranch(id) &&
+        tree.branch !== branch &&
           (tree.branch
             ? `It is on the branch ${tree.branch}.`
             : "It is on no branch."),
@@ -1038,11 +1077,18 @@ export function createWorkflows(
       run.pull ||
       hasEnded(writer) ||
       (writer.kind === "lost" && (writer.gone || writer.hidden || run.resumed))
-    )
-      facts.pull = await readPull(run, repository).catch(
+    ) {
+      const names = await branchesFor(run, project.sourceId).catch(
         () => "unread" as const,
       );
+      if (names === "unread" || names.length > 1) facts.unclear = names;
+      else [facts.branch] = names;
+      facts.pull = await readPull(run, repository, facts.branch).catch(
+        () => "unread" as const,
+      );
+    }
     const { pull } = facts;
+    if (pull && pull !== "unread" && pull.branch) facts.branch = pull.branch;
     const reviewed = (next.review ?? []).flatMap((r) => of(r) ?? []);
     facts.reviewed = reviewed.find((r) => r.revision)?.revision;
     if (
@@ -1084,6 +1130,7 @@ export function createWorkflows(
       facts.changes = await changesOf(
         run,
         project.sourceId,
+        pull,
         facts.reviewed,
         reviewed,
       );
@@ -1165,6 +1212,7 @@ export function createWorkflows(
       | { step: "final"; pull: Pull; findings: number[] },
     // Absent for the message that asks for the pull request.
     approved: ApprovedLaunch | undefined,
+    branch: string,
     catalog: Catalog,
     checkedAt: number,
   ): Promise<Next> {
@@ -1209,10 +1257,11 @@ export function createWorkflows(
       // Restoring an older database brings back a workflow, but not its launches.
       const before =
         catalog.agents.some((a) => a.launchId === requestId) ||
-        (await services.git
-          .hasBranch(sourceId, launchBranch(requestId))
-          .catch(() => null));
-      if (before === null) return hold("Ducky cannot check Git.");
+        (await services.git.branchesOf(sourceId, launchBranch(requestId)).then(
+          (found) => found.length > 0,
+          () => null,
+        ));
+      if (before === null) return hold(git);
       if (before)
         return stop(step, `This step was already started. Check ${tool}.`);
     }
@@ -1245,11 +1294,11 @@ export function createWorkflows(
         {
           ...{ requestId, agentId, draft: false },
           updatedAt: catalog.agents.find((a) => a.id === agentId)?.updatedAt,
-          prompt: run.next.open!.prompt,
+          prompt: fillBranch(run.next.open!.prompt, run.id, branch),
         },
         {
           ...{ projectId: run.projectId, tool: orchestrator },
-          ...{ branch: launchBranch(run.id), gate },
+          ...{ branch, gate },
         },
       );
     };
@@ -1261,13 +1310,17 @@ export function createWorkflows(
         ...approved!,
         ...known,
         existingAgentId: message ? code.agentId : undefined,
-        prompt: fillBlanks(approved!.prompt, { ...known, findings }),
+        prompt: fillBranch(
+          fillBlanks(approved!.prompt, { ...known, findings }),
+          run.id,
+          branch,
+        ),
       };
       const how: Planning = {
         ...{ planned: true, approvedBot: true, gate },
         ...{
           workflow: run.id,
-          branch: launchBranch(run.id),
+          branch,
           sending: findings,
           baseRevision: step === "conflicts" ? pull.base : undefined,
           fill:
@@ -1324,14 +1377,17 @@ export function createWorkflows(
   async function startReviews(
     run: Run,
     decision: Extract<Decision, { kind: "start" }>,
-    { reviews }: Facts,
+    { branch, reviews }: Facts,
     catalog: Catalog,
     checkedAt: number,
   ): Promise<{ next: Next; failed?: string }> {
     let held: Next | undefined;
     for (const approved of approvedFor(run, "review")) {
       const { requestId } = approved;
-      const next = await start(run, decision, approved, catalog, checkedAt);
+      const next = await start(
+        ...([run, decision, approved] as const),
+        ...([branch!, catalog, checkedAt] as const),
+      );
       if (wasStarted("review", requestId)) continue;
       // What holds one back, such as its tool, may not hold the others. The page can
       // link to a limit, so that reason comes first.
@@ -1367,6 +1423,7 @@ export function createWorkflows(
     check: Check,
     sourceId: string,
     { mergedAt }: NonNullable<Facts["final"]>,
+    branch: string,
     catalog: Catalog,
     checkedAt: number,
   ): Promise<{ wait: Waiting } | { asks: string } | "merged"> {
@@ -1392,7 +1449,6 @@ export function createWorkflows(
       return later(
         uncheckedTools(catalog, ", where an agent may work on this branch"),
       );
-    const branch = launchBranch(run.id);
     if (
       (await describeAgents(catalog, sourceId)).some(
         (a) => a.branch === branch && ["running", "waiting"].includes(a.status),
@@ -1531,6 +1587,7 @@ export function createWorkflows(
         run,
         { step: "final", pull, findings: [] },
         { ...step, requestId },
+        facts.branch!,
         catalog,
         checkedAt,
       );
@@ -1592,7 +1649,7 @@ export function createWorkflows(
         atFinal();
         const ended = await mergeNow(
           ...([{ ...run, pull }, last!, project.sourceId] as const),
-          ...([facts.final!, catalog, checkedAt] as const),
+          ...([facts.final!, facts.branch!, catalog, checkedAt] as const),
         );
         if (ended !== "merged")
           return "asks" in ended ? ask(ended.asks) : change(ended.wait);
@@ -1622,7 +1679,12 @@ export function createWorkflows(
         }
         const [approved] =
           decision.step === "open" ? [] : approvedFor(run, decision.step);
-        return change(await start(run, decision, approved, catalog, checkedAt));
+        return change(
+          await start(
+            ...([run, decision, approved] as const),
+            ...([facts.branch!, catalog, checkedAt] as const),
+          ),
+        );
       default:
         return change(decision);
     }
@@ -1658,7 +1720,10 @@ export function createWorkflows(
     const project = projects.list().find((p) => p.id === projectId);
     if (!project) return;
     // The owner can have opened it since the workflow stopped.
-    const item = pull?.number ?? launchBranch(id);
+    const names = pull ? [] : await branchesFor(run, project.sourceId);
+    // Nobody can tell which of them has its work.
+    if (names.length > 1) return;
+    const item = pull?.number ?? names[0];
     const found = await services
       .readOutcomes(project.repository, [item])
       .get(item)!;

@@ -1,6 +1,7 @@
 import { sep } from "node:path";
 import {
   canFixFeedback,
+  isLaunchBranch,
   occupied,
   unknownWorktree,
   worktreeReasons,
@@ -45,12 +46,12 @@ export function busy(
 
 type Shared = { id: string; handle: string; agents: string[] };
 
-// Finds the worktree on a branch that a new agent can share.
+// Finds the worktree that a new agent can share, by its branch.
 async function findShared(
   git: Git,
   catalog: Catalog,
   sourceId: string,
-  branch: string,
+  fits: (branch: string, id: string) => boolean,
   tool: OrchestratorId,
   assignments: Assignment[],
   publications: Publication[],
@@ -60,7 +61,7 @@ async function findShared(
 ): Promise<Shared | { reason: string }> {
   const all = await git.worktrees(sourceId).catch(() => null);
   if (!all) return { reason: worktreeReasons.unreadable };
-  const found = [...all].find(([, tree]) => tree.branch === branch);
+  const found = [...all].find(([id, tree]) => fits(tree.branch, id));
   if (!found) return { reason: worktreeReasons.none };
   const [id, { head, main }] = found;
   if (main || id === sourceId) return { reason: worktreeReasons.main };
@@ -93,7 +94,7 @@ export const findWorktree = async (
         git,
         catalog,
         sourceId,
-        pr.branch,
+        (branch) => branch === pr.branch,
         tool,
         assignments,
         publications,
@@ -106,12 +107,14 @@ export const findWorktree = async (
 export const hasCommits =
   "It has a commit that the default branch does not have.";
 
-// The one where a designer worked, for the builder that gets its branch.
+// The one where a designer worked, for the builder that gets its branch. `place` is its
+// path, because two branches can fit the same launch.
 export const findDesigned = (
   git: Git,
   catalog: Catalog,
   sourceId: string,
-  branch: string,
+  buildId: string,
+  place: string | undefined,
   tool: OrchestratorId,
   assignments: Assignment[],
   publications: Publication[],
@@ -120,7 +123,7 @@ export const findDesigned = (
     git,
     catalog,
     sourceId,
-    branch,
+    (branch, id) => id === place && isLaunchBranch(buildId, branch),
     tool,
     assignments,
     publications,

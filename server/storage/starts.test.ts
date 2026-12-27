@@ -303,6 +303,25 @@ test("A workflow that already stopped keeps its reason, and says what it cannot 
   }
 });
 
+test("A plan that the owner told to wait since the copy does not ask again", async (t) => {
+  const w = await world(t);
+  const { requestId: id } = await w.plan("before");
+  const mine = await w.launch({ ...w.approved(), workflow: undefined });
+  w.end("before");
+  await w.observe();
+  backUp(w.dbPath, copy);
+  assert.equal((await w.post("plans", { type: "wait", id })).status, 200);
+  await goBack(w);
+  await check(w);
+  const [plan] = (await w.read()).plans!.list;
+  assert.equal(plan.afterOthers, true);
+  assert.equal(plan.state.kind, "waiting");
+  assert.deepEqual(
+    w.state.started.map((s) => s.requestId),
+    [mine.requestId],
+  );
+});
+
 test("What the owner stopped, before or after the copy, stays stopped", async (t) => {
   const w = await world(t, byAuthor);
   w.write(await w.launch());

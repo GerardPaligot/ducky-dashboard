@@ -1,4 +1,4 @@
-import { launchBranch } from "../shared/launch.ts";
+import { isLaunchBranch } from "../shared/launch.ts";
 import { longLived, repositoryOf } from "../shared/links.ts";
 import { type WorktreeReason } from "../shared/schema/worktrees.ts";
 import { type Context } from "./context.ts";
@@ -116,7 +116,7 @@ export async function readOwners(
         (a) =>
           (a.workspaceId ?? a.worktreeId) === id ||
           (!a.existingAgentId &&
-            launchBranch(a.branchOf ?? a.requestId) === branch),
+            isLaunchBranch(a.branchOf ?? a.requestId, branch)),
       );
       const tasks = new Set(
         [
@@ -124,7 +124,7 @@ export async function readOwners(
           ...here.flatMap((a) => [workTaskOf(a), taskOf(a)]),
           ...started.map((a) => a.taskId),
           ...runs
-            .filter((run) => launchBranch(run.requestId) === branch)
+            .filter((run) => isLaunchBranch(run.requestId, branch))
             .map((run) => run.taskId),
         ].filter((task) => !!task),
       );

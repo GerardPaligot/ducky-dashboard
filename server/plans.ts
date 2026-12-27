@@ -1,5 +1,13 @@
 import { launchBranch } from "../shared/launch.ts";
+import { agentIdOf } from "../shared/launches.ts";
 import { linksTask } from "../shared/links.ts";
+import {
+  factsFor,
+  launchesFor,
+  occupiedBy,
+  planTasks,
+  type Work,
+} from "../shared/occupied.ts";
 import { canPlan, planLimits } from "../shared/plans.ts";
 import { type ApprovedLaunch } from "../shared/schema/launch.ts";
 import {
@@ -11,13 +19,12 @@ import { type PR } from "../shared/schema/pulls.ts";
 import { profileOf } from "../shared/schema/profiles.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
-import {
-  orchestratorNames,
-  type OrchestratorId,
-} from "../shared/schema/tools.ts";
-import { trackerNames, trackerOf } from "../shared/tasks.ts";
+import { orchestratorNames } from "../shared/schema/tools.ts";
+import { taskErrors, trackerNames, trackerOf } from "../shared/tasks.ts";
 import { launch, type Planning } from "./launch.ts";
-import { findLinked } from "./linked.ts";
+import { type Agents } from "./agents.ts";
+import { connect } from "./connections.ts";
+import { findLinked, hiddenIn } from "./linked.ts";
 import { toolNames } from "./messages.ts";
 import {
   defaultBranch,
@@ -25,7 +32,6 @@ import {
   type Catalog,
 } from "./orchestrators/index.ts";
 import { needsOwner, withoutLeft } from "../shared/roadmaps.ts";
-import { occupiedBy } from "./occupied.ts";
 import { type Projects, type Services } from "./services.ts";
 import { silent, type Held, type Slots } from "./slots.ts";
 import { RestrictedTask, UnknownAsanaSource } from "./sources/asana.ts";
@@ -43,6 +49,9 @@ type Verdict = PlanState | { kind: "ready"; commits?: string[] };
 
 const wait = (note?: string): Verdict => ({ kind: "waiting", note });
 const stop = (reason: string): Verdict => ({ kind: "stopped", reason });
+
+// What a tool and the trackers said about who works where.
+type Seen = Pick<Work, "agents" | "prs" | "tasks"> & { catalog: Catalog };
 
 // Ready but for a place. It keeps its rank until it starts.
 const queue = ({ state }: Start, { by, note }: Held): Verdict => {
@@ -86,6 +95,7 @@ export function createPlanner(
   workflows: Workflows,
   designs: Designs,
   slots: Slots,
+  linkedAgents: Agents["linkedAgents"],
   directory: () => Promise<Catalog>,
   projectSnapshot: (
     project: DuckyProject,
@@ -107,6 +117,9 @@ export function createPlanner(
     queued.set(sourceId, next);
     return next;
   }
+
+  // The plans that are ready together share one look at the agents too.
+  const linked = new WeakMap<Catalog, ReturnType<Agents["linkedAgents"]>>();
 
   const start = (value: ApprovedLaunch, catalog: Catalog, how: Planning) =>
     launch(
@@ -184,7 +197,7 @@ export function createPlanner(
     condition: Condition,
     project: DuckyProject,
     catalog: Catalog,
-    awaitedIn?: OrchestratorId,
+    { afterOthers, awaitedIn }: Pick<Start, "afterOthers" | "awaitedIn"> = {},
   ): Promise<{ verdict: Verdict; title: string }> {
     const answer = (verdict: Verdict, title = "") => ({ verdict, title });
     if (condition.type === "agent") {
@@ -194,9 +207,12 @@ export function createPlanner(
           // Older plans do not say which tool has the agent.
           (awaitedIn ? silent(catalog, awaitedIn) : catalog.errors.length)
             ? unchecked(toolNames(awaitedIn ? [awaitedIn] : catalog.errors))
-            : stop(
-                "The agent it waited for is gone, or its project is not in Ducky any more.",
-              ),
+            : afterOthers
+              ? // It finished before the owner chose to wait. Its worktree can be gone since.
+                { kind: "ready" }
+              : stop(
+                  "The agent it waited for is gone, or its project is not in Ducky any more.",
+                ),
         );
       const { title, status, updatedAt } = agent;
       if (status === "running" || status === "waiting")
@@ -324,7 +340,8 @@ export function createPlanner(
     };
     if (catalog.agents.some((a) => a.launchId === id)) return again;
     try {
-      if (await git.hasBranch(sourceId, launchBranch(id))) return again;
+      if ((await git.branchesOf(sourceId, launchBranch(id))).length)
+        return again;
       const latest = await update(sourceId);
       return "reason" in latest ? stop(latest.reason) : { kind: "ready" };
     } catch {
@@ -345,7 +362,107 @@ export function createPlanner(
     return true;
   }
 
+  // Who works where. It needs answers, so only a plan whose condition is met asks for it.
+  async function look(
+    plan: Start,
+    catalog: Catalog,
+    { tasks: source, repository }: DuckyProject,
+  ): Promise<Seen | Verdict> {
+    const known = linked.get(catalog) ?? linkedAgents(catalog);
+    linked.set(catalog, known);
+    const found = await known.catch(() => undefined);
+    if (!found) return unchecked("Git");
+    const { rows, refs } = found;
+    const own = planTasks(plan);
+    const data = await services
+      .readProjectSources(source, repository, own, {
+        prNumbers: rows.flatMap((a) => a.prNumber ?? []),
+        branches: rows.flatMap((a) => a.branch ?? []),
+      })
+      .catch(() => undefined);
+    if (!data) return unchecked(trackerNames[source.tracker]);
+    const { errors, prs, tasks } = data;
+    // An agent can be linked to the task only by its pull request.
+    if (errors.github) return unchecked("GitHub");
+    // A long list always has an error, but it holds the task that Ducky asks for by its ID.
+    const unread = errors[taskErrors[source.tracker]];
+    const { taskId } = plan.request;
+    const listed = taskId ? tasks.some((t) => t.id === taskId) : tasks.length;
+    if (unread && own.length && !listed) return wait(unread);
+    const sources = catalog.sources.map((s) => s.project);
+    return {
+      ...{ catalog, prs, tasks },
+      agents: connect({ ...data, issues: [], agents: rows, sources }, refs),
+    };
+  }
+
+  // Whether somebody else works on the task. It never waits, and reads the launches and
+  // the workflows again, so that a click just before the start is seen.
+  function checkOthers(plan: Start, seen: Seen): Verdict | undefined {
+    const { afterOthers, asApproved, condition } = plan;
+    const { agents, catalog } = seen;
+    if (catalog.errors.length) return unchecked(toolNames(catalog.errors));
+    const work: Work = {
+      ...seen,
+      assignments: projects.allAssignments(),
+      bots: bots.list(),
+      projects: projects.list(),
+      runs: workflows.runs(),
+    };
+    const isStep = condition.type === "steps";
+    const steps = isStep ? roadmaps.get(condition.roadmap)?.steps : undefined;
+    // Trying a step again is the answer of the owner to an older workflow, and to a start
+    // that was not confirmed before.
+    const answered = asApproved
+      ? work.assignments.filter(
+          (a) => a.status !== "started" && a.createdAt <= plan.createdAt,
+        )
+      : [];
+    const facts = isStep
+      ? {
+          ...work,
+          runs: asApproved ? [] : work.runs,
+          own: new Set(
+            [...(steps ?? []).map((s) => s.launch), ...answered].map(
+              (l) => l.requestId,
+            ),
+          ),
+        }
+      : factsFor({ ...plan, condition }, work);
+    for (const id of planTasks(plan)) {
+      const reason = occupiedBy(id, facts);
+      if (reason)
+        return isStep
+          ? stop(reason)
+          : afterOthers
+            ? wait(reason)
+            : { kind: "stopped", asks: true, reason };
+      // Its agent may still work where Ducky cannot look now.
+      const hidden = launchesFor(id, facts).find(
+        (a) =>
+          !agents.some((x) => x.id === agentIdOf(a)) &&
+          ["silent", "checking"].includes(
+            hiddenIn(projects, catalog, a)?.kind ?? "",
+          ),
+      );
+      if (hidden) return unchecked(orchestratorNames[hidden.orchestrator]);
+    }
+  }
+
+  // `seen` is there when nothing holds it back.
   async function judge(
+    plan: Start,
+    catalog: Catalog,
+  ): Promise<{ verdict: Verdict; project?: DuckyProject; seen?: Seen }> {
+    const met = await checkPlan(plan, catalog);
+    if (met.verdict.kind !== "ready" || !met.project) return met;
+    const seen = await look(plan, catalog, met.project);
+    if ("kind" in seen) return { verdict: seen };
+    const others = checkOthers(plan, seen);
+    return others ? { verdict: others } : { ...met, seen };
+  }
+
+  async function checkPlan(
     plan: Start,
     catalog: Catalog,
   ): Promise<{ verdict: Verdict; project?: DuckyProject }> {
@@ -362,32 +479,11 @@ export function createPlanner(
       if (before.kind !== "ready") return { verdict: before };
       const work = await checkWork(plan.request, catalog);
       if (work.verdict.kind !== "ready") return { verdict: work.verdict };
-      // The owner can have started another agent for this task since the approval.
-      const { taskId } = plan.request;
-      const own = new Set(
-        roadmaps.get(condition.roadmap)?.steps.map((s) => s.launch.requestId),
-      );
-      const occupied =
-        taskId &&
-        occupiedBy(taskId, {
-          agents: catalog.agents,
-          assignments: projects.allAssignments(),
-          // Trying it again is the answer of the owner to an older workflow.
-          runs: plan.asApproved ? [] : workflows.runs(),
-          own,
-        });
-      return occupied
-        ? { verdict: stop(occupied) }
-        : { verdict: before, project: work.project };
+      return { verdict: before, project: work.project };
     }
     const { verdict, project } = await checkWork(plan.request, catalog);
     if (verdict.kind !== "ready" || !project) return { verdict };
-    const found = await checkCondition(
-      condition,
-      project,
-      catalog,
-      plan.awaitedIn,
-    );
+    const found = await checkCondition(condition, project, catalog, plan);
     return { verdict: found.verdict, project };
   }
 
@@ -417,8 +513,8 @@ export function createPlanner(
     // Only what is true after these waits counts.
     const checkedAt = Date.now();
     const catalog = await directory();
-    const { verdict, project } = await judge(plan, catalog);
-    if (verdict.kind !== "ready" || !project) return verdict;
+    const { verdict, project, seen } = await judge(plan, catalog);
+    if (verdict.kind !== "ready" || !project || !seen) return verdict;
     const main = await defaultBranch(git, project.sourceId).catch(
       () => undefined,
     );
@@ -431,6 +527,7 @@ export function createPlanner(
     try {
       let full: Held | undefined;
       let late: string | undefined;
+      let others: Verdict | undefined;
       // Two new worktrees at once can fail on the lock of the Git config.
       const { status, body } = await alone("start " + project.sourceId, () =>
         start(plan.request, catalog, {
@@ -445,9 +542,12 @@ export function createPlanner(
               (Date.now() - checkedAt > fresh
                 ? "The start took too long, so Ducky checks again."
                 : undefined);
+            others = checkOthers(plan, seen);
             return (
               late ??
-              (starts.get(plan.id) ? undefined : "This plan was cancelled.")
+              (starts.get(plan.id)
+                ? others && "The task is taken."
+                : "This plan was cancelled.")
             );
           },
         }),
@@ -455,6 +555,7 @@ export function createPlanner(
       if (settle(plan)) return;
       if (full) return queue(plan, full);
       if (late) return wait(late);
+      if (others) return others;
       const error = "error" in body ? body.error : "The start was refused.";
       return status === 502 ? wait(error) : stop(error);
     } catch {
@@ -624,6 +725,20 @@ export function createPlanner(
     }
   }
 
+  // The answer to a plan that asks. It starts nothing.
+  function waitForOthers(id: string) {
+    const plan = plans.get(id);
+    if (!plan)
+      return failure(404, "This plan was cancelled or already started.");
+    const { afterOthers, state } = plan;
+    if (state.kind === "stopped" && state.asks)
+      plans.wait(id, { kind: "waiting", note: state.reason });
+    // A second click finds the plan as the first one left it.
+    else if (!afterOthers || state.kind !== "waiting")
+      return failure(409, "This plan does not ask for a choice any more.");
+    return { status: 200, body: { ok: true } };
+  }
+
   return {
     async tick() {
       const list = starts.list();
@@ -650,6 +765,8 @@ export function createPlanner(
           return create(value);
         case "start":
           return turn(value.id, () => startNow(value.id, askedAt));
+        case "wait":
+          return turn(value.id, async () => waitForOthers(value.id));
         case "cancel": {
           const plan = plans.get(value.id);
           if (

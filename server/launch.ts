@@ -12,6 +12,7 @@ import {
   canFixFeedback,
   eligibleAgents,
   fillWorktree,
+  isLaunchBranch,
   lacksInstructions,
   launchBranch,
   launchName,
@@ -269,7 +270,7 @@ export async function findAuthor(
     .allAssignments()
     .filter((a) => a.requestId !== sending);
   const first = assignments.find(
-    (a) => !a.existingAgentId && launchBranch(a.requestId) === branch,
+    (a) => !a.existingAgentId && isLaunchBranch(a.requestId, branch),
   );
   const guests = new Set(
     assignments.filter((a) => a.worktreeId).map((a) => a.agentId),
@@ -882,7 +883,8 @@ export async function launch(
           services.git,
           current,
           project.sourceId,
-          launchBranch(planning.design?.branchOf ?? requestId),
+          planning.design?.branchOf ?? requestId,
+          worktreeId,
           request.orchestrator,
           others(),
           projects.publications(),

@@ -13,6 +13,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
+import { isNumbered } from "../shared/launch.ts";
 import { type Git, type Programs, type Store, type Worktrees } from "./git.ts";
 
 // Repositories in memory, which answer the questions of `git.ts` without a process. The
@@ -615,11 +616,11 @@ export function createRepositories() {
           }),
         );
       }),
-    hasBranch: (cwd, branch) =>
-      ask(
-        "hasBranch",
-        cwd,
-        () => refsIn(find(cwd).repo, heads + branch).length > 0,
+    branchesOf: (cwd, name) =>
+      ask("branchesOf", cwd, () =>
+        refsIn(find(cwd).repo, "refs/heads")
+          .map(([ref]) => ref.slice(heads.length))
+          .filter((branch) => isNumbered(name, branch)),
       ),
     head: (cwd) => ask("head", cwd, () => idOf(find(cwd), "HEAD")),
     commitAt: (cwd, ref) => ask("commitAt", cwd, () => idOf(find(cwd), ref)),

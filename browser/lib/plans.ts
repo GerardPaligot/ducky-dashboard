@@ -1,5 +1,5 @@
 import { useIsMutating, useMutation } from "@tanstack/react-query";
-import { startLabel } from "../../shared/plans.ts";
+import { nobodyThere, startLabel } from "../../shared/plans.ts";
 import { type Condition, type PlanRequest } from "../../shared/schema/plans.ts";
 import { holding, isHeld } from "./client.ts";
 import { send } from "./connection.ts";
@@ -24,6 +24,11 @@ function planNotice(
       (paused ? " Planned starts are paused now." : "")
     );
   if (value.type === "cancel") return "Plan removed";
+  if (value.type === "wait")
+    return (
+      `It starts when ${nobodyThere}.` +
+      (paused ? " Planned starts are paused now." : "")
+    );
   if (value.type === "pause")
     return value.paused ? "Planned starts paused" : "Planned starts resumed";
   const started = launchedOf(answer);

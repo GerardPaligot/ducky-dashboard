@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { botsOf } from "../shared/bots.ts";
 import { launchPrompt } from "../shared/launch.ts";
+import { occupiedBy } from "../shared/occupied.ts";
 import { planLimits } from "../shared/plans.ts";
 import {
   canStep,
@@ -55,7 +56,6 @@ import { Refusal } from "./refusal.ts";
 import { ok, refuse, type Answer } from "./route.ts";
 import { type Services } from "./services.ts";
 import { RestrictedTask, UnknownAsanaSource } from "./sources/asana.ts";
-import { occupiedBy } from "./occupied.ts";
 import { inBatches } from "./sources/cache.ts";
 import { createStarts } from "./starts.ts";
 import { type Stores } from "./storage/index.ts";
@@ -368,8 +368,14 @@ export function createRoadmaps(
     { assignments, rows }: Ground,
     own: Set<string>,
   ) {
+    // The card of its plan asks about a start that was not confirmed.
+    const unconfirmed = assignments
+      .filter((a) => a.status !== "started")
+      .map((a) => a.requestId);
     const occupied = occupiedBy(taskId, {
-      ...{ agents: rows, assignments, runs: workflows.runs(), own },
+      ...{ agents: rows, assignments, runs: workflows.runs() },
+      own: new Set([...own, ...unconfirmed]),
+      ...{ bots: bots.list(), projects: projects.list(), prs: [], tasks: [] },
     });
     if (occupied) return occupied;
     if (plans.list().some((p) => p.request.taskId === taskId))

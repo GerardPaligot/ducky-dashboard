@@ -10,7 +10,10 @@ import { type Stores } from "./storage/index.ts";
 export type StepCondition = { type: "steps"; roadmap: string; step: string };
 
 // One start that needs no click any more.
-export type Start = Pick<Plan, "id" | "request" | "createdAt" | "awaitedIn"> & {
+export type Start = Pick<
+  Plan,
+  "id" | "request" | "createdAt" | "awaitedIn" | "afterOthers" | "taskIds"
+> & {
   // One that is planned alone can also wait for its owner.
   state: PlanState;
   condition: Condition | StepCondition;

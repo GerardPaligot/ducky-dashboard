@@ -85,6 +85,13 @@ await proveDemo(async (demo) => {
       ["Cook did not start · #30 was closed without a merge."],
     ],
     ["Print a recipe on one page", ["Cook may have started · Check Paseo"]],
+    [
+      "Rate a recipe with stars",
+      [
+        "Cook needs your choice · An agent already works on this task: “Draw the stars”.",
+        "Swift · Working",
+      ],
+    ],
     ["Show the calories of a meal", ["Cook · Finished", "+3 finished"]],
     // Two steps of the plan of the Chief of Staff.
     [

@@ -275,8 +275,8 @@ both("The branches, and what they have", async (side) => {
       fallback: await git.defaultBranch(root),
       branches: await git.originBranches(root),
       commits: await git.originCommits(root, ["main", "topic", "gone"]),
-      topic: await git.hasBranch(root, "topic"),
-      gone: await git.hasBranch(root, "gone"),
+      topic: await git.branchesOf(root, "topic"),
+      gone: await git.branchesOf(root, "gone"),
       at: await git.commitAt(tree, "topic"),
       noCommit: await outcome(() => git.commitAt(root, "refs/heads/gone")),
       contains: [
@@ -325,6 +325,31 @@ both("The branches, and what they have", async (side) => {
   answers.apart = await outcome(() => git.mergeBase(root, "origin/main"));
   return answers;
 });
+
+both(
+  "The local branches with a name, or with this name and a number",
+  async (side) => {
+    const { root, tree } = project(side);
+    for (const end of ["-10", "-2", "-2-fix", "-", "-x", "2", "-3/fix"])
+      side.branch(root, "topic" + end);
+    side.setRef(root, "refs/remotes/origin/topic-4", "origin/main");
+    const { git } = side;
+    return {
+      all: await git.branchesOf(root, "topic"),
+      // This name is free, and a branch is in a folder with it.
+      folder: await git.branchesOf(root, "topic-3"),
+      one: await git.branchesOf(tree, "topic-2"),
+    };
+  },
+  (answers) =>
+    assert.deepEqual(answers, {
+      ...{
+        all: ["topic", "topic-10", "topic-2"],
+        folder: [],
+        one: ["topic-2"],
+      },
+    }),
+);
 
 both("What origin has now", async (side) => {
   const { github, root } = project(side);
@@ -684,7 +709,7 @@ const calls: {
   defaultBranch: (git, cwd) => git.defaultBranch(cwd),
   originBranches: (git, cwd) => git.originBranches(cwd),
   originCommits: (git, cwd) => git.originCommits(cwd, ["main"]),
-  hasBranch: (git, cwd) => git.hasBranch(cwd, "main"),
+  branchesOf: (git, cwd) => git.branchesOf(cwd, "main"),
   head: (git, cwd) => git.head(cwd),
   commitAt: (git, cwd) => git.commitAt(cwd, "main"),
   contains: (git, cwd, head) => git.contains(cwd, "main", head),

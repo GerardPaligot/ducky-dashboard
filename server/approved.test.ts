@@ -130,6 +130,18 @@ test("A design that Ducky cannot give is said to the reviewer and kept with its 
   });
 });
 
+test("The reviewer gets the approved design of a branch with a number", async (t) => {
+  const s = await reviewed(t);
+  s.state.suffix = "-2";
+  const { build } = await s.designed();
+  s.state.suffix = "";
+  await s.approve();
+  await s.opened(build);
+  const [asked] = s.askedOf(build.workflow!.review![1].requestId);
+  assert.equal(designIn(asked.prompt, s.root), "# Plan\n\nKeep it small.\n");
+  assert.deepEqual(await s.given(asked.requestId), { design: s.ids.design });
+});
+
 test("A fork with the branch of a design does not get it", async (t) => {
   const s = await reviewed(t);
   const { build } = await s.designed();

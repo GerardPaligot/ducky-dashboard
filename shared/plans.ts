@@ -1,4 +1,4 @@
-import { type Condition } from "./schema/plans.ts";
+import { type Condition, type Plan } from "./schema/plans.ts";
 import { internalJobs, type ProfileId } from "./schema/profiles.ts";
 
 export const planLimits = { planned: 10, days: 14 };
@@ -25,6 +25,16 @@ function eventOf(condition: Condition, awaited: string) {
 
 export const conditionLabel = (condition: Condition, awaited: string) =>
   "When " + eventOf(condition, awaited);
+
+// Once the owner chose to wait for who is on its task, its condition is met.
+export const nobodyThere = "nobody works on this task any more";
+
+export const planLabel = ({
+  afterOthers,
+  awaited,
+  condition,
+}: Pick<Plan, "afterOthers" | "awaited" | "condition">) =>
+  afterOthers ? "When " + nobodyThere : conditionLabel(condition, awaited);
 
 // For a notice, which is short, so the number of a pull request is enough.
 export const startLabel = (condition: Condition, awaited: string) =>

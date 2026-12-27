@@ -1,4 +1,6 @@
+import { agentIdOf } from "../../shared/launches.ts";
 import { noPlaceFor } from "../../shared/limits.ts";
+import { whoIsOn } from "../../shared/occupied.ts";
 import { pausedNote, planItem } from "../../shared/plans.ts";
 import { type Assignment } from "../../shared/schema/launch.ts";
 import { type Queue } from "../../shared/schema/limits.ts";
@@ -12,11 +14,11 @@ import { withRun } from "./runs.ts";
 type Ready = { id: string; projectId: string; queue: Queue };
 
 const readyPlans = ({ plans }: Snapshot) =>
-  plans!.list.flatMap(({ id, request: { projectId }, state }) =>
-    state.kind === "waiting" && state.queue
-      ? [{ id, projectId, queue: state.queue }]
-      : [],
-  );
+  plans!.list.flatMap(({ afterOthers, createdAt, id, request, state }) => {
+    if (state.kind !== "waiting") return [];
+    const queue = state.queue ?? (afterOthers && { since: createdAt });
+    return queue ? [{ id, projectId: request.projectId, queue }] : [];
+  });
 
 // Only a review waits in the demo. Each of its reviewers is one start.
 const readyReviews = ({ workflows }: Snapshot) =>
@@ -74,9 +76,35 @@ const withPlan = (data: Snapshot, id: string, state: PlanState): Snapshot => ({
   },
 });
 
+// Who works on the task of a plan. The demo always knows which agents are at rest.
+function othersOn(data: Snapshot, plan: Plan) {
+  const { agents, bots, projects, prs, tasks, workflows } = data;
+  const resting = new Set(
+    agents.flatMap((a) =>
+      ["running", "waiting"].includes(a.status) ? [] : [a.id],
+    ),
+  );
+  return whoIsOn(plan, {
+    ...{ agents, prs, tasks, bots: bots!, projects: projects! },
+    assignments: data.assignments!.map((a) =>
+      resting.has(agentIdOf(a) ?? "") ? { ...a, ended: true } : a,
+    ),
+    runs: workflows!.runs,
+  });
+}
+
 function tryPlan(data: Snapshot, ready: Ready): Snapshot {
   const { id, queue } = ready;
   const plan = data.plans!.list.find((p) => p.id === id)!;
+  const others = othersOn(data, plan);
+  if (others)
+    return withPlan(
+      data,
+      id,
+      plan.afterOthers
+        ? { kind: "waiting", note: others, queue: { since: queue.since } }
+        : { kind: "stopped", asks: true, reason: others },
+    );
   const { by, note } = held(data, ready) ?? {};
   if (by)
     return withPlan(data, id, {
@@ -141,9 +169,10 @@ function tryReview(
 // first.
 export function settle(data: Snapshot): Snapshot {
   let next = data;
-  for (const { id, condition, state } of data.plans?.list ?? [])
+  for (const { id, afterOthers, condition, state } of data.plans?.list ?? [])
     if (
       state.kind === "waiting" &&
+      !afterOthers &&
       condition.type === "agent" &&
       data.agents.find((a) => a.id === condition.id)?.stage === "Stopped"
     )

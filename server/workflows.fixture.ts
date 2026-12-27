@@ -91,6 +91,8 @@ export async function world(
     answer: undefined as (() => Promise<void>) | undefined,
     // Runs while a start or a message waits for its turn, as in Orca.
     queue: undefined as (() => Promise<unknown>) | undefined,
+    // What the tools add to the branch that Ducky asks for, such as "-2".
+    suffix: "",
     pull: undefined as PR | undefined,
     pullState: "OPEN" as "OPEN" | "CLOSED" | "MERGED",
     // Whether the lists of GitHub hold the pull request.
@@ -120,6 +122,8 @@ export async function world(
     if (state.githubDown) throw Error("private");
     return value;
   };
+  // The branches that got another name than the one that Ducky asked for.
+  const renamed = new Map<string, string>();
   // A new agent, which starts at once.
   const work = (
     tool: OrchestratorId,
@@ -133,7 +137,10 @@ export async function world(
       ...{ title: "Work", parsableTitle: "", status: "running" },
       ...{ updatedAt: now(), cwd: path, path, reusable: true, unread: false },
       // Orca has no labels, so it knows the launch from the branch.
-      launchId: tool === "orca" ? branch.replace("ducky/", "") : requestId,
+      launchId:
+        tool === "orca"
+          ? /^ducky\/(.{36})(-\d+)?$/.exec(branch)?.[1]
+          : requestId,
     });
     return { agentId, account };
   };
@@ -200,10 +207,12 @@ export async function world(
       if (id === "orca") await ready?.();
       state.started.push(input);
       const path = join(trees, input.requestId);
-      memory.addWorktree(root, path, { create: branch, from: base });
+      const given = branch + state.suffix;
+      renamed.set(branch, given);
+      memory.addWorktree(root, path, { create: given, from: base });
       await state.answer?.();
       state.workspaces.push({ path, root, name: "New", handle: path });
-      return { ...work(id, path, branch, input), workspaceId: path };
+      return { ...work(id, path, given, input), workspaceId: path };
     },
     async send(agent, prompt, ready) {
       await state.queue?.();
@@ -517,8 +526,19 @@ export async function world(
       memory.commit(path, "Work " + requestId);
       this.end(this.agent(requestId));
     },
-    openPull({ requestId }: ApprovedLaunch, more: Partial<PR> = {}) {
-      const branch = launchBranch(requestId);
+    // One more task in the project, for its ID.
+    addTask() {
+      const n = tasks.length + 1;
+      tasks.push({ id: "example/app#" + n, title: "Issue " + n, url: "" });
+      return tasks.at(-1)!.id;
+    },
+    // The branch that its tool gave to a launch.
+    branchOf({ requestId }: ApprovedLaunch) {
+      const asked = launchBranch(requestId);
+      return renamed.get(asked) ?? asked;
+    },
+    openPull(request: ApprovedLaunch, more: Partial<PR> = {}) {
+      const branch = w.branchOf(request);
       const head = memory.id(root, branch);
       memory.setRef(root, "refs/remotes/origin/" + branch, head);
       state.pull = {

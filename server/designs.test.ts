@@ -848,6 +848,59 @@ for (const tool of ["paseo", "orca"] as const)
     );
   });
 
+for (const confirmed of [true, false])
+  test(`A design on a branch with a number has its builder there, with a start that was ${confirmed ? "" : "not "}confirmed`, async (t) => {
+    const s = await studio(t, { tool: "orca", settings: { openPR: true } });
+    s.state.suffix = "-2";
+    if (!confirmed) s.state.answer = () => Promise.reject(Error("private"));
+    const form = s.form();
+    assert.equal((await s.send(form)).status, 200);
+    s.state.suffix = "";
+    s.state.answer = undefined;
+    s.ids = { design: form.request.requestId, build: form.build.requestId };
+    s.tree = join(s.trees, s.ids.design);
+    s.write("The plan.");
+    if (confirmed) s.rest();
+    else {
+      s.state.workspaces.push({
+        ...{ path: s.tree, root: s.root, name: "New", handle: s.tree },
+      });
+      s.pass(10);
+    }
+    const branch = launchBranch(s.ids.build) + "-2";
+    assert.equal(memory.branchOf(s.tree), branch);
+    assert.match((await s.row()).note, /design waits for you/);
+    if (confirmed) {
+      memory.checkout(s.tree, { create: "elsewhere" });
+      const { blocked } = await s.detail();
+      assert.ok(blocked!.includes(`Run git switch ${branch} there`), blocked);
+      memory.checkout(s.tree, branch);
+    }
+    assert.equal((await s.detail()).blocked, undefined);
+    assert.equal((await s.approve()).status, 200);
+    const { assignments } = await s.read();
+    const builder = assignments!.find((a) => a.requestId === s.ids.build)!;
+    assert.equal(builder.workspaceId, s.tree);
+    memory.commit(s.tree, "Build");
+    s.end(s.agent(s.ids.build));
+    await s.observe();
+    assert.equal(await s.at(), "waiting open");
+    assert.match(s.state.sent[0].prompt, new RegExp("push `" + branch + "`"));
+  });
+
+test("The builder joins its designer when another worktree has the name that Ducky asked for", async (t) => {
+  const s = await studio(t);
+  const form = s.form();
+  memory.addWorktree(s.root, join(s.trees, "other"), {
+    ...{ create: launchBranch(form.build.requestId), from: "origin/main" },
+  });
+  s.state.suffix = "-2";
+  await s.designed(form);
+  s.state.suffix = "";
+  assert.equal((await s.detail()).blocked, undefined);
+  assert.equal((await s.approve()).body.assignment.workspaceId, s.tree);
+});
+
 test("A designer that was never listed keeps its worktree, and is not taken for the builder", async (t) => {
   const s = await studio(t, { tool: "orca" });
   s.state.answer = () => Promise.reject(Error("private"));

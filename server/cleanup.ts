@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { lstat, readdir, readFile } from "node:fs/promises";
 import { basename, isAbsolute, join, resolve, sep } from "node:path";
-import { launchBranch, worktreeReasons } from "../shared/launch.ts";
+import { isLaunchBranch, worktreeReasons } from "../shared/launch.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
 import { type Publication } from "../shared/schema/publish.ts";
 import {
@@ -474,11 +474,11 @@ async function openPlaces(
   for (const { id } of waiting)
     places.set(projects.assignment(id)?.workspaceId, designWaits);
   // The start of a designer that was not confirmed has only its branch.
-  const branches = new Set(
-    waiting.map(({ build }) => launchBranch(build.requestId)),
-  );
   return ({ id, branch }) =>
-    places.get(id) ?? (branches.has(branch) ? designWaits : undefined);
+    places.get(id) ??
+    (waiting.some(({ build }) => isLaunchBranch(build.requestId, branch))
+      ? designWaits
+      : undefined);
 }
 
 const noteOf = (standing?: Standing) =>

@@ -64,6 +64,12 @@ export function openPlans(path: string) {
         "UPDATE plans SET record=json_set(record, '$.state', json(?)) WHERE id=?",
       ).run(JSON.stringify(state), id);
     },
+    // It goes on without a question once nobody works on its task.
+    wait(id: string, state: PlanState) {
+      db.prepare(
+        "UPDATE plans SET record=json_set(record, '$.state', json(?), '$.afterOthers', json('true')) WHERE id=?",
+      ).run(JSON.stringify(state), id);
+    },
     remove(id: string) {
       db.prepare("DELETE FROM plans WHERE id=?").run(id);
     },

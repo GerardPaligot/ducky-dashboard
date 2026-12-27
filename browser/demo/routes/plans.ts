@@ -1,5 +1,11 @@
-import { linksTask, repositoryOf } from "../../../shared/links.ts";
+import {
+  assignedTaskIds,
+  linksTask,
+  repositoryOf,
+} from "../../../shared/links.ts";
+import { planTasks } from "../../../shared/occupied.ts";
 import { type Plan, type PlanRequest } from "../../../shared/schema/plans.ts";
+import { type Agent } from "../../../shared/schema/agents.ts";
 import { type Snapshot } from "../../../shared/schema/snapshot.ts";
 import { ago } from "../data/basics.ts";
 import { shortcuts } from "../data/tasks.ts";
@@ -21,16 +27,22 @@ const ready = (data: Snapshot, isMet: (plan: Plan) => boolean): Snapshot => ({
   },
 });
 
-// The owner makes the condition of a plan true, which only the demo offers.
+// The owner makes the condition of a plan true, which only the demo offers. One that
+// waits for who is on its task waits for no other agent any more.
 export const meetCondition = (id: string) =>
   change((data) => {
     const plan = data.plans?.list.find((p) => p.id === id);
     if (!plan) return data;
-    const { condition } = plan;
+    const { afterOthers, condition } = plan;
+    const isAwaited = (a: Agent) =>
+      afterOthers
+        ? ["running", "waiting"].includes(a.status) &&
+          planTasks(plan).some((id) => assignedTaskIds(a, data).includes(id))
+        : condition.type === "agent" && a.id === condition.id;
     return settle({
       ...ready(data, (p) => p.id === id),
       agents: data.agents.map((a) =>
-        condition.type === "agent" && a.id === condition.id
+        isAwaited(a)
           ? {
               ...a,
               status: "done",
@@ -81,6 +93,22 @@ function handle(data: Snapshot, value: PlanRequest): Snapshot {
           list: list.filter((p) => p.id !== value.id),
         },
       };
+    case "wait":
+      return settle({
+        ...data,
+        plans: {
+          ...data.plans!,
+          list: list.map((p) =>
+            p.id === value.id && p.state.kind === "stopped" && p.state.asks
+              ? {
+                  ...p,
+                  afterOthers: true,
+                  state: { kind: "waiting", note: p.state.reason },
+                }
+              : p,
+          ),
+        },
+      });
     case "start": {
       const plan = list.find((p) => p.id === value.id);
       return plan ? startPlan(data, plan) : data;

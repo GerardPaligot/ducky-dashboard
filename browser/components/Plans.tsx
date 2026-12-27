@@ -1,5 +1,5 @@
 import { Dialog } from "@base-ui/react/dialog";
-import { ChevronRight, Play, X } from "lucide-react";
+import { ChevronRight, Clock, Play, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { type Condition, type Plan } from "../../shared/schema/plans.ts";
@@ -9,7 +9,7 @@ import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
 import { orchestratorNames, providerNames } from "../../shared/schema/tools.ts";
 import { firstLimits, runningName } from "../../shared/limits.ts";
-import { conditionLabel, planLimits } from "../../shared/plans.ts";
+import { planLabel, planLimits } from "../../shared/plans.ts";
 import { taskLabel } from "../../shared/tasks.ts";
 import { meetCondition } from "../demo/routes/plans.ts";
 import { demoMode } from "../lib/connection.ts";
@@ -228,12 +228,13 @@ export function PlanButtons({
 }: {
   plan: Plan;
   planning: Planning;
-  // What stands between the start and the end of the plan.
+  // What stands between the start and the end of the plan, unless it asks.
   children?: ReactNode;
 }) {
   const { data } = useDucky();
   const problem = startProblem(plan, data);
   const unconfirmed = plan.state.kind === "unconfirmed";
+  const asks = plan.state.kind === "stopped" && plan.state.asks;
   return (
     <>
       {!unconfirmed && (
@@ -244,17 +245,28 @@ export function PlanButtons({
           onClick={() => act({ type: "start", id: plan.id })}
         >
           <Play />
-          Start now
+          {asks ? "Start it anyway" : "Start now"}
         </button>
       )}
-      {children}
+      {asks ? (
+        <button
+          className="secondary"
+          disabled={busy}
+          onClick={() => act({ type: "wait", id: plan.id })}
+        >
+          <Clock />
+          Wait until it is finished
+        </button>
+      ) : (
+        children
+      )}
       <button
         className="secondary"
         disabled={busy}
         onClick={() => act({ type: "cancel", id: plan.id })}
       >
         <X />
-        {unconfirmed ? "Dismiss" : "Cancel plan"}
+        {unconfirmed ? "Dismiss" : asks ? "Cancel the plan" : "Cancel plan"}
       </button>
     </>
   );
@@ -318,7 +330,7 @@ export function PlannedAgents() {
               <b>
                 {plan.title}
                 <span className="agent-tasks">
-                  <span>{conditionLabel(plan.condition, plan.awaited)}</span>
+                  <span>{planLabel(plan)}</span>
                   {detail && <span className={tone}>{detail}</span>}
                 </span>
               </b>
@@ -371,7 +383,7 @@ export function PlanDetails({
     <>
       <p className="label">Planned agent</p>
       <Dialog.Title>{plan.title}</Dialog.Title>
-      <p>{conditionLabel(plan.condition, plan.awaited)}</p>
+      <p>{planLabel(plan)}</p>
       <Status tone={tone}>{label}</Status>
       {detail && (
         <p className={tone}>

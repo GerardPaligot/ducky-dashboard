@@ -89,7 +89,7 @@ async function world(
     queue: undefined as (() => Promise<void>) | undefined,
     accountUnread: false,
     models: ["gpt-test"],
-    tasks: [1, 2, 3].map((n) => issue(n)),
+    tasks: Array.from({ length: 11 }, (_, i) => issue(i + 1)),
     // Set to make the reads of single tasks fail.
     tasksDown: false,
     reading: undefined as (() => void) | undefined,
@@ -349,6 +349,8 @@ type World = Awaited<ReturnType<typeof world>>;
 const onAgent: Condition = { type: "agent", id: awaited };
 const onPR: Condition = { type: "pr", number: 7 };
 const onTask: Condition = { type: "task", id: "example/app#2" };
+// Two planned agents on one task would ask, so each one gets its own.
+const onIssue = (n: number) => ({ taskId: "example/app#" + n });
 
 async function plan(
   w: Pick<World, "post">,
@@ -766,9 +768,15 @@ test("The pause outlives a restart and does not stop a click", async (t) => {
 
 test("Three run at the same time, and ten can be planned", async (t) => {
   const w = await world(t);
-  const requests = Array.from({ length: 10 }, () => w.approved());
+  const requests = Array.from({ length: 10 }, (_, i) =>
+    w.approved(onIssue(i + 1)),
+  );
   for (const request of requests) await plan(w, request);
-  const extra = { type: "create", request: w.approved(), condition: onAgent };
+  const extra = {
+    type: "create",
+    request: w.approved(onIssue(11)),
+    condition: onAgent,
+  };
   assert.equal((await w.post("/api/plans", extra)).status, 409);
   w.finish();
   await w.observe();
@@ -868,7 +876,7 @@ test("What changes while Ducky gets the default branch still prevents the start"
 test("Plans that are ready together share the update of the default branch", async (t) => {
   const cost = async (count: number) => {
     const w = await world(t);
-    for (let i = 0; i < count; i++) await plan(w, w.approved());
+    for (let i = 0; i < count; i++) await plan(w, w.approved(onIssue(i + 1)));
     w.finish();
     const before = w.fetches();
     await w.observe();
@@ -950,7 +958,7 @@ test("A temporary failure never ends a plan", async (t) => {
 
 test("Another chat at rest in the same worktree does not free a place", async (t) => {
   const w = await world(t);
-  for (const _ of [1, 2, 3]) await plan(w, w.approved());
+  for (const n of [1, 3, 4]) await plan(w, w.approved(onIssue(n)));
   w.finish();
   await w.observe();
   assert.equal(w.state.started.length, 3);
@@ -958,7 +966,7 @@ test("Another chat at rest in the same worktree does not free a place", async (t
     w.state.agents.unshift(
       w.agent("rest-" + requestId, { status: "done", launchId: requestId }),
     );
-  await plan(w, w.approved(), onTask);
+  await plan(w, w.approved(onIssue(5)), onTask);
   w.state.tasks[1].completed = true;
   await w.observe();
   assert.equal(w.state.started.length, 3);
@@ -1104,7 +1112,7 @@ test("A task list that takes minutes to read does not prevent the start", async 
 
 test("Agents that finished without a plan left do not hold later ones", async (t) => {
   const w = await world(t);
-  for (const _ of [1, 2, 3]) await plan(w, w.approved());
+  for (const n of [1, 3, 4]) await plan(w, w.approved(onIssue(n)));
   w.finish();
   await w.observe();
   for (const a of w.state.agents) a.status = "done";
