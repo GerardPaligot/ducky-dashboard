@@ -534,11 +534,11 @@ await prove(async (tools) => {
     synthetic.agents = scoped.agents = [free, taken, ...agents];
   };
   const requests = [];
-  // Each answers one request.
+  // Each answers one request, at once or later.
   const answers = [];
   await page.route("**/api/chats", async (route) => {
     requests.push(chatRequest.parse(route.request().postDataJSON()));
-    const answer = answers.shift();
+    const answer = await answers.shift();
     return answer ? route.fulfill(answer) : route.abort();
   });
   const visit = async () => {
@@ -616,11 +616,23 @@ await prove(async (tools) => {
   const unknown = {
     assignment: { status: "uncertain", orchestrator: "paseo" },
   };
-  answers.push({ json: unknown });
+  let reply;
+  answers.push(new Promise((resolve) => (reply = resolve)));
   now({ kind: "unconfirmed" });
   const first = synthetic.chats[0].id;
   assert(await dialog.getByLabel("First question (optional)").isDisabled());
   await button("Try again").click();
+  // Its button cannot keep the focus meanwhile. The page reads the overview again, and
+  // leaves the keyboard out of what is behind the dialog.
+  await button("Starting…").waitFor();
+  const read = page.waitForResponse((r) => r.url().includes("/api/snapshot"));
+  await page.clock.runFor(16000);
+  await read;
+  // The dialog hides it from a search by role.
+  const behind = page.locator(".conversations");
+  await behind.locator(".project-chat:not(.vacant)").waitFor();
+  assert.equal(await behind.locator(":focus").count(), 0);
+  reply({ json: unknown });
   await dialog.waitFor({ state: "hidden" });
   await page
     .getByText("Not confirmed. Look in Paseo before you start another one.")

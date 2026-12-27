@@ -193,7 +193,8 @@ test("The rule after a push ends every wait that has no run", () => {
     /UNKNOWN, or is about another head .* one minute at most/,
     /has a run for your commit, wait for its result, also when conflicts come/,
     /With conflicts and no run, do not wait for CI, do not run every test here instead, and do not solve the conflicts without a permission/,
-    /Without a run two minutes after the push, stop waiting too/,
+    // Some projects then want every test to run on this computer.
+    /Without conflicts, if there is still no run two minutes after the push, stop waiting too, and do what the instructions of this project say when CI cannot run/,
     /finish the other steps of this message, then end your turn and say that CI did not run/,
     /Never say that CI is running without the link of its run/,
   ])

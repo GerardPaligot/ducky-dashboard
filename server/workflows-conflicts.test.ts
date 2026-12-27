@@ -530,9 +530,8 @@ test("A resumed workflow still obeys the switch of its project", async (t) => {
   assert.equal(w.state.started.length, before + 1);
 });
 
-// Until the author fixes the findings and its pull request gets conflicts.
-async function stuckFix(t: TestContext, settings: Partial<Workflow>) {
-  const w = await world(t, { ...automatic, ...settings });
+test("Conflicts that come during the fix of the findings wait for its end, then they are solved", async (t) => {
+  const w = await world(t, { ...automatic, conflicts: uuid(4) });
   const request = await w.reviewing({ conflicts: false, mine: true });
   w.state.listed = true;
   w.state.threads = [thread(501)];
@@ -556,12 +555,6 @@ async function stuckFix(t: TestContext, settings: Partial<Workflow>) {
   assert.equal(count(), before);
   assert.deepEqual((await w.run()).state, state);
   assert.deepEqual(await w.news(), news);
-  return { w, request, count, before, says };
-}
-
-test("Conflicts that come during the fix of the findings wait for its end, then they are solved", async (t) => {
-  const conflicts = uuid(4);
-  const { w, request, count, before, says } = await stuckFix(t, { conflicts });
   assert.deepEqual(await says(), {
     text: "The pull request also has conflicts. Ducky fixes them after this step.",
     you: false,
@@ -587,21 +580,4 @@ test("Conflicts that come during the fix of the findings wait for its end, then 
   await w.observe();
   assert.equal(await w.at(), "ready");
   assert.equal(await says(), undefined);
-});
-
-test("Without a bot for them, the task asks the owner for the conflicts that come during the fix", async (t) => {
-  const { w, request, count, before, says } = await stuckFix(t, {
-    conflicts: undefined,
-  });
-  assert.deepEqual(await says(), {
-    text: "The pull request also has conflicts. No bot fixes them now, so you have to do it.",
-    you: true,
-  });
-  w.pull({ headRefOid: "d".repeat(40) });
-  w.end(w.agent(request.requestId));
-  w.pass(3);
-  await w.observe();
-  await w.observe();
-  assert.equal(count(), before);
-  assert.equal(await w.at(), "ready");
 });

@@ -46,7 +46,14 @@ function stepsOf({
 }
 
 // The conversations of a project, and the teammates that have none yet.
-export function ProjectChats({ project }: { project: DuckyProject }) {
+export function ProjectChats({
+  project,
+  covered,
+}: {
+  project: DuckyProject;
+  // A dialog is open. It keeps the keyboard, also while its button cannot be used.
+  covered: boolean;
+}) {
   const { data } = useDucky();
   const row = useRef<HTMLDivElement>(null);
   const focused = useRef<string>(undefined);
@@ -55,7 +62,8 @@ export function ProjectChats({ project }: { project: DuckyProject }) {
   useEffect(() => {
     if (
       focused.current === undefined ||
-      document.activeElement !== document.body
+      document.activeElement !== document.body ||
+      covered
     )
       return;
     const all = [
