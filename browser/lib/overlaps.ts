@@ -1,5 +1,11 @@
-import { agentPulls } from "../../shared/links.ts";
+import {
+  agentPulls,
+  isPullOf,
+  prAgents,
+  pullTaskIds,
+} from "../../shared/links.ts";
 import { type Overlap, type Side } from "../../shared/schema/overlaps.ts";
+import { type PR } from "../../shared/schema/pulls.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { agentEntry, prEntry, taskEntry, type Entry } from "./work.ts";
 
@@ -16,9 +22,6 @@ function isWorkOf({ item, taskIds }: Side, entry: Entry, data: Snapshot) {
   switch (entry.kind) {
     case "Task":
       return taskIds.includes(entry.value.id);
-    case "Workflow":
-    case "Design":
-      return taskIds.includes(entry.value.taskId);
     case "PR":
       return sameUrl(item, entry.value.url);
     case "Agent":
@@ -54,6 +57,20 @@ export function overlapLabel(entry: Entry, data: Snapshot) {
   return count
     ? `Overlaps ${count} ${count === 1 ? "task" : "tasks"}`
     : undefined;
+}
+
+// The projects of a pull request that have tasks that Ducky did not compare.
+export function leftOutOf(pr: PR, data: Snapshot) {
+  const { projects = [], overlaps } = data;
+  const found = projects.flatMap((project) => {
+    const count = overlaps?.leftOut[project.id];
+    return count ? [{ project, count }] : [];
+  });
+  if (!found.length) return [];
+  const taskIds = pullTaskIds(pr, prAgents(data).get(pr.url) ?? [], data);
+  return found
+    .filter(({ project }) => isPullOf(project, pr, taskIds, data))
+    .map(({ project, count }) => ({ name: project.name, count }));
 }
 
 // What to open for a side: its tasks, else its pull request, else its agent.

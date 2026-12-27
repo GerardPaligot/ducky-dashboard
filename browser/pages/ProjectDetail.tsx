@@ -47,7 +47,6 @@ export function ProjectDetail({
   const taskTab = subtasks ? "Subtasks" : "Tasks";
   const attention = queue(data);
   const recent = events(data);
-  const leftOut = data.overlaps?.leftOut[project.id];
   // The card of a plan is only there.
   useEffect(() => {
     if (spot) setTab("Overview");
@@ -148,12 +147,6 @@ export function ProjectDetail({
               ? "The 200 latest open and 50 latest closed · Everyone who can see the repository can read them"
               : "Section headings and Meta work hidden · Links among the 50 latest open repository PRs"}
           </p>
-          {!!leftOut && (
-            <p className="muted">
-              Ducky compares the 20 most recent tasks in progress, and left out{" "}
-              {leftOut}.
-            </p>
-          )}
           <ProjectTasks
             data={{ ...data, tasks }}
             source={project.tasks}

@@ -1,7 +1,9 @@
 import { type Agent } from "./schema/agents.ts";
+import { type DuckyProject } from "./schema/projects.ts";
 import { type PR } from "./schema/pulls.ts";
 import { type Snapshot } from "./schema/snapshot.ts";
 import { type Task } from "./schema/tasks.ts";
+import { inProject } from "./tasks.ts";
 
 export const repositoryOf = (url: string) =>
   url
@@ -116,6 +118,36 @@ export function prAgents(data: Snapshot) {
   }
   return found;
 }
+
+// The tasks of a pull request and of its agents.
+export const pullTaskIds = (pr: PR, agents: Agent[], data: Snapshot) => [
+  ...new Set([
+    ...data.tasks.filter((t) => linksTask(pr, t)).map((t) => t.id),
+    ...agents.flatMap((a) => assignedTaskIds(a, data)),
+  ]),
+];
+
+// The lists can lack a task that an agent has.
+export const isTaskOf = (
+  project: DuckyProject,
+  id: string,
+  { tasks }: Pick<Snapshot, "tasks">,
+) =>
+  inProject(
+    tasks.find((t) => t.id === id) ?? { id, title: "", url: "" },
+    project,
+  );
+
+// A project of GitHub Issues holds every pull request of its repository.
+export const isPullOf = (
+  project: DuckyProject,
+  pr: PR,
+  taskIds: string[],
+  data: Pick<Snapshot, "tasks">,
+) =>
+  repositoryOf(pr.url) === project.repository.toLowerCase() &&
+  (project.tasks.tracker === "github" ||
+    taskIds.some((id) => isTaskOf(project, id, data)));
 
 type Project = NonNullable<Task["projects"]>[number];
 

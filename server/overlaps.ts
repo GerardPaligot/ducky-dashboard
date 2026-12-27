@@ -1,8 +1,10 @@
 import { join } from "node:path";
 import {
   assignedTaskIds,
-  linksTask,
+  isPullOf,
+  isTaskOf,
   prAgents,
+  pullTaskIds,
   repositoryOf,
 } from "../shared/links.ts";
 import { type Agent } from "../shared/schema/agents.ts";
@@ -10,7 +12,6 @@ import { type Overlap, type Overlaps } from "../shared/schema/overlaps.ts";
 import { type LinkedProject } from "../shared/schema/projects.ts";
 import { type Snapshot as Shown } from "../shared/schema/snapshot.ts";
 import { stacks } from "../shared/stacks.ts";
-import { inProject } from "../shared/tasks.ts";
 import { type Git, type Worktrees } from "./git.ts";
 import { type Catalog } from "./orchestrators/index.ts";
 import { isRemoved, lastIn } from "./progress.ts";
@@ -106,11 +107,6 @@ function sidesOf(
   isOver: (agent: Agent) => boolean,
 ) {
   const repository = project.repository.toLowerCase();
-  const isIn = (id: string) =>
-    inProject(
-      data.tasks.find((t) => t.id === id) ?? { id, title: "", url: "" },
-      project,
-    );
   const onPull = prAgents(data);
   const groups = new Map(
     stacks(data.prs).flatMap((prs, i) => prs.map((pr) => [pr.url, i] as const)),
@@ -118,13 +114,8 @@ function sidesOf(
   const open = data.prs.filter((pr) => repositoryOf(pr.url) === repository);
   const pulls = open.flatMap((pr) => {
     const agents = onPull.get(pr.url) ?? [];
-    const taskIds = [
-      ...new Set([
-        ...data.tasks.filter((t) => linksTask(pr, t)).map((t) => t.id),
-        ...agents.flatMap((a) => assignedTaskIds(a, data)),
-      ]),
-    ];
-    return pr.mine && (project.tasks.tracker === "github" || taskIds.some(isIn))
+    const taskIds = pullTaskIds(pr, agents, data);
+    return pr.mine && isPullOf(project, pr, taskIds, data)
       ? [{ pr, taskIds, stack: groups.get(pr.url), agents }]
       : [];
   });
@@ -133,7 +124,7 @@ function sidesOf(
     (a) =>
       a.checkout &&
       !onlyReads(a, assignments) &&
-      assignedTaskIds(a, data).some(isIn),
+      assignedTaskIds(a, data).some((id) => isTaskOf(project, id, data)),
   );
   return {
     // Less than two need no question to Git.

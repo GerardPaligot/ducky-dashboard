@@ -93,7 +93,7 @@ function ConfirmMerge({ pr, source }: Props) {
       {offer && (
         <>
           <Facts pr={pr} offer={offer} />
-          <MergeOverlaps entry={prEntry(pr)} />
+          <MergeOverlaps pr={pr} />
           <StartsAfter
             entry={prEntry(pr)}
             completes={offer.closes.map(({ id }) => id)}

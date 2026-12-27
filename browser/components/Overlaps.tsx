@@ -1,26 +1,22 @@
 import { ChevronRight, SquaresIntersect } from "lucide-react";
 import { type Side } from "../../shared/schema/overlaps.ts";
+import { type PR } from "../../shared/schema/pulls.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { taskName } from "../../shared/tasks.ts";
 import { useDucky } from "../lib/ducky.ts";
 import {
   inConflict,
   itemsOf,
+  leftOutOf,
   overlapLabel,
   overlapsOf,
   type Seen,
 } from "../lib/overlaps.ts";
-import { ago, key, label, type Entry } from "../lib/work.ts";
+import { ago, key, label, prEntry, type Entry } from "../lib/work.ts";
 
 // Says with how many other tasks the work of an item conflicts. It is never a reason to
 // need the owner.
-export function OverlapLabel({
-  entry,
-  data,
-}: {
-  entry: Entry;
-  data: Snapshot;
-}) {
+function OverlapLabel({ entry, data }: { entry: Entry; data: Snapshot }) {
   const text = overlapLabel(entry, data);
   return text ? (
     <span className="overlap-label">
@@ -117,11 +113,12 @@ export function Overlaps({ entry, data }: { entry: Entry; data: Snapshot }) {
   );
 }
 
-// What the merge of an item does to the other tasks. It never says that one is safe.
-export function MergeOverlaps({ entry }: { entry: Entry }) {
+// What a merge does to the other tasks. It never says that one is safe.
+export function MergeOverlaps({ pr }: { pr: PR }) {
   const { data } = useDucky();
   const find = useItems();
-  const list = overlapsOf(entry, data);
+  const list = overlapsOf(prEntry(pr), data);
+  const leftOut = leftOutOf(pr, data);
   const names = (some: Seen[]) => [
     ...new Set(
       some.flatMap(({ other }) => {
@@ -134,7 +131,7 @@ export function MergeOverlaps({ entry }: { entry: Entry }) {
   const unsure = names(list.filter((seen) => !inConflict(seen))).filter(
     (name) => !conflicts.includes(name),
   );
-  if (!list.length) return null;
+  if (!list.length && !leftOut.length) return null;
   return (
     <div className="overlaps">
       <List
@@ -154,6 +151,12 @@ export function MergeOverlaps({ entry }: { entry: Entry }) {
       {list.some((seen) => seen.outdated) && (
         <p className="muted">A new comparison is on its way.</p>
       )}
+      {leftOut.map(({ name, count }, i) => (
+        <p key={i}>
+          Ducky compares the 20 most recent tasks in progress of a project. It
+          left out {count === 1 ? "1 task" : count + " tasks"} of {name}.
+        </p>
+      ))}
     </div>
   );
 }

@@ -14,11 +14,6 @@
 .overlap-label svg {
   width: 13px;
   height: 13px;
-  /* A row gives its icons another color. */
-  stroke: var(--accent);
-}
-.board .overlap-label {
-  margin-top: 0;
 }
 .overlaps {
   margin-bottom: 12px;
