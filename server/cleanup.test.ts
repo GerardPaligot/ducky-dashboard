@@ -867,6 +867,14 @@ test("Commits that are only in the history of the worktree are at risk", async (
   assert.equal((await remove(confirm(row))).state, "stayed");
   await kept(f, path);
 
+  // A push cannot save them, so a recent worktree says it too.
+  const updatedAt = new Date().toISOString();
+  f.paseo.agents.push(f.agent("late", path, { updatedAt }));
+  const recent = await find(path);
+  assert.deepEqual([recent.group, recent.commits], ["active", 2]);
+  assert.match(recent.note ?? "", /last seven days\..*git reflog/);
+  f.paseo.agents.pop();
+
   rmSync(path, { recursive: true });
   const missing = await find(path);
   assert.deepEqual([missing.group, missing.removable], ["missing", false]);

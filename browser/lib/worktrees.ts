@@ -110,7 +110,10 @@ function riskOf({ files = 0, commits = 0 }: Worktree) {
 // Why a worktree is in its section, and what the owner can do about it.
 export function reasonOf(w: Worktree): string {
   const { group, kept, note, pr, reason = "inactive" } = w;
-  if (kept && group !== "missing") return "Kept by you";
+  if (kept && group !== "missing")
+    return (
+      "Kept by you" + (w.files || w.commits ? ". " + (note ?? riskOf(w)) : "")
+    );
   if (note) return note;
   switch (group) {
     case "safe":

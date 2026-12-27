@@ -511,13 +511,18 @@ function classify(
   if (facts.running) return stays("active", worktreeReasons.occupied);
   if (facts.design) return stays("waiting", facts.design);
   const finished = standing?.kind === "finished";
-  if (!finished && now - activeAt < week) return stays("active");
-  if (problem) return stays("unknown", problem);
-  if (facts.files || commits)
+  // A push cannot save them.
+  const unreachable = facts.hidden
+    ? hidden + " Run git reflog there to find them."
+    : undefined;
+  if (!finished && now - activeAt < week)
     return stays(
-      "risk",
-      facts.hidden ? hidden + " Run git reflog there to find them." : undefined,
+      "active",
+      unreachable &&
+        "There was activity in the last seven days. " + unreachable,
     );
+  if (problem) return stays("unknown", problem);
+  if (facts.files || commits) return stays("risk", unreachable);
   if (facts.pr) return stays("waiting");
   if (keep) return stays("kept", keep);
   if (standing?.kind === "unsure") return stays("unknown", standing.note);

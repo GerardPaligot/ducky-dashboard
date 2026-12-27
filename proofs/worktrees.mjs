@@ -370,6 +370,20 @@ await prove(async ({ page, base, shot }) => {
     ["/api/worktrees/keep", { id: "/work/one", kept: true }],
   ]);
   await map.getByText("Select all 2").waitFor();
+  // A kept one also says what is not pushed.
+  const reflog = "Some commits are only in its history.";
+  for (const [note, text] of [
+    [
+      undefined,
+      "App · Kept by you. 1 file is not committed and 1 commit is not on GitHub. Commit and push them, or discard them if you do not need them.",
+    ],
+    [reflog, "App · Kept by you. " + reflog],
+  ]) {
+    change("one", { files: 1, commits: 1, note });
+    await refresh();
+    await row("one").getByText(text, { exact: true }).waitFor();
+  }
+  change("one", { files: 0, commits: 0, note: undefined });
   await page.reload();
   await shows(["Ready to clean 2", "Needs a look 5", "In use 4"]);
   await heading("In use").click();
