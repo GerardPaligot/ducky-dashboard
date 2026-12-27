@@ -25,7 +25,7 @@ type Start = { request: ApprovedLaunch; build?: ApprovedLaunch };
 
 // Starts an agent in a project, now or later.
 function Launch(draft: Draft) {
-  const { challenge, from, source, plan } = draft;
+  const { challenge, from, repair, source, plan } = draft;
   const ducky = useDucky();
   const { close, data, finish, finishOn, open, refresh, report } = ducky;
   // Another project can list the task of a design too.
@@ -70,7 +70,9 @@ function Launch(draft: Draft) {
               ? "Design started"
               : request.existingAgentId
                 ? "Sent to agent"
-                : undefined,
+                : request.repair
+                  ? "Repair started"
+                  : undefined,
         ),
       );
     },
@@ -100,7 +102,7 @@ function Launch(draft: Draft) {
             ? [...tasks.filter((t) => t.id !== asked.id), asked]
             : tasks,
         }}
-        initialTask={asked ?? ducky.task}
+        initialTask={asked ?? (repair ? undefined : ducky.task)}
         draft={draft}
         unread={!!here && ducky.detail.isError}
         agents={data.agents}

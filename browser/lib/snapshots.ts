@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { snapshot, type Snapshot } from "../../shared/schema/snapshot.ts";
+import { healthOf } from "../../shared/health.ts";
 import { planItem } from "../../shared/plans.ts";
 import { client } from "./client.ts";
 import { read, readSnapshot, Refused, Unreachable } from "./connection.ts";
@@ -8,6 +9,7 @@ import { useStarred } from "./stars.ts";
 import { isGone, useTask } from "./task.ts";
 import {
   agentEntry,
+  branchEntry,
   busyTasks,
   designEntry,
   issueEntry,
@@ -37,6 +39,7 @@ export const entriesOf = ({
   workflows,
   designs,
   roadmaps,
+  health,
 }: Snapshot) => [
   ...agents.map(agentEntry),
   ...tasks.map(taskEntry),
@@ -46,6 +49,7 @@ export const entriesOf = ({
   ...(workflows?.runs ?? []).map(runEntry),
   ...(designs ?? []).map(designEntry),
   ...(roadmaps ?? []).map(roadmapEntry),
+  ...(health ?? []).map(branchEntry),
 ];
 
 // Ducky starts a refresh 14 seconds after the last one. This asks for its result as
@@ -133,7 +137,7 @@ export function useSnapshots(projectId?: string, taskId?: string) {
       ? undefined
       : info.data?.task;
   const task = own ?? alone;
-  const isHere = (item: { projectId: string; taskId: string }) =>
+  const isHere = (item: { projectId: string; taskId?: string }) =>
     !projectId ||
     item.projectId === projectId ||
     listed.tasks.some((t) => t.id === item.taskId);
@@ -151,6 +155,9 @@ export function useSnapshots(projectId?: string, taskId?: string) {
     findings: data.findings,
     fixes: data.fixes,
     overlaps: data.overlaps,
+    health: projectId
+      ? [healthOf(project?.repository, data) ?? []].flat()
+      : data.health,
     plans: data.plans && {
       ...data.plans,
       list: data.plans.list.filter(

@@ -16,7 +16,9 @@ import {
   type StepState,
 } from "../../shared/schema/roadmaps.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
+import { healthItem } from "../../shared/health.ts";
 import { roadmapItem } from "../../shared/roadmaps.ts";
+import { type Health } from "../../shared/schema/health.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
 import {
   type RunState,
@@ -1144,4 +1146,79 @@ test("After an answer to the final check, the workflow goes on without the owner
   const sent = after({ ...request, type: "reply", text: "Keep it." });
   assert.equal(sent?.kind === "sent" && sent.text, "Keep it.");
   assert.equal(after({ ...request, type: "recheck" })?.kind, "again");
+});
+
+test("A broken default branch needs the owner until something repairs it, in every project", () => {
+  const commit = "a".repeat(40);
+  const url = "https://github.com/example/tools/commit/" + commit;
+  const since = { commit, at: "2026-07-01T10:00:00Z", title: "Sample", url };
+  const broken: Health = {
+    ...{ repository: "Example/tools", branch: "main", commit, url },
+    readAt: "2026-07-01T11:00:00Z",
+    state: { kind: "broken", since, checks: [{ name: "Unit tests" }] },
+  };
+  const project = (id: string): DuckyProject => ({
+    ...{ id, name: "Tools", repository: "example/tools", sourceId: "p1" },
+    ...{ workspaceName: "Main", workspaceId: "main" },
+    tasks: { tracker: "asana", kind: "project", id: "345" },
+  });
+  const [first, second] = [
+    project("5a0c8c0e-6d3b-4c56-9d0c-0d8f6d3f7a11"),
+    project("5a0c8c0e-6d3b-4c56-9d0c-0d8f6d3f7a12"),
+  ];
+  const red: Snapshot = {
+    ...{ agents: [], tasks: [], prs: [], issues: [], errors: {} },
+    projects: [first, second],
+    health: [broken],
+  };
+  const [item, ...others] = queue(red);
+  assert.deepEqual(others, []);
+  assert.deepEqual([item.reason, item.tone], ["Broken", "failed"]);
+  assert.equal(item.entry.value.title, "tools · main is broken");
+  // Its notification leads to it.
+  assert.equal(key(item.entry), healthItem("example/tools"));
+  assert.equal(projectFor(item.entry, red)?.id, first.id);
+
+  // The repair started in the other project, which only the overview knows.
+  const repairing: Snapshot = {
+    ...red,
+    agents: [agent],
+    assignments: [
+      {
+        ...{ requestId: "0b8e4f6c-2f0e-4d0a-8a55-1f1d5a3c7e01" },
+        ...{ projectId: second.id, orchestrator: "paseo", provider: "codex" },
+        ...{ profile: "auto", status: "started", repair: commit },
+        ...{ agentId: agent.id, createdAt: "2026-07-01T10:30:00Z" },
+      },
+    ],
+  };
+  const here = { ...red, projects: [first] };
+  assert.equal(queue(here).length, 1);
+  assert.deepEqual(queue(here, repairing), []);
+  for (const kind of ["passed", "none", "running"] as const)
+    assert.deepEqual(
+      queue({ ...red, health: [{ ...broken, state: { kind } }] }),
+      [],
+    );
+});
+
+test("The workflow of a repair has no task, and still needs the owner when it stops", () => {
+  const stopped: ShownRun = {
+    ...{ id: "0b8e4f6c-2f0e-4d0a-8a55-1f1d5a3c7e01", title: "Fix main" },
+    ...{ projectId: "5a0c8c0e-6d3b-4c56-9d0c-0d8f6d3f7a11" },
+    ...{ repair: "a".repeat(40), steps: [], createdAt: "2026-07-01T10:30:00Z" },
+    state: {
+      ...{ kind: "stopped", step: "review", at: "2026-07-01T11:00:00Z" },
+      reason: "Sample",
+    },
+  };
+  const view: Snapshot = {
+    ...{ agents: [], tasks: [], prs: [], issues: [], errors: {} },
+    workflows: { saved: [], runs: [stopped] },
+  };
+  assert.deepEqual(
+    queue(view).map((i) => key(i.entry)),
+    ["Workflow:" + stopped.id],
+  );
+  assert.equal(busyTasks(view).size, 0);
 });

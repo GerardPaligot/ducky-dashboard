@@ -6,6 +6,7 @@ export { finish } from "./ConfirmFinished.tsx";
 export { merge } from "./ConfirmMerge.tsx";
 export { merging } from "./ConfirmMerging.tsx";
 export { publish } from "./ConfirmPublish.tsx";
+export { rerun } from "./ConfirmRerun.tsx";
 export { resume } from "./ConfirmResume.tsx";
 export { roadmapChange } from "./ConfirmRoadmap.tsx";
 export { version } from "./ConfirmUpdate.tsx";

@@ -14,9 +14,10 @@ In a project, a [bot](bots.md) fills the form. A run outside any project asks fo
    - The tool can add a number to the branch, as Orca does when the name is taken. Compare a branch with `isLaunchBranch`, never with the exact name of `launchBranch`. The builder of a design looks for it only in the worktree of its designer.
    - The branch of a shared Orca worktree has the launch ID of another agent. If a launch there is not confirmed, Ducky links it to the only agent that appeared in the worktree within five minutes.
    - The builder of a [design](designs.md) and the teammate who challenges it work in the worktree of its designer. Only `server/designs.ts` can start these launches, and the usual routes refuse them.
+   - The [repair of the default branch](health.md#the-repair) has the broken commit in the place of a task. `alone` runs one at a time for each repository.
    - Only a [workflow](workflows.md#the-final-check) can start a `final-checker` and a `final-fixer`. Their pull request is read alone, because its task can be completed. `fill` completes their prompt just before the start, with the key of the check or with what is missing. The record never has it.
 4. The launch is confirmed. Without an answer it stays `uncertain` and is never repeated.
-5. `shared/names.ts` makes the name of the agent, from its task and its bot. Paseo gets it with the start (`namesAtStart`), and Orca in a second command, `rename`.
+5. `shared/names.ts` makes the name of the agent, from its task and its bot. Each agent of a repair has "Fix main" in the place of the task. Paseo gets it with the start (`namesAtStart`), and Orca in a second command, `rename`.
    - For a tool that needs the second command, the table `unnamed` has the ID of the start from its reservation until the tool confirms the name, or until a refresh finds that name. A failure or a lost answer leaves it there. It changes nothing else, and the page says it. Ducky stores no title, so the table only has a hash of the name.
    - A review from a pull request names no task. The name then has the task that the pull request links, if the project lists it.
    - `workspaceTitle` names a new workspace in Orca. It is not the name of the agent.

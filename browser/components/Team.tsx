@@ -30,6 +30,8 @@ export function Team({
   const { team, follow, setFollow, reviewers, wanted, want } = next;
   const { posting, commenting, start, withDesign, withoutDesign } = next;
   const { checker, checked, setChecked, byDucky, byYou, setByYou } = next;
+  const { repairs } = next;
+  const work = repairs ? "repair" : "task";
   // Without a bot, a step goes to the agent that wrote the code.
   const by = (step: { bot?: { id: string } }) =>
     step.bot
@@ -51,13 +53,16 @@ export function Team({
       </h3>
       {!team ? (
         <p>
-          Nobody continues. You open the pull request, ask for its review and
-          merge it.
+          Nobody continues. You{" "}
+          {repairs
+            ? "ask for the review of its pull request"
+            : "open the pull request, ask for its review"}{" "}
+          and merge it.
         </p>
       ) : (
         <>
           <ol aria-label="Next steps">
-            {team.open ? (
+            {team.open || repairs ? (
               <Step who={author}>opens the pull request</Step>
             ) : (
               <Step who={you}>open the pull request</Step>
@@ -65,7 +70,7 @@ export function Team({
             {reviewers.length > 0 && (
               <li>
                 <Choice
-                  legend="Reviewers for this task"
+                  legend={`Reviewers for this ${work}`}
                   bots={reviewers}
                   {...{ wanted, want }}
                 />
@@ -76,7 +81,7 @@ export function Team({
             {checker && (
               <li>
                 <Choice
-                  legend="Final check for this task"
+                  legend={`Final check for this ${work}`}
                   bots={[checker]}
                   wanted={checked ? [checker] : []}
                   want={(_, on) => setChecked(on)}
@@ -111,14 +116,14 @@ export function Team({
           {!team.review && (
             <p>
               Nobody reviews.{" "}
-              {team.final ? "The final check starts" : "The task is ready"} once
-              its pull request is open.
+              {team.final ? "The final check starts" : `The ${work} is ready`}{" "}
+              once its pull request is open.
             </p>
           )}
           {withoutDesign.length > 0 && (
             <p>
               {namesOf(withoutDesign)} {withoutDesign.length > 1 ? "are" : "is"}{" "}
-              left out, because this task has no design.
+              left out, because this {work} has no design.
             </p>
           )}
           {withDesign.length > 0 && (

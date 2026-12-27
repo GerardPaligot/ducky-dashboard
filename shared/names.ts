@@ -24,15 +24,21 @@ export const chatName = (bot: { name: string }) => plain(bot.name);
 export const isNamed = (agent: { title: string }, name: string) =>
   plain(agent.title) === plain(name);
 
+// The work of an agent that repairs the default branch.
+export const repairName = "Fix main";
+
 // The name of every other agent. The task comes first, because a tab cuts the end.
 export function agentName({
   taskId,
+  repair,
   title = "",
   prNumber,
   bot,
   profile,
 }: {
   taskId?: string;
+  // The broken commit of the default branch.
+  repair?: string;
   // The title of the task. Only a task in Asana needs it.
   title?: string;
   prNumber?: number;
@@ -43,7 +49,9 @@ export function agentName({
     ? trackerOf(taskId) === "github"
       ? "#" + taskId.split("#")[1]
       : start(plain(title)) || "Asana task"
-    : prNumber && "PR #" + prNumber;
+    : repair
+      ? repairName
+      : prNumber && "PR #" + prNumber;
   return [work, plain(bot?.name ?? "") || profileOf(profile).job]
     .filter(Boolean)
     .join(" · ");

@@ -215,8 +215,10 @@ export const earlier = (
 // The author of each task, and the agents of its final checks. Without `workflow`, they
 // take no place from the samples of the limits.
 const workers = runs.flatMap((run, i) => {
-  const { checks = [], id, pull, taskId, title } = run;
-  const pr = pullOf(pull!.number, stages[i].task);
+  const { checks = [], id, pull, title } = run;
+  const { task } = stages[i];
+  const taskId = task.id;
+  const pr = pullOf(pull!.number, task);
   const works = run.state.kind === "waiting";
   const author = { requestId: id, bot: gardener, agentId: "demo-" + id };
   const all = [

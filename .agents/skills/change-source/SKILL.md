@@ -7,7 +7,7 @@ description: Fix or extend how Ducky reads tasks from Asana or GitHub Issues, Gi
 
 `server/sources/index.ts` combines the sources and holds the cache times. `asana.ts`, `github-issues.ts`, `github.ts` (pull requests) and `play-console.ts` run one command each through `run.ts` and turn its output into shared types. `server/connections.ts` links agents to tasks and pull requests.
 
-- Only read. Never write to Asana, GitHub or Play Console. The only exception is `mergePull` in `merges.ts`, which merges a pull request that the owner confirmed, or that a [final check](../../docs/flows/merge.md#without-a-click) approved in a project where the owner allows it.
+- Only read. Never write to Asana, GitHub or Play Console. There are two exceptions. `mergePull` in `merges.ts` merges a pull request that the owner confirmed, or that a [final check](../../docs/flows/merge.md#without-a-click) approved in a project where the owner allows it. `rerunChecks` in `health.ts` starts the [checks of the default branch](../../docs/flows/health.md#the-checks-again) again, after the owner confirmed it.
 - Put what differs between Asana and GitHub Issues in `shared/tasks.ts`: IDs, links, names and prompts.
 - Asana goes through the installed `asana-cli` skill, which reads the Keychain. Play Console goes through the installed `android-vitals` skill.
 - Keep `checkSensitivity` and `checkTask` on every Asana result. A restricted task hides the whole Asana list, on purpose.

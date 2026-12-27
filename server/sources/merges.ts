@@ -226,7 +226,8 @@ export function createMerges(read: Read) {
     }
     return files;
   }
-  // The only write to GitHub. Without --admin, GitHub applies its own rules too.
+  // With `rerunChecks`, one of the two writes to GitHub. Without --admin, GitHub applies
+  // its own rules too.
   async function mergePull(
     repository: string,
     number: number,

@@ -48,6 +48,7 @@ import { BotTag } from "./BotTag.tsx";
 import { LimitLink } from "./Limits.tsx";
 import { MergeButton } from "./Merge.tsx";
 import { Reason, Status } from "./ui.tsx";
+import { useKeptFocus } from "./useKeptFocus.ts";
 
 const titles: Record<ShownRoadmap["state"]["kind"], [string, tone: string]> = {
   proposed: ["Plan to approve", "waiting"],
@@ -60,25 +61,11 @@ const titles: Record<ShownRoadmap["state"]["kind"], [string, tone: string]> = {
 // The plans of the Chief of Staff for a project.
 export function Roadmaps({ project }: { project: DuckyProject }) {
   const { data } = useDucky();
-  const place = useRef<HTMLDivElement>(null);
-  const focused = useRef(false);
-  // An answer can remove the button that has the focus.
-  useEffect(() => {
-    if (focused.current && document.activeElement === document.body)
-      place.current?.querySelector<HTMLElement>(".roadmap")?.focus();
-  });
+  const focus = useKeptFocus<HTMLDivElement>(".roadmap");
   const roadmaps = roadmapsOf(project.id, data);
   if (!roadmaps.length) return null;
   return (
-    <div
-      ref={place}
-      onFocus={() => {
-        focused.current = true;
-      }}
-      onBlur={() => {
-        focused.current = false;
-      }}
-    >
+    <div {...focus}>
       {roadmaps.map((roadmap) => (
         <Roadmap key={roadmap.id} roadmap={roadmap} />
       ))}

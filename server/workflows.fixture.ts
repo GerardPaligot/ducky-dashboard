@@ -9,6 +9,7 @@ import { type ChangedFile } from "../shared/final.ts";
 import { type Thread } from "../shared/findings.ts";
 import { launchBranch, launchPrompt } from "../shared/launch.ts";
 import { type Bot } from "../shared/schema/bots.ts";
+import { type Health, type HealthState } from "../shared/schema/health.ts";
 import {
   type ApprovedLaunch,
   type LaunchRequest,
@@ -43,6 +44,35 @@ export const minute = 60_000;
 export const thread = (id: number, more: Partial<Thread> = {}): Thread => ({
   ...{ id, resolved: false, comments: 1, answered: false, robot: true },
   ...more,
+});
+
+// The default branch of the project, at a commit named by one letter.
+export const mainAt = (
+  letter: string,
+  state: HealthState,
+  more: Partial<Health> = {},
+): Health => ({
+  ...{ repository: "example/app", branch: "main", commit: letter.repeat(40) },
+  url: `https://github.com/example/app/commit/${letter.repeat(40)}/checks`,
+  ...{ readAt: new Date().toISOString(), state },
+  ...more,
+});
+
+// What came into it an hour ago.
+export const mergedBy = (mine: boolean, letter = "b") => ({
+  ...{ commit: letter.repeat(40), title: "Rename the tabs", number: 3, mine },
+  at: new Date(Date.now() - 60 * minute).toISOString(),
+  url: "https://github.com/example/app/pull/3",
+});
+
+export const broken = (mine = true): HealthState => ({
+  ...{ kind: "broken", since: mergedBy(mine), green: "a".repeat(40) },
+  checks: [{ name: "Tests" }],
+});
+
+export const untested = (mine = true): HealthState => ({
+  ...{ kind: "untested", since: mergedBy(mine), reason: "No minutes left." },
+  rerun: true,
 });
 
 // A project with its bots and a workflow. Its tools make worktrees, and record
@@ -100,6 +130,12 @@ export async function world(
     // How many times Ducky asked GitHub about this pull request alone.
     reads: 0,
     githubDown: false,
+    // The checks of the default branch. Absent for a project without CI.
+    health: undefined as Health | undefined,
+    // Only this question of GitHub fails.
+    healthDown: false,
+    // The runs of GitHub Actions that Ducky started again, by their commit.
+    reruns: [] as string[],
     // The tasks that are not in the lists any more.
     closed: [] as string[],
     threads: [] as Thread[],
@@ -332,7 +368,20 @@ export async function world(
     readTaskPRs: async () => ({ prs: [], partial: false }),
     checkIssues: async () => {},
     readProjectSources: sources,
-    readSources: sources,
+    readSources: async () => ({
+      ...(await sources()),
+      health:
+        state.health && !state.githubDown && !state.healthDown
+          ? [structuredClone(state.health)]
+          : [],
+    }),
+    async readHealth() {
+      if (state.healthDown) throw Error("private");
+      return online(structuredClone(state.health));
+    },
+    async rerunChecks(_, commit) {
+      state.reruns.push(commit);
+    },
     async sendPush(_, message) {
       state.pushed.push(message);
       return true;
@@ -457,6 +506,7 @@ export async function world(
         ...request,
         prompt: launchPrompt(request, {
           ...{ agents: [], issues: [], errors: {}, tasks, prs: [], projects },
+          health: state.health && [state.health],
         }),
         workflow: stepsAfter(request, {
           ...{ workflow, bots, project, base: "main", ids },
@@ -498,6 +548,9 @@ export async function world(
       });
       return request;
     },
+    // What the form sends to repair the default branch.
+    repair: (more: Partial<LaunchRequest> = {}) =>
+      w.approved({ taskId: undefined, repair: state.health!.commit, ...more }),
     async limit(request: LimitRequest) {
       await post("limits", request);
     },

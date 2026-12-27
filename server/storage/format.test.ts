@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { studio, type Studio } from "../designs.fixture.ts";
 import { folder } from "../../testing/folder.ts";
 import { type Workflow } from "../../shared/schema/workflows.ts";
-import { lead } from "../workflows.fixture.ts";
+import { broken, lead, mainAt } from "../workflows.fixture.ts";
 import { openActivity } from "./activity.ts";
 import { backUp, outgrown, releaseCopy } from "./backups.ts";
 
@@ -52,6 +52,34 @@ for (const [name, store] of Object.entries(steps))
     assert.equal(needsCopy(), true);
     assert.equal(s.version(), 11);
   });
+
+test("A repair needs a newer release, with or without a workflow of a task before it", async (t) => {
+  const { s, needsCopy } = await project(t, 1);
+  s.state.health = mainAt("c", broken());
+  await s.launch();
+  assert.equal(needsCopy(), false);
+  await s.launch(s.repair());
+  assert.equal(needsCopy(), true);
+  assert.equal(s.version(), 13);
+});
+
+test("The news of a default branch need a newer release", () => {
+  const path = join(folder("news"), "ducky.sqlite");
+  const activity = openActivity(path);
+  const version = () => {
+    const db = new DatabaseSync(path);
+    const { user_version } = db.prepare("PRAGMA user_version").get()!;
+    db.close();
+    return Number(user_version);
+  };
+  const seen = { agents: {}, prs: {}, tasks: [] };
+  const news = { item: "Main:example/app", title: "example/app" };
+  activity.save(seen, [{ ...news, kind: "pr-failed" }]);
+  assert.ok(version() < 13);
+  activity.save(seen, [{ ...news, kind: "main-broken" }]);
+  assert.equal(version(), 13);
+  activity.close();
+});
 
 test("An activity from before the merges of Ducky still shows", () => {
   const path = join(folder("older"), "ducky.sqlite");

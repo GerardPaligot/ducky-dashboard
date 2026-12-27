@@ -17,6 +17,7 @@ export function Who({
   wanted,
   onPR,
   onDesign,
+  repairs,
   job,
   setJob,
   create,
@@ -29,6 +30,8 @@ export function Who({
   wanted?: ProfileId;
   onPR: boolean;
   onDesign: boolean;
+  // The branch that it repairs.
+  repairs?: string;
   // The job of an agent that gets no bot. Absent when it is not asked.
   job?: ProfileId;
   setJob: (job: ProfileId) => void;
@@ -58,7 +61,9 @@ export function Who({
                 ? "Who challenges the design?"
                 : onPR
                   ? "Who takes this pull request?"
-                  : "Who takes this task?"
+                  : repairs
+                    ? `Who repairs ${repairs}?`
+                    : "Who takes this task?"
         }
         cards={only ? existing.cards : [...existing.cards, ...newAgents]}
         disabled={existing.checking}

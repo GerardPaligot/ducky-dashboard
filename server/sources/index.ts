@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { repositoryOf, taskPRs } from "../../shared/links.ts";
+import { type Health } from "../../shared/schema/health.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
@@ -74,6 +75,7 @@ import {
   requireIssues,
   toTask as toIssueTask,
 } from "./github-issues.ts";
+import { createHealth, readHealth } from "./health.ts";
 import { createMerges } from "./merges.ts";
 import { createOutcomes } from "./outcomes.ts";
 import { issues, summary } from "./play-console.ts";
@@ -242,6 +244,12 @@ export function createSources(
   const findings = createFindings(
     watched("GitHub", "findings", (repository: string, number: number) =>
       readThreads(read, repository, number),
+    ),
+  );
+  const health = createHealth(
+    read,
+    watched("GitHub", "health", (repository: string) =>
+      readHealth(read, repository),
     ),
   );
   const merges = createMerges(read);
@@ -571,6 +579,21 @@ export function createSources(
     );
     return notMerged(lists.flat());
   }
+  // One that fails shows nothing, and is no problem of the pull requests.
+  async function readHealths(repositories: string[]): Promise<Health[]> {
+    const found = await Promise.all(
+      distinct(repositories)
+        .filter(validRepository)
+        .map(async (repository) => {
+          const older: Pick<Health, "late"> = {};
+          const now = await health
+            .readHealth(repository, () => (older.late = true))
+            .catch(() => undefined);
+          return now && { ...now, ...older };
+        }),
+    );
+    return found.filter((h) => !!h);
+  }
   async function readIssueLists(
     repositories: string[],
     errors: Snapshot["errors"],
@@ -639,9 +662,10 @@ export function createSources(
     projects: Pick<DuckyProject, "tasks" | "repository">[] = [],
   ): Promise<Omit<Snapshot, "agents">> {
     const errors: Snapshot["errors"] = {};
-    const [asanaRows, githubRows, issueRows, crashRows, anrRows] =
+    const [asanaRows, healthRows, githubRows, issueRows, crashRows, anrRows] =
       await Promise.all([
         readAsanaLists(projects, errors),
+        readHealths(projects.map((p) => p.repository)),
         readPersonalPRs(
           projects.map((p) => p.repository),
           errors,
@@ -750,6 +774,7 @@ export function createSources(
       tasks: await withoutClosedPRs(tasks, githubRows),
       prs: githubRows,
       issues,
+      health: healthRows,
       errors,
       taskLists: Object.fromEntries(
         complete.map(({ key, mine }) => [key, [...mine]]),
@@ -897,6 +922,7 @@ export function createSources(
     teamPrs.forget(repository);
     issueLists.forget(repository);
     readOutcomes.forget(repository);
+    health.forgetHealth(repository);
     // One that is based on the merged branch gets another base.
     assignedPRs.forgetAll((key) =>
       key.startsWith(repository.toLowerCase() + "#"),
@@ -1032,6 +1058,7 @@ export function createSources(
     ...merges,
     readCommenter: (repository: string) => commenterOf(read, repository),
     readAssignedPR,
+    readHealth: health.readHealth,
     readOpenPR,
     readOutcomes: (...wanted: Parameters<typeof readOutcomes>) =>
       readOutcomes(...wanted),
@@ -1041,6 +1068,7 @@ export function createSources(
     readTaskPRs,
     readTaskState,
     readTrace,
+    rerunChecks: health.rerunChecks,
     searchAsanaProjects,
     settleMerge,
   };

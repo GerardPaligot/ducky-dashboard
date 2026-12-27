@@ -18,6 +18,18 @@ test("An agent has its task first, then its bot", () => {
   assert.equal(agentName(about), "Reviewer");
 });
 
+test("A repair of the default branch says so, also in the steps on its pull request", () => {
+  const repair = "c".repeat(40);
+  assert.equal(
+    agentName({ repair, bot: { name: "Builder" }, profile: "auto" }),
+    "Fix main · Builder",
+  );
+  assert.equal(
+    agentName({ repair, prNumber: 138, bot, profile: "reviewer" }),
+    "Fix main · Reviewer",
+  );
+});
+
 test("An agent without a bot has the name of its job", () => {
   assert.equal(
     agentName({ taskId: "example/app#137", profile: "ci-fixer" }),

@@ -26,7 +26,7 @@ export function LaunchTitle({
   entry?: Entry;
   draft?: Draft;
 }) {
-  const { challenge, plan, profile, source } = draft ?? {};
+  const { challenge, plan, profile, repair, source } = draft ?? {};
   const from = pr ?? task ?? plan ?? entry?.value ?? source?.value;
   const item = number
     ? "#" + number
@@ -37,11 +37,14 @@ export function LaunchTitle({
         : entry?.kind === "Issue" && "Play Console";
   return (
     <>
-      <Dialog.Title>{from?.title}</Dialog.Title>
+      <Dialog.Title>
+        {repair ? `Fix ${repair.branch}` : from?.title}
+      </Dialog.Title>
       <p className="place">
         {[
           project,
           item,
+          repair && `${repair.branch} is broken`,
           challenge
             ? "Second opinion about its design"
             : profile && profileOf(profile).job,

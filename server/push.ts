@@ -70,7 +70,11 @@ const agentAlerts: ActivityKind[] = [
   "workflow-stopped",
 ];
 
+// With the checks of the default branch, which a merge changes.
 const prAlerts: ActivityKind[] = [
+  "main-broken",
+  "main-untested",
+  "main-passed",
   "pr-failed",
   "pr-conflicts",
   "pr-changes",

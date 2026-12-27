@@ -47,23 +47,34 @@ export const fillMissing = (
     ].join("\n"),
   );
 
+// Only a repair of the default branch has no task.
+export const repairGoal =
+  "The checks of the default branch failed. The goal is that they pass again with the smallest change.";
+
 // What the agent of a check is told after its job and its task.
 export function checkMethod(
-  { prNumber, revision }: Pick<LaunchRequest, "prNumber" | "revision">,
+  {
+    prNumber,
+    revision,
+    taskId,
+  }: Pick<LaunchRequest, "prNumber" | "revision" | "taskId">,
   repository: string | undefined,
   base = "its base branch",
 ) {
+  const goal = taskId ? "task" : "goal";
   const call = `curl -sS -H "Authorization: Bearer ${checkBlanks.key}" ${checkBlanks.address}${checkPath}`;
   return [
     "You are the last one who looks at this work. It can be merged after your answer without another look, so check it yourself and believe no report.",
-    `1. Read what Ducky knows with \`${call}\`: the task, CI, the comments that are open, the commit that was reviewed, and the earlier answers.`,
-    "2. Read the task and list its success criteria. If it has none, take them from its text.",
+    `1. Read what Ducky knows with \`${call}\`: the ${goal}, CI, the comments that are open, the commit that was reviewed, and the earlier answers.`,
+    taskId
+      ? "2. Read the task and list its success criteria. If it has none, take them from its text."
+      : `2. This work has no task. ${repairGoal} Its success criteria are: the description of the pull request names the cause, each check that failed on the default branch passes on this pull request, no test or check is weaker, skipped or gone, and nothing else changed.`,
     `3. Read the whole change against ${base}, the result of CI, and the commits that came after the review.`,
     "4. Read every review and comment with its answers. Paginate. Read the resolved ones too, because the agent that fixes a finding resolves it itself. Check in the code that each one was fixed, or refused for a good reason.",
     "5. Give one answer.",
     '- "merge": every criterion is met, every finding is settled, and CI passed.',
     '- "back": an agent can do what is missing. Say what, and where. `to` is "ci" for a failed CI, else "findings".',
-    '- "ask": the owner has to decide. Always choose it for a change of access, security or stored data, for a test that is weaker or gone, for a result that does not match the task, and when you are not sure.',
+    `- "ask": the owner has to decide. Always choose it for a change of access, security or stored data, for a test that is weaker or gone, for a result that does not match the ${goal}, and when you are not sure.`,
     `Send it once as JSON, with \`${call} -H "Content-Type: application/json" --data @-\`:`,
     `{"answer":"merge","commit":"${revision}","reason":"…"}`,
     `{"answer":"back","to":"findings","commit":"${revision}","reason":"…"}`,

@@ -190,7 +190,7 @@ const [implementer, second] = team;
 const [cook] = recipes.bots;
 const swift = recipes.bots.find((b) => b.name === "Swift")!;
 const [, , stopped, , shared] = recipes.workflows.runs;
-const started = (id: string) => recipes.tasks.find((t) => t.id === id)!;
+const started = (id?: string) => recipes.tasks.find((t) => t.id === id)!;
 
 export const roadmaps: ShownRoadmap[] = [
   roadmap(

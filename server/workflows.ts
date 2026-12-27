@@ -9,6 +9,7 @@ import {
   mayMerge,
 } from "../shared/final.ts";
 import { isBeingFixed, openThreads } from "../shared/findings.ts";
+import { holdsMerges } from "../shared/health.ts";
 import {
   isLaunchBranch,
   justLaunched,
@@ -173,7 +174,10 @@ export type Facts = {
   // Only once every review, or the fix, ended.
   findings?: Found | "unread";
   // Only with a final check, once the pull request is open.
-  final?: Pick<FinalFacts, "seenAt" | "merges" | "mergedAt" | "fixing">;
+  final?: Pick<
+    FinalFacts,
+    "seenAt" | "merges" | "mergedAt" | "heldAt" | "fixing"
+  >;
 };
 
 type Waiting = Extract<RunState, { kind: "waiting" }>;
@@ -641,6 +645,10 @@ function follow(run: Run, facts: Facts): Decision {
   const held = !(pull && past) && pending(run, step, code);
   if (held) return held;
   if (!pull) {
+    // Its agent opens the pull request itself, and GitHub can show it late. Without this
+    // wait, Ducky would ask for another one.
+    if (run.repair && !asked && "rested" in code && !code.rested)
+      return wait("open");
     if (!next.open || asked) {
       // GitHub can show a new pull request late. While the owner is asked, nothing
       // happened since.
@@ -714,6 +722,10 @@ export function createWorkflows(
 ) {
   const { bots, checks, designs, limits, merges, plans, projects, workflows } =
     stores;
+
+  // When the default branch last held back the merge of each workflow. That time does not
+  // count as a wait that lasts too long.
+  const heldAt = new Map<string, number>();
 
   // The launch of each fix of conflicts, in their order.
   const fixesOf = ({ next }: Run) =>
@@ -908,7 +920,7 @@ export function createWorkflows(
   // Only the branch of this workflow leads to its pull request. Without a branch, only a
   // pull request that is already known is read.
   async function readPull(
-    { id, pull, checks }: Run,
+    { id, pull, checks, repair }: Run,
     repository: string,
     branch: string | undefined,
   ): Promise<Pull | undefined> {
@@ -917,7 +929,12 @@ export function createWorkflows(
       if (!branch) return;
       let problem: unknown;
       const found = await services
-        .readOutcomes(repository, [branch], (error) => (problem = error))
+        // Its agent can open one just after an answer without any.
+        .readOutcomes(
+          repository,
+          [branch],
+          repair ? "fresh" : (error) => (problem = error),
+        )
         .get(branch)!;
       if (problem) throw problem;
       const last =
@@ -1117,6 +1134,7 @@ export function createWorkflows(
             : facts.now,
         merges: merging(run, project.sourceId),
         mergedAt: merges.lastAt(repository),
+        heldAt: heldAt.get(run.id),
         fixing: fixing(pull, catalog),
       };
     }
@@ -1421,8 +1439,8 @@ export function createWorkflows(
   async function mergeNow(
     run: Run,
     check: Check,
-    sourceId: string,
-    { mergedAt }: NonNullable<Facts["final"]>,
+    { repository, sourceId }: DuckyProject,
+    { heldAt: held = 0, mergedAt }: NonNullable<Facts["final"]>,
     branch: string,
     catalog: Catalog,
     checkedAt: number,
@@ -1442,7 +1460,7 @@ export function createWorkflows(
       };
     // What takes too long becomes a question.
     const later = (reason: string) =>
-      Date.now() - Date.parse(check.answer!.at) > waitsFor
+      Date.now() - Math.max(held, Date.parse(check.answer!.at)) > waitsFor
         ? { asks: reason }
         : { wait: wait(step, reason) };
     if (catalog.errors.length)
@@ -1476,6 +1494,21 @@ export function createWorkflows(
       );
     };
     try {
+      // The repair is what the branch waits for.
+      if (!run.repair) {
+        const health = await services
+          .readHealth(repository)
+          .catch(() => "unread" as const);
+        if (health === "unread")
+          return later(
+            "Ducky could not read the checks of the default branch.",
+          );
+        const reason = health && holdsMerges(health);
+        if (reason) {
+          heldAt.set(run.id, Date.now());
+          return { wait: wait(step, reason) };
+        }
+      }
       const refused = await mergeChecked(
         services,
         merges,
@@ -1648,7 +1681,7 @@ export function createWorkflows(
         if (!project) return;
         atFinal();
         const ended = await mergeNow(
-          ...([{ ...run, pull }, last!, project.sourceId] as const),
+          ...([{ ...run, pull }, last!, project] as const),
           ...([facts.final!, facts.branch!, catalog, checkedAt] as const),
         );
         if (ended !== "merged")
