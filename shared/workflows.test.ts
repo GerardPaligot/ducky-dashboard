@@ -1,8 +1,14 @@
 import "../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { launchBranch, launchPrompt } from "./launch.ts";
+import {
+  fillWorktree,
+  launchBranch,
+  launchPrompt,
+  worktreeBlank,
+} from "./launch.ts";
 import { type Bot } from "./schema/bots.ts";
+import { profiles } from "./schema/profiles.ts";
 import {
   approvedLaunch,
   type LaunchRequest,
@@ -16,6 +22,7 @@ import {
 import {
   botsAt,
   canFollow,
+  canShare,
   fillBlanks,
   firstWorkflow,
   followedAs,
@@ -97,10 +104,44 @@ test("Each step has the prompt of its launch, with only the unknown left blank",
       assert.doesNotMatch(prompt, /90000000000\d|0{40}/);
       assert.equal(
         fillBlanks(prompt, { ...known, findings: [5, 6] }),
-        launchPrompt({ ...step, ...known }, data),
+        launchPrompt({ ...step, ...known }, data, step.profile === "reviewer"),
       );
     }
   }
+});
+
+test("The prompt of a reviewer that only reads covers a shared worktree and a new one", () => {
+  const jobs = profiles.filter((p) => p.review === "posts").map((p) => p.id);
+  const shares = jobs.filter((job) => {
+    const [step] = steps(saved(), [bot(2, job)]).review!;
+    if (!canShare(step)) {
+      assert.match(step.prompt, /This isolated worktree starts at origin/);
+      assert.ok(!step.prompt.includes(worktreeBlank));
+      return false;
+    }
+    assert.match(step.prompt, /This worktree is <new or shared>\.\n/);
+    assert.match(
+      step.prompt,
+      /- If it is shared, .* latest commit\..* Do not change its branch, commit or files\. .* temporary copy outside it, and delete the copy/,
+    );
+    assert.match(
+      step.prompt,
+      /- If it is new, .* Check out the PR head detached/,
+    );
+    for (const kind of ["new", "shared"] as const)
+      assert.equal(
+        fillWorktree(step.prompt, kind),
+        step.prompt.replace(worktreeBlank, kind),
+      );
+    return true;
+  });
+  assert.deepEqual(shares, [
+    "reviewer",
+    "perf-reviewer",
+    "architecture-reviewer",
+  ]);
+  // One that was approved before says only what to do in a new worktree.
+  assert.equal(canShare({ profile: "reviewer", prompt: "Review it." }), false);
 });
 
 test("A fix of conflicts has one prompt for each time that it can start", () => {

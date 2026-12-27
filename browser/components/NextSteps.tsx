@@ -25,6 +25,7 @@ import {
   reviewsArchitecture,
 } from "../../shared/architecture.ts";
 import { fileBlank, opinionBlank } from "../../shared/designs.ts";
+import { worktreeBlank } from "../../shared/launch.ts";
 import { read } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useCommenter } from "./Commenter.tsx";
@@ -226,6 +227,7 @@ const filled: Record<string, string> = {
   [blanks.prNumber]: "the number of the pull request",
   [blanks.revision]: "its commit",
   [blanks.findings]: "the findings",
+  [worktreeBlank]: "whether the worktree of a reviewer is new or shared",
 };
 
 const names = Object.keys(filled);

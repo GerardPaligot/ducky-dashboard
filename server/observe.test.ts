@@ -92,7 +92,7 @@ test("A failed update is told once to each device, with the tasks that need the 
 });
 
 test("A failed update says that the starts are paused, and adds the other news that a device wants", async (t) => {
-  const w = await world(t, { openPR: false, fix: undefined });
+  const w = await world(t, { review: undefined, fix: undefined });
   const request = await w.launch();
   await w.observe();
   const f = await updated(w, all, none);

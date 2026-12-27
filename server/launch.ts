@@ -10,6 +10,7 @@ import {
   authorReasons,
   canFixFeedback,
   eligibleAgents,
+  fillWorktree,
   lacksInstructions,
   launchBranch,
   launchName,
@@ -28,7 +29,7 @@ import {
   type Assignment,
   type NextSteps,
 } from "../shared/schema/launch.ts";
-import { canPost, profiles } from "../shared/schema/profiles.ts";
+import { canPost, profileOf, profiles } from "../shared/schema/profiles.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import { type GlobalRequest } from "../shared/schema/runs.ts";
@@ -37,7 +38,12 @@ import { taskContext } from "../shared/schema/tasks.ts";
 import { orchestratorNames, providerNames } from "../shared/schema/tools.ts";
 import { taskErrors, taskLabel } from "../shared/tasks.ts";
 import { forkRefused, refusesFork } from "../shared/testing.ts";
-import { canFollow, stepsAfter, workflowOf } from "../shared/workflows.ts";
+import {
+  canFollow,
+  canShare,
+  stepsAfter,
+  workflowOf,
+} from "../shared/workflows.ts";
 import { giveDesign } from "./approved.ts";
 import { expandHome } from "./config.ts";
 import { accessTo, findLinked } from "./linked.ts";
@@ -312,6 +318,15 @@ export type Planning = {
     refuse?: () => Promise<string | undefined>;
   };
 };
+
+// The worktree of the pull request cannot be shared now.
+class NotShared extends NotStarted {
+  readonly reason: string;
+  constructor(reason: string) {
+    super("Nothing was started. " + reason);
+    this.reason = reason;
+  }
+}
 
 export const stepIds = ({ open, review, fix, conflicts }: NextSteps) => [
   ...[open, ...(review ?? []), fix].flatMap((step) => step?.requestId ?? []),
@@ -780,7 +795,54 @@ export async function launch(
         `Another agent wrote this pull request. Nothing was sent. Refresh the page and check who gets the ${findings ? "findings" : "conflicts"}.`,
       );
   };
-  const begin = async () => {
+  // This request must not make its own agent or worktree look busy.
+  const others = () =>
+    projects.allAssignments().filter((a) => a.requestId !== requestId);
+  // A reviewer of a workflow works in the worktree of the pull request if it can.
+  const share = !!planning.workflow && canShare(request);
+  // The agents that review the same pull request for this workflow. One that ended, or
+  // that got a message, can do other work now.
+  const mates = () => {
+    const launches = projects.allAssignments();
+    const ended = workflows.run(planning.workflow!)?.reviews;
+    const asked = new Set(launches.map((a) => a.existingAgentId));
+    return new Set(
+      launches.flatMap(({ agentId, profile, requestId, workflow }) =>
+        agentId &&
+        workflow === planning.workflow &&
+        profileOf(profile).shares &&
+        !ended?.[requestId] &&
+        !asked.has(agentId)
+          ? agentId
+          : [],
+      ),
+    );
+  };
+  const findPlace = async () => {
+    const current = await directory();
+    return pr
+      ? findWorktree(
+          services.git,
+          current,
+          project.sourceId,
+          pr,
+          request.orchestrator,
+          others(),
+          projects.publications(),
+          share ? mates() : undefined,
+        )
+      : findDesigned(
+          services.git,
+          current,
+          project.sourceId,
+          launchBranch(planning.design?.branchOf ?? requestId),
+          request.orchestrator,
+          others(),
+          projects.publications(),
+        );
+  };
+  // `place` is the worktree to share, and `apart` why a reviewer gets a new one instead.
+  const begin = async (place = worktreeId, apart?: string) => {
     // A repeated request may have waited for the first one.
     const previous = replay();
     if (previous) return previous;
@@ -797,15 +859,17 @@ export async function launch(
         return error(stale, "An agent is already fixing this pull request.");
     }
     await checkAuthor();
-    // This request must not make its own agent or worktree look busy.
-    const others = () =>
-      projects.allAssignments().filter((a) => a.requestId !== requestId);
     const given = reviewsArchitecture(profile)
       ? giveDesign(services.git, { designs, projects }, project, pr!)
       : undefined;
     const { file, opinion } = planning.design ?? {};
     // The owner saw the prompt with a design, so nothing else has the one without.
-    const seen = request.design?.kind === "without" ? expected : prompt;
+    const seen =
+      request.design?.kind === "without"
+        ? expected
+        : share
+          ? fillWorktree(prompt, place ? "shared" : "new")
+          : prompt;
     const input = {
       ...request,
       prompt: given
@@ -882,34 +946,12 @@ export async function launch(
         agentId: target.id,
         workspaceId: target.workspace?.id,
       });
-    } else if (worktreeId) {
+    } else if (place) {
       const find = async () => {
-        const current = await directory();
-        const found = await (pr
-          ? findWorktree(
-              services.git,
-              current,
-              project.sourceId,
-              pr,
-              request.orchestrator,
-              others(),
-              projects.publications(),
-            )
-          : findDesigned(
-              services.git,
-              current,
-              project.sourceId,
-              launchBranch(planning.design?.branchOf ?? requestId),
-              request.orchestrator,
-              others(),
-              projects.publications(),
-            ));
-        if ("reason" in found)
-          throw new NotStarted("Nothing was started. " + found.reason);
-        if (found.id !== worktreeId)
-          throw new NotStarted(
-            "Nothing was started. The branch is in another worktree now.",
-          );
+        const found = await findPlace();
+        if ("reason" in found) throw new NotShared(found.reason);
+        if (found.id !== place)
+          throw new NotShared("The branch is in another worktree now.");
         // Last, because not every tool calls `ready` before it starts the agent.
         const refusal = await planning.design?.refuse?.();
         if (refusal) throw new NotStarted(refusal);
@@ -918,6 +960,7 @@ export async function launch(
       const { handle, agents } = await find();
       agentsBefore = agents;
       const ready = async () => {
+        await checkAuthor();
         record.agentsBefore = (await find()).agents;
         await checkPull();
         pass();
@@ -925,7 +968,7 @@ export async function launch(
       };
       start = async () => ({
         ...(await orchestrator.launchIn(handle, input, ready)),
-        workspaceId: worktreeId,
+        workspaceId: place,
       });
     } else {
       const base = await defaultBranch(services.git, source.project.id);
@@ -961,7 +1004,8 @@ export async function launch(
       prNumber,
       revision,
       existingAgentId,
-      worktreeId,
+      worktreeId: place,
+      apart,
       branchOf: planning.design?.branchOf,
       previousUpdate,
       agentsBefore,
@@ -1009,7 +1053,16 @@ export async function launch(
       return ok(record);
     }
   };
-  const turn = () => (shared ? alone(shared, begin) : begin());
+  const review = async () => {
+    const found = await findPlace();
+    if ("reason" in found) return begin(undefined, found.reason);
+    return alone(found.id, () => begin(found.id)).catch((problem) => {
+      if (problem instanceof NotShared) return begin(undefined, problem.reason);
+      throw problem;
+    });
+  };
+  const turn = () =>
+    share ? review() : shared ? alone(shared, () => begin()) : begin();
   // Two projects can share a repository, so the pull request has its own turn.
   return (
     conflicts || findings

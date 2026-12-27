@@ -45,8 +45,11 @@ export interface Inventory {
   // The workspaces of projects that have the same name, so their owner is not known.
   ambiguous?: string[];
   // Every folder an agent works in that `agents` may not show.
-  busy: string[];
+  busy: Busy[];
 }
+
+// A folder where an agent works. Without an ID, the tool cannot tell which one.
+type Busy = { path: string; agentId?: string };
 
 export type InventoryAgent = Pick<
   Agent,
@@ -194,7 +197,9 @@ async function withRealPaths(inventory: Inventory): Promise<Inventory> {
       inventory.agents.map(async (a) => ({ ...a, path: await real(a.path) })),
     ),
     Promise.all((inventory.ambiguous ?? []).map(real)),
-    Promise.all(inventory.busy.map(real)),
+    Promise.all(
+      inventory.busy.map(async (b) => ({ ...b, path: await real(b.path) })),
+    ),
   ]);
   return { ...inventory, projects, workspaces, agents, ambiguous, busy };
 }
@@ -457,7 +462,7 @@ export async function discover(
     }),
   );
   // Any tool's agent can keep a checkout busy for the others.
-  const unplaced = new Set(answers.flatMap((a) => a.busy));
+  const unplaced = new Set(answers.flatMap((a) => a.busy.map((b) => b.path)));
   const busy = (agent: (typeof agents)[number]) =>
     unplaced.has(agent.workspace.id) ||
     agents.some(
@@ -468,13 +473,16 @@ export async function discover(
     );
   // Agents of projects that are not in Ducky count too, and a Paseo agent can work
   // outside its workspace.
-  const working = await Promise.all(
+  const working: Busy[] = await Promise.all(
     answers.flatMap(({ agents, busy }) => [
       ...busy,
       ...agents
         .filter((a) => ["running", "waiting"].includes(a.status))
         .flatMap((a) =>
-          isAbsolute(a.path) ? [a.path, real(expandHome(a.cwd))] : [a.path],
+          [
+            a.path,
+            ...(isAbsolute(a.path) ? [real(expandHome(a.cwd))] : []),
+          ].map(async (path) => ({ path: await path, agentId: a.id })),
         ),
     ]),
   );

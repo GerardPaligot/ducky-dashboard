@@ -19,6 +19,7 @@ import { type OrchestratorId } from "../shared/schema/tools.ts";
 import { type Workflow } from "../shared/schema/workflows.ts";
 import { firstWorkflow, stepsAfter } from "../shared/workflows.ts";
 import {
+  type Inventory,
   type InventoryAgent,
   type LaunchInput,
   type Orchestrator,
@@ -61,7 +62,12 @@ export async function world(
   type Row = InventoryAgent & { tool: OrchestratorId };
   const state = {
     agents: [] as Row[],
-    workspaces: [{ path: root, root, name: "Main", handle: "main" }],
+    workspaces: [
+      { path: root, root, name: "Main", handle: "main" },
+    ] as (Inventory["workspaces"][number] & {
+      // Absent when every tool knows it.
+      only?: OrchestratorId;
+    })[],
     down: [] as OrchestratorId[],
     // These answer, but without the project.
     hiding: [] as OrchestratorId[],
@@ -127,11 +133,21 @@ export async function world(
         };
       return {
         projects: [app],
-        workspaces: state.workspaces,
+        workspaces: state.workspaces.filter((w) => (w.only ?? id) === id),
         agents: state.agents
           .filter((a) => a.tool === id)
           .map(({ tool: _, ...agent }) => agent),
-        busy: [],
+        // Paseo lists the folders of its agents at work here too.
+        busy: state.agents
+          .filter(
+            (a) =>
+              id === "paseo" &&
+              a.tool === id &&
+              ["running", "waiting"].includes(a.status),
+          )
+          .flatMap((a) =>
+            [a.cwd, a.path].map((path) => ({ path, agentId: a.id })),
+          ),
       };
     },
     accounts: async () => [
@@ -475,13 +491,14 @@ export async function byHand(
   w: World,
   profile: ProfileId,
   orchestrator: OrchestratorId = w.tool,
+  more: Partial<LaunchRequest> = {},
 ) {
   const pull = w.state.pull!;
   const request: LaunchRequest = {
     ...{ requestId: crypto.randomUUID(), orchestrator },
     ...{ projectId: w.project.id, provider: "codex", account: "codex" },
     ...{ instructions: "", profile, prNumber: pull.number },
-    revision: pull.headRefOid,
+    ...{ revision: pull.headRefOid, ...more },
   };
   const prompt = launchPrompt(request, {
     ...{ agents: [], issues: [], errors: {}, tasks: [], prs: [pull] },
