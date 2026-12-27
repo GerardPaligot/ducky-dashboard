@@ -2,6 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import { lastCheck } from "../../shared/final.ts";
 import { type Check, type CheckEvent } from "../../shared/schema/checks.ts";
+import { reviewRule, type ReviewRule } from "../../shared/schema/rules.ts";
 import {
   run,
   workflow,
@@ -31,6 +32,11 @@ export function openWorkflows(path: string) {
     ) STRICT;
     CREATE TABLE IF NOT EXISTS workflowRuns (
       id TEXT PRIMARY KEY, record TEXT NOT NULL
+    ) STRICT;
+    -- When each reviewer is needed. In a table of its own, because an older release
+    -- cannot read a workflow with another field.
+    CREATE TABLE IF NOT EXISTS reviewRules (
+      botId TEXT PRIMARY KEY, record TEXT NOT NULL
     ) STRICT;
   `);
   // Older releases cannot read several reviewers.
@@ -67,8 +73,21 @@ export function openWorkflows(path: string) {
         "INSERT INTO workflows VALUES (?,?) ON CONFLICT(sourceId) DO UPDATE SET record=excluded.record",
       ).run(value.sourceId, JSON.stringify(value));
     },
+    rules: (): ReviewRule[] =>
+      db
+        .prepare("SELECT record FROM reviewRules ORDER BY rowid")
+        .all()
+        .map((row) => reviewRule.parse(recordOf(row))),
+    saveRule: (value: ReviewRule) =>
+      void db
+        .prepare("INSERT OR REPLACE INTO reviewRules VALUES (?,?)")
+        .run(value.botId, JSON.stringify(value)),
+    // Without a rule, it always reviews.
+    removeRule: (botId: string) =>
+      void db.prepare("DELETE FROM reviewRules WHERE botId=?").run(botId),
     // Its triggers keep only their other bots.
     removeBot(id: string) {
+      this.removeRule(id);
       for (const workflow of this.list()) {
         const { review = [], fix, final, conflicts, ...others } = workflow;
         if ([...review, fix, final, conflicts].includes(id)) {

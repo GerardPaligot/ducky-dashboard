@@ -58,7 +58,6 @@ export function createSnapshots(
     plans,
     projects,
     pulls,
-    rules,
     stars,
     workflows,
   } = stores;
@@ -401,7 +400,7 @@ export function createSnapshots(
       overlaps,
       workflows: {
         ...{ saved: workflows.list(), runs, merging: checks.merging() },
-        rules: rules.list(),
+        rules: workflows.rules(),
         history: historyOf(workflows.checked(), projects.list()),
       },
       limits: limits.get(),

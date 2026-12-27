@@ -107,7 +107,7 @@ const withoutDesign = (
 // runs on a timer, so nothing is approved without a click.
 export function createDesigns(
   services: Services,
-  { bots, designs, projects, rules, workflows }: Stores,
+  { bots, designs, projects, workflows }: Stores,
   linkedAgents: Agents["linkedAgents"],
   directory: () => Promise<Catalog>,
   projectSnapshot: (
@@ -122,7 +122,6 @@ export function createDesigns(
       projects,
       bots,
       workflows,
-      rules,
       designs,
       catalog,
       directory,

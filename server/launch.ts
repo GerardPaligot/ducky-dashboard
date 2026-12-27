@@ -36,6 +36,7 @@ import {
 import { canPost, profileOf, profiles } from "../shared/schema/profiles.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type PR } from "../shared/schema/pulls.ts";
+import { type ReviewRule } from "../shared/schema/rules.ts";
 import { type GlobalRequest } from "../shared/schema/runs.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { taskContext } from "../shared/schema/tasks.ts";
@@ -86,7 +87,6 @@ import { type Projects, type Services } from "./services.ts";
 import { explain } from "./sources/problems.ts";
 import { type Bots } from "./storage/bots.ts";
 import { type Designs } from "./storage/designs.ts";
-import { type Rules } from "./storage/rules.ts";
 import { type Workflows } from "./storage/workflows.ts";
 import { alone, busy, findDesigned, findWorktree } from "./worktrees.ts";
 
@@ -357,6 +357,9 @@ export type Planning = {
   approvedSteps?: true;
   // The reviewers that the owner wants for this task in any case.
   always?: string[];
+  // When its reviewers are needed, as the owner approved it. Without them, the rules of
+  // the project count.
+  rules?: ReviewRule[];
   // Ducky starts it without a click.
   planned?: true;
   // The workflow that starts it, and the branch of its pull request. No task has to
@@ -456,7 +459,6 @@ export async function launch(
   projects: Projects,
   bots: Bots,
   workflows: Workflows,
-  rules: Pick<Rules, "list">,
   designs: Pick<Designs, "all">,
   catalog: Catalog,
   directory: () => Promise<Catalog>,
@@ -1141,7 +1143,7 @@ export async function launch(
           next: request.workflow,
           rules: rulesOf(
             request.workflow.review ?? [],
-            rules.list(),
+            planning.rules ?? workflows.rules(),
             project.sourceId,
             planning.always,
           ),

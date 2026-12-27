@@ -4,6 +4,7 @@ import {
   type Plan,
   type PlanState,
 } from "../shared/schema/plans.ts";
+import { type ReviewRule } from "../shared/schema/rules.ts";
 import { type Stores } from "./storage/index.ts";
 
 // The steps that a step of a roadmap waits for. Its roadmap says which ones.
@@ -25,6 +26,8 @@ export type Start = Pick<
   condition: Condition | StepCondition;
   // The owner asked for it again, so its prompt stays as approved.
   asApproved?: true;
+  // For a step: when its reviewers are needed, as the owner approved it.
+  rules?: ReviewRule[];
   // For a step: since when nothing of its plan ended. The 14 days count from here.
   idleSince?: string;
 };
@@ -39,20 +42,22 @@ export function createStarts({
     roadmaps.list().flatMap(({ id: roadmap, movedAt = "", state, steps }) =>
       state.kind !== "running"
         ? []
-        : steps.flatMap(({ again, key, launch, since, state }): Start[] =>
-            hasStarted(state) || isOver(state)
-              ? []
-              : [
-                  {
-                    id: launch.requestId,
-                    request: launch,
-                    createdAt: since,
-                    state: state as PlanState,
-                    condition: { type: "steps", roadmap, step: key },
-                    asApproved: again,
-                    idleSince: movedAt > since ? movedAt : since,
-                  },
-                ],
+        : steps.flatMap(
+            ({ again, key, launch, rules = [], since, state }): Start[] =>
+              hasStarted(state) || isOver(state)
+                ? []
+                : [
+                    {
+                      id: launch.requestId,
+                      request: launch,
+                      createdAt: since,
+                      state: state as PlanState,
+                      condition: { type: "steps", roadmap, step: key },
+                      asApproved: again,
+                      rules,
+                      idleSince: movedAt > since ? movedAt : since,
+                    },
+                  ],
           ),
     );
   const get = (id: string): Start | undefined =>

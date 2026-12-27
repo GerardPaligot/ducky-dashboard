@@ -45,7 +45,6 @@ import { type Bots } from "./storage/bots.ts";
 import { type Designs } from "./storage/designs.ts";
 import { type Plans } from "./storage/plans.ts";
 import { type Roadmaps } from "./storage/roadmaps.ts";
-import { type Rules } from "./storage/rules.ts";
 import { type Workflows } from "./storage/workflows.ts";
 import { alone } from "./worktrees.ts";
 
@@ -98,7 +97,6 @@ export function createPlanner(
   plans: Plans,
   roadmaps: Roadmaps,
   workflows: Workflows,
-  rules: Rules,
   designs: Designs,
   slots: Slots,
   linkedAgents: Agents["linkedAgents"],
@@ -149,7 +147,6 @@ export function createPlanner(
       projects,
       bots,
       workflows,
-      rules,
       designs,
       catalog,
       directory,
@@ -559,7 +556,7 @@ export function createPlanner(
       const { status, body } = await alone("start " + project.sourceId, () =>
         start(plan.request, catalog, {
           ...{ planned: true, always: plan.always },
-          asApproved: plan.asApproved,
+          ...{ rules: plan.rules, asApproved: plan.asApproved },
           approvedBot: true,
           approvedSteps: true,
           gate: () => {

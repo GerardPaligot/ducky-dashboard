@@ -764,7 +764,7 @@ export function createWorkflows(
   merged: () => void,
 ) {
   const { bots, checks, designs, limits, merges, plans, projects } = stores;
-  const { rules, workflows } = stores;
+  const { workflows } = stores;
 
   const reviewerOf = ({
     bot,
@@ -878,10 +878,10 @@ export function createWorkflows(
     pull: Pull,
     reviewed: Assignment[],
     fix: Assignment | undefined,
-    since: string,
-    anyway: string[],
+    { late, resumed: since, skipped }: Run,
     catalog: Catalog,
   ) {
+    const anyway = late ?? skipped?.anyway ?? [];
     const work = {
       ...{ agents: catalog.agents, errors: {} },
       assignments: projects.allAssignments(),
@@ -905,7 +905,10 @@ export function createWorkflows(
         ? { kind: "done", rested: true }
         : found;
     };
+    // Of the others: a review of the owner that came after them counts, also when one that
+    // was started anyway came later.
     const lastReview = reviewed
+      .filter((r) => late || !anyway.includes(r.requestId))
       .map((r) => r.createdAt)
       .sort((a, b) => Date.parse(a) - Date.parse(b))
       .at(-1);
@@ -1177,19 +1180,8 @@ export function createWorkflows(
       pull !== "unread" &&
       // A review from before cannot take the place of a late one.
       (!late || reviewed.length)
-    ) {
-      const anyway = late ?? run.skipped?.anyway ?? [];
-      await addOwnSteps(
-        facts,
-        pull,
-        // The last of the others says which reviews of the owner came after them.
-        late ? reviewed : reviewed.filter((r) => !anyway.includes(r.requestId)),
-        of(next.fix),
-        run.resumed,
-        anyway,
-        catalog,
-      );
-    }
+    )
+      await addOwnSteps(facts, pull, reviewed, of(next.fix), run, catalog);
     // The others ended, whatever became of their agents since.
     if (late)
       facts.reviews.unshift(
@@ -1428,7 +1420,6 @@ export function createWorkflows(
           projects,
           bots,
           workflows,
-          rules,
           designs,
           catalog,
           directory,
@@ -1960,8 +1951,8 @@ export function createWorkflows(
       return refuse(409, "This bot does not review in this project any more.");
     if (rule && place === alwaysReviews(reviewers.map((b) => b.job)))
       return refuse(409, alwaysNote(reviewers[place].name));
-    if (rule) rules.save({ sourceId, botId, ...rule });
-    else rules.remove(botId);
+    if (rule) workflows.saveRule({ sourceId, botId, ...rule });
+    else workflows.removeRule(botId);
     return ok();
   }
 

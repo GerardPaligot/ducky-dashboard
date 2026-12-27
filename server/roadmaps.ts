@@ -12,6 +12,7 @@ import {
   withoutLeft,
   withoutStep,
 } from "../shared/roadmaps.ts";
+import { rulesOf } from "../shared/rules.ts";
 import { taskIds } from "../shared/links.ts";
 import { type Bot } from "../shared/schema/bots.ts";
 import {
@@ -232,7 +233,7 @@ export function createRoadmaps(
     catalog: Catalog,
   ) => Promise<Snapshot>,
 ) {
-  const { bots, designs, plans, projects, roadmaps, rules, workflows } = stores;
+  const { bots, designs, plans, projects, roadmaps, workflows } = stores;
   const checkedAt = new Map<string, number>();
 
   const inTurn = <T>(projectId: string, work: () => Promise<T>) =>
@@ -241,14 +242,13 @@ export function createRoadmaps(
   const start = (
     value: ApprovedLaunch,
     catalog: Catalog,
-    how: Parameters<typeof launch>[10],
+    how: Parameters<typeof launch>[9],
   ) =>
     launch(
       services,
       projects,
       bots,
       workflows,
-      rules,
       designs,
       catalog,
       directory,
@@ -322,6 +322,7 @@ export function createRoadmaps(
       ...{ project, catalog, workflow, reviewers, comments, seen },
       base: base.slice("origin/".length),
       assignments: projects.allAssignments(),
+      rules: workflows.rules(),
     };
   }
 
@@ -373,6 +374,23 @@ export function createRoadmaps(
             })
           : undefined,
     });
+  }
+
+  // When its reviewers are needed. By their bots, because another try gets new IDs.
+  function rulesFor(
+    { workflow }: ApprovedLaunch,
+    { project: { sourceId }, rules }: Ground,
+  ) {
+    const reviewers = workflow?.review ?? [];
+    const found = rulesOf(reviewers, rules, sourceId);
+    return (
+      found &&
+      reviewers.flatMap(({ bot, requestId }) =>
+        found[requestId]
+          ? [{ sourceId, botId: bot!.id, ...found[requestId] }]
+          : [],
+      )
+    );
   }
 
   // Why its task cannot get one more agent. `own` are the launches of this plan.
@@ -442,6 +460,7 @@ export function createRoadmaps(
       title: task?.title ?? known?.title ?? taskId,
       url: task?.url ?? known?.url ?? "",
       digest: task?.digest ?? known?.digest,
+      rules: rulesFor(launch, ground),
       changes: [],
       state: { kind: "waiting" },
       since: new Date().toISOString(),
@@ -479,6 +498,8 @@ export function createRoadmaps(
       !teammateChanged &&
         nextChanged &&
         "The steps that follow it changed. They come from the workflow of the project.",
+      digest(before.rules) !== digest(now.rules) &&
+        "The conditions of its reviewers changed.",
       !teammateChanged &&
         !nextChanged &&
         before.launch.prompt !== now.launch.prompt &&

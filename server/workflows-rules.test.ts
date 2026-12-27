@@ -9,14 +9,17 @@ import { type Workflow } from "../shared/schema/workflows.ts";
 import { studio } from "./designs.fixture.ts";
 import {
   answer,
+  ask,
   back,
   checkers,
   lastState,
   merge,
   mergeable,
   pushes,
+  question,
   setMerger,
 } from "./final.fixture.ts";
+import { leadWorld, step } from "./roadmaps.fixture.ts";
 import {
   automatic,
   byHand,
@@ -249,6 +252,50 @@ test("A plan keeps “Always” until it starts, and takes the rules of that mom
   await w.observe();
   assert.deepEqual(started(w, plan), [0, 1]);
   assert.match((await shown(w))[2], /starts at 100$/);
+});
+
+test("The owner approves a plan with the conditions of its reviewers, and it keeps them", async (t) => {
+  const l = await leadWorld(t, {
+    ...{ ...automatic, review: [first, second, quiet] },
+  });
+  const { w } = l;
+  await setRule(w, second, onlyCode);
+  assert.equal((await l.propose([step(1), step(2)])).status, 200);
+  const before = (await l.proposed())!;
+  const known = { sourceId: w.root, botId: second };
+  assert.deepEqual(before.steps[0].rules, [{ ...known, ...onlyCode }]);
+  // The card showed another condition.
+  await setRule(w, second, { lines: 100 });
+  assert.equal((await l.approve()).status, 409);
+  const now = (await l.proposed())!;
+  assert.notEqual(now.version, before.version);
+  assert.deepEqual(now.steps[0].rules, [{ ...known, lines: 100 }]);
+  assert.deepEqual(now.steps[0].changes, [
+    "The conditions of its reviewers changed.",
+  ]);
+  await w.limit({ type: "mac", running: 1 });
+  assert.equal((await l.approve()).status, 200);
+  await l.look();
+  // The second step starts after the owner changed the project.
+  await setRule(w, second);
+  await setRule(w, quiet, onlyCode);
+  await w.limit({ type: "mac", running: 5 });
+  await l.look();
+  const runs = stored(w, "workflowRuns");
+  assert.equal(runs.length, 2);
+  for (const { next, rules } of runs)
+    assert.deepEqual(rules, { [next.review[1].requestId]: { lines: 100 } });
+});
+
+test("A step that was approved without a condition starts every reviewer", async (t) => {
+  const l = await leadWorld(t, { ...automatic, review: [first, second] });
+  await l.w.limit({ type: "mac", running: "none" });
+  assert.equal((await l.propose([step(1)])).status, 200);
+  assert.equal((await l.approve()).status, 200);
+  await setRule(l.w, second, onlyCode);
+  await l.look();
+  const [run] = stored(l.w, "workflowRuns");
+  assert.equal(run.rules, undefined);
 });
 
 test("A design keeps “Always” for its builder", async (t) => {
@@ -500,6 +547,29 @@ test("After Resume, a late reviewer starts although the owner did a review befor
   assert.equal(await w.at(), "ready");
 });
 
+test("A reviewer that the owner started anyway stays when the owner replaces the one that failed", async (t) => {
+  const w = await ruled(t);
+  const request = await reviewed(w);
+  await start(w, request);
+  await w.observe();
+  assert.deepEqual(started(w, request), [0, 1]);
+  w.end(review(request), { status: "failed" });
+  await w.observe();
+  w.pass(1);
+  const own = await byHand(w, "reviewer");
+  await w.post("workflows", { type: "resume", id: request.requestId });
+  w.end(w.agent(own.requestId));
+  w.state.threads = [thread(501)];
+  w.pass(3);
+  await w.observe();
+  // The second reviewer still works, so the author gets nothing yet.
+  assert.equal(await w.at(), "waiting review");
+  w.state.threads.push(thread(502));
+  await ends(w, request, 1);
+  assert.equal(await w.at(), "waiting fix");
+  assert.match(w.state.sent.at(-1)!.prompt, /502/);
+});
+
 test("After the review of the owner ended the workflow, a late reviewer still starts", async (t) => {
   const w = await ruled(t);
   const request = await reviewed(w);
@@ -572,6 +642,48 @@ test("The answer “Merge” from before a late review does not count, and anoth
   await w.observe();
   assert.equal(w.state.merges.length, 1);
   assert.equal((await anyway(w, request)).status, 409);
+});
+
+test("The words of the owner that Ducky did not send yet still go to the author", async (t) => {
+  const w = await ruled(t, undefined, checked);
+  const request = await reviewed(w);
+  await ends(w, request);
+  await w.observe();
+  await answer(w, question);
+  await w.observe();
+  const { checks, id } = await w.run();
+  const reply = await w.post("workflows", {
+    ...{ type: "reply", id, check: checks![0].requestId },
+    text: "Use the shorter name.",
+  });
+  assert.equal(reply.status, 200);
+  await start(w, request);
+  assert.match(await lastState(w), /^sent/);
+  await w.observe();
+  assert.deepEqual(started(w, request), [0, 1]);
+  await ends(w, request, 1);
+  await w.observe();
+  assert.match(w.state.sent.at(-1)!.prompt, /Use the shorter name\./);
+  // The author has work, so no other check started yet.
+  assert.equal(checkers(w).length, 1);
+});
+
+test("The final check after a late review knows the commit that it read", async (t) => {
+  const w = await ruled(t, undefined, checked);
+  const request = await reviewed(w);
+  await ends(w, request);
+  await w.observe();
+  await answer(w, merge);
+  await w.observe();
+  pushes(w);
+  await start(w, request);
+  await w.observe();
+  assert.deepEqual(started(w, request), [0, 1]);
+  await ends(w, request, 1);
+  await w.observe();
+  assert.equal(checkers(w).length, 2);
+  const { body } = await ask(w);
+  assert.equal(body.reviewedCommit, w.state.pull!.headRefOid);
 });
 
 test("A late reviewer waits for the agent of the final check, whose answer comes too late", async (t) => {

@@ -14,7 +14,6 @@ export const launch: Routes = ({
   directory,
   projectSnapshot,
   projects,
-  rules,
   services,
   workflows,
 }) => [
@@ -50,7 +49,6 @@ export const launch: Routes = ({
         projects,
         bots,
         workflows,
-        rules,
         designs,
         await directory(),
         directory,
