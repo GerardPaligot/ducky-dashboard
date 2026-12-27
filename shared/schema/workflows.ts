@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { resourceId, text } from "./basics.ts";
 import { nextSteps, reviewersOf } from "./launch.ts";
+import { queue } from "./limits.ts";
 import { taskId } from "./tasks.ts";
 
 // What starts a bot. Each one is a line of `triggers` in `shared/workflows.ts`.
@@ -54,6 +55,8 @@ export const runState = z.discriminatedUnion("kind", [
     // The step that it is at, or that starts next.
     step: stepId,
     note: text.optional(),
+    // Present once the step could start, but for a place.
+    queue: queue.optional(),
     // Nothing continues without the owner.
     you: z.literal(true).optional(),
     // What Ducky found does not fit the link of its project, so nothing starts. It is

@@ -12,6 +12,7 @@ import {
   type ApprovedLaunch,
   type LaunchRequest,
 } from "../shared/schema/launch.ts";
+import { type LimitRequest } from "../shared/schema/limits.ts";
 import { type ProfileId } from "../shared/schema/profiles.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
@@ -39,7 +40,7 @@ export const thread = (id: number, more: Partial<Thread> = {}): Thread => ({
   ...more,
 });
 
-// A project with three bots and a workflow. Its tools make worktrees, and record
+// A project with its bots and a workflow. Its tools make worktrees, and record
 // what they are asked.
 export async function world(
   t: TestContext,
@@ -51,17 +52,23 @@ export async function world(
   const github = folder("github");
   memory.init(github);
   memory.commit(github, "base");
-  const root = folder("app");
-  memory.init(root, "git@github.com:example/app.git");
-  memory.connect(root, github);
-  memory.fetch(root);
-  memory.setDefault(root, "main");
+  const clone = (name: string) => {
+    const path = folder(name);
+    memory.init(path, "git@github.com:example/app.git");
+    memory.connect(path, github);
+    memory.fetch(path);
+    memory.setDefault(path, "main");
+    return path;
+  };
+  const root = clone("app");
   const trees = folder("trees");
 
   type Row = InventoryAgent & { tool: OrchestratorId };
   const state = {
     agents: [] as Row[],
     workspaces: [{ path: root, root, name: "Main", handle: "main" }],
+    // The other checkouts that the tools list.
+    others: [] as string[],
     down: [] as OrchestratorId[],
     // These answer, but without the project.
     hiding: [] as OrchestratorId[],
@@ -126,7 +133,12 @@ export async function world(
           ambiguous: state.workspaces.map((w) => w.path),
         };
       return {
-        projects: [app],
+        projects: [
+          app,
+          ...state.others.map((other) => ({
+            ...{ root: other, name: "Other", handle: other, git: true },
+          })),
+        ],
         workspaces: state.workspaces,
         agents: state.agents
           .filter((a) => a.tool === id)
@@ -153,7 +165,7 @@ export async function world(
       },
     }),
     // Only Orca makes a start wait for its turn.
-    async launch(_, base, branch, input, ready) {
+    async launch({ root }, base, branch, input, ready) {
       await state.queue?.();
       if (id === "orca") await ready?.();
       state.started.push(input);
@@ -187,7 +199,7 @@ export async function world(
         ...change,
       },
     );
-  const tasks = [1, 2, 3, 4].map((n) => ({
+  const tasks = [1, 2, 3, 4, 5, 6].map((n) => ({
     ...{ id: "example/app#" + n, title: "Issue " + n, url: "" },
   }));
   const sources = async () => ({
@@ -248,7 +260,7 @@ export async function world(
         threads: structuredClone(state.threads),
         inText: state.inText,
       }),
-    readTaskDetail: async (id) => tasks.find((task) => task.id === id)!,
+    readTaskDetail: async (id) => online(tasks.find((task) => task.id === id)!),
     readTaskPRs: async () => ({ prs: [], partial: false }),
     checkIssues: async () => {},
     readProjectSources: sources,
@@ -307,6 +319,7 @@ export async function world(
     ...{ sourceId: root, workspaceId: root, tasks: { tracker: "github" } },
   });
   const [project] = (await ducky.read()).projects!;
+  const projects = [project];
   const bot = (n: number, job: Bot["job"]): Bot => ({
     ...{ id: uuid(n), sourceId: root, name: "Bot " + n, picture: "cat", job },
     settings: { orchestrator: tool, account: "codex", provider: "codex" },
@@ -369,14 +382,66 @@ export async function world(
       return {
         ...request,
         prompt: launchPrompt(request, {
-          ...{ agents: [], issues: [], errors: {}, tasks, prs: [] },
-          projects: [project],
+          ...{ agents: [], issues: [], errors: {}, tasks, prs: [], projects },
         }),
         workflow: stepsAfter(request, {
           ...{ workflow, bots, project, base: "main", ids },
           comments: { account: "sample-owner", audience: "public" },
         }),
       };
+    },
+    // Another checkout of the repository, which has its own limits.
+    async addProject() {
+      const other = clone("other");
+      state.others.push(other);
+      state.workspaces.push({
+        ...{ path: other, root: other, name: "Other", handle: other },
+      });
+      await post("projects", {
+        ...{ sourceId: other, workspaceId: other },
+        tasks: { tracker: "github" },
+      });
+      const added = (await ducky.read()).projects!.find(
+        (p) => p.sourceId === other,
+      )!;
+      projects.push(added);
+      return added;
+    },
+    // Plans an agent that starts once the agent `after` ended.
+    async plan(
+      after: string,
+      request: ApprovedLaunch = { ...w.approved(), workflow: undefined },
+    ) {
+      if (!state.agents.some((a) => a.id === after))
+        state.agents.push({
+          ...{ id: after, tool, provider: "codex", title: "Earlier" },
+          ...{ parsableTitle: "", status: "running", reusable: false },
+          ...{ updatedAt: now(), cwd: root, path: root },
+        });
+      await post("plans", {
+        ...{ type: "create", request },
+        condition: { type: "agent", id: after },
+      });
+      return request;
+    },
+    async limit(request: LimitRequest) {
+      await post("limits", request);
+    },
+    // Gives the workflow this many reviewers that post, in the place of the others.
+    async hire(count: number, more: Partial<Bot> = {}) {
+      const hired = Array.from({ length: count }, (_, i) => ({
+        ...bot(i + 11, "reviewer"),
+        ...more,
+      }));
+      bots.push(...hired);
+      await post("bots", { type: "save", bots: hired });
+      workflow.review = hired.map((b) => b.id);
+      await post("limits", {
+        ...{ type: "reviewers", sourceId: root },
+        reviewers: Math.max(count, 6),
+      });
+      await post("workflows", { type: "save", workflow });
+      return hired;
     },
     async launch(
       request: ApprovedLaunch = w.approved(),

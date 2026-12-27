@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { queue } from "../browser/lib/work.ts";
 import { chatPrompt } from "../shared/chat.ts";
 import { eligibleAgents, globalPrompt } from "../shared/launch.ts";
-import { noRoom, planLimits } from "../shared/plans.ts";
+import { firstLimits } from "../shared/limits.ts";
 import { type Bot } from "../shared/schema/bots.ts";
 import { type ChatStart } from "../shared/schema/chats.ts";
 import { type LaunchRequest } from "../shared/schema/launch.ts";
@@ -635,7 +635,7 @@ test("Conversations take no place of the agents that Ducky starts by itself", ()
   const slots = createSlots(stores);
   const catalog = { agents: [], working: [], errors: [], absent: [] };
   const fill = (planned?: true) => {
-    for (let i = 0; i < planLimits.running; i++)
+    for (let i = 0; i < Number(firstLimits.running); i++)
       stores.projects.reserve(
         {
           ...{ requestId: crypto.randomUUID(), projectId: project.id, planned },
@@ -645,10 +645,12 @@ test("Conversations take no place of the agents that Ducky starts by itself", ()
         },
         "",
       );
-    return slots.held(catalog as unknown as Catalog, "");
+    return slots.held(catalog as unknown as Catalog, {
+      ...{ id: "", owner: "", sourceId: project.sourceId },
+    });
   };
   assert.equal(fill(), undefined);
-  assert.equal(fill(true), noRoom);
+  assert.equal(fill(true)!.by, "mac");
   stores.close();
 });
 

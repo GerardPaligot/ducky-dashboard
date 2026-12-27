@@ -1,3 +1,4 @@
+import { limitsOf, reviewersName } from "../../../shared/limits.ts";
 import { type ApprovedLaunch } from "../../../shared/schema/launch.ts";
 import { type Snapshot } from "../../../shared/schema/snapshot.ts";
 import {
@@ -10,6 +11,7 @@ import {
   canResume,
   canStop,
   misfit,
+  removeFirst,
   showRun,
   triggers,
   workersAt,
@@ -48,7 +50,7 @@ export function followLaunch(data: Snapshot, launch: ApprovedLaunch): Snapshot {
 
 // What the server refuses.
 function check(request: WorkflowRequest) {
-  const { bots = [], workflows } = read();
+  const { bots = [], limits, workflows } = read();
   if (request.type !== "save") {
     const run = workflows?.runs.find((r) => r.id === request.id);
     if (!run) throw new Refusal(404, "This workflow is no longer available.");
@@ -62,6 +64,13 @@ function check(request: WorkflowRequest) {
     return;
   }
   const { workflow } = request;
+  const { reviewers } = limitsOf(limits, workflow.sourceId);
+  const chosen = workersAt("review", workflow).length;
+  if (chosen > reviewers)
+    throw new Refusal(
+      409,
+      `“${reviewersName}” is ${reviewers}. ${removeFirst(chosen, reviewers)}`,
+    );
   for (const { id } of triggers)
     for (const worker of workersAt(id, workflow)) {
       if (worker === author) continue;

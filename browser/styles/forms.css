@@ -135,28 +135,55 @@
   margin: 0;
   accent-color: var(--primary);
 }
-.default-orchestrator {
+.setting {
   padding: 14px 18px;
 }
-.default-orchestrator label {
+.setting label {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 14px;
   font-weight: 560;
 }
-.default-orchestrator select {
+.setting select {
   border: 1px solid var(--stroke);
   border-radius: 5px;
   min-width: 120px;
   padding: 8px;
   background: var(--bg);
 }
-.default-orchestrator small {
+.setting small {
   display: block;
   color: var(--dim);
   font-size: 12px;
   margin-top: 8px;
+}
+.setting small.waiting {
+  color: var(--tone);
+}
+.setting small a {
+  display: inline;
+  padding: 0;
+  color: inherit;
+  text-decoration: underline;
+}
+.settings {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  margin-top: 16px;
+}
+.setting + .setting {
+  border-left: 1px solid var(--stroke);
+}
+@media (max-width: 900px) {
+  .settings {
+    grid-auto-flow: row;
+  }
+  .setting + .setting {
+    border-left: 0;
+    border-top: 1px solid var(--stroke);
+  }
 }
 .notification-choices small {
   white-space: normal;
@@ -166,7 +193,7 @@
     padding: 10px;
     gap: 8px;
   }
-  .default-orchestrator {
+  .setting {
     padding: 10px;
   }
 }

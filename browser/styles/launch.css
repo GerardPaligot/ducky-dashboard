@@ -192,9 +192,15 @@
   align-items: center;
   text-align: center;
 }
+/* Only the reviewers give way, on several lines. */
+.team li:not(:has(fieldset)) {
+  flex: none;
+}
 .team li fieldset {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
+  row-gap: 12px;
 }
 .launch-form .member {
   position: relative;
@@ -394,6 +400,12 @@
     flex-direction: row;
     gap: 12px;
     text-align: left;
+  }
+  .team li > small {
+    flex: none;
+  }
+  .team li fieldset {
+    justify-content: flex-start;
   }
   .team li:not(:last-child)::after {
     content: "";

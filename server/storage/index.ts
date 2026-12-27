@@ -6,6 +6,7 @@ import { openCleared } from "./cleared.ts";
 import { openDesigns } from "./designs.ts";
 import { openDevices } from "./devices.ts";
 import { openKept } from "./kept.ts";
+import { openLimits } from "./limits.ts";
 import { openMerges } from "./merges.ts";
 import { openPlans } from "./plans.ts";
 import { openProgress } from "./progress.ts";
@@ -28,6 +29,7 @@ export function openStores(dbPath?: string) {
     designs: openDesigns(path),
     devices: openDevices(path),
     kept: openKept(path),
+    limits: openLimits(path),
     merges: openMerges(path),
     plans: openPlans(path),
     progress: openProgress(path),

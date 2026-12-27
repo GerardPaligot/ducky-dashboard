@@ -13,6 +13,7 @@ export { finished } from "./finished.ts";
 export { folders } from "./folders.ts";
 export { issues } from "./issues.ts";
 export { launch } from "./launch.ts";
+export { limits } from "./limits.ts";
 export { merge } from "./merge.ts";
 export { notifications } from "./notifications.ts";
 export { plans } from "./plans.ts";

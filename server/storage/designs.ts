@@ -6,6 +6,7 @@ import {
   type DesignEnd,
   type Opinion,
 } from "../../shared/schema/designs.ts";
+import { raiseForReviewers } from "./format.ts";
 
 // The designs of the tasks, each with the copy that the owner approved.
 export function openDesigns(path: string) {
@@ -67,6 +68,7 @@ export function openDesigns(path: string) {
       transaction(() => {
         for (const other of others)
           replace({ ...other, end: { kind: "stopped", at: value.createdAt } });
+        raiseForReviewers(db, value.build.workflow?.review);
         db.prepare("INSERT INTO designs VALUES (?,?)").run(
           value.id,
           JSON.stringify(value),

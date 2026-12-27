@@ -11,7 +11,7 @@
   gap: 8px;
   padding: 0 12px 0 4px;
 }
-.plan-buttons button {
+.plan-buttons :is(button, a) {
   font-size: 12px;
   padding: 5px 9px;
 }
@@ -19,6 +19,19 @@
   padding: 8px 16px;
   font-size: 12px;
   border-bottom: 1px solid var(--stroke);
+}
+.plan-limit {
+  flex-wrap: wrap;
+  padding: 8px 18px;
+  font-size: 12px;
+  border-top: 1px solid var(--stroke);
+}
+.plan-limit b {
+  font-weight: 560;
+}
+.plan-limit a {
+  padding-inline: 0;
+  color: var(--accent);
 }
 .launch-form .plan-choice {
   margin: 0 0 14px;
@@ -28,6 +41,7 @@
 }
 @media (max-width: 670px) {
   .plan-buttons {
+    flex-wrap: wrap;
     padding: 0 10px 10px;
   }
 }

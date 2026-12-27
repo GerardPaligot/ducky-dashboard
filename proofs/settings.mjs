@@ -3,7 +3,7 @@ import { prove, proveDemo } from "./lib/demo.mjs";
 import { later } from "./lib/page.mjs";
 import { answerOverview } from "./lib/server.mjs";
 
-const names = ["Agents", "Devices", "Updates"];
+const names = ["Agents", "Devices", "Settings", "Updates"];
 
 // Whether all of it is on screen.
 const inside = (target) =>
@@ -81,6 +81,7 @@ await proveDemo(async (demo) => {
   const content = {
     Agents: map.getByLabel("Default orchestrator"),
     Devices: map.getByText("has no address for other devices yet"),
+    Settings: map.getByLabel("Agents at the same time"),
     Updates: map.getByRole("heading", { name: /^Version/ }),
   };
   const group = nav
@@ -94,7 +95,6 @@ await proveDemo(async (demo) => {
     ),
     names,
   );
-  assert.equal(await button("Settings").count(), 0);
 
   for (const name of names) {
     const address = "#" + name.toLowerCase();
@@ -127,14 +127,12 @@ await proveDemo(async (demo) => {
   await tool.waitFor();
   assert.equal(await tool.inputValue(), "orca");
 
-  // The addresses of the pages that are gone.
-  for (const address of ["#settings", "#local-projects"]) {
-    await button("Agents").click();
-    await page.goto(base + "/?demo" + address);
-    await title("Projects").waitFor();
-    await page.reload();
-    await title("Projects").waitFor();
-  }
+  // The address of a page that is gone.
+  await button("Agents").click();
+  await page.goto(base + "/?demo#local-projects");
+  await title("Projects").waitFor();
+  await page.reload();
+  await title("Projects").waitFor();
 
   // The mark beside Updates goes away with the update.
   await button("Updates").click();

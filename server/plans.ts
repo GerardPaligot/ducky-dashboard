@@ -24,7 +24,7 @@ import {
   type Catalog,
 } from "./orchestrators/index.ts";
 import { type Projects, type Services } from "./services.ts";
-import { silent, type Slots } from "./slots.ts";
+import { silent, type Held, type Slots } from "./slots.ts";
 import { RestrictedTask, UnknownAsanaSource } from "./sources/asana.ts";
 import { IssueProblem } from "./sources/github-issues.ts";
 import { type Bots } from "./storage/bots.ts";
@@ -38,6 +38,25 @@ type Verdict = PlanState | { kind: "ready"; commit?: string };
 
 const wait = (note?: string): Verdict => ({ kind: "waiting", note });
 const stop = (reason: string): Verdict => ({ kind: "stopped", reason });
+
+// Ready but for a place. It keeps its rank until it starts.
+const queue = ({ state }: Plan, { by, note }: Held): Verdict => {
+  const since =
+    (state.kind === "waiting" && state.queue?.since) ||
+    new Date().toISOString();
+  return { kind: "waiting", note, queue: { since, by } };
+};
+
+// Something else can hold back a start that waited for a place. It then holds back no
+// other one, and keeps its rank. Without a note, its condition is not met any more.
+const ranked = ({ state }: Plan, next: PlanState): PlanState =>
+  next.kind === "waiting" &&
+  next.note &&
+  !next.queue &&
+  state.kind === "waiting" &&
+  state.queue
+    ? { ...next, queue: { since: state.queue.since } }
+    : next;
 
 const unchecked = (name: string) => wait(`Ducky cannot check ${name}.`);
 
@@ -297,8 +316,10 @@ export function createPlanner(
   ): Promise<Verdict | undefined> {
     const early = await judge(plan, first);
     if (early.verdict.kind !== "ready" || !early.project) return early.verdict;
-    const note = slots.held(first, plan.id);
-    if (note) return wait(note);
+    const { sourceId } = early.project;
+    const place = { id: plan.id, owner: plan.id, sourceId };
+    const held = slots.held(first, place);
+    if (held) return queue(plan, held);
     const prepared = await prepare(plan, early.project, first);
     if (prepared.kind !== "ready") return prepared;
     // A long task list can also take minutes, so the start finds it ready.
@@ -328,6 +349,7 @@ export function createPlanner(
     const release = services.updates ? services.updates.hold() : () => {};
     if (!release) return wait("Ducky is restarting for an update.");
     try {
+      let full: Held | undefined;
       let late: string | undefined;
       // Two new worktrees at once can fail on the lock of the Git config.
       const { status, body } = await alone("start " + project.sourceId, () =>
@@ -336,8 +358,9 @@ export function createPlanner(
           approvedBot: true,
           approvedSteps: true,
           gate: () => {
+            full = slots.held(catalog, place);
             late =
-              slots.held(catalog, plan.id) ??
+              full?.note ??
               (Date.now() - checkedAt > fresh
                 ? "The start took too long, so Ducky checks again."
                 : undefined);
@@ -349,6 +372,7 @@ export function createPlanner(
         }),
       );
       if (settle(plan)) return;
+      if (full) return queue(plan, full);
       if (late) return wait(late);
       const error = "error" in body ? body.error : "The start was refused.";
       return status === 502 ? wait(error) : stop(error);
@@ -519,7 +543,8 @@ export function createPlanner(
             const plan = plans.get(id);
             if (!plan || settle(plan) || plan.state.kind !== "waiting") return;
             const next = await advance(plan, catalog);
-            if (next && next.kind !== "ready") plans.setState(id, next);
+            if (next && next.kind !== "ready")
+              plans.setState(id, ranked(plan, next));
           }),
         ),
       );

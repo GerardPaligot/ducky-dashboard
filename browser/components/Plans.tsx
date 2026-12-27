@@ -8,11 +8,13 @@ import { type PR } from "../../shared/schema/pulls.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
 import { orchestratorNames, providerNames } from "../../shared/schema/tools.ts";
+import { firstLimits, runningName } from "../../shared/limits.ts";
 import { conditionLabel, planLimits } from "../../shared/plans.ts";
 import { taskLabel } from "../../shared/tasks.ts";
 import { meetCondition } from "../demo/routes/plans.ts";
 import { demoMode } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
+import { pageHash } from "../lib/navigation.ts";
 import { usePlanning, type Planning } from "../lib/plans.ts";
 import {
   age,
@@ -22,6 +24,7 @@ import {
   projectProblem,
   toolProblem,
 } from "../lib/work.ts";
+import { LimitLink, limitName } from "./Limits.tsx";
 import { StepList } from "./NextSteps.tsx";
 import { Section, Status } from "./ui.tsx";
 
@@ -276,6 +279,13 @@ export function PlannedAgents() {
               <ChevronRight />
             </button>
             <div className="plan-buttons">
+              {plan.state.kind === "waiting" && (
+                <LimitLink
+                  className="secondary"
+                  queue={plan.state.queue}
+                  projectId={plan.request.projectId}
+                />
+              )}
               <PlanButtons plan={plan} planning={planning} />
             </div>
           </div>
@@ -317,7 +327,18 @@ export function PlanDetails({
       <Dialog.Title>{plan.title}</Dialog.Title>
       <p>{conditionLabel(plan.condition, plan.awaited)}</p>
       <Status tone={tone}>{label}</Status>
-      {detail && <p className={tone}>{detail}</p>}
+      {detail && (
+        <p className={tone}>
+          {detail}{" "}
+          {state.kind === "waiting" && (
+            <LimitLink
+              className="inline-action"
+              queue={state.queue}
+              projectId={request.projectId}
+            />
+          )}
+        </p>
+      )}
       {state.kind === "unconfirmed" && (
         <p>
           An agent may be running. Check{" "}
@@ -386,6 +407,7 @@ export function PlanSwitch({
   reason,
 }: Pick<NonNullable<Snapshot["plans"]>, "paused" | "reason">) {
   const { act, busy } = usePlanning({ notice: true });
+  const { running } = useDucky().data.limits ?? firstLimits;
   return (
     <>
       <h2 className="mt-6">
@@ -416,6 +438,12 @@ export function PlanSwitch({
             </small>
           </span>
         </label>
+        <div className="line plan-limit">
+          <span>
+            {runningName}: <b>{limitName(running)}</b>
+          </span>
+          <a href={pageHash("Settings")}>Change in Settings</a>
+        </div>
       </div>
     </>
   );

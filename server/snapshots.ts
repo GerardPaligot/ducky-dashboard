@@ -50,6 +50,7 @@ export function createSnapshots(
     backups,
     bots,
     cleared,
+    limits,
     plans,
     projects,
     pulls,
@@ -387,6 +388,7 @@ export function createSnapshots(
       agents,
       overlaps,
       workflows: { saved: workflows.list(), runs },
+      limits: limits.get(),
       // Read last, so that a refresh after a change has them.
       chats: chats.shown(catalog, visible),
       designs: shownDesigns,

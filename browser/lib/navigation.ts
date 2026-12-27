@@ -22,17 +22,28 @@ export const pageHash = (name: Page) =>
   "#" + name.toLowerCase().replaceAll(" ", "-");
 
 export function projectRoute() {
-  const [, projectId, task] =
-    location.hash.match(/^#projects\/([a-zA-Z0-9_-]+)(?:\/tasks\/([^/]+))?$/) ??
-    [];
+  const [, projectId, workflow, task] =
+    location.hash.match(
+      /^#projects\/([a-zA-Z0-9_-]+)(?:\/(workflow)|\/tasks\/([^/]+))?$/,
+    ) ?? [];
   const taskId = task ? taskFromPath(task) : undefined;
-  return task && !taskId ? {} : { projectId, taskId };
+  return task && !taskId
+    ? { workflow: false }
+    : { projectId, taskId, workflow: !!workflow };
 }
 
-export const projectHash = (projectId: string, taskId?: string) =>
+// A project, or one of its tasks, or its tab Workflow.
+export const projectHash = (
+  projectId: string,
+  { taskId, workflow }: { taskId?: string; workflow?: boolean } = {},
+) =>
   "#projects/" +
   projectId +
-  (taskId ? "/tasks/" + encodeURIComponent(taskId) : "");
+  (taskId
+    ? "/tasks/" + encodeURIComponent(taskId)
+    : workflow
+      ? "/workflow"
+      : "");
 
 const github = "https://github.com/";
 

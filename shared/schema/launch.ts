@@ -89,15 +89,15 @@ const prompt = text.min(1).max(promptLimit.project);
 // How many times Ducky fixes the conflicts of one pull request.
 export const conflictLimit = 3;
 
-// How many bots review one pull request.
-export const reviewerLimit = 3;
+// How many bots can review one pull request at most. Each project has its own number.
+export const mostReviewers = 10;
 
 // Absent when nobody reviews. What was saved when there was only one reviewer holds it
 // without a list.
 export const reviewersOf = <T extends z.ZodType>(one: T) =>
   z
     .union([
-      z.array(one).min(1).max(reviewerLimit),
+      z.array(one).min(1).max(mostReviewers),
       one.transform((only) => [only]),
     ])
     .optional();
