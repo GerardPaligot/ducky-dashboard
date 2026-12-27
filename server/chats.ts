@@ -30,7 +30,8 @@ export function createChats({
 }: Pick<Stores, "chats" | "projects">) {
   const known = (): Omit<Chat, "state">[] =>
     chats.list().map((saved) => {
-      const launch = projects.assignment(saved.id);
+      // One that was linked has none.
+      const launch = saved.agentId ? undefined : projects.assignment(saved.id);
       return {
         ...saved,
         botId: saved.botId ?? launch?.botId,

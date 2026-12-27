@@ -78,10 +78,10 @@ export function useBotOf() {
   const { data } = useDucky();
   return ({ id }: Pick<Agent, "id">) => {
     const chat = data.chats?.find((c) => c.agentId === id);
-    return (
-      data.bots?.find((b) => b.id === chat?.botId) ??
-      botOf(id, data.assignments, data.bots)
-    );
+    // One without a teammate has none, whoever started its agent before.
+    return chat
+      ? data.bots?.find((b) => b.id === chat.botId)
+      : botOf(id, data.assignments, data.bots);
   };
 }
 

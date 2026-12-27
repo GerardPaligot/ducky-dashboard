@@ -661,6 +661,25 @@ await prove(async (tools) => {
     "Guide\nNo conversation",
   ]);
   await views("without-teammate", map);
+  // Nothing names the teammate that started this agent before.
+  synthetic.assignments = [
+    {
+      ...{ requestId: crypto.randomUUID(), projectId, agentId: "talk" },
+      ...{ botId: teammate.id, profile: "project-chat", status: "started" },
+      ...{ orchestrator: "paseo", provider: "codex" },
+      createdAt: new Date().toISOString(),
+    },
+  ];
+  await visit();
+  await tabs.getByText("Agents").click();
+  const talked = map.locator(".session", { hasText: talkTo.title });
+  await talked.waitFor();
+  assert.equal(await talked.getByText("Guide").count(), 0);
+  await talked.locator(".row").click();
+  await says("This conversation is about Example project, not about a task.");
+  assert.equal(await dialog.getByText("Guide").count(), 0);
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
   await plain.choose("Give it a teammate");
   assert(await mate("Guide").isChecked());
   const rules = chatRules(project) + "\nOnly answer questions.";

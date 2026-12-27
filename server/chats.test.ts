@@ -626,6 +626,9 @@ test("Two projects with one folder have their own conversations", async (t) => {
     [other.id]: "open",
   });
   assert.equal((await w.agent("new-2"))?.chat, other.id);
+  // Only its own project can unlink it.
+  await w.send(w.unlink(theirs.id));
+  assert.equal((await w.chat(other.id))?.id, theirs.id);
   // Also once it is an agent like the others.
   await w.send({ type: "unlink", id: theirs.id, projectId: other.id });
   assert.deepEqual(await chats(), { [w.projectId]: "unconfirmed" });
