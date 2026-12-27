@@ -1,7 +1,13 @@
 import "../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkBlanks, fillMissing, isTest, matchesPath } from "./final.ts";
+import {
+  checkBlanks,
+  checkMethod,
+  fillMissing,
+  isTest,
+  matchesPath,
+} from "./final.ts";
 
 test("Ducky knows a test from its path", () => {
   for (const path of [
@@ -35,6 +41,20 @@ test("A guarded folder covers all that is in it, with or without a slash", () =>
     [".github/", "docs/github/a.md"],
   ])
     assert.ok(!matchesPath(pattern, path), `${pattern} leaves ${path}`);
+});
+
+test("The check of a repair has the goal and the criteria that no task gives", () => {
+  const about = { prNumber: 7, revision: "a".repeat(40) };
+  const task = checkMethod(
+    { ...about, taskId: "example/app#1" },
+    "example/app",
+  );
+  assert.match(task, /2\. Read the task and list its success criteria/);
+  assert.doesNotMatch(task, /has no task/);
+  const repair = checkMethod(about, "example/app");
+  assert.match(repair, /2\. This work has no task\. The checks of the default/);
+  assert.match(repair, /no test or check is weaker, skipped or gone/);
+  assert.doesNotMatch(repair, /Read the task/);
 });
 
 test("What is missing cannot leave its quote in the next prompt", () => {

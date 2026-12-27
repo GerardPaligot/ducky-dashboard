@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { type TaskSource } from "../../shared/schema/tasks.ts";
 import { type AgentHints } from "./index.ts";
+import { withoutCommit } from "./health.fixture.ts";
 import { sourcesOf } from "./sources.fixture.ts";
 import { type Read } from "./run.ts";
 import { RestrictedTask, UnknownAsanaSource } from "./asana.ts";
@@ -62,7 +63,7 @@ function fixture(command: string, args: string[]) {
         ? [{ gid: "1", name: "example" }]
         : [task],
     };
-  if (command === "gh") return [pr];
+  if (command === "gh") return withoutCommit(args) ?? [pr];
   if (command === "uv") {
     if (args.some((arg) => arg.startsWith("--issue=")))
       return {
@@ -1140,7 +1141,7 @@ test("the overview gives the tasks of the owner in the order of each project, an
   });
   const lists: string[][] = [];
   const sources = sourcesOf(async (command, args) => {
-    if (command === "gh") return [];
+    if (command === "gh") return withoutCommit(args) ?? [];
     if (args[0] !== "tasks") return fixture(command, args);
     if (args[1] === "get")
       return { data: { ...project, gid: "91", name: "Parent" } };
@@ -1222,7 +1223,7 @@ test("a restricted project is not read again at each refresh, and comes back onc
   let reads = 0;
   const { arrived, readProjectSources, readSources } = linkedSources(
     async (command, args) => {
-      if (command === "gh") return [];
+      if (command === "gh") return withoutCommit(args) ?? [];
       if (args[0] === "tasks") reads++;
       return args[0] === "tasks"
         ? { data: [{ ...task, name }] }

@@ -89,6 +89,7 @@ await proveDemo(async (demo) => {
       ),
       [
         "Since you left",
+        "Needs you",
         "Up next",
         "Planned agents",
         "Agents",

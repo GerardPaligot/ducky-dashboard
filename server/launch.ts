@@ -20,11 +20,13 @@ import {
   reviews,
   unreadCommenter,
 } from "../shared/launch.ts";
+import { repairJobs } from "../shared/health.ts";
 import { linksTask } from "../shared/links.ts";
-import { agentName, plain } from "../shared/names.ts";
+import { agentName, plain, repairName } from "../shared/names.ts";
 import { rulesOf } from "../shared/rules.ts";
 import { type AccountChoices } from "../shared/schema/accounts.ts";
 import { type AuthorOffer } from "../shared/schema/conflicts.ts";
+import { type Health } from "../shared/schema/health.ts";
 import {
   approvedLaunch,
   conflictLimit,
@@ -83,6 +85,7 @@ import {
 } from "./orchestrators/index.ts";
 import { ownerOf } from "./publish.ts";
 import { Refusal } from "./refusal.ts";
+import { readBroken, whyRepaired } from "./repairs.ts";
 import { type Projects, type Services } from "./services.ts";
 import { explain } from "./sources/problems.ts";
 import { type Bots } from "./storage/bots.ts";
@@ -490,6 +493,7 @@ export async function launch(
     profile,
     comments,
     prompt,
+    repair,
   } = request;
   if (chatJobs.includes(profile)) return error(400, onlyFromProject);
   const checks = profile === "final-checker";
@@ -498,6 +502,19 @@ export async function launch(
     return error(400, "Only the workflow of a task starts this job.");
   if (request.design && !planning.design)
     return error(400, "Start a design from the form of a task.");
+  if (repair) {
+    const others = [
+      ...[taskId, prNumber, revision, request.design],
+      ...[request.existingAgentId, request.worktreeId],
+    ];
+    if (!repairJobs.includes(profile) || others.some((other) => other))
+      return error(
+        400,
+        "Only a new agent that writes code can repair the default branch.",
+      );
+    if (planning.check || planning.planned)
+      return error(400, "A repair starts at once, so it cannot be planned.");
+  }
   // It works in the worktree of the design.
   const inDesign = !!request.design && request.design.kind !== "write";
   const project = findLinked(projects, catalog, projectId);
@@ -584,6 +601,7 @@ export async function launch(
     found?.branch === branch && found?.isCrossRepository === false;
   let data: Pick<Snapshot, "tasks" | "prs" | "errors">;
   let pr: PR | undefined;
+  let broken: Health | undefined;
   let title = "";
   if (solving) {
     // The pull request can stay open after its task is completed, and then no list
@@ -594,6 +612,10 @@ export async function launch(
     } catch (problem) {
       return error(502, unreadPull(explain("GitHub", problem)));
     }
+  } else if (repair) {
+    broken = await readBroken(services, project.repository, repair);
+    data = { tasks: [], prs: [], errors: {} };
+    title = repairName;
   } else if (taskId) {
     const result = await context(
       services,
@@ -706,6 +728,7 @@ export async function launch(
     inDesign ? { ...request, worktreeId: undefined } : request,
     {
       ...data,
+      health: broken && [broken],
       findings: open && [{ url: pr!.url, open, requestId }],
       prs: pr ? [pr] : [],
       agents: [],
@@ -722,7 +745,9 @@ export async function launch(
       409,
       findings
         ? changed
-        : "The prompt would now be different. Refresh the task and review it.",
+        : repair
+          ? "The failed checks changed. Refresh the page and check the prompt again."
+          : "The prompt would now be different. Refresh the task and review it.",
     );
   // The owner cannot shorten it any more when the builder starts.
   const excess = expected.length - promptLimit.project;
@@ -950,6 +975,13 @@ export async function launch(
       )
         return error(stale, "An agent is already fixing this pull request.");
     }
+    if (broken) {
+      const repaired = await whyRepaired(
+        ...([services, projects, workflows] as const),
+        ...([await directory(), broken] as const),
+      );
+      if (repaired) return error(409, repaired + " Nothing was started.");
+    }
     const current = await checkAuthor(listing);
     const design = reviewsArchitecture(profile)
       ? giveDesign(services.git, { designs, projects }, project, pr!)
@@ -973,13 +1005,16 @@ export async function launch(
       : undefined;
     // A review from a pull request names no task, but the pull request can link one.
     const linked =
-      !taskId && pr ? data.tasks.find((t) => linksTask(pr, t)) : undefined;
+      !taskId && !run?.repair && pr
+        ? data.tasks.find((t) => linksTask(pr, t))
+        : undefined;
     const input = {
       ...request,
       prompt: planning.fill?.(complete) ?? complete,
       account: account!,
       name: agentName({
         taskId: taskId ?? run?.taskId ?? linked?.id,
+        repair: repair ?? run?.repair,
         title: title || (run?.title ?? linked?.title),
         prNumber,
         // Also one that was deleted after a plan with it was approved.
@@ -987,7 +1022,7 @@ export async function launch(
         profile,
       }),
       workspaceTitle:
-        (taskId ? taskLabel(taskId) : "PR #" + prNumber) +
+        (taskId ? taskLabel(taskId) : repair ? repairName : "PR #" + prNumber) +
         " · " +
         launchName(profile),
     };
@@ -1111,6 +1146,7 @@ export async function launch(
       reasoning: request.reasoning,
       prNumber,
       revision,
+      repair,
       existingAgentId,
       worktreeId: place,
       apart,
@@ -1137,7 +1173,7 @@ export async function launch(
       expectName(orchestrator, projects, requestId, input.name);
     const forget = request.workflow
       ? workflows.add({
-          ...{ id: requestId, projectId, taskId: taskId!, title },
+          ...{ id: requestId, projectId, taskId, repair, title },
           botId: request.bot?.id,
           createdAt: record.createdAt,
           next: request.workflow,
@@ -1189,7 +1225,9 @@ export async function launch(
   return (
     solving || conflicts || findings
       ? alone(`${project.repository.toLowerCase()}#${prNumber}`, turn)
-      : turn()
+      : repair
+        ? alone("repair " + project.repository.toLowerCase(), turn)
+        : turn()
   ).catch((problem) => {
     if (problem instanceof NotStarted)
       return error(

@@ -62,6 +62,8 @@ export type FinalFacts = {
   merges: boolean;
   // When Ducky last asked for a merge in this repository.
   mergedAt?: string;
+  // When the default branch last held back this merge.
+  heldAt?: number;
 };
 
 export type FinalStep =
@@ -218,7 +220,9 @@ export function decideFinal(run: Run, facts: FinalFacts): FinalStep {
         : "Ducky just merged another pull request. It waits until GitHub knows if this one has conflicts.",
     );
   if (pull.conflicts === undefined)
-    return now - Math.max(mergedAt, Date.parse(last.answer!.at)) > decidesWithin
+    return now -
+      Math.max(mergedAt, facts.heldAt ?? 0, Date.parse(last.answer!.at)) >
+      decidesWithin
       ? ask("GitHub does not say if the pull request has conflicts.")
       : wait(undecided);
   return whileCoding(facts) ?? { kind: "merge" };

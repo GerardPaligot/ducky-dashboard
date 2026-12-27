@@ -97,6 +97,9 @@ function overview(): Snapshot {
     agents,
     findings: findingsIn(data),
     fixes: fixesOf(data.prs, data),
+    health: data.health?.filter((h) =>
+      projects.some((p) => p.repository === h.repository),
+    ),
     overlaps: {
       list: overlaps.filter(({ sides }) => sides.every(inProgress)),
       leftOut: {},

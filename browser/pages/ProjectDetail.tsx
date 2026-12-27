@@ -45,7 +45,7 @@ export function ProjectDetail({
   const link = sourceLink(project);
   const tasks = data.tasks.filter((t) => !t.linkedOnly);
   const taskTab = subtasks ? "Subtasks" : "Tasks";
-  const attention = queue(data);
+  const attention = queue(data, overview);
   const recent = events(data);
   // The card of a plan is only there.
   useEffect(() => {

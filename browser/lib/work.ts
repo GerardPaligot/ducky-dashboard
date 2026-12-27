@@ -6,6 +6,12 @@ import {
   speaksFor,
 } from "../../shared/designs.ts";
 import { mergingOf } from "../../shared/final.ts";
+import {
+  healthItem,
+  healthLabel,
+  redOf,
+  repairOf,
+} from "../../shared/health.ts";
 import { eligibleAgents, isLaunchBranch } from "../../shared/launch.ts";
 import {
   agentPR,
@@ -26,6 +32,7 @@ import {
 import { type Agent } from "../../shared/schema/agents.ts";
 import { type CheckEvent } from "../../shared/schema/checks.ts";
 import { type ShownDesign } from "../../shared/schema/designs.ts";
+import { type Health } from "../../shared/schema/health.ts";
 import { type Issue } from "../../shared/schema/issues.ts";
 import { type Assignment } from "../../shared/schema/launch.ts";
 import { type Plan } from "../../shared/schema/plans.ts";
@@ -120,7 +127,7 @@ export function busyTasks(...views: Snapshot[]) {
           : [],
       ),
       ...(data.workflows?.runs ?? []).flatMap((r) =>
-        r.state.kind === "waiting" ? [r.taskId] : [],
+        r.taskId && r.state.kind === "waiting" ? [r.taskId] : [],
       ),
       ...(data.designs ?? []).filter(isOpen).map((d) => d.taskId),
       ...(data.roadmaps ?? []).flatMap(({ state, steps }) =>
@@ -196,7 +203,8 @@ const designing = (taskId: string, data: Snapshot) => {
 const urgentRuns = (data: Snapshot) =>
   (data.workflows?.runs ?? []).filter(
     (run) =>
-      (needsLook(run) || lacksProject(run)) && !designing(run.taskId, data),
+      (needsLook(run) || lacksProject(run)) &&
+      !(run.taskId && designing(run.taskId, data)),
   );
 
 // What the owner answered to the last final check, and what goes on then.
@@ -361,7 +369,8 @@ export type Entry =
   | { kind: "Plan"; value: Plan }
   | { kind: "Workflow"; value: ShownRun }
   | { kind: "Design"; value: ShownDesign }
-  | { kind: "Roadmap"; value: ShownRoadmap & { title: string } };
+  | { kind: "Roadmap"; value: ShownRoadmap & { title: string } }
+  | { kind: "Branch"; value: Health & { id: string; title: string } };
 
 export type QueueItem = { entry: Entry; reason: string; tone: string };
 
@@ -393,6 +402,17 @@ export const roadmapEntry = (value: ShownRoadmap): Entry => ({
   kind: "Roadmap",
   value: { ...value, title: roadmapTitle(value) },
 });
+
+// The default branch of a repository. Its key is the item of its notification.
+export function branchEntry(value: Health): Entry {
+  const { branch, repository } = value;
+  const red = redOf(value);
+  const title = `${shortName(repository)} · ${red ? healthLabel(value, red) : branch}`;
+  return {
+    kind: "Branch",
+    value: { ...value, id: healthItem(repository), title },
+  };
+}
 
 const roadmapTitle = ({ steps }: ShownRoadmap) =>
   steps.length === 1 ? "Plan with 1 step" : `Plan with ${steps.length} steps`;
@@ -450,7 +470,9 @@ export function planStatus({ state }: Pick<Plan, "state">, paused: boolean) {
 export function key(e: Entry) {
   return e.kind === "PR"
     ? (repositoryOf(e.value.url) ?? "") + "#" + e.value.number
-    : e.kind + ":" + e.value.id;
+    : e.kind === "Branch"
+      ? e.value.id
+      : e.kind + ":" + e.value.id;
 }
 
 // Numbers repeat across repositories, so name the repository when the view
@@ -544,6 +566,9 @@ export function projectFor(e: Entry, data: Snapshot) {
   const projects = data.projects ?? [];
   if (e.kind === "Plan")
     return projects.find((p) => p.id === e.value.request.projectId);
+  // The page of each one says it.
+  if (e.kind === "Branch")
+    return projects.find((p) => healthItem(p.repository) === e.value.id);
   if (e.kind === "Workflow" || e.kind === "Design" || e.kind === "Roadmap")
     return projects.find((p) => p.id === e.value.projectId);
   if (e.kind === "Agent" && e.value.chat)
@@ -574,7 +599,8 @@ export function linked(e: Entry, data: Snapshot) {
     e.kind === "Plan" ||
     e.kind === "Workflow" ||
     e.kind === "Design" ||
-    e.kind === "Roadmap"
+    e.kind === "Roadmap" ||
+    e.kind === "Branch"
   )
     return records;
   if (e.kind === "Agent") {
@@ -619,13 +645,30 @@ const saysIfReady = (pr: PR, { workflows }: Snapshot) =>
       run.state.kind !== "stopped",
   );
 
-export function queue(data: Snapshot) {
-  const items: QueueItem[] = (data.plans?.list ?? [])
-    .filter((plan) => plan.state.kind !== "waiting")
-    .map((plan) => {
-      const { tone, label } = planStatus(plan, false);
-      return { entry: planEntry(plan), tone, reason: "Plan · " + label };
-    });
+// The default branches that need the owner. Only the overview knows each repair,
+// because two projects can share a repository.
+export const redBranches = (
+  { health = [] }: Snapshot,
+  overview: Snapshot,
+): QueueItem[] =>
+  health.flatMap((h) => {
+    const red = redOf(h);
+    if (!red || repairOf(h, overview)) return [];
+    return {
+      entry: branchEntry(h),
+      ...(red.kind === "broken"
+        ? { tone: "failed", reason: "Broken" }
+        : { tone: "waiting", reason: "Not tested" }),
+    };
+  });
+
+export function queue(data: Snapshot, overview = data) {
+  const items = redBranches(data, overview);
+  for (const plan of data.plans?.list ?? []) {
+    if (plan.state.kind === "waiting") continue;
+    const { tone, label } = planStatus(plan, false);
+    items.push({ entry: planEntry(plan), tone, reason: "Plan · " + label });
+  }
   for (const roadmap of data.roadmaps ?? []) {
     const need = roadmapNeed(roadmap);
     if (need)

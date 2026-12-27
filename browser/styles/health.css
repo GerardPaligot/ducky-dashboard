@@ -1,0 +1,65 @@
+.health {
+  margin: 0 0 26px;
+  padding: 14px 16px;
+  border: 1px solid color-mix(in srgb, var(--tone) 55%, var(--stroke));
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--mid);
+  overflow-wrap: anywhere;
+  scroll-margin-top: 12px;
+}
+.health:focus {
+  outline: none;
+}
+.health:focus-visible {
+  outline: 2px solid var(--accent);
+}
+.health h2 {
+  color: var(--text);
+  margin: 0;
+}
+.health h2 a {
+  margin-left: auto;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 450;
+  letter-spacing: 0;
+}
+.health p,
+.health ul {
+  margin: 6px 0 0;
+}
+.health .waiting {
+  color: var(--orange);
+}
+.health > .status {
+  margin-top: 12px;
+}
+.failure :is(p, li) a,
+.health :is(p, li) a {
+  display: inline;
+  margin: 0;
+  padding: 0;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.failure ul,
+.health ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+.failure li,
+.health li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.health-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}

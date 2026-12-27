@@ -7,6 +7,7 @@ import { botsOf } from "../../shared/bots.ts";
 import { canFixFeedback } from "../../shared/launch.ts";
 import { taskIds } from "../../shared/links.ts";
 import { type ShownDesign } from "../../shared/schema/designs.ts";
+import { type Health } from "../../shared/schema/health.ts";
 import { type Plan } from "../../shared/schema/plans.ts";
 import { type ProfileId } from "../../shared/schema/profiles.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
@@ -32,6 +33,8 @@ export type Draft = {
   prNumber?: number;
   // The plan that this form changes.
   plan?: Plan;
+  // The broken branch to repair, as the page showed it.
+  repair?: Health;
   // The design to challenge, in the version that the owner reads.
   challenge?: { design: ShownDesign; version: string };
 };

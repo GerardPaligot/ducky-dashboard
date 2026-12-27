@@ -9,6 +9,7 @@ import {
   type OpinionState,
   type ShownDesign,
 } from "../shared/schema/designs.ts";
+import { type Health, type HealthState } from "../shared/schema/health.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
@@ -356,6 +357,94 @@ test("What an older version stored makes no old task look new", async () => {
       ["Task:3"],
     );
   }
+});
+
+const main = (state: HealthState, more: Partial<Health> = {}) => ({
+  health: [
+    {
+      ...{ repository: "Example/App", branch: "main", commit: "c".repeat(40) },
+      url: "https://github.com/Example/App/commit/c/checks",
+      ...{ readAt: "2026-03-01T00:00:00.000Z", state },
+      ...more,
+    },
+  ],
+});
+const since = (mine?: boolean) => ({
+  ...{ commit: "b".repeat(40), at: "2026-03-01T00:00:00.000Z", number: 3 },
+  ...{ title: "Rename the tabs", mine },
+  url: "https://github.com/Example/App/pull/3",
+});
+const broken = (mine?: boolean) =>
+  main({ kind: "broken", since: since(mine), checks: [{ name: "Tests" }] });
+const untested = (mine?: boolean) =>
+  main({ kind: "untested", since: since(mine) });
+const passed = main({ kind: "passed" });
+const running = main({ kind: "running" });
+const stillRed = main({ kind: "running", red: true });
+
+test("A default branch that a merge of the owner breaks is told once, until it passes", async () => {
+  assert.deepEqual(
+    await play([
+      passed,
+      running,
+      broken(true),
+      stillRed,
+      broken(true),
+      // GitHub does not answer, or the project is not read.
+      main({ kind: "passed" }, { late: true }),
+      {},
+      untested(true),
+      passed,
+      passed,
+      broken(true),
+    ]),
+    [
+      ...[[], [], ["main-broken Main:example/app"], [], [], [], [], []],
+      ...[["main-passed Main:example/app"], []],
+      ["main-broken Main:example/app"],
+    ],
+  );
+});
+
+test("A default branch that was not tested is told once, also when it is broken after all", async () => {
+  assert.deepEqual(await play([passed, untested(true), broken(true), passed]), [
+    ...[[], ["main-untested Main:example/app"], []],
+    ["main-passed Main:example/app"],
+  ]);
+});
+
+test("The merge of someone else, or of nobody that Ducky knows, is no news", async () => {
+  for (const mine of [false, undefined])
+    assert.deepEqual(await play([passed, broken(mine), passed]), [[], [], []]);
+});
+
+test("A default branch that was red before Ducky looked is no news", async () => {
+  for (const first of [broken(true), stillRed])
+    assert.deepEqual(await play([first, broken(true), passed]), [[], [], []]);
+  // Only another project was known.
+  assert.deepEqual(await play([{}, broken(true), passed]), [[], [], []]);
+});
+
+test("The news of a default branch say which merge, and follow the choice about pull requests", async () => {
+  const open = async () => "OPEN" as const;
+  const { seen } = await compare(undefined, data(passed), open);
+  const { found } = await compare(seen, data(broken(true)), open);
+  assert.deepEqual(found, [
+    {
+      ...{ kind: "main-broken", item: "Main:example/app" },
+      ...{ title: "Example/App", detail: "main, since #3 Rename the tabs" },
+      url: "https://github.com/Example/App/commit/c/checks",
+    },
+  ]);
+  const choices = { agents: true, prs: true, titles: false };
+  const hidden = messageFor(found, choices)!;
+  assert.equal(hidden.path, "/#open/Main%3Aexample%2Fapp");
+  assert.doesNotMatch(JSON.stringify(hidden), /Rename|Example\/App/);
+  assert.match(
+    messageFor(found, { ...choices, titles: true })!.body,
+    /Example\/App · main, since #3 Rename the tabs/,
+  );
+  assert.equal(messageFor(found, { ...choices, prs: false }), undefined);
 });
 
 test("A restart keeps the history and repeats nothing", async (t) => {

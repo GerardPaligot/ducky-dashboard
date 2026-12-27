@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { z } from "zod";
+import { readHealth } from "./health.ts";
 import { type Read } from "./run.ts";
 
 // The repository that Ducky itself comes from, not the one it follows.
@@ -87,7 +88,15 @@ export async function readMain(read: Read) {
     ]),
   ).data.repository.object.history;
   const known = new Map(nodes.map((node) => [node.oid, node]));
-  const main = [];
+  const main: {
+    commit: string;
+    date: string;
+    title: string;
+    url?: string;
+    ci: "passed" | "failed" | "pending" | "none";
+    services?: string;
+    gateway?: string;
+  }[] = [];
   for (
     let node: (typeof nodes)[number] | undefined = nodes[0];
     node;
@@ -99,10 +108,21 @@ export async function readMain(read: Read) {
       date: node.committedDate,
       title: pr?.title ?? node.messageHeadline,
       url: pr?.url,
-      ci: results[node.statusCheckRollup?.state ?? ""] ?? ("none" as const),
+      ci: results[node.statusCheckRollup?.state ?? ""] ?? "none",
       services: node.services?.oid,
       gateway: node.gateway?.oid,
     });
+  }
+  // GitHub calls a job that it never started a failure. The notice of the project says
+  // that nobody tested it, and Updates must not say something else.
+  const [head] = main;
+  if (head?.ci === "failed") {
+    const health = await readHealth(read, ownRepository).catch(() => undefined);
+    if (
+      health?.health.commit === head.commit &&
+      health.health.state.kind === "untested"
+    )
+      head.ci = "none";
   }
   return main;
 }

@@ -10,7 +10,7 @@ import {
   type Workflow,
 } from "../../shared/schema/workflows.ts";
 import { resumedState } from "../../shared/workflows.ts";
-import { raiseFormat, raiseForSteps } from "./format.ts";
+import { raiseFormat, raiseForSteps, repairs } from "./format.ts";
 
 const recordOf = (row: Record<string, unknown>): unknown =>
   JSON.parse(z.string().parse(row.record));
@@ -22,6 +22,14 @@ const checked = run
   .extend({ pull: run.shape.pull.nullable() });
 
 export type Checked = z.infer<typeof checked>;
+
+// What a run works on: its task, or the default branch of its project. Only the latest
+// one of each counts.
+const work = `coalesce(record ->> '$.taskId',
+  iif(record ->> '$.repair' IS NULL, id, 'repair ' || (record ->> '$.projectId')))`;
+
+const workOf = ({ id, projectId, repair, taskId }: Run) =>
+  taskId ?? (repair ? "repair " + projectId : id);
 
 // What continues the work in each project, and the workflow of each task.
 export function openWorkflows(path: string) {
@@ -102,28 +110,28 @@ export function openWorkflows(path: string) {
         }
       }
     },
-    // The latest one of each task and those that still need something, the latest first.
+    // The latest one of each task, the latest repair of each project, and those that still
+    // need something, the latest first.
     runs: (): Run[] =>
       db
         .prepare(
           `SELECT record FROM workflowRuns
           WHERE json_extract(record, '$.dismissed') IS NULL OR rowid IN
-            (SELECT max(rowid) FROM workflowRuns
-            GROUP BY json_extract(record, '$.taskId'))
+            (SELECT max(rowid) FROM workflowRuns GROUP BY ${work})
           ORDER BY rowid DESC`,
         )
         .all()
         .map(toRun),
     run: get,
-    // Takes the place of the other ones of the task. The answer undoes it, for a launch
-    // that started nothing.
+    // Takes the place of the other ones of the task, or of the other repairs of the
+    // project. The answer undoes it, for a launch that started nothing.
     add(value: Run) {
       const others = db
         .prepare(
-          `SELECT record FROM workflowRuns WHERE json_extract(record, '$.taskId')=?
+          `SELECT record FROM workflowRuns WHERE ${work}=?
             AND json_extract(record, '$.dismissed') IS NULL`,
         )
-        .all(value.taskId)
+        .all(workOf(value))
         .map(toRun);
       transaction(() => {
         for (const { state, ...other } of others)
@@ -134,13 +142,16 @@ export function openWorkflows(path: string) {
                 ? {
                     kind: "stopped",
                     step: state.step,
-                    reason: "Another agent started on this task.",
+                    reason: value.repair
+                      ? "Another repair started."
+                      : "Another agent started on this task.",
                     at: value.createdAt,
                   }
                 : state,
             dismissed: true,
           });
         raiseForSteps(db, value.next);
+        if (!value.taskId) raiseFormat(db, repairs);
         db.prepare("INSERT INTO workflowRuns VALUES (?,?)").run(
           value.id,
           JSON.stringify(value),

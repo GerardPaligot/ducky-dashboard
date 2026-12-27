@@ -379,11 +379,16 @@ test("A trigger says why it refuses a bot", () => {
   );
 });
 
-test("Only a new agent that writes code from a task has next steps", () => {
+test("Only a new agent that writes code from a task, or a repair, has next steps", () => {
   assert.ok(canFollow(request));
   assert.ok(canFollow({ ...request, profile: "perf-improver" }));
+  const repair = { taskId: undefined, repair: "c".repeat(40) };
+  assert.ok(canFollow({ ...request, ...repair }));
   for (const extra of [
     { taskId: undefined },
+    { ...repair, prNumber: 13 },
+    { ...repair, existingAgentId: "a" },
+    { ...repair, profile: "reviewer" as const },
     { prNumber: 13 },
     { existingAgentId: "a" },
     { profile: "reviewer" as const },

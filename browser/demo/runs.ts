@@ -50,13 +50,17 @@ export function afterRun(
   }));
 }
 
-// Adds the workflow of a launch. It takes the place of the earlier ones of its task.
+// Adds the workflow of a launch. It takes the place of the earlier ones of its task, or
+// of the earlier repairs of its project.
 export function followLaunch(data: Snapshot, launch: ApprovedLaunch): Snapshot {
-  const { requestId, projectId, taskId, bot, workflow: next } = launch;
-  if (!next || !taskId) return data;
+  const { requestId, projectId, taskId, repair, bot } = launch;
+  const { workflow: next } = launch;
+  if (!next || !(taskId || repair)) return data;
   const { saved = [], runs = [], ...rest } = data.workflows ?? {};
   const replaced = runs
-    .filter((r) => r.taskId === taskId)
+    .filter((r) =>
+      taskId ? r.taskId === taskId : r.repair && r.projectId === projectId,
+    )
     .reduce((all, { id }) => withWorkflow(all, { type: "stop", id }), {
       saved,
       runs,
@@ -65,8 +69,11 @@ export function followLaunch(data: Snapshot, launch: ApprovedLaunch): Snapshot {
     id: requestId,
     projectId,
     taskId,
-    title:
-      [...data.tasks, ...shortcuts].find((t) => t.id === taskId)?.title ?? "",
+    repair,
+    title: repair
+      ? `Fix ${data.health!.find((h) => h.commit === repair)!.branch}`
+      : ([...data.tasks, ...shortcuts].find((t) => t.id === taskId)?.title ??
+        ""),
     botId: bot?.id,
     createdAt: ago(0),
     next,

@@ -2,6 +2,7 @@ import { Clock, Rocket, Send } from "lucide-react";
 import { useId, useState } from "react";
 import { type Draft } from "./AgentActions.tsx";
 import { AgentFields, useAgentChoice } from "./AgentFields.tsx";
+import { Failure } from "./BranchHealth.tsx";
 import { plannedBot, useBotChoice } from "./BotChoice.tsx";
 import { BotForm } from "./BotForm.tsx";
 import { canDo, Cards, jobCards } from "./Cards.tsx";
@@ -27,10 +28,12 @@ import { Team } from "./Team.tsx";
 import { useDetour } from "./useDetour.ts";
 import { Who } from "./Who.tsx";
 import { useDucky } from "../lib/ducky.ts";
+import { repairProblem } from "../lib/health.ts";
 import { type Awaited } from "../lib/plans.ts";
 import { useTask } from "../lib/task.ts";
 import { blockers, linkedTasks, projectFor, type Entry } from "../lib/work.ts";
 import { designs } from "../../shared/designs.ts";
+import { redOf, repairJobs } from "../../shared/health.ts";
 import {
   canFixFeedback,
   globalPrompt,
@@ -121,6 +124,7 @@ export function NewAgent(props: AgentProps) {
   const source = draft?.source;
   const plan = draft?.plan;
   const challenge = draft?.challenge;
+  const broken = draft?.repair;
   const unread = "unread" in props && props.unread;
   // Kept, because the title needs it also when the project cannot be read.
   const [initialTask] = useState(
@@ -166,9 +170,11 @@ export function NewAgent(props: AgentProps) {
   // From a task of a project, the switch starts this job, before the one chosen here.
   const switched = !!project && !number && !reuse;
   const able = (job: ProfileId) =>
-    wanted
-      ? job === wanted
-      : canDo(job, !!project && !!number) && !(switched && designs(job));
+    broken
+      ? repairJobs.includes(job)
+      : wanted
+        ? job === wanted
+        : canDo(job, !!project && !!number) && !(switched && designs(job));
   const offered = botsOf(overview.bots, home?.sourceId).filter((b) =>
     able(b.job),
   );
@@ -202,6 +208,7 @@ export function NewAgent(props: AgentProps) {
     () => plan?.request.instructions ?? initialInstructions(entry),
   );
   const [requestId] = useState(() => crypto.randomUUID());
+  const settled = broken && repairProblem(broken, overview, requestId);
   const detail = useTask(project, taskId);
   const task = data.tasks.find((t) => t.id === taskId);
   const target = entry?.kind === "Task" ? entry.value : task;
@@ -236,6 +243,7 @@ export function NewAgent(props: AgentProps) {
     !reuse &&
     !design.on &&
     !challenge &&
+    !broken &&
     (!profile || canPlan(profile));
   const schedule = useSchedule({
     plan,
@@ -269,7 +277,7 @@ export function NewAgent(props: AgentProps) {
   };
   const request = project &&
     profile &&
-    (task || sourcePR) &&
+    (task || sourcePR || broken) &&
     (!sourcePR || (pr && !unsafePR)) &&
     (!reuse || agent) && {
       ...common,
@@ -283,6 +291,7 @@ export function NewAgent(props: AgentProps) {
       }),
       projectId: project.id,
       taskId: task?.id,
+      repair: broken?.commit,
       existingAgentId: agent?.id,
       worktreeId: worktree.id,
       includeRelated,
@@ -351,6 +360,7 @@ export function NewAgent(props: AgentProps) {
   // Each reason why nothing can start, the first ones first.
   const reasons: [applies: unknown, reason?: string][] = [
     [unread, "Ducky could not read this project."],
+    [settled, settled],
     [existing.checking, "Looking for its author…"],
     [reuse && !agent, "Choose an agent."],
     [
@@ -381,7 +391,7 @@ export function NewAgent(props: AgentProps) {
     [required && !instructions.trim(), "Write what it must do."],
     [prompts.some((p) => p.excess > 0), "A prompt is too long."],
     [
-      project && !sourcePR && detail.isPending,
+      project && !sourcePR && !broken && detail.isPending,
       "Checking the references of the task…",
     ],
     [worktree.checking, "Looking for its worktree…"],
@@ -447,6 +457,16 @@ export function NewAgent(props: AgentProps) {
         entry={entry}
         draft={draft}
       />
+      {broken && (
+        <div className="failure">
+          <Failure red={redOf(broken)!} />
+          <p>
+            The agent finds the cause first. Then it opens one pull request with
+            the smallest fix, or with a revert. It never pushes to{" "}
+            <code>{broken.branch}</code>.
+          </p>
+        </div>
+      )}
       <AlreadyPlanned task={target} view={data} except={plan} />
       {project && schedule.planning && (
         <AlreadyThere
@@ -485,6 +505,7 @@ export function NewAgent(props: AgentProps) {
             wanted={wanted}
             onPR={!!number}
             onDesign={!!challenge}
+            repairs={broken?.branch}
             job={asksJob ? job : undefined}
             setJob={setJob}
             create={() => leaveTo("bot")}
@@ -595,10 +616,12 @@ export function NewAgent(props: AgentProps) {
           {challenge && (
             <small>A second opinion cannot be planned for later.</small>
           )}
+          {broken && <small>A repair cannot be planned for later.</small>}
           {project &&
             !reuse &&
             !design.on &&
             !challenge &&
+            !broken &&
             selected &&
             !plannable && (
               <small>

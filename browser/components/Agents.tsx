@@ -24,7 +24,9 @@ export function AgentTasks({ agent, data }: { agent: Agent; data: Snapshot }) {
           ))
         : agent.chat
           ? "About the project"
-          : "No linked task"}
+          : data.assignments?.some((a) => a.repair && a.agentId === agent.id)
+            ? "Repairs the default branch"
+            : "No linked task"}
     </span>
   );
 }

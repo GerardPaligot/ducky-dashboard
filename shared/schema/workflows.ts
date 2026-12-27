@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { resourceId, text } from "./basics.ts";
+import { commitId, resourceId, text } from "./basics.ts";
 import {
   check,
   checkHistory,
@@ -113,12 +113,16 @@ const reviewState = z.enum([
 
 export type ReviewState = z.infer<typeof reviewState>;
 
-// The workflow of one task, from the start of its implementer.
+// The workflow of one task, or of one repair of the default branch, from the start of its
+// implementer.
 export const run = z.object({
   // The request ID of the launch of its implementer.
   id: z.uuid(),
   projectId: z.uuid(),
-  taskId,
+  // Absent for a repair.
+  taskId: taskId.optional(),
+  // The broken commit of the default branch that it repairs.
+  repair: commitId.optional(),
   title: text,
   // The bot that writes the code.
   botId: z.uuid().optional(),
@@ -207,7 +211,8 @@ export type ShownRun = z.infer<typeof shownRun>;
 // The workflows as the overview shows them.
 export const shownWorkflows = z.object({
   saved: z.array(workflow),
-  // The latest one of each task, and the others that need the owner.
+  // The latest one of each task, the latest repair of each project, and the others that
+  // need the owner.
   runs: z.array(shownRun),
   // Only the reviewers that do not always review.
   rules: z.array(reviewRule).optional(),

@@ -21,6 +21,9 @@ export function raiseForSteps(
   if (final) raiseFormat(db, 11);
 }
 
+// Until this format, every workflow had a task, and no activity was about a default branch.
+export const repairs = 13;
+
 // Until this format, a step could wait for ten others at most.
 export const longWaits = { format: 12, before: 10 };
 
