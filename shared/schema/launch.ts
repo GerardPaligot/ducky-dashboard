@@ -159,6 +159,8 @@ export const assignment = z.object({
   // When the owner asked for it. `createdAt` moves while a launch waits its turn.
   askedAt: text.optional(),
   previousUpdate: text.optional(),
+  // Its tool did not confirm the name of the agent. Absent when it has its name.
+  unnamed: z.literal(true).optional(),
   agentId: resourceId.optional(),
   workspaceId: resourceId.optional(),
   // The launch whose branch it works on, for a designer: its builder gets the branch.

@@ -86,6 +86,7 @@ function fixture() {
     rows: [main],
     kinds: new Map<string, string>(),
     writes: [] as string[][],
+    renames: [] as string[][],
     outcome: "structured",
     accounts: [] as Record<string, unknown>[],
     active: null as string | null,
@@ -124,6 +125,10 @@ function fixture() {
             { id: "gpt-test", label: "GPT test", efforts: [{ value: "high" }] },
           ],
         };
+      if (args[0] === "chat") {
+        state.renames.push(args);
+        return { name: "", applied: true };
+      }
       state.writes.push(args);
       if (args[1] === "activate") return {};
       state.used.push(state.active);
@@ -1176,7 +1181,7 @@ test("A launch that waited in Orca starts nothing when it is no longer wanted", 
       source,
       "origin/main",
       "ducky/" + requestId,
-      { ...claude, requestId, account: "system", prompt: "Do it." },
+      { ...claude, requestId, account: "system", name: "", prompt: "Do it." },
       ready,
     );
   let wanted = true;
@@ -1190,6 +1195,23 @@ test("A launch that waited in Orca starts nothing when it is no longer wanted", 
   await first;
   await refused;
   assert.equal(f.state.writes.length, 1);
+});
+
+test("Orca confirms the new name of a conversation, or the change fails", async () => {
+  const asked: string[][] = [];
+  let answer: unknown;
+  const { rename } = createOrca(async (args) => {
+    asked.push(args);
+    return answer;
+  });
+  const name = '--The "big" 🦆';
+  answer = { name, applied: true };
+  await rename("one", name);
+  assert.deepEqual(asked, [
+    ["chat", "rename", "--session=one", "--name=" + name],
+  ]);
+  for (answer of [{}, { name, applied: false }])
+    await assert.rejects(rename("one", name));
 });
 
 test("Orca lists the local worktrees of one repository and removes one by its path", async () => {

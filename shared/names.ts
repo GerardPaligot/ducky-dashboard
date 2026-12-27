@@ -1,0 +1,50 @@
+import { profileOf, type ProfileId } from "./schema/profiles.ts";
+import { trackerOf } from "./tasks.ts";
+
+// Orca puts one space in place of these characters. Without this, a name that has them
+// would never be equal to the one that Orca gives back.
+const plain = (name: string) =>
+  name.replace(/(?:[\s\p{Cc}]|(?![\u200C\u200D])\p{Cf})+/gu, " ").trim();
+
+const longest = 24;
+
+const letters = new Intl.Segmenter("en", { granularity: "grapheme" });
+
+function start(title: string) {
+  const all = Array.from(letters.segment(title), (s) => s.segment);
+  if (all.length <= longest) return title;
+  const cut = all.slice(0, longest).join("");
+  const end = all[longest] === " " ? cut.length : cut.lastIndexOf(" ");
+  return (end > 0 ? cut.slice(0, end) : cut).trimEnd() + "…";
+}
+
+// The name of a conversation of a project in its tool.
+export const chatName = (bot: { name: string }) => plain(bot.name);
+
+export const isNamed = (agent: { title: string }, name: string) =>
+  plain(agent.title) === plain(name);
+
+// The name of every other agent. The task comes first, because a tab cuts the end.
+export function agentName({
+  taskId,
+  title = "",
+  prNumber,
+  bot,
+  profile,
+}: {
+  taskId?: string;
+  // The title of the task. Only a task in Asana needs it.
+  title?: string;
+  prNumber?: number;
+  bot?: { name: string };
+  profile: ProfileId;
+}) {
+  const work = taskId
+    ? trackerOf(taskId) === "github"
+      ? "#" + taskId.split("#")[1]
+      : start(plain(title)) || "Asana task"
+    : prNumber && "PR #" + prNumber;
+  return [work, plain(bot?.name ?? "") || profileOf(profile).job]
+    .filter(Boolean)
+    .join(" · ");
+}

@@ -38,6 +38,12 @@ const checkouts: Record<string, string> = {
   Recipes: recipes.source.id,
 };
 
+// An agent as its worktree lists it.
+const worker = (agentId: string) => {
+  const { id, title, status } = read().agents.find((a) => a.id === agentId)!;
+  return { id, title, status };
+};
+
 let list: Worktree[] = (
   [
     {
@@ -206,9 +212,7 @@ let list: Worktree[] = (
       activeAt: ago(4),
       files: 2,
       commits: 0,
-      agents: [
-        { id: "demo-0", title: "Restore focus on reopen", status: "running" },
-      ],
+      agents: [worker("demo-0")],
       pr: { number: 8431, title: titles[0], url: pullUrl(8431) },
       pulls: [pullUrl(8431)],
       manager: "orca",
@@ -222,9 +226,7 @@ let list: Worktree[] = (
       activeAt: ago(23),
       files: 3,
       commits: 0,
-      agents: [
-        { id: "demo-3", title: "Port privacy controls", status: "done" },
-      ],
+      agents: [worker("demo-3")],
       pr: { number: 8428, title: titles[3], url: pullUrl(8428) },
       pulls: [pullUrl(8428)],
       manager: "paseo",
@@ -265,9 +267,7 @@ let list: Worktree[] = (
       activeAt: ago(32),
       files: 0,
       commits: 0,
-      agents: [
-        { id: "demo-review", title: "Review tab restoration", status: "done" },
-      ],
+      agents: [worker("demo-review")],
       pr: {
         number: 8426,
         title: "Test tab restore on API 35",
@@ -285,9 +285,7 @@ let list: Worktree[] = (
       activeAt: ago(120),
       files: 0,
       commits: 0,
-      agents: [
-        { id: "demo-find", title: "Find words in a note", status: "idle" },
-      ],
+      agents: [worker("demo-find")],
       pr: {
         number: 17,
         title: "Find text in the open note",

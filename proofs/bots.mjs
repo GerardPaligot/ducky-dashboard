@@ -82,7 +82,7 @@ await proveDemo(async (demo) => {
 
   // Its panel lists its agents, and a new name is on them at once.
   await rows.filter({ hasText: "Implementer" }).click();
-  await dialog.getByText("Downloads shortcuts").waitFor();
+  await dialog.getByText("Add shortcuts to the… · Implementer").waitFor();
   await says("Keep each change small.");
   await views("panel", dialog);
   await button("Change").click();
@@ -93,7 +93,7 @@ await proveDemo(async (demo) => {
   await button("Save bot").click();
   await tabs.getByText("Agents").click();
   const agents = map.locator(".row.agent");
-  const started = agents.filter({ hasText: /Codex.*Downloads shortcuts/s });
+  const started = agents.filter({ hasText: /Codex.*· Implementer/s });
   await started.getByText("Builder", { exact: true }).waitFor();
   await views("agents", map);
   await started.click();
@@ -121,7 +121,7 @@ await proveDemo(async (demo) => {
   await button("Overview").first().click();
   await map
     .locator(".row")
-    .filter({ hasText: "When the agent “Downloads shortcuts”" })
+    .filter({ hasText: "When the agent “Add shortcuts to the… · Implementer”" })
     .click();
   await button("Change").click();
   const planned = dialog.getByRole("radio", { name: /^Builder .*As planned$/ });
@@ -248,10 +248,7 @@ await proveDemo(async (demo) => {
   await views("architecture-prompt", dialog);
   await button("Back").click();
   await button("Start Inspector").click();
-  await dialog.locator(".session", { hasText: "Inspector" }).waitFor();
-  await dialog
-    .locator(".session", { hasText: "Review the architecture" })
-    .waitFor();
+  await dialog.locator(".session", { hasText: "#33 · Inspector" }).waitFor();
 
   // A card has the bot and its job, and one line its setup. A change is for this
   // start only.
@@ -275,8 +272,9 @@ await proveDemo(async (demo) => {
   await views("launch-changed", dialog);
   await button("Start Implementer").click();
   await button("Start Implementer").waitFor({ state: "detached" });
-  await dialog.getByText("Implement a task", { exact: true }).waitFor();
-  await dialog.locator(".session", { hasText: "Implementer" }).waitFor();
+  await dialog
+    .locator(".session", { hasText: "Fix native input focus… · Implementer" })
+    .waitFor();
   await shot("task-dark");
   await page.keyboard.press("Escape");
   await tabs.getByText("Bots").click();

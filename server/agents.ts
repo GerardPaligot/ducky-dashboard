@@ -27,8 +27,23 @@ export function createAgents(projects: Projects, markChats: Chats["mark"]) {
       found.some(
         (a) => a.id === id && [...errors, ...older].includes(a.orchestrator),
       );
+    // Read once, and only for a launch that nobody confirmed or a title that names a
+    // pull request.
+    let launches: Assignment[] | undefined;
+    const allLaunches = () => (launches ??= projects.allAssignments());
+    const globalRuns = projects.globalRuns();
+    // The title of an agent that Ducky started can have the one of its task, which can
+    // name any pull request. Only its launch knows the right one.
+    const misleads = ({ id, launchId, prNumber, prVia }: Agent) => {
+      if (prVia !== "title") return false;
+      const isIts = (start: { requestId: string; agentId?: string | null }) =>
+        start.agentId ? start.agentId === id : start.requestId === launchId;
+      const launch = allLaunches().find((a) => !a.existingAgentId && isIts(a));
+      return launch ? launch.prNumber !== prNumber : globalRuns.some(isIts);
+    };
     const inventory = found.map((agent) => ({
       ...agent,
+      ...(misleads(agent) && { prNumber: undefined, prVia: undefined }),
       account: agent.account ?? projects.agentAccount(agent.id),
       taskId: agent.taskId && isTask(agent.taskId) ? agent.taskId : undefined,
     }));
@@ -36,10 +51,7 @@ export function createAgents(projects: Projects, markChats: Chats["mark"]) {
       const found = inventory.filter(matches);
       return found.length === 1 ? found[0].id : undefined;
     };
-    // Several conversations can start in one main folder, also for two projects. Only
-    // a launch that nobody confirmed needs this, so the launches are read once for it.
-    let launches: Assignment[] | undefined;
-    const allLaunches = () => (launches ??= projects.allAssignments());
+    // Several conversations can start in one main folder, also for two projects.
     const isTaken = ({ id, chat }: Agent) =>
       !!chat ||
       allLaunches().some((a) => !a.existingAgentId && a.agentId === id);
@@ -74,7 +86,7 @@ export function createAgents(projects: Projects, markChats: Chats["mark"]) {
       requestId: string,
       matches: (agent: Agent) => boolean = () => true,
     ) => only((agent) => agent.launchId === requestId && matches(agent));
-    const runs = projects.taskRuns().map((run) => {
+    const runs = globalRuns.map((run) => {
       const agentId = run.agentId ?? launched(run.requestId);
       if (agentId && !run.agentId && !isOld(agentId))
         projects.confirmGlobal(run.requestId, agentId);
@@ -102,7 +114,10 @@ export function createAgents(projects: Projects, markChats: Chats["mark"]) {
     const rows = inventory.flatMap((row) => {
       const agent = {
         ...row,
-        taskId: row.taskId ?? runs.find((r) => r.agentId === row.id)?.taskId,
+        taskId:
+          row.taskId ??
+          runs.find((r) => r.agentId === row.id && r.taskId)?.taskId ??
+          undefined,
       };
       const given = assignments.filter(
         (a) =>
@@ -145,10 +160,15 @@ export function createAgents(projects: Projects, markChats: Chats["mark"]) {
         },
       ];
     });
+    // Read after the launches above were confirmed.
+    const unnamed = projects.unnamedAgents();
     // Again, because a launch above can be one that nobody confirmed until now.
-    return markChats(rows, catalog).filter(
-      ({ chat }) => !project || !chat || chat === project.id,
-    );
+    return markChats(rows, catalog)
+      .filter(({ chat }) => !project || !chat || chat === project.id)
+      .map((agent) => ({
+        ...agent,
+        unnamed: unnamed.has(agent.id) || undefined,
+      }));
   }
   // Every agent with its task, whatever its project.
   async function linkedAgents(catalog: Catalog) {

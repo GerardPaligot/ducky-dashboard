@@ -50,10 +50,13 @@ await proveDemo(async (demo) => {
   await pickBot("Implementer");
   await start.click();
   await start.waitFor({ state: "detached" });
-  await dialog.getByText("Implement a task", { exact: true }).first().waitFor();
+  await dialog
+    .getByText("Add a shortcut for new… · Implementer")
+    .first()
+    .waitFor();
   assert.match(page.url(), /tasks\/2000$/);
   await page.keyboard.press("Escape");
-  await working.getByText("Implement a task", { exact: true }).waitFor();
+  await working.getByText("Add a shortcut for new… · Implementer").waitFor();
   // It has left the open tasks, and still blocks the other one.
   assert.equal(
     await card("Add a shortcut for new tabs").getByText("Ready").count(),

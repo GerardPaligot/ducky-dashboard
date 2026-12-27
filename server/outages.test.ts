@@ -116,6 +116,7 @@ async function world(
     },
     launchIn: async () => ({ agentId: "new" }),
     send: async () => ({}),
+    rename: async () => {},
     completed: async () => true,
     answer: () => Promise.reject(Error()),
     worktrees: async () => [],

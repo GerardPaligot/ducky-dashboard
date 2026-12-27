@@ -1,3 +1,4 @@
+import { chatName } from "../../../shared/names.ts";
 import { type Agent } from "../../../shared/schema/agents.ts";
 import { type OrchestratorId } from "../../../shared/schema/tools.ts";
 import { ago } from "./basics.ts";
@@ -16,11 +17,11 @@ export interface SavedChat {
 }
 
 // The conversations in the main folder of two projects. Those of Android are linked to
-// Browser, and those of Notes to nothing.
+// Browser, and those of Notes to nothing. One has another name than its teammate.
 export const agents = (
   [
     ["demo-chat", "orca", android, "Plan the next release", 190],
-    ["demo-assistant", "orca", android, "Ideas for the start page", 75],
+    ["demo-assistant", "orca", android, chatName(assistant), 75],
     ["demo-ideas", "paseo", work + "/notes", "Ideas for shared notes", 260],
     ["demo-formats", "paseo", work + "/notes", "Compare file formats", 2900],
   ] as const

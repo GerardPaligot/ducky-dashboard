@@ -122,7 +122,7 @@ await proveDemo(async (demo) => {
   await planner.open();
   await looks("Plan the next release");
   await enter(helper.face);
-  await looks("Ideas for the start page");
+  await looks("Assistant");
   await focusOn(helper.face);
   assert.equal(await dialog.count(), 0);
   // They are quiet, except in the list of the agents of their project, which names
@@ -133,7 +133,7 @@ await proveDemo(async (demo) => {
   await marked.getByText("Project chat", { exact: true }).waitFor();
   await marked.getByText("Release planner").waitFor();
   await marked.getByText("About the project").waitFor();
-  await session("Ideas for the start page").getByText("Assistant").waitFor();
+  await session("Assistant").locator(".bot-tag").waitFor();
   await shot("agents-dark");
   await marked.locator(".row").click();
   await says(
@@ -151,13 +151,13 @@ await proveDemo(async (demo) => {
   const items = planner.group.locator(".menu button");
   await items.first().waitFor();
   assert.deepEqual(await items.allInnerTexts(), [
+    "Use the name of the teammate",
     "Start a new one",
     "Link another one",
     "Unlink",
   ]);
   await views("menu", map);
-  await key("Tab");
-  await key("Tab");
+  for (let n = 1; n < 4; n++) await key("Tab");
   await key("Enter");
   await dialog.getByRole("heading", { name: "Unlink this" }).waitFor();
   await says("Release planner");
@@ -183,7 +183,7 @@ await proveDemo(async (demo) => {
   // Now it is an agent like the others, outside the workspace of this project.
   await tabs.getByText("Agents").click();
   assert.equal(await session("Plan the next release").count(), 0);
-  await session("Ideas for the start page").waitFor();
+  await session("Assistant").waitFor();
   await overview();
   await key("Control+k");
   await dialog.getByLabel("Search").fill("Plan the next release");
@@ -198,7 +198,7 @@ await proveDemo(async (demo) => {
   await says("This teammate has no conversation in this project.");
   await views("teammate-choice");
   await enter(button("Link an existing one"));
-  const ideas = dialog.getByRole("radio", { name: /^Ideas for the start/ });
+  const ideas = dialog.getByRole("radio", { name: /^Assistant/ });
   assert(await ideas.isDisabled());
   await says("Conversation of Assistant");
   await focus(dialog.getByRole("radio", { name: /^Plan the next/ }));
@@ -225,11 +225,16 @@ await proveDemo(async (demo) => {
   await toast("Conversation started");
   await focusOn(helper.more);
   await tabs.getByText("Agents").click();
-  await session("Which ideas fit this month?")
+  await session("Assistant")
     .getByText("Project chat", { exact: true })
     .waitFor();
   await marked.getByText("Project chat", { exact: true }).waitFor();
-  assert.equal(await session("Ideas for the start page").count(), 0);
+  assert.equal(await session("Assistant").count(), 1);
+  // Both have the same name, so the panel tells that it is the new one.
+  await session("Assistant").locator(".row").click();
+  await says("This conversation with Assistant is about Browser");
+  assert.equal(await dialog.getByText("demo-assistant").count(), 0);
+  await key("Escape");
 
   // The delete of a teammate says what stays.
   await tabs.getByText("Bots").click();
@@ -342,15 +347,15 @@ await proveDemo(async (demo) => {
   // It works, and only its own tab says so.
   await tabs.getByText("Attention").click();
   await working.waitFor();
-  const slow = "Which part of the search is slow?";
-  assert.equal(await map.getByText(slow).count(), 0);
-  assert.equal(await page.locator("article").getByText(slow).count(), 0);
+  // The one in Conversations.
+  assert.equal(await map.getByText("Scout").count(), 1);
+  assert.equal(await page.locator("article").getByText("Scout").count(), 0);
   await tabs.getByText("Activity").click();
-  assert.equal(await map.getByText(slow).count(), 0);
+  assert.equal(await map.getByText("Scout").count(), 1);
   await tabs.getByText("Agents").click();
-  await session(slow).getByText("Project chat", { exact: true }).waitFor();
-  await session(slow).getByText("Scout").waitFor();
-  assert.equal(await session(slow).count(), 1);
+  await session("Scout").getByText("Project chat", { exact: true }).waitFor();
+  await session("Scout").locator(".bot-tag").waitFor();
+  assert.equal(await session("Scout").count(), 1);
   await overview();
   assert.equal(await running.innerText(), count);
   await button("Projects").click();
@@ -361,7 +366,7 @@ await proveDemo(async (demo) => {
   await scout.choose("Link another one");
   await says("The earlier conversation stays in Paseo. Ducky does not stop");
   await says("The rules below were not given to it.");
-  const current = dialog.getByRole("radio", { name: /^Which part/ });
+  const current = dialog.getByRole("radio", { name: /^Scout/ });
   assert(await current.isDisabled());
   assert(await link.isDisabled());
   await button("Copy the rules").click();
@@ -378,7 +383,10 @@ await proveDemo(async (demo) => {
     .getByText("Project chat", { exact: true })
     .waitFor();
   await session("Ideas for shared notes").getByText("Scout").waitFor();
-  await session(slow).getByText("Working", { exact: true }).waitFor();
+  await session("Scout")
+    .filter({ hasNotText: "Ideas for shared notes" })
+    .getByText("Working", { exact: true })
+    .waitFor();
   await shot("replaced-dark");
 
   // No other form offers the job.
@@ -472,7 +480,7 @@ await proveDemo(async (demo) => {
   await start.click();
   await toast("Conversation started");
   await tabs.getByText("Agents").click();
-  await session("Talk about the project").waitFor();
+  await session("Assistant").waitFor();
   assert(await fits(map));
   await shot("agents-phone");
 

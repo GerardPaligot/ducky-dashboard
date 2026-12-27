@@ -27,7 +27,7 @@ await proveDemo(async (demo) => {
   const message = dialog.locator(".answer");
   const height = () => message.evaluate((el) => el.clientHeight);
 
-  await open("Review tab restoration");
+  await open("Fix native input focus… · Reviewer");
   await button("Show all").waitFor();
   const short = await height();
   assert.deepEqual(await parts(dialog), [

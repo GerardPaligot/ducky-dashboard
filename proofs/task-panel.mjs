@@ -25,7 +25,7 @@ await proveDemo(async (demo) => {
   await dialog.getByText("#8431", { exact: true }).waitFor();
   assert.match(page.url(), /#projects\/browser\/tasks\/1000$/);
   await dialog
-    .getByText("Review tab restoration", { exact: true })
+    .getByText("Fix native input focus… · Reviewer", { exact: true })
     .first()
     .waitFor();
   await shot("task-light");
@@ -98,7 +98,10 @@ await proveDemo(async (demo) => {
   // The card in the form names the same job.
   const actions = dialog.locator(".launch-actions");
   await actions.waitFor({ state: "detached" });
-  await dialog.getByText("Review a pull request", { exact: true }).waitFor();
+  await dialog
+    .locator(".session", { hasText: "Fix native input focus… · Reviewer" })
+    .filter({ hasText: "Working" })
+    .waitFor();
   // Returns once the form shows the review of this PR and what it costs.
   async function interrogate(number) {
     await button("Interrogate").first().click();
@@ -189,7 +192,7 @@ await proveDemo(async (demo) => {
   await button("Start Challenger").click();
   await actions.waitFor({ state: "detached" });
   await dialog
-    .getByText("Challenge a design or a change", { exact: true })
+    .getByText("Fix native input focus… · Challenger", { exact: true })
     .first()
     .waitFor();
   // The panel of the PR starts the reviews without a task.

@@ -130,9 +130,9 @@ await proveDemo(async (demo) => {
   await goTo("projects/recipes/workflow");
   await tabs.getByText("Agents").click();
   const working = map.locator(".row.agent").filter({ hasText: "Working" });
-  for (const name of ["Review #42", "Fix conflicts of #45"])
+  for (const name of ["#32 · Stopwatch", "#35 · Untangler"])
     await working.filter({ hasText: name }).waitFor();
-  assert.equal(await map.getByText("Review #48").count(), 0);
+  assert.equal(await map.getByText(/#41 · (Taster|Stopwatch)/).count(), 0);
 
   // One above the limit of the Mac changes nothing there. The third place is free, so
   // one reviewer starts, and the other one waits for the Mac.
@@ -202,7 +202,7 @@ await proveDemo(async (demo) => {
   await nav.getByRole("button", { name: "Overview" }).click();
   await map
     .locator(".row.agent")
-    .filter({ hasText: "Implement a task" })
+    .filter({ hasText: "Add a shortcut for new… · Implementer" })
     .waitFor();
   assert.equal(await plan.count(), 0);
 });

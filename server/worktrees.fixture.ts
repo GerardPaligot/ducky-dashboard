@@ -28,6 +28,8 @@ delete process.env.PASEO_HOST;
 
 const url = "https://github.com/example/app.git";
 
+type Row = { id?: string; orcaSessionId?: string };
+
 // A checkout with a worktree on the branch of a pull request, that both tools know.
 export function fixture(followed?: string, pushed = false) {
   const tmp = folder("worktrees");
@@ -73,6 +75,9 @@ export function fixture(followed?: string, pushed = false) {
     // Holds each start until it resolves.
     gate: undefined as Promise<void> | undefined,
     writes: [] as string[][],
+    // The commands that rename an agent, and the tools that refuse them.
+    renames: [] as string[][],
+    nameless: [] as OrchestratorId[],
     // The pull requests of a branch, listed or not.
     branchPRs: async (_repository: string, _branch: string) => [] as string[],
     // The pull requests of every branch and number. Absent when gh cannot tell.
@@ -81,6 +86,10 @@ export function fixture(followed?: string, pushed = false) {
       { id: "42", title: "Task", url: "" },
       { id: "43", title: "Other", url: "" },
     ] as Task[],
+    // Whether nobody can read one task alone.
+    detailDown: false,
+    // The pull requests of the lists, beside the one of the worktree.
+    otherPRs: [] as PR[],
     // The tasks that are completed, and the error of the pull request lists.
     completed: [] as string[],
     listError: undefined as string | undefined,
@@ -121,6 +130,11 @@ export function fixture(followed?: string, pushed = false) {
         },
       };
     },
+  };
+  const rename = (tool: OrchestratorId, args: string[]) => {
+    state.renames.push(args);
+    if (state.nameless.includes(tool)) throw Error("secret");
+    return args.find((a) => a.startsWith("--name="))!.slice("--name=".length);
   };
   const start = async (args: string[], list: (id: string) => void) => {
     state.writes.push(args);
@@ -175,11 +189,19 @@ export function fixture(followed?: string, pushed = false) {
         await start(args, () => {});
         return { agentId: args.at(-2), status: "sent" };
       }
+      if (args[0] === "agent") {
+        const agentId = args.at(-1)!;
+        const name = rename("paseo", args);
+        const listed = paseo.agents.find((a) => (a as Row).id === agentId);
+        Object.assign(listed ?? {}, { name });
+        return { agentId, name };
+      }
       const workspaceId = args[args.indexOf("--workspace") + 1];
       const label = args[args.indexOf("--label") + 1].split("=");
       const agentId = await start(args, (id) =>
         paseo.agents.push(
           paseoAgent(id, {
+            name: args[args.indexOf("--title") + 1],
             status: "running",
             workspaceId,
             cwd:
@@ -225,6 +247,15 @@ export function fixture(followed?: string, pushed = false) {
       if (args[0] === "account") {
         if (args[1] === "select") orca.active = args.at(-1)!;
         return { accounts: orca.accounts, activeAccountId: orca.active };
+      }
+      if (args[0] === "chat") {
+        const name = rename("orca", args);
+        const id = args.find((a) => a.startsWith("--session="))!.slice(10);
+        const listed = orca.rows
+          .flatMap((r) => r.agents)
+          .find((a) => (a as Row).orcaSessionId === id);
+        Object.assign(listed ?? {}, { conversationName: name });
+        return { name, applied: true };
       }
       if (args[1] === "ps") return { truncated: false, worktrees: orca.rows };
       if (args[0] === "agent" && args[1] === "list")
@@ -275,7 +306,7 @@ export async function serve(t: TestContext, f: Fixture, publicOrigin?: string) {
         ...t,
         completed: f.state.completed.includes(t.id),
       })),
-      prs: [f.pr],
+      prs: [f.pr, ...f.state.otherPRs],
       issues: [],
       errors: { github: f.state.listError },
     });
@@ -288,7 +319,11 @@ export async function serve(t: TestContext, f: Fixture, publicOrigin?: string) {
         number === f.pr.number ? structuredClone(f.pr) : undefined,
       readAssignedPR: async (_, number) =>
         number === f.pr.number ? structuredClone(f.pr) : undefined,
-      readTaskDetail: async (id) => ({ id, title: "Task", url: "" }),
+      readTaskDetail: async (id) => {
+        if (f.state.detailDown) throw Error("secret");
+        const known = f.state.tasks.find((task) => task.id === id);
+        return { id, title: known?.title ?? "Task", url: "" };
+      },
       readTaskPRs: async () => ({
         prs: [structuredClone(f.pr)],
         partial: false,

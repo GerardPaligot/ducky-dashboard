@@ -85,6 +85,17 @@ test("Every agent on a branch links to its PR and tasks, and identifies the work
     0,
   );
 });
+test("The name that Ducky gave to an agent suggests no task", () => {
+  const prs: Snapshot["prs"] = [];
+  const link = (more: Partial<Agent>) =>
+    connect(
+      { ...data, prs, agents: [{ ...agent, title: "Fix it", ...more }] },
+      new Map(),
+    )[0].taskLinks;
+  assert.deepEqual(link({}), [{ taskId: "1", via: "name" }]);
+  assert.deepEqual(link({ launchId: "launch" }), []);
+});
+
 test("A fork, another repository and an unknown repository cannot claim an agent's branch", () => {
   const link = (more: Partial<Agent>, isCrossRepository = false) => {
     const prs = [{ ...data.prs[0], isCrossRepository }];

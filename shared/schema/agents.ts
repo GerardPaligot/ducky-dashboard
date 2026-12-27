@@ -21,6 +21,8 @@ export const agent = z.object({
   chat: text.optional(),
   id: text,
   title: text,
+  // Ducky started it, and its tool did not confirm the name that Ducky gave.
+  unnamed: z.literal(true).optional(),
   provider: text,
   updatedAt: text,
   status: z.enum(["running", "waiting", "idle", "failed", "done"]),

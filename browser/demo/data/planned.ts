@@ -1,4 +1,5 @@
 import { launchPrompt } from "../../../shared/launch.ts";
+import { agentName } from "../../../shared/names.ts";
 import { type Agent } from "../../../shared/schema/agents.ts";
 import { type Bot } from "../../../shared/schema/bots.ts";
 import {
@@ -82,7 +83,7 @@ const worker = (
       canStop: true,
       canOpen: false,
       launchId: requestId,
-      title: of.title,
+      title: agentName({ taskId: of.id, bot, profile: bot.job }),
       workspace: { id: "recipes-" + name, name: of.title },
       taskId: of.id,
       taskLinks: [{ taskId: of.id, via: "agent" }],
@@ -112,6 +113,11 @@ const onPull = (number: number): Partial<Agent> => ({
   branchPRs: [link(number)],
 });
 
+const rater = worker("rate", rate, swift, 6, {
+  status: "running",
+  stage: "Drawing the stars",
+});
+
 const workers = [
   worker("timer", timer, writer, 50, onPull(61)),
   worker("photos", photos, swift, 2, {
@@ -120,11 +126,7 @@ const workers = [
     stage: "Measuring the list of recipes",
   }),
   // The owner started it, so it takes no place.
-  worker("rate", rate, swift, 6, {
-    status: "running",
-    stage: "Drawing the stars",
-    title: "Draw the stars",
-  }),
+  rater,
   ...[writer, ...reviewers, writer].map((bot, i) =>
     worker("calories-" + i, calories, bot, 300 - i * 20, {}),
   ),
@@ -227,7 +229,7 @@ export const plans = [
     {
       state: {
         ...{ kind: "stopped", asks: true },
-        reason: "An agent already works on this task: “Draw the stars”.",
+        reason: `An agent already works on this task: “${rater.agent.title}”.`,
       },
     },
   ),

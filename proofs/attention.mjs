@@ -23,7 +23,7 @@ try {
   await page.getByRole("button", { name: "Search", exact: true }).click();
   await dialog
     .getByRole("textbox", { name: "Search" })
-    .fill("Review tab restoration");
+    .fill("Fix native input focus… · Reviewer");
   await dialog
     .locator(".row")
     .filter({ has: page.locator("code").getByText("Agent", { exact: true }) })
@@ -79,7 +79,7 @@ await proveDemo(async (demo) => {
   await map.getByText("Browser", { exact: true }).click();
   await button("Light mode").click();
   await map.getByText("View all").click();
-  await board.getByText("Review tab restoration").waitFor();
+  await board.getByText("Fix native input focus… · Reviewer").waitFor();
   // A PR that is ready to merge needs the owner, and so does one with conflicts, and its task is listed with them.
   assert.deepEqual(await board.locator("h2 code").allTextContents(), [
     "5",
@@ -90,7 +90,7 @@ await proveDemo(async (demo) => {
   ]);
   assert.doesNotMatch(
     await board.innerText(),
-    /Smooth tab gestures|#8430|Review new settings/,
+    /Smooth tab gestures|#8430|Implement a task/,
   );
   const lanes = await board
     .locator("h2")
@@ -99,7 +99,7 @@ await proveDemo(async (demo) => {
   await shot("project-attention-light");
   await button("Dark mode").click();
   await shot("project-attention-dark");
-  await inspectCard("Review tab restoration");
+  await inspectCard("Fix native input focus… · Reviewer");
   await dialog.getByText("New agent").click();
   assert.equal(await taskChoice.inputValue(), "1000");
   // Several bots can do it, so none is chosen for the owner.
@@ -123,23 +123,23 @@ await proveDemo(async (demo) => {
   await dialog.getByText("UI tests").waitFor();
   await page.keyboard.press("Escape");
   await map.getByRole("searchbox").clear();
-  await board.getByText("Review tab restoration").click();
+  await board.getByText("Fix native input focus… · Reviewer").click();
   await dialog.getByText("Task", { exact: true }).click();
   await dialog.getByText("New agent").waitFor();
   assert.match(page.url(), /#projects\/browser\/tasks\/1000$/);
   await page.keyboard.press("Escape");
-  await board.getByText("Review tab restoration").waitFor();
+  await board.getByText("Fix native input focus… · Reviewer").waitFor();
   assert.match(page.url(), /#projects\/browser$/);
   await narrow();
   assert(await fits(map));
   await shot("project-attention-mobile");
   await wide();
-  await inspectCard("Review tab restoration");
+  await inspectCard("Fix native input focus… · Reviewer");
   await dialog.getByText("Reuse agent").click();
   const agents = dialog.getByRole("group", { name: "Which agent continues?" });
   assert(
     await agents
-      .getByRole("radio", { name: /Review tab restoration/ })
+      .getByRole("radio", { name: /Fix native input focus… · Reviewer/ })
       .isChecked(),
   );
   assert.equal(await taskChoice.inputValue(), "1000");
@@ -152,8 +152,8 @@ await proveDemo(async (demo) => {
     })
     .waitFor();
   await page.keyboard.press("Escape");
-  await working.getByText("Review tab restoration").waitFor();
-  assert.equal(await card("Review tab restoration").count(), 1);
+  await working.getByText("Fix native input focus… · Reviewer").waitFor();
+  assert.equal(await card("Fix native input focus… · Reviewer").count(), 1);
 
   // Approval is enough without CI, on the board, in the total and in the list.
   await page.reload();
@@ -194,7 +194,7 @@ await proveDemo(async (demo) => {
 await proveDemo(async (demo) => {
   const { page, dialog, button, shot, wide, narrow, fits } = demo;
   const { attention, board, card, tabs, working, openTask, pickBot } = demo;
-  const old = "Review tab restoration";
+  const old = "Fix native input focus… · Reviewer";
   const tab = tabs.getByRole("button", { name: /^Attention/ });
   const needsYou = board
     .locator(":scope > div")
@@ -218,7 +218,7 @@ await proveDemo(async (demo) => {
   await dialog.waitFor({ state: "hidden" });
   const after = await count();
   assert.deepEqual(after, { lane: before.lane - 1, listed: 0 });
-  await working.getByText("Implement a task").waitFor();
+  await working.getByText("Fix native input focus… · Implementer").waitFor();
   await shot("cleared-board");
 
   // Its panel says why, and can put it back.

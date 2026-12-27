@@ -1,8 +1,8 @@
+import { agentName } from "../../../shared/names.ts";
 import { type Assignment } from "../../../shared/schema/launch.ts";
-import { agents } from "./agents.ts";
 import { bots } from "./bots.ts";
 import { ago } from "./basics.ts";
-import { asanaTasks, githubTasks } from "./tasks.ts";
+import { asanaTasks, githubTasks, tasks } from "./tasks.ts";
 
 export const assignments: Assignment[] = [
   {
@@ -20,17 +20,17 @@ export const assignments: Assignment[] = [
   },
   ...(
     [
-      ["demo-downloads-b", "claude", "downloads-b", bots[1].id],
-      ["demo-4", "codex", "downloads", bots[0].id],
+      ["demo-downloads-b", "orca", "claude", "downloads-b", bots[1].id],
+      ["demo-4", "paseo", "codex", "downloads", bots[0].id],
     ] as const
-  ).map(([agentId, provider, workspaceId, botId]) => ({
+  ).map(([agentId, orchestrator, provider, workspaceId, botId]) => ({
     requestId: crypto.randomUUID(),
     projectId: "browser",
     workspaceId,
     taskId: asanaTasks[4].id,
     botId,
     profile: "auto" as const,
-    orchestrator: "paseo" as const,
+    orchestrator,
     provider,
     model: "demo-" + provider,
     agentId,
@@ -73,18 +73,34 @@ export const assignments: Assignment[] = [
     createdAt: ago(190),
     status: "started",
   },
-  ...agents
-    .filter((a) => a.taskId === githubTasks[5].id)
-    .map((a): Assignment => ({
-      requestId: crypto.randomUUID(),
-      projectId: "notes",
-      workspaceId: a.workspace!.id,
-      taskId: a.taskId,
-      profile: "auto",
-      orchestrator: a.orchestrator,
-      provider: "codex",
-      agentId: a.id,
-      createdAt: ago(200),
-      status: "started",
-    })),
+  ...[
+    "highlight",
+    "ranking",
+    "words",
+    "index",
+    "accents",
+    "query",
+    "archive",
+  ].map((name): Assignment => ({
+    requestId: crypto.randomUUID(),
+    projectId: "notes",
+    workspaceId: "search-" + name,
+    taskId: githubTasks[5].id,
+    profile: "auto",
+    orchestrator: "paseo",
+    provider: "codex",
+    agentId: "demo-search-" + name,
+    createdAt: ago(200),
+    status: "started",
+  })),
 ];
+
+// The name of an agent that Ducky started.
+export function nameOf(agentId: string) {
+  const start = assignments.find((a) => a.agentId === agentId)!;
+  return agentName({
+    ...start,
+    title: tasks.find((t) => t.id === start.taskId)?.title,
+    bot: bots.find((b) => b.id === start.botId),
+  });
+}

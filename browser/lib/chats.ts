@@ -1,6 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { botsOf } from "../../shared/bots.ts";
 import { chatJob, chatJobs, leadJob } from "../../shared/chat.ts";
+import { isNamed } from "../../shared/names.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
 import { type Chat, type ChatRequest } from "../../shared/schema/chats.ts";
@@ -12,7 +13,7 @@ import { Refused, remote, send } from "./connection.ts";
 import { useDucky } from "./ducky.ts";
 import { useGone } from "./gone.ts";
 import { accountWarning, launchedOf, refreshAccounts } from "./launch.ts";
-import { appLink, toolProblem } from "./work.ts";
+import { appLink, toolProblem, type Entry } from "./work.ts";
 
 // Why Ducky cannot open it on this device. Undefined when it can.
 function problemOf(chat: Chat, agent: Agent | undefined, data: Snapshot) {
@@ -50,6 +51,8 @@ export type Conversation = {
   botId?: string;
   bot?: Bot;
   chat?: CurrentChat;
+  // Its tool shows it with another name than the one of its teammate.
+  misnamed?: boolean;
   // Why its teammate cannot have another one here.
   left?: "Deleted" | "Another job";
 };
@@ -67,10 +70,15 @@ export function conversationsOf(
   const plain = chats.find((c) => !c.botId);
   return [
     ...(plain || !team.some((b) => b.job === chatJob) ? [{ chat: plain }] : []),
-    ...team.map((bot) => ({
-      ...{ botId: bot.id, bot },
-      chat: chats.find((c) => c.botId === bot.id),
-    })),
+    ...team.map((bot) => {
+      const chat = chats.find((c) => c.botId === bot.id);
+      const misnamed =
+        chat?.state.kind === "open" &&
+        !!chat.agent &&
+        !toolProblem(chat.orchestrator, data) &&
+        !isNamed(chat.agent, bot.name);
+      return { botId: bot.id, bot, chat, misnamed };
+    }),
     ...chats
       .filter((c) => c.botId && !team.some((b) => b.id === c.botId))
       .map((chat): Conversation => {
@@ -113,24 +121,35 @@ export function leftBehind(
 // Without an answer, only the same request can tell what happened.
 const isLost = (error: Error) => !(error instanceof Refused);
 
-function failure(error: Error, { type }: ChatRequest) {
+function failure(error: Error, { type }: ChatRequest, tool: string) {
   if (!isLost(error)) return error.message;
-  return type === "start"
-    ? "Ducky gave no answer, so the conversation may have started."
+  if (type === "start")
+    return "Ducky gave no answer, so the conversation may have started.";
+  return type === "name"
+    ? `Ducky gave no answer, so ${tool} may still show the earlier name. Try again.`
     : "Ducky gave no answer. Try again.";
 }
 
-// Starts, links or unlinks one conversation of a project.
-export function useChatChange() {
-  const { finish, notify, refresh, report } = useDucky();
+// Starts, links, renames or unlinks one conversation of a project. It then closes its
+// dialog, or returns to a panel.
+export function useChatChange(from?: Entry) {
+  const { data, finish, notify, refresh, report } = useDucky();
+  const toolOf = ({ id }: ChatRequest) => {
+    const chat = data.chats?.find((c) => c.id === id);
+    return chat ? orchestratorNames[chat.orchestrator] : "its tool";
+  };
   const gone = useGone();
-  const { mutate, isPending, error, variables } = useMutation({
+  const { mutate, isPending, isSuccess, error, variables } = useMutation({
     mutationKey: holding("chat"),
     retry: false,
     mutationFn: (request: ChatRequest) =>
       send("/api/chats", request, "Ducky could not do this."),
     onSuccess(answer, request) {
-      if (!gone.current) finish();
+      if (!gone.current) finish(from && { kind: "inspect", entry: from });
+      if (request.type === "name") {
+        report("Conversation renamed in " + toolOf(request));
+        return;
+      }
       if (request.type !== "start") {
         report(`Conversation ${request.type}ed`);
         return;
@@ -149,16 +168,17 @@ export function useChatChange() {
         );
     },
     onError(error, request) {
-      if (gone.current) notify(failure(error, request), true);
+      if (gone.current) notify(failure(error, request, toolOf(request)), true);
       refreshAccounts();
     },
     onSettled: () => void refresh(),
   });
   return {
     busy: isPending,
+    done: isSuccess,
     // The request to repeat as it was.
     lost: error && isLost(error) ? variables : undefined,
-    error: error && variables && failure(error, variables),
+    error: error && variables && failure(error, variables, toolOf(variables)),
     act(request: ChatRequest) {
       if (!isHeld("chat")) mutate(request);
     },

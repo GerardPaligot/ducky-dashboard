@@ -49,11 +49,14 @@ await proveDemo(async (demo) => {
   await button("Start Feedback fixer").click();
   await dialog.waitFor({ state: "hidden" });
   await tabs.getByText("Agents").click();
-  await map.locator(".agent").filter({ hasText: "Address feedback" }).click();
+  await map
+    .locator(".agent")
+    .filter({ hasText: "PR #8426 · Feedback fixer" })
+    .click();
   await dialog.getByText("Shares its worktree with").waitFor();
   await dialog
     .locator(".line")
-    .filter({ hasText: "Review tab restoration" })
+    .filter({ hasText: "Fix native input focus… · Reviewer" })
     .getByText("Paseo")
     .waitFor();
   await shot("worktree-neighbours-dark");

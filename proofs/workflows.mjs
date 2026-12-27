@@ -382,7 +382,7 @@ await proveDemo(async (demo) => {
   await sharing.waitFor();
   assert.deepEqual(
     await sharing.locator("~ .line > .break-anywhere").allInnerTexts(),
-    ["Print a shopping list Paseo", "Review #42 Paseo"],
+    ["#32 · Cook Paseo", "#32 · Taster Paseo"],
   );
   await views("neighbours", dialog, sharing);
   await visit("projects/recipes/tasks/example%2Frecipes%2332");
@@ -516,7 +516,7 @@ await proveDemo(async (demo) => {
   const card = (text) =>
     needs.locator(":scope > div").filter({ hasText: text });
   assert.equal(await card("Convert cups to grams").count(), 1);
-  assert.equal(await card("Review #44").count(), 0);
+  assert.equal(await card("#34 · Taster").count(), 0);
   const total = async () =>
     Number(
       (

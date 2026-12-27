@@ -1,4 +1,5 @@
 import { chiefOfStaff, leadJob } from "../../../shared/chat.ts";
+import { agentName, chatName } from "../../../shared/names.ts";
 import { type Agent } from "../../../shared/schema/agents.ts";
 import { type Bot } from "../../../shared/schema/bots.ts";
 import { type Assignment } from "../../../shared/schema/launch.ts";
@@ -15,6 +16,7 @@ import { type Task } from "../../../shared/schema/tasks.ts";
 import { ago, commitId } from "./basics.ts";
 import { bots as team } from "./bots.ts";
 import { work } from "./folders.ts";
+import { nameOf } from "./launches.ts";
 import { android } from "./projects.ts";
 import { asanaTasks, shortcuts } from "./tasks.ts";
 import * as recipes from "./workflows.ts";
@@ -71,9 +73,9 @@ const botanist = bot(source.id, "Botanist", { picture: "snail" });
 export const bots = [...leads, gardener, botanist];
 
 const talks = [
-  ["browser", android, "What should we do next?"],
-  ["recipes", recipes.source.id, "What blocks the next release?"],
-  ["plants", source.id, "Plan the work of this week"],
+  ["browser", android],
+  ["recipes", recipes.source.id],
+  ["plants", source.id],
 ] as const;
 
 // The conversations of the leads, for `chats.ts`.
@@ -204,7 +206,7 @@ export const roadmaps: ShownRoadmap[] = [
     {
       message: {
         agentId: "demo-review",
-        title: "Review tab restoration",
+        title: nameOf("demo-review"),
         text: "Check the restore on API 36 too, then say what is left.",
         reason: "Its review is the last thing before the merge.",
         state: { kind: "waiting" },
@@ -262,14 +264,15 @@ const [, photoStep, weatherStep] = roadmaps[2].steps;
 
 const workers = (
   [
-    [photoStep, photo, "done", 25, opened],
-    [weatherStep, weather, "running", 3, undefined],
+    [photoStep, photo, gardener, "done", 25, opened],
+    [weatherStep, weather, botanist, "running", 3, undefined],
   ] as const
-).map(([{ launchId, botId }, { id, title }, status, minutes, pr]) => ({
+).map(([{ launchId, botId }, { id, title }, bot, status, minutes, pr]) => ({
   agent: {
     id: "demo-" + launchId,
     ...{ orchestrator: "paseo", canStop: true, canOpen: false, launchId },
-    ...{ title, provider: "claude", account: "claude", status },
+    title: agentName({ taskId: id, bot, profile: "auto" }),
+    ...{ provider: "claude", account: "claude", status },
     workspace: { id: launchId, name: title },
     taskId: id,
     taskLinks: [{ taskId: id, via: "agent" }],
@@ -291,9 +294,10 @@ const workers = (
 
 export const agents: Agent[] = [
   ...workers.map((w) => w.agent),
-  ...talks.map(([projectId, folder, title], i): Agent => ({
+  ...talks.map(([projectId, folder], i): Agent => ({
     id: "demo-lead-" + projectId,
-    ...{ orchestrator: "paseo", canStop: true, canOpen: false, title },
+    ...{ orchestrator: "paseo", canStop: true, canOpen: false },
+    title: chatName(leads[i]),
     workspace: { id: folder, name: "Main checkout" },
     ...{ provider: "claude", account: "claude", status: "idle" },
     updatedAt: ago([12, 200, 400][i]),

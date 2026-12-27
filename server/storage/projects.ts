@@ -109,9 +109,14 @@ export function openProjects(path: string) {
       UNIQUE (agentId, previousUpdate)
     ) STRICT;
   `);
-  for (const name of ["taskId", "askedAt", "profile"])
+  for (const [name, type] of [
+    ["taskId", "TEXT"],
+    ["askedAt", "TEXT"],
+    ["profile", "TEXT"],
+    ["unnamed", "INTEGER"],
+  ])
     if (!hasColumn("globalRuns", name))
-      db.exec(`ALTER TABLE globalRuns ADD COLUMN ${name} TEXT`);
+      db.exec(`ALTER TABLE globalRuns ADD COLUMN ${name} ${type}`);
   function transaction(write: () => void) {
     db.exec("BEGIN IMMEDIATE");
     try {
@@ -128,13 +133,13 @@ export function openProjects(path: string) {
         .prepare("SELECT digest,agentId FROM globalRuns WHERE requestId=?")
         .get(requestId);
     },
-    taskRuns() {
+    globalRuns() {
       return z
         .array(
           z.object({
             requestId: z.string(),
             agentId: z.string().nullable(),
-            taskId: z.string(),
+            taskId: z.string().nullable(),
             // Absent for a run of an older version.
             askedAt: z.string().nullable(),
             profile: z.enum(profiles.map((p) => p.id)).nullable(),
@@ -143,7 +148,7 @@ export function openProjects(path: string) {
         .parse(
           db
             .prepare(
-              "SELECT requestId,agentId,taskId,askedAt,profile FROM globalRuns WHERE taskId IS NOT NULL ORDER BY rowid DESC",
+              "SELECT requestId,agentId,taskId,askedAt,profile FROM globalRuns ORDER BY rowid DESC",
             )
             .all(),
         );
@@ -152,14 +157,21 @@ export function openProjects(path: string) {
       { requestId, taskId, profile }: GlobalRequest,
       digest: string,
       askedAt: string,
+      unnamed?: true,
     ) {
       return (
         db
           .prepare(
-            "INSERT INTO globalRuns(requestId,digest,taskId,askedAt,profile) VALUES (?,?,?,?,?) ON CONFLICT(requestId) DO NOTHING",
+            "INSERT INTO globalRuns(requestId,digest,taskId,askedAt,profile,unnamed) VALUES (?,?,?,?,?,?) ON CONFLICT(requestId) DO NOTHING",
           )
-          .run(requestId, digest, taskId ?? null, askedAt, profile).changes ===
-        1
+          .run(
+            requestId,
+            digest,
+            taskId ?? null,
+            askedAt,
+            profile,
+            unnamed ? 1 : null,
+          ).changes === 1
       );
     },
     confirmGlobal(requestId: string, agentId: string) {
@@ -230,6 +242,30 @@ export function openProjects(path: string) {
         record.requestId,
       );
     },
+    // The tool confirmed the name. A refresh can change the record at the same time, so
+    // this changes nothing else in it.
+    setNamed(requestId: string) {
+      transaction(() => {
+        db.prepare(
+          "UPDATE assignments SET record=json_remove(record, '$.unnamed') WHERE requestId=?",
+        ).run(requestId);
+        db.prepare("UPDATE globalRuns SET unnamed=NULL WHERE requestId=?").run(
+          requestId,
+        );
+      });
+    },
+    // The agents that Ducky started, in any project or in none, without a confirmed name.
+    unnamedAgents: () =>
+      new Set(
+        db
+          .prepare(
+            `SELECT json_extract(record, '$.agentId') AS id FROM assignments
+              WHERE json_extract(record, '$.unnamed')
+            UNION SELECT agentId FROM globalRuns WHERE unnamed`,
+          )
+          .all()
+          .map((row) => row.id),
+      ),
     // Only for a launch that certainly reached no agent. It can then be retried.
     release(requestId: string) {
       transaction(() => {

@@ -121,13 +121,13 @@ export function createSnapshots(
           ...publicationStarts(
             projects.lastPublications().filter((p) => !opened.has(p.requestId)),
           ),
-          ...projects.taskRuns().flatMap(({ agentId, ...run }) =>
-            agentId && run.askedAt && run.profile
+          ...projects.globalRuns().flatMap(({ agentId, taskId, ...run }) =>
+            agentId && taskId && run.askedAt && run.profile
               ? [
                   {
                     at: run.askedAt,
                     what: startedProfile(run.profile),
-                    on: { taskId: run.taskId },
+                    on: { taskId },
                   },
                 ]
               : [],

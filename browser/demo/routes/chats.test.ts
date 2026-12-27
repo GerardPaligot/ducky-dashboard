@@ -132,6 +132,30 @@ test("a conversation without a teammate gets one that has none", async () => {
   assert.equal(await chats(unlink(given.id)), 200);
 });
 
+test("a conversation takes the name of its teammate on a click, then follows it", async () => {
+  const bot = await teammate("Fourth");
+  const linked = link("demo-ideas", { botId: bot.id });
+  assert.equal(await chats(linked), 200);
+  const title = async () =>
+    (await overview()).agents.find((a) => a.id === "demo-ideas")!.title;
+  const rename = (name: string) =>
+    post("/api/bots", { type: "save", bots: [{ ...bot, name }] });
+  assert.equal(await title(), "Ideas for shared notes");
+  // It has another name, so a new one of its teammate does not replace it.
+  assert.equal(await rename("Fifth"), 200);
+  assert.equal(await title(), "Ideas for shared notes");
+  const name = { type: "name", id: linked.id, projectId: "notes" };
+  assert.equal(await chats({ ...name, projectId: "browser" }), 409);
+  assert.equal(await chats(name), 200);
+  assert.equal(await title(), "Fifth");
+  assert.equal(await rename("Sixth"), 200);
+  assert.equal(await title(), "Sixth");
+  await post("/api/bots", { type: "delete", id: bot.id });
+  assert.equal(await chats(name), 409);
+  assert.equal(await chats(unlink(linked.id)), 200);
+  assert.equal(await chats(name), 409);
+});
+
 test("a deleted conversation is gone only when its tool answers", async () => {
   assert.equal((await chatOf("recipes"))?.state.kind, "gone");
   toggleOutage();

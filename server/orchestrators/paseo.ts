@@ -299,7 +299,8 @@ export function createPaseo(run: typeof paseo = paseo): Orchestrator {
       ...(request.taskId && trackerOf(request.taskId) === "asana"
         ? ["--label", "asana=" + request.taskId]
         : []),
-      ...(request.title ? ["--title", request.title] : []),
+      "--title",
+      request.name,
       "--",
       request.prompt,
     ]);
@@ -501,6 +502,15 @@ export function createPaseo(run: typeof paseo = paseo): Orchestrator {
       };
     },
     launchIn,
+    namesAtStart: true,
+    async rename(agentId, name) {
+      z.object({ agentId: z.literal(agentId), name: z.literal(name) }).parse(
+        await run([
+          ...["agent", "update", "--json", "--name=" + name],
+          ...["--", agentId],
+        ]),
+      );
+    },
     async send(agent, prompt) {
       const result = await run([
         "send",

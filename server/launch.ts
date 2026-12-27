@@ -21,6 +21,7 @@ import {
   unreadCommenter,
 } from "../shared/launch.ts";
 import { linksTask } from "../shared/links.ts";
+import { agentName } from "../shared/names.ts";
 import { type AccountChoices } from "../shared/schema/accounts.ts";
 import { type AuthorOffer } from "../shared/schema/conflicts.ts";
 import {
@@ -233,6 +234,26 @@ export async function validateModel(
           "This model or reasoning level is not available. Choose another one.",
       },
     };
+}
+
+// Names an agent that just started, in a tool that cannot do it with the start. Nothing
+// else depends on it, so a failure only leaves `unnamed` in the record of the launch.
+export async function nameAgent(
+  { namesAtStart, rename }: Orchestrator,
+  projects: Projects,
+  {
+    requestId,
+    agentId,
+    name,
+  }: Record<"requestId" | "agentId" | "name", string>,
+): Promise<true | undefined> {
+  if (namesAtStart) return;
+  try {
+    await rename(agentId, name);
+  } catch {
+    return true;
+  }
+  projects.setNamed(requestId);
 }
 
 // The agents of a project that can receive a message now.
@@ -927,11 +948,23 @@ export async function launch(
       : file === undefined
         ? seen
         : fillOpinion(fillFile(seen, file), opinion ?? "");
+    // Not every step of a workflow has its task.
+    const run = planning.workflow
+      ? workflows.run(planning.workflow)
+      : undefined;
     const input = {
       ...request,
       prompt: planning.fill?.(complete) ?? complete,
       account: account!,
-      title:
+      name: agentName({
+        taskId: taskId ?? run?.taskId,
+        title: title || run?.title,
+        prNumber,
+        // Also one that was deleted after a plan with it was approved.
+        bot: bots.list().find((b) => b.id === request.bot?.id),
+        profile,
+      }),
+      workspaceTitle:
         (taskId ? taskLabel(taskId) : "PR #" + prNumber) +
         " · " +
         launchName(profile),
@@ -1065,6 +1098,7 @@ export async function launch(
       createdAt: new Date().toISOString(),
       askedAt: planning.askedAt,
       status: "uncertain",
+      unnamed: existingAgentId || orchestrator.namesAtStart ? undefined : true,
       planned: planning.workflow ? undefined : planning.planned,
       workflow: planning.workflow,
       baseRevision: planning.baseRevision,
@@ -1096,7 +1130,13 @@ export async function launch(
       };
       projects.confirm(confirmed);
       projects.rememberAccount(launched.agentId, used);
-      return ok(confirmed, used !== account || undefined);
+      const { agentId } = launched;
+      const unnamed = existingAgentId
+        ? undefined
+        : await nameAgent(orchestrator, projects, {
+            ...{ requestId, agentId, name: input.name },
+          });
+      return ok({ ...confirmed, unnamed }, used !== account || undefined);
     } catch (problem) {
       if (problem instanceof NotStarted) {
         projects.release(requestId);

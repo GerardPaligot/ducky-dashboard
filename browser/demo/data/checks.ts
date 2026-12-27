@@ -1,4 +1,5 @@
 import { checkLaunches } from "../../../shared/final.ts";
+import { agentName } from "../../../shared/names.ts";
 import { type Activity } from "../../../shared/schema/activity.ts";
 import { type Agent } from "../../../shared/schema/agents.ts";
 import { type Bot } from "../../../shared/schema/bots.ts";
@@ -239,8 +240,7 @@ const workers = runs.flatMap((run, i) => {
       agent: {
         ...{ id: agentId, orchestrator: "paseo", launchId: requestId },
         ...{ canStop: true, canOpen: false, taskId },
-        title:
-          profile === "final-checker" ? "Final check of #" + pr.number : title,
+        title: agentName({ taskId, bot, profile }),
         workspace: { id: "plants-" + pr.number, name: title },
         ...{ provider: bot.settings.provider, account: bot.settings.account },
         ...{ branch: pr.branch, prNumber: pr.number, prVia: "branch" },

@@ -32,7 +32,7 @@ await proveDemo(async (demo) => {
   const { page, base, map, dialog, button } = demo;
   const views = viewsOf(demo);
   const block = dialog.locator(".findings");
-  const send = button("Send to Find words in a note");
+  const send = button("Send to #11 · Implement a task");
 
   // The author of this one is working, so a new agent is offered instead.
   await page.goto(base + "/?demo#projects/browser/tasks/1000");
