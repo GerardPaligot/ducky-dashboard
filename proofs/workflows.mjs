@@ -954,6 +954,10 @@ await prove(async (tools) => {
     unavailable: undefined,
   };
   Object.assign(server, known);
+  await page.goto("about:blank");
+  await page.goto(base + "/#projects");
+  await map.locator(".project-list").getByText("Backlog").first().waitFor();
+  assert.equal(await listed.count(), 0);
   const attention = async (state) => {
     server.workflows = { saved: [], runs: [{ ...stopped, state }] };
     await page.goto("about:blank");

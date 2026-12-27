@@ -132,7 +132,10 @@ await proveDemo(async (demo) => {
   await button("Confirm stop").click();
   await waiting.getByText("Not started", { exact: true }).waitFor();
   await waiting.getByText("The agent it waited for was stopped.").waitFor();
-  // Its project says it too.
+  // Its project says it too, and another one does not.
+  await attention("notes");
+  await page.locator(".board").getByText("Keep the index up to date").waitFor();
+  assert.equal(await map.getByText("The agent it waited for").count(), 0);
   await attention("Browser");
   await tabs.getByText("Overview").click();
   await urgent.getByText("Plan · Not started").waitFor();
