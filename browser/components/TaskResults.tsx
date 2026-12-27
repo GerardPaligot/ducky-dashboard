@@ -19,11 +19,8 @@ import { useKeptFocus } from "./useKeptFocus.ts";
 import { useResultChange, useResults } from "./useResults.ts";
 
 function Rounds({ work, results }: { work: ResultWork; results: Results }) {
-  const { changes, conflicts, pull, questions, sentBack, waited } = work;
+  const { asked, changes, conflicts, pull, questions, sentBack, waited } = work;
   const read = results.pulls.find((p) => p.number === pull);
-  const asked = results.steps
-    .filter((s) => s.runId === work.id)
-    .reduce((sum, s) => sum + s.asked, 0);
   return (
     <dl className="facts">
       <Fact name="Sent back by the final check">{sentBack}</Fact>
@@ -47,7 +44,13 @@ function Rounds({ work, results }: { work: ResultWork; results: Results }) {
 
 const alone = "alone";
 
-// The bot of the final check judges the problem, but not its own finding about it.
+const pullsIn = (repository: string, prs: PR[]) =>
+  prs
+    .filter((p) => repositoryOf(p.url) === repository.toLowerCase())
+    .map((p) => p.number);
+
+// One of them can have another importance: the owner judged it before a check put it here,
+// or it is of the bot that did the check.
 const worthOf = (problem: ResultFinding[]) =>
   problem.find((f) => f.importance)?.importance;
 
@@ -131,9 +134,10 @@ function Problems({
                           {[
                             dayText(f.at),
                             fixed,
-                            !f.importance &&
-                              worthOf(problem) &&
-                              `${unjudged}, because its own bot did the final check`,
+                            f.importance !== worthOf(problem) &&
+                              (f.importance
+                                ? importanceNames[f.importance]
+                                : `${unjudged}, because its own bot did the final check`),
                           ]
                             .filter(Boolean)
                             .join(" · ")}
@@ -196,9 +200,7 @@ function Recorded({
   const steps = results.steps.filter((s) => s.taskId === task.id);
   const numbers = [
     ...new Set([
-      ...prs
-        .filter((p) => repositoryOf(p.url) === results.repository.toLowerCase())
-        .map((p) => p.number),
+      ...pullsIn(results.repository, prs),
       ...[...works, ...steps].flatMap((x) => x.pull ?? []),
     ]),
   ];
@@ -250,7 +252,11 @@ type Props = { project: DuckyProject; task: Task; prs: PR[] };
 
 // What the bots brought to a task, and what the owner can correct.
 export function TaskResults(props: Props) {
-  const { data, error, refetch } = useResults(props.project.id);
+  const { prs, project, task } = props;
+  const { data, error, refetch } = useResults(project.id, {
+    taskId: task.id,
+    pulls: pullsIn(project.repository, prs),
+  });
   return (
     <section className="task-results" aria-label="Results">
       <h3>Results</h3>

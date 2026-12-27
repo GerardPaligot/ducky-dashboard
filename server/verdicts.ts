@@ -239,7 +239,7 @@ export async function describeCheck(
     ...{ assignments: projects.allAssignments(), projects: projects.list() },
   };
   const findings = await ducky.resultEngine
-    .toJudge(run, project.repository, pr && stampOf(pr, work))
+    .toJudge(run, project, pr && stampOf(pr, work))
     .catch(() => undefined);
   // One that the owner started later can have read a newer commit.
   const [lastReview] = (run.next.review ?? [])

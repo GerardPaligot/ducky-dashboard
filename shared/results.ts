@@ -114,6 +114,8 @@ export type BotResults = {
   fates: Record<Fate, ResultFinding[]>;
   // How its steps ended, also those that did not start.
   ends: Record<StepEnd, number>;
+  // Those that did not start.
+  left: ResultStep[];
   // The median, in milliseconds.
   worked?: number;
   waited?: number;
@@ -186,6 +188,7 @@ export function resultsOf(
   const bugs = new Set(byImportance.bug.map((f) => f.problem ?? f.id)).size;
   return {
     ...{ pulls, fates, ends, cost },
+    left: steps.filter((s) => s.end === "skipped" || s.end === "unstarted"),
     clean: quiet.filter(isKnown),
     unsure: quiet.filter((n) => !isKnown(n)),
     importance: byImportance,
@@ -214,6 +217,76 @@ function isOnly(
   return findings
     .filter((f) => f.pull === finding.pull && f.problem === finding.problem)
     .every((f) => authorOf(f, steps) === bot);
+}
+
+type Grouped = Pick<ResultFinding, "id" | "importance" | "problem">;
+
+// The findings about the same problem as this one, with it.
+export const problemOf = <F extends Grouped>(findings: F[], finding: F) =>
+  findings.filter(
+    (f) => f === finding || (f.problem && f.problem === finding.problem),
+  );
+
+// The name of a problem: its oldest finding. The number of a comment grows with time.
+export const firstOf = (ids: string[]) =>
+  ids.toSorted((a, b) => parseFloat(a) - parseFloat(b) || (a < b ? -1 : 1))[0];
+
+// What the choice of the owner changes when a finding goes to the problem of `target`, or
+// to one of its own. All of them are in one pull request.
+export function regroup<F extends Grouped>(
+  findings: F[],
+  finding: F,
+  target?: F,
+): (Grouped & { problem: string })[] {
+  const old = problemOf(findings, finding);
+  if (target && old.includes(target)) return [];
+  const joined = target ? problemOf(findings, target) : [];
+  const worth = (group: F[]) => group.find((f) => f.importance)?.importance;
+  // A problem that nobody judged takes the importance of what comes to it.
+  const importance = worth(joined) ?? finding.importance ?? worth(old);
+  const together = (group: Grouped[]) =>
+    group.map(({ id, importance }) => ({
+      ...{ id, importance, problem: firstOf(group.map((f) => f.id)) },
+    }));
+  return [
+    ...together(
+      old
+        .filter((f) => f !== finding)
+        .map((f) => ({ ...f, importance: f.importance ?? worth(old) })),
+    ),
+    ...together([
+      ...joined.map((f) => ({ ...f, importance: f.importance ?? importance })),
+      { ...finding, importance },
+    ]),
+  ];
+}
+
+// A task, with the pull requests that the page knows for it. Or only pull requests.
+export type About = { taskId?: string; pulls: number[] };
+
+// What an address asks for. Undefined for the whole project.
+export function aboutIn(query: URLSearchParams): About | undefined {
+  const taskId = query.get("task") ?? undefined;
+  const pulls = query.get("pulls") ?? undefined;
+  if (taskId === undefined && pulls === undefined) return;
+  return {
+    taskId,
+    pulls: (pulls ?? "").split(",").filter(Boolean).map(Number),
+  };
+}
+
+// Tells which steps, tasks and pull requests are about it, also through what Ducky
+// recorded.
+export function isAbout(
+  { pulls, taskId }: About,
+  recorded: { taskId?: string; pull?: number }[],
+) {
+  const all = new Set(pulls);
+  if (taskId)
+    for (const { pull, taskId: other } of recorded)
+      if (pull && other === taskId) all.add(pull);
+  return (item: { taskId?: string; pull?: number }) =>
+    (!!taskId && item.taskId === taskId) || (!!item.pull && all.has(item.pull));
 }
 
 // The bots that reviewed, the one with the most pull requests first.
@@ -382,7 +455,7 @@ export function toCsv(
       ...{ record: "task", id: w.id, task: w.taskId, pull: w.pull },
       ...{ started: w.startedAt, ...waits(w.waited) },
       ...{ sent_back: w.sentBack, conflicts: w.conflicts },
-      ...{ questions: w.questions, changes: w.changes },
+      ...{ questions: w.questions, asked_ms: w.asked, changes: w.changes },
     })),
     ...results.causes.map(({ at, cause, item }): Row => ({
       ...{ record: "problem", started: at, caused_by: cause },

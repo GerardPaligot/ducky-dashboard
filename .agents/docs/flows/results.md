@@ -23,7 +23,9 @@ To know the bot of a comment elsewhere, use `threads[].launch` of `readFindings`
 2. `observe` calls `follow` of `server/results.ts` each minute, in the background. It notes the questions of the agents, the end of each launch, the commits that failed in CI, and the pull requests that changed.
 3. `describeCheck` gives the IDs of the findings to the final check. It reads them again only when the pull request changed. `receiveVerdict` gives the list of its answer to `judge`.
 4. The owner corrects the importance and the groups, and names the cause of a problem, with `POST /api/results`.
-5. `show` puts the launches, the runs and these rows together at each request. The page asks GitHub for nothing.
+5. `show` puts the launches, the runs and these rows together at each request. The page asks GitHub for nothing. The panel of a task or of a pull request asks only for its own part, with `task` and `pulls`, and gets no cost.
+
+The bot of a message is the one of its agent. Only `readHistory` in `server/costs.ts` decides it, so the results and the costs agree.
 
 Each row has a natural key, and writing it again changes nothing. So a restart, another version of a plan or a second read never counts twice.
 
@@ -32,9 +34,10 @@ Each row has a natural key, and writing it again changes nothing. So a restart, 
 `results.findings(url)` has one row for each finding, with the launch of its mark, what became of it, and the commit that fixed it. `results.judgments(url)` has what the final check and the owner said, in rows of their own. `settledOf` puts them together:
 
 - What the owner chose wins, also after another final check.
-- The importance is the one of the problem, so all the findings of a group have the same. A finding of the bot that does the check has none, until the owner chooses.
+- The importance is the one of the problem. What the owner judged apart keeps its own when a later check puts it together. A finding of the bot that does the check has none, until the owner chooses.
 - A later final check changes only the findings that it lists.
 - A finding that the check adds to a group that the owner moved goes with it.
+- `regroup` in `shared/results.ts` says what a move of the owner changes, for the server and the demo.
 
 `fateOf` reads what became of a finding from its thread. `fixed` needs an answer such as "Fixed in 0123abc 🤖". Another robot answer is `refused`. A thread that is resolved without an answer is `closed`. A finding in the text of a review has no thread, so it stays `unknown`.
 
@@ -44,6 +47,7 @@ A list of the final check that does not fit is ignored as a whole: another shape
 
 - `stampOf` in `server/findings.ts` has what changes with the comments. `follow` reads a pull request only when its stamp is another one than in `resultPulls`. The page reads with the same stamp, so both share one answer.
 - A pull request that left the lists is read once more, for the time of the merge, and again only when a review of it ends later. After a failure, Ducky asks again later and later, at most once a day.
+- The size of a commit that fixes a finding comes from the Git of this Mac, where its agent made it. The list of the commits made each read of a large pull request slower. Without the commit here, the size is absent.
 - `server/results.test.ts` counts the requests.
 
 ## What is not known
@@ -54,7 +58,7 @@ A list of the final check that does not fit is ignored as a whole: another shape
 - A mark from a bot of another checkout of the same repository has no step here, so its finding is **Unknown**. Its own project has it.
 - An agent that was archived before Ducky saw it at rest has no time of its end. The run still says how the step ended.
 - The mark can be missing when an agent forgets it. Then the reviews of that time are `unsure`, not empty.
-- `writersOf` in `server/git.ts` proposes the cause of a problem from the lines that a change takes away. `suggest` takes the merged commit from the default branch, or else the branch of the pull request. It asks only the Git of this Mac. A change that only adds lines has no proposal, and nothing is recorded without the choice of the owner.
+- `writersOf` in `server/suspects.ts` proposes the cause of a problem from the lines that a change takes away. `suggest` takes the merged commit from the default branch, or else the branch of the pull request. It asks only the Git of this Mac. A change that only adds lines has no proposal, and nothing is recorded without the choice of the owner.
 
 ## Privacy
 

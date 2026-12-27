@@ -10,12 +10,6 @@ import { atMost } from "./sources/cache.ts";
 
 const execute = promisify(execFile);
 
-// The pull request that the title of a commit in a default branch names.
-export function pullIn(title: string) {
-  const found = title.match(/^Merge pull request #(\d+)|\(#(\d+)\)$/);
-  return found ? Number(found[1] ?? found[2]) : undefined;
-}
-
 export type Worktrees = Map<
   string,
   { branch: string; head: string; main: boolean; locked: boolean }
@@ -48,9 +42,6 @@ const careful: Way = {
 
 // A deletion that is stopped halfway leaves a part of the folder.
 export const removeTimeout = 600_000;
-
-// Each one is a process of its own.
-const mostBlamed = 100;
 
 const plainDiff = [
   "--no-ext-diff",
@@ -344,71 +335,73 @@ export function createGit(patience = 1) {
     // The changes of an agent. They compare the files with a commit.
     topFolder: async (cwd: string) =>
       withoutEnd(await ask(cwd, forChanges, "rev-parse", "--show-toplevel")),
-    // Who last wrote the lines that `head` changes or removes since it left `base`: the
-    // title of the commit in the base branch that brought them, and how many they are.
-    async writersOf(cwd: string, base: string, head: string) {
-      const old = (await ask(cwd, forChanges, "merge-base", base, head)).trim();
+    // The lines of `from` that `to` changes or removes, as "start,count" for each file.
+    async replacedIn(cwd: string, from: string, to: string) {
       const diff = ["diff", ...plainDiff, "--diff-filter=MD"];
       const names = fields(
-        await ask(cwd, forChanges, ...diff, "--name-only", "-z", old, head),
+        await ask(cwd, forChanges, ...diff, "--name-only", "-z", from, to),
       );
-      if (names.length > mostBlamed) throw Error("Too many files");
       const patch = await ask(
-        ...([cwd, forChanges, ...diff, "--unified=0", old, head] as const),
+        ...([cwd, forChanges, ...diff, "--unified=0", from, to] as const),
       );
       // A line of a file starts with another character.
       const patches = patch.split(/^diff --git .*\n/m).slice(1);
-      const counts = new Map<string, number>();
-      for (const [i, name] of names.entries()) {
-        const ranges = [...patches[i].matchAll(/^@@ -(\d+)(?:,(\d+))? /gm)]
-          .filter(([, , count]) => count !== "0")
-          .map(([, from, count = "1"]) => `-L${from},+${count}`);
-        if (!ranges.length) continue;
-        const rows = await ask(
-          ...([cwd, forChanges, "blame", "--porcelain"] as const),
-          ...["--no-textconv", "--ignore-revs-file=", ...ranges, old],
-          ...["--", name],
-        );
-        for (const [, id] of rows.matchAll(/^([0-9a-f]{40}) \d+ \d+/gm))
-          counts.set(id, (counts.get(id) ?? 0) + 1);
-      }
-      // The history of the default branch itself, the latest first.
-      const titles = new Map(
+      return new Map(
+        names.map((name, i) => [
+          name,
+          [...patches[i].matchAll(/^@@ -(\d+)(?:,(\d+))? /gm)]
+            .filter(([, , count]) => count !== "0")
+            .map(([, start, count = "1"]) => `${start},${count}`),
+        ]),
+      );
+    },
+    // The commit that last wrote each of these lines, as `commit` has them.
+    async blame(cwd: string, commit: string, path: string, ranges: string[]) {
+      const rows = await ask(
+        ...([cwd, forChanges, "blame", "--porcelain"] as const),
+        ...["--no-textconv", "--ignore-revs-file="],
+        ...ranges.map((range) => "-L" + range.replace(",", ",+")),
+        ...[commit, "--", path],
+      );
+      return [...rows.matchAll(/^([0-9a-f]{40}) \d+ \d+/gm)].map(
+        ([, id]) => id,
+      );
+    },
+    // The commits of a branch itself, without those that a merge brought. The latest first.
+    mainline: async (cwd: string, branch: string) =>
+      lines(
+        await ask(
+          ...([cwd, forChanges, "log", "--first-parent"] as const),
+          ...["--format=%H %s", "--end-of-options", branch],
+        ),
+      ).map((row) => ({ id: row.slice(0, 40), title: row.slice(41) })),
+    // The commits after `from`, up to `to`, that have it in their history.
+    after: async (cwd: string, from: string, to: string) =>
+      new Set(
         lines(
           await ask(
-            ...([cwd, forChanges, "log", "--first-parent"] as const),
-            ...["--format=%H %s", old],
+            ...([cwd, forChanges, "rev-list", "--ancestry-path"] as const),
+            `${from}..${to}`,
           ),
-        ).map((row) => [row.slice(0, 40), row.slice(41)]),
+        ),
+      ),
+    // A commit by its ID, which can be short, and how many lines it adds and removes.
+    async sizeOf(cwd: string, commit: string) {
+      const shown = await ask(
+        ...([cwd, forChanges, "show", ...plainDiff] as const),
+        ...["--diff-merges=first-parent", "--numstat", "--format=%H"],
+        ...["--end-of-options", commit],
       );
-      const found: { title: string; lines: number }[] = [];
-      const most = [...counts].sort((a, b) => b[1] - a[1]).slice(0, 20);
-      for (const [id, count] of most) {
-        const later = titles.has(id)
-          ? [id]
-          : lines(
-              await ask(
-                ...([cwd, forChanges, "rev-list", "--ancestry-path"] as const),
-                `${id}..${old}`,
-              ),
-            );
-        const merge = later.findLast((commit) => titles.has(commit));
-        if (merge) found.push({ title: titles.get(merge)!, lines: count });
-      }
-      return found;
+      return {
+        id: shown.slice(0, 40),
+        lines: [...shown.matchAll(/^(\d+)\t(\d+)\t/gm)].reduce(
+          (sum, [, added, removed]) => sum + Number(added) + Number(removed),
+          0,
+        ),
+      };
     },
-    // The commit that brought a pull request into this branch, by its title.
-    async landedIn(cwd: string, branch: string, number: number) {
-      const history = await ask(
-        ...([cwd, forChanges, "log", "--first-parent"] as const),
-        ...["--format=%H %s", "--end-of-options", branch],
-      );
-      return lines(history)
-        .find((row) => pullIn(row.slice(41)) === number)
-        ?.slice(0, 40);
-    },
-    mergeBase: async (cwd: string, ref: string) =>
-      (await ask(cwd, forChanges, "merge-base", "HEAD", ref)).trim(),
+    mergeBase: async (cwd: string, ref: string, head = "HEAD") =>
+      (await ask(cwd, forChanges, "merge-base", head, ref)).trim(),
     changedSince: async (cwd: string, commit: string) =>
       fields(
         await ask(

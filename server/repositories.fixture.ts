@@ -76,6 +76,7 @@ interface Commit {
   tree: string;
   parents: string[];
   at: number;
+  message?: string;
 }
 
 interface Objects {
@@ -255,6 +256,7 @@ export function createRepositories() {
     "commit" in head ? head.commit : repo.refs.get(heads + head.branch);
   function idOf({ repo, place }: ReturnType<typeof find>, name: string) {
     const bare = name.replace(/\^\{commit\}$/, "");
+    const isShort = /^[0-9a-f]{7,39}$/.test(bare);
     const id = /^[0-9a-f]{40}$/.test(bare)
       ? bare
       : bare === "HEAD"
@@ -265,6 +267,11 @@ export function createRepositories() {
             ? repo.refs.get(remotes + repo.fallback)
             : ["", "refs/", "refs/tags/", heads, "refs/remotes/"]
                 .map((start) => repo.refs.get(start + bare))
+                .concat(
+                  isShort
+                    ? [...repo.commits.keys()].find((c) => c.startsWith(bare))
+                    : [],
+                )
                 .find((id) => id);
     if (!id || !repo.commits.has(id))
       throw fatal(`ambiguous argument '${name}': unknown revision`);
@@ -744,14 +751,11 @@ export function createRepositories() {
     },
 
     topFolder: (cwd) => ask("topFolder", cwd, () => withFiles(cwd).top),
-    mergeBase: (cwd, ref) =>
+    mergeBase: (cwd, ref, head = "HEAD") =>
       ask("mergeBase", cwd, () => {
         const found = find(cwd);
-        const base = commonOf(
-          found.repo,
-          idOf(found, "HEAD"),
-          idOf(found, ref),
-        );
+        const [a, b] = [head, ref].map((name) => idOf(found, name));
+        const base = commonOf(found.repo, a, b);
         if (!base) throw failed(1);
         return base;
       }),
@@ -773,10 +777,51 @@ export function createRepositories() {
         );
       }),
     untracked: (cwd) => ask("untracked", cwd, () => newFiles(cwd)),
-    landedIn: (cwd) =>
-      ask("landedIn", cwd, () => unknown("the title of a commit")),
-    writersOf: (cwd) =>
-      ask("writersOf", cwd, () => unknown("who wrote a line")),
+    replacedIn: (cwd) =>
+      ask("replacedIn", cwd, () => unknown("which lines a change replaces")),
+    blame: (cwd) => ask("blame", cwd, () => unknown("who wrote a line")),
+    mainline: (cwd, branch) =>
+      ask("mainline", cwd, () => {
+        const found = find(cwd);
+        const rows = [];
+        let id: string | undefined = idOf(found, branch);
+        while (id) {
+          const { message = "", parents } = commitOf(found.repo, id);
+          rows.push({ id, title: message.split("\n")[0] });
+          id = parents.at(0);
+        }
+        return rows;
+      }),
+    after: (cwd, from, to) =>
+      ask("after", cwd, () => {
+        const found = find(cwd);
+        const [a, b] = [from, to].map((name) => idOf(found, name));
+        const before = history(found.repo, a);
+        return new Set(
+          [...history(found.repo, b)].filter(
+            (id) => !before.has(id) && history(found.repo, id).has(a),
+          ),
+        );
+      }),
+    sizeOf: (cwd, commit) =>
+      ask("sizeOf", cwd, () => {
+        const found = find(cwd);
+        const { repo } = found;
+        const id = idOf(found, commit);
+        const [parent] = commitOf(repo, id).parents;
+        const now = treeOf(repo, id);
+        const old: Tree = parent ? treeOf(repo, parent) : new Map();
+        const sizes = [...new Set([...old.keys(), ...now.keys()])]
+          .filter((path) => !same(old.get(path), now.get(path)))
+          .map((path) => countLines(repo, old.get(path), now.get(path)));
+        return {
+          id,
+          lines: sizes.reduce(
+            (sum, { added = 0, removed = 0 }) => sum + added + removed,
+            0,
+          ),
+        };
+      }),
     patchSince: (cwd) =>
       ask("patchSince", cwd, () => unknown("how Git writes a patch")),
     patchOfNew: (cwd) =>
@@ -1184,7 +1229,8 @@ export function createRepositories() {
       const tree = keepTree(repo, place.index);
       const parent = headOf(repo, place);
       const id = sha("commit", tree, parent ?? "", message, String(++made));
-      repo.commits.set(id, { tree, parents: parent ? [parent] : [], at });
+      const parents = parent ? [parent] : [];
+      repo.commits.set(id, { tree, parents, at, message });
       moveHead(repo, place, id, at);
       return id;
     },
@@ -1194,7 +1240,7 @@ export function createRepositories() {
       const parent = idOf(found, name);
       const { tree } = commitOf(repo, parent);
       const id = sha("commit", tree, parent, message, String(++made));
-      repo.commits.set(id, { tree, parents: [parent], at: later() });
+      repo.commits.set(id, { tree, parents: [parent], at: later(), message });
       return id;
     },
     id: (cwd, name = "HEAD") => idOf(find(cwd), name),

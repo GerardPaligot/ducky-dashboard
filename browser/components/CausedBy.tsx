@@ -221,7 +221,8 @@ export function PullCause({
   // The tasks on the page. Ducky can have recorded another one.
   taskIds: string[];
 }) {
-  const { data, error, refetch } = useResults(projectId);
+  const about = { pulls: [number] };
+  const { data, error, refetch } = useResults(projectId, about);
   const works = data?.works.filter((w) => w.pull === number) ?? [];
   const tasks = new Set([...taskIds, ...works.flatMap((w) => w.taskId ?? [])]);
   return data ? (

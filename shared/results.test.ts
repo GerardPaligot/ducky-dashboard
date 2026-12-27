@@ -5,6 +5,7 @@ import {
   isEnough,
   median,
   projectResults,
+  regroup,
   repairsSomething,
   resultsOf,
   reviewersIn,
@@ -204,7 +205,8 @@ test("A project compares its last days with those before, once it recorded them"
   });
   const work = (pull: number, days: number, more = {}) => ({
     ...{ id: uuid(100 + pull), projectId: project, pull, startedAt: ago(days) },
-    ...{ sentBack: 0, conflicts: 0, questions: 0, changes: 0, waited: none },
+    ...{ sentBack: 0, conflicts: 0, questions: 0, changes: 0 },
+    ...{ asked: 0, waited: none },
     ...more,
   });
   const found = {
@@ -259,4 +261,34 @@ test("The export has a line for each fact, and no cell that a sheet would run", 
   assert.match(problem, /^problem,.*,1$/);
   const width = head.split(",").length;
   assert.equal(one.split(",").length, width);
+});
+
+test("A finding that moves takes the importance of its new problem, or gives its own", () => {
+  const all = [
+    { id: "11", importance: "bug", problem: "11" },
+    { id: "12", importance: "test", problem: "11" },
+    { id: "13", importance: "none", problem: "13" },
+    { id: "14" },
+  ] as Pick<ResultFinding, "id" | "importance" | "problem">[];
+  const move = (id: string, to?: string) =>
+    regroup(
+      all,
+      all.find((f) => f.id === id)!,
+      all.find((f) => f.id === to),
+    ).map((f) => [f.id, f.importance, f.problem]);
+  assert.deepEqual(move("12", "13"), [
+    ["11", "bug", "11"],
+    ["13", "none", "12"],
+    ["12", "none", "12"],
+  ]);
+  // Nobody judged this one.
+  assert.deepEqual(move("13", "14"), [
+    ["14", "none", "13"],
+    ["13", "none", "13"],
+  ]);
+  assert.deepEqual(move("12"), [
+    ["11", "bug", "11"],
+    ["12", "test", "12"],
+  ]);
+  assert.deepEqual(move("12", "11"), []);
 });

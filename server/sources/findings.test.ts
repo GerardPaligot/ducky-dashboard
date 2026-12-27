@@ -31,7 +31,6 @@ const once = {
     changedFiles: 2,
     baseRefOid: "d".repeat(40),
   },
-  commits: { nodes: [] as object[] },
   reviews: { nodes: [] as object[] },
 };
 
@@ -142,9 +141,6 @@ test("reads which launch wrote each finding, and what fixed it", async () => {
   ]);
   Object.assign(answer.data.repository.pullRequest, {
     ...{ state: "MERGED", mergedAt: "2026-03-02T10:00:00Z" },
-    commits: {
-      nodes: [{ commit: { oid: sha, additions: 4, deletions: 1 } }],
-    },
     reviews: {
       nodes: [
         {
@@ -172,7 +168,6 @@ test("reads which launch wrote each finding, and what fixed it", async () => {
       ["9.2", one],
     ],
   );
-  assert.deepEqual(found.commits, [{ id: sha, lines: 5 }]);
   assert.deepEqual(found.pull, {
     ...{ state: "MERGED", mergedAt: "2026-03-02T10:00:00Z", type: "fix" },
     ...{ lines: 10, files: 2, base: "d".repeat(40) },

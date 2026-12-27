@@ -17,26 +17,12 @@ import {
   type Results,
 } from "../../shared/schema/results.ts";
 import { counted, dayText, fixText } from "../lib/results.ts";
-import { CostBot } from "./TaskCosts.tsx";
+import { CostBot, CostState } from "./TaskCosts.tsx";
 
-// What the page says while it has no result to show.
-export const ResultState = ({
-  error,
-  retry,
-}: {
+export const ResultState = (props: {
   error: Error | null;
   retry: () => void;
-}) =>
-  error ? (
-    <p role="alert">
-      {error.message}{" "}
-      <button className="inline-action" onClick={retry}>
-        Retry
-      </button>
-    </p>
-  ) : (
-    <p className="muted">Reading the results…</p>
-  );
+}) => <CostState {...props} what="results" />;
 
 export const Periods = ({
   days,

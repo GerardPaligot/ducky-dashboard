@@ -1,6 +1,8 @@
 import "../testing/setup.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { launchesIn } from "../shared/marker.ts";
 import {
@@ -20,6 +22,7 @@ import {
   question,
   verdictOf,
 } from "./final.fixture.ts";
+import { memory } from "./repositories.fixture.ts";
 import {
   automatic,
   byHand,
@@ -187,8 +190,12 @@ test("A finding without a line is known by its place in the text of the review",
 test("The answer of the author says what became of a finding, and one commit can fix several", async (t) => {
   const f = await reviewing(t);
   const { w, first, second } = f;
-  const fixed = { resolved: true, answered: true, fix: "c".repeat(7) };
-  w.state.commits = [{ id: "c".repeat(40), lines: 24 }];
+  // The agent made the commit on this Mac. GitHub is not asked for its size.
+  const text = Array.from({ length: 24 }, (_, i) => i + "\n").join("");
+  writeFileSync(join(w.root, "fix.txt"), text);
+  memory.add(w.root);
+  const commit = memory.commit(w.root);
+  const fixed = { resolved: true, answered: true, fix: commit.slice(0, 7) };
   f.comment(
     by(first, 11, fixed),
     by(second, 12, fixed),
@@ -207,11 +214,19 @@ test("The answer of the author says what became of a finding, and one commit can
     ...["refused", "closed", "open"].map((x) => [x, undefined, undefined]),
   ];
   assert.deepEqual(await fates(), expected);
-  // A rebase takes the commit out of the pull request, and its size stays.
-  w.state.commits = [];
+  // Git forgets a commit some time after a rebase, and its size stays.
+  t.after(memory.fail(128, "sizeOf"));
   f.comment();
   await f.observe();
   assert.deepEqual(await fates(), expected);
+  // One that this Mac does not have is still a fix, without a size.
+  w.pass(1);
+  f.comment(by(first, 10, fixed));
+  f.comment(by(first, 16, { ...fixed, fix: "d".repeat(9) }));
+  await f.observe();
+  const all = await fates();
+  assert.deepEqual(all[0], ["fixed", 40, 24]);
+  assert.deepEqual(all.at(-1), ["fixed", 9, undefined]);
 });
 
 test("A reviewer that a condition skipped is not a review without findings", async (t) => {
@@ -728,52 +743,160 @@ test("The owner says what caused a problem, and can change it", async (t) => {
 test("The pull requests that last changed the lines are only a proposal", async (t) => {
   const f = await reviewing(t);
   const { w } = f;
-  const suspects = () =>
-    w.get(`results/suspects?project=${w.project.id}&pull=7`);
+  const suspects = (pull = 7) =>
+    w.get(`results/suspects?project=${w.project.id}&pull=${pull}`);
+  // The default branch, with the pull requests that it got.
+  const main = "refs/remotes/origin/main";
+  const land = (title: string) => {
+    const id = memory.commitOn(w.root, "origin/main", title);
+    memory.setRef(w.root, main, id);
+    return id;
+  };
+  const [three, five, again, hand] = [
+    "Add the tabs (#3)",
+    "Merge pull request #5 from example/topic",
+    "Rename the tabs (#3)",
+    "By hand",
+  ].map(land);
+  const head = memory.commitOn(w.root, "origin/main", "Work");
+  memory.setRef(w.root, "refs/heads/" + w.branchOf(f.request), head);
   // Git in memory does not know who wrote a line.
   const { git } = w.services;
+  const asked: string[][] = [];
+  const lines = [...Array(9).fill(five), three, three, again, hand, hand];
   w.services.git = {
     ...git,
-    landedIn: async () => undefined,
-    writersOf: async () => [
-      { title: "Add the tabs (#3)", lines: 2 },
-      { title: "Merge pull request #5 from example/topic", lines: 9 },
-      { title: "Rename the tabs (#3)", lines: 1 },
-      { title: "By hand", lines: 40 },
-    ],
+    async replacedIn(_, from, to) {
+      asked.push([from, to]);
+      return new Map([
+        ["tabs.ts", ["1,14"]],
+        ["new.ts", []],
+      ]);
+    },
+    blame: async () => lines,
   };
   await w.restart();
-  assert.deepEqual((await suspects()).body, {
+  const found = {
     pulls: [
       { number: 5, lines: 9 },
       { number: 3, lines: 3 },
     ],
-  });
+  };
+  assert.deepEqual((await suspects()).body, found);
   assert.deepEqual((await f.show()).causes, []);
   // One that is merged is read from the default branch, even without its own commits.
-  const asked: string[][] = [];
-  w.services.git = {
-    ...git,
-    defaultBranch: async () => "origin/main",
-    landedIn: async () => "c".repeat(40),
-    writersOf: async (_, base, head) => {
-      asked.push([base, head]);
-      return [];
-    },
-  };
-  await w.restart();
-  const old = await w.get(`results/suspects?project=${w.project.id}&pull=99`);
-  assert.deepEqual([old.status, old.body], [200, { pulls: [] }]);
-  assert.deepEqual(asked, [["c".repeat(40) + "^", "c".repeat(40)]]);
-  w.services.git = {
-    ...git,
-    landedIn: async () => undefined,
-    writersOf: () => Promise.reject(Error("x")),
-  };
+  asked.length = 0;
+  const landed = land("Repair the tabs (#99)");
+  assert.deepEqual((await suspects(99)).body, found);
+  assert.deepEqual(asked, [[hand, landed]]);
+  w.services.git = { ...git, replacedIn: () => Promise.reject(Error("x")) };
   await w.restart();
   const failed = await suspects();
   assert.equal(failed.status, 409);
   assert.match(failed.body.error, /Enter the number yourself/);
+});
+
+test("A message to an agent from before the update counts for the bot of that agent", async (t) => {
+  const f = await start(t, { on: false });
+  const { w } = f;
+  const { requestId } = await w.launch({
+    ...w.approved(),
+    workflow: undefined,
+  });
+  const agent = w.agent(requestId);
+  w.pass(5);
+  w.end(agent);
+  w.pass(5);
+  await w.restart(() =>
+    w.sql("UPDATE resultSince SET at=?", new Date().toISOString()),
+  );
+  w.pass(5);
+  const message = w.approved({
+    ...{ existingAgentId: agent, account: undefined, bot: undefined },
+  });
+  await w.launch({ ...message, workflow: undefined });
+  await f.observe();
+  const { steps } = await f.show();
+  assert.deepEqual(
+    steps.map((s) => [s.id, s.botId]),
+    [[message.requestId, uuid(1)]],
+  );
+});
+
+test("What the owner judged apart keeps its importance when a later check puts it together", async (t) => {
+  const f = await judging(t);
+  const { w } = f;
+  const list = [
+    { ids: ["11"], value: "test" },
+    { ids: ["12"], value: "test" },
+  ];
+  await ask(w, { ...verdictOf(w, question), findings: list });
+  for (const [id, importance] of [
+    ["11", "none"],
+    ["12", "bug"],
+  ])
+    await f.tell({ type: "judge", pull: 7, id, importance });
+  w.sql(
+    "UPDATE resultJudgments SET problem='11' WHERE by=? AND id='12'",
+    "check",
+  );
+  assert.deepEqual(worth(await f.show()).slice(0, 2), [
+    ["none", "11", true],
+    ["bug", "11", true],
+  ]);
+  // Moving another one there changes none of them.
+  await f.tell({ type: "group", pull: 7, id: "13", with: "11" });
+  assert.deepEqual(worth(await f.show()), [
+    ["none", "11", true],
+    ["bug", "11", true],
+    ["none", "11", true],
+  ]);
+});
+
+test("The question of a final check waits for the owner until something happens to it", async (t) => {
+  const f = await judging(t);
+  const { w } = f;
+  await ask(w, verdictOf(w, question));
+  w.end(w.agent(checkers(w)[0].requestId));
+  await f.observe();
+  w.pass(45);
+  await f.observe();
+  const { asked, questions } = (await f.show()).works[0];
+  assert.equal(questions, 1);
+  assert.ok(asked >= 45 * minute && asked < 50 * minute, String(asked));
+  w.state.mergedAt = now();
+  w.state.pullState = "MERGED";
+  w.pass(30);
+  await f.observe();
+  const [work] = (await f.show()).works;
+  assert.deepEqual([work.questions, work.asked], [1, asked]);
+  assert.ok(work.waited.you >= work.asked);
+});
+
+test("The panel of a task gets only what is about it", async (t) => {
+  const f = await reviewing(t);
+  const { w, first, second } = f;
+  f.comment(by(first, 11));
+  await f.rest(w.agent(first), w.agent(second));
+  const all = await f.show();
+  const read = async (query: string) =>
+    results.parse(
+      (await w.get(`results?project=${w.project.id}&${query}`)).body,
+    );
+  const taskId = encodeURIComponent(all.works[0].taskId!);
+  for (const query of [`task=${taskId}&pulls=`, "pulls=7"]) {
+    const found = await read(query);
+    assert.deepEqual(
+      [found.findings, found.pulls, found.works],
+      [all.findings, all.pulls, all.works],
+    );
+    assert.equal(found.steps.length, all.steps.length, query);
+  }
+  const other = await read("task=example%2Fapp%236&pulls=8");
+  assert.deepEqual(
+    [other.findings, other.pulls, other.steps, other.works],
+    [[], [], [], []],
+  );
 });
 
 test("A review of the owner counts for its bot too, and one that posts nothing is private", async (t) => {

@@ -85,12 +85,12 @@ test("the reasons of the steps that did not start count the same steps as the to
       step("h", { ...skipped, use: "auto" }),
     ],
   });
-  assert.deepEqual(reasonsOf(results, botId, { days: 30 }), [
+  const { ends, left } = resultsOf(results, botId, { days: 30 });
+  assert.deepEqual(reasonsOf(left), [
     { end: "skipped", reason: "It is small.", count: 2 },
     { end: "skipped", reason: "It is text.", count: 1 },
     { end: "unstarted", reason: "No reason is known", count: 1 },
   ]);
-  const { ends } = resultsOf(results, botId, { days: 30 });
   assert.equal(ends.skipped, 3);
   assert.equal(ends.unstarted, 1);
 });

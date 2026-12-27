@@ -151,7 +151,6 @@ export async function world(
     inText: [] as string[],
     // What else GitHub says with the comments, and how often Ducky asked for them.
     texts: [] as NonNullable<Findings["texts"]>,
-    commits: [] as NonNullable<Findings["commits"]>,
     findingReads: 0,
     mergedAt: undefined as string | undefined,
     // The files that the pull request changes. GitHub can list less than it counts.
@@ -390,7 +389,7 @@ export async function world(
         head: state.pull!.headRefOid!,
         threads: structuredClone(state.threads),
         inText: state.inText,
-        ...{ texts: state.texts, commits: state.commits },
+        texts: state.texts,
         pull: {
           ...{ state: state.pullState, mergedAt: state.mergedAt },
           ...{ type: "feat" as const, lines: 120, files: 3 },

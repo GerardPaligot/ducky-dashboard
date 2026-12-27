@@ -507,21 +507,32 @@ export function createCosts(
         ),
       };
     },
-    // What each launch of these projects used, by request ID, as far as it was read. One
-    // that is missing here is unknown.
-    async ofLaunches(projectIds: string[]): Promise<Map<string, Cost>> {
+    // The bot of each launch of these projects, by request ID, and what it used, as far as
+    // it was read. Without a cost, it is unknown.
+    async ofLaunches(
+      projectIds: string[],
+      withCosts = true,
+    ): Promise<Map<string, { botId?: string; cost?: Cost }>> {
       const isWanted = (t: Turn) =>
         !t.chat && !!t.launch && projectIds.includes(t.projectId ?? "");
       const history = readHistory();
-      await prepare(isWanted, history);
+      if (withCosts) await prepare(isWanted, history);
       const spent = Map.groupBy(
-        spentOn(isWanted, history),
+        withCosts ? spentOn(isWanted, history) : [],
         (s) => s.turn.launch!,
       );
       return new Map(
-        [...spent].flatMap(([launch, spent]) =>
-          spent.some((s) => !s.cost) ? [] : [[launch, totalOf(spent)]],
-        ),
+        [...history.byAgent.values()].flat().flatMap((turn) => {
+          if (!isWanted(turn) || turn.step === "publish") return [];
+          const used = spent.get(turn.launch!);
+          const isKnown = used?.every((s) => s.cost);
+          return [
+            [
+              turn.launch!,
+              { botId: turn.botId, cost: isKnown ? totalOf(used!) : undefined },
+            ],
+          ];
+        }),
       );
     },
     // Notes the tasks whose pull request was merged, as `observe` found it.

@@ -5,19 +5,18 @@ import { projectCosts, taskCosts } from "../../shared/schema/costs.ts";
 import { read } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 
-// Reads costs again with each refresh of the page. The old ones stay meanwhile.
-function useCosts<Schema extends z.ZodType>(
-  about: "task" | "project",
-  ids: Record<string, string>,
+// Reads it again with each refresh of the page. The old answer stays meanwhile.
+export function useReadAgain<Schema extends z.ZodType>(
+  queryKey: string[],
+  address: string,
   schema: Schema,
+  failure: string,
 ) {
   const { readAt } = useDucky();
-  const address = `/api/costs/${about}?` + new URLSearchParams(ids);
   const query = useQuery<z.infer<Schema>>({
-    queryKey: ["costs", address],
+    queryKey: [...queryKey, address],
     retry: false,
-    queryFn: ({ signal }) =>
-      read(address, schema, { signal, failure: "Cannot read the costs." }),
+    queryFn: ({ signal }) => read(address, schema, { signal, failure }),
   });
   const { refetch } = query;
   useEffect(() => {
@@ -26,6 +25,18 @@ function useCosts<Schema extends z.ZodType>(
   }, [readAt]);
   return query;
 }
+
+const useCosts = <Schema extends z.ZodType>(
+  about: "task" | "project",
+  ids: Record<string, string>,
+  schema: Schema,
+) =>
+  useReadAgain(
+    ["costs"],
+    `/api/costs/${about}?` + new URLSearchParams(ids),
+    schema,
+    "Cannot read the costs.",
+  );
 
 export const useTaskCosts = (project: string, task: string) =>
   useCosts("task", { project, task }, taskCosts);

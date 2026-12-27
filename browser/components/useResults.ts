@@ -1,9 +1,8 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { type About } from "../../shared/results.ts";
 import {
   results,
   suspects,
-  type Results,
   type ResultsRequest,
   type Suspects,
 } from "../../shared/schema/results.ts";
@@ -11,28 +10,23 @@ import { client } from "../lib/client.ts";
 import { read, send } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useGone } from "../lib/gone.ts";
+import { useReadAgain } from "./useCosts.ts";
 
 const address = (path: string, query: Record<string, string>) =>
   path + "?" + new URLSearchParams(query);
 
-// Reads them again with each refresh of the page. The old ones stay meanwhile.
-export function useResults(project: string) {
-  const { readAt } = useDucky();
-  const query = useQuery<Results>({
-    queryKey: ["results", project],
-    retry: false,
-    queryFn: ({ signal }) =>
-      read(address("/api/results", { project }), results, {
-        signal,
-        failure: "Cannot read the results.",
-      }),
-  });
-  const { refetch } = query;
-  useEffect(() => {
-    void refetch({ cancelRefetch: false });
-  }, [readAt]);
-  return query;
-}
+// Of the whole project, or only of a task and some pull requests.
+export const useResults = (project: string, about?: About) =>
+  useReadAgain(
+    ["results", project],
+    address("/api/results", {
+      project,
+      ...(about?.taskId && { task: about.taskId }),
+      ...(about && { pulls: about.pulls.join() }),
+    }),
+    results,
+    "Cannot read the results.",
+  );
 
 export const useSuspects = (project: string, pull?: number) =>
   useQuery<Suspects>({

@@ -211,6 +211,7 @@ const past = Array.from({ length: 57 }, (_, i): Work => {
       ...{ taskId: `${repository}#${1000 + number}`, pull: number },
       ...{ sentBack: i % 4 === 1 ? 1 : 0, conflicts: i % 6 === 2 ? 1 : 0 },
       ...{ questions: i % 5 === 3 ? 1 : 0, changes: i % 9 === 4 ? 1 : 0 },
+      asked: i % 5 === 3 ? 12 * minute : 0,
       waited: {
         ...{ place: (i % 4) * minute, ci: (5 + (i % 6)) * minute },
         you: (35 + ((i * 17) % 160)) * minute,
@@ -295,6 +296,7 @@ const recent = runs.map((run, i): Work => {
       ...{ pull: number, startedAt: run.createdAt },
       sentBack: [96, 97].includes(number) ? 1 : 0,
       ...{ conflicts: 0, questions: question ? 1 : 0, changes: 0 },
+      asked: question * minute,
       waited: {
         ...{ place: 2 * minute, ci: 9 * minute },
         you: (question || 25) * minute,

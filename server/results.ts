@@ -22,15 +22,22 @@ import {
 } from "../shared/schema/results.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type Run, type StepId } from "../shared/schema/workflows.ts";
-import { isReview } from "../shared/results.ts";
+import {
+  firstOf,
+  isAbout,
+  isReview,
+  problemOf,
+  regroup,
+  type About,
+} from "../shared/results.ts";
 import { testsProduct } from "../shared/testing.ts";
 import { type createCosts } from "./costs.ts";
 import { stampOf } from "./findings.ts";
-import { pullIn } from "./git.ts";
 import { ok, refuse, type Answer } from "./route.ts";
 import { type Services } from "./services.ts";
 import { inBatches, quietly } from "./sources/cache.ts";
 import { type Stores } from "./storage/index.ts";
+import { landingOf, writersOf } from "./suspects.ts";
 import { type Judgment, type SavedFinding } from "./storage/results.ts";
 import { type Move } from "./storage/workflows.ts";
 
@@ -56,17 +63,11 @@ const fateOf = ({ answered, fix, resolved }: Thread): Fate =>
   fix ? "fixed" : answered ? "refused" : resolved ? "closed" : "open";
 
 // What Ducky keeps of the findings that GitHub has now.
-function toSave({ commits = [], texts = [], threads }: Findings) {
+function toSave({ texts = [], threads }: Findings) {
   const threaded = threads.flatMap((thread): SavedFinding[] => {
     const { at, fix, id, launch } = thread;
     if (!at) return [];
-    const commit = fix ? commits.find((c) => c.id.startsWith(fix)) : undefined;
-    return [
-      {
-        ...{ id: String(id), at, launch, fate: fateOf(thread) },
-        ...{ commit: commit ? commit.id : fix, lines: commit?.lines },
-      },
-    ];
+    return [{ id: String(id), at, launch, fate: fateOf(thread), commit: fix }];
   });
   return [
     ...threaded,
@@ -107,7 +108,11 @@ function settledOf(judgments: Judgment[]) {
         return group.map((r) => [
           r.id,
           {
-            importance: (r.byItself ? chosen : importance) ?? undefined,
+            // A later check can put together what the owner judged apart.
+            importance:
+              r.you?.importance ??
+              (r.byItself ? chosen : importance) ??
+              undefined,
             problem: r.problem ?? undefined,
             byYou: !!chosen || !!r.you?.problem,
           },
@@ -172,28 +177,44 @@ export function createResults(
         (a) => a.createdAt >= results.since && !chatJobs.includes(a.profile),
       );
 
-  function see(
+  // `root` is a checkout of its repository.
+  async function see(
     url: string,
+    root: string,
     found: Findings,
     stamp = results.pull(url)?.stamp ?? "",
   ) {
     const { base, state = "OPEN", ...pull } = found.pull ?? {};
-    const known = new Map(results.findings(url).map((f) => [f.id, f]));
+    const known = results.findings(url);
+    const findings = toSave(found).filter((f) => f.at >= results.since);
+    // The agents of this Mac made these commits, so Git has their size here. What was read
+    // stays, because a rebase can take the commit away.
+    const sizes = new Map<string, { id: string; lines?: number }>();
+    for (const { commit } of findings) {
+      if (!commit || sizes.has(commit)) continue;
+      const read = known.find(
+        (f) => f.lines !== undefined && f.commit?.startsWith(commit),
+      );
+      sizes.set(
+        commit,
+        read
+          ? { id: read.commit!, lines: read.lines }
+          : await services.git
+              .sizeOf(root, commit)
+              .catch(() => ({ id: commit })),
+      );
+    }
+    if (closed) return;
     results.savePull(
       url,
       {
         ...{ ...pull, base, stamp },
         state: state.toLowerCase() as Lowercase<typeof state>,
       },
-      toSave(found)
-        .filter((f) => f.at >= results.since)
-        .map((f) => {
-          // GitHub does not list a commit any more after a rebase.
-          const before = known.get(f.id);
-          return !f.lines && f.commit && before?.commit?.startsWith(f.commit)
-            ? { ...f, commit: before.commit, lines: before.lines }
-            : f;
-        }),
+      findings.map((f) => {
+        const size = f.commit && sizes.get(f.commit);
+        return size ? { ...f, commit: size.id, lines: size.lines } : f;
+      }),
     );
   }
 
@@ -268,14 +289,20 @@ export function createResults(
   // Reads each pull request that changed, once. Nothing here asks for one that did not.
   async function notePulls(launches: Assignment[], data: Snapshot) {
     const linked = new Map(projects.list().map((p) => [p.id, p]));
-    const wanted = new Map<string, { repository: string; number: number }>();
+    const wanted = new Map<
+      string,
+      { repository: string; number: number; root: string }
+    >();
     for (const { projectId, number } of [
       ...workflows.pullsSince(results.since),
       ...launches.map((a) => ({ ...a, number: a.prNumber })),
     ]) {
-      const repository = linked.get(projectId)?.repository.toLowerCase();
+      const project = linked.get(projectId);
+      const repository = project?.repository.toLowerCase();
       if (repository && number)
-        wanted.set(urlOf(repository, number), { repository, number });
+        wanted.set(urlOf(repository, number), {
+          ...{ repository, number, root: project!.sourceId },
+        });
     }
     listed = new Map(data.prs.map((pr) => [pr.url.toLowerCase(), pr]));
     // The reviews that ended since the last read.
@@ -297,37 +324,41 @@ export function createResults(
     );
     const settle = (url: string) =>
       ended.get(url)?.forEach((a) => results.settle(a.requestId));
-    await inBatches([...wanted], async ([url, { number, repository }]) => {
-      const pr = listed.get(url);
-      const before = results.pull(url);
-      if (pr) {
-        tried.delete(url);
-        if (pr.ci === "failed" && pr.headRefOid)
-          results.fail(url, pr.headRefOid);
-        const stamp = stampOf(pr, data);
-        if (before?.stamp !== stamp || before.state !== "open") {
-          const found = await services
-            .readFindings(repository, number, stamp, quietly)
-            .catch(() => undefined);
-          if (!found || closed) return;
-          see(url, found, stamp);
+    await inBatches(
+      [...wanted],
+      async ([url, { number, repository, root }]) => {
+        const pr = listed.get(url);
+        const before = results.pull(url);
+        if (pr) {
+          tried.delete(url);
+          if (pr.ci === "failed" && pr.headRefOid)
+            results.fail(url, pr.headRefOid);
+          const stamp = stampOf(pr, data);
+          if (before?.stamp !== stamp || before.state !== "open") {
+            const found = await services
+              .readFindings(repository, number, stamp, quietly)
+              .catch(() => undefined);
+            if (!found || closed) return;
+            await see(url, root, found, stamp);
+          }
+          if (!data.errors.github) settle(url);
+          return;
         }
-        if (!data.errors.github) settle(url);
-        return;
-      }
-      // It was merged or closed, so this is the last time, unless a review ended since.
-      const isOver = before && before.state !== "open";
-      if (data.errors.github || (isOver && !ended.has(url)) || isLater(url))
-        return;
-      // The merge can have come just after an answer that is kept.
-      const found = await services
-        .readFindings(repository, number, "", "fresh")
-        .catch(() => undefined);
-      if (!found || closed) return;
-      see(url, found);
-      settle(url);
-      if (results.pull(url)?.state !== "open") tried.delete(url);
-    });
+        // It was merged or closed, so this is the last time, unless a review ended since.
+        const isOver = before && before.state !== "open";
+        if (data.errors.github || (isOver && !ended.has(url)) || isLater(url))
+          return;
+        // The merge can have come just after an answer that is kept.
+        const found = await services
+          .readFindings(repository, number, "", "fresh")
+          .catch(() => undefined);
+        if (!found || closed) return;
+        await see(url, root, found);
+        if (closed) return;
+        settle(url);
+        if (results.pull(url)?.state !== "open") tried.delete(url);
+      },
+    );
     for (const { dismissed, id, pull, state } of workflows.since(
       results.since,
     )) {
@@ -379,7 +410,9 @@ export function createResults(
 
   function show(
     { repository, sourceId }: DuckyProject,
-    costs: Map<string, Cost>,
+    // What the costs know of each launch.
+    known: Map<string, { botId?: string; cost?: Cost }>,
+    about?: About,
   ): Results {
     const now = Date.now();
     const own = projectsAt(sourceId);
@@ -395,6 +428,13 @@ export function createResults(
       a.createdAt < b.createdAt ? -1 : 1,
     );
     const launchOf = new Map(launches.map((a) => [a.requestId, a]));
+    const writers = new Map(
+      projects
+        .allAssignments()
+        .flatMap((a) =>
+          a.agentId && !a.existingAgentId ? [[a.agentId, a]] : [],
+        ),
+    );
     const asks = projects.allPublications();
     const numberOf = (a: Assignment, run?: Run) =>
       a.prNumber ??
@@ -415,15 +455,14 @@ export function createResults(
           ),
         0,
       );
-      // A message goes on with the bot and the model of its agent.
-      const writer = a.existingAgentId
-        ? launches.find((other) => other.agentId === a.existingAgentId)
-        : undefined;
+      // A message goes on with the model of its agent, which can be from before the update.
+      const writer = writers.get(a.existingAgentId ?? "");
       const { readyAt, waited } = waitOf(a, run);
       return {
         ...{ id: a.requestId, projectId: a.projectId, runId: run?.id },
         ...{ taskId: a.taskId ?? run?.taskId, pull, use: a.profile },
-        ...{ botId: a.botId ?? writer?.botId, provider: a.provider },
+        botId: a.botId ?? known.get(a.requestId)?.botId,
+        provider: a.provider,
         account: a.account,
         model: a.model ?? writer?.model,
         reasoning: a.reasoning ?? writer?.reasoning,
@@ -433,7 +472,7 @@ export function createResults(
           ? { reason: "Its tool did not start it." }
           : {
               startedAt: a.createdAt,
-              cost: { known: costs.get(a.requestId) },
+              cost: { known: known.get(a.requestId)?.cost },
             }),
       };
     });
@@ -531,6 +570,12 @@ export function createResults(
       if (run.pull) numbers.add(run.pull.number);
     }
 
+    const isAsked =
+      about &&
+      isAbout(about, [
+        ...steps,
+        ...runs.map((run) => ({ taskId: run.taskId, pull: run.pull?.number })),
+      ]);
     const pulls: Results["pulls"] = [];
     const findings: ResultFinding[] = [];
     const stepOfId = new Map(steps.map((s) => [s.id, s]));
@@ -538,7 +583,7 @@ export function createResults(
       const key = urlOf(repository, number);
       const url = `https://github.com/${repository}/pull/${number}`;
       const saved = results.pull(key);
-      if (!saved) continue;
+      if (!saved || (isAsked && !isAsked({ pull: number }))) continue;
       const { files, lines, mergedAt, state, type } = saved;
       pulls.push({
         ...{ number, url, state, mergedAt, type, lines, files },
@@ -602,13 +647,24 @@ export function createResults(
       const last = all.at(-1);
       if (merged && last?.kind === "over" && all.at(-2)?.kind === "you")
         holds.push({ kind: "you", from: Date.parse(last.at), to: merged });
-      for (const { endedAt, id } of own)
-        for (const q of questions.get(id) ?? [])
-          holds.push({
-            ...{ kind: "you", from: Date.parse(q.since) },
-            to: Math.min(until, ...timesOf(q.until, endedAt)),
-          });
-      const events = (run.checks ?? []).flatMap((c) => c.events);
+      const checks = run.checks ?? [];
+      const events = checks.flatMap((c) => c.events);
+      const over = !merged && last?.kind === "over" ? last.at : undefined;
+      // Those of the agents, then those after a final check, until something happens to it.
+      const asked: Hold[] = [
+        ...own.flatMap(({ endedAt, id }) =>
+          (questions.get(id) ?? []).map((q) => [q.since, q.until, endedAt]),
+        ),
+        ...checks.flatMap(({ answer, events }) =>
+          [
+            ...(answer?.kind === "ask" ? [answer.at] : []),
+            ...events.flatMap((e) => (e.kind === "asked" ? [e.at] : [])),
+          ].map((at) => [at, events.find((e) => e.at > at)?.at, over]),
+        ),
+      ].map(([since, ...ends]) => ({
+        ...{ kind: "you", from: Date.parse(since!) },
+        to: Math.min(until, ...timesOf(...ends)),
+      }));
       const sent = events.filter((e) => e.kind === "sent");
       const byOwner = launches.filter(
         (a) =>
@@ -621,34 +677,22 @@ export function createResults(
       return {
         ...{ id: run.id, projectId: run.projectId, taskId: run.taskId },
         ...{ pull: run.pull?.number, startedAt: run.createdAt },
-        waited: lengthOf(holds),
+        waited: lengthOf([...holds, ...asked]),
+        asked: lengthOf(asked).you,
         sentBack: sent.length - words,
         conflicts: (run.next.conflicts?.requestIds ?? []).filter((id) =>
           launchOf.has(id),
         ).length,
-        questions:
-          own.reduce((n, s) => n + (questions.get(s.id)?.length ?? 0), 0) +
-          events.filter((e) => e.kind === "asked").length,
+        questions: asked.length,
         changes: words + (run.pull ? byOwner.length : 0),
       };
     });
     return {
-      ...{ since: results.since, repository, steps, findings, pulls, works },
+      ...{ since: results.since, repository, findings, pulls },
+      steps: isAsked ? steps.filter(isAsked) : steps,
+      works: isAsked ? works.filter(isAsked) : works,
       causes: results.causes(sourceId),
     };
-  }
-
-  // The findings about the same problem as this one.
-  function groupOf(url: string, id: string) {
-    const settled = settledOf(results.judgments(url));
-    const problem = settled.get(id)?.problem;
-    const ids = problem
-      ? [...settled].flatMap(([other, s]) =>
-          s.problem === problem ? [other] : [],
-        )
-      : [id];
-    const [importance] = ids.flatMap((id) => settled.get(id)?.importance ?? []);
-    return { ids, importance };
   }
 
   const gone = () =>
@@ -658,14 +702,18 @@ export function createResults(
     judge,
     // What the final check has to judge. It reads GitHub, so that nothing is missing, unless
     // `stamp` says that the pull request did not change since the last time.
-    async toJudge(run: Run, repository: string, stamp?: string) {
+    async toJudge(
+      run: Run,
+      { repository, sourceId }: DuckyProject,
+      stamp?: string,
+    ) {
       const { number, url } = run.pull!;
       const key = url.toLowerCase();
       if (!stamp || results.pull(key)?.stamp !== stamp) {
         const found = await services.readFindings(
           ...([repository, number, "", "fresh"] as const),
         );
-        see(key, found, stamp);
+        await see(key, sourceId, found, stamp);
       }
       return results.findings(key).flatMap(({ id, launch, review }) => {
         const use = launch && projects.assignment(launch)?.profile;
@@ -696,9 +744,10 @@ export function createResults(
       return looking;
     },
     noted: () => looking ?? Promise.resolve(),
-    async show(project: DuckyProject): Promise<Results> {
+    // Of the whole project, or only of what is asked, then without its costs.
+    async show(project: DuckyProject, about?: About): Promise<Results> {
       const ids = projectsAt(project.sourceId).map((p) => p.id);
-      return show(project, await costEngine.ofLaunches(ids));
+      return show(project, await costEngine.ofLaunches(ids, !about), about);
     },
     // What the owner says about a finding, or about a problem.
     change(project: DuckyProject, request: ResultsRequest): Answer {
@@ -713,19 +762,22 @@ export function createResults(
       }
       const { id, pull } = request;
       const url = urlOf(project.repository, pull);
-      const known = new Set(results.findings(url).map((f) => f.id));
-      if (!known.has(id)) return gone();
-      const before = new Map(
-        results
-          .judgments(url)
-          .flatMap((j) => (j.by === "you" ? [[j.id, j]] : [])),
-      );
-      const { ids, importance: current = null } = groupOf(url, id);
+      const settled = settledOf(results.judgments(url));
+      const all = results
+        .findings(url)
+        .map(({ id }) => ({ id, ...settled.get(id) }));
+      const finding = all.find((f) => f.id === id);
+      if (!finding) return gone();
       if (request.type === "judge") {
         const { importance } = request;
+        const before = new Map(
+          results
+            .judgments(url)
+            .flatMap((j) => (j.by === "you" ? [[j.id, j]] : [])),
+        );
         results.choose(
           url,
-          ids.map((id) => ({
+          problemOf(all, finding).map(({ id }) => ({
             ...{ id, importance },
             problem: before.get(id)?.problem ?? null,
           })),
@@ -733,26 +785,14 @@ export function createResults(
         );
         return ok();
       }
-      const others = ids.filter((other) => other !== id);
-      const target = request.with;
-      if (target === id) return refuse(400, "Choose another finding.");
-      if (target && !known.has(target)) return gone();
-      if (target && others.includes(target)) return ok();
-      const group = target ? groupOf(url, target) : undefined;
-      const joined = [...(group?.ids ?? []), id];
-      // Each group keeps the importance that the page showed.
-      const rows = (ids: string[], importance: Judgment["importance"]) =>
-        ids.map((id) => ({
-          ...{ id, importance: before.get(id)?.importance ?? null },
-          problem: firstOf(ids),
-          ...(importance && { importance }),
-        }));
+      if (request.with === id) return refuse(400, "Choose another finding.");
+      const target = all.find((f) => f.id === request.with);
+      if (request.with && !target) return gone();
       results.choose(
         url,
-        [
-          ...rows(others, others.length ? current : null),
-          ...rows(joined, group?.importance ?? current),
-        ],
+        regroup(all, finding, target).map(
+          ({ id, importance = null, problem }) => ({ id, importance, problem }),
+        ),
         at,
       );
       return ok();
@@ -778,8 +818,9 @@ export function createResults(
         "Ducky cannot tell which pull requests changed these lines before. Enter the number yourself.",
       );
       const main = await git.defaultBranch(root).catch(() => null);
-      const landed =
-        main && (await git.landedIn(root, main, number).catch(() => undefined));
+      const landing =
+        main &&
+        (await landingOf(git, root, main, number).catch(() => undefined));
       const branches = author
         ? await git.branchesOf(root, launchBranch(author)).catch(() => [])
         : [];
@@ -791,20 +832,17 @@ export function createResults(
       ].filter((tip) => !!tip);
       // This Mac may not have the commits of some.
       const changes = [
-        ...(landed ? [[landed + "^", landed]] : []),
-        ...tips.flatMap((tip) => bases.map((base) => [base, tip])),
+        ...(landing ? [landing] : []),
+        ...tips.flatMap((head) =>
+          bases.map((base) => ({ base: base!, head: head! })),
+        ),
       ];
-      for (const [base, tip] of changes) {
-        const written = await git.writersOf(root, base!, tip!).catch(() => {});
+      for (const { base, head } of changes) {
+        const written = await writersOf(git, root, base, head).catch(() => {});
         if (!written) continue;
-        const lines = new Map<number, number>();
-        for (const { lines: more, title } of written) {
-          const other = pullIn(title);
-          if (other && other !== number)
-            lines.set(other, (lines.get(other) ?? 0) + more);
-        }
+        written.delete(number);
         return ok({
-          pulls: [...lines]
+          pulls: [...written]
             .map(([number, lines]) => ({ number, lines }))
             .sort((a, b) => b.lines - a.lines || b.number - a.number)
             .slice(0, 5),
@@ -817,10 +855,6 @@ export function createResults(
     },
   };
 }
-
-// The name of a problem: its oldest finding.
-const firstOf = (ids: string[]) =>
-  ids.toSorted((a, b) => parseFloat(a) - parseFloat(b) || (a < b ? -1 : 1))[0];
 
 // The step of the workflow that a launch belongs to.
 function stepOf({ requestId }: Assignment, run: Run): StepId | undefined {

@@ -1,3 +1,4 @@
+import { aboutIn } from "../../shared/results.ts";
 import { resultsRequest } from "../../shared/schema/results.ts";
 import { notInDucky } from "../messages.ts";
 import { ok, refuse, type Routes } from "../route.ts";
@@ -13,7 +14,7 @@ export const results: Routes = ({ projects, resultEngine }) => {
       async answer({ query }) {
         const project = linked(query.get("project"));
         if (!project) return refuse(404, notInDucky);
-        return ok(await resultEngine.show(project));
+        return ok(await resultEngine.show(project, aboutIn(query)));
       },
     },
     {

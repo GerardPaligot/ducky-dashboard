@@ -20,15 +20,6 @@ const once = z.object({
   deletions: z.number(),
   changedFiles: z.number(),
   baseRefOid: z.string(),
-  commits: z.object({
-    nodes: z.array(
-      z.object({
-        commit: z.object({
-          ...{ oid: z.string(), additions: z.number(), deletions: z.number() },
-        }),
-      }),
-    ),
-  }),
   reviews: z.object({
     nodes: z.array(
       z.object({
@@ -44,7 +35,7 @@ const once = z.object({
 });
 
 const onceFields =
-  "state mergedAt title additions deletions changedFiles baseRefOid commits(last: 100) { nodes { commit { oid additions deletions } } } reviews(last: 100) { nodes { fullDatabaseId submittedAt viewerDidAuthor body commit { oid } } } ";
+  "state mergedAt title additions deletions changedFiles baseRefOid reviews(last: 100) { nodes { fullDatabaseId submittedAt viewerDidAuthor body commit { oid } } } ";
 
 const answer = z.object({
   data: z.object({
@@ -102,7 +93,7 @@ export async function readThreads(
   if (!validRepository(repository)) throw Error("Invalid GitHub repository");
   const threads: Thread[] = [];
   const inText: string[] = [];
-  let more: Pick<Findings, "texts" | "pull" | "commits"> = {};
+  let more: Pick<Findings, "texts" | "pull"> = {};
   let head: string | undefined;
   let after = "";
   for (;;) {
@@ -134,10 +125,6 @@ export async function readThreads(
           files: first.changedFiles,
           base: first.baseRefOid,
         },
-        commits: first.commits.nodes.map(({ commit }) => ({
-          id: commit.oid,
-          lines: commit.additions + commit.deletions,
-        })),
       };
     }
     for (const { isResolved, comments } of pr.reviewThreads.nodes) {

@@ -1,11 +1,10 @@
-import { resultsOf, type BotResults } from "../../shared/results.ts";
+import { type BotResults } from "../../shared/results.ts";
 import { type Cost } from "../../shared/schema/costs.ts";
 import {
   type CausedItem,
   type ResultFinding,
   type Results,
   type ResultStep,
-  type StepEnd,
 } from "../../shared/schema/results.ts";
 import { costText, moneyText } from "./costs.ts";
 
@@ -52,33 +51,15 @@ export const perBugText = ({ cost, importance, perBug }: BotResults) =>
       ? "Unknown"
       : atLeast(cost, perBug);
 
-const neverStarted = ({ end }: ResultStep) =>
-  end === "skipped" || end === "unstarted";
-
-// Why steps of a bot did not start, the most frequent reason first. `resultsOf` counts
-// them, so that the same steps count as in the total.
-export function reasonsOf(
-  results: Results,
-  botId: string,
-  options: Parameters<typeof resultsOf>[2],
-): { end: StepEnd; reason: string; count: number }[] {
-  const left = results.steps.filter(
-    (s) => s.botId === botId && neverStarted(s),
-  );
-  return [...Map.groupBy(left, (s) => s.end + " " + s.reason).values()]
-    .map(([{ end, reason }]) => {
-      const steps = results.steps.filter(
-        (s) => !neverStarted(s) || (s.end === end && s.reason === reason),
-      );
-      const { ends } = resultsOf({ ...results, steps }, botId, options);
-      return {
-        ...{ end: end!, reason: reason ?? "No reason is known" },
-        count: ends[end!],
-      };
-    })
-    .filter(({ count }) => count > 0)
+// Why these steps did not start, the most frequent reason first.
+export const reasonsOf = (left: ResultStep[]) =>
+  [...Map.groupBy(left, (s) => s.end + " " + s.reason).values()]
+    .map((steps) => ({
+      end: steps[0].end!,
+      reason: steps[0].reason ?? "No reason is known",
+      count: steps.length,
+    }))
     .sort((a, b) => b.count - a.count);
-}
 
 // The findings about each problem, the first one first. One that nobody compared is alone.
 export const problemsIn = (findings: ResultFinding[]): ResultFinding[][] => [

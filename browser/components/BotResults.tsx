@@ -110,11 +110,10 @@ function Versions({
 function Numbers({ results, botId }: { results: Results; botId: string }) {
   const [days, setDays] = useState<ResultDays>(30);
   const [instructions, setInstructions] = useState<string>();
-  const options = { days, instructions };
-  const own = resultsOf(results, botId, options);
+  const own = resultsOf(results, botId, { days, instructions });
   const { causes, clean, cost, ends, pulls, unsure } = own;
   const reviews = reviewersIn(results).includes(botId);
-  const reasons = reasonsOf(results, botId, options);
+  const reasons = reasonsOf(own.left);
   const worked = pulls.length > 0 || stepEnd.options.some((end) => ends[end]);
   return (
     <>

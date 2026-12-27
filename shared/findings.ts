@@ -48,7 +48,6 @@ export type Findings = {
     // The commit of its base branch.
     base: string;
   };
-  commits?: { id: string; lines: number }[];
 };
 
 export const openThreads = ({ threads }: Findings) =>

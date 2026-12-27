@@ -146,6 +146,8 @@ export const resultWork = z.object({
   changes: count,
   // Until the merge, or until now. `you` also has the time of the questions.
   waited: waits,
+  // How long the questions alone waited.
+  asked: time,
 });
 
 export type ResultWork = z.infer<typeof resultWork>;

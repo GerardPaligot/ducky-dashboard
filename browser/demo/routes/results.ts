@@ -3,6 +3,12 @@ import {
   type ResultsRequest,
   type Suspects,
 } from "../../../shared/schema/results.ts";
+import {
+  aboutIn,
+  isAbout,
+  problemOf,
+  regroup,
+} from "../../../shared/results.ts";
 import { causeOf } from "../../lib/results.ts";
 import { empty, results as recorded, suspected } from "../data/results.ts";
 import { Refusal, type Call, type Route } from "../route.ts";
@@ -39,30 +45,36 @@ function after(old: Results, request: ResultsRequest): Results {
     old.findings.find((f) => f.pull === request.pull && f.id === id);
   const finding = find(request.id);
   if (!finding) throw new Refusal(404, "This finding is not recorded.");
-  if (request.type === "judge")
-    return {
-      ...old,
-      findings: old.findings.map((f) =>
-        f === finding ||
-        (f.pull === finding.pull && f.problem && f.problem === finding.problem)
-          ? { ...f, importance: request.importance, byYou: true }
-          : f,
-      ),
-    };
-  const target = find(request.with);
-  const problem = target?.problem ?? crypto.randomUUID();
+  const all = old.findings.filter((f) => f.pull === request.pull);
+  const target = find(request.type === "group" ? request.with : undefined);
+  const chosen = new Map(
+    (request.type === "judge"
+      ? problemOf(all, finding).map(({ id, problem }) => ({
+          ...{ id, problem, importance: request.importance },
+        }))
+      : regroup(all, finding, target)
+    ).map((f) => [f.id, f]),
+  );
   return {
     ...old,
     findings: old.findings.map((f) =>
-      f === finding
-        ? {
-            ...{ ...f, problem, byYou: true },
-            importance: target ? target.importance : f.importance,
-          }
-        : f === target
-          ? { ...f, problem }
-          : f,
+      f.pull === request.pull && chosen.has(f.id)
+        ? { ...f, ...chosen.get(f.id), byYou: true }
+        : f,
     ),
+  };
+}
+
+// As the server, which reads only what the panel of a task or of a pull request shows.
+function only(all: Results, query: URLSearchParams): Results {
+  const about = aboutIn(query);
+  if (!about) return all;
+  const { findings, steps, works } = all;
+  const isAsked = isAbout(about, [...steps, ...works]);
+  return {
+    ...{ ...all, steps: steps.filter(isAsked), works: works.filter(isAsked) },
+    findings: findings.filter(({ pull }) => isAsked({ pull })),
+    pulls: all.pulls.filter((p) => isAsked({ pull: p.number })),
   };
 }
 
@@ -70,7 +82,7 @@ export const results: Route[] = [
   {
     method: "GET",
     path: "/api/results",
-    answer: ({ query }) => resultsOf(query.get("project")!),
+    answer: ({ query }) => only(resultsOf(query.get("project")!), query),
   },
   {
     method: "GET",
