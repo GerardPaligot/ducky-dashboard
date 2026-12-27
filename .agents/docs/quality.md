@@ -30,11 +30,20 @@ CI runs every test, every proof, the types, the build and the format on each pul
    ```
 
 4. **If CI fails**, read the log and run only what failed. If that passes on the Mac or the cause is not clear, run everything: `npm run check -- all` and `npm run proof`. Fix the cause, run the short check, push and wait again. After two pushes that did not make CI pass, stop and say what fails.
-5. **If CI cannot run**, or gives no result 20 minutes after the push, run everything on the Mac and say so. This happens when no minutes are left, or when the pull request has conflicts.
+5. **If CI cannot run**, or gives no result 20 minutes after the push, run everything on the Mac and say so. This happens when the computer of CI is off, or when the pull request has conflicts.
 
 Push again only if you already have the permission to push to this branch. If you have no permission to push, end with the short check and say that CI did not run.
 
 **A reviewer** does not run everything again. Read the result of CI, and run only what you need to prove a finding.
+
+### Where CI runs
+
+CI runs on an Ubuntu computer of the owner, with three runners that have the label `ducky-ci`. They use no minutes of GitHub. Each runner does one job at a time, so a second pull request waits for the first.
+
+- **The computer must be on.** A job waits for it, and fails after 24 hours. To see the runners: `gh api "repos/{owner}/{repo}/actions/runners" --jq '.runners[] | .name + " " + .status'`.
+- **To use the machines of GitHub**, which count minutes, the owner runs `gh variable set CI_RUNNER --body ubuntu-24.04`. To return: `gh variable delete CI_RUNNER`. A run that already waits keeps its place: cancel it, then run it again.
+- **To install the runners again**, copy `deploy/ci-runner.sh` to the computer and run it there with `sudo` and a token. This gives a token for one hour: `gh api -X POST "repos/{owner}/{repo}/actions/runners/registration-token" --jq .token`.
+- **Keep this repository private.** CI runs the code of a pull request on that computer. Its account has no admin rights and cannot read the home folder of the owner.
 
 ### The short check
 
