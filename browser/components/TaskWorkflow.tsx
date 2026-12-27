@@ -23,6 +23,7 @@ import {
   authorName,
   canResume,
   canStop,
+  conflictsNote,
   needsLook,
   runLabel,
   stepNames,
@@ -181,6 +182,7 @@ function Run({ run, source }: { run: ShownRun; source?: Entry }) {
   const { tone, label, detail } = runLabel(run);
   const paused =
     !!data.plans?.paused && (detail === pausedNote || !!startsNext(run));
+  const conflicts = conflictsNote(run, data);
   return (
     <section className="task-workflow" aria-label="Workflow">
       <h3>Workflow</h3>
@@ -197,6 +199,11 @@ function Run({ run, source }: { run: ShownRun; source?: Entry }) {
         <p className="waiting">
           Planned starts are paused in <a href={pageHash("Agents")}>Agents</a>,
           so the next step does not start by itself.
+        </p>
+      )}
+      {conflicts && (
+        <p className={conflicts.you ? "waiting" : undefined}>
+          {conflicts.text}
         </p>
       )}
       <ol>

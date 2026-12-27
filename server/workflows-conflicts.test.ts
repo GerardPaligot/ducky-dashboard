@@ -8,6 +8,7 @@ import { type LaunchRequest } from "../shared/schema/launch.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import { type OrchestratorId } from "../shared/schema/tools.ts";
 import { type Workflow } from "../shared/schema/workflows.ts";
+import { conflictsNote } from "../shared/workflows.ts";
 import {
   backUp,
   backupFolder,
@@ -527,4 +528,56 @@ test("A resumed workflow still obeys the switch of its project", async (t) => {
   await w.observe();
   assert.equal(await w.at(), "waiting conflicts");
   assert.equal(w.state.started.length, before + 1);
+});
+
+test("Conflicts that come during the fix of the findings wait for its end, then they are solved", async (t) => {
+  const w = await world(t, { ...automatic, conflicts: uuid(4) });
+  const request = await w.reviewing({ conflicts: false, mine: true });
+  w.state.listed = true;
+  w.state.threads = [thread(501)];
+  w.end(review(request));
+  w.pass(3);
+  await w.observe();
+  assert.equal(await w.at(), "waiting fix");
+  const count = () => w.state.started.length + w.state.sent.length;
+  const before = count();
+  const { state } = await w.run();
+  const news = await w.news();
+  // The base branch got another change, so GitHub starts no CI for the next push.
+  conflict(w, { baseRefOid: base });
+  const says = async () => {
+    const data = await w.read();
+    return conflictsNote(data.workflows!.runs[0], data);
+  };
+  await w.observe();
+  await w.observe();
+  // The agent goes on alone, and nobody hears of the conflicts yet.
+  assert.equal(count(), before);
+  assert.deepEqual((await w.run()).state, state);
+  assert.deepEqual(await w.news(), news);
+  assert.deepEqual(await says(), {
+    text: "The pull request also has conflicts. Ducky fixes them after this step.",
+    you: false,
+  });
+  assert.equal(await pullNews(w), 0);
+
+  // The author pushed the fix, resolved the comment, and did not wait for CI.
+  w.pull({ headRefOid: "d".repeat(40) });
+  w.state.threads = [thread(501, { resolved: true })];
+  w.end(w.agent(request.requestId));
+  w.pass(3);
+  await w.observe();
+  assert.equal(await w.at(), "waiting conflicts");
+  assert.equal(count(), before + 1);
+  const [first] = request.workflow!.conflicts!.requestIds;
+  assert.equal(w.state.started.at(-1)!.requestId, first);
+  assert.match(w.state.started.at(-1)!.prompt, /at d{40}/);
+  assert.equal(await says(), undefined);
+  assert.doesNotMatch((await w.news()).join(), /workflow-ready/);
+
+  solve(w);
+  w.end(w.agent(first));
+  await w.observe();
+  assert.equal(await w.at(), "ready");
+  assert.equal(await says(), undefined);
 });

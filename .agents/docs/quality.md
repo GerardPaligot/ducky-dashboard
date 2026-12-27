@@ -24,13 +24,19 @@ CI runs every test, every proof, the types, the build and the format on each pul
 3. **After a push to a pull request**, wait for the result of CI before you end your turn. A commit that arrives during a review stops a workflow of Ducky.
 
    ```sh
-   gh run list --workflow CI --commit "$(git rev-parse HEAD)" --json databaseId,status,url
-   gh run watch <id> --interval 30 --exit-status > /dev/null
-   gh run view <id> --log-failed
+   npm run ci -- <number of the pull request>
    ```
 
+   This command always ends by itself, after about 20 minutes at most. If your tool stops a command earlier than that, run it in the background. It prints the link of the run and one sentence. Never say that CI is running without that link.
+   - **It passed** (exit code 0). Continue.
+   - **It failed** (1). Go to step 4.
+   - **It did not run because of conflicts** (2). Do not run everything on the Mac, because the fix of the conflicts runs the checks again. Do not solve the conflicts without a permission to do so. Finish what is left, such as the answers to the comments. Then end your turn, and say that CI did not run because of the conflicts.
+   - **It did not run, or gave no result** (2). Go to step 5.
+
+   Conflicts that come while CI runs change nothing: the command still waits for the result.
+
 4. **If CI fails**, read the log and run only what failed. If that passes on the Mac or the cause is not clear, run everything: `npm run check -- all` and `npm run proof`. Fix the cause, run the short check, push and wait again. After two pushes that did not make CI pass, stop and say what fails.
-5. **If CI cannot run**, or gives no result 20 minutes after the push, run everything on the Mac and say so. This happens when the computer of CI is off, or when the pull request has conflicts.
+5. **If CI cannot run**, or gives no result, run everything on the Mac and say so. This happens when the computer of CI is off, or when GitHub does not answer. It is not for a pull request with conflicts: see step 3.
 
 Push again only if you already have the permission to push to this branch. If you have no permission to push, end with the short check and say that CI did not run.
 

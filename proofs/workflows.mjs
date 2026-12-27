@@ -452,6 +452,40 @@ await proveDemo(async (demo) => {
   await button("Stop the workflow").click();
   await solver.getByText("Off", { exact: true }).waitFor();
   assert.equal(await button("Stop the workflow").count(), 0);
+
+  // One fixes its findings while its pull request has conflicts, and says who solves them.
+  const also = panel.getByText("The pull request also has conflicts.");
+  const solved = dialog.getByText("The workflow of its task solves them.");
+  await visit("projects/recipes/tasks/example%2Frecipes%2350");
+  await panel.getByText("Fixing the findings", { exact: true }).waitFor();
+  await also.waitFor();
+  assert.equal(
+    await also.innerText(),
+    "The pull request also has conflicts. Ducky fixes them after this step.",
+  );
+  await solved.waitFor();
+  await views("conflicts-later", dialog, panel);
+  // Without the workflow of the project, the owner has to do it.
+  await page.keyboard.press("Escape");
+  await tabs.getByText("Workflow").click();
+  await toggle.click();
+  await page.getByText("Workflow saved").waitFor();
+  await tabs.getByText("Tasks").click();
+  await map.getByText("Add a note to a recipe").first().click();
+  await also.waitFor();
+  assert.equal(
+    await also.innerText(),
+    "The pull request also has conflicts. No bot fixes them now, so you have to do it.",
+  );
+  assert.equal(await solved.count(), 0);
+  await dialog
+    .getByRole("button", { name: "Fix conflicts", exact: true })
+    .click({ trial: true });
+  await views("conflicts-by-hand", dialog, panel);
+  // A task whose conflicts are being solved has its own text.
+  await visit("projects/recipes/tasks/example%2Frecipes%2335");
+  await panel.getByText("Fixing conflicts", { exact: true }).waitFor();
+  assert.equal(await also.count(), 0);
   // The demo starts over.
   await visit("projects/recipes/tasks/example%2Frecipes%2334");
 
@@ -471,7 +505,7 @@ await proveDemo(async (demo) => {
     "Workflow stopped",
     "Ready for you",
     "Workflow stopped",
-    // The one whose conflicts are being solved needs nobody.
+    // The ones whose conflicts are being solved, or wait for the fix, need nobody.
     "Has conflicts",
     // The task that a planned agent waits for.
     "Ready to merge",

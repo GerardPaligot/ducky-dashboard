@@ -259,7 +259,7 @@ export function App() {
               )}
               {view.filter && filter.input}
             </div>
-            {project && <ProjectChats project={project} />}
+            {project && <ProjectChats project={project} covered={!!shown} />}
             {failed && (
               <div className="warning" role="alert">
                 Cannot refresh Ducky.{" "}

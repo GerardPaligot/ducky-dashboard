@@ -12,6 +12,7 @@ import { type Bot } from "./schema/bots.ts";
 import { type Commenter } from "./schema/comments.ts";
 import { reviewersName } from "./limits.ts";
 import {
+  conflictLimit,
   mostReviewers,
   type ApprovedLaunch,
   type Assignment,
@@ -443,47 +444,84 @@ export const lacksProject = ({
 }: Pick<ShownRun, "dismissed" | "state">) =>
   !dismissed && state.kind === "waiting" && state.project === "missing";
 
-// Whether a workflow takes care of the conflicts of this pull request, so they do not
-// need the owner. `data` is the overview.
-export function handlesConflicts(
-  pr: Pick<
-    PR,
-    "url" | "branch" | "isCrossRepository" | "draft" | "intoDefault"
-  >,
-  {
-    workflows,
-    projects,
-    plans,
-    fixes,
-  }: Pick<Snapshot, "workflows" | "projects" | "plans" | "fixes">,
-) {
-  const url = pr.url.toLowerCase();
-  const run = workflows?.runs.find(
+type Conflicted = Pick<
+  PR,
+  "url" | "branch" | "isCrossRepository" | "draft" | "intoDefault"
+>;
+
+type Watched = Pick<Snapshot, "workflows" | "projects" | "plans" | "fixes">;
+
+const isBeingFixed = (url: string, fixes: Watched["fixes"]) =>
+  !!fixes?.some(
+    (f) => f.url.toLowerCase() === url.toLowerCase() && f.state === "fixing",
+  );
+
+// The workflow that can fix the conflicts of this pull request.
+const solverOf = (pr: Conflicted, { workflows }: Watched) =>
+  workflows?.runs.find(
     (r) =>
       !r.dismissed &&
       r.conflicts &&
       // It keeps its pull request only once the author ended. Until then, only its own
       // branch leads to it.
       (r.pull
-        ? r.pull.url.toLowerCase() === url
+        ? r.pull.url.toLowerCase() === pr.url.toLowerCase()
         : pr.branch === launchBranch(r.id) && pr.isCrossRepository === false),
   );
+
+// Whether a workflow takes care of the conflicts of this pull request, so they do not
+// need the owner. `data` is the overview.
+export function handlesConflicts(pr: Conflicted, data: Watched) {
+  const run = solverOf(pr, data);
   if (!run || !(goesOn(run) || isWatching(run))) return false;
   const { state } = run;
   if (
     state.kind === "waiting" &&
     state.step === "conflicts" &&
-    fixes?.some((f) => f.url.toLowerCase() === url && f.state === "fixing")
+    isBeingFixed(pr.url, data.fixes)
   )
     return true;
-  const project = projects?.find((p) => p.id === run.projectId);
+  const project = data.projects?.find((p) => p.id === run.projectId);
   return (
     !!project &&
-    workflowOf(workflows?.saved, project.sourceId).on &&
-    !plans?.paused &&
+    workflowOf(data.workflows?.saved, project.sourceId).on &&
+    !data.plans?.paused &&
     !pr.draft &&
     pr.intoDefault !== false
   );
+}
+
+// Whether it also starts another fix. At its limit, it takes the conflicts once more,
+// only to stop and ask for the owner.
+export const solvesConflicts = (pr: Conflicted, data: Watched) =>
+  handlesConflicts(pr, data) &&
+  solverOf(pr, data)!.conflicts!.requestIds.length < conflictLimit;
+
+// What the task says about conflicts that came during a review or a fix, which goes on.
+// `you` is set when nobody else fixes them. `data` is the overview.
+export function conflictsNote(
+  { pull, state, steps }: Pick<ShownRun, "pull" | "state" | "steps">,
+  data: Watched & Pick<Snapshot, "prs">,
+): { text: string; you: boolean } | undefined {
+  if (!pull || state.kind !== "waiting") return;
+  // Conflicts from before the first review are solved before it starts.
+  const reviewing =
+    state.step === "review" &&
+    steps.some((s) => s.review && s.review !== "waiting");
+  if (state.step !== "fix" && !reviewing) return;
+  const url = pull.url.toLowerCase();
+  const pr = data.prs.find((p) => p.url.toLowerCase() === url);
+  if (!pr?.conflicts || pr.conflictsUnsure || isBeingFixed(url, data.fixes))
+    return;
+  const you = !solvesConflicts(pr, data);
+  return {
+    text:
+      "The pull request also has conflicts. " +
+      (you
+        ? "No bot fixes them now, so you have to do it."
+        : "Ducky fixes them after this step."),
+    you,
+  };
 }
 
 // The next step can start, or runs, without the owner.

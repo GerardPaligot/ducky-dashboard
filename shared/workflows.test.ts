@@ -8,6 +8,8 @@ import {
   worktreeBlank,
 } from "./launch.ts";
 import { type Bot } from "./schema/bots.ts";
+import { type PR } from "./schema/pulls.ts";
+import { type Snapshot } from "./schema/snapshot.ts";
 import { profiles } from "./schema/profiles.ts";
 import {
   approvedLaunch,
@@ -23,6 +25,7 @@ import {
   botsAt,
   canFollow,
   canShare,
+  conflictsNote,
   fillBlanks,
   firstWorkflow,
   followedAs,
@@ -30,6 +33,7 @@ import {
   noPlace,
   runLabel,
   settledSteps,
+  solvesConflicts,
   startsNext,
   stepsAfter,
   stepState,
@@ -553,4 +557,92 @@ test("A task knows the step that starts next without the owner", () => {
     next({ kind: "ready", at: "2026-01-01T00:00:00.000Z" }),
     undefined,
   );
+});
+
+test("A task says who solves the conflicts that come during its review or its fix", () => {
+  const url = "https://github.com/example/app/pull/13";
+  const pr: PR = {
+    ...{ number: 13, title: "Title", url, branch: "topic" },
+    ...{ review: "unknown", conflicts: true },
+  };
+  const fixing = { kind: "waiting", step: "fix" } as const;
+  const reviewing = { kind: "waiting", step: "review" } as const;
+  const { steps } = shown(reviewing);
+  const run: ShownRun = {
+    ...shown(fixing),
+    pull: { number: 13, url },
+    conflicts: { by: solver.id, requestIds: [] },
+  };
+  const note = (
+    more: Partial<ShownRun> = {},
+    data: Partial<Snapshot> = {},
+    pull: Partial<PR> = {},
+  ) => {
+    const mine = { ...run, ...more };
+    const all: Snapshot = {
+      ...{ agents: [], errors: {}, issues: [], tasks: [], projects: [project] },
+      prs: [{ ...pr, ...pull }],
+      workflows: { saved: [saved()], runs: [mine] },
+      ...data,
+    };
+    const said = conflictsNote(mine, all);
+    // The button that fixes them says the same.
+    if (said) assert.equal(said.you, !solvesConflicts(all.prs[0], all));
+    return said;
+  };
+  const ducky = {
+    text: "The pull request also has conflicts. Ducky fixes them after this step.",
+    you: false,
+  };
+  const owner = {
+    text: "The pull request also has conflicts. No bot fixes them now, so you have to do it.",
+    you: true,
+  };
+  assert.deepEqual(note(), ducky);
+  const byAuthor = { by: "author" as const, requestIds: [uuid(24), uuid(25)] };
+  assert.deepEqual(note({ conflicts: byAuthor }), ducky);
+  // GitHub and Ducky can write the address in another way.
+  assert.deepEqual(note({}, {}, { url: url.toUpperCase() }), ducky);
+
+  // Nobody else does it.
+  const limit = { by: solver.id, requestIds: ids.conflicts };
+  const off = { saved: [saved({ on: false })], runs: [run] };
+  for (const said of [
+    note({ conflicts: undefined }),
+    note({ conflicts: limit }),
+    note({}, { workflows: off }),
+    note({}, { plans: { paused: true, list: [] } }),
+    note({}, {}, { draft: true }),
+    note({ state: { ...fixing, you: true } }),
+  ])
+    assert.deepEqual(said, owner);
+
+  // A review counts once one of its reviewers started.
+  assert.deepEqual(note({ state: reviewing }), ducky);
+  const review = (...states: ShownRun["steps"][number]["review"][]) =>
+    note({
+      state: reviewing,
+      steps: states.map((review) => ({ ...steps[2], review })),
+    });
+  assert.equal(review("waiting", "waiting"), undefined);
+  assert.deepEqual(review("waiting", "done"), ducky);
+
+  // They are solved, GitHub has not decided, or an agent solves them already.
+  assert.equal(note({}, {}, { conflicts: false }), undefined);
+  assert.equal(note({}, {}, { conflicts: undefined }), undefined);
+  assert.equal(note({}, {}, { conflictsUnsure: true }), undefined);
+  assert.equal(note({}, { prs: [] }), undefined);
+  assert.equal(note({ pull: undefined }), undefined);
+  const fix = { url, agentId: "a" };
+  assert.equal(note({}, { fixes: [{ ...fix, state: "fixing" }] }), undefined);
+  assert.ok(note({}, { fixes: [{ ...fix, state: "remain" }] }));
+
+  // The other steps and states have their own text.
+  for (const state of [
+    { kind: "waiting", step: "open" },
+    { kind: "waiting", step: "conflicts" },
+    { kind: "stopped", step: "fix", reason: "No." },
+    { kind: "ready", at: "2026-01-01T00:00:00.000Z" },
+  ] as const)
+    assert.equal(note({ state }), undefined);
 });

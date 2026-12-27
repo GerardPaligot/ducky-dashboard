@@ -218,6 +218,13 @@ const stages: {
     },
     reviewed: [],
   },
+  {
+    id: "10000000-0000-4000-8000-000000000008",
+    task: task(50, "Add a note to a recipe"),
+    pull: 49,
+    state: { kind: "waiting", step: "fix" },
+    reviewed: ["done", "done"],
+  },
 ];
 
 // Each one has a design, in `designs.ts`.
@@ -247,9 +254,9 @@ export const prs = stages.map(({ task, pull }): PR => ({
   checks: [{ name: "Unit tests", status: "passed" }],
   review: "pending",
   mine: true,
-  conflicts: pull === 45 || pull === 47,
+  conflicts: [45, 47, 49].includes(pull),
   mergeState: "approval",
-  unresolved: pull === 43 ? 1 : 0,
+  unresolved: { 43: 1, 49: 2 }[pull] ?? 0,
   updatedAt: ago(15),
 }));
 
@@ -259,6 +266,13 @@ export const threads: Record<string, Thread[]> = {
     resolved,
     comments: 2,
     answered: true,
+    robot: true,
+  })),
+  [link(49)]: [711, 712].map((id) => ({
+    id,
+    resolved: false,
+    comments: 1,
+    answered: false,
     robot: true,
   })),
 };
@@ -361,9 +375,30 @@ const workers = stages.flatMap(({ id, task, pull, reviewed, apart, solving }) =>
   }),
 );
 
-export const agents: Agent[] = workers.map((w) => w.agent);
+// The author of the last one fixes its findings. The owner sent them, so Ducky did not
+// start that work, and it takes no place.
+const fixer = workers.find((w) => w.run === stages.at(-1)!.id)!;
+const send: Assignment = {
+  ...fixer.assignment,
+  ...{ requestId: crypto.randomUUID(), botId: undefined, createdAt: ago(8) },
+  ...{ profile: "findings-fixer", existingAgentId: fixer.agent.id },
+  ...{ prNumber: 49, revision: commitId("c049") },
+  findings: threads[link(49)].map(({ id, comments }) => ({ id, comments })),
+};
 
-export const assignments: Assignment[] = workers.map((w) => w.assignment);
+export const agents: Agent[] = workers.map(({ agent }) =>
+  agent.id === fixer.agent.id
+    ? {
+        ...{ ...agent, status: "running", unread: false, updatedAt: ago(2) },
+        stage: "Fixing the findings",
+      }
+    : agent,
+);
+
+export const assignments: Assignment[] = [
+  ...workers.map((w) => w.assignment),
+  send,
+];
 
 // The worktrees of these agents, for the page that cleans them.
 export const worktrees = stages.flatMap(({ task, pull }) => {
@@ -441,7 +476,11 @@ export const workflows: NonNullable<Snapshot["workflows"]> = {
               : ("done" as const),
         };
       }),
-      { id: "fix", by: "author", requestId: crypto.randomUUID() },
+      {
+        id: "fix",
+        by: "author",
+        requestId: id === fixer.run ? send.requestId : crypto.randomUUID(),
+      },
     ],
   })),
 };
