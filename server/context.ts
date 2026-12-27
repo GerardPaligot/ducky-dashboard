@@ -46,6 +46,7 @@ export function createContext(
     plans,
     projects,
     roadmaps,
+    rules,
     tools,
     workflows,
   } = stores;
@@ -227,6 +228,7 @@ export function createContext(
       plans,
       roadmaps,
       workflows,
+      rules,
       designs,
       slots,
       agents.linkedAgents,

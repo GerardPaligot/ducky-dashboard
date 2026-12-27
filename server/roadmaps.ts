@@ -232,7 +232,7 @@ export function createRoadmaps(
     catalog: Catalog,
   ) => Promise<Snapshot>,
 ) {
-  const { bots, designs, plans, projects, roadmaps, workflows } = stores;
+  const { bots, designs, plans, projects, roadmaps, rules, workflows } = stores;
   const checkedAt = new Map<string, number>();
 
   const inTurn = <T>(projectId: string, work: () => Promise<T>) =>
@@ -241,13 +241,14 @@ export function createRoadmaps(
   const start = (
     value: ApprovedLaunch,
     catalog: Catalog,
-    how: Parameters<typeof launch>[9],
+    how: Parameters<typeof launch>[10],
   ) =>
     launch(
       services,
       projects,
       bots,
       workflows,
+      rules,
       designs,
       catalog,
       directory,

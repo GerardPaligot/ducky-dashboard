@@ -1,7 +1,12 @@
+import { z } from "zod";
 import { accountId } from "../../shared/schema/accounts.ts";
+import { always } from "../../shared/schema/launch.ts";
 import { orchestratorId, provider } from "../../shared/schema/tools.ts";
 import { launch as start } from "../launch.ts";
 import { ok, refuse, type Routes } from "../route.ts";
+
+// `launch` checks the rest.
+const withAlways = z.looseObject({ always });
 
 export const launch: Routes = ({
   bots,
@@ -9,6 +14,7 @@ export const launch: Routes = ({
   directory,
   projectSnapshot,
   projects,
+  rules,
   services,
   workflows,
 }) => [
@@ -35,17 +41,22 @@ export const launch: Routes = ({
     path: "/api/launch",
     async answer({ value }) {
       const askedAt = new Date().toISOString();
+      const parsed = withAlways.safeParse(value);
+      if (!parsed.success)
+        return refuse(400, "Check the launch options and instructions.");
+      const { always, ...request } = parsed.data;
       return start(
         services,
         projects,
         bots,
         workflows,
+        rules,
         designs,
         await directory(),
         directory,
         projectSnapshot,
-        value,
-        { askedAt },
+        request,
+        { askedAt, always },
       );
     },
   },

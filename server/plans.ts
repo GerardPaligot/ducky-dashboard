@@ -45,6 +45,7 @@ import { type Bots } from "./storage/bots.ts";
 import { type Designs } from "./storage/designs.ts";
 import { type Plans } from "./storage/plans.ts";
 import { type Roadmaps } from "./storage/roadmaps.ts";
+import { type Rules } from "./storage/rules.ts";
 import { type Workflows } from "./storage/workflows.ts";
 import { alone } from "./worktrees.ts";
 
@@ -97,6 +98,7 @@ export function createPlanner(
   plans: Plans,
   roadmaps: Roadmaps,
   workflows: Workflows,
+  rules: Rules,
   designs: Designs,
   slots: Slots,
   linkedAgents: Agents["linkedAgents"],
@@ -147,6 +149,7 @@ export function createPlanner(
       projects,
       bots,
       workflows,
+      rules,
       designs,
       catalog,
       directory,
@@ -555,7 +558,7 @@ export function createPlanner(
       // Two new worktrees at once can fail on the lock of the Git config.
       const { status, body } = await alone("start " + project.sourceId, () =>
         start(plan.request, catalog, {
-          planned: true,
+          ...{ planned: true, always: plan.always },
           asApproved: plan.asApproved,
           approvedBot: true,
           approvedSteps: true,
@@ -594,6 +597,7 @@ export function createPlanner(
 
   async function create({
     request,
+    always,
     condition,
     replaces,
   }: Extract<PlanRequest, { type: "create" }>) {
@@ -620,8 +624,8 @@ export function createPlanner(
     // The answer to an earlier request may have been lost.
     const same = plans.get(id);
     if (same)
-      return JSON.stringify([same.request, same.condition]) ===
-        JSON.stringify([request, condition])
+      return JSON.stringify([same.request, same.condition, same.always]) ===
+        JSON.stringify([request, condition, always])
         ? { status: 200, body: { ok: true } }
         : failure(409, "This launch ID was already used.");
     if (projects.assignment(id))
@@ -695,6 +699,7 @@ export function createPlanner(
         condition,
         awaitedIn,
         request,
+        always,
         // The list can miss a task that the pull request names.
         taskIds: pr && [
           ...new Set([
@@ -735,7 +740,7 @@ export function createPlanner(
           asApproved: true,
           approvedBot: true,
           approvedSteps: true,
-          askedAt,
+          ...{ always: plan.always, askedAt },
           gate: () => (plans.get(id) ? undefined : "This plan was cancelled."),
         }),
       );

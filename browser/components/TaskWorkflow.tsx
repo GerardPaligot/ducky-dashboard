@@ -23,6 +23,7 @@ import {
 import {
   authorName,
   canResume,
+  canReview,
   canStop,
   conflictsNote,
   needsLook,
@@ -59,6 +60,7 @@ const reviews = {
   done: { ...states.done, label: "Finished" },
   failed: { icon: CircleX, tone: "failed", label: "Failed" },
   unsure: { icon: CirclePause, tone: "waiting", label: "Check its agent" },
+  skipped: states.skipped,
 };
 
 function stateOf(run: ShownRun, { id, review }: ShownRun["steps"][number]) {
@@ -66,6 +68,8 @@ function stateOf(run: ShownRun, { id, review }: ShownRun["steps"][number]) {
   if (id === "final" && mergerOf(run)) return states.done;
   if (id === "final" && finalAnswer(run)?.kind === "asks")
     return { ...states.stopped, label: "Asks you" };
+  // Whatever became of the task.
+  if (review === "skipped") return reviews.skipped;
   const became = stepState(run, id);
   if (review && ["now", "stopped"].includes(became)) {
     if (review !== "waiting") return reviews[review];
@@ -206,6 +210,7 @@ function Run({ run, source }: { run: ShownRun; source?: Entry }) {
   const paused =
     !!data.plans?.paused && (detail === pausedNote || !!startsNext(run));
   const conflicts = conflictsNote(run, data);
+  const nameOf = (id?: string) => data.bots?.find((b) => b.id === id)?.name;
   return (
     <section
       className="task-workflow"
@@ -248,7 +253,7 @@ function Run({ run, source }: { run: ShownRun; source?: Entry }) {
       <Decision run={run} source={source} change={change} />
       <ol>
         {run.steps.map((step) => {
-          const { id, by, requestId, review } = step;
+          const { id, by, reason, requestId, review } = step;
           const { icon: Icon, tone, label } = stateOf(run, step);
           return (
             <li key={requestId ?? id}>
@@ -259,6 +264,22 @@ function Run({ run, source }: { run: ShownRun; source?: Entry }) {
                   <StepBot by={by} />
                 </small>
                 {review && <Place requestId={requestId} />}
+                {reason && <small>Skipped: {reason}</small>}
+                {reason && requestId && canReview(run) && (
+                  <button
+                    className="secondary"
+                    aria-label={
+                      "Start it anyway: " + (nameOf(by) ?? "reviewer")
+                    }
+                    disabled={change.busy}
+                    onClick={() =>
+                      change.act({ type: "review", id: run.id, requestId })
+                    }
+                  >
+                    <Play />
+                    Start it anyway
+                  </button>
+                )}
                 {id === "final" && run.byYou && (
                   <small>You merge this one yourself.</small>
                 )}

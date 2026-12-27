@@ -9,6 +9,7 @@ import {
 } from "./checks.ts";
 import { nextSteps, reviewersOf } from "./launch.ts";
 import { queue } from "./limits.ts";
+import { reviewRule, rule } from "./rules.ts";
 import { taskId } from "./tasks.ts";
 
 // What starts a bot. Each one is a line of `triggers` in `shared/workflows.ts`.
@@ -102,8 +103,13 @@ const reviewed = z.object({
 
 export type Reviewed = z.infer<typeof reviewed>;
 
-// `waiting` until it starts.
-const reviewState = z.enum(["waiting", "working", ...reviewEnd.options]);
+// `waiting` until it starts. `skipped` when its rule says that the change does not need it.
+const reviewState = z.enum([
+  "waiting",
+  "working",
+  "skipped",
+  ...reviewEnd.options,
+]);
 
 export type ReviewState = z.infer<typeof reviewState>;
 
@@ -134,6 +140,21 @@ export const run = z.object({
   done: z.array(stepId).optional(),
   // The reviewers that ended, by the request ID of their launch.
   reviews: z.record(z.uuid(), reviewed).optional(),
+  // When a reviewer is needed, as the project said at the start of the task. By request
+  // ID, like the next two. An older release drops them, and then starts every reviewer.
+  rules: z.record(z.uuid(), rule).optional(),
+  // Why a reviewer does not start on this commit. Without a rule that skips one, it is
+  // only the proof that Ducky looked.
+  skipped: z
+    .object({
+      commit: text,
+      reasons: z.record(z.uuid(), text),
+      // The ones that the owner started anyway during the reviews.
+      anyway: z.array(z.uuid()).optional(),
+    })
+    .optional(),
+  // The ones that the owner started after the others ended, until they ended too.
+  late: z.array(z.uuid()).optional(),
   // It needs nobody any more, and starts nothing.
   dismissed: z.literal(true).optional(),
   // When it first stopped, once the owner resumed it. A step that the owner started
@@ -153,6 +174,7 @@ export const shownRun = run
   .omit({
     ...{ next: true, done: true, reviews: true },
     ...{ resumed: true, seenHead: true, settled: true },
+    ...{ rules: true, skipped: true, late: true },
   })
   .extend({
     // Who fixes its conflicts, and the launches that did or do it. Absent when nobody
@@ -171,6 +193,10 @@ export const shownRun = run
         requestId: z.uuid().optional(),
         // Only for a reviewer. Each one is a step.
         review: reviewState.optional(),
+        // Why this reviewer is skipped.
+        reason: text.optional(),
+        // Only for a fix that started before a reviewer.
+        earlier: z.enum(["now", "done"]).optional(),
         endedAt: z.iso.datetime().optional(),
       }),
     ),
@@ -183,6 +209,8 @@ export const shownWorkflows = z.object({
   saved: z.array(workflow),
   // The latest one of each task, and the others that need the owner.
   runs: z.array(shownRun),
+  // Only the reviewers that do not always review.
+  rules: z.array(reviewRule).optional(),
   // Only the checkouts where the owner changed it.
   merging: z.array(merging).optional(),
   // Only the checkouts with an answer.
@@ -208,6 +236,17 @@ export const workflowRequest = z.discriminatedUnion("type", [
     ...merging.pick({ sourceId: true, by: true }).shape,
   }),
   z.strictObject({ type: z.literal("guard"), sourceId: resourceId, guarded }),
+  // When a reviewer reviews. Without `rule`, always.
+  z.strictObject({
+    type: z.literal("rule"),
+    ...{ sourceId: resourceId, botId: z.uuid() },
+    rule: rule.optional(),
+  }),
+  // Starts a reviewer that was skipped, by the request ID of its step.
+  z.strictObject({
+    type: z.literal("review"),
+    ...{ id: z.uuid(), requestId: z.uuid() },
+  }),
   // Sends the words of the owner to the author, or asks for another final check. `check`
   // is the one that the page showed.
   z.strictObject({

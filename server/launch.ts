@@ -22,6 +22,7 @@ import {
 } from "../shared/launch.ts";
 import { linksTask } from "../shared/links.ts";
 import { agentName, plain } from "../shared/names.ts";
+import { rulesOf } from "../shared/rules.ts";
 import { type AccountChoices } from "../shared/schema/accounts.ts";
 import { type AuthorOffer } from "../shared/schema/conflicts.ts";
 import {
@@ -85,6 +86,7 @@ import { type Projects, type Services } from "./services.ts";
 import { explain } from "./sources/problems.ts";
 import { type Bots } from "./storage/bots.ts";
 import { type Designs } from "./storage/designs.ts";
+import { type Rules } from "./storage/rules.ts";
 import { type Workflows } from "./storage/workflows.ts";
 import { alone, busy, findDesigned, findWorktree } from "./worktrees.ts";
 
@@ -353,6 +355,8 @@ export type Planning = {
   approvedBot?: boolean;
   // The steps that follow it were checked then too.
   approvedSteps?: true;
+  // The reviewers that the owner wants for this task in any case.
+  always?: string[];
   // Ducky starts it without a click.
   planned?: true;
   // The workflow that starts it, and the branch of its pull request. No task has to
@@ -452,6 +456,7 @@ export async function launch(
   projects: Projects,
   bots: Bots,
   workflows: Workflows,
+  rules: Pick<Rules, "list">,
   designs: Pick<Designs, "all">,
   catalog: Catalog,
   directory: () => Promise<Catalog>,
@@ -1134,6 +1139,12 @@ export async function launch(
           botId: request.bot?.id,
           createdAt: record.createdAt,
           next: request.workflow,
+          rules: rulesOf(
+            request.workflow.review ?? [],
+            rules.list(),
+            project.sourceId,
+            planning.always,
+          ),
           state: { kind: "waiting", step: "code" },
         })
       : planning.design?.keep?.();

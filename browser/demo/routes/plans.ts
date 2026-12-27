@@ -114,7 +114,7 @@ function handle(data: Snapshot, value: PlanRequest): Snapshot {
       return plan ? startPlan(data, plan) : data;
     }
     case "create": {
-      const { request, condition, replaces } = value;
+      const { request, always, condition, replaces } = value;
       const taskTitle = (id?: string) =>
         [...data.tasks, ...shortcuts].find((t) => t.id === id)?.title;
       const pullOf = (number?: number) =>
@@ -132,6 +132,7 @@ function handle(data: Snapshot, value: PlanRequest): Snapshot {
               : taskTitle(condition.id)) ?? "",
         condition,
         request,
+        always,
         taskIds:
           pr && data.tasks.filter((t) => linksTask(pr, t)).map((t) => t.id),
         createdAt: ago(0),

@@ -10,7 +10,7 @@ export const bots: Routes = (ducky) => [
     path: "/api/bots",
     // The form checked the account and the model, and each launch checks again.
     async answer({ value }) {
-      const { bots, projects, workflows } = ducky;
+      const { bots, projects, rules, workflows } = ducky;
       const parsed = botRequest.safeParse(value);
       if (!parsed.success)
         return refuse(400, "Check the choices of this bot, then save again.");
@@ -18,6 +18,7 @@ export const bots: Routes = (ducky) => [
       if (request.type === "delete") {
         bots.remove(request.id);
         workflows.removeBot(request.id);
+        rules.remove(request.id);
         return ok();
       }
       const enabled = projects.enabled();

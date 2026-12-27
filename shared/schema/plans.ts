@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { resourceId, text } from "./basics.ts";
-import { approvedLaunch } from "./launch.ts";
+import { always, approvedLaunch } from "./launch.ts";
 import { queue } from "./limits.ts";
 import { taskId } from "./tasks.ts";
 import { orchestratorId } from "./tools.ts";
@@ -46,6 +46,7 @@ export const plan = z.object({
   // The tool of the agent that it waits for.
   awaitedIn: orchestratorId.optional(),
   request: approvedLaunch,
+  always,
   // The tasks of its pull request when it was planned, because one that closed is in
   // no list any more. Older plans do not have them.
   taskIds: z.array(taskId).optional(),
@@ -60,7 +61,7 @@ export type Plan = z.infer<typeof plan>;
 export const planRequest = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("create"),
-    request: approvedLaunch,
+    ...{ request: approvedLaunch, always },
     condition,
     // The plan that this one takes the place of.
     replaces: z.uuid().optional(),

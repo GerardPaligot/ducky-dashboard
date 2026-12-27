@@ -1,8 +1,8 @@
 import { z } from "zod";
-import { type ChangedFile } from "../../shared/final.ts";
 import { longLived } from "../../shared/links.ts";
 import { commitId } from "../../shared/schema/basics.ts";
 import { mergeMethod, type MergeMethod } from "../../shared/schema/merges.ts";
+import { type ChangedFile } from "../../shared/schema/rules.ts";
 import { issueReferences } from "../../shared/tasks.ts";
 import { graphql, matchesRepo, validRepository } from "./github.ts";
 import { type Read } from "./run.ts";
@@ -70,11 +70,13 @@ const changedFile = z
     filename: z.string().min(1),
     status: z.string(),
     previous_filename: z.string().optional(),
+    changes: z.number(),
   })
-  .transform(({ filename, status, previous_filename }) => ({
+  .transform(({ filename, status, previous_filename, changes }) => ({
     path: filename,
     status: fileStatus.catch("changed").parse(status),
     previous: previous_filename,
+    lines: changes,
   }));
 
 const factsQuery = (number: number) => `repository(owner: $owner, name: $name) {

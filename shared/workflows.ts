@@ -395,11 +395,20 @@ export function settledSteps(
   };
 }
 
+// The reviewers that a run still has to start or to wait for: none that its rule skips,
+// and once the others ended, only those that the owner started since.
+export const reviewersOfRun = ({ late, next, skipped }: Run) =>
+  (next.review ?? []).filter(({ requestId }) =>
+    late ? late.includes(requestId) : !skipped?.reasons[requestId],
+  );
+
 function reviewOf(
-  { done, reviews }: Pick<Run, "done" | "reviews">,
+  { done, reviews, skipped }: Pick<Run, "done" | "reviews" | "skipped">,
   requestId: string,
   started: boolean,
-): { review: ReviewState; endedAt?: string } {
+): { review: ReviewState; endedAt?: string; reason?: string } {
+  const reason = skipped?.reasons[requestId];
+  if (reason) return { review: "skipped", reason };
   const ended = reviews?.[requestId];
   if (ended) return { review: ended.end, endedAt: ended.at };
   // Older runs had only one reviewer.
@@ -408,7 +417,18 @@ function reviewOf(
 }
 
 export function showRun(
-  { next, done, reviews, settled: _, resumed: __, seenHead: ___, ...run }: Run,
+  {
+    next,
+    done,
+    reviews,
+    skipped,
+    late,
+    settled: _,
+    resumed: __,
+    seenHead: ___,
+    rules: ____,
+    ...run
+  }: Run,
   // Whether this launch was started.
   started: (requestId: string) => boolean = () => false,
 ): ShownRun {
@@ -427,7 +447,7 @@ export function showRun(
         id: "review" as const,
         by: bot?.id,
         requestId,
-        ...reviewOf({ done, reviews }, requestId, started(requestId)),
+        ...reviewOf({ done, reviews, skipped }, requestId, started(requestId)),
       })),
       ...(fix
         ? [
@@ -435,6 +455,12 @@ export function showRun(
               id: "fix" as const,
               by: fix.bot?.id ?? author,
               requestId: fix.requestId,
+              ...(late &&
+                started(fix.requestId) && {
+                  earlier: done?.includes("fix")
+                    ? ("done" as const)
+                    : ("now" as const),
+                }),
             },
           ]
         : []),
@@ -488,6 +514,16 @@ export const canResume = ({
   state,
 }: Pick<ShownRun, "dismissed" | "state">) =>
   state.kind === "stopped" && !dismissed && !state.closed;
+
+// Whether a reviewer that was skipped can still start.
+export function canReview(run: Pick<Run, "checks" | "dismissed" | "state">) {
+  const last = lastCheck(run);
+  return (
+    run.state.kind !== "stopped" &&
+    !run.dismissed &&
+    !(last && ["merging", "merged"].includes(checkState(last).kind))
+  );
+}
 
 // What to say until the next check, a minute later at most.
 export const resumedState = (step: StepId) => ({
@@ -555,6 +591,9 @@ export const solvesConflicts = (pr: Conflicted, data: Watched) =>
   handlesConflicts(pr, data) &&
   solverOf(pr, data)!.conflicts!.requestIds.length < conflictLimit;
 
+const isReviewing = ({ review }: ShownRun["steps"][number]) =>
+  !!review && review !== "waiting" && review !== "skipped";
+
 // What the task says about conflicts that came during a review or a fix, which goes on.
 // `you` is set when nobody else fixes them. `data` is the overview.
 export function conflictsNote(
@@ -563,9 +602,7 @@ export function conflictsNote(
 ): { text: string; you: boolean } | undefined {
   if (!pull || state.kind !== "waiting") return;
   // Conflicts from before the first review are solved before it starts.
-  const reviewing =
-    state.step === "review" &&
-    steps.some((s) => s.review && s.review !== "waiting");
+  const reviewing = state.step === "review" && steps.some(isReviewing);
   if (state.step !== "fix" && !reviewing) return;
   const url = pull.url.toLowerCase();
   const pr = data.prs.find((p) => p.url.toLowerCase() === url);
@@ -657,7 +694,7 @@ export function reviewedTogether(
     if (!dismissed || state.kind !== "stopped" || state.step !== "review")
       continue;
     const reviewers = steps
-      .filter((s) => s.review && s.review !== "waiting")
+      .filter(isReviewing)
       .map((step) => ({ step, ids: agentsOf({ steps: [step] }, assignments) }));
     if (!reviewers.some(({ ids }) => ids.has(id))) continue;
     const goesOn = reviewers.some(({ step, ids }) => {
@@ -835,6 +872,9 @@ export function stepState(run: ShownRun, id: StepId) {
     return id === "fix" && !fixed ? "skipped" : "done";
   }
   const place = steps.findIndex((s) => s.id === id);
+  // A reviewer started after the fix, so it does not come again.
+  const { earlier } = steps[place] ?? {};
+  if (earlier && state.step !== "fix") return earlier;
   // They are solved before the review starts.
   if (state.step === "conflicts")
     return ["code", "open"].includes(id) ? "done" : "next";

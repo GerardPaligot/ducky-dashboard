@@ -149,6 +149,10 @@ export const approvedLaunch = launchRequest.extend({
 
 export type ApprovedLaunch = z.infer<typeof approvedLaunch>;
 
+// The bots that review this task in any case, whatever the project says. Beside a launch
+// and never in it, because an older release refuses a launch with another field.
+export const always = z.array(z.uuid()).max(mostReviewers).optional();
+
 export const assignment = z.object({
   ...launchFields,
   botId: z.uuid().optional(),

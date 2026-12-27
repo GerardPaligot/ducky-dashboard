@@ -283,6 +283,26 @@ for (const job of ["reviewer", "tester"] as const)
     assert.deepEqual(unsure, job === "reviewer" ? ["review"] : undefined);
   });
 
+test("Without the replaced database, a skipped reviewer is not a step to check", async (t) => {
+  const w = await world(t, {
+    ...{ ...automatic, review: [uuid(2), uuid(5)], fix: undefined },
+  });
+  const at = { sourceId: w.root, botId: uuid(5) };
+  const rule = { lines: 500 };
+  await w.post("workflows", { type: "rule", ...at, rule });
+  const request = await w.launch();
+  w.write(request);
+  await w.observe();
+  w.end(w.agent(request.requestId));
+  w.openPull(request);
+  await w.observe();
+  assert.equal(w.state.started.length, 2);
+  backUp(w.dbPath, copy);
+  await goBack(w, () => rmSync(w.dbPath));
+  assert.equal((await w.run()).unsure, undefined);
+  assert.deepEqual((await w.read()).workflows!.rules, [{ ...at, ...rule }]);
+});
+
 test("A workflow that already stopped keeps its reason, and says what it cannot tell", async (t) => {
   const w = await world(t, byAuthor);
   const request = await w.launch();

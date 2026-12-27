@@ -18,6 +18,8 @@ const notices: Record<Exclude<WorkflowRequest["type"], "merging">, string> = {
   guard: "List saved",
   reply: "Answer sent",
   recheck: "A new final check starts soon",
+  rule: "Choice saved",
+  review: "The review starts soon",
 };
 
 const noticeOf = (request: WorkflowRequest) =>

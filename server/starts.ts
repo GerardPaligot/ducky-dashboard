@@ -12,7 +12,13 @@ export type StepCondition = { type: "steps"; roadmap: string; step: string };
 // One start that needs no click any more.
 export type Start = Pick<
   Plan,
-  "id" | "request" | "createdAt" | "awaitedIn" | "afterOthers" | "taskIds"
+  | "id"
+  | "request"
+  | "always"
+  | "createdAt"
+  | "awaitedIn"
+  | "afterOthers"
+  | "taskIds"
 > & {
   // One that is planned alone can also wait for its owner.
   state: PlanState;

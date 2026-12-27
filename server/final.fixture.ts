@@ -1,14 +1,10 @@
 import { type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import {
-  checkPath,
-  checkState,
-  lastCheck,
-  type ChangedFile,
-} from "../shared/final.ts";
+import { checkPath, checkState, lastCheck } from "../shared/final.ts";
 import { type Bot } from "../shared/schema/bots.ts";
 import { type Target, type Verdict } from "../shared/schema/checks.ts";
 import { type PR } from "../shared/schema/pulls.ts";
+import { type ChangedFile } from "../shared/schema/rules.ts";
 import { type Workflow } from "../shared/schema/workflows.ts";
 import {
   automatic,
@@ -142,4 +138,4 @@ export async function lastState(w: World) {
 export const changes = (
   path: string,
   status: ChangedFile["status"] = "changed",
-) => [{ path, status }];
+) => [{ path, status, lines: 1 }];

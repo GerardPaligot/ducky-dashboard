@@ -250,7 +250,7 @@ await proveDemo(async (demo) => {
   const full = opens.getByText(
     "“A pull request opens” is full, because “Reviewers for one pull request” is 2. Remove a bot first, or choose a higher number.",
   );
-  const adding = opens.getByRole("combobox");
+  const adding = opens.getByRole("combobox", { name: /^Add a bot/ });
   for (const [resize, name] of [
     [wide, "computer"],
     [narrow, "phone"],
@@ -266,7 +266,7 @@ await proveDemo(async (demo) => {
       await map
         .locator(".workflow-bot")
         .filter({ hasText: "Quiet taster" })
-        .dragTo(opens);
+        .dragTo(opens.locator(".slot"));
       await opens.getByRole("alert").waitFor();
       // It says so once.
       assert.equal(await full.count(), 1);

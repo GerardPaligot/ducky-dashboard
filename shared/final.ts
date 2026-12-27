@@ -10,6 +10,7 @@ import {
 } from "./schema/checks.ts";
 import { type LaunchRequest } from "./schema/launch.ts";
 import { type DuckyProject } from "./schema/projects.ts";
+import { type ChangedFile } from "./schema/rules.ts";
 import { type Run, type ShownRun } from "./schema/workflows.ts";
 
 // After this many, the next "Send back" asks the owner instead.
@@ -154,13 +155,6 @@ export const mayMerge = (
   { by, since }: Pick<Merging, "by" | "since">,
   answeredAt: string,
 ) => by === "lead" && !!since && Date.parse(answeredAt) >= Date.parse(since);
-
-export type ChangedFile = {
-  path: string;
-  status: "added" | "changed" | "removed" | "renamed";
-  // Where it was, for a renamed one.
-  previous?: string;
-};
 
 const testFolders =
   /(^|\/)((.*[-_.])?(tests?|specs?)|__(tests|mocks|snapshots)__|e2e|cypress)\//iu;

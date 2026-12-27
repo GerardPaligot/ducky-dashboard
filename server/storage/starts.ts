@@ -172,7 +172,10 @@ function pause(db: DatabaseSync) {
 // The steps that may have started without a trace: a message to the author, or a reviewer
 // that can share a worktree. Any other bot works in a new one, whose branch prevents a
 // second start.
-function unsureOf(db: DatabaseSync, { next, pull, result, state }: Run) {
+function unsureOf(
+  db: DatabaseSync,
+  { next, pull, result, skipped, state }: Run,
+) {
   const asked = (table: Proofs, id: string) =>
     has(db, table) && !!proofOf(db, table, id);
   const { open, review, fix, conflicts } = next;
@@ -182,7 +185,13 @@ function unsureOf(db: DatabaseSync, { next, pull, result, state }: Run) {
     found.push("open");
   if (
     !over &&
-    review?.some((r) => canShare(r) && !asked("assignments", r.requestId))
+    review?.some(
+      (r) =>
+        canShare(r) &&
+        // Only a click starts it.
+        !skipped?.reasons[r.requestId] &&
+        !asked("assignments", r.requestId),
+    )
   )
     found.push("review");
   if (fix && !over && !fix.bot && !asked("assignments", fix.requestId))
