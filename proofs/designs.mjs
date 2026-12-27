@@ -520,13 +520,21 @@ await prove(
         tasks: { tracker: "asana", kind: "project", id: "345" },
       },
     ];
-    await page.route(/\/api\/(snapshot|projects\/)/, async (route) => {
+    // Each request brings the time of the page, which can reload before the answer.
+    await page.addInitScript(() => {
+      const send = window.fetch;
+      window.fetch = (path, init) => {
+        const headers = { ...init?.headers, "x-page-time": Date.now() };
+        return send(path, { ...init, headers });
+      };
+    });
+    await page.route(/\/api\/(snapshot|projects\/)/, (route) => {
       if (route.request().url().includes("/api/snapshot")) polls++;
       // The age is never exact.
       synthetic.refresh = refreshed
         ? {
             age:
-              (await page.evaluate(() => Date.now())) -
+              Number(route.request().headers()["x-page-time"]) -
               refreshed +
               (polls % 20),
             running: true,

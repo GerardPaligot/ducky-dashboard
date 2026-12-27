@@ -7,6 +7,7 @@
 - Get a temporary folder from `folder(name)` in `testing/folder.ts`, in a test, a fixture or a proof. It goes when the process ends, also after a failure. The next run removes what a killed run left, after a day. Never make one in another way.
 - `link` in `server/prepared.fixture.ts` links a project without a refresh. Do not read the page again when nothing changed.
 - A proof never waits in real time for a timer of the page. The page has a simulated clock, which also moves by itself. `later(target)` in `proofs/lib/page.mjs` moves it until a notice, a retry or a delay of the demo shows or hides something. Use `page.clock.runFor` to pass a known time. A page that `prove` did not open needs `page.clock.install()` before its first address.
+- A proof never calls the page, such as with `page.evaluate`, from the answer to a request, because the page can reload at that moment and the call then fails at random.
 - Import `server/fixture.ts` first when a test needs the followed checkout.
 - Fix a bug by first writing a test that fails because of it.
 - Validate data where it enters: CLI output, request bodies, stored records. Trust the types after that.
