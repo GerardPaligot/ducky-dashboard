@@ -181,7 +181,7 @@ await proveDemo(async (demo) => {
   // Only the bot that tests must know how to start the app.
   await button("New bot").click();
   const hint = dialog.getByText(
-    "If the project does not explain how to start the app with test data, write it here.",
+    "If the project does not explain how to start the app with test data and how to take a screenshot of it, write it here.",
   );
   assert.equal(await hint.count(), 0);
   await field("Kind").selectOption({ label: "Tester" });

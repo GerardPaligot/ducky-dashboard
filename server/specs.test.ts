@@ -6,7 +6,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { realGit } from "./git.ts";
 import { realAuthor as author, run } from "./real-git.fixture.ts";
-import { hiddenFiles, hideSpec, narrowRules } from "./specs.ts";
+import { hiddenFiles, hideFolder, hideSpec, narrowRules } from "./specs.ts";
 
 // What keeps a design out of a pull request, with the real Git. `designs.test.ts` has the
 // rest with the repository in memory.
@@ -89,4 +89,17 @@ test("The files that Git hides are named, except those that the main checkout ha
     (await hiddenFiles(realGit, p.tree, design, p.root)).sort(),
     ["build/", "edited.local", "specs/notes.md"],
   );
+});
+
+test("The images of a test are in no commit, also in a worktree that is used again", async () => {
+  const p = project();
+  const image = { "ducky-screenshots/1-home-wide-after.png": "1" };
+  p.write(p.tree, image);
+  assert.equal(p.added().length, 2);
+  await hideFolder(realGit, p.tree, "ducky-screenshots");
+  await hideFolder(realGit, p.tree, "ducky-screenshots");
+  assert.deepEqual(p.added(), [`add '${design}'`]);
+  assert.deepEqual(p.rules(), ["/ducky-screenshots/"]);
+  p.write(p.root, image);
+  assert.equal(run(p.root, "status", "--porcelain"), "");
 });

@@ -12,7 +12,7 @@ A **kind** says who the bot is, and a **use** is one thing that it is asked to d
 Each use has a `review` property. It says if the use is a review, and if it can post its findings. A rule about reviews reads it, and does not name a use. These files hold the method of a use, which comes before the instructions of the bot:
 
 - `shared/performance.ts`: the two uses that measure.
-- `shared/testing.ts`: the test of a pull request, and what only this use does. The agents that test or simplify a pull request run its code, so `refusesFork` there refuses a fork for both. When the bot that tests posts and could not test a criterion, the text of its review says so. `server/sources/findings.ts` finds that text by its 🤖.
+- `shared/testing.ts`: the test of a pull request, and what only this use does. The agents that test or simplify a pull request run its code, so `refusesFork` there refuses a fork for both. When the bot that tests posts and could not test a criterion, the text of its review says so. `server/sources/findings.ts` finds that text by its 🤖. It also takes the [images of a change](screenshots.md).
 - `shared/simplify.ts`: the simplification of a pull request, and of existing code.
 - `shared/documentation.ts`: the three uses of the Documenter.
 - `shared/architecture.ts`: the comparison with the [design](designs.md).

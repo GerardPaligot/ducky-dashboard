@@ -1,0 +1,118 @@
+.screenshots {
+  margin-block: 16px;
+}
+.popup .screenshots p {
+  margin-block: 6px;
+}
+.screenshots > div + div {
+  margin-top: 20px;
+}
+.screenshot-pair {
+  margin-bottom: 14px;
+}
+.screenshot-pair b {
+  font-weight: 500;
+}
+.screenshot-pair > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.screenshots figcaption {
+  margin-bottom: 4px;
+  color: var(--dim);
+  font-size: 12px;
+}
+.screenshots figure button {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 1px solid var(--stroke);
+  overflow: hidden;
+}
+.screenshots figure button:hover {
+  border-color: var(--accent);
+}
+.screenshots figure button:focus-visible {
+  outline-offset: 2px;
+}
+.screenshots .phone figure > :last-child {
+  max-width: 200px;
+}
+/* Of a very long page, only the top. */
+.screenshots img {
+  width: 100%;
+  max-height: 440px;
+  object-fit: cover;
+  object-position: top;
+}
+.no-image {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  max-height: 440px;
+  padding: 12px;
+  color: var(--dim);
+  background: var(--bg);
+  font-size: 12px;
+  text-align: center;
+}
+figure > .no-image {
+  border: 1px dashed var(--stroke);
+  border-radius: 5px;
+}
+.screenshots.first .phone figure > :last-child {
+  max-width: 110px;
+}
+.screenshot-viewer {
+  inset: 16px;
+  translate: none;
+  width: auto;
+  max-height: none;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+}
+.screenshot-viewer h2 {
+  margin-bottom: 0;
+}
+.popup.screenshot-viewer p {
+  margin-block: 0;
+}
+.screenshot-viewer p b {
+  color: var(--text);
+}
+.screenshot-full {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid var(--stroke);
+  border-radius: 6px;
+  background: var(--bg);
+}
+.screenshot-full:focus-visible {
+  outline: 2px solid var(--accent);
+}
+.screenshot-full img {
+  max-width: none;
+  margin-inline: auto;
+}
+.screenshot-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.screenshot-bar [aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--select);
+}
+@media (max-width: 670px) {
+  .screenshots:not(.first) .screenshot-pair > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .screenshot-viewer {
+    inset: 0;
+    border-radius: 0;
+  }
+}

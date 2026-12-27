@@ -11,6 +11,7 @@ export const sources = {
   findings: "Robot comments",
   health: "Checks of the default branch",
   vitals: "Play Console",
+  screenshots: "Images of tests",
   backup: "Database backup",
 } as const;
 

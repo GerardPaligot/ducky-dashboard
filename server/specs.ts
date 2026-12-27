@@ -1,16 +1,8 @@
 import { createHash } from "node:crypto";
-import { constants } from "node:fs";
-import {
-  appendFile,
-  lstat,
-  mkdir,
-  open,
-  readFile,
-  stat,
-  type FileHandle,
-} from "node:fs/promises";
+import { appendFile, lstat, mkdir, readFile, stat } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { type Git } from "./git.ts";
+import { codeOf, readReal } from "./real-files.ts";
 import { Refusal } from "./refusal.ts";
 import { alone } from "./worktrees.ts";
 
@@ -24,8 +16,6 @@ const slugLimit = 60;
 
 // Larger files with the same size are taken for the same one.
 const compareLimit = 1024 * 1024;
-
-const codeOf = (error: unknown) => (error as NodeJS.ErrnoException).code;
 
 // Only these characters, so the name means the same to Git, a prompt and a command.
 const slugOf = (title: string) =>
@@ -154,22 +144,25 @@ export async function hideSpec(
   });
 }
 
-export type Spec = { text: string; version: string };
-
-async function readAll(file: FileHandle) {
-  // One byte more tells that there is more.
-  const buffer = Buffer.alloc(sizeLimit + 1);
-  let size = 0;
-  while (size < buffer.length) {
-    const { bytesRead } = await file.read(buffer, size, buffer.length - size);
-    if (!bytesRead) break;
-    size += bytesRead;
-  }
-  return buffer.subarray(0, size);
+// Makes Git ignore a folder that the project does not have, on this Mac only. Every worktree
+// of the project shares the rule.
+export async function hideFolder(git: Git, cwd: string, name: string) {
+  if (await git.isIgnored(cwd, name + "/file")) return;
+  const rules = await git.excludeFile(cwd);
+  await alone("rules " + rules, async () => {
+    const rule = `/${name}/`;
+    const lines = await linesOf(rules);
+    if (!lines.includes(rule))
+      await addRules(rules, lines, [
+        "# Ducky added the next line, for the images of tests.",
+        rule,
+      ]);
+  });
 }
 
-// An agent wrote this file, so nothing about it is sure. It can be a link to any other
-// file of this Mac.
+export type Spec = { text: string; version: string };
+
+// Its text, or why Ducky cannot show it.
 export async function readSpec(
   worktree: string,
   path: string,
@@ -179,43 +172,37 @@ export async function readSpec(
   const link = (name: string) => ({
     reason: `${name} is a link, and Ducky opens only a real file of the worktree. Ask ${writer} to write it there.`,
   });
-  let file: FileHandle | undefined;
-  try {
-    const parent = await lstat(join(worktree, folder));
-    if (parent.isSymbolicLink()) return link("The folder " + folder);
-    file = await open(
-      join(worktree, path),
-      // A pipe would wait for its other end.
-      constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
-    );
-    if (!(await file.stat()).isFile())
-      return { reason: `${path} is not a file.` };
-    const bytes = await readAll(file);
-    if (bytes.length > sizeLimit)
-      return {
-        reason: `${path} is larger than ${sizeLimit / 1024} KB. Ask ${writer} for a shorter one.`,
-      };
-    let text;
-    try {
-      text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-    } catch {
-      // Handled with the text that no editor writes.
+  const file = await readReal(worktree, folder, path, sizeLimit);
+  if ("wrong" in file)
+    switch (file.wrong) {
+      case "folder-link":
+        return link("The folder " + folder);
+      case "link":
+        return link(path);
+      case "missing":
+        return { reason: `The worktree has no file ${path}.` };
+      case "not-file":
+        return { reason: `${path} is not a file.` };
+      case "large":
+        return {
+          reason: `${path} is larger than ${sizeLimit / 1024} KB. Ask ${writer} for a shorter one.`,
+        };
+      case "unreadable":
+        return {
+          reason: `Ducky could not read ${path}. Check its permissions on this Mac.`,
+        };
     }
-    if (text === undefined || text.includes("\0"))
-      return { reason: `${path} is not a text file.` };
-    if (!text.trim()) return { reason: `${path} is empty.` };
-    return { text, version: createHash("sha256").update(bytes).digest("hex") };
-  } catch (error) {
-    const code = codeOf(error);
-    if (code === "ENOENT" || code === "ENOTDIR")
-      return { reason: `The worktree has no file ${path}.` };
-    if (code === "ELOOP") return link(path);
-    return {
-      reason: `Ducky could not read ${path}. Check its permissions on this Mac.`,
-    };
-  } finally {
-    await file?.close();
+  const { bytes } = file;
+  let text;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    // Handled with the text that no editor writes.
   }
+  if (text === undefined || text.includes("\0"))
+    return { reason: `${path} is not a text file.` };
+  if (!text.trim()) return { reason: `${path} is empty.` };
+  return { text, version: createHash("sha256").update(bytes).digest("hex") };
 }
 
 // Whether a setup may have made it, because the main checkout has it too.

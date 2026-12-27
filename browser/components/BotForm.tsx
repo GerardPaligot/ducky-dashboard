@@ -259,8 +259,8 @@ export function BotForm({
         )}
         {usesOf(kind).some(testsProduct) && (
           <small>
-            If the project does not explain how to start the app with test data,
-            write it here.
+            If the project does not explain how to start the app with test data
+            and how to take a screenshot of it, write it here.
           </small>
         )}
         {chats && (

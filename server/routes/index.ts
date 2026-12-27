@@ -25,6 +25,7 @@ export { publish } from "./publish.ts";
 export { pulls } from "./pulls.ts";
 export { roadmaps } from "./roadmaps.ts";
 export { runs } from "./runs.ts";
+export { screenshots } from "./screenshots.ts";
 export { snapshot } from "./snapshot.ts";
 export { stars } from "./stars.ts";
 export { tasks } from "./tasks.ts";

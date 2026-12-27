@@ -32,6 +32,7 @@ import { type ShowOverlaps } from "./overlaps.ts";
 import { createProgress, isOver } from "./progress.ts";
 import { examinerOf, readWork } from "./publish.ts";
 import { type RoadmapEngine } from "./roadmaps.ts";
+import { type createScreenshots } from "./screenshots.ts";
 import { type Services } from "./services.ts";
 import { inBatches, type Late } from "./sources/cache.ts";
 import { explain } from "./sources/problems.ts";
@@ -45,6 +46,7 @@ export function createSnapshots(
   chats: Pick<Chats, "shown">,
   designs: Pick<ReturnType<typeof createDesigns>, "shown">,
   showOverlaps: ShowOverlaps,
+  showScreenshots: ReturnType<typeof createScreenshots>["shown"],
   showRoadmaps: RoadmapEngine["shown"],
   csrf: string,
 ) {
@@ -58,6 +60,7 @@ export function createSnapshots(
     plans,
     projects,
     pulls,
+    screenshots: storedImages,
     stars,
     workflows,
   } = stores;
@@ -394,8 +397,19 @@ export function createSnapshots(
       (agent) => isOver(checked, agent, result),
     );
     const shownDesigns = await designs.shown(catalog, visible);
+    // They have a store of their own, and the page works without it.
+    let imageProblem = storedImages.problem;
+    const screenshots = await showScreenshots(catalog, current, visible).catch(
+      () => {
+        process.stderr.write("Ducky could not read the images of tests.\n");
+        imageProblem ??=
+          "Ducky could not read the images of tests, so a pull request can change more on screen than it shows.";
+        return [];
+      },
+    );
     return snapshot.parse({
       ...result,
+      errors: { ...result.errors, screenshots: imageProblem },
       agents,
       overlaps,
       workflows: {
@@ -408,6 +422,7 @@ export function createSnapshots(
       chats: chats.shown(catalog, visible),
       designs: shownDesigns,
       roadmaps: showRoadmaps(visible),
+      screenshots,
       bots: bots.list(),
       suggestions: bots.suggestions(),
       starred: stars.list(),
