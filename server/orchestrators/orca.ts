@@ -24,6 +24,7 @@ import {
   type LaunchInput,
   type Orchestrator,
   type SourceRef,
+  type FoundRecord,
 } from "./index.ts";
 
 export async function orca(args: string[]): Promise<unknown> {
@@ -312,7 +313,7 @@ const recordRow = z.object({
 
 // Orca's own list of its conversations, which has no public format. It is only read, and
 // only these parts of it, because others have what the owner wrote.
-function readRecords(folder: string, agentIds: string[]) {
+function readRecords(folder: string, agentIds: string[]): FoundRecord[] {
   const path = join(folder, "agent-session-domain.db");
   if (!existsSync(path)) return [];
   const db = new DatabaseSync(path, { readOnly: true });
@@ -329,14 +330,14 @@ function readRecords(folder: string, agentIds: string[]) {
         WHERE session_id IN (SELECT value FROM json_each(?))`,
       )
       .all(JSON.stringify(agentIds))
-      .flatMap((row) => {
+      .map((row) => {
         const { data } = recordRow.safeParse(row);
         const sessions = [
           ...new Set(data?.sessions.filter((id) => id !== null)),
         ];
         return data && sessions.length
-          ? [{ ...data, home: data.home ?? undefined, sessions }]
-          : [];
+          ? { ...data, home: data.home ?? undefined, sessions }
+          : { agentId: String(row.agentId), unread: true };
       });
   } finally {
     db.close();

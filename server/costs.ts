@@ -100,11 +100,13 @@ export function createCosts(
   const sums = new Map<string, { cuts: string; parts: Part[] }>();
 
   function save() {
-    const read = parts;
+    if (closed || !parts.length) return;
+    const changed = costs.save(parts);
+    // Only now. A part that is lost is never read again, because the next one of its file
+    // says where to go on.
     parts = [];
     waiting = 0;
-    if (closed || !read.length) return;
-    for (const agentId of costs.save(read)) sums.delete(agentId);
+    for (const agentId of changed) sums.delete(agentId);
   }
 
   // What Ducky sent to each agent, in its order, and the tasks of each pull request.
@@ -365,7 +367,9 @@ export function createCosts(
     const found = (
       await Promise.all(orchestrators.map((tool) => recordsOf(tool, agentIds)))
     ).flat();
-    const located = await records.locate(found);
+    const located = await records.locate(
+      found.flatMap((r) => ("unread" in r ? [] : r)),
+    );
     const unread = new Set<string>();
     await inBatches(
       [...located].flatMap(([{ agentId }, { files }]) =>
@@ -376,21 +380,29 @@ export function createCosts(
     );
     save();
     if (closed) return;
+    const known = new Map(costs.agents().map((a) => [a.agentId, a]));
     // An agent has several when it changed its provider.
-    for (const [agentId, rows] of Map.groupBy(found, (r) => r.agentId))
+    for (const [agentId, rows] of Map.groupBy(found, (r) => r.agentId)) {
+      const lost = rows.some((row) => "unread" in row);
+      const [{ parentId, tool }] = rows;
+      // One that cannot be read does not always say who started it.
+      const before = lost ? known.get(agentId)?.parentId : undefined;
       costs.saveAgent({
-        ...{ agentId, parentId: rows[0].parentId ?? null, tool: rows[0].tool },
+        ...{ agentId, parentId: parentId ?? before ?? null, tool },
         partial:
+          lost ||
           unread.has(agentId) ||
           rows
-            .map((row) => located.get(row)!)
+            .flatMap((row) => ("unread" in row ? [] : located.get(row)!))
             .some(
-              ({ files, missing }) =>
+              ({ files, missing, unlisted }) =>
+                unlisted ||
                 // One that was read before it was removed is complete.
                 missing.some((id) => !costs.file(id)) ||
                 files.some(({ key }) => costs.file(key)?.failed),
             ),
       });
+    }
   }
 
   // The tasks that were completed before Ducky noted the merges.
@@ -500,8 +512,12 @@ export function createCosts(
           if (taskId) costs.setMerged(taskId, event.at);
         }
       const agents = prAgents(data);
-      for (const pr of data.prs)
-        costs.linkPull(pr.url, pullTaskIds(pr, agents.get(pr.url) ?? [], data));
+      for (const pr of data.prs) {
+        const own = pullTaskIds(pr, [], data).concat(pr.taskIds ?? []);
+        // Its agents can also have worked for other tasks, which this merge does not end.
+        const theirs = pullTaskIds(pr, agents.get(pr.url) ?? [], data);
+        costs.linkPull(pr.url, own.length || theirs.length > 1 ? own : theirs);
+      }
       const urls = found.flatMap(({ kind, url }) =>
         kind === "pr-merged" && url ? [url.toLowerCase()] : [],
       );

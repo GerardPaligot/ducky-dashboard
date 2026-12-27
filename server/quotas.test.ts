@@ -298,6 +298,33 @@ test("The 14 days of a plan start again when its account holds it back no more",
   assert.match(state.reason, /14 days/);
 });
 
+test("A plan that waited weeks for its account, then asks about another agent, can still wait for that one", async (t) => {
+  const w = await world(t, automatic);
+  w.state.otherAccounts = ["second"];
+  await w.limit({ type: "mac", running: "none" });
+  use(w, 100, 20 * day, { kind: "month" });
+  const request = await plan(w, "before");
+  w.end("before");
+  await look(w);
+  await look(w, 19 * day);
+  assert.ok((await waitOf(w, request)).queue!.account);
+  const { taskId } = request;
+  const mine = await w.launch({
+    ...w.approved({ account: "second", bot: undefined, taskId }),
+    workflow: undefined,
+  });
+  await look(w, 2 * day);
+  const asked = await stateOf(w, request);
+  assert.ok(asked.kind === "stopped" && "asks" in asked && asked.asks);
+  const wait = { type: "wait", id: request.requestId };
+  assert.equal((await w.post("plans", wait)).status, 200);
+  await look(w);
+  await waitOf(w, request);
+  w.end(w.agent(mine.requestId));
+  await look(w);
+  assert.ok(isStarted(w, request));
+});
+
 test("A step of a plan of the Chief of Staff waits, and is told as that plan", async (t) => {
   const l = await leadWorld(t);
   const { w } = l;

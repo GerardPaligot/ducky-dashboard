@@ -104,6 +104,13 @@ export interface AgentRecord {
   home?: string;
 }
 
+// A tool can know an agent and not where one of its conversations is. It is then not gone,
+// and what was read of it is not complete.
+export type FoundRecord = (AgentRecord | { agentId: string; unread: true }) & {
+  // The agent that started it in this tool.
+  parentId?: string;
+};
+
 // Thrown while no agent has received anything, so the request may be sent again.
 // `temporary` when the same request can work later without a change.
 export class NotStarted extends Refusal {
@@ -172,12 +179,9 @@ export interface Orchestrator {
   worktrees(root: string): Promise<string[]>;
   // Never forces. The tool can answer that it did it and still leave the folder.
   removeWorktree(path: string): Promise<void>;
-  // Of these agents, and of those that they started in this tool, which name theirs in
-  // `parentId`. One that is missing in the answer is unknown. Rejects when the tool
-  // cannot tell.
-  records?(
-    agentIds: string[],
-  ): Promise<(AgentRecord & { parentId?: string })[]>;
+  // Of these agents, and of those that they started in this tool. One that is missing in
+  // the answer is gone. Rejects when the tool cannot tell.
+  records?(agentIds: string[]): Promise<FoundRecord[]>;
   // What the accounts used of their subscriptions. An account is missing when the tool
   // does not know it. Rejects when the tool does not answer.
   quotas?(): Promise<Omit<Quota, "orchestrator">[]>;

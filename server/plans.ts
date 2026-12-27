@@ -81,9 +81,15 @@ const heldOf = ({ state }: Start) => ({
   heldUntil: state.kind === "waiting" ? state.heldUntil : undefined,
 });
 
-// Keeps until when its account held it back, whatever holds it back now.
+// Keeps until when its account held it back, whatever holds it back now. A plan that asks
+// can wait again.
 function withHold(plan: Start, next: PlanState): PlanState {
-  if (next.kind !== "waiting" || next.queue?.account) return next;
+  if (
+    next.kind === "unconfirmed" ||
+    (next.kind === "stopped" && !next.asks) ||
+    (next.kind === "waiting" && next.queue?.account)
+  )
+    return next;
   const until = heldUntil(heldOf(plan), Date.now());
   return until ? { ...next, heldUntil: new Date(until).toISOString() } : next;
 }
@@ -769,7 +775,10 @@ export function createPlanner(
       return failure(404, "This plan was cancelled or already started.");
     const { afterOthers, state } = plan;
     if (state.kind === "stopped" && state.asks)
-      plans.wait(id, { kind: "waiting", note: state.reason });
+      plans.wait(id, {
+        ...{ kind: "waiting", note: state.reason },
+        heldUntil: state.heldUntil,
+      });
     // A second click finds the plan as the first one left it.
     else if (!afterOthers || state.kind !== "waiting")
       return failure(409, "This plan does not ask for a choice any more.");

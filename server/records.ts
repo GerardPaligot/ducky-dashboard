@@ -44,6 +44,8 @@ export interface Located {
   files: RecordFile[];
   // The conversations without a file.
   missing: string[];
+  // Their folder could not be listed, so there can be more to read.
+  unlisted?: true;
 }
 
 // Small enough that the other work of the server goes on between two of them.
@@ -340,6 +342,7 @@ export function openRecords(home = homedir()) {
         const folder = group.slice(provider.length + 1);
         const wanted = records.flatMap((r) => r.sessions);
         const files = new Map<string, RecordFile[]>();
+        let unlisted: true | undefined;
         try {
           if (provider === "codex") {
             const threads = await codexThreads(folder);
@@ -354,12 +357,13 @@ export function openRecords(home = homedir()) {
             );
           }
         } catch {
-          // What could not be listed is missing below.
+          unlisted = true;
         }
         for (const record of records)
           located.set(record, {
             files: record.sessions.flatMap((id) => files.get(id) ?? []),
             missing: record.sessions.filter((id) => !files.has(id)),
+            unlisted,
           });
       }
       return located;

@@ -28,7 +28,7 @@ const record = (provider: string, handles: object[], path?: string) => ({
   lastTurn: { prompt: "secret" },
 });
 
-test("Orca says where each agent keeps its conversations, and nothing else", async (t) => {
+test("Orca says where each agent keeps its conversations, or that it does not know, and nothing else", async (t) => {
   const o = orca({
     one: record(
       "claude",
@@ -42,6 +42,7 @@ test("Orca says where each agent keeps its conversations, and nothing else", asy
   });
   t.after(() => o.db.close());
   assert.deepEqual(await o.records("one", "two", "new", "unsupported"), [
+    { agentId: "new", unread: true },
     {
       ...{ agentId: "one", provider: "claude", home: "/profiles/a/home" },
       sessions: ["s1", "s2"],
@@ -49,18 +50,25 @@ test("Orca says where each agent keeps its conversations, and nothing else", asy
     ...[{ agentId: "two", provider: "codex", home: undefined }].map((r) => ({
       ...{ ...r, sessions: ["t1"] },
     })),
+    { agentId: "unsupported", unread: true },
   ]);
 });
 
-test("A record of Orca with another format says nothing, and a new database is a failure", async (t) => {
+test("A record of Orca with another format is not read, and a new database is a failure", async (t) => {
   const o = orca({
     one: { provider: "claude", chain: ["s1"] },
     two: record("claude", [{ sessionId: "s2" }]),
   });
   t.after(() => o.db.close());
   assert.deepEqual(
-    (await o.records("one", "two")).map((r) => r.agentId),
-    ["two"],
+    (await o.records("one", "two", "gone")).map((r) => [
+      r.agentId,
+      "unread" in r,
+    ]),
+    [
+      ["one", true],
+      ["two", false],
+    ],
   );
   o.db.exec("ALTER TABLE agent_session_records RENAME TO sessions");
   await assert.rejects(o.records("two"));

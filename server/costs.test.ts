@@ -1,6 +1,9 @@
 import "../testing/setup.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
+import { renameSync, rmSync, symlinkSync } from "node:fs";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { setTimeout as wait } from "node:timers/promises";
 import { kindFor } from "../shared/schema/kinds.ts";
 import { chatJob } from "../shared/chat.ts";
@@ -15,9 +18,9 @@ import {
 } from "../shared/schema/costs.ts";
 import { type Workflow } from "../shared/schema/workflows.ts";
 import { answer, checkers, checking, merge } from "./final.fixture.ts";
-import { type AgentRecord } from "./orchestrators/index.ts";
+import { type FoundRecord } from "./orchestrators/index.ts";
 import { claudeLine, recordHome } from "./records.fixture.ts";
-import { openRecords } from "./records.ts";
+import { openRecords, type Records } from "./records.ts";
 import { openCosts } from "./storage/costs.ts";
 import {
   byHand,
@@ -38,6 +41,8 @@ async function counting(w: World) {
     // By the ID of the agent. Its conversation has the same ID.
     known: new Map<string, { parentId?: string }>(),
     broken: false,
+    // Those that the tool knows, and not where their conversation is.
+    unread: new Set<string>(),
   };
   const tool = w.services.orchestrators.find((o) => o.id === w.tool)!;
   tool.records = async (ids) => {
@@ -46,14 +51,14 @@ async function counting(w: World) {
     for (const id of wanted)
       for (const [child, { parentId }] of state.known)
         if (parentId === id) wanted.add(child);
-    return [...wanted].flatMap(
-      (agentId): (AgentRecord & { parentId?: string })[] => {
-        const found = state.known.get(agentId);
-        return found
-          ? [{ agentId, provider: "claude", sessions: [agentId], ...found }]
-          : [];
-      },
-    );
+    return [...wanted].flatMap((agentId): FoundRecord[] => {
+      const found = state.known.get(agentId);
+      if (found && state.unread.has(agentId))
+        return [{ agentId, unread: true }];
+      return found
+        ? [{ agentId, provider: "claude", sessions: [agentId], ...found }]
+        : [];
+    });
   };
   w.services.records = openRecords(f.home);
   await w.restart();
@@ -226,6 +231,88 @@ test("A tool that does not answer leaves what was known, which is not complete",
   c.state.known.clear();
   await total();
   c.state.broken = true;
+  assert.deepEqual(await total(), [2, undefined]);
+});
+
+test("An agent that its tool knows and cannot locate is not complete, and never 0", async (t) => {
+  const { w, c } = await start(t);
+  const request = await alone(w);
+  const agent = w.agent(request.requestId);
+  c.state.known.set("child", { parentId: agent });
+  c.spend(agent, 5);
+  c.spend("child", 1);
+  await c.task();
+  w.write(request);
+  await reuse(w, agent, "example/app#2");
+  c.spend(agent, 7);
+  c.state.unread = new Set([agent, "child"]);
+  const { total } = await c.task();
+  assert.deepEqual([total.amount, total.partial], [6, true]);
+  const second = await c.task("example/app#2");
+  assert.equal(second.total.partial, true);
+  assert.equal(second.total.amount, undefined);
+  c.state.unread.clear();
+  assert.deepEqual((await c.task("example/app#2")).total.amount, 7);
+  assert.equal((await c.task()).total.partial, undefined);
+});
+
+test("A part that could not be saved is not lost, also when its file is still read", async (t) => {
+  const { w, c } = await start(t);
+  const slow = w.agent((await alone(w)).requestId);
+  const other = w.agent((await alone(w)).requestId);
+  for (const agent of [slow, other]) c.spend(agent, 0);
+  const dollar = (id: string) => ({
+    ...{ id, model: "claude-haiku-4-5", at: new Date().toISOString() },
+    ...{ input: 0, output: million / 5, cacheRead: 0, cacheWrite: 0 },
+    cacheWriteLong: 0,
+  });
+  const began = Promise.withResolvers<void>();
+  const failed = Promise.withResolvers<void>();
+  const read = t.mock.method(w.services.records!, "read", (async (
+    { key },
+    _,
+    save,
+  ) => {
+    if (key === slow) {
+      save([dollar("first")], { offset: 1 });
+      began.resolve();
+      await failed.promise;
+      return save([dollar("second")], { offset: 2 });
+    }
+    await began.promise;
+    const writer = new DatabaseSync(w.dbPath);
+    writer.exec("BEGIN IMMEDIATE");
+    try {
+      const many = Array.from({ length: 2000 }, () => dollar("same"));
+      assert.throws(() => save(many, { offset: 1 }));
+    } finally {
+      writer.exec("ROLLBACK");
+      writer.close();
+      failed.resolve();
+    }
+  }) satisfies Records["read"]);
+  const { agents } = await c.task();
+  assert.equal(read.mock.callCount(), 2);
+  assert.equal(agents.find((a) => a.agentId === slow)!.cost?.amount, 2);
+});
+
+test("A folder of records that cannot be listed leaves what was known, which is not complete", async (t) => {
+  const { w, c } = await start(t);
+  const agent = w.agent((await alone(w)).requestId);
+  c.spend(agent, 1);
+  await c.task();
+  c.spend(agent, 1);
+  const root = join(c.f.home, ".claude/projects");
+  renameSync(root, root + "-kept");
+  // A link to itself cannot be listed, whoever runs this.
+  symlinkSync(root, root);
+  const total = async () => {
+    const { amount, partial } = (await c.task()).total;
+    return [amount, partial];
+  };
+  assert.deepEqual(await total(), [1, true]);
+  rmSync(root);
+  renameSync(root + "-kept", root);
   assert.deepEqual(await total(), [2, undefined]);
 });
 
@@ -466,6 +553,29 @@ test("A merge without a workflow is noted for the task that its pull request had
     assert.deepEqual(periods[0].merged, { count: 1, average: 3 });
     t.mock.timers.reset();
   }
+});
+
+test("A merge ends only the task of its pull request, not the others of its agent", async (t) => {
+  const { w, c } = await start(t);
+  const request = await alone(w);
+  const agent = w.agent(request.requestId);
+  c.spend(agent, 3);
+  w.write(request);
+  await reuse(w, agent, "example/app#2");
+  c.spend(agent, 5);
+  w.end(agent);
+  w.openPull(request, { taskIds: [taskId] });
+  w.state.listed = true;
+  await w.observe();
+  w.state.pullState = "MERGED";
+  await w.observe();
+  await w.observe();
+  const { merged, periods } = await c.project();
+  assert.deepEqual(
+    merged.map((m) => [m.taskId, m.cost.amount]),
+    [[taskId, 3]],
+  );
+  assert.deepEqual(periods[0].merged, { count: 1, average: 3 });
 });
 
 test("A task that was completed with a pull request before Ducky noted merges is merged", async (t) => {

@@ -26,6 +26,7 @@ import {
   type LaunchInput,
   type Orchestrator,
   type SourceRef,
+  type FoundRecord,
 } from "./index.ts";
 
 export async function paseo(args: string[]): Promise<unknown> {
@@ -240,7 +241,8 @@ type SavedFiles = Map<
   { stamp: string; agent: Promise<SavedAgent | undefined> }
 >;
 
-// The agents of this Mac, also those that were archived.
+// The agents of this Mac, also those that were archived. `unread` has the IDs of those
+// whose file does not say what it should.
 async function savedAgents(home: string, known: SavedFiles) {
   const root = join(home, "agents");
   const files = await readdir(root, { recursive: true }).catch((error) => {
@@ -250,24 +252,36 @@ async function savedAgents(home: string, known: SavedFiles) {
   const paths = files
     .filter((file) => basename(file).endsWith(".json"))
     .map((file) => join(root, file));
-  const read = (path: string) =>
-    readFile(path, "utf8")
-      .then((text) => savedAgent.parse(JSON.parse(text)))
+  const unread: string[] = [];
+  async function read(path: string) {
+    const text = await readFile(path, "utf8");
+    try {
+      return savedAgent.parse(JSON.parse(text));
+    } catch {
       // One of another version says nothing about the others.
-      .catch(() => undefined);
+    }
+  }
   const agents = await Promise.all(
     paths.map(async (path) => {
-      const found = await stat(path).catch(() => undefined);
-      if (!found) return;
-      const stamp = `${found.mtimeMs} ${found.size} ${found.ino}`;
-      if (known.get(path)?.stamp !== stamp)
-        known.set(path, { stamp, agent: read(path) });
-      return known.get(path)!.agent;
+      try {
+        const found = await stat(path);
+        const stamp = `${found.mtimeMs} ${found.size} ${found.ino}`;
+        if (known.get(path)?.stamp !== stamp)
+          known.set(path, { stamp, agent: read(path) });
+        const agent = await known.get(path)!.agent;
+        if (agent) return agent;
+      } catch (error) {
+        // It can work the next time.
+        known.delete(path);
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+      }
+      // Paseo names each file by its agent.
+      unread.push(basename(path, ".json"));
     }),
   );
   const listed = new Set(paths);
   for (const path of known.keys()) if (!listed.has(path)) known.delete(path);
-  return agents.filter((agent) => !!agent);
+  return { agents: agents.filter((agent) => !!agent), unread };
 }
 
 export function createPaseo(
@@ -419,10 +433,10 @@ export function createPaseo(
   }
 
   const savedFiles: SavedFiles = new Map();
-  async function records(agentIds: string[]) {
+  async function records(agentIds: string[]): Promise<FoundRecord[]> {
     // Another host keeps its records.
     if (process.env.PASEO_HOST) return [];
-    const agents = await savedAgents(home, savedFiles);
+    const { agents, unread } = await savedAgents(home, savedFiles);
     const wanted = new Set(agentIds);
     // A set also gives what is added to it meanwhile.
     for (const id of wanted)
@@ -447,10 +461,16 @@ export function createPaseo(
         ),
       ),
     );
-    return found.flatMap(({ account, ...record }) => {
-      const place = places.get(account);
-      return place ? { ...record, ...place } : [];
-    });
+    return [
+      ...found.map(({ account, agentId, parentId, sessions }): FoundRecord => {
+        const place = places.get(account);
+        return place
+          ? { ...{ agentId, parentId, sessions }, ...place }
+          : { agentId, parentId, unread: true };
+      }),
+      // Nobody knows which agent started one of these.
+      ...unread.map((agentId) => ({ agentId, unread: true as const })),
+    ];
   }
 
   // Another daemon's paths must never merge with local checkouts.
