@@ -61,6 +61,36 @@ await prove(async (tools) => {
   assert.equal(new URL(page.url()).hash, "#agents");
   assert.equal(await dialog.count(), 0);
 
+  // The same for a plan. A refused one keeps its form, with the choices and the reason.
+  await page.goto(base + "/" + project);
+  await map.getByText("Example task").first().click();
+  await button("New agent").click();
+  await pickBot("Builder");
+  await tools.adjust();
+  await dialog.getByLabel("Start later").check();
+  await tools.field("Start when").selectOption("agent");
+  await tools.field("Agent to wait for").selectOption("other");
+  const no = await hold("/api/plans", {
+    status: 409,
+    json: { error: "This is already done. Start the agent now." },
+  });
+  no.release();
+  await button("Plan Builder").click();
+  await dialog.getByText("This is already done.").waitFor();
+  assert.equal(await tools.field("Agent to wait for").inputValue(), "other");
+  const late = await hold("/api/plans", { json: { ok: true } });
+  await button("Plan Builder").click();
+  await late.asked;
+  await leave("#devices");
+  await dialog.waitFor({ state: "hidden" });
+  late.release();
+  await toast
+    .getByText("Agent planned. It starts when the agent “Unlinked session”")
+    .waitFor();
+  assert.equal(new URL(page.url()).hash, "#devices");
+  await map.getByRole("heading", { name: "Devices", exact: true }).waitFor();
+  assert.equal(await dialog.count(), 0);
+
   list([plan]);
   await page.goto(base + "/?again");
   const refused = {
@@ -77,6 +107,18 @@ await prove(async (tools) => {
   await toast.getByText("This agent already started.").waitFor();
 
   await page.goto(base + "/?once-more");
+  await map.getByText("Sample plan").click();
+  // The form of a plan reads its project, and shares the overview of the page.
+  const reads = [];
+  const note = (request) => reads.push(new URL(request.url()).pathname);
+  page.on("request", note);
+  await button("Change").click();
+  await dialog.getByText("Choose what the start waits for.").waitFor();
+  page.off("request", note);
+  const count = (path) => reads.filter((read) => read === path).length;
+  assert.equal(count("/api/projects/" + projectId), 1);
+  assert.equal(count("/api/snapshot"), 0);
+  await button("Cancel").click();
   await map.getByText("Sample plan").click();
   await dialog.getByText("Approved prompt").waitFor();
   list([]);

@@ -307,7 +307,9 @@ In the **New agent** form of a project, open **Details** and choose **Start late
 - **A pull request is merged**, into the default branch of the project's repository.
 - **A task is completed.** An issue that is closed as not planned does not count.
 
-**Overview** lists the planned agents. Select one to see its settings and its prompt. You can start it now, change it or cancel it. Ten can be planned.
+You then stay on the page where you were, and a message says what the agent waits for.
+
+To find the planned agents, open **Overview** in the menu of Ducky. The tab **Overview** of a project shows only those that did not start, under **Needs attention**. Select one to see its settings and its prompt. You can start it now, change it or cancel it. A change also leaves you on the same page. Ten can be planned.
 
 Ducky checks the conditions every minute while your Mac is awake, even without an open page. It first gets the default branch from GitHub, so the new worktree has the latest merge. Then it starts the agent with the account, model, reasoning and prompt that you approved. At most three agents started this way run at the same time. One that waits for your input counts.
 

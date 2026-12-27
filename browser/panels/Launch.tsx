@@ -3,7 +3,7 @@ import { useState } from "react";
 import { type Draft } from "../components/AgentActions.tsx";
 import { NewAgent } from "../components/NewAgent.tsx";
 import { holding, isHeld } from "../lib/client.ts";
-import { useDucky } from "../lib/ducky.ts";
+import { DuckyContext, useDucky } from "../lib/ducky.ts";
 import { useGone } from "../lib/gone.ts";
 import {
   challengeDesign,
@@ -14,8 +14,10 @@ import {
 } from "../lib/launch.ts";
 import { usePlanning } from "../lib/plans.ts";
 import { type Popup } from "../lib/popup.ts";
+import { useSnapshots } from "../lib/snapshots.ts";
 import { designEntry, projectFor, taskEntry, toolsOf } from "../lib/work.ts";
 import { type ApprovedLaunch } from "../../shared/schema/launch.ts";
+import { type Plan } from "../../shared/schema/plans.ts";
 import { inProject } from "../../shared/tasks.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
 
@@ -100,14 +102,17 @@ function Launch(draft: Draft) {
         agents={data.agents}
         planned={data.plans?.list.length ?? 0}
         busy={launching.isPending || planning.busy}
-        submit={(request, condition) => {
-          if (condition)
-            planning.act({
-              type: "create",
-              request,
-              condition,
-              replaces: plan?.id,
-            });
+        submit={(request, awaited) => {
+          if (awaited)
+            planning.act(
+              {
+                type: "create",
+                request,
+                condition: awaited.condition,
+                replaces: plan?.id,
+              },
+              awaited.title,
+            );
           else if (!isHeld("launch")) launching.mutate({ request });
         }}
         submitDesign={(request, build) => {
@@ -140,9 +145,22 @@ function Launch(draft: Draft) {
   );
 }
 
+// A plan opens from any page, but the form needs the tasks of its project. So it reads
+// that project here, and the page behind stays as it is.
+function Change(draft: Draft & { plan: Plan }) {
+  const ducky = useDucky();
+  const { live, ...snapshots } = useSnapshots(draft.plan.request.projectId);
+  return (
+    <DuckyContext.Provider value={{ ...ducky, ...snapshots }}>
+      <Launch {...draft} />
+    </DuckyContext.Provider>
+  );
+}
+
 export const launch: Popup<Draft> = {
   className: "project-form launch-form",
   origin: ({ challenge, from, source }) =>
     challenge ? designEntry(challenge.design) : (from ?? source),
-  Content: Launch,
+  Content: ({ plan, ...draft }) =>
+    plan ? <Change {...draft} plan={plan} /> : <Launch {...draft} />,
 };
