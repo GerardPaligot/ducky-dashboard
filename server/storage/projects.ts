@@ -10,6 +10,7 @@ import {
 import { profiles } from "../../shared/schema/profiles.ts";
 import { publication, type Publication } from "../../shared/schema/publish.ts";
 import { type GlobalRequest } from "../../shared/schema/runs.ts";
+import { raiseForUse } from "./format.ts";
 
 // A checkout path, possibly prefixed with its host. Anything else is an old Paseo id.
 const isPath = (column: string) =>
@@ -157,6 +158,7 @@ export function openProjects(path: string) {
       digest: string,
       askedAt: string,
     ) {
+      raiseForUse(db, profile);
       return (
         db
           .prepare(
@@ -214,6 +216,7 @@ export function openProjects(path: string) {
         : null;
     },
     reserve(record: Assignment, digest: string) {
+      raiseForUse(db, record.profile);
       // An interrupted process cannot know whether the command was accepted.
       return (
         db

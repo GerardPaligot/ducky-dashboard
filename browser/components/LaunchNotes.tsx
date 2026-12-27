@@ -24,7 +24,7 @@ export function LaunchNotes({
   problem?: string;
   // Goes on without this pull request, where that is possible.
   goOn?: () => void;
-  // The job does not accept a pull request from a fork.
+  // The work does not accept a pull request from a fork.
   fork: boolean;
   // Other agents work in the same worktree.
   shared: boolean;
@@ -66,6 +66,12 @@ export function LaunchNotes({
         </p>
       )}
       {profile === "review-fixer" && <p>{feedback}</p>}
+      {profile === "docs-updater" && (
+        <p>
+          The agent changes only documentation. It can push to the PR branch
+          only if verification passes. If nothing has to change, it says so.
+        </p>
+      )}
       {profile === "challenger" && (
         <p>
           This starts at least two more reviewers, by default one Codex and one

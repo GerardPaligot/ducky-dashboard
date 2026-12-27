@@ -4,7 +4,7 @@ import { proveDemo } from "./lib/demo.mjs";
 // A pull request whose worktree is free, and one whose worktree is taken.
 await proveDemo(async (demo) => {
   const { page, base, map, dialog, button, shot, wide, narrow, fits } = demo;
-  const { tabs, readPrompt, adjust, addBot } = demo;
+  const { tabs, readPrompt, adjust, pickBot } = demo;
   await page.goto(base + "/?demo#projects/browser");
   const worktree = dialog.getByRole("combobox", {
     name: "Worktree",
@@ -14,7 +14,7 @@ await proveDemo(async (demo) => {
     await tabs.getByText("Pull requests").click();
     await map.locator(".pull").filter({ hasText: number }).click();
     await dialog.getByRole("button", { name: "New agent" }).click();
-    if (await button("Create a bot").count()) await addBot();
+    await pickBot("Implementer");
     await adjust();
   };
   const sharing = /This worktree is shared with other agents/;
@@ -46,12 +46,12 @@ await proveDemo(async (demo) => {
   await worktree.scrollIntoViewIfNeeded();
   await shot("worktree-shared-mobile");
   await wide();
-  await button("Start Feedback fixer").click();
+  await button("Start Implementer").click();
   await dialog.waitFor({ state: "hidden" });
   await tabs.getByText("Agents").click();
   await map
     .locator(".agent")
-    .filter({ hasText: "Fix native input focus… · Feedback fixer" })
+    .filter({ hasText: "Fix native input focus… · Implementer" })
     .click();
   await dialog.getByText("Shares its worktree with").waitFor();
   await dialog

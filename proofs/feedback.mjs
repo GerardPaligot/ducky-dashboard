@@ -175,7 +175,7 @@ await prove(async (tools) => {
   await button("Reuse agent").click();
   await session.check();
   await dialog
-    .getByRole("group", { name: "Which job does it get?" })
+    .getByRole("group", { name: "What does it do?" })
     .getByRole("radio", { name: /^Find a cause/ })
     .check();
   assert.equal(await button("Create a bot").count(), 0);

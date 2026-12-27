@@ -25,8 +25,8 @@ import { type Limits } from "../../../shared/schema/limits.ts";
 import { ago, commitId } from "./basics.ts";
 import { work } from "./folders.ts";
 
-// A project whose bots continue the work of each other. Nothing here is in the other
-// projects of the demo.
+// A project whose bots continue the work of each other. Three of them were made
+// before bots had a kind. Nothing here is in the other projects of the demo.
 const repository = "example/recipes";
 
 export const source: SourceProject = {
@@ -54,7 +54,7 @@ const bot = (name: string, more: Partial<Bot>): Bot => ({
   sourceId: source.id,
   name,
   picture: "bird",
-  job: "auto",
+  kind: "implementer",
   settings: { orchestrator: "paseo", account: "codex", provider: "codex" },
   instructions: "",
   comments: false,
@@ -68,38 +68,49 @@ const claude = {
 } as const;
 
 export const bots = [
-  bot("Cook", { instructions: "Keep each change small." }),
+  bot("Cook", {
+    ...{ was: "auto", alike: true },
+    instructions: "Keep each change small.",
+  }),
   bot("Taster", {
     picture: "cat",
-    job: "reviewer",
+    kind: "reviewer",
     settings: claude,
     comments: true,
   }),
   bot("Stopwatch", {
     picture: "rabbit",
-    job: "reviewer",
+    kind: "reviewer",
     settings: claude,
     instructions: "Look only at what makes a page slow.",
     comments: true,
   }),
-  bot("Quiet taster", { picture: "fish", job: "reviewer", settings: claude }),
-  bot("Mender", { picture: "snail", job: "review-fixer" }),
+  bot("Quiet taster", { picture: "fish", kind: "reviewer", settings: claude }),
+  bot("Mender", {
+    picture: "snail",
+    kind: "implementer",
+    ...{ was: "review-fixer", alike: true },
+  }),
   // Its account is signed out.
   bot("Swift", {
     picture: "panda",
-    job: "perf-improver",
+    kind: "optimizer",
     settings: { ...claude, account: "claude-side" },
   }),
-  bot("Sage", { picture: "turtle", job: "architect", settings: claude }),
-  bot("Critic", { picture: "dog", job: "challenger", settings: claude }),
+  bot("Sage", { picture: "turtle", kind: "architect", settings: claude }),
+  bot("Critic", { picture: "dog", kind: "challenger", settings: claude }),
   bot("Inspector", {
     picture: "shell",
-    job: "architecture-reviewer",
+    kind: "architect",
     settings: claude,
     instructions: "The rules of the kitchen are in `docs/rules.md`.",
     comments: true,
   }),
-  bot("Untangler", { picture: "fish", job: "conflict-fixer" }),
+  bot("Untangler", {
+    picture: "fish",
+    kind: "implementer",
+    ...{ was: "conflict-fixer", alike: true },
+  }),
 ];
 
 export const writer = bots[0];
@@ -482,6 +493,7 @@ export const workflows: NonNullable<Snapshot["workflows"]> = {
         return {
           id: "review" as const,
           by: bot.id,
+          use: "reviewer" as const,
           requestId: worker?.assignment.requestId ?? crypto.randomUUID(),
           reason: worker ? undefined : skipped,
           review: !worker

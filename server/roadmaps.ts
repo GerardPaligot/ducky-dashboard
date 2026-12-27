@@ -3,12 +3,13 @@ import { botsOf } from "../shared/bots.ts";
 import { launchPrompt } from "../shared/launch.ts";
 import { occupiedBy } from "../shared/occupied.ts";
 import {
-  canStep,
   circle,
   hasStarted,
   inOrder,
   isOver,
   needsOwner,
+  stepUse,
+  stepUses,
   withoutLeft,
   withoutStep,
 } from "../shared/roadmaps.ts";
@@ -20,7 +21,8 @@ import {
   type ApprovedLaunch,
   type LaunchRequest,
 } from "../shared/schema/launch.ts";
-import { profileOf } from "../shared/schema/profiles.ts";
+import { hasUse, kindFor, kindOf } from "../shared/schema/kinds.ts";
+import { profileOf, type ProfileId } from "../shared/schema/profiles.ts";
 import {
   roadmap as schema,
   shownRoadmap,
@@ -111,6 +113,24 @@ const withNewIds = (value: ApprovedLaunch): ApprovedLaunch =>
     ),
   );
 
+// What a step asks for now. The same teammate keeps doing the same.
+const wantedOf = (
+  { key, taskId, botId, direction, reason, after, launch }: Step,
+  teammate = botId,
+): ProposedStep => ({
+  ...{ key, taskId, botId, direction, reason, after },
+  use: teammate === botId ? launch.profile : undefined,
+});
+
+// Whether a step goes on with a use that its teammate had before bots got a kind. No other
+// step can get it.
+const keepsOldUse = (bot: Bot, { use }: ProposedStep, known?: Step) =>
+  !!use &&
+  !hasUse(bot.kind, use) &&
+  kindFor(use) === bot.kind &&
+  known?.botId === bot.id &&
+  known.launch.profile === use;
+
 type Waiting = Pick<ProposedStep, "key" | "after">;
 
 // Whether a step comes after another one, also through others.
@@ -138,7 +158,10 @@ const comesAfterMerge = (steps: Waiting[], key: string, other: string) =>
 // plan that stay.
 function misshaped(
   steps: ProposedStep[],
-  fixed: Pick<Step, "key" | "after" | "botId" | "state" | "taskId">[],
+  fixed: Pick<
+    Step,
+    "key" | "after" | "botId" | "launch" | "state" | "taskId"
+  >[],
   bots: Bot[],
 ): Problem[] {
   const count =
@@ -153,10 +176,13 @@ function misshaped(
   const problems: Problem[] = [];
   const add = (step: string | undefined, problem: string) =>
     problems.push({ step, problem });
-  const jobOf = (key: string) => {
-    const found = [...steps, ...fixed].find((s) => s.key === key);
-    const bot = bots.find((b) => b.id === found?.botId);
-    return bot && profileOf(bot.job);
+  const workOf = (key: string) => {
+    const known = fixed.find((s) => s.key === key);
+    if (known) return profileOf(known.launch.profile);
+    const step = steps.find((s) => s.key === key);
+    const bot = bots.find((b) => b.id === step?.botId);
+    const use = bot && stepUse(bot.kind, step?.use);
+    return use && profileOf(use);
   };
   // One that the owner tried again still waits.
   const waiting = [
@@ -172,11 +198,11 @@ function misshaped(
         "This step already started, or the owner tried it again, so a new version cannot change it. Leave it out of the new version.",
       );
     for (const { step, until } of after) {
-      const job = jobOf(step);
+      const work = workOf(step);
       if (step === key) add(key, "It waits for itself.");
       else if (![...steps, ...fixed].some((s) => s.key === step))
         add(key, `It waits for “${step}”, which is not a step of the plan.`);
-      else if (until === "merged" && job && !job.edits)
+      else if (until === "merged" && work && !work.edits)
         add(
           key,
           `It waits for the merge of “${step}”, whose teammate writes no code.`,
@@ -188,7 +214,7 @@ function misshaped(
       ...steps.slice(0, place),
     ]) {
       if (other.taskId !== taskId || other.key === key) continue;
-      if (jobOf(key)?.edits && jobOf(other.key)?.edits)
+      if (workOf(key)?.edits && workOf(other.key)?.edits)
         add(key, `“${other.key}” already writes the code of this task.`);
       else if (
         !comesAfter(waiting, key, other.key) &&
@@ -258,8 +284,16 @@ export function createRoadmaps(
     );
 
   // Everything that the launch form also checks. A failed read is no answer.
-  async function check(value: ApprovedLaunch, catalog: Catalog) {
-    const { status, body } = await start(value, catalog, { check: true });
+  async function check(
+    value: ApprovedLaunch,
+    catalog: Catalog,
+    // Its bot was compared already.
+    approvedBot?: boolean,
+  ) {
+    const { status, body } = await start(value, catalog, {
+      check: true,
+      approvedBot,
+    });
     const error = "error" in body ? body.error : undefined;
     if (status === 502) throw new Unread(error);
     return error;
@@ -338,12 +372,13 @@ export function createRoadmaps(
   function launchFor(
     { taskId, direction }: ProposedStep,
     bot: Bot,
+    profile: ProfileId,
     { base, comments, project, reviewers, workflow }: Ground,
     known?: ApprovedLaunch,
   ): ApprovedLaunch {
     const request: LaunchRequest = {
       requestId: known?.requestId ?? randomUUID(),
-      ...{ projectId: project.id, taskId, profile: bot.job },
+      ...{ projectId: project.id, taskId, profile },
       ...bot.settings,
       bot: { id: bot.id, instructions: bot.instructions },
       ...{ includeRelated: false, instructions: direction },
@@ -440,20 +475,23 @@ export function createRoadmaps(
     const bot = botsOf(bots.list(), project.sourceId).find(
       (b) => b.id === botId,
     );
-    const launch = bot
-      ? launchFor(wanted, bot, ground, known?.launch)
-      : known?.launch;
+    const old = !!bot && keepsOldUse(bot, wanted, known);
+    const use = old ? wanted.use : bot && stepUse(bot.kind, wanted.use);
+    const launch =
+      bot && use
+        ? launchFor(wanted, bot, use, ground, known?.launch)
+        : known?.launch;
     // Nothing can be made for a teammate that nobody knows. `propose` says it.
     if (!launch) throw new Refusal(409, "This teammate is not in the project.");
     const problem =
       taskProblem ??
       (!bot
         ? "Its teammate is not in this project any more."
-        : !canStep(bot.job)
-          ? `The job of ${bot.name} cannot be planned.`
+        : !use
+          ? `What ${bot.name} does cannot be planned.`
           : undefined) ??
       // First whether the task is of this project, so that nothing says what else is.
-      (await check(launch, catalog)) ??
+      (await check(launch, catalog, old)) ??
       takenBy(taskId, ground, own);
     const step: Step = {
       ...{ key, taskId, botId, direction, reason, after, launch, problem },
@@ -471,7 +509,11 @@ export function createRoadmaps(
         ...changesBetween(known, step, bot?.name),
       ];
       // What the owner changed is not news for the owner. Its task still is.
-      const edited = known.botId !== botId || known.direction !== direction;
+      const edited =
+        known.botId !== botId ||
+        // A teammate that got another kind can do something else by itself.
+        (wanted.use !== undefined && wanted.use !== known.launch.profile) ||
+        known.direction !== direction;
       step.changes = [
         ...new Set(found.filter((c) => !edited || c === taskChanged)),
       ];
@@ -574,7 +616,10 @@ export function createRoadmaps(
   async function prepare(
     value: Roadmap,
     catalog: Catalog,
-    wanted: { steps: ProposedStep[]; message?: Proposal["message"] } = value,
+    wanted: { steps: ProposedStep[]; message?: Proposal["message"] } = {
+      ...value,
+      steps: value.steps.map((s) => wantedOf(s)),
+    },
   ): Promise<Roadmap> {
     const project = findLinked(projects, catalog, value.projectId);
     if ("status" in project) {
@@ -652,18 +697,25 @@ export function createRoadmaps(
       const team = botsOf(bots.list(), project.sourceId);
       const problems = [
         ...misshaped(steps, fixedIn(running), team),
-        ...steps.flatMap(({ key, botId }): Problem[] => {
+        ...steps.flatMap(({ key, botId, use }): Problem[] => {
           const bot = team.find((b) => b.id === botId);
           return !bot
             ? [{ step: key, problem: "This teammate is not in the project." }]
-            : canStep(bot.job)
-              ? []
-              : [
+            : !stepUses(bot.kind).length
+              ? [
                   {
                     step: key,
-                    problem: `“${profileOf(bot.job).job}” cannot be planned from a task.`,
+                    problem: `“${kindOf(bot.kind).name}” cannot be planned from a task.`,
                   },
-                ];
+                ]
+              : use && !stepUses(bot.kind).includes(use)
+                ? [
+                    {
+                      step: key,
+                      problem: `“${profileOf(use).use}” is not one of the uses of ${bot.name}.`,
+                    },
+                  ]
+                : [];
         }),
       ];
       if (problems.length) return refusal(problems);
@@ -728,10 +780,23 @@ export function createRoadmaps(
     if (!value) return refuse(409, changed);
     const wanted = steps.flatMap((step): ProposedStep[] => {
       const known = value.steps.find((s) => s.key === step.key);
-      return known ? [{ ...known, ...step }] : [];
+      return known ? [{ ...wantedOf(known, step.botId), ...step }] : [];
     });
     if (wanted.length < steps.length) return refuse(409, changed);
-    const [problem] = misshaped(wanted, fixedIn(revisedBy(value)), bots.list());
+    const team = bots.list();
+    // A page from before an update can ask for what this teammate does not do.
+    const lacks = steps.find(({ key, botId, use }) => {
+      const bot = team.find((b) => b.id === botId);
+      const known = value.steps.find((s) => s.key === key)!;
+      return (
+        use &&
+        bot &&
+        !stepUses(bot.kind).includes(use) &&
+        !(known.botId === botId && known.launch.profile === use)
+      );
+    });
+    if (lacks) return refuse(409, changed);
+    const [problem] = misshaped(wanted, fixedIn(revisedBy(value)), team);
     if (problem) {
       const step = value.steps.find((s) => s.key === problem.step);
       return refuse(
@@ -1130,7 +1195,11 @@ export function createRoadmaps(
       ...{ ...value, message },
       steps: inOrder(
         steps.map((s) => now.find((n) => n.key === s.key) ?? s),
-      ).map((step) => ({ ...step, launchId: step.launch.requestId })),
+      ).map((step) => ({
+        ...step,
+        use: step.launch.profile,
+        launchId: step.launch.requestId,
+      })),
     });
   }
 
@@ -1236,16 +1305,22 @@ export function createRoadmaps(
 }
 
 // Every prompt that one step can send, in the order of the work.
-function promptsOf({ bot, prompt, workflow }: ApprovedLaunch, bots: Bot[]) {
+function promptsOf(
+  { bot, profile, prompt, workflow }: ApprovedLaunch,
+  bots: Bot[],
+) {
   const nameOf = (id?: string) => bots.find((b) => b.id === id)?.name;
   const { open, review = [], fix, final, conflicts } = workflow ?? {};
   const titled = (title: string, name?: string) =>
     name ? `${name} · ${title}` : title;
   return [
-    { title: nameOf(bot?.id) ?? "The agent", prompt },
+    {
+      title: titled(profileOf(profile).use, nameOf(bot?.id) ?? "The agent"),
+      prompt,
+    },
     ...(open ? [{ title: stepNames.open, prompt: open.prompt }] : []),
     ...review.map((r) => ({
-      title: titled(stepNames.review, nameOf(r.bot?.id)),
+      title: titled(profileOf(r.profile).use, nameOf(r.bot?.id)),
       prompt: r.prompt,
     })),
     ...(fix

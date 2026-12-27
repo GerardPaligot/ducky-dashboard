@@ -60,6 +60,7 @@ test("The prompt of a shared worktree protects the work of the others", () => {
     const fixes = [
       ...["auto", "perf-improver", "ci-fixer", "review-fixer"],
       ...["conflict-fixer", "findings-fixer", "final-fixer", "custom"],
+      ...["code-simplifier", "docs-writer", "docs-updater"],
     ].includes(id);
     assert.equal(/Commit on that branch/.test(text), fixes, id);
     assert.equal(/Do not change its branch/.test(text), !fixes, id);
@@ -637,4 +638,64 @@ test("An agent without a job needs instructions, unless it works on a design or 
   assert.ok(!lacksInstructions({ ...empty, design: { kind: "follow" } }));
   assert.ok(!lacksInstructions({ ...empty, repair: red }));
   assert.ok(!lacksInstructions({ ...empty, profile: "auto" }));
+});
+
+test("A Documenter that writes or reviews has its whole method, and no right to push", () => {
+  for (const use of ["docs-writer", "docs-reviewer"] as const) {
+    const text = prompt(use);
+    assert.match(text, /Find where the project keeps its documentation/, use);
+    assert.match(text, /Follow its rules and its style/, use);
+    assert.match(text, /Check each sentence and each command against/, use);
+    assert.match(text, /Do not publish, push or modify external/, use);
+  }
+  const writing = prompt("docs-writer");
+  assert.match(writing, /Correct a text that exists before you add a new one/);
+  assert.match(writing, /Change only documentation\. .*do not change it/);
+  const reviewing = prompt("docs-reviewer");
+  assert.match(reviewing, /names the file, the text and the correction/);
+  assert.match(reviewing, /If nothing has to change, .*say so/);
+});
+
+test("A Documenter that updates a pull request pushes only corrections of its documentation", () => {
+  const text = launchPrompt(
+    {
+      ...{ requestId: projectId, orchestrator: "paseo", projectId },
+      ...{ profile: "docs-updater", provider: "codex", instructions: "" },
+      ...{ prNumber: 7, revision },
+    },
+    {
+      ...data,
+      prs: [
+        {
+          ...{ number: 7, title: "Change", branch: "work", review: "unknown" },
+          url: "https://github.com/example/app/pull/7",
+          ...{ baseRefName: "main", headRefOid: revision },
+          isCrossRepository: false,
+        },
+      ],
+    },
+  );
+  assert.match(text, /permission to commit corrections of the documentation/);
+  assert.match(text, /Change only documentation\. .*do not change it/);
+  assert.match(text, /If nothing has to change, push nothing and say so/);
+  assert.match(text, /at exactly a{40}/);
+  assert.match(text, /Never force push/);
+  assert.doesNotMatch(text, /Do not publish, push/);
+});
+
+test("A Simplifier on a task keeps only the removals that it proved", () => {
+  const text = prompt("code-simplifier");
+  assert.match(text, /Keep the behaviour of the product/);
+  assert.match(text, /Try one removal at a time, and run the checks/);
+  assert.match(text, /prove in another way .* or undo the removal/);
+  assert.match(text, /Do not publish, push or modify external/);
+});
+
+test("The instructions of a bot come last in the prompt of each new use", () => {
+  const bot = { id: projectId, instructions: "Speak of the kitchen." };
+  for (const use of [
+    ...(["code-simplifier", "docs-writer"] as const),
+    ...(["docs-reviewer", "docs-updater"] as const),
+  ])
+    assert.match(prompt(use, undefined, { bot }), /Speak of the kitchen\.$/);
 });

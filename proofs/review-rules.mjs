@@ -195,7 +195,7 @@ await prove(async (tools) => {
   const root = "/work/app";
   const id = "11111111-1111-4111-8111-111111111111";
   const [first, second] = ["First", "Second"].map((name) =>
-    bot(root, name, { job: "reviewer", comments: true }),
+    bot(root, name, { kind: "reviewer", comments: true }),
   );
   const saved = {
     ...{ sourceId: root, on: true, openPR: false },

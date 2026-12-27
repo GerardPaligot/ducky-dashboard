@@ -1,6 +1,7 @@
 import { suggestedFor } from "../../shared/bots.ts";
 import { type BotSettings } from "../../shared/schema/bots.ts";
 import { launchSettings } from "../../shared/schema/launch.ts";
+import { usesOf, type KindId } from "../../shared/schema/kinds.ts";
 import { type ProfileId } from "../../shared/schema/profiles.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type OrchestratorId } from "../../shared/schema/tools.ts";
@@ -17,8 +18,8 @@ export const sameSettings = (a: Settings, b: Settings) =>
   a.model === b.model &&
   a.reasoning === b.reasoning;
 
-const keyOf = (job: ProfileId, tool: OrchestratorId) =>
-  stored(`defaults.${tool === "paseo" ? "" : tool + "."}${job}`);
+const keyOf = (use: ProfileId, tool: OrchestratorId) =>
+  stored(`defaults.${tool === "paseo" ? "" : tool + "."}${use}`);
 
 function readDefaults(key: string): Settings | undefined {
   try {
@@ -30,28 +31,30 @@ function readDefaults(key: string): Settings | undefined {
 }
 
 // What this browser saved for a run without a project.
-export const browserDefaults = (job: ProfileId, tool: OrchestratorId) =>
-  readDefaults(keyOf(job, tool));
+export const browserDefaults = (use: ProfileId, tool: OrchestratorId) =>
+  readDefaults(keyOf(use, tool));
 
 export const saveDefaults = (
-  job: ProfileId,
+  use: ProfileId,
   tool: OrchestratorId,
   settings: Settings,
-) => localStorage.setItem(keyOf(job, tool), JSON.stringify(settings));
+) => localStorage.setItem(keyOf(use, tool), JSON.stringify(settings));
 
-export const removeDefaults = (job: ProfileId, tool: OrchestratorId) =>
-  localStorage.removeItem(keyOf(job, tool));
+export const removeDefaults = (use: ProfileId, tool: OrchestratorId) =>
+  localStorage.removeItem(keyOf(use, tool));
 
 export const standard: Settings = { provider: "codex" };
 
-// What a new bot starts with: the choices saved for this job in the project, the
+// What a new bot starts with: the choices saved for its kind in the project, the
 // defaults of this browser, then the standard ones.
 export const setupFor = (
   { suggestions }: Pick<Snapshot, "suggestions">,
-  { sourceId, job }: { sourceId: string; job: ProfileId },
+  { sourceId, kind }: { sourceId: string; kind: KindId },
   orchestrator: OrchestratorId,
 ): Setup =>
-  suggestedFor(suggestions, { sourceId, job }) ?? {
-    ...(browserDefaults(job, orchestrator) ?? standard),
+  suggestedFor(suggestions, { sourceId, kind }) ?? {
+    ...(usesOf(kind).flatMap(
+      (use) => browserDefaults(use, orchestrator) ?? [],
+    )[0] ?? standard),
     orchestrator,
   };

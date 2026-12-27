@@ -3,10 +3,10 @@ import { botProblem, botsOf } from "../shared/bots.ts";
 import {
   canCreateIssues,
   chatJob,
-  chatJobs,
   chatPrompt,
   fillLead,
   leadJob,
+  talkOf,
 } from "../shared/chat.ts";
 import { justLaunched } from "../shared/launch.ts";
 import { chatName, isNamed } from "../shared/names.ts";
@@ -18,7 +18,6 @@ import {
   type ChatStart,
 } from "../shared/schema/chats.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
-import { type ProfileId } from "../shared/schema/profiles.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import {
   orchestratorNames,
@@ -191,7 +190,7 @@ const useName = (
     );
     if (!chat?.agentId) return refuse(409, changed);
     const teammate = botsOf(bots.list(), project.sourceId).find(
-      (b) => b.id === chat.botId && chatJobs.includes(b.job),
+      (b) => b.id === chat.botId && talkOf(b),
     );
     if (!teammate)
       return refuse(
@@ -222,9 +221,7 @@ export const renameChats = (ducky: Context, earlier: Bot[], saved: Bot[]) =>
     const names = new Map(
       saved.flatMap((bot) => {
         const old = earlier.find((b) => b.id === bot.id);
-        return old &&
-          chatJobs.includes(bot.job) &&
-          chatName(old) !== chatName(bot)
+        return old && talkOf(bot) && chatName(old) !== chatName(bot)
           ? [[bot.id, { old: old.name, name: chatName(bot) }] as const]
           : [];
       }),
@@ -255,13 +252,13 @@ async function link(
   const catalog = await directory();
   const project = findLinked(projects, catalog, projectId);
   if ("status" in project) return project;
-  if (bots.list().some((b) => b.id === botId && b.job === leadJob))
+  if (bots.list().some((b) => b.id === botId && talkOf(b) === leadJob))
     return refuse(
       409,
       "Only a conversation that Ducky starts can lead the work, because it gets a key of its own. Start a new one.",
     );
   const talks = botsOf(bots.list(), project.sourceId).some(
-    (b) => b.id === botId && b.job === chatJob,
+    (b) => b.id === botId && talkOf(b) === chatJob,
   );
   if (botId && !talks)
     return refuse(
@@ -307,8 +304,7 @@ async function start(ducky: Context, request: ChatStart): Promise<Answer> {
   const { sourceId } = project;
   const known = bots.list();
   const teammate = known.find((b) => b.id === bot.id)!;
-  const profile =
-    chatJobs.find((job) => job === teammate?.job) ?? (chatJob as ProfileId);
+  const profile = talkOf(teammate) ?? chatJob;
   const changedBot = botProblem({ bot, profile }, sourceId, known);
   if (changedBot) return refuse(409, changedBot);
   const leads = profile === leadJob;

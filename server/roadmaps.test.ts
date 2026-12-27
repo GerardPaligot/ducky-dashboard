@@ -52,7 +52,7 @@ test("Ducky refuses a plan that cannot work, and says everything that is wrong",
     ]),
     [
       "step-1: This teammate is not in the project.",
-      "step-2: “Review a pull request” cannot be planned from a task.",
+      "step-2: “Reviewer” cannot be planned from a task.",
     ],
   );
   assert.deepEqual(await l.problems([step(9), step(3), step(4)]), [
@@ -101,7 +101,7 @@ test("Ducky refuses waits that never end", async (t) => {
 
 test("A step cannot wait for the merge that closes its own issue", async (t) => {
   const l = await leadWorld(t);
-  const critic = { ...l.bot, id: uuid(21), name: "Critic", job: "challenger" };
+  const critic = { ...l.bot, id: uuid(21), name: "Critic", kind: "challenger" };
   await l.ok("bots", { type: "save", bots: [critic] });
   const second = (waits: object[]) =>
     step(1, { key: "critic", botId: critic.id, after: waits });
@@ -250,6 +250,20 @@ test("A change of a task or of a teammate must be seen before the approval", asy
   l.tasks.get(task(2))!.completed = false;
   l.w.pass(6);
   await l.w.observe();
+  assert.equal((await l.approve()).status, 200);
+});
+
+test("The owner sees when another kind of teammate changes what a step does", async (t) => {
+  const l = await leadWorld(t);
+  await l.propose([step(1)]);
+  await l.ok("bots", {
+    type: "save",
+    bots: [{ ...l.w.bots[0], kind: "simplifier" }],
+  });
+  assert.equal((await l.approve()).status, 409);
+  const [shown] = (await l.proposed())!.steps;
+  assert.deepEqual(shown.changes, ["Bot 1 changed."]);
+  nothingStarted(l);
   assert.equal((await l.approve()).status, 200);
 });
 
@@ -656,7 +670,7 @@ test("A step continues with the workflow of the project", async (t) => {
   const { body } = await w.get(`roadmaps/${id}/prompts`);
   assert.deepEqual(
     body.steps[0].prompts.map((p: { title: string }) => p.title),
-    ["Bot 1", "Bot 2 · Review it", "Fix the findings"],
+    ["Bot 1 · Write the code", "Bot 2 · Review the change", "Fix the findings"],
   );
   assert.equal((await l.approve()).status, 200);
   await l.look();

@@ -30,8 +30,8 @@ const project = {
 };
 const bots = [
   bot(source.id, "Builder"),
-  bot(source.id, "Checker", { job: "reviewer" }),
-  bot(source.id, "Trimmer", { job: "simplifier" }),
+  bot(source.id, "Checker", { kind: "reviewer" }),
+  bot(source.id, "Trimmer", { kind: "simplifier" }),
 ];
 const task = { id: "42", title: "Sample task", url: "" };
 const pull = {
@@ -269,7 +269,7 @@ try {
   assert.equal(launches.at(-1).requestId, launches.at(-2).requestId);
   assert.doesNotMatch(launches.at(-1).prompt, /shared/);
   // Comments wait for the account that posts them, and follow a change of it.
-  const posting = dialog.getByLabel("Post comments on GitHub");
+  const posting = dialog.getByLabel("Post the review on GitHub");
   assert(!(await posting.isChecked()));
   assert.equal(launches.at(-1).comments, undefined);
   await posting.check();
@@ -307,7 +307,7 @@ try {
   console.log(
     "comments need a known account, and show who posts after a change",
   );
-  // The agent of this job runs the code, so a pull request from a fork cannot start it.
+  // This agent runs the code, so a pull request from a fork cannot start it.
   const panel = async () => {
     await page.goto(base + "/#projects/" + id + "/tasks/42");
     await page.reload();

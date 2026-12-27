@@ -85,7 +85,7 @@ export async function answerProject(page) {
   synthetic.projects = [project];
   synthetic.bots = [
     bot("p1", "Builder"),
-    bot("p1", "Fixer", { job: "review-fixer" }),
+    bot("p1", "Fixer", { kind: "implementer" }),
   ];
   const scoped = {
     ...synthetic,

@@ -602,7 +602,7 @@ export function createPlanner(
     if (!canPlan(request.profile))
       return failure(
         400,
-        `“${profileOf(request.profile).job}” can push, so it cannot be planned.`,
+        `“${profileOf(request.profile).use}” can push, so it cannot be planned.`,
       );
     if (request.existingAgentId)
       return failure(400, "Only a new agent can be planned.");

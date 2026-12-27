@@ -1,6 +1,8 @@
 import "../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { type ProfileId } from "./schema/profiles.ts";
+import { kindFor } from "./schema/kinds.ts";
 import {
   fillWorktree,
   launchBranch,
@@ -47,9 +49,10 @@ const settings = {
   account: "work",
   provider: "claude",
 } as const;
-const bot = (n: number, job: Bot["job"], extra: Partial<Bot> = {}): Bot => ({
-  ...{ id: uuid(n), sourceId, name: "Bot " + n, picture: "cat", job, settings },
-  ...{ instructions: "Be brief.", comments: job === "reviewer", ...extra },
+const bot = (n: number, use: ProfileId, extra: Partial<Bot> = {}): Bot => ({
+  ...{ id: uuid(n), sourceId, name: "Bot " + n, picture: "cat", settings },
+  kind: kindFor(use),
+  ...{ instructions: "Be brief.", comments: use === "reviewer", ...extra },
 });
 const project = {
   ...{ id: uuid(1), name: "App", repository: "Example/App", sourceId },
@@ -115,9 +118,9 @@ test("Each step has the prompt of its launch, with only the unknown left blank",
 });
 
 test("The prompt of a reviewer that only reads covers a shared worktree and a new one", () => {
-  const jobs = profiles.filter((p) => p.review === "posts").map((p) => p.id);
-  const shares = jobs.filter((job) => {
-    const [step] = steps(saved(), [bot(2, job)]).review!;
+  const uses = profiles.filter((p) => p.review === "posts").map((p) => p.id);
+  const shares = uses.filter((use) => {
+    const [step] = steps(saved(), [bot(2, use)]).review!;
     if (!canShare(step)) {
       assert.match(step.prompt, /This isolated worktree starts at origin/);
       assert.ok(!step.prompt.includes(worktreeBlank));
@@ -143,6 +146,7 @@ test("The prompt of a reviewer that only reads covers a shared worktree and a ne
     "reviewer",
     "perf-reviewer",
     "architecture-reviewer",
+    "docs-reviewer",
   ]);
   // One that was approved before says only what to do in a new worktree.
   assert.equal(canShare({ profile: "reviewer", prompt: "Review it." }), false);
@@ -198,7 +202,7 @@ test("An empty trigger starts nothing", () => {
     [],
   );
   assert.equal(steps(saved({ fix: undefined })).fix, undefined);
-  // A deleted bot, or one that got another job, leaves its trigger empty.
+  // A deleted bot, or one that got another kind, leaves its trigger empty.
   for (const gone of [
     bot(2, "reviewer", { deleted: true }),
     bot(2, "auto"),
@@ -367,15 +371,19 @@ test("A trigger says why it refuses a bot", () => {
   assert.equal(misfit("review", reviewer), undefined);
   assert.equal(misfit("fix", fixer), undefined);
   assert.equal(misfit("conflicts", solver), undefined);
-  assert.match(misfit("conflicts", fixer)!, /has conflicts.*“Fix conflicts”/);
+  assert.match(
+    misfit("conflicts", reviewer)!,
+    /has conflicts.*an Implementer.*Bot 2 is a Reviewer/,
+  );
   assert.match(misfit("fix", reviewer)!, /A review has findings.*Bot 2/);
-  // Every job that can post its findings fits, so not Interrogate.
+  // Every kind that can post its findings fits, so not Interrogate.
   assert.equal(misfit("review", bot(5, "perf-reviewer")), undefined);
   assert.equal(misfit("review", bot(5, "simplifier")), undefined);
   assert.equal(misfit("review", bot(5, "tester")), undefined);
+  assert.equal(misfit("review", bot(5, "docs-reviewer")), undefined);
   assert.equal(
     misfit("review", bot(5, "challenger")),
-    "“A pull request opens” needs a bot with the job “Review a pull request”, “Review performance”, “Simplify a pull request”, “Review the architecture” or “Test a pull request”. The job of Bot 5 is “Challenge a design or a change”.",
+    "“A pull request opens” needs an Architect, Optimizer, Simplifier, Reviewer, Tester or Documenter. Bot 5 is a Challenger.",
   );
 });
 

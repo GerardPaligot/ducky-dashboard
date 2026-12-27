@@ -19,8 +19,8 @@ export const exceptDocumentation = documentation.map(
 );
 
 // Which of these reviewers always reviews, so that no pull request goes without a review.
-export const alwaysReviews = (jobs: ProfileId[]) =>
-  Math.max(0, jobs.indexOf("reviewer"));
+export const alwaysReviews = (uses: (ProfileId | undefined)[]) =>
+  Math.max(0, uses.indexOf("reviewer"));
 
 export const alwaysNote = (name: string) =>
   `${name} always reviews, so that no pull request goes without a review.`;

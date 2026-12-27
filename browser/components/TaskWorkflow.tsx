@@ -16,6 +16,7 @@ import {
 import { useRef, type ComponentProps } from "react";
 import { pausedNote } from "../../shared/plans.ts";
 import { conflictLimit } from "../../shared/schema/launch.ts";
+import { type ProfileId } from "../../shared/schema/profiles.ts";
 import {
   author,
   type ShownRun,
@@ -96,13 +97,13 @@ const byHand: Record<StepId, string> = {
 };
 
 // Who does a step. A bot that was deleted keeps its name.
-export function StepBot({ by }: { by?: string }) {
+export function StepBot({ by, use }: { by?: string; use?: ProfileId }) {
   const { data } = useDucky();
   if (by === "you") return "You";
   if (by === author) return authorName;
   if (!by) return "An agent without a bot";
   const bot = data.bots?.find((b) => b.id === by);
-  return bot ? <BotTag bot={bot} /> : "A bot that was deleted";
+  return bot ? <BotTag bot={bot} use={use} /> : "A bot that was deleted";
 }
 
 // Where a reviewer works, once it started.
@@ -137,7 +138,7 @@ function Solver({ run }: { run: ShownRun }) {
           <span>
             <b>{stepNames.conflicts}</b>
             <small>
-              <StepBot by={conflicts.by} />
+              <StepBot by={conflicts.by} use="conflict-fixer" />
             </small>
             <small>
               {times
@@ -254,7 +255,7 @@ function Run({ run, source }: { run: ShownRun; source?: Entry }) {
       <Decision run={run} source={source} change={change} />
       <ol>
         {run.steps.map((step) => {
-          const { id, by, reason, requestId, review } = step;
+          const { id, by, reason, requestId, review, use } = step;
           const { icon: Icon, tone, label } = stateOf(run, step);
           return (
             <li key={requestId ?? id}>
@@ -263,7 +264,10 @@ function Run({ run, source }: { run: ShownRun; source?: Entry }) {
                 <b>{stepNames[id]}</b>
                 <small>
                   {/* The agent of a repair opens it by itself. */}
-                  <StepBot by={run.repair && id === "open" ? author : by} />
+                  <StepBot
+                    by={run.repair && id === "open" ? author : by}
+                    use={use}
+                  />
                 </small>
                 {review && <Place requestId={requestId} />}
                 {reason && <small>Skipped: {reason}</small>}

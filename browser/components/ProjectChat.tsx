@@ -1,7 +1,7 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { ChevronDown, CircleX, Hand, MessagesSquare } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { leadJob } from "../../shared/chat.ts";
+import { leadJob, talkOf } from "../../shared/chat.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import {
   conversationsOf,
@@ -41,7 +41,7 @@ function stepsOf({
       ? [["give", "Give it a teammate"] as [ChatStep, string]]
       : []),
     ["start", "Start a new one"],
-    ...(bot?.job === leadJob
+    ...(talkOf(bot) === leadJob
       ? []
       : [["link", "Link another one"] as [ChatStep, string]]),
     unlink,

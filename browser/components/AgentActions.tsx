@@ -9,6 +9,7 @@ import { taskIds } from "../../shared/links.ts";
 import { type ShownDesign } from "../../shared/schema/designs.ts";
 import { type Health } from "../../shared/schema/health.ts";
 import { type Plan } from "../../shared/schema/plans.ts";
+import { hasUse } from "../../shared/schema/kinds.ts";
 import { type ProfileId } from "../../shared/schema/profiles.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
@@ -24,7 +25,7 @@ type Source = Extract<Entry, { kind: "PR" | "Agent" }>;
 
 // What the form of a new agent starts with.
 export type Draft = {
-  // The job of a button that asks for one. Without it, the bot decides.
+  // What a button asks for. Without it, the owner chooses what the bot does.
   profile?: ProfileId;
   source?: Source;
   // The panel to return to, when it is not the one of `source`.
@@ -42,16 +43,19 @@ export type Draft = {
 export const feedback =
   "The agent reads the latest PR comments and applies valid fixes. It can push to the PR branch only if verification passes. Then it can answer and resolve robot comments with your GitHub account. It never answers a person.";
 
-// The reviews of a pull request. One that is not always there needs a bot with its job.
-const reviewButtons: { job: ProfileId; label: string; always?: true }[] = [
-  { job: "reviewer", label: "Review PR", always: true },
-  { job: "challenger", label: "Interrogate", always: true },
-  { job: "perf-reviewer", label: "Review performance" },
-  { job: "architecture-reviewer", label: "Review architecture" },
-  { job: "simplifier", label: "Simplify PR" },
-  { job: "tester", label: "Test PR" },
+// The reviews of a pull request. One that is not always there needs a bot that
+// does it.
+const reviewButtons: { use: ProfileId; label: string; always?: true }[] = [
+  { use: "reviewer", label: "Review PR", always: true },
+  { use: "challenger", label: "Interrogate", always: true },
+  { use: "perf-reviewer", label: "Review performance" },
+  { use: "architecture-reviewer", label: "Review architecture" },
+  { use: "simplifier", label: "Simplify PR" },
+  { use: "tester", label: "Test PR" },
+  { use: "docs-reviewer", label: "Review documentation" },
 ];
 
+// The last one asks for nothing, so its form shows all that the bots can do here.
 export function ReviewButtons({
   project,
   pr,
@@ -60,26 +64,36 @@ export function ReviewButtons({
 }: {
   project: DuckyProject;
   pr: PR;
-  start: (profile: ProfileId) => void;
+  start: (profile?: ProfileId) => void;
   disabled: boolean;
 }) {
   const { data } = useDucky();
   const bots = botsOf(data.bots, project.sourceId);
-  return reviewButtons
+  const reviews = reviewButtons
     .filter(
-      ({ job, always }) =>
-        (always || bots.some((b) => b.job === job)) && !refusesFork(job, pr),
+      ({ use, always }) =>
+        (always || bots.some((b) => hasUse(b.kind, use))) &&
+        !refusesFork(use, pr),
     )
-    .map(({ job, label }) => (
+    .map(({ use, label }) => (
       <button
-        key={job}
+        key={use}
         className="secondary"
         disabled={disabled}
-        onClick={() => start(job)}
+        onClick={() => start(use)}
       >
         {label}
       </button>
     ));
+  return (
+    <>
+      {reviews}
+      <button className="secondary" disabled={disabled} onClick={() => start()}>
+        <Bot />
+        Choose a bot
+      </button>
+    </>
+  );
 }
 
 export function AgentActions({

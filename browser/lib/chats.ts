@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { botsOf } from "../../shared/bots.ts";
-import { chatJob, chatJobs, leadJob } from "../../shared/chat.ts";
+import { chatJob, leadJob, talkOf } from "../../shared/chat.ts";
 import { isNamed } from "../../shared/names.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
@@ -54,7 +54,7 @@ export type Conversation = {
   // Its tool shows it with another name than the one of its teammate.
   misnamed?: boolean;
   // Why its teammate cannot have another one here.
-  left?: "Deleted" | "Another job";
+  left?: "Deleted" | "Another kind";
 };
 
 export function conversationsOf(
@@ -64,12 +64,12 @@ export function conversationsOf(
   const chats = (data.chats ?? [])
     .filter((c) => c.projectId === id)
     .map((c) => current(c, data));
-  const team = botsOf(data.bots, sourceId).filter((b) =>
-    chatJobs.includes(b.job),
-  );
+  const team = botsOf(data.bots, sourceId).filter(talkOf);
   const plain = chats.find((c) => !c.botId);
   return [
-    ...(plain || !team.some((b) => b.job === chatJob) ? [{ chat: plain }] : []),
+    ...(plain || !team.some((b) => talkOf(b) === chatJob)
+      ? [{ chat: plain }]
+      : []),
     ...team.map((bot) => {
       const chat = chats.find((c) => c.botId === bot.id);
       const misnamed =
@@ -84,7 +84,7 @@ export function conversationsOf(
       .map((chat): Conversation => {
         const { botId } = chat;
         const bot = data.bots?.find((b) => b.id === botId);
-        const left = !bot || bot.deleted ? "Deleted" : "Another job";
+        const left = !bot || bot.deleted ? "Deleted" : "Another kind";
         return { botId, bot, chat, left };
       }),
   ];
@@ -95,9 +95,9 @@ export const onlyStarted =
 
 // Why this teammate cannot get a conversation in the project.
 export function leadProblem(data: Snapshot, project: DuckyProject, bot?: Bot) {
-  if (bot?.job !== leadJob) return;
+  if (!bot || talkOf(bot) !== leadJob) return;
   const other = conversationsOf(data, project).find(
-    (c) => c.chat && c.bot?.job === leadJob && c.botId !== bot.id,
+    (c) => c.chat && talkOf(c.bot) === leadJob && c.botId !== bot.id,
   )?.bot;
   return (
     other &&

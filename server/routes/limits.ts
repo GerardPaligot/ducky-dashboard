@@ -20,7 +20,7 @@ export const limits: Routes = ({ bots, limits, projects, workflows }) => [
         const chosen = botsAt("review", workflow, bots.list());
         if (chosen.length > reviewers)
           return refuse(409, removeFirst(chosen.length, reviewers));
-        // The page does not show a bot that has another job now, so the owner could not
+        // The page does not show a bot that has another kind now, so the owner could not
         // remove it.
         if ((workflow.review ?? []).length > reviewers)
           workflows.save({

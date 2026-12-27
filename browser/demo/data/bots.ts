@@ -1,16 +1,18 @@
-import { assistant as first, chatJob } from "../../../shared/chat.ts";
+import { assistant as first } from "../../../shared/chat.ts";
 import { type Bot, type Suggestion } from "../../../shared/schema/bots.ts";
-import { canPost, profiles } from "../../../shared/schema/profiles.ts";
+import { canReview } from "../../../shared/schema/kinds.ts";
+import { profiles } from "../../../shared/schema/profiles.ts";
 import { work } from "./folders.ts";
 import { android } from "./projects.ts";
 
-// The Android project has a team. Notes has none, and the choices of an older
+// The Android project has a bot of each kind, and a second one of two of them. Its
+// Chief of Staff is with its plan. Notes has none, and the choices of an older
 // version.
 const team: Omit<Bot, "id" | "sourceId" | "comments">[] = [
   {
     name: "Implementer",
     picture: "bird",
-    job: "auto",
+    kind: "implementer",
     settings: {
       orchestrator: "paseo",
       account: "codex",
@@ -22,8 +24,8 @@ const team: Omit<Bot, "id" | "sourceId" | "comments">[] = [
   },
   {
     name: "Second opinion",
-    picture: "turtle",
-    job: "auto",
+    picture: "shrimp",
+    kind: "implementer",
     settings: {
       orchestrator: "paseo",
       account: "claude",
@@ -35,14 +37,21 @@ const team: Omit<Bot, "id" | "sourceId" | "comments">[] = [
   {
     name: "Reviewer",
     picture: "cat",
-    job: "reviewer",
+    kind: "reviewer",
     settings: { orchestrator: "paseo", account: "claude", provider: "claude" },
     instructions: "",
   },
   {
-    name: "Performance improver",
+    name: "Architect",
+    picture: "turtle",
+    kind: "architect",
+    settings: { orchestrator: "paseo", account: "claude", provider: "claude" },
+    instructions: "",
+  },
+  {
+    name: "Optimizer",
     picture: "panda",
-    job: "perf-improver",
+    kind: "optimizer",
     settings: {
       orchestrator: "paseo",
       account: "codex",
@@ -53,23 +62,30 @@ const team: Omit<Bot, "id" | "sourceId" | "comments">[] = [
     instructions: "",
   },
   {
-    name: "Performance reviewer",
-    picture: "shrimp",
-    job: "perf-reviewer",
+    name: "Documenter",
+    picture: "rabbit",
+    kind: "documenter",
+    settings: { orchestrator: "paseo", account: "claude", provider: "claude" },
+    instructions: "The guide is in `docs`.",
+  },
+  {
+    name: "Challenger",
+    picture: "dog",
+    kind: "challenger",
     settings: { orchestrator: "paseo", account: "claude", provider: "claude" },
     instructions: "",
   },
   {
     name: "Simplifier",
     picture: "worm",
-    job: "simplifier",
+    kind: "simplifier",
     settings: { orchestrator: "paseo", account: "claude", provider: "claude" },
     instructions: "",
   },
   {
     name: "Tester",
     picture: "rat",
-    job: "tester",
+    kind: "tester",
     settings: { orchestrator: "paseo", account: "claude", provider: "claude" },
     instructions:
       "Start a new emulator with `scripts/emulator --test-data`, then install the debug build.",
@@ -77,13 +93,13 @@ const team: Omit<Bot, "id" | "sourceId" | "comments">[] = [
   {
     ...first,
     picture: "duck",
-    job: chatJob,
+    kind: "assistant",
     settings: { orchestrator: "orca", account: "system", provider: "claude" },
   },
   {
     name: "Release planner",
     picture: "squirrel",
-    job: chatJob,
+    kind: "assistant",
     settings: { orchestrator: "orca", account: "system", provider: "claude" },
     instructions: "Say what is ready for the next release, and what blocks it.",
   },
@@ -93,10 +109,10 @@ export const bots = team.map((bot): Bot => ({
   ...bot,
   id: crypto.randomUUID(),
   sourceId: android,
-  comments: canPost(bot.job),
+  comments: canReview(bot.kind),
 }));
 
-export const [assistant, planner] = bots.filter((b) => b.job === chatJob);
+export const [assistant, planner] = bots.filter((b) => b.kind === "assistant");
 
 const shared: Suggestion["settings"] = {
   orchestrator: "paseo",
@@ -108,9 +124,9 @@ const shared: Suggestion["settings"] = {
 
 export const suggestions: Suggestion[] = profiles.map(({ id }) => ({
   sourceId: work + "/notes",
-  job: id,
+  use: id,
   settings:
-    id === "investigator"
+    id === "docs-writer"
       ? {
           orchestrator: "paseo",
           account: "claude-personal",

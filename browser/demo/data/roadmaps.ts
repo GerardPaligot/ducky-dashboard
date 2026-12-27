@@ -1,4 +1,4 @@
-import { chiefOfStaff, leadJob } from "../../../shared/chat.ts";
+import { chiefOfStaff } from "../../../shared/chat.ts";
 import { agentName, chatName } from "../../../shared/names.ts";
 import { type Agent } from "../../../shared/schema/agents.ts";
 import { type Bot } from "../../../shared/schema/bots.ts";
@@ -53,7 +53,7 @@ const claude = {
 
 const bot = (sourceId: string, name: string, more: Partial<Bot>): Bot => ({
   id: crypto.randomUUID(),
-  ...{ sourceId, name, picture: "bird", job: "auto", settings: claude },
+  ...{ sourceId, name, picture: "bird", kind: "implementer", settings: claude },
   ...{ instructions: "", comments: false },
   ...more,
 });
@@ -62,7 +62,7 @@ const lead = (sourceId: string) =>
   bot(sourceId, chiefOfStaff.name, {
     ...chiefOfStaff,
     picture: "dog",
-    job: leadJob,
+    kind: "chief",
   });
 
 const leads = [android, recipes.source.id, source.id].map(lead);

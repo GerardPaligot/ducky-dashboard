@@ -61,8 +61,12 @@ await proveDemo(async (demo) => {
     .waitFor();
   await dialog.getByText("recipes · main is broken").waitFor();
   const who = dialog.getByRole("group", { name: "Who repairs main?" });
-  assert.equal(await who.getByRole("radio").count(), 1);
-  assert(await who.getByRole("radio", { name: /^Cook/ }).isChecked());
+  assert.deepEqual(await who.locator("b").allInnerTexts(), [
+    ...["Cook", "Mender", "Untangler"],
+  ]);
+  await who.getByRole("radio", { name: /^Cook/ }).check();
+  // An Implementer can also look for a cause, but that repairs nothing.
+  assert.equal(await dialog.getByText("What does Cook do?").count(), 0);
   assert.equal(await dialog.getByText("Start with a design").count(), 0);
   const steps = dialog.getByRole("list", { name: "Next steps" });
   await steps.getByText("opens the pull request").waitFor();

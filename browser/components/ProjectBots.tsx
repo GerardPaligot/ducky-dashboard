@@ -2,15 +2,17 @@ import { ChevronRight, Plus } from "lucide-react";
 import { useState } from "react";
 import { botsOf } from "../../shared/bots.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
-import { canPost, profileOf } from "../../shared/schema/profiles.ts";
+import { canReview, type KindId } from "../../shared/schema/kinds.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { firstLook, useBotChange } from "../lib/bots.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { setupFor } from "../lib/setup.ts";
 import { toolsOf } from "../lib/work.ts";
 import { AgentFields, SetupLine, useAgentChoice } from "./AgentFields.tsx";
-import { concurrency } from "./BotForm.tsx";
+import { detailsOf } from "./BotChoice.tsx";
+import { concurrency, Uses } from "./BotForm.tsx";
 import { BotState, setupKey } from "./BotState.tsx";
+import { MergedBots } from "./MergedBots.tsx";
 import { BotPicture, BotTag } from "./BotTag.tsx";
 import { CommenterNote, useCommenter } from "./Commenter.tsx";
 import { firstOrchestrator } from "./OrchestratorSelect.tsx";
@@ -31,6 +33,7 @@ export function ProjectBots({ project }: { project: DuckyProject }) {
         </button>
       </h2>
       <p className="muted">{concurrency}</p>
+      <MergedBots project={project} bots={bots} />
       {bots.length ? (
         <div className="panel">
           {bots.map((bot) => (
@@ -42,7 +45,11 @@ export function ProjectBots({ project }: { project: DuckyProject }) {
               <BotPicture picture={bot.picture} />
               <span>
                 <b>{bot.name}</b>
-                <small className="block">{profileOf(bot.job).job}</small>
+                {detailsOf(bot).map((kind) => (
+                  <small key={kind} className="block">
+                    {kind}
+                  </small>
+                ))}
                 <BotState key={setupKey(bot)} bot={bot} project={project} />
               </span>
               <ChevronRight />
@@ -59,7 +66,7 @@ export function ProjectBots({ project }: { project: DuckyProject }) {
 // The two bots that most projects need, with the choices saved in this project.
 function SuggestedBots({ project }: { project: DuckyProject }) {
   const { report } = useDucky();
-  const implementer = useSuggested(project, "auto");
+  const implementer = useSuggested(project, "implementer");
   const reviewer = useSuggested(project, "reviewer");
   const commenting = useCommenter(project.id, true);
   const both = [implementer, reviewer];
@@ -69,9 +76,9 @@ function SuggestedBots({ project }: { project: DuckyProject }) {
     <>
       <p>This project has no bots yet. Ducky suggests these two.</p>
       <div className="suggested-bots launch-form">
-        {both.map(({ look, job, choice }) => (
+        {both.map(({ look, kind, choice }) => (
           <fieldset
-            key={job}
+            key={kind}
             className="panel"
             aria-label={look.name}
             disabled={change.isPending}
@@ -79,7 +86,7 @@ function SuggestedBots({ project }: { project: DuckyProject }) {
             <b>
               <BotTag bot={look} />
             </b>
-            <small className="block">{profileOf(job).job}</small>
+            <Uses kind={kind} />
             <small className="block muted wrap-anywhere">
               <SetupLine choice={choice} />
             </small>
@@ -87,7 +94,7 @@ function SuggestedBots({ project }: { project: DuckyProject }) {
             {(choice.problem || choice.changed) && (
               <AgentFields choice={choice} />
             )}
-            {canPost(job) && <CommenterNote {...commenting} />}
+            {canReview(kind) && <CommenterNote {...commenting} />}
           </fieldset>
         ))}
       </div>
@@ -107,7 +114,7 @@ function SuggestedBots({ project }: { project: DuckyProject }) {
   );
 }
 
-function useSuggested(project: DuckyProject, job: "auto" | "reviewer") {
+function useSuggested(project: DuckyProject, kind: KindId) {
   const { data } = useDucky();
   const { sourceId } = project;
   const tools = toolsOf(data, sourceId);
@@ -115,20 +122,20 @@ function useSuggested(project: DuckyProject, job: "auto" | "reviewer") {
   const choice = useAgentChoice({
     tools,
     place: { project: sourceId },
-    initial: () => setupFor(data, { sourceId, job }, firstOrchestrator(tools)),
+    initial: () => setupFor(data, { sourceId, kind }, firstOrchestrator(tools)),
   });
   const { account } = choice.accounts;
-  const look = firstLook(data.bots ?? [], sourceId, job);
+  const look = firstLook(data.bots ?? [], sourceId, kind);
   const bot: Bot | undefined =
     account && !choice.blocked
       ? {
           id,
           sourceId,
           ...look,
-          job,
+          kind,
           settings: { ...choice.value, account: account.id },
-          comments: canPost(job),
+          comments: canReview(kind),
         }
       : undefined;
-  return { job, look, choice, bot };
+  return { kind, look, choice, bot };
 }

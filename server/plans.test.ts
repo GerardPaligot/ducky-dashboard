@@ -1210,7 +1210,7 @@ const botOf = (w: World, more: Partial<Bot> = {}): Bot => ({
   sourceId: w.root,
   name: "Implementer",
   picture: "bird",
-  job: "auto",
+  kind: "implementer",
   settings: { orchestrator: "paseo", account: "codex", provider: "codex" },
   instructions: "Write the test first.",
   comments: false,
@@ -1265,7 +1265,7 @@ test("A launch is refused when its bot is not the one that the form showed", asy
   ]) {
     const { status, body } = await launch(more);
     assert.equal(status, 409, JSON.stringify(more));
-    assert.match(body.error, /bot/);
+    assert.match(body.error, /bot|cannot do this any more/);
   }
   assert.equal(w.state.started.length, 0);
   const good = w.approved({ bot: { id: bot.id, instructions } });
@@ -1276,26 +1276,20 @@ test("A launch is refused when its bot is not the one that the form showed", asy
   assert.equal(w.state.started.length, 1);
 });
 
-test("A bot that follows instructions needs its own or those of the owner", async (t) => {
+test("Only an agent without a bot can still just follow instructions", async (t) => {
   const w = await world(t);
-  const helper = botOf(w, { name: "Helper", job: "custom" });
-  const silent = botOf(w, { name: "Silent", job: "custom", instructions: " " });
-  assert.equal((await save(w, helper, silent)).status, 200);
-  const launch = async ({ id }: Bot, instructions: string) => {
-    const bot = (await w.read()).bots!.find((b) => b.id === id)!;
-    return w.post(
-      "/api/launch",
-      w.approved({
-        profile: "custom",
-        bot: { id, instructions: bot.instructions },
-        instructions,
-      }),
-    );
-  };
-  const empty = await launch(silent, " ");
+  const bot = botOf(w);
+  assert.equal((await save(w, bot)).status, 200);
+  const launch = (more: Partial<LaunchRequest>) =>
+    w.post("/api/launch", w.approved({ profile: "custom", ...more }));
+  const { id, instructions } = bot;
+  const refused = await launch({ bot: { id, instructions } });
+  assert.equal(refused.status, 409);
+  assert.match(refused.body.error, /cannot do this any more. Refresh the page/);
+  const empty = await launch({ instructions: " " });
   assert.equal(empty.status, 400);
   assert.match(empty.body.error, /Enter instructions/);
   assert.equal(w.state.started.length, 0);
-  assert.equal((await launch(helper, "")).status, 200);
-  assert.match(w.state.started[0].prompt, /Write the test first\.$/);
+  assert.equal((await launch({ instructions: "Count." })).status, 200);
+  assert.match(w.state.started[0].prompt, /Count\.$/);
 });

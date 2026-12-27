@@ -61,6 +61,7 @@ import {
   triggers,
   unresolved,
   workflowOf,
+  useAt,
 } from "../shared/workflows.ts";
 import { type Agents } from "./agents.ts";
 import {
@@ -924,8 +925,8 @@ export function createWorkflows(
       .map((r) => r.createdAt)
       .sort((a, b) => Date.parse(a) - Date.parse(b))
       .at(-1);
-    const { jobs } = triggers.find((t) => t.id === "review")!;
-    const [reviewing, ...others] = own(jobs, since, lastReview);
+    const { uses } = triggers.find((t) => t.id === "review")!;
+    const [reviewing, ...others] = own(uses, since, lastReview);
     if (reviewing) {
       const { revision } = reviewing;
       const stays = ({ requestId, turn }: Review) =>
@@ -1982,7 +1983,10 @@ export function createWorkflows(
     const place = reviewers.findIndex((b) => b.id === botId);
     if (rule && place < 0)
       return refuse(409, "This bot does not review in this project any more.");
-    if (rule && place === alwaysReviews(reviewers.map((b) => b.job)))
+    if (
+      rule &&
+      place === alwaysReviews(reviewers.map((b) => useAt("review", b.kind)))
+    )
       return refuse(409, alwaysNote(reviewers[place].name));
     if (rule) workflows.saveRule({ sourceId, botId, ...rule });
     else workflows.removeRule(botId);

@@ -19,6 +19,7 @@ import {
   rule as ruleSchema,
   type Rule,
 } from "../../shared/schema/rules.ts";
+import { useAt } from "../../shared/workflows.ts";
 import { read } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useWorkflowChange } from "../lib/workflows.ts";
@@ -31,7 +32,7 @@ export function ReviewRules({
   project: DuckyProject;
   reviewers: Bot[];
 }) {
-  const first = alwaysReviews(reviewers.map((b) => b.job));
+  const first = alwaysReviews(reviewers.map((b) => useAt("review", b.kind)));
   return reviewers.map((bot, i) => (
     <ReviewRule key={bot.id} {...{ project, bot }} locked={i === first} />
   ));

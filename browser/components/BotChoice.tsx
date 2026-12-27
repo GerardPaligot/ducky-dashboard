@@ -2,7 +2,8 @@ import { useState } from "react";
 import { botsOf, sameBot } from "../../shared/bots.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
 import { type LaunchRequest } from "../../shared/schema/launch.ts";
-import { profileOf, type ProfileId } from "../../shared/schema/profiles.ts";
+import { kindFor, kindOf, kindsWith } from "../../shared/schema/kinds.ts";
+import { canPost, type ProfileId } from "../../shared/schema/profiles.ts";
 import { type OrchestratorId } from "../../shared/schema/tools.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { standard, type Setup } from "../lib/setup.ts";
@@ -17,7 +18,7 @@ type Picked = Pick<
   Bot,
   | "name"
   | "picture"
-  | "job"
+  | "kind"
   | "instructions"
   | "comments"
   | "createsIssues"
@@ -42,9 +43,10 @@ export function plannedBot(request: LaunchRequest, bots: Bot[] = []): Picked {
     id: bot?.id,
     name: known?.name ?? "No bot",
     picture: known?.picture ?? "bot",
-    job: profile,
+    kind: known?.kind ?? kindFor(profile),
     instructions: bot?.instructions ?? "",
-    comments: !!comments,
+    // Work that is no review says nothing about them, so it is no difference.
+    comments: canPost(profile) ? !!comments : !!known?.comments,
     // The plan does not use it, so it is no difference.
     format: known?.format,
     settings: { orchestrator, provider, model, reasoning, account },
@@ -113,6 +115,10 @@ export function useBotChoice({
 
 export type BotChoice = ReturnType<typeof useBotChoice>;
 
+// Its kind, unless its name already says it.
+export const detailsOf = ({ name, kind }: Pick<Bot, "name" | "kind">) =>
+  name === kindOf(kind).name ? [] : [kindOf(kind).name];
+
 // The cards of the bots that can do the work, and of the one that is chosen.
 export function botCards(
   { picked, name, kept, pick }: BotChoice,
@@ -130,7 +136,7 @@ export function botCards(
     id: keyOf(bot),
     picture: bot.picture,
     name: keyOf(bot) === chosen ? (name ?? bot.name) : bot.name,
-    details: [profileOf(bot.job).job],
+    details: detailsOf(bot),
     badge: bot.planned && "As planned",
     checked: keyOf(bot) === chosen,
     disabled: missing && keyOf(bot) === chosen,
@@ -167,21 +173,21 @@ export function BotAlert({
   return null;
 }
 
-export const missingBot = (job?: ProfileId) =>
-  job
-    ? `No bot of this project has the job “${profileOf(job).job}”.`
+export const missingBot = (uses: readonly ProfileId[] = []) =>
+  uses.length
+    ? `This needs ${kindsWith(uses)}, and this project has none.`
     : "No bot of this project can do this.";
 
 // Offers to create the bot that the work needs.
 export const MissingBot = ({
-  job,
+  uses,
   create,
 }: {
-  job?: ProfileId;
+  uses?: readonly ProfileId[];
   create: () => void;
 }) => (
   <p className="missing-bot">
-    {missingBot(job)}{" "}
+    {missingBot(uses)}{" "}
     <button className="secondary" onClick={create}>
       Create a bot
     </button>

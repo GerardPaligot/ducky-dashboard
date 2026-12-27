@@ -1,17 +1,20 @@
 import { Undo2 } from "lucide-react";
 import { useState } from "react";
 import { formatExcess } from "../../shared/bots.ts";
-import { chatJob, chatJobs, leadJob } from "../../shared/chat.ts";
+import { chatJobs } from "../../shared/chat.ts";
 import { defaultFormat, designs, formatOf } from "../../shared/designs.ts";
-import { pictures, nameLimit, type Bot } from "../../shared/schema/bots.ts";
+import { nameLimit, type Bot } from "../../shared/schema/bots.ts";
 import { instructionLimit } from "../../shared/schema/launch.ts";
 import {
-  canPost,
-  internalJobs,
-  profileOf,
-  profiles,
-  type ProfileId,
-} from "../../shared/schema/profiles.ts";
+  canReview,
+  kindOf,
+  kinds as allKinds,
+  usesAt,
+  usesOf,
+  type KindId,
+} from "../../shared/schema/kinds.ts";
+import { pictures } from "../../shared/schema/pictures.ts";
+import { profileOf } from "../../shared/schema/profiles.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { testsProduct } from "../../shared/testing.ts";
 import { firstLook, nameProblem, useBotChange } from "../lib/bots.ts";
@@ -26,22 +29,46 @@ import { firstOrchestrator } from "./OrchestratorSelect.tsx";
 export const concurrency =
   "One bot can work on several tasks at the same time. Each start is a new agent, without memory of the others.";
 
+const listed = new Intl.ListFormat("en", { type: "disjunction" });
+
+// Where a bot of this kind can do something.
+function placesOf(kind: KindId, use: ReturnType<typeof usesOf>[number]) {
+  const places = [
+    ...(usesAt(kind, "task").includes(use) ? ["on a task"] : []),
+    ...(usesAt(kind, "pull").includes(use) ? ["on a pull request"] : []),
+  ];
+  if (places.length) return listed.format(places);
+  return chatJobs.includes(use)
+    ? "in a conversation of the project"
+    : "in a workflow";
+}
+
+// One sentence for each thing that a bot of this kind can be asked to do.
+export const Uses = ({ kind }: { kind: KindId }) => (
+  <ul className="uses" aria-label={`What ${kindOf(kind).name} means`}>
+    {usesOf(kind).map((use) => (
+      <li key={use}>
+        <b>{profileOf(use).use}</b> <span>{placesOf(kind, use)}</span>
+        <small>{profileOf(use).description}</small>
+      </li>
+    ))}
+  </ul>
+);
+
 type Look = Pick<Bot, "name" | "picture" | "instructions">;
 
 // The fields of a new bot, or of the one to change.
 export function BotForm({
   project,
   bot,
-  job: firstJob = "auto",
-  jobs = profiles.map((p) => p.id).filter((id) => !internalJobs.includes(id)),
+  kinds = allKinds.map((k) => k.id),
   saved,
   cancel,
 }: {
   project: DuckyProject;
   bot?: Bot;
-  job?: ProfileId;
-  // The jobs to choose from.
-  jobs?: readonly ProfileId[];
+  // The kinds to choose from. A new bot starts with the first one.
+  kinds?: KindId[];
   saved: (bot: Bot) => void;
   cancel: () => void;
 }) {
@@ -51,26 +78,28 @@ export function BotForm({
   const tools = toolsOf(data, sourceId);
   // One that stops answering later does not move the form.
   const [opening] = useState(() => firstOrchestrator(tools));
-  const setup = (job: ProfileId) => setupFor(data, { sourceId, job }, opening);
+  const setup = (kind: KindId) => setupFor(data, { sourceId, kind }, opening);
   const [id] = useState(() => bot?.id ?? crypto.randomUUID());
-  const [job, setJob] = useState<ProfileId>(bot?.job ?? firstJob);
+  const [kind, setKind] = useState(bot?.kind ?? kinds[0]);
   const [look, setLook] = useState<Look>(
-    () => bot ?? firstLook(bots, sourceId, firstJob),
+    () => bot ?? firstLook(bots, sourceId, kinds[0]),
   );
   const { name, picture, instructions } = look;
-  // What the owner chose or wrote stays with another job.
+  // What the owner chose or wrote stays with another kind.
   const [touched, setTouched] = useState<Partial<Look>>(bot ?? {});
   const [posting, setPosting] = useState(bot?.comments ?? true);
   const [createsIssues, setCreatesIssues] = useState(!!bot?.createsIssues);
   const [format, setFormat] = useState(() => formatOf(bot ?? {}));
-  const postable = canPost(job);
-  const chats = chatJobs.includes(job);
-  const creates = job === chatJob;
+  const postable = canReview(kind);
+  const leads = kind === "chief";
+  const creates = kind === "assistant";
+  const chats = leads || creates;
+  const drawing = usesOf(kind).some(designs);
   const commenting = useCommenter(project.id, postable);
   const choice = useAgentChoice({
     tools,
     place: { project: sourceId },
-    initial: () => bot?.settings ?? setup(firstJob),
+    initial: () => bot?.settings ?? setup(kinds[0]),
   });
   const change = useBotChange((request) => {
     if (request.type === "save") saved(request.bots[0]);
@@ -84,11 +113,11 @@ export function BotForm({
   const wrongName = nameProblem(bots, { id, name, sourceId });
   const drawn = format.trim();
   const excess = formatExcess(
-    { format: drawn, instructions, job, settings: choice.value },
+    { format: drawn, instructions, kind, settings: choice.value },
     project.repository,
   );
   const wrongFormat =
-    designs(job) &&
+    drawing &&
     (!drawn
       ? "Write a format, or use the default one."
       : excess > 0 &&
@@ -97,8 +126,8 @@ export function BotForm({
     setLook({ ...look, ...part });
     setTouched({ ...touched, ...part });
   }
-  function changeJob(next: ProfileId) {
-    setJob(next);
+  function changeKind(next: KindId) {
+    setKind(next);
     setLook({ ...firstLook(bots, sourceId, next), ...touched });
     if (!bot && !choice.changed) choice.fill(setup(next));
   }
@@ -112,12 +141,12 @@ export function BotForm({
           sourceId,
           name: name.trim(),
           picture,
-          job,
+          kind,
           settings,
           instructions,
           comments: postable && posting,
           createsIssues: (creates && createsIssues) || undefined,
-          format: designs(job) && drawn !== defaultFormat ? drawn : undefined,
+          format: drawing && drawn !== defaultFormat ? drawn : undefined,
         },
       ],
     });
@@ -153,19 +182,19 @@ export function BotForm({
           ))}
         </fieldset>
         <label>
-          Job
+          Kind
           <select
-            value={job}
-            onChange={(e) => changeJob(e.target.value as ProfileId)}
+            value={kind}
+            onChange={(e) => changeKind(e.target.value as KindId)}
           >
-            {jobs.map((id) => (
+            {kinds.map((id) => (
               <option key={id} value={id}>
-                {profileOf(id).job}
+                {kindOf(id).name}
               </option>
             ))}
           </select>
         </label>
-        <small>{profileOf(job).description}</small>
+        <Uses kind={kind} />
         <AgentFields choice={choice} />
         {postable && (
           <>
@@ -199,7 +228,7 @@ export function BotForm({
             onChange={(e) => edit({ instructions: e.target.value })}
           />
         </label>
-        {designs(job) && (
+        {drawing && (
           <>
             <label>
               Format of the design
@@ -225,7 +254,7 @@ export function BotForm({
             {wrongFormat}
           </p>
         )}
-        {testsProduct(job) && (
+        {usesOf(kind).some(testsProduct) && (
           <small>
             If the project does not explain how to start the app with test data,
             write it here.
@@ -233,7 +262,7 @@ export function BotForm({
         )}
         {chats && (
           <small className="mb-3">
-            {job === leadJob
+            {leads
               ? "Say what matters most in this project. Only one teammate at a time leads the work of a project."
               : "Say what its conversations are for. It has one at a time in each project."}
           </small>

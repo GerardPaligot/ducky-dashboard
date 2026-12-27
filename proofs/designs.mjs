@@ -53,6 +53,7 @@ await proveDemo(async (demo) => {
   // The two texts never mix.
   await known.fill("Use whole numbers.");
   await toggle.check();
+  await mate("Sage").check();
   assert.deepEqual(await people(), [
     "Sage writes the design",
     "You edit and approve",
@@ -124,11 +125,15 @@ await proveDemo(async (demo) => {
   await button("New agent").click();
   await mate("Cook").focus();
   await page.keyboard.press("Space");
+  // What Cook does is between them.
+  await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
   assert(await focused(toggle));
   await page.keyboard.press("Space");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Space");
   await line.waitFor();
-  assert(await focused(toggle));
+  assert(await mate("Sage").isChecked());
   await button("Start Sage").click({ trial: true });
   await button("Start Sage").focus();
   await page.keyboard.press("Enter");
@@ -342,12 +347,17 @@ await proveDemo(async (demo) => {
   // A project without a designer creates one, and the form keeps the rest.
   const task = "Update tracker blocking rules";
   await visit("projects/browser");
+  await tabs.getByText("Bots").click();
+  await map.getByRole("button", { name: /^Architect/ }).click();
+  await button("Delete").click();
+  await button("Delete bot").click();
+  await dialog.waitFor({ state: "hidden" });
   await form(task);
   await pickBot("Implementer");
   await known.fill("Keep the old rules.");
   await toggle.check();
   await dialog
-    .getByText("No bot of this project has the job “Design a task”.")
+    .getByText("This needs an Architect, and this project has none.")
     .waitFor();
   await dialog.getByText("Create a bot for the design first.").waitFor();
   assert(await button("Start the designer").isDisabled());
@@ -358,8 +368,8 @@ await proveDemo(async (demo) => {
     dialog.getByRole("textbox", { name: "Format of the design" }),
   );
   assert.equal(await format.inputValue(), defaultFormat);
-  assert.deepEqual(await field("Job").locator("option").allInnerTexts(), [
-    "Design a task",
+  assert.deepEqual(await field("Kind").locator("option").allInnerTexts(), [
+    "Architect",
   ]);
   // Cancel returns to the button, and nothing is lost.
   await button("Cancel").click();
@@ -371,7 +381,7 @@ await proveDemo(async (demo) => {
   await line.waitFor();
   assert(await focused(toggle));
   assert(await mate("Implementer").isChecked());
-  assert.equal((await people())[0], "Designer writes the design");
+  assert.equal((await people())[0], "Architect writes the design");
   assert.equal(await direction.inputValue(), "Read the rules from one file.");
   assert.match(await readPrompt("Design"), /Write one page\./);
   // This project has no workflow, and the design does not need one.
@@ -390,23 +400,23 @@ await proveDemo(async (demo) => {
   await dialog
     .getByText("Shorten the direction, the format of the design or the")
     .waitFor();
-  assert(await button("Start Designer").isDisabled());
+  assert(await button("Start Architect").isDisabled());
   await views("too-long");
   await direction.fill(text);
-  await button("Start Designer").click({ trial: true });
+  await button("Start Architect").click({ trial: true });
 
   // Both work in one worktree, so another tool for one of them starts nothing.
   await adjust();
-  const setup = dialog.getByRole("group", { name: "Designer writes the" });
+  const setup = dialog.getByRole("group", { name: "Architect writes the" });
   await setup.getByLabel("Orchestrator").selectOption("orca");
   await dialog
-    .getByText("Designer uses Orca and Implementer uses Paseo.")
+    .getByText("Architect uses Orca and Implementer uses Paseo.")
     .waitFor();
   await dialog.getByText("They need the same tool.").waitFor();
-  assert(await button("Start Designer").isDisabled());
+  assert(await button("Start Architect").isDisabled());
   await views("two-tools");
   await setup.getByLabel("Orchestrator").selectOption("paseo");
-  await button("Start Designer").click({ trial: true });
+  await button("Start Architect").click({ trial: true });
   await toggle.uncheck();
   assert.equal(await known.inputValue(), "Keep the old rules.");
   await button("Cancel").click();
@@ -415,7 +425,7 @@ await proveDemo(async (demo) => {
 
   // Its form says when the format is too long, and brings the default one back.
   await tabs.getByText("Bots").click();
-  await map.getByRole("button", { name: /^Designer/ }).click();
+  await map.getByRole("button", { name: /^Architect/ }).click();
   await dialog.getByText("Write one page.").waitFor();
   await button("Change").click();
   assert.match(await format.inputValue(), /^Write one page\./);
@@ -431,13 +441,13 @@ await proveDemo(async (demo) => {
   assert.equal(await button("Use the default format").count(), 0);
   await views("format");
   await button("Save bot").click();
-  await map.getByRole("button", { name: /^Designer/ }).click();
+  await map.getByRole("button", { name: /^Architect/ }).click();
   await dialog.getByText("The default format.").waitFor();
   await page.keyboard.press("Escape");
-  // Another job has no format.
+  // Another kind has no format.
   await button("New bot").click();
   assert.equal(await format.count(), 0);
-  await field("Job").selectOption({ label: "Design a task" });
+  await field("Kind").selectOption({ label: "Architect" });
   await format.waitFor();
   await dialog.getByRole("textbox", { name: "Name" }).fill("Second designer");
   await field("Orchestrator").selectOption("orca");
@@ -473,7 +483,7 @@ await prove(
     const views = viewsOf({ page, dialog, shot, narrow, wide, fits });
     const synthetic = await answerOverview(page);
     const projectId = crypto.randomUUID();
-    const sage = bot("p1", "Sage", { job: "architect", picture: "turtle" });
+    const sage = bot("p1", "Sage", { kind: "architect", picture: "turtle" });
     const cook = bot("p1", "Cook");
     const requestId = crypto.randomUUID();
     const task = { id: "123", title: "Synthetic task", url: "" };
@@ -784,24 +794,22 @@ await prove(
     await open();
     await askFor.click();
     await dialog
-      .getByText(
-        "No bot of this project has the job “Challenge a design or a change”.",
-      )
+      .getByText("This needs a Challenger, and this project has none.")
       .waitFor();
     assert(await button("Start agent").isDisabled());
     await views("ask-no-bot");
     await button("Create a bot").click();
     assert.deepEqual(
       await dialog
-        .getByRole("combobox", { name: "Job", exact: true })
+        .getByRole("combobox", { name: "Kind", exact: true })
         .locator("option")
         .allInnerTexts(),
-      ["Challenge a design or a change"],
+      ["Challenger"],
     );
     await button("Cancel").click();
     await button("Cancel").click();
     // They share a worktree, so another tool starts nothing.
-    const critic = bot("p1", "Critic", { job: "challenger", picture: "dog" });
+    const critic = bot("p1", "Critic", { kind: "challenger", picture: "dog" });
     synthetic.bots = [cook, sage, critic];
     synthetic.sources[0].orchestrators = ["paseo", "orca"];
     await open();

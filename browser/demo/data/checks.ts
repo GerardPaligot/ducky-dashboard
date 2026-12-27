@@ -23,7 +23,7 @@ import { chief, gardener, project, pullOf, source, task } from "./roadmaps.ts";
 // The final checks of the plants, where Ducky merges after the answer "Merge".
 const reviewer: Bot = {
   ...{ id: crypto.randomUUID(), sourceId: source.id, name: "Beetle" },
-  ...{ picture: "bug", job: "reviewer", instructions: "", comments: true },
+  ...{ picture: "bug", kind: "reviewer", instructions: "", comments: true },
   settings: { orchestrator: "paseo", account: "codex", provider: "codex" },
 };
 
@@ -170,10 +170,14 @@ export const runs = stages.map(
       { id: "open", by: "author", requestId: crypto.randomUUID() },
       {
         ...{ id: "review", by: reviewer.id, review: "done" },
+        use: "reviewer",
         requestId: crypto.randomUUID(),
       },
       { id: "fix", by: "author", requestId: crypto.randomUUID() },
-      { id: "final", by: chief.id, requestId: checks.at(-1)!.requestId },
+      {
+        ...{ id: "final", by: chief.id, use: "final-checker" },
+        requestId: checks.at(-1)!.requestId,
+      },
     ],
     ...more,
   }),

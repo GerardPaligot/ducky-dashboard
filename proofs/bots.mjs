@@ -3,13 +3,9 @@ import { architectureMethod } from "../shared/architecture.ts";
 import { bot } from "./lib/bots.mjs";
 import { prove, proveDemo } from "./lib/demo.mjs";
 import { later } from "./lib/page.mjs";
+import { areaViewsOf } from "./lib/views.mjs";
 
-const setTheme = (page, name) =>
-  page.evaluate((value) => {
-    document.documentElement.dataset.theme = value;
-  }, name);
-
-// The demo has a project with nine bots, and one without.
+// The demo has a project with a bot of each kind, and one without.
 await proveDemo(async (demo) => {
   const { page, base, map, dialog, button, field, tabs, shot } = demo;
   const { narrow, wide, fits, model, reasoning } = demo;
@@ -18,17 +14,7 @@ await proveDemo(async (demo) => {
   const name = dialog.getByLabel("Name");
   const rows = map.locator(".row.bot");
   const says = (text) => dialog.getByText(text, { exact: true }).waitFor();
-  // The same view in both themes, and on a phone.
-  async function views(title, area) {
-    await shot(title + "-dark");
-    await setTheme(page, "light");
-    await shot(title + "-light");
-    await setTheme(page, "dark");
-    await narrow();
-    assert(await fits(area), title);
-    await shot(title + "-phone");
-    await wide();
-  }
+  const views = areaViewsOf(demo);
   const project = async (id) => {
     await page.goto("about:blank");
     await page.goto(base + "/?demo#projects/" + id);
@@ -40,8 +26,10 @@ await proveDemo(async (demo) => {
     "Implementer",
     "Second opinion",
     "Reviewer",
-    "Performance improver",
-    "Performance reviewer",
+    "Architect",
+    "Optimizer",
+    "Documenter",
+    "Challenger",
     "Simplifier",
     "Tester",
     "Assistant",
@@ -49,23 +37,23 @@ await proveDemo(async (demo) => {
     "Chief of Staff",
   ]);
   await map.getByText(/without memory of the others/).waitFor();
-  const implementer = rows.filter({ hasText: "Implement a task" }).first();
+  const implementer = rows.filter({ hasText: "Implementer" }).first();
   await implementer
     .getByText("Paseo · Codex · Codex · Codex demo · high")
     .waitFor();
-  await views("list", map);
+  await views("list", map, rows);
 
-  // The keyboard creates a bot. Its look follows its job until the owner changes it.
+  // The keyboard creates a bot. Its look follows its kind until the owner changes it.
   await button("New bot").focus();
   await page.keyboard.press("Enter");
   await says("New bot");
   assert.equal(await name.inputValue(), "Implementer 2");
-  await field("Job").selectOption("reviewer");
+  await field("Kind").selectOption("reviewer");
   assert.equal(await name.inputValue(), "Reviewer 2");
-  const posting = dialog.getByLabel("Post comments on GitHub");
+  const posting = dialog.getByLabel("Post the review on GitHub");
   assert(await posting.isChecked());
   await dialog.getByText("sample-owner will post the comments").waitFor();
-  await field("Job").selectOption("custom");
+  await field("Kind").selectOption("challenger");
   assert.equal(await posting.count(), 0);
   await name.fill("  implementer ");
   await dialog.getByText("Another bot of this project is called").waitFor();
@@ -81,7 +69,7 @@ await proveDemo(async (demo) => {
   await rows.getByText("Nightly helper").waitFor();
 
   // Its panel lists its agents, and a new name is on them at once.
-  await rows.filter({ hasText: "Implementer" }).click();
+  await rows.filter({ hasText: "Implementer" }).first().click();
   await dialog.getByText("Add shortcuts to the… · Implementer").waitFor();
   await says("Keep each change small.");
   await views("panel", dialog);
@@ -95,9 +83,9 @@ await proveDemo(async (demo) => {
   const agents = map.locator(".row.agent");
   const started = agents.filter({ hasText: /Codex.*· Implementer/s });
   await started.getByText("Builder", { exact: true }).waitFor();
-  await views("agents", map);
+  await views("agents", map, agents);
   await started.click();
-  await says("Builder");
+  await says("Builder · Write the code");
   await shot("agent-panel-dark");
   await page.keyboard.press("Escape");
 
@@ -145,51 +133,58 @@ await proveDemo(async (demo) => {
     "Implementer",
     "Reviewer",
   ]);
-  // The method is in these jobs, so their bots need no instructions.
+  // The method is in the kind, so its bot needs no instructions. The form says in one
+  // sentence what each use is.
   await button("New bot").click();
-  await field("Job").selectOption({ label: "Improve performance" });
-  assert.equal(await name.inputValue(), "Performance improver");
-  assert(await dialog.getByRole("radio", { name: "panda" }).isChecked());
-  await says(
-    "Reproduce a slowdown, measure it and keep only the changes with a proven gain.",
-  );
-  assert.equal(await posting.count(), 0);
-  await views("improve-form", dialog);
-  await field("Job").selectOption({ label: "Review performance" });
-  assert.equal(await name.inputValue(), "Performance reviewer");
-  assert(await dialog.getByRole("radio", { name: "shrimp" }).isChecked());
-  await says(
-    "Report only the slowdowns that the pull request adds, each with its number, without editing code.",
-  );
-  assert(await posting.isChecked());
-  await views("review-form", dialog);
-  await field("Job").selectOption({ label: "Simplify a pull request" });
-  assert.equal(await name.inputValue(), "Simplifier");
-  assert(await dialog.getByRole("radio", { name: "worm" }).isChecked());
-  await says(
-    "Find the code to remove from the pull request, without changing the pull request itself.",
-  );
-  assert(await posting.isChecked());
-  await views("simplify-form", dialog);
-  await field("Job").selectOption({ label: "Review the architecture" });
-  assert.equal(await name.inputValue(), "Architecture reviewer");
-  assert(await dialog.getByRole("radio", { name: "shell" }).isChecked());
-  await says(
-    "Compare the pull request with its design and the rules of the project, without editing code.",
-  );
-  assert(await posting.isChecked());
-  await dialog.getByText("sample-owner will post the comments").waitFor();
-  await views("architecture-form", dialog);
-  await field("Job").selectOption({ label: "Review performance" });
-  await button("Create bot").click();
-  await rows.getByText("Performance reviewer").waitFor();
+  for (const [kind, picture, posts, sentences] of [
+    [
+      "Optimizer",
+      "panda",
+      true,
+      [
+        "Reproduce a slowdown, measure it and keep only the changes with a proven gain.",
+        "Report only the slowdowns that the pull request adds, each with its number, without editing code.",
+      ],
+    ],
+    [
+      "Simplifier",
+      "worm",
+      true,
+      [
+        "Simplify existing code, and keep only the removals that are proven safe.",
+        "Find the code to remove from the pull request, without changing the pull request itself.",
+      ],
+    ],
+    [
+      "Architect",
+      "turtle",
+      true,
+      [
+        "Compare the pull request with its design and the rules of the project, without editing code.",
+      ],
+    ],
+    [
+      "Challenger",
+      "dog",
+      false,
+      ["Challenge the assumptions and identify risks. Do not edit code."],
+    ],
+  ]) {
+    await field("Kind").selectOption({ label: kind });
+    assert.equal(await name.inputValue(), kind);
+    assert(await dialog.getByRole("radio", { name: picture }).isChecked());
+    for (const text of sentences) await says(text);
+    assert.equal(await posting.count(), posts ? 1 : 0);
+    await views(kind.toLowerCase() + "-form", dialog);
+  }
+  await button("Cancel").click();
   // Only the bot that tests must know how to start the app.
   await button("New bot").click();
   const hint = dialog.getByText(
     "If the project does not explain how to start the app with test data, write it here.",
   );
   assert.equal(await hint.count(), 0);
-  await field("Job").selectOption({ label: "Test a pull request" });
+  await field("Kind").selectOption({ label: "Tester" });
   assert.equal(await name.inputValue(), "Tester");
   assert(await dialog.getByRole("radio", { name: "rat" }).isChecked());
   await says(
@@ -212,9 +207,9 @@ await proveDemo(async (demo) => {
   await button("Cancel").click();
   await page.keyboard.press("Escape");
   await tabs.getByText("Bots").click();
-  // Another project can have a bot of the same name, and the job has its own setup.
+  // Another project can have a bot of the same name, and the kind has its own setup.
   await button("New bot").click();
-  await field("Job").selectOption("investigator");
+  await field("Kind").selectOption("documenter");
   await dialog.getByLabel("Account").waitFor();
   assert.equal(await field("Provider").inputValue(), "claude");
   assert.equal(await field("Account").inputValue(), "claude-personal");
@@ -229,7 +224,7 @@ await proveDemo(async (demo) => {
     base + "/?demo#projects/recipes/tasks/example%2Frecipes%2333",
   );
   await button("Review architecture").click();
-  assert(await mate("Inspector").isChecked());
+  await pickBot("Inspector");
   await dialog
     .getByText("Reviews are posted as sample-owner, and everyone can")
     .waitFor();
@@ -250,12 +245,11 @@ await proveDemo(async (demo) => {
   await button("Start Inspector").click();
   await dialog.locator(".session", { hasText: "#33 · Inspector" }).waitFor();
 
-  // A card has the bot and its job, and one line its setup. A change is for this
+  // A card has the bot and its kind, and one line its setup. A change is for this
   // start only.
   await page.goto("about:blank");
   await page.goto(base + "/?demo#projects/browser/tasks/1000");
   await button("Review PR").first().waitFor();
-  assert.equal(await button("Review architecture").count(), 0);
   await button("New agent").click();
   await pickBot("Implementer");
   await dialog.getByLabel(/^Something Implementer should know/).fill("Mine");
@@ -547,15 +541,15 @@ await prove(async (tools) => {
   await launch.click({ trial: true });
 
   // A bot that needs a pull request is not chosen for a task without one, and no
-  // new one can have such a job.
-  const checker = bot(root, "Checker", { job: "reviewer" });
+  // new one can be of such a kind.
+  const checker = bot(root, "Checker", { kind: "reviewer" });
   await open({ bots: [checker] });
   await button("Create a bot").waitFor();
   assert.equal(await mate("Checker").count(), 0);
   await button("Create a bot").click();
-  const jobs = await field("Job").innerText();
-  assert.match(jobs, /Find a cause/);
-  assert.doesNotMatch(jobs, /Fix CI|Review a pull request/);
+  const kinds = await field("Kind").innerText();
+  assert.match(kinds, /Implementer/);
+  assert.doesNotMatch(kinds, /Reviewer|Tester|Assistant|Chief/);
   await button("Create bot").click();
   await setup.getByText(/^Paseo · Codex/).waitFor();
   assert(await mate("Implementer").isChecked());
@@ -574,11 +568,11 @@ await prove(async (tools) => {
     ...{ baseRefName: "main", headRefOid: "a".repeat(40), isCrossRepository },
   });
   const team = [
-    bot(root, "Tester", { job: "tester", picture: "rat", settings }),
-    bot(root, "Reviewer", { job: "reviewer", settings }),
+    bot(root, "Tester", { kind: "tester", picture: "rat", settings }),
+    bot(root, "Reviewer", { kind: "reviewer", settings }),
   ];
   const refusal = dialog.getByText(
-    "This job runs the code of the pull request, so it cannot start for a fork.",
+    "This bot runs the code of the pull request, so it cannot start for a fork.",
   );
   await go("#projects/" + id + "/tasks/42", { bots: team, prs: [pull(true)] });
   await button("Review PR").waitFor();

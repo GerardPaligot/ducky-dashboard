@@ -120,3 +120,59 @@ h2 .secondary {
   padding: 5px;
   color: var(--accent);
 }
+.uses {
+  display: grid;
+  gap: 8px;
+  margin-block: 8px 14px;
+  padding: 0;
+  list-style: none;
+}
+.uses small {
+  display: block;
+  margin: 0;
+  color: var(--mid);
+  font-size: 12px;
+}
+.merged-bots {
+  display: grid;
+  gap: 12px;
+  margin-block: 12px 20px;
+}
+.merged-bots .panel {
+  padding: 16px;
+}
+.merged-bots h3 {
+  font-size: 14px;
+  font-weight: 560;
+}
+.merged-bots p {
+  margin-block: 6px 12px;
+}
+.merged-bots ul {
+  margin-block: 12px;
+  padding: 0;
+  list-style: none;
+}
+.merged-bots li {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding-block: 12px;
+  border-top: 1px solid var(--stroke);
+}
+.merged-bots li > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.merged-bots li > button {
+  flex: none;
+}
+.merged-bots small {
+  margin-top: 4px;
+  color: var(--mid);
+  font-size: 12px;
+}
+.merged-bots pre {
+  white-space: pre-wrap;
+}

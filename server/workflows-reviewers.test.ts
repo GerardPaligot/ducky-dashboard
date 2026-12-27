@@ -261,13 +261,13 @@ test("A stop by the owner between two starts is a stop of the reviews", async (t
 });
 
 test("A push between two starts, or after a crash there, stops at the review", async (t) => {
-  for (const [crash, job] of [
+  for (const [crash, kind] of [
     [false, "reviewer"],
     [true, "reviewer"],
-    [false, "perf-reviewer"],
+    [false, "optimizer"],
   ] as const) {
     const w = await team(t, 2, 5);
-    w.bots.find((b) => b.id === uuid(5))!.job = job;
+    w.bots.find((b) => b.id === uuid(5))!.kind = kind;
     await w.post("bots", { type: "save", bots: w.bots });
     const request = await w.launch();
     w.write(request);
@@ -536,10 +536,10 @@ test("One reviewer more than the project allows is refused, and so is a number b
     "“A pull request opens” has 6 bots. Remove 2 first.",
   );
   assert.equal((await save(6)).status, 200);
-  // Two of them get another job, so they do not review any more.
+  // Two of them get another kind, so they do not review any more.
   const others = w.bots
     .filter((b) => hired.slice(0, 2).includes(b.id))
-    .map((b) => ({ ...b, job: "auto", comments: false }));
+    .map((b) => ({ ...b, kind: "implementer", comments: false }));
   await w.post("bots", { type: "save", bots: others });
   assert.equal((await allow(4)).status, 200);
   const { limits, workflows } = await w.read();

@@ -1,13 +1,8 @@
 import { Check, Plus } from "lucide-react";
 import { useId, type ReactNode } from "react";
-import { chatJobs } from "../../shared/chat.ts";
-import { type Picture } from "../../shared/schema/bots.ts";
-import {
-  internalJobs,
-  profileOf,
-  profiles,
-  type ProfileId,
-} from "../../shared/schema/profiles.ts";
+import { type Picture } from "../../shared/schema/pictures.ts";
+import { kindFor, kindOf, kinds } from "../../shared/schema/kinds.ts";
+import { profileOf, type ProfileId } from "../../shared/schema/profiles.ts";
 import { colorOf, Round } from "./BotTag.tsx";
 
 export type Card = {
@@ -16,7 +11,7 @@ export type Card = {
   // What stands for something without a picture.
   sign?: ReactNode;
   name: string;
-  // Its job, or what it works on.
+  // Its kind, or what it does or works on.
   details: string[];
   badge?: string;
   checked: boolean;
@@ -51,7 +46,9 @@ export function Cards({
               disabled={card.disabled}
               onChange={card.pick}
             />
-            <Round picture={card.picture}>{card.sign}</Round>
+            {(card.picture || card.sign) && (
+              <Round picture={card.picture}>{card.sign}</Round>
+            )}
             <b>{card.name}</b>
             {card.details.map((text) => (
               <small key={text}>{text}</small>
@@ -93,24 +90,22 @@ export function CreateCard({
   );
 }
 
-// Only "Fix conflicts", the conversations of a project and Ducky itself ask for their
-// jobs, and a run has no pull request.
-export const canDo = (job: ProfileId, hasPR: boolean) =>
-  !["conflict-fixer", ...internalJobs, ...chatJobs].includes(job) &&
-  (hasPR || !profileOf(job).requiresPR);
-
-// The jobs that need no pull request, for an agent without a bot.
-export const jobCards = (
-  job: ProfileId,
-  change: (job: ProfileId) => void,
+// What an agent can do, when there are several choices.
+export const workCards = (
+  uses: readonly ProfileId[],
+  chosen: ProfileId | undefined,
+  pick: (use: ProfileId) => void,
+  // Without a bot, each use has the picture of its kind.
+  pictures = false,
 ): Card[] =>
-  profiles
-    .filter((p) => canDo(p.id, false))
-    .map((p) => ({
-      id: p.id,
-      picture: p.picture,
-      name: p.job,
-      details: [p.description],
-      checked: p.id === job,
-      pick: () => change(p.id),
-    }));
+  uses.map((id) => ({
+    id,
+    picture: pictures ? kindOf(kindFor(id)).picture : undefined,
+    name: profileOf(id).use,
+    details: [profileOf(id).description],
+    checked: id === chosen,
+    pick: () => pick(id),
+  }));
+
+// What an agent without a bot can do on a task.
+export const taskUses = [...new Set(kinds.flatMap((k) => [...k.task]))];

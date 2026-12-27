@@ -247,7 +247,7 @@ for (const [name, hide, said] of [
 
 test("A step waits when the tool of its bot leaves the project out", async (t) => {
   const w = await world(t, automatic, "orca");
-  w.bots.find((b) => b.job === "reviewer")!.settings.orchestrator = "paseo";
+  w.bots.find((b) => b.kind === "reviewer")!.settings.orchestrator = "paseo";
   await w.post("bots", { type: "save", bots: w.bots });
   const request = await w.launch();
   w.write(request);
@@ -339,7 +339,7 @@ test("A new agent that waits for its turn does not start on a wrong answer", asy
 test("An origin that was added again without its branches asks the owner, then goes on", async (t) => {
   const w = await world(t, automatic);
   // It needs a new worktree, which starts from the default branch.
-  w.bots.find((b) => b.id === uuid(2))!.job = "tester";
+  w.bots.find((b) => b.id === uuid(2))!.kind = "tester";
   await w.post("bots", { type: "save", bots: w.bots });
   const request = await w.launch();
   w.write(request);
@@ -361,7 +361,7 @@ test("An origin that was added again without its branches asks the owner, then g
 // The author works in Paseo and the reviewer in Orca, or the other way around.
 async function twoTools(w: World) {
   const other = w.tool === "orca" ? "paseo" : "orca";
-  w.bots.find((b) => b.job === "reviewer")!.settings.orchestrator = other;
+  w.bots.find((b) => b.kind === "reviewer")!.settings.orchestrator = other;
   await w.post("bots", { type: "save", bots: w.bots });
 }
 

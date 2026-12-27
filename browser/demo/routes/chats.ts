@@ -2,7 +2,7 @@ import { botProblem, botsOf } from "../../../shared/bots.ts";
 import {
   canCreateIssues,
   chatJob,
-  chatJobs,
+  talkOf,
   chatPrompt,
   leadJob,
 } from "../../../shared/chat.ts";
@@ -68,10 +68,10 @@ function start(request: ChatStart, project: DuckyProject): SavedChat {
   const { id, bot, orchestrator, provider, model, reasoning } = request;
   const { bots = [] } = read();
   const teammate = bots.find((b) => b.id === bot.id)!;
-  const job = teammate?.job ?? chatJob;
-  const problem = chatJobs.includes(job)
-    ? botProblem({ bot, profile: job }, project.sourceId, bots)
-    : "This bot has another job now. Choose it again.";
+  const job = talkOf(teammate);
+  if (!job)
+    throw new Refusal(409, "This bot is of another kind now. Choose it again.");
+  const problem = botProblem({ bot, profile: job }, project.sourceId, bots);
   if (problem) throw new Refusal(409, problem);
   if (
     job === leadJob &&
@@ -79,7 +79,7 @@ function start(request: ChatStart, project: DuckyProject): SavedChat {
       (c) =>
         c.projectId === project.id &&
         c.botId !== bot.id &&
-        bots.find((b) => b.id === c.botId)?.job === leadJob,
+        talkOf(bots.find((b) => b.id === c.botId)) === leadJob,
     )
   )
     throw new Refusal(
@@ -128,7 +128,7 @@ function link(
   project: DuckyProject,
 ): SavedChat {
   const team = botsOf(read().bots, project.sourceId);
-  if (botId && !team.some((b) => b.id === botId && b.job === chatJob))
+  if (botId && !team.some((b) => b.id === botId && talkOf(b) === chatJob))
     throw new Refusal(
       409,
       "This teammate cannot talk about this project any more. Choose another one.",
@@ -187,9 +187,7 @@ function name({ id, projectId }: Extract<ChatRequest, { type: "name" }>) {
 export const rename = (data: Snapshot, before: Bot[]) =>
   current.reduce((next, { agentId, botId }) => {
     const earlier = before.find((b) => b.id === botId);
-    const bot = next.bots?.find(
-      (b) => b.id === botId && chatJobs.includes(b.job),
-    );
+    const bot = next.bots?.find((b) => b.id === botId && talkOf(b));
     const agent = next.agents.find((a) => a.id === agentId);
     return earlier && bot && agent && isNamed(agent, earlier.name)
       ? withName(next, agentId, bot)

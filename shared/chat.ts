@@ -1,5 +1,6 @@
 import { type Bot } from "./schema/bots.ts";
 import { type ChatStart } from "./schema/chats.ts";
+import { hasUse } from "./schema/kinds.ts";
 import { profileOf, type ProfileId } from "./schema/profiles.ts";
 import { type DuckyProject } from "./schema/projects.ts";
 import { isParentTask, sourceLink } from "./tasks.ts";
@@ -9,8 +10,12 @@ export const chatJob = "project-chat" satisfies ProfileId;
 // Reads the state of the project from Ducky, and proposes plans.
 export const leadJob = "project-lead" satisfies ProfileId;
 
-// The jobs of the conversations of a project.
+// The uses of the conversations of a project.
 export const chatJobs: ProfileId[] = [chatJob, leadJob];
+
+// What a teammate does in a conversation of the project. Undefined for another bot.
+export const talkOf = (bot?: Pick<Bot, "kind">) =>
+  bot && chatJobs.find((use) => hasUse(bot.kind, use));
 
 export const onlyFromProject =
   "Start this conversation on the page of the project.";

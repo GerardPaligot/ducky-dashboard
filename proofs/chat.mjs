@@ -310,7 +310,7 @@ await proveDemo(async (demo) => {
   await button("Start a conversation").click();
   await says("without a new worktree or branch");
   await question.fill("Which part of the search is slow?");
-  await says("No bot of this project has the job “Talk about the project”.");
+  await says("This needs an Assistant, and this project has none.");
   assert(await start.isDisabled());
   await views("no-bot");
   // The first teammate is an assistant, which the owner can change before saving.
@@ -389,16 +389,14 @@ await proveDemo(async (demo) => {
     .waitFor();
   await shot("replaced-dark");
 
-  // No other form offers the job.
+  // No other form offers the kind.
   await tabs.getByText("Tasks").click();
   await map.getByText("Paste text without its style").click();
   await button("New agent").click();
   await says("No bot of this project can do this.");
   await button("Create a bot").click();
   assert.equal(
-    await field("Job")
-      .locator("option", { hasText: "Talk about the project" })
-      .count(),
+    await field("Kind").locator("option", { hasText: "Assistant" }).count(),
     0,
   );
   await button("Cancel").first().click();
@@ -411,10 +409,10 @@ await proveDemo(async (demo) => {
   await map.locator(".row.bot").click();
   await says("It can create an issue on GitHub, each after you say yes");
   await key("Escape");
-  // Only the first teammate is an assistant.
+  // Only the first assistant gets instructions.
   await button("New bot").click();
-  await field("Job").selectOption({ label: "Talk about the project" });
-  assert.equal(await name.inputValue(), "Teammate");
+  await field("Kind").selectOption({ label: "Assistant" });
+  assert.equal(await name.inputValue(), "Assistant");
   assert.equal(await words.inputValue(), "");
   await button("Cancel").click();
 
@@ -442,7 +440,7 @@ await proveDemo(async (demo) => {
   await wide();
   await views("give-no-bot");
   await narrow();
-  // The form of a new bot proposes the assistant here too, and its words follow its job.
+  // The form of a new bot proposes the assistant here too, and its words follow its kind.
   await enter(button("Create a bot"));
   assert.equal(await words.inputValue(), assistant.instructions);
   await enter(button("Create bot"));
@@ -484,19 +482,19 @@ await proveDemo(async (demo) => {
   assert(await fits(map));
   await shot("agents-phone");
 
-  // The words that the owner did not write follow the job.
+  // The words that the owner did not write follow the kind.
   await wide();
   await project("notes");
   await tabs.getByText("Bots").click();
   await button("New bot").click();
   assert.equal(await words.inputValue(), "");
-  await field("Job").selectOption({ label: "Talk about the project" });
+  await field("Kind").selectOption({ label: "Assistant" });
   assert.equal(await name.inputValue(), "Assistant");
   assert.equal(await words.inputValue(), assistant.instructions);
-  await field("Job").selectOption({ label: "Implement a task" });
+  await field("Kind").selectOption({ label: "Implementer" });
   assert.equal(await words.inputValue(), "");
   await words.fill("Mine.");
-  await field("Job").selectOption({ label: "Talk about the project" });
+  await field("Kind").selectOption({ label: "Assistant" });
   assert.equal(await words.inputValue(), "Mine.");
 });
 
@@ -509,7 +507,7 @@ await prove(async (tools) => {
   const { synthetic, scoped, projectId } = await answerProject(page);
   const [project] = synthetic.projects;
   const teammate = bot("p1", "Guide", {
-    job: "project-chat",
+    kind: "assistant",
     picture: "duck",
     instructions: "Only answer questions.",
   });
@@ -759,14 +757,14 @@ await prove(async (tools) => {
   await says("Project chat. Its menu can give it a teammate");
   await button("Cancel").click();
 
-  // Four teammates, one that was deleted and one with another job. Each sign is on its
+  // Four teammates, one that was deleted and one of another kind. Each sign is on its
   // own conversation.
   const long = "Helper who compares the releases of the last fourteen months";
   const names = [long, "Planner", "Scout"];
   const [compares, plans, scouts] = names.map((name) =>
-    bot("p1", name, { job: "project-chat", picture: "cat" }),
+    bot("p1", name, { kind: "assistant", picture: "cat" }),
   );
-  const gone = bot("p1", "Old hand", { job: "project-chat", deleted: true });
+  const gone = bot("p1", "Old hand", { kind: "assistant", deleted: true });
   const moved = bot("p1", "Mover");
   synthetic.bots.push(compares, plans, scouts, gone, moved);
   const waiting = { ...talkTo, status: "waiting" };
@@ -786,7 +784,7 @@ await prove(async (tools) => {
     "Planner\nNot confirmed",
     "Scout\nNo conversation",
     "Old hand\nDeleted",
-    "Mover\nAnother job\nGone",
+    "Mover\nAnother kind\nGone",
   ]);
   // A form keeps its teammate, also when another device deletes it.
   await talk("Scout").open();
@@ -806,7 +804,7 @@ await prove(async (tools) => {
   await visit();
   // Nobody can start another one for a teammate that left.
   await talk("Mover").open();
-  await says("This bot has another job now, so you can only unlink");
+  await says("This bot is of another kind now, so you can only unlink");
   assert.equal(await button("Start a conversation").count(), 0);
   await views("left");
   await button("Unlink").click();

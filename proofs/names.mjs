@@ -51,7 +51,7 @@ await proveDemo(async (demo) => {
   };
   const rename = async (from, to) => {
     await tabs.getByText("Bots").click();
-    await map.locator(".row.bot").filter({ hasText: from }).click();
+    await map.locator(".row.bot").filter({ hasText: from }).first().click();
     await button("Change").click();
     await dialog.getByLabel("Name").fill(to);
     await button("Save bot").click();
@@ -81,8 +81,8 @@ await proveDemo(async (demo) => {
     "#32 · Taster",
   ]);
   await agentsOf("notes");
-  // Without a bot, the job takes its place.
-  await session("#12 · Implement a task").waitFor();
+  // Without a bot, what it does takes its place.
+  await session("#12 · Write the code").waitFor();
 
   // The menu offers the name only where it differs.
   await agentsOf("browser");
@@ -150,7 +150,7 @@ await prove(async (tools) => {
   const { openSession, menu, take, says, toast } = parts(tools);
   const views = viewsOf(tools);
   const { synthetic, scoped, projectId } = await answerProject(page);
-  const guide = bot("p1", "Guide", { job: "project-chat" });
+  const guide = bot("p1", "Guide", { kind: "assistant" });
   synthetic.bots.push(guide);
   const agent = {
     ...synthetic.agents[0],
@@ -245,9 +245,9 @@ await prove(async (tools) => {
   guide.deleted = true;
   await never("Guide");
   guide.deleted = false;
-  guide.job = "auto";
+  guide.kind = "implementer";
   await never("Guide");
-  guide.job = "project-chat";
+  guide.kind = "assistant";
   synthetic.errors = scoped.errors = { orca: "Orca did not answer." };
   await never("Guide");
   synthetic.errors = scoped.errors = {};

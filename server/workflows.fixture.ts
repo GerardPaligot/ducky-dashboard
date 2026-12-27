@@ -2,6 +2,7 @@ import { folder } from "../testing/folder.ts";
 import { fakeServices } from "./services.fixture.ts";
 import { type TestContext } from "node:test";
 import assert from "node:assert/strict";
+import { kindFor } from "../shared/schema/kinds.ts";
 import { once } from "node:events";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -441,10 +442,11 @@ export async function world(
   });
   const [project] = (await ducky.read()).projects!;
   const projects = [project];
-  const bot = (n: number, job: Bot["job"]): Bot => ({
-    ...{ id: uuid(n), sourceId: root, name: "Bot " + n, picture: "cat", job },
+  const bot = (n: number, use: ProfileId): Bot => ({
+    ...{ id: uuid(n), sourceId: root, name: "Bot " + n, picture: "cat" },
+    kind: kindFor(use),
     settings: { orchestrator: tool, account: "codex", provider: "codex" },
-    ...{ instructions: "Be brief.", comments: job === "reviewer" },
+    ...{ instructions: "Be brief.", comments: use === "reviewer" },
   });
   const bots = [
     ...[bot(1, "auto"), bot(2, "reviewer"), bot(3, "review-fixer")],

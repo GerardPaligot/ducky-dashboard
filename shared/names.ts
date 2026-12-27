@@ -52,7 +52,7 @@ export function agentName({
     : repair
       ? repairName
       : prNumber && "PR #" + prNumber;
-  return [work, plain(bot?.name ?? "") || profileOf(profile).job]
+  return [work, plain(bot?.name ?? "") || profileOf(profile).use]
     .filter(Boolean)
     .join(" · ");
 }

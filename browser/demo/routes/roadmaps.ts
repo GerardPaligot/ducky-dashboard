@@ -1,6 +1,7 @@
 import { launchPrompt } from "../../../shared/launch.ts";
 import {
-  canStep,
+  stepUse,
+  stepUses,
   hasStarted,
   inOrder,
   isOver,
@@ -38,16 +39,16 @@ const withStep = (
 
 // What a step starts, with the settings of its teammate.
 function launchOf(
-  { botId, direction, launchId, taskId }: ShownStep,
+  { botId, direction, launchId, taskId, use }: ShownStep,
   projectId: string,
   data: Snapshot,
 ): ApprovedLaunch {
-  const { id, instructions, job, settings } = data.bots!.find(
+  const { id, instructions, kind, settings } = data.bots!.find(
     (b) => b.id === botId,
   )!;
   const request = {
     ...settings,
-    ...{ requestId: launchId, projectId, taskId, profile: job },
+    ...{ requestId: launchId, projectId, taskId, profile: stepUse(kind, use)! },
     bot: { id, instructions },
     includeRelated: false,
     instructions: direction,
@@ -186,7 +187,8 @@ function handle(data: Snapshot, request: RoadmapRequest): Snapshot {
         const bot = data.bots?.find((b) => b.id === step.botId);
         return {
           ...{ ...old, ...step },
-          ...((!bot || bot.deleted || !canStep(bot.job)) && {
+          use: bot && stepUse(bot.kind, step.use),
+          ...((!bot || bot.deleted || !stepUses(bot.kind).length) && {
             problem: "This teammate cannot do this step. Choose another one.",
           }),
         };

@@ -256,11 +256,11 @@ test("Without the replaced database, a workflow names its steps, and Resume brin
   assert.match(asked(2).prompt, /501/);
 });
 
-for (const job of ["reviewer", "tester"] as const)
-  test(`Without the replaced database, a ${job} that started since the copy starts once`, async (t) => {
+for (const kind of ["reviewer", "tester"] as const)
+  test(`Without the replaced database, a ${kind} that started since the copy starts once`, async (t) => {
     // Only the branch of a launch says who started an agent there.
     const w = await world(t, { ...automatic, fix: undefined }, "orca");
-    w.bots.find((b) => b.id === uuid(2))!.job = job;
+    w.bots.find((b) => b.id === uuid(2))!.kind = kind;
     await w.post("bots", { type: "save", bots: w.bots });
     const request = await w.launch();
     w.write(request);
@@ -278,9 +278,9 @@ for (const job of ["reviewer", "tester"] as const)
     assert.ok(state.kind === "stopped");
     assert.match(
       state.reason,
-      job === "reviewer" ? /“Review it”/ : /already started/,
+      kind === "reviewer" ? /“Review it”/ : /already started/,
     );
-    assert.deepEqual(unsure, job === "reviewer" ? ["review"] : undefined);
+    assert.deepEqual(unsure, kind === "reviewer" ? ["review"] : undefined);
   });
 
 test("Without the replaced database, a skipped reviewer is not a step to check", async (t) => {
@@ -442,7 +442,7 @@ test("After a copy that did not start, the first database only learns what was a
 });
 
 test("What the owner started by hand since the copy still stands for the step", async (t) => {
-  // What the older release and the copy do not know must not stop the others: a job, and
+  // What the older release and the copy do not know must not stop the others: a use, and
   // a fix in a project that was linked since.
   function addLater(w: World) {
     const add = (id: string, project: string, profile: string) =>

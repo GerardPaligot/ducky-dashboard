@@ -1,4 +1,5 @@
 import { reviewsArchitecture } from "./architecture.ts";
+import { botsOf } from "./bots.ts";
 import { checkLaunches, checkState, lastCheck, mergingOf } from "./final.ts";
 import { type Findings } from "./findings.ts";
 import {
@@ -11,6 +12,13 @@ import {
 import { publishPrompt } from "./publish.ts";
 import { type Agent } from "./schema/agents.ts";
 import { type Bot } from "./schema/bots.ts";
+import {
+  aKind,
+  hasUse,
+  kindOf,
+  kindsWith,
+  type KindId,
+} from "./schema/kinds.ts";
 import { type Commenter } from "./schema/comments.ts";
 import { reviewersName } from "./limits.ts";
 import {
@@ -44,8 +52,8 @@ import {
 export type Trigger = {
   id: TriggerId;
   title: string;
-  // The jobs that fit.
-  jobs: ProfileId[];
+  // What it asks for. A bot fits if its kind has one of them.
+  uses: ProfileId[];
   // The agent that wrote the code can do it too.
   author: boolean;
   // It takes several bots, as many as the limits of the project say.
@@ -59,27 +67,27 @@ export const triggers: Trigger[] = [
     id: "review",
     title: "A pull request opens",
     // The next trigger needs its comments.
-    jobs: profiles.map((p) => p.id).filter(canPost),
+    uses: profiles.map((p) => p.id).filter(canPost),
     author: false,
     several: true,
   },
   {
     id: "fix",
     title: "A review has findings",
-    jobs: ["review-fixer"],
+    uses: ["review-fixer"],
     author: true,
   },
   {
     // It reads the finished work, and changes nothing.
     id: "final",
     title: "Everything else ended",
-    jobs: ["project-lead"],
+    uses: ["final-checker"],
     author: false,
   },
   {
     id: "conflicts",
     title: "A pull request has conflicts",
-    jobs: ["conflict-fixer"],
+    uses: ["conflict-fixer"],
     author: true,
   },
 ];
@@ -112,24 +120,31 @@ export const firstWorkflow = (sourceId: string): Workflow => ({
 export const workflowOf = (workflows: Workflow[] = [], sourceId: string) =>
   workflows.find((w) => w.sourceId === sourceId) ?? firstWorkflow(sourceId);
 
-export function jobNames(jobs: ProfileId[]) {
-  const names = jobs.map((job) => `“${profileOf(job).job}”`);
-  const last = names.splice(-2).join(" or ");
-  return [...names, last].join(", ");
-}
+const triggerOf = (id: TriggerId) => triggers.find((t) => t.id === id)!;
+
+// What a trigger asks of a bot of this kind. Undefined when it does not fit.
+export const useAt = (id: TriggerId, kind: KindId) =>
+  triggerOf(id).uses.find((use) => hasUse(kind, use));
+
+// Whether a reviewer of this kind compares the change with its design.
+export const comparesDesign = (kind: KindId) =>
+  reviewsArchitecture(useAt("review", kind));
 
 // Why a trigger refuses a bot.
-export function misfit(id: TriggerId, bot: Pick<Bot, "name" | "job">) {
-  const { title, jobs } = triggers.find((t) => t.id === id)!;
-  if (!jobs.includes(bot.job))
-    return `“${title}” needs a bot with the job ${jobNames(jobs)}. The job of ${bot.name} is ${jobNames([bot.job])}.`;
+export function misfit(id: TriggerId, bot: Pick<Bot, "name" | "kind">) {
+  const { title, uses } = triggerOf(id);
+  if (useAt(id, bot.kind)) return;
+  const needs = `“${title}” needs ${kindsWith(uses)}.`;
+  return bot.name === kindOf(bot.kind).name
+    ? needs
+    : `${needs} ${bot.name} is ${aKind(bot.kind)}.`;
 }
 
 // Whom a trigger names, in the order of the owner.
 export const workersAt = (id: TriggerId, workflow: Workflow): Worker[] =>
   [workflow[id] ?? []].flat();
 
-// The bots of a trigger. One that was deleted or got another job starts nothing.
+// The bots of a trigger. One that was deleted or got another kind starts nothing.
 export const botsAt = (id: TriggerId, workflow: Workflow, bots: Bot[] = []) =>
   workersAt(id, workflow).flatMap(
     (worker) =>
@@ -142,9 +157,13 @@ export const botsAt = (id: TriggerId, workflow: Workflow, bots: Bot[] = []) =>
       ) ?? [],
   );
 
+// The bot that gets a failed CI back from the final check.
+export const healerOf = ({ ci, sourceId }: Workflow, bots: Bot[] = []) =>
+  botsOf(bots, sourceId).find((b) => b.id === ci && hasUse(b.kind, "ci-fixer"));
+
 // Why a trigger that takes several bots refuses one more.
 export function noPlace(id: TriggerId, bot: Bot, chosen: Bot[], most: number) {
-  const { title } = triggers.find((t) => t.id === id)!;
+  const { title } = triggerOf(id);
   if (chosen.some((b) => b.id === bot.id))
     return `${bot.name} is already in “${title}”.`;
   if (chosen.length >= most) {
@@ -290,12 +309,17 @@ export function stepsAfter(
     const { shares } = profileOf(step.profile);
     return { ...step, prompt: withBlanks(launchPrompt(filled, data, shares)) };
   };
-  const byBot = (requestId: string, bot: Bot, more?: Partial<LaunchRequest>) =>
+  const byBot = (
+    requestId: string,
+    bot: Bot,
+    profile: ProfileId,
+    more?: Partial<LaunchRequest>,
+  ) =>
     prompted({
       requestId,
       projectId: request.projectId,
       taskId: request.taskId,
-      profile: bot.job,
+      profile,
       ...bot.settings,
       bot: { id: bot.id, instructions: bot.instructions },
       includeRelated: false,
@@ -308,10 +332,7 @@ export function stepsAfter(
   const [fixer] = botsAt("fix", workflow, bots);
   const [solver] = botsAt("conflicts", workflow, bots);
   const [lead] = ids.final ? botsAt("final", workflow, bots) : [];
-  const healer = bots?.find(
-    (b) =>
-      !b.deleted && b.sourceId === workflow.sourceId && b.job === "ci-fixer",
-  );
+  const healer = healerOf(workflow, bots);
   // The agent that writes the code. It keeps its own setup.
   const byAuthor = (requestId: string, profile: ProfileId) =>
     prompted(
@@ -327,12 +348,12 @@ export function stepsAfter(
     );
   // Stands for the ID of a step that gets one at each start.
   const finish = (bot: Bot) =>
-    anyTime(byBot(request.requestId, bot, { profile: "final-fixer" }));
+    anyTime(byBot(request.requestId, bot, "final-fixer"));
   const [first] = ids.conflicts;
   const solving =
     workflow.conflicts === author
       ? byAuthor(first, "conflict-fixer")
-      : solver && byBot(first, solver);
+      : solver && byBot(first, solver, "conflict-fixer");
   // Without comments on GitHub, there is nothing to send.
   const posts = reviewers.some((bot) => bot.comments);
   return {
@@ -353,10 +374,11 @@ export function stepsAfter(
           ...byBot(
             ids.review[bot.id],
             bot,
+            useAt("review", bot.kind)!,
             bot.comments && comments ? { comments } : {},
           ),
           ...(request.design?.kind === "follow" &&
-            reviewsArchitecture(bot.job) &&
+            comparesDesign(bot.kind) &&
             ids.withDesign?.includes(bot.id) && { withDesign: true as const }),
         }))
       : undefined,
@@ -364,11 +386,9 @@ export function stepsAfter(
       ? undefined
       : workflow.fix === author
         ? byAuthor(ids.fix, "findings-fixer")
-        : fixer && byBot(ids.fix, fixer),
+        : fixer && byBot(ids.fix, fixer, "review-fixer"),
     final: lead && {
-      check: anyTime(
-        byBot(request.requestId, lead, { profile: "final-checker" }),
-      ),
+      check: anyTime(byBot(request.requestId, lead, "final-checker")),
       author: anyTime(byAuthor(request.requestId, "final-fixer")),
       findings: fixer && finish(fixer),
       ci: healer && finish(healer),
@@ -445,9 +465,10 @@ export function showRun(
     steps: [
       { id: "code", by: run.botId, requestId: run.id },
       { id: "open", by: open ? author : "you", requestId: open?.requestId },
-      ...(review ?? []).map(({ bot, requestId }) => ({
+      ...(review ?? []).map(({ bot, profile, requestId }) => ({
         id: "review" as const,
         by: bot?.id,
+        use: profile,
         requestId,
         ...reviewOf({ done, reviews, skipped }, requestId, started(requestId)),
       })),
@@ -456,6 +477,7 @@ export function showRun(
             {
               id: "fix" as const,
               by: fix.bot?.id ?? author,
+              use: fix.profile,
               requestId: fix.requestId,
               ...(late &&
                 started(fix.requestId) && {
@@ -471,6 +493,7 @@ export function showRun(
             {
               id: "final" as const,
               by: final.check.bot?.id,
+              use: final.check.profile,
               requestId: lastCheck(run)?.requestId,
             },
           ]

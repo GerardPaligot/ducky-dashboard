@@ -1,6 +1,6 @@
 # A launch
 
-In a project, a [bot](bots.md) fills the form. A run outside any project asks for a job, and starts from the defaults of the browser. A refresh never changes a field.
+In a project, a [bot](bots.md) fills the form. If the bot can do several things there, the form asks which one. A run outside any project asks only for that, and starts from the defaults of the browser. A refresh never changes a field.
 
 `browser/components/NewAgent.tsx` holds the state of the form and builds the request. Each part of the dialog has its own component: `Who`, `DesignStep`, `Team`, `LaunchDetails`, `LaunchNotes` and `Prompts`. `reasons` lists all that can prevent a start, in order. The first that applies turns the main button off and is shown next to it, so a new rule is a new line there. What the owner must read before a start goes in `LaunchNotes`, never in Details, which is closed.
 

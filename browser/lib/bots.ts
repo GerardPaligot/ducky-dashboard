@@ -2,28 +2,32 @@ import { useMutation } from "@tanstack/react-query";
 import {
   botsOf,
   deletedBot,
+  keptBots,
   namesake,
   nameTaken,
   withBots,
 } from "../../shared/bots.ts";
-import {
-  assistant,
-  chatJob,
-  chiefOfStaff,
-  leadJob,
-} from "../../shared/chat.ts";
-import {
-  pictures,
-  type Bot,
-  type BotRequest,
-} from "../../shared/schema/bots.ts";
-import { profileOf, type ProfileId } from "../../shared/schema/profiles.ts";
+import { assistant, chiefOfStaff } from "../../shared/chat.ts";
+import { type Bot, type BotRequest } from "../../shared/schema/bots.ts";
+import { pictures, type Picture } from "../../shared/schema/pictures.ts";
+import { kindOf, type KindId } from "../../shared/schema/kinds.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { client, holding } from "./client.ts";
 import { send } from "./connection.ts";
 import { useDucky } from "./ducky.ts";
 
-// Saves or deletes bots, then calls `done`.
+function botsAfter(bots: Bot[], request: BotRequest) {
+  switch (request.type) {
+    case "save":
+      return withBots(bots, request.bots);
+    case "delete":
+      return bots.map((b) => (b.id === request.id ? deletedBot(b) : b));
+    case "keep":
+      return keptBots(bots, request);
+  }
+}
+
+// Changes bots, then calls `done`.
 export function useBotChange(done: (request: BotRequest) => void) {
   const { refresh } = useDucky();
   return useMutation({
@@ -36,12 +40,7 @@ export function useBotChange(done: (request: BotRequest) => void) {
         (old) =>
           old && {
             ...old,
-            bots:
-              request.type === "save"
-                ? withBots(old.bots ?? [], request.bots)
-                : old.bots?.map((b) =>
-                    b.id === request.id ? deletedBot(b) : b,
-                  ),
+            bots: botsAfter(old.bots ?? [], request),
           },
       );
     },
@@ -52,25 +51,29 @@ export function useBotChange(done: (request: BotRequest) => void) {
   });
 }
 
-// The first teammate of a project for each conversation job.
-const firsts: Partial<Record<ProfileId, typeof assistant>> = {
-  [chatJob]: assistant,
-  [leadJob]: chiefOfStaff,
+// What the first bot of a kind is told, where that helps a new project.
+const firsts: Partial<Record<KindId, string>> = {
+  assistant: assistant.instructions,
+  chief: chiefOfStaff.instructions,
 };
 
 // A name and a picture that no other bot of the project has.
-export function firstLook(bots: Bot[], sourceId: string, job: ProfileId) {
-  const { bot, picture } = profileOf(job);
+export function firstLook(bots: Bot[], sourceId: string, kind: KindId) {
+  const usual: { name: string; picture: Picture } = kindOf(kind);
   const others = botsOf(bots, sourceId);
-  const first = others.some((b) => b.job === job) ? undefined : firsts[job];
-  const usual = first ?? { name: bot, instructions: "" };
   let { name } = usual;
   for (let n = 2; namesake(bots, { id: "", sourceId, name }); n++)
     name = `${usual.name} ${n}`;
-  const free = [picture, ...pictures].find(
+  const free = [usual.picture, ...pictures].find(
     (p) => !others.some((b) => b.picture === p),
   );
-  return { ...usual, name, picture: free ?? picture };
+  return {
+    name,
+    picture: free ?? usual.picture,
+    instructions: others.some((b) => b.kind === kind)
+      ? ""
+      : (firsts[kind] ?? ""),
+  };
 }
 
 export function nameProblem(

@@ -32,12 +32,7 @@ for (const orchestrator of tools)
             [
               ...["run", "--json", "--no-wait", "--provider", "codex"],
               ...["--workspace", "tree", "--label", "ducky=" + value.requestId],
-              ...[
-                "--label",
-                "asana=42",
-                "--title",
-                "Task · Review a pull request",
-              ],
+              ...["--label", "asana=42", "--title", "Task · Review the change"],
               ...["--", value.prompt],
             ],
           ]

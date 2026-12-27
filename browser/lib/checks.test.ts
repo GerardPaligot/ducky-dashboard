@@ -19,7 +19,7 @@ const sent: CheckEvent = { kind: "sent", at, to: "ci", requestId: id };
 test("Ducky merges by itself only when all that allows it is there", () => {
   const sourceId = "/projects/one";
   const lead: Bot = {
-    ...{ id, sourceId, name: "Lead", picture: "duck", job: "project-lead" },
+    ...{ id, sourceId, name: "Lead", picture: "duck", kind: "chief" },
     ...{ instructions: "", comments: false },
     settings: { orchestrator: "paseo", account: "one", provider: "codex" },
   };
@@ -37,9 +37,9 @@ test("Ducky merges by itself only when all that allows it is there", () => {
   assert.equal(merges({ on: false }), false);
   assert.equal(merges({ final: undefined }), false);
   assert.equal(merges({}, { by: "you" }), false);
-  // Its bot was deleted, or got another job.
+  // Its bot was deleted, or got another kind.
   assert.equal(merges({}, {}, []), false);
-  assert.equal(merges({}, {}, [{ ...lead, job: "reviewer" }]), false);
+  assert.equal(merges({}, {}, [{ ...lead, kind: "reviewer" }]), false);
   assert.equal(mergesItself("/projects/two", { bots: [lead] }), false);
 });
 

@@ -84,10 +84,10 @@ test("The key ends with its conversation", async (t) => {
   agents.push(agent);
   await l.w.observe();
   assert.equal(await read(), 200);
-  // Another job for the teammate.
+  // Another kind for the teammate.
   await l.ok("bots", {
     type: "save",
-    bots: [{ ...l.bot, job: "project-chat" }],
+    bots: [{ ...l.bot, kind: "assistant" }],
   });
   assert.equal(await read(), 401);
   await l.ok("bots", { type: "save", bots: [l.bot] });
@@ -154,9 +154,14 @@ test("The state says what it holds, when it was read and what is missing", async
   );
   assert.deepEqual(
     body.agents.map((a: Record<string, unknown>) => [
-      ...[a.id, a.state, a.teammate, a.taskIds],
+      ...[a.id, a.state, a.teammate, a.does, a.taskIds],
     ]),
-    [[w.agent(request.requestId), "running", "Bot 1", [task(1)]]],
+    [
+      [
+        ...[w.agent(request.requestId), "running", "Bot 1"],
+        ...["Write the code", [task(1)]],
+      ],
+    ],
   );
   assert.deepEqual(body.places, {
     ...{ paused: false, free: 3, stepsThatYouCanAdd: 30 },
@@ -170,6 +175,25 @@ test("The state says what it holds, when it was read and what is missing", async
     later.notRead.some((n: string) => n.startsWith("Orca did not answer")),
   );
   assert.equal(later.places.free, "unknown");
+});
+
+test("The state says what each teammate does in a step and in a planned agent", async (t) => {
+  const l = await leadWorld(t);
+  await l.propose([step(1), step(2, { use: "investigator" })]);
+  const { requestId } = await l.busy(3);
+  await l.w.observe();
+  await l.ok("plans", {
+    type: "create",
+    request: { ...l.w.approved({ taskId: task(4) }), workflow: undefined },
+    condition: { type: "agent", id: l.w.agent(requestId) },
+  });
+  const { body } = await l.ask("GET");
+  const work = ({ use, does }: { use: string; does: string }) => [use, does];
+  assert.deepEqual(body.proposal.steps.map(work), [
+    ["auto", "Write the code"],
+    ["investigator", "Find a cause"],
+  ]);
+  assert.deepEqual(body.plannedAgents.map(work), [["auto", "Write the code"]]);
 });
 
 test("The state holds nothing of another project, and no account, address or key", () => {
@@ -233,7 +257,7 @@ test("The state holds nothing of another project, and no account, address or key
     bots: [
       {
         ...{ id: uuid(5), sourceId: "/folder-2", name: "OTHER bot" },
-        ...{ picture: "cat", job: "auto", comments: false },
+        ...{ picture: "cat", kind: "implementer", comments: false },
         settings: { orchestrator: "paseo", account: "ACCOUNT" },
         instructions: "OTHER",
       },
@@ -309,11 +333,4 @@ test("The state says how many agents the limits of the owner still allow", async
   assert.equal(await free(), 1);
   await l.ok("limits", { type: "mac", running: 1 });
   assert.equal(await free(), 0);
-});
-
-test("An older release cannot read the job, so a rollback offers its copy", async (t) => {
-  const l = await leadWorld(t);
-  const db = new DatabaseSync(l.w.dbPath);
-  assert.equal(db.prepare("PRAGMA user_version").get()!.user_version, 10);
-  db.close();
 });

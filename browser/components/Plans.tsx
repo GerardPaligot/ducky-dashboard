@@ -163,7 +163,7 @@ export function useSchedule({
         ? undefined
         : "Choose what the start waits for."
       : plan
-        ? "This job cannot be planned."
+        ? "This work cannot be planned."
         : undefined,
   };
 }
@@ -360,7 +360,7 @@ export function PlanDetails({
     ["Task", request.taskId && taskLabel(request.taskId)],
     ["Pull request", request.prNumber && "#" + request.prNumber],
     ["Bot", data.bots?.find((b) => b.id === request.bot?.id)?.name],
-    ["Job", profileOf(request.profile).job],
+    ["Work", profileOf(request.profile).use],
     ["Orchestrator", orchestratorNames[request.orchestrator]],
     ["Provider", providerNames[request.provider]],
     ["Model", request.model ?? "Default"],

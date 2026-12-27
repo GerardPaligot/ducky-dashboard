@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { botOf } from "../../shared/bots.ts";
 import { progressLabel, progressTone } from "../../shared/progress.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
-import { type Picture } from "../../shared/schema/bots.ts";
+import { type Picture } from "../../shared/schema/pictures.ts";
 import { profileOf } from "../../shared/schema/profiles.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
 import { type OrchestratorId } from "../../shared/schema/tools.ts";
@@ -68,7 +68,7 @@ function AgentLine({ agent }: { agent: Agent }) {
     <Line
       picture={bot?.picture}
       tool={agent.orchestrator}
-      name={bot?.name ?? (start ? profileOf(start.profile).job : agent.title)}
+      name={bot?.name ?? (start ? profileOf(start.profile).use : agent.title)}
       open={() => open(agentEntry(agent))}
     >
       <Status tone={progressTone(agent)}>{progressLabel(agent)}</Status>

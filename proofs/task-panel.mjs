@@ -10,7 +10,7 @@ await proveDemo(async (demo) => {
   // What the owner writes for this start.
   const notes = dialog.locator(".notes textarea");
   const summary = dialog.locator(".launch-details > summary");
-  // A card that is chosen, by its name and its job.
+  // A card that is chosen, by its name and its kind.
   const chosen = (name) =>
     dialog.getByRole("radio", { name, exact: true, checked: true });
   await button("Projects").click();
@@ -52,7 +52,7 @@ await proveDemo(async (demo) => {
   assert.match(await readPrompt(), /\/dstack:auto/);
   await shot("choose-light");
   // This bot reviews nothing, so it posts nothing.
-  const posting = dialog.getByLabel("Post comments on GitHub");
+  const posting = dialog.getByLabel("Post the review on GitHub");
   await adjust();
   await model.waitFor();
   assert.equal(await posting.count(), 0);
@@ -60,7 +60,7 @@ await proveDemo(async (demo) => {
   assert.equal(await mate("Reviewer").count(), 0);
   await button("Cancel").click();
   await button("Review PR").first().click();
-  await chosen("Reviewer Review a pull request").waitFor();
+  await chosen("Reviewer").waitFor();
   await notes.fill("Check keyboard focus");
   assert.match(await readPrompt(), /pull\/8431[\s\S]*Check keyboard focus/);
   // The bot decides who posts, and this start can differ.
@@ -95,7 +95,7 @@ await proveDemo(async (demo) => {
   assert(await posting.isChecked());
   assert.equal(await summary.getByText("(changed)").count(), 0);
   await button("Start Reviewer").click();
-  // The card in the form names the same job.
+  // The card in the form names the same bot.
   const actions = dialog.locator(".launch-actions");
   await actions.waitFor({ state: "detached" });
   await dialog
@@ -106,7 +106,7 @@ await proveDemo(async (demo) => {
   async function interrogate(number) {
     await button("Interrogate").first().click();
     if (await button("Create a bot").count()) await addBot();
-    await chosen("Challenger Challenge a design or a change").waitFor();
+    await chosen("Challenger").waitFor();
     await dialog.getByText(/at least two more reviewers/).waitFor();
     const text = await readPrompt();
     assert(text.includes("/pull/" + number + " at " + "a".repeat(40)));
@@ -139,24 +139,27 @@ await proveDemo(async (demo) => {
     .first()
     .getByRole("button")
     .allInnerTexts();
-  assert.deepEqual(names.slice(1, 6), [
+  assert.deepEqual(names.slice(1, 9), [
     "Review PR",
     "Interrogate",
     "Review performance",
+    "Review architecture",
     "Simplify PR",
     "Test PR",
+    "Review documentation",
+    "Choose a bot",
   ]);
   // Its only bot is chosen, and the prompt has the whole method.
   await button("Review performance").first().click();
-  await chosen("Performance reviewer Review performance").waitFor();
+  await chosen("Optimizer").waitFor();
   await dialog.getByText("Reviews are posted as sample-owner").waitFor();
   assert.match(
     await readPrompt(),
     /pull\/8431 at a{40}[\s\S]*Read the base branch[\s\S]*Compare their merge base[\s\S]*Give the number in each finding[\s\S]*at least 5 runs[\s\S]*Keep a suspicion[\s\S]*Without a proven slowdown[\s\S]*You may publish one thing/,
   );
-  await showMethod("review-performance", "Performance reviewer");
+  await showMethod("review-performance", "Optimizer");
   await button("Simplify PR").first().click();
-  await chosen("Simplifier Simplify a pull request").waitFor();
+  await chosen("Simplifier").waitFor();
   await dialog.getByText("Reviews are posted as sample-owner").waitFor();
   assert.match(
     await readPrompt(),
@@ -165,7 +168,7 @@ await proveDemo(async (demo) => {
   await showMethod("simplify", "Simplifier");
   // The test has its method before the instructions of its bot, which say how to start.
   await button("Test PR").first().click();
-  await chosen("Tester Test a pull request").waitFor();
+  await chosen("Tester").waitFor();
   await dialog.getByText("Reviews are posted as sample-owner").waitFor();
   assert.match(
     await readPrompt(),
@@ -176,7 +179,9 @@ await proveDemo(async (demo) => {
   await dialog.getByText("2 unresolved comments", { exact: true }).waitFor();
   await button("Address feedback").click();
   await dialog.getByText(/resolve robot comments with your GitHub/).waitFor();
-  await dialog.getByText(/has the job “Address feedback”/).waitFor();
+  // Both of its Implementers can do it.
+  await mate("Second opinion").waitFor();
+  await mate("Implementer").check();
   await shot("task-feedback-light");
   await adjust();
   await dialog.getByRole("combobox", { name: "Worktree" }).waitFor();
@@ -201,10 +206,10 @@ await proveDemo(async (demo) => {
   await dialog.getByText("2 unresolved comments", { exact: true }).waitFor();
   await button("Review performance").waitFor();
   await button("Simplify PR").waitFor();
-  // The line below the title names what this job does.
+  // The line below the title names the bot and what it does.
   await button("Test PR").click();
   await dialog
-    .getByText("Browser · #8431 · Test a pull request", { exact: true })
+    .getByText("Browser · #8431 · Tester · Test the change", { exact: true })
     .waitFor();
   await button("Cancel").click();
   await button("Test PR").waitFor();
@@ -228,12 +233,10 @@ await proveDemo(async (demo) => {
   await dialog.getByText("New agent").waitFor();
   await shot("task-dark");
   await button("Fix CI").click();
-  await button("Create a bot").click();
-  assert.equal(await dialog.getByLabel("Name").inputValue(), "CI fixer");
+  await pickBot("Implementer");
+  await adjust();
   await model.selectOption("demo-codex");
   await reasoning.selectOption("high");
-  await button("Create bot").click();
-  await chosen("CI fixer Fix CI").waitFor();
   await summary.getByText(/Paseo · Codex · Codex demo/).waitFor();
   await shot("launch-dark");
   await adjust();
@@ -268,9 +271,10 @@ await proveDemo(async (demo) => {
     location.hash = "projects/recipes/tasks/example%2Frecipes%2333";
   });
   await button("Review PR").first().waitFor();
-  assert.equal(await button("Review performance").count(), 0);
+  await button("Review performance").first().waitFor();
   assert.equal(await button("Simplify PR").count(), 0);
   assert.equal(await button("Test PR").count(), 0);
+  assert.equal(await button("Review documentation").count(), 0);
   // Each of its reviewers brings its own answer about who posts.
   await button("Review PR").first().click();
   await pickBot("Taster");

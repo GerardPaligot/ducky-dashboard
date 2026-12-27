@@ -2,6 +2,7 @@ import { useState } from "react";
 import { botsOf } from "../../shared/bots.ts";
 import { designs, formatOf } from "../../shared/designs.ts";
 import { type LaunchRequest } from "../../shared/schema/launch.ts";
+import { hasUse } from "../../shared/schema/kinds.ts";
 import { profiles } from "../../shared/schema/profiles.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import {
@@ -37,7 +38,9 @@ export function useDesignStep({
 }) {
   const { data } = useDucky();
   const sourceId = project?.sourceId;
-  const designers = botsOf(data.bots, sourceId).filter((b) => designs(b.job));
+  const designers = botsOf(data.bots, sourceId).filter((b) =>
+    hasUse(b.kind, designJob),
+  );
   const [wanted, want] = useState(false);
   const on = offered && wanted;
   const designer = useBotChoice({
@@ -71,7 +74,10 @@ export function useDesignStep({
               : "Create a bot for the design first.",
           ],
           [stale, `Check ${name} first.`],
-          [picked && !designs(picked.job), `${name} writes no design.`],
+          [
+            picked && !hasUse(picked.kind, designJob),
+            `${name} writes no design.`,
+          ],
           [
             choice.blocked,
             choice.blocked &&
@@ -89,7 +95,7 @@ export function useDesignStep({
         ? {
             ...{ requestId, projectId, taskId, includeRelated },
             ...choice.value,
-            profile: picked.job,
+            profile: designJob,
             bot: designer.bot,
             design: { kind: "write", format: formatOf(picked) },
             instructions: direction,
@@ -142,7 +148,7 @@ export function DesignStep({
           {(!picked || cards.length > 1 || stale === "gone") && (
             <Cards legend="Who writes the design?" cards={cards}>
               {!designers.length && (
-                <CreateCard reason={missingBot(designJob)} create={create} />
+                <CreateCard reason={missingBot([designJob])} create={create} />
               )}
             </Cards>
           )}

@@ -1,20 +1,19 @@
 import { existsSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
-import { reviewsArchitecture } from "../../shared/architecture.ts";
-import { deletedBot, namesake, withBots } from "../../shared/bots.ts";
-import { chatJob, leadJob } from "../../shared/chat.ts";
+import { deletedBot, keptBots, namesake, withBots } from "../../shared/bots.ts";
 import { taskWriters } from "../../shared/launch.ts";
 import {
   bot,
   suggestion,
   type Bot,
+  type KeepRequest,
   type Suggestion,
 } from "../../shared/schema/bots.ts";
 import { profiles } from "../../shared/schema/profiles.ts";
-import { testsProduct } from "../../shared/testing.ts";
 import { copyDatabase } from "./backups.ts";
-import { raiseFormat } from "./format.ts";
+import { raiseFormat, withKinds } from "./format.ts";
+import { giveKinds } from "./kinds.ts";
 
 // The bots of each project, and what a new one starts with.
 export function openBots(path: string) {
@@ -40,6 +39,7 @@ export function openBots(path: string) {
     }
   }
   adoptConfigurations(db, path, transaction);
+  giveKinds(db, path, transaction);
   const list = (): Bot[] =>
     db
       .prepare("SELECT record FROM bots ORDER BY rowid")
@@ -57,7 +57,7 @@ export function openBots(path: string) {
     suggestions: (): Suggestion[] =>
       db
         .prepare(
-          "SELECT sourceId,job,settings FROM botSuggestions WHERE side='first' ORDER BY rowid",
+          "SELECT sourceId,job AS use,settings FROM botSuggestions WHERE side='first' ORDER BY rowid",
         )
         .all()
         .map((row) =>
@@ -77,28 +77,14 @@ export function openBots(path: string) {
         if (namesake(next, value)) return { bot: value, reason: "name" };
       }
       transaction(() => {
-        // An older release that meets a new job or picture cannot list any bot.
-        if (saved.some((b) => testsProduct(b.job) || b.picture === "rat"))
-          raiseFormat(db, 4);
-        if (saved.some((b) => b.job === "simplifier" || b.picture === "worm"))
-          raiseFormat(db, 5);
-        if (
-          saved.some(
-            (b) =>
-              b.job === chatJob ||
-              b.picture === "duck" ||
-              b.createsIssues !== undefined,
-          )
-        )
-          raiseFormat(db, 6);
-        if (saved.some((b) => b.format !== undefined)) raiseFormat(db, 7);
-        if (
-          saved.some((b) => reviewsArchitecture(b.job) || b.picture === "shell")
-        )
-          raiseFormat(db, 8);
-        if (saved.some((b) => b.job === leadJob)) raiseFormat(db, 10);
-        saved.forEach(write);
+        // An older release cannot list any bot once one has a kind.
+        raiseFormat(db, withKinds.format);
+        next.filter((b) => saved.some((s) => s.id === b.id)).forEach(write);
       });
+    },
+    // The owner looked at these after the update that gave each one a kind.
+    keep(request: Pick<KeepRequest, "ids" | "question">) {
+      transaction(() => keptBots(list(), request).forEach(write));
     },
     remove(id: string) {
       const known = list().find((b) => b.id === id);
@@ -147,7 +133,8 @@ function adoptConfigurations(
     ))
       // Only a comparison had a second side.
       for (const { id } of side === "first" ? profiles : taskWriters)
-        add.run(sourceId, id, side, settings);
+        // An older release may still read them.
+        if (!withKinds.uses.includes(id)) add.run(sourceId, id, side, settings);
     for (const { sourceId, side, profile, settings } of rows)
       if (profile !== "all") add.run(sourceId, profile, side, settings);
     db.exec("DROP TABLE configurations");

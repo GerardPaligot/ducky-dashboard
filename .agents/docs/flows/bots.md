@@ -1,8 +1,23 @@
 # A bot
 
-A bot is a name, a picture, one job, a setup and instructions. `shared/schema/bots.ts` holds its shape. In the code, a job is a `ProfileId`, because launches and prompts already used that name.
+A bot is a name, a picture, a kind, a setup and instructions. `shared/schema/bots.ts` holds its shape.
 
-Each job in `shared/schema/profiles.ts` has a `review` property. It says if the job is a review, and if it can post its findings. A rule about reviews reads it, and does not name a job. `shared/performance.ts` holds the method of the two performance jobs, which comes before the instructions of the bot. `shared/testing.ts` does the same for the job that tests a pull request. It also holds what only this job does. `shared/simplify.ts` holds the method of the job that simplifies a pull request, and `shared/architecture.ts` that of the job that compares it with its [design](designs.md). The agents that test or simplify run the code of the pull request, so `refusesFork` in `shared/testing.ts` refuses a fork for both. When the bot that tests posts and could not test a criterion, the text of its review says so. `server/sources/findings.ts` finds that text by its 🤖. `shared/chat.ts` holds the rules of the [conversations of a project](chat.md), and the names and the instructions of the first teammate and of the [Chief of Staff](roadmaps.md). `shared/designs.ts` holds the method of the job that writes a [design](designs.md). Only this job has a `format`.
+A **kind** says who the bot is, and a **use** is one thing that it is asked to do. An Optimizer is a kind. "Review performance" and "Improve performance" are its uses.
+
+- `kinds` in `shared/schema/kinds.ts` is the only table of both. For each kind it lists the uses on a task, on a pull request, and those that have a place of their own, such as a conversation or a step of a workflow. The first one is the most useful.
+- A use is a `ProfileId` in `shared/schema/profiles.ts`, because launches and prompts already used that name. The launch, its record, a plan and a step keep the use, never the kind. So a bot that gets another kind changes nothing that started or that waits.
+- The prompt and the rights come from the use. A rule never reads the kind to allow something. `botProblem` in `shared/bots.ts` only refuses a use that the kind does not have, which also stops a page from before an update.
+- The place chooses the use: a button, a trigger, a design. Where several are left, `usesHere` and `mostUseful` in `browser/lib/uses.ts` choose which the form shows and selects.
+
+Each use has a `review` property. It says if the use is a review, and if it can post its findings. A rule about reviews reads it, and does not name a use. These files hold the method of a use, which comes before the instructions of the bot:
+
+- `shared/performance.ts`: the two uses that measure.
+- `shared/testing.ts`: the test of a pull request, and what only this use does. The agents that test or simplify a pull request run its code, so `refusesFork` there refuses a fork for both. When the bot that tests posts and could not test a criterion, the text of its review says so. `server/sources/findings.ts` finds that text by its 🤖.
+- `shared/simplify.ts`: the simplification of a pull request, and of existing code.
+- `shared/documentation.ts`: the three uses of the Documenter.
+- `shared/architecture.ts`: the comparison with the [design](designs.md).
+- `shared/designs.ts`: the [design](designs.md). Only the kind that writes one has a `format`.
+- `shared/chat.ts`: the rules of the [conversations of a project](chat.md), and the instructions of the first Assistant and of the [Chief of Staff](roadmaps.md).
 
 1. A bot belongs to a checkout (`sourceId`), not to a Ducky project. Two projects of the same checkout share their bots.
 2. `useBotChoice` in `browser/components/BotChoice.tsx` copies the bot when the owner picks it. If the bot changes or goes away meanwhile, the form says so and waits. It never takes the new version by itself.
@@ -12,3 +27,5 @@ Each job in `shared/schema/profiles.ts` has a `review` property. It says if the 
 6. A delete keeps the row, without its instructions, for the names of older agents.
 
 `botSuggestions` holds the choices of the old saved configurations. They only fill a new bot. Ducky keeps the rows whose `side` is `second` for an older version, and does not read them. `adoptConfigurations` in `server/storage/bots.ts` moves them once, after a copy of the database next to it that ends with `.before-bots`.
+
+Before format 14 of the database, a bot had one job. `giveKinds` in `server/storage/kinds.ts` gives each bot its kind, once, after a copy of the database that ends with `.before-kinds`. It keeps the old job in `was` for a bot that shares its kind now, or that only followed its instructions, and marks those that share a kind with `alike`. `mergedBots` in `shared/bots.ts` reads both. They are two questions, and the page shows each one until the owner answers it. `custom` is the use of these older starts. No bot has it any more, but a step of a plan that already waited for approval keeps it.

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { pausedNote } from "../shared/plans.ts";
 import { restoredReason, stepNames } from "../shared/workflows.ts";
-import { bot } from "./lib/bots.mjs";
+import { bot, mate } from "./lib/bots.mjs";
 import { prove, proveDemo } from "./lib/demo.mjs";
 import { later, pairedDevice } from "./lib/page.mjs";
 import { areaViewsOf as viewsOf } from "./lib/views.mjs";
@@ -45,7 +45,10 @@ await proveDemo(async (demo) => {
     const slot = trigger(opens).locator(".chosen-bot");
     await slot.nth(names.length).waitFor({ state: "detached" });
     if (names.length) await slot.nth(names.length - 1).waitFor();
-    assert.deepEqual(await slot.allInnerTexts(), names);
+    assert.deepEqual(
+      (await slot.allInnerTexts()).map((text) => text.split(" · ")[0]),
+      names,
+    );
   };
   const remove = (name) =>
     trigger(opens).getByRole("button", { name: "Remove " + name, exact: true });
@@ -67,26 +70,28 @@ await proveDemo(async (demo) => {
   await trigger(found).getByText("No bot reviews the pull request").waitFor();
   await map.getByText("A change applies to the next tasks.").waitFor();
   await shot("off-dark");
-  // Every job that can post its findings can start there.
+  // Every kind that can post its findings can start there.
   assert.deepEqual(await adding.locator("option").allTextContents(), [
     "Choose a bot",
     "Reviewer",
-    "Performance reviewer",
+    "Architect",
+    "Optimizer",
+    "Documenter",
     "Simplifier",
     "Tester",
   ]);
-  await drag("Performance reviewer", opens);
-  await reviewers("Performance reviewer");
-  // Reviews with different jobs start together.
+  await drag("Optimizer", opens);
+  await reviewers("Optimizer");
+  // Reviews of different kinds start together.
   await drag("Reviewer", opens);
-  await reviewers("Performance reviewer", "Reviewer");
+  await reviewers("Optimizer", "Reviewer");
   await drag("Tester", opens);
-  await reviewers("Performance reviewer", "Reviewer", "Tester");
+  await reviewers("Optimizer", "Reviewer", "Tester");
   // Six fit at first.
   await drag("Simplifier", opens);
-  await reviewers("Performance reviewer", "Reviewer", "Tester", "Simplifier");
+  await reviewers("Optimizer", "Reviewer", "Tester", "Simplifier");
   assert.equal(await trigger(opens).getByRole("alert").count(), 0);
-  await views("review-jobs", map, trigger(opens));
+  await views("review-kinds", map, trigger(opens));
 
   // One without bots says how to make them.
   await tab("notes");
@@ -106,20 +111,22 @@ await proveDemo(async (demo) => {
   await drag("Cook", opens);
   await trigger(opens)
     .getByText(
-      "“A pull request opens” needs a bot with the job “Review a pull request”, “Review performance”, “Simplify a pull request”, “Review the architecture” or “Test a pull request”. The job of Cook is “Implement a task”.",
+      "“A pull request opens” needs an Architect, Optimizer, Simplifier, Reviewer, Tester or Documenter. Cook is an Implementer.",
     )
     .waitFor();
   await reviewers("Taster", "Stopwatch");
   await views("refused", map, trigger(opens));
-  await drag("Mender", conflicts);
+  await drag("Swift", conflicts);
   await trigger(conflicts)
     .getByText(
-      "“A pull request has conflicts” needs a bot with the job “Fix conflicts”. The job of Mender is “Address feedback”.",
+      "“A pull request has conflicts” needs an Implementer. Swift is an Optimizer.",
     )
     .waitFor();
   assert.deepEqual(await menu(conflicts).locator("option").allTextContents(), [
     "No bot",
     "The bot that wrote the code",
+    "Cook",
+    "Mender",
     "Untangler",
   ]);
   assert.equal(await chosen(conflicts), "Untangler");
@@ -136,6 +143,8 @@ await proveDemo(async (demo) => {
     .waitFor();
   assert.deepEqual(await adding.locator("option").allTextContents(), [
     "Choose a bot",
+    "Swift",
+    "Sage",
     "Inspector",
   ]);
   await views("three-reviewers", map, trigger(opens));
@@ -155,6 +164,8 @@ await proveDemo(async (demo) => {
     "Choose a bot",
     "Taster",
     "Stopwatch",
+    "Swift",
+    "Sage",
     "Inspector",
   ]);
   await adding.focus();
@@ -679,7 +690,9 @@ await proveDemo(async (demo) => {
   await reviewers("Stopwatch");
   await tabs.getByText("Tasks").click();
   await map.getByText("Print a shopping list").first().click();
-  await panel.getByText("Taster", { exact: true }).waitFor();
+  await panel
+    .getByText("Taster · Review the change", { exact: true })
+    .waitFor();
   await page.keyboard.press("Escape");
 
   // The switch of the planned agents pauses the workflows too.
@@ -709,8 +722,8 @@ await prove(async (tools) => {
   const root = "/work/app";
   const id = "11111111-1111-4111-8111-111111111111";
   const coder = bot(root, "Coder");
-  const checker = bot(root, "Checker", { job: "reviewer", comments: true });
-  const second = bot(root, "Second", { job: "reviewer", comments: true });
+  const checker = bot(root, "Checker", { kind: "reviewer", comments: true });
+  const second = bot(root, "Second", { kind: "reviewer", comments: true });
   const saved = {
     ...{ sourceId: root, on: true, openPR: false },
     ...{ review: [checker.id, second.id], fix: "author" },
@@ -847,9 +860,9 @@ await prove(async (tools) => {
 
   // Only the approval of the design starts who compares the code with it, unless the
   // owner chose it.
-  const sage = bot(root, "Sage", { job: "architect" });
+  const sage = bot(root, "Sage", { kind: "architect" });
   const inspector = bot(root, "Inspector", {
-    ...{ job: "architecture-reviewer", comments: true },
+    ...{ kind: "architect", comments: true },
   });
   const { workflows } = server;
   server.bots = [coder, checker, sage, inspector];
@@ -860,6 +873,7 @@ await prove(async (tools) => {
   const reviewOf = async (clicks) => {
     await open();
     await dialog.getByRole("switch", { name: "Start with a design" }).check();
+    await mate(dialog, "Sage").check();
     const box = dialog.getByRole("checkbox", { name: "Inspector" });
     for (let n = 0; n < clicks; n++) await box.click();
     await button("Start Sage").click();

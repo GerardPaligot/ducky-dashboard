@@ -11,7 +11,7 @@ A merge can break the default branch, or its checks never start. The owner hears
 
 ## The repair
 
-1. A repair is a normal [launch](launch.md) with `repair`, the broken commit, in the place of a task. It always starts a new agent in a new worktree, with a job of `repairJobs`, and it cannot be planned.
+1. A repair is a normal [launch](launch.md) with `repair`, the broken commit, in the place of a task. It always starts a new agent in a new worktree, with a use of `repairUses`, and it cannot be planned.
 2. The prompt has the names of the failed checks and the commits, but no title and no log. The agent reads those on GitHub, where it knows that they are data. The prompt allows one push and one pull request.
 3. `readBroken` in `server/repairs.ts` reads the branch again and refuses the start unless it is still broken at this commit.
 4. `whyRepaired` refuses a second repair while an agent or a workflow is on the first one, or while its pull request is open. Only GitHub can say that this one is closed, so without an answer nothing starts. `alone` makes two clicks wait for each other.

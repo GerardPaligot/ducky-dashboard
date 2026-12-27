@@ -70,7 +70,7 @@ const cook = {
   sourceId: "source",
   name: "Cook",
   picture: "bird" as const,
-  job: "auto" as const,
+  kind: "implementer" as const,
   settings: {
     orchestrator: "paseo" as const,
     account: "one",

@@ -13,9 +13,9 @@ import { goesOn } from "./workflows.ts";
 // CI needs some time to start after a merge.
 export const startsWithin = 10 * 60_000;
 
-// The jobs that can repair a default branch: those that write code from what they are
+// The uses that can repair a default branch: those that write code from what they are
 // told, and nothing more special.
-export const repairJobs: ProfileId[] = ["auto", "custom"];
+export const repairUses: ProfileId[] = ["auto"];
 
 export const healthItem = (repository: string) =>
   "Main:" + repository.toLowerCase();

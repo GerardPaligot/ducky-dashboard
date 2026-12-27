@@ -2,6 +2,7 @@ import { z } from "zod";
 import { resourceId, text } from "./basics.ts";
 import { approvedLaunch, instructionLimit, instructions } from "./launch.ts";
 import { planState } from "./plans.ts";
+import { profiles } from "./profiles.ts";
 import { reviewRule } from "./rules.ts";
 import { taskId } from "./tasks.ts";
 
@@ -42,6 +43,8 @@ export const proposedStep = z.strictObject({
   taskId,
   // The teammate.
   botId: z.uuid(),
+  // What it does, when it can do several things on a task. Absent means the first one.
+  use: z.enum(profiles.map((p) => p.id)).optional(),
   direction: direction.default(""),
   reason,
   // It starts once all of them are done. Empty means at once.
@@ -221,6 +224,7 @@ export const roadmapRequest = z.discriminatedUnion("type", [
         proposedStep.pick({
           key: true,
           botId: true,
+          use: true,
           direction: true,
           after: true,
         }),

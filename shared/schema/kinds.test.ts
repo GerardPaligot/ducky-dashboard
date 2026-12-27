@@ -1,0 +1,85 @@
+import "../../testing/setup.ts";
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  botUse,
+  canReview,
+  hasUse,
+  kinds,
+  kindFor,
+  startsOnPull,
+  usesAt,
+  type KindId,
+} from "./kinds.ts";
+import { canPost, profileOf, profiles, type ProfileId } from "./profiles.ts";
+
+type Uses = Partial<Record<"task" | "pull" | "own", ProfileId[]>>;
+
+// What the guide says about each kind.
+const table: Record<KindId, Uses> = {
+  implementer: {
+    task: ["auto", "investigator"],
+    pull: ["conflict-fixer", "ci-fixer", "review-fixer"],
+    own: ["findings-fixer", "final-fixer"],
+  },
+  architect: { task: ["architect"], pull: ["architecture-reviewer"] },
+  optimizer: {
+    task: ["perf-improver"],
+    pull: ["perf-reviewer", "perf-improver"],
+  },
+  simplifier: { task: ["code-simplifier"], pull: ["simplifier"] },
+  reviewer: { pull: ["reviewer"] },
+  tester: { pull: ["tester"] },
+  documenter: {
+    task: ["docs-writer"],
+    pull: ["docs-reviewer", "docs-updater"],
+  },
+  challenger: { task: ["challenger"], pull: ["challenger"] },
+  assistant: { own: ["project-chat"] },
+  chief: { own: ["project-lead", "final-checker"] },
+};
+
+for (const { id, name, task, pull, own } of kinds)
+  test(`${name} has its uses, and no other`, () => {
+    const { task: onTask = [], pull: onPull = [], own: apart = [] } = table[id];
+    assert.deepEqual([task, pull, own], [onTask, onPull, apart]);
+    const uses = [...onTask, ...onPull, ...apart];
+    for (const profile of profiles)
+      assert.equal(hasUse(id, profile.id), uses.includes(profile.id));
+  });
+
+test("A use without a pull request is the only one that a task offers", () => {
+  for (const { id } of kinds)
+    for (const use of usesAt(id, "task"))
+      assert.equal(profileOf(use).requiresPR, false, use);
+});
+
+test("A review can never edit or push, whatever its kind can do besides", () => {
+  for (const { id, edits, pushes } of profiles)
+    if (canPost(id)) assert.deepEqual([edits, pushes], [false, false], id);
+  // The same bot can do both, so the rights cannot come from its kind.
+  assert.ok(canReview("optimizer") && profileOf("perf-improver").edits);
+  assert.ok(canReview("documenter") && profileOf("docs-updater").pushes);
+});
+
+test("Every use has one kind, except the one that no bot has any more", () => {
+  for (const { id } of profiles) {
+    const with_ = kinds.filter((k) => hasUse(k.id, id));
+    assert.equal(with_.length, id === "custom" ? 0 : 1, id);
+    if (with_.length) assert.equal(kindFor(id), with_[0].id);
+  }
+});
+
+test("Only what a kind does on a pull request starts there without a task", () => {
+  assert.ok(startsOnPull("docs-updater") && startsOnPull("ci-fixer"));
+  assert.ok(!startsOnPull("auto") && !startsOnPull("docs-writer"));
+  assert.ok(!startsOnPull("final-checker") && !startsOnPull("findings-fixer"));
+});
+
+test("A page names the bot and what it does", () => {
+  assert.equal(
+    botUse({ name: "Optimizer" }, "perf-reviewer"),
+    "Optimizer · Review performance",
+  );
+  assert.equal(botUse(undefined, "conflict-fixer"), "Fix conflicts");
+});

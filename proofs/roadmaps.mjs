@@ -119,7 +119,7 @@ await proveDemo(async (demo) => {
     const third = dialog.getByRole("group", { name: /^Step 3 ·/ });
     assert(await button("Save changes").isDisabled());
     await third.getByLabel("Teammate").selectOption({
-      label: "Second opinion · Implement a task",
+      label: "Second opinion · Implementer",
     });
     await third.getByLabel("Direction (optional)").fill("Reuse the dialog.");
     await third.getByLabel("Until").selectOption("merged");
@@ -299,7 +299,7 @@ await proveDemo(async (demo) => {
   await page.goto(base + "/?demo#projects/notes");
   await tabs.getByText("Bots").click();
   await button("New bot").click();
-  await field("Job").selectOption("project-lead");
+  await field("Kind").selectOption("chief");
   assert.equal(await dialog.getByLabel("Name").inputValue(), "Chief of Staff");
   assert.match(
     await dialog.getByLabel(/^Instructions of this bot/).inputValue(),
@@ -340,7 +340,7 @@ await prove(async (proof) => {
   const { card, toApprove, atWork, stepsOf, foldOf, numbersIn, says, views } =
     planTools(proof);
   const { synthetic, projectId } = await answerProject(page);
-  const lead = bot("p1", "Chief of Staff", { job: "project-lead" });
+  const lead = bot("p1", "Chief of Staff", { kind: "chief" });
   synthetic.bots.push(lead);
   const [builder] = synthetic.bots;
   const step = (key, title, more) => ({

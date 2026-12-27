@@ -19,8 +19,12 @@ import {
 } from "lucide-react";
 import { type CSSProperties, type ReactNode } from "react";
 import { botOf } from "../../shared/bots.ts";
+import { talkOf } from "../../shared/chat.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
-import { type Bot, type Picture } from "../../shared/schema/bots.ts";
+import { type Bot } from "../../shared/schema/bots.ts";
+import { type Picture } from "../../shared/schema/pictures.ts";
+import { botUse } from "../../shared/schema/kinds.ts";
+import { type ProfileId } from "../../shared/schema/profiles.ts";
 import { useDucky } from "../lib/ducky.ts";
 
 // Each picture has its own color, a hue in degrees. The theme sets how light it is.
@@ -72,10 +76,17 @@ export const Round = ({
   </span>
 );
 
-export const BotTag = ({ bot }: { bot: Pick<Bot, "name" | "picture"> }) => (
+export const BotTag = ({
+  bot,
+  use,
+}: {
+  bot: Pick<Bot, "name" | "picture">;
+  // What it does here.
+  use?: ProfileId;
+}) => (
   <span className="bot-tag">
     <BotPicture picture={bot.picture} />
-    <span>{bot.name}</span>
+    <span>{use ? botUse(bot, use) : bot.name}</span>
   </span>
 );
 
@@ -92,7 +103,21 @@ export function useBotOf() {
   };
 }
 
-export function AgentBot({ agent }: { agent: Agent }) {
+export function AgentBot({
+  agent,
+  detailed,
+}: {
+  agent: Agent;
+  // Also says what the agent was started for.
+  detailed?: boolean;
+}) {
+  const { data } = useDucky();
   const bot = useBotOf()(agent);
-  return bot ? <BotTag bot={bot} /> : null;
+  const useOf = () =>
+    data.chats?.some((c) => c.agentId === agent.id)
+      ? talkOf(bot)
+      : data.assignments?.find(
+          (a) => a.agentId === agent.id && !a.existingAgentId,
+        )?.profile;
+  return bot ? <BotTag bot={bot} use={detailed ? useOf() : undefined} /> : null;
 }

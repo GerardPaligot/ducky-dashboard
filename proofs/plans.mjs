@@ -58,7 +58,10 @@ await proveDemo(async (demo) => {
   });
   // The form reads the project, so its tasks arrive after it.
   await dialog
-    .getByText("Browser · Asana 2000 · Planned agent", { exact: true })
+    .getByText(
+      "Browser · Asana 2000 · Implementer · Write the code · Planned agent",
+      { exact: true },
+    )
     .waitFor();
   await dialog
     .getByRole("heading", { name: "Add a shortcut for new tabs" })
@@ -200,12 +203,12 @@ await proveDemo(async (demo) => {
   // A bot that can push starts only when the owner starts it.
   await page.goto(base + "/?demo#projects/browser/tasks/1000");
   await button("Address feedback").first().click();
-  await addBot();
+  await mate("Implementer").check();
   await adjust();
   await dialog.getByText("it cannot be planned").waitFor();
   assert.equal(await dialog.getByLabel("Start later").count(), 0);
   assert.equal(await dialog.getByRole("button", { name: /^Plan / }).count(), 0);
-  await button("Start Feedback fixer").click({ trial: true });
+  await button("Start Implementer").click({ trial: true });
 
   // A plan never moves the owner. The page stays as it was, and so does its address.
   // An open form hides that page from the roles, so this finds it by its tag.

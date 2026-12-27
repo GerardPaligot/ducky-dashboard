@@ -1,5 +1,6 @@
 import {
   deletedBot,
+  keptBots,
   namesake,
   nameTaken,
   withBots,
@@ -20,7 +21,9 @@ export const bots: Route[] = [
         const taken = value.bots.find((b) => namesake(next, b));
         if (taken) throw new Refusal(409, nameTaken(taken.name));
         change((old) => rename({ ...old, bots: next }, bots));
-      } else
+      } else if (value.type === "keep")
+        change((old) => ({ ...old, bots: keptBots(bots, value) }));
+      else
         change((old) => ({
           ...old,
           bots: bots.map((b) => (b.id === value.id ? deletedBot(b) : b)),

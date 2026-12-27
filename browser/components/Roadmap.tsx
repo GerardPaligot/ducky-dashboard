@@ -289,7 +289,11 @@ function Step({
           )}
         </div>
         <p className="step-who">
-          {bot ? <BotTag bot={bot} /> : "A teammate that was deleted"}
+          {bot ? (
+            <BotTag bot={bot} use={step.use} />
+          ) : (
+            "A teammate that was deleted"
+          )}
           {state.kind === "waiting" && <span>{startsWhen(after, names)}</span>}
         </p>
         {!isOver(state) && <Said name="Why">{reason}</Said>}

@@ -530,7 +530,7 @@ describe("Adding a project", { concurrency: 5 }, () => {
     assert.equal((await w.link("fresh", ["orca"])).status, 200);
     const bot = {
       ...{ id: crypto.randomUUID(), sourceId: known, name: "Reviewer" },
-      ...{ picture: "cat", job: "reviewer", instructions: "", comments: true },
+      ...{ picture: "cat", kind: "reviewer", instructions: "", comments: true },
       settings: {
         ...{ orchestrator: "paseo", account: "codex", provider: "codex" },
         ...{ model: "one", reasoning: "high" },

@@ -6,6 +6,7 @@ import {
   designMethod,
   writesDesign,
 } from "./designs.ts";
+import { documentationMethod, documentationPrompt } from "./documentation.ts";
 import { checkBlanks, checkMethod } from "./final.ts";
 import { performanceMethod } from "./performance.ts";
 import { afterPush } from "./publish.ts";
@@ -30,7 +31,7 @@ import {
   type OrchestratorId,
   type Provider,
 } from "./schema/tools.ts";
-import { simplifyMethod } from "./simplify.ts";
+import { simplifyCodeMethod, simplifyMethod } from "./simplify.ts";
 import { readTask, taskInstruction, trackerNames, trackerOf } from "./tasks.ts";
 import { testingMethod, testsProduct } from "./testing.ts";
 
@@ -54,7 +55,7 @@ export const reviews: ProfileId[] = profiles
 export const launchName = (profile: ProfileId) =>
   profile === "challenger" ? "interrogate" : profile;
 
-// The jobs that start with a skill of dstack.
+// The uses that start with a skill of dstack.
 const skills: Partial<Record<ProfileId, string>> = {
   auto: "auto",
   "perf-improver": "auto",
@@ -80,7 +81,7 @@ function profilePrompt(
     .join(" ");
 }
 
-// Whether this job only says to follow instructions, and nobody gave any. A builder has
+// Whether this use only says to follow instructions, and nobody gave any. A builder has
 // its design, or else its task, and a repair has its failed checks.
 export const lacksInstructions = ({
   profile,
@@ -146,6 +147,8 @@ export function globalPrompt(request: GlobalRequest): string {
     profilePrompt(request),
     request.taskId && taskInstruction(request.taskId),
     performanceMethod(request.profile),
+    documentationMethod(request.profile),
+    request.profile === "code-simplifier" && simplifyCodeMethod,
     externalContent,
     request.bot?.instructions.trim(),
     request.instructions.trim(),
@@ -205,7 +208,7 @@ const listedWithin = 5 * 60_000;
 export const justLaunched = (a: Pick<Assignment, "createdAt">) =>
   Date.now() - Date.parse(a.createdAt) < listedWithin;
 
-// The jobs that write code from the task alone.
+// The uses that write in the checkout from the task alone.
 export const taskWriters = profiles.filter((p) => p.edits && !p.requiresPR);
 
 export function occupied(
@@ -427,14 +430,17 @@ export function launchPrompt(
     data.findings?.find((f) => f.url.toLowerCase() === pr.url.toLowerCase());
   const checks = request.profile === "final-checker";
   const finishes = request.profile === "final-fixer" && pr;
+  const documents = request.profile === "docs-updater" && pr;
   // These start from the pull request, not from the default branch.
-  const fixes = feedback || conflicts || findings || finishes;
+  const fixes = feedback || conflicts || findings || finishes || documents;
   const rules = conflicts
     ? conflictPrompt(request, project?.repository, conflicts)
     : finishes
       ? finishPrompt(request, project?.repository, finishes)
-      : findings &&
-        findingsPrompt(request, project?.repository, pr!, findings.open);
+      : documents
+        ? documentationPrompt(request, project?.repository, documents)
+        : findings &&
+          findingsPrompt(request, project?.repository, pr!, findings.open);
   const task =
     taskId &&
     request.includeRelated !== false &&
@@ -520,6 +526,8 @@ export function launchPrompt(
             builds &&
               buildMethod(project?.repository, design.kind === "follow"),
             performanceMethod(request.profile),
+            documentationMethod(request.profile),
+            request.profile === "code-simplifier" && simplifyCodeMethod,
             request.profile === "simplifier" && simplifyMethod,
             reviewsArchitecture(request.profile) && architectureMethod,
             testingMethod(request.profile),
