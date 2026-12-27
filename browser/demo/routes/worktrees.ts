@@ -20,7 +20,7 @@ import { ago, days, notes, pullUrl } from "../data/basics.ts";
 import { work } from "../data/folders.ts";
 import { android } from "../data/projects.ts";
 import { asanaTasks, githubTasks, titles } from "../data/tasks.ts";
-import { source as recipes } from "../data/workflows.ts";
+import * as recipes from "../data/workflows.ts";
 import { Refusal, type Call, type Route } from "../route.ts";
 import { changed, read } from "../state.ts";
 import { projectOf, withOutage } from "./projects.ts";
@@ -35,7 +35,7 @@ const notesUrl = (number: number) =>
 const checkouts: Record<string, string> = {
   Android: android,
   Notes: work + "/notes",
-  Recipes: recipes.id,
+  Recipes: recipes.source.id,
 };
 
 let list: Worktree[] = (
@@ -297,6 +297,7 @@ let list: Worktree[] = (
       taskIds: [githubTasks[4].id],
       manager: "paseo",
     },
+    ...recipes.worktrees,
     {
       id: android,
       main: true,
@@ -319,7 +320,7 @@ let list: Worktree[] = (
       commits: 0,
     },
     {
-      id: recipes.id,
+      id: checkouts.Recipes,
       project: "Recipes",
       main: true,
       branch: "main",
@@ -370,6 +371,7 @@ const bytes: Record<string, number> = {
   [checkouts.Android]: 5.2e9,
   [checkouts.Notes]: 640e6,
   [checkouts.Recipes]: 210e6,
+  ...Object.fromEntries(recipes.worktrees.map(({ id }) => [id, 254e6])),
 };
 const measured = new Set<string>();
 

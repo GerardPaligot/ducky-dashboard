@@ -17,15 +17,31 @@ import {
   type Catalog,
 } from "./orchestrators/index.ts";
 
-// Whether an agent works in this worktree, or is about to.
-export const busy = (
+// Whether an agent works in this worktree, or is about to. The mates do not count.
+export function busy(
   catalog: Catalog,
   id: string,
   assignments: Assignment[],
   publications: Publication[],
-) =>
-  occupied({ agents: catalog.agents, assignments, publications }, id) ||
-  catalog.working.some((path) => path === id || path.startsWith(id + sep));
+  mates?: Set<string>,
+) {
+  const counts = (agentId?: string) => !agentId || !mates?.has(agentId);
+  return (
+    occupied(
+      {
+        agents: catalog.agents.filter((a) => counts(a.id)),
+        // A tool can list a mate late.
+        assignments: assignments.filter((a) => counts(a.agentId)),
+        publications,
+      },
+      id,
+    ) ||
+    catalog.working.some(
+      ({ path, agentId }) =>
+        counts(agentId) && (path === id || path.startsWith(id + sep)),
+    )
+  );
+}
 
 type Shared = { id: string; handle: string; agents: string[] };
 
@@ -40,6 +56,7 @@ async function findShared(
   publications: Publication[],
   // Why its commit is not the one to start from.
   misfit: (id: string, head: string) => Promise<string | undefined>,
+  mates?: Set<string>,
 ): Promise<Shared | { reason: string }> {
   const all = await git.worktrees(sourceId).catch(() => null);
   if (!all) return { reason: worktreeReasons.unreadable };
@@ -48,7 +65,7 @@ async function findShared(
   const [id, { head, main }] = found;
   if (main || id === sourceId) return { reason: worktreeReasons.main };
   if (catalog.errors.length) return { reason: uncheckedTools(catalog) };
-  if (busy(catalog, id, assignments, publications))
+  if (busy(catalog, id, assignments, publications, mates))
     return { reason: worktreeReasons.occupied };
   const handle = catalog.workspaces.get(id)?.handles[tool];
   if (!handle) return { reason: unknownWorktree(tool) };
@@ -68,6 +85,8 @@ export const findWorktree = async (
   tool: OrchestratorId,
   assignments: Assignment[],
   publications: Publication[],
+  // The agents that can work there at the same time.
+  mates?: Set<string>,
 ) =>
   canFixFeedback(pr)
     ? findShared(
@@ -80,6 +99,7 @@ export const findWorktree = async (
         publications,
         async (_, head) =>
           head === pr.headRefOid ? undefined : worktreeReasons.behind,
+        mates,
       )
     : { reason: worktreeReasons.branch };
 

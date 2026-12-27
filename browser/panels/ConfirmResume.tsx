@@ -18,6 +18,12 @@ function ConfirmResume({ run, source }: Props) {
   });
   const { id, pull, title, unsure = [] } = run;
   const one = unsure.length === 1;
+  const messages = unsure.filter((step) => step !== "review");
+  // Only a review starts agents. The other steps are messages to the author.
+  const review = messages.length < unsure.length;
+  const request = pull
+    ? `pull request ${pullLabel(pull.number, repositoryOf(pull.url), data)}`
+    : "its pull request";
   const writer = data.assignments?.find((a) => a.requestId === id);
   return (
     <>
@@ -32,14 +38,26 @@ function ConfirmResume({ run, source }: Props) {
           <li key={step}>{stepNames[step]}</li>
         ))}
       </ul>
-      <p>
-        {one ? "It is a message" : "Each one is a message"} to the agent that
-        wrote the code. First check its conversation
-        {writer && ` in ${orchestratorNames[writer.orchestrator]}`}
-        {pull &&
-          `, and pull request ${pullLabel(pull.number, repositoryOf(pull.url), data)}`}
-        .
-      </p>
+      {review && (
+        <p>
+          The review starts new agents. First look for agents of this project
+          that already review {request}, and for their comments on GitHub.
+        </p>
+      )}
+      {messages.length > 0 && (
+        <p>
+          {review
+            ? messages.length === 1
+              ? "The other step is a message"
+              : "Each other step is a message"
+            : one
+              ? "It is a message"
+              : "Each one is a message"}{" "}
+          to the agent that wrote the code. First check its conversation
+          {writer && ` in ${orchestratorNames[writer.orchestrator]}`}
+          {pull && `, and ${request}`}.
+        </p>
+      )}
       <p>
         When you resume it, all the steps that you approved are back, with the
         same bots and prompts.

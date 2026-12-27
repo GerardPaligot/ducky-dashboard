@@ -4,7 +4,6 @@ import { studio } from "./designs.fixture.ts";
 import { memory } from "./repositories.fixture.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { join } from "node:path";
 import { approvedAs, approvedBlank } from "../shared/architecture.ts";
 import { type Bot } from "../shared/schema/bots.ts";
 import { type ApprovedLaunch } from "../shared/schema/launch.ts";
@@ -62,10 +61,7 @@ test("The reviewer of the architecture reads the version approved last, and no o
   assert.doesNotMatch(asked.prompt, /smaller|specs\/|<how to read/);
   // It does not need the worktree of the design.
   memory.removeWorktree(s.root, s.tree);
-  assert.equal(
-    designIn(asked.prompt, join(s.trees, asked.requestId)),
-    "# Plan\n\nKeep it smaller.\n",
-  );
+  assert.equal(designIn(asked.prompt, s.root), "# Plan\n\nKeep it smaller.\n");
   assert.deepEqual(await s.given(asked.requestId), { design: s.ids.design });
   const [other] = s.askedOf(review.requestId);
   assert.doesNotMatch(other.prompt, /cat-file|approved|design/);

@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { botsOf } from "../shared/bots.ts";
 import { openThreads } from "../shared/findings.ts";
 import { justLaunched, launchBranch } from "../shared/launch.ts";
@@ -40,6 +41,7 @@ import {
   workflowOf,
 } from "../shared/workflows.ts";
 import { type Agents } from "./agents.ts";
+import { type Worktrees } from "./git.ts";
 import { launch, noDefaultBranch, type Planning } from "./launch.ts";
 import { accessTo, hiddenIn, type Access, type Hidden } from "./linked.ts";
 import { notInDucky, toolErrors, uncheckedTools } from "./messages.ts";
@@ -126,6 +128,9 @@ export type Facts = {
   reviewedByHand?: true;
   // Ducky already asked for a fix, and it was before that review.
   fixAsked?: boolean;
+  // What changed in the worktree of the pull request since the reviews started, and what
+  // to do, in sentences. Only once every review ended, and before the fix.
+  changes?: string[] | "unread";
   // Only once every review, or the fix, ended.
   findings?: Found | "unread";
 };
@@ -177,6 +182,9 @@ const withTime = (next: Next): RunState =>
 
 const github = "Ducky cannot check GitHub.";
 
+const authorWorks = ({ note, unread }: Extract<Turn, { kind: "working" }>) =>
+  unread ? note : "The agent that wrote the code is working.";
+
 // Its project cannot be used now. Nothing of the workflow is lost meanwhile.
 const withoutProject = (
   run: Run,
@@ -222,6 +230,14 @@ const unposted = (reviews: Review[]) =>
   reviews
     .filter((r) => !r.posts)
     .map((r) => `The review of ${r.name} is in the answer of its agent.`);
+
+const listed = (files: string[]) => {
+  const more = files.length - 3;
+  const names = files.slice(0, 3).join(", ");
+  return more > 0
+    ? `${names} and ${more} other ${more === 1 ? "file" : "files"}`
+    : names;
+};
 
 const isStarted = ({ turn }: Review) => turn.kind !== "none";
 
@@ -351,11 +367,7 @@ function solve(
         ? "Ducky was restored from a copy, so it cannot tell if it already asked for this fix."
         : `Ducky already started ${conflictLimit} fixes of conflicts for this pull request.`,
     );
-  if (code.kind === "working")
-    return wait(
-      step,
-      code.unread ? code.note : "The agent that wrote the code is working.",
-    );
+  if (code.kind === "working") return wait(step, authorWorks(code));
   if (run.unsure?.includes(step)) return stop(step, restoredReason([step]));
   return { kind: "start", step, pull, findings: [] };
 }
@@ -430,7 +442,7 @@ export function decide(run: Run, facts: Facts): Decided {
 // The steps in their order, up to a task that is ready.
 function follow(run: Run, facts: Facts): Decision {
   const { next, state } = run;
-  const { findings, reviewed, reviews, turns } = facts;
+  const { changes, findings, reviewed, reviews, turns } = facts;
   const at = "step" in state ? state.step : "code";
   const pull = facts.pull === "unread" ? undefined : facts.pull;
   if (turns.fix.kind !== "none") {
@@ -458,6 +470,23 @@ function follow(run: Run, facts: Facts): Decision {
         ? { kind: "start", step: "review", pull, findings: [] }
         : wait(step, github);
     if (held) return held;
+    if (changes === "unread")
+      return still(
+        run,
+        step,
+        "Ducky cannot read the worktree of the pull request.",
+      );
+    if (changes?.length)
+      // The author can work there again, and then the changes can be its own.
+      return turns.code.kind === "working"
+        ? wait(step, authorWorks(turns.code))
+        : stop(
+            step,
+            [
+              "The worktree of the pull request changed since the reviews started, so nothing was sent to the author.",
+              ...changes,
+            ].join(" "),
+          );
     const posting = reviews.filter((r) => r.posts);
     if (!posting.length)
       return { kind: "ready", note: unposted(reviews).join(" ") };
@@ -793,6 +822,49 @@ export function createWorkflows(
     };
   }
 
+  // The reviewers only read, and nothing but their prompt says so. The author would take
+  // what they left for its own work.
+  async function changesOf(
+    { id, resumed }: Run,
+    sourceId: string,
+    revision: string | undefined,
+    reviewed: Assignment[],
+  ): Promise<Facts["changes"]> {
+    const shared = new Set(
+      reviewed.flatMap((r) =>
+        r.worktreeId && r.revision === revision ? r.worktreeId : [],
+      ),
+    );
+    if (!shared.size) return;
+    const read = async (path: string, trees: Worktrees) => {
+      const tree = trees.get(path);
+      if (!tree || !existsSync(path))
+        // The owner knows since the stop, and nothing is left to compare.
+        return resumed
+          ? []
+          : ["It is gone. Choose Resume to continue without it."];
+      const files = await services.git.uncommittedFiles(path);
+      const changes = [
+        tree.branch !== launchBranch(id) &&
+          (tree.branch
+            ? `It is on the branch ${tree.branch}.`
+            : "It is on no branch."),
+        tree.head !== revision && "It is at another commit.",
+        files.length && `It has uncommitted changes in ${listed(files)}.`,
+      ].filter((change) => typeof change === "string");
+      return changes.length
+        ? [...changes, "Look at it and undo this, then choose Resume."]
+        : [];
+    };
+    try {
+      const trees = await services.git.worktrees(sourceId);
+      const found = [...shared].map((path) => read(path, trees));
+      return (await Promise.all(found)).flat();
+    } catch {
+      return "unread";
+    }
+  }
+
   async function readFacts(run: Run, catalog: Catalog): Promise<Facts> {
     const { next, result, settled = 0 } = run;
     const none: Turn = { kind: "none" };
@@ -868,15 +940,20 @@ export function createWorkflows(
         run.resumed,
         catalog,
       );
-    if (
-      !result &&
-      pull &&
-      pull !== "unread" &&
-      pull.state === "OPEN" &&
-      (turns.fix.kind === "none"
-        ? facts.reviews.length && facts.reviews.every((r) => hasEnded(r.turn))
-        : hasEnded(turns.fix))
-    )
+    if (result || !pull || pull === "unread" || pull.state !== "OPEN")
+      return facts;
+    const unfixed = turns.fix.kind === "none";
+    const ended = unfixed
+      ? facts.reviews.length && facts.reviews.every((r) => hasEnded(r.turn))
+      : hasEnded(turns.fix);
+    if (ended && unfixed && !facts.fixAsked)
+      facts.changes = await changesOf(
+        run,
+        project.sourceId,
+        facts.reviewed,
+        reviewed,
+      );
+    if (ended)
       facts.findings = await services
         // Never cached, because the next step starts on this answer.
         .readFindings(repository, pull.number, "", "fresh")

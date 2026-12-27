@@ -1,4 +1,5 @@
 import { type Thread } from "../../../shared/findings.ts";
+import { worktreeReasons } from "../../../shared/launch.ts";
 import { type Agent } from "../../../shared/schema/agents.ts";
 import { type Bot } from "../../../shared/schema/bots.ts";
 import { type Assignment } from "../../../shared/schema/launch.ts";
@@ -138,6 +139,8 @@ const stages: {
   result?: Result;
   // One for each reviewer, in their order. Absent when its review did not start.
   reviewed: Agent["status"][];
+  // Why the second one does not work in the worktree of the pull request.
+  apart?: string;
   // The agent that solves its conflicts, or did.
   solving?: Agent["status"];
 }[] = [
@@ -154,6 +157,7 @@ const stages: {
     pull: 43,
     state: { kind: "ready", at: ago(12), open: 1, fixed: true },
     reviewed: ["done", "done"],
+    apart: worktreeReasons.occupied,
   },
   {
     id: "10000000-0000-4000-8000-000000000003",
@@ -267,7 +271,7 @@ type Part = [
 ];
 
 // The agents of each task, and their launches.
-const workers = stages.flatMap(({ id, task, pull, reviewed, solving }) =>
+const workers = stages.flatMap(({ id, task, pull, reviewed, apart, solving }) =>
   (
     [
       ["code", id, writer, "auto", "done", 95],
@@ -293,60 +297,98 @@ const workers = stages.flatMap(({ id, task, pull, reviewed, solving }) =>
           ]
         : []),
     ] as Part[]
-  ).map(([step, requestId, bot, profile, status, minutes, place = ""]) => ({
-    run: id,
-    step,
-    agent: {
-      id: `demo-recipes-${pull}-${step}${place}`,
-      orchestrator: "paseo",
-      canStop: true,
-      canOpen: false,
-      launchId: requestId,
-      title:
-        step === "code"
-          ? task.title
-          : (step === "review" ? "Review #" : "Fix conflicts of #") + pull,
-      workspace: { id: `recipes-${pull}-${step}${place}`, name: task.title },
-      branch: step === "code" ? "recipes-" + pull : undefined,
-      prNumber: pull,
-      prRepository: repository,
-      prVia: "branch",
-      branchPRs: [link(pull)],
-      provider: bot.settings.provider,
-      account: bot.settings.account,
-      taskId: task.id,
-      taskLinks: [{ taskId: task.id, via: "agent" }],
-      status,
-      unread: status !== "running",
-      stage:
-        status === "running"
-          ? step === "conflicts"
-            ? "Merging the base branch"
-            : "Reading the change"
-          : undefined,
-      updatedAt: ago(status === "running" ? 2 : minutes),
-    } satisfies Agent,
-    assignment: {
-      requestId,
-      projectId: project.id,
-      workspaceId: `recipes-${pull}-${step}${place}`,
-      taskId: task.id,
-      botId: bot.id,
-      profile,
-      orchestrator: "paseo",
-      provider: bot.settings.provider,
-      prNumber: step === "code" ? undefined : pull,
-      agentId: `demo-recipes-${pull}-${step}${place}`,
-      createdAt: ago(minutes + 10),
-      status: "started",
-      workflow: step === "code" ? undefined : id,
-    } satisfies Assignment,
-  })),
+  ).map(([step, requestId, bot, profile, status, minutes, place = ""]) => {
+    const name = `recipes-${pull}-${step}${place}`;
+    const own = `recipes-${pull}-code`;
+    const refusal = step === "review" && place ? apart : undefined;
+    const shared = step === "review" && !refusal;
+    const workspaceId = shared ? own : name;
+    return {
+      run: id,
+      step,
+      agent: {
+        id: "demo-" + name,
+        orchestrator: "paseo",
+        canStop: true,
+        canOpen: false,
+        launchId: requestId,
+        title:
+          step === "code"
+            ? task.title
+            : (step === "review" ? "Review #" : "Fix conflicts of #") + pull,
+        workspace: { id: workspaceId, name: task.title },
+        branch: workspaceId === own ? "recipes-" + pull : undefined,
+        prNumber: pull,
+        prRepository: repository,
+        prVia: "branch",
+        branchPRs: [link(pull)],
+        provider: bot.settings.provider,
+        account: bot.settings.account,
+        taskId: task.id,
+        taskLinks: [{ taskId: task.id, via: "agent" }],
+        status,
+        unread: status !== "running",
+        stage:
+          status === "running"
+            ? step === "conflicts"
+              ? "Merging the base branch"
+              : "Reading the change"
+            : undefined,
+        updatedAt: ago(status === "running" ? 2 : minutes),
+      } satisfies Agent,
+      assignment: {
+        requestId,
+        projectId: project.id,
+        workspaceId,
+        worktreeId: shared ? own : undefined,
+        apart: refusal,
+        taskId: task.id,
+        botId: bot.id,
+        profile,
+        orchestrator: "paseo",
+        provider: bot.settings.provider,
+        prNumber: step === "code" ? undefined : pull,
+        agentId: "demo-" + name,
+        createdAt: ago(minutes + 10),
+        status: "started",
+        workflow: step === "code" ? undefined : id,
+      } satisfies Assignment,
+    };
+  }),
 );
 
 export const agents: Agent[] = workers.map((w) => w.agent);
 
 export const assignments: Assignment[] = workers.map((w) => w.assignment);
+
+// The worktrees of these agents, for the page that cleans them.
+export const worktrees = stages.flatMap(({ task, pull }) => {
+  const all = agents.filter((a) => a.prNumber === pull);
+  return [...new Set(all.map((a) => a.workspace!.id))].map((id) => {
+    const here = all.filter((a) => a.workspace!.id === id);
+    const working = here.some((a) => a.status === "running");
+    return {
+      id: "/work/worktrees/" + id,
+      project: source.name,
+      title: task.title,
+      branch: here[0].branch,
+      head: commitId("c0" + pull),
+      group: "active" as const,
+      note: working ? worktreeReasons.occupied : undefined,
+      activeAt: here
+        .map((a) => a.updatedAt)
+        .sort()
+        .at(-1),
+      files: 0,
+      commits: 0,
+      agents: here.map(({ id, title, status }) => ({ id, title, status })),
+      pr: { number: pull, title: task.title, url: link(pull) },
+      pulls: [link(pull)],
+      taskIds: [task.id],
+      manager: "paseo" as const,
+    };
+  });
+});
 
 export const workflow: Workflow = {
   sourceId: source.id,

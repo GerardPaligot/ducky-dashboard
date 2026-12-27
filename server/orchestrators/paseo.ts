@@ -412,12 +412,14 @@ export function createPaseo(run: typeof paseo = paseo): Orchestrator {
       ambiguous: ambiguous.map((w) => onHost(w.cwd)),
       busy: live
         .filter(working)
-        .flatMap((a) => [
-          onHost(a.cwd),
-          ...listed
-            .filter((w) => w.workspaceId === a.workspaceId)
-            .map((w) => onHost(w.cwd)),
-        ]),
+        .flatMap((a) =>
+          [
+            onHost(a.cwd),
+            ...listed
+              .filter((w) => w.workspaceId === a.workspaceId)
+              .map((w) => onHost(w.cwd)),
+          ].map((path) => ({ path, agentId: a.id })),
+        ),
     };
   }
 

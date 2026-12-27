@@ -89,8 +89,26 @@ export function createSlots({
       hiddenIn(projects, catalog, record)?.kind ?? "",
     );
 
-  function takesPlace(record: Assignment, catalog: Catalog) {
-    const { requestId, agentId, existingAgentId, workspaceId } = record;
+  // The launch that started each agent, without the messages that it got since.
+  const launchOf = () =>
+    new Map(
+      projects
+        .allAssignments()
+        .flatMap(({ agentId, existingAgentId, requestId }) =>
+          agentId && !existingAgentId ? [[agentId, requestId]] : [],
+        ),
+    );
+
+  function takesPlace(
+    record: Assignment,
+    catalog: Catalog,
+    launches: ReturnType<typeof launchOf>,
+  ) {
+    const { requestId, agentId, existingAgentId, workspaceId, worktreeId } =
+      record;
+    // Several launches can work in one worktree, and each one takes its own place.
+    const isOther = (id?: string) =>
+      !!id && (launches.get(id) ?? requestId) !== requestId;
     if (existingAgentId) {
       if (record.ended) return false;
       const agent = catalog.agents.find((a) => a.id === existingAgentId);
@@ -102,7 +120,7 @@ export function createSlots({
     }
     // Every chat in the same Orca worktree has the same launch ID.
     const agents = catalog.agents.filter(
-      (a) => a.id === agentId || a.launchId === requestId,
+      (a) => a.id === agentId || (a.launchId === requestId && !isOther(a.id)),
     );
     if (agents.some(isWorking)) return true;
     if (agents.some((a) => !agentId || a.id === agentId)) return false;
@@ -110,7 +128,10 @@ export function createSlots({
     if (
       workspaceId &&
       catalog.working.some(
-        (path) => path === workspaceId || path.startsWith(workspaceId + sep),
+        ({ path, agentId: id }) =>
+          // In the worktree of another agent, only its own agent counts, if it is known.
+          (worktreeId && agentId && id ? id === agentId : !isOther(id)) &&
+          (path === workspaceId || path.startsWith(workspaceId + sep)),
       )
     )
       return true;
@@ -149,13 +170,14 @@ export function createSlots({
     inUse: () => started().some((a) => !a.ended),
     // Remembers which agents are at rest, for when their tool does not answer.
     settle(catalog: Catalog) {
+      const launches = launchOf();
       for (const record of started()) {
         if (
           silent(catalog, record.orchestrator) ||
           hiddenIn(projects, catalog, record)
         )
           continue;
-        const ended = !takesPlace(record, catalog);
+        const ended = !takesPlace(record, catalog, launches);
         if (ended !== !!record.ended) projects.confirm({ ...record, ended });
       }
     },
@@ -169,12 +191,13 @@ export function createSlots({
       const checkouts = new Map(
         projects.all().map((project) => [project.id, project.sourceId]),
       );
+      const launches = launchOf();
       // Each read parses every run that is kept.
       const runs = workflows.runs();
       const taken = [
         ...projects.unattended(),
         ...runs.flatMap((run) => openingOf(run, projects) ?? []),
-      ].filter((a) => a.requestId !== id && takesPlace(a, catalog));
+      ].filter((a) => a.requestId !== id && takesPlace(a, catalog, launches));
       // One agent can have several messages.
       const places = new Map(
         taken.map((a) => [

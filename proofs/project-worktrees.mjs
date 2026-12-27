@@ -373,9 +373,29 @@ await proveDemo(async (demo) => {
   await button("Simulate: Paseo answers again").click();
   await map.getByRole("alert").waitFor({ state: "detached" });
 
+  // The reviewers of a workflow are in the worktree of the pull request. The one that
+  // could not be there has its own.
   await enter("recipes");
-  await map.getByText("no worktree other than its main checkout").waitFor();
-  await shot("only-main-light");
+  await map.getByText("No worktree is ready to clean.").waitFor();
+  await heading("In use").click();
+  const row = (name) =>
+    map.locator(".row.worktree").filter({ hasText: "/" + name });
+  const agentsIn = async (name) => {
+    await row(name).getByText("Details", { exact: true }).click();
+    return row(name).locator("dd").getByRole("button").allInnerTexts();
+  };
+  assert.deepEqual(await agentsIn("recipes-42-code"), [
+    "Print a shopping list",
+    "Review #42",
+    "Review #42",
+  ]);
+  await row("recipes-42-code").getByText("An agent is working").waitFor();
+  assert.deepEqual(await agentsIn("recipes-43-code"), [
+    "Convert cups to grams",
+    "Review #43",
+  ]);
+  assert.deepEqual(await agentsIn("recipes-43-review-2"), ["Review #43"]);
+  await shot("reviewers-light");
   await enter("Browser");
   await map.getByText("Select all 2").waitFor();
   assert.deepEqual(await names(), android);

@@ -149,6 +149,8 @@ export const assignment = z.object({
   workspaceId: resourceId.optional(),
   // The launch whose branch it works on, for a designer: its builder gets the branch.
   branchOf: z.uuid().optional(),
+  // Why a reviewer that can share the worktree of its pull request got a new one.
+  apart: text.optional(),
   // For a shared worktree: the agents there before the start, and whether a tool
   // has listed the new one since.
   agentsBefore: z.array(resourceId).optional(),
