@@ -9,6 +9,7 @@ import { shownDesign } from "./designs.ts";
 import { finding } from "./findings.ts";
 import { issue } from "./issues.ts";
 import { assignment } from "./launch.ts";
+import { limits } from "./limits.ts";
 import { overlaps } from "./overlaps.ts";
 import { plan } from "./plans.ts";
 import {
@@ -28,7 +29,7 @@ export const snapshot = z.object({
   assignments: z.array(assignment).optional(),
   // The bots of every project, also the deleted ones. Only the overview has them.
   bots: z.array(bot).optional(),
-  // One at most for each project. Only the overview has them.
+  // One at most for each teammate in each project. Only the overview has them.
   chats: z.array(chat).optional(),
   csrf: text.optional(),
   // The latest one of each task. Only the overview has them.
@@ -53,6 +54,8 @@ export const snapshot = z.object({
   // One at most for each pull request.
   fixes: z.array(fix).optional(),
   issues: z.array(issue),
+  // Only the overview has them.
+  limits: limits.optional(),
   // Only the overview has them. Absent until the first comparison.
   overlaps: overlaps.optional(),
   plans: z

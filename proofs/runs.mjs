@@ -4,7 +4,7 @@ import { answerOverview } from "./lib/server.mjs";
 
 // A run outside any project: its form, its defaults, its start and its panel.
 await proveDemo(async (demo) => {
-  const { page, dialog, button, shot, investigate } = demo;
+  const { page, map, dialog, button, shot, investigate } = demo;
   const { provider, model, reasoning, adjust } = demo;
   const job = (name) =>
     dialog
@@ -53,11 +53,14 @@ await proveDemo(async (demo) => {
     .getByText("Review new settings", { exact: true })
     .waitFor();
   await page.keyboard.press("Escape");
-  await button("Attention").click();
-  await page.getByRole("heading", { name: /^Working/ }).waitFor();
-  await page.locator(".board").getByText("To read").first().waitFor();
-  await shot("board");
-  await page.getByRole("main").getByText("CI failed").click();
+  // It belongs to no project, so the home page has it with the other agents.
+  await map
+    .locator(".session")
+    .filter({ hasText: "Review new settings" })
+    .getByText("Working", { exact: true })
+    .waitFor();
+  await button("Pull requests").click();
+  await map.locator(".pull").filter({ hasText: "#8431" }).click();
   await dialog.getByText("Linked work").waitFor();
   await dialog.getByText("UI tests").waitFor();
   await shot("checks");

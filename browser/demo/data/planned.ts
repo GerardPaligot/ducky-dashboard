@@ -29,7 +29,7 @@ import {
 const [taster] = reviewers;
 const swift = bots.find((b) => b.name === "Swift")!;
 
-const timer = task(51, "Set a timer for each step");
+const timer = task(51, "Show one step at a time");
 const phone = task(52, "Send the shopping list to a phone");
 const photos = task(53, "Load the photos faster");
 const search = task(54, "Search by ingredient");
@@ -189,9 +189,9 @@ export const plans = [
     search,
     writer,
     400,
-    { condition: { type: "pr", number: 41 }, awaited: "Name each ingredient" },
+    { condition: { type: "pr", number: 30 }, awaited: "Name each ingredient" },
     {
-      state: { kind: "stopped", reason: "#41 was closed without a merge." },
+      state: { kind: "stopped", reason: "#30 was closed without a merge." },
     },
   ),
   plan(

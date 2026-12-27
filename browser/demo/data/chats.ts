@@ -1,21 +1,25 @@
 import { type Agent } from "../../../shared/schema/agents.ts";
 import { type OrchestratorId } from "../../../shared/schema/tools.ts";
 import { ago } from "./basics.ts";
+import { assistant, planner } from "./bots.ts";
 import { work } from "./folders.ts";
 import { android } from "./projects.ts";
 
-// What Ducky stores for the conversation of a project.
+// What Ducky stores for a conversation of a project.
 export interface SavedChat {
   id: string;
+  projectId: string;
+  botId?: string;
   orchestrator: OrchestratorId;
   agentId: string;
 }
 
-// The conversations in the main folder of two projects. The one of Android is the
-// project chat of Browser, and those of Notes are not linked.
+// The conversations in the main folder of two projects. Those of Android are linked to
+// Browser, and those of Notes to nothing.
 export const agents = (
   [
     ["demo-chat", "orca", android, "Plan the next release", 190],
+    ["demo-assistant", "orca", android, "Ideas for the start page", 75],
     ["demo-ideas", "paseo", work + "/notes", "Ideas for shared notes", 260],
     ["demo-formats", "paseo", work + "/notes", "Compare file formats", 2900],
   ] as const
@@ -32,14 +36,14 @@ export const agents = (
   updatedAt: ago(minutes),
 }));
 
-// Notes has none. The one of Recipes was deleted in Paseo.
-export const saved: [string, SavedChat][] = [
+// Notes has none. The one of Recipes has no teammate, and was deleted in Paseo.
+export const saved: SavedChat[] = (
   [
-    "browser",
-    { id: crypto.randomUUID(), orchestrator: "orca", agentId: "demo-chat" },
-  ],
-  [
-    "recipes",
-    { id: crypto.randomUUID(), orchestrator: "paseo", agentId: "demo-deleted" },
-  ],
-];
+    ["browser", assistant.id, "orca", "demo-assistant"],
+    ["browser", planner.id, "orca", "demo-chat"],
+    ["recipes", undefined, "paseo", "demo-deleted"],
+  ] as const
+).map(([projectId, botId, orchestrator, agentId]) => ({
+  id: crypto.randomUUID(),
+  ...{ projectId, botId, orchestrator, agentId },
+}));

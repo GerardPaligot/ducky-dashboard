@@ -3,6 +3,7 @@ import { botsOf } from "../shared/bots.ts";
 import { openThreads } from "../shared/findings.ts";
 import { justLaunched, launchBranch } from "../shared/launch.ts";
 import { agentOf, endOf, hasRested, launchesOn } from "../shared/launches.ts";
+import { limitsOf, reviewersName } from "../shared/limits.ts";
 import { planLimits } from "../shared/plans.ts";
 import {
   conflictLimit,
@@ -30,6 +31,7 @@ import {
   fillBlanks,
   isWatching,
   misfit,
+  removeFirst,
   restoredReason,
   showRun,
   workersAt,
@@ -48,7 +50,7 @@ import { nothingToSend, publish } from "./publish.ts";
 import { Refusal } from "./refusal.ts";
 import { ok, refuse } from "./route.ts";
 import { type Services } from "./services.ts";
-import { openingOf, silent, type Slots } from "./slots.ts";
+import { openingOf, silent, toStart, type Held, type Slots } from "./slots.ts";
 import { type Stores } from "./storage/index.ts";
 import { alone } from "./worktrees.ts";
 
@@ -166,6 +168,10 @@ const still = ({ state }: Pick<Run, "state">, step: StepId, note?: string) =>
     note,
     state.kind === "waiting" && state.step === step ? state.you : undefined,
   );
+
+// Since when this step waits for a place, and what held it back.
+const queueAt = ({ state }: Run, step: StepId) =>
+  state.kind === "waiting" && state.step === step ? state.queue : undefined;
 
 const stop = (step: StepId, reason: string): Stopped => ({
   ...{ kind: "stopped", step, reason },
@@ -598,7 +604,7 @@ export function createWorkflows(
   // What the pages share.
   overview: () => Promise<Snapshot>,
 ) {
-  const { bots, designs, projects, workflows } = stores;
+  const { bots, designs, limits, projects, workflows } = stores;
 
   // The launch of each fix of conflicts, in their order.
   const fixesOf = ({ next }: Run) =>
@@ -1025,8 +1031,17 @@ export function createWorkflows(
         : undefined;
     const reason = off();
     if (reason) return wait(step, reason, true);
-    const held = slots.held(catalog, requestId);
-    if (held) return hold(held);
+    // It keeps its rank until it starts.
+    const queue = ({ by, note }: Held): Waiting => ({
+      ...hold(note),
+      queue: {
+        since: queueAt(run, step)?.since ?? new Date().toISOString(),
+        by,
+      },
+    });
+    const place = { id: requestId, owner: run.id, sourceId };
+    const held = slots.held(catalog, place);
+    if (held) return queue(held);
     if (!message) {
       // Restoring an older database brings back a workflow, but not its launches.
       const before =
@@ -1040,10 +1055,12 @@ export function createWorkflows(
     }
     const release = services.updates ? services.updates.hold() : () => {};
     if (!release) return hold("Ducky is restarting for an update.");
+    let full: Held | undefined;
     let late: string | undefined;
     const gate = () => {
+      full = slots.held(catalog, place);
       late =
-        slots.held(catalog, requestId) ??
+        full?.note ??
         (Date.now() - checkedAt > fresh
           ? "The start took too long, so Ducky checks again."
           : undefined) ??
@@ -1111,6 +1128,7 @@ export function createWorkflows(
     try {
       const { status, body } = await begin();
       if (wasStarted(step, requestId)) return wait(step);
+      if (full) return queue(full);
       if (late) return hold(late);
       const error = "error" in body ? body.error : "The start was refused.";
       // Everything is on GitHub, so the pull request may be opening by hand.
@@ -1133,6 +1151,8 @@ export function createWorkflows(
     }
   }
 
+  const isQueued = (next: Next) => next.kind === "waiting" && !!next.queue?.by;
+
   // All the reviewers start now, as far as there is room.
   async function startReviews(
     run: Run,
@@ -1146,9 +1166,10 @@ export function createWorkflows(
       const { requestId } = approved;
       const next = await start(run, decision, approved, catalog, checkedAt);
       if (wasStarted("review", requestId)) continue;
-      // What holds one back, such as its tool, may not hold the others.
+      // What holds one back, such as its tool, may not hold the others. The page can
+      // link to a limit, so that reason comes first.
       if (next.kind !== "stopped") {
-        held ??= next;
+        if (!held || (isQueued(next) && !isQueued(held))) held = next;
         continue;
       }
       const { name } = reviews.find((r) => r.requestId === requestId)!;
@@ -1200,9 +1221,19 @@ export function createWorkflows(
       !("step" in decision && decision.step === "conflicts")
         ? facts.fixes?.length
         : undefined;
+    // Something else can hold back a start that waited for a place. It then holds back
+    // no other one, and keeps its rank.
+    const ranked = (next: Next): Next => {
+      if (next.kind !== "waiting" || next.queue || next.you) return next;
+      const queue = queueAt(run, next.step);
+      const now = { ...run, state: next, ...(settled && { settled }) };
+      return queue && toStart(now, projects)
+        ? { ...next, queue: { since: queue.since } }
+        : next;
+    };
     const change = (next: Next, dismissed?: true) =>
       workflows.change(run.id, {
-        state: withTime(next),
+        state: withTime(ranked(next)),
         // Nothing was read when its project does not answer.
         ...(facts.reviews.length && { reviews }),
         ...(pull && { pull }),
@@ -1215,10 +1246,14 @@ export function createWorkflows(
         return change(stop(decision.step, decision.reason), true);
       case "start":
         // A crash during the start must not lose what the steps ended with.
-        if (decision.step === "conflicts") change(wait("conflicts"));
+        if (decision.step === "conflicts" || decision.step === "review")
+          change({
+            ...wait(decision.step),
+            // The other starts would pass in front without it.
+            queue: queueAt(run, decision.step),
+          });
         if (decision.step === "review") {
           // The owner can also stop it between two starts.
-          change(wait("review"));
           const { next, failed } = await startReviews(
             run,
             decision,
@@ -1304,6 +1339,13 @@ export function createWorkflows(
   function save({ workflow }: Extract<WorkflowRequest, { type: "save" }>) {
     if (!projects.enabled().has(workflow.sourceId))
       return refuse(403, notInDucky);
+    const { reviewers } = limitsOf(limits.get(), workflow.sourceId);
+    const chosen = workersAt("review", workflow).length;
+    if (chosen > reviewers)
+      return refuse(
+        409,
+        `“${reviewersName}” is ${reviewers}. ${removeFirst(chosen, reviewers)}`,
+      );
     for (const { id } of triggers)
       for (const worker of workersAt(id, workflow)) {
         if (worker === author) continue;

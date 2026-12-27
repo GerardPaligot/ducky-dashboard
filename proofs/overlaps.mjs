@@ -93,11 +93,8 @@ await proveDemo(async (demo) => {
   assert.equal(await label(dialog).innerText(), "Overlaps 1 task");
   await page.keyboard.press("Escape");
 
-  // Attention, in the project and outside it.
+  // The board of the project.
   await tabs.getByRole("button", { name: /^Attention/ }).click();
-  assert.equal(await label(card(found)).innerText(), "Overlaps 2 tasks");
-  await views("project-attention", card(found));
-  await button("Attention").first().click();
   for (const [text, says] of [
     [found, "Overlaps 2 tasks"],
     ["Merge edits made offline", "Overlaps 1 task"],
@@ -105,7 +102,7 @@ await proveDemo(async (demo) => {
     assert.equal(await label(card(text).first()).innerText(), says);
   // The agent on a branch without a pull request has the label of its task.
   assert.equal(await label(card(sync)).innerText(), "Overlaps 1 task");
-  await views("attention", card(found));
+  await views("project-attention", card(found));
   // Its panel says with which task.
   await card(sync).getByText("Not pushed", { exact: true }).click();
   await other(search).getByText("src/editor/useOpenNote.ts").waitFor();

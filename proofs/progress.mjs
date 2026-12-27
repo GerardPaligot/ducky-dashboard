@@ -12,7 +12,7 @@ const all = [
 
 // What remains to do about each agent of a task, and the mark of the owner.
 await proveDemo(async (demo) => {
-  const { page, base, map, dialog, button, board, card, nav, tabs } = demo;
+  const { page, base, map, dialog, button, board, card, tabs } = demo;
   const { shot, wide, narrow, fits } = demo;
   await page.goto(base + "/?demo#projects/notes/tasks/example%2Fnotes%2319");
   const sessions = dialog.locator(".session");
@@ -99,7 +99,7 @@ await proveDemo(async (demo) => {
   assert(await fits(map));
   await shot("project-agents-mobile");
   await wide();
-  await nav.getByRole("button", { name: "Attention" }).click();
+  await tabs.getByText("Attention").click();
   const needs = board
     .locator(":scope > div")
     .filter({ has: page.getByRole("heading", { name: /^Needs you/ }) });

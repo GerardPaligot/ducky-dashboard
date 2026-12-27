@@ -80,6 +80,7 @@ test("A failed update is told once to each device, with the tasks that need the 
     message.body,
     "The previous version is live again. 1 task needs you.",
   );
+  assert.equal(message.path, "/#overview");
   await w.observe();
   await w.restart();
   await w.observe();

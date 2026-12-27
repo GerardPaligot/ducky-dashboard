@@ -45,7 +45,7 @@ export function Sidebar({
       </div>
       <nav>
         {pages.map((view: View<Page>) => {
-          const { name, icon: Icon, group, tone } = view;
+          const { name, icon: Icon, group } = view;
           const items = view.count?.(data) ?? 0;
           const mark = view.mark?.(update.status);
           return (
@@ -59,7 +59,7 @@ export function Sidebar({
               >
                 <Icon />
                 <span>{name}</span>
-                {items > 0 && <code className={tone ?? ""}>{items}</code>}
+                {items > 0 && <code>{items}</code>}
                 {mark && <i className="mark" />}
               </button>
             </div>

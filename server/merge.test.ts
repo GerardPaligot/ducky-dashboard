@@ -64,6 +64,8 @@ function github() {
       defaultBranchRef: { name: "main" },
     },
     issueState: "OPEN",
+    // The search of GitHub does not have the closed issue yet.
+    late: false,
     merges: [] as string[][],
     calls: [] as string[][],
     readable: true,
@@ -89,7 +91,8 @@ function github() {
     if (kind === "api" && verb === "user") return { login: "owner" };
     if (kind === "issue") {
       if (verb === "view") return issue();
-      return args[args.indexOf("--state") + 1].toUpperCase() === g.issueState
+      return args[args.indexOf("--state") + 1].toUpperCase() === g.issueState &&
+        !(g.late && g.issueState === "CLOSED")
         ? [issue()]
         : [];
     }
@@ -572,6 +575,24 @@ test("A pull request also leaves the lists when Ducky only finds it merged", asy
     assert.equal((await w.merge()).status, 200);
     assert.equal(await listed(w), 0);
   });
+  await t.test("after a lost answer, when its issue is closed", async (t) => {
+    const w = await world(t);
+    const source = { sourceId: checkout, workspaceId: checkout };
+    const { project } = (
+      await w.post("projects", { ...source, tasks: { tracker: "github" } })
+    ).body;
+    w.g.merge = async () => {
+      Object.assign(w.g, { issueState: "CLOSED", late: true });
+      w.g.row.state = "MERGED";
+      throw said("private");
+    };
+    assert.equal((await w.merge()).status, 200);
+    const { tasks } = await w.snapshot("projects/" + project.id);
+    assert.deepEqual(
+      tasks.map((task) => [task.id, task.completed, task.linkedOnly]),
+      [["example/android#3", true, undefined]],
+    );
+  });
   await t.test("when the confirmation opens", async (t) => {
     const w = await world(t);
     assert.equal(await listed(w), 1);
@@ -621,7 +642,7 @@ test("An issue that is only a linked task is read again until GitHub closes it",
   const completed = async () =>
     (await readSources([id])).tasks.map((task) => !!task.completed);
   assert.deepEqual(await completed(), [false]);
-  settleMerge(url, [id]);
+  settleMerge(url, [{ id, open: true }]);
   assert.deepEqual(await completed(), [false]);
   g.issueState = "CLOSED";
   t.mock.timers.tick(16_000);

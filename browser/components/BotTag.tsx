@@ -79,11 +79,17 @@ export const BotTag = ({ bot }: { bot: Pick<Bot, "name" | "picture"> }) => (
   </span>
 );
 
-// The bot that started an agent. The overview knows the launches of every project.
+// The teammate of a conversation, or the bot that started an agent. The overview knows
+// both for every project.
 export function useBotOf() {
   const { data } = useDucky();
-  return (agent: Pick<Agent, "id">) =>
-    botOf(agent.id, data.assignments, data.bots);
+  return ({ id }: Pick<Agent, "id">) => {
+    const chat = data.chats?.find((c) => c.agentId === id);
+    // One without a teammate has none, whoever started its agent before.
+    return chat
+      ? data.bots?.find((b) => b.id === chat.botId)
+      : botOf(id, data.assignments, data.bots);
+  };
 }
 
 export function AgentBot({ agent }: { agent: Agent }) {

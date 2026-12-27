@@ -25,6 +25,8 @@ import { firstOrchestrator } from "./OrchestratorSelect.tsx";
 export const concurrency =
   "One bot can work on several tasks at the same time. Each start is a new agent, without memory of the others.";
 
+type Look = Pick<Bot, "name" | "picture" | "instructions">;
+
 // The fields of a new bot, or of the one to change.
 export function BotForm({
   project,
@@ -52,13 +54,12 @@ export function BotForm({
   const setup = (job: ProfileId) => setupFor(data, { sourceId, job }, opening);
   const [id] = useState(() => bot?.id ?? crypto.randomUUID());
   const [job, setJob] = useState<ProfileId>(bot?.job ?? firstJob);
-  const [look, setLook] = useState(
+  const [look, setLook] = useState<Look>(
     () => bot ?? firstLook(bots, sourceId, firstJob),
   );
-  const { name, picture } = look;
-  // The name or the picture that the owner chose stays with another job.
-  const [touched, setTouched] = useState({ name: !!bot, picture: !!bot });
-  const [instructions, setInstructions] = useState(bot?.instructions ?? "");
+  const { name, picture, instructions } = look;
+  // What the owner chose or wrote stays with another job.
+  const [touched, setTouched] = useState<Partial<Look>>(bot ?? {});
   const [posting, setPosting] = useState(bot?.comments ?? true);
   const [createsIssues, setCreatesIssues] = useState(!!bot?.createsIssues);
   const [format, setFormat] = useState(() => formatOf(bot ?? {}));
@@ -91,13 +92,13 @@ export function BotForm({
       ? "Write a format, or use the default one."
       : excess > 0 &&
         `The prompt of a design is ${excess} ${excess === 1 ? "character" : "characters"} too long. Shorten the format or the instructions.`);
+  function edit(part: Partial<Look>) {
+    setLook({ ...look, ...part });
+    setTouched({ ...touched, ...part });
+  }
   function changeJob(next: ProfileId) {
-    const first = firstLook(bots, sourceId, next);
     setJob(next);
-    setLook({
-      name: touched.name ? name : first.name,
-      picture: touched.picture ? picture : first.picture,
-    });
+    setLook({ ...firstLook(bots, sourceId, next), ...touched });
     if (!bot && !choice.changed) choice.fill(setup(next));
   }
   function save() {
@@ -131,10 +132,7 @@ export function BotForm({
           <input
             value={name}
             maxLength={nameLimit}
-            onChange={(e) => {
-              setLook({ name: e.target.value, picture });
-              setTouched({ ...touched, name: true });
-            }}
+            onChange={(e) => edit({ name: e.target.value })}
           />
         </label>
         {wrongName && <small role="alert">{wrongName}</small>}
@@ -147,10 +145,7 @@ export function BotForm({
                 name="picture"
                 aria-label={p}
                 checked={p === picture}
-                onChange={() => {
-                  setLook({ name, picture: p });
-                  setTouched({ ...touched, picture: true });
-                }}
+                onChange={() => edit({ picture: p })}
               />
               <BotPicture picture={p} />
             </label>
@@ -200,7 +195,7 @@ export function BotForm({
             placeholder="What each of its agents must know…"
             value={instructions}
             maxLength={instructionLimit.project}
-            onChange={(e) => setInstructions(e.target.value)}
+            onChange={(e) => edit({ instructions: e.target.value })}
           />
         </label>
         {designs(job) && (
@@ -237,8 +232,8 @@ export function BotForm({
         )}
         {chats && (
           <small className="mb-3">
-            Say what this conversation is for in this project. A project has one
-            at a time.
+            Say what its conversations are for. It has one at a time in each
+            project.
           </small>
         )}
         <p className="muted empty:hidden">

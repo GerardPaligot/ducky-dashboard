@@ -19,6 +19,16 @@ async function texts(rows, title) {
   );
 }
 
+// The recipes have two agents at work, and a review that waits for a place.
+async function noLimit(page, base) {
+  const running = page.getByLabel("Agents at the same time");
+  await page.goto(base + "/?demo#settings");
+  await running.selectOption("none");
+  await page.goto(base + "/?demo#projects/recipes/workflow");
+  await running.selectOption("same");
+  await page.getByText("Limit saved").waitFor();
+}
+
 await proveDemo(async (demo) => {
   const { page, base, map, dialog, button, field, shot, rows } = demo;
   const { wide, narrow, fits, adjust, pickBot } = demo;
@@ -56,7 +66,7 @@ await proveDemo(async (demo) => {
   await list();
   await rows.first().waitFor();
   for (const [title, expected] of [
-    ["Set a timer for each step", ["Cook · PR #61 open"]],
+    ["Show one step at a time", ["Cook · PR #61 open"]],
     [
       "Send the shopping list to a phone",
       ["Cook is planned · Starts when #61 is merged"],
@@ -67,7 +77,7 @@ await proveDemo(async (demo) => {
     ],
     [
       "Search by ingredient",
-      ["Cook did not start · #41 was closed without a merge."],
+      ["Cook did not start · #30 was closed without a merge."],
     ],
     ["Print a recipe on one page", ["Cook may have started · Check Paseo"]],
     ["Show the calories of a meal", ["Cook · Finished", "+3 finished"]],
@@ -114,7 +124,7 @@ await proveDemo(async (demo) => {
   assert.equal(await cards.count(), 1);
   assert.match(
     (await cards.innerText()).replace(/\s+/g, " "),
-    /when #61 Set a timer for each step is merged Then Cook opens the PR Taster reviews Cook fixes you merge/,
+    /when #61 Show one step at a time is merged Then Cook opens the PR Taster reviews Cook fixes you merge/,
   );
   await dialog
     .getByText("No agent has worked on this task yet.")
@@ -139,7 +149,7 @@ await proveDemo(async (demo) => {
   await button("Start another agent").click();
   await dialog
     .getByText(
-      "Cook is planned for this task. Starts when #61 is merged (Set a timer for each step).",
+      "Cook is planned for this task. Starts when #61 is merged (Show one step at a time).",
     )
     .waitFor();
   await shot("second-agent-dark");
@@ -148,7 +158,7 @@ await proveDemo(async (demo) => {
   await button("Cancel").click();
 
   // Its link opens the pull request, which names what starts after it.
-  await button("#61 Set a timer for each step").click();
+  await button("#61 Show one step at a time").click();
   await dialog
     .getByText("Cook starts on Send the shopping list to a phone after this.")
     .waitFor();
@@ -161,7 +171,7 @@ await proveDemo(async (demo) => {
   await dialog.locator(".launch-actions").waitFor();
   assert.equal(await dialog.locator(".already-planned").count(), 0);
   await button("Cancel").click();
-  await cards.getByText("#61 Set a timer").waitFor();
+  await cards.getByText("#61 Show one step").waitFor();
   await button("Change").press("Enter");
   await adjust();
   await field("Start when").selectOption("task");
@@ -175,7 +185,7 @@ await proveDemo(async (demo) => {
   assert.match(page.url(), /tasks\/example%2Frecipes%2352$/);
 
   // The other side of a task, and of an agent.
-  await button("Set a timer for each step").first().click();
+  await button("Show one step at a time").first().click();
   await dialog
     .getByText("Cook starts on Send the shopping list to a phone after this.")
     .waitFor();
@@ -194,9 +204,9 @@ await proveDemo(async (demo) => {
   // One that needs the owner names what is gone, without a link.
   await openRecipe(54, "Search by ingredient");
   await cards.getByText("Cook did not start").waitFor();
-  await cards.getByText("#41 was closed without a merge.").waitFor();
-  assert.equal(await cards.getByRole("button", { name: /#41/ }).count(), 0);
-  await cards.locator("b").getByText("#41 Name each ingredient").waitFor();
+  await cards.getByText("#30 was closed without a merge.").waitFor();
+  assert.equal(await cards.getByRole("button", { name: /#30/ }).count(), 0);
+  await cards.locator("b").getByText("#30 Name each ingredient").waitFor();
   await readable(dialog.locator(".task-plans"));
   await shot("stopped-dark");
   await button("Start now").press("Enter");
@@ -228,10 +238,10 @@ await proveDemo(async (demo) => {
   await page.getByText("Paused", { exact: true }).waitFor();
   await list();
   assert.deepEqual(await texts(rows, "Send the shopping list"), [
-    "Cook is planned · Starts when Set a timer for each step is completed · Planned starts are paused",
+    "Cook is planned · Starts when Show one step at a time is completed · Planned starts are paused",
   ]);
   const merging = async () => {
-    await openRecipe(51, "Set a timer for each step");
+    await openRecipe(51, "Show one step at a time");
     await button("Merge recipes #61").click();
     await dialog
       .getByText("Cook starts on Send the shopping list to a phone after this.")
@@ -257,6 +267,9 @@ await proveDemo(async (demo) => {
   assert(await button("Start now").isDisabled());
   await list();
   await button("Simulate: Paseo answers again").click();
+
+  // Without a limit, nothing else holds the start back.
+  await noLimit(page, base);
 
   // The merge completes the task, which starts the agent.
   await merging();
@@ -289,7 +302,8 @@ await proveDemo(async (demo) => {
   ]);
 });
 
-// The merge of the pull request that a plan waits for says who starts, and starts it.
+// The merge of the pull request that a plan waits for says who starts. The agent then
+// starts as soon as it has a place.
 await proveDemo(async ({ page, base, rows, dialog, button }) => {
   await page.goto(base + recipe(51));
   await button("Merge recipes #61").click();
@@ -300,6 +314,14 @@ await proveDemo(async ({ page, base, rows, dialog, button }) => {
   await dialog
     .getByRole("heading", { name: "Merge recipes #61" })
     .waitFor({ state: "detached" });
+  // The project already has all the agents that it can run, so the card names the limit.
+  await page.goto(base + recipe(52));
+  const card = dialog.locator(".plan-card");
+  await card.getByText("2 of 2 agents are running in this project.").waitFor();
+  await card.getByRole("link", { name: "Change this limit" }).click();
+  await dialog.waitFor({ state: "detached" });
+  assert.equal(new URL(page.url()).hash, "#projects/recipes/workflow");
+  await noLimit(page, base);
   await page.goto(base + "/?demo#projects/recipes");
   await listed(rows, "Send the shopping list").getByText("Working").waitFor();
 });
@@ -321,7 +343,7 @@ await proveDemo(async ({ page, base, dialog, button, field, ...demo }) => {
   await dialog.locator(".launch-actions").waitFor();
   await button("Cancel").click();
   await title.waitFor();
-  await card.getByText("#61 Set a timer").waitFor();
+  await card.getByText("#61 Show one step").waitFor();
   await button("Change").click();
   await demo.adjust();
   await field("Start when").selectOption("task");

@@ -17,6 +17,8 @@ import {
   type StepId,
   type Workflow,
 } from "../../../shared/schema/workflows.ts";
+import { noPlaceFor } from "../../../shared/limits.ts";
+import { type Limits } from "../../../shared/schema/limits.ts";
 import { ago, commitId } from "./basics.ts";
 import { work } from "./folders.ts";
 
@@ -103,6 +105,15 @@ export const challenger = bots.find((b) => b.name === "Critic")!;
 export const reviewers = [bots[1], bots[2]];
 const solver = bots.at(-1)!;
 
+// The project has a lower limit than the Mac.
+export const limits: Limits = {
+  running: 3,
+  projects: [{ sourceId: source.id, running: 2, reviewers: 6 }],
+};
+
+// Two of its agents run, so another start waits.
+const { by, note } = noPlaceFor(source.id, limits, [source.id, source.id], [])!;
+
 const none = { tasks: [], unchecked: 0 };
 
 export const task = (
@@ -130,8 +141,8 @@ const stages: {
   state: RunState;
   // Only once every step ended.
   result?: Result;
-  // One for each reviewer, in their order. Absent when its review could not start.
-  reviewed: [Agent["status"], Agent["status"]?];
+  // One for each reviewer, in their order. Absent when its review did not start.
+  reviewed: Agent["status"][];
   // Why the second one does not work in the worktree of the pull request.
   apart?: string;
   // The agent that solves its conflicts, or did.
@@ -196,6 +207,16 @@ const stages: {
     result: { open: 0 },
     reviewed: ["done", "done"],
     solving: "done",
+  },
+  {
+    id: "10000000-0000-4000-8000-000000000007",
+    task: task(41, "Set a timer for each step"),
+    pull: 48,
+    state: {
+      ...{ kind: "waiting", step: "review", note },
+      queue: { since: ago(4), by },
+    },
+    reviewed: [],
   },
 ];
 
@@ -412,7 +433,9 @@ export const workflows: NonNullable<Snapshot["workflows"]> = {
           by: bot.id,
           requestId: worker?.assignment.requestId ?? crypto.randomUUID(),
           review: !worker
-            ? ("failed" as const)
+            ? state.kind === "waiting"
+              ? ("waiting" as const)
+              : ("failed" as const)
             : worker.agent.status === "running"
               ? ("working" as const)
               : ("done" as const),

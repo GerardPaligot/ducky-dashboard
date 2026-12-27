@@ -7,6 +7,7 @@ import { BotPicture, useBotOf } from "../components/BotTag.tsx";
 import { CommenterNote, useCommenter } from "../components/Commenter.tsx";
 import { Progress } from "../components/Progress.tsx";
 import { useBotChange } from "../lib/bots.ts";
+import { leftBehind } from "../lib/chats.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { type Popup } from "../lib/popup.ts";
 import { agentEntry } from "../lib/work.ts";
@@ -101,6 +102,15 @@ function Details({ project, bot }: { project: DuckyProject; bot: Bot }) {
             Delete {bot.name}? {plannedNote(planned)} Its older agents keep its
             name.
           </p>
+          {data.chats
+            ?.filter((c) => c.botId === bot.id)
+            .map((chat) => (
+              <p key={chat.id} className="waiting">
+                {leftBehind(chat, "Its")} It stays on the page of{" "}
+                {data.projects?.find((p) => p.id === chat.projectId)?.name}{" "}
+                until you unlink it there.
+              </p>
+            ))}
           {used.map(({ id, title }) => (
             <p key={id} className="waiting">
               {botsAt(id, workflow, data.bots).length > 1

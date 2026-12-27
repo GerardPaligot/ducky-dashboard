@@ -17,27 +17,27 @@ try {
       : route.abort();
   });
   await page.goto(base + "/?demo");
-  await page
-    .getByRole("navigation")
-    .getByRole("button", { name: "Attention", exact: true })
-    .click();
   const dialog = page.getByRole("dialog");
-  const board = page.locator(".board");
   const count = (name) =>
     dialog.getByRole("button", { name, exact: true }).count();
-  await board
-    .getByRole("button")
-    .filter({ hasText: "To read" })
-    .filter({ hasText: "Review tab restoration" })
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await dialog
+    .getByRole("textbox", { name: "Search" })
+    .fill("Review tab restoration");
+  await dialog
+    .locator(".row")
+    .filter({ has: page.locator("code").getByText("Agent", { exact: true }) })
     .click();
+  await dialog.getByText("To read", { exact: true }).waitFor();
   assert.equal(await count("New agent"), 1);
   assert.equal(await count("Reuse agent"), 1);
   await dialog.getByRole("button", { name: "Close", exact: true }).click();
-  await board
-    .getByRole("button")
-    .filter({ hasText: "#8431" })
-    .filter({ hasText: "CI failed" })
+  await page
+    .getByRole("navigation")
+    .getByRole("button", { name: "Pull requests", exact: true })
     .click();
+  await page.locator(".pull").filter({ hasText: "#8431" }).click();
+  await dialog.getByText("Address feedback", { exact: true }).waitFor();
   assert.equal(await count("New agent"), 1);
   assert.equal(await count("Reuse agent"), 1);
   await dialog.getByRole("button", { name: "New agent", exact: true }).click();
@@ -46,7 +46,7 @@ try {
   assert.match(prompt, /push to the PR branch/);
   assert.doesNotMatch(prompt, /Implement the task/);
   console.log(
-    "global attention offers New/Reuse agent and the review-fixer prompt",
+    "outside a project, New/Reuse agent and the review-fixer prompt are offered",
   );
 } catch (error) {
   await showFailure(browser, "attention");
@@ -56,9 +56,9 @@ try {
   await close();
 }
 
-// The board of a project, then the board of every project.
+// The board of a project, then what the lists outside a project say.
 await proveDemo(async (demo) => {
-  const { page, map, dialog, button, shot, wide, narrow, fits } = demo;
+  const { page, map, nav, dialog, button, shot, wide, narrow, fits } = demo;
   const {
     board,
     card,
@@ -69,6 +69,7 @@ await proveDemo(async (demo) => {
     mate,
     pickBot,
     investigate,
+    attention,
   } = demo;
   // A run outside any project stays out of the board of this one.
   await investigate();
@@ -154,18 +155,17 @@ await proveDemo(async (demo) => {
   await working.getByText("Review tab restoration").waitFor();
   assert.equal(await card("Review tab restoration").count(), 1);
 
-  // The board of every project, in a fresh demo.
-  await page.reload();
   // Approval is enough without CI, on the board, in the total and in the list.
-  await button("Attention").click();
+  await page.reload();
+  await attention("notes");
   const lane = board
     .locator(":scope > div")
     .filter({ has: page.getByRole("heading", { name: /^Approved/ }) });
-  const ready = lane.getByRole("button").filter({ hasText: "notes #16" });
+  const ready = lane.getByRole("button").filter({ hasText: "#16" });
   await ready.getByText("Approved", { exact: true }).waitFor();
   assert.equal(await ready.locator(".checks").count(), 0);
   await shot("approved-dark");
-  await button("Overview").click();
+  await nav.getByRole("button", { name: "Overview", exact: true }).click();
   // The total also has the ones that are ready to merge.
   const summary = map
     .locator(".summaries")
@@ -175,21 +175,12 @@ await proveDemo(async (demo) => {
   await map.locator(".pull").filter({ hasText: "notes #16" }).waitFor();
   assert.equal(await map.locator(".pull").count(), total);
 
-  await button("Attention").click();
-  const needsYou = board
-    .locator(":scope > div")
-    .filter({ has: page.getByRole("heading", { name: /^Needs you/ }) });
-  await needsYou.getByText("Has conflicts · Changes requested").waitFor();
-  const quiet = needsYou
-    .getByRole("button")
-    .filter({ hasText: "No activity for 12 days" });
-  await shot("stuck-attention-dark");
-  await narrow();
-  assert(await fits(map));
-  await quiet.scrollIntoViewIfNeeded();
-  await shot("stuck-attention-mobile");
-  await wide();
-  await quiet.click();
+  // One without a project stays in the list, and its panel says that it is quiet.
+  await button("Pull requests").click();
+  await map
+    .locator(".pull")
+    .filter({ hasText: "Try a shorter address bar" })
+    .click();
   await dialog.getByText("No activity for 12 days").waitFor();
   await dialog.getByRole("button", { name: /^Hide/ }).click();
   await page.getByText(/^Demo · .*is hidden until/).waitFor();
@@ -197,32 +188,23 @@ await proveDemo(async (demo) => {
     .getByRole("heading", { name: "Try a shorter address bar" })
     .waitFor();
   assert.equal(await dialog.getByText(/No activity for/).count(), 0);
-  await page.keyboard.press("Escape");
-  assert.equal(await quiet.count(), 0);
 });
 
 // Starting work on a task clears its earlier agent.
 await proveDemo(async (demo) => {
-  const { page, map, nav, dialog, button, shot, wide, narrow, fits } = demo;
-  const { board, card, working, openTask, pickBot } = demo;
+  const { page, dialog, button, shot, wide, narrow, fits } = demo;
+  const { attention, board, card, tabs, working, openTask, pickBot } = demo;
   const old = "Review tab restoration";
-  const menu = nav.getByRole("button", { name: /^Attention/ });
+  const tab = tabs.getByRole("button", { name: /^Attention/ });
   const needsYou = board
     .locator(":scope > div")
     .filter({ has: page.getByRole("heading", { name: /^Needs you/ }) });
-  // The menu, the board and the project must say the same.
+  // The tab and the board must say the same.
   async function count() {
-    await menu.click();
+    await attention("Browser");
     const lane = Number(await needsYou.locator("h2 code").innerText());
-    assert.equal(Number((await menu.innerText()).match(/\d+/)[0]), lane);
-    await button("Projects").click();
-    await map.getByText("Browser", { exact: true }).click();
-    await map.getByText("View all").click();
-    const project = Number(await needsYou.locator("h2 code").innerText());
-    const listed = await needsYou.getByText(old).count();
-    await menu.click();
-    assert.equal(await needsYou.getByText(old).count(), listed);
-    return { lane, project, listed };
+    assert.equal(Number((await tab.innerText()).match(/\d+/)[0]), lane);
+    return { lane, listed: await needsYou.getByText(old).count() };
   }
   const before = await count();
   assert.equal(before.listed, 1);
@@ -230,13 +212,12 @@ await proveDemo(async (demo) => {
   await dialog.getByText("New agent").click();
   await pickBot("Implementer");
   await button("Start Implementer").click();
+  // Its task is on screen again, after the form.
+  await button("Start Implementer").waitFor({ state: "detached" });
+  await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "hidden" });
   const after = await count();
-  assert.deepEqual(after, {
-    lane: before.lane - 1,
-    project: before.project - 1,
-    listed: 0,
-  });
+  assert.deepEqual(after, { lane: before.lane - 1, listed: 0 });
   await working.getByText("Implement a task").waitFor();
   await shot("cleared-board");
 
@@ -270,9 +251,10 @@ await proveDemo(async (demo) => {
   assert.deepEqual(await count(), after);
 });
 
-// The worktrees that nobody needs have a line above the board, once Ducky knows them.
+// The worktrees that nobody needs have a line on the home page, once Ducky knows them.
 await prove(async (tools) => {
-  const { page, base, map, nav, dialog, board, button, narrow, fits } = tools;
+  const { page, base, map, board, button, narrow, fits } = tools;
+  const { attention } = tools;
   await answerProject(page);
   const safe = (count) =>
     Array.from({ length: count }, (_, i) => ({
@@ -302,8 +284,10 @@ await prove(async (tools) => {
   const sizesOf = (worktrees, bytes) => worktrees.map((w) => [w.id, bytes]);
   // Ducky does not answer without one.
   let known;
+  let asked = 0;
   const held = Promise.withResolvers();
   await page.route("**/api/worktrees/check", async (route) => {
+    asked++;
     await held.promise;
     return known ? route.fulfill({ json: known }) : route.abort();
   });
@@ -312,17 +296,11 @@ await prove(async (tools) => {
       predicate: (r) => r.url().endsWith("/api/worktrees/check"),
     });
   await page.goto(base);
-  const menu = nav.getByRole("button", { name: /^Attention/ });
-  // The menu has no number until the page knows what needs the owner.
-  await menu.getByText(/^\d+$/).waitFor();
-  const count = await menu.innerText();
   const line = map.getByText(/worktrees? to remove/);
 
-  // The board does not wait for the answer.
-  await menu.click();
-  await board.getByText("Test session").waitFor();
+  // The page does not wait for the answer.
+  await map.getByText("Test session").waitFor();
   assert.equal(await line.count(), 0);
-  const lanes = await board.locator("h2").allInnerTexts();
   // A check that fails says nothing.
   const failed = next("requestfailed");
   held.resolve();
@@ -360,9 +338,6 @@ await prove(async (tools) => {
   await map
     .getByText("12 worktrees to remove · 8 GB", { exact: true })
     .waitFor();
-  // It is not a card, and nobody has to act.
-  assert.equal(await menu.innerText(), count);
-  assert.deepEqual(await board.locator("h2").allInnerTexts(), lanes);
   await narrow();
   assert(await fits(map));
   // The page shows the same list at once, while Ducky checks again.
@@ -370,7 +345,7 @@ await prove(async (tools) => {
   await map.getByText("Select all 12").waitFor();
   assert.equal(await map.getByRole("checkbox", { checked: true }).count(), 0);
   const again = next("requestfinished");
-  await menu.click();
+  await button("Overview").click();
   await again;
 
   // The last result stays when Ducky does not answer.
@@ -382,10 +357,11 @@ await prove(async (tools) => {
   known = check(safe(1), []);
   await page.clock.runFor(61000);
   await map.getByText("1 worktree to remove", { exact: true }).waitFor();
-  // The board of a project has no such line.
-  await button("Projects").click();
-  await map.getByText("Example project", { exact: true }).click();
-  await map.getByText("View all").click();
+  // The board of a project has no such line, and asks for no check.
+  await attention("Example project");
   await board.waitFor();
   assert.equal(await line.count(), 0);
+  const before = asked;
+  await page.clock.runFor(61000);
+  assert.equal(asked, before);
 });

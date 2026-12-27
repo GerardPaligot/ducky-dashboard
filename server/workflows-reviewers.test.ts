@@ -3,7 +3,6 @@ import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import { noRoom } from "../shared/plans.ts";
 import { type ApprovedLaunch } from "../shared/schema/launch.ts";
 import { type Workflow } from "../shared/schema/workflows.ts";
 import { backUp, restore } from "./storage/backups.ts";
@@ -31,7 +30,7 @@ const startedReviews = (w: World, { workflow }: ApprovedLaunch) =>
     .map((s) => workflow!.review!.findIndex((r) => r.requestId === s.requestId))
     .filter((place) => place >= 0);
 
-// The agent of another task takes one of the three places.
+// The agent of another task takes one of the three places of the Mac.
 async function takePlace(w: World) {
   const other = await w.launch(w.approved({ taskId: "example/app#2" }));
   w.write(other);
@@ -99,7 +98,7 @@ test("A reviewer without room starts later, on the same commit and before any fi
   w.openPull(request, { conflicts: false });
   await w.observe();
   assert.deepEqual(startedReviews(w, request), [0, 1]);
-  assert.equal(await noteOf(w), noRoom);
+  assert.equal(await noteOf(w), "3 of 3 agents are running on this Mac.");
   const states = ["working", "working", "waiting"];
   assert.deepEqual(await reviewsOf(w, request.requestId), states);
 
@@ -444,17 +443,154 @@ test("A backup from before several reviewers can be restored, and its task goes 
   assert.equal(w.state.sent.length, 2);
 });
 
-test("A trigger takes up to three reviewers, and a deleted one leaves the others", async (t) => {
+test("A trigger takes each reviewer once, and a deleted one leaves the others", async (t) => {
   const w = await team(t, 2, 5, 6);
   const save = async (review: number[]) => {
     const workflow: Workflow = { ...w.workflow, review: review.map(uuid) };
     return (await w.post("workflows", { type: "save", workflow })).status;
   };
   assert.equal(await save([2, 2]), 400);
-  assert.equal(await save([2, 5, 6, 7]), 400);
   assert.equal(await save([2, 3]), 409);
   const saved = async () => (await w.read()).workflows!.saved[0].review;
   assert.deepEqual(await saved(), [2, 5, 6].map(uuid));
   await w.post("bots", { type: "delete", id: uuid(5) });
   assert.deepEqual(await saved(), [2, 6].map(uuid));
+});
+
+// Until every reviewer that has a place works.
+async function reviewed(w: World, request: ApprovedLaunch) {
+  w.write(request);
+  await w.observe();
+  w.end(w.agent(request.requestId));
+  w.openPull(request);
+  await w.observe();
+}
+
+const places = (from: number, to: number) =>
+  Array.from({ length: to - from }, (_, i) => from + i);
+
+test("Six reviewers start in two groups, and the author gets their findings once", async (t) => {
+  const w = await world(t, automatic);
+  await w.hire(6);
+  const request = await w.launch();
+  await reviewed(w, request);
+  assert.deepEqual(startedReviews(w, request), places(0, 3));
+  assert.equal(await noteOf(w), "3 of 3 agents are running on this Mac.");
+  w.state.threads = [thread(501)];
+  for (const place of places(0, 3)) w.end(review(request, place));
+  w.pass(3);
+  await w.observe();
+  assert.deepEqual(startedReviews(w, request), places(0, 6));
+  assert.equal(await noteOf(w), "");
+  const { length: sent } = w.state.sent;
+  w.state.threads.push(thread(502));
+  for (const place of places(3, 6)) w.end(review(request, place));
+  w.pass(3);
+  await w.observe();
+  await w.observe();
+  assert.equal(w.state.sent.length, sent + 1);
+  assert.match(w.state.sent.at(-1)!.prompt, /501, 502/);
+});
+
+test("Ten reviewers with the longest instructions start together without a limit", async (t) => {
+  const w = await world(t, automatic);
+  await w.hire(10, {
+    instructions: "Read “this”.\n".repeat(400).slice(0, 4096),
+  });
+  await w.limit({ type: "mac", running: "none" });
+  const request = await w.launch();
+  await reviewed(w, request);
+  assert.deepEqual(startedReviews(w, request), places(0, 10));
+  const { length: sent } = w.state.sent;
+  w.state.threads = places(501, 511).map((id) => thread(id));
+  for (const place of places(0, 10)) w.end(review(request, place));
+  w.pass(3);
+  await w.observe();
+  await w.observe();
+  assert.equal(w.state.sent.length, sent + 1);
+  assert.match(w.state.sent.at(-1)!.prompt, /501, .*510/);
+});
+
+test("One reviewer more than the project allows is refused, and so is a number below them", async (t) => {
+  const w = await world(t, automatic);
+  const hired = (await w.hire(7)).map((b) => b.id);
+  const save = (count: number) =>
+    w.post("workflows", {
+      type: "save",
+      workflow: { ...w.workflow, review: hired.slice(0, count) },
+    });
+  const allow = (reviewers: number) =>
+    w.post("limits", { type: "reviewers", sourceId: w.root, reviewers });
+  const saved = async () => (await w.read()).workflows!.saved[0].review!.length;
+  assert.equal((await save(6)).status, 200);
+  assert.equal((await allow(6)).status, 200);
+  const { status, body } = await save(7);
+  assert.equal(status, 409);
+  assert.match(body.error, /“Reviewers for one pull request” is 6\./);
+  assert.equal(await saved(), 6);
+
+  const low = await allow(4);
+  assert.equal(low.status, 409);
+  assert.equal(
+    low.body.error,
+    "“A pull request opens” has 6 bots. Remove 2 first.",
+  );
+  assert.equal((await save(6)).status, 200);
+  // Two of them get another job, so they do not review any more.
+  const others = w.bots
+    .filter((b) => hired.slice(0, 2).includes(b.id))
+    .map((b) => ({ ...b, job: "auto", comments: false }));
+  await w.post("bots", { type: "save", bots: others });
+  assert.equal((await allow(4)).status, 200);
+  const { limits, workflows } = await w.read();
+  assert.deepEqual(workflows!.saved[0].review, hired.slice(2, 6));
+  assert.equal(limits!.projects[0].reviewers, 4);
+  assert.equal((await save(6)).status, 409);
+});
+
+test("A workflow that runs and a planned agent keep the reviewers that were approved", async (t) => {
+  const w = await world(t, automatic);
+  await w.hire(6);
+  await w.limit({ type: "mac", running: "none" });
+  const request = await w.launch();
+  const planned = await w.plan(
+    "before",
+    w.approved({ taskId: "example/app#2" }),
+  );
+  const late = w.approved({ taskId: "example/app#3" });
+  const workflow = { ...w.workflow, review: w.workflow.review!.slice(0, 1) };
+  const saved = await w.post("workflows", { type: "save", workflow });
+  assert.equal(saved.status, 200);
+  await w.limit({ type: "reviewers", sourceId: w.root, reviewers: 1 });
+  // The page of this one was open before the change.
+  assert.equal((await w.post("launch", late)).status, 409);
+  await reviewed(w, request);
+  assert.deepEqual(startedReviews(w, request), places(0, 6));
+  w.end("before");
+  await w.observe();
+  assert.equal((await reviewsOf(w, planned.requestId)).length, 6);
+});
+
+test("A workflow names the limit that holds a reviewer, before what holds the others", async (t) => {
+  const w = await world(t, automatic);
+  const hired = await w.hire(2);
+  const settings = { ...hired[0].settings, orchestrator: "orca" as const };
+  Object.assign(
+    w.bots.find((b) => b.id === hired[0].id)!,
+    { settings },
+  );
+  await w.post("bots", { type: "save", bots: w.bots });
+  await w.limit({ type: "mac", running: 1 });
+  await w.plan("before");
+  const request = await w.launch(w.approved({ taskId: "example/app#2" }));
+  w.write(request);
+  w.openPull(request);
+  w.state.down = ["orca"];
+  w.end("before");
+  await w.observe();
+  assert.deepEqual(startedReviews(w, request), []);
+  const { state } = await w.run(request.requestId);
+  assert.ok(state.kind === "waiting");
+  assert.equal(state.queue?.by, "mac");
+  assert.equal(state.note, "1 of 1 agent is running on this Mac.");
 });

@@ -27,6 +27,7 @@ import {
   type Entry,
 } from "../lib/work.ts";
 import { colorOf, Round } from "./BotTag.tsx";
+import { LimitLink } from "./Limits.tsx";
 import { ChangePlan, PlanButtons, startProblem } from "./Plans.tsx";
 import { you, type Mate } from "./Team.tsx";
 import { ToolLogo } from "./ToolLogo.tsx";
@@ -57,7 +58,7 @@ function useOpener() {
     // because the task is gone.
     if (!home || home.id === projectId || plan.state.kind === "stopped") return;
     return () => {
-      location.hash = projectHash(home.id, id);
+      location.hash = projectHash(home.id, { taskId: id });
     };
   };
   const pull = (plan: Plan, number: number) => {
@@ -203,7 +204,10 @@ function PlanCard({
         )}
         {reasons.map((reason) => (
           <p key={reason} className="waiting">
-            {reason}
+            {reason}{" "}
+            {waiting && reason === note && (
+              <LimitLink queue={state.queue} projectId={request.projectId} />
+            )}
           </p>
         ))}
         {request.workflow && state.kind !== "unconfirmed" && (

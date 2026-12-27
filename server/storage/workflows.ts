@@ -7,7 +7,7 @@ import {
   type Workflow,
 } from "../../shared/schema/workflows.ts";
 import { resumedState } from "../../shared/workflows.ts";
-import { raiseFormat } from "./format.ts";
+import { raiseFormat, raiseForReviewers } from "./format.ts";
 
 const recordOf = (row: Record<string, unknown>): unknown =>
   JSON.parse(z.string().parse(row.record));
@@ -54,6 +54,7 @@ export function openWorkflows(path: string) {
         .all()
         .map((row) => workflow.parse(recordOf(row))),
     save(value: Workflow) {
+      raiseForReviewers(db, value.review);
       db.prepare(
         "INSERT INTO workflows VALUES (?,?) ON CONFLICT(sourceId) DO UPDATE SET record=excluded.record",
       ).run(value.sourceId, JSON.stringify(value));
@@ -109,6 +110,7 @@ export function openWorkflows(path: string) {
                 : state,
             dismissed: true,
           });
+        raiseForReviewers(db, value.next.review);
         db.prepare("INSERT INTO workflowRuns VALUES (?,?)").run(
           value.id,
           JSON.stringify(value),

@@ -243,6 +243,7 @@ try {
     review: "changes",
     reviewRequestedFromMe: true,
   });
+  detail = { ...scoped([]), prs: [snapshot.prs[1]] };
   const every =
     "CI failed · Has conflicts · Changes requested · Review requested · No activity for 9 days";
   await page.reload();
@@ -251,11 +252,12 @@ try {
     ["mobile", 390, 844],
   ]) {
     await page.setViewportSize({ width, height });
+    await page.goto(base + "/#projects/" + notes.id);
     for (const [title, rows] of [
       ["Overview", ".attention"],
       ["Attention", ".board"],
     ]) {
-      await button(title).click();
+      await main.locator(".project-tabs").getByText(title).click();
       const text = main.locator(rows).getByText(every);
       await text.waitFor();
       for (const area of [main, text])

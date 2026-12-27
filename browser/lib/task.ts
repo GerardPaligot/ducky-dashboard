@@ -1,15 +1,24 @@
 import { useQuery } from "@tanstack/react-query";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
-import { taskContext } from "../../shared/schema/tasks.ts";
-import { read } from "./connection.ts";
+import { taskContext, type TaskContext } from "../../shared/schema/tasks.ts";
+import { read, Refused } from "./connection.ts";
 
-export const useTask = (project?: DuckyProject, taskId?: string) =>
-  useQuery({
+export const isGone = (error: Error | null) =>
+  error instanceof Refused && error.status === 404;
+
+export const useTask = (
+  project?: DuckyProject,
+  taskId?: string,
+  listed = true,
+) =>
+  useQuery<TaskContext>({
     queryKey: ["task", project?.id, taskId],
     enabled: !!project && !!taskId,
     retry: false,
     staleTime: 60000,
-    refetchInterval: 60000,
+    // Without a list that has it, a task that is gone does not come back.
+    refetchInterval: ({ state }) =>
+      !listed && isGone(state.error) ? false : 60000,
     queryFn: ({ signal }) =>
       read(
         "/api/projects/" +

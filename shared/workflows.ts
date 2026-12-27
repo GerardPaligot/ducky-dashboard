@@ -10,8 +10,9 @@ import { publishPrompt } from "./publish.ts";
 import { type Agent } from "./schema/agents.ts";
 import { type Bot } from "./schema/bots.ts";
 import { type Commenter } from "./schema/comments.ts";
+import { reviewersName } from "./limits.ts";
 import {
-  reviewerLimit,
+  mostReviewers,
   type ApprovedLaunch,
   type Assignment,
   type LaunchRequest,
@@ -44,8 +45,8 @@ export type Trigger = {
   jobs: ProfileId[];
   // The agent that wrote the code can do it too.
   author: boolean;
-  // How many bots it takes.
-  most: number;
+  // It takes several bots, as many as the limits of the project say.
+  several?: true;
 };
 
 // What starts a bot, in the order of the work. Conflicts can come at any time. A new
@@ -57,21 +58,19 @@ export const triggers: Trigger[] = [
     // The next trigger needs its comments.
     jobs: profiles.map((p) => p.id).filter(canPost),
     author: false,
-    most: reviewerLimit,
+    several: true,
   },
   {
     id: "fix",
     title: "A review has findings",
     jobs: ["review-fixer"],
     author: true,
-    most: 1,
   },
   {
     id: "conflicts",
     title: "A pull request has conflicts",
     jobs: ["conflict-fixer"],
     author: true,
-    most: 1,
   },
 ];
 
@@ -133,12 +132,20 @@ export const botsAt = (id: TriggerId, workflow: Workflow, bots: Bot[] = []) =>
   );
 
 // Why a trigger that takes several bots refuses one more.
-export function noPlace(id: TriggerId, bot: Bot, chosen: Bot[]) {
-  const { title, most } = triggers.find((t) => t.id === id)!;
+export function noPlace(id: TriggerId, bot: Bot, chosen: Bot[], most: number) {
+  const { title } = triggers.find((t) => t.id === id)!;
   if (chosen.some((b) => b.id === bot.id))
     return `${bot.name} is already in “${title}”.`;
-  if (chosen.length >= most)
-    return `“${title}” takes at most ${most} bots. Remove one first.`;
+  if (chosen.length >= most) {
+    const higher = most < mostReviewers ? ", or choose a higher number" : "";
+    return `“${title}” is full, because “${reviewersName}” is ${most}. Remove a bot first${higher}.`;
+  }
+}
+
+// Why a number of reviewers is too low for the bots that review now.
+export function removeFirst(bots: number, most: number) {
+  const { title } = triggers.find((t) => t.several)!;
+  return `“${title}” has ${bots} bots. Remove ${bots - most} first.`;
 }
 
 // Whether a launch can have next steps: a new agent that writes code from a task.

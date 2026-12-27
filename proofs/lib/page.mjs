@@ -58,6 +58,23 @@ export function tools(page) {
   const card = (text) =>
     board.locator(":scope > div > div").filter({ hasText: text });
 
+  // Opens the board of a project from the menu. The demo keeps what a proof changed.
+  async function attention(project) {
+    await page
+      .getByRole("navigation")
+      .getByRole("button", { name: "Projects", exact: true })
+      .click();
+    await map
+      .locator(".project-list")
+      .filter({ has: page.getByText(project, { exact: true }) })
+      .first()
+      .click();
+    await map
+      .locator(".project-tabs")
+      .getByRole("button", { name: /^Attention/ })
+      .click();
+  }
+
   // The button has the second name on a task with a planned agent.
   const newAgent = /^(New agent|Start another agent)$/;
   // Opens a card of a project's board, which offers a new or an existing agent.
@@ -109,6 +126,7 @@ export function tools(page) {
     working: board
       .locator(":scope > div")
       .filter({ has: page.getByRole("heading", { name: /^Working/ }) }),
+    attention,
     inspectCard,
     openTask: (title) => openTask(page, title),
     feedback,

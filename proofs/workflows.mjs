@@ -1,34 +1,10 @@
 import assert from "node:assert/strict";
-import { noRoom, pausedNote } from "../shared/plans.ts";
+import { pausedNote } from "../shared/plans.ts";
 import { restoredReason, stepNames } from "../shared/workflows.ts";
 import { bot } from "./lib/bots.mjs";
 import { prove, proveDemo } from "./lib/demo.mjs";
 import { later, pairedDevice } from "./lib/page.mjs";
-
-const setTheme = (page, name) =>
-  page.evaluate((value) => {
-    document.documentElement.dataset.theme = value;
-  }, name);
-
-// The same view in both themes, and on a phone.
-const viewsOf =
-  ({ page, narrow, wide, fits, shot }) =>
-  async (title, area, at = area) => {
-    const show = () =>
-      at.first().evaluate((el) => el.scrollIntoView({ block: "center" }));
-    // A notice would cover the view.
-    await later(page.locator(".toast"), { state: "hidden" });
-    await show();
-    await shot(title + "-dark");
-    await setTheme(page, "light");
-    await shot(title + "-light");
-    await setTheme(page, "dark");
-    await narrow();
-    await show();
-    assert(await fits(area), title);
-    await shot(title + "-phone");
-    await wide();
-  };
+import { areaViewsOf as viewsOf } from "./lib/views.mjs";
 
 const parts = (map) => ({
   toggle: map.getByRole("switch", { name: /^Use this workflow/ }),
@@ -74,6 +50,12 @@ await proveDemo(async (demo) => {
   const remove = (name) =>
     trigger(opens).getByRole("button", { name: "Remove " + name, exact: true });
 
+  // Both ends are on screen first. A page that moves meanwhile gives another bot.
+  const drag = async (name, id) => {
+    await trigger(id).evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await chip(name).first().dragTo(trigger(id));
+  };
+
   // A new project starts nothing by itself.
   await tab("browser");
   assert.equal(await toggle.isChecked(), false);
@@ -93,17 +75,16 @@ await proveDemo(async (demo) => {
     "Simplifier",
     "Tester",
   ]);
-  await chip("Performance reviewer").dragTo(trigger(opens));
+  await drag("Performance reviewer", opens);
   await reviewers("Performance reviewer");
   // Reviews with different jobs start together.
-  await chip("Reviewer").dragTo(trigger(opens));
+  await drag("Reviewer", opens);
   await reviewers("Performance reviewer", "Reviewer");
-  await chip("Tester").dragTo(trigger(opens));
+  await drag("Tester", opens);
   await reviewers("Performance reviewer", "Reviewer", "Tester");
-  // Only three fit, so another one takes a free place.
-  await remove("Tester").click();
-  await chip("Simplifier").dragTo(trigger(opens));
-  await reviewers("Performance reviewer", "Reviewer", "Simplifier");
+  // Six fit at first.
+  await drag("Simplifier", opens);
+  await reviewers("Performance reviewer", "Reviewer", "Tester", "Simplifier");
   assert.equal(await trigger(opens).getByRole("alert").count(), 0);
   await views("review-jobs", map, trigger(opens));
 
@@ -120,9 +101,9 @@ await proveDemo(async (demo) => {
   await views("tab", map);
 
   // A bot that fits takes the place of the other one. The rest get a reason.
-  await chip("Mender").dragTo(trigger(found));
+  await drag("Mender", found);
   await trigger(found).locator(".slot").getByText("Mender").waitFor();
-  await chip("Cook").dragTo(trigger(opens));
+  await drag("Cook", opens);
   await trigger(opens)
     .getByText(
       "“A pull request opens” needs a bot with the job “Review a pull request”, “Review performance”, “Simplify a pull request”, “Review the architecture” or “Test a pull request”. The job of Cook is “Implement a task”.",
@@ -130,7 +111,7 @@ await proveDemo(async (demo) => {
     .waitFor();
   await reviewers("Taster", "Stopwatch");
   await views("refused", map, trigger(opens));
-  await chip("Mender").dragTo(trigger(conflicts));
+  await drag("Mender", conflicts);
   await trigger(conflicts)
     .getByText(
       "“A pull request has conflicts” needs a bot with the job “Fix conflicts”. The job of Mender is “Address feedback”.",
@@ -144,17 +125,18 @@ await proveDemo(async (demo) => {
   assert.equal(await chosen(conflicts), "Untangler");
   await views("conflicts", map, trigger(conflicts));
   // The same bot is refused, and a third one is added to the two others.
-  await chip("Taster").first().dragTo(trigger(opens));
+  await drag("Taster", opens);
   await trigger(opens).getByText("Taster is already in").waitFor();
   await reviewers("Taster", "Stopwatch");
-  await chip("Quiet taster").dragTo(trigger(opens));
+  await drag("Quiet taster", opens);
   await reviewers("Taster", "Stopwatch", "Quiet taster");
   assert.equal(await trigger(opens).getByRole("alert").count(), 0);
   await trigger(found)
     .getByText("Quiet taster does not post comments on GitHub")
     .waitFor();
   assert.deepEqual(await adding.locator("option").allTextContents(), [
-    "At most 3 bots",
+    "Choose a bot",
+    "Inspector",
   ]);
   await views("three-reviewers", map, trigger(opens));
 
@@ -178,6 +160,8 @@ await proveDemo(async (demo) => {
   await adding.focus();
   await page.keyboard.press("T");
   await reviewers("Quiet taster", "Taster");
+  // The page takes no other change of the workflow until then.
+  await page.getByText("Workflow saved").waitFor();
   assert(await focused(adding));
   await adding.selectOption({ label: "Stopwatch" });
   await reviewers("Quiet taster", "Taster", "Stopwatch");
@@ -477,6 +461,9 @@ await proveDemo(async (demo) => {
   const needs = board.locator(":scope > div").first();
   const cards = needs.locator(":scope > div");
   assert.deepEqual(await cards.locator(".status").allTextContents(), [
+    // The planned agents of two other tasks.
+    "Plan · Not started",
+    "Plan · Unconfirmed",
     "Design to review",
     "Ready for you",
     "Workflow stopped",
@@ -489,16 +476,15 @@ await proveDemo(async (demo) => {
   ]);
   for (const one of await cards.all()) assert(await fits(one));
   await views("board", map, needs);
-  await button("Attention").first().click();
   const card = (text) =>
     needs.locator(":scope > div").filter({ hasText: text });
   assert.equal(await card("Convert cups to grams").count(), 1);
   assert.equal(await card("Review #44").count(), 0);
   const total = async () =>
     Number(
-      (await nav.getByRole("button", { name: /^Attention/ }).innerText()).match(
-        /\d+/,
-      )[0],
+      (
+        await tabs.getByRole("button", { name: /^Attention/ }).innerText()
+      ).match(/\d+/)[0],
     );
   // Only a workflow that stopped has the button.
   assert.equal(await button("Resume Convert cups to grams").count(), 0);
@@ -681,6 +667,7 @@ await proveDemo(async (demo) => {
 // Outside the demo: what the page sends, and what it does when Ducky cannot answer.
 await prove(async (tools) => {
   const { page, base, map, dialog, button, tabs, shot } = tools;
+  const { narrow, wide, fits } = tools;
   const root = "/work/app";
   const id = "11111111-1111-4111-8111-111111111111";
   const coder = bot(root, "Coder");
@@ -705,9 +692,10 @@ await prove(async (tools) => {
     tasks: server.tasks ?? [task],
     bots: server.bots ?? [coder, checker, second],
     projects: server.projects ?? [project],
+    unavailable: server.unavailable,
     workflows: server.workflows,
     ...{ assignments: server.assignments, plans: server.plans },
-    sources: [
+    sources: server.sources ?? [
       {
         ...{ id: root, name: "App", repository: "example/app" },
         ...{ orchestrators: ["paseo"], canStart: true },
@@ -877,7 +865,7 @@ await prove(async (tools) => {
   server.bots = undefined;
 
   // One reviewer works, and the other one waits.
-  const waits = (note) => ({
+  const waits = (note, by) => ({
     saved: [],
     runs: [
       {
@@ -895,20 +883,32 @@ await prove(async (tools) => {
             review: "waiting",
           },
         ],
-        state: { kind: "waiting", step: "review", note },
+        state: {
+          ...{ kind: "waiting", step: "review", note },
+          queue: { since: "2026-01-01T00:00:00.000Z", by },
+        },
       },
     ],
   });
-  for (const [note, label] of [
-    [noRoom, "Waiting for room"],
+  for (const [note, label, by] of [
+    ["3 of 3 agents are running on this Mac.", "Waiting for room", "mac"],
+    [
+      "2 of 2 agents are running in this project.",
+      "Waiting for room",
+      "project",
+    ],
     ["Ducky cannot check Paseo.", "Waiting to start"],
   ]) {
-    server.workflows = waits(note);
+    server.workflows = waits(note, by);
     await page.goto("about:blank");
     await page.goto(base + "/#projects/" + id + "/tasks/42");
     const line = dialog.locator("ol > li").filter({ hasText: "Second" });
     await line.getByText(label, { exact: true }).waitFor();
     await dialog.getByText(note).waitFor();
+    assert.equal(
+      await dialog.getByRole("link", { name: "Change this limit" }).count(),
+      by ? 1 : 0,
+    );
   }
   await shot("waiting-dark");
 
@@ -951,21 +951,68 @@ await prove(async (tools) => {
   const note =
     "This project is unavailable. Git gave no address for this project, and you linked example/app. Check the origin of its checkout. Then the workflow continues by itself.";
   const waiting = { kind: "waiting", step: "code", note };
+  const listed = map
+    .locator("section")
+    .filter({
+      has: page.getByRole("heading", { name: /^Workflows without a project/ }),
+    })
+    .locator(".session");
+  const projects = async (state) => {
+    server.workflows = { saved: [], runs: [{ ...stopped, state }] };
+    await page.goto("about:blank");
+    await page.goto(base + "/#projects");
+    await map.getByText("Git gave no address.").waitFor();
+  };
+  server.unavailable = [
+    {
+      ...{ id, name: "Backlog", sourceId: root },
+      ...{ reason: "repository", detail: "Git gave no address." },
+    },
+  ];
+  const at = "2026-01-01T00:05:00.000Z";
+  // This project has no page, so the list of the projects shows it.
+  await projects({ ...waiting, project: "missing" });
+  await listed.getByText("Waits for you").waitFor();
+  await listed.getByText("Git gave no address for this project").waitFor();
+  assert.equal(await map.getByRole("button", { name: /^Dismiss/ }).count(), 0);
+  await shot("project-missing-dark");
+  await narrow();
+  assert(await fits(map));
+  await shot("project-missing-phone");
+  await wide();
+  await listed.getByRole("button").first().click();
+  await dialog.getByText("Waits for you").first().waitFor();
+  await projects({ ...waiting, project: "checking" });
+  assert.equal(await listed.count(), 0);
+  // So does the one of a project that the owner removed, also the last project.
+  server.unavailable = [];
+  for (const sources of [undefined, []]) {
+    server.sources = sources;
+    server.workflows = { saved: [], runs: [stopped] };
+    await page.goto("about:blank");
+    await page.goto(base + "/#projects");
+    await listed.getByText("Workflow stopped").waitFor();
+    await button("Resume Sample task").waitFor();
+  }
+
+  // The project is back, with its page.
+  const known = {
+    projects: undefined,
+    tasks: undefined,
+    sources: undefined,
+    unavailable: undefined,
+  };
+  Object.assign(server, known);
+  await page.goto("about:blank");
+  await page.goto(base + "/#projects");
+  await map.locator(".project-list").getByText("Backlog").first().waitFor();
+  assert.equal(await listed.count(), 0);
   const attention = async (state) => {
     server.workflows = { saved: [], runs: [{ ...stopped, state }] };
     await page.goto("about:blank");
-    await page.goto(base + "/#attention");
-    return map.locator(".board > div").first();
+    await page.goto(base);
+    await tools.attention("Backlog");
   };
-  const at = "2026-01-01T00:05:00.000Z";
-  let needs = await attention({ ...waiting, project: "missing" });
-  await needs.getByText("Waits for you").waitFor();
-  await needs.getByText("Git gave no address").waitFor();
-  assert.equal(await map.getByRole("button", { name: /^Dismiss/ }).count(), 0);
-  await shot("project-missing-dark");
-  needs = await attention({ ...waiting, project: "checking" });
-  await needs.getByText("0", { exact: true }).waitFor();
-  assert.equal(await needs.getByText("Sample task").count(), 0);
 
   // The page says which stop it resumes, and shows a refusal.
   const reason = "The agent failed.";
@@ -1022,8 +1069,9 @@ await prove(async (tools) => {
   // device.
   const device = await pairedDevice(page, base);
   for (const from of [base, device]) {
-    await visit("attention", runs(restored(["open"])), from);
-    needs = map.locator(".board > div").first();
+    await visit("projects/" + id, runs(restored(["open"])), from);
+    await tabs.getByRole("button", { name: /^Attention/ }).click();
+    const needs = map.locator(".board > div").first();
     await needs.getByText("Ducky was restored from a copy").waitFor();
     await needs.getByText("“Open the pull request”").waitFor();
     if (from === base) await views("restored-attention", map, needs);
@@ -1064,8 +1112,7 @@ await prove(async (tools) => {
     createdAt: "2026-01-01T00:00:00.000Z",
   };
   const task42 = "projects/" + id + "/tasks/42";
-  const known = { projects: undefined, tasks: undefined };
-  await visit(task42, { ...known, ...runs(both), assignments: [launched] });
+  await visit(task42, { ...runs(both), assignments: [launched] });
   await panel.getByText("“Fix the findings”, “Fix the conflicts”").waitFor();
   await panel.getByText("Ducky first names what may run twice").waitFor();
   assert.equal(await panel.getByText("does not start again").count(), 0);

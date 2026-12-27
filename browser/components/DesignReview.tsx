@@ -471,7 +471,9 @@ export function DesignDetails({ design }: { design: ShownDesign }) {
         <button
           className="secondary"
           onClick={() => {
-            location.hash = projectHash(project.id, design.taskId);
+            location.hash = projectHash(project.id, {
+              taskId: design.taskId,
+            });
           }}
         >
           <ListChecks />

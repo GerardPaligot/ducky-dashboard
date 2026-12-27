@@ -867,6 +867,14 @@ test("Commits that are only in the history of the worktree are at risk", async (
   assert.equal((await remove(confirm(row))).state, "stayed");
   await kept(f, path);
 
+  // A push cannot save them, so a recent worktree says it too.
+  const updatedAt = new Date().toISOString();
+  f.paseo.agents.push(f.agent("late", path, { updatedAt }));
+  const recent = await find(path);
+  assert.deepEqual([recent.group, recent.commits], ["active", 2]);
+  assert.match(recent.note ?? "", /last seven days\..*git reflog/);
+  f.paseo.agents.pop();
+
   rmSync(path, { recursive: true });
   const missing = await find(path);
   assert.deepEqual([missing.group, missing.removable], ["missing", false]);
@@ -1494,12 +1502,14 @@ function owned(t: TestContext, on = inMemory) {
     assert.ok(store.reserve(record, requestId));
     return record;
   };
-  // Something happened there now.
+  // Something happened there now. Two can be made in the same millisecond, and the
+  // last one must still be the latest.
+  let latest = 0;
   const add = (name: string, commits = 0, at?: string) => {
     const path = f.add(name, commits, at);
-    f.paseo.agents.push(
-      f.agent("at-" + name, path, { updatedAt: new Date().toISOString() }),
-    );
+    latest = Math.max(Date.now(), latest + 1);
+    const updatedAt = new Date(latest).toISOString();
+    f.paseo.agents.push(f.agent("at-" + name, path, { updatedAt }));
     return path;
   };
   return {

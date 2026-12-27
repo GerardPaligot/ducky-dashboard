@@ -1,7 +1,9 @@
 import { sep } from "node:path";
 import { justLaunched } from "../shared/launch.ts";
-import { noRoom, pausedNote, planLimits } from "../shared/plans.ts";
+import { noPlaceFor } from "../shared/limits.ts";
+import { pausedNote } from "../shared/plans.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
+import { type Queue } from "../shared/schema/limits.ts";
 import { type OrchestratorId } from "../shared/schema/tools.ts";
 import { type Run } from "../shared/schema/workflows.ts";
 import { hiddenIn } from "./linked.ts";
@@ -38,13 +40,42 @@ export function openingOf(
   };
 }
 
+// How many agents the step of a run still has to start.
+export function toStart({ next, settled = 0, state }: Run, projects: Projects) {
+  if (state.kind !== "waiting") return 0;
+  const missing = ({ requestId }: { requestId: string }) =>
+    !projects.assignment(requestId);
+  const { open, review = [], fix, conflicts } = next;
+  switch (state.step) {
+    case "code":
+      return 0;
+    case "open":
+      return open && !projects.publication(open.requestId) ? 1 : 0;
+    case "review":
+      return review.filter(missing).length;
+    case "fix":
+      return fix && missing(fix) ? 1 : 0;
+    case "conflicts": {
+      // A fix that is not settled goes on.
+      const started = (conflicts?.requestIds ?? []).filter((id) =>
+        projects.assignment(id),
+      );
+      return started.length > settled ? 0 : 1;
+    }
+  }
+}
+
+// Why a start has no place now.
+export type Held = { by: NonNullable<Queue["by"]>; note: string };
+
 // The places of the agents that Ducky starts without a click. The plans and the
 // workflows share them.
 export function createSlots({
+  limits,
   plans,
   projects,
   workflows,
-}: Pick<Stores, "plans" | "projects" | "workflows">) {
+}: Pick<Stores, "limits" | "plans" | "projects" | "workflows">) {
   // An unconfirmed start keeps its place until the owner looked at it.
   const isOpen = ({ requestId, workflow }: Assignment) => {
     const run = workflow && workflows.run(workflow);
@@ -111,6 +142,29 @@ export function createSlots({
   // The new agents, without the messages to one that exists. A message has its own end.
   const started = () => projects.unattended().filter((a) => !a.existingAgentId);
 
+  // The plans and the runs that waited for a place, the longest first.
+  function waiting(runs: Run[]) {
+    const planned = plans
+      .list()
+      .flatMap(({ createdAt, id, request, state }) =>
+        state.kind === "waiting" && state.queue && !projects.assignment(id)
+          ? [{ ...state.queue, id, createdAt, count: 1, of: request.projectId }]
+          : [],
+      );
+    const running = runs.flatMap((run) => {
+      const { createdAt, dismissed, id, projectId, state } = run;
+      if (dismissed || state.kind !== "waiting" || !state.queue) return [];
+      const count = toStart(run, projects);
+      return [{ ...state.queue, id, createdAt, count, of: projectId }];
+    });
+    // Several can begin to wait at once.
+    const rank = (w: { since: string; createdAt: string; id: string }) =>
+      w.since + w.createdAt + w.id;
+    return [...planned, ...running].sort((a, b) =>
+      rank(a) < rank(b) ? -1 : 1,
+    );
+  }
+
   return {
     // Whether an agent may still take a place.
     inUse: () => started().some((a) => !a.ended),
@@ -127,19 +181,48 @@ export function createSlots({
         if (ended !== !!record.ended) projects.confirm({ ...record, ended });
       }
     },
-    // What holds back every start, however ready it is.
-    held(catalog: Catalog, id: string) {
-      if (plans.paused()) return pausedNote;
+    // What holds back a start, however ready it is.
+    held(
+      catalog: Catalog,
+      // Its request, and the plan or the run that it belongs to.
+      { id, owner, sourceId }: { id: string; owner: string; sourceId: string },
+    ): Held | undefined {
+      if (plans.paused()) return { by: "switch", note: pausedNote };
+      const checkouts = new Map(
+        projects.all().map((project) => [project.id, project.sourceId]),
+      );
       const launches = launchOf();
+      // Each read parses every run that is kept.
+      const runs = workflows.runs();
       const taken = [
         ...projects.unattended(),
-        ...workflows.runs().flatMap((run) => openingOf(run, projects) ?? []),
+        ...runs.flatMap((run) => openingOf(run, projects) ?? []),
       ].filter((a) => a.requestId !== id && takesPlace(a, catalog, launches));
       // One agent can have several messages.
-      const agents = new Set(
-        taken.map((a) => a.agentId ?? a.existingAgentId ?? a.requestId),
+      const places = new Map(
+        taken.map((a) => [
+          a.agentId ?? a.existingAgentId ?? a.requestId,
+          checkouts.get(a.projectId),
+        ]),
       );
-      return agents.size >= planLimits.running ? noRoom : undefined;
+      const queue = waiting(runs);
+      const own = queue.findIndex((w) => w.id === owner);
+      // With its own record, it already passed those that waited longer. Only its tool
+      // makes it wait now.
+      const isReserved = projects.assignment(id) ?? projects.publication(id);
+      const earlier = isReserved
+        ? []
+        : queue
+            .slice(0, own < 0 ? undefined : own)
+            // One that something else holds back keeps nobody waiting. But it can be
+            // ready again at the same check as this one, so it counts until this one
+            // was refused once.
+            .filter((w) => w.by || !queue[own]?.by)
+            .flatMap(({ count, of }) => {
+              const place = checkouts.get(of);
+              return place ? Array<string>(count).fill(place) : [];
+            });
+      return noPlaceFor(sourceId, limits.get(), [...places.values()], earlier);
     },
   };
 }

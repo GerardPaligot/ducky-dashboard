@@ -110,7 +110,10 @@ function riskOf({ files = 0, commits = 0 }: Worktree) {
 // Why a worktree is in its section, and what the owner can do about it.
 export function reasonOf(w: Worktree): string {
   const { group, kept, note, pr, reason = "inactive" } = w;
-  if (kept && group !== "missing") return "Kept by you";
+  if (kept && group !== "missing")
+    return (
+      "Kept by you" + (w.files || w.commits ? ". " + (note ?? riskOf(w)) : "")
+    );
   if (note) return note;
   switch (group) {
     case "safe":
@@ -122,7 +125,10 @@ export function reasonOf(w: Worktree): string {
     case "unknown":
       return "Ducky could not check everything there. Refresh to try again.";
     case "active":
-      return "There was activity in the last seven days.";
+      return (
+        "There was activity in the last seven days." +
+        (w.files || w.commits ? " " + riskOf(w) : "")
+      );
     case "waiting":
       return pr
         ? `Its pull request #${pr.number} is open.`
@@ -310,7 +316,7 @@ export function useWorktrees(
   >([]);
   // The run that this page saw at work.
   const watched = useRef<string>(undefined);
-  const { data: known } = useCheck(page === "Attention" || merges.length > 0);
+  const { data: known } = useCheck(page === "Overview" || merges.length > 0);
   const { data: run } = useQuery<WorktreeRun | null>({
     queryKey: runKey,
     retry: false,

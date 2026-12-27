@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { resourceId, text } from "./basics.ts";
 import { approvedLaunch } from "./launch.ts";
+import { queue } from "./limits.ts";
 import { taskId } from "./tasks.ts";
 import { orchestratorId } from "./tools.ts";
 
@@ -15,7 +16,12 @@ export type Condition = z.infer<typeof condition>;
 
 export const planState = z.discriminatedUnion("kind", [
   // The note says what else holds it back, such as a source that does not answer.
-  z.object({ kind: z.literal("waiting"), note: text.optional() }),
+  z.object({
+    kind: z.literal("waiting"),
+    note: text.optional(),
+    // Present once only a place is missing.
+    queue: queue.optional(),
+  }),
   // It needs the owner. Nothing was started.
   z.object({ kind: z.literal("stopped"), reason: text }),
   // An agent may have started, so it must never start again.

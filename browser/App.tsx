@@ -5,7 +5,7 @@ import { Age } from "./components/Age.tsx";
 import { CleanUpOffer } from "./components/CleanUpOffer.tsx";
 import { Header } from "./components/Header.tsx";
 import { LatestUpdates } from "./components/LatestUpdates.tsx";
-import { ProjectChat } from "./components/ProjectChat.tsx";
+import { ProjectChats } from "./components/ProjectChat.tsx";
 import { Sidebar } from "./components/Sidebar.tsx";
 import { Busy } from "./components/TaskState.tsx";
 import { Empty } from "./components/ui.tsx";
@@ -37,8 +37,8 @@ import * as dialogs from "./panels/index.ts";
 
 function pageFromHash(): Page {
   const hash = location.hash.split("/")[0];
-  // The addresses of pages that are gone. Old links still use them.
-  if (["#local-projects", "#settings"].includes(hash)) return "Projects";
+  // The address of a page that is gone. Old links still use it.
+  if (hash === "#local-projects") return "Projects";
   return pages.find((p) => pageHash(p.name) === hash)?.name ?? "Overview";
 }
 
@@ -46,6 +46,7 @@ export function App() {
   const [page, setPage] = useState(pageFromHash);
   const [projectId, setProjectId] = useState(projectRoute().projectId);
   const [taskId, setTaskId] = useState(projectRoute().taskId);
+  const [onWorkflow, setOnWorkflow] = useState(projectRoute().workflow);
   const [worktreePlace, setWorktreePlace] = useState(worktreeRoute);
   const [overlay, setOverlay] = useState<Overlay>();
   const [wanted, setWanted] = useState(openFromHash);
@@ -66,6 +67,7 @@ export function App() {
       setPage(pageFromHash());
       setProjectId(route.projectId);
       setTaskId(route.taskId);
+      setOnWorkflow(route.workflow);
       setWorktreePlace(worktreeRoute());
       setOverlay(undefined);
       setWanted(openFromHash());
@@ -93,6 +95,7 @@ export function App() {
     setPage(next);
     setProjectId(id);
     setTaskId(undefined);
+    setOnWorkflow(false);
     setWorktreePlace({});
     const { hasAddress }: View<Page> = pages.find((p) => p.name === next)!;
     history.replaceState(
@@ -107,10 +110,14 @@ export function App() {
   }
   function viewTask(id?: string) {
     if (id === taskId) return;
-    const url = projectHash(projectId!, id);
+    const url = projectHash(projectId!, { taskId: id, workflow: onWorkflow });
     if (id && !taskId) history.pushState(null, "", url);
     else history.replaceState(null, "", url);
     setTaskId(id);
+  }
+  function showWorkflow(on: boolean) {
+    setOnWorkflow(on);
+    history.replaceState(null, "", projectHash(projectId!, { workflow: on }));
   }
   function open(asked: Entry, place = show) {
     // A workflow or a design is shown on its task.
@@ -120,7 +127,11 @@ export function App() {
     const entry = followed ? taskEntry(followed) : asked;
     const task = entry.kind === "Task" ? entry.value.id : undefined;
     // Only a task of the project on screen has an address there.
-    if (project && tasks.some((t) => t.id === task)) {
+    if (
+      project &&
+      task &&
+      (task === snapshots.task?.id || tasks.some((t) => t.id === task))
+    ) {
       place();
       viewTask(task);
     } else place({ kind: "inspect", entry });
@@ -180,9 +191,11 @@ export function App() {
     finishOn: (entry) => open(entry, setOverlay),
     go,
     notify: notice.notify,
+    onWorkflow,
     open: (entry) => open(entry),
     report: notice.report,
     show,
+    showWorkflow,
     update,
     worktrees,
     worktreePlace,
@@ -226,19 +239,17 @@ export function App() {
             <div className="heading">
               <h1 className="break-anywhere">{project?.name ?? page}</h1>
               {projectId && (
-                <div className="flex flex-wrap gap-2">
-                  {project && <ProjectChat project={project} />}
-                  <button
-                    className="secondary shrink-0"
-                    onClick={() => go("Projects")}
-                  >
-                    <ArrowLeft />
-                    All projects
-                  </button>
-                </div>
+                <button
+                  className="secondary shrink-0"
+                  onClick={() => go("Projects")}
+                >
+                  <ArrowLeft />
+                  All projects
+                </button>
               )}
               {view.filter && filter.input}
             </div>
+            {project && <ProjectChats project={project} />}
             {failed && (
               <div className="warning" role="alert">
                 Cannot refresh Ducky.{" "}

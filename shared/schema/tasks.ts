@@ -45,6 +45,8 @@ export const taskContext = z.object({
   partial: z.boolean().optional(),
 });
 
+export type TaskContext = z.infer<typeof taskContext>;
+
 export const asanaKind = z.enum(["project", "task"]);
 
 export type AsanaKind = z.infer<typeof asanaKind>;
