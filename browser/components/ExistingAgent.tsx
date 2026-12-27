@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { authorReasons } from "../../shared/launch.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { authorOffer } from "../../shared/schema/conflicts.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
@@ -34,17 +35,6 @@ export function useExistingAgent({
   const botOf = useBotOf();
   // Opened from a task, the form offers only the agents of this one.
   const scoped = !!draft?.reuse && !source;
-  const agents =
-    (fixing || draft?.reuse) && project
-      ? reusableAgents(data, project.id, scoped ? taskId : undefined)
-      : [];
-  const [picked, pick] = useState(() => {
-    if (scoped) return agents.length === 1 ? agents[0].id : undefined;
-    return source?.kind === "Agent" &&
-      agents.some((a) => a.id === source.value.id)
-      ? source.value.id
-      : undefined;
-  });
   const author = useQuery({
     enabled: fixing && !!project && !!pr,
     queryKey: ["author", project?.id, pr?.number, pr?.headRefOid],
@@ -58,12 +48,30 @@ export function useExistingAgent({
         { signal },
       ),
   });
-  const authorId =
-    !author.isError && author.data && "id" in author.data
-      ? author.data.id
+  const offer = author.isError ? undefined : author.data;
+  const found = offer && "id" in offer ? offer.id : undefined;
+  const reusable =
+    (fixing || draft?.reuse) && project
+      ? reusableAgents(data, project.id, scoped ? taskId : undefined)
+      : [];
+  // Only the author can fix the conflicts. Any other agent is a new one, from a bot.
+  const agents = fixing ? reusable.filter((a) => a.id === found) : reusable;
+  // It can become busy after the check, while the form is open.
+  const authorId = fixing ? agents[0]?.id : undefined;
+  const lost = data.agents.some(
+    (a) => a.id === found && ["running", "waiting"].includes(a.status),
+  )
+    ? authorReasons.working
+    : authorReasons.unavailable;
+  const [picked, pick] = useState(() => {
+    if (scoped) return agents.length === 1 ? agents[0].id : undefined;
+    return source?.kind === "Agent" &&
+      agents.some((a) => a.id === source.value.id)
+      ? source.value.id
       : undefined;
-  // The agent that wrote the pull request, until the owner chooses. Empty for a new one.
-  const id = picked ?? authorId ?? "";
+  });
+  // The author of the pull request, until the owner chooses a bot. Empty for a new agent.
+  const id = (fixing && picked !== "" ? authorId : picked) ?? "";
   const agent = agents.find((a) => a.id === id);
   const cards = agents.map((a): Card => {
     const bot = botOf(a);
@@ -74,7 +82,7 @@ export function useExistingAgent({
       sign: <ToolLogo tool={a.orchestrator} />,
       name: bot?.name ?? providerNames[a.provider],
       details: [a.title, `${tool} · ${a.branch ?? a.workspace?.name ?? a.id}`],
-      badge: a.id === authorId ? "Wrote this pull request" : undefined,
+      badge: fixing ? "Wrote this pull request" : undefined,
       checked: a.id === id,
       pick: () => pick(a.id),
     };
@@ -96,7 +104,7 @@ export function useExistingAgent({
     // Why the author is not selected.
     refusal: author.isError
       ? "Ducky could not check it."
-      : author.data && "reason" in author.data && author.data.reason,
+      : offer && ("reason" in offer ? offer.reason : !authorId && lost),
   };
 }
 

@@ -442,7 +442,23 @@ await proveDemo(async (demo) => {
   await wide();
   await views("give");
   await narrow();
+  // On a busy machine, the new conversations take the place of the button that opened
+  // the dialog just before the dialog returns the focus to it. React plans its work with
+  // these messages, so late ones give that order.
+  await page.evaluate(() => {
+    const { prototype } = MessagePort;
+    const { postMessage } = prototype;
+    prototype.postMessage = function (...message) {
+      // The clock of the page does not hold this delay.
+      scheduler.postTask(() => postMessage.apply(this, message), { delay: 20 });
+    };
+    window.onTime = () => {
+      prototype.postMessage = postMessage;
+    };
+  });
   await enter(button("Give teammate"));
+  await dialog.waitFor({ state: "detached" });
+  await page.evaluate(() => window.onTime());
   await toast("Conversation linked");
   assert.deepEqual(await groups.allInnerTexts(), ["Assistant"]);
   await focusOn(helper.face);

@@ -50,7 +50,8 @@ export function ProjectChats({ project }: { project: DuckyProject }) {
   const { data } = useDucky();
   const row = useRef<HTMLDivElement>(null);
   const focused = useRef<string>(undefined);
-  // A change can remove the button that has the focus, as an unlink does.
+  // A change can remove the button that has the focus, as an unlink does. It can also
+  // remove the one that a dialog returns the focus to, just before the dialog does.
   useEffect(() => {
     if (
       focused.current === undefined ||
@@ -73,8 +74,10 @@ export function ProjectChats({ project }: { project: DuckyProject }) {
         focused.current =
           target.closest<HTMLElement>(".project-chat")?.dataset.bot;
       }}
-      onBlur={() => {
-        focused.current = undefined;
+      onBlur={({ relatedTarget }) => {
+        // The focus comes back from a dialog.
+        if (!relatedTarget?.closest("[role=dialog]"))
+          focused.current = undefined;
       }}
     >
       <span aria-hidden>Conversations</span>

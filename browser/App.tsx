@@ -52,6 +52,7 @@ export function App() {
   const [wanted, setWanted] = useState(openFromHash);
   const [spot, setSpot] = useState<string>();
   const [collapsed, setCollapsed] = useState(false);
+  const [, setClosings] = useState(0);
   const [rail, setRail] = useState(innerWidth >= 1220);
   const filter = useFilter();
   const notice = useNotice();
@@ -302,6 +303,10 @@ export function App() {
             open={!!shown}
             onOpenChange={(open) => {
               if (!open) close();
+            }}
+            // What had the focus before can be gone. The page then finds it a place.
+            onOpenChangeComplete={(open) => {
+              if (!open) setClosings((n) => n + 1);
             }}
           >
             <Dialog.Portal>

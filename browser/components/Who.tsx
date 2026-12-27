@@ -34,10 +34,10 @@ export function Who({
   setJob: (job: ProfileId) => void;
   create: () => void;
 }) {
-  const { fixing, only, reuse } = existing;
+  const { fixing, only } = existing;
   const { picked, kept, pick } = chosen;
   const bots = botCards(chosen, offered);
-  // Fixing conflicts offers agents and bots in one group. A bot means a new agent.
+  // Fixing conflicts offers the author and the bots in one group. A bot means a new agent.
   const newAgents = bots.map((card) => ({
     ...card,
     checked: card.checked && !existing.id && !existing.undecided,
@@ -46,8 +46,6 @@ export function Who({
       card.pick();
     },
   }));
-  const author = existing.cards.filter((card) => card.badge);
-  const others = existing.cards.filter((card) => !card.badge);
   return (
     <>
       <Cards
@@ -62,7 +60,7 @@ export function Who({
                   ? "Who takes this pull request?"
                   : "Who takes this task?"
         }
-        cards={only ? existing.cards : [...author, ...newAgents, ...others]}
+        cards={only ? existing.cards : [...existing.cards, ...newAgents]}
         disabled={existing.checking}
       >
         {!only && !offered.length && !kept && (
@@ -73,7 +71,7 @@ export function Who({
       {job ? (
         <Cards legend="Which job does it get?" cards={jobCards(job, setJob)} />
       ) : (
-        reuse &&
+        only &&
         (offered.length > 0 || picked) && (
           <Cards
             legend={
@@ -98,7 +96,9 @@ export function Who({
           />
         )
       )}
-      <BotAlert choice={chosen} offered={offered} />
+      {!(fixing && existing.id) && (
+        <BotAlert choice={chosen} offered={offered} />
+      )}
     </>
   );
 }
