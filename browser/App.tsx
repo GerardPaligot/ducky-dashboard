@@ -120,7 +120,11 @@ export function App() {
     const entry = followed ? taskEntry(followed) : asked;
     const task = entry.kind === "Task" ? entry.value.id : undefined;
     // Only a task of the project on screen has an address there.
-    if (project && tasks.some((t) => t.id === task)) {
+    if (
+      project &&
+      task &&
+      (task === snapshots.task?.id || tasks.some((t) => t.id === task))
+    ) {
       place();
       viewTask(task);
     } else place({ kind: "inspect", entry });

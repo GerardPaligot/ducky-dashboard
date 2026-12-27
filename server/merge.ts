@@ -25,10 +25,7 @@ const target = (url: string) =>
 type Facts = Awaited<ReturnType<Services["readMergeFacts"]>>;
 
 const settle = (services: Services, { url, closes }: Facts) =>
-  services.settleMerge(
-    url,
-    closes.map((issue) => issue.id),
-  );
+  services.settleMerge(url, closes);
 
 // Reads GitHub again and decides if Ducky can merge what it finds there.
 async function check(services: Services, url: string, facts: Facts) {
@@ -131,7 +128,9 @@ export const merge = (
           "GitHub did not confirm the merge. Check the pull request before you try again.",
         );
       });
-      if (!isMerged(now)) throw notMerged(now, error);
+      // Its issues can be closed already, and they were open before.
+      if (!isMerged({ ...now, closes: facts.closes }))
+        throw notMerged(now, error);
     }
     merges.rememberMethod(repositoryOf(url)!, method);
   });

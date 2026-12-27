@@ -76,13 +76,25 @@ async function world(t: TestContext) {
   }));
   const github: Record<
     string,
-    { issues: Row[]; prs: Row[]; problem?: string }
+    {
+      issues: Row[];
+      prs: Row[];
+      problem?: string;
+      // The closed issues that the search of GitHub does not have yet.
+      late?: number[];
+      // What GitHub says when one issue is read alone.
+      viewProblem?: string;
+    }
   > = {
     "example/android": { issues: [], prs: [] },
     "example/notes": { issues: [], prs: [] },
     "example/tools": { issues: [], prs: [] },
   };
-  const state = { asana: true };
+  const state = {
+    asana: true,
+    // What Asana says when one task is read alone.
+    alone: {} as Record<string, object>,
+  };
   const agents: Record<string, unknown>[] = [];
   const creates: string[] = [];
   const runs: string[][] = [];
@@ -96,6 +108,8 @@ async function world(t: TestContext) {
       if (args[0] === "projects")
         return { data: { gid: "7", name: "Board", workspace: { gid: "1" } } };
       if (args[0] === "users") return { data: { gid: "9" } };
+      const single = args[1] === "get" && state.alone[option("--task")];
+      if (single) return { data: single };
       return {
         data: args.includes("workspaces")
           ? [{ gid: "1", name: "example" }]
@@ -118,12 +132,17 @@ async function world(t: TestContext) {
     if (repo.problem && kind === "issue") throw said(repo.problem);
     const rows = kind === "issue" ? repo.issues : repo.prs;
     if (verb === "view") {
+      if (repo.viewProblem) throw said(repo.viewProblem);
       const row = rows.find((r) => String(r.number) === args[2]);
       if (row) return row;
       throw said("GraphQL: Could not resolve to an issue or pull request");
     }
     if (args.includes("review-requested:@me")) return [];
-    return rows.filter((r) => r.state === option("--state").toUpperCase());
+    return rows.filter(
+      (r) =>
+        r.state === option("--state").toUpperCase() &&
+        !(r.state === "CLOSED" && repo.late?.includes(r.number)),
+    );
   }, "https://github.com/example/android.git");
   const dbPath = join(tmp, "ducky.sqlite");
   const { local, observe } = createDucky({
@@ -233,6 +252,7 @@ async function world(t: TestContext) {
     run,
     observe,
     arrived: sources.arrived,
+    settleMerge: sources.settleMerge,
     agents,
   };
 }
@@ -618,4 +638,254 @@ test("An issue counts its open sub-issues, also those that Ducky cannot see", as
     ),
     [2, 0, undefined],
   );
+});
+
+// Starts an agent on an issue of this project.
+async function startOn(
+  f: Awaited<ReturnType<typeof world>>,
+  projectId: string,
+  taskId: string,
+) {
+  const request: LaunchRequest = {
+    requestId: crypto.randomUUID(),
+    projectId,
+    orchestrator: "paseo",
+    provider: "codex",
+    profile: "auto",
+    taskId,
+    instructions: "",
+  };
+  const data = await f.snapshot("projects/" + projectId);
+  const prompt = launchPrompt(request, data);
+  return f.post("launch", { ...request, prompt });
+}
+
+const opened = async (
+  f: Awaited<ReturnType<typeof world>>,
+  projectId: string,
+  taskId: string,
+) => {
+  const reply = await f.get(
+    `projects/${projectId}/tasks/${encodeURIComponent(taskId)}`,
+  );
+  const { task, error } = await reply.json();
+  return { status: reply.status, id: task?.id, done: task?.completed, error };
+};
+
+for (const withAgent of [true, false])
+  test(`A merged issue ${withAgent ? "with" : "without"} an agent stays in its project until GitHub lists it as closed`, async (t) => {
+    t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+    const f = await world(t);
+    const id = "example/notes#12";
+    const row = issue("Example/Notes", 12);
+    const notes = f.github["example/notes"];
+    notes.issues = [row, issue("Example/Notes", 13)];
+    const { project } = (await f.link(f.notes.path)).body;
+    if (withAgent) assert.equal((await startOn(f, project.id, id)).status, 200);
+    // What the page has, once the reads in the background are done.
+    const shown = async (seconds: number) => {
+      t.mock.timers.tick(seconds * 1000);
+      const route = "projects/" + project.id;
+      await f.snapshot(route);
+      await f.arrived();
+      const { tasks, agents, errors } = await f.snapshot(route);
+      assert.deepEqual(errors, {});
+      const found = tasks.filter((x) => x.id === id && !x.linkedOnly);
+      assert.equal(agents.length, withAgent ? 1 : 0);
+      if (withAgent) assert.equal(agents[0].taskId, id);
+      return found.map((x) => [x.title, x.completed]);
+    };
+    const open = [[row.title, false]];
+    const completed = [[row.title, true]];
+    assert.deepEqual(await shown(0), open);
+
+    f.settleMerge("https://github.com/Example/Notes/pull/5", [
+      { id, open: true },
+    ]);
+    assert.deepEqual(await shown(0), open);
+
+    row.state = "CLOSED";
+    notes.late = [12];
+    assert.deepEqual(await shown(20), completed);
+    // GitHub can need more time than Ducky waits for the issue to close.
+    for (const seconds of [15, 61, 300, 400])
+      assert.deepEqual(await shown(seconds), completed);
+    assert.equal((await opened(f, project.id, id)).done, true);
+
+    notes.late = [];
+    assert.deepEqual(await shown(61), completed);
+    // The list has it, so it is not read alone any more.
+    f.reads.length = 0;
+    assert.deepEqual(await shown(400), completed);
+    assert.deepEqual(
+      f.reads.filter(([, verb]) => verb === "view"),
+      [],
+    );
+  });
+
+test("A merged issue stays in its project when GitHub does not answer for it", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const f = await world(t);
+  const id = "example/notes#12";
+  const row = issue("Example/Notes", 12);
+  const notes = f.github["example/notes"];
+  notes.issues = [row];
+  const { project } = (await f.link(f.notes.path)).body;
+  const shown = async (seconds: number) => {
+    t.mock.timers.tick(seconds * 1000);
+    await f.snapshot("projects/" + project.id);
+    await f.arrived();
+    const { tasks } = await f.snapshot("projects/" + project.id);
+    return tasks
+      .filter((x) => x.id === id && !x.linkedOnly)
+      .map((x) => [x.title, x.completed]);
+  };
+  assert.deepEqual(await shown(0), [[row.title, false]]);
+
+  row.state = "CLOSED";
+  notes.late = [12];
+  notes.viewProblem = "error connecting to api.github.com";
+  f.settleMerge("https://github.com/Example/Notes/pull/5", [
+    { id, open: true },
+  ]);
+  for (const seconds of [0, 15, 61])
+    assert.deepEqual(await shown(seconds), [[row.title, false]]);
+
+  notes.viewProblem = undefined;
+  assert.deepEqual(await shown(15), [[row.title, true]]);
+});
+
+test("An issue that was closed before the merge is not waited for", async (t) => {
+  const f = await world(t);
+  const notes = f.github["example/notes"];
+  notes.issues = [
+    issue("Example/Notes", 1, { state: "CLOSED" }),
+    issue("Example/Notes", 2),
+  ];
+  // Too old for the closed issues that Ducky lists.
+  notes.late = [1];
+  const { project } = (await f.link(f.notes.path)).body;
+  f.settleMerge("https://github.com/Example/Notes/pull/5", [
+    { id: "example/notes#1", open: false },
+  ]);
+  f.reads.length = 0;
+  const { tasks } = await f.snapshot("projects/" + project.id);
+  assert.deepEqual(mine(tasks), ["example/notes#2"]);
+  assert.ok(f.reads.every(([, verb]) => verb !== "view"));
+});
+
+test("An Asana task that no list holds opens, except from the Meta section", async (t) => {
+  const f = await world(t);
+  const source = { tracker: "asana", kind: "project", id: "7" } as const;
+  const { project } = (await f.link(f.notes.path, source)).body;
+  const at = (...sections: [string, string][]) => ({
+    projects: sections.map(([gid]) => ({ gid, name: "Board " + gid })),
+    memberships: sections.map(([gid, name]) => ({
+      project: { gid },
+      section: { name },
+    })),
+  });
+  const row = (gid: string, more: object) => ({
+    gid,
+    name: "Asana work",
+    permalink_url: "https://app.asana.com/0/7/" + gid,
+    workspace: { gid: "1" },
+    ...more,
+  });
+  const heading = (gid: string, name: string) => ({
+    gid,
+    name,
+    completed: false,
+    is_rendered_as_separator: true,
+  });
+  const child = (gid: string) => ({
+    gid,
+    name: "Asana work",
+    completed: false,
+  });
+  const under = (gid: string) => ({
+    parent: { gid, projects: [{ gid: "7", name: "Board 7" }] },
+  });
+  for (const task of [
+    row("50", at(["7", "Work"], ["8", "Meta"])),
+    row("51", at(["7", "Meta"], ["8", "Work"])),
+    // A task in Meta hides its subtasks, and a list of subtasks has a Meta too.
+    row("52", { ...at(["7", "Meta"], ["8", "Work"]), subtasks: [child("53")] }),
+    row("53", under("52")),
+    row("54", {
+      ...at(["7", "Work"]),
+      subtasks: [child("55"), heading("56", "Meta:"), child("57")],
+    }),
+    row("55", under("54")),
+    row("57", under("54")),
+  ])
+    f.state.alone[task.gid] = task;
+  const statuses: Record<string, number> = {};
+  for (const id of ["50", "51", "53", "55", "57"])
+    statuses[id] = (await opened(f, project.id, id)).status;
+  assert.deepEqual(statuses, { 50: 200, 51: 404, 53: 404, 55: 200, 57: 404 });
+  assert.match((await opened(f, project.id, "51")).error, /Meta section/);
+  assert.equal((await startOn(f, project.id, "51")).status, 404);
+  assert.deepEqual(f.runs, []);
+});
+
+test("An issue that no list holds opens in its project, and only there", async (t) => {
+  const f = await world(t);
+  const notes = f.github["example/notes"];
+  notes.issues = [
+    issue("Example/Notes", 1, { state: "CLOSED" }),
+    issue("Example/Notes", 2),
+  ];
+  notes.late = [1];
+  f.github["example/tools"].issues = [issue("Example/Tools", 1)];
+  const { project } = (await f.link(f.notes.path)).body;
+  await f.link(f.tools.path);
+  const id = "example/notes#1";
+  const route = "projects/" + project.id;
+  const list = async () => mine((await f.snapshot(route)).tasks);
+
+  f.reads.length = 0;
+  assert.deepEqual(await list(), ["example/notes#2"]);
+  assert.ok(f.reads.every(([, verb]) => verb !== "view"));
+  assert.deepEqual(await opened(f, project.id, id), {
+    status: 200,
+    id,
+    done: true,
+    error: undefined,
+  });
+  assert.deepEqual(await list(), ["example/notes#2"]);
+
+  // Its agent is shown with it.
+  assert.equal((await startOn(f, project.id, id)).status, 200);
+  assert.equal((await f.snapshot(route)).agents[0].taskId, id);
+
+  // Nothing asks GitHub about a task that cannot be of this project.
+  f.reads.length = 0;
+  for (const foreign of ["example/tools#1", "42"]) {
+    const { status, error } = await opened(f, project.id, foreign);
+    assert.deepEqual(
+      [status, error],
+      [404, "This task is not in this project."],
+    );
+    assert.notEqual((await startOn(f, project.id, foreign)).status, 200);
+  }
+  assert.ok(f.reads.every(([, verb]) => verb !== "view"));
+});
+
+test("A task that cannot be read says whether it is gone", async (t) => {
+  const f = await world(t);
+  const notes = f.github["example/notes"];
+  notes.issues = [issue("Example/Notes", 2)];
+  const { project } = (await f.link(f.notes.path)).body;
+  const gone = await opened(f, project.id, "example/notes#1");
+  assert.equal(gone.status, 404);
+  assert.match(gone.error, /not on GitHub, or your account cannot see it/);
+  notes.viewProblem = "error connecting to api.github.com";
+  const unread = await opened(f, project.id, "example/notes#1");
+  assert.equal(unread.status, 502);
+  assert.match(
+    unread.error,
+    /could not read this task.*could not reach GitHub/,
+  );
+  assert.doesNotMatch(unread.error, /not on GitHub|cannot see it/);
 });

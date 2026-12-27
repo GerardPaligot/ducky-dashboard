@@ -342,6 +342,34 @@ export function inMeta(row: AsanaRow, projectId?: string) {
   );
 }
 
+// Whether `readTree` leaves out this task on purpose, because it is in Meta or its
+// parent is.
+export async function isHidden(
+  read: Read,
+  row: AsanaRow,
+  { kind, id }: { kind: AsanaKind; id: string },
+) {
+  const projectId = kind === "project" ? id : undefined;
+  if (inMeta(row, projectId)) return true;
+  const parent = row.parent?.gid;
+  // The parent task of a project is not in its own list.
+  if (!parent || row.gid === id) return false;
+  const raw = await read(asana, [
+    ...["tasks", "get", "--task", parent],
+    ...["--opt-fields", taskFields],
+  ]).catch((error: unknown) => {
+    // A list shows a task without the parent that this account cannot see.
+    if (!isMissing(error)) throw error;
+  });
+  if (raw === undefined) return false;
+  const { data } = z.object({ data: taskSchema }).parse(raw);
+  if (data.gid !== parent) throw Error("Another task answered");
+  return (
+    metaRows(data.subtasks ?? []).has(row.gid) ||
+    (parent !== id && inMeta(data, projectId))
+  );
+}
+
 export async function readTree(
   read: Read,
   kind: AsanaKind,

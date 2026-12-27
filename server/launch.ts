@@ -36,7 +36,13 @@ import { type GlobalRequest } from "../shared/schema/runs.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { taskContext } from "../shared/schema/tasks.ts";
 import { orchestratorNames, providerNames } from "../shared/schema/tools.ts";
-import { taskErrors, taskLabel } from "../shared/tasks.ts";
+import {
+  inProject,
+  ownsIssue,
+  taskErrors,
+  taskLabel,
+  trackerOf,
+} from "../shared/tasks.ts";
 import { forkRefused, refusesFork } from "../shared/testing.ts";
 import {
   canFollow,
@@ -86,17 +92,29 @@ export async function context(
   taskId: string,
   selected: number | "all" | null = "all",
 ) {
-  const data = await services.readProjectSources(
-    project.tasks,
-    project.repository,
-  );
-  const unread = data.errors[taskErrors[project.tasks.tracker]];
-  const missing = { status: 404, error: "Task unavailable in this project." };
-  if (!data.tasks.some((t) => t.id === taskId && !t.linkedOnly))
-    return unread ? { status: 502, error: unread } : missing;
+  const missing = { status: 404, error: "This task is not in this project." };
   const tracker = project.tasks.tracker;
+  const data = {
+    ...(await services.readProjectSources(project.tasks, project.repository)),
+  };
+  const listed = data.tasks.some((t) => t.id === taskId && !t.linkedOnly);
+  const unread = data.errors.asana;
+  // Its ID can already say that it is in another place, without a read.
+  if (
+    !listed &&
+    (trackerOf(taskId) !== tracker ||
+      (tracker === "github" && !ownsIssue(project, taskId)))
+  )
+    return missing;
+  // A restricted task hides the whole list, so this one must not show alone.
+  if (!listed && tracker === "asana" && unread)
+    return { status: 502, error: unread };
   const task = await services
-    .readTaskDetail(taskId, project.repository)
+    .readTaskDetail(
+      taskId,
+      project.repository,
+      listed ? undefined : project.tasks,
+    )
     .catch((error: unknown) => {
       throw error instanceof Refusal
         ? error
@@ -107,6 +125,14 @@ export async function context(
           );
     });
   if (task.id !== taskId) return missing;
+  // The lists do not hold every task, so the task itself says where it belongs.
+  if (!listed) {
+    if (!inProject(task, project)) return missing;
+    data.tasks = [
+      ...data.tasks.filter((t) => t.id !== taskId),
+      { ...task, linkedOnly: true },
+    ];
+  }
   const linked = selected
     ? await services.readTaskPRs(
         task,
