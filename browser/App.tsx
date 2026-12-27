@@ -1,6 +1,7 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { ArrowLeft, Check, TriangleAlert, X } from "lucide-react";
 import { useEffect, useState } from "react";
+import { healthItem, redOf } from "../shared/health.ts";
 import { Age } from "./components/Age.tsx";
 import { CleanUpOffer } from "./components/CleanUpOffer.tsx";
 import { Header } from "./components/Header.tsx";
@@ -31,7 +32,7 @@ import { projectCards } from "./lib/projects.ts";
 import { useSnapshots } from "./lib/snapshots.ts";
 import { useUpdate } from "./lib/update.ts";
 import { type View } from "./lib/view.ts";
-import { taskEntry, type Entry } from "./lib/work.ts";
+import { projectFor, taskEntry, type Entry } from "./lib/work.ts";
 import { useWorktrees } from "./lib/worktrees.ts";
 import { pages } from "./pages/index.ts";
 import { Offline, PairDevice } from "./pages/Pairing.tsx";
@@ -130,6 +131,14 @@ export function App() {
       setSpot(asked.value.id);
       return;
     }
+    // Every page of its projects says it, so the one on screen stays.
+    if (asked.kind === "Branch") {
+      const { id } = asked.value;
+      const here = project && healthItem(project.repository) === id;
+      go("Projects", (here ? project : projectFor(asked, data))?.id);
+      setSpot(id);
+      return;
+    }
     // A workflow or a design is shown on its task.
     const followed =
       (asked.kind === "Workflow" || asked.kind === "Design") &&
@@ -160,8 +169,11 @@ export function App() {
   useEffect(() => {
     if (!wanted) return;
     const entry = snapshots.card(wanted.item);
+    // A branch is always known, also before it broke.
+    const known =
+      entry && (entry.kind !== "Branch" || redOf(entry.value) !== undefined);
     // The page may still show what it knew before the notification.
-    if (!entry && live.dataUpdatedAt < wanted.at) {
+    if (!known && live.dataUpdatedAt < wanted.at) {
       live.refetch();
       return;
     }

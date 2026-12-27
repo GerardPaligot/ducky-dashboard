@@ -14,7 +14,7 @@ const before: Record<string, string> = {
   "ci-fixer": "4d75a2bb7c2bd9c5",
   "conflict-fixer": "0b0b2dea7ffbe9ca",
   custom: "a7e20344e05b49ed",
-  "final-checker": "d019b6d4a0ffcf7d",
+  "final-checker": "4080b7490c89a6d7",
   "final-fixer": "bd2676b056005f56",
   "findings-fixer": "75e90d46c7dd8a41",
   investigator: "29710aea1fef6755",

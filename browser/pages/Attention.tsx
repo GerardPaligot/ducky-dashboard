@@ -5,6 +5,7 @@ import {
   CircleX,
   Clock,
   DraftingCompass,
+  GitBranch,
   GitPullRequest,
   ListOrdered,
   Workflow,
@@ -22,6 +23,7 @@ import { type Open } from "../lib/navigation.ts";
 import { assignedTaskIds } from "../../shared/links.ts";
 import {
   agentEntry,
+  ago,
   isApproved,
   key,
   label,
@@ -37,11 +39,13 @@ import {
 } from "../lib/work.ts";
 import { activityLabels } from "../../shared/attention.ts";
 import { designLabel, isOpen } from "../../shared/designs.ts";
+import { redOf } from "../../shared/health.ts";
 import {
   progressLabel,
   progressOf,
   progressTone,
 } from "../../shared/progress.ts";
+import { type Health } from "../../shared/schema/health.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
 import {
@@ -50,6 +54,13 @@ import {
   needsLook,
   runLabel,
 } from "../../shared/workflows.ts";
+
+function sinceText(health: Health) {
+  const red = redOf(health);
+  if (!red) return;
+  const { at, number, orEarlier, title } = red.since;
+  return `Since ${number ? `#${number} ` : ""}${title} · ${ago(at)}${orEarlier ? " or earlier" : ""}`;
+}
 
 // What a card says under its title.
 function Subtitle({ entry, data }: { entry: Entry; data: Snapshot }) {
@@ -67,7 +78,9 @@ function Subtitle({ entry, data }: { entry: Entry; data: Snapshot }) {
         ? runLabel(entry.value).detail
         : entry.kind === "Design"
           ? designLabel(entry.value.state, entry.value.opinion).detail
-          : entry.kind === "Roadmap" && roadmapNeed(entry.value)?.detail;
+          : entry.kind === "Branch"
+            ? sinceText(entry.value)
+            : entry.kind === "Roadmap" && roadmapNeed(entry.value)?.detail;
   return detail ? <span className="agent-tasks">{detail}</span> : null;
 }
 
@@ -97,7 +110,9 @@ export function Attention({
                     ? DraftingCompass
                     : entry.kind === "Roadmap"
                       ? ListOrdered
-                      : GitPullRequest;
+                      : entry.kind === "Branch"
+                        ? GitBranch
+                        : GitPullRequest;
       return (
         <div className="session" key={key(entry)}>
           <button className="row attention" onClick={() => open(entry)}>
@@ -136,6 +151,7 @@ function cardLabel(entry: Entry, data: Snapshot) {
     entry.kind === "Roadmap"
   )
     return projectFor(entry, data)?.name ?? entry.kind;
+  if (entry.kind === "Branch") return entry.value.repository;
   if (entry.kind !== "Agent") return label(entry, data);
   const { provider, prNumber, prRepository } = entry.value;
   return prNumber

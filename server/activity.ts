@@ -1,8 +1,10 @@
 import { agentOutcome, prNeeds } from "../shared/attention.ts";
 import { designItem, needsReview, speaksFor } from "../shared/designs.ts";
 import { checkState, lastCheck } from "../shared/final.ts";
+import { healthItem } from "../shared/health.ts";
 import { repositoryOf } from "../shared/links.ts";
 import { type Activity, type ActivityKind } from "../shared/schema/activity.ts";
+import { type Health } from "../shared/schema/health.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
@@ -18,6 +20,10 @@ import {
   reviewedTogether,
   runItem,
 } from "../shared/workflows.ts";
+
+// `told` once the owner knows that it is red. The others that are red are known to Ducky
+// only, because somebody else caused it or it was red before Ducky looked.
+type SeenHealth = "green" | "untested" | "broken" | "told";
 
 // What the previous refresh showed. Stored, so a restart repeats nothing.
 export type Seen = {
@@ -48,6 +54,8 @@ export type Seen = {
   ready?: string[];
   // The workflows whose pull request Ducky merged. Absent in what older versions stored.
   merged?: string[];
+  // How each default branch was, by its item. Absent in what older versions stored.
+  health?: Record<string, SeenHealth>;
   // The designs that the owner was told about, until their designers work again.
   designs?: string[];
   // The proposals and the steps that the owner was told about. Absent in what older
@@ -71,6 +79,42 @@ const startLimit = 1000;
 
 // Only for the agents that no tool lists now.
 const agentLimit = 1000;
+
+// What a new answer about a default branch changes, and what to tell the owner. From the
+// first red commit to the next one that passed, the owner hears of it once.
+function followHealth(
+  before: SeenHealth | undefined,
+  { repository, branch, state, url }: Health,
+): { now: SeenHealth; news?: Found } {
+  const item = { item: healthItem(repository), title: repository, url };
+  switch (state.kind) {
+    case "none":
+      return { now: "green" };
+    case "passed":
+      return {
+        now: "green",
+        news: before === "told" ? { kind: "main-passed", ...item } : undefined,
+      };
+    // It says nothing yet, unless nothing was known before.
+    case "running":
+      return { now: before ?? (state.red ? "broken" : "green") };
+    default: {
+      const { kind, since } = state;
+      // A change can break what was only not tested before.
+      const isNew =
+        before === "green" || (before === "untested" && kind === "broken");
+      if (!isNew) return { now: before ?? kind };
+      if (!since.mine) return { now: kind };
+      return {
+        now: "told",
+        news: {
+          ...{ kind: `main-${kind}`, ...item },
+          detail: `${branch}, since ${since.number ? `#${since.number} ` : ""}${since.title}`,
+        },
+      };
+    }
+  }
+}
 
 // A source that failed says nothing about its items, so they stay as they were.
 export async function compare(
@@ -250,6 +294,14 @@ export async function compare(
         url: task.url || undefined,
       });
   next.tasks = [...next.tasks, ...added.map((t) => t.id)].slice(-taskLimit);
+  next.health = { ...seen?.health };
+  for (const health of data.health ?? []) {
+    if (health.late) continue;
+    const item = healthItem(health.repository);
+    const { now, news } = followHealth(next.health[item], health);
+    next.health[item] = now;
+    if (seen && news) found.push(news);
+  }
   const plans = seen?.plans ?? { attention: [], started: [] };
   const needing = (data.plans?.list ?? []).filter(
     (plan) => plan.state.kind !== "waiting",

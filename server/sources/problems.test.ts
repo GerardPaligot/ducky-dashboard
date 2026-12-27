@@ -63,6 +63,14 @@ function world(t: TestContext) {
       return { resources: { graphql: pool, core: pool } };
     }
     if (state.fails) throw state.fails();
+    // A repository without a commit.
+    if (args.at(-1)!.includes("viewerPermission"))
+      return {
+        data: {
+          viewer: { login: "owner" },
+          repository: { viewerPermission: null, defaultBranchRef: null },
+        },
+      };
     if (args[0] === "api")
       return args[1] === "graphql"
         ? { data: { repository: {} } }

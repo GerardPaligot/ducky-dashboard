@@ -17,6 +17,7 @@ export function Who({
   wanted,
   onPR,
   onDesign,
+  repairs,
   uses,
   use,
   setUse,
@@ -30,6 +31,8 @@ export function Who({
   wanted?: ProfileId;
   onPR: boolean;
   onDesign: boolean;
+  // The branch that it repairs.
+  repairs?: string;
   // What it can do here. The form asks only when there are several.
   uses: readonly ProfileId[];
   use?: ProfileId;
@@ -60,7 +63,9 @@ export function Who({
                 ? "Who challenges the design?"
                 : onPR
                   ? "Who takes this pull request?"
-                  : "Who takes this task?"
+                  : repairs
+                    ? `Who repairs ${repairs}?`
+                    : "Who takes this task?"
         }
         cards={only ? existing.cards : [...existing.cards, ...newAgents]}
         disabled={existing.checking}

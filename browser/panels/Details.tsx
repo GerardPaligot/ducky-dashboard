@@ -170,8 +170,8 @@ function Inspect({ entry: asked }: Props) {
       {planning.error.message}
     </p>
   );
-  // Its card is on the page of its project.
-  if (!entry || entry.kind === "Roadmap")
+  // These are on the page of their project.
+  if (!entry || entry.kind === "Roadmap" || entry.kind === "Branch")
     return (
       <>
         <Dialog.Title>Item no longer available</Dialog.Title>
@@ -202,7 +202,10 @@ function Details({
   data,
   project,
 }: {
-  entry: Exclude<Entry, { kind: "Plan" | "Workflow" | "Design" | "Roadmap" }>;
+  entry: Exclude<
+    Entry,
+    { kind: "Plan" | "Workflow" | "Design" | "Roadmap" | "Branch" }
+  >;
   data: Snapshot;
   // The project on screen, when it has this item.
   project?: DuckyProject;

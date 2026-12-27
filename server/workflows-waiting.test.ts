@@ -41,7 +41,7 @@ async function threeSteps(w: World) {
 const states = async (w: World) =>
   Object.fromEntries(
     (await w.read()).workflows!.runs.map(({ taskId, state }) => [
-      taskId.split("#")[1],
+      taskId!.split("#")[1],
       state.kind + ("step" in state ? " " + state.step : ""),
     ]),
   );

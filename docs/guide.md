@@ -112,6 +112,8 @@ To take a project out of Ducky, choose **⋯** on its card, then **Remove from D
 
 What needs you is inside each project. Open **Projects**, choose a project, then open **Attention**. Select a task, pull request, or agent card to open its panel. The **Overview** of the project starts with the same list, under **Needs attention**.
 
+A [main branch that is broken or was not tested](#repair-the-main-branch) is also on the home page, under **Needs you**.
+
 What belongs to no project is in other places:
 
 - An agent with work that is not on GitHub is in [**Worktrees**](#find-forgotten-work-and-clean-up-worktrees), and its row says what is missing. During the first seven days, it is under **In use**, which is closed at first.
@@ -205,6 +207,7 @@ Ducky gives a name to each agent that it starts, so that you find it in the list
 | A GitHub issue                     | **#137 · Reviewer**              |
 | An Asana task                      | **Add a dark theme… · Reviewer** |
 | A pull request without a task      | **PR #138 · Reviewer**           |
+| The repair of a broken main branch | **Fix main · Implementer**       |
 | A [project](#talk-about-a-project) | **Chief of Staff**               |
 
 - The title of an Asana task ends after 24 characters at most, at the end of a word.
@@ -575,6 +578,8 @@ Your list has one file or folder in each line. `server/storage/` is everything i
 
 In one repository, Ducky merges one pull request at a time. The next one waits until GitHub knows again if it has conflicts.
 
+Ducky also waits while the [main branch is broken or was not tested](#repair-the-main-branch), and until it passed again. Only the pull request that repairs it does not wait.
+
 **What Ducky cannot prevent.** The agent of the check runs on your Mac, with your rights. Its key only lets it read the facts of this pull request and give one answer, and Ducky refuses it everywhere else. But the key is not a sandbox. It cannot stop a program that goes around it, for example one that uses your GitHub account. A text in a task or a comment can also try to change the answer. The prompt says to treat it as data and to ask you, but no prompt is a guarantee.
 
 ### Choose how many agents run at the same time
@@ -878,13 +883,13 @@ After every restore that brings back a copy, also when Ducky could compare it, D
 
 1. On an iPhone or iPad, open Ducky in Safari and choose **Share**, then **Add to Home Screen**. Open Ducky from its icon and pair it again, because it does not share Safari's access. Other browsers can skip this step.
 2. On the device, open **Devices** and choose **Turn on notifications**. A first notification confirms that it works.
-3. Choose what to receive. **Agents** covers a run that finishes, fails or needs input, a planned agent that starts or needs you, a design to review, a plan to approve or that needs you, a workflow that is ready or stops, a [final check](#end-with-a-final-check) that asks you, a pull request that Ducky merged, and a project whose workflows wait for you. **Pull requests** covers failed CI, new conflicts, requested changes and requests for your review. If Paseo or Orca already notify you about agents, turn **Agents** off.
+3. Choose what to receive. **Agents** covers a run that finishes, fails or needs input, a planned agent that starts or needs you, a design to review, a plan to approve or that needs you, a workflow that is ready or stops, a [final check](#end-with-a-final-check) that asks you, a pull request that Ducky merged, and a project whose workflows wait for you. **Pull requests** covers failed CI, new conflicts, requested changes, requests for your review, and a [main branch](#repair-the-main-branch) that your merge broke, that was not tested after your merge, or that passed again. If Paseo or Orca already notify you about agents, turn **Agents** off.
 
 Your Mac must be awake. It checks for changes every minute and sends each notification, encrypted, through Apple's, Google's, Mozilla's or Microsoft's service. Titles are left out unless you choose **Show titles**. Removing a device also stops its notifications.
 
 ## See what changed while you were away
 
-After 15 minutes without using Ducky, **Overview** starts with **Since you left**. It lists the latest change of each agent, pull request and task: finished or failed runs, CI failures, new conflicts, reviews, merged pull requests, new tasks, planned agents that started or need you, designs to review, workflows that are ready or stopped, final checks that ask you, pull requests that Ducky merged, with the reason, and projects whose workflows wait for you. Linking a project does not list the tasks it already has. Choose **Dismiss** to clear it. Each browser keeps its own list. Ducky keeps seven days of changes, and shows the latest 100.
+After 15 minutes without using Ducky, **Overview** starts with **Since you left**. It lists the latest change of each agent, pull request and task: finished or failed runs, CI failures, new conflicts, reviews, merged pull requests, new tasks, planned agents that started or need you, designs to review, workflows that are ready or stopped, final checks that ask you, pull requests that Ducky merged, with the reason, projects whose workflows wait for you, and main branches that broke, were not tested or passed again after your merge. Linking a project does not list the tasks it already has. Choose **Dismiss** to clear it. Each browser keeps its own list. Ducky keeps seven days of changes, and shows the latest 100.
 
 ## Read an agent's answer
 
@@ -1021,7 +1026,7 @@ Sometimes everything answers, but not what you linked: another GitHub address or
 
 ## Merge a pull request
 
-**Merge** appears on your own pull request when it is ready: in **Pull requests**, on its card in the **Attention** tab of its project, in its panel and in the panel of its task. Try it in the [demo](http://127.0.0.1:4179/?demo#pull-requests). The merge is the only change that Ducky itself makes on GitHub. It does so after you confirm it, or after a final check in a project where you [let Ducky merge](#let-ducky-merge). It uses the account of `gh`.
+**Merge** appears on your own pull request when it is ready: in **Pull requests**, on its card in the **Attention** tab of its project, in its panel and in the panel of its task. Try it in the [demo](http://127.0.0.1:4179/?demo#pull-requests). Ducky merges after you confirm it, or after a final check in a project where you [let Ducky merge](#let-ducky-merge). It uses the account of `gh`. The only other thing that Ducky itself does on GitHub is to [run checks again](#run-the-checks-again), when you ask for it.
 
 1. Choose **Merge**. Ducky reads the pull request again on GitHub.
 2. Check the base branch, the number of commits and changed files, the issues that GitHub will close, the unresolved comments, and the agents that are not done with it. It also names the tasks that [will then have conflicts](#see-which-tasks-conflict-with-each-other), those that Ducky could not compare, and the [planned agents](#plan-an-agent-for-later) that wait for this merge. If Ducky left out some tasks of the project, it says how many.
@@ -1036,6 +1041,41 @@ A pull request is ready when its CI passed, it has no conflicts, nobody requeste
 - An Asana task stays open after the merge.
 - If the pull request changed since you opened the confirmation, nothing is merged. Choose **Check again**, read it, then confirm again.
 - If the merge is not confirmed, it may have worked. Choose **Check again** before you try again.
+- If the branch that receives it is broken or was not tested, a note next to **Merge** says so. You can still merge, because this can be the repair.
+
+## Repair the main branch
+
+After each merge, Ducky looks at the checks of the main branch of your projects. This is the default branch on GitHub, so it can have another name, such as `develop`. Ducky uses its real name everywhere. When the checks passed or still run, Ducky says nothing. When you have something to do, the page of the project starts with a notice. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/recipes).
+
+- **main is broken** means that a check failed on the latest commit.
+- **main was not tested** means that the checks of the latest commit did not start or did not finish, 10 minutes after the merge. The notice gives the reason when Ducky knows it, for example a spending limit on GitHub, or a computer for CI that is off.
+
+The notice names the first merge since which the branch did not pass, how long ago it was, and the checks that failed. Each of them has a link to GitHub. The same item is in **Needs you** on the home page and in **Needs attention** of the project. Select it to go to the notice. If two projects use the same repository, the home page shows it once.
+
+You get one [notification](#turn-on-notifications) when the branch breaks or was not tested, only if you merged or pushed the change that caused it. You get another one when it passes again.
+
+### Fix main
+
+1. In the notice, choose **Fix main**.
+2. Choose the bot. Only a bot that writes code can do it. Choose **See the full prompts** to read what it is told: the commit, the checks that failed and the merge that caused it.
+3. Choose **Start**. It starts now, because a repair cannot be planned for later.
+
+The agent finds the cause first. Then it opens one pull request, with the smallest fix or with a revert. It never pushes to the main branch. If the cause is not in the code, it says so and opens nothing. After that, the repair follows [the workflow of the project](#let-the-bots-continue-the-work-of-each-other), like a task.
+
+While the agent works, or while its pull request waits for a merge, the notice says who repairs the branch and links to it. The branch does not need you then, and nobody can start a second repair. If the agent ends without a pull request, **Fix main** is there again.
+
+### Run the checks again
+
+For a branch that was not tested, the button is **Run the checks again**. Ducky asks you to confirm, because it then writes to GitHub with your account. It changes no code. First remove the reason, for example start the computer for CI, or the checks will not start again.
+
+GitHub does not allow it for each commit, for example when no check was ever created. The notice then says **GitHub cannot run them again**.
+
+### What to know
+
+- Planned agents and workflows continue. Only the [merges that Ducky does](#let-ducky-merge) wait, except the one of the repair.
+- A project without checks on its main branch shows nothing.
+- **A commit for which CI does not start on purpose counts as not tested.** This happens when a workflow ignores some files, for example a change of the documentation only. The notice stays, and Ducky merges nothing by itself, until a later commit passes. You can merge by hand. To avoid it, let one small check run for each commit. A commit where CI starts but skips every check changes nothing: the commit before it still counts.
+- Ducky keeps the answer of GitHub for two minutes. If GitHub does not answer after that, the last known state stays, and the notice says how old it is. Ducky never says that a branch is broken without an answer. If it never got one, the page of the project says that it could not read the checks.
 
 ## Interpret live results
 

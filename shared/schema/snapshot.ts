@@ -7,6 +7,7 @@ import { chat } from "./chats.ts";
 import { fix } from "./conflicts.ts";
 import { shownDesign } from "./designs.ts";
 import { finding } from "./findings.ts";
+import { health } from "./health.ts";
 import { issue } from "./issues.ts";
 import { assignment } from "./launch.ts";
 import { limits } from "./limits.ts";
@@ -47,6 +48,8 @@ export const snapshot = z.object({
     githubAccount: text.optional(),
     // The robot comments. The lists of pull requests are complete without them.
     findings: text.optional(),
+    // The checks of a default branch, when Ducky never read them.
+    health: text.optional(),
     vitals: text.optional(),
     backup: text.optional(),
   }),
@@ -54,6 +57,9 @@ export const snapshot = z.object({
   findings: z.array(finding).optional(),
   // One at most for each pull request.
   fixes: z.array(fix).optional(),
+  // One for each repository of a linked project that GitHub answered about. Only the
+  // overview has them.
+  health: z.array(health).optional(),
   issues: z.array(issue),
   // Only the overview has them.
   limits: limits.optional(),

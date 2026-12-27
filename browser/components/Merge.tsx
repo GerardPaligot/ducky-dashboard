@@ -1,5 +1,7 @@
 import { GitMerge } from "lucide-react";
 import { useDucky } from "../lib/ducky.ts";
+import { healthLabel, healthOf, redOf, repairOf } from "../../shared/health.ts";
+import { repositoryOf } from "../../shared/links.ts";
 import { below } from "../../shared/stacks.ts";
 import { label, prEntry, type Entry } from "../lib/work.ts";
 import { mergeRefusal } from "../../shared/merge.ts";
@@ -24,15 +26,44 @@ export function MergeButton({ pr, source }: Props) {
   );
 }
 
-// The same, or why the owner's pull request is not ready.
+// Says that the branch it goes into is broken or was not tested. The merge can be the
+// repair, so it stays possible.
+export function IntoRed({
+  pr,
+  into = pr.baseRefName,
+}: Props & { into?: string }) {
+  const { data } = useDucky();
+  const health = healthOf(repositoryOf(pr.url), data);
+  const red = health && redOf(health);
+  if (!health || !red || health.branch !== into) return null;
+  const repairs = repairOf(health, data)?.pull?.url === pr.url;
+  return (
+    <p className="waiting">
+      {healthLabel(health, red)}
+      {repairs
+        ? ", and this pull request repairs it."
+        : `. You can still merge${red.kind === "broken" ? ", for example if this repairs it" : ""}.`}
+    </p>
+  );
+}
+
+// The button, or why the owner's pull request is not ready.
 export function MergeState({ pr, source }: Props) {
   const { pulls } = useDucky();
   const reason = mergeRefusal(pr, below(pr, pulls));
   if (!reason)
     return (
       <div className="mb-4">
+        <IntoRed pr={pr} />
         <MergeButton pr={pr} source={source} />
       </div>
     );
-  return pr.mine && <p>Not ready to merge · {reason}</p>;
+  return (
+    pr.mine && (
+      <>
+        <p>Not ready to merge · {reason}</p>
+        <IntoRed pr={pr} />
+      </>
+    )
+  );
 }

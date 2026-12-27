@@ -1,5 +1,5 @@
 // What the agent of a final check reads, and its one answer.
-import { checkState, lastCheck } from "../shared/final.ts";
+import { checkState, lastCheck, repairGoal } from "../shared/final.ts";
 import {
   reasonLimit,
   type Check,
@@ -158,7 +158,9 @@ export async function describeCheck(
     withoutAddresses({
       readAt: new Date().toISOString(),
       notRead,
-      task: { id: run.taskId, title: run.title },
+      ...(run.taskId
+        ? { task: { id: run.taskId, title: run.title } }
+        : { goal: repairGoal, failedCommit: run.repair }),
       pullRequest: {
         ...{ number, url, repository: project.repository },
         // What the answer is about, and what GitHub has now.

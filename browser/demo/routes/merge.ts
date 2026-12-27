@@ -11,6 +11,7 @@ import { notes } from "../data/basics.ts";
 import { Refusal, type Call, type Route } from "../route.ts";
 import { afterRun } from "../runs.ts";
 import { change, read } from "../state.ts";
+import { afterRepair } from "./health.ts";
 import { afterMerge } from "./plans.ts";
 import { follow } from "./roadmaps.ts";
 import { checkAfter } from "./worktrees.ts";
@@ -51,6 +52,7 @@ function offerOf(url: string | null): MergeOffer {
 // Merges a pull request, for the owner or after the answer of a final check.
 export function mergePull(url: string, by: "ducky" | "you") {
   const { closes } = offerOf(url);
+  const pr = read().prs.find((p) => p.url === url)!;
   const closed = closes.map(({ id }) => id);
   change((old) =>
     follow(
@@ -68,6 +70,7 @@ export function mergePull(url: string, by: "ducky" | "you") {
     ),
   );
   checkAfter(url);
+  afterRepair(pr);
 }
 
 export const merge: Route[] = [

@@ -3,6 +3,7 @@ import { activity } from "./data/activity.ts";
 import { agents } from "./data/agents.ts";
 import { bots, suggestions } from "./data/bots.ts";
 import * as checked from "./data/checks.ts";
+import { health } from "./data/health.ts";
 import { issues } from "./data/issues.ts";
 import { assignments } from "./data/launches.ts";
 import * as planned from "./data/planned.ts";
@@ -39,6 +40,7 @@ let data: Snapshot = {
   ],
   bots: [...bots, ...recipes.bots, ...plants.bots, ...checked.bots],
   errors: {},
+  health,
   issues,
   limits: recipes.limits,
   plans: { ...plans!, list: [...plans!.list, ...planned.plans] },

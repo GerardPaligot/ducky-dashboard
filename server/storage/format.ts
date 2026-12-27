@@ -15,7 +15,7 @@ export function raiseFormat(db: DatabaseSync, format: number) {
 
 // Until this format, a bot had a job instead of a kind, and these uses did not exist.
 export const withKinds = {
-  format: 13,
+  format: 14,
   uses: [
     "code-simplifier",
     "docs-writer",
@@ -45,6 +45,9 @@ export function raiseForSteps(
   if (review.length > 3) raiseFormat(db, 9);
   if (final) raiseFormat(db, 11);
 }
+
+// Until this format, every workflow had a task, and no activity was about a default branch.
+export const repairs = 13;
 
 // Until this format, a step could wait for ten others at most.
 export const longWaits = { format: 12, before: 10 };

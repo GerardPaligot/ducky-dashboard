@@ -19,6 +19,7 @@ import { test, type TestContext } from "node:test";
 import { updateStatus } from "../shared/schema/updates.ts";
 import { createDucky } from "./server.ts";
 import { type Services } from "./services.ts";
+import { branch, refused, sha } from "./sources/health.fixture.ts";
 import { readMain } from "./sources/main.ts";
 import { backUp, releaseCopy } from "./storage/backups.ts";
 import { gitId, lockReleases, writeProgress } from "./storage/release.ts";
@@ -50,13 +51,17 @@ async function world(t: TestContext, launch?: () => Promise<unknown>) {
   let main: Commit[] | undefined = [];
   const started: string[][] = [];
   let refuse = false;
+  // What GitHub says about the checks of these commits.
+  let g: ReturnType<typeof branch> | undefined;
   const options = {
     folder: home,
     app,
     dbPath,
     readMain: () =>
-      readMain(async () => {
+      readMain(async (command, args) => {
         if (!main) throw Error("secret");
+        if (g && !args.at(-1)!.includes("gateway"))
+          return g.read(command, args);
         return mainAnswer(main.map((c) => ({ ...same, ...c })));
       }),
     start: async (_: string, args: string[]) => {
@@ -110,6 +115,7 @@ async function world(t: TestContext, launch?: () => Promise<unknown>) {
     started,
     options,
     publish: (...commits: Commit[]) => (main = commits),
+    checks: (commits: Parameters<typeof branch>[0]) => (g = branch(commits)),
     silence: () => (main = undefined),
     refuse: (value: boolean) => (refuse = value),
   };
@@ -149,6 +155,14 @@ test("A commit of a merged branch is never offered", async (t) => {
   const { offer, held } = await f.status();
   assert.equal(offer, undefined);
   assert.deepEqual(held, { commit: id("4"), ci: "failed" });
+});
+
+test("A commit that GitHub never tested did not fail", async (t) => {
+  const f = await world(t);
+  const oid = sha("4");
+  f.publish({ oid, state: "FAILURE" }, { oid: live });
+  f.checks([{ id: "4", at: 30, checks: [refused("No minutes left.")] }]);
+  assert.deepEqual((await f.status()).held, { commit: oid, ci: "none" });
 });
 
 test("A commit without a CI result is not offered", async (t) => {

@@ -109,7 +109,7 @@ for (const [job, kind] of Object.entries(became))
     assert.deepEqual(bots, [
       { ...rest, kind, ...(job === "custom" && { was: "custom" }) },
     ]);
-    assert.equal(read(path).format, 13);
+    assert.equal(read(path).format, 14);
   });
 
 test("Only a first name that nobody else has becomes the one of the kind", () => {
@@ -304,7 +304,7 @@ function asBefore(
     sql(
       `UPDATE bots SET record=json_set(json_remove(record,'$.kind'),'$.job','${job}') WHERE id='${id}'`,
     );
-  sql("PRAGMA user_version = 12");
+  sql("PRAGMA user_version = 13");
 }
 
 const jobs = {

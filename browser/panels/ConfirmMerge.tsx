@@ -1,6 +1,7 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { IntoRed } from "../components/Merge.tsx";
 import { MergeOverlaps } from "../components/Overlaps.tsx";
 import { StartsAfter } from "../components/TaskPlans.tsx";
 import { Status } from "../components/ui.tsx";
@@ -93,6 +94,7 @@ function ConfirmMerge({ pr, source }: Props) {
       {offer && (
         <>
           <Facts pr={pr} offer={offer} />
+          <IntoRed pr={pr} into={offer.base} />
           <MergeOverlaps pr={pr} />
           <StartsAfter
             entry={prEntry(pr)}

@@ -10,6 +10,7 @@ import { useRef, useState } from "react";
 import { type Outage } from "../../shared/schema/projects.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
 import { trackerNames } from "../../shared/tasks.ts";
+import { BranchHealth } from "../components/BranchHealth.tsx";
 import { ProjectIcon } from "../components/ProjectIcon.tsx";
 import { StarButton } from "../components/StarButton.tsx";
 import { TrackerLogo } from "../components/TrackerLogo.tsx";
@@ -47,6 +48,7 @@ function Projects() {
             {sources[source as keyof typeof sources]} · {reason}
           </div>
         ))}
+      <BranchHealth project={project} />
       <ProjectDetail
         project={project}
         data={shown}

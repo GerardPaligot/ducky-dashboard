@@ -39,6 +39,8 @@ const launchFields = {
   ...launchSettings.shape,
   prNumber: z.int().positive().optional(),
   revision: commitId.optional(),
+  // The broken commit of the default branch that it repairs, instead of a task.
+  repair: commitId.optional(),
 };
 
 export const instructionLimit = { project: 4096, global: 8192 };

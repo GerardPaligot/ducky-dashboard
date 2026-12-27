@@ -178,17 +178,19 @@ export function removeFirst(bots: number, most: number) {
   return `“${title}” has ${bots} bots. Remove ${bots - most} first.`;
 }
 
-// Whether a launch can have next steps: a new agent that writes code from a task.
+// Whether a launch can have next steps: a new agent that writes code from a task, or that
+// repairs the default branch.
 export const canFollow = ({
   profile,
   taskId,
+  repair,
   prNumber,
   existingAgentId,
 }: Pick<
   LaunchRequest,
-  "profile" | "taskId" | "prNumber" | "existingAgentId"
+  "profile" | "taskId" | "repair" | "prNumber" | "existingAgentId"
 >) =>
-  !!taskId &&
+  !!(taskId || repair) &&
   !prNumber &&
   !existingAgentId &&
   taskWriters.some((p) => p.id === profile);

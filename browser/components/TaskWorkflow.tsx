@@ -7,6 +7,7 @@ import {
   CircleMinus,
   CirclePause,
   CircleX,
+  Folders,
   ListChecks,
   Play,
   Square,
@@ -262,7 +263,11 @@ function Run({ run, source }: { run: ShownRun; source?: Entry }) {
               <span>
                 <b>{stepNames[id]}</b>
                 <small>
-                  <StepBot by={by} use={use} />
+                  {/* The agent of a repair opens it by itself. */}
+                  <StepBot
+                    by={run.repair && id === "open" ? author : by}
+                    use={use}
+                  />
                 </small>
                 {review && <Place requestId={requestId} />}
                 {reason && <small>Skipped: {reason}</small>}
@@ -293,7 +298,11 @@ function Run({ run, source }: { run: ShownRun; source?: Entry }) {
       </ol>
       <Solver run={run} />
       {state.kind === "stopped" && !mergerOf(run) && (
-        <p>{byHand[state.step]}</p>
+        <p>
+          {run.repair && state.step === "code"
+            ? "You can start another repair on the page of its project."
+            : byHand[state.step]}
+        </p>
       )}
       {canResume(run) && (
         <>
@@ -373,24 +382,34 @@ export function TaskWorkflow({
   return run ? <Run key={run.id} run={run} source={source} /> : null;
 }
 
-// Stands in for a task that the page on screen does not list.
+// Stands in for a task that the page on screen does not list, and shows a repair.
 export function RunDetails({ run }: { run: ShownRun }) {
-  const { data } = useDucky();
+  const { data, go } = useDucky();
   const project = projectFor(runEntry(run), data);
   return (
     <>
       <p className="label">Workflow</p>
       <Dialog.Title>{run.title}</Dialog.Title>
       {project ? (
-        <button
-          className="secondary"
-          onClick={() => {
-            location.hash = projectHash(project.id, { taskId: run.taskId });
-          }}
-        >
-          <ListChecks />
-          Open its task in {project.name}
-        </button>
+        run.taskId ? (
+          <button
+            className="secondary"
+            onClick={() => {
+              location.hash = projectHash(project.id, { taskId: run.taskId });
+            }}
+          >
+            <ListChecks />
+            Open its task in {project.name}
+          </button>
+        ) : (
+          <button
+            className="secondary"
+            onClick={() => go("Projects", project.id)}
+          >
+            <Folders />
+            Open {project.name}
+          </button>
+        )
       ) : (
         <p className="muted">Its project is unavailable.</p>
       )}

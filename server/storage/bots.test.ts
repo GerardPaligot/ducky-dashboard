@@ -188,7 +188,7 @@ test("A saved bot asks for the copy of a release that knows no kinds", async (t)
   const one = reviewer();
   assert.equal(await ducky.save(one), 200);
   const after = databaseFormat(dbPath);
-  assert.match(after, /"user_version":13/);
+  assert.match(after, /"user_version":14/);
   assert.equal(await ducky.remove(one.id), 200);
   assert.equal(databaseFormat(dbPath), after);
 });

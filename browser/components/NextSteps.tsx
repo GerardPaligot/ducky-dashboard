@@ -141,6 +141,8 @@ export function useNextSteps(
     on: !!workflow?.on,
     // Whether the team can continue this launch.
     offered,
+    // Its agent opens the pull request by itself, and it has no task.
+    repairs: !!request?.repair,
     // Who does each step, unless the owner wants nobody. It does not depend on what
     // Ducky still reads, but the prompts do, so only `steps` can be shown and sent.
     team: steps ?? (on ? after("") : undefined),
