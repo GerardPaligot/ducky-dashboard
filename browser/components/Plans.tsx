@@ -15,7 +15,7 @@ import { meetCondition } from "../demo/routes/plans.ts";
 import { demoMode } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { pageHash } from "../lib/navigation.ts";
-import { usePlanning, type Planning } from "../lib/plans.ts";
+import { usePlanning, type Awaited, type Planning } from "../lib/plans.ts";
 import {
   age,
   planEntry,
@@ -37,7 +37,7 @@ const kinds: Record<Condition["type"], [label: string, item: string]> = {
 const conditionItem = (condition: Condition) =>
   condition.type === "pr" ? String(condition.number) : condition.id;
 
-type ConditionOption = { name: string; condition: Condition };
+type ConditionOption = Awaited & { name: string };
 
 type Choice = { type: Condition["type"]; item: string };
 
@@ -121,14 +121,17 @@ export function useSchedule({
       )
       .map((a) => ({
         name: `${a.title} · ${a.workspace?.name ?? a.provider}`,
+        title: a.title,
         condition: { type: "agent", id: a.id },
       })),
     pr: prs.map((p) => ({
       name: `#${p.number} · ${p.title}`,
+      title: p.title,
       condition: { type: "pr", number: p.number },
     })),
     task: tasks.map((t) => ({
       name: t.title,
+      title: t.title,
       condition: { type: "task", id: t.id },
     })),
   };
@@ -141,7 +144,7 @@ export function useSchedule({
   const options = awaitable[condition.type];
   const awaited = options.find(
     (o) => conditionItem(o.condition) === condition.item,
-  )?.condition;
+  );
   return {
     fixed: !!plan,
     plannable,
@@ -302,7 +305,7 @@ export function PlanDetails({
   plan: Plan;
   planning: Planning;
 }) {
-  const { data, finish, go, show } = useDucky();
+  const { data, show } = useDucky();
   const { busy } = planning;
   const paused = !!data.plans?.paused;
   const project = projectFor(planEntry(plan), data);
@@ -352,15 +355,13 @@ export function PlanDetails({
           <button
             className="secondary"
             disabled={busy || !project}
-            onClick={() => {
-              // The project page holds the tasks that the form needs.
-              go("Projects", project!.id);
-              finish({
+            onClick={() =>
+              show({
                 kind: "launch",
                 profile: request.taskId ? undefined : request.profile,
                 plan,
-              });
-            }}
+              })
+            }
           >
             Change
           </button>

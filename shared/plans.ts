@@ -12,13 +12,20 @@ export const canPlan = (profile: ProfileId) =>
 
 export const planItem = (id: string) => "Plan:" + id;
 
-export function conditionLabel(condition: Condition, awaited: string) {
+function eventOf(condition: Condition, awaited: string) {
   switch (condition.type) {
     case "agent":
-      return `When the agent “${awaited}” finishes`;
+      return `the agent “${awaited}” finishes`;
     case "pr":
-      return `When #${condition.number} “${awaited}” is merged`;
+      return `#${condition.number} “${awaited}” is merged`;
     case "task":
-      return `When the task “${awaited}” is completed`;
+      return `the task “${awaited}” is completed`;
   }
 }
+
+export const conditionLabel = (condition: Condition, awaited: string) =>
+  "When " + eventOf(condition, awaited);
+
+// For a notice, which is short, so the number of a pull request is enough.
+export const startLabel = (condition: Condition, awaited: string) =>
+  `It starts when ${condition.type === "pr" ? `#${condition.number} is merged` : eventOf(condition, awaited)}.`;
