@@ -8,7 +8,6 @@ import {
   launchPrompt,
   worktreeReasons,
 } from "../shared/launch.ts";
-import { noRoom } from "../shared/plans.ts";
 import {
   type ApprovedLaunch,
   type LaunchRequest,
@@ -136,7 +135,10 @@ for (const tool of tools)
     }
     await w.observe();
     // The other agent has a place until it ends. The author has none any more.
-    assert.equal(await noteOfRun(w, request), noRoom);
+    assert.equal(
+      await noteOfRun(w, request),
+      "3 of 3 agents are running on this Mac.",
+    );
     w.end(w.agent(other.requestId));
     await w.observe();
     const { headRefOid } = w.state.pull!;

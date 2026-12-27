@@ -12,7 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { type ComponentProps } from "react";
-import { noRoom, pausedNote } from "../../shared/plans.ts";
+import { pausedNote } from "../../shared/plans.ts";
 import { conflictLimit } from "../../shared/schema/launch.ts";
 import {
   author,
@@ -34,6 +34,7 @@ import { pageHash, projectHash } from "../lib/navigation.ts";
 import { projectFor, runEntry, runOf, type Entry } from "../lib/work.ts";
 import { resumeOf, useWorkflowChange } from "../lib/workflows.ts";
 import { BotTag } from "./BotTag.tsx";
+import { LimitLink } from "./Limits.tsx";
 import { Status } from "./ui.tsx";
 import { NotShared, worktreeName } from "./WorktreeName.tsx";
 
@@ -60,7 +61,7 @@ function stateOf(run: ShownRun, { id, review }: ShownRun["steps"][number]) {
   if (review && ["now", "stopped"].includes(became)) {
     if (review !== "waiting") return reviews[review];
     if (state.kind === "waiting")
-      return state.note === noRoom
+      return ["mac", "project"].includes(state.queue?.by ?? "")
         ? { ...reviews.waiting, label: "Waiting for room" }
         : reviews.waiting;
   }
@@ -185,7 +186,12 @@ function Run({ run, source }: { run: ShownRun; source?: Entry }) {
       <h3>Workflow</h3>
       <Status tone={tone}>{label}</Status>
       {detail && !(paused && detail === pausedNote) && (
-        <p className={state.kind === "ready" ? undefined : tone}>{detail}</p>
+        <p className={state.kind === "ready" ? undefined : tone}>
+          {detail}{" "}
+          {state.kind === "waiting" && (
+            <LimitLink queue={state.queue} projectId={run.projectId} />
+          )}
+        </p>
       )}
       {paused && (
         <p className="waiting">
@@ -301,7 +307,7 @@ export function RunDetails({ run }: { run: ShownRun }) {
         <button
           className="secondary"
           onClick={() => {
-            location.hash = projectHash(project.id, run.taskId);
+            location.hash = projectHash(project.id, { taskId: run.taskId });
           }}
         >
           <ListChecks />

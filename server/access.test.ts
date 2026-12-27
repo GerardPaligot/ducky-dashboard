@@ -4,7 +4,11 @@ import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createServer, request, type Server } from "node:http";
-import { instructionLimit, promptLimit } from "../shared/schema/launch.ts";
+import {
+  instructionLimit,
+  promptLimit,
+  type ApprovedLaunch,
+} from "../shared/schema/launch.ts";
 import { admit } from "./access.ts";
 import { ok, type Route } from "./route.ts";
 import { createDucky } from "./server.ts";
@@ -200,18 +204,75 @@ test("Every route checks the address and the origin, and every change its body",
     });
     assert.equal(error, noToken, name(route));
     assert.equal(await status({ "content-type": "text/plain" }), 415);
-    assert.equal(await status({}, '"' + "a".repeat(131_072) + '"'), 413);
+    const longest = route.path === pairing ? 131_072 : 1_048_576;
+    const quoted = (length: number) => '"' + "a".repeat(length - 2) + '"';
+    assert.equal(await status({}, quoted(longest + 1)), 413, name(route));
+    assert.notEqual(await status({}, quoted(longest)), 413, name(route));
     assert.equal(await status({}, "{"), 400);
   }
 });
 
-test("A launch can hold the longest prompts of its next steps", async (t) => {
-  const { routes, send, token } = await start(t);
-  const route = routes.find((r) => r.path === "/api/launch")!;
-  const longest = 4 * promptLimit.project + 4 * instructionLimit.project;
+test("Each start can hold ten reviewers with the longest prompts and instructions", async (t) => {
+  const { pair, send, token } = await start(t);
+  const headers = { mac: token, device: { ...token, ...(await pair()) } };
   // A line break takes two characters in JSON.
-  const body = JSON.stringify("\n".repeat(longest));
-  assert.equal((await send("mac", route, token, body)).status, 400);
+  const prompt = "\n".repeat(promptLimit.project);
+  const instructions = "\n".repeat(instructionLimit.project);
+  const id = () => crypto.randomUUID();
+  const projectId = id();
+  const step = (): ApprovedLaunch => ({
+    ...{ requestId: id(), projectId, taskId: "example/app#1" },
+    ...{ orchestrator: "paseo", provider: "codex", account: "codex" },
+    ...{ profile: "reviewer", bot: { id: id(), instructions } },
+    ...{ instructions, prompt },
+  });
+  const { requestId: _, ...solving } = step();
+  const request: ApprovedLaunch = {
+    ...{ ...step(), profile: "auto" },
+    workflow: {
+      open: { requestId: id(), prompt },
+      review: Array.from({ length: 10 }, step),
+      fix: step(),
+      conflicts: { ...solving, requestIds: [id(), id(), id()] },
+    },
+  };
+  // The design adds its own prompt and format.
+  const design = {
+    ...{ ...step(), profile: "architect" },
+    design: { kind: "write", format: "a".repeat(promptLimit.project) },
+  };
+  const condition = { type: "pr", number: 7 };
+  const bodies = {
+    launch: request,
+    plans: { type: "create", request, condition },
+    designs: {
+      ...{ type: "start", request: design },
+      build: { ...request, design: { kind: "follow" } },
+    },
+  };
+  for (const [path, body] of Object.entries(bodies))
+    for (const from of ["mac", "device"] as const) {
+      const { status, error } = await send(
+        from,
+        { method: "POST", path: "/api/" + path },
+        headers[from],
+        JSON.stringify(body),
+      );
+      // Everything was read, and there is no such project.
+      assert.equal(status, 404, `${path} ${from} ${error}`);
+      assert.match(error!, /project is not linked/, path);
+    }
+});
+
+test("A paired device can change a limit", async (t) => {
+  const { send, token, pair } = await start(t);
+  const { status } = await send(
+    "device",
+    { method: "POST", path: "/api/limits" },
+    { ...token, ...(await pair()) },
+    JSON.stringify({ type: "mac", running: "none" }),
+  );
+  assert.equal(status, 200);
 });
 
 test("Only these routes have rules of their own", async (t) => {

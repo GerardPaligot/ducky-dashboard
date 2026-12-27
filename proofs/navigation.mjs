@@ -29,6 +29,7 @@ await proveDemo(async (demo) => {
     "ANRs",
     "Agents",
     "Devices",
+    "Settings",
     "Updates",
   ];
   assert.deepEqual(await names(nav), pages);
@@ -42,12 +43,7 @@ await proveDemo(async (demo) => {
   await page.keyboard.press("Control+k");
   const jump = page.getByRole("dialog");
   await jump.getByText("Projects", { exact: true }).waitFor();
-  for (const name of [
-    "Attention",
-    "Connections",
-    "Local projects",
-    "Settings",
-  ]) {
+  for (const name of ["Attention", "Connections", "Local projects"]) {
     assert.equal(await jump.getByText(name, { exact: true }).count(), 0);
   }
   await page.keyboard.press("Escape");

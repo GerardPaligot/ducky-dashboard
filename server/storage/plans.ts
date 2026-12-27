@@ -1,6 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import { plan, type Plan, type PlanState } from "../../shared/schema/plans.ts";
+import { raiseForReviewers } from "./format.ts";
 
 // A table of its own, because an older release cannot write in one that changed.
 const reasonTable = `
@@ -46,6 +47,7 @@ export function openPlans(path: string) {
       db.exec("BEGIN IMMEDIATE");
       try {
         if (replaces) db.prepare("DELETE FROM plans WHERE id=?").run(replaces);
+        raiseForReviewers(db, value.request.workflow?.review);
         db.prepare("INSERT INTO plans VALUES (?,?)").run(
           value.id,
           JSON.stringify(value),

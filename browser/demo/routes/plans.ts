@@ -1,82 +1,11 @@
-import { planItem, planLimits } from "../../../shared/plans.ts";
 import { repositoryOf } from "../../../shared/links.ts";
-import {
-  type Plan,
-  type PlanRequest,
-  type PlanState,
-} from "../../../shared/schema/plans.ts";
+import { type Plan, type PlanRequest } from "../../../shared/schema/plans.ts";
 import { type Snapshot } from "../../../shared/schema/snapshot.ts";
 import { ago } from "../data/basics.ts";
 import { shortcuts } from "../data/tasks.ts";
 import { type Call, type Route } from "../route.ts";
 import { change, read } from "../state.ts";
-import { startAgent } from "./launch.ts";
-
-// The plans whose condition was met in this demo.
-const met = new Set<string>();
-
-const startPlan = (data: Snapshot, plan: Plan): Snapshot => ({
-  ...startAgent(data, plan.request),
-  plans: {
-    ...data.plans!,
-    list: data.plans!.list.filter((p) => p.id !== plan.id),
-  },
-});
-
-// Does what the server does every minute.
-export function settle(data: Snapshot): Snapshot {
-  let next = data;
-  for (const plan of data.plans?.list ?? []) {
-    if (plan.state.kind !== "waiting") continue;
-    const { condition } = plan;
-    const mark = (state: PlanState) => {
-      const list = next.plans!.list.map((p) =>
-        p.id === plan.id ? { ...p, state } : p,
-      );
-      next = { ...next, plans: { ...next.plans!, list } };
-    };
-    const agent =
-      condition.type === "agent" &&
-      next.agents.find((a) => a.id === condition.id);
-    const running = next.assignments?.filter(
-      (a) =>
-        a.planned &&
-        next.agents.some((x) => x.id === a.agentId && x.status === "running"),
-    ).length;
-    if (agent && agent.stage === "Stopped")
-      mark({
-        kind: "stopped",
-        reason: "The agent it waited for was stopped.",
-      });
-    else if (!met.has(plan.id)) continue;
-    else if (next.plans!.paused)
-      mark({ kind: "waiting", note: "Planned starts are paused." });
-    else if (running && running >= planLimits.running)
-      mark({
-        kind: "waiting",
-        note: `${planLimits.running} planned agents are running.`,
-      });
-    else {
-      next = startPlan(next, plan);
-      const [started, ...others] = next.assignments!;
-      next = {
-        ...next,
-        assignments: [{ ...started, planned: true }, ...others],
-        activity: [
-          {
-            id: Date.now(),
-            at: ago(0),
-            kind: "plan-started",
-            item: planItem(plan.id),
-            title: plan.title,
-          },
-          ...(next.activity ?? []),
-        ],
-      };
-    }
-  }
-  return next;
-}
+import { settle, startPlan } from "../starts.ts";
 
 // The owner makes the condition of a plan true, which only the demo offers.
 export const meetCondition = (id: string) =>
@@ -84,9 +13,14 @@ export const meetCondition = (id: string) =>
     const plan = data.plans?.list.find((p) => p.id === id);
     if (!plan) return data;
     const { condition } = plan;
-    met.add(id);
+    const list = data.plans!.list.map((p): Plan =>
+      p.id === id
+        ? { ...p, state: { kind: "waiting", queue: { since: ago(0) } } }
+        : p,
+    );
     return settle({
       ...data,
+      plans: { ...data.plans!, list },
       agents: data.agents.map((a) =>
         condition.type === "agent" && a.id === condition.id
           ? {

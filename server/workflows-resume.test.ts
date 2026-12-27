@@ -285,7 +285,7 @@ test("Resume waits while three agents work", async (t) => {
   await w.observe();
   const { state } = await w.run(id);
   assert.ok(state.kind === "waiting", JSON.stringify(state));
-  assert.match(state.note!, /3 agents that Ducky started/);
+  assert.match(state.note!, /^3 of 3 agents are running on this Mac\.$/);
   assert.equal(w.state.started.length, length);
   w.end(w.agent(others[0].requestId));
   w.pass(3);

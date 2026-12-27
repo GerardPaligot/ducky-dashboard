@@ -29,7 +29,13 @@ export function ProjectDetail({
   data: Snapshot;
   open: Open;
 }) {
-  const [tab, setTab] = useState("Overview");
+  const { data: overview, onWorkflow, showWorkflow } = useDucky();
+  const [other, setOther] = useState("Overview");
+  const tab = onWorkflow ? "Workflow" : other;
+  function setTab(name: string) {
+    showWorkflow(name === "Workflow");
+    if (name !== "Workflow") setOther(name);
+  }
   const filter = useFilter();
   const worktreeFilter = useFilter();
   const checkouts = useProjectWorktrees(project, tab === "Worktrees");
@@ -41,7 +47,6 @@ export function ProjectDetail({
   const attention = queue(data);
   const recent = events(data);
   const leftOut = data.overlaps?.leftOut[project.id];
-  const { data: overview } = useDucky();
   const tabs = [
     ["Overview", undefined],
     ["Attention", attention.length],

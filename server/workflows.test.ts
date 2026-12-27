@@ -1129,7 +1129,7 @@ test("Three agents run without a click, planned ones and messages included", asy
   await w.observe();
   const { state } = await w.run(third.requestId);
   assert.ok(state.kind === "waiting");
-  assert.match(state.note!, /3 agents that Ducky started/);
+  assert.match(state.note!, /^3 of 3 agents are running on this Mac\.$/);
 });
 
 test("A crash between a step and its answer never starts it again", async (t) => {

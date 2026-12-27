@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { later } from "./page.mjs";
 
 // The contrast of an element with what is behind it, for its text or its lines.
 export const contrast = (target) =>
@@ -69,4 +70,24 @@ export const viewsOf = ({ page, dialog, shot, narrow, wide, fits }) =>
       await shot(name + "-mobile-" + value);
       await wide();
     }
+  };
+
+// The same for a part of a page, in both themes, and on a phone.
+export const areaViewsOf =
+  ({ page, narrow, wide, fits, shot }) =>
+  async (title, area, at = area) => {
+    const show = () =>
+      at.first().evaluate((el) => el.scrollIntoView({ block: "center" }));
+    // A notice would cover the view.
+    await later(page.locator(".toast"), { state: "hidden" });
+    await show();
+    await shot(title + "-dark");
+    await useTheme(page, "light");
+    await shot(title + "-light");
+    await useTheme(page, "dark");
+    await narrow();
+    await show();
+    assert(await fits(area), title);
+    await shot(title + "-phone");
+    await wide();
   };

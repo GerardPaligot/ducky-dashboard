@@ -44,6 +44,14 @@ export interface Admitted {
   value: unknown;
 }
 
+// How many characters the body of a change can have. A launch holds the prompts of its
+// next steps, with ten reviewers and the instructions of each bot. The gateway accepts
+// no more either.
+const longestBody = 1_048_576;
+
+// For a device that is not paired yet.
+const longestFromNewcomer = 131_072;
+
 // Every check of a request happens here, before its route runs.
 export async function admit(
   req: IncomingMessage,
@@ -90,12 +98,13 @@ export async function admit(
     return refuse(403, "Refresh the dashboard and try again.");
   if (req.headers["content-type"]?.split(";")[0] !== "application/json")
     return refuse(415, "Expected JSON.");
+  const longest =
+    access?.only === "newcomer" ? longestFromNewcomer : longestBody;
   let body = "";
   req.setEncoding("utf8");
   for await (const part of req) {
     body += part;
-    // A launch can hold four prompts, with the instructions of their bots.
-    if (body.length > 131_072) return refuse(413, "Shorten the instruction.");
+    if (body.length > longest) return refuse(413, "Shorten the instruction.");
   }
   try {
     return { url, route, params, device, value: JSON.parse(body) };

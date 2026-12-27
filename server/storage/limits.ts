@@ -1,0 +1,53 @@
+import { DatabaseSync } from "node:sqlite";
+import { z } from "zod";
+import { firstLimits, limitsOf, withLimit } from "../../shared/limits.ts";
+import {
+  limits,
+  type LimitRequest,
+  type Limits,
+} from "../../shared/schema/limits.ts";
+
+const recordOf = (row: Record<string, unknown>): unknown =>
+  JSON.parse(z.string().parse(row.record));
+
+// How many agents work at the same time, and how many bots review. In tables of their
+// own, because an older release cannot read a workflow with another field.
+export function openLimits(path: string) {
+  const db = new DatabaseSync(path);
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS macLimit (
+      id INTEGER PRIMARY KEY CHECK (id = 1), record TEXT NOT NULL
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS projectLimits (
+      sourceId TEXT PRIMARY KEY, record TEXT NOT NULL
+    ) STRICT;
+  `);
+  const get = (): Limits => {
+    const mac = db.prepare("SELECT record FROM macLimit").get();
+    return limits.parse({
+      running: mac ? recordOf(mac) : firstLimits.running,
+      projects: db
+        .prepare("SELECT record FROM projectLimits ORDER BY rowid")
+        .all()
+        .map(recordOf),
+    });
+  };
+  return {
+    get,
+    save(request: LimitRequest) {
+      const next = withLimit(get(), request);
+      if (request.type === "mac")
+        db.prepare("INSERT OR REPLACE INTO macLimit VALUES (1,?)").run(
+          JSON.stringify(next.running),
+        );
+      else
+        db.prepare("INSERT OR REPLACE INTO projectLimits VALUES (?,?)").run(
+          request.sourceId,
+          JSON.stringify(limitsOf(next, request.sourceId)),
+        );
+    },
+    close: () => db.close(),
+  };
+}
+
+export type LimitStore = ReturnType<typeof openLimits>;

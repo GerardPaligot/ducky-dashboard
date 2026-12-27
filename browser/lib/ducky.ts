@@ -11,6 +11,9 @@ import { type Worktrees } from "./worktrees.ts";
 export interface Ducky extends Omit<Snapshots, "live"> {
   // Moves to a page, or to a project.
   go(page: Page, projectId?: string): void;
+  // Whether the project on screen shows its workflow, the only tab with an address.
+  onWorkflow: boolean;
+  showWorkflow(on: boolean): void;
   // Shows an item: a task of the project on screen has an address there.
   open: Open;
   // Shows another dialog, or none. It waits for the request of the current one.

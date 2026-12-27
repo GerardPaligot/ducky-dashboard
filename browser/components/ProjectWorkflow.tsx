@@ -2,6 +2,7 @@ import { Plus, X } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
 import { reviewsArchitecture } from "../../shared/architecture.ts";
 import { botsOf } from "../../shared/bots.ts";
+import { limitsOf } from "../../shared/limits.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
 import { profileOf } from "../../shared/schema/profiles.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
@@ -22,9 +23,11 @@ import {
   type Trigger,
 } from "../../shared/workflows.ts";
 import { useDucky } from "../lib/ducky.ts";
+import { useLimitChange } from "../lib/limits.ts";
 import { useWorkflowChange } from "../lib/workflows.ts";
 import { MissingBot } from "./BotChoice.tsx";
 import { BotTag } from "./BotTag.tsx";
+import { ProjectLimits } from "./Limits.tsx";
 
 // Which bot continues when another one finishes.
 export function ProjectWorkflow({
@@ -38,10 +41,13 @@ export function ProjectWorkflow({
   const { sourceId } = project;
   const bots = botsOf(data.bots, sourceId);
   const { act, error, saving } = useWorkflowChange();
+  const limiting = useLimitChange();
+  const { reviewers: most } = limitsOf(limiting.limits, sourceId);
   const [dragged, setDragged] = useState<Bot>();
   const [over, setOver] = useState<TriggerId>();
   const adding = useRef<HTMLSelectElement>(null);
-  const [refusal, setRefusal] = useState<{ id: TriggerId; reason: string }>();
+  // The bot that a trigger refused. It can fit after another change.
+  const [refusal, setRefusal] = useState<{ id: TriggerId; bot: Bot }>();
   const saved = saving ?? workflowOf(data.workflows?.saved, sourceId);
   const reviewers = botsAt("review", saved, bots);
   const only = (id: "fix" | "conflicts") =>
@@ -61,7 +67,7 @@ export function ProjectWorkflow({
   };
   const refuses = (id: TriggerId, bot: Bot) =>
     misfit(id, bot) ??
-    (id === "review" ? noPlace(id, bot, reviewers) : undefined);
+    (id === "review" ? noPlace(id, bot, reviewers, most) : undefined);
   const put = (id: TriggerId, bot: Bot) =>
     save(
       id === "review"
@@ -69,8 +75,7 @@ export function ProjectWorkflow({
         : { [id]: bot.id },
     );
   function drop(id: TriggerId) {
-    const reason = dragged && refuses(id, dragged);
-    if (reason) setRefusal({ id, reason });
+    if (dragged && refuses(id, dragged)) setRefusal({ id, bot: dragged });
     else if (dragged) put(id, dragged);
     setDragged(undefined);
     setOver(undefined);
@@ -88,6 +93,7 @@ export function ProjectWorkflow({
           <Plus />
           Create bots
         </button>
+        <ProjectLimits sourceId={sourceId} change={limiting} />
       </section>
     );
   // Why a trigger does nothing, or needs something.
@@ -139,10 +145,11 @@ export function ProjectWorkflow({
     }
     return null;
   }
-  function slotOf({ id, title, jobs, author: byAuthor, most }: Trigger) {
-    const several = most > 1;
+  function slotOf({ id, title, jobs, author: byAuthor, several }: Trigger) {
     const chosen = id === "review" ? undefined : workflow[id];
     const here = botsAt(id, workflow, bots);
+    const full = several && here.length >= most;
+    const refused = refusal?.id === id && refuses(id, refusal.bot);
     const target = dragged && (refuses(id, dragged) ? "misfit" : "fit");
     // The bots that the menu offers.
     const offered = bots.filter((b) =>
@@ -215,8 +222,8 @@ export function ProjectWorkflow({
             >
               {/* It stays without a choice too, so that the keyboard keeps its place. */}
               <option value="">
-                {here.length >= most
-                  ? `At most ${most} bots`
+                {full
+                  ? "Full"
                   : offered.length
                     ? "Choose a bot"
                     : "No other bot fits"}
@@ -252,13 +259,18 @@ export function ProjectWorkflow({
         )}
         <small>
           It takes {byAuthor && "the bot that wrote the code, or "}
-          {several ? `up to ${most} bots` : "a bot"} with the job{" "}
+          {several && most > 1 ? `up to ${most} bots` : "a bot"} with the job{" "}
           {jobNames(jobs)}.
-          {several && " They start together, and Ducky waits for all of them."}
+          {several &&
+            " They start together, or in groups when there is not enough room, and Ducky waits for all of them."}
         </small>
-        {refusal?.id === id && (
+        {/* Any other bot gets this answer. */}
+        {full && !refused && (
+          <p>{noPlace(id, { ...here[0], id: "" }, here, most)}</p>
+        )}
+        {refused && (
           <p role="alert" className="failed">
-            {refusal.reason}
+            {refused}
           </p>
         )}
         {noteOf(id)}
@@ -296,6 +308,11 @@ export function ProjectWorkflow({
           {error.message}
         </p>
       )}
+      <ProjectLimits
+        sourceId={sourceId}
+        reviewing={reviewers.length}
+        change={limiting}
+      />
       <div className="workflow">
         <div>
           <ol>

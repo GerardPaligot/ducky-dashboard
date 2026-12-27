@@ -20,6 +20,7 @@ let data: Snapshot = {
   bots: [...bots, ...recipes.bots],
   errors: {},
   issues,
+  limits: recipes.limits,
   plans,
   projects: [...projects, recipes.project],
   prs: [...prs, ...recipes.prs],

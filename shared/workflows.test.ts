@@ -264,15 +264,24 @@ test("What was saved with one reviewer still has it", () => {
   );
 });
 
-test("A trigger takes three reviewers, each one once", () => {
-  const bots = [2, 5, 6, 7].map((n) => bot(n, "reviewer"));
-  assert.equal(noPlace("review", bots[2], bots.slice(0, 2)), undefined);
-  assert.match(noPlace("review", bots[1], bots.slice(0, 2))!, /already in/);
-  assert.match(noPlace("review", bots[3], bots.slice(0, 3))!, /at most 3 bots/);
+test("A trigger takes as many reviewers as its project allows, each one once", () => {
+  const bots = Array.from({ length: 11 }, (_, n) => bot(n + 2, "reviewer"));
+  const why = (n: number, chosen: number, most: number) =>
+    noPlace("review", bots[n], bots.slice(0, chosen), most);
+  assert.equal(why(2, 2, 3), undefined);
+  assert.match(why(1, 2, 3)!, /already in/);
+  assert.match(
+    why(3, 3, 3)!,
+    /is full, because “Reviewers for one pull request” is 3\./,
+  );
+  assert.match(why(3, 3, 3)!, /choose a higher number/);
+  // There is no higher number.
+  assert.match(why(10, 10, 10)!, /Remove a bot first\.$/);
+  assert.equal(why(3, 3, 4), undefined);
   const review = bots.map((b) => b.id);
   const accepts = (value: string[]) =>
     workflowSchema.safeParse(saved({ review: value })).success;
-  assert.ok(accepts(review.slice(0, 3)));
+  assert.ok(accepts(review.slice(0, 10)));
   assert.equal(accepts(review), false);
   assert.equal(accepts([review[0], review[0]]), false);
 });

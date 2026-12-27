@@ -2,9 +2,9 @@
 
 Keep the local port private. The live dashboard shows work data and can control local agents. Open it at the exact address <http://127.0.0.1:4179/>, because Ducky refuses other names. The [demo](http://127.0.0.1:4179/?demo) uses synthetic data and simulated actions.
 
-## Settings
+## Settings in `.env`
 
-Put these in `.env`, then restart Ducky. Variables set in the shell win.
+Put these in `.env`, then restart Ducky. Variables set in the shell win. How many agents run at the same time is not here. You choose it [in the page](#choose-how-many-agents-run-at-the-same-time).
 
 | Variable                | Meaning                                                                           |
 | ----------------------- | --------------------------------------------------------------------------------- |
@@ -311,7 +311,7 @@ You then stay on the page where you were, and a message says what the agent wait
 
 To find the planned agents, open **Overview** in the menu of Ducky. The tab **Overview** of a project shows only those that did not start, under **Needs attention**. Select one to see its settings and its prompt. You can start it now, change it or cancel it. A change also leaves you on the same page. Ten can be planned.
 
-Ducky checks the conditions every minute while your Mac is awake, even without an open page. It first gets the default branch from GitHub, so the new worktree has the latest merge. Then it starts the agent with the account, model, reasoning and prompt that you approved. At most three agents started this way run at the same time. One that waits for your input counts.
+Ducky checks the conditions every minute while your Mac is awake, even without an open page. It first gets the default branch from GitHub, so the new worktree has the latest merge. Then it starts the agent with the account, model, reasoning and prompt that you approved. An agent also waits when [too many agents run at the same time](#choose-how-many-agents-run-at-the-same-time). Its card then says which limit it is, and links to the setting.
 
 If GitHub, Asana, Paseo or Orca does not answer, the agent waits and its card says what Ducky cannot check. The same applies when Ducky cannot read every related task whose ID is in the prompt. In these cases it does not start and moves to **Needs attention** with the reason:
 
@@ -400,7 +400,7 @@ Ducky reads the pull request again before it sends. If it has a new commit or ot
 A workflow says once which bot continues when another one finishes. A task then goes from its start to a reviewed and fixed pull request without messages from you. Try the [sample project](http://127.0.0.1:4179/?demo#projects/recipes).
 
 1. Open a project and choose **Workflow**. Drag a bot to a trigger, or choose it in the menu of the trigger.
-   - **A pull request opens** takes up to three bots with the job **Review a pull request**, **Review performance**, **Simplify a pull request**, **Review the architecture** or **Test a pull request**, for example one for correctness, one for performance and one that uses the product. Add each one, and remove it with its **×**. Two bots can have the same job, because their instructions can differ. The same bot cannot be there twice. A bot that [reviews the architecture](#review-the-architecture) starts only for a task with a design, unless you choose otherwise when you start the task.
+   - **A pull request opens** takes up to six bots at first, or [another number that you choose](#choose-how-many-bots-review-a-pull-request), with the job **Review a pull request**, **Review performance**, **Simplify a pull request**, **Review the architecture** or **Test a pull request**, for example one for correctness, one for performance and one that uses the product. Add each one, and remove it with its **×**. Two bots can have the same job, because their instructions can differ. The same bot cannot be there twice. A bot that [reviews the architecture](#review-the-architecture) starts only for a task with a design, unless you choose otherwise when you start the task.
    - **A review has findings** takes **The bot that wrote the code**, or a bot that addresses feedback. It needs a reviewer that can [post its findings on GitHub](#post-the-review-on-github). The page names those that cannot.
    - **A pull request has conflicts** takes **The bot that wrote the code**, or a bot with the job **Fix conflicts**. It is not a step, because conflicts can come at any time. It is empty at first.
    - An empty trigger starts nothing.
@@ -413,7 +413,7 @@ The task shows its steps, the step it is at and what it waits for. The steps con
 
 - The review starts when the pull request of this task opens, also when you open it by hand. A draft waits until it is ready for review.
 - If you started with a design and approved none, for example because the builder started without one, a bot that reviews the architecture is left out. It stays if you selected it yourself.
-- All the reviewers start together on the same commit. Those that only read the code [share the worktree of the pull request](#where-the-reviewers-of-a-workflow-work) when they can. If there is no room for all of them, the others start later. The task shows if each one waits, works, finished or failed. They do not see the comments of each other, so two can report the same problem.
+- All the reviewers start together on the same commit. Those that only read the code [share the worktree of the pull request](#where-the-reviewers-of-a-workflow-work) when they can. If there is [no room](#choose-how-many-agents-run-at-the-same-time) for all of them, the others start later. The task shows if each one waits, works, finished or failed. They do not see the comments of each other, so two can report the same problem.
 - When every reviewer has finished, Ducky sends all the findings once, in one message. The findings of a reviewer that does not post on GitHub are not sent. The task says that they are in the answer of its agent.
 - After the fix, the task is ready for you, with the number of findings that stay open. Ducky never starts a second round and never merges.
 - You receive one notification, when the task is ready or when the workflow stops. An agent that finished does not need you while the next step can start.
@@ -422,7 +422,7 @@ The task shows its steps, the step it is at and what it waits for. The steps con
 - If Git gives no address for the project, or another one than the linked one, the workflow [waits](#when-a-tool-does-not-answer) too. It also waits if the workspace of the project is not found, or if two projects have the same name. Then it continues from the same step by itself.
 - **Stop the workflow** ends it for one task, also when the task is ready. The agents that are working continue. If several reviewers work, you receive one notification, when the last one has finished. **Dismiss** only takes a ready task out of **Needs attention**. Ducky still watches its pull request for conflicts.
 - A change of the workflow or of a bot applies to the next tasks. If you delete a bot, it leaves its trigger, which can then be empty.
-- At most three agents that Ducky starts by itself run at the same time, planned ones included. **Start planned agents** in [Agents](http://127.0.0.1:4179/#agents) also pauses every workflow. While it is off, a task whose next step starts by itself says so, and links to the switch.
+- When [too many agents run at the same time](#choose-how-many-agents-run-at-the-same-time), the next step waits. The task says which limit it is, and links to the setting. **Start planned agents** in [Agents](http://127.0.0.1:4179/#agents) also pauses every workflow. While it is off, a task whose next step starts by itself says so, and links to the switch.
 - The workflow acts only on a task that you started with **Then the team continues** on, and only on its own pull request.
 
 **Resume** continues a workflow that stopped. It is in the task and on its card in the **Attention** tab of its project, also on a paired device. Try it with **Keep the screen on while cooking** in the [sample project](http://127.0.0.1:4179/?demo#projects/recipes).
@@ -432,7 +432,7 @@ The task shows its steps, the step it is at and what it waits for. The steps con
 - After [a restore where Ducky cannot tell](#workflows-and-planned-agents-after-a-return-or-a-restore) if a step started, **Resume** asks first. It names the steps that may run twice, and says where to check. For a message, look at the conversation of the agent that wrote the code, and at the pull request. For a review, look for agents that already review the pull request, and for their comments.
 - If you did the step yourself since, for example with **Review PR**, Ducky uses the result: the pull request that you opened, the findings of your review, or your fix. If it cannot, for example because the pull request has newer commits than your review, it says so.
 - With several reviewers, those that finished or still work are kept, and the others start. If you started a review yourself since, it stands for the reviewers that failed, that did not start or that read an older commit. Ducky still waits for all of them before it sends the findings.
-- The limits stay the same: the switch of the project for conflicts, **Start planned agents**, three agents at the same time, three fixes of conflicts and 14 days.
+- The limits stay the same: the switch of the project for conflicts, **Start planned agents**, [the agents at the same time](#choose-how-many-agents-run-at-the-same-time), three fixes of conflicts and 14 days.
 - There is no **Resume** when the pull request is merged or closed, when you stopped or dismissed the workflow, or when a newer agent took the task.
 
 If the workflow has a bot for conflicts, the pull request is watched from the moment it opens until it is merged or closed, also after 14 days and after the task is ready:
@@ -443,6 +443,30 @@ If the workflow has a bot for conflicts, the pull request is watched from the mo
 - Ducky starts it at most three times for one pull request, and never twice for the same commits of the pull request and the base branch.
 - Ducky does not start it while an agent that you asked for solves the conflicts, while another agent works on the branch, for a draft, or for a pull request that builds on another one.
 - If you turn off the workflow of the project, or **Start planned agents**, no new fix starts, also for a task that already started. The conflicts then need you as before.
+
+### Choose how many agents run at the same time
+
+This limit is for the agents that Ducky starts by itself: the steps of the workflows and the planned agents. An agent that waits for your input counts, and so does one whose tool does not answer. An agent that you start with a click never waits and never counts.
+
+- **For the whole Mac**, open [Settings](http://127.0.0.1:4179/#settings) and choose **Agents at the same time**, from 1 to 20 or **No limit**. It is 3 until you change it. Several agents at the same time can make the Mac slow. [Agents](http://127.0.0.1:4179/#agents) shows the value next to **Start planned agents**.
+- **For one project**, open the project, choose **Workflow**, then **Agents at the same time**. **Same as the Mac** is the first value. The limit applies to the planned agents of the project too, also when its workflow is off. If it is higher than the limit of the Mac, the limit of the Mac applies, and the page says so.
+
+When several starts wait, the one that has waited the longest goes first, in all the projects together. A start that waits only for the limit of its project does not hold back the other projects.
+
+A new value applies at the next check, at most a minute later, without a restart. A lower value stops no agent. Ducky then starts nothing new until there is room. You can also change it from a paired device.
+
+A task that waits says why, for example **2 of 2 agents are running in this project**. Choose **Change this limit** there to open the setting. Try it with **Set a timer for each step** in the [sample project](http://127.0.0.1:4179/?demo#projects/recipes).
+
+### Choose how many bots review a pull request
+
+Open a project, choose **Workflow**, then **Reviewers for one pull request**, from 1 to 10. It is 6 until you change it.
+
+- When **A pull request opens** has this number of bots, it is full. Remove a bot, or choose a higher number.
+- You cannot choose a number below the bots that are there. The menu says how many to remove first.
+- A new number applies to the next tasks. A workflow that already runs, and a planned agent, keep the reviewers that you approved.
+- This number and **Agents at the same time** are two settings. Six reviewers with room for three agents start in two groups. Ducky still sends the findings of all of them once.
+
+Two projects with the same checkout share both settings, as they share their bots and their workflow.
 
 ### Where the reviewers of a workflow work
 

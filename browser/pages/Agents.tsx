@@ -15,7 +15,7 @@ function Agents() {
   const [preferred, setPreferred] = useState(defaultOrchestrator);
   return (
     <>
-      <div className="panel default-orchestrator">
+      <div className="panel setting">
         <OrchestratorSelect
           label="Default orchestrator"
           options={orchestratorId.options}

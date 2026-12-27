@@ -140,7 +140,7 @@ await proveDemo(async (demo) => {
   await openPlan("Let people edit shortcuts");
   await button("Simulate: condition met").click();
   await waiting
-    .getByText("Planned starts are paused.", { exact: true })
+    .getByText("Planned starts are paused on the Agents page.")
     .waitFor();
   assert.equal(await agentRow("Implement a task").count(), 0);
   await shot("paused-dark");
