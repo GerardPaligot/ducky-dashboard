@@ -55,7 +55,11 @@ export function Sidebar({
         !!errors[id] ||
         data.projects?.some((p) => taskErrors[p.tasks.tracker] === id)
       );
-    if (["backup", "findings", "githubAccount", "health"].includes(id))
+    if (
+      ["backup", "findings", "githubAccount", "health", "screenshots"].includes(
+        id,
+      )
+    )
       return !!errors[id as keyof typeof errors];
     const tool = orchestratorId.safeParse(id).data;
     return (
