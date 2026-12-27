@@ -20,6 +20,75 @@
   font-size: 12px;
   border-bottom: 1px solid var(--stroke);
 }
+.plan-card {
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+  border: 1px dashed var(--picture, var(--mid));
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.plan-card.urgent {
+  border: 1px solid var(--orange);
+}
+.popup .plan-card p {
+  margin: 0;
+}
+.plan-card p a {
+  display: inline;
+  margin: 0;
+  text-decoration: underline;
+}
+.plan-card .inline-action,
+.starts-after .inline-action {
+  padding: 0;
+  text-decoration: underline;
+}
+.plan-who {
+  display: flex;
+  gap: 12px;
+}
+.plan-who > div {
+  min-width: 0;
+}
+.plan-who > div > b {
+  font-weight: 560;
+}
+.afterwards,
+.afterwards ol,
+.afterwards li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--mid);
+}
+.afterwards li {
+  flex-wrap: nowrap;
+}
+.afterwards li + li::before {
+  content: "›" / "";
+  color: var(--dim);
+}
+.afterwards .round {
+  width: 22px;
+  height: 22px;
+}
+.plan-prompt {
+  margin: 8px 0 14px;
+}
+.plan-prompt > summary {
+  color: var(--dim);
+  font-size: 12px;
+}
+.plan-prompt > summary span {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.starts-after {
+  margin-block: 12px;
+}
 .launch-form .plan-choice {
   margin: 0 0 14px;
 }

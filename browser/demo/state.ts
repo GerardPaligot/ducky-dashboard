@@ -4,6 +4,7 @@ import { agents } from "./data/agents.ts";
 import { bots, suggestions } from "./data/bots.ts";
 import { issues } from "./data/issues.ts";
 import { assignments } from "./data/launches.ts";
+import * as planned from "./data/planned.ts";
 import { plans } from "./data/plans.ts";
 import { projects, sources } from "./data/projects.ts";
 import { prs } from "./data/pulls.ts";
@@ -15,17 +16,28 @@ import * as recipes from "./data/workflows.ts";
 // What the demo knows, until the page is loaded again.
 let data: Snapshot = {
   activity,
-  agents: [...agents, ...recipes.agents, ...drawn.agents, ...conversations],
-  assignments: [...assignments, ...recipes.assignments, ...drawn.assignments],
+  agents: [
+    ...agents,
+    ...recipes.agents,
+    ...drawn.agents,
+    ...planned.agents,
+    ...conversations,
+  ],
+  assignments: [
+    ...assignments,
+    ...recipes.assignments,
+    ...drawn.assignments,
+    ...planned.assignments,
+  ],
   bots: [...bots, ...recipes.bots],
   errors: {},
   issues,
-  plans,
+  plans: { ...plans!, list: [...plans!.list, ...planned.plans] },
   projects: [...projects, recipes.project],
-  prs: [...prs, ...recipes.prs],
+  prs: [...prs, ...recipes.prs, ...planned.prs],
   sources: [...sources, recipes.source],
   suggestions,
-  tasks: [...tasks, ...recipes.tasks],
+  tasks: [...tasks, ...recipes.tasks, ...planned.tasks],
   workflows: {
     ...recipes.workflows,
     runs: [...recipes.workflows.runs, drawn.run],

@@ -1,0 +1,228 @@
+import "../../testing/setup.ts";
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { type Agent } from "../../shared/schema/agents.ts";
+import { type Plan, type PlanState } from "../../shared/schema/plans.ts";
+import { type Progress } from "../../shared/schema/progress.ts";
+import { type PR } from "../../shared/schema/pulls.ts";
+import { type Snapshot } from "../../shared/schema/snapshot.ts";
+import { type Task } from "../../shared/schema/tasks.ts";
+import {
+  awaitedOf,
+  plansAfter,
+  plansOf,
+  planSummary,
+  teammatesOf,
+} from "./planned.ts";
+import { agentEntry, prEntry, taskEntry } from "./work.ts";
+
+const task = (id: string): Task => ({ id, title: "Task " + id, url: "" });
+
+const pull = (number: number, repository = "Example/App"): PR => ({
+  number,
+  title: "Change " + number,
+  url: `https://github.com/${repository}/pull/${number}`,
+  branch: "topic",
+  taskIds: ["1", "2"],
+  review: "pending",
+});
+
+const plan = (id: string, more: Partial<Plan>, request = {}): Plan => ({
+  id,
+  title: "Task 1",
+  awaited: "Another title",
+  condition: { type: "pr", number: 31 },
+  createdAt: "2026-01-01T00:00:00Z",
+  state: { kind: "waiting" },
+  ...more,
+  request: {
+    requestId: id,
+    projectId: "app",
+    profile: "auto",
+    orchestrator: "paseo",
+    provider: "codex",
+    bot: { id: "cook", instructions: "" },
+    instructions: "",
+    prompt: "Work",
+    ...request,
+  },
+});
+
+const agent = (id: string, kind: Progress["kind"], minute = 0): Agent => ({
+  id,
+  title: id,
+  orchestrator: "paseo",
+  provider: "codex",
+  canStop: true,
+  canOpen: false,
+  status: kind === "working" ? "running" : "done",
+  updatedAt: `2026-01-01T00:${String(minute).padStart(2, "0")}:00Z`,
+  progress: (kind === "pull" ? { kind, prNumber: 1 } : { kind }) as Progress,
+});
+
+const cook = {
+  id: "cook",
+  sourceId: "source",
+  name: "Cook",
+  picture: "bird" as const,
+  job: "auto" as const,
+  settings: {
+    orchestrator: "paseo" as const,
+    account: "one",
+    provider: "codex" as const,
+  },
+  instructions: "",
+  comments: false,
+};
+
+const overview = (...list: Plan[]) =>
+  ({
+    ...{ agents: [], prs: [], tasks: [], issues: [], errors: {} },
+    bots: [cook, { ...cook, id: "swift", name: "Swift" }],
+    projects: [
+      {
+        ...{ id: "app", sourceId: "source", name: "app" },
+        ...{ workspaceId: "", workspaceName: "" },
+        tasks: { tracker: "github" },
+        repository: "example/app",
+      },
+    ],
+    plans: { paused: false, list },
+  }) as Snapshot;
+
+const ids = (plans: Plan[]) => plans.map((p) => p.id);
+
+test("A task has the agents planned for it and for its pull requests", () => {
+  const data = overview(
+    plan("own", {}, { taskId: "1" }),
+    plan("review", {}, { prNumber: 7 }),
+    plan("other", {}, { taskId: "3" }),
+    plan("unlisted", {}, { prNumber: 8 }),
+  );
+  const pulls = [pull(8, "example/other"), pull(7)];
+  assert.deepEqual(ids(plansOf(task("1"), [], data, pulls)), ["own", "review"]);
+  assert.deepEqual(ids(plansOf(task("2"), [], data, pulls)), ["review"]);
+  assert.deepEqual(ids(plansOf(task("3"), [], data, pulls)), ["other"]);
+});
+
+test("A pull request that only the task names counts too", () => {
+  const data = overview(plan("review", {}, { prNumber: 7 }));
+  const lonely = { ...pull(7), taskIds: [] };
+  const named = { ...task("9"), prUrls: [lonely.url.toLowerCase()] };
+  assert.deepEqual(ids(plansOf(named, [], data, [lonely])), ["review"]);
+  assert.deepEqual(ids(plansOf(task("9"), [], data, [lonely])), []);
+});
+
+test("A task keeps a planned agent whose pull request closed", () => {
+  const closed = { kind: "stopped", reason: "Closed" } as const;
+  const data = overview(
+    plan("review", { state: closed, taskIds: ["1", "2"] }, { prNumber: 7 }),
+  );
+  assert.deepEqual(ids(plansOf(task("2"), [], data, [])), ["review"]);
+  assert.deepEqual(plansOf(task("3"), [], data, []), []);
+});
+
+test("A planned agent that started is only an agent", () => {
+  const data = overview(plan("one", {}, { taskId: "1" }));
+  const started = { ...agent("a", "working"), launchId: "one" };
+  assert.deepEqual(plansOf(task("1"), [started], data, []), []);
+  const another = { ...started, launchId: "two" };
+  assert.deepEqual(ids(plansOf(task("1"), [another], data, [])), ["one"]);
+});
+
+test("An item names only the agents that still wait for it", () => {
+  const stopped: PlanState = { kind: "stopped", reason: "Closed" };
+  const data = overview(
+    plan("merge", {}),
+    plan("needs-me", { state: stopped }),
+    plan("task", { condition: { type: "task", id: "example/app#5" } }),
+    plan("agent", { condition: { type: "agent", id: "swift-1" } }),
+  );
+  assert.deepEqual(ids(plansAfter(prEntry(pull(31)), data)), ["merge"]);
+  const elsewhere = pull(31, "example/other");
+  assert.deepEqual(plansAfter(prEntry(elsewhere), data), []);
+  assert.deepEqual(ids(plansAfter(taskEntry(task("example/app#5")), data)), [
+    "task",
+  ]);
+  assert.deepEqual(
+    ids(plansAfter(agentEntry(agent("swift-1", "working")), data)),
+    ["agent"],
+  );
+  // GitHub gives the name of the repository with its capitals.
+  assert.deepEqual(
+    ids(plansAfter(prEntry(pull(31)), data, ["Example/App#5"])),
+    ["merge", "task"],
+  );
+});
+
+test("The list says what a planned agent waits for", () => {
+  const data: Snapshot = {
+    ...overview(),
+    assignments: [
+      {
+        ...{ requestId: "r", projectId: "app", profile: "auto" },
+        ...{ orchestrator: "paseo", provider: "codex", status: "started" },
+        ...{ agentId: "swift-1", botId: "swift", createdAt: "" },
+      },
+    ],
+  };
+  const says = (more: Partial<Plan>) => planSummary(plan("p", more), data);
+  assert.deepEqual(says({}), {
+    label: "Cook is planned",
+    detail: "Starts when #31 is merged",
+  });
+  const after = (id: string) =>
+    says({ condition: { type: "agent", id } }).detail;
+  assert.equal(after("swift-1"), "Starts when Swift finishes");
+  assert.equal(after("unknown"), "Starts when Another title finishes");
+  assert.equal(
+    says({ condition: { type: "task", id: "5" } }).detail,
+    "Starts when Another title is completed",
+  );
+  assert.deepEqual(
+    says({ state: { kind: "stopped", reason: "#31 was closed." } }),
+    { label: "Cook did not start", detail: "#31 was closed." },
+  );
+  assert.deepEqual(says({ state: { kind: "unconfirmed", reason: "Lost" } }), {
+    label: "Cook may have started",
+    detail: "Check Paseo",
+  });
+  assert.equal(awaitedOf(plan("p", {}), data).title, "Another title");
+});
+
+const row = (agents: Agent[], plans: Plan[] = []) => {
+  const { shown, ...left } = teammatesOf(agents, plans);
+  const names = shown.map((m) => (m.kind === "agent" ? m.agent : m.plan).id);
+  return { names, ...left };
+};
+
+test("A row starts with who needs the owner, then who works, then who is planned", () => {
+  const stopped = plan("stopped", { state: { kind: "stopped", reason: "" } });
+  const agents = [agent("open", "pull"), agent("works", "working")];
+  assert.deepEqual(row(agents, [plan("waits", {}), stopped]), {
+    names: ["stopped", "works", "waits"],
+    more: 1,
+    finished: 0,
+  });
+  assert.deepEqual(row([...agents, agent("asks", "answer")]).names, [
+    "asks",
+    "works",
+    "open",
+  ]);
+});
+
+test("A row counts the finished agents, unless there is nobody else", () => {
+  const done = [1, 3, 2].map((n) => agent("done-" + n, "finished", n));
+  assert.deepEqual(row([...done, agent("works", "working")]), {
+    names: ["works"],
+    more: 0,
+    finished: 3,
+  });
+  assert.deepEqual(row(done), { names: ["done-3"], more: 0, finished: 2 });
+  assert.deepEqual(row(done, [plan("waits", {})]), {
+    names: ["waits"],
+    more: 0,
+    finished: 3,
+  });
+  assert.deepEqual(row([]), { names: [], more: 0, finished: 0 });
+});

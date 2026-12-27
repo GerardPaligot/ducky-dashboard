@@ -5,6 +5,7 @@ import { send } from "./connection.ts";
 import { useDucky } from "./ducky.ts";
 import { useGone } from "./gone.ts";
 import { launchNotice, launchedOf, refreshAccounts } from "./launch.ts";
+import { type Entry } from "./work.ts";
 
 function planNotice(value: PlanRequest, answer: unknown) {
   if (value.type === "create")
@@ -19,15 +20,22 @@ function planNotice(value: PlanRequest, answer: unknown) {
 export type Planning = ReturnType<typeof usePlanning>;
 
 // Changes the planned agents. A dialog shows `error` itself. A page has no place
-// for it, so it asks for a notice.
-export function usePlanning({ notice = false } = {}) {
-  const { finish, go, notify, refresh, report } = useDucky();
+// for it, so it asks for a notice. `back` is the task to stay on, or to return to.
+export function usePlanning({
+  notice = false,
+  back,
+}: { notice?: boolean; back?: Entry } = {}) {
+  const { finish, finishOn, go, notify, refresh, report } = useDucky();
   const gone = useGone();
   const { mutate, error } = useMutation({
     mutationKey: holding("plan"),
     mutationFn: (value: PlanRequest) => send("/api/plans", value),
     onSuccess(answer, value) {
       report(planNotice(value, answer));
+      if (back) {
+        if (!gone.current) finishOn(back);
+        return;
+      }
       finish();
       // The overview lists every plan.
       if (value.type === "create") go("Overview");

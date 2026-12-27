@@ -92,7 +92,7 @@ An open task says **Ready** or **Blocked by 1 task** in the lists, in its panel 
 
 **Up next** on **Overview** suggests the tasks to start first, from your linked projects. It takes the open Asana tasks that are assigned to you, and the open issues that you opened or that are assigned to you. A task is there when it is **Ready** and has no open subtask, not even one that belongs to someone else. Subtasks in the **Meta** section do not count. The earliest due date comes first, then the task that unblocks the most open tasks, then the order of the task list of its project. Each one gives its reason, for example **Overdue by 2 days · Unblocks 1 task**. Select it to start an agent. When Ducky could not check everything, the section says that it may be incomplete.
 
-**Agent activity** shows **Working** if any linked agent is running. **Not working** means the linked agents have stopped or are waiting. Open **Agents** to see each session, its tasks, and its status.
+**Agents** shows who works on each task, with the picture and the name of the bot, and [what it still needs](#know-what-an-agent-still-needs). An agent without a bot has the logo of its tool, and its job or its title. A dashed circle is an agent that you [planned for later](#plan-an-agent-for-later), and the line below says what it waits for. The agents that need you come first, then those that work, then the planned ones. A row shows at most three, then how many it leaves out. The finished agents are only counted, unless the task has no other one. **No agent** means that nobody works on the task and nobody is planned. An agent that only has the same name as the task is not there.
 
 Ducky stores the list of projects and their links in `~/.ducky/projects.sqlite`. The first start after an upgrade copies an older database to `projects.sqlite.before-orca`, then replaces Paseo ids with checkout paths. The first start with GitHub Issues copies it to `projects.sqlite.before-github` and keeps every project on Asana. An older Ducky cannot read the new database, so restore that copy if you go back. Override the path with `DUCKY_DB` or change the loopback port with `DUCKY_PORT`. Removing a project keeps its links. If its repository is renamed or its workspace is archived, link the same tasks again to restore it. Each Asana project, parent task or repository's issues can have one workspace per project, and each workspace can have one link.
 
@@ -113,7 +113,7 @@ Open **Projects**, choose a project, then open **Attention**. Select a task, pul
 
 Try the [sample task](http://127.0.0.1:4179/?demo#projects/browser/tasks/1000) first. Demo launches stay in the browser until you reload.
 
-1. In a linked project, open a task and choose **New agent**. The title of the form is the title of the task.
+1. In a linked project, open a task and choose **New agent**. If one is already planned for the task, the button is **Start another agent**. The title of the form is the title of the task.
 2. Under **Who takes this task?**, choose the card of a [bot](#create-the-bots-of-a-project). Only the bots that can do this work have a card. If there is only one, it is already chosen. If there is none, choose **Create a bot**. The form keeps what you wrote.
 3. If the [workflow](#let-the-bots-continue-the-work-of-each-other) of the project is on, look at **Then the team continues**. It shows who does each step after this bot, and which steps are yours.
 4. For a task that needs thought, turn on [**Start with a design**](#start-a-task-with-a-design). You then approve a short design before the bot starts.
@@ -294,6 +294,14 @@ In the **New agent** form of a project, open **Details** and choose **Start late
 - **A task is completed.** An issue that is closed as not planned does not count.
 
 **Overview** lists the planned agents. Select one to see its settings and its prompt. You can start it now, change it or cancel it. Ten can be planned.
+
+A planned agent is also on its task. One for a pull request is on each task of that pull request. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/recipes), with **Send the shopping list to a phone**.
+
+- The list of tasks says **Cook is planned** and what Cook waits for, or **Cook did not start** and why. **Cook may have started** means that the start is not confirmed.
+- The panel of the task has a card for each planned agent, with who continues after it and what you do yourself. **Start now**, **Change** and **Cancel plan** are there too. After **Change**, you come back to the task. **See the prompt** shows what you approved.
+- If something holds the start back, such as the switch below, a tool that does not answer or no room for another agent, the card says what.
+- To start one more agent on that task, choose **Start another agent**. The form says who is already planned.
+- The panel of what a planned agent waits for says who starts after it. The confirmation of a [merge](#merge-a-pull-request) does too.
 
 Ducky checks the conditions every minute while your Mac is awake, even without an open page. It first gets the default branch from GitHub, so the new worktree has the latest merge. Then it starts the agent with the account, model, reasoning and prompt that you approved. At most three agents started this way run at the same time. One that waits for your input counts.
 
@@ -699,7 +707,7 @@ Sometimes everything answers, but not what you linked: another GitHub address or
 **Merge** appears on your own pull request when it is ready: in **Pull requests**, on its card in **Attention**, in its panel and in the panel of its task. Try it in the [demo](http://127.0.0.1:4179/?demo#attention). The merge is the only change that Ducky itself makes on GitHub, and only after you confirm it. It uses the account of `gh`.
 
 1. Choose **Merge**. Ducky reads the pull request again on GitHub.
-2. Check the base branch, the number of commits and changed files, the issues that GitHub will close, the unresolved comments, and the agents that are not done with it. It also names the tasks that [will then have conflicts](#see-which-tasks-conflict-with-each-other), and those that Ducky could not compare.
+2. Check the base branch, the number of commits and changed files, the issues that GitHub will close, the unresolved comments, and the agents that are not done with it. It also names the tasks that [will then have conflicts](#see-which-tasks-conflict-with-each-other), those that Ducky could not compare, and the [planned agents](#plan-an-agent-for-later) that wait for this merge.
 3. If the repository allows several methods, choose one. Ducky remembers the last one for each repository.
 4. Choose **Merge** to confirm, or **Cancel**.
 

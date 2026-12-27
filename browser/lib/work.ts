@@ -588,6 +588,9 @@ export function age(date?: string) {
         : Math.floor(m / 1440) + "d";
 }
 
+// The same in a sentence, such as "2h ago".
+export const ago = (date?: string) => age(date).replace(/\d+.$/, "$& ago");
+
 export function events(data: Snapshot) {
   const agents = data.agents.filter((a) => !a.chat);
   return [...agents.map(agentEntry), ...data.prs.map(prEntry)]

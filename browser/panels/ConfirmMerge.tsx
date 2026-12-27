@@ -2,6 +2,7 @@ import { Dialog } from "@base-ui/react/dialog";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { MergeOverlaps } from "../components/Overlaps.tsx";
+import { StartsAfter } from "../components/TaskPlans.tsx";
 import { Status } from "../components/ui.tsx";
 import { client, holding, isHeld } from "../lib/client.ts";
 import { read, Refused, send } from "../lib/connection.ts";
@@ -93,6 +94,11 @@ function ConfirmMerge({ pr, source }: Props) {
         <>
           <Facts pr={pr} offer={offer} />
           <MergeOverlaps entry={prEntry(pr)} />
+          <StartsAfter
+            entry={prEntry(pr)}
+            completes={offer.closes.map(({ id }) => id)}
+            confirming
+          />
           {offer.methods.length > 1 ? (
             <fieldset disabled={busy || checking}>
               <legend>Method</legend>

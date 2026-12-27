@@ -3,11 +3,12 @@ import { proveDemo } from "./lib/demo.mjs";
 
 // The pages with their addresses, the search and the theme.
 await proveDemo(async (demo) => {
-  const { page, base, map, nav, button, shot, unread, rows, wide, narrow } =
-    demo;
+  const { page, base, map, nav, button, shot, rows, wide, narrow } = demo;
   await page.getByText("Needs attention").first().waitFor();
-  await unread
-    .getByText("Fix native input focus after restoring a tab")
+  await page
+    .locator(".attention")
+    .filter({ hasText: "Needs an answer" })
+    .getByText("Refine tab switcher animations")
     .waitFor();
   await shot("dark");
   await button("Light mode").click();

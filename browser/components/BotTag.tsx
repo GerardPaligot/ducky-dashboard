@@ -53,14 +53,21 @@ export function BotPicture({ picture }: { picture: Picture }) {
 }
 
 // The same picture in a round shape. Someone who is not a bot has another sign there.
+// It is dashed for an agent that did not start yet.
 export const Round = ({
   picture,
+  planned,
   children,
 }: {
   picture?: Picture;
+  planned?: boolean;
   children?: ReactNode;
 }) => (
-  <span className="round" style={colorOf(picture)} aria-hidden>
+  <span
+    className={planned ? "round planned" : "round"}
+    style={colorOf(picture)}
+    aria-hidden
+  >
     {picture ? <BotPicture picture={picture} /> : children}
   </span>
 );

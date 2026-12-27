@@ -194,7 +194,10 @@ await proveDemo(async (demo) => {
   const start = async () => {
     await tabs.getByText("Tasks").click();
     await map.getByText("Scale a recipe for more people").click();
-    await dialog.getByRole("button", { name: "New agent" }).click();
+    // The task has a planned agent once this proof has planned one.
+    await dialog
+      .getByRole("button", { name: /^(New agent|Start another agent)$/ })
+      .click();
     await pickBot("Cook");
   };
   const follow = dialog.getByRole("switch", { name: followed });
@@ -438,6 +441,8 @@ await proveDemo(async (demo) => {
     "Workflow stopped",
     // The one whose conflicts are being solved needs nobody.
     "Has conflicts",
+    // The task that a planned agent waits for.
+    "Ready to merge",
   ]);
   for (const one of await cards.all()) assert(await fits(one));
   await views("board", map, needs);

@@ -39,7 +39,8 @@ await proveDemo(async (demo) => {
   await dialog.getByText("Waiting for this task").waitFor();
   await page.keyboard.press("Escape");
   await inspectCard("Add a shortcut for new tabs");
-  await dialog.getByText("New agent").click();
+  // This task already has a planned agent.
+  await dialog.getByText("Start another agent").click();
   // The form is about this task, so it has no field to choose one.
   await dialog.getByText("Browser · Asana 2000", { exact: true }).waitFor();
   await dialog

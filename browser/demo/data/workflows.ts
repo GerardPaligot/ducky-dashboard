@@ -104,7 +104,11 @@ const solver = bots.at(-1)!;
 
 const none = { tasks: [], unchecked: 0 };
 
-const task = (number: number, title: string, more?: Partial<Task>): Task => ({
+export const task = (
+  number: number,
+  title: string,
+  more?: Partial<Task>,
+): Task => ({
   id: repository + "#" + number,
   title,
   url: "",
@@ -114,7 +118,7 @@ const task = (number: number, title: string, more?: Partial<Task>): Task => ({
   ...more,
 });
 
-const link = (number: number) =>
+export const link = (number: number) =>
   "https://github.com/" + repository + "/pull/" + number;
 
 // Where each task of the workflow is.

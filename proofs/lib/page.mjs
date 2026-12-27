@@ -58,6 +58,8 @@ export function tools(page) {
   const card = (text) =>
     board.locator(":scope > div > div").filter({ hasText: text });
 
+  // The button has the second name on a task with a planned agent.
+  const newAgent = /^(New agent|Start another agent)$/;
   // Opens a card of a project's board, which offers a new or an existing agent.
   async function inspectCard(title) {
     const target = card(title)
@@ -65,7 +67,7 @@ export function tools(page) {
       .filter({ hasNotText: /^(Open in Orca|Merge)\s*$/ });
     assert.equal(await target.count(), 1);
     await target.click();
-    await dialog.getByRole("button", { name: "New agent" }).waitFor();
+    await dialog.getByRole("button", { name: newAgent }).waitFor();
     await dialog.getByRole("button", { name: "Reuse agent" }).waitFor();
     assert.equal(await dialog.locator(".launch-actions").count(), 0);
   }

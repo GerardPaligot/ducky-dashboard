@@ -17,9 +17,9 @@
 }
 .project-task {
   display: grid;
-  grid-template-columns: minmax(0, 1.5fr) minmax(116px, 0.45fr) minmax(
-      156px,
-      0.6fr
+  grid-template-columns: minmax(0, 1.3fr) minmax(170px, 0.8fr) minmax(
+      140px,
+      0.55fr
     );
   align-items: center;
   gap: 8px;
@@ -74,6 +74,57 @@
 }
 .project-task div > small {
   padding: 0 7px;
+}
+.teammates {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+}
+.project-task .teammate {
+  align-items: start;
+  gap: 9px;
+  padding: 5px 7px;
+}
+.teammate .round {
+  width: 28px;
+  height: 28px;
+}
+.teammate > span:last-child {
+  min-width: 0;
+  flex: 1;
+}
+.teammate b {
+  display: block;
+  color: var(--text);
+  font-weight: 500;
+}
+.teammate .status {
+  padding: 2px 0 0;
+}
+.teammate small {
+  color: var(--tone, var(--mid));
+}
+.teammate .cut {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.project-task .others {
+  padding: 4px 7px 4px 44px;
+}
+.tip-place {
+  z-index: 2;
+}
+.tip {
+  max-width: min(340px, calc(100vw - 20px));
+  padding: 8px 12px;
+  border: 1px solid var(--stroke);
+  border-radius: 6px;
+  color: var(--text);
+  background: var(--card);
+  box-shadow: 0 8px 32px #0002;
+  font-size: 12px;
+  overflow-wrap: anywhere;
 }
 .task-panel {
   width: min(650px, 100vw);

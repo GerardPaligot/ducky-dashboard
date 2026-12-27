@@ -10,7 +10,7 @@ import {
   overlapsOf,
   type Seen,
 } from "../lib/overlaps.ts";
-import { age, key, label, type Entry } from "../lib/work.ts";
+import { ago, key, label, type Entry } from "../lib/work.ts";
 
 // Says with how many other tasks the work of an item conflicts. It is never a reason to
 // need the owner.
@@ -63,7 +63,7 @@ function Compared({ seen }: { seen: Seen }) {
   const { at, mine, other, outdated, result } = seen;
   const { data, open } = useDucky();
   const items = useItems()(other);
-  const when = age(at).replace(/\d+.$/, "$& ago");
+  const when = ago(at);
   return (
     <li>
       {items.map((entry) => (

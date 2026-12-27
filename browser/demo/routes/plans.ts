@@ -1,5 +1,5 @@
-import { planItem, planLimits } from "../../../shared/plans.ts";
-import { repositoryOf } from "../../../shared/links.ts";
+import { pausedNote, planItem, planLimits } from "../../../shared/plans.ts";
+import { linksTask, repositoryOf } from "../../../shared/links.ts";
 import {
   type Plan,
   type PlanRequest,
@@ -49,8 +49,7 @@ export function settle(data: Snapshot): Snapshot {
         reason: "The agent it waited for was stopped.",
       });
     else if (!met.has(plan.id)) continue;
-    else if (next.plans!.paused)
-      mark({ kind: "waiting", note: "Planned starts are paused." });
+    else if (next.plans!.paused) mark({ kind: "waiting", note: pausedNote });
     else if (running && running >= planLimits.running)
       mark({
         kind: "waiting",
@@ -114,6 +113,21 @@ export const meetCondition = (id: string) =>
     });
   });
 
+// Starts what waited for a pull request that was merged, or for a task that it closed.
+export function afterMerge(data: Snapshot, url: string, closed: string[]) {
+  for (const { condition, id, request } of data.plans?.list ?? []) {
+    const { repository } =
+      data.projects!.find((p) => p.id === request.projectId) ?? {};
+    if (
+      condition.type === "pr"
+        ? url === `https://github.com/${repository}/pull/${condition.number}`
+        : condition.type === "task" && closed.includes(condition.id)
+    )
+      met.add(id);
+  }
+  return settle(data);
+}
+
 function handle(data: Snapshot, value: PlanRequest): Snapshot {
   const { list } = data.plans!;
   switch (value.type) {
@@ -135,8 +149,10 @@ function handle(data: Snapshot, value: PlanRequest): Snapshot {
       const { request, condition, replaces } = value;
       const taskTitle = (id?: string) =>
         [...data.tasks, ...shortcuts].find((t) => t.id === id)?.title;
-      const pullTitle = (number?: number) =>
-        data.prs.find((p) => p.number === number)?.title;
+      const pullOf = (number?: number) =>
+        data.prs.find((p) => p.number === number);
+      const pullTitle = (number?: number) => pullOf(number)?.title;
+      const pr = pullOf(request.prNumber);
       const plan: Plan = {
         id: request.requestId,
         title: taskTitle(request.taskId) ?? pullTitle(request.prNumber) ?? "",
@@ -148,6 +164,8 @@ function handle(data: Snapshot, value: PlanRequest): Snapshot {
               : taskTitle(condition.id)) ?? "",
         condition,
         request,
+        taskIds:
+          pr && data.tasks.filter((t) => linksTask(pr, t)).map((t) => t.id),
         createdAt: ago(0),
         state: { kind: "waiting" },
       };

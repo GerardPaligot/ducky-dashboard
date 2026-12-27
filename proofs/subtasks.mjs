@@ -23,9 +23,10 @@ await proveDemo(async (demo) => {
   await map.getByText("Migrate privacy settings to Compose").waitFor();
   await rows
     .filter({ hasText: "Migrate privacy" })
-    .getByText("Not working")
+    .getByText("Not pushed")
     .waitFor();
-  assert.equal(await rows.getByText("Port privacy controls").count(), 0);
+  // An agent without a bot has its title, on its own task only.
+  assert.equal(await rows.getByText("Port privacy controls").count(), 1);
   await map.getByText("#8428", { exact: true }).waitFor();
   assert.equal(await map.getByText("Add a shortcut for new tabs").count(), 0);
   const child = "Review system theme colors";
