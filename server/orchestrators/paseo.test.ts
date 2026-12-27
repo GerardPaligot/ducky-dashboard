@@ -172,6 +172,29 @@ test("A just-launched agent that Paseo reports as initializing counts as running
   );
 });
 
+test("Paseo says which agent keeps a folder busy, also outside its workspace", async () => {
+  const row = (id: string, status: string) => ({
+    ...{ id, name: "test", cwd: "/tmp/elsewhere", status },
+    ...{ workspaceId: "ws", provider: "codex", updatedAt: "" },
+  });
+  const tool = createPaseo(async (args) => {
+    if (args[0] === "project")
+      return [{ projectId: "p", name: "P", path: root, kind: "git" }];
+    if (args[0] === "workspace")
+      return [
+        { workspaceId: "ws", name: "Work", project: "P", cwd: "/tmp/test" },
+      ];
+    return args[0] === "daemon"
+      ? { serverId: "local" }
+      : [row("works", "running"), row("rests", "idle")];
+  });
+  const found = await tool.inventory();
+  assert.deepEqual(found?.busy, [
+    { path: "/tmp/elsewhere", agentId: "works" },
+    { path: "/tmp/test", agentId: "works" },
+  ]);
+});
+
 test("Reading a failure in Paseo does not hide that the agent needs an answer", async () => {
   const home = folder("paseo");
   const agents = join(home, "agents", "tmp-test");

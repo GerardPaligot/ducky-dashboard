@@ -213,9 +213,9 @@ test("Without the replaced database, a workflow names its steps, and Resume brin
     assert.match(state.reason, /^Ducky was restored from a copy/);
     assert.match(
       state.reason,
-      /“Open the pull request”, “Fix the findings”, “Fix the conflicts”/,
+      /“Open the pull request”, “Review it”, “Fix the findings”, “Fix the conflicts”/,
     );
-    assert.deepEqual(unsure, ["open", "fix", "conflicts"], name);
+    assert.deepEqual(unsure, ["open", "review", "fix", "conflicts"], name);
     const { plans } = await w.read();
     assert.equal(plans!.paused, true, name);
     assert.match(plans!.reason!, /restored from a copy/);
@@ -243,6 +243,33 @@ test("Without the replaced database, a workflow names its steps, and Resume brin
   assert.equal(w.state.sent.length, 3);
   assert.match(asked(2).prompt, /501/);
 });
+
+for (const job of ["reviewer", "tester"] as const)
+  test(`Without the replaced database, a ${job} that started since the copy starts once`, async (t) => {
+    // Only the branch of a launch says who started an agent there.
+    const w = await world(t, { ...automatic, fix: undefined }, "orca");
+    w.bots.find((b) => b.id === uuid(2))!.job = job;
+    await w.post("bots", { type: "save", bots: w.bots });
+    const request = await w.launch();
+    w.write(request);
+    await w.observe();
+    w.end(w.agent(request.requestId));
+    w.openPull(request);
+    backUp(w.dbPath, copy);
+    await w.observe();
+    assert.equal(w.state.started.length, 2);
+    await goBack(w, () => rmSync(w.dbPath));
+    await pause(w, false);
+    await check(w);
+    assert.equal(w.state.started.length, 2);
+    const { state, unsure } = await w.run();
+    assert.ok(state.kind === "stopped");
+    assert.match(
+      state.reason,
+      job === "reviewer" ? /“Review it”/ : /already started/,
+    );
+    assert.deepEqual(unsure, job === "reviewer" ? ["review"] : undefined);
+  });
 
 test("A workflow that already stopped keeps its reason, and says what it cannot tell", async (t) => {
   const w = await world(t, byAuthor);

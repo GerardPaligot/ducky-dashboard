@@ -3,6 +3,8 @@
 // `picture` its first picture. `edits` is false when it only reads the checkout.
 // `review` is set when it only reads a pull request to report on it, so it can start
 // without a task. "posts" can also publish its findings on GitHub, "local" cannot.
+// `shares` is set when several of its agents can work in one worktree at the same time,
+// because they only read it.
 export const profiles = [
   {
     id: "auto",
@@ -14,6 +16,7 @@ export const profiles = [
     requiresPR: false,
     edits: true,
     review: false,
+    shares: false,
   },
   {
     id: "perf-improver",
@@ -26,6 +29,7 @@ export const profiles = [
     requiresPR: false,
     edits: true,
     review: false,
+    shares: false,
   },
   {
     id: "architect",
@@ -38,6 +42,7 @@ export const profiles = [
     requiresPR: false,
     edits: false,
     review: false,
+    shares: false,
   },
   {
     // Saved defaults and past launches use this ID.
@@ -51,6 +56,7 @@ export const profiles = [
     requiresPR: false,
     edits: false,
     review: "local",
+    shares: false,
   },
   {
     id: "reviewer",
@@ -62,6 +68,7 @@ export const profiles = [
     requiresPR: true,
     edits: false,
     review: "posts",
+    shares: true,
   },
   {
     id: "perf-reviewer",
@@ -74,6 +81,7 @@ export const profiles = [
     requiresPR: true,
     edits: false,
     review: "posts",
+    shares: true,
   },
   {
     id: "simplifier",
@@ -86,6 +94,7 @@ export const profiles = [
     requiresPR: true,
     edits: false,
     review: "posts",
+    shares: false,
   },
   {
     id: "architecture-reviewer",
@@ -98,6 +107,7 @@ export const profiles = [
     requiresPR: true,
     edits: false,
     review: "posts",
+    shares: true,
   },
   {
     id: "tester",
@@ -110,6 +120,7 @@ export const profiles = [
     requiresPR: true,
     edits: false,
     review: "posts",
+    shares: false,
   },
   {
     id: "investigator",
@@ -121,6 +132,7 @@ export const profiles = [
     requiresPR: false,
     edits: false,
     review: false,
+    shares: false,
   },
   {
     id: "ci-fixer",
@@ -133,6 +145,7 @@ export const profiles = [
     requiresPR: true,
     edits: true,
     review: false,
+    shares: false,
   },
   {
     id: "review-fixer",
@@ -145,6 +158,7 @@ export const profiles = [
     requiresPR: true,
     edits: true,
     review: false,
+    shares: false,
   },
   {
     // Only "Fix conflicts" offers it.
@@ -158,6 +172,7 @@ export const profiles = [
     requiresPR: true,
     edits: true,
     review: false,
+    shares: false,
   },
   {
     // Only "Send to" offers it, to the agent that wrote the pull request.
@@ -171,6 +186,7 @@ export const profiles = [
     requiresPR: true,
     edits: true,
     review: false,
+    shares: false,
   },
   {
     // Only "Project chat" offers it. It works in the main folder, without a task.
@@ -184,6 +200,7 @@ export const profiles = [
     requiresPR: false,
     edits: false,
     review: false,
+    shares: false,
   },
   {
     id: "custom",
@@ -195,6 +212,7 @@ export const profiles = [
     requiresPR: false,
     edits: true,
     review: false,
+    shares: false,
   },
 ] as const;
 

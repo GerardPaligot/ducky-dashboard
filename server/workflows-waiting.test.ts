@@ -6,6 +6,7 @@ import {
   noteOf,
   review,
   thread,
+  uuid,
   world,
   type World,
 } from "./workflows.fixture.ts";
@@ -337,6 +338,9 @@ test("A new agent that waits for its turn does not start on a wrong answer", asy
 
 test("An origin that was added again without its branches asks the owner, then goes on", async (t) => {
   const w = await world(t, automatic);
+  // It needs a new worktree, which starts from the default branch.
+  w.bots.find((b) => b.id === uuid(2))!.job = "tester";
+  await w.post("bots", { type: "save", bots: w.bots });
   const request = await w.launch();
   w.write(request);
   await w.observe();

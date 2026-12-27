@@ -5,7 +5,7 @@ import { assignment, type NextSteps } from "../../shared/schema/launch.ts";
 import { plan, type Plan, type PlanState } from "../../shared/schema/plans.ts";
 import { publication } from "../../shared/schema/publish.ts";
 import { run, type Run, type StepId } from "../../shared/schema/workflows.ts";
-import { restoredReason, triggers } from "../../shared/workflows.ts";
+import { canShare, restoredReason, triggers } from "../../shared/workflows.ts";
 import { setPaused } from "./plans.ts";
 
 type Row = Record<string, SQLOutputValue>;
@@ -78,16 +78,22 @@ function pause(db: DatabaseSync) {
     );
 }
 
-// The steps that may have started without a trace. The author gets them as a message. A
-// bot works in a new worktree, whose branch prevents a second start.
+// The steps that may have started without a trace: a message to the author, or a reviewer
+// that can share a worktree. Any other bot works in a new one, whose branch prevents a
+// second start.
 function unsureOf(db: DatabaseSync, { next, pull, result, state }: Run) {
   const asked = (table: Proofs, id: string) =>
     has(db, table) && !!proofOf(db, table, id);
-  const { open, fix, conflicts } = next;
+  const { open, review, fix, conflicts } = next;
   const over = !!result || state.kind === "ready";
   const found: StepId[] = [];
   if (open && !over && !pull && !asked("publications", open.requestId))
     found.push("open");
+  if (
+    !over &&
+    review?.some((r) => canShare(r) && !asked("assignments", r.requestId))
+  )
+    found.push("review");
   if (fix && !over && !fix.bot && !asked("assignments", fix.requestId))
     found.push("fix");
   if (

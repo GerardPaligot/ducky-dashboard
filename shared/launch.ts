@@ -261,6 +261,18 @@ export function eligibleAgents(
   });
 }
 
+// Stands for the kind of worktree of a reviewer, which Ducky knows only at the start.
+export const worktreeBlank = "<new or shared>";
+
+export const fillWorktree = (prompt: string, kind: "new" | "shared") =>
+  prompt.replaceAll(worktreeBlank, kind);
+
+const onBranch =
+  "It is on the branch of the pull request below, at its latest commit. Check that before working, and that nothing is uncommitted. Stop otherwise.";
+
+const changeNothing =
+  "Do not change its branch, commit or files. Do your experiments in a temporary copy outside it, and delete the copy when you finish.";
+
 function conflictPrompt(
   { worktreeId, existingAgentId, revision }: LaunchRequest,
   repository: string | undefined,
@@ -309,7 +321,12 @@ function findingsPrompt(
   ].join("\n");
 }
 
-export function launchPrompt(request: LaunchRequest, data: Snapshot): string {
+export function launchPrompt(
+  request: LaunchRequest,
+  data: Snapshot,
+  // Nobody knows yet if its worktree is new or shared, so the prompt covers both.
+  undecided = false,
+): string {
   const { taskId, prNumber, revision, instructions, worktreeId, comments } =
     request;
   const { design } = request;
@@ -351,13 +368,19 @@ export function launchPrompt(request: LaunchRequest, data: Snapshot): string {
         ),
     taskId &&
       (writing || challenge ? readTask(taskId) : taskInstruction(taskId)),
-    worktreeId &&
-      "This worktree is shared with other agents. It is on the branch of the pull request below, at its latest commit. Check that before working, and that nothing is uncommitted. Stop otherwise.",
+    worktreeId && `This worktree is shared with other agents. ${onBranch}`,
     worktreeId &&
       (profiles.find((p) => p.id === request.profile)?.edits
         ? "Commit on that branch. Never switch branch, detach, reset or stash. Leave nothing uncommitted when you finish. If you push, the worktree must be at the pushed commit."
-        : "Do not change its branch, commit or files. Do your experiments in a temporary copy outside it, and delete the copy when you finish."),
-    !worktreeId &&
+        : changeNothing),
+    undecided &&
+      [
+        `This worktree is ${worktreeBlank}.`,
+        `- If it is shared, other agents can work in it too. ${onBranch} ${changeNothing}`,
+        `- If it is new, it starts at origin/HEAD of ${project?.repository}. Check out the PR head detached before working.`,
+      ].join("\n"),
+    !undecided &&
+      !worktreeId &&
       !request.existingAgentId &&
       !fixes &&
       (!design || writing) &&
@@ -397,7 +420,7 @@ export function launchPrompt(request: LaunchRequest, data: Snapshot): string {
           ].join("\n")
         : [
             prNumber &&
-              `Fetch the PR head${worktreeId ? "" : " and check it out detached before working"}. Stop if the revision changed.`,
+              `Fetch the PR head${worktreeId || undecided ? "" : " and check it out detached before working"}. Stop if the revision changed.`,
             writing && designMethod(request, design.format),
             challenge && challengeMethod(challenge.version),
             builds &&

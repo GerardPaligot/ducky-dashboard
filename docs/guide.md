@@ -338,7 +338,7 @@ Ducky selects the existing worktree when all of these are true. Otherwise it sel
 - The chosen orchestrator knows it.
 - The branch is not in a fork, and the worktree is not the main checkout of the project.
 
-Ducky checks again just before the start. If something changed, nothing starts and the form says why. Two launches cannot use the same worktree at the same time. If a launch is not confirmed, Ducky keeps the worktree for five minutes, in case the agent appears late.
+Ducky checks again just before the start. If something changed, nothing starts and the form says why. Two agents that you start cannot work in the same worktree at the same time. Several [reviewers of one workflow](#where-the-reviewers-of-a-workflow-work) can. If a launch is not confirmed, Ducky keeps the worktree for five minutes, in case the agent appears late.
 
 The new agent has its own conversation. Its prompt says that the worktree is shared. A reviewer must not change the branch, the commit or the files. A fixer commits on the branch of the pull request.
 
@@ -407,18 +407,18 @@ A workflow says once which bot continues when another one finishes. A task then 
 2. To let Ducky ask for the pull request, select **Open the pull request without asking me**. Otherwise the workflow waits until you choose **Open PR**. The agent opens nothing if its work is not finished, if it has a question or if a check fails. The task then needs you.
 3. Turn the workflow of the project on. It is off at first.
 4. Start a bot that writes code on a task. In the form, **Then the team continues** shows the bots in the order of the work, and you where a step is yours. All the reviewers are in one step. Select a reviewer to leave it out for this task, and select it again to bring it back. A bot that reviews the architecture is selected only while **Start with a design** is on. If you select it or leave it out yourself, your choice stays. Without any reviewer, there is no review, and the task is ready once its pull request is open. The form says so before you start. The bot that helps with conflicts is on its own line, because conflicts can come at any time. To start the bot alone, turn the switch off.
-5. Choose **See the full prompts** to read the prompt of each step. Ducky adds only what is not known yet, such as the number of the pull request, its commit and the findings. It is marked in the text, and the form lists it.
+5. Choose **See the full prompts** to read the prompt of each step. Ducky adds only what is not known yet, such as the number of the pull request, its commit, the findings and whether the worktree of a reviewer is new or shared. It is marked in the text, and the form lists it.
 
 The task shows its steps, the step it is at and what it waits for. The steps continue without an open page.
 
 - The review starts when the pull request of this task opens, also when you open it by hand. A draft waits until it is ready for review.
 - If you started with a design and approved none, for example because the builder started without one, a bot that reviews the architecture is left out. It stays if you selected it yourself.
-- All the reviewers start together on the same commit, each one in its own new worktree. If there is no room for all of them, the others start later. The task shows if each one waits, works, finished or failed. They do not see the comments of each other, so two can report the same problem.
+- All the reviewers start together on the same commit. Those that only read the code [share the worktree of the pull request](#where-the-reviewers-of-a-workflow-work) when they can. If there is no room for all of them, the others start later. The task shows if each one waits, works, finished or failed. They do not see the comments of each other, so two can report the same problem.
 - When every reviewer has finished, Ducky sends all the findings once, in one message. The findings of a reviewer that does not post on GitHub are not sent. The task says that they are in the answer of its agent.
 - After the fix, the task is ready for you, with the number of findings that stay open. Ducky never starts a second round and never merges.
 - You receive one notification, when the task is ready or when the workflow stops. An agent that finished does not need you while the next step can start.
 - If a reviewer fails, is stopped or cannot start, the workflow stops and names it. Nothing is sent to the author. A reviewer that works goes on, and one that waits does not start. The findings that are already on GitHub stay there, and you can [send them](#send-the-findings-of-a-review-to-the-author) yourself.
-- The workflow also stops and says why if another agent fails or is stopped, if the pull request is closed, if someone else pushes to it, if an account or a model is not available, or after 14 days. You can then choose **Resume**, or do the next step by hand. If GitHub, Asana, Paseo or Orca does not answer, it waits.
+- The workflow also stops and says why if a reviewer [changed the worktree of the pull request](#where-the-reviewers-of-a-workflow-work), if another agent fails or is stopped, if the pull request is closed, if someone else pushes to it, if an account or a model is not available, or after 14 days. You can then choose **Resume**, or do the next step by hand. If GitHub, Asana, Paseo or Orca does not answer, it waits.
 - If Git gives no address for the project, or another one than the linked one, the workflow [waits](#when-a-tool-does-not-answer) too. It also waits if the workspace of the project is not found, or if two projects have the same name. Then it continues from the same step by itself.
 - **Stop the workflow** ends it for one task, also when the task is ready. The agents that are working continue. If several reviewers work, you receive one notification, when the last one has finished. **Dismiss** only takes a ready task out of **Needs attention**. Ducky still watches its pull request for conflicts.
 - A change of the workflow or of a bot applies to the next tasks. If you delete a bot, it leaves its trigger, which can then be empty.
@@ -429,7 +429,7 @@ The task shows its steps, the step it is at and what it waits for. The steps con
 
 - It continues in less than a minute, from the step where it stopped, with the bots and prompts that you approved at the start.
 - A step that already started does not start again. If the cause is still there, the workflow stops again and gives the reason.
-- After [a restore where Ducky cannot tell](#workflows-and-planned-agents-after-a-return-or-a-restore) if a step started, **Resume** asks first. It names the steps that may run twice, and says where to check: the conversation of the agent that wrote the code, and the pull request.
+- After [a restore where Ducky cannot tell](#workflows-and-planned-agents-after-a-return-or-a-restore) if a step started, **Resume** asks first. It names the steps that may run twice, and says where to check. For a message, look at the conversation of the agent that wrote the code, and at the pull request. For a review, look for agents that already review the pull request, and for their comments.
 - If you did the step yourself since, for example with **Review PR**, Ducky uses the result: the pull request that you opened, the findings of your review, or your fix. If it cannot, for example because the pull request has newer commits than your review, it says so.
 - With several reviewers, those that finished or still work are kept, and the others start. If you started a review yourself since, it stands for the reviewers that failed, that did not start or that read an older commit. Ducky still waits for all of them before it sends the findings.
 - The limits stay the same: the switch of the project for conflicts, **Start planned agents**, three agents at the same time, three fixes of conflicts and 14 days.
@@ -443,6 +443,26 @@ If the workflow has a bot for conflicts, the pull request is watched from the mo
 - Ducky starts it at most three times for one pull request, and never twice for the same commits of the pull request and the base branch.
 - Ducky does not start it while an agent that you asked for solves the conflicts, while another agent works on the branch, for a draft, or for a pull request that builds on another one.
 - If you turn off the workflow of the project, or **Start planned agents**, no new fix starts, also for a task that already started. The conflicts then need you as before.
+
+### Where the reviewers of a workflow work
+
+A reviewer with the job **Review a pull request**, **Review performance** or **Review the architecture** only reads the code. When it can, it works in the worktree that has the branch of the pull request. Several of them can work there at the same time, so they create no worktree. A reviewer with the job **Test a pull request** or **Simplify a pull request** runs or tries code, so it always gets a new worktree.
+
+Under each reviewer that started, the task says **Worktree of this pull request** or **New worktree**. Compare both in the [sample project](http://127.0.0.1:4179/?demo#projects/recipes), with **Print a shopping list** and **Convert cups to grams**.
+
+- Just before each start, Ducky checks [the same conditions as for an agent that you start](#share-the-worktree-of-a-pull-request). The other reviewers of the same workflow can work there, if they only read. Any other agent at work there prevents it.
+- If a condition is not met, the reviewer gets a new worktree and the task says why. The workflow does not stop for this.
+- Each reviewer has its own conversation, and its own state on the task. The prompt that you approve says what to do in a shared worktree and in a new one.
+- Ducky sends nothing to the agent that wrote the code before every reviewer has ended. It also starts no agent that can edit there before.
+
+After the last review, Ducky checks the shared worktree. It must be on the same branch and at the same commit, without uncommitted or untracked files. Ducky does this before it sends the findings, or before the task is ready when there is nothing to send.
+
+- If the agent that wrote the code is at work there again and something changed, the workflow waits until that agent ends.
+- If something changed, the workflow stops and says what. Nothing is sent to the author, and Ducky does not undo the change. Look at the worktree and undo the change yourself, or move it to another place. Then choose **Resume**. Ducky checks again, and stops again if the change is still there.
+- If the worktree is gone, the workflow stops once. After **Resume**, it continues without this check. It does not stop for this if you already chose **Resume** before, for another reason.
+- If Ducky cannot read the worktree, the workflow waits and says so.
+
+Only the prompt forbids a reviewer to edit. Ducky cannot prevent it. It also cannot see a change that was undone, or a change in a file that Git ignores.
 
 ## Talk about a project
 
@@ -577,8 +597,8 @@ With a copy, Ducky first compares it with the database that it replaces. That on
 Ducky cannot tell what already started if the replaced database is missing or cannot be read, or if it does not have the same workflows. It then starts nothing by itself:
 
 - It turns **Start planned agents** off, and **Agents** says why. In **Overview**, cancel the planned agents that already started. Then turn the switch on again.
-- A workflow stops if it has a message for the agent that wrote the code, and Ducky cannot tell if it was sent. The task names these steps: opening the pull request, fixing the findings or fixing the conflicts. Check them, then choose [**Resume**](#let-the-bots-continue-the-work-of-each-other). All the steps that you approved are back, with the same bots and prompts. They wait while the switch is off.
-- A step that a bot does in its own worktree does not stop the workflow, because the branch of the bot shows if it already started.
+- A workflow stops if it has a message for the agent that wrote the code, and Ducky cannot tell if it was sent. It also stops if a reviewer can work in the worktree of the pull request, and Ducky cannot tell if it started. A review in that worktree leaves no branch of its own. The task names these steps: opening the pull request, reviewing it, fixing the findings or fixing the conflicts. Check them, then choose [**Resume**](#let-the-bots-continue-the-work-of-each-other). All the steps that you approved are back, with the same bots and prompts. They wait while the switch is off.
+- A step that a bot always does in a new worktree does not stop the workflow, because the branch of the bot shows if it already started.
 - A task that is ready stays ready. Ducky stops its workflow only if conflicts come.
 - A workflow that ended, or that you stopped or dismissed, does not change.
 

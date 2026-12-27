@@ -35,6 +35,7 @@ import { projectFor, runEntry, runOf, type Entry } from "../lib/work.ts";
 import { resumeOf, useWorkflowChange } from "../lib/workflows.ts";
 import { BotTag } from "./BotTag.tsx";
 import { Status } from "./ui.tsx";
+import { NotShared, worktreeName } from "./WorktreeName.tsx";
 
 const states = {
   done: { icon: CircleCheck, tone: "passed", label: "Done" },
@@ -86,6 +87,19 @@ export function StepBot({ by }: { by?: string }) {
   if (!by) return "An agent without a bot";
   const bot = data.bots?.find((b) => b.id === by);
   return bot ? <BotTag bot={bot} /> : "A bot that was deleted";
+}
+
+// Where a reviewer works, once it started.
+function Place({ requestId }: { requestId?: string }) {
+  const { data } = useDucky();
+  const launch = data.assignments?.find((a) => a.requestId === requestId);
+  if (!launch) return null;
+  return (
+    <>
+      <small>{worktreeName(!!launch.worktreeId)}</small>
+      {launch.apart && <NotShared reason={launch.apart} />}
+    </>
+  );
 }
 
 // When a bot solves the conflicts, and how many times it already did. It is not a
@@ -181,7 +195,7 @@ function Run({ run, source }: { run: ShownRun; source?: Entry }) {
       )}
       <ol>
         {run.steps.map((step) => {
-          const { id, by, requestId } = step;
+          const { id, by, requestId, review } = step;
           const { icon: Icon, tone, label } = stateOf(run, step);
           return (
             <li key={requestId ?? id}>
@@ -191,6 +205,7 @@ function Run({ run, source }: { run: ShownRun; source?: Entry }) {
                 <small>
                   <StepBot by={by} />
                 </small>
+                {review && <Place requestId={requestId} />}
               </span>
               <span className={tone}>{label}</span>
             </li>

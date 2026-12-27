@@ -179,7 +179,7 @@ test("Two views that read the agents at once each get their own answer", async (
     projects: [],
     workspaces: [],
     agents: [],
-    busy: [name],
+    busy: [{ path: name }],
   });
   const problems: unknown[] = [];
   const read = () => tool.inventory((error) => problems.push(error));
