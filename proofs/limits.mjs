@@ -180,7 +180,10 @@ await proveDemo(async (demo) => {
   await running.selectOption("4");
   await saved();
   await button("Overview").click();
-  const plan = map.locator(".session.plan");
+  // The recipes have other plans.
+  const plan = map
+    .locator(".session.plan")
+    .filter({ hasText: "Add a shortcut for new tabs" });
   await plan.locator(".row").click();
   await button("Simulate: condition met").click();
   await plan.getByText("4 of 4 agents are running on this Mac.").waitFor();

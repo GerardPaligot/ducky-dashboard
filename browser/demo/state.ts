@@ -4,6 +4,7 @@ import { agents } from "./data/agents.ts";
 import { bots, suggestions } from "./data/bots.ts";
 import { issues } from "./data/issues.ts";
 import { assignments } from "./data/launches.ts";
+import * as planned from "./data/planned.ts";
 import { plans } from "./data/plans.ts";
 import { projects, sources } from "./data/projects.ts";
 import { prs } from "./data/pulls.ts";
@@ -20,6 +21,7 @@ let data: Snapshot = {
     ...agents,
     ...recipes.agents,
     ...drawn.agents,
+    ...planned.agents,
     ...plants.agents,
     ...conversations,
   ],
@@ -27,19 +29,20 @@ let data: Snapshot = {
     ...assignments,
     ...recipes.assignments,
     ...drawn.assignments,
+    ...planned.assignments,
     ...plants.assignments,
   ],
   bots: [...bots, ...recipes.bots, ...plants.bots],
   errors: {},
   issues,
   limits: recipes.limits,
-  plans,
+  plans: { ...plans!, list: [...plans!.list, ...planned.plans] },
   projects: [...projects, recipes.project, plants.project],
-  prs: [...prs, ...recipes.prs, ...plants.prs],
+  prs: [...prs, ...recipes.prs, ...planned.prs, ...plants.prs],
   roadmaps: plants.roadmaps,
   sources: [...sources, recipes.source, plants.source],
   suggestions,
-  tasks: [...tasks, ...recipes.tasks, ...plants.tasks],
+  tasks: [...tasks, ...recipes.tasks, ...planned.tasks, ...plants.tasks],
   workflows: {
     ...recipes.workflows,
     runs: [...recipes.workflows.runs, drawn.run],

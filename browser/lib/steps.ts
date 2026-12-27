@@ -57,10 +57,11 @@ const events: Record<Until, (name: string) => string> = {
   merged: (name) => `the pull request of ${name} is merged`,
 };
 
+export const waitsUntil = (after: After, names: Names) =>
+  listed(after.map((a) => events[a.until](names(a.step))));
+
 export const startsWhen = (after: After, names: Names) =>
-  after.length
-    ? `Starts when ${listed(after.map((a) => events[a.until](names(a.step))))}`
-    : "Starts at once";
+  after.length ? `Starts when ${waitsUntil(after, names)}` : "Starts at once";
 
 // The steps that wait for a merge, which only the owner can do.
 export function mergeNote(steps: ShownStep[], names: Names) {

@@ -1,6 +1,7 @@
 import { Bot, Plus } from "lucide-react";
 import { useDucky } from "../lib/ducky.ts";
 import { projectProblem, reusableAgents, type Entry } from "../lib/work.ts";
+import { nobodyYet, usePlansOf } from "./TaskPlans.tsx";
 import { Reason } from "./ui.tsx";
 import { botsOf } from "../../shared/bots.ts";
 import { canFixFeedback } from "../../shared/launch.ts";
@@ -92,6 +93,8 @@ export function AgentActions({
 }) {
   const { data: overview, show } = useDucky();
   const problem = projectProblem(project, overview);
+  const plans = usePlansOf(task, data);
+  const planned = plans.length > 0;
   const pr = source?.kind === "PR" ? source.value : undefined;
   // The server refuses reuse while a tool cannot be checked.
   const unchecked = orchestratorId.options.filter((id) => data.errors[id]);
@@ -104,7 +107,9 @@ export function AgentActions({
     : data.agents.some((a) => taskIds(a, data).includes(task.id)) ||
         data.assignments?.some((a) => a.taskId === task.id)
       ? "The agents of this task cannot be reused now."
-      : "This task has no agent yet.";
+      : planned
+        ? nobodyYet(plans)
+        : "This task has no agent yet.";
   function choose(reuse: boolean) {
     show({
       kind: "launch",
@@ -134,7 +139,7 @@ export function AgentActions({
           onClick={() => choose(false)}
         >
           <Plus />
-          New agent
+          {planned ? "Start another agent" : "New agent"}
         </button>
         <button
           className="secondary"

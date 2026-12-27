@@ -361,7 +361,7 @@ export function roadmapNeed({ state, steps }: ShownRoadmap) {
   };
 }
 
-export function planStatus({ state }: Plan, paused: boolean) {
+export function planStatus({ state }: Pick<Plan, "state">, paused: boolean) {
   switch (state.kind) {
     case "stopped":
       return { tone: "waiting", label: "Not started", detail: state.reason };
@@ -640,6 +640,9 @@ export function age(date?: string) {
         ? Math.floor(m / 60) + "h"
         : Math.floor(m / 1440) + "d";
 }
+
+// The same in a sentence, such as "2h ago".
+export const ago = (date?: string) => age(date).replace(/\d+.$/, "$& ago");
 
 export function events(data: Snapshot) {
   const agents = data.agents.filter((a) => !a.chat);

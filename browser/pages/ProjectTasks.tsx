@@ -6,9 +6,11 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { OverlapLabel } from "../components/Overlaps.tsx";
+import { TaskAgents } from "../components/TaskAgents.tsx";
 import { TaskState } from "../components/TaskState.tsx";
 import { prEntry, taskEntry, type Entry } from "../lib/work.ts";
 import { assignedTaskIds, taskPRs } from "../../shared/links.ts";
+import { type Agent } from "../../shared/schema/agents.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type TaskSource } from "../../shared/schema/tasks.ts";
 import { isParentTask, taskErrors, trackerNames } from "../../shared/tasks.ts";
@@ -33,11 +35,10 @@ export function ProjectTasks({
     Open: data.tasks.length - completed,
     Completed: completed,
   };
-  const activity = new Map<string, boolean>();
+  const workers = new Map<string, Agent[]>();
   for (const agent of data.agents) {
-    for (const id of assignedTaskIds(agent, data)) {
-      if (!activity.get(id)) activity.set(id, agent.status === "running");
-    }
+    for (const id of assignedTaskIds(agent, data))
+      workers.set(id, [...(workers.get(id) ?? []), agent]);
   }
   const depths = new Map<string, number>();
   const hidden = new Set<string>();
@@ -59,7 +60,7 @@ export function ProjectTasks({
       <div className="panel">
         <div className="project-task cols">
           <span>{subtasks ? "Subtask" : "Task"}</span>
-          <span>Agent activity</span>
+          <span>Agents</span>
           <span>Pull request · CI</span>
         </div>
         {data.tasks.map((task) => {
@@ -76,7 +77,6 @@ export function ProjectTasks({
           }
           if (!tree && Boolean(task.completed) !== (filter === "Completed"))
             return null;
-          const working = activity.get(task.id);
           const prs = taskPRs(task.id, data);
           return (
             <div key={task.id} className="project-task">
@@ -120,14 +120,7 @@ export function ProjectTasks({
                 </button>
               </div>
               <div>
-                {working !== undefined ? (
-                  <span className={working ? "status running" : "status"}>
-                    <i />
-                    {working ? "Working" : "Not working"}
-                  </span>
-                ) : (
-                  <small>No linked agent</small>
-                )}
+                <TaskAgents task={task} agents={workers.get(task.id) ?? []} />
               </div>
               <div>
                 {prs.map((p) => (

@@ -59,7 +59,8 @@ await proveDemo(async (demo) => {
       "Merge android #8428",
       "Merge android #8426",
       "Merge notes #17",
-      "Merge plants #61",
+      "Merge recipes #61",
+      "Merge plants #66",
     ],
   );
   const lefts = await map

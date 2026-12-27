@@ -218,7 +218,7 @@ await proveDemo(async (demo) => {
     assert(await fits(map));
     await atWork.scrollIntoViewIfNeeded();
     await shot("stuck-" + size);
-    const name = "Scale a recipe for more people";
+    const name = "List the amounts in a table";
     await enter(inPlan(atWork, "Try again: " + name));
     await says("This starts a new agent with the prompt that you approved.");
     await shot("retry-" + size);

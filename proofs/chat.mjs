@@ -93,10 +93,15 @@ await proveDemo(async (demo) => {
   const words = dialog.getByLabel(/^Instructions of this bot/);
   const [helper, planner] = [talk("Assistant"), talk("Release planner")];
   const key = (name) => page.keyboard.press(name);
+  // A dialog whose focused button goes away takes the focus again in the next frame.
+  const focus = async (target) => {
+    await target.click({ trial: true });
+    await page.evaluate(() => new Promise(requestAnimationFrame));
+    await target.focus();
+  };
   // Only with the keyboard, once the page can take it.
   const enter = async (target) => {
-    await target.click({ trial: true });
-    await target.focus();
+    await focus(target);
     await key("Enter");
   };
 
@@ -196,7 +201,7 @@ await proveDemo(async (demo) => {
   const ideas = dialog.getByRole("radio", { name: /^Ideas for the start/ });
   assert(await ideas.isDisabled());
   await says("Conversation of Assistant");
-  await dialog.getByRole("radio", { name: /^Plan the next/ }).focus();
+  await focus(dialog.getByRole("radio", { name: /^Plan the next/ }));
   await key("Space");
   await button("Copy the rules").click();
   await page.locator(".toast").getByText("Rules copied").waitFor();

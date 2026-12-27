@@ -41,6 +41,9 @@ export const plan = z.object({
   // The tool of the agent that it waits for.
   awaitedIn: orchestratorId.optional(),
   request: approvedLaunch,
+  // The tasks of its pull request when it was planned, because one that closed is in
+  // no list any more. Older plans do not have them.
+  taskIds: z.array(taskId).optional(),
   createdAt: z.iso.datetime(),
   state: planState,
 });

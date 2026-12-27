@@ -10,6 +10,7 @@ import { below } from "../../../shared/stacks.ts";
 import { notes } from "../data/basics.ts";
 import { Refusal, type Call, type Route } from "../route.ts";
 import { change, read } from "../state.ts";
+import { afterMerge } from "./plans.ts";
 import { follow } from "./roadmaps.ts";
 import { checkAfter } from "./worktrees.ts";
 
@@ -70,13 +71,19 @@ export const merge: Route[] = [
       remembered.set(inNotes(url), method);
       const closed = offer.closes.map(({ id }) => id);
       change((old) =>
-        follow({
-          ...old,
-          prs: old.prs.filter((p) => p.url !== url),
-          tasks: old.tasks.map((t) =>
-            closed.includes(t.id) ? { ...t, completed: true } : t,
+        follow(
+          afterMerge(
+            {
+              ...old,
+              prs: old.prs.filter((p) => p.url !== url),
+              tasks: old.tasks.map((t) =>
+                closed.includes(t.id) ? { ...t, completed: true } : t,
+              ),
+            },
+            url,
+            closed,
           ),
-        }),
+        ),
       );
       checkAfter(url);
     },

@@ -1,0 +1,183 @@
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { botOf } from "../../shared/bots.ts";
+import { progressLabel, progressTone } from "../../shared/progress.ts";
+import { type Agent } from "../../shared/schema/agents.ts";
+import { type Picture } from "../../shared/schema/bots.ts";
+import { profileOf } from "../../shared/schema/profiles.ts";
+import { type Task } from "../../shared/schema/tasks.ts";
+import { type OrchestratorId } from "../../shared/schema/tools.ts";
+import { useDucky } from "../lib/ducky.ts";
+import {
+  botOfPlan,
+  plansOf,
+  planSummary,
+  stepsOf,
+  teammatesOf,
+  toolOfPlan,
+  type Planned,
+} from "../lib/planned.ts";
+import { agentEntry, planStatus, taskEntry } from "../lib/work.ts";
+import { Round } from "./BotTag.tsx";
+import { ToolLogo } from "./ToolLogo.tsx";
+import { Status } from "./ui.tsx";
+
+// Who works on a task, or will, in a list.
+export function TaskAgents({ task, agents }: { task: Task; agents: Agent[] }) {
+  const { data, open, pulls } = useDucky();
+  const plans = [
+    ...plansOf(task, agents, data, pulls),
+    ...stepsOf(task, agents, data),
+  ];
+  const { shown, more, finished } = teammatesOf(agents, plans);
+  if (!shown.length) return <small>No agent</small>;
+  const left = [
+    ...(more ? [`+${more} more`] : []),
+    ...(finished ? [`+${finished} finished`] : []),
+  ];
+  return (
+    <ul className="teammates" aria-label={"Agents of " + task.title}>
+      {shown.map((mate) => (
+        <li
+          key={mate.kind + (mate.kind === "agent" ? mate.agent : mate.plan).id}
+        >
+          {mate.kind === "agent" ? (
+            <AgentLine agent={mate.agent} />
+          ) : (
+            <PlanLine plan={mate.plan} task={task} />
+          )}
+        </li>
+      ))}
+      {left.map((text) => (
+        <li key={text}>
+          <button className="others" onClick={() => open(taskEntry(task))}>
+            {text}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function AgentLine({ agent }: { agent: Agent }) {
+  const { data, open } = useDucky();
+  const bot = botOf(agent.id, data.assignments, data.bots);
+  const start = data.assignments?.find(
+    (a) => a.agentId === agent.id && !a.existingAgentId,
+  );
+  return (
+    <Line
+      picture={bot?.picture}
+      tool={agent.orchestrator}
+      name={bot?.name ?? (start ? profileOf(start.profile).job : agent.title)}
+      open={() => open(agentEntry(agent))}
+    >
+      <Status tone={progressTone(agent)}>{progressLabel(agent)}</Status>
+    </Line>
+  );
+}
+
+function PlanLine({ plan, task }: { plan: Planned; task: Task }) {
+  const { data, open } = useDucky();
+  const { label, detail } = planSummary(plan, data);
+  const waiting = plan.state.kind === "waiting";
+  return (
+    <Line
+      planned
+      picture={botOfPlan(plan, data)?.picture}
+      tool={toolOfPlan(plan, data)}
+      name={label}
+      detail={detail}
+      tone={waiting ? undefined : planStatus(plan, false).tone}
+      open={() => open(taskEntry(task))}
+    >
+      {waiting && data.plans?.paused && (
+        <small className="waiting">Planned starts are paused</small>
+      )}
+    </Line>
+  );
+}
+
+// The whole text of a line that is cut. Escape closes it. It is only for the eyes,
+// because a screen reader already reads the line.
+function Whole({ line, text }: { line: HTMLElement; text: string }) {
+  const tip = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const el = tip.current!;
+    function follow() {
+      const gap = 4;
+      const { left, top, bottom } = line.getBoundingClientRect();
+      const end = innerWidth - el.offsetWidth - gap;
+      const above = bottom + gap + el.offsetHeight > innerHeight;
+      el.style.left = Math.max(gap, Math.min(left, end)) + "px";
+      el.style.top =
+        (above ? top - gap - el.offsetHeight : bottom + gap) + "px";
+    }
+    el.showPopover();
+    follow();
+    addEventListener("scroll", follow, true);
+    return () => removeEventListener("scroll", follow, true);
+  }, [line, text]);
+  return (
+    <span ref={tip} className="tip" popover="auto" aria-hidden>
+      {text}
+    </span>
+  );
+}
+
+// One agent. A long detail is cut, and then the mouse and the keyboard show it whole.
+function Line({
+  picture,
+  tool,
+  planned,
+  name,
+  detail,
+  tone,
+  open,
+  children,
+}: {
+  picture?: Picture;
+  // Unknown for a step whose teammate was deleted.
+  tool?: OrchestratorId;
+  planned?: boolean;
+  name: string;
+  detail?: string;
+  tone?: string;
+  open: () => void;
+  children?: ReactNode;
+}) {
+  const text = useRef<HTMLElement>(null);
+  // The line, while its whole text shows.
+  const [cut, setCut] = useState<HTMLElement>();
+  const hide = () => setCut(undefined);
+  function show() {
+    const line = text.current;
+    if (line && line.scrollWidth > line.clientWidth) setCut(line);
+  }
+  return (
+    <button
+      className="teammate"
+      onClick={() => {
+        hide();
+        open();
+      }}
+      onMouseEnter={show}
+      onMouseLeave={hide}
+      onFocus={(e) => e.currentTarget.matches(":focus-visible") && show()}
+      onBlur={hide}
+    >
+      <Round picture={picture} planned={planned}>
+        {tool && <ToolLogo tool={tool} />}
+      </Round>
+      <span>
+        <b>{name}</b>
+        {detail && (
+          <small ref={text} className={"cut " + (tone ?? "")}>
+            {detail}
+          </small>
+        )}
+        {children}
+      </span>
+      {cut && detail && <Whole line={cut} text={detail} />}
+    </button>
+  );
+}

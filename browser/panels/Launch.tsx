@@ -25,7 +25,7 @@ type Start = { request: ApprovedLaunch; build?: ApprovedLaunch };
 
 // Starts an agent in a project, now or later.
 function Launch(draft: Draft) {
-  const { challenge, source, plan } = draft;
+  const { challenge, from, source, plan } = draft;
   const ducky = useDucky();
   const { close, data, finish, finishOn, open, refresh, report } = ducky;
   // Another project can list the task of a design too.
@@ -42,7 +42,7 @@ function Launch(draft: Draft) {
   const about = challenge ? designEntry(challenge.design) : source;
   // Kept with the form, so a failed poll cannot remove it and its launch ID.
   const [project] = useState(here ?? (about && projectFor(about, data)));
-  const planning = usePlanning();
+  const planning = usePlanning({ back: plan && from });
   const gone = useGone();
   const launching = useMutation({
     mutationKey: holding("launch"),

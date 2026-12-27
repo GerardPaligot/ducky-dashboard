@@ -52,7 +52,7 @@ await proveDemo(async (demo) => {
 
   await button("Cancel").click();
 
-  await openTask("browser", "2000");
+  await openTask("browser", "2001");
   await dialog.getByText("This task has no agent yet.").waitFor();
   assert(await reuse.isDisabled());
   await shot("none-light");

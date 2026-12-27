@@ -100,15 +100,16 @@ const task = (
 });
 
 const [water, photo, weather, rain, timeline] = [
-  task(51, "Remind me to water a plant", "plants", { completed: true }),
-  task(52, "Add a photo to a plant", "plants"),
-  task(53, "Read the weather of my town", "plants"),
-  task(54, "Skip the watering when it rains", "plants"),
-  task(55, "Show the photos of a plant in order", "plants"),
+  task(81, "Remind me to water a plant", "plants", { completed: true }),
+  task(82, "Add a photo to a plant", "plants"),
+  task(83, "Read the weather of my town", "plants"),
+  task(84, "Skip the watering when it rains", "plants"),
+  task(85, "Show the photos of a plant in order", "plants"),
 ];
+const amounts = task(90, "List the amounts in a table", "recipes");
 const large = task(91, "Show the steps in large letters", "recipes");
 
-export const tasks = [water, photo, weather, rain, timeline, large];
+export const tasks = [water, photo, weather, rain, timeline, amounts, large];
 
 export const pullOf = (number: number, { id, title }: Task): PR => ({
   number,
@@ -129,8 +130,8 @@ export const pullOf = (number: number, { id, title }: Task): PR => ({
   updatedAt: ago(20),
 });
 
-const merged = pullOf(60, water);
-const opened = pullOf(61, photo);
+const merged = pullOf(65, water);
+const opened = pullOf(66, photo);
 
 export const prs = [opened];
 
@@ -220,20 +221,14 @@ export const roadmaps: ShownRoadmap[] = [
       pull: stopped.pull,
       launchId: stopped.id,
     }),
-    step(
-      "scale",
-      recipes.tasks[0],
-      swift,
-      "The large letters need its new list.",
-      {
-        state: {
-          kind: "stopped",
-          reason: "Choose a Claude account that is signed in.",
-        },
+    step("amounts", amounts, swift, "The large letters need its new table.", {
+      state: {
+        kind: "stopped",
+        reason: "Choose a Claude account that is signed in.",
       },
-    ),
-    step("letters", large, cook, "It shows the list of the step before it.", {
-      after: [{ step: "scale", until: "merged" }],
+    }),
+    step("letters", large, cook, "It shows the table of the step before it.", {
+      after: [{ step: "amounts", until: "merged" }],
     }),
   ]),
   roadmap("plants", 400, { kind: "running", at: ago(380) }, [

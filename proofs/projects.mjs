@@ -29,7 +29,7 @@ await proveDemo(async (demo) => {
   assert.equal(await rows.getByText("Review tab restoration").count(), 0);
   await rows
     .filter({ hasText: "Add a shortcut for new tabs" })
-    .getByText("No linked agent")
+    .getByText("Implementer is planned")
     .waitFor();
   await shot("project-dark");
   await button("Light mode").click();

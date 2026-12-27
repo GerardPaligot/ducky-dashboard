@@ -9,9 +9,13 @@ await proveDemo(async (demo) => {
   const waiting = page
     .locator("section")
     .filter({ has: page.getByRole("heading", { name: /^Planned agents/ }) });
+  // Those of this proof. The recipes have others.
+  const plans = waiting.locator(".plan").filter({ hasText: /shortcut/i });
   const urgent = page
     .locator("section")
-    .filter({ has: page.getByRole("heading", { name: /^Needs attention/ }) });
+    .filter({ has: page.getByRole("heading", { name: /^Needs attention/ }) })
+    .locator(".row")
+    .filter({ hasText: "Add a shortcut for new tabs" });
   const agentRow = (title) =>
     map.locator(".row.agent").filter({ hasText: title });
   const overview = () =>
@@ -25,7 +29,7 @@ await proveDemo(async (demo) => {
   await waiting
     .getByText("When the agent “Downloads shortcuts” finishes")
     .waitFor();
-  await waiting.getByText("Waiting", { exact: true }).waitFor();
+  await plans.getByText("Waiting", { exact: true }).waitFor();
   await waiting.scrollIntoViewIfNeeded();
   await shot("overview-dark");
   await button("Light mode").click();
@@ -76,7 +80,7 @@ await proveDemo(async (demo) => {
       "Plan changed. It starts when the agent “Downloads shortcuts” finishes.",
     )
     .waitFor();
-  assert.equal(await waiting.locator(".plan").count(), 1);
+  assert.equal(await plans.count(), 1);
   await openPlan("Add a shortcut for new tabs");
   await dialog.getByText("Use the new dialog.").waitFor();
   await button("Close").click();
@@ -116,7 +120,7 @@ await proveDemo(async (demo) => {
   await button("Close").click();
   await overview();
   await waiting.getByText("When #8431").waitFor();
-  assert.equal(await waiting.locator(".plan").count(), 2);
+  assert.equal(await plans.count(), 2);
 
   // A pause holds a plan whose condition is met. It starts after the pause.
   const toggle = page.getByRole("switch", { name: /Start planned agents/ });
@@ -139,7 +143,7 @@ await proveDemo(async (demo) => {
   await dialog.waitFor({ state: "detached" });
   await openPlan("Let people edit shortcuts");
   await button("Simulate: condition met").click();
-  await waiting
+  await plans
     .getByText("Planned starts are paused on the Agents page.")
     .waitFor();
   assert.equal(await agentRow("Implement a task").count(), 0);
@@ -148,14 +152,14 @@ await proveDemo(async (demo) => {
   await toggle.click();
   await overview();
   await agentRow("Implement a task").getByText("Working").waitFor();
-  assert.equal(await waiting.locator(".plan").count(), 1);
+  assert.equal(await plans.count(), 1);
 
   // An agent that was stopped did not finish, so its plan needs the owner.
   await agentRow("Downloads shortcuts").click();
   await button("Stop").click();
   await button("Confirm stop").click();
-  await waiting.getByText("Not started", { exact: true }).waitFor();
-  await waiting.getByText("The agent it waited for was stopped.").waitFor();
+  await plans.getByText("Not started", { exact: true }).waitFor();
+  await plans.getByText("The agent it waited for was stopped.").waitFor();
   // Its project says it too, and another one does not.
   await attention("notes");
   await page.locator(".board").getByText("Keep the index up to date").waitFor();
@@ -178,16 +182,14 @@ await proveDemo(async (demo) => {
   await shot("stopped-panel-dark");
   await button("Start now").click();
   await overview();
-  assert.equal(await waiting.count(), 0);
+  assert.equal(await plans.count(), 0);
   assert.equal(await agentRow("Implement a task").count(), 2);
 
   // Cancel removes a plan and starts nothing.
   await page.reload();
   await overview();
-  await waiting
-    .getByRole("button", { name: "Cancel plan", exact: true })
-    .click();
-  await waiting.waitFor({ state: "detached" });
+  await plans.getByRole("button", { name: "Cancel plan", exact: true }).click();
+  await plans.waitFor({ state: "detached" });
   assert.equal(await agentRow("Implement a task").count(), 0);
 
   // A bot that can push starts only when the owner starts it.
@@ -252,9 +254,8 @@ await proveDemo(async (demo) => {
 
     // From the details of a task.
     await page.goto(base + "/?demo#projects/browser/tasks/2001");
-    await dialog
-      .getByRole("button", { name: "New agent", exact: true })
-      .click();
+    // The step before already planned one for it.
+    await button("Start another agent").click();
     await plan();
     await planned("Agent planned. It starts when #8431 is merged.");
     await dialog.getByText("Browser · Task 2001").waitFor();

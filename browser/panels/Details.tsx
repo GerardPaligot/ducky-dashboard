@@ -27,6 +27,11 @@ import { Overlaps } from "../components/Overlaps.tsx";
 import { Publish } from "../components/Publish.tsx";
 import { TaskRelations, TaskState } from "../components/TaskState.tsx";
 import { TaskCleanup } from "../components/TaskCleanup.tsx";
+import {
+  StartsAfter,
+  TaskPlans,
+  usePlansOf,
+} from "../components/TaskPlans.tsx";
 import { DesignDetails, TaskDesign } from "../components/DesignReview.tsx";
 import { RunDetails, TaskWorkflow } from "../components/TaskWorkflow.tsx";
 import { Checks, Reason, Status } from "../components/ui.tsx";
@@ -208,6 +213,9 @@ function Details({
   const checkout = checkoutOf(overview)?.repository;
   const readOnly = !!projectId && entry.kind !== "Agent";
   const related = linked(entry, data);
+  const planned =
+    usePlansOf(entry.kind === "Task" ? entry.value : undefined, data).length >
+    0;
   const bound =
     entry.kind === "PR" || entry.kind === "Agent"
       ? (project ?? projectFor(entry, data))
@@ -335,6 +343,7 @@ function Details({
             </p>
           )}
           <ProgressNote agent={entry.value} />
+          <StartsAfter entry={entry} />
           <Cleared agent={entry.value} />
           <p className="wrap-anywhere">
             <AgentAccount agent={entry.value} />
@@ -378,6 +387,8 @@ function Details({
           </p>
           <TaskCleanup task={entry.value} />
           <TaskDesign taskId={entry.value.id} />
+          <TaskPlans task={entry.value} view={data} />
+          <StartsAfter entry={entry} />
           <TaskWorkflow taskId={entry.value.id} source={entry} />
           <Conflicts
             prs={taskPRs(entry.value.id, data)}
@@ -416,6 +427,7 @@ function Details({
       {entry.kind === "PR" && (
         <>
           <PullDetails pr={entry.value} data={data} />
+          <StartsAfter entry={entry} />
           <Conflicts prs={[entry.value]} data={data} project={project} />
           <Overlaps entry={entry} data={data} />
           <Findings prs={[entry.value]} data={data} project={project} />
@@ -510,7 +522,10 @@ function Details({
             onClick={() => show({ kind: "start", entry })}
           >
             <Zap />
-            {entry.kind === "Issue" ? "Investigate" : "Run"} with dstack
+            {planned
+              ? "Start another agent"
+              : (entry.kind === "Issue" ? "Investigate" : "Run") +
+                " with dstack"}
           </button>
           <Reason>{problem}</Reason>
         </>
