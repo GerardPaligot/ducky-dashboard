@@ -1,10 +1,14 @@
 import { type DatabaseSync } from "node:sqlite";
+import { withoutLeft } from "../../shared/roadmaps.ts";
+import { type Step } from "../../shared/schema/roadmaps.ts";
+
+export const formatOf = (db: DatabaseSync) =>
+  Number(db.prepare("PRAGMA user_version").get()!.user_version);
 
 // Older releases cannot read what is about to be written, so a rollback must offer the
 // copy that they left.
 export function raiseFormat(db: DatabaseSync, format: number) {
-  const { user_version: now } = db.prepare("PRAGMA user_version").get()!;
-  if (Number(now) < format) db.exec(`PRAGMA user_version = ${format}`);
+  if (formatOf(db) < format) db.exec(`PRAGMA user_version = ${format}`);
 }
 
 // For the bots of a workflow, or the steps of a task. Until format 9, it had three
@@ -15,4 +19,43 @@ export function raiseForSteps(
 ) {
   if (review.length > 3) raiseFormat(db, 9);
   if (final) raiseFormat(db, 11);
+}
+
+// Until this format, a step could wait for ten others at most.
+export const longWaits = { format: 12, before: 10 };
+
+// How many others each step can wait for at most, once the owner left out any of the steps
+// that are not done. It can say too many, but never too few.
+export function mostWaits(steps: Step[]): Map<string, number> {
+  const now = new Map(withoutLeft(steps).map((s) => [s.key, s]));
+  const found = new Map<string, { most: number; before: Set<string> }>();
+  function visit(key: string) {
+    const known = found.get(key);
+    if (known) return known;
+    let most = 0;
+    const before = new Set<string>();
+    for (const { step } of now.get(key)?.after ?? []) {
+      before.add(step);
+      // Without this step, the one after it gets all its waits.
+      const its =
+        now.get(step)?.state.kind === "done" ? undefined : visit(step);
+      most += Math.max(1, its?.most ?? 0);
+      its?.before.forEach((b) => before.add(b));
+    }
+    const value = { most: Math.min(most, before.size), before };
+    found.set(key, value);
+    return value;
+  }
+  return new Map([...now.keys()].map((key) => [key, visit(key).most]));
+}
+
+// An older release also reads the waits without the steps that are left out, and lets the
+// owner leave out more of them.
+export const canWaitLong = (steps: Step[]) =>
+  [...steps.map((s) => s.after.length), ...mostWaits(steps).values()].some(
+    (count) => count > longWaits.before,
+  );
+
+export function raiseForWaits(db: DatabaseSync, steps: Step[]) {
+  if (canWaitLong(steps)) raiseFormat(db, longWaits.format);
 }

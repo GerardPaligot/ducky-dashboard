@@ -128,8 +128,7 @@ test("A step cannot wait for the merge that closes its own issue", async (t) => 
 
 test("A plan that Ducky cannot read comes back with how to write it", async (t) => {
   const l = await leadWorld(t);
-  const many = Array.from({ length: 11 }, (_, i) => step(i + 1));
-  for (const steps of [[], many, [{ ...step(1), approve: true }]]) {
+  for (const steps of [[], [{ ...step(1), approve: true }]]) {
     const { status, body } = await l.propose(steps);
     assert.equal(status, 400);
     assert.ok(body.problems.length && body.how.step.after);

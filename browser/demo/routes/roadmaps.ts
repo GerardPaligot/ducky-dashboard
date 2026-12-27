@@ -120,7 +120,8 @@ export const advance = (id: string) =>
     const task = {
       ...{ id: working.taskId, title: working.title, url: working.url },
     };
-    const number = 70 + roadmap.steps.indexOf(working);
+    // No sample of the demo has one from 100 to 199.
+    const number = 100 + roadmap.steps.indexOf(working);
     const pr = {
       ...pullOf(number, task),
       url: `https://github.com/${data.projects!.find((p) => p.id === roadmap.projectId)!.repository}/pull/${number}`,
@@ -204,14 +205,19 @@ function handle(data: Snapshot, request: RoadmapRequest): Snapshot {
       const revises = state.kind === "proposed" && state.revises;
       const earlier = data.roadmaps?.find((r) => r.id === revises);
       if (!earlier) return follow(withRoadmap(data, approved(roadmap)));
-      const kept = earlier.steps.filter((s) => hasStarted(s.state));
-      return follow({
-        ...withRoadmap(data, {
-          ...approved({ ...earlier, message }),
-          steps: [...kept, ...steps],
-        }),
-        roadmaps: data.roadmaps?.filter((r) => r !== roadmap),
-      });
+      const kept = earlier.steps.filter(
+        ({ state }) => hasStarted(state) || isOver(state),
+      );
+      const roadmaps = data.roadmaps?.filter((r) => r !== roadmap);
+      return follow(
+        withRoadmap(
+          { ...data, roadmaps },
+          {
+            ...approved({ ...earlier, message }),
+            steps: [...kept, ...steps],
+          },
+        ),
+      );
     }
     case "refuse":
       shown(roadmap, request.version);

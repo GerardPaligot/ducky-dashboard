@@ -320,7 +320,7 @@ In the **New agent** form of a project, open **Details** and choose **Start late
 
 You then stay on the page where you were, and a message says what the agent waits for.
 
-To find the planned agents, open **Overview** in the menu of Ducky. The tab **Overview** of a project shows only those that did not start, under **Needs attention**. Select one to see its settings and its prompt. You can start it now, change it or cancel it. A change also leaves you on the same page. Ten can be planned.
+To find the planned agents, open **Overview** in the menu of Ducky. The tab **Overview** of a project shows only those that did not start, under **Needs attention**. Select one to see its settings and its prompt. You can start it now, change it or cancel it. A change also leaves you on the same page. You can plan as many as you want.
 
 A planned agent is also on its task. One for a pull request is on each task of that pull request. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/recipes), with **Send the shopping list to a phone**.
 
@@ -677,7 +677,8 @@ With its key, the Chief of Staff reads what Ducky knows about the project: its t
 
 The card is in the **Overview** tab of the project. The plan is also in **Needs attention**. All of this works from a phone and a paired device.
 
-- A plan has one to ten steps. Each one has a task, a teammate, a reason, and sometimes a direction for the agent. It starts at once, or when all that it waits for is done: the end of an agent, or the merge of a pull request, even one that does not exist yet.
+- A plan has at most 30 steps that are not over. A step is over when it is done or left out. If the plan is too long, Ducky refuses it and tells the Chief of Staff how many steps to remove.
+- Each step has a task, a teammate, a reason, and sometimes a direction for the agent. The step starts at once, or when all that it waits for is done: the end of an agent, or the merge of a pull request, even one that does not exist yet.
 - The card names the steps that wait for a merge, and says who merges: you, or Ducky if you [allowed it](#let-ducky-merge). The Chief of Staff never merges.
 - **Read the prompts** shows the whole text that each agent gets, with the next steps of the workflow.
 - **Change** lets you remove a step, or change its teammate, its direction or what it waits for. If you remove a step, those that waited for it wait for what it waited for. Nothing starts when you save.
@@ -685,17 +686,21 @@ The card is in the **Overview** tab of the project. The plan is also in **Needs 
 - **Refuse** starts nothing. The Chief of Staff can read the reason that you write.
 - If a task, a teammate or the workflow changed since the proposal, the card says so. Ducky refuses an approval of the older version, so you see the new one first.
 - Two clicks, or two devices, never start a step twice.
+- Each project has its own plan, and one that runs never prevents you from approving the plan of another project. Their steps share the [agents at the same time](#choose-how-many-agents-run-at-the-same-time). A project has one running plan at a time.
 
 ### Follow a plan, or stop it
 
 The card shows if each step waits and for what, works, is in review, has an open pull request, is ready to merge, is done or needs you, with links to its agent and its pull request. If a pull request is open but not ready to merge, the card says why. A step is done when its pull request is merged, or when its agent finished without one.
 
+The steps that are over are in one line at the top, such as **12 steps done**. Select it to see them. A step keeps its number, and one that needs you is never in this line. If many steps wait for a merge, the card gives their number and not their names.
+
 - The steps follow the rules of [planned agents](#plan-an-agent-for-later). A step also waits, and says so, when [too many agents run at the same time](#choose-how-many-agents-run-at-the-same-time). **Start planned agents** also pauses the plan. If GitHub, Asana, Paseo or Orca does not answer, the plan waits.
+- A step that waits stops after 14 days, and then needs you. These 14 days start again each time a step of its plan is over, so a long plan can take more time.
 - If a step fails, if you close its pull request without a merge, or if another agent already works on its task, it needs you. Only the steps that wait for it are held.
   - **Try again** starts a new agent with the prompt that you approved. The earlier agent and its pull request stay.
   - **Leave out** gives up the step. The steps that wait for it can then start without its work, once the rest that they wait for is done.
 - **Stop the plan** starts nothing new. The card says how many agents still work, with a link to each one. They go on unless you stop them. You cannot start the same plan again.
-- You can ask the Chief of Staff for another version while the plan runs. It changes only the steps that did not start, and nothing changes before you approve it. A step that you tried again stays as you approved it.
+- You can ask the Chief of Staff for another version while the plan runs. It changes only the steps that did not start, and nothing changes before you approve it. It can also add steps as others end: a plan of 10 steps with 4 that are over can get up to 24 more. A step that you tried again stays as you approved it.
 - **Dismiss** removes a plan that is finished, stopped or refused from the page.
 
 ### What Ducky cannot prevent

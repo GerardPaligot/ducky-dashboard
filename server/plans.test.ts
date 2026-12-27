@@ -766,24 +766,18 @@ test("The pause outlives a restart and does not stop a click", async (t) => {
   assert.equal(w.state.started.length, 2);
 });
 
-test("Three run at the same time, and ten can be planned", async (t) => {
+test("Three run at the same time, and more than ten can be planned", async (t) => {
   const w = await world(t);
-  const requests = Array.from({ length: 10 }, (_, i) =>
+  const requests = Array.from({ length: 11 }, (_, i) =>
     w.approved(onIssue(i + 1)),
   );
   for (const request of requests) await plan(w, request);
-  const extra = {
-    type: "create",
-    request: w.approved(onIssue(11)),
-    condition: onAgent,
-  };
-  assert.equal((await w.post("/api/plans", extra)).status, 409);
   w.finish();
   await w.observe();
   await w.observe();
   assert.equal(w.state.started.length, 3);
   const { list } = w.plans();
-  assert.equal(list.length, 7);
+  assert.equal(list.length, 8);
   for (const { state } of list)
     assert.ok(state.kind === "waiting" && state.note);
   w.finish(w.state.agents[1].id);

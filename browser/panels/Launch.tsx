@@ -104,7 +104,6 @@ function Launch(draft: Draft) {
         draft={draft}
         unread={!!here && ducky.detail.isError}
         agents={data.agents}
-        planned={data.plans?.list.length ?? 0}
         busy={launching.isPending || planning.busy}
         submit={(request, awaited) => {
           if (awaited)

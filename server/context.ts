@@ -237,7 +237,6 @@ export function createContext(
     workflowEngine,
     roadmapEngine,
     slots,
-    starts: createStarts(stores),
     address,
     findCheck: (key: string) => findCheck(stores, key),
     findLead: (key: string) => findLead(stores, chats.known(), key),
