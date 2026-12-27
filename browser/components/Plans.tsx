@@ -9,7 +9,7 @@ import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
 import { orchestratorNames, providerNames } from "../../shared/schema/tools.ts";
 import { firstLimits, runningName } from "../../shared/limits.ts";
-import { planLabel, planLimits } from "../../shared/plans.ts";
+import { planLabel } from "../../shared/plans.ts";
 import { taskLabel } from "../../shared/tasks.ts";
 import { meetCondition } from "../demo/routes/plans.ts";
 import { demoMode } from "../lib/connection.ts";
@@ -100,7 +100,6 @@ type Awaitable = Record<Condition["type"], ConditionOption[]>;
 export function useSchedule({
   plan,
   plannable,
-  full,
   agents,
   prs,
   tasks,
@@ -108,8 +107,6 @@ export function useSchedule({
   // The plan that is changed.
   plan?: Plan;
   plannable: boolean;
-  // No other agent can be planned.
-  full: boolean;
   // What a launch of the project can wait for.
   agents: Agent[];
   prs: PR[];
@@ -161,13 +158,10 @@ export function useSchedule({
     planning,
     // What the launch waits for. Absent when it starts now.
     awaited: planning ? awaited : undefined,
-    full,
     problem: planning
-      ? full
-        ? "Too many agents are already planned."
-        : awaited
-          ? undefined
-          : "Choose what the start waits for."
+      ? awaited
+        ? undefined
+        : "Choose what the start waits for."
       : plan
         ? "This job cannot be planned."
         : undefined,
@@ -175,7 +169,7 @@ export function useSchedule({
 }
 
 export function ScheduleFields({
-  schedule: { fixed, later, setLater, condition, change, options, full },
+  schedule: { fixed, later, setLater, condition, change, options },
   first,
 }: {
   schedule: ReturnType<typeof useSchedule>;
@@ -202,12 +196,6 @@ export function ScheduleFields({
       )}
       {later && (
         <ConditionPicker value={condition} change={change} options={options} />
-      )}
-      {later && full && (
-        <small role="alert">
-          {planLimits.planned} agents are already planned. Cancel one in
-          Overview first.
-        </small>
       )}
     </fieldset>
   );

@@ -375,10 +375,16 @@ const roadmapTitle = ({ steps }: ShownRoadmap) =>
 
 // Why a plan needs the owner. A workflow already says it for its own step.
 export function roadmapNeed({ state, steps }: ShownRoadmap) {
+  const titles = steps.map((s) => s.title);
   if (state.kind === "proposed")
     return {
       reason: state.revises ? "New version to approve" : "Plan to approve",
-      detail: new Intl.ListFormat("en").format(steps.map((s) => s.title)),
+      detail: new Intl.ListFormat("en").format(
+        // A long plan does not fit in a card.
+        steps.length > 6
+          ? [...titles.slice(0, 5), `${steps.length - 5} more`]
+          : titles,
+      ),
     };
   const stuck = steps.flatMap(({ state, title }) =>
     stepNeedsOwner(state) &&

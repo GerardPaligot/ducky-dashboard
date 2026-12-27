@@ -39,6 +39,7 @@ import {
   queue,
   reusableAgents,
   roadmapEntry,
+  roadmapNeed,
   taskCheckout,
   taskEntry,
   taskNote,
@@ -1015,6 +1016,11 @@ test("a plan needs the owner before its approval, and when a step of it does", (
   assert.deepEqual(needs(plan({ kind: "proposed" }, waiting)), [
     [item, "Plan to approve"],
   ]);
+  const long = plan({ kind: "proposed" }, ...Array(30).fill(waiting));
+  assert.equal(
+    roadmapNeed(long.roadmaps![0])?.detail,
+    "Task 0, Task 1, Task 2, Task 3, Task 4, and 25 more",
+  );
   assert.deepEqual(needs(plan(running, waiting)), []);
   assert.deepEqual(needs(plan(running, held)), [[item, "Plan · Needs you"]]);
   // The workflow of the step already says it.

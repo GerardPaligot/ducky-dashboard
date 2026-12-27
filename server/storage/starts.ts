@@ -7,7 +7,9 @@ import { plan, type Plan, type PlanState } from "../../shared/schema/plans.ts";
 import { publication } from "../../shared/schema/publish.ts";
 import { roadmap, type Roadmap } from "../../shared/schema/roadmaps.ts";
 import { run, type Run, type StepId } from "../../shared/schema/workflows.ts";
+import { hasStarted, withoutLeft } from "../../shared/roadmaps.ts";
 import { canShare, restoredReason, triggers } from "../../shared/workflows.ts";
+import { formatOf, hasLongWait, longWaits } from "./format.ts";
 import { setPaused } from "./plans.ts";
 
 type Row = Record<string, SQLOutputValue>;
@@ -61,6 +63,32 @@ const roadmapsOf = (db: DatabaseSync): Roadmap[] =>
         .map((row) => roadmap.parse(recordOf(row)))
         .filter(({ state }) => state.kind !== "refused");
 
+// The same plan for a release that cannot read a long wait. Nothing without an approval,
+// because the lead can send it again.
+function shortened({ steps, ...rest }: Roadmap): Roadmap | undefined {
+  if (rest.state.kind === "proposed" || rest.state.kind === "refused") return;
+  const now = withoutLeft(steps);
+  const reason =
+    "This version of Ducky cannot keep all that this step waited for. Check that those steps are done, then try again.";
+  return {
+    ...rest,
+    steps: steps.map((step) => {
+      const { after = [] } = now.find((s) => s.key === step.key) ?? {};
+      const short = { ...step, after: after.slice(0, longWaits.before) };
+      const { state } = step;
+      if (after.length === short.after.length || hasStarted(state))
+        return short;
+      return {
+        ...short,
+        state:
+          "reason" in state
+            ? { ...state, reason: `${state.reason} ${reason}` }
+            : { kind: "stopped", reason },
+      };
+    }),
+  };
+}
+
 // The plans of the leads say what the owner approved, stopped or tried again since the
 // copy, so the later ones take the place of those in the copy.
 function takeRoadmaps(db: DatabaseSync, theirs: DatabaseSync) {
@@ -76,12 +104,17 @@ function takeRoadmaps(db: DatabaseSync, theirs: DatabaseSync) {
     .map((p) => p.id);
   db.exec("DELETE FROM roadmaps");
   const add = db.prepare("INSERT INTO roadmaps VALUES (?,?)");
+  const isOlder = formatOf(db) < longWaits.format;
   let lost = false;
   for (const row of rows) {
-    const { projectId, state } = roadmap.parse(recordOf(row));
+    const value = roadmap.parse(recordOf(row));
     // Its project was added after the copy, so no page can show its plan.
-    if (linked.includes(projectId)) add.run(row.id, row.record);
-    else lost ||= state.kind === "running";
+    if (!linked.includes(value.projectId))
+      lost ||= value.state.kind === "running";
+    else if (isOlder && hasLongWait(value.steps)) {
+      const short = shortened(value);
+      if (short) add.run(row.id, JSON.stringify(short));
+    } else add.run(row.id, row.record);
   }
   return lost;
 }

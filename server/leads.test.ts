@@ -159,7 +159,7 @@ test("The state says what it holds, when it was read and what is missing", async
     [[w.agent(request.requestId), "running", "Bot 1", [task(1)]]],
   );
   assert.deepEqual(body.places, {
-    ...{ paused: false, free: 3, canStillBePlanned: 10 },
+    ...{ paused: false, free: 3, stepsThatYouCanAdd: 30 },
     atTheSameTime: { onThisMac: 3, inThisProject: "the same" },
   });
   w.state.down = ["orca"];

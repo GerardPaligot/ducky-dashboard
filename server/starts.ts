@@ -19,6 +19,8 @@ export type Start = Pick<
   condition: Condition | StepCondition;
   // The owner asked for it again, so its prompt stays as approved.
   asApproved?: true;
+  // For a step: since when nothing of its plan ended. The 14 days count from here.
+  idleSince?: string;
 };
 
 // The agents that the owner planned alone, and the steps of the running roadmaps that did
@@ -28,7 +30,7 @@ export function createStarts({
   roadmaps,
 }: Pick<Stores, "plans" | "roadmaps">) {
   const steps = () =>
-    roadmaps.list().flatMap(({ id: roadmap, state, steps }) =>
+    roadmaps.list().flatMap(({ id: roadmap, movedAt = "", state, steps }) =>
       state.kind !== "running"
         ? []
         : steps.flatMap(({ again, key, launch, since, state }): Start[] =>
@@ -42,6 +44,7 @@ export function createStarts({
                     state: state as PlanState,
                     condition: { type: "steps", roadmap, step: key },
                     asApproved: again,
+                    idleSince: movedAt > since ? movedAt : since,
                   },
                 ],
           ),

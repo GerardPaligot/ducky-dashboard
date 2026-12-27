@@ -36,6 +36,7 @@ import {
   leadName,
   mergeNote,
   namesOf,
+  overNote,
   revisedBy,
   roadmapsOf,
   startsWhen,
@@ -104,6 +105,23 @@ function Roadmap({ roadmap }: { roadmap: ShownRoadmap }) {
   const merges =
     (state.kind === "proposed" || state.kind === "running") &&
     mergeNote(steps, names, !!home && mergesItself(home.sourceId, data));
+  const list = (over: boolean) => (
+    <ol>
+      {steps.map(
+        (step, i) =>
+          isOver(step.state) === over && (
+            <Step
+              key={step.key}
+              roadmap={roadmap}
+              step={step}
+              number={i + 1}
+              names={names}
+            />
+          ),
+      )}
+    </ol>
+  );
+  const over = steps.filter((s) => isOver(s.state));
   const name = revised ? "New version of the plan" : title;
   return (
     <section className="roadmap" aria-label={name} tabIndex={-1} ref={card}>
@@ -121,17 +139,13 @@ function Roadmap({ roadmap }: { roadmap: ShownRoadmap }) {
           <Intro roadmap={roadmap} revised={!!revised} />
           {merges && <p>{merges}</p>}
         </div>
-        <ol>
-          {steps.map((step, i) => (
-            <Step
-              key={step.key}
-              roadmap={roadmap}
-              step={step}
-              number={i + 1}
-              names={names}
-            />
-          ))}
-        </ol>
+        {over.length > 0 && (
+          <details className="steps-over">
+            <summary>{overNote(over)}</summary>
+            {list(true)}
+          </details>
+        )}
+        {over.length < steps.length && list(false)}
         {message && <Message message={message} asked={state.kind} />}
         <div className="roadmap-actions">
           {/* A second Enter must not reach the button that takes the same place. */}
@@ -149,7 +163,7 @@ function StateText({ roadmap: { createdAt, state, steps } }: Shown) {
     case "refused":
       return `Refused ${ago(state.at)}`;
     case "running":
-      return `${steps.filter((s) => isOver(s.state)).length} of ${steps.length} done`;
+      return `${steps.filter((s) => s.state.kind === "done").length} of ${steps.length} done`;
     case "stopped":
       return `Stopped ${ago(state.at)}`;
     case "done":

@@ -107,10 +107,26 @@ const [water, photo, weather, rain, timeline] = [
   task(84, "Skip the watering when it rains", "plants"),
   task(85, "Show the photos of a plant in order", "plants"),
 ];
+const [find, backup, units, note, calendar, frost, winter, album, feed] = [
+  task(72, "Find a plant by its name", "plants", { completed: true }),
+  task(73, "Keep the plants after a new install", "plants", {
+    completed: true,
+  }),
+  task(74, "Choose liters or ounces", "plants", { completed: true }),
+  task(75, "Write a note about a plant", "plants", { completed: true }),
+  task(76, "Put each watering in the calendar", "plants", { completed: true }),
+  task(77, "Warn me before a frost", "plants"),
+  task(78, "Water less in winter", "plants"),
+  task(79, "Print the photos of a year", "plants"),
+  task(80, "Remind me to feed a plant", "plants"),
+];
 const amounts = task(90, "List the amounts in a table", "recipes");
 const large = task(91, "Show the steps in large letters", "recipes");
 
-export const tasks = [water, photo, weather, rain, timeline, amounts, large];
+export const tasks = [
+  ...[water, photo, weather, rain, timeline, amounts, large],
+  ...[find, backup, units, note, calendar, frost, winter, album, feed],
+];
 
 export const pullOf = (number: number, { id, title }: Task): PR => ({
   number,
@@ -131,7 +147,6 @@ export const pullOf = (number: number, { id, title }: Task): PR => ({
   updatedAt: ago(20),
 });
 
-const merged = pullOf(65, water);
 const opened = pullOf(66, photo);
 
 export const prs = [opened];
@@ -163,6 +178,11 @@ const roadmap = (
   version: crypto.randomUUID(),
   ...more,
 });
+
+const merged = (number: number, task: Task): Partial<ShownStep> => {
+  const { url } = pullOf(number, task);
+  return { state: { kind: "done" }, finished: true, pull: { number, url } };
+};
 
 const [implementer, second] = team;
 const [cook] = recipes.bots;
@@ -233,11 +253,32 @@ export const roadmaps: ShownRoadmap[] = [
     }),
   ]),
   roadmap("plants", 400, { kind: "running", at: ago(380) }, [
-    step("water", water, gardener, "Everything else builds on it.", {
-      state: { kind: "done" },
-      finished: true,
-      pull: { number: merged.number, url: merged.url },
+    step(
+      "water",
+      water,
+      gardener,
+      "Everything else builds on it.",
+      merged(65, water),
+    ),
+    step("find", find, botanist, "The list is long already.", merged(67, find)),
+    step(
+      "backup",
+      backup,
+      gardener,
+      "Nobody must lose a plant.",
+      merged(68, backup),
+    ),
+    step("calendar", calendar, botanist, "Some people live in a calendar.", {
+      after: [{ step: "water", until: "merged" }],
+      state: { kind: "left" },
     }),
+    step(
+      "units",
+      units,
+      botanist,
+      "It is small and useful.",
+      merged(69, units),
+    ),
     step("photo", photo, gardener, "The timeline needs photos.", {
       after: [{ step: "water", until: "merged" }],
       state: { kind: "ready" },
@@ -248,6 +289,10 @@ export const roadmaps: ShownRoadmap[] = [
       after: [{ step: "water", until: "merged" }],
       state: { kind: "working" },
     }),
+    step("note", note, gardener, "It uses the page of a plant.", {
+      after: [{ step: "find", until: "merged" }],
+      ...merged(70, note),
+    }),
     step("rain", rain, botanist, "It uses the reminders and the weather.", {
       direction: "Ask nothing when there is no network. Water as usual.",
       after: [{ step: "weather", until: "merged" }],
@@ -255,15 +300,30 @@ export const roadmaps: ShownRoadmap[] = [
     step("timeline", timeline, gardener, "It shows what the photos are for.", {
       after: [{ step: "photo", until: "merged" }],
     }),
+    step("frost", frost, botanist, "It reads the same weather.", {
+      after: [{ step: "weather", until: "merged" }],
+    }),
+    step("winter", winter, botanist, "It changes the rule of the rain.", {
+      after: [{ step: "rain", until: "merged" }],
+    }),
+    step("album", album, gardener, "It prints what the timeline shows.", {
+      after: [{ step: "timeline", until: "finished" }],
+    }),
+    step("feed", feed, gardener, "It copies the reminders, once all is calm.", {
+      after: [
+        { step: "winter", until: "finished" },
+        { step: "album", until: "merged" },
+      ],
+    }),
   ]),
 ];
 
-const [, photoStep, weatherStep] = roadmaps[2].steps;
+const stepOf = (key: string) => roadmaps[2].steps.find((s) => s.key === key)!;
 
 const workers = (
   [
-    [photoStep, photo, "done", 25, opened],
-    [weatherStep, weather, "running", 3, undefined],
+    [stepOf("photo"), photo, "done", 25, opened],
+    [stepOf("weather"), weather, "running", 3, undefined],
   ] as const
 ).map(([{ launchId, botId }, { id, title }, status, minutes, pr]) => ({
   agent: {

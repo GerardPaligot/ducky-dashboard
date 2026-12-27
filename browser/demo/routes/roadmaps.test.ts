@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { type Snapshot } from "../../../shared/schema/snapshot.ts";
 import { answer } from "../server.ts";
+import { change } from "../state.ts";
 import { advance } from "./roadmaps.ts";
 
 const send = async (value: unknown, path = "/api/roadmaps") =>
@@ -62,4 +63,31 @@ test("only a step that needs the owner can be left out", async () => {
     "left",
     "working",
   ]);
+});
+
+test("a new version keeps the steps that are over", async () => {
+  const running = await planOf("plants");
+  const next = {
+    ...running,
+    ...{ id: crypto.randomUUID(), version: "next" },
+    state: { kind: "proposed" as const, revises: running.id },
+    steps: [
+      {
+        ...running.steps.at(-1)!,
+        ...{ key: "fresh", launchId: crypto.randomUUID() },
+        after: [{ step: "weather", until: "merged" as const }],
+      },
+    ],
+  };
+  change((data) => ({ ...data, roadmaps: [...data.roadmaps!, next] }));
+  const { id, version } = next;
+  assert.equal(await send({ type: "approve", id, version }), 200);
+  const { steps } = await planOf("plants");
+  assert.deepEqual(
+    steps.map((s) => s.key),
+    [
+      ...["water", "find", "backup", "calendar", "units", "photo", "weather"],
+      ...["note", "fresh"],
+    ],
+  );
 });

@@ -11,6 +11,7 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { formatOf } from "./format.ts";
 import { settleStarts } from "./starts.ts";
 
 const keptDays = 7;
@@ -98,17 +99,17 @@ export function copyNeeded(dbPath: string, commit: string) {
 
 // Whether something wrote what the release that left this copy cannot read. See `raiseFormat`.
 export function outgrown(dbPath: string, commit: string) {
-  const formatOf = (path: string) => {
+  const formatIn = (path: string) => {
     const db = new DatabaseSync(path, { readOnly: true, timeout: 5000 });
     try {
-      return Number(db.prepare("PRAGMA user_version").get()!.user_version);
+      return formatOf(db);
     } finally {
       db.close();
     }
   };
   try {
     const copy = join(backupFolder(dbPath), releaseCopy(commit));
-    return formatOf(copy) < formatOf(dbPath);
+    return formatIn(copy) < formatIn(dbPath);
   } catch {
     // Only a start can tell.
     return false;

@@ -12,6 +12,7 @@ import {
   type After,
   type ShownRoadmap,
   type ShownStep,
+  until,
   type Until,
 } from "../../shared/schema/roadmaps.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
@@ -20,6 +21,14 @@ import { agentsOf } from "../../shared/workflows.ts";
 // What the page says about the steps of a plan.
 
 const listed = (parts: string[]) => new Intl.ListFormat("en").format(parts);
+
+const counted = (count: number) => (count === 1 ? "1 step" : `${count} steps`);
+
+// Nobody reads a sentence with more names than this.
+const nameLimit = 5;
+
+const shortened = (names: string[]) =>
+  names.length > nameLimit ? [counted(names.length)] : names;
 
 // The approved plan whose waiting steps this one takes the place of.
 export const revisedBy = ({ state }: ShownRoadmap, data: Snapshot) =>
@@ -57,11 +66,36 @@ const events: Record<Until, (name: string) => string> = {
   merged: (name) => `the pull request of ${name} is merged`,
 };
 
-export const waitsUntil = (after: After, names: Names) =>
-  listed(after.map((a) => events[a.until](names(a.step))));
+const manyEvents: typeof events = {
+  finished: (name) => `the agents of ${name} finish`,
+  merged: (name) => `the pull requests of ${name} are merged`,
+};
+
+export function waitsUntil(after: After, names: Names) {
+  if (after.length <= nameLimit)
+    return listed(after.map((a) => events[a.until](names(a.step))));
+  // It repeats no event, but names each step, because the owner approves this.
+  return listed(
+    until.options.flatMap((event) => {
+      const own = after.filter((a) => a.until === event);
+      const named = listed(own.map((a) => names(a.step)));
+      return own.length
+        ? [(own.length > 1 ? manyEvents : events)[event](named)]
+        : [];
+    }),
+  );
+}
 
 export const startsWhen = (after: After, names: Names) =>
   after.length ? `Starts when ${waitsUntil(after, names)}` : "Starts at once";
+
+// The line that folds the steps that are over.
+export function overNote(over: ShownStep[]) {
+  const left = over.filter((s) => s.state.kind === "left").length;
+  const done = over.length - left;
+  if (!done) return `${counted(left)} left out`;
+  return `${counted(done)} done${left ? `, ${left} left out` : ""}`;
+}
 
 // The steps that wait for a merge, and who does it. `byDucky` when the project lets
 // Ducky merge after the final check.
@@ -76,11 +110,15 @@ export function mergeNote(steps: ShownStep[], names: Names, byDucky = false) {
   const merged = mergesFirst(waiting);
   const own = steps.map((s) => s.key).filter((key) => merged.has(key));
   const first = [...new Set([...own, ...merged])].map(names);
-  const subject = listed(waiting.map((s) => names(s.key)));
+  const pull =
+    first.length > nameLimit
+      ? "a pull request"
+      : `the pull request of ${listed(first)}`;
+  const subject = listed(shortened(waiting.map((s) => names(s.key))));
   const waits = `${subject[0].toUpperCase()}${subject.slice(1)} ${waiting.length > 1 ? "wait" : "waits"}`;
   return byDucky
-    ? `${waits} for the merge of the pull request of ${listed(first)}. Ducky merges after the final check, or asks you.`
-    : `${waits} until you merge the pull request of ${listed(first)}. Only you can merge.`;
+    ? `${waits} for the merge of ${pull}. Ducky merges after the final check, or asks you.`
+    : `${waits} until you merge ${pull}. Only you can merge.`;
 }
 
 // Why the owner cannot approve it as it is.
@@ -89,7 +127,10 @@ export function approvalProblem(
   names: Names,
 ) {
   const wrong = steps.filter((s) => s.problem).map((s) => names(s.key));
-  const parts = [...wrong, ...(message?.problem ? ["the message"] : [])];
+  const parts = [
+    ...shortened(wrong),
+    ...(message?.problem ? ["the message"] : []),
+  ];
   return (
     parts.length > 0 &&
     `Change or remove ${listed(parts)} first. The reason is above.`
