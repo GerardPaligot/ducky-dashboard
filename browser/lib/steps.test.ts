@@ -15,6 +15,7 @@ import {
   leadName,
   mergeNote,
   namesOf,
+  overNote,
   roadmapsOf,
   startsWhen,
   waitingFor,
@@ -77,6 +78,22 @@ test("a step says when it starts, also after a step of the plan that it changes"
   );
 });
 
+test("a step that waits for many others names each one once", () => {
+  const steps = ["a", "b", "c", "d", "e", "f"].map((key) => step(key));
+  const names = namesOf(steps);
+  assert.equal(
+    startsWhen(
+      [finished("a"), ...["b", "c", "d", "e", "f"].map(merged)],
+      names,
+    ),
+    "Starts when the agent of step 1 finishes and the pull requests of step 2, step 3, step 4, step 5, and step 6 are merged",
+  );
+  assert.equal(
+    startsWhen(["a", "b", "c", "d", "e", "f"].map(finished), names),
+    "Starts when the agents of step 1, step 2, step 3, step 4, step 5, and step 6 finish",
+  );
+});
+
 test("the merges that a plan waits for are in the order of the steps", () => {
   const steps = [
     step("a", { state: { kind: "ready" } }),
@@ -99,6 +116,71 @@ test("the merges that a plan waits for are in the order of the steps", () => {
     step("d", { after: [merged("a")], state: { kind: "working" } }),
   ];
   assert.equal(mergeNote(later, namesOf(later)), undefined);
+});
+
+test("a long plan is summed up with numbers", () => {
+  const chain = (count: number) =>
+    Array.from({ length: count }, (_, i) =>
+      step("s" + i, {
+        after: i ? [merged("s" + (i - 1))] : [],
+        problem: "Its teammate is gone.",
+      }),
+    );
+  const long = chain(30);
+  assert.equal(
+    mergeNote(long, namesOf(long)),
+    "29 steps wait until you merge 29 pull requests. Only you can merge.",
+  );
+  assert.equal(
+    mergeNote(long, namesOf(long), true),
+    "29 steps wait for the merge of 29 pull requests. Ducky merges after the final check, or asks you.",
+  );
+  assert.equal(
+    approvalProblem(roadmap(long), namesOf(long)),
+    "Change or remove 30 steps first. The reason is above.",
+  );
+  const many = [
+    ...["a", "b", "c", "d", "e", "f"].map((key) => step(key)),
+    step("g", { after: ["a", "b", "c", "d", "e", "f"].map(merged) }),
+  ];
+  assert.equal(
+    mergeNote(many, namesOf(many)),
+    "Step 7 waits until you merge 6 pull requests. Only you can merge.",
+  );
+  // What is merged already does not count.
+  const some = many.map((s, i) =>
+    i < 4 ? { ...s, state: { kind: "done" as const } } : s,
+  );
+  assert.equal(
+    mergeNote(some, namesOf(some)),
+    "Step 7 waits until you merge the pull request of step 5 and step 6. Only you can merge.",
+  );
+  // The few pull requests to merge first keep their names.
+  const wide = [
+    step("a"),
+    ...chain(7).map((s) => ({ ...s, after: [merged("a")] })),
+  ];
+  assert.equal(
+    mergeNote(wide, namesOf(wide)),
+    "7 steps wait until you merge the pull request of step 1. Only you can merge.",
+  );
+});
+
+test("the steps that are over are counted, those that were left out too", () => {
+  const over = (done: number, left: number) =>
+    overNote([
+      ...Array.from({ length: done }, () =>
+        step("a", { state: { kind: "done" } }),
+      ),
+      ...Array.from({ length: left }, () =>
+        step("b", { state: { kind: "left" } }),
+      ),
+    ]);
+  assert.equal(over(1, 0), "1 step done");
+  assert.equal(over(12, 0), "12 steps done");
+  assert.equal(over(11, 1), "11 steps done, 1 left out");
+  assert.equal(over(0, 1), "1 step left out");
+  assert.equal(over(0, 2), "2 steps left out");
 });
 
 test("a plan cannot be approved while a step or its message has a problem", () => {

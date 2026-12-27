@@ -55,7 +55,8 @@ function RemoveProject({ source: { id, name } }: Props) {
       </p>
       <p>The folder, Paseo, Orca and GitHub do not change.</p>
       <p>
-        Add the folder again to get its links, bots, workflow and history back.
+        Add the folder again to get its links, bots, workflow and history back,
+        but not its stars.
       </p>
       {removing.isError && (
         <p role="alert" className="failed">

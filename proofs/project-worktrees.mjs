@@ -93,6 +93,10 @@ await prove(async ({ page, base, map, button, tabs, shot }) => {
     rows = rows.map((w) => (w.id === id ? { ...w, kept } : w));
     return route.fulfill({ json: { ok: true } });
   });
+  await page.route("**/api/worktrees/dismiss", (route) => {
+    run = null;
+    return route.fulfill({ json: { ok: true } });
+  });
   await page.route("**/api/worktrees/remove", (route) => {
     const { place, worktrees } = route.request().postDataJSON();
     sent.push([place, ...worktrees.map((w) => w.id)]);
@@ -254,6 +258,20 @@ await prove(async ({ page, base, map, button, tabs, shot }) => {
   await map.getByText("Removing 1 of 2…").waitFor();
   assert.match(await tab.innerText(), /2$/);
   await shot("removing");
+  // The number follows each removal.
+  rows = rows.filter((w) => w.id !== "/work/one/a");
+  run = {
+    ...run,
+    results: [
+      { ...run.results[0], state: "removed", freed: 5e8 },
+      { ...run.results[1], state: "removing" },
+    ],
+  };
+  await later(map.locator("b").getByText("topic/work/one/a"), {
+    state: "hidden",
+  });
+  await map.getByText("Removing 2 of 2…").waitFor();
+  assert.match(await tab.innerText(), /1$/);
 
   const reason =
     "Ducky is still removing worktrees from Same name. Wait until it is done.";
@@ -265,7 +283,7 @@ await prove(async ({ page, base, map, button, tabs, shot }) => {
   assert(
     await map.getByLabel("topic/work/two/c", { exact: true }).isDisabled(),
   );
-  assert.equal(await map.getByText("Removing 1 of 2…").count(), 0);
+  assert.equal(await map.getByText(/^Removing \d/).count(), 0);
   await shot("busy");
   await button("Worktrees").click();
   await map.getByText(reason).waitFor();
@@ -290,15 +308,17 @@ await prove(async ({ page, base, map, button, tabs, shot }) => {
   await map
     .getByText("2 worktrees removed, 0 stayed. About 1 GB freed.")
     .waitFor();
-  assert.equal(await map.getByText("Removed", { exact: true }).count(), 2);
+  // Only the main checkout still has a row.
+  assert.equal(await map.locator(".row.worktree").count(), 1);
+  assert.equal(await map.locator(".cleanup li").count(), 2);
   await map.getByText("no worktree other than its main checkout").waitFor();
   await shot("result");
   for (const answer of gate) await answer();
   gate = undefined;
   // Ducky keeps it, so it is also in the tab of a page that opens later, and the page
   // Worktrees says where it is.
+  await page.goto("about:blank");
   await page.goto(base + "/#worktrees");
-  await page.reload();
   await map
     .getByText("in Same name, in its tab Worktrees.", { exact: false })
     .waitFor();
@@ -306,6 +326,12 @@ await prove(async ({ page, base, map, button, tabs, shot }) => {
   await button("Open it").click();
   await tab.click();
   await map.getByText("About 1 GB freed.").waitFor();
+  // Every one was removed, so the line does not wait for the owner in another tab.
+  await tabs.getByRole("button", { name: /^Agents/ }).click();
+  await until(() => !run, "The page did not dismiss it.");
+  await tab.click();
+  await map.getByText("no worktree other than its main checkout").waitFor();
+  assert.equal(await map.getByText("About 1 GB freed.").count(), 0);
   assert.equal(sent.length, 1);
 });
 
@@ -324,7 +350,7 @@ await proveDemo(async (demo) => {
   await map.getByText("Select all 2").waitFor();
   assert.match(await tab.innerText(), /2$/);
   const android = await names();
-  assert.equal(android.length, 13);
+  assert.equal(android.length, 14);
   await shot("tab-dark");
   // The name of the project is on no row, so it does not match all of them.
   const filter = tabs.getByRole("searchbox");

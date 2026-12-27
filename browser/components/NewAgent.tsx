@@ -39,7 +39,7 @@ import {
   taskWriters,
 } from "../../shared/launch.ts";
 import { repositoryOf, taskPRs } from "../../shared/links.ts";
-import { canPlan, planLimits } from "../../shared/plans.ts";
+import { canPlan } from "../../shared/plans.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import {
   instructionLimit,
@@ -76,9 +76,8 @@ type AgentProps = {
       draft: Draft;
       // The last read of the project failed, so its lists are empty.
       unread: boolean;
-      // The agents of every project, and how many are planned.
+      // The agents of every project.
       agents: Agent[];
-      planned: number;
       submit: (value: ApprovedLaunch, awaited?: Awaited) => void;
       // The same launch, once the owner approved what `designer` writes.
       submitDesign: (designer: ApprovedLaunch, value: ApprovedLaunch) => void;
@@ -238,7 +237,6 @@ export function NewAgent(props: AgentProps) {
   const schedule = useSchedule({
     plan,
     plannable,
-    full: !plan && "planned" in props && props.planned >= planLimits.planned,
     agents: "agents" in props ? props.agents : [],
     prs: data.prs.filter(ofProject),
     tasks: [...open, ...others],

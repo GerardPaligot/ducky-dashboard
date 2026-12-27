@@ -102,17 +102,17 @@ export async function leadWorld(
     return answer.body;
   };
   await ok("bots", { type: "save", bots: [bot] });
-  const talk = (more: object = {}) => {
+  const talk = (more: object = {}, project = w.project) => {
     const request = {
       ...{ type: "start" as const, id: crypto.randomUUID() },
-      ...{ projectId: w.project.id, orchestrator: "paseo" as const },
+      ...{ projectId: project.id, orchestrator: "paseo" as const },
       ...{ provider: "codex" as const, instructions: "What is next?" },
       bot: { id: bot.id, instructions: bot.instructions },
       ...more,
     };
     return {
       ...request,
-      prompt: chatPrompt(w.project, request, false, leadJob),
+      prompt: chatPrompt(project, request, false, leadJob),
     };
   };
   const conversation = talk();
@@ -144,7 +144,9 @@ export async function leadWorld(
   const of = async (
     kinds: ShownRoadmap["state"]["kind"][],
   ): Promise<ShownRoadmap | undefined> =>
-    (await w.read()).roadmaps!.find((r) => kinds.includes(r.state.kind));
+    (await w.read()).roadmaps!.find(
+      (r) => r.projectId === w.project.id && kinds.includes(r.state.kind),
+    );
   const l = {
     ...{ w, bot, talk, conversation, given, key, ask, ok, tasks, pulls, more },
     propose: (steps: unknown[], rest: object = {}) =>
@@ -160,6 +162,14 @@ export async function leadWorld(
     proposed: () => of(["proposed", "refused"]),
     approved: () => of(["running", "stopped", "done"]),
     send: (request: RoadmapRequest) => w.post("roadmaps", request),
+    // The project gets more than the first six tasks, up to this number.
+    addTasks(last: number) {
+      for (let n = tasks.size + 1; n <= last; n++)
+        tasks.set(task(n), {
+          ...{ id: task(n), title: "Issue " + n, url: "", digest: "first" },
+        });
+      while (w.addTask() !== task(last));
+    },
     async approve() {
       const { id, version } = (await l.proposed())!;
       return l.send({ type: "approve", id, version });
@@ -228,3 +238,45 @@ export async function leadWorld(
 }
 
 export type LeadWorld = Awaited<ReturnType<typeof leadWorld>>;
+
+// Another project of the same world, with its own lead and one teammate. `n` makes their
+// IDs.
+export async function otherLead(l: LeadWorld, n = 40) {
+  const { w } = l;
+  const project = await w.addProject();
+  const { sourceId } = project;
+  const lead = { ...l.bot, id: uuid(n), sourceId };
+  const botId = uuid(n + 1);
+  await l.ok("bots", {
+    ...{ type: "save", bots: [lead, { ...w.bots[0], id: botId, sourceId }] },
+  });
+  const conversation = l.talk(
+    { bot: { id: lead.id, instructions: lead.instructions } },
+    project,
+  );
+  await l.ok("chats", conversation);
+  const [, key] = /Bearer (\S+?)"/.exec(w.state.started.pop()!.prompt)!;
+  w.end(w.agent(conversation.id));
+  await w.observe();
+  const authorization = "Bearer " + key;
+  const mine = async () =>
+    (await w.read()).roadmaps!.filter((r) => r.projectId === project.id);
+  return {
+    project,
+    ask: () => l.ask("GET", undefined, { authorization }),
+    propose: (steps: object[]) =>
+      l.ask(
+        "POST",
+        { steps: steps.map((s) => ({ ...s, botId })) },
+        { authorization },
+      ),
+    approved: async () =>
+      (await mine()).find((r) => r.state.kind !== "proposed"),
+    async approve() {
+      const { id, version } = (await mine()).find(
+        (r) => r.state.kind === "proposed",
+      )!;
+      return l.send({ type: "approve", id, version });
+    },
+  };
+}

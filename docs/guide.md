@@ -104,7 +104,9 @@ Try the [sample project](http://127.0.0.1:4179/?demo#projects/browser), or the o
 - When something is wrong, a short line takes the place of **GitHub** or **Asana**, for example **No answer for now**. Open the project to read the whole reason. For a folder without tasks, open the menu **⋯** of its card. When a project is not available, **Choose tasks** in this menu links its tasks again.
 - When no agent tool has the folder any more, the card says **No agent tool has it**. Choose **⋯**, then **Add it again**.
 
-To take a project out of Ducky, choose **⋯** on its card, then **Remove from Ducky**, and confirm. This removes its folder, so all the projects of the folder leave. The confirmation names them. Their running agents continue, but Ducky does not show them any more. Their planned agents and workflows do not start any more. The folder, Paseo, Orca and GitHub do not change. Add the folder again to get its links, bots, workflow and history back. The PRs of the followed repository and Android vitals stay in Ducky without any project.
+Select the star on a card, or beside the name of a project on its page, to keep that project close. It is then under **Starred** in the sidebar, on all your devices, and its card comes first in **Projects**.
+
+To take a project out of Ducky, choose **⋯** on its card, then **Remove from Ducky**, and confirm. This removes its folder, so all the projects of the folder leave. The confirmation names them. Their running agents continue, but Ducky does not show them any more. Their planned agents and workflows do not start any more. The folder, Paseo, Orca and GitHub do not change. Add the folder again to get its links, bots, workflow and history back, but not its stars. The PRs of the followed repository and Android vitals stay in Ducky without any project.
 
 ## See what needs you
 
@@ -339,7 +341,7 @@ In the **New agent** form of a project, open **Details** and choose **Start late
 
 You then stay on the page where you were, and a message says what the agent waits for.
 
-To find the planned agents, open **Overview** in the menu of Ducky. The tab **Overview** of a project shows only those that did not start, under **Needs attention**. Select one to see its settings and its prompt. You can start it now, change it or cancel it. A change also leaves you on the same page. Ten can be planned.
+To find the planned agents, open **Overview** in the menu of Ducky. The tab **Overview** of a project shows only those that did not start, under **Needs attention**. Select one to see its settings and its prompt. You can start it now, change it or cancel it. A change also leaves you on the same page. You can plan as many as you want.
 
 A planned agent is also on its task. One for a pull request is on each task of that pull request. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/recipes), with **Send the shopping list to a phone**.
 
@@ -705,7 +707,8 @@ With its key, the Chief of Staff reads what Ducky knows about the project: its t
 
 The card is in the **Overview** tab of the project. The plan is also in **Needs attention**. All of this works from a phone and a paired device.
 
-- A plan has one to ten steps. Each one has a task, a teammate, a reason, and sometimes a direction for the agent. It starts at once, or when all that it waits for is done: the end of an agent, or the merge of a pull request, even one that does not exist yet.
+- A plan has at most 30 steps that are not over. A step is over when it is done or left out. If the plan is too long, Ducky refuses it and tells the Chief of Staff how many steps to remove.
+- Each step has a task, a teammate, a reason, and sometimes a direction for the agent. The step starts at once, or when all that it waits for is done: the end of an agent, or the merge of a pull request, even one that does not exist yet.
 - The card names the steps that wait for a merge, and says who merges: you, or Ducky if you [allowed it](#let-ducky-merge). The Chief of Staff never merges.
 - **Read the prompts** shows the whole text that each agent gets, with the next steps of the workflow.
 - **Change** lets you remove a step, or change its teammate, its direction or what it waits for. If you remove a step, those that waited for it wait for what it waited for. Nothing starts when you save.
@@ -713,17 +716,21 @@ The card is in the **Overview** tab of the project. The plan is also in **Needs 
 - **Refuse** starts nothing. The Chief of Staff can read the reason that you write.
 - If a task, a teammate or the workflow changed since the proposal, the card says so. Ducky refuses an approval of the older version, so you see the new one first.
 - Two clicks, or two devices, never start a step twice.
+- Each project has its own plan, and one that runs never prevents you from approving the plan of another project. Their steps share the [agents at the same time](#choose-how-many-agents-run-at-the-same-time). A project has one running plan at a time.
 
 ### Follow a plan, or stop it
 
 The card shows if each step waits and for what, works, is in review, has an open pull request, is ready to merge, is done or needs you, with links to its agent and its pull request. If a pull request is open but not ready to merge, the card says why. A step is done when its pull request is merged, or when its agent finished without one.
 
+The steps that are over are in one line at the top, such as **12 steps done**. Select it to see them. A step keeps its number, and one that needs you is never in this line. If many steps wait for a merge, the card gives their number and not their names.
+
 - The steps follow the rules of [planned agents](#plan-an-agent-for-later). A step also waits, and says so, when [too many agents run at the same time](#choose-how-many-agents-run-at-the-same-time). **Start planned agents** also pauses the plan. If GitHub, Asana, Paseo or Orca does not answer, the plan waits.
+- A step that waits stops after 14 days, and then needs you. These 14 days start again each time a step of its plan is over, so a long plan can take more time.
 - If a step fails, if you close its pull request without a merge, or if another agent already works on its task, it needs you. Only the steps that wait for it are held.
   - **Try again** starts a new agent with the prompt that you approved. The earlier agent and its pull request stay.
   - **Leave out** gives up the step. The steps that wait for it can then start without its work, once the rest that they wait for is done.
 - **Stop the plan** starts nothing new. The card says how many agents still work, with a link to each one. They go on unless you stop them. You cannot start the same plan again.
-- You can ask the Chief of Staff for another version while the plan runs. It changes only the steps that did not start, and nothing changes before you approve it. A step that you tried again stays as you approved it.
+- You can ask the Chief of Staff for another version while the plan runs. It changes only the steps that did not start, and nothing changes before you approve it. It can also add steps as others end: a plan of 10 steps with 4 that are over can get up to 24 more. A step that you tried again stays as you approved it.
 - **Dismiss** removes a plan that is finished, stopped or refused from the page.
 
 ### What Ducky cannot prevent
@@ -862,10 +869,11 @@ A worktree is a copy of a project where an agent works. Open **Worktrees** to ch
 
 To clean up, on your Mac or on a paired device:
 
-1. Select worktrees under **Ready to clean**, or choose **Select all**. With a filter, **Select all** only takes the rows on screen. Nothing is selected when you open the page.
+1. Select worktrees under **Ready to clean**, or choose **Select all**. With a filter, **Select all** only takes the rows on screen. Nothing is selected when you open the page. Under **In use**, you can also select [the ones that you used lately](#clean-a-worktree-that-you-used-lately).
 2. Read the bar at the bottom. It has the number selected, their total size and what is deleted: everything in the folders, including the files that Git ignores, such as build output and local settings. The branches stay.
 3. Choose **Clean up**. This is the confirmation, and no other window opens. Ducky checks each worktree again just before it removes it. If something changed, it keeps the worktree and says why.
-4. Read the result on each row. The line at the bottom has the number removed, the number that stayed and the space that was freed. Choose **Dismiss** when you are done.
+4. Watch the rows leave. Each worktree leaves the list and the numbers as soon as it is removed, and the line at the bottom gives the progress. At the end, this line has the number removed, the number that stayed and the space that was freed. **Show the removed worktrees** opens their titles.
+5. Read why the others stayed. A worktree that stayed, or whose removal is not confirmed, keeps its row with the reason until you choose **Dismiss**. If every worktree was removed, there is nothing more to read. The line then also goes away when you leave the page.
 
 Ducky also brings you to this page when there is something to clean:
 
@@ -876,21 +884,35 @@ Ducky also brings you to this page when there is something to clean:
 **Show all** goes back to the full list. For the line on the home page, Ducky checks the worktrees in the background while a page needs it, at most once every 30 minutes, and again after a merge or a removal in Ducky.
 
 - **Keep** moves a worktree to **In use**, so **Select all** and the numbers leave it out. It changes nothing in Git, Paseo or Orca. Ducky remembers it after a restart and on your other devices. **Stop keeping** puts the worktree back in its section.
-- A new check keeps your selection. A worktree that is no longer ready to clean leaves it, and the page says so.
+- A new check keeps your selection. A worktree that changed, for example because an agent started there, leaves it, and the page says so.
 - Ducky measures the sizes in the background. The bar says when the total is partial, and you can clean up before every size is known. The freed space is an estimate, because folders can share files on the disk.
-- The removals run on the Mac, so they continue when you close the page or lock the phone. Every device shows the result, in the list where you started, until you choose **Dismiss** or start another removal.
+- The removals run on the Mac, so they continue when you close the page or lock the phone. Every device shows the result, in the list where you started. If you left before the end, the line is there when you come back. It stays until you choose **Dismiss** or start another removal. If every worktree was removed, it also goes away once you saw it and left.
 - Ducky removes one list at a time. While it works, another device cannot start a second one.
 - If Ducky restarts in the middle, the worktrees that it did not start stay. It does not continue by itself, and the result says so.
 
 How Ducky decides:
 
-- The work of a worktree is finished when its task is complete, or when its pull request is merged or closed. This includes the worktrees of the reviewers and fixers. A worktree with several tasks waits until all of them are complete, and an open pull request always keeps it. A commit that is newer than the merge is new work, so that pull request does not count. When Ducky cannot read a task, it keeps the worktree. When it knows no task and no pull request, the worktree is ready to clean after seven days without activity.
+- The work of a worktree is finished when its task is complete, or when its pull request is merged or closed. This includes the worktrees of the reviewers and fixers. A worktree with several tasks waits until all of them are complete, and an open pull request always keeps it. A commit that is newer than the merge is new work, so that pull request does not count. When Ducky cannot read a task, it keeps the worktree. When it knows no task and no pull request, the worktree is ready to clean after seven days without activity. Before that, you can [select it yourself](#clean-a-worktree-that-you-used-lately).
 - Activity is the last commit or checkout, the last change of an uncommitted file, or the last update of an agent. Commits count as published when a branch on GitHub or an open pull request has them, or when a merged pull request ended on the same commit.
 - Ducky also looks for work that no file shows. Commits that are only in `git reflog` or in a submodule count as commits that are not on GitHub. A worktree with an unfinished rebase or merge needs a look.
 - Paseo or Orca removes the worktrees that it manages, and also closes their agents and terminals. Paseo may run the teardown commands of the project. Git removes the others. Ducky never forces a removal.
 - Ducky never removes the main checkout, the workspace of a linked project, or a worktree that contains another one.
 - Git and Orca remove a worktree with submodules only by force, so Ducky keeps it unless Paseo manages it.
 - When a folder is gone, Git still lists its worktree. If you select it, Git only forgets the entry. **Select all** never takes it, because you may have moved the folder. In this case, run `git worktree repair <new path>` in the project instead. The row has no checkbox if the entry still holds staged changes or commits that are nowhere else.
+
+### Clean a worktree that you used lately
+
+You do not have to wait for seven days when a worktree has nothing to lose. Under **In use**, its row says "Nothing to lose, but used in the last 7 days", with the date of the last use, and it has a checkbox. The other rows of **In use** have none.
+
+A row has this checkbox when all of these are true:
+
+- It has no file that is not committed, and no commit that is missing from GitHub.
+- No agent is running or waiting there, and Paseo and Orca both answer.
+- Its task and its pull request are not open, or Ducky knows none.
+- Nobody worked there in the last hour.
+- You did not choose to keep it, and Ducky can remove it.
+
+You select these worktrees one by one. **Select all**, the number on the home page and the offer after a merge never take them. The bar at the bottom says how many of the selected ones come from **In use**. Ducky checks all these conditions again just before the removal. If one changed, the worktree stays and its row says why. The branch stays, as for the others.
 
 ### Clean up one project
 

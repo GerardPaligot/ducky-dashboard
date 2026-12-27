@@ -8,7 +8,7 @@ import {
   planTasks,
   type Work,
 } from "../shared/occupied.ts";
-import { canPlan, planLimits } from "../shared/plans.ts";
+import { canPlan, planDays } from "../shared/plans.ts";
 import { type ApprovedLaunch } from "../shared/schema/launch.ts";
 import {
   type Condition,
@@ -38,6 +38,7 @@ import { readOthers, type Seen as Others } from "./others.ts";
 import { type Projects, type Services } from "./services.ts";
 import { silent, type Held, type Slots } from "./slots.ts";
 import { RestrictedTask, UnknownAsanaSource } from "./sources/asana.ts";
+import { atMost } from "./sources/cache.ts";
 import { IssueProblem } from "./sources/github-issues.ts";
 import { createStarts, type Start, type StepCondition } from "./starts.ts";
 import { type Bots } from "./storage/bots.ts";
@@ -124,6 +125,22 @@ export function createPlanner(
   // The plans that are ready together share one look at the agents too.
   const linked = new WeakMap<Catalog, ReturnType<Agents["linkedAgents"]>>();
 
+  // And what GitHub and Asana say, also a failure. The check just before a start has a
+  // new catalog, so it asks again, and does not wait behind the questions of the others.
+  const newLook = () => ({
+    answers: new Map<string, Promise<unknown>>(),
+    run: atMost(8, (read: () => Promise<unknown>) => read()),
+  });
+  const looks = new WeakMap<Catalog, ReturnType<typeof newLook>>();
+  function once<T>(catalog: Catalog, asked: unknown[], read: () => Promise<T>) {
+    const look = looks.get(catalog) ?? newLook();
+    looks.set(catalog, look);
+    const key = JSON.stringify(asked);
+    const answer = look.answers.get(key) ?? look.run(read);
+    look.answers.set(key, answer);
+    return answer as Promise<T>;
+  }
+
   const start = (value: ApprovedLaunch, catalog: Catalog, how: Planning) =>
     launch(
       services,
@@ -138,9 +155,11 @@ export function createPlanner(
       how,
     );
 
-  async function readTask(id: string, repository: string) {
+  async function readTask(id: string, repository: string, catalog: Catalog) {
     try {
-      return await services.readTaskDetail(id, repository);
+      return await once(catalog, ["task", id, repository], () =>
+        services.readTaskDetail(id, repository),
+      );
     } catch (error) {
       if (error instanceof RestrictedTask) return stop(error.message);
       if (
@@ -178,9 +197,9 @@ export function createPlanner(
     if ("status" in project) return answer(wait(project.body.error));
     let title = "";
     if (prNumber) {
-      pr = await services
-        .readOpenPR(project.repository, prNumber)
-        .catch(() => null);
+      pr = await once(catalog, ["open", project.repository, prNumber], () =>
+        services.readOpenPR(project.repository, prNumber),
+      ).catch(() => null);
       if (pr === null) return answer(unchecked("GitHub"));
       if (!pr) return answer(stop("Its pull request is no longer open."));
       title = `#${prNumber} · ${pr.title}`;
@@ -188,7 +207,7 @@ export function createPlanner(
         return answer(stop("Its pull request has new commits."), title);
     }
     if (taskId) {
-      const task = await readTask(taskId, project.repository);
+      const task = await readTask(taskId, project.repository, catalog);
       if ("kind" in task) return answer(task, title);
       title = task.title;
       if (task.completed) return answer(stop("Its task is completed."), title);
@@ -241,9 +260,12 @@ export function createPlanner(
       );
     }
     if (condition.type === "pr") {
-      const pr = await services
-        .readMerge(project.repository, condition.number)
-        .catch(() => null);
+      const { number } = condition;
+      const pr = await once(
+        catalog,
+        ["merge", project.repository, number],
+        () => services.readMerge(project.repository, number),
+      ).catch(() => null);
       if (!pr) return answer(unchecked("GitHub"));
       if (pr.state === "OPEN") return answer(wait(), pr.title);
       if (pr.state === "CLOSED")
@@ -276,7 +298,7 @@ export function createPlanner(
         pr.title,
       );
     }
-    const task = await readTask(condition.id, project.repository);
+    const task = await readTask(condition.id, project.repository, catalog);
     if ("kind" in task) return answer(task);
     return answer(
       task.abandoned
@@ -297,34 +319,33 @@ export function createPlanner(
   ): Promise<Verdict> {
     const steps = withoutLeft(roadmaps.get(roadmap)?.steps ?? []);
     const after = steps.find((s) => s.key === step)?.after ?? [];
-    const commits: string[] = [];
+    const merges: number[] = [];
     let held: Verdict | undefined;
     for (const { step: key, until } of after) {
       const before = steps.find((s) => s.key === key);
       if (!before) return stop("A step that it waits for is not in the plan.");
       const { finished, pull, state, title } = before;
-      if (until === "finished" ? finished : pull) {
-        if (until === "finished") continue;
-        const { verdict } = await checkCondition(
-          { type: "pr", number: pull!.number },
-          project,
-          catalog,
+      if (until === "finished" && finished) continue;
+      if (until === "merged" && state.kind === "done" && pull)
+        merges.push(pull.number);
+      else
+        held ??= wait(
+          needsOwner(state) ? `“${title}” needs you first.` : undefined,
         );
-        if (verdict.kind === "ready") {
-          commits.push(...(verdict.commits ?? []));
-          continue;
-        }
-        // It was merged, and not where the next step starts. Waiting changes nothing.
-        if (verdict.kind === "stopped" && state.kind === "done") return verdict;
-        if (verdict.kind === "stopped" && !needsOwner(state))
-          held ??= wait(verdict.reason);
-        else if (verdict.kind === "waiting" && verdict.note) held ??= verdict;
-      }
-      held ??= wait(
-        needsOwner(state) ? `“${title}” needs you first.` : undefined,
-      );
     }
-    return held ?? { kind: "ready", commits };
+    // Before GitHub is asked, or a long plan would ask for each step that waits.
+    if (held) return held;
+    const commits: string[] = [];
+    for (const number of merges) {
+      const { verdict } = await checkCondition(
+        { type: "pr", number },
+        project,
+        catalog,
+      );
+      if (verdict.kind !== "ready") return verdict;
+      commits.push(...(verdict.commits ?? []));
+    }
+    return { kind: "ready", commits };
   }
 
   // The worktree starts from this Mac's copy of the default branch.
@@ -446,9 +467,9 @@ export function createPlanner(
     plan: Start,
     catalog: Catalog,
   ): Promise<{ verdict: Verdict; project?: DuckyProject }> {
-    if (Date.now() - Date.parse(plan.createdAt) > planLimits.days * 86_400_000)
-      return { verdict: stop(`${planLimits.days} days have passed.`) };
-    const { afterOthers, condition } = plan;
+    const { afterOthers, condition, createdAt, idleSince = createdAt } = plan;
+    if (Date.now() - Date.parse(idleSince) > planDays * 86_400_000)
+      return { verdict: stop(`${planDays} days have passed.`) };
     // Somebody can be on its task where Ducky cannot look now.
     const sure = (verdict: Verdict) =>
       verdict.kind === "ready" && catalog.errors.length
@@ -501,14 +522,14 @@ export function createPlanner(
     const prepared = await prepare(plan, early.project, first);
     if (prepared.kind !== "ready") return prepared;
     // A long task list can also take minutes, so the start finds it ready.
-    services.forgetTasks(early.project.tasks, early.project.repository);
+    const { repository, tasks } = early.project;
     try {
-      await services.readProjectSources(
-        early.project.tasks,
-        early.project.repository,
-      );
+      await once(first, ["tasks", tasks, repository], () => {
+        services.forgetTasks(tasks, repository);
+        return services.readProjectSources(tasks, repository);
+      });
     } catch {
-      return unchecked(trackerNames[early.project.tasks.tracker]);
+      return unchecked(trackerNames[tasks.tracker]);
     }
     // Only what is true after these waits counts.
     const checkedAt = Date.now();
@@ -659,16 +680,11 @@ export function createPlanner(
     const { tasks } = pr
       ? await services.readProjectSources(source, repository)
       : { tasks: [] };
-    // Nothing below waits, so two requests cannot both take the last place.
+    // Nothing below waits, so what started or was planned meanwhile counts.
     if (replaces && (!plans.get(replaces) || projects.assignment(replaces)))
       return failure(
         409,
         "The plan that you changed is gone or already started. Check Overview.",
-      );
-    if (starts.list().length - (replaces ? 1 : 0) >= planLimits.planned)
-      return failure(
-        409,
-        `${planLimits.planned} agents are already planned. Cancel one first.`,
       );
     if (plans.get(id)) return failure(409, "This launch ID was already used.");
     plans.add(
@@ -754,9 +770,12 @@ export function createPlanner(
           turn(id, async () => {
             const plan = starts.get(id);
             if (!plan || settle(plan) || plan.state.kind !== "waiting") return;
-            const next = await advance(plan, catalog);
-            if (next && next.kind !== "ready")
-              starts.setState(id, ranked(plan, next));
+            const verdict = await advance(plan, catalog);
+            if (!verdict || verdict.kind === "ready") return;
+            const next = ranked(plan, verdict);
+            // Each write of a step writes its whole plan again.
+            if (JSON.stringify(next) !== JSON.stringify(plan.state))
+              starts.setState(id, next);
           }),
         ),
       );

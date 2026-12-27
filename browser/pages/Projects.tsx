@@ -11,11 +11,12 @@ import { type Outage } from "../../shared/schema/projects.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
 import { trackerNames } from "../../shared/tasks.ts";
 import { ProjectIcon } from "../components/ProjectIcon.tsx";
+import { StarButton } from "../components/StarButton.tsx";
 import { TrackerLogo } from "../components/TrackerLogo.tsx";
 import { Empty, Section } from "../components/ui.tsx";
 import { useDucky } from "../lib/ducky.ts";
 import { sources } from "../lib/labels.ts";
-import { projectCards, type ProjectCard } from "../lib/projects.ts";
+import { fullName, projectCards, type ProjectCard } from "../lib/projects.ts";
 import { type View } from "../lib/view.ts";
 import { age, queue } from "../lib/work.ts";
 import { Attention } from "./Attention.tsx";
@@ -158,7 +159,7 @@ function Card({ card }: { card: ProjectCard }) {
   const place = useRef<HTMLLIElement>(null);
   const [choosing, setChoosing] = useState(false);
   const choose = () => show({ kind: "addProject", folder: source.id });
-  const actions = `Actions for ${name}${repository ? ` in ${repository}` : ""}`;
+  const actions = "Actions for " + fullName(card);
   return (
     <li
       className={hasPage ? "project-card" : "project-card unlinked"}
@@ -185,6 +186,7 @@ function Card({ card }: { card: ProjectCard }) {
           </small>
         )}
       </button>
+      {hasPage && <StarButton card={card} />}
       {/* A dialog, because the menu of Base UI would add 75 kB to the page. */}
       <Dialog.Root open={choosing} onOpenChange={setChoosing} modal={false}>
         <Dialog.Trigger className="more" aria-label={actions}>

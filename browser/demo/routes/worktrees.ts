@@ -217,6 +217,18 @@ let list: Worktree[] = (
       pulls: [pullUrl(8431)],
       manager: "orca",
     },
+    // Nothing waits for it, and nobody worked there today.
+    {
+      id: "/work/worktrees/android-flaky-test",
+      title: "Repair the test of the address bar",
+      branch: "ci/address-bar-test",
+      group: "recent",
+      removable: true,
+      activeAt: days(2),
+      files: 0,
+      commits: 0,
+      manager: "paseo",
+    },
     // Those of the pull requests that are ready to merge, with a reviewer each.
     {
       id: "/work/worktrees/android-privacy-port",
@@ -355,6 +367,7 @@ const bytes: Record<string, number> = {
   [busyWorktree]: 2.9e9,
   "/work/worktrees/notes-search": 96e6,
   "/work/worktrees/notes-find-review": 88e6,
+  "/work/worktrees/android-flaky-test": 1.7e9,
   "/work/worktrees/android-privacy-port": 3.2e9,
   "/work/worktrees/android-privacy-review": 1.2e9,
   "/work/worktrees/android-tab-restore": 3.1e9,

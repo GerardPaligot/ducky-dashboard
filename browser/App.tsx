@@ -7,6 +7,7 @@ import { Header } from "./components/Header.tsx";
 import { LatestUpdates } from "./components/LatestUpdates.tsx";
 import { ProjectChats } from "./components/ProjectChat.tsx";
 import { Sidebar } from "./components/Sidebar.tsx";
+import { StarButton } from "./components/StarButton.tsx";
 import { Busy } from "./components/TaskState.tsx";
 import { Empty } from "./components/ui.tsx";
 import { useFilter } from "./components/useFilter.tsx";
@@ -26,6 +27,7 @@ import {
 } from "./lib/navigation.ts";
 import { useNotice } from "./lib/notice.ts";
 import { type Popup } from "./lib/popup.ts";
+import { projectCards } from "./lib/projects.ts";
 import { useSnapshots } from "./lib/snapshots.ts";
 import { useUpdate } from "./lib/update.ts";
 import { type View } from "./lib/view.ts";
@@ -218,6 +220,7 @@ export function App() {
     reason,
   }));
   const frame = popup?.className;
+  const card = project && projectCards(data).find((c) => c.id === project.id);
   return (
     <DuckyContext.Provider value={ducky}>
       <Busy.Provider value={snapshots.busy}>
@@ -247,7 +250,10 @@ export function App() {
           />
           <main>
             <div className="heading">
-              <h1 className="break-anywhere">{project?.name ?? page}</h1>
+              <div className="flex min-w-0 items-center gap-1">
+                <h1 className="break-anywhere">{project?.name ?? page}</h1>
+                {card && <StarButton card={card} />}
+              </div>
               {projectId && (
                 <button
                   className="secondary shrink-0"

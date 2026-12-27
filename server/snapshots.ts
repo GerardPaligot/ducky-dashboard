@@ -58,6 +58,7 @@ export function createSnapshots(
     plans,
     projects,
     pulls,
+    stars,
     workflows,
   } = stores;
   const progress = createProgress(services, stores);
@@ -408,6 +409,7 @@ export function createSnapshots(
       roadmaps: showRoadmaps(visible),
       bots: bots.list(),
       suggestions: bots.suggestions(),
+      starred: stars.list(),
     });
   }
   return { lastKnown, projectSnapshot, overview };

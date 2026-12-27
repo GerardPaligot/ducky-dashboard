@@ -16,7 +16,7 @@ import {
 } from "../shared/launch.ts";
 import { agentOf, endOf, hasRested, launchesOn } from "../shared/launches.ts";
 import { limitsOf, reviewersName } from "../shared/limits.ts";
-import { pausedNote, planLimits } from "../shared/plans.ts";
+import { pausedNote, planDays } from "../shared/plans.ts";
 import { type Check, type CheckEvent } from "../shared/schema/checks.ts";
 import {
   conflictLimit,
@@ -466,9 +466,9 @@ export function decide(run: Run, facts: Facts): Decided {
   if (
     !result &&
     at !== "conflicts" &&
-    facts.now - Date.parse(createdAt) > planLimits.days * 86_400_000
+    facts.now - Date.parse(createdAt) > planDays * 86_400_000
   )
-    return only(stop(at, `${planLimits.days} days have passed.`));
+    return only(stop(at, `${planDays} days have passed.`));
   if (project) {
     const { kind, reason } = project;
     if (ready && kind !== "silent") return only({ kind: "same" });

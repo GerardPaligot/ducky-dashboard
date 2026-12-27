@@ -2,7 +2,6 @@ import { createHash, randomUUID } from "node:crypto";
 import { botsOf } from "../shared/bots.ts";
 import { launchPrompt } from "../shared/launch.ts";
 import { occupiedBy } from "../shared/occupied.ts";
-import { planLimits } from "../shared/plans.ts";
 import {
   canStep,
   circle,
@@ -58,7 +57,6 @@ import { ok, refuse, type Answer } from "./route.ts";
 import { type Services } from "./services.ts";
 import { RestrictedTask, UnknownAsanaSource } from "./sources/asana.ts";
 import { inBatches } from "./sources/cache.ts";
-import { createStarts } from "./starts.ts";
 import { type Stores } from "./storage/index.ts";
 import { type createWorkflows } from "./workflows.ts";
 import { alone } from "./worktrees.ts";
@@ -142,6 +140,15 @@ function misshaped(
   fixed: Pick<Step, "key" | "after" | "botId" | "state" | "taskId">[],
   bots: Bot[],
 ): Problem[] {
+  const count =
+    steps.length + fixed.filter(({ state }) => !isOver(state)).length;
+  // Alone, because the other checks are slow on a very long list.
+  if (count > stepLimit)
+    return [
+      {
+        problem: `A plan has at most ${stepLimit} steps that are not over. This one has ${count}. Remove ${count - stepLimit}.`,
+      },
+    ];
   const problems: Problem[] = [];
   const add = (step: string | undefined, problem: string) =>
     problems.push({ step, problem });
@@ -155,11 +162,6 @@ function misshaped(
     ...steps,
     ...fixed.filter((s) => s.state.kind === "waiting"),
   ];
-  if (steps.length + fixed.length > stepLimit)
-    add(
-      undefined,
-      `A plan has at most ${stepLimit} steps, with those that already started.`,
-    );
   steps.forEach(({ key, after, taskId }, place) => {
     if (steps.findIndex((s) => s.key === key) !== place)
       add(key, "Two steps have this key.");
@@ -231,7 +233,6 @@ export function createRoadmaps(
   ) => Promise<Snapshot>,
 ) {
   const { bots, designs, plans, projects, roadmaps, workflows } = stores;
-  const starts = createStarts(stores);
   const checkedAt = new Map<string, number>();
 
   const inTurn = <T>(projectId: string, work: () => Promise<T>) =>
@@ -763,16 +764,6 @@ export function createRoadmaps(
     const { approved } = roadmaps.of(next.projectId);
     if (approved?.state.kind === "running" && !revised)
       return refuse(409, "Another plan of this project runs. Stop it first.");
-    const others = starts
-      .list()
-      .filter(({ condition }) =>
-        condition.type === "steps" ? condition.roadmap !== approved?.id : true,
-      );
-    if (others.length + next.steps.length > planLimits.planned)
-      return refuse(
-        409,
-        `Ducky keeps at most ${planLimits.planned} planned agents, and ${others.length} are already planned. Cancel some on Overview, or remove steps.`,
-      );
     const at = new Date().toISOString();
     roadmaps.approve({
       ...next,
@@ -781,6 +772,7 @@ export function createRoadmaps(
         ...staying,
         ...next.steps.map((s) => ({ ...s, changes: [], since: at })),
       ],
+      movedAt: revised?.movedAt,
       // Before it is sent, so that a crash never sends it twice.
       message: next.message
         ? { ...next.message, state: { kind: "unconfirmed" } }
@@ -886,11 +878,11 @@ export function createRoadmaps(
   }
 
   // The pull request from the branch of a step. Throws when GitHub does not answer.
-  async function pullOf(step: Step, repository: string) {
+  async function pullOf(step: Step, repository: string, fresh?: "fresh") {
     const { requestId } = step.launch;
     const known = step.pull ?? workflows.run(requestId)?.pull;
     const read = (item: string | number) =>
-      services.readOutcomes(repository, [item]).get(item)!;
+      services.readOutcomes(repository, [item], fresh).get(item)!;
     const found = known ? await read(known.number) : [];
     // The agent or the owner can open another one from the same branch.
     if (found.every((p) => p.state === "CLOSED"))
@@ -936,10 +928,21 @@ export function createRoadmaps(
       run?.done?.includes("code") ||
       turn.kind === "done" ||
       undefined;
+    const isAwaited = (until: Until) =>
+      withoutLeft(steps).some(
+        (s) =>
+          !hasStarted(s.state) &&
+          s.after.some((a) => a.step === step.key && a.until === until),
+      );
     let outcome: Awaited<ReturnType<typeof pullOf>>;
     if (finished || step.pull || run?.pull || turn.kind !== "working")
       try {
-        outcome = await pullOf(step, access.project.repository);
+        outcome = await pullOf(
+          step,
+          access.project.repository,
+          // An older answer would start the next step one check later.
+          isAwaited("merged") ? "fresh" : undefined,
+        );
       } catch {
         // The end of its agent is certain, also without GitHub.
         return { finished, pull: step.pull, state: step.state };
@@ -947,12 +950,6 @@ export function createRoadmaps(
     const pull = outcome
       ? { number: outcome.number, url: outcome.url }
       : step.pull;
-    const isAwaited = (until: Until) =>
-      withoutLeft(steps).some(
-        (s) =>
-          !hasStarted(s.state) &&
-          s.after.some((a) => a.step === step.key && a.until === until),
-      );
     const decide = (): StepState => {
       if (outcome?.state === "MERGED") return { kind: "done" };
       if (outcome?.state === "CLOSED")
@@ -1071,6 +1068,13 @@ export function createRoadmaps(
     }
     if (value.state.kind !== "running" && value.state.kind !== "stopped")
       return;
+    // It ran in a release that did not keep when its last step was over.
+    if (
+      value.state.kind === "running" &&
+      !value.movedAt &&
+      value.steps.some((s) => isOver(s.state))
+    )
+      roadmaps.save({ ...value, movedAt: new Date().toISOString() });
     const followed = catalog
       ? value.steps.filter((s) => canChange(value, s))
       : [];

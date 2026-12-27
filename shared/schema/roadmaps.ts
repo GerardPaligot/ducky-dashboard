@@ -7,7 +7,9 @@ import { taskId } from "./tasks.ts";
 // The page calls it a plan. Here `plan` is already one planned start, so the plan that
 // the lead of a project proposes, and that the owner approves once, is a roadmap.
 
-export const stepLimit = 10;
+// The steps that are not over. Those that are done or left out do not count, so a plan can
+// hold more.
+export const stepLimit = 30;
 
 export const reasonLimit = 300;
 
@@ -20,7 +22,8 @@ export const until = z.enum(["finished", "merged"]);
 
 export type Until = z.infer<typeof until>;
 
-const after = z.array(z.strictObject({ step: stepKey, until })).max(stepLimit);
+// Without a limit, because a step can also wait for those that are over.
+const after = z.array(z.strictObject({ step: stepKey, until }));
 
 export type After = z.infer<typeof after>;
 
@@ -48,7 +51,8 @@ export type ProposedStep = z.infer<typeof proposedStep>;
 
 // What the lead sends. It takes the place of its earlier one that waits for an answer.
 export const proposal = z.strictObject({
-  steps: z.array(proposedStep).min(1).max(stepLimit),
+  // The refusal of a long one says how many to remove, so this accepts it.
+  steps: z.array(proposedStep).min(1),
   // Goes to an agent at rest when the owner approves, and never later.
   message: z
     .strictObject({
@@ -180,6 +184,8 @@ export type Step = z.infer<typeof step>;
 export const roadmap = z.object({
   ...head,
   steps: z.array(step),
+  // When a step was last over. The 14 days of those that wait start again then.
+  movedAt: z.iso.datetime().optional(),
   message: message.extend({ launch: approvedLaunch }).optional(),
 });
 

@@ -158,11 +158,16 @@ function add({ sourceId, orchestrators }: ProjectRequest) {
 }
 
 // Its links, bots and workflow stay, so they are back when its folder is added again.
+// Its stars do not.
 function remove(sourceId: string) {
   others.push(...read().sources!.filter((p) => p.id === sourceId));
   change((old) => ({
     ...old,
     sources: old.sources!.filter((p) => p.id !== sourceId),
+    starred: old.starred?.filter(
+      (id) =>
+        !old.projects!.some((p) => p.id === id && p.sourceId === sourceId),
+    ),
   }));
 }
 

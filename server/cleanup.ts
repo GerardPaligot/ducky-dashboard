@@ -67,7 +67,11 @@ export type Removed = Pick<WorktreeResult, "reason"> & {
   state: "removed" | "stayed" | "unconfirmed";
 };
 
-const week = 7 * 86_400_000;
+const hour = 3_600_000;
+const week = 7 * 24 * hour;
+
+// False for a date that is not known, because it can be recent.
+const isIdle = (time: number, now = Date.now()) => now - time >= hour;
 
 const restoreIt = " Run git worktree repair or restore its folder first.";
 
@@ -135,8 +139,14 @@ interface Facts extends Row {
   standing?: Standing;
 }
 
+type Verdict = Pick<Worktree, "group" | "note" | "reason" | "removable"> & {
+  // Why an active one would also stay without its activity.
+  doubt?: string;
+};
+
 type Checked = Worktree &
-  Pick<Facts, "path" | "missing" | "owners" | "standing"> & {
+  Pick<Facts, "path" | "missing" | "owners"> &
+  Pick<Verdict, "doubt"> & {
     root: string;
     tool?: Facts["manager"];
   };
@@ -481,13 +491,30 @@ async function openPlaces(
       : undefined);
 }
 
-const noteOf = (standing?: Standing) =>
-  standing && "note" in standing ? standing.note : undefined;
+const stays = (group: Worktree["group"], note?: string) => ({
+  group,
+  note,
+  removable: false,
+});
 
-function classify(
-  facts: Facts,
-  now: number,
-): Pick<Worktree, "group" | "note" | "reason" | "removable"> {
+// A push cannot save them.
+const unreachable = (facts: Facts) =>
+  facts.hidden ? hidden + " Run git reflog there to find them." : undefined;
+
+// The group without a look at the last activity.
+function settle(facts: Facts): Verdict {
+  const { keep, problem, standing } = facts;
+  if (problem) return stays("unknown", problem);
+  if (facts.files || facts.commits) return stays("risk", unreachable(facts));
+  if (facts.pr) return stays("waiting");
+  if (keep) return stays("kept", keep);
+  if (standing?.kind === "unsure") return stays("unknown", standing.note);
+  if (standing?.kind === "open") return stays("waiting", standing.note);
+  const reason = standing?.kind === "finished" ? standing.reason : "inactive";
+  return { group: "safe", reason, removable: true };
+}
+
+function classify(facts: Facts, now: number): Verdict {
   const { keep, problem, locked, branch, commits, standing } = facts;
   const { activeAt = 0 } = facts;
   if (facts.missing) {
@@ -503,32 +530,34 @@ function classify(
               : undefined)));
     return { group: "missing", note, removable: !note };
   }
-  const stays = (group: Worktree["group"], note?: string) => ({
-    group,
-    note,
-    removable: false,
-  });
   if (facts.running) return stays("active", worktreeReasons.occupied);
   if (facts.design) return stays("waiting", facts.design);
-  const finished = standing?.kind === "finished";
-  // A push cannot save them.
-  const unreachable = facts.hidden
-    ? hidden + " Run git reflog there to find them."
-    : undefined;
-  if (!finished && now - activeAt < week)
-    return stays(
+  const settled = settle(facts);
+  if (standing?.kind === "finished" || now - activeAt >= week) return settled;
+  if (settled.group === "safe" && isIdle(activeAt, now))
+    return { group: "recent", removable: true };
+  const lost = unreachable(facts);
+  return {
+    ...stays(
       "active",
-      unreachable &&
-        "There was activity in the last seven days. " + unreachable,
-    );
-  if (problem) return stays("unknown", problem);
-  if (facts.files || commits) return stays("risk", unreachable);
-  if (facts.pr) return stays("waiting");
-  if (keep) return stays("kept", keep);
-  if (standing?.kind === "unsure") return stays("unknown", standing.note);
-  if (standing?.kind === "open") return stays("waiting", standing.note);
-  const reason = finished ? standing.reason : "inactive";
-  return { group: "safe", reason, removable: true };
+      lost && "There was activity in the last seven days. " + lost,
+    ),
+    doubt: settled.note,
+  };
+}
+
+// The agents that work in a worktree, or in a folder inside it.
+async function findAgents({ agents }: Catalog) {
+  const placed = await Promise.all(
+    agents.map(async (agent) => ({
+      agent,
+      cwd: await real(expandHome(agent.cwd)),
+    })),
+  );
+  return (id: string) =>
+    placed
+      .filter(({ agent, cwd }) => agent.workspace.id === id || inside(cwd, id))
+      .map(({ agent }) => agent);
 }
 
 async function checkRepository(
@@ -565,12 +594,7 @@ async function checkRepository(
       : repository
         ? undefined
         : "Its project has no GitHub origin, so Ducky cannot check its commits. Set origin to its GitHub address, then refresh the page.";
-  const agents = await Promise.all(
-    catalog.agents.map(async (agent) => ({
-      agent,
-      cwd: await real(expandHome(agent.cwd)),
-    })),
-  );
+  const agentsOf = await findAgents(catalog);
   const base = await defaultBranch(git, root).catch(() => null);
   const own = await real(followed);
   // The Git folder that every worktree shares.
@@ -599,11 +623,7 @@ async function checkRepository(
               : undefined,
       running: busy(catalog, id, assignments, context.publications),
       design: context.designAt(row),
-      agents: agents
-        .filter(
-          ({ agent, cwd }) => agent.workspace.id === id || inside(cwd, id),
-        )
-        .map(({ agent }) => agent),
+      agents: agentsOf(id),
       submodules: false,
       hidden: 0,
       pushes: [],
@@ -727,7 +747,6 @@ async function checkRepository(
       ],
       pulls: facts.owners?.allPulls,
       owners: facts.owners,
-      standing: facts.standing,
       // Git forgets an entry without a folder, whoever made it.
       manager: missing ? undefined : manager?.id,
       tool: missing ? undefined : manager,
@@ -844,24 +863,35 @@ export async function listWorktrees(
 
 const chosen = "You chose to keep it.";
 
+const usedThisHour = "It was used in the last hour.";
+
+const usedThisWeek = "It was used in the last 7 days.";
+
 function refusal(row: Checked, { head, group }: WorktreeRemoval) {
   const missing = group === "missing";
   if (missing && !row.missing) return "Its folder is back.";
   if (!missing && row.missing) return "Its folder is gone.";
   if (row.head !== head) return "Its commit changed.";
   if (row.kept && !missing) return chosen;
-  if (row.removable) return;
+  if (row.removable) {
+    // Its task can be complete since then, which makes it safe at once.
+    if (group === "recent")
+      return isIdle(Date.parse(row.activeAt ?? "")) ? undefined : usedThisHour;
+    return row.group === "recent" ? usedThisWeek : undefined;
+  }
   if (row.note) return row.note;
   if (row.files) return "It has files that are not committed.";
   if (row.commits) return "It has commits that are not on GitHub.";
   if (row.pr) return "Its pull request is open.";
-  return noteOf(row.standing) ?? "It was used in the last 7 days.";
+  if (row.doubt) return row.doubt;
+  return group === "recent" ? usedThisHour : usedThisWeek;
 }
 
 // GitHub took a while to answer. Git keeps new files by itself, but not the rest.
 async function changed(
   { designs, directory, kept, projects, services }: Ducky,
   { id, path, root, head, missing }: Checked,
+  { group }: WorktreeRemoval,
 ) {
   const catalog = await directory();
   const row = (await services.git.worktrees(root)).get(path);
@@ -877,6 +907,14 @@ async function changed(
     ? undefined
     : (await openPlaces({ designs, projects }))({ id, branch: row.branch });
   if (design) return design;
+  // An agent can have started and finished since the check.
+  if (
+    group === "recent" &&
+    (await findAgents(catalog))(id).some(
+      ({ updatedAt }) => !isIdle(Date.parse(updatedAt)),
+    )
+  )
+    return usedThisHour;
   // From another device.
   if (!missing && kept.has(id)) return chosen;
 }
@@ -916,7 +954,7 @@ export function removeWorktree(
       );
     const reason =
       refusal(row, request) ??
-      (await changed(ducky, row).catch(
+      (await changed(ducky, row, request).catch(
         () => "Ducky could not check it again.",
       ));
     if (reason) return stayed(reason + " Ducky kept this worktree.");

@@ -3,8 +3,8 @@ import { botsOf } from "../shared/bots.ts";
 import { leadJob } from "../shared/chat.ts";
 import { linksTask, repositoryOf, taskIds } from "../shared/links.ts";
 import { limitsOf } from "../shared/limits.ts";
-import { conditionLabel, planLimits } from "../shared/plans.ts";
-import { canStep, stepLabel } from "../shared/roadmaps.ts";
+import { conditionLabel } from "../shared/plans.ts";
+import { canStep, isOver, stepLabel } from "../shared/roadmaps.ts";
 import { type Agent } from "../shared/schema/agents.ts";
 import { type Chat } from "../shared/schema/chats.ts";
 import { profileOf } from "../shared/schema/profiles.ts";
@@ -64,8 +64,8 @@ export const howToPropose = (automatic: boolean) => ({
     reason: "Why, in one sentence.",
   },
   rules: [
-    `One plan at a time, with 1 to ${stepLimit} steps.`,
-    "While a plan runs, a new one changes only the steps that did not start. Send every step that must still start, without those that started. The new steps can wait for those.",
+    `One plan at a time, with at most ${stepLimit} steps that are not over. A step is over when it is done or left out. One that waits, works, is in review, is ready to merge or needs the owner is not over.`,
+    "While a plan runs, a new one changes only the steps that did not start. Send every step that must still start, without those that started. The new steps can wait for those. As steps end, you can add others: stepsThatYouCanAdd in places says how many.",
     "A step that writes code continues with the workflow of the project: the review, the fixes, the final check and the conflicts. So give it no step of its own.",
     automatic
       ? "Ducky merges a pull request after the answer Merge of its final check, and the owner merges the others. You never merge. Say which steps wait for a merge."
@@ -104,7 +104,6 @@ export function describe(
   {
     limits,
     free,
-    planned,
     readAt,
     approved,
     proposed,
@@ -112,7 +111,6 @@ export function describe(
     limits: Limits;
     // Absent when a tool did not answer.
     free?: number | "no limit";
-    planned: number;
     readAt: string;
     approved?: ShownRoadmap;
     proposed?: ShownRoadmap;
@@ -209,6 +207,10 @@ export function describe(
         run && [runLabel(run).label, runLabel(run).detail].filter(Boolean),
     };
   };
+  const open =
+    approved?.state.kind === "running"
+      ? approved.steps.filter((s) => !isOver(s.state))
+      : [];
   const notRead = [
     ...Object.entries(sources).flatMap(([key, text]) =>
       data.errors[key as keyof Snapshot["errors"]] ? [text] : [],
@@ -284,7 +286,7 @@ export function describe(
         inThisProject: limitsOf(limits, project.sourceId).running ?? "the same",
       },
       free: free ?? "unknown",
-      canStillBePlanned: Math.max(0, planLimits.planned - planned),
+      stepsThatYouCanAdd: Math.max(0, stepLimit - open.length),
     },
     plan: approved ? planOf(approved) : "There is no approved plan.",
     proposal: proposed ? planOf(proposed) : "No proposal waits for the owner.",
@@ -317,7 +319,7 @@ export const describeProject = (ducky: Context, lead: Lead) =>
   whileOpen(ducky, lead, () => readProject(ducky, lead));
 
 async function readProject(
-  { directory, limits, overview, roadmapEngine, slots, starts }: Context,
+  { directory, limits, overview, roadmapEngine, slots }: Context,
   { projectId }: Lead,
 ): Promise<Answer> {
   const { value, age } = await overview.show();
@@ -331,7 +333,6 @@ async function readProject(
         !catalog || catalog.errors.length
           ? undefined
           : slots.free(catalog, project.sourceId),
-      planned: starts.list().length,
       readAt: new Date(Date.now() - age).toISOString(),
       ...roadmapEngine.of(projectId),
     }),

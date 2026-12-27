@@ -21,6 +21,9 @@ export const worktreeGroup = z.enum([
   "safe",
   "waiting",
   "active",
+  // As "safe", except that it was used in the last 7 days, but not in the last hour. Only
+  // the owner selects it, row by row.
+  "recent",
   // Nothing is at risk, but Ducky never removes it. `note` says why.
   "kept",
 ]);
@@ -65,7 +68,8 @@ export const worktree = z.object({
   // The addresses of its pull requests, in lowercase, with those of its reviewers and
   // fixers. Also the ones that ended before its last commit.
   pulls: z.array(text).optional(),
-  // False when the rules refuse to remove it. Only "safe" and "missing" can be true.
+  // False when the rules refuse to remove it. Only "safe", "recent" and "missing" can
+  // be true.
   removable: z.boolean(),
   // Absent when Ducky could not read it.
   activeAt: z.iso.datetime().optional(),
@@ -99,8 +103,8 @@ export const worktreeSizes = z.object({
 export type WorktreeSizes = z.infer<typeof worktreeSizes>;
 
 // What the page showed when the owner confirmed. Another commit, or a folder that is
-// gone or back, stops the removal. The rest is only for the result, because the
-// worktree is not in the list any more.
+// gone or back, stops the removal. The group says which rules it was selected under. The
+// rest is only for the result, because the worktree is not in the list any more.
 export const worktreeRemoval = worktree
   .pick({
     ...{ id: true, title: true, project: true, taskIds: true },

@@ -609,6 +609,34 @@ describe("Outages", { concurrency: 5 }, () => {
     assert.equal((await w.get("projects/" + crypto.randomUUID())).status, 404);
   });
 
+  test("The star of a silent or an unavailable project stays, and can change", async (t) => {
+    const w = await world(t, { without: "paseo" });
+    const starred = async () => (await w.snapshot()).starred;
+    const star = async (starred: boolean) => {
+      const request = { projectId: w.ids.orca, starred };
+      assert.equal((await w.post("stars", request)).status, 200);
+    };
+    await star(true);
+    w.state.orca = "fails";
+    await w.snapshot();
+    assert.ok(outageOf(await w.snapshot(), w.ids.orca));
+    assert.deepEqual(await starred(), [w.ids.orca]);
+    await star(false);
+    assert.deepEqual(await starred(), []);
+    await star(true);
+    w.state.orca = "answers";
+    w.state.removed = "orca";
+    assert.equal((await w.settled()).unavailable?.[0].id, w.ids.orca);
+    assert.deepEqual(await starred(), [w.ids.orca]);
+    await star(false);
+    assert.deepEqual(await starred(), []);
+    await star(true);
+    w.state.removed = undefined;
+    const back = await w.snapshot();
+    assert.deepEqual(shown(back), ["both", "orca"]);
+    assert.deepEqual(back.starred, [w.ids.orca]);
+  });
+
   test("A project linked after the last answer of its tool stays when it fails once", async (t) => {
     const w = await world(t);
     // The last answer that the page got does not have the workspace.

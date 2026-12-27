@@ -5,7 +5,8 @@ import {
   type Roadmap,
   type Step,
 } from "../../shared/schema/roadmaps.ts";
-import { raiseForSteps } from "./format.ts";
+import { isOver } from "../../shared/roadmaps.ts";
+import { raiseForSteps, raiseForWaits } from "./format.ts";
 
 const toRoadmap = (row: Record<string, unknown>) =>
   roadmap.parse(JSON.parse(z.string().parse(row.record)));
@@ -38,16 +39,20 @@ export function openRoadmaps(path: string) {
   const remove = (id: string) =>
     db.prepare("DELETE FROM roadmaps WHERE id=?").run(id);
   // Does nothing for one that was removed meanwhile.
-  const save = (value: Roadmap) =>
-    db
-      .prepare("UPDATE roadmaps SET record=? WHERE id=?")
-      .run(JSON.stringify(value), value.id);
+  function save(value: Roadmap) {
+    raiseForWaits(db, value.steps);
+    db.prepare("UPDATE roadmaps SET record=? WHERE id=?").run(
+      JSON.stringify(value),
+      value.id,
+    );
+  }
   // Takes the place of the others, or changes nothing.
   function put(value: Roadmap, others: (string | undefined)[]) {
     db.exec("BEGIN IMMEDIATE");
     try {
       for (const id of [value.id, ...others]) if (id) remove(id);
       for (const { launch } of value.steps) raiseForSteps(db, launch.workflow);
+      raiseForWaits(db, value.steps);
       db.prepare("INSERT INTO roadmaps VALUES (?,?)").run(
         value.id,
         JSON.stringify(value),
@@ -78,13 +83,15 @@ export function openRoadmaps(path: string) {
     // Reads and writes without a wait in between, so no other change is lost.
     changeStep(id: string, launchId: string, change: Partial<Step>) {
       const known = get(id);
-      if (known)
-        save({
-          ...known,
-          steps: known.steps.map((s) =>
-            s.launch.requestId === launchId ? { ...s, ...change } : s,
-          ),
-        });
+      const step = known?.steps.find((s) => s.launch.requestId === launchId);
+      if (!known || !step) return;
+      const next = { ...step, ...change };
+      const moved = isOver(next.state) && !isOver(step.state);
+      save({
+        ...known,
+        steps: known.steps.map((s) => (s === step ? next : s)),
+        movedAt: moved ? new Date().toISOString() : known.movedAt,
+      });
     },
     // Only the hash, so the database cannot give a key away.
     saveKey(chatId: string, hash: string) {

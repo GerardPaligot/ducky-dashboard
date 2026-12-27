@@ -23,6 +23,7 @@ export { pulls } from "./pulls.ts";
 export { roadmaps } from "./roadmaps.ts";
 export { runs } from "./runs.ts";
 export { snapshot } from "./snapshot.ts";
+export { stars } from "./stars.ts";
 export { tasks } from "./tasks.ts";
 export { updates } from "./updates.ts";
 export { workflows } from "./workflows.ts";
