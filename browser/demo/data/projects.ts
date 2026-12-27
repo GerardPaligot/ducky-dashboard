@@ -16,6 +16,7 @@ export const asanaProjects = [
 export const parentTasks = [
   { id: "9001", name: "Privacy improvements", children: ["1003", "1007"] },
   { id: "9002", name: "Plan the release", children: [] },
+  { id: "9003", name: "Improve the layout on tablets", children: [] },
 ];
 
 export const android = work + "/android";
@@ -37,11 +38,14 @@ export const sources: SourceProject[] = [
     id: android,
     name: "Android",
     repository,
-    workspaceCount: 4,
+    workspaceCount: 5,
     canStart: true,
-    workspaces: ["Browser UI", "Autofill", "Performance", "Privacy"].map(
-      (name, i) => ({ name, id: "ws-" + i }),
-    ),
+    workspaces: [
+      ...["Browser UI", "Autofill", "Performance", "Privacy"].map(
+        (name, i) => ({ name, id: "ws-" + i }),
+      ),
+      { id: "ws-8", name: "Tablets" },
+    ],
   },
   {
     orchestrators: ["paseo"],
@@ -51,6 +55,26 @@ export const sources: SourceProject[] = [
     workspaceCount: 1,
     canStart: false,
     workspaces: [{ id: "ws-5", name: "Main" }],
+  },
+  // Without tasks, so its card asks for them.
+  {
+    orchestrators: ["paseo", "orca"],
+    id: work + "/journal",
+    name: "Journal",
+    repository: "example/journal",
+    workspaceCount: 0,
+    canStart: false,
+    workspaces: [],
+  },
+  // No agent tool has it any more.
+  {
+    orchestrators: [],
+    id: work + "/sketches",
+    name: "Sketches",
+    repository: "example/sketches",
+    workspaceCount: 0,
+    canStart: false,
+    workspaces: [],
   },
 ];
 
@@ -62,6 +86,15 @@ export const projects: DuckyProject[] = [
     workspaceName: "Browser UI",
     tasks: { tracker: "asana", kind: "project", id: "200" },
     name: "Browser",
+    repository,
+  },
+  {
+    id: "tablets",
+    sourceId: android,
+    workspaceId: "ws-8",
+    workspaceName: "Tablets",
+    tasks: { tracker: "asana", kind: "task", id: "9003" },
+    name: "Improve the layout on tablets",
     repository,
   },
   {

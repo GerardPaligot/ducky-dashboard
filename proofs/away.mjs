@@ -154,8 +154,7 @@ try {
   // No page is empty here, and Devices says what only the Mac can do.
   const main = page.getByRole("main");
   await button("Projects").click();
-  const project = main.getByRole("region", { name: "App", exact: true });
-  await project.getByRole("button", { name: "Remove from Ducky" }).waitFor();
+  await main.getByRole("button", { name: "Actions for App" }).waitFor();
   await shot(page, "projects");
   await button("Agents").click();
   await main.getByLabel("Default orchestrator").waitFor();

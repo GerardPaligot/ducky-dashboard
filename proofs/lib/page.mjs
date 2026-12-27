@@ -69,14 +69,21 @@ export function tools(page) {
       .getByRole("button", { name: "Projects", exact: true })
       .click();
     await map
-      .locator(".project-list")
+      .locator(".project-card")
       .filter({ has: page.getByText(project, { exact: true }) })
+      .getByRole("button")
       .first()
       .click();
     await map
       .locator(".project-tabs")
       .getByRole("button", { name: /^Attention/ })
       .click();
+  }
+
+  // Asks to remove the folder of a card from Ducky. The owner still has to confirm.
+  async function remove(project) {
+    await button("Actions for " + project).click();
+    await page.getByRole("menuitem", { name: "Remove from Ducky" }).click();
   }
 
   // The button has the second name on a task with a planned agent.
@@ -131,6 +138,7 @@ export function tools(page) {
       .locator(":scope > div")
       .filter({ has: page.getByRole("heading", { name: /^Working/ }) }),
     attention,
+    remove,
     inspectCard,
     openTask: (title) => openTask(page, title),
     feedback,

@@ -9,7 +9,7 @@ await proveDemo(async (demo) => {
   const count = nav.getByRole("button", { name: "Projects" }).locator("code");
   const before = await count.innerText();
   await button("Projects").click();
-  await map.locator(".project-list").filter({ hasText: "notes" }).click();
+  await map.locator(".project-card").filter({ hasText: "notes" }).click();
   await button("Simulate: Paseo does not answer").click();
   const notice = map
     .getByRole("status")
@@ -39,10 +39,25 @@ await proveDemo(async (demo) => {
   await shot("task");
   await dialog.getByRole("button", { name: "Close" }).click();
   await button("All projects").click();
-  const row = map.locator(".project-list");
+  const row = map.locator(".project-card");
   assert.equal(await row.count(), Number(before));
   await row.filter({ hasText: "Paseo did not answer." }).first().waitFor();
   await shot("list");
+  // Every line can be read on a phone, and takes one line there.
+  await narrow();
+  assert(await fits(map));
+  const problems = row.locator(".waiting");
+  for (const problem of await problems.all())
+    assert.equal(
+      await problem.evaluate((el) =>
+        Math.round(
+          el.clientHeight / parseFloat(getComputedStyle(el).lineHeight),
+        ),
+      ),
+      1,
+    );
+  await shot("list-phone");
+  await wide();
   // Orca also knows this project, so an agent can still start there.
   await row.filter({ hasText: "Browser" }).click();
   await notice.waitFor();
@@ -125,8 +140,14 @@ await prove(async ({ page, base, map, dialog, button, shot }) => {
 
   // The list says why a link is not there, and why a tool shows nothing.
   await button("All projects").click();
-  const listed = map.getByRole("region", { name: "Android" });
-  await listed.getByText("Orca did not answer. Trying again.").waitFor();
+  synthetic.unavailable = [];
+  await button("Refresh").click();
+  const actions = (name) => button("Actions for " + name);
+  const menu = page.getByRole("menu");
+  await map.getByText("Orca did not answer.", { exact: true }).waitFor();
+  await actions("Android").click();
+  await menu.getByText("Orca did not answer. Trying again.").waitFor();
+  await page.keyboard.press("Escape");
   synthetic.sources = [source];
   synthetic.unavailable = [
     {
@@ -135,9 +156,16 @@ await prove(async ({ page, base, map, dialog, button, shot }) => {
     },
   ];
   await button("Refresh").click();
-  await listed.getByText("The workspace is gone.").waitFor();
-  await listed.getByRole("button", { name: "Choose tasks" }).waitFor();
+  await map.getByText("Not available", { exact: true }).waitFor();
   await shot("unavailable");
+  // Its tasks can go to another workspace, from its menu.
+  await actions(project.name).click();
+  await page.getByRole("menuitem", { name: "Choose tasks" }).waitFor();
+  await page.keyboard.press("Escape");
+  await menu.waitFor({ state: "hidden" });
+  // Its page tells the whole reason.
+  await map.getByText(project.name, { exact: true }).click();
+  await map.getByText("The workspace is gone.").waitFor();
 
   // A run without a project needs the followed one, unless a tool only is silent.
   const start = button("Investigate with dstack");

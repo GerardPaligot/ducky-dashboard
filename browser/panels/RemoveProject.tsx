@@ -11,7 +11,7 @@ import { type SourceProject } from "../../shared/schema/projects.ts";
 type Props = { source: Pick<SourceProject, "id" | "name"> };
 
 function RemoveProject({ source: { id, name } }: Props) {
-  const { close, finish, notify, report } = useDucky();
+  const { close, data, finish, notify, report } = useDucky();
   const gone = useGone();
   const saved = useSaved();
   const removing = useMutation({
@@ -27,10 +27,28 @@ function RemoveProject({ source: { id, name } }: Props) {
     },
   });
   const busy = removing.isPending;
+  // The page shows the projects of a folder, and not its own name.
+  const linked = [...(data.projects ?? []), ...(data.unavailable ?? [])].filter(
+    (p) => p.sourceId === id,
+  );
   return (
     <>
       <Dialog.Title>Remove {name} from Ducky?</Dialog.Title>
       <p>{id}</p>
+      {linked.length > 0 && (
+        <>
+          <p>
+            {linked.length === 1
+              ? "This project leaves Ducky:"
+              : `These ${linked.length} projects leave Ducky:`}
+          </p>
+          <ul className="leaving">
+            {linked.map((p) => (
+              <li key={p.id}>{p.name}</li>
+            ))}
+          </ul>
+        </>
+      )}
       <p>
         Its running agents continue, but Ducky does not show them any more. Its
         planned agents and workflows do not start any more.

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 import { showFailure } from "./lib/app.mjs";
 import { openDetails, readPrompt } from "./lib/bots.mjs";
+import { projectCards } from "../browser/lib/projects.ts";
 
 // Reads the owner's running copy, only when the owner asks. It sends nothing but GET.
 if (process.env.DUCKY_LIVE_READ !== "1") {
@@ -129,8 +130,8 @@ try {
     await live.getByRole("button", { name: "Projects", exact: true }).click();
     await live.getByRole("button", { name: "Add project" }).first().waitFor();
     assert.equal(
-      await live.getByRole("button", { name: "Remove from Ducky" }).count(),
-      initialData.sources.length,
+      await live.getByRole("button", { name: /^Actions for / }).count(),
+      projectCards(initialData).length,
     );
     console.log("Projects checked. No visible agents to trace.");
   }

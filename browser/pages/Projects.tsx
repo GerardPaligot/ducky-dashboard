@@ -1,23 +1,21 @@
+import { Menu } from "@base-ui/react/menu";
 import {
-  ChevronRight,
-  CircleCheck,
-  CircleDot,
-  FolderGit2,
+  Ellipsis,
   Folders,
   ListChecks,
   Plus,
+  Trash2,
   TriangleAlert,
 } from "lucide-react";
-import {
-  type LinkedProject,
-  type Outage,
-  type SourceProject,
-} from "../../shared/schema/projects.ts";
+import { type Outage } from "../../shared/schema/projects.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
-import { isParentTask, sourceLink } from "../../shared/tasks.ts";
+import { trackerNames } from "../../shared/tasks.ts";
+import { ProjectIcon } from "../components/ProjectIcon.tsx";
+import { TrackerLogo } from "../components/TrackerLogo.tsx";
 import { Empty, Section } from "../components/ui.tsx";
 import { useDucky } from "../lib/ducky.ts";
 import { sources } from "../lib/labels.ts";
+import { projectCards, type ProjectCard } from "../lib/projects.ts";
 import { type View } from "../lib/view.ts";
 import { age, queue } from "../lib/work.ts";
 import { Attention } from "./Attention.tsx";
@@ -142,128 +140,96 @@ function List() {
     );
   return (
     <>
-      <div className="line flex-wrap">
-        <p className="muted">
-          These are the projects that you added. Their agents run in Paseo and
-          Orca.
-        </p>
-        {add()}
-      </div>
+      <div className="flex justify-end">{add()}</div>
       <Stranded />
-      {data.sources.map((source) => (
-        <Source key={source.id} source={source} />
-      ))}
+      <ul className="project-cards">
+        {projectCards(data).map((card) => (
+          <Card key={card.id} card={card} />
+        ))}
+      </ul>
     </>
   );
 }
 
-// A project in Ducky, with the tasks that are linked to it.
-function Source({ source }: { source: SourceProject }) {
-  const { data, show } = useDucky();
-  const { id, name, orchestrators, outage, repository } = source;
-  const linked = data.projects?.filter((p) => p.sourceId === id) ?? [];
-  const unavailable = data.unavailable?.filter((p) => p.sourceId === id) ?? [];
-  const add = () => show({ kind: "addProject", folder: id });
+function Card({ card }: { card: ProjectCard }) {
+  const { go, show } = useDucky();
+  const { hasPage, id, name, problem, repository, source, tracker } = card;
+  const choose = () => show({ kind: "addProject", folder: source.id });
   return (
-    <section aria-label={name}>
-      <h2 className="source">
-        <FolderGit2 />
-        <span>
-          {name} <code>{repository}</code>
-        </span>
-        <button
-          className="textbtn"
-          onClick={() => show({ kind: "removeProject", source })}
-        >
-          Remove from Ducky
-        </button>
-      </h2>
-      <div className="panel">
-        {linked.map((project) => (
-          <LinkedRow key={project.id} project={project} />
-        ))}
-        {unavailable.map((p) => (
-          <div className="row source-note" key={p.id}>
-            <TriangleAlert className="waiting" />
-            <div>
-              <b>{p.name}</b>
-              <small className="waiting">{p.detail}</small>
-            </div>
-          </div>
-        ))}
-        {!linked.length && (
-          <div className="row source-note">
+    <li className={hasPage ? "project-card" : "project-card unlinked"}>
+      <button onClick={() => (hasPage ? go("Projects", id) : choose())}>
+        <ProjectIcon id={id} name={name} />
+        <b title={name}>{name}</b>
+        {repository && <small>{repository}</small>}
+        {problem ? (
+          <small className="waiting">
+            <TriangleAlert />
+            <span>{problem}</span>
+          </small>
+        ) : tracker ? (
+          <small>
+            <TrackerLogo tracker={tracker} />
+            {trackerNames[tracker]}
+          </small>
+        ) : (
+          <small className="choose">
             <ListChecks />
-            <div>
-              <b>{unavailable.length ? "No other tasks" : "No tasks yet"}</b>
-              {outage && (
-                <small className="waiting">{outage.reason} Trying again.</small>
-              )}
-            </div>
-            <button className="secondary" onClick={add}>
-              Choose tasks
-            </button>
-          </div>
+            Choose tasks
+          </small>
         )}
-        {!orchestrators.length && !outage && (
-          <div className="row source-note">
-            <TriangleAlert className="waiting" />
-            <div>
-              <b>No agent tool has this folder any more</b>
-              <small>Nothing can start in this project.</small>
-            </div>
-            <button className="secondary" onClick={add}>
-              Add it again
-            </button>
-          </div>
-        )}
-      </div>
-    </section>
+      </button>
+      <CardMenu card={card} choose={choose} />
+    </li>
   );
 }
 
-function LinkedRow({ project }: { project: LinkedProject }) {
-  const { data, go } = useDucky();
-  const agents = data.agents.filter(
-    (a) => a.workspace?.id === project.workspaceId,
-  );
+function CardMenu({
+  card: { detail, name, repair, repository, source },
+  choose,
+}: {
+  card: ProjectCard;
+  choose: () => void;
+}) {
+  const { show } = useDucky();
   return (
-    <button
-      className="row project-list"
-      onClick={() => go("Projects", project.id)}
-    >
-      {isParentTask(project.tasks) ? (
-        <CircleCheck />
-      ) : project.tasks.tracker === "github" ? (
-        <CircleDot />
-      ) : (
-        <ListChecks />
-      )}
-      <div>
-        <b>{project.name}</b>
-        {(isParentTask(project.tasks) ||
-          project.tasks.tracker === "github") && (
-          <small className="block muted">{sourceLink(project).label}</small>
-        )}
-        {project.outage && (
-          <small className="block waiting">
-            {project.outage.reason} Trying again.
-          </small>
-        )}
-      </div>
-      <span>{project.workspaceName}</span>
-      <code>
-        {agents.length} {agents.length === 1 ? "agent" : "agents"}
-      </code>
-      <ChevronRight />
-    </button>
+    <Menu.Root>
+      <Menu.Trigger
+        className="more"
+        aria-label={`Actions for ${name}${repository ? ` in ${repository}` : ""}`}
+      >
+        <Ellipsis />
+      </Menu.Trigger>
+      <Menu.Portal>
+        <Menu.Positioner align="end" sideOffset={4} collisionPadding={10}>
+          <Menu.Popup className="card-menu">
+            <Menu.Group>
+              {detail && (
+                <Menu.GroupLabel className="waiting">{detail}</Menu.GroupLabel>
+              )}
+              {repair && (
+                <Menu.Item onClick={choose}>
+                  {repair === "Choose tasks" ? <ListChecks /> : <Plus />}
+                  {repair}
+                </Menu.Item>
+              )}
+              <Menu.Item
+                onClick={() => show({ kind: "removeProject", source })}
+              >
+                <Trash2 />
+                Remove from Ducky
+              </Menu.Item>
+            </Menu.Group>
+          </Menu.Popup>
+        </Menu.Positioner>
+      </Menu.Portal>
+    </Menu.Root>
   );
 }
 
 export const projects: View<"Projects"> = {
   name: "Projects",
   icon: Folders,
-  count: (data) => data.sources?.length ?? 0,
+  count: (data) => projectCards(data).length,
   hasAddress: true,
   Content: Projects,
 };

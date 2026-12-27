@@ -316,7 +316,7 @@ await proveDemo(async (demo) => {
     map.getByRole("heading", { name: new RegExp("^" + title) });
   const enter = async (name) => {
     await button("Projects").click();
-    await map.locator(".project-list").filter({ hasText: name }).click();
+    await map.locator(".project-card").filter({ hasText: name }).click();
     await tab.click();
   };
   const names = () => map.locator(".worktree b").allInnerTexts();

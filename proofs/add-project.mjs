@@ -123,10 +123,13 @@ const folders = proveDemo(async (demo) => {
 // What the form does with a folder that Ducky accepts.
 const projects = proveDemo(async (demo) => {
   const { page, map, nav, dialog, button, shot, wide, narrow, fits } = demo;
-  const { tabs, board, feedback, addProject, pickFolder } = demo;
+  const { tabs, board, feedback, addProject, pickFolder, remove } = demo;
   const line = (name) => dialog.getByRole("group", { name, exact: true });
   const add = button("Add");
-  const project = (name) => map.getByRole("region", { name, exact: true });
+  const project = (name) =>
+    map
+      .locator(".project-card")
+      .filter({ has: page.getByText(name, { exact: true }) });
   const count = nav.getByRole("button", { name: "Projects" }).locator("code");
   await button("Projects").click();
   await button("Add project").click();
@@ -195,7 +198,7 @@ const projects = proveDemo(async (demo) => {
   await dialog.getByText("Ducky adds the folder to Orca.").waitFor();
   await add.click();
   await dialog.waitFor({ state: "hidden" });
-  await project("Notes").getByText("GitHub Issues").waitFor();
+  await project("notes").getByText("GitHub").waitFor();
   await button("Add project").click();
   await pickFolder("notes");
   await line("Agent tool").getByText("Paseo and Orca").waitFor();
@@ -221,8 +224,8 @@ const projects = proveDemo(async (demo) => {
 
   // Its main checkout is taken now, so other tasks need another place.
   await button("Projects").click();
-  await project("Developer tools").waitFor();
-  assert.equal(await count.innerText(), "5");
+  await project("tools").waitFor();
+  assert.equal(await count.innerText(), "8");
   await button("Add project").click();
   await pickFolder("tools");
   await dialog.getByText("Settings", { exact: true }).click();
@@ -254,7 +257,7 @@ const projects = proveDemo(async (demo) => {
   await add.click();
   await dialog.waitFor({ state: "hidden" });
   const garden = project("garden");
-  await garden.getByText("No tasks yet").waitFor();
+  await garden.getByText("Choose tasks").waitFor();
   await shot("list-dark");
   await button("Light mode").click();
   await shot("list-light");
@@ -268,7 +271,7 @@ const projects = proveDemo(async (demo) => {
   await button("Light mode").click();
 
   // Its tasks come later, and the form starts at the summary.
-  await garden.getByRole("button", { name: "Choose tasks" }).click();
+  await garden.getByText("Choose tasks").click();
   await dialog.getByText("example/garden", { exact: true }).waitFor();
   assert(await dialog.getByLabel("GitHub Issues").isChecked());
   await shot("summary-light");
@@ -282,18 +285,17 @@ const projects = proveDemo(async (demo) => {
   // A project leaves Ducky, and comes back with everything that it had.
   await page.reload();
   await button("Projects").click();
-  const recipes = project("Recipes");
-  const remove = recipes.getByRole("button", { name: "Remove from Ducky" });
-  await remove.click();
+  const recipes = project("recipes");
+  await remove("recipes");
   await dialog.getByText("Its running agents continue").waitFor();
   await dialog.getByText("workflows do not start any more").waitFor();
   await dialog.getByText("The folder, Paseo, Orca and GitHub do not").waitFor();
   await shot("remove-light");
   await button("Cancel").click();
-  await remove.click();
+  await remove("recipes");
   await button("Confirm removal").click();
   await recipes.waitFor({ state: "detached" });
-  assert.equal(await count.innerText(), "3");
+  assert.equal(await count.innerText(), "6");
   await page.goto(page.url().replace(/#.*/, "#projects/recipes"));
   await map.getByText("It is not in Ducky any more.").waitFor();
   await shot("removed");
@@ -472,10 +474,11 @@ const live = prove(async (tools) => {
   const device = await pairedDevice(page, base);
   await page.goto(device + "/#projects");
   // Its tools forgot this folder, and the form gives it back to them.
-  await map.getByText("No agent tool has this folder any more").waitFor();
+  await map.getByText("No agent tool has it").waitFor();
   await shot("no-tool");
+  await button("Actions for fresh").click();
   known.length = 0;
-  await button("Add it again").click();
+  await page.getByRole("menuitem", { name: "Add it again" }).click();
   await dialog.getByText("Ducky adds the folder to Paseo.").waitFor();
   await page.keyboard.press("Escape");
   // It sees the same folders, and can enter no path.

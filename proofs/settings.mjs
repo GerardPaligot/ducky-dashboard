@@ -17,17 +17,14 @@ const inside = (target) =>
 // A project that leaves Ducky takes its agents and runs with it.
 await proveDemo(async (demo) => {
   const { page, map, dialog, button, unread, shot, investigate } = demo;
-  const { pickFolder } = demo;
+  const { pickFolder, remove } = demo;
   const start = button("Investigate with dstack");
   const agents = map.locator("section").filter({
     has: page.getByRole("heading", { name: /^Agents/ }),
   });
   const removed = async (name) => {
     await button("Projects").click();
-    await map
-      .getByRole("region", { name, exact: true })
-      .getByRole("button", { name: "Remove from Ducky" })
-      .click();
+    await remove(name);
     await button("Confirm removal").click();
     await dialog.waitFor({ state: "hidden" });
   };
@@ -39,7 +36,7 @@ await proveDemo(async (demo) => {
   await notice.waitFor();
   await later(notice, { state: "hidden" });
 
-  await removed("Android");
+  await removed("Browser");
   await button("Overview").click();
   await agents.getByText("Search while typing").waitFor();
   assert.equal(await page.getByText("Review new settings").count(), 0);
@@ -56,16 +53,21 @@ await proveDemo(async (demo) => {
   await page.keyboard.press("Escape");
 
   // Without a project, there is nothing to follow.
-  await removed("Notes");
-  await removed("Recipes");
-  await removed("Plants");
+  await removed("notes");
+  await removed("recipes");
+  await removed("plants");
+  await removed("Journal");
+  await removed("Sketches");
   await map.getByText("There is no project in Ducky.").waitFor();
   await button("Overview").click();
   await map.getByText("No agents to display.").waitFor();
   await shot("no-project");
   await map.getByRole("button", { name: /^Add project Choose/ }).click();
   await pickFolder("android");
-  await dialog.getByText("Comes back when you add the project").waitFor();
+  await dialog
+    .getByText("Comes back when you add the project")
+    .first()
+    .waitFor();
   await button("Add").click();
   await map.getByText("Browser", { exact: true }).click();
   await unread.getByText("Review tab restoration").waitFor();
