@@ -11,6 +11,7 @@ import {
 } from "../../shared/schema/workflows.ts";
 import { resumedState } from "../../shared/workflows.ts";
 import { raiseFormat, raiseForSteps, repairs } from "./format.ts";
+import { transaction } from "./transaction.ts";
 
 const recordOf = (row: Record<string, unknown>): unknown =>
   JSON.parse(z.string().parse(row.record));
@@ -49,16 +50,6 @@ export function openWorkflows(path: string) {
   `);
   // Older releases cannot read several reviewers.
   raiseFormat(db, 3);
-  function transaction(write: () => void) {
-    db.exec("BEGIN IMMEDIATE");
-    try {
-      write();
-      db.exec("COMMIT");
-    } catch (error) {
-      db.exec("ROLLBACK");
-      throw error;
-    }
-  }
   const replace = (value: Run) =>
     db
       .prepare("UPDATE workflowRuns SET record=? WHERE id=?")
@@ -134,7 +125,7 @@ export function openWorkflows(path: string) {
         )
         .all(workOf(value))
         .map(toRun);
-      transaction(() => {
+      transaction(db, () => {
         for (const { state, ...other } of others)
           replace({
             ...other,
@@ -159,7 +150,7 @@ export function openWorkflows(path: string) {
         );
       });
       return () =>
-        transaction(() => {
+        transaction(db, () => {
           db.prepare("DELETE FROM workflowRuns WHERE id=?").run(value.id);
           others.forEach(replace);
         });

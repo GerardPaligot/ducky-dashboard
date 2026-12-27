@@ -11,6 +11,7 @@ import { plans } from "./data/plans.ts";
 import * as limited from "./data/quotas.ts";
 import { projects, sources } from "./data/projects.ts";
 import { prs } from "./data/pulls.ts";
+import { screenshots } from "./data/screenshots.ts";
 import { tasks } from "./data/tasks.ts";
 import { agents as conversations } from "./data/chats.ts";
 import * as drawn from "./data/designs.ts";
@@ -60,6 +61,7 @@ let data: Snapshot = {
     ...limited.prs,
   ],
   roadmaps: plants.roadmaps,
+  screenshots,
   sources: [...sources, recipes.source, plants.source],
   starred: ["notes"],
   suggestions,

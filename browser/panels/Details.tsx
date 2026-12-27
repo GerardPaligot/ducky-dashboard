@@ -26,6 +26,7 @@ import {
 import { MergeButton, MergeState } from "../components/Merge.tsx";
 import { Overlaps } from "../components/Overlaps.tsx";
 import { Publish } from "../components/Publish.tsx";
+import { Screenshots } from "../components/Screenshots.tsx";
 import { TaskRelations, TaskState } from "../components/TaskState.tsx";
 import { TaskCleanup } from "../components/TaskCleanup.tsx";
 import {
@@ -53,6 +54,7 @@ import {
   prEntry,
   projectFor,
   projectProblem,
+  pullUrls,
   sourceProblem,
   taskEntry,
   toolProblem,
@@ -141,6 +143,7 @@ function PullDetails({ pr, data }: { pr: PR; data: Snapshot }) {
       </div>
       {unresolvedLabel(pr) && <p>{unresolvedLabel(pr)}</p>}
       <MergeState pr={pr} source={prEntry(pr)} />
+      <Screenshots urls={[pr.url]} />
       {neighbours.map(([relation, p]) => (
         <button
           className="row neighbour"
@@ -423,6 +426,7 @@ function Details({
             project={project}
             from={entry}
           />
+          <Screenshots urls={pullUrls(entry.value.id, data, overview)} />
           <TaskRelations task={entry.value} data={data} open={open} />
           {data.tasks
             .filter(

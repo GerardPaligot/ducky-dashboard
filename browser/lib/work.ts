@@ -189,6 +189,15 @@ export const runOf = (taskId: string, { workflows }: Snapshot) =>
     .filter((r) => r.taskId === taskId)
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0];
 
+// The open pull requests of a task, and the one of its workflow, which stays after its merge.
+export const pullUrls = (taskId: string, view: Snapshot, overview: Snapshot) =>
+  [...taskPRs(taskId, view), runOf(taskId, overview)?.pull]
+    .flatMap((pull) => pull?.url ?? [])
+    .filter(
+      (url, i, all) =>
+        all.findIndex((u) => u.toLowerCase() === url.toLowerCase()) === i,
+    );
+
 export const designOf = (taskId: string, { designs }: Snapshot) =>
   designs?.find((d) => d.taskId === taskId);
 

@@ -50,7 +50,8 @@ import {
   taskLabel,
   trackerOf,
 } from "../shared/tasks.ts";
-import { forkRefused, refusesFork } from "../shared/testing.ts";
+import { screenshotFolder } from "../shared/screenshots.ts";
+import { forkRefused, refusesFork, testsProduct } from "../shared/testing.ts";
 import {
   canFollow,
   canShare,
@@ -88,6 +89,7 @@ import { Refusal } from "./refusal.ts";
 import { readBroken, whyRepaired } from "./repairs.ts";
 import { type Projects, type Services } from "./services.ts";
 import { explain } from "./sources/problems.ts";
+import { hideFolder } from "./specs.ts";
 import { type Bots } from "./storage/bots.ts";
 import { type Designs } from "./storage/designs.ts";
 import { type Workflows } from "./storage/workflows.ts";
@@ -1136,6 +1138,11 @@ export async function launch(
           },
         );
     }
+    // Its images must not look like work to keep. Without this rule, the test still works.
+    if (testsProduct(profile))
+      await hideFolder(services.git, project.sourceId, screenshotFolder).catch(
+        () => {},
+      );
     await checkPull();
     if (!projects.enabled().has(project.sourceId))
       return error(404, notInDucky);

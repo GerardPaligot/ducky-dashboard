@@ -10,6 +10,7 @@ export async function observe(ducky: Context) {
     backups,
     costEngine,
     devices,
+    images,
     overview,
     planner,
     plans,
@@ -22,6 +23,12 @@ export async function observe(ducky: Context) {
     workflows,
   } = ducky;
   backups.keepDaily();
+  // In the background, because nothing waits for it.
+  void images
+    .clean()
+    .catch(() =>
+      process.stderr.write("Ducky could not delete old images of tests.\n"),
+    );
   const started = () =>
     JSON.stringify([
       plans.list(),

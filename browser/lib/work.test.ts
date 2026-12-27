@@ -38,6 +38,7 @@ import {
   prEntry,
   stateLabel,
   projectFor,
+  pullUrls,
   queue,
   reusableAgents,
   roadmapEntry,
@@ -1256,4 +1257,19 @@ test("The workflow of a repair has no task, and still needs the owner when it st
     ["Workflow:" + stopped.id],
   );
   assert.equal(busyTasks(view).size, 0);
+});
+
+test("The pull request of a workflow stays with its task after the merge", () => {
+  const url = "https://github.com/Example/Tools/pull/7";
+  const run: ShownRun = {
+    ...{ id: "run", projectId: "tools", taskId: "42", title: "Task 42" },
+    ...{ createdAt: "2026-01-01T00:00:00Z", steps: [] },
+    pull: { number: 7, url },
+    state: { kind: "stopped", step: "final", at: "", reason: "Merged." },
+  };
+  const overview = { ...data, workflows: { saved: [], runs: [run] } };
+  // GitHub ignores the case of an address.
+  assert.deepEqual(pullUrls("42", data, overview), [tools.url]);
+  assert.deepEqual(pullUrls("42", { ...data, prs: [] }, overview), [url]);
+  assert.deepEqual(pullUrls("42", { ...data, prs: [] }, data), []);
 });

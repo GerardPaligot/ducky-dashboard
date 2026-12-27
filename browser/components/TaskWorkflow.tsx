@@ -45,6 +45,7 @@ import { Decision, FinalChecks } from "./FinalChecks.tsx";
 import { LimitLink } from "./Limits.tsx";
 import { MergeButton } from "./Merge.tsx";
 import { GoesOn } from "./Quotas.tsx";
+import { FirstScreenshots } from "./Screenshots.tsx";
 import { Status } from "./ui.tsx";
 import { NotShared, worktreeName } from "./WorktreeName.tsx";
 
@@ -257,6 +258,10 @@ function Run({ run, source }: { run: ShownRun; source?: Entry }) {
         >
           Open #{run.pull.number} <ArrowUpRight />
         </a>
+      )}
+      {/* It is ready to merge. */}
+      {!mergerOf(run) && run.pull && finalAnswer(run)?.kind === "merge" && (
+        <FirstScreenshots url={run.pull.url} />
       )}
       <Decision run={run} source={source} change={change} />
       <ol>

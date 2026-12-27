@@ -133,6 +133,7 @@ export async function world(
     suffix: "",
     pull: undefined as PR | undefined,
     pullState: "OPEN" as "OPEN" | "CLOSED" | "MERGED",
+    closedAt: undefined as string | undefined,
     // Whether the lists of GitHub hold the pull request.
     listed: false,
     // How many times Ducky asked GitHub about this pull request alone.
@@ -334,6 +335,7 @@ export async function world(
                         ...{ number: pull.number, url: pull.url },
                         title: pull.title,
                         ...{ state: state.pullState, isCrossRepository: false },
+                        closedAt: state.closedAt,
                       },
                     ]
                   : [],

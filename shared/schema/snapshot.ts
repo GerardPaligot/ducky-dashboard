@@ -22,6 +22,7 @@ import { publication } from "./publish.ts";
 import { pr } from "./pulls.ts";
 import { task } from "./tasks.ts";
 import { shownRoadmap } from "./roadmaps.ts";
+import { screenshots } from "./screenshots.ts";
 import { shownWorkflows } from "./workflows.ts";
 
 // One line for each field, in alphabetical order.
@@ -51,6 +52,8 @@ export const snapshot = z.object({
     // The checks of a default branch, when Ducky never read them.
     health: text.optional(),
     vitals: text.optional(),
+    // The images of tests.
+    screenshots: text.optional(),
     backup: text.optional(),
   }),
   // Only the overview has them. One at most for each pull request.
@@ -79,6 +82,8 @@ export const snapshot = z.object({
   publications: z.array(publication).optional(),
   // The plans of the leads. Only the overview has them.
   roadmaps: z.array(shownRoadmap).optional(),
+  // One at most for each pull request. Only the overview has them.
+  screenshots: z.array(screenshots).optional(),
   sources: z.array(sourceProject).optional(),
   // The IDs of the starred projects. One can be unavailable. Only the overview has them.
   starred: z.array(text).optional(),

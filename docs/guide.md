@@ -333,6 +333,25 @@ If the app does not start, or if a criterion cannot be tried, the agent says so 
 
 The agent runs the code of the pull request, so a pull request from a fork has no **Test PR** button, and Ducky refuses the start.
 
+#### See what a pull request changes on screen
+
+When a pull request changes something visible, the Tester takes screenshots before and after the change. You see them in Ducky without running the branch. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/plants).
+
+- The panel of the task and the one of the pull request show them under **What changed on screen**. **Before** is the base branch. The images appear when the agent of the test ends.
+- Select an image to open it in full size. The arrow keys **←** and **→** show **Before** and **After** at the same place.
+- **Ready to merge** and the confirmation of a [merge](#merge-a-pull-request) show the first pair. A button such as **See all 2 pairs** opens the others.
+- Each group names its commit. After a new commit, it says that the images are from an earlier version, until the next test that takes images replaces them.
+- A [final check](#end-with-a-final-check) can look at them too.
+
+The agent takes each changed screen on a wide screen and on a phone, with the same test data. Ducky keeps six pairs at most, the most important first. If nothing visible changes, there is no image, and the answer of the agent says why. If an image is missing, the test goes on, and the pair says what is missing.
+
+Ducky shows only its own copies, so they stay when you remove the worktree. It copies only real PNG and JPEG files of 5 MB at most. It never puts them on GitHub. It deletes them 30 days after the pull request is merged or closed. If you remove the project from Ducky, it deletes them 30 days after the test. They are in `projects-screenshots.sqlite` next to the database, and the [daily copies](#restore-the-database) do not have them.
+
+The agent needs a way to take an image. If the project does not explain one, write it in the instructions of the bot, for example:
+
+- **A web page.** "Start the app with `npm run demo -- --port <free port>`. Take the images with Playwright, 1280 pixels wide and 390 pixels wide."
+- **An Android app.** "Start the emulator `Pixel_9`, install the debug build and sign in with the test account of the README. Take the images with `adb exec-out screencap -p`. There is no wide screen."
+
 ### Write and review the documentation
 
 A **Documenter** finds where the documentation of the project is, and follows its rules and its style. It checks each sentence and each command against the code. Its method is in the prompts, so it needs no instructions. Ducky does not suggest this bot. Create it with **New bot** when you want it.
@@ -537,7 +556,7 @@ Open a project, choose **Workflow**, then choose a teammate under **Everything e
 
 - The check starts when every other step ended, the pull request has no conflict and its CI ended, also when CI failed.
 - Each check is a new agent, with the instructions and the model of this teammate. It is not your conversation with the Chief of Staff. It counts in the [agents at the same time](#choose-how-many-agents-run-at-the-same-time).
-- It reads the task and its success criteria, the changes, the result of CI, the commits after the review, and every comment with its answers, also the resolved ones. Its prompt tells it to change nothing.
+- It reads the task and its success criteria, the changes, the result of CI, the commits after the review, the [images of a test](#see-what-a-pull-request-changes-on-screen), and every comment with its answers, also the resolved ones. Its prompt tells it to change nothing.
 - In the form of a start, you can leave out the final check for one task, as you leave out a reviewer. You can also read its prompt there, and those of the bots that can get the work back.
 
 It gives one answer, for one commit, with a reason:
@@ -1076,7 +1095,7 @@ Sometimes everything answers, but not what you linked: another GitHub address or
 **Merge** appears on your own pull request when it is ready: in **Pull requests**, on its card in the **Attention** tab of its project, in its panel and in the panel of its task. Try it in the [demo](http://127.0.0.1:4179/?demo#pull-requests). Ducky merges after you confirm it, or after a final check in a project where you [let Ducky merge](#let-ducky-merge). It uses the account of `gh`. The only other thing that Ducky itself does on GitHub is to [run checks again](#run-the-checks-again), when you ask for it.
 
 1. Choose **Merge**. Ducky reads the pull request again on GitHub.
-2. Check the base branch, the number of commits and changed files, the issues that GitHub will close, the unresolved comments, and the agents that are not done with it. It also names the tasks that [will then have conflicts](#see-which-tasks-conflict-with-each-other), those that Ducky could not compare, and the [planned agents](#plan-an-agent-for-later) that wait for this merge. If Ducky left out some tasks of the project, it says how many.
+2. Check the base branch, the number of commits and changed files, the issues that GitHub will close, the unresolved comments, and the agents that are not done with it. It also names the tasks that [will then have conflicts](#see-which-tasks-conflict-with-each-other), those that Ducky could not compare, and the [planned agents](#plan-an-agent-for-later) that wait for this merge. If Ducky left out some tasks of the project, it says how many. When a test took [images](#see-what-a-pull-request-changes-on-screen), the first pair is there too.
 3. If the repository allows several methods, choose one. Ducky remembers the last one for each repository.
 4. Choose **Merge** to confirm, or **Cancel**.
 

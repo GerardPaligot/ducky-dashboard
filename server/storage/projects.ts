@@ -11,6 +11,7 @@ import { profiles } from "../../shared/schema/profiles.ts";
 import { publication, type Publication } from "../../shared/schema/publish.ts";
 import { type GlobalRequest } from "../../shared/schema/runs.ts";
 import { raiseForUse } from "./format.ts";
+import { transaction } from "./transaction.ts";
 
 // A checkout path, possibly prefixed with its host. Anything else is an old Paseo id.
 const isPath = (column: string) =>
@@ -63,7 +64,7 @@ export function openProjects(path: string) {
     // Launches refer to this table, so dropping it would fail otherwise. SQLite
     // ignores this setting inside a transaction.
     db.exec("PRAGMA foreign_keys = OFF");
-    transaction(() =>
+    transaction(db, () =>
       db.exec(`
         CREATE TABLE rebuilt ${projectColumns};
         INSERT INTO rebuilt
@@ -117,16 +118,6 @@ export function openProjects(path: string) {
   for (const name of ["taskId", "askedAt", "profile"])
     if (!hasColumn("globalRuns", name))
       db.exec(`ALTER TABLE globalRuns ADD COLUMN ${name} TEXT`);
-  function transaction(write: () => void) {
-    db.exec("BEGIN IMMEDIATE");
-    try {
-      write();
-      db.exec("COMMIT");
-    } catch (error) {
-      db.exec("ROLLBACK");
-      throw error;
-    }
-  }
   return {
     globalRun(requestId: string) {
       return db
@@ -273,7 +264,7 @@ export function openProjects(path: string) {
     },
     // Only for a launch that certainly reached no agent. It can then be retried.
     release(requestId: string) {
-      transaction(() => {
+      transaction(db, () => {
         for (const table of ["assignments", "globalRuns", "unnamed"])
           db.prepare(`DELETE FROM ${table} WHERE requestId=?`).run(requestId);
       });
@@ -443,7 +434,7 @@ export function openProjects(path: string) {
         )
         .get();
       if (!pending) return;
-      transaction(() => {
+      transaction(db, () => {
         for (const [id, root] of roots) {
           // Paseo uses the path as the id of a project without a remote.
           if (id === root) continue;

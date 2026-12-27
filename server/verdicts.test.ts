@@ -119,7 +119,8 @@ test("The key opens nothing but its check", async (t) => {
   const key = keyOf(checkers(w)[0].prompt);
   const { routes } = createDucky(w.services);
   for (const { method, path } of routes) {
-    if (path === "/api/check") continue;
+    // `screenshots.test.ts` tests the images of a check.
+    if (path.startsWith("/api/check")) continue;
     const { status } = await ask(
       w,
       method === "POST" ? {} : undefined,
