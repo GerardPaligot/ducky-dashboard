@@ -17,6 +17,7 @@ import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type Task, type TaskSource } from "../shared/schema/tasks.ts";
 import { createPaseo } from "./orchestrators/paseo.ts";
 import { createDucky } from "./server.ts";
+import { withoutCommit } from "./sources/health.fixture.ts";
 import { sourcesOf } from "./sources/sources.fixture.ts";
 
 process.env.PASEO_HOME = folder("paseo-home");
@@ -126,7 +127,7 @@ async function world(t: TestContext) {
     }
     reads.push(args);
     const [kind, verb] = args;
-    if (kind === "api") return { login: "owner" };
+    if (kind === "api") return withoutCommit(args) ?? { login: "owner" };
     const repo = github[option("--repo").toLowerCase()];
     if (!repo) throw said("GraphQL: Could not resolve to a Repository");
     if (repo.problem && kind === "issue") throw said(repo.problem);

@@ -72,6 +72,18 @@ function rollupOf(checks: (Job | Status)[]) {
     : "PENDING";
 }
 
+// What GitHub says of the default branch of a repository without a commit, or nothing
+// when Ducky asked something else.
+export const withoutCommit = (args: string[]) =>
+  args.at(-1)?.includes("defaultBranchRef")
+    ? {
+        data: {
+          viewer: { login: "Owner" },
+          repository: { viewerPermission: "ADMIN", defaultBranchRef: null },
+        },
+      }
+    : undefined;
+
 // GitHub with one repository. `commits` has the latest one first, and `asked` what
 // Ducky sent.
 export function branch(commits: Commit[], me = "Owner") {
