@@ -39,6 +39,8 @@ async function open(answer) {
     // The agents that exist and the bots that start a new one, in one choice.
     who: dialog.getByRole("group", { name: "Who fixes the conflicts?" }),
     author: dialog.getByRole("radio", { name: /Wrote this pull request$/ }),
+    // The names on the cards of the whole form, in their order.
+    names: () => dialog.locator(".mate:has(input) b").allInnerTexts(),
     worktree: dialog.getByRole("combobox", { name: "Worktree", exact: true }),
     // Takes the same view in both themes, wide and on a phone.
     async views(name, area = dialog) {
@@ -64,7 +66,7 @@ async function demo() {
     requests.push(url.pathname);
     return route.abort();
   });
-  const { page, dialog, map, button, who, author, worktree, views } = ui;
+  const { page, dialog, map, button, who, author, names, worktree, views } = ui;
   await page.goto(base + "/?demo");
   await page.evaluate(() => document.fonts.ready);
   await page.goto(base + "/?demo#projects/notes");
@@ -91,6 +93,9 @@ async function demo() {
       checked: true,
     })
     .waitFor();
+  // The other agents of the project have no card. Without a bot, one can be created.
+  assert.deepEqual(await names(), ["Claude Code"]);
+  await button("Create a bot").waitFor();
   await views("form-author");
   // It keeps its worktree, so there is nothing to choose.
   await openDetails(dialog);
@@ -107,10 +112,12 @@ async function demo() {
   await dialog.getByText("Until this agent finishes").waitFor();
   assert(await mate(who, "Conflict fixer").isChecked());
   assert.equal(await author.isChecked(), false);
+  assert.deepEqual(await names(), ["Claude Code", "Conflict fixer"]);
   assert.equal(await worktree.inputValue(), "shared");
   await button("Start Conflict fixer").click({ trial: true });
   await author.check();
   assert.equal(await mate(who, "Conflict fixer").isChecked(), false);
+  assert.deepEqual(await names(), ["Claude Code", "Conflict fixer"]);
   assert.equal(await dialog.getByText("Until this agent").count(), 0);
   await button("Send to agent").click({ trial: true });
   await button("Cancel").click();
@@ -158,8 +165,7 @@ async function demo() {
   await dialog.getByText("#8423 conflicts with tabs/model").waitFor();
   await button("Fix conflicts").click();
   await dialog.getByText("Ducky does not know which agent wrote it.").waitFor();
-  assert.equal(await author.count(), 0);
-  assert.equal(await who.getByRole("radio", { checked: true }).count(), 0);
+  assert.deepEqual(await names(), []);
   // The project has no bot for it, so the form offers to create one.
   await views("form-new");
   await openDetails(dialog);
@@ -208,7 +214,14 @@ async function live() {
     branch: "topic-7",
     workspace: { id: "/work/app", name: "Base" },
   };
-  const bots = [bot("/work/app", "Fixer", { job: "conflict-fixer" })];
+  const instructions = "Keep both entries of the changelog.";
+  const fixerBot = bot("/work/app", "Fixer", {
+    job: "conflict-fixer",
+    instructions,
+  });
+  const builder = bot("/work/app", "Builder");
+  const reviewer = bot("/work/app", "Reviewer", { job: "reviewer" });
+  let bots = [builder, fixerBot, reviewer];
   const project = {
     id,
     name: "Backlog",
@@ -218,6 +231,31 @@ async function live() {
     workspaceName: "Base",
     tasks: { tracker: "asana", kind: "project", id: "7" },
   };
+  // A project that is used for some time: 30 more agents ended, some on the same task.
+  const agents = [
+    writer,
+    ...Array.from({ length: 30 }, (_, n) => ({
+      ...writer,
+      id: "old-" + n,
+      title: "Older work " + n,
+      status: "done",
+      branch: "old-" + n,
+      workspace: { id: "/work/old-" + n, name: "Old " + n },
+    })),
+  ];
+  const assignments = agents.map((a, n) => ({
+    requestId: crypto.randomUUID(),
+    projectId: id,
+    orchestrator: "paseo",
+    provider: "codex",
+    profile: bots[n % 3].job,
+    botId: bots[n % 3].id,
+    taskId: n % 5 ? "4" + n : "42",
+    status: "started",
+    createdAt: new Date().toISOString(),
+    agentId: a.id,
+    workspaceId: a.workspace.id,
+  }));
   let fixes = [{ url: prs[0].url, state: "remain", agentId: "author" }];
   let hold;
   let written = { id: "author" };
@@ -248,7 +286,8 @@ async function live() {
       return route.fulfill({ status: 404, json: { error: "Proof" } });
     return route.fulfill({
       json: {
-        agents: [writer],
+        agents,
+        assignments,
         bots,
         tasks: [
           {
@@ -278,7 +317,7 @@ async function live() {
       },
     });
   });
-  const { page, dialog, map, button, who, author, worktree, views } = ui;
+  const { page, dialog, map, button, who, author, names, worktree, views } = ui;
   const fixer = mate(who, "Fixer");
   await page.goto(base + "/#projects/" + id);
   await map
@@ -312,25 +351,34 @@ async function live() {
     .getByRole("radio", { name: /The author .*Wrote this/, checked: true })
     .waitFor();
   assert.equal(launches.length, 0);
+  // Two teammates, although 31 agents can continue and three bots started them.
+  assert.deepEqual(await names(), ["Builder", "Fixer"]);
+  await views("form-many");
 
-  // The owner can choose another agent.
+  // The owner can choose a bot, which starts a new agent with its instructions.
   await fixer.check();
+  assert.deepEqual(await names(), ["Builder", "Fixer"]);
   await dialog.getByText("Until this agent finishes").waitFor();
   await openDetails(dialog);
   assert.equal(await worktree.inputValue(), "shared");
-  assert.match(await readPrompt(dialog), /Work in this worktree/);
+  const fresh = await readPrompt(dialog);
+  assert.match(fresh, /Work in this worktree/);
+  assert(fresh.includes(instructions));
+  // The author continues as itself, so it gets the job and nothing of the bot.
   await author.check();
   const shown = await readPrompt(dialog);
-  await button("Send to agent").click();
+  assert(!shown.includes(instructions));
+  await button("Send to Builder").click();
   await dialog.getByText("Nothing was started.").waitFor();
   assert.equal(launches[0].existingAgentId, "author");
   assert.equal(launches[0].profile, "conflict-fixer");
   assert.equal(launches[0].revision, revision);
   assert.equal(launches[0].worktreeId, undefined);
+  assert.equal(launches[0].bot, undefined);
   assert.equal(launches[0].prompt, shown);
   // The new revision needs a new form.
   await dialog.getByText("Refresh Ducky, then open this form again.").waitFor();
-  assert(await button("Send to agent").isDisabled());
+  assert(await button("Send to Builder").isDisabled());
   await views("changed");
   await button("Cancel").click();
   await dialog.getByRole("heading", { name: "Sample task" }).waitFor();
@@ -338,16 +386,35 @@ async function live() {
   written = undefined;
   await button("Fix conflicts").click();
   await dialog.getByText("Ducky could not check it.").waitFor();
-  assert.equal(await author.count(), 0);
-  assert.equal(
-    await who.getByRole("radio", { name: /The author/ }).isChecked(),
-    false,
-  );
+  // Without its author, the form has only the bot.
+  assert.deepEqual(await names(), ["Fixer"]);
   assert(await fixer.isChecked());
+  await views("form-unchecked");
   // The form looks for the worktree only after this check.
   await dialog.getByText("Until this agent finishes").waitFor();
   await openDetails(dialog);
   assert.equal(await worktree.inputValue(), "shared");
+  await button("Cancel").click();
+
+  // The author works, and two bots have the job. The first one is selected.
+  written = { reason: "It is working." };
+  bots = [...bots, bot("/work/app", "Untangler", { job: "conflict-fixer" })];
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Refresh", exact: true }).click();
+  await openTask(page, "Sample task");
+  await button("Fix conflicts").click();
+  await dialog.getByText("It is working.").waitFor();
+  assert.deepEqual(await names(), ["Fixer", "Untangler"]);
+  assert(await fixer.isChecked());
+  await button("Start Fixer").click({ trial: true });
+  await button("Cancel").click();
+
+  // It can work again, and stays first and selected before them.
+  written = { id: "author" };
+  await button("Fix conflicts").click();
+  await author.waitFor();
+  assert(await author.isChecked());
+  assert.deepEqual(await names(), ["Builder", "Fixer", "Untangler"]);
   await button("Cancel").click();
 
   fixes = [{ url: prs[0].url, state: "fixing", agentId: "author" }];

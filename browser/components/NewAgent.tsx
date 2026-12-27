@@ -154,6 +154,8 @@ export function NewAgent(props: AgentProps) {
     pr: sourcePR,
   });
   const { agent, fixing, reuse } = existing;
+  // The author of a pull request fixes its conflicts as itself, without a bot.
+  const alone = fixing && reuse;
   // The only job that this action accepts, if there is one.
   const wanted = draft?.profile;
   const place = project
@@ -173,10 +175,10 @@ export function NewAgent(props: AgentProps) {
     place,
     tools,
     enabled: !!home && !reuse,
-    // The owner chooses between several.
+    // The owner chooses between several, except for conflicts.
     initial: plan
       ? plannedBot(plan.request, overview.bots)
-      : offered.length === 1
+      : fixing || offered.length === 1
         ? offered[0]
         : undefined,
   });
@@ -257,7 +259,7 @@ export function NewAgent(props: AgentProps) {
       ? { provider: agent.provider, orchestrator: agent.orchestrator }
       : choice.value),
     profile: profile ?? "auto",
-    bot: chosen.bot,
+    bot: alone ? undefined : chosen.bot,
     instructions,
   };
   const global = {
@@ -365,7 +367,7 @@ export function NewAgent(props: AgentProps) {
           : "This task is not in the project any more.",
     ],
     [unsafePR || lostPR, "The pull request changed or is unavailable."],
-    [chosen.stale, "Check your teammate first."],
+    [!alone && chosen.stale, "Check your teammate first."],
     [
       home && (!profile || (!picked && !optional)),
       reuse

@@ -361,7 +361,8 @@ The panel of a task names each pull request that has conflicts, and the branch i
 
 Choose **Fix conflicts** there, or in the panel of the pull request. Nothing is sent before you confirm. To read the prompt first, choose **See the full prompts**.
 
-- **Who fixes the conflicts?** has a card for each agent that can continue, and for each bot with this job. A bot means a new agent. The agent that wrote the pull request is marked and selected, because it knows the reason of its changes. It must be available, on that branch, with nothing uncommitted and no commit that GitHub lacks. Otherwise the form gives the reason, and a new agent works in the worktree of the pull request when possible. You can change the choice.
+- **Who fixes the conflicts?** has a card for the agent that wrote the pull request, then one for each bot with this job. The author is marked and selected, because it knows the reason of its changes. It continues its conversation, without the instructions of a bot. A bot means a new agent. No other agent has a card.
+- The author must be available, on that branch, with nothing uncommitted and no commit that GitHub lacks. Otherwise the form gives the reason and shows only the bots, with the first one selected. The new agent works in the worktree of the pull request when possible. If no bot has this job, the form offers to create one.
 - The agent merges the latest base branch into the branch of the pull request, runs the checks of the project and pushes. For a pull request that builds on another one, the base is the branch of that other one. The prompt forbids a rebase, a force push, a push to another branch and merging the pull request.
 - If the two changes contradict each other, or a check fails, the agent pushes nothing and explains why.
 - If the pull request changed before the start, nothing starts. Refresh, then open the form again.

@@ -34,17 +34,6 @@ export function useExistingAgent({
   const botOf = useBotOf();
   // Opened from a task, the form offers only the agents of this one.
   const scoped = !!draft?.reuse && !source;
-  const agents =
-    (fixing || draft?.reuse) && project
-      ? reusableAgents(data, project.id, scoped ? taskId : undefined)
-      : [];
-  const [picked, pick] = useState(() => {
-    if (scoped) return agents.length === 1 ? agents[0].id : undefined;
-    return source?.kind === "Agent" &&
-      agents.some((a) => a.id === source.value.id)
-      ? source.value.id
-      : undefined;
-  });
   const author = useQuery({
     enabled: fixing && !!project && !!pr,
     queryKey: ["author", project?.id, pr?.number, pr?.headRefOid],
@@ -62,6 +51,19 @@ export function useExistingAgent({
     !author.isError && author.data && "id" in author.data
       ? author.data.id
       : undefined;
+  const reusable =
+    (fixing || draft?.reuse) && project
+      ? reusableAgents(data, project.id, scoped ? taskId : undefined)
+      : [];
+  // Only the author can fix the conflicts. Any other agent is a new one, from a bot.
+  const agents = fixing ? reusable.filter((a) => a.id === authorId) : reusable;
+  const [picked, pick] = useState(() => {
+    if (scoped) return agents.length === 1 ? agents[0].id : undefined;
+    return source?.kind === "Agent" &&
+      agents.some((a) => a.id === source.value.id)
+      ? source.value.id
+      : undefined;
+  });
   // The agent that wrote the pull request, until the owner chooses. Empty for a new one.
   const id = picked ?? authorId ?? "";
   const agent = agents.find((a) => a.id === id);
@@ -74,7 +76,7 @@ export function useExistingAgent({
       sign: <ToolLogo tool={a.orchestrator} />,
       name: bot?.name ?? providerNames[a.provider],
       details: [a.title, `${tool} · ${a.branch ?? a.workspace?.name ?? a.id}`],
-      badge: a.id === authorId ? "Wrote this pull request" : undefined,
+      badge: fixing ? "Wrote this pull request" : undefined,
       checked: a.id === id,
       pick: () => pick(a.id),
     };
