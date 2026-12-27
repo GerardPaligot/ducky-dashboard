@@ -1,5 +1,5 @@
 import { ArrowUpRight } from "lucide-react";
-import { type ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { progressTone } from "../../shared/progress.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
 import { type Worktree } from "../../shared/schema/worktrees.ts";
@@ -8,13 +8,34 @@ import { agentEntry, age } from "../lib/work.ts";
 import { plural, reasonOf, type Result } from "../lib/worktrees.ts";
 import { Status } from "./ui.tsx";
 
-const outcomes: Record<Result["state"], [tone: string, label: string]> = {
+const focusable = ".act button:enabled, summary";
+
+// One that is removed has no row.
+const outcomes: Partial<
+  Record<Result["state"], [tone: string, label: string]>
+> = {
   waiting: ["idle", "Waiting"],
   removing: ["running", "Removing…"],
-  removed: ["passed", "Removed"],
   stayed: ["waiting", "Not removed"],
   unconfirmed: ["failed", "Not confirmed"],
 };
+
+// The row leaves its section, so the focus goes to the one that takes its place, or else
+// to the title. Call the result once the rows that leave with it are gone.
+export function focusAfter(row: Element) {
+  const rows = [...(row.parentElement?.children ?? [])];
+  const at = rows.indexOf(row);
+  const places = [
+    ...rows.slice(at + 1),
+    ...rows.slice(0, at).reverse(),
+    row.closest(".section"),
+  ];
+  return (options?: FocusOptions) =>
+    places
+      .find((place) => place?.isConnected && place.querySelector(focusable))
+      ?.querySelector<HTMLElement>(focusable)
+      ?.focus(options);
+}
 
 export function WorktreeRow({
   worktree: w,
@@ -23,22 +44,32 @@ export function WorktreeRow({
   result,
   pick,
   action,
+  onLeave,
 }: {
   worktree: Worktree;
   showProject: boolean;
   size?: string;
   // What a removal does with it.
   result?: Result;
-  // Its checkbox. Null keeps its place empty.
+  // Its checkbox, if it can be selected.
   pick?: ReactNode;
   action?: ReactNode;
+  // It leaves the page with the focus, and is still there.
+  onLeave(row: Element): void;
 }) {
-  const [tone, label] = result ? outcomes[result.state] : [];
+  const row = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = row.current!;
+    return () => {
+      if (el.contains(document.activeElement)) onLeave(el);
+    };
+  }, []);
+  const [tone, label] = (result && outcomes[result.state]) ?? [];
   const missing = w.group === "missing";
-  // Once it is removed, the owner has nothing to do about a missing folder.
+  // During a removal, the owner has nothing to do about a missing folder.
   const reason = result?.reason ?? (result && missing ? "" : reasonOf(w));
   return (
-    <div className={"row worktree" + (pick === undefined ? "" : " pick")}>
+    <div className="row worktree" ref={row}>
       {pick}
       <div className="what">
         <label htmlFor={w.id}>

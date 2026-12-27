@@ -19,10 +19,16 @@ type Sizes = WorktreeSizes["sizes"];
 function explain(selected: Worktree[], hidden: number, sizes: Sizes) {
   const folders = selected.filter((w) => w.group !== "missing");
   const missing = selected.length - folders.length;
+  const recent = selected.filter((w) => w.group === "recent").length;
   const known = folders.flatMap((w) => sizes[w.id] ?? []);
   const unknown = folders.length - known.length;
   const notes = [
     hidden > 0 && `The filter hides ${hidden} of them.`,
+    recent > 0 &&
+      (recent === 1
+        ? "1 is from In use, because it was"
+        : `${recent} are from In use, because they were`) +
+        " used in the last 7 days.",
     unknown > 0 &&
       `The total is partial, because ${are(unknown, "size")} not known.`,
     folders.length > 0 &&
@@ -83,6 +89,7 @@ export function CleanupBar({
   }, [running]);
   const { size, notes } = explain(selected, hidden, sizes);
   const count = running ? results.length : selected.length;
+  const removed = running ? [] : results.filter((r) => r.state === "removed");
   const step = results.filter((r) => r.state !== "waiting").length;
   return (
     <div className="cleanup">
@@ -90,7 +97,9 @@ export function CleanupBar({
         {left.length > 0 && (
           <p>
             {left.join(", ")} left the selection, because{" "}
-            {left.length === 1 ? "it is" : "they are"} no longer ready to clean.
+            {left.length === 1
+              ? "it changed since you selected it."
+              : "they changed since you selected them."}
           </p>
         )}
         {results.length > 0 && !running && (
@@ -103,6 +112,16 @@ export function CleanupBar({
         )}
         <Reason>{busy}</Reason>
       </div>
+      {removed.length > 0 && (
+        <details>
+          <summary>Show the removed worktrees</summary>
+          <ul>
+            {removed.map(({ worktree: { id, title } }) => (
+              <li key={id}>{title}</li>
+            ))}
+          </ul>
+        </details>
+      )}
       {count > 0 && (
         <div className="confirm">
           <div>

@@ -3,8 +3,9 @@ import { prove } from "./lib/demo.mjs";
 import { later, tools } from "./lib/page.mjs";
 
 // The owner selects, keeps and cleans on one screen. A new check of the list never
-// selects, never hides what a removal did, and never brings back an old mark. Ducky
-// works on a removal without the page, and every device sees it.
+// selects, and never brings back an old mark or a worktree that is gone. A row leaves
+// when its worktree is removed, and stays with its reason when it is not. Ducky works on a
+// removal without the page, and every device sees it.
 const worktree = (name, digit, more = {}) => ({
   id: "/work/" + name,
   title: "Task " + name,
@@ -76,6 +77,8 @@ await prove(async ({ page, base, shot }) => {
   ];
   let errors = [];
   let sizes = { "/work/one": 96e6, "/work/two": null };
+  // Only when the page asks for all.
+  const others = { "/work/risk": 7e8, "/work/new": 4e6, "/work/newer": 5e6 };
   let online = true;
   let reads = 0;
   let asked = [];
@@ -98,6 +101,13 @@ await prove(async ({ page, base, shot }) => {
       ...run,
       results: run.results.map((r, i) => ({ ...r, ...changes[i] })),
     };
+  };
+  // What Ducky knows without a wait, once the proof sets it. Its answers wait like those
+  // of the list.
+  let known;
+  let held;
+  const gone = (...names) => {
+    rows = rows.filter((w) => !names.includes(w.id.slice("/work/".length)));
   };
   // What Ducky does with the next removal or dismissal, when it is not the usual answer.
   let instead;
@@ -137,6 +147,15 @@ await prove(async ({ page, base, shot }) => {
       }
       if (pathname === "/api/worktrees/run")
         return route.fulfill({ json: run });
+      if (pathname === "/api/worktrees/check" && known) {
+        const json = {
+          list: { worktrees: rows, errors: [] },
+          checking: false,
+          sizes: { sizes: {}, measuring: false },
+        };
+        if (held) return held.push(() => route.fulfill({ json }));
+        return route.fulfill({ json });
+      }
       if (pathname === "/api/worktrees") {
         reads++;
         const json = { worktrees: rows, errors };
@@ -149,7 +168,7 @@ await prove(async ({ page, base, shot }) => {
         asked.push(search);
         return route.fulfill({
           json: {
-            sizes: { ...sizes, ...(search && { "/work/risk": 7e8 }) },
+            sizes: { ...sizes, ...(search && others) },
             measuring: false,
           },
         });
@@ -345,7 +364,7 @@ await prove(async ({ page, base, shot }) => {
   await button("Retry").click();
   await map.getByText("Notes · Its folder cannot be read.").waitFor();
   const message =
-    "Task three left the selection, because it is no longer ready to clean.";
+    "Task three left the selection, because it changed since you selected it.";
   await map.getByRole("status").getByText(message).waitFor();
   assert(await box("Task one").isChecked());
   await button("Clean up 1 worktree").waitFor();
@@ -451,7 +470,8 @@ await prove(async ({ page, base, shot }) => {
     ["/api/worktrees/remove", { place: {}, worktrees: chosen }],
   ]);
 
-  // Each row stays where it was, once, also when the new list has it elsewhere.
+  // The ones that are gone have no row. The others stay where they were, once, also when
+  // the new list has them elsewhere.
   await button("Worktrees").click();
   const line =
     "2 worktrees removed, 1 stayed, 1 not confirmed. About 1.5 GB freed.";
@@ -461,11 +481,9 @@ await prove(async ({ page, base, shot }) => {
   await shows(["Ready to clean 0", "Needs a look 4", "In use 3"]);
   await ready.getByText("No worktree is ready to clean.").waitFor();
   assert.deepEqual(await ready.locator("b").allInnerTexts(), [
-    "Task one",
     long,
     "Task three",
   ]);
-  await row("one").getByText("Removed", { exact: true }).waitFor();
   await row("two").getByText("Not removed", { exact: true }).waitFor();
   await row("two")
     .getByText("App · " + reason)
@@ -474,9 +492,27 @@ await prove(async ({ page, base, shot }) => {
   await row("three").getByText(unsure).waitFor();
   await heading("Needs a look").click();
   assert.equal(await look.getByText(long).count(), 0);
-  await row("gone").getByText("Removed", { exact: true }).waitFor();
+  assert.equal(await row("gone").count(), 0);
+  // Their titles are closed at first, and no screen reader reads them all.
+  const titles = map.locator(".cleanup li");
+  assert.equal(await titles.count(), 2);
+  assert(!(await titles.first().isVisible()));
   await shot("result");
-  // It is still there after a reload, but it is not news any more.
+  await map.getByText("Show the removed worktrees").click();
+  assert(await titles.last().isVisible());
+  assert.deepEqual(await titles.allInnerTexts(), ["Task one", "Task gone"]);
+  assert.equal(
+    await map.getByRole("status").filter({ hasText: "Task one" }).count(),
+    0,
+  );
+  await shot("result-titles");
+  // It is still there after another page and after a reload, because some stayed. But it
+  // is not news any more.
+  await button("Reviews").click();
+  await button("Worktrees").click();
+  await map.getByText(line).waitFor();
+  await row("three").getByText("Not confirmed", { exact: true }).waitFor();
+  assert.equal(sent.length, 1);
   await page.reload();
   await map.getByRole("status").getByText(line).waitFor();
   await row("two").getByText("Not removed", { exact: true }).waitFor();
@@ -541,6 +577,7 @@ await prove(async ({ page, base, shot }) => {
   }
   await press("Enter");
   await bar.getByText("Removing 1 of 1…").waitFor();
+  gone("two");
   progress({ state: "removed" });
   await later(
     map.getByText(/1 worktree removed, 0 stayed\. Ducky did not measure/),
@@ -570,14 +607,274 @@ await prove(async ({ page, base, shot }) => {
   );
   await ready.getByText("No worktree is ready to clean.").waitFor();
 
-  // A task selects its own at first, but not again while it removes them.
-  rows = [worktree("one", "a", { taskIds: ["123"] }), worktree("two", "b")];
+  // A row leaves as soon as it is removed. The others wait in their place, the ones on
+  // screen do not move, and the focus goes to the next row.
+  rows = Array.from({ length: 30 }, (_, i) => worktree("row-" + (i + 10), "a"));
+  await refresh();
+  await shows(["Ready to clean 30", "Needs a look 0", "In use 0"]);
+  for (const name of [10, 11, 12, 20, 21])
+    await box("Task row-" + name).check();
+  await button("Clean up 5 worktrees").click();
+  await bar.getByText("Removing 1 of 5…").waitFor();
+  await shows(["Ready to clean 25", "Needs a look 0", "In use 0"]);
+  gate = [];
+  await button("Refresh").click();
+  await until(() => gate.length, "The page did not check again.");
+  const details = (name) => row(name).getByText("Details", { exact: true });
+  const focusIn = (name) =>
+    row(name).evaluate((el) => el.contains(document.activeElement));
+  const placeOf = async (name) => Math.round((await row(name).boundingBox()).y);
+  await details("row-20").focus();
+  const place = await placeOf("row-22");
+  gone("row-10");
+  progress({ state: "removed" }, { state: "removing" });
+  await later(row("row-10"), { state: "hidden" });
+  await row("row-11").getByText("Removing…").waitFor();
+  await row("row-12").getByText("Waiting", { exact: true }).waitFor();
+  await bar.getByText("Removing 2 of 5…").waitFor();
+  assert.equal(await placeOf("row-22"), place);
+  // At the end of the page, nothing could move.
+  assert(
+    await map.evaluate(
+      (el) =>
+        el.scrollTop > 100 &&
+        el.scrollTop + el.clientHeight < el.scrollHeight - 100,
+    ),
+  );
+  assert(await focusIn("row-20"));
+  // An answer that was asked for before the removal does not bring it back.
+  await gate.shift()();
+  gate = undefined;
+  await page.waitForTimeout(300);
+  assert.equal(await row("row-10").count(), 0);
+  await shows(["Ready to clean 25", "Needs a look 0", "In use 0"]);
+  await shot("row-left");
+  gone("row-11", "row-12", "row-20");
+  const removed = { state: "removed" };
+  progress(removed, removed, removed, removed, { state: "removing" });
+  await later(row("row-20"), { state: "hidden" });
+  assert(await focusIn("row-21"));
+  // The owner can look at something else than the row that has the focus.
+  await map.evaluate((el) => el.scrollTo(0, 0));
+  // One that is made again at the same path is there with the next answer, and stays when
+  // the page reads the same result again.
+  gone("row-21");
+  rows = [worktree("row-10", "b"), ...rows];
+  progress(removed, removed, removed, removed, removed);
+  await later(row("row-21"), { state: "hidden" });
+  assert(await focusIn("row-22"));
+  assert.equal(await map.evaluate((el) => el.scrollTop), 0);
+  await row("row-10").waitFor();
+  const read = page.waitForEvent("requestfinished", {
+    predicate: (r) => r.url().endsWith("/api/worktrees/run"),
+  });
+  await page.clock.runFor(16000);
+  await read;
+  await page.waitForTimeout(300);
+  await shows(["Ready to clean 26", "Needs a look 0", "In use 0"]);
+
+  // When every one is removed, the line goes away after the owner leaves.
+  const all5 = "5 worktrees removed, 0 stayed.";
+  const dismissals = () => sent.filter(([path]) => path.endsWith("dismiss"));
+  await map.getByText(all5).waitFor();
+  assert.equal(dismissals().length, 1);
+  sent.length = 0;
+  let last = run.id;
+  await button("Reviews").click();
+  await until(() => sent.length, "The page did not dismiss it.");
+  assert.deepEqual(sent, [["/api/worktrees/dismiss", { id: last }]]);
+  await button("Worktrees").click();
+  await row("row-10").waitFor();
+  assert.equal(await map.getByText(all5).count(), 0);
+  await button("Reviews").click();
+  await page.waitForTimeout(300);
+  assert.equal(sent.length, 1);
+
+  // It is shown to an owner who left during the removal. The home page counts what is
+  // left, also when an earlier answer comes late.
+  rows = [worktree("one", "a"), worktree("two", "b"), worktree("three", "c")];
+  known = true;
+  await button("Worktrees").click();
+  await box("Task one").check();
+  await box("Task two").check();
+  await button("Clean up 2 worktrees").click();
+  await bar.getByText("Removing 1 of 2…").waitFor();
+  await button("Overview").click();
+  const home = (count) =>
+    map.getByText(new RegExp(`^${count} worktrees? to remove$`));
+  await home(3).waitFor();
+  held = [];
+  await button("Reviews").click();
+  await button("Overview").click();
+  await until(() => held.length, "The home page did not ask.");
+  gone("one");
+  progress(removed, { state: "removing" });
+  await later(home(2));
+  await held.shift()();
+  held = undefined;
+  await page.waitForTimeout(300);
+  assert.equal(await home(2).count(), 1);
+  gone("two");
+  progress(removed, removed);
+  await later(page.getByText("2 of 2 worktrees removed"));
+  await home(1).waitFor();
+  known = undefined;
+  sent.length = 0;
+  await button("Worktrees").click();
+  const both = map.getByText("2 worktrees removed, 0 stayed.");
+  await both.waitFor();
+  assert.equal(sent.length, 0);
+  // Ducky does not answer, so it comes back, without a message.
+  instead = (route) => route.abort();
+  await button("Reviews").click();
+  await until(() => sent.length, "The page did not dismiss it.");
+  await page.waitForTimeout(300);
+  assert.equal(await page.getByText("Ducky did not answer").count(), 0);
+  await button("Worktrees").click();
+  await both.waitFor();
+  // The owner dismisses it and leaves before the answer. One request is enough.
+  sent.length = 0;
+  const slow = Promise.withResolvers();
+  instead = async (route) => {
+    await slow.promise;
+    run = null;
+    return route.fulfill({ json: { ok: true } });
+  };
+  await button("Dismiss").click();
+  await until(() => sent.length, "The page did not dismiss it.");
+  await button("Reviews").click();
+  await page.waitForTimeout(300);
+  slow.resolve();
+  await button("Worktrees").click();
+  await both.waitFor({ state: "detached" });
+  assert.equal(sent.length, 1);
+
+  // How many times the focus moves from now on.
+  const countMoves = () =>
+    page.evaluate(() => {
+      window.moves = 0;
+      addEventListener("focusin", () => window.moves++);
+    });
+  const moves = () => page.evaluate(() => window.moves);
+  // The last rows of a section leave together, so the focus goes to its title, at once.
+  rows = [worktree("one", "a"), worktree("two", "b")];
+  await refresh();
+  await all.check();
+  await button("Clean up 2 worktrees").click();
+  await bar.getByText("Removing 1 of 2…").waitFor();
+  await details("one").focus();
+  await countMoves();
+  rows = [];
+  progress(removed, removed);
+  await later(both);
+  assert.match(await focused(), /^Ready to clean/);
+  assert.equal(await moves(), 1);
+  await ready.getByText("No worktree is ready to clean.").waitFor();
+  await button("Dismiss").click();
+  await both.waitFor({ state: "detached" });
+
+  // One that has nothing to lose, but was used in the last 7 days, waits for a choice of
+  // the owner. The other rows of In use have no checkbox.
+  const lately = { group: "recent", reason: undefined };
+  rows = [
+    worktree("one", "a"),
+    worktree("new", "b", { ...lately, manager: "orca" }),
+    worktree("newer", "c", lately),
+    worktree("used", "d", { ...stays, group: "active" }),
+    worktree("review", "e", { ...stays, group: "waiting" }),
+    worktree("kept", "f", { ...lately, kept: true }),
+    worktree("main", "1", { ...stays, group: "kept", main: true }),
+  ];
+  sizes = { "/work/one": 96e6 };
   sent.length = 0;
   await refresh();
-  await shows(["Ready to clean 2", "Needs a look 0", "In use 0"]);
+  await shows(["Ready to clean 1", "Needs a look 0", "In use 6"]);
+  await heading("In use").click();
+  await row("new")
+    .filter({ hasNotText: "/work/newer" })
+    .getByText(
+      "App · Nothing to lose, but used in the last 7 days. Last used on Jan 31, 2026.",
+      { exact: true },
+    )
+    .waitFor();
+  assert.deepEqual(
+    await use
+      .getByRole("checkbox")
+      .evaluateAll((boxes) => boxes.map((box) => box.id)),
+    ["/work/new", "/work/newer"],
+  );
+  await all.check();
+  await bar.getByText("1 selected · 96 MB").waitFor();
+  assert.equal(await bar.getByText("from In use").count(), 0);
+  await box("Task new").check();
+  await bar
+    .getByText(
+      "1 is from In use, because it was used in the last 7 days. Everything",
+    )
+    .waitFor();
+  await box("Task newer").check();
+  await bar
+    .getByText("2 are from In use, because they were used in the last 7 days.")
+    .waitFor();
+  await bar.getByText("3 selected · 105 MB").waitFor();
+  await shot("recent-selected");
+  // Its size is still known when the section is closed.
+  await heading("In use").click();
+  await page.waitForTimeout(300);
+  await bar.getByText("3 selected · 105 MB").waitFor();
+  await heading("In use").click();
+  // It leaves the selection when somebody works there again.
+  change("newer", { ...stays, group: "active" });
+  await refresh();
+  await map
+    .getByText(
+      "Task newer left the selection, because it changed since you selected it.",
+    )
+    .waitFor();
+  assert.equal(await use.getByRole("checkbox").count(), 1);
+  const chosenNow = ["one", "new"].map((name) =>
+    wanted(rows.find((w) => w.id === "/work/" + name)),
+  );
+  await button("Clean up 2 worktrees").click();
+  await bar.getByText("Removing 1 of 2…").waitFor();
+  assert.deepEqual(sent, [
+    ["/api/worktrees/remove", { place: {}, worktrees: chosenNow }],
+  ]);
+  assert.equal(sent[0][1].worktrees[1].group, "recent");
+  // Ducky checks it again, and the row says why it stays.
+  const hour = "It was used in the last hour.";
+  gone("one");
+  change("new", { ...stays, group: "active" });
+  progress(removed, { state: "stayed", reason: hour });
+  await later(map.getByText("1 worktree removed, 1 stayed."));
+  await use.getByText("App · " + hour, { exact: true }).waitFor();
+  await use.getByText("Not removed", { exact: true }).waitFor();
+  await button("Reviews").click();
+  await button("Worktrees").click();
+  await heading("In use").click();
+  await use.getByText("App · " + hour, { exact: true }).waitFor();
+  await button("Dismiss").click();
+  await use.getByText("App · " + hour).waitFor({ state: "detached" });
+  assert.equal(sent.length, 2);
+
+  // A task selects its own at first, but not again while it removes them. It never
+  // selects a recent one.
+  sizes = {};
+  rows = [
+    worktree("one", "a", { taskIds: ["123"] }),
+    worktree("two", "b"),
+    worktree("new", "c", { ...lately, taskIds: ["123"] }),
+  ];
+  sent.length = 0;
+  await refresh();
+  await shows(["Ready to clean 2", "Needs a look 0", "In use 1"]);
   const visit = (hash) => page.evaluate((hash) => (location.hash = hash), hash);
+  // Another list takes the place of this one, so no row gets the focus.
+  await details("one").focus();
+  await page.evaluate(() => (window.moves = 0));
   await visit("#worktrees/task/123");
-  await shows(["Ready to clean 1", "Needs a look 0", "In use 0"]);
+  await shows(["Ready to clean 1", "Needs a look 0", "In use 1"]);
+  assert.equal(await moves(), 0);
   await button("Clean up 1 worktree").click();
   await button("Reviews").click();
   await visit("#worktrees/task/123");
@@ -602,6 +899,22 @@ await prove(async ({ page, base, shot }) => {
   await button("Open it").click();
   await map.getByText("0 worktrees removed, 1 stayed.").waitFor();
   assert(page.url().endsWith("#worktrees/task/123"));
+  // The page still knows the title of the task when no row is left.
+  start({ place: { taskId: "123" }, worktrees: [chosen[0]] });
+  run.results[0].worktree.taskIds = ["123"];
+  rows = [];
+  progress(removed);
+  await page.reload();
+  await map.getByText("1 worktree removed, 0 stayed.").waitFor();
+  await map
+    .getByText("Only the worktrees of the task Task one", { exact: true })
+    .waitFor();
+  // Its result is gone once the owner looks at another list.
+  await button("Show all").click();
+  await until(() => !run, "The page did not dismiss it.");
+  await map.getByText("The result of the last removal").waitFor({
+    state: "detached",
+  });
 
   // A paired device can do the same.
   run = null;
@@ -610,6 +923,7 @@ await prove(async ({ page, base, shot }) => {
     worktree("two", "b", { branch: undefined }),
     worktree("three", "c"),
     worktree("gone", "d", { group: "missing", reason: undefined }),
+    worktree("new", "e", lately),
   ];
   sent.length = 0;
   const phones = await page
@@ -638,7 +952,14 @@ await prove(async ({ page, base, shot }) => {
   await small.heading("In use").click();
   await small.button("Stop keeping · " + long).click();
   await small.button("Keep · " + long).waitFor();
+  await small.box("Task new").check();
+  await small.bar.getByText("1 is from In use, because it was").waitFor();
   assert(await fits(small));
+  await small
+    .row("new")
+    .evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await phone.screenshot({ path: "proofs/output/worktrees/phone-recent.png" });
+  await small.box("Task new").uncheck();
 
   // Nobody answers, and nothing started. The owner can ask again.
   await small.box("Task two").check();
@@ -665,6 +986,7 @@ await prove(async ({ page, base, shot }) => {
   rows = rows.filter((w) => w.id !== "/work/three");
   progress({ state: "removed" });
   await later(phone.getByText("1 of 1 worktree removed"));
+  assert.equal(await small.row("three").count(), 0);
   assert(await small.box("Task two").isChecked());
   await small.box("Task gone").check();
   // Nobody answers, but it started. The owner cannot ask twice.
@@ -682,8 +1004,9 @@ await prove(async ({ page, base, shot }) => {
   await page.reload();
   await row("two").getByText("Removing…").waitFor();
   await phone.close();
+  gone("two");
   progress({ state: "removed", freed: 2e9 }, { state: "removing" });
-  await later(row("two").getByText("Removed", { exact: true }));
+  await later(row("two"), { state: "hidden" });
   await bar.getByText("Removing 2 of 2…").waitFor();
   rows = rows.slice(0, 1);
   progress({}, { state: "removed" });
@@ -692,7 +1015,9 @@ await prove(async ({ page, base, shot }) => {
   await back.map
     .getByText("2 worktrees removed, 0 stayed. About 2 GB freed.")
     .waitFor();
-  await back.row("two").getByText("Removed", { exact: true }).waitFor();
+  assert.equal(await back.row("two").count(), 0);
+  await back.map.getByText("Show the removed worktrees").click();
+  await back.map.locator(".cleanup li").getByText("Task two").waitFor();
   assert(await fits(back));
   await back.phone.screenshot({
     path: "proofs/output/worktrees/phone-result.png",
@@ -703,5 +1028,10 @@ await prove(async ({ page, base, shot }) => {
     document.dispatchEvent(new Event("visibilitychange", { bubbles: true })),
   );
   await back.row("one").getByText("Removing…").waitFor();
+  // Another device dismisses the result before this one reads it.
+  rows = [];
+  run = null;
+  await later(back.row("one"), { state: "hidden" });
+  await back.ready.getByText("No worktree is ready to clean.").waitFor();
   await phones.close();
 });

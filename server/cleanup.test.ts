@@ -21,6 +21,7 @@ import { setTimeout } from "node:timers/promises";
 import {
   isRemoving,
   worktreeCheck,
+  worktreeGroup,
   worktreeList,
   worktreeRemoval,
   worktreeRun,
@@ -373,6 +374,23 @@ async function serve(
     ...{ keep, known, run, close },
   };
 }
+
+const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000);
+
+// A worktree with nothing to lose, whose last commit was made this many hours ago.
+function used(f: Fixture, name: string, hours: number) {
+  const path = join(f.tmp, name);
+  f.on.addWorktree(f.root, path, { create: name });
+  f.on.commit(path, "Late", Math.floor(hoursAgo(hours).getTime() / 1000));
+  f.push(name);
+  return path;
+}
+
+// An agent that does nothing now, and did something there this many hours ago.
+const visit = (f: Fixture, path: string, hours: number) =>
+  f.paseo.agents.push(
+    f.agent("visitor", path, { updatedAt: hoursAgo(hours).toISOString() }),
+  );
 
 const confirm = (row: Worktree) => worktreeRemoval.strip().parse(row);
 
@@ -1059,14 +1077,24 @@ const during: [string, RegExp, (f: Fixture, path: string) => unknown][] = [
   ["a tool that stopped", /check Paseo/, (f) => (f.paseo.down = true)],
   ["a choice to keep it", /chose to keep it/, (f, path) => mark(f, path)],
 ];
-for (const [name, expected, change] of during)
-  test(`A removal stops after ${name} while GitHub answers`, async (t) => {
+const duringRecent: typeof during = [
+  ...during,
+  [
+    "an agent that came and went",
+    /used in the last hour/,
+    (f, path) => visit(f, path, 0),
+  ],
+];
+for (const [group, name, expected, change] of [
+  ...during.map((row) => ["safe", ...row] as const),
+  ...duringRecent.map((row) => ["recent", ...row] as const),
+])
+  test(`A removal of a ${group} worktree stops after ${name} while GitHub answers`, async (t) => {
     const f = fixture();
-    const path = f.add("topic", 1);
-    f.push("topic");
+    const path = used(f, "topic", group === "safe" ? 24 * 30 : 2);
     const { find, remove } = await serve(t, f);
     const row = await find(path);
-    assert.equal(row.removable, true);
+    assert.equal(row.group, group);
     const has = f.github.branches.has.bind(f.github.branches);
     let done = false;
     f.github.branches.has = (branch) => {
@@ -1626,6 +1654,206 @@ test("After a week, an open or unread task still keeps its worktree", async (t) 
   assert.doesNotMatch(JSON.stringify(rows), /secret/);
 });
 
+test("A worktree with nothing to lose is recent from an hour to a week after its last use", async (t) => {
+  const f = owned(t);
+  const day = 24;
+  const expected: [string, number, unknown[]][] = [
+    ["now", 0.9, ["active", false, undefined]],
+    ["earlier", 1.1, ["recent", true, undefined]],
+    ["days", 6.9 * day, ["recent", true, undefined]],
+    ["week", 7.1 * day, ["safe", true, "inactive"]],
+  ];
+  const paths = expected.map(([name, hours]) => used(f, name, hours));
+  // An agent counts as much as a commit.
+  for (const [name, hours, wanted] of expected.slice(0, 2)) {
+    const path = used(f, "visited-" + name, 30 * day);
+    visit(f, path, hours);
+    expected.push(["visited-" + name, hours, wanted]);
+    paths.push(path);
+  }
+  const rows = await (await f.start()).findAll(...paths);
+  for (const [i, [name, hours, wanted]] of expected.entries()) {
+    const { group, removable, reason, note, activeAt } = rows[i];
+    assert.deepEqual([group, removable, reason], wanted, name);
+    assert.equal(note, undefined, name);
+    const late = Date.parse(activeAt!) - hoursAgo(hours).getTime();
+    assert.ok(Math.abs(late) < 60_000, name);
+  }
+});
+
+// What makes a recent worktree stay, and the reason that a removal then gives.
+const stops: [
+  string,
+  RegExp,
+  (f: ReturnType<typeof owned>, path: string) => unknown,
+][] = [
+  // GitHub, Paseo, Orca and a lock. The rules treat the other doubts in the same way.
+  ...doubts.slice(0, 4),
+  [
+    "it has a file that is not committed",
+    /files.*not committed/,
+    (f, path) => f.write(path, "new"),
+  ],
+  [
+    "it has a commit that is not on GitHub",
+    /commits.*not on GitHub/,
+    (f) => f.github.branches.delete("topic"),
+  ],
+  ...["running", "waiting"].map((status): (typeof stops)[number] => [
+    `an agent is ${status} there`,
+    /agent is working/,
+    (f, path) => f.paseo.agents.push(f.agent("one", path, { status })),
+  ]),
+  [
+    "an agent worked there in the last hour",
+    /used in the last hour/,
+    (f, path) => visit(f, path, 0.9),
+  ],
+  [
+    "its task is open",
+    /task is not complete/,
+    (f, path) => {
+      f.tasks.set("2", "open");
+      f.launched(path, { taskId: "2" });
+    },
+  ],
+  [
+    "its task cannot be read",
+    /could not check if its task/,
+    (f, path) => f.launched(path, { taskId: "4" }),
+  ],
+  [
+    "its branch has an open pull request",
+    /pull request is open/,
+    (f, path) => f.github.prs.set("topic", [pull(f.head(path))]),
+  ],
+  [
+    "the pull request that it reviews is open",
+    /pull request is still open/,
+    (f, path) => {
+      f.pulls.set(6, "OPEN");
+      f.launched(path, { prNumber: 6 });
+    },
+  ],
+  [
+    "its pull request cannot be read",
+    /could not check if its pull request/,
+    (f) => f.failing.add("topic"),
+  ],
+  [
+    "the owner chose to keep it",
+    /chose to keep it/,
+    (f, path) => mark(f, path),
+  ],
+  [
+    "a project uses it",
+    /project in Ducky/,
+    (f, path) =>
+      link(f.dbPath, [
+        {
+          ...{ sourceId: f.root, workspaceId: path, name: "App" },
+          ...{ workspaceName: "Linked", repository: "example/app" },
+          tasks: { tracker: "asana", kind: "project", id: "8" },
+        },
+      ]),
+  ],
+  [
+    "another worktree is inside it",
+    /worktree is inside it/,
+    (f, path) =>
+      f.on.addWorktree(f.root, join(path, "ignored"), { create: "inner" }),
+  ],
+];
+for (const [name, expected, prepare] of stops)
+  test(`A recent worktree stays when ${name}`, async (t) => {
+    const f = owned(t, real);
+    const path = used(f, "topic", 2);
+    const { find, list, remove } = await f.start();
+    assert.equal((await find(path)).group, "recent");
+    prepare(f, path);
+    const row = (await list()).worktrees.find((w) => w.branch === "topic");
+    assert.ok(row);
+    // The page itself leaves out the ones that the owner keeps.
+    assert.ok(!row.removable || row.kept);
+    // Selected before that, but at the commit and the path that it has now.
+    const { state, reason } = await remove({
+      ...confirm(row),
+      group: "recent",
+    });
+    assert.equal(state, "stayed");
+    assert.match(reason ?? "", expected);
+    assert.doesNotMatch(reason ?? "", /secret/);
+    assert.ok(existsSync(path));
+    assert.deepEqual([...f.paseo.writes, ...f.orca.writes], []);
+  });
+
+test("The main checkout and one with submodules are never recent", async (t) => {
+  const f = fixture();
+  const path = addSubmodule(f);
+  for (const cwd of [f.root, path]) visit(f, cwd, 2);
+  const { find, findAll, removeAll } = await serve(t, f);
+  const rows = await findAll(f.root, path);
+  const results = await removeAll(
+    rows.map((row) => ({ ...confirm(row), group: "recent" })),
+  );
+  for (const [i, note] of [/main checkout/, /submodules/].entries()) {
+    assert.deepEqual([rows[i].group, rows[i].removable], ["active", false]);
+    assert.equal(results[i].state, "stayed");
+    assert.match(results[i].reason ?? "", note);
+    await kept(f, rows[i].id);
+  }
+  // Paseo can remove them.
+  f.paseo.own.push(path);
+  assert.equal((await find(path)).group, "recent");
+});
+
+test("Only a request for a recent worktree removes one, and its branch stays", async (t) => {
+  const f = fixture();
+  const path = used(f, "topic", 2);
+  const { find, remove, removeAll } = await serve(t, f);
+  const row = await find(path);
+  const others = worktreeGroup.options.filter((group) => group !== "recent");
+  const results = await removeAll(
+    others.map((group) => ({ ...confirm(row), group })),
+  );
+  for (const [i, group] of others.entries()) {
+    assert.equal(results[i].state, "stayed", group);
+    assert.match(
+      results[i].reason ?? "",
+      group === "missing" ? /folder is back/ : /used in the last 7 days/,
+      group,
+    );
+  }
+  await kept(f, path);
+
+  assert.equal((await remove(confirm(row))).state, "removed");
+  assert.ok(!existsSync(path));
+  assert.ok(!(await f.on.git.worktrees(f.root)).has(path));
+  assert.equal(f.on.id(f.root, "topic"), row.head);
+});
+
+test("A recent worktree whose task was completed still needs an hour without activity", async (t) => {
+  const f = owned(t, real);
+  f.tasks.set("1", "complete");
+  const late = used(f, "late", 0.9);
+  const quiet = used(f, "quiet", 2);
+  const { find, findAll, removeAll } = await f.start();
+  assert.equal((await find(quiet)).group, "recent");
+  for (const path of [late, quiet]) f.launched(path, { taskId: "1" });
+  const rows = await findAll(late, quiet);
+  for (const { group } of rows) assert.equal(group, "safe");
+  // Selected before the task was complete.
+  const [first, second] = await removeAll(
+    rows.map((row) => ({ ...confirm(row), group: "recent" })),
+  );
+  assert.equal(first.state, "stayed");
+  assert.match(first.reason ?? "", /used in the last hour/);
+  await kept(f, late);
+  assert.equal(second.state, "removed");
+  assert.ok(!existsSync(quiet));
+  assert.equal(f.on.id(f.root, "quiet"), rows[1].head);
+});
+
 test("The branch of a launch names its task when its folder has another path", async (t) => {
   const f = owned(t);
   f.tasks.set("1", "complete");
@@ -1779,7 +2007,12 @@ test("Each worktree says why it stays, and names all its pull requests", async (
       /task is not complete/,
     ],
     ["busy", { prNumber: 5 }, ["active", pull(5)], /agent is working/],
-    ["linked", { prNumber: 5, taskId: "1" }, ["active", pull(5)], /7 days/],
+    [
+      "linked",
+      { prNumber: 5, taskId: "1" },
+      ["active", pull(5)],
+      /project in Ducky/,
+    ],
     ["files", { prNumber: 5 }, ["risk", pull(5)], /files.*not committed/],
     ["commits", { prNumber: 5 }, ["risk", pull(5)], /commits.*not on GitHub/],
   ];
@@ -2286,7 +2519,7 @@ test("A finished task names a worktree that is in use, kept or missing, and chan
   // Many tasks go through the main checkout, so it only has the name of an agent.
   assert.deepEqual([main.title, main.taskIds], ["Agent at-recent", []]);
   const refused = await remove(confirm(rows[2]));
-  assert.match(refused.reason!, /^It was used in the last 7 days\./);
+  assert.match(refused.reason!, /^Another worktree is inside it\./);
 });
 
 test("Ducky keeps the worktree that the owner chose, until the owner changes that", async (t) => {
