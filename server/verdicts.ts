@@ -1,0 +1,176 @@
+// What the agent of a final check reads, and its one answer.
+import { checkState, lastCheck } from "../shared/final.ts";
+import {
+  reasonLimit,
+  type Check,
+  type Verdict,
+} from "../shared/schema/checks.ts";
+import { type Run } from "../shared/schema/workflows.ts";
+import { type CheckKey } from "./access.ts";
+import { type Context } from "./context.ts";
+import { hashOf, withoutAddresses } from "./leads.ts";
+import { ok, refuse, type Answer } from "./route.ts";
+import { type Stores } from "./storage/index.ts";
+
+// The check that this key belongs to, as long as it is the last one of its workflow.
+export function findCheck(
+  { checks, workflows }: Pick<Stores, "checks" | "workflows">,
+  key: string,
+): CheckKey | undefined {
+  const requestId = checks.checkOf(hashOf(key));
+  const run =
+    requestId &&
+    workflows.runs().find((r) => lastCheck(r)?.requestId === requestId);
+  return run ? { runId: run.id, requestId } : undefined;
+}
+
+export const howToAnswer = {
+  send: "One of these as JSON, once.",
+  merge: { answer: "merge", commit: "<commit>", reason: "…" },
+  back: {
+    ...{ answer: "back", to: '"findings" or "ci"' },
+    ...{ commit: "<commit>", reason: "…" },
+  },
+  ask: {
+    ...{ answer: "ask", commit: "<commit>" },
+    ...{ question: "…", reason: "…" },
+  },
+  rules: [
+    "The commit is the head of the pull request that you checked.",
+    `A reason and a question have at most ${reasonLimit} characters each.`,
+  ],
+};
+
+const over = () =>
+  refuse(401, "This check is over, so its answer changes nothing. Stop here.");
+
+// The run that still waits for the answer of this check.
+function waitingFor(
+  { workflows }: Pick<Context, "workflows">,
+  { runId, requestId }: CheckKey,
+): { run: Run; check: Check } | undefined {
+  const run = workflows.run(runId);
+  const check = run && lastCheck(run);
+  return check?.requestId === requestId &&
+    checkState(check).kind === "checking" &&
+    !run!.dismissed &&
+    run!.state.kind === "waiting"
+    ? { run: run!, check }
+    : undefined;
+}
+
+// Whoever has the key of an agent that ended is not that agent.
+async function isAlive(ducky: Context, { requestId }: CheckKey) {
+  const turn = await ducky.workflowEngine.turnOf(
+    ducky.projects.assignment(requestId),
+    await ducky.directory(),
+  );
+  return (
+    turn.kind === "working" ||
+    (turn.kind === "unsure" && !turn.rested) ||
+    (turn.kind === "lost" && !!turn.hidden && !turn.gone)
+  );
+}
+
+const sameAnswer = (
+  { answer: known, head }: Check,
+  { answer, commit, reason, ...others }: Verdict,
+) =>
+  commit === head &&
+  known?.kind === answer &&
+  known.reason === reason &&
+  known.to === ("to" in others ? others.to : undefined) &&
+  known.question === ("question" in others ? others.question : undefined);
+
+export async function receiveVerdict(
+  ducky: Context,
+  key: CheckKey,
+  value: Verdict,
+): Promise<Answer> {
+  // The first answer counts. The same one again is a retry after a lost response.
+  const known = () => {
+    const run = ducky.workflows.run(key.runId);
+    const check = run?.checks?.find((c) => c.requestId === key.requestId);
+    if (!check?.answer) return;
+    return sameAnswer(check, value)
+      ? ok()
+      : refuse(409, "Ducky already has another answer of this check.");
+  };
+  const before = known();
+  if (before) return before;
+  if (!waitingFor(ducky, key) || !(await isAlive(ducky, key))) return over();
+  // Something can have happened while the tools answered.
+  const meanwhile = known();
+  if (meanwhile) return meanwhile;
+  const found = waitingFor(ducky, key);
+  if (!found) return over();
+  if (value.commit !== found.check.head)
+    return refuse(
+      409,
+      `This check is about the commit ${found.check.head}. Ducky did not take the answer.`,
+    );
+  const { answer: kind, commit: _, ...words } = value;
+  ducky.workflows.answer(key.runId, key.requestId, {
+    ...{ kind, at: new Date().toISOString() },
+    ...words,
+  });
+  return ok();
+}
+
+const earlier = ({ head, answer, events }: Check) => ({
+  commit: head,
+  answer: answer?.kind ?? "none",
+  reason: answer?.reason,
+  question: answer?.question,
+  then: events.map((event) => ({
+    what: event.kind,
+    to: event.kind === "sent" ? event.to : undefined,
+    fromTheOwner: event.kind === "sent" ? event.text : undefined,
+    reason: event.kind === "asked" ? event.reason : undefined,
+  })),
+});
+
+export async function describeCheck(
+  ducky: Context,
+  key: CheckKey,
+): Promise<Answer> {
+  if (!waitingFor(ducky, key) || !(await isAlive(ducky, key))) return over();
+  const { projects, services } = ducky;
+  const { run, check } = waitingFor(ducky, key) ?? {};
+  const project = projects.list().find((p) => p.id === run?.projectId);
+  if (!run?.pull || !check || !project) return over();
+  const { number, url } = run.pull;
+  const pr = await services
+    .readOpenPR(project.repository, number)
+    .catch(() => undefined);
+  const reviewed = (run.next.review ?? []).flatMap(
+    (r) => projects.assignment(r.requestId)?.revision ?? [],
+  );
+  const notRead = [
+    !pr && "Ducky could not read the pull request on GitHub.",
+    pr?.ci === "unknown" && "Ducky could not read the result of CI.",
+    pr &&
+      pr.unresolved === undefined &&
+      "Ducky could not read which comments are open.",
+  ].filter((text) => typeof text === "string");
+  return ok(
+    withoutAddresses({
+      readAt: new Date().toISOString(),
+      notRead,
+      task: { id: run.taskId, title: run.title },
+      pullRequest: {
+        ...{ number, url, repository: project.repository },
+        // What the answer is about, and what GitHub has now.
+        ...{ commit: check.head, base: check.base, headNow: pr?.headRefOid },
+        ci: pr && (pr.ci ?? "none"),
+        failedChecks: pr?.checks
+          ?.filter((c) => c.status === "failed")
+          .map((c) => c.name),
+        ...{ openComments: pr?.unresolved, conflicts: pr?.conflicts },
+      },
+      reviewedCommit: reviewed[0] ?? "No reviewer of the workflow read it.",
+      earlierAnswers: run.checks!.slice(0, -1).map(earlier),
+      how: howToAnswer,
+    }),
+  );
+}

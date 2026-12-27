@@ -102,6 +102,9 @@ export const reviewersOf = <T extends z.ZodType>(one: T) =>
     ])
     .optional();
 
+// A step that can start several times, each time with another ID.
+const repeated = launchRequest.omit({ requestId: true }).extend({ prompt });
+
 // What continues the work of a launch. Its prompts have blanks for what is not known
 // yet: the number of the pull request, its commit and the findings.
 export const nextSteps = z.strictObject({
@@ -117,11 +120,22 @@ export const nextSteps = z.strictObject({
   ),
   // Without a bot, it goes to the agent that wrote the code.
   fix: launchRequest.extend({ prompt }).optional(),
+  // Checks the finished work. It can send it back to who fixes the findings or CI.
+  // Without a bot for that, and for what the owner writes, the author gets it.
+  final: z
+    .strictObject({
+      check: repeated,
+      author: repeated,
+      findings: repeated.optional(),
+      ci: repeated.optional(),
+      // The owner merges this one, whatever its project says.
+      byYou: z.literal(true).optional(),
+    })
+    .optional(),
   // It can start several times, each time with the next ID. A restored database can
   // hold fewer of them.
-  conflicts: launchRequest
-    .omit({ requestId: true })
-    .extend({ prompt, requestIds: z.array(z.uuid()).max(conflictLimit) })
+  conflicts: repeated
+    .extend({ requestIds: z.array(z.uuid()).max(conflictLimit) })
     .optional(),
 });
 

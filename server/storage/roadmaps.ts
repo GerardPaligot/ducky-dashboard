@@ -5,6 +5,7 @@ import {
   type Roadmap,
   type Step,
 } from "../../shared/schema/roadmaps.ts";
+import { raiseForSteps } from "./format.ts";
 
 const toRoadmap = (row: Record<string, unknown>) =>
   roadmap.parse(JSON.parse(z.string().parse(row.record)));
@@ -46,6 +47,7 @@ export function openRoadmaps(path: string) {
     db.exec("BEGIN IMMEDIATE");
     try {
       for (const id of [value.id, ...others]) if (id) remove(id);
+      for (const { launch } of value.steps) raiseForSteps(db, launch.workflow);
       db.prepare("INSERT INTO roadmaps VALUES (?,?)").run(
         value.id,
         JSON.stringify(value),

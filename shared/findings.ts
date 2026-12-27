@@ -47,7 +47,11 @@ const isRunning = (profiles: ProfileId[]) => (pr: Pull, work: Work) =>
 export const isReviewing = isRunning(reviews);
 
 // An agent that can push to the branch, in any worktree.
-export const isBeingFixed = isRunning(["review-fixer", "conflict-fixer"]);
+export const isBeingFixed = isRunning([
+  "review-fixer",
+  "conflict-fixer",
+  "final-fixer",
+]);
 
 // However old it is, because the message may have arrived.
 function isUncertain(send: Assignment, work: Work) {
@@ -65,6 +69,12 @@ export const isSending = (send: Assignment, work: Work) =>
 export function settledSend(pr: Pull, work: Work): Assignment | undefined {
   const send = latestSend(pr, work);
   return send && !isUncertain(send, work) ? endedLaunch(send, work) : undefined;
+}
+
+// The last work that a final check sent back.
+export function settledFinish(pr: Pull, work: Work): Assignment | undefined {
+  const [last] = launchesOn(pr, ["final-fixer"], work);
+  return last && endedLaunch(last, work);
 }
 
 function resultOf(

@@ -8,6 +8,7 @@ import { undecided } from "./decisions.ts";
 import { createDesigns } from "./designs.ts";
 import { createRoadmaps } from "./roadmaps.ts";
 import { findLead } from "./leads.ts";
+import { findCheck } from "./verdicts.ts";
 import { findLinked, trackProblems, withLinkedOrigins } from "./linked.ts";
 import {
   discover,
@@ -51,8 +52,9 @@ export function createContext(
     const pulls = new Set(live.flatMap((run) => run.pull?.number ?? []));
     const steps = live
       .filter((run) => run.projectId === projectId)
-      .flatMap(({ id, next: { review, fix, conflicts } }) => [
+      .flatMap(({ id, next: { review, fix, final, conflicts } }) => [
         ...[projects.assignment(id), ...(review ?? []), fix, conflicts],
+        ...[final?.check, final?.author, final?.findings, final?.ci],
       ]);
     const launches = pulls.size
       ? projects
@@ -126,6 +128,9 @@ export function createContext(
     directory,
     (project, catalog) => snapshots.projectSnapshot(project, catalog),
     () => overview.recent(),
+    address,
+    // In the background, because it takes long.
+    () => worktreeCheck.changed(),
   );
   const roadmapEngine = createRoadmaps(
     services,
@@ -217,6 +222,7 @@ export function createContext(
     slots,
     starts: createStarts(stores),
     address,
+    findCheck: (key: string) => findCheck(stores, key),
     findLead: (key: string) => findLead(stores, chats.known(), key),
     // A linked project where an agent can start now, or what to answer without it.
     async findProject(id: string) {

@@ -32,7 +32,7 @@ export const chiefOfStaff = {
 1. Before each answer, read the state of the project from Ducky. Say when it was read, and what is missing from it.
 2. Start with what unblocks other tasks. Do not let two tasks that change the same code run at the same time.
 3. Give each task to the teammate whose job fits. Keep a plan small, and give the reason of each step in one sentence.
-4. Say which steps wait for a merge, because only the owner merges.`,
+4. Say which steps wait for a merge. You never merge.`,
 };
 
 type Project = Pick<DuckyProject, "name" | "repository" | "tasks">;

@@ -5,6 +5,7 @@ import { botProblem } from "../shared/bots.ts";
 import { chatJobs, onlyFromProject } from "../shared/chat.ts";
 import { isFixing } from "../shared/conflicts.ts";
 import { fillFile, fillOpinion } from "../shared/designs.ts";
+import { checkLaunches } from "../shared/final.ts";
 import {
   accountFor,
   authorReasons,
@@ -328,6 +329,9 @@ export type Planning = {
   baseRevision?: string;
   // The robot comments that its prompt names.
   sending?: number[];
+  // Completes the prompt just before the start. What it adds is only for the agent, so
+  // it is in no record.
+  fill?: (prompt: string) => string;
   // When the owner clicked.
   askedAt?: string;
   // Only for the design of a task. No other start may have a part in one.
@@ -354,6 +358,7 @@ class NotShared extends NotStarted {
   }
 }
 
+// The final check has none yet, because each start of it gets a new one.
 export const stepIds = ({ open, review, fix, conflicts }: NextSteps) => [
   ...[open, ...(review ?? []), fix].flatMap((step) => step?.requestId ?? []),
   ...(conflicts?.requestIds ?? []),
@@ -370,7 +375,7 @@ async function checkSteps(
   project: DuckyProject,
   request: ApprovedLaunch,
 ): Promise<{ status: number; error: string } | undefined> {
-  const { open, review, fix, conflicts } = request.workflow!;
+  const { open, review, fix, final, conflicts } = request.workflow!;
   const refuse = (status: number, error: string) => ({ status, error });
   const base = await defaultBranch(services.git, project.sourceId);
   if (!base) return refuse(409, "Set origin/HEAD before launching a worktree.");
@@ -396,6 +401,7 @@ async function checkSteps(
       ),
       fix: fix?.requestId ?? "",
       conflicts: conflicts?.requestIds ?? [],
+      final: final && { byYou: final.byYou },
     },
   });
   // Without the fields that are absent.
@@ -445,6 +451,10 @@ export async function launch(
     prompt,
   } = request;
   if (chatJobs.includes(profile)) return error(400, onlyFromProject);
+  const checks = profile === "final-checker";
+  const finishes = profile === "final-fixer";
+  if ((checks || finishes) && !planning.workflow)
+    return error(400, "Only the workflow of a task starts this job.");
   if (request.design && !planning.design)
     return error(400, "Start a design from the form of a task.");
   // It works in the worktree of the design.
@@ -509,7 +519,9 @@ export async function launch(
     if (conflicts && conflicts.requestIds.length !== conflictLimit)
       return error(400, "Check the launch options and instructions.");
     const ids = stepIds(request.workflow);
-    const others = workflows.runs().flatMap(({ next }) => stepIds(next));
+    const others = workflows
+      .runs()
+      .flatMap((run) => [...stepIds(run.next), ...checkLaunches(run)]);
     if (
       new Set([requestId, ...ids]).size <= ids.length ||
       others.some((id) => ids.includes(id)) ||
@@ -525,7 +537,7 @@ export async function launch(
   const conflicts = profile === "conflict-fixer";
   // A workflow reads the pull request again and decides again, instead of asking the
   // owner to do it.
-  const solving = conflicts && !!planning.workflow;
+  const solving = (conflicts || checks || finishes) && !!planning.workflow;
   const stale = solving || (planning.workflow && canPost(profile)) ? 502 : 409;
   const isOurs = (found?: PR) =>
     found?.branch === branch && found?.isCrossRepository === false;
@@ -615,6 +627,11 @@ export async function launch(
     return error(
       409,
       "Feedback fixes require a current head branch in this repository.",
+    );
+  if (finishes && (!revision || !pr || !canFixFeedback(pr)))
+    return error(
+      409,
+      "The work can only go on in a current head branch of this repository.",
     );
   if (conflicts && (!revision || !pr || !canFixFeedback(pr) || !pr.baseRefName))
     return error(
@@ -726,7 +743,7 @@ export async function launch(
   };
   // Reads the pull request again, because it can change while the start waits.
   const checkPull = async () => {
-    if (!conflicts && !findings) return;
+    if (!solving && !conflicts && !findings) return;
     let unread = "";
     const now = await services
       .readOpenPR(project.repository, prNumber!)
@@ -739,7 +756,8 @@ export async function launch(
         ? "The pull request changed."
         : conflicts && now?.conflicts === false
           ? "GitHub reports no conflict any more."
-          : solving &&
+          : conflicts &&
+            solving &&
             !now?.conflicts &&
             "GitHub has not decided if it has conflicts.";
     if (problem)
@@ -762,6 +780,7 @@ export async function launch(
   // Only the author gets the findings, and only once. A workflow sends it the conflicts
   // in the same way.
   const toAuthor = findings || (solving && !!existingAgentId);
+  const given = findings ? "findings" : conflicts ? "conflicts" : "work";
   // `listing` is what the tools answered just before. The answer is for the next check,
   // because each listing runs several commands.
   const checkAuthor = async (listing?: Catalog) => {
@@ -810,7 +829,7 @@ export async function launch(
     );
     if ("reason" in author)
       throw new NotStarted(
-        `The agent that wrote this pull request cannot take the ${findings ? "findings" : "conflicts"} now. ${author.reason} Nothing was sent. Try again later, or start a new agent.`,
+        `The agent that wrote this pull request cannot take the ${given} now. ${author.reason} Nothing was sent. Try again later, or start a new agent.`,
         !!current.errors.length ||
           [
             authorReasons.unreadable,
@@ -820,7 +839,7 @@ export async function launch(
       );
     if (author.id !== existingAgentId)
       throw new NotStarted(
-        `Another agent wrote this pull request. Nothing was sent. Refresh the page and check who gets the ${findings ? "findings" : "conflicts"}.`,
+        `Another agent wrote this pull request. Nothing was sent. Refresh the page and check who gets the ${given}.`,
       );
     return current;
   };
@@ -890,7 +909,7 @@ export async function launch(
         return error(stale, "An agent is already fixing this pull request.");
     }
     const current = await checkAuthor(listing);
-    const given = reviewsArchitecture(profile)
+    const design = reviewsArchitecture(profile)
       ? giveDesign(services.git, { designs, projects }, project, pr!)
       : undefined;
     const { file, opinion } = planning.design ?? {};
@@ -901,13 +920,14 @@ export async function launch(
         : share
           ? fillWorktree(prompt, place ? "shared" : "new")
           : prompt;
+    const complete = design
+      ? fillApproved(seen, design.how)
+      : file === undefined
+        ? seen
+        : fillOpinion(fillFile(seen, file), opinion ?? "");
     const input = {
       ...request,
-      prompt: given
-        ? fillApproved(seen, given.how)
-        : file === undefined
-          ? seen
-          : fillOpinion(fillFile(seen, file), opinion ?? ""),
+      prompt: planning.fill?.(complete) ?? complete,
       account: account!,
       title:
         (taskId ? taskLabel(taskId) : "PR #" + prNumber) +
@@ -1046,7 +1066,7 @@ export async function launch(
       planned: planning.workflow ? undefined : planning.planned,
       workflow: planning.workflow,
       baseRevision: planning.baseRevision,
-      approved: given?.approved,
+      approved: design?.approved,
       findings: sent,
     };
     // The wait does not count in the time that a tool has to list the agent.
@@ -1097,7 +1117,7 @@ export async function launch(
     share ? review() : shared ? alone(shared, () => begin()) : begin();
   // Two projects can share a repository, so the pull request has its own turn.
   return (
-    conflicts || findings
+    solving || conflicts || findings
       ? alone(`${project.repository.toLowerCase()}#${prNumber}`, turn)
       : turn()
   ).catch((problem) => {

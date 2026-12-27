@@ -478,6 +478,8 @@ export function createDesigns(
     const ids = [
       ...[bot, ...(workflow?.review ?? []).map((r) => r.bot)],
       ...[workflow?.fix?.bot, workflow?.conflicts?.bot],
+      ...[workflow?.final?.check, workflow?.final?.findings].map((s) => s?.bot),
+      workflow?.final?.ci?.bot,
     ].map((b) => b?.id);
     return bots.list().filter((b) => ids.includes(b.id));
   }

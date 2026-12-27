@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { type ChangedFile } from "../../shared/final.ts";
 import { longLived } from "../../shared/links.ts";
 import { commitId } from "../../shared/schema/basics.ts";
 import { mergeMethod, type MergeMethod } from "../../shared/schema/merges.ts";
@@ -9,6 +10,9 @@ import { type Read } from "./run.ts";
 const state = z.enum(["MERGED", "CLOSED", "OPEN"]);
 
 type State = z.infer<typeof state>;
+
+// GitHub has more, such as "modified" and "copied".
+const fileStatus = z.enum(["added", "changed", "removed", "renamed"]);
 
 // `base` is a branch name. `commit` is what the merge added to it.
 type Merge = { title: string; state: State; base: string; commit?: string };
@@ -60,6 +64,18 @@ const factsAnswer = z.object({
     }),
   }),
 });
+
+const changedFile = z
+  .object({
+    filename: z.string().min(1),
+    status: z.string(),
+    previous_filename: z.string().optional(),
+  })
+  .transform(({ filename, status, previous_filename }) => ({
+    path: filename,
+    status: fileStatus.catch("changed").parse(status),
+    previous: previous_filename,
+  }));
 
 const factsQuery = (number: number) => `repository(owner: $owner, name: $name) {
     mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed deleteBranchOnMerge
@@ -188,6 +204,28 @@ export function createMerges(read: Read) {
       deletesBranch: allowed.deleteBranchOnMerge,
     };
   }
+  // The files that a pull request changes. GitHub lists 3000 of them at most, so compare
+  // their number with the one of the pull request.
+  async function readChangedFiles(
+    repository: string,
+    number: number,
+  ): Promise<ChangedFile[]> {
+    if (!validRepository(repository)) throw Error("Invalid repository");
+    const files: ChangedFile[] = [];
+    for (let page = 1; page <= 30; page++) {
+      const rows = z
+        .array(changedFile)
+        .parse(
+          await read("gh", [
+            "api",
+            `repos/${repository}/pulls/${number}/files?per_page=100&page=${page}`,
+          ]),
+        );
+      files.push(...rows);
+      if (rows.length < 100) break;
+    }
+    return files;
+  }
   // The only write to GitHub. Without --admin, GitHub applies its own rules too.
   async function mergePull(
     repository: string,
@@ -201,5 +239,11 @@ export function createMerges(read: Read) {
       ...["--" + method, "--match-head-commit", head],
     ]);
   }
-  return { readPRState, readMerge, readMergeFacts, mergePull };
+  return {
+    readPRState,
+    readMerge,
+    readMergeFacts,
+    readChangedFiles,
+    mergePull,
+  };
 }

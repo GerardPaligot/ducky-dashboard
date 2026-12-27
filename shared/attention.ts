@@ -73,6 +73,8 @@ export const activityLabels: Record<ActivityKind, string> = {
   "project-missing": "Project needs you",
   "roadmap-attention": "A plan needs you",
   "roadmap-proposed": "Plan to approve",
+  "workflow-asks": "The final check asks you",
+  "workflow-merged": "Ducky merged a pull request",
   "workflow-ready": "Ready for you",
   "workflow-stopped": "Workflow stopped",
 };

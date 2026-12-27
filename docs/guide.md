@@ -164,7 +164,7 @@ A bot is a name, a picture, one job, a way to start and its own instructions. Tr
 | Address feedback               | Fix, push, then answer robot comments.                                                 |
 | Fix conflicts                  | Merge the base branch into the pull request.                                           |
 | Talk about the project         | Answer questions and help with ideas in [a conversation](#talk-about-a-project).       |
-| Lead the work of the project   | [Propose who does what, and in which order](#let-a-chief-of-staff-propose-a-plan).     |
+| Lead the work of the project   | [Propose a plan](#let-a-chief-of-staff-propose-a-plan), or do the final check.         |
 | Follow its instructions        | Only what the instructions say.                                                        |
 
 One bot can work on several tasks at the same time. Each start is a new agent, without memory of the others. The cards, the panels and the task show the bot of each agent. Each picture has its own color, which is the same everywhere. Select a bot to see its agents. An agent that you started before bots, or outside Ducky, looks as it did.
@@ -414,6 +414,7 @@ A workflow says once which bot continues when another one finishes. A task then 
    - **A pull request opens** takes up to six bots at first, or [another number that you choose](#choose-how-many-bots-review-a-pull-request), with the job **Review a pull request**, **Review performance**, **Simplify a pull request**, **Review the architecture** or **Test a pull request**, for example one for correctness, one for performance and one that uses the product. Add each one, and remove it with its **×**. Two bots can have the same job, because their instructions can differ. The same bot cannot be there twice. A bot that [reviews the architecture](#review-the-architecture) starts only for a task with a design, unless you choose otherwise when you start the task.
    - **A review has findings** takes **The bot that wrote the code**, or a bot that addresses feedback. It needs a reviewer that can [post its findings on GitHub](#post-the-review-on-github). The page names those that cannot.
    - **A pull request has conflicts** takes **The bot that wrote the code**, or a bot with the job **Fix conflicts**. It is not a step, because conflicts can come at any time. It is empty at first.
+   - **Everything else ended** takes a Chief of Staff, for a [final check](#end-with-a-final-check) of the work. It is empty at first.
    - An empty trigger starts nothing.
 2. To let Ducky ask for the pull request, select **Open the pull request without asking me**. Otherwise the workflow waits until you choose **Open PR**. The agent opens nothing if its work is not finished, if it has a question or if a check fails. The task then needs you.
 3. Turn the workflow of the project on. It is off at first.
@@ -426,12 +427,13 @@ The task shows its steps, the step it is at and what it waits for. The steps con
 - If you started with a design and approved none, for example because the builder started without one, a bot that reviews the architecture is left out. It stays if you selected it yourself.
 - All the reviewers start together on the same commit. Those that only read the code [share the worktree of the pull request](#where-the-reviewers-of-a-workflow-work) when they can. If there is [no room](#choose-how-many-agents-run-at-the-same-time) for all of them, the others start later. The task shows if each one waits, works, finished or failed. They do not see the comments of each other, so two can report the same problem.
 - When every reviewer has finished, Ducky sends all the findings once, in one message. The findings of a reviewer that does not post on GitHub are not sent. The task says that they are in the answer of its agent.
-- After the fix, the task is ready for you, with the number of findings that stay open. Ducky never starts a second round and never merges.
-- You receive one notification, when the task is ready or when the workflow stops. An agent that finished does not need you while the next step can start.
+- After the fix, the task is ready for you, with the number of findings that stay open. With a [final check](#end-with-a-final-check), this check comes first. There is no second review.
+- Ducky merges nothing by itself, unless you [allow it for the project](#let-ducky-merge).
+- You receive one notification, when the task is ready, when the final check asks you, when Ducky merged or when the workflow stops. An agent that finished does not need you while the next step can start.
 - If a reviewer fails, is stopped or cannot start, the workflow stops and names it. Nothing is sent to the author. A reviewer that works goes on, and one that waits does not start. The findings that are already on GitHub stay there, and you can [send them](#send-the-findings-of-a-review-to-the-author) yourself.
 - The workflow also stops and says why if a reviewer [changed the worktree of the pull request](#where-the-reviewers-of-a-workflow-work), if another agent fails or is stopped, if the pull request is closed, if someone else pushes to it, if an account or a model is not available, or after 14 days. You can then choose **Resume**, or do the next step by hand. If GitHub, Asana, Paseo or Orca does not answer, it waits.
 - If Git gives no address for the project, or another one than the linked one, the workflow [waits](#when-a-tool-does-not-answer) too. It also waits if the workspace of the project is not found, or if two projects have the same name. Then it continues from the same step by itself.
-- **Stop the workflow** ends it for one task, also when the task is ready. The agents that are working continue. If several reviewers work, you receive one notification, when the last one has finished. **Dismiss** only takes a ready task out of **Needs attention**. Ducky still watches its pull request for conflicts.
+- **Stop the workflow** ends it for one task, also when the task is ready. The agents that are working continue. If several reviewers work, you receive one notification, when the last one has finished. **Dismiss** only takes a ready task out of **Needs attention**. Ducky still watches its pull request for conflicts, and for a new commit if there is a final check.
 - A change of the workflow or of a bot applies to the next tasks. If you delete a bot, it leaves its trigger, which can then be empty.
 - When [too many agents run at the same time](#choose-how-many-agents-run-at-the-same-time), the next step waits. The task says which limit it is, and links to the setting. **Start planned agents** in [Agents](http://127.0.0.1:4179/#agents) also pauses every workflow. While it is off, a task whose next step starts by itself says so, and links to the switch.
 - The workflow acts only on a task that you started with **Then the team continues** on, and only on its own pull request.
@@ -455,6 +457,57 @@ If the workflow has a bot for conflicts, the pull request is watched from the mo
 - Ducky starts it at most three times for one pull request, and never twice for the same commits of the pull request and the base branch.
 - Ducky does not start it while an agent that you asked for solves the conflicts, while another agent works on the branch, for a draft, or for a pull request that builds on another one.
 - If you turn off the workflow of the project, or **Start planned agents**, no new fix starts, also for a task that already started. The conflicts then need you as before.
+
+### End with a final check
+
+The Chief of Staff can check at the end that the work is really finished. You then do not have to look for a comment that nobody answered. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/plants): one task was sent back, one asks you, one is ready to merge and one was merged by Ducky.
+
+Open a project, choose **Workflow**, then choose a teammate under **Everything else ended**. Only one with the job **Lead the work of the project** fits. If there is none, the page offers to create it. A task that already started does not get this step.
+
+- The check starts when every other step ended, the pull request has no conflict and its CI ended, also when CI failed.
+- Each check is a new agent, with the instructions and the model of this teammate. It is not your conversation with the Chief of Staff. It counts in the [agents at the same time](#choose-how-many-agents-run-at-the-same-time).
+- It reads the task and its success criteria, the changes, the result of CI, the commits after the review, and every comment with its answers, also the resolved ones. Its prompt tells it to change nothing.
+- In the form of a start, you can leave out the final check for one task, as you leave out a reviewer. You can also read its prompt there, and those of the bots that can get the work back.
+
+It gives one answer, for one commit, with a reason:
+
+- **Merge**: the work is finished. The task shows **Ready to merge** and the reason, and you choose [**Merge**](#merge-a-pull-request).
+- **Send back**: something is missing. Ducky sends the reason to the bot that fixes the findings in this workflow, or to a bot with the job **Fix CI** if CI failed. Without such a bot, the one that wrote the code gets it. Then a new final check follows. After two times for the same pull request, the next one asks you instead.
+- **Ask you**: you have to decide. The task is in **Needs you** and **Needs attention** with one question. Write your answer and choose **Send to the author**, choose **New final check**, or merge.
+
+The task shows every check with its answer, its reason, its commit and what happened next.
+
+- A new commit cancels the answer, and a new final check follows.
+- After six final checks in a row without an answer of yours, Ducky asks you instead of starting another one.
+- If CI does not end in a day, the workflow stops and tells you. Choose **Resume** to continue.
+- If the agent of the check fails, is stopped or gives no answer, Ducky asks you. If the bot that got the work back pushes nothing, Ducky asks you too.
+- **Stop the workflow**, the switch of the project and **Start planned agents** also stop the final check.
+
+### Let Ducky merge
+
+In **Workflow**, the last box has **Who merges?**. It is **You** until you change it. With **Chief of Staff**, Ducky merges the pull request after the answer **Merge**. The agent never merges. Ducky does it, after its own checks.
+
+**With this setting, nobody else looks at the work before it is merged.** The Chief of Staff can be wrong. Do not choose it for a project where a merge also deploys, or for a repository that belongs to a company. Ducky asks you to confirm this choice.
+
+The box helps you decide. It shows the last ten answers, and how many times you merged after **Merge** without asking for a change.
+
+- **To go back**, choose **You**, or remove the bot of the final check. No merge starts after that, also when the answer was already given. Ducky cannot take back a merge that GitHub already received.
+- **For one task**, select **I merge this one myself** when you start it.
+- An answer from before you chose **Chief of Staff** merges nothing. That task stays ready to merge, and you merge it.
+- You get one notification for each merge, with a link to the pull request. **Since you left** shows the reason.
+
+Before each merge, Ducky reads the pull request again on GitHub. All the rules of the [**Merge**](#merge-a-pull-request) button apply. The commit and the base branch must be the ones that were checked. Ducky never merges these by itself, and asks you:
+
+- a pull request without CI, or with a comment that is not resolved
+- a change of a file in `.github/`, or a deleted test file
+- a change of a file in your own list, under **Ducky always asks you before it merges**
+- a pull request in a repository where you never merged with Ducky, because Ducky uses the method that you used last
+
+Your list has one file or folder in each line. `server/storage/` is everything in this folder. `*` is a part of a name, and a line without a `/` counts in every folder, so `*.sql` is every SQL file. `**` is any folders, as in `server/**/keys.ts`. A change of the list applies to the next merge.
+
+In one repository, Ducky merges one pull request at a time. The next one waits until GitHub knows again if it has conflicts.
+
+**What Ducky cannot prevent.** The agent of the check runs on your Mac, with your rights. Its key only lets it read the facts of this pull request and give one answer, and Ducky refuses it everywhere else. But the key is not a sandbox. It cannot stop a program that goes around it, for example one that uses your GitHub account. A text in a task or a comment can also try to change the answer. The prompt says to treat it as data and to ask you, but no prompt is a guarantee.
 
 ### Choose how many agents run at the same time
 
@@ -569,7 +622,7 @@ An answer in these conversations is not in **Needs attention**, sends no notific
 
 ## Let a Chief of Staff propose a plan
 
-A Chief of Staff is a teammate that knows the state of a project. Ask it what to do next, and it proposes a plan: which tasks, by which teammate, in which order and why. You approve the plan once. Ducky then starts every step, and you merge. Try it in the demo, with [a plan to approve](http://127.0.0.1:4179/?demo#projects/browser), [one that runs](http://127.0.0.1:4179/?demo#projects/plants) and [one with a step that needs you](http://127.0.0.1:4179/?demo#projects/recipes).
+A Chief of Staff is a teammate that knows the state of a project. Ask it what to do next, and it proposes a plan: which tasks, by which teammate, in which order and why. You approve the plan once. Ducky then starts every step. You merge, unless you [let Ducky merge](#let-ducky-merge) in this project. Try it in the demo, with [a plan to approve](http://127.0.0.1:4179/?demo#projects/browser), [one that runs](http://127.0.0.1:4179/?demo#projects/plants) and [one with a step that needs you](http://127.0.0.1:4179/?demo#projects/recipes).
 
 ### Create the Chief of Staff
 
@@ -578,7 +631,7 @@ A Chief of Staff is a teammate that knows the state of a project. Ask it what to
 
 A project has at most one conversation of this kind. The key ends when you unlink or replace the conversation.
 
-With its key, the Chief of Staff reads what Ducky knows about the project: its tasks and what blocks them, its teammates, agents, pull requests, workflows and plans. It also reads when Ducky read each source, and what is missing. It can then send a plan, and nothing else. It does not create tasks. Ask the [Assistant](#start-with-an-assistant) for that.
+With its key, the Chief of Staff reads what Ducky knows about the project: its tasks and what blocks them, its teammates, agents, pull requests, workflows and plans. It also reads when Ducky read each source, and what is missing. In this conversation, it can then send a plan, and nothing else. It does not create tasks. Ask the [Assistant](#start-with-an-assistant) for that.
 
 ### An example, from the question to the last merge
 
@@ -589,7 +642,7 @@ With its key, the Chief of Staff reads what Ducky knows about the project: its t
    - Step 3, **Edit the shortcuts**, starts when the agent of step 1 finishes.
 3. You get a notification. It opens the card **Plan to approve** on the page of the project. You read the reason of each step, then **Read the prompts**.
 4. With **Change**, you give step 3 to another teammate. Then you choose **Approve**. Step 1 starts, and no step asks you again.
-5. The agent of step 1 finishes, so step 3 starts. The [workflow](#let-the-bots-continue-the-work-of-each-other) of the project reviews the pull request of step 1. The card says **Ready to merge** once you can merge it with Ducky.
+5. The agent of step 1 finishes, so step 3 starts. The [workflow](#let-the-bots-continue-the-work-of-each-other) of the project reviews the pull request of step 1. The card says **Ready to merge** once you can merge it with Ducky. If you [let Ducky merge](#let-ducky-merge) in this project, it does steps 6 and 7 after the final check.
 6. You merge it, and step 2 starts from the merged code.
 7. You merge the two other pull requests. The card says **Finished plan**.
 
@@ -598,7 +651,7 @@ With its key, the Chief of Staff reads what Ducky knows about the project: its t
 The card is in the **Overview** tab of the project. The plan is also in **Needs attention**. All of this works from a phone and a paired device.
 
 - A plan has one to ten steps. Each one has a task, a teammate, a reason, and sometimes a direction for the agent. It starts at once, or when all that it waits for is done: the end of an agent, or the merge of a pull request, even one that does not exist yet.
-- The card names the steps that wait for a merge. **Only you merge.**
+- The card names the steps that wait for a merge, and says who merges: you, or Ducky if you [allowed it](#let-ducky-merge). The Chief of Staff never merges.
 - **Read the prompts** shows the whole text that each agent gets, with the next steps of the workflow.
 - **Change** lets you remove a step, or change its teammate, its direction or what it waits for. If you remove a step, those that waited for it wait for what it waited for. Nothing starts when you save.
 - A plan can have a message for an agent at rest. Ducky sends it when you approve, and never later. It cannot go to an agent on the task of a step that did not start. You can take it out with **Change**.
@@ -707,17 +760,22 @@ Ducky cannot tell what already started if the replaced database is missing or ca
 - A task that is ready stays ready. Ducky stops its workflow only if conflicts come.
 - A workflow that ended, or that you stopped or dismissed, does not change.
 
+After every restore that brings back a copy, also when Ducky could compare it, Ducky merges nothing by itself in the workflows of that copy until you resume them:
+
+- **Who merges?** stays **Chief of Staff** only if the replaced database had exactly the same choice and list of files. Otherwise it is **You** again. Choose **Chief of Staff** again if you still want it.
+- A workflow with a [final check](#end-with-a-final-check) stops before the next check, message or merge, because the answer can be from before the copy. The task says so. Choose **Resume** to continue.
+
 ### Turn on notifications
 
 1. On an iPhone or iPad, open Ducky in Safari and choose **Share**, then **Add to Home Screen**. Open Ducky from its icon and pair it again, because it does not share Safari's access. Other browsers can skip this step.
 2. On the device, open **Devices** and choose **Turn on notifications**. A first notification confirms that it works.
-3. Choose what to receive. **Agents** covers a run that finishes, fails or needs input, a planned agent that starts or needs you, a design to review, a plan to approve or that needs you, a workflow that is ready or stops, and a project whose workflows wait for you. **Pull requests** covers failed CI, new conflicts, requested changes and requests for your review. If Paseo or Orca already notify you about agents, turn **Agents** off.
+3. Choose what to receive. **Agents** covers a run that finishes, fails or needs input, a planned agent that starts or needs you, a design to review, a plan to approve or that needs you, a workflow that is ready or stops, a [final check](#end-with-a-final-check) that asks you, a pull request that Ducky merged, and a project whose workflows wait for you. **Pull requests** covers failed CI, new conflicts, requested changes and requests for your review. If Paseo or Orca already notify you about agents, turn **Agents** off.
 
 Your Mac must be awake. It checks for changes every minute and sends each notification, encrypted, through Apple's, Google's, Mozilla's or Microsoft's service. Titles are left out unless you choose **Show titles**. Removing a device also stops its notifications.
 
 ## See what changed while you were away
 
-After 15 minutes without using Ducky, **Overview** starts with **Since you left**. It lists the latest change of each agent, pull request and task: finished or failed runs, CI failures, new conflicts, reviews, merged pull requests, new tasks, planned agents that started or need you, designs to review, workflows that are ready or stopped, and projects whose workflows wait for you. Linking a project does not list the tasks it already has. Choose **Dismiss** to clear it. Each browser keeps its own list. Ducky keeps seven days of changes, and shows the latest 100.
+After 15 minutes without using Ducky, **Overview** starts with **Since you left**. It lists the latest change of each agent, pull request and task: finished or failed runs, CI failures, new conflicts, reviews, merged pull requests, new tasks, planned agents that started or need you, designs to review, workflows that are ready or stopped, final checks that ask you, pull requests that Ducky merged, with the reason, and projects whose workflows wait for you. Linking a project does not list the tasks it already has. Choose **Dismiss** to clear it. Each browser keeps its own list. Ducky keeps seven days of changes, and shows the latest 100.
 
 ## Read an agent's answer
 
@@ -839,7 +897,7 @@ Sometimes everything answers, but not what you linked: another GitHub address or
 
 ## Merge a pull request
 
-**Merge** appears on your own pull request when it is ready: in **Pull requests**, on its card in the **Attention** tab of its project, in its panel and in the panel of its task. Try it in the [demo](http://127.0.0.1:4179/?demo#pull-requests). The merge is the only change that Ducky itself makes on GitHub, and only after you confirm it. It uses the account of `gh`.
+**Merge** appears on your own pull request when it is ready: in **Pull requests**, on its card in the **Attention** tab of its project, in its panel and in the panel of its task. Try it in the [demo](http://127.0.0.1:4179/?demo#pull-requests). The merge is the only change that Ducky itself makes on GitHub. It does so after you confirm it, or after a final check in a project where you [let Ducky merge](#let-ducky-merge). It uses the account of `gh`.
 
 1. Choose **Merge**. Ducky reads the pull request again on GitHub.
 2. Check the base branch, the number of commits and changed files, the issues that GitHub will close, the unresolved comments, and the agents that are not done with it. It also names the tasks that [will then have conflicts](#see-which-tasks-conflict-with-each-other), those that Ducky could not compare, and the [planned agents](#plan-an-agent-for-later) that wait for this merge. If Ducky left out some tasks of the project, it says how many.
@@ -863,7 +921,7 @@ A pull request is ready when its CI passed, it has no conflicts, nobody requeste
   - An agent that is linked to the task only by a matching name.
   - An agent whose task got only a planned agent that started by itself, or a launch that is not confirmed.
   - An agent whose branch Ducky could not check on GitHub, until it can.
-- A pull request in **Needs attention** shows all its reasons, the most urgent first: failed CI, conflicts, changes requested, review requested, ready to merge, no activity. **Ready to merge** is for a pull request that has the [**Merge**](#merge-a-pull-request) button. **Has conflicts** and **No activity** are also only for pull requests that you wrote, drafts included. **No activity** starts seven days after the last update on GitHub, and a comment counts as an update. It sends no notification. To remove it, open the pull request and choose **Hide**. It returns only after the pull request changes and is then quiet for seven days again.
+- A pull request in **Needs attention** shows all its reasons, the most urgent first: failed CI, conflicts, changes requested, review requested, ready to merge, no activity. **Ready to merge** is for a pull request that has the [**Merge**](#merge-a-pull-request) button. While a [final check](#end-with-a-final-check) goes on or asks you, the card of the workflow speaks for it. **Has conflicts** and **No activity** are also only for pull requests that you wrote, drafts included. **No activity** starts seven days after the last update on GitHub, and a comment counts as an update. It sends no notification. To remove it, open the pull request and choose **Hide**. It returns only after the pull request changes and is then quiet for seven days again.
 - GitHub can need time to decide if there are conflicts. Until then, Ducky keeps the last known answer, or shows nothing.
 - **Pull requests** groups a stack, which is a set of pull requests that build on each other's branches in one repository. [Merge](#merge-a-pull-request) from the top. A pull request that merges `main`, `master`, `develop` or the default branch starts no stack. The panel of a pull request opens the one it builds on and the next ones. Ducky only knows the pull requests it lists, so the one it builds on can be missing when someone else wrote it.
 - Check the agent and project before interrupting a run. **Open in Paseo** requires the desktop app and a local session link.

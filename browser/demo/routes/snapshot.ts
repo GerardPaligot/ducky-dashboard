@@ -6,6 +6,7 @@ import {
   repositoryOf,
   taskIds,
 } from "../../../shared/links.ts";
+import { historyOf } from "../../../shared/final.ts";
 import { withProgress } from "../../../shared/progress.ts";
 import { type Agent } from "../../../shared/schema/agents.ts";
 import { type Side } from "../../../shared/schema/overlaps.ts";
@@ -15,6 +16,7 @@ import { whyUnavailable } from "../../../shared/unavailable.ts";
 import { followedAs } from "../../../shared/workflows.ts";
 import { merged, unreadable } from "../data/agents.ts";
 import { repository } from "../data/basics.ts";
+import { earlier } from "../data/checks.ts";
 import { overlaps } from "../data/overlaps.ts";
 import { findingsIn } from "../findings.ts";
 import { type Route } from "../route.ts";
@@ -85,6 +87,13 @@ function overview(): Snapshot {
     ...data,
     csrf: "demo",
     designs: shownDesigns(data),
+    workflows: {
+      ...data.workflows!,
+      history: historyOf(
+        [...data.workflows!.runs, ...earlier],
+        data.projects ?? [],
+      ),
+    },
     agents,
     findings: findingsIn(data),
     fixes: fixesOf(data.prs, data),

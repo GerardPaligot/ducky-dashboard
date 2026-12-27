@@ -1,10 +1,19 @@
+import { randomBytes, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { botsOf } from "../shared/bots.ts";
-import { openThreads } from "../shared/findings.ts";
+import {
+  checkState,
+  fillCheck,
+  fillMissing,
+  lastCheck,
+  mayMerge,
+} from "../shared/final.ts";
+import { isBeingFixed, openThreads } from "../shared/findings.ts";
 import { justLaunched, launchBranch } from "../shared/launch.ts";
 import { agentOf, endOf, hasRested, launchesOn } from "../shared/launches.ts";
 import { limitsOf, reviewersName } from "../shared/limits.ts";
-import { planLimits } from "../shared/plans.ts";
+import { pausedNote, planLimits } from "../shared/plans.ts";
+import { type Check, type CheckEvent } from "../shared/schema/checks.ts";
 import {
   conflictLimit,
   type ApprovedLaunch,
@@ -12,6 +21,7 @@ import {
 } from "../shared/schema/launch.ts";
 import { type ProfileId } from "../shared/schema/profiles.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
+import { type PR } from "../shared/schema/pulls.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { orchestratorNames } from "../shared/schema/tools.ts";
 import {
@@ -33,19 +43,34 @@ import {
   misfit,
   removeFirst,
   restoredReason,
+  resumedState,
   showRun,
   workersAt,
   handlesConflicts,
+  letsMerge,
   triggers,
   unresolved,
   workflowOf,
 } from "../shared/workflows.ts";
 import { type Agents } from "./agents.ts";
+import {
+  asked,
+  authorWorks,
+  decideFinal,
+  isSpent,
+  mergeChecked,
+  mergeOf,
+  undecided,
+  waitsFor,
+  type FinalFacts,
+  type Merged,
+} from "./final.ts";
 import { type Worktrees } from "./git.ts";
 import { launch, noDefaultBranch, type Planning } from "./launch.ts";
+import { hashOf } from "./leads.ts";
 import { accessTo, hiddenIn, type Access, type Hidden } from "./linked.ts";
 import { notInDucky, toolErrors, uncheckedTools } from "./messages.ts";
-import { type Catalog } from "./orchestrators/index.ts";
+import { describeAgents, type Catalog } from "./orchestrators/index.ts";
 import { nothingToSend, publish } from "./publish.ts";
 import { Refusal } from "./refusal.ts";
 import { ok, refuse } from "./route.ts";
@@ -88,8 +113,10 @@ type Pull = {
   draft?: boolean;
   // Absent while GitHub has not decided.
   conflicts?: boolean;
-  // The commit of its base branch.
+  // The commit of its base branch, and the name of that branch.
   base?: string;
+  into?: string;
+  ci?: PR["ci"];
   // Absent when Ducky could not read it.
   intoDefault?: boolean;
 };
@@ -112,7 +139,8 @@ type Found = {
 export type Facts = {
   now: number;
   project?: Doubt;
-  // For the conflicts, the turn of the latest fix, unless it is over.
+  // For the conflicts, the turn of the latest fix, unless it is over. For the final
+  // check, the one of the last agent that it started.
   turns: Record<Exclude<StepId, "review">, Turn>;
   // In the order of the approved steps, without those that a review of the owner replaces.
   reviews: Review[];
@@ -133,6 +161,8 @@ export type Facts = {
   changes?: string[] | "unread";
   // Only once every review, or the fix, ended.
   findings?: Found | "unread";
+  // Only with a final check, once the pull request is open.
+  final?: Pick<FinalFacts, "seenAt" | "merges" | "mergedAt" | "fixing">;
 };
 
 type Waiting = Extract<RunState, { kind: "waiting" }>;
@@ -147,7 +177,15 @@ type Next = Waiting | Stopped | Ready;
 export type Decision =
   | Next
   | { kind: "start"; step: "open" }
-  | { kind: "start"; step: TriggerId; pull: Pull; findings: number[] }
+  | {
+      kind: "start";
+      step: Exclude<TriggerId, "final">;
+      pull: Pull;
+      findings: number[];
+    }
+  // What the final check needs next.
+  | { kind: "check" | "send" | "merge"; pull: Pull }
+  | { kind: "note"; event: CheckEvent }
   // It is ready, and nothing changed.
   | { kind: "same" }
   // The owner merged or closed the pull request, so nothing is left to do.
@@ -182,9 +220,6 @@ const withTime = (next: Next): RunState =>
 
 const github = "Ducky cannot check GitHub.";
 
-const authorWorks = ({ note, unread }: Extract<Turn, { kind: "working" }>) =>
-  unread ? note : "The agent that wrote the code is working.";
-
 // Its project cannot be used now. Nothing of the workflow is lost meanwhile.
 const withoutProject = (
   run: Run,
@@ -205,9 +240,6 @@ const withoutProject = (
         ),
         project: kind,
       };
-
-const undecided =
-  "GitHub has not decided if the pull request has conflicts. Ducky waits.";
 
 const goneFrom = (tool: string) => `Its agent is no longer in ${tool}.`;
 
@@ -374,12 +406,48 @@ function solve(
 
 const endOfSteps = ({ kind: _, ...result }: Ready): Result => result;
 
+// What the final check changes about a task whose other steps ended.
+function finish(
+  run: Run,
+  { final, now, turns }: Facts,
+  pull: Pull,
+  ready: Decision,
+): { decision: Decision; working?: true } {
+  const step = "final";
+  const next = decideFinal(run, {
+    ...{ now, ...final! },
+    ...{ code: turns.code, turn: turns.final },
+    pull: { ...pull, head: pull.head! },
+  });
+  switch (next.kind) {
+    case "ready":
+      return { decision: ready };
+    case "note":
+      return { decision: next };
+    case "stop":
+      return { decision: stop(step, next.reason) };
+    case "wait":
+      return {
+        decision: next.hidden
+          ? withoutProject(run, step, next.hidden.kind, next.hidden.reason)
+          : wait(step, next.note, next.you),
+        working: next.agent,
+      };
+    default:
+      return {
+        decision: run.unsure?.includes(step)
+          ? stop(step, restoredReason([step]))
+          : { ...next, pull },
+      };
+  }
+}
+
 // What a workflow does now. It only reads its arguments.
 export function decide(run: Run, facts: Facts): Decided {
   const { createdAt, next, result, settled = 0, state } = run;
   const { fixes = [], project, pull, turns } = facts;
   const ready = state.kind === "ready";
-  const at = ready ? "conflicts" : state.step;
+  const at = ready ? (next.final ? "final" : "conflicts") : state.step;
   const only = (decision: Decision): Decided => ({ decision, result });
   // Conflicts can come as long as the pull request is open.
   if (
@@ -398,7 +466,13 @@ export function decide(run: Run, facts: Facts): Decided {
     );
   }
   if (pull === "unread")
-    return only(ready ? wait(at, github) : still(run, at, github));
+    return only(
+      !ready
+        ? still(run, at, github)
+        : next.final
+          ? { kind: "same" }
+          : wait(at, github),
+    );
   if (pull?.state === "MERGED")
     return only({
       ...{ kind: "over", step: at },
@@ -423,9 +497,17 @@ export function decide(run: Run, facts: Facts): Decided {
     ? { kind: "ready", ...result, ...(solved && { solved }) }
     : follow(run, facts);
   const reached = line.kind === "ready" ? endOfSteps(line) : undefined;
+  const ended: Decision = ready && !last ? { kind: "same" } : line;
+  const final =
+    reached && next.final && pull && facts.final
+      ? finish(run, facts, pull, ended)
+      : undefined;
   const found =
     next.conflicts &&
     pull &&
+    // An agent of the final check ends first, and that check waits for GitHub itself.
+    !final?.working &&
+    !(final && pull.conflicts === undefined) &&
     // Never between two reviews.
     (reached ||
       (line.kind === "start" &&
@@ -434,7 +516,7 @@ export function decide(run: Run, facts: Facts): Decided {
       ? solve(run, facts, pull)
       : undefined;
   return {
-    decision: found ?? (ready && !last ? { kind: "same" } : line),
+    decision: found ?? final?.decision ?? ended,
     result: reached,
   };
 }
@@ -603,8 +685,13 @@ export function createWorkflows(
   ) => Promise<Snapshot>,
   // What the pages share.
   overview: () => Promise<Snapshot>,
+  // Where an agent on this Mac reaches Ducky.
+  address: () => string,
+  // Ducky merged a pull request by itself.
+  merged: () => void,
 ) {
-  const { bots, designs, limits, projects, workflows } = stores;
+  const { bots, checks, designs, limits, merges, plans, projects, workflows } =
+    stores;
 
   // The launch of each fix of conflicts, in their order.
   const fixesOf = ({ next }: Run) =>
@@ -784,7 +871,7 @@ export function createWorkflows(
 
   // Only the branch of this workflow leads to its pull request.
   async function readPull(
-    { id, pull }: Run,
+    { id, pull, checks }: Run,
     repository: string,
   ): Promise<Pull | undefined> {
     const branch = launchBranch(id);
@@ -806,7 +893,12 @@ export function createWorkflows(
     if (!pr) {
       const state = await services.readPRState(url);
       if (state === "OPEN") throw Error("Incomplete answer");
-      return { number, url, state };
+      // Only a check has to know which commit was merged.
+      const head =
+        state === "MERGED" && checks
+          ? (await services.readMergeFacts(repository, number)).head
+          : undefined;
+      return { number, url, state, head };
     }
     if (
       pr.branch !== branch ||
@@ -817,7 +909,7 @@ export function createWorkflows(
     return {
       ...{ number, url, state: "OPEN", head: pr.headRefOid, draft: pr.draft },
       conflicts: pr.conflicts,
-      base: pr.baseRefOid,
+      ...{ base: pr.baseRefOid, into: pr.baseRefName, ci: pr.ci },
       intoDefault: pr.intoDefault,
     };
   }
@@ -865,13 +957,42 @@ export function createWorkflows(
     }
   }
 
+  // The last agent that the final check started.
+  function finalLaunch(run: Run) {
+    const last = lastCheck(run);
+    const state = last && checkState(last);
+    const id = state?.kind === "sent" ? state.requestId : last?.requestId;
+    return id ? projects.assignment(id) : undefined;
+  }
+
+  // Whether Ducky merges after the answer of this check. The owner can change it at any
+  // time.
+  const merging = (run: Run, sourceId: string) => {
+    const at = lastCheck(run)?.answer?.at;
+    if (!at || run.next.final?.byYou) return false;
+    const known = { saved: workflows.list(), runs: [] };
+    return (
+      letsMerge(sourceId, {
+        bots: bots.list(),
+        workflows: { ...known, merging: checks.merging() },
+      }) && mayMerge(checks.mergingOf(sourceId), at)
+    );
+  };
+
+  // Whether an agent works on the branch, whoever started it.
+  const fixing = (pull: { number: number; url: string }, catalog: Catalog) =>
+    isBeingFixed(pull, {
+      ...{ agents: catalog.agents, errors: toolErrors(catalog) },
+      ...{ projects: projects.list(), assignments: projects.allAssignments() },
+    });
+
   async function readFacts(run: Run, catalog: Catalog): Promise<Facts> {
     const { next, result, settled = 0 } = run;
     const none: Turn = { kind: "none" };
     const facts: Facts = {
       now: Date.now(),
       turns: {
-        ...{ code: none, open: none, fix: none, conflicts: none },
+        ...{ code: none, open: none, fix: none, final: none, conflicts: none },
       },
       reviews: [],
     };
@@ -940,6 +1061,19 @@ export function createWorkflows(
         run.resumed,
         catalog,
       );
+    if (next.final && pull && pull !== "unread" && pull.state === "OPEN") {
+      turns.final = await turnOf(finalLaunch(run), catalog);
+      facts.final = {
+        // The time for CI begins once the commit can be checked.
+        seenAt:
+          run.seenHead?.commit === pull.head && !pull.draft && !pull.conflicts
+            ? Date.parse(run.seenHead!.at)
+            : facts.now,
+        merges: merging(run, project.sourceId),
+        mergedAt: merges.lastAt(repository),
+        fixing: fixing(pull, catalog),
+      };
+    }
     if (result || !pull || pull === "unread" || pull.state !== "OPEN")
       return facts;
     const unfixed = turns.fix.kind === "none";
@@ -983,7 +1117,10 @@ export function createWorkflows(
 
   // The approved launches of a step that did not start yet. A fix of conflicts takes
   // its next ID.
-  function approvedFor(run: Run, step: TriggerId): ApprovedLaunch[] {
+  function approvedFor(
+    run: Run,
+    step: Exclude<TriggerId, "final">,
+  ): ApprovedLaunch[] {
     const { conflicts, fix, review } = run.next;
     if (step === "review")
       return review!.filter((r) => !wasStarted(step, r.requestId));
@@ -992,22 +1129,51 @@ export function createWorkflows(
     return [{ ...others, requestId: requestIds[fixesOf(run).length] }];
   }
 
-  // Unlike the other steps, a fix of conflicts obeys the switch of the project. It can
-  // come long after the task was started.
+  // Unlike the other steps, a fix of conflicts and the final check obey the switch of the
+  // project. They can come long after the task was started.
   const isOn = (sourceId: string) => workflowOf(workflows.list(), sourceId).on;
+
+  const whyOff = (sourceId: string, step: StepId) =>
+    isOn(sourceId) || (step !== "conflicts" && step !== "final")
+      ? undefined
+      : step === "final"
+        ? "The workflow of this project is off. Turn it on to continue the final check."
+        : "The workflow of this project is off. Turn it on, or choose Fix conflicts.";
+
+  // What only the agent of a final check gets, so nothing that Ducky keeps holds it: a
+  // new key, or what is missing.
+  function fillFinal(runId: string, requestId: string, prompt: string) {
+    const last = lastCheck(workflows.run(runId)!)!;
+    if (last.requestId === requestId) {
+      const key = randomBytes(32).toString("base64url");
+      checks.saveKey(requestId, hashOf(key));
+      return fillCheck(prompt, address(), key);
+    }
+    const state = checkState(last);
+    return fillMissing(
+      prompt,
+      state.kind === "sent" && state.text !== undefined
+        ? { by: "owner", text: state.text }
+        : { by: "check", text: last.answer!.reason },
+    );
+  }
 
   async function start(
     run: Run,
-    decision: Extract<Decision, { kind: "start" }>,
+    decision:
+      | Extract<Decision, { kind: "start" }>
+      | { step: "final"; pull: Pull; findings: number[] },
     // Absent for the message that asks for the pull request.
     approved: ApprovedLaunch | undefined,
     catalog: Catalog,
     checkedAt: number,
   ): Promise<Next> {
     const { step } = decision;
-    // For conflicts, only the switch of the project asks for the owner.
+    // Only the switch of the project asks for the owner there.
     const hold = (note: string) =>
-      step === "conflicts" ? wait(step, note) : still(run, step, note);
+      step === "conflicts" || step === "final"
+        ? wait(step, note)
+        : still(run, step, note);
     const code = projects.assignment(run.id)!;
     const message = !approved?.bot;
     const { requestId } = approved ?? run.next.open!;
@@ -1025,10 +1191,7 @@ export function createWorkflows(
     if (message && !catalog.agents.some((a) => a.id === code.agentId))
       return stop(step, goneFrom(tool));
     const { sourceId } = access.project;
-    const off = () =>
-      step === "conflicts" && !isOn(sourceId)
-        ? "The workflow of this project is off. Turn it on, or choose Fix conflicts."
-        : undefined;
+    const off = () => whyOff(sourceId, step);
     const reason = off();
     if (reason) return wait(step, reason, true);
     // It keeps its rank until it starts.
@@ -1107,6 +1270,10 @@ export function createWorkflows(
           branch: launchBranch(run.id),
           sending: findings,
           baseRevision: step === "conflicts" ? pull.base : undefined,
+          fill:
+            step === "final"
+              ? (prompt) => fillFinal(run.id, requestId, prompt)
+              : undefined,
         },
       };
       const go = () =>
@@ -1181,10 +1348,109 @@ export function createWorkflows(
     return { next: held ?? wait("review") };
   }
 
+  // The pull request was merged with the commit of the last check.
+  function settleMerged(run: Run, event: Merged) {
+    const byDucky = event.by === "ducky";
+    const reason = byDucky
+      ? "Ducky merged the pull request."
+      : "The pull request was merged.";
+    const state = withTime(stop("final", reason));
+    const more = { state, dismissed: true, seen: undefined } as const;
+    if (workflows.note(run.id, lastCheck(run)!, event, more) && byDucky)
+      merged();
+  }
+
+  // Merges what was checked, or says why not. Only the owner can end a reason that does
+  // not pass.
+  async function mergeNow(
+    run: Run,
+    check: Check,
+    sourceId: string,
+    { mergedAt }: NonNullable<Facts["final"]>,
+    catalog: Catalog,
+    checkedAt: number,
+  ): Promise<{ wait: Waiting } | { asks: string } | "merged"> {
+    const step = "final";
+    const off = whyOff(sourceId, step);
+    if (off) return { wait: wait(step, off, true) };
+    if (plans.paused())
+      return {
+        wait: {
+          ...wait(step, pausedNote),
+          queue: {
+            since: queueAt(run, step)?.since ?? new Date().toISOString(),
+            by: "switch",
+          },
+        },
+      };
+    // What takes too long becomes a question.
+    const later = (reason: string) =>
+      Date.now() - Date.parse(check.answer!.at) > waitsFor
+        ? { asks: reason }
+        : { wait: wait(step, reason) };
+    if (catalog.errors.length)
+      return later(
+        uncheckedTools(catalog, ", where an agent may work on this branch"),
+      );
+    const branch = launchBranch(run.id);
+    if (
+      (await describeAgents(catalog, sourceId)).some(
+        (a) => a.branch === branch && ["running", "waiting"].includes(a.status),
+      )
+    )
+      return later("An agent works on the branch of this pull request.");
+    const release = services.updates ? services.updates.hold() : () => {};
+    if (!release)
+      return { wait: wait(step, "Ducky is restarting for an update.") };
+    const stopped = () => {
+      const now = workflows.run(run.id);
+      if (!now || now.dismissed || now.state.kind !== "waiting")
+        return "This workflow was stopped.";
+      if (!projects.enabled().has(sourceId)) return notInDucky;
+      if (!merging(now, sourceId)) return "You merge this pull request.";
+      if (plans.paused()) return pausedNote;
+      // The Mac can sleep between two reads.
+      if (Date.now() - checkedAt > fresh)
+        return "The last look took too long, so Ducky checks again.";
+      return (
+        whyOff(sourceId, step) ??
+        (fixing(run.pull!, catalog)
+          ? "An agent is fixing this pull request."
+          : undefined)
+      );
+    };
+    try {
+      const refused = await mergeChecked(
+        services,
+        merges,
+        run.pull!.url,
+        check,
+        {
+          ...{ mergedAt, stopped },
+          guarded: () => checks.mergingOf(sourceId).guarded,
+          begin: () =>
+            workflows.note(run.id, check, {
+              ...{ kind: "merging", at: new Date().toISOString() },
+            }),
+        },
+      );
+      if (!refused) return "merged";
+      return refused.passes ? later(refused.reason) : { asks: refused.reason };
+    } finally {
+      release();
+    }
+  }
+
   async function advance(run: Run, catalog: Catalog) {
     const checkedAt = Date.now();
     const facts = await readFacts(run, catalog);
-    const { decision, result } = decide(run, facts);
+    let { decision, result } = decide(run, facts);
+    while (decision.kind === "note") {
+      // Its agent answered, or the owner acted, since this check began.
+      if (!workflows.note(run.id, lastCheck(run)!, decision.event)) return;
+      run = workflows.run(run.id)!;
+      ({ decision, result } = decide(run, facts));
+    }
     if (decision.kind === "same") return;
     const pull =
       facts.pull && facts.pull !== "unread"
@@ -1203,8 +1469,9 @@ export function createWorkflows(
     };
     const done = stepId.options.filter(
       (id) =>
-        // Conflicts can come again, and each reviewer ends by itself.
+        // Conflicts and final checks can come again, and each reviewer ends by itself.
         id !== "conflicts" &&
+        id !== "final" &&
         (run.done?.includes(id) || (id !== "review" && isOver(id))),
     );
     const now = new Date().toISOString();
@@ -1239,11 +1506,100 @@ export function createWorkflows(
         ...(pull && { pull }),
         ...(done.length && { done }),
         ...(settled && { settled }),
+        ...(facts.final && {
+          seenHead: {
+            commit: (facts.pull as Pull).head!,
+            at: new Date(facts.final.seenAt).toISOString(),
+          },
+        }),
         ...{ result, dismissed, seen: undefined },
       });
+    // The owner decides about the last check.
+    const ask = (reason: string) => {
+      const now = workflows.run(run.id)!;
+      if (workflows.note(run.id, lastCheck(now)!, asked(reason)))
+        change({ kind: "ready", ...result });
+    };
+    // Starts an agent of the final check. One that cannot start asks the owner.
+    const startFinal = async (
+      step: Omit<ApprovedLaunch, "requestId">,
+      requestId: string,
+      pull: Pull,
+      failed: string,
+    ) => {
+      const next = await start(
+        run,
+        { step: "final", pull, findings: [] },
+        { ...step, requestId },
+        catalog,
+        checkedAt,
+      );
+      if (next.kind === "stopped") ask(`${failed} ${next.reason}`);
+      else change(next);
+    };
+    // What a crash must not lose. The other starts would pass in front without the queue.
+    const atFinal = () =>
+      change({ ...wait("final"), queue: queueAt(run, "final") });
+    const last = lastCheck(run);
+    const state = last && checkState(last);
     switch (decision.kind) {
-      case "over":
+      case "over": {
+        const { pull } = facts;
+        const event =
+          pull && pull !== "unread" && pull.state === "MERGED"
+            ? mergeOf(run, pull.head)
+            : undefined;
+        if (event) return settleMerged(run, event);
         return change(stop(decision.step, decision.reason), true);
+      }
+      case "check": {
+        const { check } = run.next.final!;
+        const { head, into } = decision.pull;
+        // Before the start, so that a crash cannot start another one.
+        const requestId =
+          state?.kind === "checking" ? last!.requestId : randomUUID();
+        atFinal();
+        workflows.addCheck(run.id, {
+          ...{ requestId, head: head!, base: into ?? "", at: now, events: [] },
+        });
+        return startFinal(
+          ...([check, requestId, decision.pull] as const),
+          "The final check did not start.",
+        );
+      }
+      case "send": {
+        const { final } = run.next;
+        atFinal();
+        let sent = state;
+        if (sent?.kind === "back") {
+          const to = final![sent.to] ? sent.to : "author";
+          sent = { kind: "sent", at: now, to, requestId: randomUUID() };
+          if (!workflows.note(run.id, last!, sent)) return;
+        }
+        if (sent?.kind !== "sent") return;
+        return startFinal(
+          final![sent.to] ?? final!.author,
+          sent.requestId,
+          decision.pull,
+          sent.text === undefined
+            ? "Ducky could not send the work back."
+            : "Ducky could not send your answer.",
+        );
+      }
+      case "merge": {
+        const project = projects.list().find((p) => p.id === run.projectId);
+        if (!project) return;
+        atFinal();
+        const ended = await mergeNow(
+          ...([{ ...run, pull }, last!, project.sourceId] as const),
+          ...([facts.final!, catalog, checkedAt] as const),
+        );
+        if (ended !== "merged")
+          return "asks" in ended ? ask(ended.asks) : change(ended.wait);
+        const now = workflows.run(run.id)!;
+        const event = mergeOf(now, last!.head);
+        return event && settleMerged(now, event);
+      }
       case "start":
         // A crash during the start must not lose what the steps ended with.
         if (decision.step === "conflicts" || decision.step === "review")
@@ -1297,7 +1653,8 @@ export function createWorkflows(
   }
 
   // A pull request that ended needs nobody, and neither does its workflow.
-  async function retire({ id, pull, projectId, state }: Run) {
+  async function retire(run: Run) {
+    const { id, checks, pull, projectId, state } = run;
     const project = projects.list().find((p) => p.id === projectId);
     if (!project) return;
     // The owner can have opened it since the workflow stopped.
@@ -1307,16 +1664,25 @@ export function createWorkflows(
       .get(item)!;
     if (!found.length) return;
     const is = (state: Pull["state"]) => found.some((p) => p.state === state);
+    if (is("MERGED") && !is("OPEN") && checks && pull) {
+      const { head } = await services.readMergeFacts(
+        project.repository,
+        pull.number,
+      );
+      const event = mergeOf(run, head);
+      if (event) return settleMerged(run, event);
+    }
     if (is("OPEN")) workflows.markClosed(id, false);
     else if (is("MERGED") || state.kind === "ready") workflows.dismiss(id);
     else workflows.markClosed(id, true);
   }
 
-  // The ready workflows whose pull request has conflicts in the answer that the pages
-  // share, so that the others ask GitHub for nothing.
-  async function conflicted(runs: Run[]) {
+  // The ready workflows whose pull request has conflicts, or a commit that was not
+  // checked, in the answer that the pages share. So the others ask GitHub for nothing.
+  async function woken(runs: Run[]) {
     const watched = runs.filter(
-      ({ next, state }) => state.kind === "ready" && next.conflicts,
+      ({ next, state }) =>
+        state.kind === "ready" && (next.conflicts || next.final),
     );
     if (!watched.length) return new Set<string>();
     const data = await overview();
@@ -1324,11 +1690,21 @@ export function createWorkflows(
       (pr) => pr.conflicts && !pr.conflictsUnsure && handlesConflicts(pr, data),
     );
     const urls = new Set(stuck.map((pr) => pr.url.toLowerCase()));
+    const heads = new Map(
+      data.prs.map((pr) => [pr.url.toLowerCase(), pr.headRefOid]),
+    );
+    const needsCheck = (run: Run) => {
+      const head = heads.get(run.pull?.url.toLowerCase() ?? "");
+      const last = lastCheck(run);
+      return !!run.next.final && !!head && head !== last?.head && !isSpent(run);
+    };
     return new Set(
       watched
         .filter(
           (run) =>
-            urls.has(run.pull?.url.toLowerCase() ?? "") ||
+            (run.next.conflicts &&
+              urls.has(run.pull?.url.toLowerCase() ?? "")) ||
+            needsCheck(run) ||
             // A crash can come between a start and what the run says about it.
             fixesOf(run).length > (run.settled ?? 0),
         )
@@ -1377,6 +1753,51 @@ export function createWorkflows(
     return ok();
   }
 
+  function setMerging({
+    sourceId,
+    ...request
+  }: Extract<WorkflowRequest, { sourceId: string }>) {
+    if (!projects.enabled().has(sourceId)) return refuse(403, notInDucky);
+    if (request.type === "merging") checks.setMerger(sourceId, request.by);
+    else checks.setGuarded(sourceId, request.guarded);
+    return ok();
+  }
+
+  const changed = () => refuse(409, "This workflow changed. Check it again.");
+
+  // What the owner does with the last check, instead of merging.
+  function answerCheck(
+    run: Run,
+    request: Extract<WorkflowRequest, { check: string }>,
+  ) {
+    const last = lastCheck(run);
+    const state = last && checkState(last);
+    if (
+      run.dismissed ||
+      run.state.kind !== "ready" ||
+      last?.requestId !== request.check ||
+      !(state?.kind === "merge" || state?.kind === "asks")
+    )
+      return changed();
+    const at = new Date().toISOString();
+    const event: CheckEvent =
+      request.type === "recheck"
+        ? { kind: "again", at }
+        : {
+            ...{ kind: "sent", at, to: "author", requestId: randomUUID() },
+            text: request.text,
+          };
+    const unsure = run.unsure?.filter((step) => step !== "final");
+    workflows.note(run.id, last, event, {
+      ...{ state: resumedState("final"), seen: undefined },
+      // CI can run again for the same commit, and has its whole time again.
+      seenHead: undefined,
+      // As with Resume, the owner looked at it.
+      unsure: unsure?.length ? unsure : undefined,
+    });
+    return ok();
+  }
+
   return {
     turnOf,
     async tick() {
@@ -1387,7 +1808,7 @@ export function createWorkflows(
       // Also confirms the launches whose agent a tool lists late.
       const { catalog } = await catalogAndAgents();
       // Without this answer, the tasks stay ready. The page says what failed.
-      const stuck = await conflicted(list).catch(() => new Set<string>());
+      const awake = await woken(list).catch(() => new Set<string>());
       await Promise.all(
         list.map(({ id }) =>
           alone("workflow " + id, async () => {
@@ -1395,7 +1816,7 @@ export function createWorkflows(
             if (!run) return;
             if (goingOn(run).length) await followReviewers(run, catalog);
             if (run.dismissed) return;
-            await (run.state.kind === "waiting" || stuck.has(id)
+            await (run.state.kind === "waiting" || awake.has(id)
               ? advance(run, catalog)
               : retire(run).catch(() => {}));
           }),
@@ -1404,14 +1825,16 @@ export function createWorkflows(
     },
     handle(request: WorkflowRequest) {
       if (request.type === "save") return save(request);
+      if ("sourceId" in request) return setMerging(request);
       const { id, type } = request;
       const run = workflows.run(id);
       if (!run) return refuse(404, "This workflow is no longer available.");
       if (type === "resume") return resume(run, request.at);
+      if ("check" in request) return answerCheck(run, request);
       if (run.dismissed) return ok();
       const shown = showRun(run);
       if (type === "stop" ? !canStop(shown) : run.state.kind === "waiting")
-        return refuse(409, "This workflow changed. Check it again.");
+        return changed();
       if (run.state.kind === "waiting")
         workflows.change(id, {
           state: withTime(stop(run.state.step, "You stopped it.")),

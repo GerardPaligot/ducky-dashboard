@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { type ChangedFile } from "../shared/final.ts";
 import { type Thread } from "../shared/findings.ts";
 import { launchBranch, launchPrompt } from "../shared/launch.ts";
 import { type Bot } from "../shared/schema/bots.ts";
@@ -32,6 +33,9 @@ import { type Services } from "./services.ts";
 
 export const uuid = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+
+// Who does the final check. Only a workflow with that step has this bot.
+export const lead = uuid(30);
 
 export const taskId = "example/app#1";
 export const minute = 60_000;
@@ -98,6 +102,14 @@ export async function world(
     closed: [] as string[],
     threads: [] as Thread[],
     inText: [] as string[],
+    // The files that the pull request changes. GitHub can list less than it counts.
+    files: [{ path: "src/app.ts", status: "changed" }] as ChangedFile[],
+    fileCount: undefined as number | undefined,
+    // Runs while Ducky reads the changed files, just before a merge.
+    readingFiles: undefined as (() => Promise<unknown>) | undefined,
+    // Each merge that GitHub was asked for. What `mergePull` throws is a lost answer.
+    merges: [] as { number: number; method: string; head: string }[],
+    mergePull: undefined as (() => void) | undefined,
     started: [] as LaunchInput[],
     sent: [] as { id: string; prompt: string }[],
     // The workspace and the path of each file that Orca was asked to show.
@@ -266,6 +278,26 @@ export async function world(
       );
     },
     readPRState: async () => online(state.pullState),
+    readMergeFacts: async (_, number) => {
+      const pull = online(state.pull)!;
+      return {
+        ...{ url: pull.url, number, title: pull.title, state: state.pullState },
+        ...{ head: pull.headRefOid!, base: pull.baseRefName!, commits: 1 },
+        files: state.fileCount ?? state.files.length,
+        ...{ closes: [], first: undefined, methods: ["squash"] },
+        deletesBranch: false,
+      };
+    },
+    readChangedFiles: async () => {
+      const files = online(structuredClone(state.files));
+      await state.readingFiles?.();
+      return files;
+    },
+    async mergePull(_, number, method, head) {
+      state.merges.push({ number, method, head });
+      if (state.mergePull) return state.mergePull();
+      state.pullState = "MERGED";
+    },
     readBranch: async (_, branch) =>
       online(
         state.pull?.branch === branch
@@ -350,6 +382,7 @@ export async function world(
     bot(4, "conflict-fixer"),
     // They review too, and the last one does not post.
     ...[bot(5, "reviewer"), { ...bot(6, "reviewer"), comments: false }],
+    ...(settings.final ? [{ ...bot(30, "project-lead"), id: lead }] : []),
   ];
   await post("bots", { type: "save", bots });
   const workflow: Workflow = {
@@ -382,6 +415,7 @@ export async function world(
       more: Partial<LaunchRequest> = {},
       // Those that the owner keeps for this task.
       reviewers = workflow.review ?? [],
+      byYou?: true,
     ): ApprovedLaunch {
       const request: LaunchRequest = {
         ...{ requestId: crypto.randomUUID(), orchestrator: tool, taskId },
@@ -399,6 +433,7 @@ export async function world(
         withDesign: reviewers,
         fix: crypto.randomUUID(),
         conflicts: [1, 2, 3].map(() => crypto.randomUUID()),
+        final: { byYou },
       };
       return {
         ...request,

@@ -9,6 +9,7 @@ import { trackerOf } from "../../../shared/tasks.ts";
 import { below } from "../../../shared/stacks.ts";
 import { notes } from "../data/basics.ts";
 import { Refusal, type Call, type Route } from "../route.ts";
+import { afterRun } from "../runs.ts";
 import { change, read } from "../state.ts";
 import { afterMerge } from "./plans.ts";
 import { follow } from "./roadmaps.ts";
@@ -47,6 +48,28 @@ function offerOf(url: string | null): MergeOffer {
   };
 }
 
+// Merges a pull request, for the owner or after the answer of a final check.
+export function mergePull(url: string, by: "ducky" | "you") {
+  const { closes } = offerOf(url);
+  const closed = closes.map(({ id }) => id);
+  change((old) =>
+    follow(
+      afterMerge(
+        {
+          ...afterRun(old, url, by),
+          prs: old.prs.filter((p) => p.url !== url),
+          tasks: old.tasks.map((t) =>
+            closed.includes(t.id) ? { ...t, completed: true } : t,
+          ),
+        },
+        url,
+        closed,
+      ),
+    ),
+  );
+  checkAfter(url);
+}
+
 export const merge: Route[] = [
   {
     method: "GET",
@@ -69,23 +92,7 @@ export const merge: Route[] = [
           "The repository does not allow this method. Nothing was merged.",
         );
       remembered.set(inNotes(url), method);
-      const closed = offer.closes.map(({ id }) => id);
-      change((old) =>
-        follow(
-          afterMerge(
-            {
-              ...old,
-              prs: old.prs.filter((p) => p.url !== url),
-              tasks: old.tasks.map((t) =>
-                closed.includes(t.id) ? { ...t, completed: true } : t,
-              ),
-            },
-            url,
-            closed,
-          ),
-        ),
-      );
-      checkAfter(url);
+      mergePull(url, "you");
     },
   },
 ];

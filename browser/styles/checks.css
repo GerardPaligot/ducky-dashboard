@@ -1,0 +1,122 @@
+.final-check {
+  overflow-wrap: anywhere;
+}
+.final-check + .final-check {
+  border-top: 1px solid var(--stroke);
+}
+.final-check > summary {
+  padding-block: 8px;
+  font-size: 12px;
+}
+.final-check > summary > span:first-of-type {
+  font-weight: 560;
+}
+.final-check > summary b {
+  margin-left: 6px;
+  color: var(--text);
+}
+.final-check > summary .muted {
+  margin-left: 6px;
+}
+.final-check p {
+  margin-block: 0 8px;
+  font-size: 12px;
+  color: var(--mid);
+}
+.final-check .next {
+  padding-left: 10px;
+  border-left: 2px solid var(--stroke);
+}
+.task-workflow .final-checks {
+  grid-column: 2 / -1;
+}
+.task-workflow:focus {
+  outline: none;
+}
+.task-workflow:focus-visible {
+  outline: 2px solid var(--accent);
+}
+.final-decision {
+  margin-block: 10px 14px;
+}
+.final-decision label {
+  margin-top: 10px;
+  font-weight: 500;
+}
+.final-decision textarea {
+  min-height: 72px;
+  width: 100%;
+  margin-block: 6px 4px;
+}
+.final-decision small {
+  margin-block: 0 10px;
+}
+.final-decision > .mb-4 {
+  margin-block: 10px;
+}
+.merge-risks {
+  margin-block: 12px;
+  padding-left: 20px;
+  list-style: disc;
+}
+.merge-risks li + li {
+  margin-top: 6px;
+}
+.trigger > b + label {
+  margin-top: 10px;
+}
+.workflow :is(.check-history, .guard) {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--stroke);
+}
+.workflow :is(.check-history, .guard) h4 {
+  font-weight: 560;
+}
+.check-history a,
+.merged-link {
+  display: inline-flex;
+  padding: 0;
+  margin-bottom: 10px;
+  color: var(--accent);
+  font-size: 12px;
+}
+.check-history .inline-action {
+  display: inline;
+  padding: 0;
+  margin-bottom: 10px;
+  color: var(--accent);
+  font-size: 12px;
+}
+.workflow .guard ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-block: 8px;
+}
+.workflow .guard li {
+  display: flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 0 0 0 10px;
+  border: 1px solid var(--stroke);
+  border-radius: 6px;
+}
+.guard li button {
+  flex: none;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0;
+  justify-content: center;
+  border: 0;
+  background: none;
+}
+.guard form {
+  display: flex;
+  gap: 8px;
+  margin-block: 10px 6px;
+}
+.guard input {
+  flex: 1;
+  min-width: 0;
+}

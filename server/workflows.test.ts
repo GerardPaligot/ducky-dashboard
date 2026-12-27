@@ -75,7 +75,7 @@ const facts = (
 ): Facts => ({
   now: start,
   turns: {
-    ...{ code: done, open: none, fix: none, conflicts: none },
+    ...{ code: done, open: none, fix: none, final: none, conflicts: none },
     ...turns,
   },
   reviews: [reviewer(review)],
@@ -851,7 +851,7 @@ test("A bot that fixes reviews gets the findings in a new worktree, once", async
 test("An empty trigger starts nothing", async (t) => {
   const w = await world(t, { ...automatic, review: undefined });
   const request = await w.launch();
-  assert.deepEqual(Object.keys(request.workflow!).length, 4);
+  assert.deepEqual(Object.keys(request.workflow!).length, 5);
   w.write(request);
   await w.observe();
   w.end(w.agent(request.requestId));

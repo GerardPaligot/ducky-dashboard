@@ -5,6 +5,7 @@ import {
   needsReview,
   speaksFor,
 } from "../../shared/designs.ts";
+import { mergingOf } from "../../shared/final.ts";
 import { eligibleAgents, launchBranch } from "../../shared/launch.ts";
 import {
   agentPR,
@@ -23,6 +24,7 @@ import {
   progressTone,
 } from "../../shared/progress.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
+import { type CheckEvent } from "../../shared/schema/checks.ts";
 import { type ShownDesign } from "../../shared/schema/designs.ts";
 import { type Issue } from "../../shared/schema/issues.ts";
 import { type Assignment } from "../../shared/schema/launch.ts";
@@ -198,21 +200,57 @@ const urgentRuns = (data: Snapshot) =>
       (needsLook(run) || lacksProject(run)) && !designing(run.taskId, data),
   );
 
+// What the owner answered to the last final check, and what goes on then.
+const answered = (run: ShownRun, event: CheckEvent): ShownRun => ({
+  ...run,
+  checks: run.checks?.map((c, i, all) =>
+    i === all.length - 1 ? { ...c, events: [...c.events, event] } : c,
+  ),
+  state: resumedState("final"),
+  seen: undefined,
+});
+
 // What Ducky knows once it accepted a change of the workflows.
 export function withWorkflow(
-  { saved, runs }: NonNullable<Snapshot["workflows"]> = { saved: [], runs: [] },
+  known: NonNullable<Snapshot["workflows"]> = { saved: [], runs: [] },
   request: WorkflowRequest,
 ): NonNullable<Snapshot["workflows"]> {
+  const { merging = [], runs, saved } = known;
+  const at = new Date().toISOString();
   if (request.type === "save") {
     const { workflow } = request;
     const others = saved.filter((w) => w.sourceId !== workflow.sourceId);
-    return { saved: [...others, workflow], runs };
+    return { ...known, saved: [...others, workflow] };
+  }
+  if (request.type === "merging" || request.type === "guard") {
+    const { sourceId } = request;
+    const old = mergingOf(merging, sourceId);
+    return {
+      ...known,
+      merging: [
+        ...merging.filter((m) => m.sourceId !== sourceId),
+        request.type === "guard"
+          ? { ...old, guarded: request.guarded }
+          : {
+              ...{ ...old, by: request.by },
+              since: request.by === "lead" ? at : undefined,
+            },
+      ],
+    };
   }
   return {
-    saved,
+    ...known,
     runs: runs.map((run): ShownRun => {
       if (run.id !== request.id) return run;
       const { state } = run;
+      if (request.type === "recheck")
+        return answered(run, { kind: "again", at });
+      if (request.type === "reply")
+        return answered(run, {
+          ...{ kind: "sent", at, to: "author", text: request.text },
+          // Ducky chose another one, which comes with the next answer.
+          requestId: crypto.randomUUID(),
+        });
       if (request.type === "dismiss" && isWatching(run))
         return { ...run, seen: true };
       if (request.type === "resume") {
@@ -228,7 +266,7 @@ export function withWorkflow(
                 kind: "stopped",
                 step: state.step,
                 reason: "You stopped it.",
-                at: new Date().toISOString(),
+                at,
               }
             : state,
         dismissed: true,
@@ -537,6 +575,17 @@ export const isApproved = (pr: PR) =>
 
 export const approvedFilter = "approved · ready";
 
+// Whether the final check of a workflow says when this pull request can be merged.
+const saysIfReady = (pr: PR, { workflows }: Snapshot) =>
+  !!workflows?.runs.some(
+    (run) =>
+      run.pull?.url.toLowerCase() === pr.url.toLowerCase() &&
+      run.steps.some((s) => s.id === "final") &&
+      !run.dismissed &&
+      !run.seen &&
+      run.state.kind !== "stopped",
+  );
+
 export function queue(data: Snapshot) {
   const items: QueueItem[] = (data.plans?.list ?? [])
     .filter((plan) => plan.state.kind !== "waiting")
@@ -612,7 +661,9 @@ export function queue(data: Snapshot) {
   for (const p of data.prs) {
     const reasons = [
       ...(!owned.has(p) && unhandled(p, data) ? [unhandledLabel] : []),
-      ...prReasons(p, below(p, data.prs), handlesConflicts(p, data)),
+      ...prReasons(p, below(p, data.prs), handlesConflicts(p, data)).filter(
+        (reason) => reason !== readyLabel || !saysIfReady(p, data),
+      ),
     ];
     if (reasons.length)
       items.push({

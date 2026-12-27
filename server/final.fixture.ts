@@ -1,0 +1,145 @@
+import { type TestContext } from "node:test";
+import assert from "node:assert/strict";
+import {
+  checkPath,
+  checkState,
+  lastCheck,
+  type ChangedFile,
+} from "../shared/final.ts";
+import { type Bot } from "../shared/schema/bots.ts";
+import { type Target, type Verdict } from "../shared/schema/checks.ts";
+import { type PR } from "../shared/schema/pulls.ts";
+import { type Workflow } from "../shared/schema/workflows.ts";
+import {
+  automatic,
+  lead,
+  uuid,
+  world,
+  type World,
+} from "./workflows.fixture.ts";
+
+export const healer = uuid(31);
+
+// A pull request that Ducky can merge.
+export const mergeable: Partial<PR> = {
+  ...{ ci: "passed", mine: true, conflicts: false, unresolved: 0 },
+  mergeState: "allowed",
+};
+
+export const setMerger = async (w: World, by: "you" | "lead") =>
+  assert.equal(
+    (await w.post("workflows", { type: "merging", sourceId: w.root, by }))
+      .status,
+    200,
+  );
+
+export const guard = (w: World, ...guarded: string[]) =>
+  w.post("workflows", { type: "guard", sourceId: w.root, guarded });
+
+// A project where the Chief of Staff checks the work, which is written and open.
+export async function written(
+  t: TestContext,
+  {
+    by = "lead",
+    byYou,
+    heal,
+    pull,
+    settings,
+  }: {
+    by?: "you" | "lead";
+    byYou?: true;
+    // The project also has a bot that fixes CI.
+    heal?: true;
+    pull?: Partial<PR>;
+    settings?: Partial<Workflow>;
+  } = {},
+) {
+  const w = await world(t, {
+    ...{ ...automatic, review: undefined, final: lead },
+    ...settings,
+  });
+  w.sql("INSERT INTO merges VALUES (?,?)", "example/app", "squash");
+  if (by === "lead") await setMerger(w, by);
+  if (heal) {
+    const bot: Bot = {
+      ...w.bots[2],
+      ...{ id: healer, name: "Medic", job: "ci-fixer" },
+    };
+    w.bots.push(bot);
+    await w.post("bots", { type: "save", bots: [bot] });
+  }
+  const request = await w.launch(w.approved({}, undefined, byYou));
+  w.write(request);
+  w.openPull(request, { ...mergeable, ...pull });
+  return Object.assign(w, { request });
+}
+
+export const keyOf = (prompt: string) =>
+  /Authorization: Bearer ([\w-]{43})"/.exec(prompt)![1];
+
+// The prompts of the checks that started, in their order.
+export const checkers = (w: World) =>
+  w.state.started.filter((s) => s.prompt.includes(checkPath));
+
+export async function ask(
+  w: World,
+  body?: object,
+  key = keyOf(checkers(w).at(-1)!.prompt),
+  path = checkPath,
+) {
+  const response = await fetch(w.page().origin + path, {
+    method: body ? "POST" : "GET",
+    headers: {
+      authorization: "Bearer " + key,
+      ...(body && { "content-type": "application/json" }),
+    },
+    body: body && JSON.stringify(body),
+  });
+  return { status: response.status, body: await response.json() };
+}
+
+// Each answer, without its reason.
+export const merge = { answer: "merge" } as const;
+export const back = { answer: "back", to: "findings" } as const;
+export const question = { answer: "ask", question: "Is this fine?" } as const;
+
+type Short = Pick<Verdict, "answer"> & {
+  to?: Target;
+  question?: string;
+  reason?: string;
+};
+
+export const verdictOf = (w: World, verdict: Short) => ({
+  ...{ commit: w.state.pull!.headRefOid, reason: "Read all of it." },
+  ...verdict,
+});
+
+// The agent of the last check answers, and ends.
+export async function answer(w: World, verdict: Short) {
+  const { status, body } = await ask(w, verdictOf(w, verdict));
+  assert.equal(status, 200, JSON.stringify(body));
+  w.end(w.agent(checkers(w).at(-1)!.requestId));
+}
+
+export async function checking(...given: Parameters<typeof written>) {
+  const w = await written(...given);
+  await w.observe();
+  assert.equal(checkers(w).length, 1, JSON.stringify((await w.run()).state));
+  return w;
+}
+
+export const pushes = (w: World) =>
+  w.pull({
+    headRefOid: crypto.randomUUID().replaceAll("-", "").padEnd(40, "0"),
+  });
+
+// Where the last check is, and why.
+export async function lastState(w: World) {
+  const state = checkState(lastCheck(await w.run())!);
+  return "reason" in state ? `${state.kind}: ${state.reason}` : state.kind;
+}
+
+export const changes = (
+  path: string,
+  status: ChangedFile["status"] = "changed",
+) => [{ path, status }];

@@ -1,4 +1,5 @@
 import { sep } from "node:path";
+import { checkState, lastCheck } from "../shared/final.ts";
 import { justLaunched } from "../shared/launch.ts";
 import { limitsOf, noPlaceFor } from "../shared/limits.ts";
 import { pausedNote } from "../shared/plans.ts";
@@ -36,13 +37,14 @@ export function openingOf(
     ended:
       sent.done ||
       state.kind === "ready" ||
-      ["review", "fix", "conflicts"].includes(state.step) ||
+      ["review", "fix", "final", "conflicts"].includes(state.step) ||
       undefined,
   };
 }
 
 // How many agents the step of a run still has to start.
-export function toStart({ next, settled = 0, state }: Run, projects: Projects) {
+export function toStart(run: Run, projects: Projects) {
+  const { next, settled = 0, state } = run;
   if (state.kind !== "waiting") return 0;
   const missing = ({ requestId }: { requestId: string }) =>
     !projects.assignment(requestId);
@@ -56,6 +58,12 @@ export function toStart({ next, settled = 0, state }: Run, projects: Projects) {
       return review.filter(missing).length;
     case "fix":
       return fix && missing(fix) ? 1 : 0;
+    case "final": {
+      const last = lastCheck(run);
+      const at = last && checkState(last);
+      if (at?.kind === "checking") return missing(last!) ? 1 : 0;
+      return at?.kind === "sent" && missing(at) ? 1 : 0;
+    }
     case "conflicts": {
       // A fix that is not settled goes on.
       const started = (conflicts?.requestIds ?? []).filter((id) =>

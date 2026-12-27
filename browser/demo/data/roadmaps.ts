@@ -64,7 +64,8 @@ const lead = (sourceId: string) =>
   });
 
 const leads = [android, recipes.source.id, source.id].map(lead);
-const gardener = bot(source.id, "Gardener", { picture: "worm" });
+export const [, , chief] = leads;
+export const gardener = bot(source.id, "Gardener", { picture: "worm" });
 const botanist = bot(source.id, "Botanist", { picture: "snail" });
 
 export const bots = [...leads, gardener, botanist];
@@ -84,7 +85,7 @@ export const conversations = talks.map(([projectId], i) => ({
 
 const none = { tasks: [], unchecked: 0 };
 
-const task = (
+export const task = (
   number: number,
   title: string,
   name: string,

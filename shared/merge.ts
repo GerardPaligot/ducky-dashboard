@@ -16,6 +16,12 @@ const stateReasons = {
   unknown: "GitHub is still checking it",
 };
 
+// Whether this reason can end without anybody, or Ducky could not read enough.
+export const willPass = ({ mine }: Pick<PR, "mine">, refusal: string) =>
+  mine === undefined ||
+  refusal === ciReasons.pending ||
+  refusal === stateReasons.unknown;
+
 // Why Ducky does not merge a pull request, or nothing when it can. `first` is the
 // one to merge before it in its stack.
 export function mergeRefusal(

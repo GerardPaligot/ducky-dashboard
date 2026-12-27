@@ -190,7 +190,7 @@ await proveDemo(async (demo) => {
     await atWork.getByText("1 of 5 done").waitFor();
     await atWork
       .getByText(
-        "Step 4 and step 5 wait until you merge the pull request of step 2 and step 3.",
+        "Step 4 and step 5 wait for the merge of the pull request of step 2 and step 3. Ducky merges after the final check, or asks you.",
       )
       .waitFor();
     assert(await fits(map));

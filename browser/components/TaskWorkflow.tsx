@@ -1,5 +1,6 @@
 import { Dialog } from "@base-ui/react/dialog";
 import {
+  ArrowUpRight,
   Circle,
   CircleCheck,
   CircleDot,
@@ -11,7 +12,7 @@ import {
   Square,
   X,
 } from "lucide-react";
-import { type ComponentProps } from "react";
+import { useRef, type ComponentProps } from "react";
 import { pausedNote } from "../../shared/plans.ts";
 import { conflictLimit } from "../../shared/schema/launch.ts";
 import {
@@ -25,6 +26,8 @@ import {
   canStop,
   conflictsNote,
   needsLook,
+  finalAnswer,
+  mergerOf,
   runLabel,
   stepNames,
   startsNext,
@@ -35,7 +38,9 @@ import { pageHash, projectHash } from "../lib/navigation.ts";
 import { projectFor, runEntry, runOf, type Entry } from "../lib/work.ts";
 import { resumeOf, useWorkflowChange } from "../lib/workflows.ts";
 import { BotTag } from "./BotTag.tsx";
+import { Decision, FinalChecks } from "./FinalChecks.tsx";
 import { LimitLink } from "./Limits.tsx";
+import { MergeButton } from "./Merge.tsx";
 import { Status } from "./ui.tsx";
 import { NotShared, worktreeName } from "./WorktreeName.tsx";
 
@@ -58,6 +63,9 @@ const reviews = {
 
 function stateOf(run: ShownRun, { id, review }: ShownRun["steps"][number]) {
   const { state } = run;
+  if (id === "final" && mergerOf(run)) return states.done;
+  if (id === "final" && finalAnswer(run)?.kind === "asks")
+    return { ...states.stopped, label: "Asks you" };
   const became = stepState(run, id);
   if (review && ["now", "stopped"].includes(became)) {
     if (review !== "waiting") return reviews[review];
@@ -78,6 +86,7 @@ const byHand: Record<StepId, string> = {
   review:
     "You can still choose Review PR on its pull request, or send the findings that are already there.",
   fix: "You can still send the findings, or choose Address feedback on its pull request.",
+  final: "You can still look at its pull request, and merge it yourself.",
   conflicts: "You can still choose Fix conflicts on its pull request.",
 };
 
@@ -175,20 +184,39 @@ function ResumeButton({
   );
 }
 
+// What a workflow does not do any more once the owner stops it.
+function stopNote({ conflicts, state, steps }: ShownRun) {
+  const final = steps.some((s) => s.id === "final");
+  if (state.kind !== "ready")
+    return `No other step starts${final ? ", and Ducky does not merge it" : ""}. An agent that is working goes on.`;
+  const rest = [
+    ...(conflicts ? ["no bot fixes its conflicts any more"] : []),
+    ...(final ? ["no other final check starts"] : []),
+  ];
+  return `Then ${rest.join(", and ")}.`;
+}
+
 function Run({ run, source }: { run: ShownRun; source?: Entry }) {
   const { state } = run;
   const { data } = useDucky();
-  const change = useWorkflowChange();
+  const section = useRef<HTMLElement>(null);
+  // The button that was used can go away.
+  const change = useWorkflowChange({ done: () => section.current?.focus() });
   const { tone, label, detail } = runLabel(run);
   const paused =
     !!data.plans?.paused && (detail === pausedNote || !!startsNext(run));
   const conflicts = conflictsNote(run, data);
   return (
-    <section className="task-workflow" aria-label="Workflow">
+    <section
+      className="task-workflow"
+      aria-label="Workflow"
+      tabIndex={-1}
+      ref={section}
+    >
       <h3>Workflow</h3>
       <Status tone={tone}>{label}</Status>
       {detail && !(paused && detail === pausedNote) && (
-        <p className={state.kind === "ready" ? undefined : tone}>
+        <p className={tone === "passed" ? undefined : tone}>
           {detail}{" "}
           {state.kind === "waiting" && (
             <LimitLink queue={state.queue} projectId={run.projectId} />
@@ -206,6 +234,18 @@ function Run({ run, source }: { run: ShownRun; source?: Entry }) {
           {conflicts.text}
         </p>
       )}
+      {/* It is in no list any more once it is merged. */}
+      {mergerOf(run) && run.pull && (
+        <a
+          className="merged-link"
+          href={run.pull.url}
+          target="_blank"
+          rel="noreferrer"
+        >
+          Open #{run.pull.number} <ArrowUpRight />
+        </a>
+      )}
+      <Decision run={run} source={source} change={change} />
       <ol>
         {run.steps.map((step) => {
           const { id, by, requestId, review } = step;
@@ -219,14 +259,20 @@ function Run({ run, source }: { run: ShownRun; source?: Entry }) {
                   <StepBot by={by} />
                 </small>
                 {review && <Place requestId={requestId} />}
+                {id === "final" && run.byYou && (
+                  <small>You merge this one yourself.</small>
+                )}
               </span>
               <span className={tone}>{label}</span>
+              {id === "final" && <FinalChecks run={run} />}
             </li>
           );
         })}
       </ol>
       <Solver run={run} />
-      {state.kind === "stopped" && <p>{byHand[state.step]}</p>}
+      {state.kind === "stopped" && !mergerOf(run) && (
+        <p>{byHand[state.step]}</p>
+      )}
       {canResume(run) && (
         <>
           <ResumeButton
@@ -254,11 +300,7 @@ function Run({ run, source }: { run: ShownRun; source?: Entry }) {
             <Square />
             Stop the workflow
           </button>
-          <small>
-            {state.kind === "ready"
-              ? "Then no bot fixes its conflicts any more."
-              : "No other step starts. An agent that is working goes on."}
-          </small>
+          <small>{stopNote(run)}</small>
         </>
       )}
       {needsLook(run) && (
@@ -273,7 +315,14 @@ function Run({ run, source }: { run: ShownRun; source?: Entry }) {
           </button>
           {canStop(run) && (
             <small>
-              It leaves Needs attention. Ducky still watches for conflicts.
+              It leaves Needs attention. Ducky still watches for{" "}
+              {[
+                ...(run.conflicts ? ["conflicts"] : []),
+                ...(run.steps.some((s) => s.id === "final")
+                  ? ["new commits"]
+                  : []),
+              ].join(" and ")}
+              .
             </small>
           )}
         </>
@@ -330,10 +379,14 @@ export function RunDetails({ run }: { run: ShownRun }) {
 
 // For a list, where the workflow is one line.
 export function RunActions({ run }: { run: ShownRun }) {
+  const { pulls } = useDucky();
   const change = useWorkflowChange({ notice: true });
   if (!needsLook(run)) return null;
+  const url = finalAnswer(run) && run.pull?.url.toLowerCase();
+  const pr = url && pulls.find((p) => p.url.toLowerCase() === url);
   return (
     <div className="run-actions">
+      {pr && <MergeButton pr={pr} />}
       {canResume(run) && (
         <ResumeButton
           className="secondary"

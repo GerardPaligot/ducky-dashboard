@@ -7,7 +7,7 @@ import {
   promptLimit,
   type NextSteps,
 } from "../../shared/schema/launch.ts";
-import { Added, Blanks } from "./NextSteps.tsx";
+import { Added, Blanks, sentBack } from "./NextSteps.tsx";
 
 export type Prompt = {
   id: string;
@@ -21,7 +21,7 @@ export type Prompt = {
 export function promptsOf(
   start: string,
   limit: number,
-  { open, review = [], fix, conflicts }: NextSteps = {},
+  { open, review = [], fix, final, conflicts }: NextSteps = {},
   bots: Bot[] = [],
   // The prompt of the designer, when a design comes first.
   design?: string,
@@ -39,6 +39,12 @@ export function promptsOf(
       text: prompt,
     })),
     { id: "fix", name: "Fix findings", text: fix?.prompt },
+    { id: "final", name: "Final check", text: final?.check.prompt },
+    ...sentBack(final).map(({ id, name, prompt }) => ({
+      id: "back-" + id,
+      name: "Sent back · " + name,
+      text: prompt,
+    })),
     { id: "conflicts", name: "Fix conflicts", text: conflicts?.prompt },
   ];
   return all.flatMap(({ text, ...prompt }) =>

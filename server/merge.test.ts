@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { type MergeOffer } from "../shared/schema/merges.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { createDucky } from "./server.ts";
+import { createMerges } from "./sources/merges.ts";
 import { sourcesOf } from "./sources/sources.fixture.ts";
 
 // The repository that Ducky follows.
@@ -710,4 +711,27 @@ test("The lists say whether GitHub allows a merge", async () => {
   assert.equal(await stateOf("BLOCKED", { queue: true }), "queue");
   assert.equal(await stateOf("CLEAN", { threads: false }), undefined);
   assert.equal(await stateOf(undefined), undefined);
+});
+
+test("Ducky reads every changed file, and where a renamed one was", async () => {
+  const pages = [
+    Array.from({ length: 100 }, (_, i) => ({
+      ...{ filename: `src/${i}.ts`, status: "modified" },
+    })),
+    [
+      { filename: "new.ts", status: "renamed", previous_filename: "old.ts" },
+      { filename: "gone.ts", status: "removed" },
+    ],
+  ];
+  const { readChangedFiles } = createMerges(async (_, args) => {
+    const page = Number(/&page=(\d+)$/.exec(args.at(-1)!)![1]);
+    return pages[page - 1];
+  });
+  const files = await readChangedFiles("example/app", 7);
+  assert.equal(files.length, 102);
+  assert.equal(files[0].status, "changed");
+  assert.deepEqual(files.slice(100), [
+    { path: "new.ts", status: "renamed", previous: "old.ts" },
+    { path: "gone.ts", status: "removed", previous: undefined },
+  ]);
 });

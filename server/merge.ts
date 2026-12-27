@@ -1,10 +1,11 @@
 import { repositoryOf } from "../shared/links.ts";
-import { mergeRefusal } from "../shared/merge.ts";
+import { mergeRefusal, willPass } from "../shared/merge.ts";
 import {
   mergeOffer,
   type MergeOffer,
   type MergeRequest,
 } from "../shared/schema/merges.ts";
+import { type PR } from "../shared/schema/pulls.ts";
 import { Refusal } from "./refusal.ts";
 import { type Services } from "./services.ts";
 import { mergeRefused } from "./sources/merges.ts";
@@ -14,10 +15,13 @@ import { alone } from "./worktrees.ts";
 
 const nothing = " Nothing was merged.";
 
-const changed = () =>
-  new Refusal(409, "This pull request changed." + nothing + " Check it again.");
+// Waiting can end it, or Ducky decides again from what GitHub has now.
+export class NotYet extends Refusal {}
 
-const closed = () => new Refusal(409, "This pull request is closed." + nothing);
+const changed = () =>
+  new NotYet(409, "This pull request changed." + nothing + " Check it again.");
+
+const closed = () => new NotYet(409, "This pull request is closed." + nothing);
 
 const target = (url: string) =>
   [repositoryOf(url)!, Number(url.split("/").at(-1))] as const;
@@ -35,7 +39,10 @@ async function check(services: Services, url: string, facts: Facts) {
   if (pr?.headRefOid !== facts.head || pr.baseRefName !== facts.base)
     throw changed();
   const refusal = mergeRefusal(pr, facts.first);
-  if (refusal) throw new Refusal(409, refusal + "." + nothing);
+  if (refusal) {
+    const Kind = willPass(pr, refusal) ? NotYet : Refusal;
+    throw new Kind(409, refusal + "." + nothing);
+  }
   if (!facts.methods.length)
     throw new Refusal(
       409,
@@ -45,7 +52,7 @@ async function check(services: Services, url: string, facts: Facts) {
 }
 
 function unreadable(error: unknown): never {
-  throw new Refusal(
+  throw new NotYet(
     502,
     "Ducky could not read this pull request on GitHub. " +
       explain("GitHub", error) +
@@ -58,12 +65,13 @@ function notMerged({ state }: Facts, error: unknown) {
   if (state === "CLOSED") return closed();
   const reason = mergeRefused(error);
   if (reason?.startsWith("Head branch was modified")) return changed();
+  // Another merge was just before it.
+  const Kind = reason?.startsWith("Base branch was modified")
+    ? NotYet
+    : Refusal;
   return reason
-    ? new Refusal(
-        409,
-        `GitHub refused: ${reason.replace(/\.$/, "")}.` + nothing,
-      )
-    : new Refusal(
+    ? new Kind(409, `GitHub refused: ${reason.replace(/\.$/, "")}.` + nothing)
+    : new NotYet(
         502,
         "GitHub did not confirm the merge. The pull request is still open. Check it again in a minute.",
       );
@@ -95,13 +103,16 @@ export const merge = (
   services: Services,
   merges: Stores["merges"],
   { url, head, base, method }: MergeRequest,
+  // More to check for a merge that nobody confirmed. It runs just before the merge, with
+  // no wait in between, and can refuse.
+  own?: (pr: PR, facts: Facts) => void,
 ) =>
   alone("merge " + url.toLowerCase(), async () => {
     const isMerged = (facts: Facts) => {
       if (facts.state !== "MERGED") return false;
       settle(services, facts);
       if (facts.head === head) return true;
-      throw new Refusal(
+      throw new NotYet(
         409,
         "This pull request was already merged with another last commit.",
       );
@@ -111,19 +122,21 @@ export const merge = (
       .catch(unreadable);
     if (isMerged(facts)) return;
     if (facts.head !== head || facts.base !== base) throw changed();
-    await check(services, url, facts);
+    const pr = await check(services, url, facts);
     if (!facts.methods.includes(method))
       throw new Refusal(
         409,
         "The repository no longer allows this way to merge." + nothing,
       );
+    own?.(pr, facts);
+    merges.asked(repositoryOf(url)!);
     try {
       await services.mergePull(...target(url), method, head);
       settle(services, facts);
     } catch (error) {
       // gh can fail, or stop waiting, after GitHub merged.
       const now = await services.readMergeFacts(...target(url)).catch(() => {
-        throw new Refusal(
+        throw new NotYet(
           502,
           "GitHub did not confirm the merge. Check the pull request before you try again.",
         );

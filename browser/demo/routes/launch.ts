@@ -9,10 +9,10 @@ import { type Provider } from "../../../shared/schema/tools.ts";
 import { ago } from "../data/basics.ts";
 import { answerThreads, toSend } from "../findings.ts";
 import { type Call, type Route } from "../route.ts";
+import { followLaunch } from "../runs.ts";
 import { change, read } from "../state.ts";
 import { finishPush } from "./conflicts.ts";
 import { pullOf } from "./pulls.ts";
-import { followLaunch } from "./workflows.ts";
 
 const models: Record<Provider, LaunchModel[]> = {
   codex: [

@@ -166,6 +166,10 @@ const detailPages = z.object({
             }),
           })
           .nullable(),
+        // Unlike "latestReviews", without the comments that came after them.
+        latestOpinionatedReviews: z
+          .object({ nodes: z.array(z.object({ state: z.string() })) })
+          .nullish(),
         reviewThreads: z.object({
           nodes: z.array(z.object({ isResolved: z.boolean() })),
           pageInfo: z.object({
@@ -184,6 +188,8 @@ const detailPages = z.object({
 export type Details = {
   base?: string;
   unresolved: number;
+  // Somebody asked for changes, and did not take it back.
+  changes: boolean;
   queue: boolean;
   leftover: boolean;
   intoDefault: boolean;
@@ -220,7 +226,7 @@ export async function readDetails(
   while (pages.length) {
     const fields = pages.map(
       ({ number, base, after }) =>
-        `p${number}: pullRequest(number: ${number}) { isMergeQueueEnabled baseRepository { defaultBranchRef { name } pullRequests(baseRefName: ${JSON.stringify(base)}, states: MERGED) { totalCount } } baseRef { name target { oid } associatedPullRequests(states: MERGED, first: 20, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { headRefOid } } } reviewThreads(first: 100${after && ", after: " + JSON.stringify(after)}) { nodes { isResolved } pageInfo { hasNextPage endCursor } } }`,
+        `p${number}: pullRequest(number: ${number}) { isMergeQueueEnabled baseRepository { defaultBranchRef { name } pullRequests(baseRefName: ${JSON.stringify(base)}, states: MERGED) { totalCount } } baseRef { name target { oid } associatedPullRequests(states: MERGED, first: 20, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { headRefOid } } } latestOpinionatedReviews(first: 100) { nodes { state } } reviewThreads(first: 100${after && ", after: " + JSON.stringify(after)}) { nodes { isResolved } pageInfo { hasNextPage endCursor } } }`,
     );
     const { repository } = detailPages.parse(
       await graphql(
@@ -237,6 +243,9 @@ export async function readDetails(
       details.set(number, {
         base: page.baseRef?.target?.oid,
         unresolved,
+        changes: !!page.latestOpinionatedReviews?.nodes.some(
+          (r) => r.state === "CHANGES_REQUESTED",
+        ),
         queue: page.isMergeQueueEnabled,
         leftover: isLeftover(page),
         intoDefault: isIntoDefault(page),
@@ -326,6 +335,7 @@ export async function toPR(
   const decision = row.reviewDecision;
   const changes =
     decision === "CHANGES_REQUESTED" ||
+    (!decision && detail?.changes) ||
     (!decision &&
       row.latestReviews?.some((r) => r.state === "CHANGES_REQUESTED"));
   const approved =

@@ -17,6 +17,7 @@ import {
   jobNames,
   misfit,
   noPlace,
+  stepNames,
   triggers,
   workersAt,
   workflowOf,
@@ -28,6 +29,7 @@ import { useWorkflowChange } from "../lib/workflows.ts";
 import { MissingBot } from "./BotChoice.tsx";
 import { BotTag } from "./BotTag.tsx";
 import { ProjectLimits } from "./Limits.tsx";
+import { WhoMerges } from "./WhoMerges.tsx";
 
 // Which bot continues when another one finishes.
 export function ProjectWorkflow({
@@ -50,7 +52,7 @@ export function ProjectWorkflow({
   const [refusal, setRefusal] = useState<{ id: TriggerId; bot: Bot }>();
   const saved = saving ?? workflowOf(data.workflows?.saved, sourceId);
   const reviewers = botsAt("review", saved, bots);
-  const only = (id: "fix" | "conflicts") =>
+  const only = (id: "fix" | "final" | "conflicts") =>
     saved[id] === author ? author : botsAt(id, saved, bots).at(0)?.id;
   const idsOf = (list: Bot[]) =>
     list.length ? list.map((b) => b.id) : undefined;
@@ -59,6 +61,7 @@ export function ProjectWorkflow({
     ...saved,
     review: idsOf(reviewers),
     fix: only("fix"),
+    final: only("final"),
     conflicts: only("conflicts"),
   };
   const save = (next: Partial<typeof workflow>) => {
@@ -102,7 +105,10 @@ export function ProjectWorkflow({
     const lost = bots.filter((b) => workersAt(id, saved).includes(b.id));
     const reason = lost.flatMap((b) => misfit(id, b) ?? []).join(" ");
     if (reason) return <p className="waiting">{reason}</p>;
-    if (id === "review" && !bots.some((b) => jobs.includes(b.job)))
+    if (
+      (id === "review" || id === "final") &&
+      !bots.some((b) => jobs.includes(b.job))
+    )
       return (
         <MissingBot
           job={jobs[0]}
@@ -178,6 +184,7 @@ export function ProjectWorkflow({
         }}
       >
         <b>{title}</b>
+        {id === "final" && <p>{stepNames.final}</p>}
         <div className="slot">
           {here.map((bot) =>
             several ? (
@@ -263,6 +270,8 @@ export function ProjectWorkflow({
           {jobNames(jobs)}.
           {several &&
             " They start together, or in groups when there is not enough room, and Ducky waits for all of them."}
+          {id === "final" &&
+            " It reads the task, the changes, CI and every comment, and changes nothing. Then it answers Merge, Send back or Ask you."}
         </small>
         {/* Any other bot gets this answer. */}
         {full && !refused && (
@@ -293,8 +302,9 @@ export function ProjectWorkflow({
           <span>
             <b>Use this workflow</b>
             <small>
-              When this is off, no bot starts by itself after another one, and
-              none fixes conflicts, also for a task that already started.
+              When this is off, no bot starts by itself after another one, none
+              fixes conflicts, and Ducky merges nothing, also for a task that
+              already started.
             </small>
           </span>
         </label>
@@ -333,9 +343,9 @@ export function ProjectWorkflow({
               </small>
             </li>
             {triggers.filter((t) => t.id !== "conflicts").map(slotOf)}
-            <li className="panel">
-              <b>The task is ready for you</b>
-              <small>Ducky never starts a second round and never merges.</small>
+            <li className="panel trigger">
+              <b>The work is finished</b>
+              <WhoMerges project={project} checked={!!workflow.final} />
             </li>
           </ol>
           <div className="any-time">

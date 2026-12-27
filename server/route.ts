@@ -1,4 +1,4 @@
-import { type Access, type Lead } from "./access.ts";
+import { type Access, type CheckKey, type Lead } from "./access.ts";
 import { type Context } from "./context.ts";
 
 // What Ducky answers, as JSON.
@@ -25,6 +25,8 @@ export interface Call {
   device?: { id: string; token: string };
   // The conversation that asks. Only for its own route.
   lead?: Lead;
+  // The final check whose agent asks. Only for its own route.
+  check?: CheckKey;
   userAgent?: string;
   // Keeps the caller signed in with this token.
   remember(token: string): void;

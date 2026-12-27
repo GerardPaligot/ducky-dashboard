@@ -48,6 +48,11 @@ test("The key opens only the state of its project and a proposal", async (t) => 
       page,
       sample,
     );
+    // It takes a key too, but only the one of a final check.
+    if (path === "/api/check") {
+      assert.equal(status, 401);
+      continue;
+    }
     assert.equal(status, 403, method + " " + path);
     assert.match(body.error, /^This key can only read its project/);
   }

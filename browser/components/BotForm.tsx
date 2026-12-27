@@ -7,6 +7,7 @@ import { pictures, nameLimit, type Bot } from "../../shared/schema/bots.ts";
 import { instructionLimit } from "../../shared/schema/launch.ts";
 import {
   canPost,
+  internalJobs,
   profileOf,
   profiles,
   type ProfileId,
@@ -32,8 +33,7 @@ export function BotForm({
   project,
   bot,
   job: firstJob = "auto",
-  // The findings of a review always go to their author, never to a new bot.
-  jobs = profiles.map((p) => p.id).filter((id) => id !== "findings-fixer"),
+  jobs = profiles.map((p) => p.id).filter((id) => !internalJobs.includes(id)),
   saved,
   cancel,
 }: {

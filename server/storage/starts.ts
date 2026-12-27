@@ -1,6 +1,7 @@
 import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 import { pathToFileURL } from "node:url";
 import { z } from "zod";
+import { checkLaunches } from "../../shared/final.ts";
 import { assignment, type NextSteps } from "../../shared/schema/launch.ts";
 import { plan, type Plan, type PlanState } from "../../shared/schema/plans.ts";
 import { publication } from "../../shared/schema/publish.ts";
@@ -39,7 +40,8 @@ const liveRuns = (db: DatabaseSync): Run[] =>
         .all()
         .map((row) => run.parse(recordOf(row)))
         .filter(
-          ({ next, state }) => state.kind !== "ready" || !!next.conflicts,
+          ({ next, state }) =>
+            state.kind !== "ready" || !!next.conflicts || !!next.final,
         );
 
 const plansOf = (db: DatabaseSync): Plan[] =>
@@ -161,6 +163,35 @@ function holdRuns(db: DatabaseSync, runs: Run[]) {
   }
 }
 
+// Who merges stays only where the replaced database says exactly the same. Elsewhere the
+// owner can have taken it back since the copy, so Ducky merges nothing until the owner
+// allows it again.
+function settleMerging(db: DatabaseSync, theirs?: DatabaseSync) {
+  if (!has(db, "merging")) return;
+  const same =
+    theirs && has(theirs, "merging")
+      ? theirs
+          .prepare("SELECT record FROM merging")
+          .all()
+          .map((row) => row.record)
+      : [];
+  db.prepare(
+    `UPDATE merging SET record=json_remove(json_set(record, '$.by', 'you'), '$.since')
+      WHERE record NOT IN (SELECT value FROM json_each(?))`,
+  ).run(JSON.stringify(same));
+}
+
+// Each final check waits until the owner resumed its workflow, because its answer can be
+// from before the copy.
+function holdFinal(db: DatabaseSync, theirs?: DatabaseSync) {
+  settleMerging(db, theirs);
+  for (const { id, next, unsure = [] } of liveRuns(db))
+    if (next.final && !unsure.includes("final"))
+      db.prepare(
+        "UPDATE workflowRuns SET record=json_set(record, '$.unsure', json(?)) WHERE id=?",
+      ).run(JSON.stringify([...unsure, "final"]), id);
+}
+
 // Nothing tells what started since the copy.
 function hold(db: DatabaseSync) {
   const runs = liveRuns(db);
@@ -209,6 +240,8 @@ function compare(db: DatabaseSync, theirs: DatabaseSync, tried: boolean) {
   ]);
   const steps = [
     ...runs.map(({ id, next }) => idsOf(id, next)),
+    // Only the replaced database knows the checks since the copy.
+    ...runs.map((r) => (r.next.final ? checkLaunches(findRun(r.id) ?? r) : [])),
     ...plans.map(({ id, request }) => idsOf(id, request.workflow)),
     ...launches.map((l) => idsOf(l.requestId, l.workflow)),
   ].flat();
@@ -311,13 +344,20 @@ export function settleStarts(copy: string, replaced: string, tried: boolean) {
       const theirs = new DatabaseSync(file, { timeout: 5000 });
       try {
         compare(db, theirs, tried);
+        holdFinal(db, theirs);
       } finally {
         theirs.close();
       }
     },
-    () => hold(db),
+    () => {
+      hold(db);
+      holdFinal(db);
+    },
     // Even the copy is not clear.
-    () => pause(db),
+    () => {
+      pause(db);
+      settleMerging(db);
+    },
   ];
   try {
     for (const attempt of attempts) {

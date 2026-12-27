@@ -12,10 +12,15 @@ export type Access =
   | { only: "newcomer" }
   // Only the conversation that leads a project, on this Mac. Its key takes the place of
   // the page token, and opens nothing else.
-  | { only: "lead" };
+  | { only: "lead" }
+  // Only the agent of a final check, on this Mac, in the same way.
+  | { only: "check" };
 
 // The project of the conversation that a key belongs to.
 export type Lead = { chatId: string; projectId: string };
+
+// The final check that a key belongs to.
+export type CheckKey = { runId: string; requestId: string };
 
 // The __Host- prefix stops other sites on the same domain from setting it.
 const deviceCookie = "__Host-ducky";
@@ -40,6 +45,8 @@ export interface Gate {
   findDevice(token: string): string | undefined;
   // The conversation that has this key.
   findLead(key: string): Lead | undefined;
+  // The final check that has this key.
+  findCheck(key: string): CheckKey | undefined;
   routes: Route[];
 }
 
@@ -50,6 +57,7 @@ export interface Admitted {
   params: Record<string, string>;
   device?: { id: string; token: string };
   lead?: Lead;
+  check?: CheckKey;
   value: unknown;
 }
 
@@ -64,7 +72,7 @@ const longestFromNewcomer = 131_072;
 // Every check of a request happens here, before its route runs.
 export async function admit(
   req: IncomingMessage,
-  { publicOrigin, csrf, findDevice, findLead, routes }: Gate,
+  { publicOrigin, csrf, findDevice, findLead, findCheck, routes }: Gate,
 ): Promise<Admitted | Answer> {
   const origin = publicOrigin ?? "http://127.0.0.1:" + req.socket.localPort;
   if (
@@ -94,16 +102,19 @@ export async function admit(
       device = { id, token };
     }
     if (access?.only === "mac") return refuse(403, access.refusal);
-    if (access?.only === "lead")
+    if (access?.only === "lead" || access?.only === "check")
       return refuse(403, "This address only works on your Mac.");
   }
   const key = /^Bearer (\S+)$/i.exec(req.headers.authorization ?? "")?.[1];
   const leads = access?.only === "lead";
+  const checks = access?.only === "check";
   // Whatever else the request has, such as the page token.
-  if (key && !leads)
+  if (key && !leads && !checks)
     return refuse(
       403,
-      "This key can only read its project and send a plan. Only the owner can do the rest, on the page.",
+      findCheck(key)
+        ? "This key can only read its final check and answer it. Only the owner can do the rest, on the page."
+        : "This key can only read its project and send a plan. Only the owner can do the rest, on the page.",
     );
   const lead = leads && key ? findLead(key) : undefined;
   if (leads && !lead)
@@ -111,13 +122,21 @@ export async function admit(
       401,
       "This key is not valid any more. The owner can start a new conversation on the page of the project.",
     );
-  const exists = publicOrigin || !access || access.only === "mac" || leads;
+  const check = checks && key ? findCheck(key) : undefined;
+  if (checks && !check)
+    return refuse(
+      401,
+      "This key is not valid any more. This check is over, so stop here.",
+    );
+  const exists =
+    publicOrigin || !access || access.only === "mac" || leads || checks;
   const { route, params = {} } = (exists && match) || {};
   if (req.method !== "GET" && !route) return refuse(405, "Method not allowed.");
   if (route?.method !== "POST")
-    return { url, route, params, device, lead, value: undefined };
+    return { url, route, params, device, lead, check, value: undefined };
   if (
     !lead &&
+    !check &&
     (req.headers.origin !== origin ||
       (access?.only !== "newcomer" && req.headers["x-ducky-token"] !== csrf))
   )
@@ -133,7 +152,7 @@ export async function admit(
     if (body.length > longest) return refuse(413, "Shorten the instruction.");
   }
   try {
-    return { url, route, params, device, lead, value: JSON.parse(body) };
+    return { url, route, params, device, lead, check, value: JSON.parse(body) };
   } catch {
     return refuse(400, "Invalid JSON.");
   }

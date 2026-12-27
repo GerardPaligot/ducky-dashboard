@@ -16,6 +16,7 @@ import {
   blanks,
   botsAt,
   canFollow,
+  mergesItself,
   stepNames,
   stepsAfter,
   workflowOf,
@@ -25,6 +26,7 @@ import {
   reviewsArchitecture,
 } from "../../shared/architecture.ts";
 import { fileBlank, opinionBlank } from "../../shared/designs.ts";
+import { checkBlanks, sendBacks } from "../../shared/final.ts";
 import { worktreeBlank } from "../../shared/launch.ts";
 import { read } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
@@ -73,6 +75,13 @@ export function useNextSteps(
   const wanted = reviewers.filter(
     ({ id, job }) => chosen[id] ?? (designed || !reviewsArchitecture(job)),
   );
+  const checker = workflow && botsAt("final", workflow, bots).at(0);
+  const [checked, setChecked] = useState(
+    !planned?.workflow || !!planned.workflow.final,
+  );
+  const [byYou, setByYou] = useState(!!planned?.workflow?.final?.byYou);
+  // Whether Ducky can merge this task by itself.
+  const byDucky = checked && !!project && mergesItself(project.sourceId, data);
   // Who is there only because of the design.
   const withDesign = !designed
     ? []
@@ -109,6 +118,7 @@ export function useNextSteps(
               wanted.map(({ id }) => [id, reviewId(id)]),
             ),
             withDesign: withDesign.map(({ id }) => id),
+            final: checked ? { byYou: byDucky && byYou } : undefined,
           },
         })
       : undefined;
@@ -127,6 +137,14 @@ export function useNextSteps(
     reviewers,
     wanted,
     want: (id: string, on: boolean) => choose((old) => ({ ...old, [id]: on })),
+    // Who does the final check, if the project has one, and whether this task wants it.
+    checker,
+    checked,
+    setChecked,
+    byDucky,
+    // The owner merges this task, although Ducky could.
+    byYou,
+    setByYou,
     withDesign,
     // Who does not review, because there is no design.
     withoutDesign: designed
@@ -144,7 +162,7 @@ export function useNextSteps(
 
 // The steps after the code, with the exact prompt of each one.
 export function StepList({
-  steps: { open, review, fix, conflicts },
+  steps: { open, review, fix, final, conflicts },
 }: {
   steps: NextSteps;
 }) {
@@ -156,7 +174,17 @@ export function StepList({
     ...(fix
       ? [{ id: "fix", by: fix.bot?.id ?? author, prompt: fix.prompt } as const]
       : []),
+    ...(final
+      ? [
+          {
+            id: "final",
+            by: final.check.bot?.id,
+            prompt: final.check.prompt,
+          } as const,
+        ]
+      : []),
   ] as const;
+  const back = sentBack(final);
   return (
     <>
       <ol className="next-steps" aria-label="Next steps">
@@ -164,7 +192,29 @@ export function StepList({
           <Step key={step.id + step.by} {...step} />
         ))}
       </ol>
-      <small>Then the task is ready for you.</small>
+      <small>
+        {!final
+          ? "Then the task is ready for you."
+          : final.byYou
+            ? "Then you merge this one yourself."
+            : "Then you merge, or Ducky does if the project allows it."}
+      </small>
+      {back.length > 0 && (
+        <>
+          <h4 className="any-time">If the final check sends it back</h4>
+          <ul
+            className="next-steps"
+            aria-label="If the final check sends it back"
+          >
+            {back.map(({ id, name, by, prompt }) => (
+              <Step key={id} id="final" name={name} by={by} prompt={prompt} />
+            ))}
+          </ul>
+          <small>
+            At most {sendBacks} times. After that, the final check asks you.
+          </small>
+        </>
+      )}
       {conflicts && (
         <>
           <h4 className="any-time">If it gets conflicts</h4>
@@ -182,25 +232,52 @@ export function StepList({
         </>
       )}
       <Added
-        prompts={[...list, conflicts].flatMap((step) => step?.prompt ?? [])}
+        prompts={[...list, ...back, conflicts].flatMap(
+          (step) => step?.prompt ?? [],
+        )}
       />
     </>
   );
 }
 
+// Who can get the work back from the final check, and with which prompt. The author
+// also gets what the owner answers.
+export const sentBack = (final: NextSteps["final"]) =>
+  !final
+    ? []
+    : (
+        [
+          ["findings", "Fix what is missing", final.findings],
+          ["ci", "Fix CI", final.ci],
+          [
+            "author",
+            final.findings && final.ci
+              ? "Do what you answer"
+              : "Finish the work",
+            final.author,
+          ],
+        ] as const
+      ).flatMap(([id, name, step]) =>
+        step
+          ? { id, name, by: step.bot?.id ?? author, prompt: step.prompt }
+          : [],
+      );
+
 function Step({
   id,
+  name = stepNames[id],
   by,
   prompt,
 }: {
   id: StepId;
+  name?: string;
   by?: string;
   // Absent when the owner does it.
   prompt?: string;
 }) {
   return (
     <li>
-      <b>{stepNames[id]}</b>
+      <b>{name}</b>
       <span className="muted">
         <StepBot by={by} />
         {!prompt && ", with Open PR"}
@@ -227,6 +304,9 @@ const filled: Record<string, string> = {
   [blanks.prNumber]: "the number of the pull request",
   [blanks.revision]: "its commit",
   [blanks.findings]: "the findings",
+  [checkBlanks.missing]: "what the final check or you found missing",
+  [checkBlanks.address]: "the address of Ducky",
+  [checkBlanks.key]: "the key of this check",
   [worktreeBlank]: "whether the worktree of a reviewer is new or shared",
 };
 

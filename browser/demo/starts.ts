@@ -4,9 +4,9 @@ import { type Assignment } from "../../shared/schema/launch.ts";
 import { type Queue } from "../../shared/schema/limits.ts";
 import { type Plan, type PlanState } from "../../shared/schema/plans.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { type ShownRun } from "../../shared/schema/workflows.ts";
 import { ago } from "./data/basics.ts";
 import { startAgent } from "./routes/launch.ts";
+import { withRun } from "./runs.ts";
 
 // A start that is ready, but for a place.
 type Ready = { id: string; projectId: string; queue: Queue };
@@ -71,18 +71,6 @@ const withPlan = (data: Snapshot, id: string, state: PlanState): Snapshot => ({
   plans: {
     ...data.plans!,
     list: data.plans!.list.map((p) => (p.id === id ? { ...p, state } : p)),
-  },
-});
-
-const withRun = (
-  data: Snapshot,
-  id: string,
-  change: (run: ShownRun) => ShownRun,
-): Snapshot => ({
-  ...data,
-  workflows: {
-    ...data.workflows!,
-    runs: data.workflows!.runs.map((r) => (r.id === id ? change(r) : r)),
   },
 });
 

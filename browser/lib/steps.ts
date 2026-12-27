@@ -63,8 +63,9 @@ export const waitsUntil = (after: After, names: Names) =>
 export const startsWhen = (after: After, names: Names) =>
   after.length ? `Starts when ${waitsUntil(after, names)}` : "Starts at once";
 
-// The steps that wait for a merge, which only the owner can do.
-export function mergeNote(steps: ShownStep[], names: Names) {
+// The steps that wait for a merge, and who does it. `byDucky` when the project lets
+// Ducky merge after the final check.
+export function mergeNote(steps: ShownStep[], names: Names, byDucky = false) {
   const waiting = steps.filter(
     (s) =>
       !hasStarted(s.state) &&
@@ -76,7 +77,10 @@ export function mergeNote(steps: ShownStep[], names: Names) {
   const own = steps.map((s) => s.key).filter((key) => merged.has(key));
   const first = [...new Set([...own, ...merged])].map(names);
   const subject = listed(waiting.map((s) => names(s.key)));
-  return `${subject[0].toUpperCase()}${subject.slice(1)} ${waiting.length > 1 ? "wait" : "waits"} until you merge the pull request of ${listed(first)}. Only you can merge.`;
+  const waits = `${subject[0].toUpperCase()}${subject.slice(1)} ${waiting.length > 1 ? "wait" : "waits"}`;
+  return byDucky
+    ? `${waits} for the merge of the pull request of ${listed(first)}. Ducky merges after the final check, or asks you.`
+    : `${waits} until you merge the pull request of ${listed(first)}. Only you can merge.`;
 }
 
 // Why the owner cannot approve it as it is.

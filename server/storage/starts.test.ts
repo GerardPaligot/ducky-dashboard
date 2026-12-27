@@ -7,7 +7,19 @@ import {
   uuid,
   world,
   type World,
+  reasonOf,
 } from "../workflows.fixture.ts";
+import {
+  answer,
+  ask,
+  checkers,
+  checking,
+  lastState,
+  merge,
+  pushes,
+  verdictOf,
+  written,
+} from "../final.fixture.ts";
 import assert from "node:assert/strict";
 import {
   closeSync,
@@ -485,4 +497,80 @@ test("A second restore keeps why Ducky paused the planned starts", async (t) => 
   assert.match(before.reason!, /restored from a copy/);
   await goBack(w);
   assert.deepEqual(await paused(), { ...before, paused: true });
+});
+
+test("After a restore, Ducky merges what was checked only once the owner resumes it", async (t) => {
+  const w = await checking(t);
+  await answer(w, merge);
+  backUp(w.dbPath, copy);
+  await goBack(w);
+  await check(w);
+  assert.deepEqual(w.state.merges, []);
+  assert.equal(await w.at(), "stopped final");
+  assert.match(await reasonOf(w), /restored/);
+  assert.equal((await resume(w)).status, 200);
+  await check(w);
+  assert.equal(w.state.merges.length, 1);
+});
+
+for (const [name, change] of [
+  [
+    "took it back",
+    (w: World) =>
+      w.sql(
+        "UPDATE merging SET record=json_remove(json_set(record, '$.by', 'you'), '$.since')",
+      ),
+  ],
+  ["cannot be asked", (w: World) => writeFileSync(w.dbPath, "damaged")],
+] as const)
+  test(`After a restore, the owner merges if the replaced database ${name}`, async (t) => {
+    const w = await checking(t);
+    await answer(w, merge);
+    backUp(w.dbPath, copy);
+    await goBack(w, () => change(w));
+    await check(w);
+    const [{ by, since }] = (await w.read()).workflows!.merging!;
+    assert.deepEqual([by, since], ["you", undefined]);
+    assert.equal(await w.at(), "ready");
+    assert.match(await lastState(w), /^merge/);
+    // Also for a commit that nobody checked.
+    pushes(w);
+    w.state.listed = true;
+    await check(w);
+    assert.equal(checkers(w).length, 1);
+    assert.equal(await w.at(), "stopped final");
+    assert.equal((await resume(w)).status, 200);
+    // Without the replaced database, these are paused too.
+    await pause(w, false);
+    await check(w);
+    assert.equal(checkers(w).length, 2);
+    assert.deepEqual(w.state.merges, []);
+  });
+
+test("The owner can ask for another check after a restore, without Resume", async (t) => {
+  const w = await checking(t);
+  await w.post("workflows", {
+    ...{ type: "merging", sourceId: w.root, by: "you" },
+  });
+  await answer(w, merge);
+  backUp(w.dbPath, copy);
+  await goBack(w);
+  await check(w);
+  const { id, checks } = await w.run();
+  const [{ requestId }] = checks!;
+  await w.post("workflows", { type: "recheck", id, check: requestId });
+  await check(w);
+  assert.equal(checkers(w).length, 2);
+});
+
+test("A check that started since the copy never starts again", async (t) => {
+  const w = await written(t);
+  backUp(w.dbPath, copy);
+  await w.observe();
+  assert.equal(checkers(w).length, 1);
+  await goBack(w);
+  await check(w);
+  assert.equal(checkers(w).length, 1);
+  // Its answer comes too late, because its key is not in the copy.
+  assert.equal((await ask(w, verdictOf(w, merge))).status, 401);
 });
