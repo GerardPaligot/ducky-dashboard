@@ -2,7 +2,12 @@ import { checkPath } from "../../shared/final.ts";
 import { verdict } from "../../shared/schema/checks.ts";
 import { type Access } from "../access.ts";
 import { type Routes } from "../route.ts";
-import { describeCheck, howToAnswer, receiveVerdict } from "../verdicts.ts";
+import {
+  describeCheck,
+  howToAnswer,
+  receiveVerdict,
+  showImage,
+} from "../verdicts.ts";
 
 const access: Access = { only: "check" };
 
@@ -14,6 +19,13 @@ export const check: Routes = (ducky) => [
     path: checkPath,
     access,
     answer: ({ check }) => describeCheck(ducky, check!),
+  },
+  // The owner asked that a check can use the images of the test.
+  {
+    method: "GET",
+    path: checkPath + "/screenshots/:id",
+    access,
+    answer: ({ check, params }) => showImage(ducky, check!, params.id),
   },
   {
     method: "POST",

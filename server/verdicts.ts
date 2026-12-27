@@ -1,15 +1,24 @@
 // What the agent of a final check reads, and its one answer.
-import { checkState, lastCheck, repairGoal } from "../shared/final.ts";
+import {
+  checkPath,
+  checkState,
+  lastCheck,
+  repairGoal,
+} from "../shared/final.ts";
 import {
   reasonLimit,
   type Check,
   type Verdict,
 } from "../shared/schema/checks.ts";
+import {
+  type Screenshot,
+  type Screenshots,
+} from "../shared/schema/screenshots.ts";
 import { type Run } from "../shared/schema/workflows.ts";
 import { type CheckKey } from "./access.ts";
 import { type Context } from "./context.ts";
 import { hashOf, withoutAddresses } from "./leads.ts";
-import { ok, refuse, type Answer } from "./route.ts";
+import { ok, refuse, type Answer, type Picture } from "./route.ts";
 import { type Stores } from "./storage/index.ts";
 
 // The check that this key belongs to, as long as it is the last one of its workflow.
@@ -130,12 +139,55 @@ const earlier = ({ head, answer, events }: Check) => ({
   })),
 });
 
+const imagesPath = checkPath + "/screenshots/";
+
+// The images of its pull request, at addresses that its key opens.
+function describeImages(
+  { address, screenshots }: Context,
+  url: string,
+  head: string,
+) {
+  let record: Screenshots | undefined;
+  try {
+    record = screenshots.of(url)?.record;
+  } catch {
+    // The check goes on without them.
+  }
+  if (!record?.pairs.length) return;
+  const { commit, note, pairs } = record;
+  const at = (image?: Screenshot) =>
+    image && address() + imagesPath + image.src.split("/").at(-1);
+  return {
+    ...{ commit, ofThisCommit: commit === head, note },
+    pairs: pairs.map(({ before, after, ...pair }) => ({
+      ...pair,
+      ...{ before: at(before), after: at(after) },
+    })),
+  };
+}
+
+// One image, for the check of its pull request only.
+export async function showImage(
+  ducky: Context,
+  key: CheckKey,
+  id: string,
+): Promise<Answer | Picture> {
+  if (!waitingFor(ducky, key) || !(await isAlive(ducky, key))) return over();
+  const url = waitingFor(ducky, key)?.run.pull?.url;
+  const image = ducky.screenshots.image(id);
+  return url && image?.url === url.toLowerCase()
+    ? image
+    : refuse(404, "This check has no such image.");
+}
+
 export async function describeCheck(
   ducky: Context,
   key: CheckKey,
 ): Promise<Answer> {
   if (!waitingFor(ducky, key) || !(await isAlive(ducky, key))) return over();
   const { projects, services } = ducky;
+  // The test can have ended just before.
+  await ducky.images.collect(await ducky.directory()).catch(() => {});
   const { run, check } = waitingFor(ducky, key) ?? {};
   const project = projects.list().find((p) => p.id === run?.projectId);
   if (!run?.pull || !check || !project) return over();
@@ -171,6 +223,7 @@ export async function describeCheck(
           .map((c) => c.name),
         ...{ openComments: pr?.unresolved, conflicts: pr?.conflicts },
       },
+      screenshots: describeImages(ducky, url, check.head),
       reviewedCommit:
         lastReview?.revision ?? "No reviewer of the workflow read it.",
       earlierAnswers: run.checks!.slice(0, -1).map(earlier),

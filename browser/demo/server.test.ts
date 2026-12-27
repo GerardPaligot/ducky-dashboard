@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { createDucky } from "../../server/server.ts";
 import { checkPath } from "../../shared/final.ts";
 import { leadPath } from "../../shared/chat.ts";
+import { screenshotPath } from "../../shared/screenshots.ts";
 import { answer, routes } from "./server.ts";
 import { change } from "./state.ts";
 
@@ -21,9 +22,13 @@ test("the demo answers the same requests as the server", () => {
     list.map(({ method, path }) => method + " " + path).sort();
   const ducky = createDucky(fakeServices);
   assert.ok(ducky.routes.length > 1);
-  // Only an agent asks these ones, never the page.
+  // Only an agent asks the first ones, never the page. The browser loads an image from the
+  // address in the snapshot, and those of the demo are its own.
   const ofPage = ducky.routes.filter(
-    (r) => r.path !== leadPath && r.path !== checkPath,
+    (r) =>
+      r.path !== leadPath &&
+      !r.path.startsWith(checkPath) &&
+      !r.path.startsWith(screenshotPath),
   );
   assert.deepEqual(names(routes), names(ofPage));
 });
