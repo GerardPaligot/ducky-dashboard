@@ -12,6 +12,7 @@ import { projects, sources } from "./data/projects.ts";
 import { prs } from "./data/pulls.ts";
 import { screenshots } from "./data/screenshots.ts";
 import { tasks } from "./data/tasks.ts";
+import * as team from "./data/team.ts";
 import { agents as conversations } from "./data/chats.ts";
 import * as drawn from "./data/designs.ts";
 import * as plants from "./data/roadmaps.ts";
@@ -39,11 +40,20 @@ let data: Snapshot = {
     ...plants.assignments,
     ...checked.assignments,
   ],
-  bots: [...bots, ...recipes.bots, ...plants.bots, ...checked.bots],
+  bots: [
+    ...bots,
+    ...recipes.bots,
+    ...plants.bots,
+    ...checked.bots,
+    ...team.bots,
+  ],
   errors: {},
   health,
   issues,
-  limits: recipes.limits,
+  limits: {
+    ...recipes.limits,
+    projects: [...recipes.limits.projects, team.limits],
+  },
   plans: { ...plans!, list: [...plans!.list, ...planned.plans] },
   projects: [...projects, recipes.project, plants.project],
   prs: [...prs, ...recipes.prs, ...planned.prs, ...plants.prs, ...checked.prs],
@@ -60,10 +70,10 @@ let data: Snapshot = {
     ...checked.tasks,
   ],
   workflows: {
-    saved: [...recipes.workflows.saved, checked.workflow],
+    saved: [...recipes.workflows.saved, checked.workflow, team.workflow],
     runs: [...recipes.workflows.runs, drawn.run, ...checked.runs],
     merging: [checked.merging],
-    rules: recipes.workflows.rules,
+    rules: [...(recipes.workflows.rules ?? []), ...team.rules],
   },
 };
 

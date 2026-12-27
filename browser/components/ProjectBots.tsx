@@ -1,12 +1,15 @@
-import { ChevronRight, Plus } from "lucide-react";
+import { ChevronRight, CopyPlus, Plus, Users } from "lucide-react";
 import { useState } from "react";
 import { botsOf } from "../../shared/bots.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
 import { canReview, type KindId } from "../../shared/schema/kinds.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
+import { teamId } from "../../shared/schema/team.ts";
+import { offered } from "../../shared/team.ts";
 import { firstLook, useBotChange } from "../lib/bots.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { setupFor } from "../lib/setup.ts";
+import { isTeam } from "../lib/team.ts";
 import { toolsOf } from "../lib/work.ts";
 import { AgentFields, SetupLine, useAgentChoice } from "./AgentFields.tsx";
 import { detailsOf } from "./BotChoice.tsx";
@@ -19,7 +22,11 @@ import { firstOrchestrator } from "./OrchestratorSelect.tsx";
 
 export function ProjectBots({ project }: { project: DuckyProject }) {
   const { data, show } = useDucky();
-  const bots = botsOf(data.bots, project.sourceId);
+  const { sourceId } = project;
+  const bots = botsOf(data.bots, sourceId);
+  const inTeam = isTeam(project);
+  const ofTeam = inTeam ? [] : offered(teamId, sourceId, data);
+  const addTeam = () => show({ kind: "addTeam", project });
   return (
     <section>
       <h2>
@@ -33,6 +40,28 @@ export function ProjectBots({ project }: { project: DuckyProject }) {
         </button>
       </h2>
       <p className="muted">{concurrency}</p>
+      {!inTeam && bots.length > 0 && (
+        <div className="team-actions">
+          <button
+            className="secondary"
+            onClick={() =>
+              show({
+                kind: "asTeam",
+                source: { id: sourceId, name: project.name },
+              })
+            }
+          >
+            <CopyPlus />
+            Use as my team
+          </button>
+          {ofTeam.length > 0 && (
+            <button className="secondary" onClick={addTeam}>
+              <Users />
+              Add my team
+            </button>
+          )}
+        </div>
+      )}
       <MergedBots project={project} bots={bots} />
       {bots.length ? (
         <div className="panel">
@@ -57,7 +86,21 @@ export function ProjectBots({ project }: { project: DuckyProject }) {
           ))}
         </div>
       ) : (
-        <SuggestedBots project={project} />
+        <>
+          {ofTeam.length > 0 && (
+            <div className="panel add-team">
+              <p>
+                Start with a copy of your usual bots and workflow:{" "}
+                {new Intl.ListFormat("en").format(ofTeam.map((b) => b.name))}.
+              </p>
+              <button className="primary" onClick={addTeam}>
+                <Users />
+                Add my team
+              </button>
+            </div>
+          )}
+          <SuggestedBots project={project} />
+        </>
       )}
     </section>
   );

@@ -13,6 +13,9 @@ export function dueIn(count: number) {
 // A commit whose ID starts like this.
 export const commitId = (start: string) => start.padEnd(40, "0");
 
+// The GitHub account of the owner.
+export const owner = "sample-owner";
+
 export const repository = "example/android";
 
 export const pullUrl = (number: number) =>

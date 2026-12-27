@@ -1,13 +1,18 @@
 import { useQuery } from "@tanstack/react-query";
 import { CircleCheck, ListChecks } from "lucide-react";
-import { useRef, useState, type ReactNode, type Ref } from "react";
+import { useRef, useState } from "react";
 import { z } from "zod";
+import { Choice } from "./Choice.tsx";
+import { CopyAlerts } from "./CopiedBots.tsx";
 import {
   OrchestratorSelect,
   firstOrchestrator,
 } from "./OrchestratorSelect.tsx";
+import { TeamLine, useTeamLine } from "./TeamLine.tsx";
 import { read, Refused } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
+import { type Places } from "../lib/team.ts";
+import { type Adding } from "../panels/AddProject.tsx";
 import { useSettled } from "../lib/settled.ts";
 import { type FolderCheck } from "../../shared/schema/folders.ts";
 import { workspaceTitle } from "../../shared/schema/projects.ts";
@@ -40,45 +45,6 @@ const moves = {
 
 type Place = "main" | "new" | "existing";
 
-// One choice of the summary. Its options are open when Ducky cannot choose alone, or
-// when the owner asks.
-function Choice({
-  name,
-  text,
-  open,
-  change,
-  changeRef,
-  children,
-}: {
-  name: string;
-  text: ReactNode;
-  open?: boolean;
-  change: () => void;
-  changeRef?: Ref<HTMLButtonElement>;
-  children?: ReactNode;
-}) {
-  return (
-    <div className="choice" role="group" aria-label={name}>
-      <div className="line">
-        <div>
-          <div className="label">{name}</div>
-          {text}
-        </div>
-        <button
-          ref={changeRef}
-          className="secondary"
-          aria-label={"Change " + name.toLowerCase()}
-          aria-expanded={open}
-          onClick={change}
-        >
-          Change
-        </button>
-      </div>
-      {open && children}
-    </div>
-  );
-}
-
 // What Ducky will do with a folder that it checked. A new check of the same folder
 // changes no choice.
 export function AddProjectChoices({
@@ -86,7 +52,10 @@ export function AddProjectChoices({
   arrive,
   busy,
   failure,
+  held,
+  landed,
   onChange,
+  onDone,
   onLeave,
   onSubmit,
 }: {
@@ -94,10 +63,15 @@ export function AddProjectChoices({
   arrive: (step: HTMLElement | null) => void;
   busy: boolean;
   failure?: string;
+  // What was there when the form was sent, until Ducky refuses it.
+  held?: Places;
+  // The project is in Ducky, and only the copy of its bots is left.
+  landed: boolean;
   onChange: () => void;
+  onDone: () => void;
   // Returns to the list of folders.
   onLeave: () => void;
-  onSubmit: (request: object) => void;
+  onSubmit: (adding: Adding) => void;
 }) {
   const { close, data } = useDucky();
   const { added, links, repository, workspaces } = folder;
@@ -162,13 +136,19 @@ export function AddProjectChoices({
     tools?: boolean;
     tasks?: boolean;
     workspace?: boolean;
+    bots?: boolean;
   }>(added && tracker !== "none" ? { tasks: true } : {});
   const open = {
     tools: !usable.length,
     tasks: tracker === "asana" && !chosen,
     workspace: !mainFree,
+    bots: false,
     ...opened,
   };
+  const team = useTeamLine({ folder, held, failure });
+  // It stays open once the owner solved the problem.
+  if (team.copying && team.copy.stuck && !open.bots)
+    setOpened({ ...opened, bots: true });
   const toggle = (id: keyof typeof open) =>
     setOpened({ ...opened, [id]: !open[id] });
   const tasksChange = useRef<HTMLButtonElement>(null);
@@ -202,7 +182,9 @@ export function AddProjectChoices({
           ? "Enter a workspace name of 120 characters at most that does not start with a hyphen."
           : undefined;
   const silent = missing.filter((t) => t.problem);
+  const teamReady = !team.checking && (!team.copying || team.copy.ready);
   const ready =
+    teamReady &&
     !conflict &&
     !silent.length &&
     !!usable.length &&
@@ -211,7 +193,7 @@ export function AddProjectChoices({
         (place === "new"
           ? !!name.trim() && usable.includes(builder)
           : others.some((w) => w.id === workspace))
-      : tracker === "none" && (!added || adding.length > 0));
+      : tracker === "none" && (!added || adding.length > 0 || team.copying));
   function choose(next: typeof tracker) {
     setTracker(next);
     setChosen(undefined);
@@ -221,15 +203,21 @@ export function AddProjectChoices({
   }
   const submit = () => {
     setDecided(true);
+    // The check that runs after a failure must not choose again.
+    team.choose(team.start);
     onSubmit({
-      sourceId: folder.id,
-      orchestrators: adding,
-      ...(tasks && {
-        tasks,
-        ...(place === "new"
-          ? { workspaceName: name.trim(), orchestrator: builder }
-          : { workspaceId: place === "main" ? folder.id : workspace }),
-      }),
+      request: {
+        sourceId: folder.id,
+        orchestrators: adding,
+        ...(tasks && {
+          tasks,
+          ...(place === "new"
+            ? { workspaceName: name.trim(), orchestrator: builder }
+            : { workspaceId: place === "main" ? folder.id : workspace }),
+        }),
+      },
+      copy: team.copying ? team.copy.request : undefined,
+      places: data,
     });
   };
   const sourceName = (tasks: TaskSource) =>
@@ -238,9 +226,56 @@ export function AddProjectChoices({
   // Orca always shows the main checkout. Paseo needs a workspace for it.
   const opens =
     !workspaces.some((w) => w.id === folder.id) && !usable.includes("orca");
+  // The two forms below have the same keys, so what the owner chose for each bot stays
+  // when the project is added and its copy fails.
+  const teamLine = (
+    <TeamLine
+      key="team"
+      line={team}
+      tools={usable}
+      open={open.bots}
+      toggle={() => toggle("bots")}
+      onChange={onChange}
+    />
+  );
+  if (landed)
+    return (
+      <>
+        <p role="status">
+          <b>{repository}</b> is in Ducky.
+          {team.copying && !busy && " Its bots were not copied."}
+        </p>
+        <fieldset key="form" disabled={busy}>
+          {teamLine}
+          {(team.copying || team.copy.arrived) && (
+            <CopyAlerts copy={team.copy} failure={failure} onCheck={onChange} />
+          )}
+        </fieldset>
+        <div className="line mt-5">
+          {team.copying ? (
+            <>
+              <button disabled={busy} onClick={onDone}>
+                Continue without them
+              </button>
+              <button
+                className="primary"
+                disabled={busy || !teamReady}
+                onClick={submit}
+              >
+                {busy ? "Copying…" : "Try again"}
+              </button>
+            </>
+          ) : (
+            <button className="primary ml-auto" onClick={onDone}>
+              Done
+            </button>
+          )}
+        </div>
+      </>
+    );
   return (
     <>
-      <fieldset disabled={busy}>
+      <fieldset key="form" disabled={busy}>
         <Choice
           name="Repository"
           change={onLeave}
@@ -531,6 +566,7 @@ export function AddProjectChoices({
             )}
           </Choice>
         )}
+        {teamLine}
         <small className="add-note">
           It starts no agent and changes no file of the project.
         </small>
@@ -545,6 +581,7 @@ export function AddProjectChoices({
             project there.
           </p>
         ))}
+        {team.copying && <CopyAlerts copy={team.copy} onCheck={onChange} />}
         {failure && (
           <p role="alert" className="failed">
             {failure}

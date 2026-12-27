@@ -2,6 +2,7 @@ import { limitRequest } from "../../shared/schema/limits.ts";
 import { botsAt, removeFirst, workflowOf } from "../../shared/workflows.ts";
 import { notInDucky } from "../messages.ts";
 import { ok, refuse, type Routes } from "../route.ts";
+import { takesBots } from "../team.ts";
 
 export const limits: Routes = ({ bots, limits, projects, workflows }) => [
   {
@@ -12,10 +13,14 @@ export const limits: Routes = ({ bots, limits, projects, workflows }) => [
       if (!parsed.success)
         return refuse(400, "Check the limit, then save again.");
       const request = parsed.data;
-      if (request.type !== "mac" && !projects.enabled().has(request.sourceId))
+      if (
+        request.type === "project" &&
+        !projects.enabled().has(request.sourceId)
+      )
         return refuse(403, notInDucky);
       if (request.type === "reviewers") {
         const { reviewers, sourceId } = request;
+        if (!takesBots(projects, sourceId)) return refuse(403, notInDucky);
         const workflow = workflowOf(workflows.list(), sourceId);
         const chosen = botsAt("review", workflow, bots.list());
         if (chosen.length > reviewers)

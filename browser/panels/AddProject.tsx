@@ -7,14 +7,33 @@ import { client, holding } from "../lib/client.ts";
 import { read, Refused, send } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useGone } from "../lib/gone.ts";
+import { refreshAccounts } from "../lib/launch.ts";
 import { type Popup } from "../lib/popup.ts";
 import { useSaved } from "../lib/saved.ts";
+import { addedNotice, sendCopy, type Places } from "../lib/team.ts";
 import {
   folderCheck,
   type FolderCheck,
   type FolderList,
 } from "../../shared/schema/folders.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
+import { type CopyRequest } from "../../shared/schema/team.ts";
+
+// What the form sends: the project, then the bots of My team that it starts with.
+export type Adding = {
+  request: object;
+  copy?: CopyRequest;
+  places: Places;
+};
+
+// The project was added, and stays.
+class NotCopied extends Error {
+  project?: DuckyProject;
+  constructor(message: string, project?: DuckyProject) {
+    super(message);
+    this.project = project;
+  }
+}
 
 // The folder to start with, when the owner chose its project already.
 type Props = { folder?: string };
@@ -42,20 +61,40 @@ function AddProject({ folder }: Props) {
         signal,
       }),
   });
-  const mutation = useMutation<DuckyProject | undefined, Error, object>({
+  // The project that is in Ducky since a first try, without the bots that it had to get.
+  const [landed, setLanded] = useState<{ project?: DuckyProject }>();
+  function leave(project?: DuckyProject) {
+    if (gone.current) return;
+    finish();
+    go("Projects", project?.id);
+  }
+  const mutation = useMutation<DuckyProject | undefined, Error, Adding>({
     mutationKey: holding("add-project"),
-    mutationFn: async (request) =>
-      (await send("/api/projects", request)).project,
-    async onSuccess(project) {
-      await saved();
-      if (!gone.current) {
-        finish();
-        go("Projects", project?.id);
-      }
-      report(project ? "Project linked" : "Project added");
+    async mutationFn({ request, copy }) {
+      const { project } = landed ?? (await send("/api/projects", request));
+      if (copy)
+        await sendCopy(copy).catch((error) => {
+          throw new NotCopied(error.message, project);
+        });
+      return project;
     },
-    onError(error) {
-      if (gone.current) notify(error.message, true);
+    async onSuccess(project, { copy }) {
+      await saved();
+      leave(project);
+      const added = project ? "Project linked" : "Project added";
+      report(copy ? `${added}, ${addedNotice(copy)}` : added);
+    },
+    async onError(error) {
+      if (error instanceof NotCopied) {
+        setLanded({ project: error.project });
+        void refreshAccounts();
+        await saved();
+        if (gone.current)
+          notify(
+            `The project is in Ducky, but its bots were not copied. ${error.message}`,
+            true,
+          );
+      } else if (gone.current) notify(error.message, true);
       // One tool may have the folder now, so only the other one is still missing.
       return client.invalidateQueries({ queryKey: ["folder"] });
     },
@@ -91,8 +130,15 @@ function AddProject({ folder }: Props) {
           arrive={arrive}
           busy={mutation.isPending}
           failure={mutation.error?.message}
+          held={
+            mutation.isPending || mutation.isSuccess
+              ? mutation.variables.places
+              : undefined
+          }
+          landed={!!landed}
           onChange={mutation.reset}
           onLeave={() => choose()}
+          onDone={() => leave(landed?.project)}
           onSubmit={mutation.mutate}
         />
       ) : folder && chosen === folder && !check.isFetched ? (

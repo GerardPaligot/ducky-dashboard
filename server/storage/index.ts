@@ -17,6 +17,7 @@ import { openRemovals } from "./removals.ts";
 import { openRoadmaps } from "./roadmaps.ts";
 import { openScreenshots } from "./screenshots.ts";
 import { openStars } from "./stars.ts";
+import { openTeam } from "./team.ts";
 import { openTools } from "./tools.ts";
 import { openWorkflows } from "./workflows.ts";
 
@@ -44,6 +45,7 @@ export function openStores(dbPath?: string) {
     roadmaps: openRoadmaps(path),
     screenshots: openScreenshots(dbPath),
     stars: openStars(path),
+    team: openTeam(path),
     tools: openTools(path),
     workflows: openWorkflows(path),
   };

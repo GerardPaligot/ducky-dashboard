@@ -44,7 +44,9 @@ import { type PR } from "../../shared/schema/pulls.ts";
 import { type ShownRoadmap } from "../../shared/schema/roadmaps.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
+import { teamId } from "../../shared/schema/team.ts";
 import {
+  orchestratorId,
   orchestratorNames,
   type OrchestratorId,
 } from "../../shared/schema/tools.ts";
@@ -535,7 +537,15 @@ export const checkoutOf = (data: Snapshot) =>
   data.sources?.find((p) => p.canStart);
 
 // The tools that know a checkout and are answering. None while Git cannot read it.
-export function toolsOf(data: Snapshot, sourceId?: string) {
+export function toolsOf(data: Snapshot, sourceId?: string): OrchestratorId[] {
+  // My team is in no tool. It takes those that a project can use now.
+  if (sourceId === teamId) {
+    const { errors, sources = [] } = data;
+    const used = sources.flatMap((s) => toolsOf(data, s.id));
+    return orchestratorId.options.filter(
+      (id) => !errors[id] && (!sources.length || used.includes(id)),
+    );
+  }
   const source = data.sources?.find((p) => p.id === sourceId);
   return !source || source.outage?.blocked ? [] : source.orchestrators;
 }

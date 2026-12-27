@@ -26,6 +26,7 @@ import {
 } from "../../shared/workflows.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useLimitChange } from "../lib/limits.ts";
+import { isTeam } from "../lib/team.ts";
 import { useWorkflowChange } from "../lib/workflows.ts";
 import { detailsOf, MissingBot } from "./BotChoice.tsx";
 import { BotTag } from "./BotTag.tsx";
@@ -43,6 +44,7 @@ export function ProjectWorkflow({
 }) {
   const { data, show } = useDucky();
   const { sourceId } = project;
+  const inTeam = isTeam(project);
   const bots = botsOf(data.bots, sourceId);
   const { act, error, saving } = useWorkflowChange();
   const limiting = useLimitChange();
@@ -115,6 +117,7 @@ export function ProjectWorkflow({
       return (
         <MissingBot
           uses={uses}
+          place={inTeam ? project.name : undefined}
           create={() =>
             show({
               kind: "editBot",
@@ -345,16 +348,17 @@ export function ProjectWorkflow({
           <span>
             <b>Use this workflow</b>
             <small>
-              When this is off, no bot starts by itself after another one, none
-              fixes conflicts, and Ducky merges nothing, also for a task that
-              already started.
+              {inTeam
+                ? "When this is off, it is also off in each new project."
+                : "When this is off, no bot starts by itself after another one, none fixes conflicts, and Ducky merges nothing, also for a task that already started."}
             </small>
           </span>
         </label>
       </div>
       <p className="muted mt-2">
-        A change applies to the next tasks. A task that already started keeps
-        its steps.
+        {inTeam
+          ? "A change applies to the next projects that you add."
+          : "A change applies to the next tasks. A task that already started keeps its steps."}
       </p>
       {error && (
         <p role="alert" className="failed">
@@ -388,7 +392,11 @@ export function ProjectWorkflow({
             {triggers.filter((t) => t.id !== "conflicts").map(slotOf)}
             <li className="panel trigger">
               <b>The work is finished</b>
-              <WhoMerges project={project} checked={!!workflow.final} />
+              {inTeam ? (
+                <p>You merge in each new project, until you change it there.</p>
+              ) : (
+                <WhoMerges project={project} checked={!!workflow.final} />
+              )}
             </li>
           </ol>
           <div className="any-time">

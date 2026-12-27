@@ -1,4 +1,4 @@
-import { notes, repository } from "./basics.ts";
+import { notes, owner, repository } from "./basics.ts";
 
 export const home = "/Users/sample";
 
@@ -14,6 +14,8 @@ interface SampleFolder {
   main?: string;
   // macOS does not let Ducky read it.
   closed?: boolean;
+  // Ducky cannot check who posts there.
+  unchecked?: boolean;
 }
 
 const clone = (name: string, repository = "example/" + name): SampleFolder => ({
@@ -32,11 +34,15 @@ export const folders: SampleFolder[] = [
   { id: work + "/archive" },
   { id: work + "/archive/empty" },
   clone("archive/weather", "example/weather"),
+  { ...clone("attic"), unchecked: true },
+  // The owner has these two, and the others belong to someone else.
+  clone("bakery", owner + "/bakery"),
   clone("garden"),
   { id: work + "/garden/plots" },
   { id: work + "/garden-paths", git: true, main: work + "/garden" },
   clone("journal"),
   clone("notes", notes),
+  clone("pantry", owner + "/pantry"),
   clone("plants"),
   clone("recipes"),
   // It is only on this Mac, so Ducky refuses it.

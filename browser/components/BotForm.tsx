@@ -20,7 +20,9 @@ import { testsProduct } from "../../shared/testing.ts";
 import { firstLook, nameProblem, useBotChange } from "../lib/bots.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { setupFor } from "../lib/setup.ts";
+import { isTeam, teamCopies } from "../lib/team.ts";
 import { toolsOf } from "../lib/work.ts";
+import { placeOf } from "./Accounts.tsx";
 import { AgentFields, useAgentChoice } from "./AgentFields.tsx";
 import { BotPicture } from "./BotTag.tsx";
 import { CommenterNote, CommentsOption, useCommenter } from "./Commenter.tsx";
@@ -75,6 +77,7 @@ export function BotForm({
   const { data } = useDucky();
   const { bots = [] } = data;
   const { sourceId } = project;
+  const inTeam = isTeam(project);
   const tools = toolsOf(data, sourceId);
   // One that stops answering later does not move the form.
   const [opening] = useState(() => firstOrchestrator(tools));
@@ -95,10 +98,10 @@ export function BotForm({
   const creates = kind === "assistant";
   const chats = leads || creates;
   const drawing = usesOf(kind).some(designs);
-  const commenting = useCommenter(project.id, postable);
+  const commenting = useCommenter(project.id, postable && !inTeam);
   const choice = useAgentChoice({
     tools,
-    place: { project: sourceId },
+    place: placeOf(sourceId),
     initial: () => bot?.settings ?? setup(kinds[0]),
   });
   const change = useBotChange((request) => {
@@ -154,7 +157,7 @@ export function BotForm({
   return (
     <>
       <small>
-        {project.name} · {project.repository}
+        {inTeam ? project.name : `${project.name} · ${project.repository}`}
       </small>
       <fieldset disabled={change.isPending}>
         <label>
@@ -199,7 +202,7 @@ export function BotForm({
         {postable && (
           <>
             <CommentsOption checked={posting} onChange={setPosting} />
-            {posting && <CommenterNote {...commenting} />}
+            {posting && !inTeam && <CommenterNote {...commenting} />}
           </>
         )}
         {creates && project.tasks.tracker === "github" && (
@@ -263,14 +266,16 @@ export function BotForm({
         {chats && (
           <small className="mb-3">
             {leads
-              ? "Say what matters most in this project. Only one teammate at a time leads the work of a project."
+              ? `Say what matters most in ${inTeam ? "a" : "this"} project. Only one teammate at a time leads the work of a project.`
               : "Say what its conversations are for. It has one at a time in each project."}
           </small>
         )}
         <p className="muted empty:hidden">
           {!chats && concurrency}
-          {bot &&
-            " A change applies to the next starts. It changes no running agent and no planned agent."}
+          {inTeam
+            ? ` ${teamCopies}`
+            : bot &&
+              " A change applies to the next starts. It changes no running agent and no planned agent."}
         </p>
         {change.error && (
           <p role="alert" className="failed">

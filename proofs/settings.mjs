@@ -3,7 +3,7 @@ import { prove, proveDemo } from "./lib/demo.mjs";
 import { later } from "./lib/page.mjs";
 import { answerOverview } from "./lib/server.mjs";
 
-const names = ["Agents", "Devices", "Settings", "Updates"];
+const names = ["Agents", "My team", "Devices", "Settings", "Updates"];
 
 // Whether all of it is on screen.
 const inside = (target) =>
@@ -89,6 +89,7 @@ await proveDemo(async (demo) => {
     map.getByRole("heading", { level: 1, name, exact: true });
   const content = {
     Agents: map.getByLabel("Default orchestrator"),
+    "My team": map.getByText("Changing My team does not change your projects."),
     Devices: map.getByText("has no address for other devices yet"),
     Settings: map.getByLabel("Agents at the same time"),
     Updates: map.getByRole("heading", { name: /^Version/ }),
@@ -106,7 +107,7 @@ await proveDemo(async (demo) => {
   );
 
   for (const name of names) {
-    const address = "#" + name.toLowerCase();
+    const address = "#" + name.toLowerCase().replaceAll(" ", "-");
     await button(name).click();
     assert.equal(new URL(page.url()).hash, address);
     await page.reload();

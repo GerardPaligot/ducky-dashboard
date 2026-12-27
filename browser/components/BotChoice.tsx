@@ -173,21 +173,26 @@ export function BotAlert({
   return null;
 }
 
-export const missingBot = (uses: readonly ProfileId[] = []) =>
+export const missingBot = (
+  uses: readonly ProfileId[] = [],
+  place = "this project",
+) =>
   uses.length
-    ? `This needs ${kindsWith(uses)}, and this project has none.`
+    ? `This needs ${kindsWith(uses)}, and ${place} has none.`
     : "No bot of this project can do this.";
 
 // Offers to create the bot that the work needs.
 export const MissingBot = ({
   uses,
+  place,
   create,
 }: {
   uses?: readonly ProfileId[];
+  place?: string;
   create: () => void;
 }) => (
   <p className="missing-bot">
-    {missingBot(uses)}{" "}
+    {missingBot(uses, place)}{" "}
     <button className="secondary" onClick={create}>
       Create a bot
     </button>
