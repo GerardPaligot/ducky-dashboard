@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { resourceId, text } from "./basics.ts";
 import { bot } from "./bots.ts";
-import { approvedLaunch, instructions, version } from "./launch.ts";
+import { always, approvedLaunch, instructions, version } from "./launch.ts";
 import { taskId } from "./tasks.ts";
 import { orchestratorId } from "./tools.ts";
 
@@ -45,6 +45,7 @@ export const design = z.object({
   createdAt: at,
   // The builder and its next steps, as the owner chose them at the start.
   build: approvedLaunch,
+  always,
   // What the owner told the designer.
   direction: instructions.optional(),
   // Its bots as they were then.
@@ -124,7 +125,7 @@ export type OpinionState = z.infer<typeof opinionState>;
 export const shownDesign = design
   .omit({
     ...{ build: true, direction: true, bots: true, end: true },
-    opinions: true,
+    ...{ opinions: true, always: true },
   })
   .extend({
     state: designState,
@@ -172,7 +173,7 @@ export const designRequest = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("start"),
     request: approvedLaunch.omit({ workflow: true }),
-    build: approvedLaunch,
+    ...{ build: approvedLaunch, always },
   }),
   // Starts the builder with this text. Once it started, only replaces the copy.
   z.strictObject({ type: z.literal("approve"), id: z.uuid(), version }),

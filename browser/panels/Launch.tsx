@@ -1,7 +1,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { type Draft } from "../components/AgentActions.tsx";
-import { NewAgent } from "../components/NewAgent.tsx";
+import { NewAgent, type Sent } from "../components/NewAgent.tsx";
 import { holding, isHeld } from "../lib/client.ts";
 import { DuckyContext, useDucky } from "../lib/ducky.ts";
 import { useGone } from "../lib/gone.ts";
@@ -21,7 +21,7 @@ import { type Plan } from "../../shared/schema/plans.ts";
 import { inProject } from "../../shared/tasks.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
 
-type Start = { request: ApprovedLaunch; build?: ApprovedLaunch };
+type Start = Sent & { build?: ApprovedLaunch };
 
 // Starts an agent in a project, now or later.
 function Launch(draft: Draft) {
@@ -48,12 +48,12 @@ function Launch(draft: Draft) {
     mutationKey: holding("launch"),
     retry: false,
     // With `build`, the agent writes the design of that launch.
-    mutationFn: ({ request, build }: Start) =>
+    mutationFn: ({ request, build, always }: Start) =>
       challenge
         ? challengeDesign(challenge.design.id, request)
         : build
-          ? startDesign(request, build)
-          : sendLaunch(request),
+          ? startDesign(request, build, always)
+          : sendLaunch({ ...request, always }),
     onSuccess(launched, { request, build }) {
       finish();
       const task = here && listed.find((t) => t.id === request.taskId);
@@ -107,21 +107,21 @@ function Launch(draft: Draft) {
         unread={!!here && ducky.detail.isError}
         agents={data.agents}
         busy={launching.isPending || planning.busy}
-        submit={(request, awaited) => {
+        submit={(sent, awaited) => {
           if (awaited)
             planning.act(
               {
                 type: "create",
-                request,
+                ...sent,
                 condition: awaited.condition,
                 replaces: plan?.id,
               },
               awaited.title,
             );
-          else if (!isHeld("launch")) launching.mutate({ request });
+          else if (!isHeld("launch")) launching.mutate(sent);
         }}
-        submitDesign={(request, build) => {
-          if (!isHeld("launch")) launching.mutate({ request, build });
+        submitDesign={(request, { request: build, always }) => {
+          if (!isHeld("launch")) launching.mutate({ request, build, always });
         }}
         cancel={close}
       />

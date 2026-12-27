@@ -252,6 +252,7 @@ export const roadmaps: ShownRoadmap[] = [
     }),
     step("letters", large, cook, "It shows the table of the step before it.", {
       after: [{ step: "amounts", until: "merged" }],
+      rules: recipes.workflows.rules,
     }),
   ]),
   roadmap("plants", 400, { kind: "running", at: ago(380) }, [

@@ -245,11 +245,35 @@ export function withWorkflow(
       ],
     };
   }
+  if (request.type === "rule") {
+    const { botId, rule, sourceId } = request;
+    const others = known.rules?.filter((r) => r.botId !== botId) ?? [];
+    return {
+      ...known,
+      rules: [...others, ...(rule ? [{ sourceId, botId, ...rule }] : [])],
+    };
+  }
   return {
     ...known,
     runs: runs.map((run): ShownRun => {
       if (run.id !== request.id) return run;
       const { state } = run;
+      if (request.type === "review") {
+        const steps = run.steps.map((step) =>
+          step.requestId === request.requestId
+            ? { ...step, review: "waiting" as const, reason: undefined }
+            : step,
+        );
+        // The others still work, or it starts after them.
+        return !run.result &&
+          state.kind === "waiting" &&
+          !["fix", "final"].includes(state.step)
+          ? { ...run, steps }
+          : {
+              ...{ ...run, steps, state: resumedState("review") },
+              ...{ result: undefined, seen: undefined },
+            };
+      }
       if (request.type === "recheck")
         return answered(run, { kind: "again", at });
       if (request.type === "reply")

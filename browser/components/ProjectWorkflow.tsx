@@ -29,6 +29,7 @@ import { useWorkflowChange } from "../lib/workflows.ts";
 import { MissingBot } from "./BotChoice.tsx";
 import { BotTag } from "./BotTag.tsx";
 import { ProjectLimits } from "./Limits.tsx";
+import { ReviewRules } from "./ReviewRules.tsx";
 import { WhoMerges } from "./WhoMerges.tsx";
 
 // Which bot continues when another one finishes.
@@ -283,6 +284,7 @@ export function ProjectWorkflow({
           </p>
         )}
         {noteOf(id)}
+        {several && <ReviewRules project={project} reviewers={reviewers} />}
       </li>
     );
   }

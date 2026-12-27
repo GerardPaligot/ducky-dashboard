@@ -7,6 +7,7 @@ import {
 } from "../../../shared/schema/workflows.ts";
 import {
   canResume,
+  canReview,
   canStop,
   finalAnswer,
   misfit,
@@ -17,8 +18,10 @@ import {
 } from "../../../shared/workflows.ts";
 import { withWorkflow } from "../../lib/work.ts";
 import { ago, commitId, repository } from "../data/basics.ts";
+import { merged } from "../data/workflows.ts";
 import { Refusal, type Call, type Route } from "../route.ts";
 import { withEvent, withRun } from "../runs.ts";
+import { settle } from "../starts.ts";
 import { change, read } from "../state.ts";
 import { mergePull } from "./merge.ts";
 import { projectOf } from "./projects.ts";
@@ -27,7 +30,7 @@ import { projectOf } from "./projects.ts";
 function check(request: WorkflowRequest) {
   const { bots = [], limits, workflows } = read();
   // The page offers nothing here that the server refuses.
-  if (request.type === "merging" || request.type === "guard") return;
+  if ("sourceId" in request) return;
   if (request.type !== "save") {
     const run = workflows?.runs.find((r) => r.id === request.id);
     if (!run) throw new Refusal(404, "This workflow is no longer available.");
@@ -42,6 +45,12 @@ function check(request: WorkflowRequest) {
         !finalAnswer(run) ||
         lastCheck(run)?.requestId !== request.check
       )
+        throw new Refusal(409, "This workflow changed. Check it again.");
+      return;
+    }
+    if (request.type === "review") {
+      const step = run.steps.find((s) => s.requestId === request.requestId);
+      if (step?.review !== "skipped" || !canReview(run))
         throw new Refusal(409, "This workflow changed. Check it again.");
       return;
     }
@@ -159,7 +168,46 @@ function mergeOrAsk(id: string) {
     );
 }
 
+// A review that the owner started anyway waits for a place, runs and ends.
+function endReview(id: string, requestId: string) {
+  const run = read().workflows?.runs.find((r) => r.id === id);
+  const step = run?.steps.find((s) => s.requestId === requestId);
+  if (run?.state.kind !== "waiting" || !step) return;
+  if (step.review === "waiting") {
+    setTimeout(endReview, soon, id, requestId);
+    return;
+  }
+  const { agentId } = read().assignments!.find(
+    (a) => a.requestId === requestId,
+  )!;
+  const result = { open: 0 };
+  change((old) =>
+    settle({
+      ...withRun(old, id, (r) => ({
+        ...r,
+        ...{ result, state: { kind: "ready", at: ago(0), ...result } },
+        steps: r.steps.map((s) =>
+          s === step ? { ...s, review: "done" as const } : s,
+        ),
+      })),
+      agents: old.agents.map((a) =>
+        a.id === agentId
+          ? {
+              ...{ ...a, status: "done", stage: "Done", unread: true },
+              updatedAt: ago(0),
+            }
+          : a,
+      ),
+    }),
+  );
+}
+
 export const workflows: Route[] = [
+  {
+    method: "GET",
+    path: "/api/projects/:id/merged",
+    answer: ({ params }) => projectOf(params.id) && merged,
+  },
   {
     method: "GET",
     path: "/api/projects/:id/start",
@@ -176,6 +224,21 @@ export const workflows: Route[] = [
         ...old,
         workflows: withWorkflow(old.workflows, value),
       }));
+      if (value.type === "review") {
+        const { id, requestId } = value;
+        change((old) =>
+          settle(
+            withRun(old, id, (r) => ({
+              ...r,
+              state: {
+                ...{ kind: "waiting", step: "review" },
+                queue: { since: ago(0) },
+              },
+            })),
+          ),
+        );
+        setTimeout(endReview, soon, id, requestId);
+      }
       if (value.type === "reply") setTimeout(pushAgain, soon, value.id);
       if (value.type === "recheck") setTimeout(checkAgain, soon, value.id);
     },

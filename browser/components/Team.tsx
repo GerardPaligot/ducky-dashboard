@@ -1,5 +1,6 @@
 import { Check, User, X } from "lucide-react";
-import { type ReactNode } from "react";
+import { useId, type ReactNode } from "react";
+import { conditionOf } from "../../shared/rules.ts";
 import { type Bot, type Picture } from "../../shared/schema/bots.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { Round } from "./BotTag.tsx";
@@ -29,6 +30,8 @@ export function Team({
   const { data, go } = useDucky();
   const { team, follow, setFollow, reviewers, wanted, want } = next;
   const { posting, commenting, start, withDesign, withoutDesign } = next;
+  const { conditional, always, wantAlways } = next;
+  const ruleId = useId();
   const { checker, checked, setChecked, byDucky, byYou, setByYou } = next;
   const { repairs } = next;
   const work = repairs ? "repair" : "task";
@@ -95,6 +98,22 @@ export function Team({
               <Step who={you}>merge</Step>
             )}
           </ol>
+          {conditional.map(({ bot: { id, name }, rule }) => (
+            <div key={id} className="reviews-when">
+              <p id={ruleId + id}>
+                {name} reviews only when {conditionOf(rule)}.
+              </p>
+              <label className="related-option">
+                <input
+                  type="checkbox"
+                  aria-describedby={ruleId + id}
+                  checked={always.includes(id)}
+                  onChange={(e) => wantAlways(id, e.target.checked)}
+                />
+                Always for this task
+              </label>
+            </div>
+          ))}
           {byDucky && (
             <>
               <label className="related-option">

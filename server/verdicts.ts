@@ -143,9 +143,10 @@ export async function describeCheck(
   const pr = await services
     .readOpenPR(project.repository, number)
     .catch(() => undefined);
-  const reviewed = (run.next.review ?? []).flatMap(
-    (r) => projects.assignment(r.requestId)?.revision ?? [],
-  );
+  // One that the owner started later can have read a newer commit.
+  const [lastReview] = (run.next.review ?? [])
+    .flatMap((r) => projects.assignment(r.requestId) ?? [])
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
   const notRead = [
     !pr && "Ducky could not read the pull request on GitHub.",
     pr?.ci === "unknown" && "Ducky could not read the result of CI.",
@@ -170,7 +171,8 @@ export async function describeCheck(
           .map((c) => c.name),
         ...{ openComments: pr?.unresolved, conflicts: pr?.conflicts },
       },
-      reviewedCommit: reviewed[0] ?? "No reviewer of the workflow read it.",
+      reviewedCommit:
+        lastReview?.revision ?? "No reviewer of the workflow read it.",
       earlierAnswers: run.checks!.slice(0, -1).map(earlier),
       how: howToAnswer,
     }),

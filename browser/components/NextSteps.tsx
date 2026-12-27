@@ -2,10 +2,10 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import {
   conflictLimit,
-  type ApprovedLaunch,
   type LaunchRequest,
   type NextSteps,
 } from "../../shared/schema/launch.ts";
+import { type Plan } from "../../shared/schema/plans.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import {
   author,
@@ -28,6 +28,7 @@ import {
 import { fileBlank, opinionBlank } from "../../shared/designs.ts";
 import { checkBlanks, sendBacks } from "../../shared/final.ts";
 import { worktreeBlank } from "../../shared/launch.ts";
+import { alwaysReviews, ruleOf } from "../../shared/rules.ts";
 import { read } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useCommenter } from "./Commenter.tsx";
@@ -42,8 +43,9 @@ export function useNextSteps(
   // Whether the launch starts with a design.
   designed: boolean,
   // The plan that is changed.
-  planned?: ApprovedLaunch,
+  plan?: Pick<Plan, "request" | "always">,
 ) {
+  const planned = plan?.request;
   const { data } = useDucky();
   const { bots } = data;
   const [follow, setFollow] = useState(!planned || !!planned.workflow);
@@ -75,6 +77,15 @@ export function useNextSteps(
   const wanted = reviewers.filter(
     ({ id, job }) => chosen[id] ?? (designed || !reviewsArchitecture(job)),
   );
+  // Those that review only when the change needs them, with their rule.
+  const first = alwaysReviews(wanted.map((b) => b.job));
+  const conditional = wanted.flatMap((bot, i) => {
+    const rule =
+      i !== first && ruleOf(data.workflows?.rules, project!.sourceId, bot.id);
+    return rule ? { bot, rule } : [];
+  });
+  // Those that the owner wants for this task in any case, by ID.
+  const [always, setAlways] = useState(plan?.always ?? []);
   const checker = workflow && botsAt("final", workflow, bots).at(0);
   const [checked, setChecked] = useState(
     !planned?.workflow || !!planned.workflow.final,
@@ -139,6 +150,12 @@ export function useNextSteps(
     reviewers,
     wanted,
     want: (id: string, on: boolean) => choose((old) => ({ ...old, [id]: on })),
+    conditional,
+    always: conditional.flatMap(({ bot: { id } }) =>
+      always.includes(id) ? id : [],
+    ),
+    wantAlways: (id: string, on: boolean) =>
+      setAlways((old) => [...old.filter((x) => x !== id), ...(on ? [id] : [])]),
     // Who does the final check, if the project has one, and whether this task wants it.
     checker,
     checked,

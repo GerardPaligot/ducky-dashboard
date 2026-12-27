@@ -717,11 +717,14 @@ test("The lists say whether GitHub allows a merge", async () => {
 test("Ducky reads every changed file, and where a renamed one was", async () => {
   const pages = [
     Array.from({ length: 100 }, (_, i) => ({
-      ...{ filename: `src/${i}.ts`, status: "modified" },
+      ...{ filename: `src/${i}.ts`, status: "modified", changes: 2 },
     })),
     [
-      { filename: "new.ts", status: "renamed", previous_filename: "old.ts" },
-      { filename: "gone.ts", status: "removed" },
+      {
+        ...{ filename: "new.ts", status: "renamed", changes: 0 },
+        previous_filename: "old.ts",
+      },
+      { filename: "gone.ts", status: "removed", changes: 9 },
     ],
   ];
   const { readChangedFiles } = createMerges(async (_, args) => {
@@ -732,7 +735,7 @@ test("Ducky reads every changed file, and where a renamed one was", async () => 
   assert.equal(files.length, 102);
   assert.equal(files[0].status, "changed");
   assert.deepEqual(files.slice(100), [
-    { path: "new.ts", status: "renamed", previous: "old.ts" },
-    { path: "gone.ts", status: "removed", previous: undefined },
+    { path: "new.ts", status: "renamed", previous: "old.ts", lines: 0 },
+    { path: "gone.ts", status: "removed", previous: undefined, lines: 9 },
   ]);
 });
