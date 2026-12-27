@@ -97,6 +97,12 @@ const rows: [
     "a pull request without a task",
     "PR #7 · Second eyes",
     { taskId: undefined },
+    (f) => (f.pr.taskIds = []),
+  ],
+  [
+    "a pull request that links a task",
+    "Task · Second eyes",
+    { taskId: undefined },
   ],
   [
     "an issue without a bot",
@@ -124,7 +130,6 @@ for (const orchestrator of tools)
           ...(isNew && { worktreeId: undefined }),
         });
         assert.equal(answer.status, 200, answer.body.error);
-        assert.equal(answer.body.assignment.unnamed, undefined);
         const { renames, writes } = f.state;
         const last = writes.at(-1)!;
         const branch = launchBranch(value.requestId);
@@ -197,11 +202,8 @@ test("An agent whose name Orca refuses is started once and linked, and the page 
   f.state.nameless.push("orca", "paseo");
   const w = await world(t, f);
   const { value, answer } = await w.start({ orchestrator: "orca" });
-  const { agentId, status, unnamed } = answer.body.assignment;
-  assert.deepEqual(
-    [answer.status, status, agentId, unnamed],
-    [200, "started", "new-1", true],
-  );
+  const { agentId, status } = answer.body.assignment;
+  assert.deepEqual([answer.status, status, agentId], [200, "started", "new-1"]);
   assert.equal((await w.launch(value)).status, 200);
   assert.deepEqual([f.state.writes.length, f.state.renames.length], [1, 1]);
   for (const page of ["snapshot", "projects/" + w.projectId]) {
@@ -213,10 +215,25 @@ test("An agent whose name Orca refuses is started once and linked, and the page 
   }
   // Paseo names it with the start, so nothing is left to refuse.
   f.orca.rows[1].agents = [];
-  const second = await w.start({});
-  assert.equal(second.answer.body.assignment.unnamed, undefined);
+  await w.start({});
   assert.equal((await w.agent("new-2"))?.unnamed, undefined);
   assert.equal(f.state.renames.length, 1);
+});
+
+test("An agent has its name once its tool shows it, whoever gave it", async (t) => {
+  const f = fixture();
+  f.state.nameless.push("orca");
+  const w = await world(t, f);
+  await w.start({ orchestrator: "orca", taskId: issue });
+  const [agent] = f.orca.rows[1].agents as { conversationName: string }[];
+  const shown = async (name: string) => {
+    agent.conversationName = name;
+    return (await w.agent())?.unnamed;
+  };
+  assert.equal(await shown("Review the diff"), true);
+  assert.equal(await shown("#137 · Review a pull request"), undefined);
+  // The owner can then choose another one.
+  assert.equal(await shown("Mine"), undefined);
 });
 
 test("The page of another project says it too, with the pull request of the launch", async (t) => {
@@ -343,6 +360,7 @@ for (const lost of [false, true])
 test("An agent on a pull request without a task is on it in every project of its checkout", async (t) => {
   const f = fixture();
   f.pr.number = 12;
+  f.pr.taskIds = [];
   const s = await serve(t, f);
   const [{ id }] = link(f.state.dbPath, [
     {

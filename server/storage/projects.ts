@@ -80,6 +80,10 @@ export function openProjects(path: string) {
     CREATE TABLE IF NOT EXISTS globalRuns (
       requestId TEXT PRIMARY KEY, digest TEXT NOT NULL, agentId TEXT
     ) STRICT;
+    -- The starts whose tool did not confirm the name of the agent, with its hash.
+    CREATE TABLE IF NOT EXISTS unnamed (
+      requestId TEXT PRIMARY KEY, name TEXT NOT NULL
+    ) STRICT;
     CREATE TABLE IF NOT EXISTS assignments (
       requestId TEXT PRIMARY KEY,
       projectId TEXT NOT NULL REFERENCES projects(id),
@@ -109,14 +113,9 @@ export function openProjects(path: string) {
       UNIQUE (agentId, previousUpdate)
     ) STRICT;
   `);
-  for (const [name, type] of [
-    ["taskId", "TEXT"],
-    ["askedAt", "TEXT"],
-    ["profile", "TEXT"],
-    ["unnamed", "INTEGER"],
-  ])
+  for (const name of ["taskId", "askedAt", "profile"])
     if (!hasColumn("globalRuns", name))
-      db.exec(`ALTER TABLE globalRuns ADD COLUMN ${name} ${type}`);
+      db.exec(`ALTER TABLE globalRuns ADD COLUMN ${name} TEXT`);
   function transaction(write: () => void) {
     db.exec("BEGIN IMMEDIATE");
     try {
@@ -157,21 +156,14 @@ export function openProjects(path: string) {
       { requestId, taskId, profile }: GlobalRequest,
       digest: string,
       askedAt: string,
-      unnamed?: true,
     ) {
       return (
         db
           .prepare(
-            "INSERT INTO globalRuns(requestId,digest,taskId,askedAt,profile,unnamed) VALUES (?,?,?,?,?,?) ON CONFLICT(requestId) DO NOTHING",
+            "INSERT INTO globalRuns(requestId,digest,taskId,askedAt,profile) VALUES (?,?,?,?,?) ON CONFLICT(requestId) DO NOTHING",
           )
-          .run(
-            requestId,
-            digest,
-            taskId ?? null,
-            askedAt,
-            profile,
-            unnamed ? 1 : null,
-          ).changes === 1
+          .run(requestId, digest, taskId ?? null, askedAt, profile).changes ===
+        1
       );
     },
     confirmGlobal(requestId: string, agentId: string) {
@@ -242,34 +234,44 @@ export function openProjects(path: string) {
         record.requestId,
       );
     },
-    // The tool confirmed the name. A refresh can change the record at the same time, so
-    // this changes nothing else in it.
-    setNamed(requestId: string) {
-      transaction(() => {
-        db.prepare(
-          "UPDATE assignments SET record=json_remove(record, '$.unnamed') WHERE requestId=?",
-        ).run(requestId);
-        db.prepare("UPDATE globalRuns SET unnamed=NULL WHERE requestId=?").run(
-          requestId,
-        );
-      });
+    // The new agents that Ducky started, in any project or in none. Reading the whole
+    // records would take much longer.
+    starts: () =>
+      z
+        .array(
+          z.object({
+            requestId: z.string(),
+            agentId: z.string().nullable(),
+            prNumber: z.number().nullable(),
+            // The hash of the name that its tool did not confirm.
+            unnamed: z.string().nullable(),
+          }),
+        )
+        .parse(
+          db
+            .prepare(
+              `SELECT started.*, unnamed.name AS unnamed FROM (
+                SELECT requestId, json_extract(record, '$.agentId') AS agentId,
+                  json_extract(record, '$.prNumber') AS prNumber FROM assignments
+                  WHERE json_extract(record, '$.existingAgentId') IS NULL
+                UNION SELECT requestId, agentId, NULL FROM globalRuns
+              ) started LEFT JOIN unnamed USING (requestId)`,
+            )
+            .all(),
+        ),
+    expectName(requestId: string, hash: string) {
+      db.prepare("INSERT OR REPLACE INTO unnamed VALUES (?,?)").run(
+        requestId,
+        hash,
+      );
     },
-    // The agents that Ducky started, in any project or in none, without a confirmed name.
-    unnamedAgents: () =>
-      new Set(
-        db
-          .prepare(
-            `SELECT json_extract(record, '$.agentId') AS id FROM assignments
-              WHERE json_extract(record, '$.unnamed')
-            UNION SELECT agentId FROM globalRuns WHERE unnamed`,
-          )
-          .all()
-          .map((row) => row.id),
-      ),
+    setNamed(requestId: string) {
+      db.prepare("DELETE FROM unnamed WHERE requestId=?").run(requestId);
+    },
     // Only for a launch that certainly reached no agent. It can then be retried.
     release(requestId: string) {
       transaction(() => {
-        for (const table of ["assignments", "globalRuns"])
+        for (const table of ["assignments", "globalRuns", "unnamed"])
           db.prepare(`DELETE FROM ${table} WHERE requestId=?`).run(requestId);
       });
     },

@@ -1084,6 +1084,27 @@ test("A name that the owner gave stays, in each project of the checkout", async 
   assert.equal(await titleOf(w, "new-2"), "Guide");
 });
 
+test("A renamed teammate renames its conversations together", async (t) => {
+  const w = await world(t);
+  await w.send(w.start());
+  await w.send(w.start({}, w.other()));
+  const { run } = w.f.paseo;
+  let asked = 0;
+  let go = () => {};
+  const both = new Promise<void>((resolve) => (go = resolve));
+  w.f.paseo.run = async (args) => {
+    if (args[0] === "agent") {
+      // The first one waits for the second.
+      if (++asked === 2) go();
+      await both;
+    }
+    return run(args);
+  };
+  await w.saveBot({ name: "Advisor" });
+  for (const id of ["new-1", "new-2"])
+    assert.equal(await titleOf(w, id), "Advisor");
+});
+
 test("The last of two quick names stays", async (t) => {
   const w = await world(t);
   await w.send(w.start());

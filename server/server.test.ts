@@ -1530,9 +1530,9 @@ test("A PR can be reviewed without a task, even from a fork", async (t) => {
     assert.equal(assignment.taskId, undefined);
   }
   assert.deepEqual(f.titles, [
-    "PR #7 · Review a pull request",
-    "PR #7 · Challenge a design or a change",
-    "PR #7 · Review performance",
+    "Bound work · Review a pull request",
+    "Bound work · Challenge a design or a change",
+    "Bound work · Review performance",
   ]);
   assert.equal((await launch("auto")).status, 400);
   assert.equal(
@@ -1583,8 +1583,8 @@ test("A PR from a fork is never tested or simplified, because the agent runs its
   assert.equal((await launch("tester")).status, 200);
   assert.equal((await launch("simplifier")).status, 200);
   assert.deepEqual(f.titles, [
-    "PR #7 · Test a pull request",
-    "PR #7 · Simplify a pull request",
+    "Bound work · Test a pull request",
+    "Bound work · Simplify a pull request",
   ]);
 });
 
@@ -1987,7 +1987,6 @@ test("Runs saved before Ducky recorded their task keep their confirmation", () =
       projects.globalRuns().map((run) => [run.agentId, run.taskId]),
       [["agent", null]],
     );
-    assert.equal(projects.unnamedAgents().size, 0);
     projects.close();
   }
 });

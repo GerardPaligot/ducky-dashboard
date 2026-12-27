@@ -17,6 +17,7 @@ In a project, a [bot](bots.md) fills the form. A run outside any project asks fo
    - Only a [workflow](workflows.md#the-final-check) can start a `final-checker` and a `final-fixer`. Their pull request is read alone, because its task can be completed. `fill` completes their prompt just before the start, with the key of the check or with what is missing. The record never has it.
 4. The launch is confirmed. Without an answer it stays `uncertain` and is never repeated.
 5. `shared/names.ts` makes the name of the agent, from its task and its bot. Paseo gets it with the start (`namesAtStart`), and Orca in a second command, `rename`.
-   - For a tool that needs the second command, the record has `unnamed` from the reservation until the tool confirms the name. A failure or a lost answer leaves it there. It changes nothing else, and the page says it. Runs from outside a project have the same field in `globalRuns`.
+   - For a tool that needs the second command, the table `unnamed` has the ID of the start from its reservation until the tool confirms the name, or until a refresh finds that name. A failure or a lost answer leaves it there. It changes nothing else, and the page says it. Ducky stores no title, so the table only has a hash of the name.
+   - A review from a pull request names no task. The name then has the task that the pull request links, if the project lists it.
    - `workspaceTitle` names a new workspace in Orca. It is not the name of the agent.
    - The name can have the start of the title of a task, such as "Fix PR #12". So `server/agents.ts` ignores the pull request in the title of an agent that Ducky started, unless its launch has the same one.

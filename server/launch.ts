@@ -21,7 +21,7 @@ import {
   unreadCommenter,
 } from "../shared/launch.ts";
 import { linksTask } from "../shared/links.ts";
-import { agentName } from "../shared/names.ts";
+import { agentName, plain } from "../shared/names.ts";
 import { type AccountChoices } from "../shared/schema/accounts.ts";
 import { type AuthorOffer } from "../shared/schema/conflicts.ts";
 import {
@@ -63,6 +63,7 @@ import {
   sendProblem,
   toSend,
 } from "./findings.ts";
+import { hashOf } from "./leads.ts";
 import {
   notInDucky,
   toolErrors,
@@ -236,8 +237,19 @@ export async function validateModel(
     };
 }
 
-// Names an agent that just started, in a tool that cannot do it with the start. Nothing
-// else depends on it, so a failure only leaves `unnamed` in the record of the launch.
+// Before the start, in a tool that cannot name an agent with it. Ducky stores no title,
+// so it keeps only a hash of the name.
+export function expectName(
+  { namesAtStart }: Orchestrator,
+  projects: Projects,
+  requestId: string,
+  name: string,
+) {
+  if (!namesAtStart) projects.expectName(requestId, hashOf(plain(name)));
+}
+
+// Names an agent that just started, in the same tools. Nothing else depends on it, so
+// after a failure the page only says that the name was not set.
 export async function nameAgent(
   { namesAtStart, rename }: Orchestrator,
   projects: Projects,
@@ -246,12 +258,12 @@ export async function nameAgent(
     agentId,
     name,
   }: Record<"requestId" | "agentId" | "name", string>,
-): Promise<true | undefined> {
+) {
   if (namesAtStart) return;
   try {
     await rename(agentId, name);
   } catch {
-    return true;
+    return;
   }
   projects.setNamed(requestId);
 }
@@ -952,13 +964,16 @@ export async function launch(
     const run = planning.workflow
       ? workflows.run(planning.workflow)
       : undefined;
+    // A review from a pull request names no task, but the pull request can link one.
+    const linked =
+      !taskId && pr ? data.tasks.find((t) => linksTask(pr, t)) : undefined;
     const input = {
       ...request,
       prompt: planning.fill?.(complete) ?? complete,
       account: account!,
       name: agentName({
-        taskId: taskId ?? run?.taskId,
-        title: title || run?.title,
+        taskId: taskId ?? run?.taskId ?? linked?.id,
+        title: title || (run?.title ?? linked?.title),
         prNumber,
         // Also one that was deleted after a plan with it was approved.
         bot: bots.list().find((b) => b.id === request.bot?.id),
@@ -1098,7 +1113,6 @@ export async function launch(
       createdAt: new Date().toISOString(),
       askedAt: planning.askedAt,
       status: "uncertain",
-      unnamed: existingAgentId || orchestrator.namesAtStart ? undefined : true,
       planned: planning.workflow ? undefined : planning.planned,
       workflow: planning.workflow,
       baseRevision: planning.baseRevision,
@@ -1112,6 +1126,8 @@ export async function launch(
     };
     if (!projects.reserve(record, digest))
       return replay() ?? error(409, "Refresh the launch history.");
+    if (!existingAgentId)
+      expectName(orchestrator, projects, requestId, input.name);
     const forget = request.workflow
       ? workflows.add({
           ...{ id: requestId, projectId, taskId: taskId!, title },
@@ -1131,12 +1147,11 @@ export async function launch(
       projects.confirm(confirmed);
       projects.rememberAccount(launched.agentId, used);
       const { agentId } = launched;
-      const unnamed = existingAgentId
-        ? undefined
-        : await nameAgent(orchestrator, projects, {
-            ...{ requestId, agentId, name: input.name },
-          });
-      return ok({ ...confirmed, unnamed }, used !== account || undefined);
+      if (!existingAgentId)
+        await nameAgent(orchestrator, projects, {
+          ...{ requestId, agentId, name: input.name },
+        });
+      return ok(confirmed, used !== account || undefined);
     } catch (problem) {
       if (problem instanceof NotStarted) {
         projects.release(requestId);

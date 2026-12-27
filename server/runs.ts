@@ -13,7 +13,12 @@ import {
 import { issueRepository, trackerOf } from "../shared/tasks.ts";
 import { boundProjects } from "./bindings.ts";
 import { type Context } from "./context.ts";
-import { chooseAccount, nameAgent, validateModel } from "./launch.ts";
+import {
+  chooseAccount,
+  expectName,
+  nameAgent,
+  validateModel,
+} from "./launch.ts";
 import { linkableSources, linkedProjects } from "./linked.ts";
 import { notInDucky, notListed, unknownProject } from "./messages.ts";
 import {
@@ -114,6 +119,14 @@ export async function startRun(
       ? "This task no longer belongs to a project. Open the form again."
       : botProblem(run, current.project.id, bots.list());
   if (changedBot) return refuse(409, changedBot);
+  // Beside the checks below, because only the name of the agent needs it.
+  const title =
+    run.taskId && trackerOf(run.taskId) === "asana"
+      ? services.readTaskDetail(run.taskId).then(
+          (task) => task.title,
+          () => undefined,
+        )
+      : undefined;
   const account = await chooseAccount(
     orchestrator,
     projects,
@@ -123,16 +136,8 @@ export async function startRun(
   if (typeof account !== "string") return account;
   const problem = await validateModel(orchestrator, run, account);
   if (problem) return problem;
-  const title =
-    run.taskId && trackerOf(run.taskId) === "asana"
-      ? await services.readTaskDetail(run.taskId).then(
-          (task) => task.title,
-          // Only the name of the agent needs it.
-          () => undefined,
-        )
-      : undefined;
   const name = agentName({
-    ...{ taskId: run.taskId, title, profile: run.profile },
+    ...{ taskId: run.taskId, title: await title, profile: run.profile },
     bot: bots.list().find((b) => b.id === run.bot?.id),
   });
   if (!projects.enabled().has(current.project.id))
@@ -141,9 +146,9 @@ export async function startRun(
     ? await defaultBranch(services.git, current.project.id)
     : "origin/develop";
   if (!base) return refuse(409, "Set origin/HEAD before launching a worktree.");
-  const unnamed = orchestrator.namesAtStart ? undefined : true;
-  if (!projects.reserveGlobal(run, digest, askedAt, unnamed))
+  if (!projects.reserveGlobal(run, digest, askedAt))
     return replay(projects.globalRun(run.requestId));
+  expectName(orchestrator, projects, run.requestId, name);
   const record: Assignment | undefined = bound.length
     ? {
         requestId: run.requestId,
@@ -158,7 +163,6 @@ export async function startRun(
         createdAt: new Date().toISOString(),
         askedAt,
         status: "uncertain",
-        unnamed,
       }
     : undefined;
   if (record) projects.reserve(record, digest);

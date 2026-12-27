@@ -31,6 +31,7 @@ import { accessTo, findLinked, hiddenIn, linkedProjects } from "./linked.ts";
 import { agentGone, notListed, silence, unknownProject } from "./messages.ts";
 import { NotStarted, sourceRef, type Catalog } from "./orchestrators/index.ts";
 import { ok, refuse, type Answer } from "./route.ts";
+import { inBatches } from "./sources/cache.ts";
 import { type Stores } from "./storage/index.ts";
 import { alone } from "./worktrees.ts";
 
@@ -233,14 +234,14 @@ export const renameChats = (ducky: Context, earlier: Bot[], saved: Bot[]) =>
       .filter((c) => c.agentId && names.has(c.botId ?? ""));
     if (!chats.length) return;
     const { agents } = await ducky.directory();
-    for (const { agentId, botId } of chats) {
+    await inBatches(chats, async ({ agentId, botId }) => {
       const agent = agents.find((a) => a.id === agentId);
       const { old, name } = names.get(botId!)!;
       if (agent && isNamed(agent, old))
         await toolOf(ducky, agent.orchestrator)
           .rename(agent.id, name)
           .catch(() => {});
-    }
+    });
   }).catch(() => {});
 
 const digestOf = (request: ChatStart) =>

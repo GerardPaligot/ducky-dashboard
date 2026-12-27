@@ -75,9 +75,8 @@ test("The author keeps its name when it gets the findings", async (t) => {
   assert.equal(w.state.sent.length, 2);
   assert.equal(names[w.agent(request.requestId)], "#1 · Bot 1");
   assert.deepEqual(w.state.names, {});
-  const { agents, assignments } = await w.read();
+  const { agents } = await w.read();
   assert.ok(agents.every((a) => !a.unnamed));
-  assert.ok(assignments!.every((a) => !a.unnamed));
 });
 
 test("A step that reads no task takes its title from the workflow", async (t) => {

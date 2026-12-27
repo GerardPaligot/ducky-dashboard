@@ -29,7 +29,7 @@ export async function readOthers(
 ): Promise<Seen | { unread: string }> {
   const found = await linked.catch(() => undefined);
   if (!found) return unchecked("Git");
-  const { rows, refs } = found;
+  const { rows, refs, started } = found;
   if (!taskIds.length) return { rows, agents: rows, prs: [], tasks: [] };
   const data = await services
     .readProjectSources(source, repository, taskIds, {
@@ -48,6 +48,10 @@ export async function readOthers(
   const sources = catalog.sources.map((s) => s.project);
   return {
     ...{ rows, prs, tasks },
-    agents: connect({ ...data, issues: [], agents: rows, sources }, refs),
+    agents: connect(
+      { ...data, issues: [], agents: rows, sources },
+      refs,
+      started,
+    ),
   };
 }

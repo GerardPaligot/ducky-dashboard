@@ -51,7 +51,7 @@ await proveDemo(async (demo) => {
   await tabs.getByText("Agents").click();
   await map
     .locator(".agent")
-    .filter({ hasText: "PR #8426 · Feedback fixer" })
+    .filter({ hasText: "Fix native input focus… · Feedback fixer" })
     .click();
   await dialog.getByText("Shares its worktree with").waitFor();
   await dialog

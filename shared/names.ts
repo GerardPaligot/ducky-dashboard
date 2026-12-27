@@ -3,7 +3,7 @@ import { trackerOf } from "./tasks.ts";
 
 // Orca puts one space in place of these characters. Without this, a name that has them
 // would never be equal to the one that Orca gives back.
-const plain = (name: string) =>
+export const plain = (name: string) =>
   name.replace(/(?:[\s\p{Cc}]|(?![\u200C\u200D])\p{Cf})+/gu, " ").trim();
 
 const longest = 24;
