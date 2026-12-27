@@ -1,5 +1,5 @@
 import { ChevronRight, GitBranch } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { CleanupBar } from "../components/CleanupBar.tsx";
 import { Empty } from "../components/ui.tsx";
 import { focusAfter, WorktreeRow } from "../components/WorktreeRow.tsx";
@@ -210,12 +210,18 @@ export function WorktreeBoard({
     leave.current = results.length && !pending.length ? forget : undefined;
   });
   useEffect(() => () => leave.current?.(), []);
+  // Once every row that leaves is gone, and only if the list is still on screen.
+  const moveFocus = useRef<ReturnType<typeof focusAfter>>(undefined);
+  useLayoutEffect(() => {
+    moveFocus.current?.({ preventScroll: true });
+    moveFocus.current = undefined;
+  });
   async function keep(w: Worktree, kept: boolean, row: Element | null) {
     if (kept) select([w], false);
     if (!(await worktrees.keep(w, kept))) return;
     // Unless the owner went on to something else.
     const { activeElement: focused, body } = document;
-    if (focused === body || row?.contains(focused)) focusAfter(row);
+    if (row && (focused === body || row.contains(focused))) focusAfter(row)();
     report(
       `${kept ? "Kept" : "Not kept any more"}. Find it under ${sections[sectionOf({ ...w, kept })]}.`,
     );
@@ -231,6 +237,7 @@ export function WorktreeBoard({
         worktree={w}
         showProject={!project}
         size={sizeOf(w)}
+        onLeave={(row) => (moveFocus.current = focusAfter(row))}
         result={result}
         pick={
           !result &&

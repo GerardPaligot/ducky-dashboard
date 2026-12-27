@@ -368,17 +368,16 @@ export function useWorktrees(
     },
   });
   useEffect(() => {
-    if (!run) return;
-    if (isRemoving(run)) {
-      watched.current = run.id;
-      return;
+    const last = watched.current;
+    watched.current = run && isRemoving(run) ? run.id : undefined;
+    if (!last || last === watched.current) return;
+    // Another device can dismiss the result before this page reads it.
+    if (run?.id === last) {
+      const removed = run.results.filter(({ state }) => state === "removed");
+      report(
+        `${removed.length} of ${plural(run.results.length, "worktree")} removed`,
+      );
     }
-    if (watched.current !== run.id) return;
-    watched.current = undefined;
-    const removed = run.results.filter(({ state }) => state === "removed");
-    report(
-      `${removed.length} of ${plural(run.results.length, "worktree")} removed`,
-    );
     // The ones that stayed can be in another section now.
     void client.invalidateQueries({ queryKey });
     void client.invalidateQueries({ queryKey: checkKey });

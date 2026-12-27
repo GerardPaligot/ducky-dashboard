@@ -749,17 +749,26 @@ await prove(async ({ page, base, shot }) => {
   await both.waitFor({ state: "detached" });
   assert.equal(sent.length, 1);
 
-  // The last rows of a section leave together, so the focus goes to its title.
+  // How many times the focus moves from now on.
+  const countMoves = () =>
+    page.evaluate(() => {
+      window.moves = 0;
+      addEventListener("focusin", () => window.moves++);
+    });
+  const moves = () => page.evaluate(() => window.moves);
+  // The last rows of a section leave together, so the focus goes to its title, at once.
   rows = [worktree("one", "a"), worktree("two", "b")];
   await refresh();
   await all.check();
   await button("Clean up 2 worktrees").click();
   await bar.getByText("Removing 1 of 2…").waitFor();
   await details("one").focus();
+  await countMoves();
   rows = [];
   progress(removed, removed);
   await later(both);
   assert.match(await focused(), /^Ready to clean/);
+  assert.equal(await moves(), 1);
   await ready.getByText("No worktree is ready to clean.").waitFor();
   await button("Dismiss").click();
   await both.waitFor({ state: "detached" });
@@ -860,8 +869,12 @@ await prove(async ({ page, base, shot }) => {
   await refresh();
   await shows(["Ready to clean 2", "Needs a look 0", "In use 1"]);
   const visit = (hash) => page.evaluate((hash) => (location.hash = hash), hash);
+  // Another list takes the place of this one, so no row gets the focus.
+  await details("one").focus();
+  await page.evaluate(() => (window.moves = 0));
   await visit("#worktrees/task/123");
   await shows(["Ready to clean 1", "Needs a look 0", "In use 1"]);
+  assert.equal(await moves(), 0);
   await button("Clean up 1 worktree").click();
   await button("Reviews").click();
   await visit("#worktrees/task/123");
@@ -1015,5 +1028,10 @@ await prove(async ({ page, base, shot }) => {
     document.dispatchEvent(new Event("visibilitychange", { bubbles: true })),
   );
   await back.row("one").getByText("Removing…").waitFor();
+  // Another device dismisses the result before this one reads it.
+  rows = [];
+  run = null;
+  await later(back.row("one"), { state: "hidden" });
+  await back.ready.getByText("No worktree is ready to clean.").waitFor();
   await phones.close();
 });
