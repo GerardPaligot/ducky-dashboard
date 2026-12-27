@@ -260,7 +260,11 @@ async function live() {
   let hold;
   let written = { id: "author" };
   const launches = [];
+  // What the form asks about the setup of a bot.
+  const setups = [];
   const ui = await open(async (route, url) => {
+    if (["/api/accounts", "/api/models"].includes(url.pathname))
+      setups.push(url.pathname);
     if (url.pathname === "/api/launch") {
       launches.push(route.request().postDataJSON());
       prs[0] = pull(7, { headRefOid: "b".repeat(40) });
@@ -354,6 +358,8 @@ async function live() {
   // Two teammates, although 31 agents can continue and three bots started them.
   assert.deepEqual(await names(), ["Builder", "Fixer"]);
   await views("form-many");
+  // The author keeps its setup, so nothing asked for the one of the bot.
+  assert.deepEqual(setups, []);
 
   // The owner can choose a bot, which starts a new agent with its instructions.
   await fixer.check();
@@ -415,6 +421,51 @@ async function live() {
   await author.waitFor();
   assert(await author.isChecked());
   assert.deepEqual(await names(), ["Builder", "Fixer", "Untangler"]);
+
+  // A bot that changes does not stop the author. Its alert comes with the bot.
+  const alert = dialog.getByRole("alert");
+  const refresh = () => page.clock.runFor(16000);
+  bots = bots.map((b) =>
+    b.id === fixerBot.id ? { ...b, name: "Solver", instructions: "New." } : b,
+  );
+  await refresh();
+  await mate(who, "Solver").waitFor();
+  assert.equal(await alert.count(), 0);
+  await button("Send to Builder").click({ trial: true });
+  // The author starts to work while the form is open.
+  writer.status = "running";
+  await refresh();
+  await dialog.getByText("It is working.").waitFor();
+  assert.deepEqual(await names(), ["Solver", "Untangler"]);
+  assert(await mate(who, "Solver").isChecked());
+  await alert.getByText("This bot changed.").waitFor();
+  assert(await button("Start Solver").isDisabled());
+  await button("Use it as it is now").click();
+  await button("Start Solver").click({ trial: true });
+  await views("form-busy");
+
+  // The same for a bot that is deleted.
+  writer.status = "idle";
+  await refresh();
+  await author.waitFor();
+  assert(await author.isChecked());
+  bots = bots.filter((b) => b.id !== fixerBot.id);
+  await refresh();
+  await dialog.locator(".mate:has(input:disabled)").waitFor();
+  assert.equal(await alert.count(), 0);
+  await button("Send to Builder").click({ trial: true });
+  writer.status = "running";
+  await refresh();
+  await alert.getByText("This bot was deleted.").waitFor();
+  assert(await button("Start Solver").isDisabled());
+  await mate(who, "Untangler").check();
+  assert.equal(await alert.count(), 0);
+  await button("Start Untangler").click({ trial: true });
+  writer.status = "idle";
+  await refresh();
+  // The owner chose this bot, so the author does not replace it.
+  await author.waitFor();
+  assert(await mate(who, "Untangler").isChecked());
   await button("Cancel").click();
 
   fixes = [{ url: prs[0].url, state: "fixing", agentId: "author" }];

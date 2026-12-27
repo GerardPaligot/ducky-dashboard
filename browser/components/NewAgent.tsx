@@ -174,7 +174,7 @@ export function NewAgent(props: AgentProps) {
     sourceId: home?.sourceId,
     place,
     tools,
-    enabled: !!home && !reuse,
+    enabled: !!home && !reuse && !existing.undecided,
     // The owner chooses between several, except for conflicts.
     initial: plan
       ? plannedBot(plan.request, overview.bots)
