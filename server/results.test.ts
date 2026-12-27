@@ -767,16 +767,23 @@ test("A planned agent that waited for a place did not work meanwhile", async (t)
   const f = await start(t);
   const { w } = f;
   await w.limit({ type: "project", sourceId: w.root, running: 1 });
-  const planned = (n: number) =>
-    w.plan("earlier", {
+  const planned = (n: number, after: string) =>
+    w.plan(after, {
       ...w.approved({ taskId: "example/app#" + n }),
       workflow: undefined,
     });
-  const { requestId: first } = await planned(1);
-  const { requestId: second } = await planned(2);
+  const { requestId: first } = await planned(1, "one");
+  const { requestId: second } = await planned(2, "two");
+  // Plans that are ready at the same check take the place in any order.
+  w.end("one");
+  await f.observe();
+  assert.deepEqual(
+    w.state.started.map((s) => s.requestId),
+    [first],
+  );
   // Its condition is not a wait for a place.
   w.pass(30);
-  w.end("earlier");
+  w.end("two");
   await f.observe();
   w.pass(20);
   await f.observe();
