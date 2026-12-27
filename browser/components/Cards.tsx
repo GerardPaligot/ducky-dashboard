@@ -92,8 +92,8 @@ export function CreateCard({
   );
 }
 
-// Only "Fix conflicts", "Send to" and "Project chat" ask for their jobs, and a run has
-// no pull request.
+// Only "Fix conflicts", "Send to" and the conversations of a project ask for their jobs,
+// and a run has no pull request.
 export const canDo = (job: ProfileId, hasPR: boolean) =>
   !["conflict-fixer", "findings-fixer", chatJob].includes(job) &&
   (hasPR || !profileOf(job).requiresPR);

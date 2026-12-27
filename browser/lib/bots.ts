@@ -1,10 +1,12 @@
 import { useMutation } from "@tanstack/react-query";
 import {
+  botsOf,
   deletedBot,
   namesake,
   nameTaken,
   withBots,
 } from "../../shared/bots.ts";
+import { assistant, chatJob } from "../../shared/chat.ts";
 import {
   pictures,
   type Bot,
@@ -45,17 +47,20 @@ export function useBotChange(done: (request: BotRequest) => void) {
   });
 }
 
-// A name and a picture that no other bot of the project has.
+// A name and a picture that no other bot of the project has. The first teammate for
+// conversations is an assistant.
 export function firstLook(bots: Bot[], sourceId: string, job: ProfileId) {
   const { bot, picture } = profileOf(job);
-  const others = bots.filter((b) => !b.deleted && b.sourceId === sourceId);
-  let name: string = bot;
+  const others = botsOf(bots, sourceId);
+  const first = job === chatJob && !others.some((b) => b.job === chatJob);
+  const usual = first ? assistant : { name: bot, instructions: "" };
+  let { name } = usual;
   for (let n = 2; namesake(bots, { id: "", sourceId, name }); n++)
-    name = `${bot} ${n}`;
+    name = `${usual.name} ${n}`;
   const free = [picture, ...pictures].find(
     (p) => !others.some((b) => b.picture === p),
   );
-  return { name, picture: free ?? picture };
+  return { ...usual, name, picture: free ?? picture };
 }
 
 export function nameProblem(

@@ -1,6 +1,32 @@
+.conversations {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+.conversations > span {
+  color: var(--dim);
+  font-size: 12px;
+}
+/* The menu is as wide as its group, so it fits at both ends of the row. */
 .project-chat {
   position: relative;
   display: flex;
+  min-width: 160px;
+  max-width: 100%;
+}
+.project-chat > .secondary:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.chat-face {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 7px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .project-chat > .secondary + .secondary {
   border-left: none;
@@ -8,6 +34,13 @@
 }
 .project-chat > .secondary:has(+ .secondary) {
   border-radius: 6px 0 0 6px;
+}
+.project-chat.vacant > .secondary {
+  border-style: dashed;
+}
+.project-chat small {
+  color: var(--dim);
+  font-size: 12px;
 }
 .chat-sign {
   display: inline-flex;
@@ -58,11 +91,7 @@
   white-space: normal;
 }
 @media (max-width: 670px) {
-  .heading:has(.project-chat) {
-    flex-wrap: wrap;
-    gap: 10px;
-  }
-  .heading:has(.project-chat) h1 {
+  .conversations > * {
     width: 100%;
   }
 }

@@ -1494,12 +1494,14 @@ function owned(t: TestContext, on = inMemory) {
     assert.ok(store.reserve(record, requestId));
     return record;
   };
-  // Something happened there now.
+  // Something happened there now. Two can be made in the same millisecond, and the
+  // last one must still be the latest.
+  let latest = 0;
   const add = (name: string, commits = 0, at?: string) => {
     const path = f.add(name, commits, at);
-    f.paseo.agents.push(
-      f.agent("at-" + name, path, { updatedAt: new Date().toISOString() }),
-    );
+    latest = Math.max(Date.now(), latest + 1);
+    const updatedAt = new Date(latest).toISOString();
+    f.paseo.agents.push(f.agent("at-" + name, path, { updatedAt }));
     return path;
   };
   return {

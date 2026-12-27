@@ -1,4 +1,4 @@
-import { botProblem } from "../../../shared/bots.ts";
+import { botProblem, botsOf } from "../../../shared/bots.ts";
 import { canCreateIssues, chatJob, chatPrompt } from "../../../shared/chat.ts";
 import { type Agent } from "../../../shared/schema/agents.ts";
 import {
@@ -11,17 +11,16 @@ import { profileOf } from "../../../shared/schema/profiles.ts";
 import { type DuckyProject } from "../../../shared/schema/projects.ts";
 import { type Snapshot } from "../../../shared/schema/snapshot.ts";
 import { ago } from "../data/basics.ts";
-import { saved } from "../data/chats.ts";
+import { saved, type SavedChat } from "../data/chats.ts";
 import { Refusal, type Call, type Route } from "../route.ts";
 import { change, changed, read } from "../state.ts";
 import { projectOf } from "./projects.ts";
 
-// The conversation of each project, by the ID of the project.
-const current = new Map(saved);
+let current = saved;
 
 // Marks the conversations, so that they are about no task.
 export function withChats(data: Snapshot): Snapshot {
-  const ofAgent = new Map([...current].map(([id, c]) => [c.agentId, id]));
+  const ofAgent = new Map(current.map((c) => [c.agentId, c.projectId]));
   return {
     ...data,
     agents: data.agents.map((agent) => {
@@ -38,9 +37,13 @@ export function withChats(data: Snapshot): Snapshot {
           }
         : agent;
     }),
-    chats: [...current].map(([projectId, { id, orchestrator, agentId }]) => ({
-      ...{ id, projectId, orchestrator },
-      state: stateOf(agentId, data.errors[orchestrator], data.agents),
+    chats: current.map((saved) => ({
+      ...saved,
+      state: stateOf(
+        saved.agentId,
+        data.errors[saved.orchestrator],
+        data.agents,
+      ),
     })),
   };
 }
@@ -54,7 +57,7 @@ function stateOf(
   return reason ? { kind: "unchecked", reason } : { kind: "gone" };
 }
 
-function start(request: ChatStart, project: DuckyProject) {
+function start(request: ChatStart, project: DuckyProject): SavedChat {
   const { id, bot, orchestrator, provider, model, reasoning } = request;
   const { bots = [] } = read();
   const problem = botProblem({ bot, profile: chatJob }, project.sourceId, bots);
@@ -90,24 +93,54 @@ function start(request: ChatStart, project: DuckyProject) {
     createdAt: agent.updatedAt,
     status: "started",
   };
-  current.set(project.id, { id, orchestrator, agentId: agent.id });
   change((old) => ({
     ...old,
     agents: [agent, ...old.agents],
     assignments: [assignment, ...(old.assignments ?? [])],
   }));
+  const projectId = project.id;
+  return { id, projectId, botId: bot.id, orchestrator, agentId: agent.id };
 }
 
-function link(id: string, agentId: string, project: DuckyProject) {
+function link(
+  { id, agentId, botId, replaces }: Extract<ChatRequest, { type: "link" }>,
+  project: DuckyProject,
+): SavedChat {
+  const team = botsOf(read().bots, project.sourceId);
+  if (botId && !team.some((b) => b.id === botId && b.job === chatJob))
+    throw new Refusal(
+      409,
+      "This teammate cannot talk about this project any more. Choose another one.",
+    );
   const agent = read().agents.find((a) => a.id === agentId);
   if (agent?.workspace?.id !== project.sourceId)
     throw new Refusal(
       409,
       "This conversation is not in the main folder of the project any more.",
     );
-  if ([...current.values()].some((c) => c.agentId === agentId))
-    throw new Refusal(409, "This conversation is already a project chat.");
-  current.set(project.id, { id, orchestrator: agent.orchestrator, agentId });
+  if (current.some((c) => c.agentId === agentId && c.id !== replaces))
+    throw new Refusal(
+      409,
+      "This is already another conversation. Unlink it first, or choose another one.",
+    );
+  const { orchestrator } = agent;
+  return { id, projectId: project.id, botId, orchestrator, agentId };
+}
+
+// The conversation that a change replaces: the one of the same teammate, or the one
+// that gets a teammate.
+function replacedBy(value: Exclude<ChatRequest, { type: "unlink" }>) {
+  const botId = value.type === "start" ? value.bot.id : value.botId;
+  const here = current.filter((c) => c.projectId === value.projectId);
+  const replaced =
+    here.find((c) => c.botId === botId) ??
+    here.find((c) => !c.botId && c.id === value.replaces);
+  if (replaced?.id !== value.replaces)
+    throw new Refusal(
+      409,
+      "This project has another conversation now. Close this form, then check it.",
+    );
+  return replaced;
 }
 
 export const chats: Route[] = [
@@ -116,17 +149,13 @@ export const chats: Route[] = [
     path: "/api/chats",
     answer({ value }: Call<ChatRequest>) {
       const project = projectOf(value.projectId);
-      const now = current.get(project.id);
-      if (value.type === "unlink") {
-        if (now?.id === value.id) current.delete(project.id);
-      } else if (now?.id !== value.id) {
-        if (now?.id !== value.replaces)
-          throw new Refusal(
-            409,
-            "This project has another conversation now. Close this form, then check it.",
-          );
-        if (value.type === "start") start(value, project);
-        else link(value.id, value.agentId, project);
+      if (value.type === "unlink")
+        current = current.filter((c) => c.id !== value.id);
+      else if (!current.some((c) => c.id === value.id)) {
+        const replaced = replacedBy(value);
+        const next =
+          value.type === "start" ? start(value, project) : link(value, project);
+        current = [...current.filter((c) => c !== replaced), next];
       }
       changed();
       return value.type === "start"
