@@ -26,14 +26,3 @@ test("a planned agent of the demo asks, waits for the one that works there, then
   assert.equal(plan(id), undefined);
   assert(read().agents.some((a) => a.launchId === id));
 });
-
-test("a recipe has a planned agent that asks for the agent at work on its task", () => {
-  const asking = read().plans!.list.filter(
-    ({ state }) => state.kind === "stopped" && state.asks,
-  );
-  assert.equal(asking.length, 1);
-  const [{ request, state }] = asking;
-  const agent = read().agents.find((a) => a.taskId === request.taskId)!;
-  assert.equal(agent.status, "running");
-  assert("reason" in state && state.reason.includes(`“${agent.title}”`));
-});

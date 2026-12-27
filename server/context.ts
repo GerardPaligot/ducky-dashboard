@@ -39,12 +39,22 @@ export function createContext(
   // The page token.
   const csrf = randomBytes(32).toString("hex");
   const stores = openStores(services.dbPath);
-  const { bots, designs, devices, plans, projects, tools, workflows } = stores;
+  const {
+    bots,
+    designs,
+    devices,
+    plans,
+    projects,
+    roadmaps,
+    tools,
+    workflows,
+  } = stores;
   const slots = createSlots(stores);
   const chats = createChats(stores);
   const memory = createMemory();
   // The tools that its workflows and its open designs use, also for what the owner
-  // started on their pull requests.
+  // started on their pull requests. While something is planned, also those of its other
+  // launches, because a planned start waits until Ducky knows that nobody works there.
   const toolsOf = (projectId: string) => {
     const live = workflows
       .runs()
@@ -56,11 +66,17 @@ export function createContext(
         ...[projects.assignment(id), ...(review ?? []), fix, conflicts],
         ...[final?.check, final?.author, final?.findings, final?.ci],
       ]);
-    const launches = pulls.size
-      ? projects
-          .allAssignments()
-          .filter((a) => a.projectId === projectId && pulls.has(a.prNumber!))
-      : [];
+    const planned = !!createStarts({ plans, roadmaps }).list().length;
+    const launches =
+      pulls.size || planned
+        ? projects
+            .allAssignments()
+            .filter(
+              (a) =>
+                a.projectId === projectId &&
+                (pulls.has(a.prNumber!) || (planned && !a.ended)),
+            )
+        : [];
     const designers = undecided(stores)
       .filter((design) => design.projectId === projectId)
       .flatMap(({ id, opinions = [] }) => [id, ...opinions.map((o) => o.id)])
@@ -209,7 +225,7 @@ export function createContext(
       projects,
       bots,
       plans,
-      stores.roadmaps,
+      roadmaps,
       workflows,
       designs,
       slots,

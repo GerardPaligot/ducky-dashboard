@@ -96,6 +96,12 @@ function othersOn(data: Snapshot, plan: Plan) {
 function tryPlan(data: Snapshot, ready: Ready): Snapshot {
   const { id, queue } = ready;
   const plan = data.plans!.list.find((p) => p.id === id)!;
+  const { by, note } = held(data, ready) ?? {};
+  if (by)
+    return withPlan(data, id, {
+      ...{ kind: "waiting", note },
+      queue: { ...queue, by },
+    });
   const others = othersOn(data, plan);
   if (others)
     return withPlan(
@@ -105,12 +111,6 @@ function tryPlan(data: Snapshot, ready: Ready): Snapshot {
         ? { kind: "waiting", note: others, queue: { since: queue.since } }
         : { kind: "stopped", asks: true, reason: others },
     );
-  const { by, note } = held(data, ready) ?? {};
-  if (by)
-    return withPlan(data, id, {
-      ...{ kind: "waiting", note },
-      queue: { ...queue, by },
-    });
   const next = byItself(startPlan(data, plan), { planned: true });
   return {
     ...next,

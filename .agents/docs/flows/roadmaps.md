@@ -23,7 +23,7 @@ The page calls it a plan. In the code it is a **roadmap**, because `plan` is alr
 
 1. The approval is one write of one record, in the table `roadmaps`. An older release ignores the table and starts nothing.
 2. There is no second engine. `server/starts.ts` gives the planned starts and the waiting steps of the running plans as one list, and `server/plans.ts` starts both. `server/slots.ts` counts both.
-3. Just before a step starts, `server/occupied.ts` checks that no other agent works on its task. A step has the condition `steps`. `checkBefore` reads what each step before it became. A merge must be in `origin/HEAD` before the next step starts from it.
+3. Just before a step starts, `checkOthers` in `server/plans.ts` checks that no other agent works on its task, with the rules in `shared/occupied.ts`. The proposal and the approval check the same facts, which `server/others.ts` reads. A step has the condition `steps`. `checkBefore` reads what each step before it became. A merge must be in `origin/HEAD` before the next step starts from it.
 4. `follow` finds what became of a step that started, from its launch record, its workflow, its agent and the pull request of its branch. If something does not answer, the step keeps its state. So a silence never starts, skips or fails a step.
 5. A step that needs the owner is `stopped`, `unconfirmed` or `held`. It holds only the steps that wait for it. `retry` gives a started step new IDs, because a launch ID is only for one start. `leave` lets the others go on without it. They then wait for what it waited for, see `withoutLeft`.
 6. The launch record is the only proof of a start, as for a planned start. A start without an answer is `unconfirmed` and never happens again by itself.

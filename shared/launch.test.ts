@@ -2,12 +2,7 @@ import "../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { approvedAs, approvedBlank, fillApproved } from "./architecture.ts";
-import {
-  globalPrompt,
-  isLaunchBranch,
-  lacksInstructions,
-  launchPrompt,
-} from "./launch.ts";
+import { globalPrompt, lacksInstructions, launchPrompt } from "./launch.ts";
 import {
   instructionLimit,
   promptLimit,
@@ -55,21 +50,6 @@ const prompt = (
     },
     data,
   );
-
-test("Only the name that Ducky asked for, alone or with a number, is the branch of a launch", () => {
-  const asked = "ducky/" + projectId;
-  const fits = (branch: string) => isLaunchBranch(projectId, branch);
-  for (const branch of [asked, asked + "-2", asked + "-13"])
-    assert.ok(fits(branch), branch);
-  for (const branch of [
-    ...["-", "-x", "-2-fix", "-2x", "2", "/2", "-2\n"].map(
-      (end) => asked + end,
-    ),
-    ...["", projectId, "origin/" + asked, "ducky/global-" + projectId],
-    asked.replace("1111-", "2222-") + "-2",
-  ])
-    assert.ok(!fits(branch), branch);
-});
 
 test("The prompt of a shared worktree protects the work of the others", () => {
   for (const { id } of profiles) {

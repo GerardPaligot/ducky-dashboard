@@ -901,6 +901,28 @@ test("The builder joins its designer when another worktree has the name that Duc
   assert.equal((await s.approve()).body.assignment.workspaceId, s.tree);
 });
 
+test("An unconfirmed designer takes no worktree when two have a branch of its launch", async (t) => {
+  const s = await studio(t, { tool: "orca" });
+  s.state.answer = () => Promise.reject(Error("private"));
+  const form = s.form();
+  await s.send(form);
+  s.state.answer = undefined;
+  s.ids = { design: form.request.requestId, build: form.build.requestId };
+  s.tree = join(s.trees, s.ids.design);
+  s.write("The plan.");
+  s.pass(10);
+  const place = async () => {
+    const { file, now } = await s.detail();
+    return [file, now?.text];
+  };
+  assert.deepEqual(await place(), [join(s.tree, file), "The plan."]);
+  memory.addWorktree(s.root, join(s.trees, "other"), {
+    create: launchBranch(s.ids.build) + "-2",
+    from: "origin/main",
+  });
+  assert.deepEqual(await place(), [undefined, undefined]);
+});
+
 test("A designer that was never listed keeps its worktree, and is not taken for the builder", async (t) => {
   const s = await studio(t, { tool: "orca" });
   s.state.answer = () => Promise.reject(Error("private"));

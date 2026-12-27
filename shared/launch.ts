@@ -196,7 +196,7 @@ export const unknownWorktree = (tool: OrchestratorId) =>
 // blocks its worktree.
 const listedWithin = 5 * 60_000;
 
-export const justLaunched = (a: Assignment) =>
+export const justLaunched = (a: Pick<Assignment, "createdAt">) =>
   Date.now() - Date.parse(a.createdAt) < listedWithin;
 
 // The jobs that write code from the task alone.

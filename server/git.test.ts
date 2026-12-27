@@ -330,7 +330,7 @@ both(
   "The local branches with a name, or with this name and a number",
   async (side) => {
     const { root, tree } = project(side);
-    for (const end of ["-10", "-2", "-2-fix", "-", "-x", "2", "-3/fix"])
+    for (const end of ["-10", "-2", "-2-fix", "-2x", "-", "-x", "2", "-3/fix"])
       side.branch(root, "topic" + end);
     side.setRef(root, "refs/remotes/origin/topic-4", "origin/main");
     const { git } = side;

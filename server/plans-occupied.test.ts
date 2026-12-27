@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { launchPrompt } from "../shared/launch.ts";
+import { publishPrompt } from "../shared/publish.ts";
 import { type ApprovedLaunch } from "../shared/schema/launch.ts";
 import { type OrchestratorId } from "../shared/schema/tools.ts";
 import { memory } from "./repositories.fixture.ts";
@@ -414,6 +415,21 @@ test("A plan that waits for an agent of its task starts without a question after
   });
 });
 
+// A review of the pull request, without a bot.
+function reviewOf(w: World): ApprovedLaunch {
+  const { bot, prompt: _, workflow: __, ...rest } = w.approved();
+  const pull = w.state.pull!;
+  const request = {
+    ...{ ...rest, taskId: undefined, profile: "reviewer" as const },
+    ...{ prNumber: pull.number, revision: pull.headRefOid },
+  };
+  const prompt = launchPrompt(request, {
+    ...{ agents: [], issues: [], errors: {}, tasks: [], prs: [pull] },
+    projects: [w.project],
+  });
+  return { ...request, prompt };
+}
+
 test("A planned review asks for an author that works, not for one that finished", async (t) => {
   const review = async (w: World) => {
     const author = await w.launch(w.approved({}, []));
@@ -421,20 +437,7 @@ test("A planned review asks for an author that works, not for one that finished"
     w.openPull(author, { taskIds: [taskId] });
     w.state.listed = true;
     await w.observe();
-    const { bot, prompt: _, workflow: __, ...rest } = w.approved();
-    const pull = w.state.pull!;
-    const request = {
-      ...{ ...rest, taskId: undefined, profile: "reviewer" as const },
-      ...{ prNumber: pull.number, revision: pull.headRefOid },
-    };
-    const prompt = launchPrompt(request, {
-      ...{ agents: [], issues: [], errors: {}, tasks: [], prs: [pull] },
-      projects: [w.project],
-    });
-    return {
-      author,
-      planned: await w.plan(before, { ...request, prompt }),
-    };
+    return { author, planned: await w.plan(before, reviewOf(w)) };
   };
   await t.test("finished", async (t) => {
     const w = await world(t);
@@ -461,6 +464,157 @@ test("A planned review asks for an author that works, not for one that finished"
   });
 });
 
+test("“Open PR” between the last look and the start is seen", async (t) => {
+  const w = await world(t);
+  const planned = await w.plan(before);
+  const mine = await w.launch(alone(w));
+  w.write(mine);
+  w.pass(10);
+  const agent = (await w.read()).agents.find(
+    (a) => a.id === w.agent(mine.requestId),
+  )!;
+  w.end(before);
+  justBefore(w, async () => {
+    const { status, body } = await w.post("publish", {
+      ...{ requestId: crypto.randomUUID(), agentId: agent.id, draft: false },
+      ...{ updatedAt: agent.updatedAt },
+      prompt: publishPrompt(agent.unsent!, false),
+    });
+    assert.equal(status, 200, JSON.stringify(body));
+  });
+  await w.observe();
+  await asks(w, planned, "Bot 1 just got a message about this task.");
+});
+
+// What a check of the plans asks GitHub and Git, in its order.
+function reads(w: World) {
+  const asked: string[] = [];
+  const { forgetTasks, readProjectSources } = w.services;
+  w.services.forgetTasks = (...args) => {
+    asked.push("forget");
+    forgetTasks(...args);
+  };
+  w.services.readProjectSources = (...args) => {
+    asked.push("read");
+    return readProjectSources(...args);
+  };
+  return asked;
+}
+
+test("Ducky looks for others only when a planned agent has a place, and with the new task list", async (t) => {
+  const w = await world(t);
+  const planned = await w.plan(before);
+  assert.equal(
+    (await w.post("plans", { type: "pause", paused: true })).status,
+    200,
+  );
+  w.end(before);
+  const asked = reads(w);
+  await w.observe();
+  const state = await stateOf(w, planned);
+  assert(state?.kind === "waiting" && state.queue?.by === "switch");
+  assert.deepEqual(asked, []);
+  await w.post("plans", { type: "pause", paused: false });
+  await w.observe();
+  assert.deepEqual(ids(w), [planned.requestId]);
+  assert.equal(asked[0], "forget");
+});
+
+test("A tool that does not list the project any more holds back a plan for some minutes only", async (t) => {
+  const w = await world(t);
+  const planned = await w.plan(before);
+  const mine = await w.launch(alone(w, "orca"));
+  w.end(w.agent(mine.requestId));
+  w.pass(10);
+  w.end(before);
+  w.state.hiding = ["orca"];
+  await w.observe();
+  assert.deepEqual(await stateOf(w, planned), {
+    ...{ kind: "waiting", note: "Ducky cannot check Orca." },
+  });
+  w.pass(6);
+  await w.observe();
+  assert.deepEqual(ids(w), [mine.requestId, planned.requestId]);
+});
+
+test("After “Wait until it is finished”, only the task counts, not the first agent", async (t) => {
+  await t.test("it failed with other work", async (t) => {
+    const w = await world(t);
+    const { planned, mine, id } = await asking(w);
+    await w.post("plans", { type: "wait", id });
+    w.end(before, { status: "failed" });
+    await w.observe();
+    assert.deepEqual(await stateOf(w, planned), {
+      ...{ kind: "waiting", note: works },
+    });
+    w.end(w.agent(mine.requestId));
+    await w.observe();
+    assert.deepEqual(ids(w), [mine.requestId, planned.requestId]);
+  });
+  await t.test("it works on the task again", async (t) => {
+    const w = await world(t);
+    // Its workflow goes on, which the plan did not wait for.
+    const first = await w.launch();
+    const agent = w.agent(first.requestId);
+    const planned = await w.plan(agent);
+    const mine = await w.launch(alone(w));
+    w.end(agent);
+    await w.observe();
+    await asks(w, planned);
+    await w.post("plans", { type: "wait", id: planned.requestId });
+    w.set(agent, { status: "running" });
+    w.end(w.agent(mine.requestId));
+    await w.observe();
+    assert.deepEqual(await stateOf(w, planned), {
+      ...{ kind: "waiting", note: works },
+    });
+    w.end(agent);
+    await w.observe();
+    assert.equal(ids(w).at(-1), planned.requestId);
+  });
+});
+
+// A workflow that stopped with an open pull request, and can still go on.
+async function halted(w: World) {
+  await w.hire(1);
+  const author = await w.reviewing({ taskIds: [taskId] });
+  w.state.listed = true;
+  w.end(w.agent(ids(w).at(-1)!), { status: "failed" });
+  w.pass(10);
+  await w.observe();
+  assert.equal((await w.run(author.requestId)).state.kind, "stopped");
+  return ids(w);
+}
+
+test("The workflow of a pull request does not hold back a plan that is about it", async (t) => {
+  await t.test("a review of it", async (t) => {
+    const w = await world(t);
+    const started = await halted(w);
+    const planned = await w.plan(before, reviewOf(w));
+    w.end(before);
+    await w.observe();
+    assert.deepEqual(ids(w), [...started, planned.requestId]);
+  });
+  await t.test("an agent that waits for its merge", async (t) => {
+    const w = await world(t);
+    const started = await halted(w);
+    const { number } = w.state.pull!;
+    const request = alone(w);
+    const condition = { type: "pr", number };
+    const { status, body } = await w.post("plans", {
+      ...{ type: "create", request, condition },
+    });
+    assert.equal(status, 200, JSON.stringify(body));
+    memory.commit(w.github, "merge");
+    w.services.readMerge = async () => ({
+      ...{ title: "Change", state: "MERGED", base: "main" },
+      commit: memory.id(w.github, "main"),
+    });
+    await w.observe();
+    assert.deepEqual(ids(w), [...started, request.requestId]);
+  });
+});
+
 test("A step of a Chief of Staff stops for an agent that started in the same minute", async (t) => {
   const l = await leadWorld(t);
   const mine = l.w.approved({ taskId: task(1) });
@@ -483,4 +637,19 @@ test("An old start that nobody confirmed does not stop a step", async (t) => {
   l.w.pass(10);
   await l.run([step(1)]);
   assert.equal((await l.step(1)).state.kind, "working");
+});
+
+test("The owner sees before the approval that an agent works on a pull request of the task", async (t) => {
+  const l = await leadWorld(t);
+  const { w } = l;
+  const { requestId } = await l.busy(3);
+  w.write(w.approved({ requestId }));
+  w.openPull(w.approved({ requestId }), { taskIds: [task(1)] });
+  w.state.listed = true;
+  w.pass(10);
+  assert.equal((await l.propose([step(1)])).status, 200);
+  await byHand(w, "reviewer");
+  const answer = await l.approve();
+  assert.equal(answer.status, 409, JSON.stringify(answer.body));
+  assert.deepEqual(await l.problems([step(1)]), ["step-1: " + works]);
 });
