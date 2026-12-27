@@ -16,7 +16,7 @@ The page calls it a plan. In the code it is a **roadmap**, because `plan` is alr
 
 1. `propose` in `server/roadmaps.ts` checks the whole plan and answers with everything that is wrong. Nothing is stored and the owner sees nothing until it can work.
 2. Each step holds the launch that the owner approves, made like the launch form makes it, with the steps of the [workflow](workflows.md). `launch` with `check` does the checks of a real start.
-3. `version` is a digest of all that the owner approves: the prompts, the waits, the reasons, the text of the tasks and the steps that already started. Ducky makes the plan again when the owner opens the prompts or approves, and every five minutes. If the version is another one, the approval gets 409, and `changes` says on the card what is different.
+3. `version` is a digest of all that the owner approves: the prompts, the waits, the reasons, the text of the tasks, [when the reviewers are needed](workflows.md#when-a-reviewer-is-needed) and the steps that already started. Ducky makes the plan again when the owner opens the prompts or approves, and every five minutes. If the version is another one, the approval gets 409, and `changes` says on the card what is different.
 4. A project has at most one approved plan and one proposal. A new proposal takes the place of the last one. The plans of other projects do not count.
 5. A plan has at most `stepLimit` steps that are not over, which is 30. `isOver` says that a step is over when it is done or left out. `misshaped` is the only check of this limit, for a proposal, an edit and an approval. A step has no limit for what it waits for, because it can also wait for those that are over.
 

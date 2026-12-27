@@ -495,7 +495,7 @@ export function createDesigns(
     return bots.list().filter((b) => ids.includes(b.id));
   }
 
-  async function begin({ request, build }: Start, askedAt: string) {
+  async function begin({ request, build, always }: Start, askedAt: string) {
     const { requestId: id, projectId, taskId } = request;
     const write = (design: Design, catalog: Catalog, keep?: () => () => void) =>
       start(request, catalog, {
@@ -586,7 +586,7 @@ export function createDesigns(
       );
     }
     const design: Design = {
-      ...{ id, projectId, taskId, title, path, build },
+      ...{ id, projectId, taskId, title, path, build, always },
       direction: request.instructions,
       createdAt: askedAt,
       bots: botsIn(build),
@@ -780,7 +780,7 @@ export function createDesigns(
         catalog,
         {
           ...{ asApproved: true, approvedBot: true, approvedSteps: true },
-          askedAt,
+          ...{ always: design.always, askedAt },
           design: {
             file: design.path,
             refuse: async () =>

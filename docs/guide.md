@@ -459,7 +459,7 @@ Ducky reads the pull request again before it sends. If it has a new commit or ot
 A workflow says once which bot continues when another one finishes. A task then goes from its start to a reviewed and fixed pull request without messages from you. Try the [sample project](http://127.0.0.1:4179/?demo#projects/recipes).
 
 1. Open a project and choose **Workflow**. Drag a bot to a trigger, or choose it in the menu of the trigger.
-   - **A pull request opens** takes up to six bots at first, or [another number that you choose](#choose-how-many-bots-review-a-pull-request), with the job **Review a pull request**, **Review performance**, **Simplify a pull request**, **Review the architecture** or **Test a pull request**, for example one for correctness, one for performance and one that uses the product. Add each one, and remove it with its **×**. Two bots can have the same job, because their instructions can differ. The same bot cannot be there twice. A bot that [reviews the architecture](#review-the-architecture) starts only for a task with a design, unless you choose otherwise when you start the task.
+   - **A pull request opens** takes up to six bots at first, or [another number that you choose](#choose-how-many-bots-review-a-pull-request), with the job **Review a pull request**, **Review performance**, **Simplify a pull request**, **Review the architecture** or **Test a pull request**, for example one for correctness, one for performance and one that uses the product. Add each one, and remove it with its **×**. Two bots can have the same job, because their instructions can differ. The same bot cannot be there twice. Each one can review always, or [only when the change needs it](#skip-a-reviewer-that-the-change-does-not-need). A bot that [reviews the architecture](#review-the-architecture) starts only for a task with a design, unless you choose otherwise when you start the task.
    - **A review has findings** takes **The bot that wrote the code**, or a bot that addresses feedback. It needs a reviewer that can [post its findings on GitHub](#post-the-review-on-github). The page names those that cannot.
    - **A pull request has conflicts** takes **The bot that wrote the code**, or a bot with the job **Fix conflicts**. It is not a step, because conflicts can come at any time. It is empty at first.
    - **Everything else ended** takes a Chief of Staff, for a [final check](#end-with-a-final-check) of the work. It is empty at first.
@@ -569,6 +569,32 @@ When several starts wait, the one that has waited the longest goes first, in all
 A new value applies at the next check, at most a minute later, without a restart. A lower value stops no agent. Ducky then starts nothing new until there is room. You can also change it from a paired device.
 
 A task that waits says why, for example **2 of 2 agents are running in this project**. Choose **Change this limit** there to open the setting. Try it with **Set a timer for each step** in the [sample project](http://127.0.0.1:4179/?demo#projects/recipes).
+
+### Skip a reviewer that the change does not need
+
+Each reviewer uses your subscription, and the task waits for it. A reviewer can start only when the change needs it. For example, a bot that looks for slow pages has nothing to say about a change of the documentation.
+
+1. Open a project and choose **Workflow**. Under **A pull request opens**, each reviewer has **When does it review?**. It is **Always** until you change it.
+2. Choose **Only when**. Write the files and folders that this reviewer is for, one on each line, or choose **Everything except documentation**. You can also write how many lines must change at least. With a list and a number, both must be true.
+3. Look at the example under the form. **It would have skipped 5 of the last 50 merged pull requests** follows what you write, with some files that are in the list and some that are not.
+4. Choose **Save**.
+
+| Line in the list | What it adds or takes away                                          |
+| ---------------- | ------------------------------------------------------------------- |
+| `server/`        | Everything in this folder.                                          |
+| `*.sql`          | Every SQL file, in any folder.                                      |
+| `!docs/`         | Takes this folder away. Without another kind of line, all is added. |
+
+- One reviewer always reviews, so that no pull request goes without a review. It is the first one with the job **Review a pull request**, or the first of the list. This also counts for one task, among the reviewers that you keep.
+- A renamed file counts with its old and its new name. A deleted file counts too. The number is the added and the removed lines together.
+- Ducky decides just before the first review, and again if the pull request gets a new commit before it. If GitHub does not give every file, all the reviewers start.
+- A skipped reviewer starts no agent and takes no place. The task says **Skipped: only documentation changed**, and offers **Start it anyway**.
+- To have every review for one task, select **Always for this task** in the form that starts it. A planned agent and a design keep this choice.
+- A change of the setting applies to the next tasks, and to a planned agent that did not start. A step of an [approved plan](#read-change-and-approve-a-plan) keeps the conditions that its card showed. A review that you start yourself has no such condition.
+
+**Start it anyway** works while the others review, and after they ended, until the pull request is merged or the workflow stops. After they ended, Ducky first waits for the agents that work on the branch. The review then reads the latest commit. Its findings go to the author, unless a fix was already sent, because Ducky sends only one. The task then says how many findings stay open. A [final check](#end-with-a-final-check) comes after this review, also when an earlier one already said **Merge**. Try it with **Explain the units of a recipe** in the [sample project](http://127.0.0.1:4179/?demo#projects/recipes).
+
+If you go back to a release of Ducky without this setting, every reviewer starts again.
 
 ### Choose how many bots review a pull request
 
@@ -711,6 +737,7 @@ The card is in the **Overview** tab of the project. The plan is also in **Needs 
 - Each step has a task, a teammate, a reason, and sometimes a direction for the agent. The step starts at once, or when all that it waits for is done: the end of an agent, or the merge of a pull request, even one that does not exist yet.
 - The card names the steps that wait for a merge, and says who merges: you, or Ducky if you [allowed it](#let-ducky-merge). The Chief of Staff never merges.
 - **Read the prompts** shows the whole text that each agent gets, with the next steps of the workflow.
+- If a reviewer starts [only when the change needs it](#skip-a-reviewer-that-the-change-does-not-need), the step says so.
 - **Change** lets you remove a step, or change its teammate, its direction or what it waits for. If you remove a step, those that waited for it wait for what it waited for. Nothing starts when you save.
 - A plan can have a message for an agent at rest. Ducky sends it when you approve, and never later. It cannot go to an agent on the task of a step that did not start. You can take it out with **Change**.
 - **Refuse** starts nothing. The Chief of Staff can read the reason that you write.

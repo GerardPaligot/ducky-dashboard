@@ -5,6 +5,11 @@
   gap: 24px;
   margin-top: 16px;
 }
+/* The triggers can be much longer, and a bot is dragged to each of them. */
+.workflow > :last-child {
+  position: sticky;
+  top: 0;
+}
 .workflow h3,
 h4.any-time {
   font-weight: 600;
@@ -122,6 +127,59 @@ h4.any-time {
 .trigger label + small {
   margin-top: 8px;
 }
+.review-rule {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--stroke);
+}
+.review-rule h4 {
+  margin-bottom: 6px;
+  font-weight: 560;
+}
+.review-rule > .secondary,
+.review-rule form {
+  margin-top: 10px;
+}
+.review-rule button {
+  font-size: 12px;
+}
+.review-rule :is(label, form > small) {
+  margin-bottom: 8px;
+}
+.review-rule form > small {
+  margin-top: 8px;
+}
+.review-rule .review-files {
+  display: block;
+}
+.review-rule textarea {
+  margin-block: 8px 0;
+  font-family: "Geist Mono Variable", monospace;
+  font-size: 12px;
+}
+.review-rule input {
+  width: 90px;
+  color: var(--text);
+}
+.review-rule .inline-action {
+  display: inline;
+  padding: 0;
+  color: var(--accent);
+  text-decoration: underline;
+}
+.review-rule dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 8px 16px;
+  margin-top: 8px;
+  font-size: 12px;
+}
+.review-rule dt {
+  color: var(--dim);
+}
+.review-rule .run-actions {
+  margin-top: 14px;
+}
 .workflow ul {
   display: grid;
   gap: 8px;
@@ -174,6 +232,11 @@ h4.any-time {
   color: var(--dim);
   font-size: 12px;
 }
+.task-workflow li > span > button {
+  margin-top: 6px;
+  padding: 5px 9px;
+  font-size: 12px;
+}
 .run-actions {
   display: flex;
   flex-wrap: wrap;
@@ -215,6 +278,9 @@ h4.any-time {
 @media (max-width: 900px) {
   .workflow {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .workflow > :last-child {
+    position: static;
   }
 }
 @media (max-width: 670px) {

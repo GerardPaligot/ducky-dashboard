@@ -7,6 +7,7 @@ import { type Assignment } from "../shared/schema/launch.ts";
 import { type Queue } from "../shared/schema/limits.ts";
 import { type OrchestratorId } from "../shared/schema/tools.ts";
 import { type Run } from "../shared/schema/workflows.ts";
+import { reviewersOfRun } from "../shared/workflows.ts";
 import { hiddenIn } from "./linked.ts";
 import { type Catalog } from "./orchestrators/index.ts";
 import { type Projects } from "./services.ts";
@@ -48,14 +49,14 @@ export function toStart(run: Run, projects: Projects) {
   if (state.kind !== "waiting") return 0;
   const missing = ({ requestId }: { requestId: string }) =>
     !projects.assignment(requestId);
-  const { open, review = [], fix, conflicts } = next;
+  const { open, fix, conflicts } = next;
   switch (state.step) {
     case "code":
       return 0;
     case "open":
       return open && !projects.publication(open.requestId) ? 1 : 0;
     case "review":
-      return review.filter(missing).length;
+      return reviewersOfRun(run).filter(missing).length;
     case "fix":
       return fix && missing(fix) ? 1 : 0;
     case "final": {

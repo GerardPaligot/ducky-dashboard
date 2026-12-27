@@ -24,6 +24,10 @@ export const bots: Route[] = [
         change((old) => ({
           ...old,
           bots: bots.map((b) => (b.id === value.id ? deletedBot(b) : b)),
+          workflows: old.workflows && {
+            ...old.workflows,
+            rules: old.workflows.rules?.filter((r) => r.botId !== value.id),
+          },
         }));
     },
   },
