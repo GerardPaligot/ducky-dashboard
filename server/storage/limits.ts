@@ -10,6 +10,30 @@ import {
 const recordOf = (row: Record<string, unknown>): unknown =>
   JSON.parse(z.string().parse(row.record));
 
+function readLimits(db: DatabaseSync): Limits {
+  const mac = db.prepare("SELECT record FROM macLimit").get();
+  return limits.parse({
+    running: mac ? recordOf(mac) : firstLimits.running,
+    projects: db
+      .prepare("SELECT record FROM projectLimits ORDER BY rowid")
+      .all()
+      .map(recordOf),
+  });
+}
+
+export function saveLimit(db: DatabaseSync, request: LimitRequest) {
+  const next = withLimit(readLimits(db), request);
+  if (request.type === "mac")
+    db.prepare("INSERT OR REPLACE INTO macLimit VALUES (1,?)").run(
+      JSON.stringify(next.running),
+    );
+  else
+    db.prepare("INSERT OR REPLACE INTO projectLimits VALUES (?,?)").run(
+      request.sourceId,
+      JSON.stringify(limitsOf(next, request.sourceId)),
+    );
+}
+
 // How many agents work at the same time, and how many bots review. In tables of their
 // own, because an older release cannot read a workflow with another field.
 export function openLimits(path: string) {
@@ -22,30 +46,9 @@ export function openLimits(path: string) {
       sourceId TEXT PRIMARY KEY, record TEXT NOT NULL
     ) STRICT;
   `);
-  const get = (): Limits => {
-    const mac = db.prepare("SELECT record FROM macLimit").get();
-    return limits.parse({
-      running: mac ? recordOf(mac) : firstLimits.running,
-      projects: db
-        .prepare("SELECT record FROM projectLimits ORDER BY rowid")
-        .all()
-        .map(recordOf),
-    });
-  };
   return {
-    get,
-    save(request: LimitRequest) {
-      const next = withLimit(get(), request);
-      if (request.type === "mac")
-        db.prepare("INSERT OR REPLACE INTO macLimit VALUES (1,?)").run(
-          JSON.stringify(next.running),
-        );
-      else
-        db.prepare("INSERT OR REPLACE INTO projectLimits VALUES (?,?)").run(
-          request.sourceId,
-          JSON.stringify(limitsOf(next, request.sourceId)),
-        );
-    },
+    get: () => readLimits(db),
+    save: (request: LimitRequest) => saveLimit(db, request),
     close: () => db.close(),
   };
 }

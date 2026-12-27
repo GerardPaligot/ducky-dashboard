@@ -15,6 +15,14 @@ import { copyDatabase } from "./backups.ts";
 import { raiseFormat, withKinds } from "./format.ts";
 import { giveKinds } from "./kinds.ts";
 
+export function saveBot(db: DatabaseSync, value: Bot) {
+  // An older release cannot list any bot once one has a kind.
+  raiseFormat(db, withKinds.format);
+  db.prepare(
+    "INSERT INTO bots VALUES (?,?) ON CONFLICT(id) DO UPDATE SET record=excluded.record",
+  ).run(value.id, JSON.stringify(value));
+}
+
 // The bots of each project, and what a new one starts with.
 export function openBots(path: string) {
   const db = new DatabaseSync(path);
@@ -45,12 +53,7 @@ export function openBots(path: string) {
       .prepare("SELECT record FROM bots ORDER BY rowid")
       .all()
       .map((row) => bot.parse(JSON.parse(z.string().parse(row.record))));
-  const write = (value: Bot) =>
-    db
-      .prepare(
-        "INSERT INTO bots VALUES (?,?) ON CONFLICT(id) DO UPDATE SET record=excluded.record",
-      )
-      .run(value.id, JSON.stringify(value));
+  const write = (value: Bot) => saveBot(db, value);
   return {
     list,
     // The second side was for a comparison. Its rows stay for an older version.
@@ -76,11 +79,9 @@ export function openBots(path: string) {
           return { bot: value, reason: "gone" };
         if (namesake(next, value)) return { bot: value, reason: "name" };
       }
-      transaction(() => {
-        // An older release cannot list any bot once one has a kind.
-        raiseFormat(db, withKinds.format);
-        next.filter((b) => saved.some((s) => s.id === b.id)).forEach(write);
-      });
+      transaction(() =>
+        next.filter((b) => saved.some((s) => s.id === b.id)).forEach(write),
+      );
     },
     // The owner looked at these after the update that gave each one a kind.
     keep(request: Pick<KeepRequest, "ids" | "question">) {

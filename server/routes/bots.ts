@@ -3,6 +3,7 @@ import { botRequest } from "../../shared/schema/bots.ts";
 import { renameChats } from "../chats.ts";
 import { notInDucky } from "../messages.ts";
 import { ok, refuse, type Routes } from "../route.ts";
+import { takesBots } from "../team.ts";
 
 export const bots: Routes = (ducky) => [
   {
@@ -27,8 +28,7 @@ export const bots: Routes = (ducky) => [
         bots.keep(request);
         return ok();
       }
-      const enabled = projects.enabled();
-      if (request.bots.some((b) => !enabled.has(b.sourceId)))
+      if (request.bots.some((b) => !takesBots(projects, b.sourceId)))
         return refuse(403, notInDucky);
       for (const bot of request.bots) {
         // Without a linked project, this bot cannot write a design yet.
@@ -51,7 +51,7 @@ export const bots: Routes = (ducky) => [
       return refuse(
         409,
         refused.reason === "name"
-          ? nameTaken(refused.bot.name)
+          ? nameTaken(refused.bot)
           : "This bot was deleted. Create a new one.",
       );
     },

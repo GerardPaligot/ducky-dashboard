@@ -10,12 +10,15 @@ import { chmodSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { join } from "node:path";
 import { globalPrompt } from "../shared/launch.ts";
+import { type Bot } from "../shared/schema/bots.ts";
 import { type FolderCheck, type FolderList } from "../shared/schema/folders.ts";
 import { type SourceProject } from "../shared/schema/projects.ts";
+import { teamId } from "../shared/schema/team.ts";
 import { createOrca } from "./orchestrators/orca.ts";
 import { createPaseo } from "./orchestrators/paseo.ts";
 import { createDucky } from "./server.ts";
 import { openProjects } from "./storage/projects.ts";
+import { placeIn, requestFor } from "./team.fixture.ts";
 
 process.env.PASEO_HOME = folder("paseo-home");
 delete process.env.PASEO_HOST;
@@ -137,6 +140,8 @@ async function world(
     return add("orca", inOrca, path, { repo: { id: "id:" + path, path } });
   });
   const dbPath = join(tmp, "settings.db");
+  // The repositories whose reader GitHub was asked about.
+  const github = { down: false, asked: [] as string[] };
   const { local, remote } = createDucky(
     {
       ...fakeServices,
@@ -144,6 +149,11 @@ async function world(
       home: tmp,
       orchestrators: [paseo, orca],
       checkIssues: async () => {},
+      async readCommenter(repository) {
+        if (github.down) throw Error("secret");
+        github.asked.push(repository);
+        return { account: "sample-owner", audience: "private" };
+      },
       readSources: async () => ({ tasks: [], prs: [], issues: [], errors: {} }),
       readProjectSources: async () => ({ tasks: [], prs: [], errors: {} }),
     },
@@ -226,6 +236,7 @@ async function world(
     check,
     checkouts,
     get,
+    github,
     inPaseo,
     link,
     pair,
@@ -238,6 +249,8 @@ async function world(
 }
 
 const checking = (path: string) => "folder?path=" + encodeURIComponent(path);
+const reader = (path: string) =>
+  "folder/commenter?path=" + encodeURIComponent(path);
 const listing = (path: string) => "folders?path=" + encodeURIComponent(path);
 const names = (list: FolderList) => list.folders.map((f) => f.name);
 
@@ -712,6 +725,73 @@ describe("Browsing the folders of the Mac", { concurrency: 5 }, () => {
     const removal = { sourceId: w.at("known") };
     assert.equal((await device("projects/remove", removal)).status, 200);
     assert.deepEqual([...w.store.enabled()], [w.at("fresh")]);
+  });
+
+  test("Ducky says who posts on the repository of a folder before it is in Ducky", async (t) => {
+    const w = await world(t);
+    const device = await w.pair();
+    const answer = {
+      status: 200,
+      body: { account: "sample-owner", audience: "private" },
+    };
+    assert.deepEqual(await w.get(reader(w.at("fresh/inside"))), answer);
+    assert.partialDeepStrictEqual(await device(reader(w.at("fresh"))), answer);
+    assert.deepEqual(w.github.asked, ["example/fresh", "example/fresh"]);
+    assert.deepEqual([w.changes, [...w.store.enabled()]], [[], []]);
+    w.github.down = true;
+    const failed = await w.get(reader(w.at("fresh")));
+    assert.equal(failed.status, 502);
+    assert.match(
+      failed.body.error,
+      /^Ducky could not read your GitHub account/,
+    );
+    assert.doesNotMatch(failed.body.error, /secret/);
+    assert.equal((await w.get("folder/commenter")).status, 400);
+  });
+
+  test("A device learns nothing about the repository of a folder that it cannot choose", async (t) => {
+    const w = await world(t);
+    const away = join(elsewhere(), "away");
+    mkdirSync(w.at(".secret"));
+    clone(w.at(".secret"), "vault");
+    const device = await w.pair();
+    for (const path of [away, w.at(".secret/vault"), "/missing"]) {
+      const { body, status } = await device(reader(path));
+      assert.equal(status, 403, path);
+      assert.match(body.error, /^From this device, you can choose only/);
+    }
+    assert.equal((await w.ask(reader(w.at("fresh")))).status, 401);
+    assert.deepEqual(w.github.asked, []);
+    assert.equal((await w.get(reader(away))).status, 200);
+  });
+
+  test("My team works from a paired device", async (t) => {
+    const w = await world(t);
+    const sourceId = w.at("known");
+    w.store.enable(sourceId);
+    const device = await w.pair();
+    const bot: Bot = {
+      ...{ id: crypto.randomUUID(), sourceId, name: "Writer" },
+      ...{ picture: "cat", kind: "implementer", comments: false },
+      settings: { orchestrator: "paseo", account: "codex", provider: "codex" },
+      instructions: "",
+    };
+    assert.equal(
+      (await device("bots", { type: "save", bots: [bot] })).status,
+      200,
+    );
+    const now = (await device("snapshot")).body;
+    const copy = requestFor(now, sourceId, teamId);
+    assert.equal((await device("team/copy", copy)).status, 200);
+    const own = { ...bot, id: crypto.randomUUID(), sourceId: teamId };
+    const bots = [{ ...own, name: "Second" }];
+    assert.equal((await device("bots", { type: "save", bots })).status, 200);
+    const team = placeIn((await device("snapshot")).body, teamId);
+    assert.deepEqual(
+      team.bots.map((b) => b.name),
+      ["Writer", "Second"],
+    );
+    assert.equal((await w.ask("team/copy", copy)).status, 401);
   });
 
   test("A folder that macOS closes says to allow it, and the others still open", async (t) => {

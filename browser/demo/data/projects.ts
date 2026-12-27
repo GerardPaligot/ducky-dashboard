@@ -2,7 +2,7 @@ import {
   type DuckyProject,
   type SourceProject,
 } from "../../../shared/schema/projects.ts";
-import { notes, repository } from "./basics.ts";
+import { notes, owner, repository } from "./basics.ts";
 import { work } from "./folders.ts";
 
 export const asanaProjects = [
@@ -30,6 +30,17 @@ export const tools: SourceProject = {
   workspaceCount: 1,
   canStart: false,
   workspaces: [{ id: "ws-4", name: "Tooling" }],
+};
+
+// The same, in both tools and with the GitHub account of the owner.
+export const pantry: SourceProject = {
+  orchestrators: ["paseo", "orca"],
+  id: work + "/pantry",
+  name: "Pantry",
+  repository: owner + "/pantry",
+  workspaceCount: 0,
+  canStart: false,
+  workspaces: [],
 };
 
 export const sources: SourceProject[] = [

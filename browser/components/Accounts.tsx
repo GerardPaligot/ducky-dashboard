@@ -2,6 +2,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { accountFor } from "../../shared/launch.ts";
 import { accountChoices } from "../../shared/schema/accounts.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
+import { teamId } from "../../shared/schema/team.ts";
 import {
   orchestratorNames,
   provider as knownProvider,
@@ -11,8 +12,13 @@ import {
 } from "../../shared/schema/tools.ts";
 import { read, send } from "../lib/connection.ts";
 
-// Where the default account comes from: a checkout, or wherever a run starts.
-export type Place = { project: string } | { run: string };
+// Where the default account comes from: a checkout, or wherever a run starts. My team and
+// a folder that is not in Ducky have none.
+export type Place =
+  { project: string } | { run: string } | Record<string, never>;
+
+export const placeOf = (sourceId: string): Place =>
+  sourceId === teamId ? {} : { project: sourceId };
 
 const readAccounts = (
   orchestrator: OrchestratorId,
@@ -187,31 +193,33 @@ export function AccountField({
         </small>
       )}
       {orchestrator === "orca" && <OrcaNote provider={provider} />}
-      <div className="defaults">
-        <span role="status">
-          {saving.isError
-            ? saving.error.message
-            : isDefault
-              ? "Default account of this project."
-              : "Use this account each time in this project."}
-        </span>
-        {!isDefault && (
-          <button
-            disabled={!account || saving.isPending}
-            onClick={() => account && saving.mutate(account.id)}
-          >
-            Set as project default
-          </button>
-        )}
-        {preferred && (
-          <button
-            disabled={saving.isPending}
-            onClick={() => saving.mutate(null)}
-          >
-            Remove default
-          </button>
-        )}
-      </div>
+      {query.data.sourceId && (
+        <div className="defaults">
+          <span role="status">
+            {saving.isError
+              ? saving.error.message
+              : isDefault
+                ? "Default account of this project."
+                : "Use this account each time in this project."}
+          </span>
+          {!isDefault && (
+            <button
+              disabled={!account || saving.isPending}
+              onClick={() => account && saving.mutate(account.id)}
+            >
+              Set as project default
+            </button>
+          )}
+          {preferred && (
+            <button
+              disabled={saving.isPending}
+              onClick={() => saving.mutate(null)}
+            >
+              Remove default
+            </button>
+          )}
+        </div>
+      )}
     </>
   );
 }

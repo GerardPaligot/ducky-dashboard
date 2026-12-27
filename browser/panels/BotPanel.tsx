@@ -11,6 +11,7 @@ import { useBotChange } from "../lib/bots.ts";
 import { leftBehind } from "../lib/chats.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { type Popup } from "../lib/popup.ts";
+import { isTeam } from "../lib/team.ts";
 import { agentEntry } from "../lib/work.ts";
 import { canCreateIssues, leadJob, talkOf } from "../../shared/chat.ts";
 import { designs } from "../../shared/designs.ts";
@@ -54,7 +55,8 @@ function Details({
 }) {
   const { data, finish, open, report, show } = useDucky();
   const [deleting, setDeleting] = useState(asked);
-  const commenting = useCommenter(project.id, bot.comments);
+  const inTeam = isTeam(project);
+  const commenting = useCommenter(project.id, bot.comments && !inTeam);
   const botOf = useBotOf();
   const agents = data.agents.filter((a) => botOf(a)?.id === bot.id);
   const planned = (data.plans?.list ?? []).filter(
@@ -80,7 +82,7 @@ function Details({
       ))}
       <Uses kind={bot.kind} />
       <BotState key={setupKey(bot)} bot={bot} project={project} />
-      {bot.comments && <CommenterNote {...commenting} />}
+      {bot.comments && !inTeam && <CommenterNote {...commenting} />}
       {!talkOf(bot) ? (
         <p className="muted">{concurrency}</p>
       ) : talkOf(bot) === leadJob ? (
@@ -121,8 +123,10 @@ function Details({
           className="mb-4"
         >
           <p>
-            Delete {bot.name}? {plannedNote(planned)} Its older agents keep its
-            name.
+            Delete {bot.name}?{" "}
+            {inTeam
+              ? "Your projects keep their copies."
+              : plannedNote(planned) + " Its older agents keep its name."}
           </p>
           {data.chats
             ?.filter((c) => c.botId === bot.id)
@@ -182,9 +186,11 @@ function Details({
           {bot.format ? <pre>{bot.format}</pre> : <p>The default format.</p>}
         </>
       )}
-      <h3>
-        Agents <code>{agents.length}</code>
-      </h3>
+      {!inTeam && (
+        <h3>
+          Agents <code>{agents.length}</code>
+        </h3>
+      )}
       {agents.map((a) => (
         <button
           key={a.id}
@@ -195,7 +201,7 @@ function Details({
           <Progress agent={a} />
         </button>
       ))}
-      {!agents.length && <p>No agent of this bot is listed.</p>}
+      {!inTeam && !agents.length && <p>No agent of this bot is listed.</p>}
     </>
   );
 }

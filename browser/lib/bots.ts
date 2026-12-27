@@ -81,5 +81,5 @@ export function nameProblem(
   bot: Pick<Bot, "id" | "name" | "sourceId">,
 ) {
   if (!bot.name.trim()) return "Enter a name.";
-  return namesake(bots, bot) && nameTaken(bot.name.trim());
+  return namesake(bots, bot) && nameTaken(bot);
 }

@@ -1,3 +1,4 @@
+import { unreadCommenter } from "../../../shared/launch.ts";
 import {
   type FolderCheck,
   type FolderList,
@@ -6,6 +7,7 @@ import { orchestratorId } from "../../../shared/schema/tools.ts";
 import { folders as samples, home, work } from "../data/folders.ts";
 import { Refusal, type Route } from "../route.ts";
 import { read } from "../state.ts";
+import { commenterOf } from "./comments.ts";
 import { checkouts, withOutage } from "./projects.ts";
 
 const parentOf = (id: string) => id.slice(0, id.lastIndexOf("/"));
@@ -47,7 +49,8 @@ function list(path: string): FolderList {
   };
 }
 
-function check(path: string): FolderCheck {
+// The main checkout of a folder, as the server finds it.
+function examine(path: string) {
   const chosen = find(path.replace(/^~/, home).replace(/\/+$/, ""));
   if (!chosen)
     throw new Refusal(
@@ -70,6 +73,12 @@ function check(path: string): FolderCheck {
       400,
       "This repository has no GitHub origin. Set the remote origin to its GitHub address, then try again.",
     );
+  const moved = main ? "worktree" : root === id ? undefined : "inside";
+  return { id, repository, moved, unchecked: checkout.unchecked } as const;
+}
+
+function check(path: string): FolderCheck {
+  const { id, repository, moved } = examine(path);
   const { errors, projects, sources } = withOutage({
     ...read(),
     sources: checkouts(),
@@ -78,8 +87,7 @@ function check(path: string): FolderCheck {
   return {
     id,
     name: source?.name ?? id.slice(parentOf(id).length + 1),
-    repository,
-    moved: main ? "worktree" : root === id ? undefined : "inside",
+    ...{ repository, moved },
     added: added(id),
     tools: orchestratorId.options.map((tool) => ({
       id: tool,
@@ -101,6 +109,15 @@ export const folders: Route[] = [
     method: "GET",
     path: "/api/folder",
     answer: ({ query }) => check(query.get("path")!),
+  },
+  {
+    method: "GET",
+    path: "/api/folder/commenter",
+    answer({ query }) {
+      const { repository, unchecked } = examine(query.get("path")!);
+      if (unchecked) throw new Refusal(502, unreadCommenter);
+      return commenterOf(repository);
+    },
   },
   {
     method: "GET",

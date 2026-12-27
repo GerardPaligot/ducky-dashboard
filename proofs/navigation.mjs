@@ -28,6 +28,7 @@ await proveDemo(async (demo) => {
     "Crashes",
     "ANRs",
     "Agents",
+    "My team",
     "Devices",
     "Settings",
     "Updates",

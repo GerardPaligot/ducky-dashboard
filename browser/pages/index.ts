@@ -5,6 +5,7 @@ import { overview } from "./Overview.tsx";
 import { projects } from "./Projects.tsx";
 import { pullRequests, reviews } from "./PullRequests.tsx";
 import { settings } from "./Settings.tsx";
+import { team } from "./Team.tsx";
 import { updates } from "./Updates.tsx";
 import { worktrees } from "./Worktrees.tsx";
 
@@ -18,6 +19,7 @@ export const pages = [
   crashes,
   anrs,
   agents,
+  team,
   devices,
   settings,
   updates,

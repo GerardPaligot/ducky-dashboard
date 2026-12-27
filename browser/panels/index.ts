@@ -1,5 +1,7 @@
 // One line for each dialog, in alphabetical order.
 export { addProject } from "./AddProject.tsx";
+export { addTeam } from "./AddTeam.tsx";
+export { asTeam } from "./AsTeam.tsx";
 export { bot } from "./BotPanel.tsx";
 export { chat } from "./Chat.tsx";
 export { finish } from "./ConfirmFinished.tsx";

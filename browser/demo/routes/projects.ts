@@ -14,7 +14,7 @@ import {
   shortName,
 } from "../../../shared/tasks.ts";
 import { folders } from "../data/folders.ts";
-import { asanaProjects, parentTasks, tools } from "../data/projects.ts";
+import { asanaProjects, pantry, parentTasks, tools } from "../data/projects.ts";
 import { privacySubtasks, shortcuts } from "../data/tasks.ts";
 import { Refusal, type Call, type Route } from "../route.ts";
 import { change, read } from "../state.ts";
@@ -126,7 +126,7 @@ function view(project: DuckyProject): Snapshot {
 }
 
 // What the agent tools know of the checkouts that are not in Ducky.
-let others = [tools];
+let others = [pantry, tools];
 
 export const checkouts = () => [...read().sources!, ...others];
 

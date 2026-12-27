@@ -31,6 +31,18 @@ const work = `coalesce(record ->> '$.taskId',
 const workOf = ({ id, projectId, repair, taskId }: Run) =>
   taskId ?? (repair ? "repair " + projectId : id);
 
+export function saveWorkflow(db: DatabaseSync, value: Workflow) {
+  raiseForSteps(db, value);
+  db.prepare(
+    "INSERT INTO workflows VALUES (?,?) ON CONFLICT(sourceId) DO UPDATE SET record=excluded.record",
+  ).run(value.sourceId, JSON.stringify(value));
+}
+
+export const saveRule = (db: DatabaseSync, value: ReviewRule) =>
+  void db
+    .prepare("INSERT OR REPLACE INTO reviewRules VALUES (?,?)")
+    .run(value.botId, JSON.stringify(value));
+
 // What continues the work in each project, and the workflow of each task.
 export function openWorkflows(path: string) {
   const db = new DatabaseSync(path);
@@ -75,21 +87,13 @@ export function openWorkflows(path: string) {
         .prepare("SELECT record FROM workflows ORDER BY rowid")
         .all()
         .map((row) => workflow.parse(recordOf(row))),
-    save(value: Workflow) {
-      raiseForSteps(db, value);
-      db.prepare(
-        "INSERT INTO workflows VALUES (?,?) ON CONFLICT(sourceId) DO UPDATE SET record=excluded.record",
-      ).run(value.sourceId, JSON.stringify(value));
-    },
+    save: (value: Workflow) => saveWorkflow(db, value),
     rules: (): ReviewRule[] =>
       db
         .prepare("SELECT record FROM reviewRules ORDER BY rowid")
         .all()
         .map((row) => reviewRule.parse(recordOf(row))),
-    saveRule: (value: ReviewRule) =>
-      void db
-        .prepare("INSERT OR REPLACE INTO reviewRules VALUES (?,?)")
-        .run(value.botId, JSON.stringify(value)),
+    saveRule: (value: ReviewRule) => saveRule(db, value),
     // Without a rule, it always reviews.
     removeRule: (botId: string) =>
       void db.prepare("DELETE FROM reviewRules WHERE botId=?").run(botId),
