@@ -19,7 +19,7 @@ export const bots: Route[] = [
       if (value.type === "save") {
         const next = withBots(bots, value.bots);
         const taken = value.bots.find((b) => namesake(next, b));
-        if (taken) throw new Refusal(409, nameTaken(taken.name));
+        if (taken) throw new Refusal(409, nameTaken(taken));
         change((old) => rename({ ...old, bots: next }, bots));
       } else if (value.type === "keep")
         change((old) => ({ ...old, bots: keptBots(bots, value) }));

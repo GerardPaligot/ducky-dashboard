@@ -19,15 +19,27 @@ const readersInShort: Record<Commenter["audience"], string> = {
 };
 
 // The GitHub account that would post the comments, and who can read them.
-export function useCommenter(projectId: string | undefined, enabled: boolean) {
+export const useCommenter = (projectId: string | undefined, enabled: boolean) =>
+  useCommenterAt(
+    `/api/projects/${projectId}/commenter`,
+    enabled && !!projectId,
+  );
+
+// The same for a folder, also before it is in Ducky.
+export const useFolderCommenter = (path: string, enabled: boolean) =>
+  useCommenterAt(
+    "/api/folder/commenter?path=" + encodeURIComponent(path),
+    enabled,
+  );
+
+function useCommenterAt(address: string, enabled: boolean) {
   const poster = useQuery({
-    enabled: enabled && !!projectId,
-    queryKey: ["commenter", projectId],
+    enabled,
+    queryKey: ["commenter", address],
     gcTime: 0,
     retry: false,
     refetchOnWindowFocus: false,
-    queryFn: ({ signal }) =>
-      read(`/api/projects/${projectId}/commenter`, commenter, { signal }),
+    queryFn: ({ signal }) => read(address, commenter, { signal }),
   });
   return {
     poster,

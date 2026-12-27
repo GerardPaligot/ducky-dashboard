@@ -1,0 +1,88 @@
+.team-actions,
+.copy-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.team-actions {
+  margin-bottom: 12px;
+}
+.copy-actions {
+  justify-content: end;
+  margin-top: 14px;
+}
+.add-team {
+  margin-block: 12px 20px;
+  padding: 16px;
+}
+.add-team p {
+  margin-bottom: 12px;
+  overflow-wrap: anywhere;
+}
+/* It has the fields of the form of a start, inside another form. */
+.popup .copied-bots {
+  display: grid;
+  gap: 10px;
+  width: auto;
+  max-height: none;
+  margin-block: 14px;
+}
+.popup .copied-bots[hidden] {
+  display: none;
+}
+.copied-bots li {
+  padding: 12px 14px;
+}
+.popup .copied-bots .copied-bot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  margin: 0;
+  color: var(--text);
+}
+.copied-bot b {
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 560;
+}
+.popup .copied-bot small {
+  margin: 0 0 0 auto;
+}
+.popup .copied-bots textarea {
+  /* The whole text is on screen, because the owner checks it. */
+  field-sizing: content;
+  min-height: 42px;
+  margin-bottom: 0;
+}
+.copied-bots .muted {
+  margin-bottom: 0;
+}
+.popup .copied-bots small.waiting,
+.popup .copy-notes .waiting {
+  color: var(--tone);
+}
+.popup .copy-notes p {
+  margin-block: 6px;
+  color: var(--mid);
+  font-size: 12px;
+}
+.copied-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+.copied-files code {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--bg);
+}
+@media (max-width: 670px) {
+  .popup .copied-bots .copied-bot,
+  .copy-actions button,
+  .team-actions button,
+  .add-team button {
+    min-height: 42px;
+  }
+}

@@ -28,6 +28,7 @@ export { runs } from "./runs.ts";
 export { snapshot } from "./snapshot.ts";
 export { stars } from "./stars.ts";
 export { tasks } from "./tasks.ts";
+export { team } from "./team.ts";
 export { updates } from "./updates.ts";
 export { workflows } from "./workflows.ts";
 export { worktrees } from "./worktrees.ts";

@@ -1,5 +1,6 @@
 import { withLimit } from "../../../shared/limits.ts";
 import { limitRequest } from "../../../shared/schema/limits.ts";
+import { teamId } from "../../../shared/schema/team.ts";
 import { botsAt, removeFirst, workflowOf } from "../../../shared/workflows.ts";
 import { Refusal, type Call, type Route } from "../route.ts";
 import { settle } from "../starts.ts";
@@ -15,6 +16,7 @@ export const limits: Route[] = [
       const { bots, sources, workflows } = read();
       if (
         "sourceId" in request &&
+        !(request.type === "reviewers" && request.sourceId === teamId) &&
         !sources!.some((s) => s.id === request.sourceId)
       )
         throw new Refusal(403, "Add this project to Ducky first.");

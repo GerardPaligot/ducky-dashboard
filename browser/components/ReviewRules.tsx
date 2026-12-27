@@ -22,6 +22,7 @@ import {
 import { useAt } from "../../shared/workflows.ts";
 import { read } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
+import { isTeam } from "../lib/team.ts";
 import { useWorkflowChange } from "../lib/workflows.ts";
 
 // When each reviewer of a project reviews. One of them always does.
@@ -196,7 +197,7 @@ function Draft({
           {found}
         </p>
       )}
-      <Tried project={project} rule={rule} />
+      {!isTeam(project) && <Tried project={project} rule={rule} />}
       <div className="run-actions">
         <button className="primary" disabled={!rule || busy}>
           Save

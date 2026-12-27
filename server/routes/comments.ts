@@ -1,6 +1,15 @@
 import { unreadCommenter } from "../../shared/launch.ts";
-import { ok, refuse, type Routes } from "../route.ts";
+import { ok, refuse, type Answer, type Routes } from "../route.ts";
+import { type Services } from "../services.ts";
 import { explain } from "../sources/problems.ts";
+
+export const showCommenter = (
+  { readCommenter }: Pick<Services, "readCommenter">,
+  repository: string,
+): Promise<Answer> =>
+  readCommenter(repository).then(ok, (error) =>
+    refuse(502, unreadCommenter + " " + explain("GitHub", error)),
+  );
 
 export const comments: Routes = ({ findProject, services }) => [
   {
@@ -8,12 +17,9 @@ export const comments: Routes = ({ findProject, services }) => [
     path: "/api/projects/:id/commenter",
     async answer({ params }) {
       const found = await findProject(params.id);
-      if ("status" in found) return found;
-      return services
-        .readCommenter(found.project.repository)
-        .then(ok, (error) =>
-          refuse(502, unreadCommenter + " " + explain("GitHub", error)),
-        );
+      return "status" in found
+        ? found
+        : showCommenter(services, found.project.repository);
     },
   },
 ];

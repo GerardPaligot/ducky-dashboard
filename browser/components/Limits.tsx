@@ -9,6 +9,7 @@ import { triggers } from "../../shared/workflows.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { type useLimitChange } from "../lib/limits.ts";
 import { pageHash, projectHash } from "../lib/navigation.ts";
+import { isTeam } from "../lib/team.ts";
 
 const upTo = (most: number) => Array.from({ length: most }, (_, i) => i + 1);
 
@@ -73,41 +74,45 @@ export function ProjectLimits({
   change: Change;
 }) {
   const { running, reviewers } = limitsOf(limits, sourceId);
+  const inTeam = isTeam({ sourceId });
   const above =
     running && limits.running !== "none" && running > limits.running;
   return (
     <>
       <div className="panel settings">
-        <div className="setting">
-          <label>
-            {runningName}
-            <select
-              value={running ?? "same"}
-              onChange={({ target: { value } }) =>
-                act({
-                  ...{ type: "project", sourceId },
-                  running: value === "same" ? value : Number(value),
-                })
-              }
-            >
-              <option value="same">{sameAsMac}</option>
-              {upTo(mostRunning).map((n) => (
-                <option key={n}>{n}</option>
-              ))}
-            </select>
-          </label>
-          <small>
-            It is for the workflows and the planned agents of this project, also
-            when its workflow is off. A new value applies within a minute.
-          </small>
-          {above && (
-            <small className="waiting">
-              The limit of the Mac applies, because it is lower:{" "}
-              {limitName(limits.running)}.{" "}
-              <a href={pageHash("Settings")}>Open Settings</a>
+        {!inTeam && (
+          <div className="setting">
+            <label>
+              {runningName}
+              <select
+                value={running ?? "same"}
+                onChange={({ target: { value } }) =>
+                  act({
+                    ...{ type: "project", sourceId },
+                    running: value === "same" ? value : Number(value),
+                  })
+                }
+              >
+                <option value="same">{sameAsMac}</option>
+                {upTo(mostRunning).map((n) => (
+                  <option key={n}>{n}</option>
+                ))}
+              </select>
+            </label>
+            <small>
+              It is for the workflows and the planned agents of this project,
+              also when its workflow is off. A new value applies within a
+              minute.
             </small>
-          )}
-        </div>
+            {above && (
+              <small className="waiting">
+                The limit of the Mac applies, because it is lower:{" "}
+                {limitName(limits.running)}.{" "}
+                <a href={pageHash("Settings")}>Open Settings</a>
+              </small>
+            )}
+          </div>
+        )}
         {reviewing !== undefined && (
           <div className="setting">
             <label>
@@ -130,7 +135,7 @@ export function ProjectLimits({
             </label>
             <small>
               How many bots “{triggers.find((t) => t.several)!.title}” takes. A
-              new number applies to the next tasks.
+              new number applies to the next {inTeam ? "projects" : "tasks"}.
             </small>
           </div>
         )}

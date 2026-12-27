@@ -36,18 +36,22 @@ export function saveDefaultOrchestrator(value: OrchestratorId) {
 export const missingTool = (
   tool: OrchestratorId,
   options: readonly OrchestratorId[],
+  where = "for this project",
 ) =>
-  `${orchestratorNames[tool]} is not available for this project. Wait for it${options.length ? ", or choose another tool" : ""}.`;
+  `${orchestratorNames[tool]} is not available ${where}. Wait for it${options.length ? ", or choose another tool" : ""}.`;
 
 export function OrchestratorSelect({
   label = "Orchestrator",
   options,
   value,
+  where,
   onChange,
 }: {
   label?: string;
   options: readonly OrchestratorId[];
   value: OrchestratorId;
+  // Where a tool is missing, unless it is a project.
+  where?: string;
   onChange: (value: OrchestratorId) => void;
 }) {
   const missing = !options.includes(value);
@@ -71,7 +75,9 @@ export function OrchestratorSelect({
           ))}
         </select>
       </label>
-      {missing && <small role="alert">{missingTool(value, options)}</small>}
+      {missing && (
+        <small role="alert">{missingTool(value, options, where)}</small>
+      )}
     </>
   );
 }

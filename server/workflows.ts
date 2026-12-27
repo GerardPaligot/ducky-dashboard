@@ -96,6 +96,7 @@ import {
   withOwner,
 } from "./slots.ts";
 import { type Stores } from "./storage/index.ts";
+import { takesBots } from "./team.ts";
 import { alone } from "./worktrees.ts";
 
 // What became of the agent of a step.
@@ -1975,8 +1976,7 @@ export function createWorkflows(
   }
 
   function save({ workflow }: Extract<WorkflowRequest, { type: "save" }>) {
-    if (!projects.enabled().has(workflow.sourceId))
-      return refuse(403, notInDucky);
+    if (!takesBots(projects, workflow.sourceId)) return refuse(403, notInDucky);
     const { reviewers } = limitsOf(limits.get(), workflow.sourceId);
     const chosen = workersAt("review", workflow).length;
     if (chosen > reviewers)
@@ -2004,7 +2004,7 @@ export function createWorkflows(
     botId,
     rule,
   }: Extract<WorkflowRequest, { type: "rule" }>) {
-    if (!projects.enabled().has(sourceId)) return refuse(403, notInDucky);
+    if (!takesBots(projects, sourceId)) return refuse(403, notInDucky);
     const workflow = workflowOf(workflows.list(), sourceId);
     const reviewers = botsAt("review", workflow, bots.list());
     const place = reviewers.findIndex((b) => b.id === botId);

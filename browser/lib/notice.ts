@@ -7,7 +7,11 @@ export function useNotice() {
   useEffect(() => {
     // A longer notice needs more time to read.
     const timeout = setTimeout(
-      () => setNotice({ text: "", failed: false }),
+      // Another notice can arrive just before this ends, and must stay.
+      () =>
+        setNotice((now) =>
+          now.text === text ? { text: "", failed: false } : now,
+        ),
       Math.max(3200, text.length * 80),
     );
     return () => clearTimeout(timeout);

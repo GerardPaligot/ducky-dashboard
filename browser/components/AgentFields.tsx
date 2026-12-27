@@ -60,6 +60,7 @@ export function useAgentChoice({
   const [form, setForm] = useState(() =>
     filledForm(typeof initial === "function" ? initial() : initial),
   );
+  const where = "project" in place || "run" in place ? undefined : "here";
   const { filled, orchestrator, settings } = form;
   const { provider, model, reasoning } = settings;
   const scope = accountScope(orchestrator, provider);
@@ -103,7 +104,7 @@ export function useAgentChoice({
         : `The model ${model} is not available any more. Choose another one.`
       : undefined;
   return {
-    tools,
+    ...{ tools, where },
     settings,
     change: (settings: Settings) => setForm({ ...form, settings }),
     accounts,
@@ -144,7 +145,7 @@ export function useAgentChoice({
     problem: !enabled
       ? undefined
       : !tools.includes(orchestrator)
-        ? missingTool(orchestrator, tools)
+        ? missingTool(orchestrator, tools, where)
         : (accountProblem(accounts) ??
           lostModel ??
           (model && (catalog.isError || catalog.data?.length === 0)
@@ -221,6 +222,7 @@ export function AgentFields({
         <OrchestratorSelect
           options={tools}
           value={choice.value.orchestrator}
+          where={choice.where}
           onChange={setTool}
         />
       )}

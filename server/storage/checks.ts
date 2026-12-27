@@ -3,6 +3,31 @@ import { z } from "zod";
 import { mergingOf } from "../../shared/final.ts";
 import { merging, type Merging } from "../../shared/schema/checks.ts";
 
+const list = (db: DatabaseSync): Merging[] =>
+  db
+    .prepare("SELECT record FROM merging ORDER BY rowid")
+    .all()
+    .map((row) => merging.parse(JSON.parse(z.string().parse(row.record))));
+
+const save = (db: DatabaseSync, value: Merging) =>
+  db
+    .prepare(
+      "INSERT INTO merging VALUES (?,?) ON CONFLICT(sourceId) DO UPDATE SET record=excluded.record",
+    )
+    .run(value.sourceId, JSON.stringify(value));
+
+export function setMerger(
+  db: DatabaseSync,
+  sourceId: string,
+  by: Merging["by"],
+) {
+  const known = mergingOf(list(db), sourceId);
+  // Choosing it once more must not cancel the answers since the first time.
+  if (known.by === by) return;
+  const since = by === "lead" ? new Date().toISOString() : undefined;
+  save(db, { ...known, by, since });
+}
+
 // Who merges in each checkout, and which check each key belongs to. In tables of their
 // own, because an older release cannot read a workflow with another field.
 export function openChecks(path: string) {
@@ -15,30 +40,14 @@ export function openChecks(path: string) {
       requestId TEXT PRIMARY KEY, hash TEXT NOT NULL UNIQUE
     ) STRICT;
   `);
-  const list = (): Merging[] =>
-    db
-      .prepare("SELECT record FROM merging ORDER BY rowid")
-      .all()
-      .map((row) => merging.parse(JSON.parse(z.string().parse(row.record))));
-  const of = (sourceId: string) => mergingOf(list(), sourceId);
-  const save = (value: Merging) =>
-    db
-      .prepare(
-        "INSERT INTO merging VALUES (?,?) ON CONFLICT(sourceId) DO UPDATE SET record=excluded.record",
-      )
-      .run(value.sourceId, JSON.stringify(value));
+  const of = (sourceId: string) => mergingOf(list(db), sourceId);
   return {
-    merging: list,
+    merging: () => list(db),
     mergingOf: of,
-    setMerger(sourceId: string, by: Merging["by"]) {
-      const known = of(sourceId);
-      // Choosing it once more must not cancel the answers since the first time.
-      if (known.by === by) return;
-      const since = by === "lead" ? new Date().toISOString() : undefined;
-      save({ ...known, by, since });
-    },
+    setMerger: (sourceId: string, by: Merging["by"]) =>
+      setMerger(db, sourceId, by),
     setGuarded: (sourceId: string, guarded: string[]) =>
-      save({ ...of(sourceId), guarded }),
+      save(db, { ...of(sourceId), guarded }),
     // Only the hash, so the database cannot give a key away. A start that is tried again
     // has a new key.
     saveKey(requestId: string, hash: string) {
