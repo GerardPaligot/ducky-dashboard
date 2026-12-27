@@ -219,7 +219,10 @@ function isOnly(
     .every((f) => authorOf(f, steps) === bot);
 }
 
-type Grouped = Pick<ResultFinding, "id" | "importance" | "problem">;
+type Grouped = Pick<ResultFinding, "id" | "importance" | "problem"> & {
+  // Its own bot did the final check, so only the owner says what it is worth.
+  byItself?: boolean;
+};
 
 // The findings about the same problem as this one, with it.
 export const problemOf = <F extends Grouped>(findings: F[], finding: F) =>
@@ -241,22 +244,22 @@ export function regroup<F extends Grouped>(
   const old = problemOf(findings, finding);
   if (target && old.includes(target)) return [];
   const joined = target ? problemOf(findings, target) : [];
-  const worth = (group: F[]) => group.find((f) => f.importance)?.importance;
   // A problem that nobody judged takes the importance of what comes to it.
-  const importance = worth(joined) ?? finding.importance ?? worth(old);
+  const importance =
+    joined.find((f) => f.importance)?.importance ?? finding.importance;
+  // A move alone does not judge what waits for the owner.
+  const waits = (f: F) => f.byItself && !f.importance;
   const together = (group: Grouped[]) =>
     group.map(({ id, importance }) => ({
       ...{ id, importance, problem: firstOf(group.map((f) => f.id)) },
     }));
   return [
-    ...together(
-      old
-        .filter((f) => f !== finding)
-        .map((f) => ({ ...f, importance: f.importance ?? worth(old) })),
-    ),
+    ...together(old.filter((f) => f !== finding)),
     ...together([
-      ...joined.map((f) => ({ ...f, importance: f.importance ?? importance })),
-      { ...finding, importance },
+      ...joined.map((f) =>
+        waits(f) ? f : { ...f, importance: f.importance ?? importance },
+      ),
+      waits(finding) ? finding : { ...finding, importance },
     ]),
   ];
 }

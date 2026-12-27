@@ -13,6 +13,7 @@ import {
 import { resultsOf } from "../shared/results.ts";
 import { type Workflow } from "../shared/schema/workflows.ts";
 import {
+  answer,
   ask,
   back,
   checkers,
@@ -187,6 +188,35 @@ test("A finding without a line is known by its place in the text of the review",
   );
 });
 
+test("The text of a product test is not a finding, and its comments are", async (t) => {
+  const f = await reviewing(t, { final: lead });
+  const { w, first, second } = f;
+  const { requestId } = await byHand(w, "tester");
+  w.state.texts = [
+    { id: "90.1", review: 90, at: now(), launch: requestId },
+    { id: "91.1", review: 91, at: now(), launch: first },
+  ];
+  f.comment(by(requestId, 11));
+  await f.rest(...[first, second, requestId].map((id) => w.agent(id)));
+  w.pass(3);
+  await f.observe();
+  const { findings } = await f.show();
+  assert.deepEqual(
+    findings.map((x) => [x.id, x.stepId]),
+    [
+      ["11", requestId],
+      ["91.1", first],
+    ],
+  );
+  // The final check judges the same ones.
+  assert.equal(checkers(w).length, 1, JSON.stringify((await w.run()).state));
+  const { body } = await ask(w);
+  assert.deepEqual(body.findings.map((x: { id: string }) => x.id).sort(), [
+    "11",
+    "91.1",
+  ]);
+});
+
 test("The answer of the author says what became of a finding, and one commit can fix several", async (t) => {
   const f = await reviewing(t);
   const { w, first, second } = f;
@@ -261,6 +291,19 @@ test("A reviewer that never started says so once its workflow ends", async (t) =
   assert.deepEqual(
     [step.end, step.reason, step.pull],
     ["unstarted", "The workflow ended before its turn.", undefined],
+  );
+});
+
+test("A final check that never started says so once its workflow ends", async (t) => {
+  const f = await reviewing(t, { final: lead });
+  const { id } = await f.w.run();
+  const finals = async () =>
+    (await f.show()).steps.filter((s) => s.botId === lead);
+  assert.deepEqual(await finals(), []);
+  await f.w.post("workflows", { type: "stop", id });
+  assert.deepEqual(
+    (await finals()).map((s) => [s.end, s.reason, s.pull, s.startedAt]),
+    [["unstarted", "The workflow ended before its turn.", 7, undefined]],
   );
 });
 
@@ -442,6 +485,51 @@ test("The bot of the final check does not judge its own finding with the one of 
   ]);
 });
 
+test("A finding of the bot of the final check stays not judged when the owner only changes a group", async (t) => {
+  const f = await judging(t);
+  f.w.sql(
+    "UPDATE assignments SET record=json_set(record,'$.botId',?) WHERE requestId=?",
+    ...[lead, f.first],
+  );
+  await ask(f.w, {
+    ...verdictOf(f.w, question),
+    findings: [
+      { ids: ["11", "12"], value: "bug" },
+      { ids: ["13"], value: "test" },
+    ],
+  });
+  const move = async (id: string, to?: string) => {
+    const { status } = await f.tell({ type: "group", pull: 7, id, with: to });
+    assert.equal(status, 200);
+    return (await f.show()).findings.map((x) => [x.importance, x.problem]);
+  };
+  // Another one comes to its group, and leaves it.
+  assert.deepEqual(await move("13", "11"), [
+    [undefined, "11"],
+    ["bug", "11"],
+    ["bug", "11"],
+  ]);
+  assert.deepEqual(await move("12"), [
+    [undefined, "11"],
+    ["bug", "12"],
+    ["bug", "11"],
+  ]);
+  // It moves itself.
+  assert.deepEqual(await move("11", "12"), [
+    [undefined, "11"],
+    ["bug", "11"],
+    ["bug", "13"],
+  ]);
+  assert.deepEqual(await move("11"), [
+    [undefined, "11"],
+    ["bug", "12"],
+    ["bug", "13"],
+  ]);
+  // Once the owner said what it is worth, it moves as the others do.
+  await f.tell({ type: "judge", pull: 7, id: "11", importance: "none" });
+  assert.deepEqual((await move("11", "12"))[0], ["bug", "11"]);
+});
+
 test("A later final check keeps what it does not judge again", async (t) => {
   const f = await judging(t);
   const { w } = f;
@@ -560,6 +648,25 @@ test("Without a final check, CI that runs is not a wait for the owner", async (t
   assert.ok(you >= 30 * minute && you < 35 * minute, String(you));
 });
 
+test("CI that runs before a final check is a wait for CI", async (t) => {
+  const f = await reviewing(t, { final: lead });
+  const { w, first, second } = f;
+  w.pull({ ci: "pending" });
+  await f.rest(w.agent(first), w.agent(second));
+  assert.equal(await w.at(), "waiting final");
+  w.pass(60);
+  await f.observe();
+  w.pull({ ci: "passed" });
+  await f.observe();
+  assert.equal(checkers(w).length, 1);
+  const found = await f.show();
+  const check = stepOf(found, checkers(w)[0].requestId);
+  for (const { ci, you } of [found.works[0].waited, check.waited]) {
+    assert.ok(ci >= 60 * minute && ci < 65 * minute, String(ci));
+    assert.equal(you, 0);
+  }
+});
+
 test("Nothing asks GitHub for a pull request that did not change, also after a restart", async (t) => {
   const f = await reviewing(t);
   const { w, first, second } = f;
@@ -654,6 +761,77 @@ test("A reviewer that waited for a place did not work meanwhile", async (t) => {
   assert.equal(stepOf(found, first).waited.place, 0);
   const { place } = stepOf(found, second).waited;
   assert.ok(place >= 20 * minute && place < 30 * minute, String(place));
+});
+
+test("A planned agent that waited for a place did not work meanwhile", async (t) => {
+  const f = await start(t);
+  const { w } = f;
+  await w.limit({ type: "project", sourceId: w.root, running: 1 });
+  const planned = (n: number) =>
+    w.plan("earlier", {
+      ...w.approved({ taskId: "example/app#" + n }),
+      workflow: undefined,
+    });
+  const { requestId: first } = await planned(1);
+  const { requestId: second } = await planned(2);
+  // Its condition is not a wait for a place.
+  w.pass(30);
+  w.end("earlier");
+  await f.observe();
+  w.pass(20);
+  await f.observe();
+  assert.equal(w.state.started.length, 1);
+  w.end(w.agent(first));
+  await f.observe();
+  assert.equal(w.state.started.length, 2);
+  const found = await f.show();
+  assert.equal(stepOf(found, first).waited.place, 0);
+  const { readyAt, startedAt, waited } = stepOf(found, second);
+  const { place } = waited;
+  assert.ok(place >= 20 * minute && place < 25 * minute, String(place));
+  assert.equal(Date.parse(startedAt!) - Date.parse(readyAt!), place);
+});
+
+test("What the owner asked for and the fixes of conflicts count for their task", async (t) => {
+  const f = await start(t, {
+    ...{ review: undefined, conflicts: uuid(4), final: lead },
+  });
+  const { w } = f;
+  const request = await w.launch();
+  w.write(request);
+  w.openPull(request, mergeable);
+  await f.observe();
+  assert.equal(checkers(w).length, 1, JSON.stringify((await w.run()).state));
+  await answer(w, merge);
+  await f.observe();
+  const counts = async () => {
+    const [work] = (await f.show()).works;
+    return [work.changes, work.sentBack, work.conflicts];
+  };
+  assert.deepEqual(await counts(), [0, 0, 0]);
+  // With words for the author, then with an agent on the pull request.
+  const { id, checks } = await w.run();
+  const { status } = await w.post("workflows", {
+    ...{ type: "reply", id, check: checks![0].requestId, text: "Not yet." },
+  });
+  assert.equal(status, 200);
+  await f.observe();
+  assert.equal(w.state.sent.length, 1);
+  assert.deepEqual(await counts(), [1, 0, 0]);
+  w.end(w.agent(id));
+  const { requestId } = await byHand(w, "review-fixer");
+  await f.rest(w.agent(requestId));
+  assert.equal(await w.at(), "ready");
+  assert.deepEqual(await counts(), [2, 0, 0]);
+  const before = w.state.started.length;
+  w.pull({ conflicts: true, baseRefOid: "c".repeat(40), intoDefault: true });
+  await f.observe();
+  assert.equal(
+    w.state.started.length,
+    before + 1,
+    JSON.stringify((await w.run()).state),
+  );
+  assert.deepEqual(await counts(), [2, 0, 1]);
 });
 
 test("A failed CI counts once for each commit", async (t) => {

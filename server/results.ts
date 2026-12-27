@@ -111,8 +111,9 @@ function settledOf(judgments: Judgment[]) {
             // A later check can put together what the owner judged apart.
             importance:
               r.you?.importance ??
-              (r.byItself ? chosen : importance) ??
+              (r.byItself ? undefined : importance) ??
               undefined,
+            byItself: r.byItself,
             problem: r.problem ?? undefined,
             byYou: !!chosen || !!r.you?.problem,
           },

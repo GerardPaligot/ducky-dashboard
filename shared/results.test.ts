@@ -292,3 +292,27 @@ test("A finding that moves takes the importance of its new problem, or gives its
   ]);
   assert.deepEqual(move("12", "11"), []);
 });
+
+test("A finding that only the owner can judge stays not judged when a group changes", () => {
+  const own = { id: "11", problem: "11", byItself: true };
+  const other = { id: "12", importance: "bug", problem: "11" } as const;
+  const third = { id: "13" };
+  const all = [own, other, third];
+  const move = (...given: [(typeof all)[number], (typeof all)[number]?]) =>
+    regroup(all, ...given).map((f) => [f.id, f.importance, f.problem]);
+  assert.deepEqual(move(other), [
+    ["11", undefined, "11"],
+    ["12", "bug", "12"],
+  ]);
+  // It brings nothing to a problem that nobody judged.
+  assert.deepEqual(move(own, third), [
+    ["12", "bug", "12"],
+    ["13", undefined, "11"],
+    ["11", undefined, "11"],
+  ]);
+  assert.deepEqual(move(third, own), [
+    ["11", undefined, "11"],
+    ["12", "bug", "11"],
+    ["13", "bug", "11"],
+  ]);
+});

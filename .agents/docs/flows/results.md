@@ -34,7 +34,7 @@ Each row has a natural key, and writing it again changes nothing. So a restart, 
 `results.findings(url)` has one row for each finding, with the launch of its mark, what became of it, and the commit that fixed it. `results.judgments(url)` has what the final check and the owner said, in rows of their own. `settledOf` puts them together:
 
 - What the owner chose wins, also after another final check.
-- The importance is the one of the problem. What the owner judged apart keeps its own when a later check puts it together. A finding of the bot that does the check has none, until the owner chooses.
+- The importance is the one of the problem. What the owner judged apart keeps its own when a later check puts it together. A finding of the bot that does the check has none, until the owner chooses. A move to another group is not such a choice.
 - A later final check changes only the findings that it lists.
 - A finding that the check adds to a group that the owner moved goes with it.
 - `regroup` in `shared/results.ts` says what a move of the owner changes, for the server and the demo.
