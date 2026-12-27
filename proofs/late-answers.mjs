@@ -108,6 +108,18 @@ await prove(async (tools) => {
 
   await page.goto(base + "/?once-more");
   await map.getByText("Sample plan").click();
+  // The form of a plan reads its project, and shares the overview of the page.
+  const reads = [];
+  const note = (request) => reads.push(new URL(request.url()).pathname);
+  page.on("request", note);
+  await button("Change").click();
+  await dialog.getByText("Choose what the start waits for.").waitFor();
+  page.off("request", note);
+  const count = (path) => reads.filter((read) => read === path).length;
+  assert.equal(count("/api/projects/" + projectId), 1);
+  assert.equal(count("/api/snapshot"), 0);
+  await button("Cancel").click();
+  await map.getByText("Sample plan").click();
   await dialog.getByText("Approved prompt").waitFor();
   list([]);
   await dialog.getByRole("button", { name: "Cancel plan" }).click();
