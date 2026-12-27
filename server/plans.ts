@@ -1,4 +1,5 @@
 import { launchBranch } from "../shared/launch.ts";
+import { linksTask } from "../shared/links.ts";
 import { canPlan, planLimits } from "../shared/plans.ts";
 import { type ApprovedLaunch } from "../shared/schema/launch.ts";
 import {
@@ -7,6 +8,7 @@ import {
   type PlanRequest,
   type PlanState,
 } from "../shared/schema/plans.ts";
+import { type PR } from "../shared/schema/pulls.ts";
 import { profileOf } from "../shared/schema/profiles.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
@@ -114,12 +116,19 @@ export function createPlanner(
   async function checkWork(
     request: ApprovedLaunch,
     catalog: Catalog,
-  ): Promise<{ verdict: Verdict; title: string; project?: DuckyProject }> {
+  ): Promise<{
+    verdict: Verdict;
+    title: string;
+    project?: DuckyProject;
+    pr?: PR;
+  }> {
     const { orchestrator, taskId, prNumber, revision } = request;
     const project = findLinked(projects, catalog, request.projectId);
+    let pr: PR | null | undefined;
     const answer = (verdict: Verdict, title = "") => ({
       verdict,
       title,
+      pr: pr ?? undefined,
       project: "status" in project ? undefined : project,
     });
     if (!projects.list().some((p) => p.id === request.projectId))
@@ -129,7 +138,7 @@ export function createPlanner(
     if ("status" in project) return answer(wait(project.body.error));
     let title = "";
     if (prNumber) {
-      const pr = await services
+      pr = await services
         .readOpenPR(project.repository, prNumber)
         .catch(() => null);
       if (pr === null) return answer(unchecked("GitHub"));
@@ -444,6 +453,8 @@ export function createPlanner(
           `${orchestratorNames[awaitedIn]} cannot tell if this agent finishes or is stopped. Choose something else to wait for.`,
         );
     }
+    const { pr } = work;
+    const listed = pr && (await projectSnapshot(work.project, catalog)).tasks;
     // Nothing below waits, so two requests cannot both take the last place.
     if (replaces && (!plans.get(replaces) || projects.assignment(replaces)))
       return failure(
@@ -464,6 +475,7 @@ export function createPlanner(
         condition,
         awaitedIn,
         request,
+        taskIds: listed?.filter((t) => linksTask(pr!, t)).map((t) => t.id),
         createdAt: new Date().toISOString(),
         state: { kind: "waiting" },
       },

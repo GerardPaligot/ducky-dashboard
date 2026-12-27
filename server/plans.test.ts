@@ -1045,6 +1045,28 @@ test("A task source that is down does not end a plan for a pull request", async 
   assert.equal(w.state.started.length, 1);
 });
 
+test("A plan for a pull request keeps its tasks after it closes", async (t) => {
+  const w = await world(t);
+  const url = "https://github.com/example/app/pull/9";
+  const revision = "b".repeat(40);
+  w.state.openPR = {
+    ...{ number: 9, title: "Fix", url, branch: "fix", baseRefName: "main" },
+    ...{ headRefOid: revision, isCrossRepository: false, review: "changes" },
+    taskIds: ["example/app#2"],
+  };
+  w.state.tasks[2].prUrls = [url];
+  const request = { prNumber: 9, revision, profile: "reviewer" } as const;
+  await plan(w, w.approved({ ...request, taskId: undefined }));
+  w.state.openPR = undefined;
+  await w.observe();
+  const { state, taskIds } = only(w);
+  assert.deepEqual(state, {
+    kind: "stopped",
+    reason: "Its pull request is no longer open.",
+  });
+  assert.deepEqual(taskIds, ["example/app#2", "example/app#3"]);
+});
+
 test("A task list that takes minutes to read does not prevent the start", async (t) => {
   const w = await world(t);
   await plan(w, w.approved());
