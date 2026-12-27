@@ -5,7 +5,6 @@ import {
   GitPullRequest,
 } from "lucide-react";
 import { useState } from "react";
-import { OverlapLabel } from "../components/Overlaps.tsx";
 import { TaskAgents } from "../components/TaskAgents.tsx";
 import { TaskState } from "../components/TaskState.tsx";
 import { prEntry, taskEntry, type Entry } from "../lib/work.ts";
@@ -110,7 +109,6 @@ export function ProjectTasks({
                   <span>
                     <span>{task.title}</span>
                     <TaskState task={task} data={data} />
-                    <OverlapLabel entry={taskEntry(task)} data={data} />
                     {!tree && parent && <small>Under {parent.title}</small>}
                     {!task.completed && task.due && (
                       <small>Due {task.due}</small>

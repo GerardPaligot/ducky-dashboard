@@ -3,18 +3,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { type Overlap, type Side } from "../../shared/schema/overlaps.ts";
+import { type LinkedProject } from "../../shared/schema/projects.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
-import { itemsOf, overlapLabel, overlapsOf } from "./overlaps.ts";
-import {
-  agentEntry,
-  key,
-  prEntry,
-  queue,
-  runEntry,
-  taskEntry,
-} from "./work.ts";
+import { itemsOf, leftOutOf, overlapLabel, overlapsOf } from "./overlaps.ts";
+import { agentEntry, key, prEntry, queue, taskEntry } from "./work.ts";
 
 const task = (id: string): Task => ({ id, title: "Task " + id, url: "" });
 const pr = (number: number, taskIds: string[]): PR => ({
@@ -104,22 +98,12 @@ test("What Ducky could not compare has no label, and is still listed", () => {
   assert.equal(overlapsOf(taskEntry(task("1")), data).length, 2);
 });
 
-test("A pull request, its agent and a workflow have the overlaps of their work", () => {
+test("A pull request and an agent have the overlaps of their work", () => {
   const data = view(overlap([side(1), branch], ["a.ts"]));
-  const run = runEntry({
-    id: "run",
-    projectId: "p",
-    taskId: "1",
-    title: "Task 1",
-    createdAt: "2030-01-01T00:00:00Z",
-    state: { kind: "waiting", step: "code" },
-    steps: [],
-  });
   for (const entry of [
     prEntry(pulls[0]),
     agentEntry(agents[0]),
     agentEntry(agents[1]),
-    run,
   ])
     assert.equal(overlapLabel(entry, data), "Overlaps 1 task", key(entry));
   assert.equal(overlapLabel(prEntry(pulls[1]), data), undefined);
@@ -133,6 +117,74 @@ test("A side opens its task, else its pull request, else its agent", () => {
   assert.deepEqual(opens(side(1), { ...data, tasks: [] }), ["example/app#1"]);
   assert.deepEqual(opens(branch, { ...data, tasks: [] }), ["Agent:branch"]);
   assert.deepEqual(opens({ item: "gone", taskIds: [] }), []);
+});
+
+const project = (
+  name: string,
+  tasks: LinkedProject["tasks"],
+  repository = "Example/App",
+): LinkedProject => ({
+  id: name.toLowerCase(),
+  name,
+  repository,
+  sourceId: "source",
+  workspaceId: "workspace",
+  workspaceName: "Workspace",
+  tasks,
+});
+const asana = (id: string) =>
+  ({ tracker: "asana", kind: "project", id }) as const;
+
+test("A pull request has the tasks left out of each of its projects", () => {
+  const inAsana = (id: string, projectId: string): Task => ({
+    ...task(id),
+    projects: [{ id: projectId, name: "Sample" }],
+  });
+  const data: Snapshot = {
+    ...view(),
+    agents: [agent("author", { prNumber: 4, taskId: "3" })],
+    tasks: [inAsana("1", "10"), inAsana("2", "20"), inAsana("3", "30")],
+    projects: [
+      project("One", asana("10")),
+      project("Two", asana("20")),
+      project("Three", asana("30")),
+      project("Issues", { tracker: "github" }),
+      project("Elsewhere", { tracker: "github" }, "example/site"),
+      project("Moved", asana("10"), "example/site"),
+    ],
+  };
+  const leftOut = (number: number, counts: Record<string, number>) =>
+    leftOutOf(pulls[number - 1], {
+      ...data,
+      overlaps: { list: [], leftOut: counts },
+    });
+  const asanaCounts = { one: 3, two: 1, three: 2 };
+  assert.deepEqual(leftOut(1, asanaCounts), [{ name: "One", count: 3 }]);
+  assert.deepEqual(leftOut(2, asanaCounts), [{ name: "Two", count: 1 }]);
+  // Only its agent has the task.
+  assert.deepEqual(leftOut(4, asanaCounts), [{ name: "Three", count: 2 }]);
+  // One with GitHub Issues holds every pull request of its repository.
+  assert.deepEqual(leftOut(1, { ...asanaCounts, issues: 4 }), [
+    { name: "One", count: 3 },
+    { name: "Issues", count: 4 },
+  ]);
+  assert.deepEqual(leftOut(1, { elsewhere: 5, moved: 6 }), []);
+  assert.deepEqual(leftOut(1, { one: 0, two: 1 }), []);
+  assert.deepEqual(leftOutOf(pulls[0], { ...data, overlaps: undefined }), []);
+});
+
+test("A pull request without a known project has the tasks left out in its repository", () => {
+  // The task that links it is not in the overview.
+  const data: Snapshot = {
+    ...view(),
+    tasks: [],
+    projects: [
+      project("One", asana("10")),
+      project("Moved", asana("10"), "example/site"),
+    ],
+    overlaps: { list: [], leftOut: { one: 3, moved: 6 } },
+  };
+  assert.deepEqual(leftOutOf(pulls[0], data), [{ name: "One", count: 3 }]);
 });
 
 test("An overlap does not change what needs the owner", () => {

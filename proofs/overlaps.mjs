@@ -37,54 +37,53 @@ const unsure = "Ducky could not compare everything with these tasks";
 const listAfter = (dialog, text) =>
   dialog.locator(".overlaps p", { hasText: text }).locator("+ ul > li");
 
+// An overlap is only in the panels and in the confirmation of a merge.
+const label = (area) => area.locator(".overlap-label");
+async function saysNoOverlap(area) {
+  assert.equal(await label(area).count(), 0);
+  assert.doesNotMatch(await area.innerText(), /Overlaps \d/);
+}
+
 await proveDemo(async (demo) => {
   const { page, base, map, dialog, button, rows, card, tabs, openTask } = demo;
   const { narrow, wide } = demo;
   const views = viewsOf(demo);
-  const label = (area) => area.locator(".overlap-label");
   const row = (text) => rows.filter({ hasText: text }).first();
   const other = (text) =>
     dialog.locator(".overlaps > ul > li").filter({ hasText: text });
 
-  // The tasks of the project. The text says it, and the color of Conflicts is another.
+  // The project: what needs attention, then its tasks.
   await page.goto(base + "/?demo#projects/notes");
+  const found = "Find text in the open note";
   for (const size of [narrow, wide]) {
     await size();
-    for (const [task, text] of [
-      [search, "Overlaps 2 tasks"],
-      [sync, "Overlaps 1 task"],
-      [offline, "Overlaps 1 task"],
+    await map.locator(".attention").filter({ hasText: found }).waitFor();
+    for (const [task, state] of [
+      [offline, "Blocked by 1 task · Conflicts"],
+      [sync, "Ready"],
     ])
-      assert.equal(await label(row(task)).innerText(), text);
-    // Ducky could not compare this one, and says it only in the panel.
-    assert.equal(await label(row(everywhere)).count(), 0);
+      assert.equal(
+        await row(task).locator(".task-node .task-state").innerText(),
+        state,
+      );
+    for (const task of [search, everywhere]) await row(task).waitFor();
+    await saysNoOverlap(map);
   }
-  const both = row(offline);
-  assert.equal(
-    await both.locator(".task-state").innerText(),
-    "Blocked by 1 task · Conflicts",
-  );
-  const color = (el) => getComputedStyle(el).color;
-  assert.notEqual(
-    await label(both).evaluate(color),
-    await both.locator(".task-state").evaluate(color),
-  );
-  await views("tasks", both);
-  // So do the rows of what needs attention, above the tasks.
-  const found = "Find text in the open note";
-  const need = map.locator(".attention").filter({ hasText: found });
-  assert.equal(await label(need).innerText(), "Overlaps 2 tasks");
+  await views("tasks", row(offline));
 
   // The panel of the task in its project, then the one of another task from there.
   await row(search).getByRole("button", { name: search }).click();
-  await dialog.getByRole("heading", { name: title }).waitFor();
-  assert.equal(await label(dialog).innerText(), "Overlaps 2 tasks");
-  await other(sync).getByText("src/editor/useOpenNote.ts").waitFor();
-  await other(sync).getByText("package-lock.json").waitFor();
-  await other(sync).getByText("Compared 4m ago.").waitFor();
-  await other(everywhere)
-    .getByText("Ducky could not compare them. Git did not answer in time.")
-    .waitFor();
+  for (const size of [narrow, wide]) {
+    await size();
+    await dialog.getByRole("heading", { name: title }).waitFor();
+    assert.equal(await label(dialog).innerText(), "Overlaps 2 tasks");
+    await other(sync).getByText("src/editor/useOpenNote.ts").waitFor();
+    await other(sync).getByText("package-lock.json").waitFor();
+    await other(sync).getByText("Compared 4m ago.").waitFor();
+    await other(everywhere)
+      .getByText("Ducky could not compare them. Git did not answer in time.")
+      .waitFor();
+  }
   await views("task", dialog.getByRole("heading", { name: title }));
   await views("task-end", other(everywhere));
   await dialog.getByRole("button", { name: sync }).click();
@@ -95,26 +94,33 @@ await proveDemo(async (demo) => {
 
   // The board of the project.
   await tabs.getByRole("button", { name: /^Attention/ }).click();
-  for (const [text, says] of [
-    [found, "Overlaps 2 tasks"],
-    ["Merge edits made offline", "Overlaps 1 task"],
-  ])
-    assert.equal(await label(card(text).first()).innerText(), says);
-  // The agent on a branch without a pull request has the label of its task.
-  assert.equal(await label(card(sync)).innerText(), "Overlaps 1 task");
+  for (const size of [narrow, wide]) {
+    await size();
+    for (const text of [found, "Merge edits made offline", sync])
+      await card(text).first().waitFor();
+    await saysNoOverlap(map);
+  }
   await views("project-attention", card(found));
-  // Its panel says with which task.
+  // The panel of an agent on a branch without a pull request.
   await card(sync).getByText("Not pushed", { exact: true }).click();
-  await other(search).getByText("src/editor/useOpenNote.ts").waitFor();
+  for (const size of [narrow, wide]) {
+    await size();
+    await other(search).getByText("src/editor/useOpenNote.ts").waitFor();
+    assert.equal(await label(dialog).innerText(), "Overlaps 1 task");
+  }
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "hidden" });
 
   // The panel of the pull request, then the confirmation of its merge.
   await card(found).getByText(found).click();
-  await dialog.getByRole("heading", { name: title }).waitFor();
-  await other(offline)
-    .getByText(/registerDefaultKeyboardShortcuts/)
-    .waitFor();
+  for (const size of [narrow, wide]) {
+    await size();
+    await dialog.getByRole("heading", { name: title }).waitFor();
+    assert.equal(await label(dialog).innerText(), "Overlaps 2 tasks");
+    await other(offline)
+      .getByText(/registerDefaultKeyboardShortcuts/)
+      .waitFor();
+  }
   await views("pull", dialog.getByRole("heading", { name: title }));
   await dialog.getByRole("button", { name: "Merge notes #17" }).click();
   for (const size of [narrow, wide]) {
@@ -135,7 +141,6 @@ await proveDemo(async (demo) => {
 
   // Nothing is left to compare after the merge.
   await dialog.waitFor({ state: "hidden" });
-  assert.equal(await label(map).count(), 0);
   await openTask(offline);
   await dialog.getByText("notes #15 conflicts with main").waitFor();
   assert.equal(await dialog.locator(".overlaps").count(), 0);
@@ -143,7 +148,7 @@ await proveDemo(async (demo) => {
 
 // What the demo does not have: newer work, an old comparison and tasks left out.
 await prove(async (tools) => {
-  const { page, base, map, dialog, button, rows } = tools;
+  const { page, base, map, dialog, button, rows, narrow, wide } = tools;
   const views = viewsOf(tools);
   const { synthetic, scoped, projectId } = await answerProject(page);
   const pull = (number, taskIds) => ({
@@ -160,6 +165,7 @@ await prove(async (tools) => {
   const prs = [pull(42, ["123"]), pull(43, ["456"]), pull(44, [])];
   synthetic.prs = scoped.prs = prs;
   synthetic.errors = {};
+  synthetic.tasks[0].projects = [{ id: "345", name: "Example project" }];
   const side = (i, more) => ({
     item: prs[i].url,
     taskIds: prs[i].taskIds,
@@ -199,19 +205,12 @@ await prove(async (tools) => {
     }),
   );
   await page.goto(base + "/#projects/" + projectId);
-  await map
-    .getByText(
-      "Ducky compares the 20 most recent tasks in progress, and left out 3.",
-    )
-    .waitFor();
-  const badge = rows.locator(".overlap-label");
-  assert.deepEqual(await badge.allInnerTexts(), [
-    "Overlaps 1 task",
-    "Overlaps 1 task",
-  ]);
-  await views("left-out");
+  const task = rows.getByRole("button", { name: "Example task" });
+  await task.waitFor();
+  await saysNoOverlap(map);
+  assert.equal(await map.getByText("left out").count(), 0);
 
-  await rows.getByRole("button", { name: "Example task" }).click();
+  await task.click();
   const list = dialog.locator(".overlaps");
   const newer =
     "Ducky compared its worktree, which is newer than the commit on GitHub.";
@@ -239,15 +238,41 @@ await prove(async (tools) => {
     "Sample change 44",
   ]);
   assert(await button("Merge").isEnabled());
+  // What it left out comes after the lists.
+  const leftOut = (tasks) =>
+    `Ducky compares the 20 most recent tasks in progress of a project. It left out ${tasks} of Example project.`;
+  for (const size of [narrow, wide]) {
+    await size();
+    assert.equal(
+      await list.locator("> :last-child").innerText(),
+      leftOut("3 tasks"),
+    );
+  }
   await views("confirm-newer");
-  await button("Cancel").click();
-  await page.keyboard.press("Escape");
-  await dialog.waitFor({ state: "hidden" });
 
-  // Another check no longer finds them.
-  synthetic.overlaps = { list: [], leftOut: {} };
-  await button("Refresh").click();
-  await badge.first().waitFor({ state: "detached" });
-  assert.equal(await badge.count(), 0);
-  assert.equal(await map.getByText("and left out").count(), 0);
+  // Opens the confirmation again, after another check.
+  async function confirmWith(overlaps) {
+    await button("Cancel").click();
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "hidden" });
+    synthetic.overlaps = overlaps;
+    const answer = page.waitForResponse("**/api/snapshot*");
+    await button("Refresh").click();
+    await answer;
+    await task.click();
+    await dialog.getByRole("button", { name: "Merge #42" }).click();
+    await button("Merge").waitFor();
+  }
+  // It also says it when it has no overlap to report.
+  for (const [count, tasks] of [
+    [3, "3 tasks"],
+    [1, "1 task"],
+  ]) {
+    await confirmWith({ list: [], leftOut: { [projectId]: count } });
+    await list.getByText(leftOut(tasks), { exact: true }).waitFor();
+    assert.equal(await list.locator("ul").count(), 0);
+  }
+  await views("confirm-left-out", list);
+  await confirmWith({ list: [], leftOut: {} });
+  assert.equal(await list.count(), 0);
 });

@@ -372,20 +372,20 @@ One agent at a time can fix a pull request. **Conflicts** disappears when GitHub
 
 Two tasks in progress can change the same lines. Ducky finds this before you merge one of them. In each project, it tries to merge the work of your tasks two by two, with Git. The label **Overlaps 2 tasks** means that Git cannot merge this work with the work of two other tasks without help. Two tasks that change the same file, but that Git can merge, have no label. Try the [sample project](http://127.0.0.1:4179/?demo#projects/notes).
 
-The label is on the tasks of the project and on the cards in its **Attention** tab. It is not the same as **Conflicts**, which is about the pull request and its base branch. A task can have both. Lines that already conflict with the base branch are not reported again.
+The label is in the panels of a task, of its pull request and of its agent, under **Compared with other tasks**. The task list and the cards do not show it. It is not the same as **Conflicts**, which is about the pull request and its base branch. A task can have both. Lines that already conflict with the base branch are not reported again.
 
 - Ducky compares your open pull requests, and the branches of agents that have no pull request yet. Work that is not committed counts too. Files that Git ignores do not.
 - For a pull request, Ducky compares the commit on GitHub. If its worktree has newer work, Ducky compares that work and the panel says so.
 - Only work with the same base branch is compared. Pull requests of the same stack are not compared with each other.
 
-The panel of a task and of its pull request lists the other tasks, with the files in conflict and the time of the comparison. Select a task to open it. When one of the two changed since, the panel says that a new comparison is on its way. The confirmation of a [merge](#merge-a-pull-request) names the tasks that will then have conflicts. You can still merge.
+These panels list the other tasks, with the files in conflict and the time of the comparison. Select a task to open it. When one of the two changed since, the panel says that a new comparison is on its way. The confirmation of a [merge](#merge-a-pull-request) names the tasks that will then have conflicts. You can still merge.
 
 No label does not mean that two tasks are safe together. Two changes can merge without a conflict and still not work together. For example, one renames a function and the other adds a call to its old name.
 
 - If Ducky could not compare two tasks, their panels say why. A file that needs a program of the repository, such as a filter or a merge driver, is named as not compared.
 - A comparison changes nothing in the repository or its worktrees, and runs none of its programs.
 - While an agent works, Ducky reads its worktree at most every five minutes, and once more when it stops.
-- When a project has more than 20 tasks in progress, Ducky compares the 20 most recent. The project says how many it left out.
+- When a project has more than 20 tasks in progress, Ducky compares the 20 most recent. The confirmation of a merge says how many it left out, also when it names no task.
 - An overlap sends no notification and does not put a task in **Needs attention**. It starts and stops no agent, and a workflow does not wait for it.
 
 The label goes away at the next check after the conflict is gone, or after one of the two tasks is merged, closed or cleaned up.
@@ -838,7 +838,7 @@ Sometimes everything answers, but not what you linked: another GitHub address or
 **Merge** appears on your own pull request when it is ready: in **Pull requests**, on its card in the **Attention** tab of its project, in its panel and in the panel of its task. Try it in the [demo](http://127.0.0.1:4179/?demo#pull-requests). The merge is the only change that Ducky itself makes on GitHub, and only after you confirm it. It uses the account of `gh`.
 
 1. Choose **Merge**. Ducky reads the pull request again on GitHub.
-2. Check the base branch, the number of commits and changed files, the issues that GitHub will close, the unresolved comments, and the agents that are not done with it. It also names the tasks that [will then have conflicts](#see-which-tasks-conflict-with-each-other), those that Ducky could not compare, and the [planned agents](#plan-an-agent-for-later) that wait for this merge.
+2. Check the base branch, the number of commits and changed files, the issues that GitHub will close, the unresolved comments, and the agents that are not done with it. It also names the tasks that [will then have conflicts](#see-which-tasks-conflict-with-each-other), those that Ducky could not compare, and the [planned agents](#plan-an-agent-for-later) that wait for this merge. If Ducky left out some tasks of the project, it says how many.
 3. If the repository allows several methods, choose one. Ducky remembers the last one for each repository.
 4. Choose **Merge** to confirm, or **Cancel**.
 
