@@ -9,7 +9,7 @@ import {
 } from "../lib/work.ts";
 import { canFixFeedback, worktreeReasons } from "../../shared/launch.ts";
 import { repositoryOf } from "../../shared/links.ts";
-import { handlesConflicts } from "../../shared/workflows.ts";
+import { solvesConflicts } from "../../shared/workflows.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
@@ -37,7 +37,7 @@ export function Conflicts({
       const source = { kind: "PR" as const, value: pr };
       const home = project ?? projectFor(source, data);
       const state = fixOf(pr, data)?.state;
-      const handled = handlesConflicts(pr, overview);
+      const handled = solvesConflicts(pr, overview);
       const problem = projectProblem(home, overview);
       const refusal =
         !canFixFeedback(pr) || !pr.baseRefName
