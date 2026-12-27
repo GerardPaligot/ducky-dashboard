@@ -51,6 +51,14 @@ nav button,
   gap: 10px;
   font-weight: 470;
 }
+/* As high as the rows with a smaller icon. */
+nav .project-icon {
+  width: 20px;
+  height: 20px;
+  margin: -2px;
+  border-radius: 5px;
+  font-size: 11px;
+}
 nav code,
 .mode svg:last-child {
   margin-left: auto;
@@ -136,7 +144,9 @@ article .status {
 .shell.collapsed {
   --nav: 58px;
 }
-.collapsed aside :is(strong, span, code, .sources, .mode svg:last-child) {
+.collapsed
+  aside
+  :is(strong, span:not(.project-icon), code, .sources, .mode svg:last-child) {
   display: none;
 }
 .collapsed .mark {
@@ -146,6 +156,7 @@ article .status {
 }
 .collapsed .label {
   visibility: hidden;
+  overflow: hidden;
   margin-top: 8px;
 }
 @media (max-width: 1120px) {
@@ -161,7 +172,8 @@ article .status {
   .shell {
     --nav: 58px;
   }
-  aside :is(strong, span, code, .sources, .mode svg:last-child),
+  aside
+    :is(strong, span:not(.project-icon), code, .sources, .mode svg:last-child),
   header > button:first-child {
     display: none;
   }
@@ -172,6 +184,7 @@ article .status {
   }
   aside .label {
     visibility: hidden;
+    overflow: hidden;
     margin-top: 8px;
   }
   .mode {

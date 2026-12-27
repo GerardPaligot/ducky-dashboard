@@ -4,6 +4,7 @@ import { snapshot, type Snapshot } from "../../shared/schema/snapshot.ts";
 import { planItem } from "../../shared/plans.ts";
 import { client } from "./client.ts";
 import { read, readSnapshot, Refused, Unreachable } from "./connection.ts";
+import { useStarred } from "./stars.ts";
 import { isGone, useTask } from "./task.ts";
 import {
   agentEntry,
@@ -97,7 +98,8 @@ export function useSnapshots(projectId?: string, taskId?: string) {
     networkMode: "always",
     queryFn: ({ signal }) => readSnapshot(signal, now),
   });
-  const data = live.data ?? empty;
+  const starred = useStarred(live.data?.starred);
+  const data: Snapshot = { ...(live.data ?? empty), starred };
   const project = data.projects?.find((p) => p.id === projectId);
   const detail = useQuery<Snapshot>({
     queryKey: ["project", projectId],

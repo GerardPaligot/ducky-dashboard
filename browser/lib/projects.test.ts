@@ -6,7 +6,13 @@ import {
   type SourceProject,
   type UnavailableProject,
 } from "../../shared/schema/projects.ts";
-import { hueOf, letterOf, projectCards } from "./projects.ts";
+import {
+  fullName,
+  hueOf,
+  letterOf,
+  projectCards,
+  starredProjects,
+} from "./projects.ts";
 
 const source = (
   name: string,
@@ -95,6 +101,52 @@ test("a folder has a card for each project, and one without any", () => {
   assert.deepEqual(projectCards({}), []);
 });
 
+test("starred projects come first, in the order of the others", () => {
+  const app = source("app");
+  const empty = source("empty");
+  const last = source("last");
+  const data = {
+    sources: [empty, app, last],
+    projects: [
+      project("a", app),
+      project("b", app),
+      project("y", last),
+      project("z", last),
+    ],
+    unavailable: [gone("c", app)],
+    // The order of the clicks, a folder and a project that is not there say nothing.
+    starred: ["z", "c", "b", empty.id, "unknown"],
+  };
+  const names = (cards: { name: string }[]) => cards.map((c) => c.name);
+  assert.deepEqual(names(projectCards(data)), [
+    ...["b", "c", "z"],
+    ...["a", "y"],
+    "empty",
+  ]);
+  // An unavailable one has no page to open from the sidebar.
+  assert.deepEqual(names(starredProjects(data)), ["b", "z"]);
+  const back = {
+    ...data,
+    projects: [...data.projects, project("c", app)],
+    unavailable: [],
+  };
+  assert.deepEqual(names(starredProjects(back)), ["b", "c", "z"]);
+  assert.deepEqual(starredProjects({ ...data, starred: [] }), []);
+  assert.deepEqual(starredProjects({ ...data, starred: undefined }), []);
+});
+
+test("a starred project that does not answer keeps its place", () => {
+  const app = source("app");
+  const outage = { reason: "Paseo did not answer.", blocked: true };
+  const data = {
+    sources: [app],
+    projects: [project("a", app), project("b", app, { outage })],
+    starred: ["b"],
+  };
+  assert.equal(projectCards(data)[0].name, "b");
+  assert.equal(starredProjects(data)[0].name, "b");
+});
+
 test("cards with the same name also show their repository", () => {
   const [one, two, three] = ["one", "two", "three"].map((n) => source(n));
   const cards = projectCards({
@@ -109,6 +161,11 @@ test("cards with the same name also show their repository", () => {
     cards.map((c) => c.repository),
     ["example/one", "example/two", undefined],
   );
+  assert.deepEqual(cards.map(fullName), [
+    "Notes in example/one",
+    "notes in example/two",
+    "Other",
+  ]);
 });
 
 test("the repository of a project is the linked one", () => {

@@ -19,9 +19,9 @@ await proveDemo(async (demo) => {
   const names = () => cards.locator("b").allInnerTexts();
   const tablets = "Improve the layout on tablets";
   await button("Projects").click();
-  // The projects come first, then the folders without tasks.
+  // The starred project comes first, then the others, then the folders without tasks.
   assert.deepEqual(await names(), [
-    ...["Browser", tablets, "notes", "recipes", "plants"],
+    ...["notes", "Browser", tablets, "recipes", "plants"],
     ...["Journal", "Sketches"],
   ]);
   const count = nav.getByRole("button", { name: "Projects" }).locator("code");
@@ -30,9 +30,9 @@ await proveDemo(async (demo) => {
   assert.deepEqual(
     texts.map((text) => text.split(/\s*\n\s*/).filter(Boolean)),
     [
+      ["N", "notes", "GitHub"],
       ["B", "Browser", "Asana"],
       ["I", tablets, "Asana"],
-      ["N", "notes", "GitHub"],
       ["R", "recipes", "GitHub"],
       ["P", "plants", "GitHub"],
       ["J", "Journal", "Choose tasks"],
@@ -104,8 +104,10 @@ await proveDemo(async (demo) => {
   assert.equal(await lines("A long name of a project ".repeat(8)), 2);
   assert.equal(await lines("x".repeat(200)), 2);
 
-  // The keyboard reaches the menu after its card, and the menu opens no project.
+  // The keyboard reaches the menu after its card and its star, and the menu opens no project.
   await open("Browser").focus();
+  await page.keyboard.press("Tab");
+  assert(await focused(button("Star Browser")));
   await page.keyboard.press("Tab");
   assert(await focused(more("Browser")));
   await page.keyboard.press("Enter");
