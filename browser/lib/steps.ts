@@ -1,5 +1,5 @@
 import { botsOf } from "../../shared/bots.ts";
-import { leadJob } from "../../shared/chat.ts";
+import { leadJob, talkOf } from "../../shared/chat.ts";
 import {
   circle,
   hasStarted,
@@ -200,7 +200,7 @@ const rank = ({ state }: ShownRoadmap) => (state.kind === "proposed" ? 0 : 1);
 export function leadName(projectId: string, data: Snapshot) {
   const sourceId = data.projects?.find((p) => p.id === projectId)?.sourceId;
   const leads = botsOf(data.bots, sourceId ?? "").filter(
-    (b) => b.job === leadJob,
+    (b) => talkOf(b) === leadJob,
   );
   const talks = leads.find((b) =>
     data.chats?.some((c) => c.projectId === projectId && c.botId === b.id),

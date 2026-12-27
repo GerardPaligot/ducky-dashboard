@@ -309,7 +309,7 @@ test("a project shows its proposal first, with its steps in the order of the wor
 test("a plan names the teammate that talks about its project", () => {
   const bot = (id: string, name: string) => ({
     ...{ id, name, sourceId: "source", picture: "duck" as const },
-    ...{ job: "project-lead" as const, instructions: "", comments: false },
+    ...{ kind: "chief" as const, instructions: "", comments: false },
     settings: {
       ...{ orchestrator: "paseo" as const, account: "one" },
       provider: "codex" as const,

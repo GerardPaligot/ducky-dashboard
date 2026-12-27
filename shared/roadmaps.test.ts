@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type PR } from "./schema/pulls.ts";
 import {
-  canStep,
+  stepUse,
+  stepUses,
   circle,
   inOrder,
   stepLabel,
@@ -50,13 +51,20 @@ test("Each step comes after those that it waits for", () => {
   ]);
 });
 
-test("Only a job that starts from a task can be a step", () => {
-  assert.ok(canStep("auto"));
-  for (const job of [
-    ...(["reviewer", "review-fixer", "conflict-fixer"] as const),
-    ...(["project-chat", "project-lead"] as const),
-  ])
-    assert.ok(!canStep(job), job);
+test("A step offers what a bot can do on a task, and never what can push", () => {
+  assert.deepEqual(stepUses("implementer"), ["auto", "investigator"]);
+  assert.deepEqual(stepUses("optimizer"), ["perf-improver"]);
+  assert.deepEqual(stepUses("documenter"), ["docs-writer"]);
+  for (const kind of ["reviewer", "tester", "assistant", "chief"] as const)
+    assert.deepEqual(stepUses(kind), [], kind);
+});
+
+test("A step keeps its use while its teammate can do it, else it gets the first one", () => {
+  assert.equal(stepUse("implementer"), "auto");
+  assert.equal(stepUse("implementer", "investigator"), "investigator");
+  assert.equal(stepUse("optimizer", "investigator"), "perf-improver");
+  assert.equal(stepUse("implementer", "review-fixer"), "auto");
+  assert.equal(stepUse("reviewer", "auto"), undefined);
 });
 
 test("A step is ready to merge only when Ducky can merge its pull request", () => {

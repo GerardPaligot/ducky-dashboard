@@ -1,6 +1,7 @@
 import "../testing/setup.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
+import { kindFor } from "../shared/schema/kinds.ts";
 import { appendFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
@@ -34,17 +35,17 @@ import {
 const tools = ["paseo", "orca"] as const;
 const readers = ["reviewer", "perf-reviewer", "architecture-reviewer"] as const;
 
-// A workflow whose reviewers have these jobs. The third one does not post.
+// A workflow whose reviewers do this. The third one does not post.
 async function team(
   t: TestContext,
-  jobs: readonly ProfileId[],
+  uses: readonly ProfileId[],
   tool: OrchestratorId = "paseo",
   settings: Partial<Workflow> = {},
 ) {
-  const ids = [2, 5, 6].slice(0, jobs.length).map(uuid);
+  const ids = [2, 5, 6].slice(0, uses.length).map(uuid);
   const w = await world(t, { ...automatic, review: ids, ...settings }, tool);
   for (const [i, id] of ids.entries())
-    w.bots.find((b) => b.id === id)!.job = jobs[i];
+    w.bots.find((b) => b.id === id)!.kind = kindFor(uses[i]);
   await w.post("bots", { type: "save", bots: w.bots });
   return w;
 }
@@ -160,8 +161,8 @@ for (const tool of tools)
     const counts: Record<string, number> = {};
     for (const how of ["never shares", "cannot share", "shares"])
       await t.test(how, async (t) => {
-        const job = how === "never shares" ? "tester" : "reviewer";
-        const w = await team(t, [job], tool);
+        const use = how === "never shares" ? "tester" : "reviewer";
+        const w = await team(t, [use], tool);
         const request = await w.launch();
         await opened(w, request);
         if (how === "cannot share")

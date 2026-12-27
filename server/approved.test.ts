@@ -14,7 +14,7 @@ async function reviewed(t: TestContext, settings: Partial<Workflow> = {}) {
   const s = await studio(t, { settings: automatic });
   const architect: Bot = {
     ...{ ...s.bots[1], id: uuid(8), name: "Bot 8", picture: "shell" },
-    job: "architecture-reviewer",
+    kind: "architect",
   };
   assert.equal((await s.save(architect)).status, 200);
   s.bots.push(architect);
@@ -159,11 +159,4 @@ test("A fork with the branch of a design does not get it", async (t) => {
   assert.equal(status, 200, JSON.stringify(body));
   const [asked] = s.askedOf(request.requestId);
   assert.ok(asked.prompt.includes(approvedAs.none));
-});
-
-test("A bot with this job or its picture needs a newer release", async (t) => {
-  const s = await studio(t);
-  assert.notEqual(s.version(), 8);
-  await s.save({ ...s.bots[0], picture: "shell" });
-  assert.equal(s.version(), 8);
 });

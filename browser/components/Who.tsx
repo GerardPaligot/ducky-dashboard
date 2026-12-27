@@ -6,7 +6,7 @@ import {
   missingBot,
   type BotChoice,
 } from "./BotChoice.tsx";
-import { Cards, CreateCard, jobCards } from "./Cards.tsx";
+import { Cards, CreateCard, workCards } from "./Cards.tsx";
 import { ExistingAgentNote, type useExistingAgent } from "./ExistingAgent.tsx";
 
 // Who gets the work: a bot, which starts a new agent, or an agent that exists.
@@ -17,21 +17,23 @@ export function Who({
   wanted,
   onPR,
   onDesign,
-  job,
-  setJob,
+  uses,
+  use,
+  setUse,
   create,
 }: {
   existing: ReturnType<typeof useExistingAgent>;
   chosen: BotChoice;
   // The bots that can do the work.
   offered: Bot[];
-  // The only job that fits, if there is one.
+  // What the button that opened the form asks for, if it says it.
   wanted?: ProfileId;
   onPR: boolean;
   onDesign: boolean;
-  // The job of an agent that gets no bot. Absent when it is not asked.
-  job?: ProfileId;
-  setJob: (job: ProfileId) => void;
+  // What it can do here. The form asks only when there are several.
+  uses: readonly ProfileId[];
+  use?: ProfileId;
+  setUse: (use: ProfileId) => void;
   create: () => void;
 }) {
   const { fixing, only } = existing;
@@ -64,37 +66,34 @@ export function Who({
         disabled={existing.checking}
       >
         {!only && !offered.length && !kept && (
-          <CreateCard reason={missingBot(wanted)} create={create} />
+          <CreateCard reason={missingBot(wanted && [wanted])} create={create} />
         )}
       </Cards>
       <ExistingAgentNote existing={existing} />
-      {job ? (
-        <Cards legend="Which job does it get?" cards={jobCards(job, setJob)} />
-      ) : (
-        only &&
-        (offered.length > 0 || picked) && (
-          <Cards
-            legend={
-              wanted
-                ? "Whose instructions does it get?"
-                : "Which job does it get?"
-            }
-            cards={[
-              ...bots,
-              // The job is known already, so an agent can go on without a bot.
-              ...(wanted || !offered.length
-                ? [
-                    {
-                      ...{ id: "none", name: "No bot", sign: "–" },
-                      details: ["Only the job"],
-                      checked: !picked,
-                      pick: () => pick(),
-                    },
-                  ]
-                : []),
-            ]}
-          />
-        )
+      {only && (offered.length > 0 || picked) && (
+        <Cards
+          legend="Whose instructions does it get?"
+          cards={[
+            ...bots,
+            // What to do is known already, so an agent can go on without a bot.
+            ...(wanted || !offered.length
+              ? [
+                  {
+                    ...{ id: "none", name: "No bot", sign: "–" },
+                    details: ["Only the work"],
+                    checked: !picked,
+                    pick: () => pick(),
+                  },
+                ]
+              : []),
+          ]}
+        />
+      )}
+      {uses.length > 1 && !existing.undecided && (
+        <Cards
+          legend={`What does ${only ? "it" : (chosen.name ?? "it")} do?`}
+          cards={workCards(uses, use, setUse, !chosen.name)}
+        />
       )}
       {!(fixing && existing.id) && (
         <BotAlert choice={chosen} offered={offered} />

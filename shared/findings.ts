@@ -50,6 +50,7 @@ export const isReviewing = isRunning(reviews);
 export const isBeingFixed = isRunning([
   "review-fixer",
   "conflict-fixer",
+  "docs-updater",
   "final-fixer",
 ]);
 

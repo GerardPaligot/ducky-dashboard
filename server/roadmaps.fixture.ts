@@ -92,7 +92,7 @@ export async function leadWorld(
   };
   const bot: Bot = {
     ...{ id: leadBot, sourceId: w.root, name: "Chief of Staff" },
-    ...{ picture: "cat", job: leadJob, comments: false },
+    ...{ picture: "cat", kind: "chief", comments: false },
     settings: { orchestrator: "paseo", account: "codex", provider: "codex" },
     instructions: "Be brief.",
   };

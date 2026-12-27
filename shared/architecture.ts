@@ -1,6 +1,6 @@
 import { type ProfileId } from "./schema/profiles.ts";
 
-// The job that compares a pull request with its design. No other file names it in a rule.
+// The use that compares a pull request with its design. No other file names it in a rule.
 export const reviewsArchitecture = (profile?: ProfileId) =>
   profile === "architecture-reviewer";
 

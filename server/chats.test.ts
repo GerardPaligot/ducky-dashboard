@@ -29,7 +29,7 @@ async function world(t: TestContext, f: Fixture = fixture()) {
   const s = await serve(t, f);
   const bot: Bot = {
     ...{ id: crypto.randomUUID(), sourceId: f.root, name: "Teammate" },
-    ...{ picture: "duck", job: "project-chat", comments: false },
+    ...{ picture: "duck", kind: "assistant", comments: false },
     settings: { orchestrator: "paseo", account: "codex", provider: "codex" },
     instructions: "Be brief.",
   };
@@ -374,7 +374,7 @@ test("A link needs a teammate that talks about this project, and a free conversa
   const deleted = await w.hire({ name: "Deleted" });
   await w.post("bots", { type: "delete", id: deleted.id });
   const elsewhere = await w.hire({ sourceId: "/ducky-test/other" });
-  const reviewer = await w.hire({ name: "Reviewer", job: "reviewer" });
+  const reviewer = await w.hire({ name: "Reviewer", kind: "reviewer" });
   const taken = w.link("theirs", { botId: second.id });
   assert.equal((await w.send(taken)).status, 200);
   const refusal = async (agentId: string, botId?: string) => {
@@ -978,7 +978,7 @@ test("The switch of the bot decides if the prompt allows an issue, never for Asa
   assert.match(w.f.state.writes[1].at(-1)!, /Never create or edit an issue/);
 });
 
-test("A start needs a bot of this job, as the form showed it", async (t) => {
+test("A start needs a bot of this kind, as the form showed it", async (t) => {
   const w = await world(t);
   const seen = w.start();
   await w.saveBot({ instructions: "Answer in French." });
@@ -986,7 +986,7 @@ test("A start needs a bot of this job, as the form showed it", async (t) => {
   const reviewer = { ...w.bot, id: crypto.randomUUID(), name: "Reviewer" };
   await w.post("bots", {
     type: "save",
-    bots: [{ ...reviewer, job: "reviewer" }],
+    bots: [{ ...reviewer, kind: "reviewer" }],
   });
   const { instructions } = reviewer;
   const wrong = w.start({ bot: { id: reviewer.id, instructions } });

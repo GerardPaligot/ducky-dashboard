@@ -17,7 +17,6 @@ import {
   launchBranch,
   launchName,
   launchPrompt,
-  reviews,
   unreadCommenter,
 } from "../shared/launch.ts";
 import { linksTask } from "../shared/links.ts";
@@ -32,6 +31,7 @@ import {
   type Assignment,
   type NextSteps,
 } from "../shared/schema/launch.ts";
+import { startsOnPull } from "../shared/schema/kinds.ts";
 import { canPost, profileOf, profiles } from "../shared/schema/profiles.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type PR } from "../shared/schema/pulls.ts";
@@ -488,7 +488,7 @@ export async function launch(
   const checks = profile === "final-checker";
   const finishes = profile === "final-fixer";
   if ((checks || finishes) && !planning.workflow)
-    return error(400, "Only the workflow of a task starts this job.");
+    return error(400, "Only the workflow of a task starts this.");
   if (request.design && !planning.design)
     return error(400, "Start a design from the form of a task.");
   // It works in the worktree of the design.
@@ -607,14 +607,7 @@ export async function launch(
         return error(502, unreadPull(explain("GitHub", problem)));
       }
   } else {
-    if (
-      !prNumber ||
-      !revision ||
-      (!["review-fixer", "conflict-fixer", "findings-fixer"].includes(
-        profile,
-      ) &&
-        !reviews.includes(profile))
-    )
+    if (!prNumber || !revision || (!findings && !startsOnPull(profile)))
       return error(400, "Choose a project PR to review or fix.");
     data = await projectSnapshot(project, catalog);
     let problem: string | undefined;
@@ -641,6 +634,14 @@ export async function launch(
         : error(404, "Pull request unavailable in this project.");
     }
     pr = found ?? undefined;
+    // Without a task, nobody of the project asked for this code. A use that pushes has its
+    // own refusal below.
+    const { edits, pushes } = profileOf(profile);
+    if (pr && edits && !pushes && pr.isCrossRepository !== false)
+      return error(
+        409,
+        "Only a review can start on a pull request from a fork.",
+      );
   }
   if (branch && !isOurs(pr))
     return error(stale, "The pull request of this task is no longer open.");
@@ -661,6 +662,11 @@ export async function launch(
     return error(
       409,
       "Feedback fixes require a current head branch in this repository.",
+    );
+  if (profile === "docs-updater" && (!revision || !pr || !canFixFeedback(pr)))
+    return error(
+      409,
+      "An update of the documentation requires a current head branch in this repository.",
     );
   if (finishes && (!revision || !pr || !canFixFeedback(pr)))
     return error(

@@ -8,29 +8,10 @@ import {
   instructions,
   launchSettings,
 } from "./launch.ts";
-import { canPost, profiles } from "./profiles.ts";
+import { canReview, kinds, usesOf } from "./kinds.ts";
+import { pictures } from "./pictures.ts";
+import { profiles } from "./profiles.ts";
 import { orchestratorId } from "./tools.ts";
-
-export const pictures = [
-  "bird",
-  "bot",
-  "bug",
-  "cat",
-  "dog",
-  "duck",
-  "fish",
-  "panda",
-  "rabbit",
-  "rat",
-  "shell",
-  "shrimp",
-  "snail",
-  "squirrel",
-  "turtle",
-  "worm",
-] as const;
-
-export type Picture = (typeof pictures)[number];
 
 // Where and how a bot starts its agents. The account is only an ID.
 const settings = z
@@ -43,7 +24,7 @@ const settings = z
 
 export type BotSettings = z.infer<typeof settings>;
 
-const job = z.enum(profiles.map((p) => p.id));
+const use = z.enum(profiles.map((p) => p.id));
 
 export const nameLimit = 60;
 
@@ -57,40 +38,46 @@ const fields = z.strictObject({
     .max(nameLimit)
     .regex(/^[^\x00-\x1f]*$/u),
   picture: z.enum(pictures),
-  job,
+  // What it can be asked to do comes from its kind.
+  kind: z.enum(kinds.map((k) => k.id)),
   settings,
   instructions: instructions.max(instructionLimit.project),
-  // Whether its agents post their review on GitHub. Only some jobs can.
+  // Whether its agents post their review on GitHub. It changes nothing in another use.
   comments: z.boolean(),
   // Whether it can create and edit issues on GitHub, each after a yes of the owner.
-  // Only for the job that talks about the project. Absent means no.
+  // Only for an Assistant. Absent means no.
   createsIssues: z.boolean().optional(),
-  // How it writes a design. Only for the job that designs. Absent means the default one.
+  // How it writes a design. Only for an Architect. Absent means the default one.
   format: format.optional(),
 });
 
-const fitsJob = ({
-  job,
+const fitsKind = ({
+  kind,
   comments,
   createsIssues,
   format,
 }: Pick<
   z.infer<typeof fields>,
-  "job" | "comments" | "createsIssues" | "format"
+  "kind" | "comments" | "createsIssues" | "format"
 >) =>
-  (!comments || canPost(job)) &&
-  (!createsIssues || job === "project-chat") &&
-  (!format || designs(job));
+  (!comments || canReview(kind)) &&
+  (!createsIssues || kind === "assistant") &&
+  (!format || usesOf(kind).some(designs));
 
-// A deleted bot keeps its name and picture for the agents that it started.
-export const bot = fields.extend({ deleted: z.boolean().optional() });
+export const bot = fields.extend({
+  // A deleted bot keeps its name and picture for the agents that it started.
+  deleted: z.boolean().optional(),
+  // What it did before bots had a kind, until the owner looked at what the update made of
+  // it. See `mergedBots`.
+  was: use.optional(),
+});
 
 export type Bot = z.infer<typeof bot>;
 
 // What a new bot starts with.
 export const suggestion = z.strictObject({
   sourceId: resourceId,
-  job,
+  use,
   settings,
 });
 
@@ -100,9 +87,14 @@ export const botRequest = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("save"),
     // All or none. An ID that Ducky does not know is a new bot.
-    bots: z.array(fields.refine(fitsJob)).min(1).max(10),
+    bots: z.array(fields.refine(fitsKind)).min(1).max(10),
   }),
   z.strictObject({ type: z.literal("delete"), id: z.uuid() }),
+  // The owner looked at these after the update, and keeps them.
+  z.strictObject({
+    type: z.literal("keep"),
+    ids: z.array(z.uuid()).min(1).max(1000),
+  }),
 ]);
 
 export type BotRequest = z.infer<typeof botRequest>;

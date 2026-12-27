@@ -1,7 +1,8 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { Pencil, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { concurrency } from "../components/BotForm.tsx";
+import { detailsOf } from "../components/BotChoice.tsx";
+import { concurrency, Uses } from "../components/BotForm.tsx";
 import { BotState, setupKey } from "../components/BotState.tsx";
 import { BotPicture, useBotOf } from "../components/BotTag.tsx";
 import { CommenterNote, useCommenter } from "../components/Commenter.tsx";
@@ -11,20 +12,25 @@ import { leftBehind } from "../lib/chats.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { type Popup } from "../lib/popup.ts";
 import { agentEntry } from "../lib/work.ts";
-import { canCreateIssues, chatJobs, leadJob } from "../../shared/chat.ts";
+import { canCreateIssues, leadJob, talkOf } from "../../shared/chat.ts";
 import { designs } from "../../shared/designs.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
-import { profileOf } from "../../shared/schema/profiles.ts";
+import { usesOf } from "../../shared/schema/kinds.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { botsAt, triggers, workflowOf } from "../../shared/workflows.ts";
 
-type Props = { project: DuckyProject; id: string };
+type Props = {
+  project: DuckyProject;
+  id: string;
+  // Asks at once whether to delete it.
+  deleting?: true;
+};
 
-function BotPanel({ project, id }: Props) {
+function BotPanel({ project, id, deleting }: Props) {
   const { data } = useDucky();
   const bot = data.bots?.find((b) => b.id === id && !b.deleted);
   return bot ? (
-    <Details project={project} bot={bot} />
+    <Details project={project} bot={bot} asked={!!deleting} />
   ) : (
     <Dialog.Title>This bot was deleted</Dialog.Title>
   );
@@ -37,9 +43,17 @@ function plannedNote(count: number) {
     : `${count} planned agents use it and keep their settings.`;
 }
 
-function Details({ project, bot }: { project: DuckyProject; bot: Bot }) {
+function Details({
+  project,
+  bot,
+  asked,
+}: {
+  project: DuckyProject;
+  bot: Bot;
+  asked: boolean;
+}) {
   const { data, finish, open, report, show } = useDucky();
-  const [deleting, setDeleting] = useState(false);
+  const [deleting, setDeleting] = useState(asked);
   const commenting = useCommenter(project.id, bot.comments);
   const botOf = useBotOf();
   const agents = data.agents.filter((a) => botOf(a)?.id === bot.id);
@@ -61,12 +75,15 @@ function Details({ project, bot }: { project: DuckyProject; bot: Bot }) {
         <BotPicture picture={bot.picture} />
         {bot.name}
       </Dialog.Title>
-      <p>{profileOf(bot.job).job}</p>
+      {detailsOf(bot).map((kind) => (
+        <p key={kind}>{kind}</p>
+      ))}
+      <Uses kind={bot.kind} />
       <BotState key={setupKey(bot)} bot={bot} project={project} />
       {bot.comments && <CommenterNote {...commenting} />}
-      {!chatJobs.includes(bot.job) ? (
+      {!talkOf(bot) ? (
         <p className="muted">{concurrency}</p>
-      ) : bot.job === leadJob ? (
+      ) : talkOf(bot) === leadJob ? (
         <p>
           It proposes who does what, and in which order. Nothing starts before
           you approve its plan on the page of the project.
@@ -123,6 +140,12 @@ function Details({ project, bot }: { project: DuckyProject; bot: Bot }) {
                 : `The trigger “${title}” of the workflow becomes empty and starts nothing.`}
             </p>
           ))}
+          {workflow.ci === bot.id && workflow.final && (
+            <p className="waiting">
+              When the final check of the workflow sends work back because CI
+              failed, the bot that wrote the code gets it.
+            </p>
+          )}
           <div className="flex flex-wrap gap-2">
             <button
               autoFocus
@@ -153,7 +176,7 @@ function Details({ project, bot }: { project: DuckyProject; bot: Bot }) {
           <pre>{bot.instructions}</pre>
         </>
       )}
-      {designs(bot.job) && (
+      {usesOf(bot.kind).some(designs) && (
         <>
           <h3>Format of the design</h3>
           {bot.format ? <pre>{bot.format}</pre> : <p>The default format.</p>}

@@ -501,6 +501,8 @@ test("A completed task whose pull request is still open gets its fix", async (t)
 
 test("A rollback offers the copy of an older release, which has one reviewer", async (t) => {
   const w = await world(t);
+  // The bots of the test already need a later one.
+  w.sql("PRAGMA user_version = 3");
   const now = databaseFormat(w.dbPath);
   for (const older of [0, 1, 2]) {
     w.sql("PRAGMA user_version = " + older);

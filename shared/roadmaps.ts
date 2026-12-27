@@ -1,7 +1,7 @@
-import { chatJobs } from "./chat.ts";
 import { mergeRefusal } from "./merge.ts";
 import { canPlan } from "./plans.ts";
-import { type ProfileId, profileOf } from "./schema/profiles.ts";
+import { type KindId, usesAt } from "./schema/kinds.ts";
+import { type ProfileId } from "./schema/profiles.ts";
 import { type PR } from "./schema/pulls.ts";
 import {
   type After,
@@ -12,9 +12,18 @@ import { below } from "./stacks.ts";
 
 export const roadmapItem = (id: string) => "Roadmap:" + id;
 
-// A step has a task and no pull request yet, so a job that needs one cannot do it.
-export const canStep = (job: ProfileId) =>
-  canPlan(job) && !profileOf(job).requiresPR && !chatJobs.includes(job);
+// What a bot can do in a step, the most useful first. A step has a task and no pull
+// request yet.
+export const stepUses = (kind: KindId) => usesAt(kind, "task").filter(canPlan);
+
+// What a step asks of its teammate. It keeps what it had for the same teammate.
+export const stepUse = (
+  kind: KindId,
+  wanted?: ProfileId,
+): ProfileId | undefined => {
+  const uses = stepUses(kind);
+  return wanted && uses.includes(wanted) ? wanted : uses[0];
+};
 
 type Node = { key: string; after: After };
 

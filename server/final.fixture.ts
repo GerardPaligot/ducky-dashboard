@@ -63,10 +63,12 @@ export async function written(
   if (heal) {
     const bot: Bot = {
       ...w.bots[2],
-      ...{ id: healer, name: "Medic", job: "ci-fixer" },
+      ...{ id: healer, name: "Medic", kind: "implementer" },
     };
     w.bots.push(bot);
     await w.post("bots", { type: "save", bots: [bot] });
+    w.workflow.ci = healer;
+    await w.post("workflows", { type: "save", workflow: w.workflow });
   }
   const request = await w.launch(w.approved({}, undefined, byYou));
   w.write(request);

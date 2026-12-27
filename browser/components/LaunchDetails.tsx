@@ -173,7 +173,7 @@ export function LaunchDetails({
   fields,
   children,
 }: {
-  // Absent for a run that asks for a job.
+  // Absent for a run without a bot.
   bot?: BotChoice;
   // The bot that first writes a design. It has its own setup.
   designer?: BotChoice;

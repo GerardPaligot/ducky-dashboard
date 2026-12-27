@@ -9,6 +9,7 @@ import {
 } from "./checks.ts";
 import { nextSteps, reviewersOf } from "./launch.ts";
 import { queue } from "./limits.ts";
+import { profiles } from "./profiles.ts";
 import { taskId } from "./tasks.ts";
 
 // What starts a bot. Each one is a line of `triggers` in `shared/workflows.ts`.
@@ -36,6 +37,8 @@ export const workflow = z.strictObject({
   fix: worker.optional(),
   // The teammate that checks the finished work.
   final: z.uuid().optional(),
+  // The bot that gets a failed CI back from it. Without one, whoever wrote the code does.
+  ci: z.uuid().optional(),
   conflicts: worker.optional(),
 });
 
@@ -167,6 +170,9 @@ export const shownRun = run
         id: stepId,
         // Absent when no bot started the implementer.
         by: z.union([z.literal("you"), worker]).optional(),
+        // What it does. Absent for the first step, whose launch says it, and for the
+        // pull request.
+        use: z.enum(profiles.map((p) => p.id)).optional(),
         // The launch of the step, or its message to the author.
         requestId: z.uuid().optional(),
         // Only for a reviewer. Each one is a step.

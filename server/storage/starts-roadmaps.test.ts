@@ -18,6 +18,9 @@ const goBack = (l: LeadWorld, before = () => {}) =>
 
 const save = (l: LeadWorld) => backUp(l.w.dbPath, copy);
 
+// As a release leaves it that knows no long waits.
+const older = (l: LeadWorld) => l.w.sql("PRAGMA user_version = 11");
+
 test("After a restore, a plan goes on as the owner left it, and no step starts twice", async (t) => {
   const l = await leadWorld(t);
   await l.propose([
@@ -144,8 +147,8 @@ test("Only a step that waits for more than ten others needs a newer release", as
   const l = await leadWorld(t);
   l.addTasks(30);
   await l.ok("limits", { type: "mac", running: "none" });
+  older(l);
   const { format } = stored(l);
-  assert.ok(format < 12);
   // Each of these waits for one other, whichever steps the owner leaves out.
   const chain = numbers(1, 30).map((n) =>
     step(n, { after: n > 1 ? ends(n - 1, n - 1) : [] }),
@@ -169,6 +172,7 @@ test("After a restore of an older copy, a step with too many waits asks the owne
   const l = await leadWorld(t);
   l.addTasks(15);
   await l.ok("limits", { type: "mac", running: "none" });
+  older(l);
   save(l);
   await l.run([
     ...numbers(1, 11).map((n) => step(n)),
@@ -205,6 +209,7 @@ test("After a restore of an older copy, a step with too many waits asks the owne
 test("After a restore of an older copy, the steps that the owner left out stay out", async (t) => {
   const l = await leadWorld(t);
   l.addTasks(14);
+  older(l);
   save(l);
   await l.run([
     ...numbers(1, 11).map((n) => step(n)),
@@ -239,6 +244,7 @@ test("After a restore of an older copy, the steps that the owner left out stay o
 test("After a restore of an older copy, no step that the owner leaves out makes a wait too long", async (t) => {
   const l = await leadWorld(t);
   l.addTasks(16);
+  older(l);
   save(l);
   // Step 14 only gets too many waits once both others are left out.
   await l.run([

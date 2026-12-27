@@ -2,10 +2,16 @@ import { Dialog } from "@base-ui/react/dialog";
 import { Plus, Trash2, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { botsOf } from "../../shared/bots.ts";
-import { canStep, inOrder, withoutStep } from "../../shared/roadmaps.ts";
+import {
+  inOrder,
+  stepUse,
+  stepUses,
+  withoutStep,
+} from "../../shared/roadmaps.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
 import { instructionLimit } from "../../shared/schema/launch.ts";
-import { profileOf } from "../../shared/schema/profiles.ts";
+import { detailsOf } from "../components/BotChoice.tsx";
+import { profileOf, type ProfileId } from "../../shared/schema/profiles.ts";
 import {
   type After,
   type ShownRoadmap,
@@ -21,7 +27,7 @@ type Props = { id: string };
 
 type Draft = Pick<
   ShownStep,
-  "key" | "title" | "reason" | "botId" | "direction" | "after"
+  "key" | "title" | "reason" | "botId" | "use" | "direction" | "after"
 >;
 
 function EditRoadmap({ id }: Props) {
@@ -35,8 +41,8 @@ function EditRoadmap({ id }: Props) {
   );
 }
 
-const pick = ({ key, botId, direction, after }: Draft) => ({
-  ...{ key, botId, after },
+const pick = ({ key, botId, use, direction, after }: Draft) => ({
+  ...{ key, botId, use, after },
   direction: direction.trim(),
 });
 
@@ -50,8 +56,8 @@ function Form({ opened }: { opened: ShownRoadmap }) {
   const [said, setSaid] = useState("");
   const status = useRef<HTMLParagraphElement>(null);
   const project = data.projects?.find((p) => p.id === projectId);
-  const team = botsOf(data.bots, project?.sourceId).filter((b) =>
-    canStep(b.job),
+  const team = botsOf(data.bots, project?.sourceId).filter(
+    (b) => stepUses(b.kind).length,
   );
   const now = data.roadmaps?.find((r) => r.id === id);
   const stale = now?.version !== version || now.state.kind !== "proposed";
@@ -155,12 +161,17 @@ function StepFields({
   // Every bot, also those that cannot do one any more.
   bots: Bot[];
   steps: Draft[];
-  earlier: Pick<ShownStep, "key" | "title" | "botId">[];
+  earlier: Pick<ShownStep, "key" | "title" | "use">[];
   edit: (part: Partial<Draft>) => void;
   remove: () => void;
 }) {
-  const { after, botId, direction, reason, title } = step;
+  const { after, botId, use, direction, reason, title } = step;
   const old = bots.find((b) => b.id === botId);
+  const mate = team.find((b) => b.id === botId);
+  // What it had stays a choice, also when the bot is of another kind now.
+  const uses = mate
+    ? [...new Set([...(use ? [use] : []), ...stepUses(mate.kind)])]
+    : [];
   const name = (key: string) => {
     const at = steps.findIndex((s) => s.key === key);
     const { title } = steps[at] ?? earlier.find((s) => s.key === key) ?? {};
@@ -174,9 +185,8 @@ function StepFields({
   ].map((s) => s.key);
   // Some teammates write no code, so there is nothing to merge.
   const canMerge = (key: string) => {
-    const by = [...steps, ...earlier].find((s) => s.key === key)?.botId;
-    const bot = bots.find((b) => b.id === by);
-    return !bot || profileOf(bot.job).edits;
+    const does = [...steps, ...earlier].find((s) => s.key === key)?.use;
+    return !does || profileOf(does).edits;
   };
   const change = (at: number, part: Partial<After[number]>) =>
     edit({ after: after.map((a, i) => (i === at ? { ...a, ...part } : a)) });
@@ -188,7 +198,13 @@ function StepFields({
       <small>{reason}</small>
       <label>
         Teammate
-        <select value={botId} onChange={(e) => edit({ botId: e.target.value })}>
+        <select
+          value={botId}
+          onChange={(e) => {
+            const next = team.find((b) => b.id === e.target.value)!;
+            edit({ botId: next.id, use: stepUse(next.kind, use) });
+          }}
+        >
           {!team.some((b) => b.id === botId) && (
             <option value={botId} disabled>
               {old ? `${old.name} cannot do this step` : "No longer available"}
@@ -196,11 +212,26 @@ function StepFields({
           )}
           {team.map((b) => (
             <option key={b.id} value={b.id}>
-              {b.name} · {profileOf(b.job).job}
+              {[b.name, ...detailsOf(b)].join(" · ")}
             </option>
           ))}
         </select>
       </label>
+      {uses.length > 1 && (
+        <label>
+          What it does
+          <select
+            value={use}
+            onChange={(e) => edit({ use: e.target.value as ProfileId })}
+          >
+            {uses.map((id) => (
+              <option key={id} value={id}>
+                {profileOf(id).use}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       <label>
         Direction (optional)
         <textarea

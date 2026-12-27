@@ -70,14 +70,15 @@ export function openWorkflows(path: string) {
     // Its triggers keep only their other bots.
     removeBot(id: string) {
       for (const workflow of this.list()) {
-        const { review = [], fix, final, conflicts, ...others } = workflow;
-        if ([...review, fix, final, conflicts].includes(id)) {
+        const { review = [], fix, final, ci, conflicts, ...others } = workflow;
+        if ([...review, fix, final, ci, conflicts].includes(id)) {
           const left = review.filter((bot) => bot !== id);
           this.save({
             ...others,
             ...(left.length && { review: left }),
             ...(fix !== id && { fix }),
             ...(final !== id && { final }),
+            ...(ci !== id && { ci }),
             ...(conflicts !== id && { conflicts }),
           });
         }

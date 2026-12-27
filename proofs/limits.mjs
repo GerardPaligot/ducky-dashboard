@@ -298,7 +298,7 @@ await prove(async (tools) => {
   const coder = bot(root, "Coder");
   // Long names take the most room.
   const team = upTo(10).map((n) =>
-    bot(root, `Careful reviewer ${n}`, { job: "reviewer", comments: true }),
+    bot(root, `Careful reviewer ${n}`, { kind: "reviewer", comments: true }),
   );
   const task = {
     ...{ id: "42", title: "Sample task", url: "" },

@@ -90,7 +90,7 @@ await proveDemo(async (demo) => {
   ]);
   assert.doesNotMatch(
     await board.innerText(),
-    /Smooth tab gestures|#8430|Implement a task/,
+    /Smooth tab gestures|#8430|Write the code/,
   );
   const lanes = await board
     .locator("h2")

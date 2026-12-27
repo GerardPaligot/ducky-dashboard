@@ -47,7 +47,7 @@ export async function studio(
   }
   const designer: Bot = {
     ...w.bots[0],
-    ...{ id: uuid(7), name: "Bot 7", job: "architect", instructions: "Draw." },
+    ...{ id: uuid(7), name: "Bot 7", kind: "architect", instructions: "Draw." },
   };
   const save = (...bots: Bot[]) => w.post("bots", { type: "save", bots });
   assert.equal((await save(designer)).status, 200);

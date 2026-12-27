@@ -1,7 +1,7 @@
 import { type ProfileId } from "./schema/profiles.ts";
 import { type PR } from "./schema/pulls.ts";
 
-// The job that uses the product. No other file names it in a rule.
+// The use that tries the product. No other file names it in a rule.
 export const testsProduct = (profile?: ProfileId) => profile === "tester";
 
 // How its agents test. The bot adds only what is special to its project.
@@ -19,9 +19,9 @@ export function testingMethod(profile: ProfileId) {
 }
 
 export const forkRefused =
-  "This job runs the code of the pull request, so it cannot start for a fork.";
+  "This bot runs the code of the pull request, so it cannot start for a fork.";
 
-// The jobs whose agents run the code of the pull request.
+// The uses whose agents run the code of the pull request.
 const runsCode = (profile?: ProfileId) =>
   testsProduct(profile) || profile === "simplifier";
 

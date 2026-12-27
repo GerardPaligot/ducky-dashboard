@@ -1,6 +1,7 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { type PR } from "../../shared/schema/pulls.ts";
-import { profileOf } from "../../shared/schema/profiles.ts";
+import { type ProfileId } from "../../shared/schema/profiles.ts";
+import { botUse } from "../../shared/schema/kinds.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
 import { taskLabel } from "../../shared/tasks.ts";
 import { type Entry } from "../lib/work.ts";
@@ -15,6 +16,8 @@ export function LaunchTitle({
   task,
   entry,
   draft,
+  name,
+  use,
 }: {
   // The name of the project.
   project?: string;
@@ -25,8 +28,11 @@ export function LaunchTitle({
   // What a run without a project is about.
   entry?: Entry;
   draft?: Draft;
+  // The bot, once it is chosen, and what it does.
+  name?: string;
+  use?: ProfileId;
 }) {
-  const { challenge, plan, profile, source } = draft ?? {};
+  const { challenge, plan, source } = draft ?? {};
   const from = pr ?? task ?? plan ?? entry?.value ?? source?.value;
   const item = number
     ? "#" + number
@@ -44,12 +50,12 @@ export function LaunchTitle({
           item,
           challenge
             ? "Second opinion about its design"
-            : profile && profileOf(profile).job,
+            : use && botUse(name ? { name } : undefined, use),
           plan && "Planned agent",
         ]
           .filter(Boolean)
           .join(" · ")}
-        {profile === "conflict-fixer" && (
+        {use === "conflict-fixer" && (
           <>
             {" · Conflicts with "}
             <code>{pr?.baseRefName}</code>

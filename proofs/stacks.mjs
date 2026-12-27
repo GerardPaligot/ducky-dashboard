@@ -88,7 +88,9 @@ await proveDemo(async (demo) => {
   // Its agent starts in the project it belongs to, not in the one on screen.
   await button("Review PR").click();
   await dialog
-    .getByText("Browser · #8423 · Review a pull request", { exact: true })
+    .getByText("Browser · #8423 · Reviewer · Review the change", {
+      exact: true,
+    })
     .waitFor();
   await button("Start Reviewer").click({ trial: true });
   await button("Cancel").click();

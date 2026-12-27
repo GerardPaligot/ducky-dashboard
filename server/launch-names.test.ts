@@ -2,6 +2,8 @@ import "../testing/setup.ts";
 import { checkout } from "./fixture.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
+import { type ProfileId } from "../shared/schema/profiles.ts";
+import { kindFor } from "../shared/schema/kinds.ts";
 import { mkdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { globalPrompt, launchBranch } from "../shared/launch.ts";
@@ -37,11 +39,11 @@ async function world(t: TestContext, f: Fixture = fixture()) {
   ]);
   const hire = async (
     name: string,
-    job: Bot["job"] = "reviewer",
+    use: ProfileId = "reviewer",
     id: string = crypto.randomUUID(),
   ) => {
     const bot: Bot = {
-      ...{ id, sourceId: f.root, name, job },
+      ...{ id, sourceId: f.root, name, kind: kindFor(use) },
       ...{ picture: "cat", comments: false, instructions: "Be brief." },
       settings: { orchestrator: "paseo", account: "codex", provider: "codex" },
     };
@@ -106,7 +108,7 @@ const rows: [
   ],
   [
     "an issue without a bot",
-    "#137 · Review a pull request",
+    "#137 · Review the change",
     { taskId: issue, bot: undefined },
   ],
 ];
@@ -180,12 +182,12 @@ for (const orchestrator of tools)
     assert.equal(await start({ taskId: issue, bot }), "#137 · Builder");
     assert.equal(
       await start({ taskId: "42" }),
-      "Add a dark theme… · Implement a task",
+      "Add a dark theme… · Write the code",
     );
     f.state.detailDown = true;
     assert.equal(await start({ taskId: "42", bot }), "Asana task · Builder");
     if (orchestrator === "paseo")
-      assert.equal(await start({}), "Implement a task");
+      assert.equal(await start({}), "Write the code");
   });
 
 test("The agent of a task keeps its name when its bot gets another one", async (t) => {
@@ -231,7 +233,7 @@ test("An agent has its name once its tool shows it, whoever gave it", async (t) 
     return (await w.agent())?.unnamed;
   };
   assert.equal(await shown("Review the diff"), true);
-  assert.equal(await shown("#137 · Review a pull request"), undefined);
+  assert.equal(await shown("#137 · Review the change"), undefined);
   // The owner can then choose another one.
   assert.equal(await shown("Mine"), undefined);
 });
@@ -328,7 +330,7 @@ for (const lost of [false, true])
     ]) {
       const { agents }: { agents: Agent[] } = await s.get(page);
       const found = agents.find((a) => a.id === "new-1");
-      assert.equal(found?.title, "Fix PR #12 · Review a pull request");
+      assert.equal(found?.title, "Fix PR #12 · Review the change");
       assert.equal(found.prNumber, 7, page);
       const mine = agents.find((a) => a.id === "mine");
       if (mine) assert.equal(mine.prNumber, 12, page);
@@ -350,7 +352,7 @@ for (const lost of [false, true])
     await s.run({ taskId: "42" });
     // The workspace was the first command.
     const agent = await s.agent("new-2");
-    assert.equal(agent?.title, "Fix PR #12 · Implement a task");
+    assert.equal(agent?.title, "Fix PR #12 · Write the code");
     assert.deepEqual(
       [agent.taskId, agent.prNumber, agent.prVia],
       ["42", undefined, undefined],
@@ -376,7 +378,7 @@ test("An agent on a pull request without a task is on it in every project of its
   for (const page of [s.projectId, id]) {
     const { agents } = await s.project(page);
     const found = agents.find((a) => a.id === "new-1");
-    assert.equal(found?.title, "PR #12 · Review a pull request");
+    assert.equal(found?.title, "PR #12 · Review the change");
     assert.equal(found.prNumber, 12);
   }
 });

@@ -1,6 +1,7 @@
 import { Check, User, X } from "lucide-react";
 import { type ReactNode } from "react";
-import { type Bot, type Picture } from "../../shared/schema/bots.ts";
+import { type Bot } from "../../shared/schema/bots.ts";
+import { type Picture } from "../../shared/schema/pictures.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { Round } from "./BotTag.tsx";
 import { CommenterNote } from "./Commenter.tsx";

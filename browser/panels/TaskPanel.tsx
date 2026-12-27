@@ -47,6 +47,7 @@ import {
 } from "../lib/work.ts";
 import { assignedTaskIds, taskIds, taskPRs } from "../../shared/links.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
+import { botUse } from "../../shared/schema/kinds.ts";
 import { profileOf } from "../../shared/schema/profiles.ts";
 import { type Assignment } from "../../shared/schema/launch.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
@@ -94,7 +95,7 @@ function TaskPanel({ project, task }: { project: DuckyProject; task: Task }) {
   const { left, finished } = byProgress(agents);
   const nameOf = ({ botId, profile }: Assignment) => {
     const bot = live.bots?.find((b) => b.id === botId);
-    return bot ? <BotTag bot={bot} /> : profileOf(profile).label;
+    return bot ? <BotTag bot={bot} use={profile} /> : profileOf(profile).label;
   };
   const row = (a: Agent) => {
     const assignment = assignments.find((x) => x.agentId === a.id);
@@ -110,7 +111,9 @@ function TaskPanel({ project, task }: { project: DuckyProject; task: Task }) {
               <small>
                 {a.provider} · {orchestratorNames[a.orchestrator]} ·{" "}
                 {bot
-                  ? bot.name
+                  ? assignment
+                    ? botUse(bot, assignment.profile)
+                    : bot.name
                   : label === a.title
                     ? "Assigned"
                     : (label ??

@@ -8,7 +8,7 @@ import { bot as savedBot, botRequest, type Bot } from "./schema/bots.ts";
 import { type Assignment } from "./schema/launch.ts";
 
 const bot = (name: string, more: Partial<Bot> = {}): Bot => ({
-  ...{ id: name, sourceId: "/app", name, picture: "cat", job: "auto" },
+  ...{ id: name, sourceId: "/app", name, picture: "cat", kind: "implementer" },
   settings: { orchestrator: "paseo", account: "codex", provider: "codex" },
   ...{ instructions: "", comments: false },
   ...more,
@@ -42,7 +42,7 @@ test("Two copies of a bot are the same while they start the same agent", () => {
   assert.ok(sameBot(one, { ...one, name: "New name", picture: "dog" }));
   const { settings } = one;
   for (const change of [
-    { job: "reviewer" },
+    { kind: "reviewer" },
     { instructions: "Be brief." },
     { comments: true },
     { createsIssues: true },
@@ -57,7 +57,7 @@ test("Two copies of a bot are the same while they start the same agent", () => {
 });
 
 test("A launch with a design refuses another format than the one of its bot", () => {
-  const designer = bot("one", { job: "architect" });
+  const designer = bot("one", { kind: "architect" });
   const start = (format: string) => ({
     bot: { id: "one", instructions: "" },
     profile: "architect" as const,
@@ -74,17 +74,17 @@ test("A launch with a design refuses another format than the one of its bot", ()
 
 test("Only a designer has a format", () => {
   const id = crypto.randomUUID();
-  const designer = bot(id, { job: "architect", format: "One line." });
+  const designer = bot(id, { kind: "architect", format: "One line." });
   assert.ok(savedBot.safeParse(designer).success);
   const saves = (value: Bot) =>
     botRequest.safeParse({ type: "save", bots: [value] }).success;
   assert.ok(saves(designer));
-  assert.ok(!saves({ ...designer, job: "auto" }));
+  assert.ok(!saves({ ...designer, kind: "implementer" }));
   assert.ok(!saves({ ...designer, format: " \n" }));
 });
 
 test("A format says by how many characters the prompt is too long", () => {
-  const designer = bot("one", { job: "architect" });
+  const designer = bot("one", { kind: "architect" });
   const excess = (format?: string, instructions = "") =>
     formatExcess({ ...designer, format, instructions }, "example/app");
   assert.equal(excess(), 0);
@@ -96,7 +96,7 @@ test("A format says by how many characters the prompt is too long", () => {
   assert.equal(excess("a".repeat(8192 - large), "Be brief."), 10);
   assert.equal(
     formatExcess(
-      { ...designer, job: "auto", format: "a".repeat(8192) },
+      { ...designer, kind: "implementer", format: "a".repeat(8192) },
       "example/app",
     ),
     0,

@@ -1,3 +1,14 @@
+// How code that exists gets simpler without a guess.
+export const simplifyCodeMethod = [
+  "Keep the behaviour of the product. Work only on the code that the task names.",
+  "Before you change anything, run the checks of the project. If they cannot run or already fail, stop, change nothing and say why.",
+  "Look for what the project or its libraries already have, duplicates, unused code, a layer with one use, and an option that nobody uses.",
+  "Try one removal at a time, and run the checks after each one. Keep it only if they pass, the product behaves the same and there is less code. Otherwise undo it.",
+  "If no check covers what a removal touches, prove in another way that the behaviour stays, or undo the removal.",
+  "Never remove error handling, a security or accessibility rule, or the only test of a behaviour.",
+  "Report each removal that you kept, how you proved it and about how many lines went away. Name those that you undid.",
+].join("\n");
+
 // How a review finds code to remove without a guess. The bot adds only what is special
 // to its project, and a prompt must keep room for that.
 export const simplifyMethod = [

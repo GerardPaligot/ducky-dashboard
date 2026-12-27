@@ -328,7 +328,7 @@ function Details({
         <>
           <AgentLink agent={entry.value} />
           <p className="empty:hidden">
-            <AgentBot agent={entry.value} />
+            <AgentBot agent={entry.value} detailed />
           </p>
           <div className="line">
             <span>

@@ -1,5 +1,5 @@
 import { type Condition, type Plan } from "./schema/plans.ts";
-import { internalJobs, type ProfileId } from "./schema/profiles.ts";
+import { profileOf, type ProfileId } from "./schema/profiles.ts";
 
 // How long a start waits when nothing that it waits for happens.
 export const planDays = 14;
@@ -7,9 +7,9 @@ export const planDays = 14;
 // Why a start waits while the switch is off.
 export const pausedNote = "Planned starts are paused on the Agents page.";
 
-// These can push, so a person must start them.
-export const canPlan = (profile: ProfileId) =>
-  !["review-fixer", "conflict-fixer", ...internalJobs].includes(profile);
+// A use that can push needs a person who starts it. Only a workflow starts a final check.
+export const canPlan = (use: ProfileId) =>
+  !profileOf(use).pushes && use !== "final-checker";
 
 export const planItem = (id: string) => "Plan:" + id;
 

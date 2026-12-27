@@ -1,5 +1,6 @@
 import {
   deletedBot,
+  keptBots,
   namesake,
   nameTaken,
   withBots,
@@ -23,7 +24,10 @@ export const bots: Route[] = [
       } else
         change((old) => ({
           ...old,
-          bots: bots.map((b) => (b.id === value.id ? deletedBot(b) : b)),
+          bots:
+            value.type === "keep"
+              ? keptBots(bots, value.ids)
+              : bots.map((b) => (b.id === value.id ? deletedBot(b) : b)),
         }));
     },
   },

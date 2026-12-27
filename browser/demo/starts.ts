@@ -144,13 +144,11 @@ function tryReview(
   const { projectId, pull, taskId } = data.workflows!.runs.find(
     (r) => r.id === id,
   )!;
-  const { instructions, job, settings } = data.bots!.find(
-    (b) => b.id === step.by,
-  )!;
+  const { instructions, settings } = data.bots!.find((b) => b.id === step.by)!;
   const next = startAgent(data, {
     ...settings,
     ...{ requestId: step.requestId!, projectId, taskId },
-    ...{ prNumber: pull!.number, profile: job, prompt: "" },
+    ...{ prNumber: pull!.number, profile: step.use!, prompt: "" },
     bot: { id: step.by!, instructions },
     ...{ includeRelated: false, instructions: "" },
   });

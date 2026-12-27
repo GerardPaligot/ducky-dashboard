@@ -1251,7 +1251,7 @@ test("A run from outside a project keeps the bot of the project", async (t) => {
   await f.send("projects", f.binding);
   const bot = {
     ...{ id: crypto.randomUUID(), sourceId: f.toolsRepo, name: "Builder" },
-    ...{ picture: "bird", job: "auto", comments: false },
+    ...{ picture: "bird", kind: "implementer", comments: false },
     settings: { orchestrator: "paseo", account: "codex", provider: "codex" },
     instructions: "Write the test first.",
   };
@@ -1275,7 +1275,7 @@ test("A run with a bot is refused when its task has no project any more", async 
   // The bot is in the checkout where a run without a project starts.
   const bot = {
     ...{ id: crypto.randomUUID(), sourceId: path, name: "Builder" },
-    ...{ picture: "bird", job: "auto", comments: false },
+    ...{ picture: "bird", kind: "implementer", comments: false },
     settings: { orchestrator: "paseo", account: "codex", provider: "codex" },
     instructions: "",
   };
@@ -1530,7 +1530,7 @@ test("A PR can be reviewed without a task, even from a fork", async (t) => {
     assert.equal(assignment.taskId, undefined);
   }
   assert.deepEqual(f.titles, [
-    "Bound work · Review a pull request",
+    "Bound work · Review the change",
     "Bound work · Challenge a design or a change",
     "Bound work · Review performance",
   ]);
@@ -1583,9 +1583,64 @@ test("A PR from a fork is never tested or simplified, because the agent runs its
   assert.equal((await launch("tester")).status, 200);
   assert.equal((await launch("simplifier")).status, 200);
   assert.deepEqual(f.titles, [
-    "Bound work · Test a pull request",
-    "Bound work · Simplify a pull request",
+    "Bound work · Test the change",
+    "Bound work · Find the code to remove",
   ]);
+});
+
+test("A PR from a fork gets no change without a task", async (t) => {
+  const f = await bound();
+  t.after(() => f.server.close());
+  const { project } = await (await f.send("projects", f.binding)).json();
+  const launch = async (profile: LaunchRequest["profile"]) => {
+    const request: LaunchRequest = {
+      ...{ requestId: crypto.randomUUID(), projectId: project.id },
+      ...{ orchestrator: "paseo", provider: "claude", account: "claude" },
+      ...{ profile, prNumber: 7, instructions: "" },
+      revision: f.toolsPR.headRefOid,
+    };
+    const detail = await f.get("projects/" + project.id);
+    const prompt = launchPrompt(request, detail);
+    return f.send("launch", { ...request, prompt });
+  };
+  for (const isCrossRepository of [true, undefined]) {
+    Object.assign(f.toolsPR, { isCrossRepository });
+    for (const profile of ["ci-fixer", "perf-improver"] as const) {
+      const refused = await launch(profile);
+      assert.equal(refused.status, 409);
+      assert.match((await refused.json()).error, /from a fork/);
+    }
+  }
+  assert.deepEqual(f.titles, []);
+  f.toolsPR.isCrossRepository = false;
+  assert.equal((await launch("perf-improver")).status, 200);
+});
+
+test("An update of the documentation starts on a PR of the repository, and never on a fork", async (t) => {
+  const f = await bound();
+  t.after(() => f.server.close());
+  const { project } = await (await f.send("projects", f.binding)).json();
+  const launch = async () => {
+    const request: LaunchRequest = {
+      ...{ requestId: crypto.randomUUID(), projectId: project.id },
+      ...{ orchestrator: "paseo", provider: "claude", account: "claude" },
+      ...{ profile: "docs-updater", prNumber: 7, instructions: "" },
+      revision: f.toolsPR.headRefOid,
+    };
+    const detail = await f.get("projects/" + project.id);
+    const prompt = launchPrompt(request, detail);
+    return f.send("launch", { ...request, prompt });
+  };
+  for (const isCrossRepository of [true, undefined]) {
+    Object.assign(f.toolsPR, { isCrossRepository });
+    const refused = await launch();
+    assert.equal(refused.status, 409);
+    assert.match((await refused.json()).error, /branch in this repository/);
+  }
+  assert.deepEqual(f.titles, []);
+  f.toolsPR.isCrossRepository = false;
+  assert.equal((await launch()).status, 200);
+  assert.deepEqual(f.titles, ["Bound work · Update the documentation"]);
 });
 
 test("Reusing an agent for a PR keeps the task it was labelled with", async (t) => {

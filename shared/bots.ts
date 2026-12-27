@@ -6,7 +6,7 @@ import {
   type Assignment,
   type LaunchRequest,
 } from "./schema/launch.ts";
-import { type ProfileId } from "./schema/profiles.ts";
+import { hasUse, usesOf, type KindId } from "./schema/kinds.ts";
 
 export const botsOf = (bots: Bot[] = [], sourceId?: string) =>
   bots.filter((b) => !b.deleted && b.sourceId === sourceId);
@@ -32,11 +32,17 @@ export const withBots = (bots: Bot[], saved: Bot[]): Bot[] => [
 ];
 
 // Only what its older agents still show.
-export const deletedBot = (bot: Bot): Bot => ({
+export const deletedBot = ({ was: _, ...bot }: Bot): Bot => ({
   ...bot,
   instructions: "",
   deleted: true,
 });
+
+// The bots after the owner looked at some of them and changed nothing. See `mergedBots`.
+export const keptBots = (bots: Bot[], ids: string[]) =>
+  bots.map(({ was, ...bot }): Bot =>
+    was && !ids.includes(bot.id) ? { ...bot, was } : bot,
+  );
 
 // The bot that started an agent. Work that another bot sent to it later does not
 // change whose agent it is.
@@ -51,12 +57,29 @@ export function botOf(
   return start?.botId ? bots.find((b) => b.id === start.botId) : undefined;
 }
 
-// The saved choices for a new bot.
+// The saved choices for a new bot: those of the first use of its kind that has some.
 export const suggestedFor = (
   suggestions: Suggestion[] = [],
-  { sourceId, job }: { sourceId: string; job: ProfileId },
+  { sourceId, kind }: { sourceId: string; kind: KindId },
 ) =>
-  suggestions.find((s) => s.sourceId === sourceId && s.job === job)?.settings;
+  usesOf(kind).flatMap(
+    (use) =>
+      suggestions.find((s) => s.sourceId === sourceId && s.use === use) ?? [],
+  )[0]?.settings;
+
+// The bots of a project that the owner has to look at after the update that gave each one
+// a kind: those that share a kind now, and those that only followed their instructions.
+export function mergedBots(bots: Bot[] = [], sourceId?: string) {
+  const own = botsOf(bots, sourceId);
+  const kinds = new Set(own.map((b) => b.kind));
+  return {
+    alike: [...kinds]
+      .map((kind) => ({ kind, bots: own.filter((b) => b.kind === kind) }))
+      // The owner wants a new one beside the only one that is left from before.
+      .filter(({ bots }) => bots.filter((b) => b.was).length > 1),
+    instructed: own.filter((b) => b.was === "custom"),
+  };
+}
 
 // Why a launch cannot use its bot. The form shows a copy of the bot, which can be
 // older than the bot.
@@ -69,8 +92,9 @@ export function botProblem(
   const current = botsOf(bots, sourceId).find((b) => b.id === bot.id);
   if (!current)
     return "This bot is no longer in this project. Choose another one.";
+  if (!hasUse(current.kind, profile))
+    return `${current.name} cannot do this any more. Refresh the page, then choose again.`;
   if (
-    current.job !== profile ||
     current.instructions !== bot.instructions ||
     (design?.kind === "write" && design.format !== formatOf(current))
   )
@@ -81,14 +105,14 @@ export function botProblem(
 export const sameBot = <
   T extends Pick<
     Bot,
-    "job" | "instructions" | "comments" | "createsIssues" | "format"
+    "kind" | "instructions" | "comments" | "createsIssues" | "format"
   > & { settings: Partial<Bot["settings"]> },
 >(
   a: T,
   b: T,
 ) =>
   (
-    ["job", "instructions", "comments", "createsIssues", "format"] as const
+    ["kind", "instructions", "comments", "createsIssues", "format"] as const
   ).every((key) => a[key] === b[key]) &&
   (
     ["orchestrator", "account", "provider", "model", "reasoning"] as const
@@ -100,18 +124,19 @@ export function formatExcess(
   {
     format,
     instructions,
-    job,
+    kind,
     settings,
-  }: Pick<Bot, "format" | "instructions" | "job"> & {
+  }: Pick<Bot, "format" | "instructions" | "kind"> & {
     settings: Pick<Bot["settings"], "provider" | "orchestrator">;
   },
   repository: string,
 ) {
-  if (!designs(job)) return 0;
+  const profile = usesOf(kind).find(designs);
+  if (!profile) return 0;
   const projectId = "";
   const prompt = launchPrompt(
     {
-      ...{ requestId: "", projectId, profile: job, instructions: "" },
+      ...{ requestId: "", projectId, profile, instructions: "" },
       taskId: repository.toLowerCase() + "#1000000",
       provider: settings.provider,
       orchestrator: settings.orchestrator,

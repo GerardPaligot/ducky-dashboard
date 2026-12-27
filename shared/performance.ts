@@ -1,6 +1,6 @@
 import { type ProfileId } from "./schema/profiles.ts";
 
-// How the two performance jobs get numbers that the owner can trust. The bot adds only
+// How the two uses about performance get numbers that the owner can trust. The bot adds only
 // what is special to its project.
 export function performanceMethod(profile: ProfileId) {
   if (profile === "perf-improver")

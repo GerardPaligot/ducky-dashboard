@@ -5,6 +5,7 @@ import { enable } from "../prepared.fixture.ts";
 import { fakeServices } from "../services.fixture.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
+import { type ProfileId } from "../../shared/schema/profiles.ts";
 import { once } from "node:events";
 import { existsSync, writeFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
@@ -28,7 +29,7 @@ const reviewer = (more: Partial<Bot> = {}): Bot => ({
   sourceId: checkout,
   name: "Reviewer",
   picture: "cat",
-  job: "reviewer",
+  kind: "reviewer",
   settings,
   instructions: "Look at the tests first.",
   comments: true,
@@ -109,7 +110,11 @@ test("A bot reaches every page, changes and lasts after a restart", async (t) =>
   enable(dbPath, checkout, other);
   assert.deepEqual(await ducky.bots(), []);
   const one = reviewer();
-  const two = reviewer({ name: "Implementer", job: "auto", comments: false });
+  const two = reviewer({
+    name: "Implementer",
+    kind: "implementer",
+    comments: false,
+  });
   assert.equal(await ducky.save(one, two), 200);
   // The answer was lost, so the page sends it again.
   assert.equal(await ducky.save(one, two), 200);
@@ -161,79 +166,31 @@ test("A bot of each other review can post its findings", async (t) => {
   enable(dbPath, checkout);
   const measuring = reviewer({
     ...{ name: "Performance reviewer", picture: "shrimp" },
-    job: "perf-reviewer",
+    kind: "optimizer",
   });
   const simplifying = reviewer({
-    ...{ name: "Simplifier", picture: "worm", job: "simplifier" },
+    ...{ name: "Simplifier", picture: "worm", kind: "simplifier" },
   });
   assert.equal(await ducky.save(measuring), 200);
   assert.equal(await ducky.save(simplifying), 200);
   assert.deepEqual(await ducky.bots(), [measuring, simplifying]);
 });
 
-test("Only a bot that an older release cannot read asks for its copy on a rollback", async (t) => {
-  const known = ["cat", "shrimp"] as const;
-  for (const unknown of [
-    { job: "tester" },
-    { picture: "rat" },
-    { job: "simplifier" },
-    { picture: "worm" },
-    { job: "project-chat", comments: false },
-    { picture: "duck" },
-    { job: "auto", comments: false, createsIssues: false },
-  ] as const) {
-    const dbPath = newDatabase();
-    const ducky = await start(t, dbPath);
-    enable(dbPath, checkout);
-    const before = databaseFormat(dbPath);
-    for (const picture of known)
-      assert.equal(await ducky.save(reviewer({ name: picture, picture })), 200);
-    // Nothing is saved, so nothing changes.
-    const twins = ["Twin", "twin"].map((name) =>
-      reviewer({ name, ...unknown }),
-    );
-    assert.equal(await ducky.save(...twins), 409);
-    assert.equal(databaseFormat(dbPath), before);
-    const newer = reviewer({ name: "Newer", ...unknown });
-    assert.equal(await ducky.save(newer), 200);
-    assert.notEqual(databaseFormat(dbPath), before);
-    assert.deepEqual((await ducky.bots())!.at(-1), newer);
-  }
-});
-
-test("A release that can read a bot that tests cannot read one that simplifies", async (t) => {
-  for (const unknown of [{ job: "simplifier" }, { picture: "worm" }] as const) {
-    const dbPath = newDatabase();
-    const ducky = await start(t, dbPath);
-    enable(dbPath, checkout);
-    const testing = reviewer({ name: "Tester", picture: "rat", job: "tester" });
-    assert.equal(await ducky.save(testing), 200);
-    const before = databaseFormat(dbPath);
-    assert.equal(await ducky.save(reviewer({ name: "New", ...unknown })), 200);
-    const after = databaseFormat(dbPath);
-    assert.notEqual(after, before);
-    // Saving the older one again does not lower it.
-    assert.equal(await ducky.save(testing), 200);
-    assert.equal(databaseFormat(dbPath), after);
-  }
-});
-
-test("A release that can read a bot that simplifies cannot read one that talks", async (t) => {
+test("A saved bot asks for the copy of a release that knows no kinds", async (t) => {
   const dbPath = newDatabase();
   const ducky = await start(t, dbPath);
   enable(dbPath, checkout);
-  assert.equal(
-    await ducky.save(reviewer({ picture: "worm", job: "simplifier" })),
-    200,
-  );
   const before = databaseFormat(dbPath);
-  const talking = reviewer({
-    ...{ name: "Teammate", picture: "duck", job: "project-chat" },
-    ...{ comments: false, createsIssues: true },
-  });
-  assert.equal(await ducky.save(talking), 200);
-  assert.notEqual(databaseFormat(dbPath), before);
-  assert.deepEqual((await ducky.bots())!.at(-1), talking);
+  // Nothing is saved, so nothing changes.
+  const twins = ["Twin", "twin"].map((name) => reviewer({ name }));
+  assert.equal(await ducky.save(...twins), 409);
+  assert.equal(databaseFormat(dbPath), before);
+  const one = reviewer();
+  assert.equal(await ducky.save(one), 200);
+  const after = databaseFormat(dbPath);
+  assert.match(after, /"user_version":13/);
+  assert.equal(await ducky.remove(one.id), 200);
+  assert.equal(databaseFormat(dbPath), after);
 });
 
 test("A bot that Ducky must not keep is refused", async (t) => {
@@ -248,11 +205,16 @@ test("A bot that Ducky must not keep is refused", async (t) => {
     { name: "Two\nlines" },
     { name: "a".repeat(61) },
     { picture: "https://example.com/me.png" },
-    { job: "other" },
-    // Only a review posts comments.
-    { job: "auto" },
-    { job: "perf-improver" },
-    { job: "project-chat" },
+    { kind: "other" },
+    // As a page sends it that is open since before the update.
+    { job: "reviewer" },
+    { kind: undefined, job: "reviewer" },
+    // Only Ducky says what it did before.
+    { was: "reviewer" },
+    // Only a kind that reviews posts comments.
+    { kind: "implementer" },
+    { kind: "challenger" },
+    { kind: "assistant" },
     // Only the one that talks about the project creates issues.
     { createsIssues: true },
     { instructions: "a".repeat(4097) },
@@ -298,13 +260,15 @@ test("The saved configurations of an older version become what new bots start wi
   enable(dbPath, checkout);
   const { suggestions, bots } = await ducky.snapshot();
   assert.deepEqual(bots, []);
-  const accountOf = (job: Bot["job"]) =>
-    suggestedFor(suggestions, { sourceId: checkout, job })?.account;
+  const accountOf = (use: ProfileId) =>
+    suggestions!.find((s) => s.sourceId === checkout && s.use === use)?.settings
+      .account;
   assert.equal(accountOf("reviewer"), "own");
   assert.equal(accountOf("auto"), "shared");
   assert.equal(accountOf("investigator"), "shared");
   // Only a comparison used the second side. Its rows stay for an older version.
   assert.equal(accountOf("custom"), "shared");
+  assert.equal(accountOf("docs-writer"), undefined);
   const stored = new DatabaseSync(dbPath);
   const second = stored
     .prepare("SELECT job,settings FROM botSuggestions WHERE side='second'")
@@ -317,7 +281,7 @@ test("The saved configurations of an older version become what new bots start wi
   ]);
   stored.close();
   assert.equal(
-    suggestedFor(suggestions, { sourceId: other, job: "auto" }),
+    suggestedFor(suggestions, { sourceId: other, kind: "implementer" }),
     undefined,
   );
   // The older version can still be restored with its own data.

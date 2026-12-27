@@ -1,3 +1,4 @@
+import { usesOf } from "../../../shared/schema/kinds.ts";
 import { launchBranch, launchPrompt } from "../../../shared/launch.ts";
 import { agentName } from "../../../shared/names.ts";
 import { type Agent } from "../../../shared/schema/agents.ts";
@@ -101,7 +102,7 @@ function build(id: string, task: Task): ApprovedLaunch {
   const request = {
     ...{ requestId: id, projectId: project.id, taskId: task.id },
     ...settings,
-    profile: writer.job,
+    profile: usesOf(writer.kind)[0],
     bot: { id: writer.id, instructions },
     design: { kind: "follow" as const },
     instructions: "",
@@ -212,7 +213,7 @@ const agentOf = (
       canStop: true,
       canOpen: false,
       launchId: requestId,
-      title: agentName({ taskId, bot, profile: bot.job }),
+      title: agentName({ taskId, bot, profile: usesOf(bot.kind)[0] }),
       workspace: { id: workspaceId, name: title },
       taskLinks: [{ taskId, via: "agent" }],
       unread: !working,
@@ -222,7 +223,7 @@ const agentOf = (
     assignment: {
       ...{ requestId, projectId: project.id, workspaceId, taskId, provider },
       botId: bot.id,
-      profile: bot.job,
+      profile: usesOf(bot.kind)[0],
       orchestrator: "paseo",
       agentId: id,
       branchOf: job === "build" ? undefined : build.requestId,

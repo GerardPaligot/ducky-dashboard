@@ -89,7 +89,7 @@ async function demo() {
   // The agent that wrote the pull request is chosen already.
   await dialog
     .getByRole("radio", {
-      name: "Claude Code #13 · Implement a task Paseo · sync-offline Wrote this pull request",
+      name: "Claude Code #13 · Write the code Paseo · sync-offline Wrote this pull request",
       checked: true,
     })
     .waitFor();
@@ -110,14 +110,14 @@ async function demo() {
   await button("Create a bot").click();
   await button("Create bot").click();
   await dialog.getByText("Until this agent finishes").waitFor();
-  assert(await mate(who, "Conflict fixer").isChecked());
+  assert(await mate(who, "Implementer").isChecked());
   assert.equal(await author.isChecked(), false);
-  assert.deepEqual(await names(), ["Claude Code", "Conflict fixer"]);
+  assert.deepEqual(await names(), ["Claude Code", "Implementer"]);
   assert.equal(await worktree.inputValue(), "shared");
-  await button("Start Conflict fixer").click({ trial: true });
+  await button("Start Implementer").click({ trial: true });
   await author.check();
-  assert.equal(await mate(who, "Conflict fixer").isChecked(), false);
-  assert.deepEqual(await names(), ["Claude Code", "Conflict fixer"]);
+  assert.equal(await mate(who, "Implementer").isChecked(), false);
+  assert.deepEqual(await names(), ["Claude Code", "Implementer"]);
   assert.equal(await dialog.getByText("Until this agent").count(), 0);
   await button("Send to agent").click({ trial: true });
   await button("Cancel").click();
@@ -165,18 +165,13 @@ async function demo() {
   await dialog.getByText("#8423 conflicts with tabs/model").waitFor();
   await button("Fix conflicts").click();
   await dialog.getByText("Ducky does not know which agent wrote it.").waitFor();
-  assert.deepEqual(await names(), []);
-  // The project has no bot for it, so the form offers to create one.
+  // The project has two bots for it, and the form chooses the first one.
+  assert.deepEqual(await names(), ["Implementer", "Second opinion"]);
   await views("form-new");
   await openDetails(dialog);
   assert.equal(await worktree.inputValue(), "new");
   assert.match(await readPrompt(dialog), /latest `origin\/tabs\/model`/);
-  assert(await button("Start agent").isDisabled());
-  await dialog.getByText("Create a bot first.").waitFor();
-  await button("Create a bot").click();
-  await views("form-bot");
-  await button("Create bot").click();
-  await button("Start Conflict fixer").click();
+  await button("Start Implementer").click();
   await page.getByText("Demo · Agent launched").waitFor();
   await lane.getByText("Fixing conflicts", { exact: true }).waitFor();
   await views("board-fixing", map);
@@ -216,11 +211,11 @@ async function live() {
   };
   const instructions = "Keep both entries of the changelog.";
   const fixerBot = bot("/work/app", "Fixer", {
-    job: "conflict-fixer",
+    kind: "implementer",
     instructions,
   });
-  const builder = bot("/work/app", "Builder");
-  const reviewer = bot("/work/app", "Reviewer", { job: "reviewer" });
+  const builder = bot("/work/app", "Builder", { kind: "optimizer" });
+  const reviewer = bot("/work/app", "Reviewer", { kind: "reviewer" });
   let bots = [builder, fixerBot, reviewer];
   const project = {
     id,
@@ -248,7 +243,7 @@ async function live() {
     projectId: id,
     orchestrator: "paseo",
     provider: "codex",
-    profile: bots[n % 3].job,
+    profile: bots[n % 3].kind === "reviewer" ? "reviewer" : "auto",
     botId: bots[n % 3].id,
     taskId: n % 5 ? "4" + n : "42",
     status: "started",
@@ -370,7 +365,7 @@ async function live() {
   const fresh = await readPrompt(dialog);
   assert.match(fresh, /Work in this worktree/);
   assert(fresh.includes(instructions));
-  // The author continues as itself, so it gets the job and nothing of the bot.
+  // The author continues as itself, so it gets the work and nothing of the bot.
   await author.check();
   const shown = await readPrompt(dialog);
   assert(!shown.includes(instructions));
@@ -402,9 +397,9 @@ async function live() {
   assert.equal(await worktree.inputValue(), "shared");
   await button("Cancel").click();
 
-  // The author works, and two bots have the job. The first one is selected.
+  // The author works, and two bots can do it. The first one is selected.
   written = { reason: "It is working." };
-  bots = [...bots, bot("/work/app", "Untangler", { job: "conflict-fixer" })];
+  bots = [...bots, bot("/work/app", "Untangler", { kind: "implementer" })];
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Refresh", exact: true }).click();
   await openTask(page, "Sample task");

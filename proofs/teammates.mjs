@@ -31,7 +31,7 @@ await proveDemo(async (demo) => {
   assert.equal(await dialog.getByLabel(/^Pull request/).count(), 0);
   // Only the bots that can do it are there, and the owner chooses between them.
   const who = dialog.getByRole("group", { name: "Who takes this task?" });
-  assert.equal(await who.getByRole("radio").count(), 3);
+  assert.equal(await who.getByRole("radio").count(), 5);
   assert.equal(await who.getByRole("radio", { checked: true }).count(), 0);
   assert(await button("Start agent").isDisabled());
   await dialog.getByText("Choose a teammate.", { exact: true }).waitFor();
@@ -42,18 +42,21 @@ await proveDemo(async (demo) => {
   await page.keyboard.press("Space");
   assert(await mate("Cook").isChecked());
   await page.keyboard.press("ArrowRight");
+  assert(await mate("Mender").isChecked());
+  await page.keyboard.press("ArrowRight");
   assert(await mate("Swift").isChecked());
   await dialog.getByText("was signed out in Paseo").waitFor();
+  await page.keyboard.press("ArrowLeft");
   await page.keyboard.press("ArrowLeft");
   assert(await mate("Cook").isChecked());
   await button("Start Cook").click({ trial: true });
 
   // Details opened for the account of Swift, and stays open until the owner closes it.
   await line.click();
-  // The whole dialog fits, with Details closed.
+  // Two rows of teammates and what Cook does still leave most of the dialog in view.
   assert.equal(await details.evaluate((el) => el.open), false);
-  const { height } = await dialog.boundingBox();
-  assert(height <= 720, height + " pixels");
+  const height = await dialog.evaluate((el) => el.scrollHeight);
+  assert(height <= 1000, height + " pixels");
   assert.match(
     await line.innerText(),
     /Paseo · Codex · Default model · Starts now/,
@@ -155,18 +158,18 @@ await proveDemo(async (demo) => {
   await page.keyboard.press("Escape");
 });
 
-// Many bots with long names, and one that has nothing to follow.
+// Many bots with long names.
 await prove(async (live) => {
   const { page, base, dialog, button, shot, narrow, fits } = live;
   const { synthetic, projectId } = await answerProject(page);
   const long = "A teammate whose name has as many letters as it can have, ";
   synthetic.bots = [
     ...Array.from({ length: 13 }, (_, i) => bot("p1", long + (i + 10))),
-    bot("p1", "Helper", { job: "custom" }),
+    bot("p1", "Helper", { kind: "implementer" }),
   ];
   await page.goto(`${base}/#projects/${projectId}/tasks/123`);
   await dialog.getByRole("button", { name: "New agent" }).click();
-  const cards = dialog.locator(".cards .mate");
+  const cards = dialog.locator(".cards").first().locator(".mate");
   assert.equal(await cards.count(), 14);
   const rows = async () =>
     new Set(
@@ -183,15 +186,6 @@ await prove(async (live) => {
   for (const card of await cards.all()) assert(await fits(card));
   await button("Start " + long + "10").scrollIntoViewIfNeeded();
   await shot("many-mobile");
-  // It needs the instructions that it does not have.
-  await live.pickBot("Helper");
-  const known = dialog.getByRole("textbox", {
-    name: "Something Helper should know? Required",
-  });
-  assert(await button("Start Helper").isDisabled());
-  await dialog.getByText("Write what it must do.").waitFor();
-  await known.fill("Update the sample.");
-  await button("Start Helper").click({ trial: true });
 });
 
 // Two bots with the same problem, then a project that Ducky cannot read.

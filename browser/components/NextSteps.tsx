@@ -6,6 +6,7 @@ import {
   type LaunchRequest,
   type NextSteps,
 } from "../../shared/schema/launch.ts";
+import { type ProfileId } from "../../shared/schema/profiles.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import {
   author,
@@ -16,15 +17,13 @@ import {
   blanks,
   botsAt,
   canFollow,
+  comparesDesign,
   mergesItself,
   stepNames,
   stepsAfter,
   workflowOf,
 } from "../../shared/workflows.ts";
-import {
-  approvedBlank,
-  reviewsArchitecture,
-} from "../../shared/architecture.ts";
+import { approvedBlank } from "../../shared/architecture.ts";
 import { fileBlank, opinionBlank } from "../../shared/designs.ts";
 import { checkBlanks, sendBacks } from "../../shared/final.ts";
 import { worktreeBlank } from "../../shared/launch.ts";
@@ -73,7 +72,7 @@ export function useNextSteps(
     ),
   );
   const wanted = reviewers.filter(
-    ({ id, job }) => chosen[id] ?? (designed || !reviewsArchitecture(job)),
+    ({ id, kind }) => chosen[id] ?? (designed || !comparesDesign(kind)),
   );
   const checker = workflow && botsAt("final", workflow, bots).at(0);
   const [checked, setChecked] = useState(
@@ -86,7 +85,7 @@ export function useNextSteps(
   const withDesign = !designed
     ? []
     : reviewers.filter(
-        ({ id, job }) => reviewsArchitecture(job) && chosen[id] === undefined,
+        ({ id, kind }) => comparesDesign(kind) && chosen[id] === undefined,
       );
   const offered =
     !!project && !!workflow?.on && !!request && canFollow(request);
@@ -150,7 +149,7 @@ export function useNextSteps(
     withoutDesign: designed
       ? []
       : reviewers.filter(
-          (bot) => reviewsArchitecture(bot.job) && !wanted.includes(bot),
+          (bot) => comparesDesign(bot.kind) && !wanted.includes(bot),
         ),
     posting,
     commenting,
@@ -169,16 +168,25 @@ export function StepList({
   const list = [
     { id: "open", by: open ? author : "you", prompt: open?.prompt },
     ...(review ?? []).map(
-      ({ bot, prompt }) => ({ id: "review", by: bot?.id, prompt }) as const,
+      ({ bot, profile, prompt }) =>
+        ({ id: "review", by: bot?.id, use: profile, prompt }) as const,
     ),
     ...(fix
-      ? [{ id: "fix", by: fix.bot?.id ?? author, prompt: fix.prompt } as const]
+      ? [
+          {
+            id: "fix",
+            by: fix.bot?.id ?? author,
+            use: fix.profile,
+            prompt: fix.prompt,
+          } as const,
+        ]
       : []),
     ...(final
       ? [
           {
             id: "final",
             by: final.check.bot?.id,
+            use: final.check.profile,
             prompt: final.check.prompt,
           } as const,
         ]
@@ -206,8 +214,8 @@ export function StepList({
             className="next-steps"
             aria-label="If the final check sends it back"
           >
-            {back.map(({ id, name, by, prompt }) => (
-              <Step key={id} id="final" name={name} by={by} prompt={prompt} />
+            {back.map(({ id, name, by, use, prompt }) => (
+              <Step key={id} id="final" {...{ name, by, use, prompt }} />
             ))}
           </ul>
           <small>
@@ -222,6 +230,7 @@ export function StepList({
             <Step
               id="conflicts"
               by={conflicts.bot?.id ?? author}
+              use={conflicts.profile}
               prompt={conflicts.prompt}
             />
           </ul>
@@ -259,7 +268,12 @@ export const sentBack = (final: NextSteps["final"]) =>
         ] as const
       ).flatMap(([id, name, step]) =>
         step
-          ? { id, name, by: step.bot?.id ?? author, prompt: step.prompt }
+          ? {
+              ...{ id, name },
+              by: step.bot?.id ?? author,
+              use: step.profile,
+              prompt: step.prompt,
+            }
           : [],
       );
 
@@ -267,11 +281,13 @@ function Step({
   id,
   name = stepNames[id],
   by,
+  use,
   prompt,
 }: {
   id: StepId;
   name?: string;
   by?: string;
+  use?: ProfileId;
   // Absent when the owner does it.
   prompt?: string;
 }) {
@@ -279,7 +295,7 @@ function Step({
     <li>
       <b>{name}</b>
       <span className="muted">
-        <StepBot by={by} />
+        <StepBot by={by} use={use} />
         {!prompt && ", with Open PR"}
       </span>
       {prompt && (

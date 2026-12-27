@@ -8,16 +8,17 @@ import {
   chatPrompt,
   chatRules,
   leadJob,
+  talkOf,
 } from "../../shared/chat.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
 import { instructionLimit, promptLimit } from "../../shared/schema/launch.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
-import { profileOf } from "../../shared/schema/profiles.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
 import {
   BotAlert,
   botCards,
+  detailsOf,
   missingBot,
   useBotChoice,
 } from "../components/BotChoice.tsx";
@@ -85,7 +86,7 @@ function Chat({ project, botId, step: asked }: Props) {
     return earlier ? <Unlink {...props} earlier={earlier} /> : null;
   // Another conversation helps only when this one is lost.
   const lost = !chat || ["gone", "unconfirmed"].includes(chat.state.kind);
-  const leads = bot?.job === leadJob;
+  const leads = talkOf(bot) === leadJob;
   const problem = leadProblem(data, project, bot);
   const offers = !left && !problem && lost;
   return (
@@ -143,8 +144,8 @@ function Chat({ project, botId, step: asked }: Props) {
 const leftNote = {
   Deleted:
     "This teammate was deleted, so you can only unlink its conversation.",
-  "Another job":
-    "This bot has another job now, so you can only unlink its conversation.",
+  "Another kind":
+    "This bot is of another kind now, so you can only unlink its conversation.",
 };
 
 // Where a step works, and for whom unless its form shows it.
@@ -177,7 +178,7 @@ function useOffered({ project, bot }: StepProps) {
     bot ? [] : conversationsOf(data, project).map((c) => c.chat && c.botId),
   );
   const team = botsOf(data.bots, project.sourceId).filter(
-    (b) => b.job === (bot?.job ?? chatJob),
+    (b) => talkOf(b) === (talkOf(bot) ?? chatJob),
   );
   return {
     offered: team.filter((b) =>
@@ -186,7 +187,7 @@ function useOffered({ project, bot }: StepProps) {
     // Why there is none.
     reason: team.length
       ? "Each teammate has a conversation in this project."
-      : missingBot(chatJob),
+      : missingBot([chatJob]),
   };
 }
 
@@ -208,8 +209,7 @@ function WithNewBot({
           <h2>New bot</h2>
           <BotForm
             project={project}
-            job={chatJob}
-            jobs={[chatJob]}
+            kinds={["assistant"]}
             saved={(created) => {
               setCreating(false);
               saved(created);
@@ -248,7 +248,7 @@ function Start({ project, bot: only, earlier }: StepProps) {
         project,
         { bot, instructions: question },
         canCreateIssues(project, picked),
-        picked?.job,
+        talkOf(picked),
       )
     : "";
   const problem = projectProblem(project, data);
@@ -269,7 +269,7 @@ function Start({ project, bot: only, earlier }: StepProps) {
             or branch. Its prompt says to change nothing there, but Ducky cannot
             block an edit.
           </p>
-          {only?.job === leadJob && (
+          {talkOf(only) === leadJob && (
             <p>
               Ducky gives it an address and a key, only to read the state of
               this project and to propose a plan. The prompt preview shows where
@@ -481,9 +481,9 @@ function Give({
           <fieldset disabled={busy}>
             <Cards
               legend="Teammate"
-              cards={offered.map(({ id, name, picture, job }) => ({
+              cards={offered.map(({ id, name, picture, kind }) => ({
                 ...{ id, name, picture },
-                details: [profileOf(job).job],
+                details: detailsOf({ name, kind }),
                 checked: id === picked.botId,
                 pick: () => setPicked(choose(id)),
               }))}

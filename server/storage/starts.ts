@@ -10,10 +10,18 @@ import {
   type Roadmap,
   type Step,
 } from "../../shared/schema/roadmaps.ts";
+import { type ProfileId } from "../../shared/schema/profiles.ts";
 import { run, type Run, type StepId } from "../../shared/schema/workflows.ts";
 import { hasStarted, inOrder, withoutLeft } from "../../shared/roadmaps.ts";
 import { canShare, restoredReason, triggers } from "../../shared/workflows.ts";
-import { canWaitLong, formatOf, longWaits, mostWaits } from "./format.ts";
+import {
+  canWaitLong,
+  formatOf,
+  isKnownBefore,
+  longWaits,
+  mostWaits,
+  withKinds,
+} from "./format.ts";
 import { setPaused } from "./plans.ts";
 
 type Row = Record<string, SQLOutputValue>;
@@ -23,8 +31,11 @@ const proofs = { assignments: assignment, publications: publication };
 
 type Proofs = keyof typeof proofs;
 
-// What the owner starts by hand with these jobs stands for a step.
-const ownJobs = ["findings-fixer", ...triggers.flatMap((t) => t.jobs)];
+// What the owner starts by hand with these uses stands for a step.
+const ownUses: ProfileId[] = [
+  "findings-fixer",
+  ...triggers.flatMap((t) => t.uses),
+];
 
 const has = (db: DatabaseSync, table: string) =>
   !!db.prepare("SELECT 1 FROM sqlite_master WHERE name=?").get(table);
@@ -126,11 +137,18 @@ function takeRoadmaps(db: DatabaseSync, theirs: DatabaseSync) {
   db.exec("DELETE FROM roadmaps");
   const add = db.prepare("INSERT INTO roadmaps VALUES (?,?)");
   const isOlder = formatOf(db) < longWaits.format;
+  const lacksKinds = formatOf(db) < withKinds.format;
   let lost = false;
   for (const row of rows) {
     const value = roadmap.parse(recordOf(row));
     // Its project was added after the copy, so no page can show its plan.
     if (!linked.includes(value.projectId))
+      lost ||= value.state.kind === "running";
+    // The older release cannot read a use that it does not know.
+    else if (
+      lacksKinds &&
+      value.steps.some(({ launch }) => !isKnownBefore(launch))
+    )
       lost ||= value.state.kind === "running";
     else if (isOlder && canWaitLong(value.steps)) {
       const short = shortened(value);
@@ -299,7 +317,11 @@ function compare(db: DatabaseSync, theirs: DatabaseSync, tried: boolean) {
     ...plans.map(({ id, request }) => idsOf(id, request.workflow)),
     ...launches.map((l) => idsOf(l.requestId, l.workflow)),
   ].flat();
-  // Of the other launches, an older release may not know the job or the project.
+  // Of the other launches, an older release may not know the use or the project.
+  const known =
+    formatOf(db) < withKinds.format
+      ? ownUses.filter((use) => !withKinds.uses.includes(use))
+      : ownUses;
   const projects = db
     .prepare("SELECT id FROM projects")
     .all()
@@ -313,7 +335,7 @@ function compare(db: DatabaseSync, theirs: DatabaseSync, tried: boolean) {
               AND json_extract(record, '$.profile') IN (SELECT value FROM json_each(?))
               AND projectId IN (SELECT value FROM json_each(?))) ORDER BY rowid`,
         )
-        .all(...[steps, ownJobs, projects].map((ids) => JSON.stringify(ids))),
+        .all(...[steps, known, projects].map((ids) => JSON.stringify(ids))),
     publications: () =>
       theirs.prepare("SELECT * FROM publications ORDER BY rowid").all(),
   };

@@ -1,0 +1,133 @@
+import { type Picture } from "./pictures.ts";
+import { canPost, profileOf, type ProfileId } from "./profiles.ts";
+
+type Kind = {
+  id: string;
+  // Also the first name of its first bot.
+  name: string;
+  // The first picture of its first bot.
+  picture: Picture;
+  // What it can do on a task and on a pull request, the most useful first.
+  task: readonly ProfileId[];
+  pull: readonly ProfileId[];
+  // What has a place of its own: a conversation of the project, the findings of a pull
+  // request, or a step of a workflow. No form offers it.
+  own: readonly ProfileId[];
+};
+
+// Who a bot is. What it is asked to do is a use, a `ProfileId`, and comes from the place
+// where it starts. The rights come from the use, never from the kind.
+export const kinds = [
+  {
+    ...{ id: "implementer", name: "Implementer", picture: "bird" },
+    task: ["auto", "investigator"],
+    pull: ["conflict-fixer", "ci-fixer", "review-fixer"],
+    own: ["findings-fixer", "final-fixer"],
+  },
+  {
+    ...{ id: "architect", name: "Architect", picture: "turtle" },
+    task: ["architect"],
+    pull: ["architecture-reviewer"],
+    own: [],
+  },
+  {
+    ...{ id: "optimizer", name: "Optimizer", picture: "panda" },
+    task: ["perf-improver"],
+    pull: ["perf-reviewer", "perf-improver"],
+    own: [],
+  },
+  {
+    ...{ id: "simplifier", name: "Simplifier", picture: "worm" },
+    task: ["code-simplifier"],
+    pull: ["simplifier"],
+    own: [],
+  },
+  {
+    ...{ id: "reviewer", name: "Reviewer", picture: "cat" },
+    task: [],
+    pull: ["reviewer"],
+    own: [],
+  },
+  {
+    ...{ id: "tester", name: "Tester", picture: "rat" },
+    task: [],
+    pull: ["tester"],
+    own: [],
+  },
+  {
+    ...{ id: "documenter", name: "Documenter", picture: "rabbit" },
+    task: ["docs-writer"],
+    pull: ["docs-reviewer", "docs-updater"],
+    own: [],
+  },
+  {
+    ...{ id: "challenger", name: "Challenger", picture: "dog" },
+    task: ["challenger"],
+    pull: ["challenger"],
+    own: [],
+  },
+  {
+    ...{ id: "assistant", name: "Assistant", picture: "duck" },
+    task: [],
+    pull: [],
+    own: ["project-chat"],
+  },
+  {
+    ...{ id: "chief", name: "Chief of Staff", picture: "duck" },
+    task: [],
+    pull: [],
+    own: ["project-lead", "final-checker"],
+  },
+] as const satisfies Kind[];
+
+export type KindId = (typeof kinds)[number]["id"];
+
+export type Place = "task" | "pull";
+
+const find = (id: KindId): Kind => kinds.find((k) => k.id === id)!;
+
+export const kindOf = (id: KindId) => kinds.find((k) => k.id === id)!;
+
+export const usesAt = (id: KindId, place: Place) => find(id)[place];
+
+// Each once, the most useful first.
+export const usesOf = (id: KindId): ProfileId[] => {
+  const { task, pull, own } = find(id);
+  return [...new Set([...task, ...pull, ...own])];
+};
+
+export const hasUse = (id: KindId, use: ProfileId) => usesOf(id).includes(use);
+
+// The kind that does this. The bots that only followed their instructions wrote code.
+export const kindFor = (use: ProfileId): KindId =>
+  use === "custom"
+    ? "implementer"
+    : kinds.find(({ id }) => hasUse(id, use))!.id;
+
+// Whether a use can start on a pull request without a task.
+export const startsOnPull = (use: ProfileId) =>
+  kinds.some(({ id }) => usesAt(id, "pull").includes(use));
+
+// Whether one of its uses can post its findings on GitHub.
+export const canReview = (id: KindId) => usesOf(id).some(canPost);
+
+const listed = (names: string[]) => {
+  const last = names.splice(-2).join(" or ");
+  return [...names, last].join(", ");
+};
+
+const article = (name: string) => (/^[aeiou]/i.test(name) ? "an " : "a ");
+
+export const aKind = (id: KindId) => article(kindOf(id).name) + kindOf(id).name;
+
+// Who can do one of these, such as "an Architect or Reviewer".
+export function kindsWith(uses: readonly ProfileId[]) {
+  const names = kinds
+    .filter(({ id }) => uses.some((use) => hasUse(id, use)))
+    .map((k) => k.name);
+  return article(names[0]) + listed(names);
+}
+
+// What a bot does here, such as "Optimizer · Review performance".
+export const botUse = (bot: { name: string } | undefined, use: ProfileId) =>
+  [bot?.name, profileOf(use).use].filter(Boolean).join(" · ");

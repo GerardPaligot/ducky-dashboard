@@ -4,10 +4,10 @@ The page calls it a plan. In the code it is a **roadmap**, because `plan` is alr
 
 ## The conversation
 
-1. A teammate with the job `project-lead` leads the work. Its [conversation](chat.md) starts like the others, but a project has at most one. `chiefOfStaff` in `shared/chat.ts` fills its form.
+1. A teammate of the kind `chief` leads the work. Its [conversation](chat.md) starts like the others, but a project has at most one. `chiefOfStaff` in `shared/chat.ts` fills its form.
 2. `server/chats.ts` makes a random key for each start. The prompt that the owner reads has blanks for the address of Ducky and for the key. `fillLead` fills them only for the agent. The table `leadKeys` holds a hash of the key. An agent that Ducky did not start has no key, so it cannot be linked to this teammate.
 3. The key goes in `Authorization` and opens only `GET` and `POST /api/lead`, on this Mac. `server/access.ts` refuses it on every other route, also next to a valid page token. `server/routes/leads.ts` is the full list of what the agent can do. Do not add to it without a decision of the owner.
-4. The key ends when the conversation is unlinked, replaced or gone from its tool, and while its teammate is deleted or has another job.
+4. The key ends when the conversation is unlinked, replaced or gone from its tool, and while its teammate is deleted or has another kind.
 5. `describe` in `server/leads.ts` makes the state of the project. It names each field, so a new field of the snapshot never reaches the agent by itself. It leaves out other projects, accounts, email addresses and keys. It says who merges in the project. The conversation itself can never merge, start or stop anything, also when its teammate does the final checks.
 
 **Known limit.** The agent runs on this Mac with the rights of the owner, so it could read the page token like any program there. The key limits the way that its prompt gives it. It is not a sandbox. The other rules are only in the prompt.

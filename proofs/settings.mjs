@@ -31,7 +31,7 @@ await proveDemo(async (demo) => {
   await investigate();
   await page.getByRole("textbox").fill("Review new settings");
   await button("Start run").click();
-  await agents.getByText("Implement a task", { exact: true }).waitFor();
+  await agents.getByText("Write the code", { exact: true }).waitFor();
   const notice = page.getByText("Demo · Run started");
   await notice.waitFor();
   await later(notice, { state: "hidden" });
@@ -40,7 +40,7 @@ await proveDemo(async (demo) => {
   await button("Overview").click();
   await agents.getByText("Search while typing").waitFor();
   assert.equal(
-    await page.getByText("Implement a task", { exact: true }).count(),
+    await page.getByText("Write the code", { exact: true }).count(),
     0,
   );
   assert.equal(

@@ -6,10 +6,10 @@ import type { DesignState, ShownDesign } from "./schema/designs.ts";
 import { type LaunchRequest } from "./schema/launch.ts";
 import { type ProfileId } from "./schema/profiles.ts";
 
-// The job that writes a design. No other file names it in a rule.
+// The use that writes a design. No other file names it in a rule.
 export const designs = (profile?: ProfileId) => profile === "architect";
 
-// The job of the teammate who gives a second opinion about one.
+// The use of the teammate who gives a second opinion about one.
 export const challengerJob = "challenger" satisfies ProfileId;
 
 export const defaultFormat = `Write one page at most, about 500 words. Lead with the conclusion.

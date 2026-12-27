@@ -13,11 +13,18 @@ export const bots: Routes = (ducky) => [
       const { bots, projects, workflows } = ducky;
       const parsed = botRequest.safeParse(value);
       if (!parsed.success)
-        return refuse(400, "Check the choices of this bot, then save again.");
+        return refuse(
+          400,
+          "Check the choices of this bot, then save again. If this page was open since before an update of Ducky, refresh it first.",
+        );
       const request = parsed.data;
       if (request.type === "delete") {
         bots.remove(request.id);
         workflows.removeBot(request.id);
+        return ok();
+      }
+      if (request.type === "keep") {
+        bots.keep(request.ids);
         return ok();
       }
       const enabled = projects.enabled();

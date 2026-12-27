@@ -12,19 +12,19 @@ import { type AgentChoice } from "./AgentFields.tsx";
 
 // What a run without a project starts with.
 export const startOfRun = (
-  job: ProfileId,
+  use: ProfileId,
   orchestrator: OrchestratorId,
 ): Setup => ({
-  ...(browserDefaults(job, orchestrator) ?? standard),
+  ...(browserDefaults(use, orchestrator) ?? standard),
   orchestrator,
 });
 
 // Keeps the choices of a run without a project in this browser.
 export function RunDefaults({
-  job,
+  use,
   choice,
 }: {
-  job: ProfileId;
+  use: ProfileId;
   choice: AgentChoice;
 }) {
   const [failed, setFailed] = useState(false);
@@ -32,7 +32,7 @@ export function RunDefaults({
   function store(change: () => void) {
     try {
       change();
-      choice.fill(startOfRun(job, orchestrator), true);
+      choice.fill(startOfRun(use, orchestrator), true);
       setFailed(false);
     } catch {
       setFailed(true);
@@ -45,19 +45,19 @@ export function RunDefaults({
           ? "Cannot change defaults in this browser."
           : choice.changed
             ? "Changed for this launch only."
-            : browserDefaults(job, orchestrator)
+            : browserDefaults(use, orchestrator)
               ? "Defaults saved in this browser."
               : "Standard choices."}
       </span>
       <button
         disabled={choice.unavailable}
         onClick={() =>
-          store(() => saveDefaults(job, orchestrator, choice.settings))
+          store(() => saveDefaults(use, orchestrator, choice.settings))
         }
       >
         Save defaults
       </button>
-      <button onClick={() => store(() => removeDefaults(job, orchestrator))}>
+      <button onClick={() => store(() => removeDefaults(use, orchestrator))}>
         Reset defaults
       </button>
     </div>

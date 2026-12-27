@@ -1,4 +1,4 @@
-import { profiles } from "../../shared/schema/profiles.ts";
+import { kinds } from "../../shared/schema/kinds.ts";
 
 // A bot as the server lists it. A proof names only what matters to it.
 export const bot = (sourceId, name, { settings, ...more } = {}) => ({
@@ -6,7 +6,7 @@ export const bot = (sourceId, name, { settings, ...more } = {}) => ({
   sourceId,
   name,
   picture: "bird",
-  job: "auto",
+  kind: "implementer",
   settings: {
     orchestrator: "paseo",
     account: "one",
@@ -18,11 +18,14 @@ export const bot = (sourceId, name, { settings, ...more } = {}) => ({
   ...more,
 });
 
-const jobs = profiles.map((p) => p.job).join("|");
+const names = kinds.map((k) => k.name).join("|");
 
-// The card of a bot. An agent that this bot started has its name too, but no job.
+// The card of a bot. An agent that this bot started has its name too, and
+// the title of the agent.
 export const mate = (dialog, name) =>
-  dialog.getByRole("radio", { name: new RegExp(`^${name} (${jobs})`) });
+  dialog.getByRole("radio", {
+    name: new RegExp(`^${name}( (${names}))?( As planned)?$`),
+  });
 
 // What the form would send, one text for each tab. It then returns to the form.
 export async function readPrompt(dialog, tab = "Start") {

@@ -84,10 +84,10 @@ test("The key ends with its conversation", async (t) => {
   agents.push(agent);
   await l.w.observe();
   assert.equal(await read(), 200);
-  // Another job for the teammate.
+  // Another kind for the teammate.
   await l.ok("bots", {
     type: "save",
-    bots: [{ ...l.bot, job: "project-chat" }],
+    bots: [{ ...l.bot, kind: "assistant" }],
   });
   assert.equal(await read(), 401);
   await l.ok("bots", { type: "save", bots: [l.bot] });
@@ -233,7 +233,7 @@ test("The state holds nothing of another project, and no account, address or key
     bots: [
       {
         ...{ id: uuid(5), sourceId: "/folder-2", name: "OTHER bot" },
-        ...{ picture: "cat", job: "auto", comments: false },
+        ...{ picture: "cat", kind: "implementer", comments: false },
         settings: { orchestrator: "paseo", account: "ACCOUNT" },
         instructions: "OTHER",
       },
@@ -309,11 +309,4 @@ test("The state says how many agents the limits of the owner still allow", async
   assert.equal(await free(), 1);
   await l.ok("limits", { type: "mac", running: 1 });
   assert.equal(await free(), 0);
-});
-
-test("An older release cannot read the job, so a rollback offers its copy", async (t) => {
-  const l = await leadWorld(t);
-  const db = new DatabaseSync(l.w.dbPath);
-  assert.equal(db.prepare("PRAGMA user_version").get()!.user_version, 10);
-  db.close();
 });

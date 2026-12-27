@@ -1,10 +1,9 @@
 import { Plus, X } from "lucide-react";
 import { useRef, useState, type ReactNode } from "react";
-import { reviewsArchitecture } from "../../shared/architecture.ts";
 import { botsOf } from "../../shared/bots.ts";
 import { limitsOf } from "../../shared/limits.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
-import { profileOf } from "../../shared/schema/profiles.ts";
+import { hasUse, kindFor, kindsWith } from "../../shared/schema/kinds.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import {
   author,
@@ -14,11 +13,13 @@ import {
 import {
   authorName,
   botsAt,
-  jobNames,
+  comparesDesign,
+  healerOf,
   misfit,
   noPlace,
   stepNames,
   triggers,
+  useAt,
   workersAt,
   workflowOf,
   type Trigger,
@@ -26,7 +27,7 @@ import {
 import { useDucky } from "../lib/ducky.ts";
 import { useLimitChange } from "../lib/limits.ts";
 import { useWorkflowChange } from "../lib/workflows.ts";
-import { MissingBot } from "./BotChoice.tsx";
+import { detailsOf, MissingBot } from "./BotChoice.tsx";
 import { BotTag } from "./BotTag.tsx";
 import { ProjectLimits } from "./Limits.tsx";
 import { WhoMerges } from "./WhoMerges.tsx";
@@ -56,12 +57,13 @@ export function ProjectWorkflow({
     saved[id] === author ? author : botsAt(id, saved, bots).at(0)?.id;
   const idsOf = (list: Bot[]) =>
     list.length ? list.map((b) => b.id) : undefined;
-  // A bot that was deleted or got another job leaves its trigger.
+  // A bot that was deleted or got another kind leaves its trigger.
   const workflow = {
     ...saved,
     review: idsOf(reviewers),
     fix: only("fix"),
     final: only("final"),
+    ci: healerOf(saved, bots)?.id,
     conflicts: only("conflicts"),
   };
   const save = (next: Partial<typeof workflow>) => {
@@ -101,21 +103,35 @@ export function ProjectWorkflow({
     );
   // Why a trigger does nothing, or needs something.
   function noteOf(id: TriggerId): ReactNode {
-    const { jobs } = triggers.find((t) => t.id === id)!;
+    const { uses } = triggers.find((t) => t.id === id)!;
     const lost = bots.filter((b) => workersAt(id, saved).includes(b.id));
     const reason = lost.flatMap((b) => misfit(id, b) ?? []).join(" ");
     if (reason) return <p className="waiting">{reason}</p>;
     if (
       (id === "review" || id === "final") &&
-      !bots.some((b) => jobs.includes(b.job))
+      !bots.some((b) => useAt(id, b.kind))
     )
       return (
         <MissingBot
-          job={jobs[0]}
-          create={() => show({ kind: "editBot", project, job: jobs[0] })}
+          uses={uses}
+          create={() =>
+            show({
+              kind: "editBot",
+              project,
+              // Most projects start with a Reviewer.
+              kinds: [
+                ...new Set(
+                  [
+                    ...(id === "review" ? ["reviewer" as const] : []),
+                    ...uses,
+                  ].map(kindFor),
+                ),
+              ],
+            })
+          }
         />
       );
-    const comparing = reviewers.filter((b) => reviewsArchitecture(b.job));
+    const comparing = reviewers.filter((b) => comparesDesign(b.kind));
     if (id === "review" && comparing.length)
       return (
         <p>
@@ -151,7 +167,7 @@ export function ProjectWorkflow({
     }
     return null;
   }
-  function slotOf({ id, title, jobs, author: byAuthor, several }: Trigger) {
+  function slotOf({ id, title, uses, author: byAuthor, several }: Trigger) {
     const chosen = id === "review" ? undefined : workflow[id];
     const here = botsAt(id, workflow, bots);
     const full = several && here.length >= most;
@@ -189,7 +205,7 @@ export function ProjectWorkflow({
           {here.map((bot) =>
             several ? (
               <span key={bot.id} className="chosen-bot">
-                <BotTag bot={bot} />
+                <BotTag bot={bot} use={useAt(id, bot.kind)} />
                 <button
                   className="secondary"
                   aria-label={"Remove " + bot.name}
@@ -205,7 +221,7 @@ export function ProjectWorkflow({
                 </button>
               </span>
             ) : (
-              <BotTag key={bot.id} bot={bot} />
+              <BotTag key={bot.id} bot={bot} use={useAt(id, bot.kind)} />
             ),
           )}
           {!here.length &&
@@ -266,13 +282,38 @@ export function ProjectWorkflow({
         )}
         <small>
           It takes {byAuthor && "the bot that wrote the code, or "}
-          {several && most > 1 ? `up to ${most} bots` : "a bot"} with the job{" "}
-          {jobNames(jobs)}.
+          {several && most > 1 && `up to ${most} bots, each `}
+          {kindsWith(uses)}.
           {several &&
             " They start together, or in groups when there is not enough room, and Ducky waits for all of them."}
           {id === "final" &&
             " It reads the task, the changes, CI and every comment, and changes nothing. Then it answers Merge, Send back or Ask you."}
         </small>
+        {id === "final" && chosen && (
+          <>
+            <label>
+              If CI failed
+              <select
+                aria-label="Who fixes a failed CI"
+                value={workflow.ci ?? ""}
+                onChange={(e) => save({ ci: e.target.value || undefined })}
+              >
+                <option value="">{authorName}</option>
+                {bots
+                  .filter((b) => hasUse(b.kind, "ci-fixer"))
+                  .map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            <small>
+              When this check sends the work back because CI failed, this bot
+              gets it.
+            </small>
+          </>
+        )}
         {/* Any other bot gets this answer. */}
         {full && !refused && (
           <p>{noPlace(id, { ...here[0], id: "" }, here, most)}</p>
@@ -376,7 +417,9 @@ export function ProjectWorkflow({
                 }}
               >
                 <BotTag bot={bot} />
-                <small>{profileOf(bot.job).job}</small>
+                {detailsOf(bot).map((kind) => (
+                  <small key={kind}>{kind}</small>
+                ))}
               </li>
             ))}
           </ul>

@@ -1,3 +1,4 @@
+import { usesOf } from "../../../shared/schema/kinds.ts";
 import { launchPrompt } from "../../../shared/launch.ts";
 import { agentName } from "../../../shared/names.ts";
 import { type Agent } from "../../../shared/schema/agents.ts";
@@ -83,7 +84,7 @@ const worker = (
       canStop: true,
       canOpen: false,
       launchId: requestId,
-      title: agentName({ taskId: of.id, bot, profile: bot.job }),
+      title: agentName({ taskId: of.id, bot, profile: usesOf(bot.kind)[0] }),
       workspace: { id: "recipes-" + name, name: of.title },
       taskId: of.id,
       taskLinks: [{ taskId: of.id, via: "agent" }],
@@ -97,7 +98,7 @@ const worker = (
       workspaceId: "recipes-" + name,
       taskId: of.id,
       botId: bot.id,
-      profile: bot.job,
+      profile: usesOf(bot.kind)[0],
       agentId: id,
       createdAt: ago(minutes + 10),
       status: "started",
@@ -148,7 +149,7 @@ function plan(
   const request = {
     ...{ requestId: id, projectId: project.id, taskId: of.id },
     ...bot.settings,
-    profile: bot.job,
+    profile: usesOf(bot.kind)[0],
     bot: { id: bot.id, instructions: bot.instructions },
     prNumber: on?.number,
     revision: on?.headRefOid,

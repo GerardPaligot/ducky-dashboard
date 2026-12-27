@@ -18,7 +18,7 @@ const second = "specs/issue-1-opinion-2.md";
 async function critic(t: TestContext, options?: Parameters<typeof studio>[1]) {
   const s = await studio(t, options);
   const challenger: Bot = {
-    ...{ ...s.bots[0], id: uuid(8), name: "Bot 8", job: "challenger" },
+    ...{ ...s.bots[0], id: uuid(8), name: "Bot 8", kind: "challenger" },
     instructions: "Doubt.",
   };
   assert.equal((await s.save(challenger)).status, 200);

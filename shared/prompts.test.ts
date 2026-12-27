@@ -1,0 +1,55 @@
+import "../testing/setup.ts";
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { messages } from "./prompts.fixture.ts";
+
+// The messages of each use, in every place where it can start, as they were before a bot
+// had a kind. To change a prompt on purpose, put the new value that the failure shows.
+const before: Record<string, string> = {
+  architect: "d82e2155efece815",
+  "architecture-reviewer": "27ef8f1f614149d3",
+  auto: "d67a90a99bd36ffb",
+  challenger: "85e38f007feb7e41",
+  "ci-fixer": "4d75a2bb7c2bd9c5",
+  "conflict-fixer": "0b0b2dea7ffbe9ca",
+  custom: "a7e20344e05b49ed",
+  "final-checker": "d019b6d4a0ffcf7d",
+  "final-fixer": "bd2676b056005f56",
+  "findings-fixer": "75e90d46c7dd8a41",
+  investigator: "29710aea1fef6755",
+  opinion: "405c845dba278927",
+  "perf-improver": "10e7a1c869fd33a0",
+  "perf-reviewer": "a55d5763f1a177de",
+  "project-chat": "bda268b6413c34e3",
+  "project-lead": "9b5161ab5798f7d8",
+  publish: "e1fe65baf42ed88a",
+  "review-fixer": "4a90169dcdc56b79",
+  reviewer: "7ce8967d78b3e98f",
+  simplifier: "4f650e5832a4379e",
+  tester: "d6f97502cdda7ed1",
+};
+
+// The uses that came with the kinds.
+const added = {
+  "code-simplifier": "375e8269b94fe2e4",
+  "docs-reviewer": "815eb34935e01736",
+  "docs-updater": "71d0e44f84cafb47",
+  "docs-writer": "967c86fa0d54c1c8",
+};
+
+test("The prompt of each use stays as the owner knows it", () => {
+  const uses: Record<string, unknown[]> = {};
+  for (const message of messages())
+    (uses[message[0].split(",")[0]] ??= []).push(message);
+  const digests = Object.fromEntries(
+    Object.entries(uses).map(([use, texts]) => [
+      use,
+      createHash("sha256")
+        .update(JSON.stringify(texts))
+        .digest("hex")
+        .slice(0, 16),
+    ]),
+  );
+  assert.deepEqual(digests, { ...before, ...added });
+});

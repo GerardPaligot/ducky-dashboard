@@ -6,7 +6,7 @@ import { answerOverview } from "./lib/server.mjs";
 await proveDemo(async (demo) => {
   const { page, map, dialog, button, shot, investigate } = demo;
   const { provider, model, reasoning, adjust } = demo;
-  const job = (name) =>
+  const use = (name) =>
     dialog
       .getByRole("group", { name: "What does the agent do?" })
       .getByRole("radio", { name: new RegExp("^" + name) });
@@ -15,7 +15,7 @@ await proveDemo(async (demo) => {
     await dialog.getByRole("textbox").inputValue(),
     /android-vitals/,
   );
-  await job("Design a task").check();
+  await use("Write the design").check();
   await adjust();
   await model.selectOption("demo-codex");
   await reasoning.selectOption("high");
@@ -30,10 +30,10 @@ await proveDemo(async (demo) => {
   await shot("global-launch");
   await page.reload();
   await investigate();
-  assert(await job("Implement a task").isChecked());
+  assert(await use("Write the code").isChecked());
   await adjust();
   assert.equal(await provider.inputValue(), "codex");
-  await job("Design a task").check();
+  await use("Write the design").check();
   assert.equal(await provider.inputValue(), "claude");
   assert.equal(await model.inputValue(), "demo-claude");
   assert.equal(await reasoning.inputValue(), "medium");
@@ -43,22 +43,22 @@ await proveDemo(async (demo) => {
   await page.getByRole("textbox").fill("Review new settings");
   await button("Start run").click();
   await dialog.waitFor({ state: "hidden" });
-  // Without a bot and a task, only its job names it.
-  await page.getByText("Design a task", { exact: true }).first().click();
+  // Without a bot and a task, only what it does names it.
+  await page.getByText("Write the design", { exact: true }).first().click();
   await dialog.waitFor();
   await shot("inspect");
   await page.keyboard.press("Escape");
   await page.keyboard.press("Control+k");
-  await page.getByRole("textbox").fill("Design a task");
+  await page.getByRole("textbox").fill("Write the design");
   await page
     .getByRole("dialog")
-    .getByText("Design a task", { exact: true })
+    .getByText("Write the design", { exact: true })
     .waitFor();
   await page.keyboard.press("Escape");
   // It belongs to no project, so the home page has it with the other agents.
   await map
     .locator(".session")
-    .filter({ hasText: "Design a task" })
+    .filter({ hasText: "Write the design" })
     .getByText("Working", { exact: true })
     .waitFor();
   await button("Pull requests").click();

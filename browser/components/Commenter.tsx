@@ -77,6 +77,6 @@ export const CommentsOption = ({
       checked={checked}
       onChange={(e) => onChange(e.target.checked)}
     />
-    Post comments on GitHub
+    Post the review on GitHub
   </label>
 );

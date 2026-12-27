@@ -3,17 +3,18 @@ import { BotForm } from "../components/BotForm.tsx";
 import { useDucky } from "../lib/ducky.ts";
 import { type Popup } from "../lib/popup.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
-import { type ProfileId } from "../../shared/schema/profiles.ts";
+import { type KindId } from "../../shared/schema/kinds.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 
 type Props = {
   project: DuckyProject;
   // Absent for a new one.
   bot?: Bot;
-  job?: ProfileId;
+  // The kinds to choose from.
+  kinds?: KindId[];
 };
 
-function EditBot({ project, bot, job }: Props) {
+function EditBot({ project, bot, kinds }: Props) {
   const { finish, report, show } = useDucky();
   return (
     <>
@@ -21,7 +22,7 @@ function EditBot({ project, bot, job }: Props) {
       <BotForm
         project={project}
         bot={bot}
-        job={job}
+        kinds={kinds}
         saved={() => {
           finish();
           report(bot ? "Bot saved" : "Bot created");

@@ -128,7 +128,7 @@ export const nameOfPlan = (plan: Planned, overview: Snapshot) =>
   botOfPlan(plan, overview)?.name ??
   (isStep(plan)
     ? "A teammate that was deleted"
-    : `“${profileOf(plan.request.profile).job}”`);
+    : `“${profileOf(plan.request.profile).use}”`);
 
 // The page does not have the launch of a step, only its teammate.
 export const toolOfPlan = (plan: Planned, overview: Snapshot) =>

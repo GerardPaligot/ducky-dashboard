@@ -109,6 +109,7 @@ export function tools(page) {
       .click();
     assert.equal(await taskChoice.count(), 0);
     if (!reuse) {
+      await mate(dialog, "Fixer").or(mate(dialog, "Implementer")).check();
       const text = await readPrompt(dialog);
       assert(text.includes("/pull/" + number + " at " + "a".repeat(40)));
       assert.match(

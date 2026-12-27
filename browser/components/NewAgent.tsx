@@ -4,7 +4,7 @@ import { type Draft } from "./AgentActions.tsx";
 import { AgentFields, useAgentChoice } from "./AgentFields.tsx";
 import { plannedBot, useBotChoice } from "./BotChoice.tsx";
 import { BotForm } from "./BotForm.tsx";
-import { canDo, Cards, jobCards } from "./Cards.tsx";
+import { Cards, taskUses, workCards } from "./Cards.tsx";
 import { CommenterNote, useCommenter } from "./Commenter.tsx";
 import {
   designJob,
@@ -29,8 +29,8 @@ import { Who } from "./Who.tsx";
 import { useDucky } from "../lib/ducky.ts";
 import { type Awaited } from "../lib/plans.ts";
 import { useTask } from "../lib/task.ts";
+import { mostUseful, usesHere, withoutDesign } from "../lib/uses.ts";
 import { blockers, linkedTasks, projectFor, type Entry } from "../lib/work.ts";
-import { designs } from "../../shared/designs.ts";
 import {
   canFixFeedback,
   globalPrompt,
@@ -48,9 +48,14 @@ import {
   type LaunchRequest,
 } from "../../shared/schema/launch.ts";
 import {
+  hasUse,
+  kindFor,
+  kinds,
+  type KindId,
+} from "../../shared/schema/kinds.ts";
+import {
   canPost,
   profileOf,
-  profiles,
   type ProfileId,
 } from "../../shared/schema/profiles.ts";
 import { botsOf } from "../../shared/bots.ts";
@@ -113,7 +118,7 @@ export function NewAgent(props: AgentProps) {
   const entry = "entry" in props ? props.entry : undefined;
   const draft = "draft" in props ? props.draft : undefined;
   const { data: overview, loading } = useDucky();
-  // Without it, the run has no bot and the form asks for a job.
+  // Without it, the run has no bot and the form asks for its work.
   const home = "home" in props ? props.home : project;
   const source = draft?.source;
   const plan = draft?.plan;
@@ -155,19 +160,26 @@ export function NewAgent(props: AgentProps) {
   const { agent, fixing, reuse } = existing;
   // The author of a pull request fixes its conflicts as itself, without a bot.
   const alone = fixing && reuse;
-  // The only job that this action accepts, if there is one.
+  // What the button that opened the form asks for, if it says it.
   const wanted = draft?.profile;
   const place = project
     ? { project: project.sourceId }
     : { run: entry?.kind === "Task" ? entry.value.id : "" };
-  // From a task of a project, the switch starts this job, before the one chosen here.
+  const detail = useTask(project, taskId);
+  const prs = (
+    sourcePR ? data.prs : (detail.data?.prs ?? taskPRs(taskId, data))
+  ).filter(ofProject);
+  const pr = prs.find((p) => p.number === number);
+  // From a task of a project, the switch starts a design, before the work chosen here.
   const switched = !!project && !number && !reuse;
-  const able = (job: ProfileId) =>
-    wanted
-      ? job === wanted
-      : canDo(job, !!project && !!number) && !(switched && designs(job));
-  const offered = botsOf(overview.bots, home?.sourceId).filter((b) =>
-    able(b.job),
+  // What a bot of a kind can do here.
+  function usesFor(kind: KindId): readonly ProfileId[] {
+    if (wanted) return hasUse(kind, wanted) ? [wanted] : [];
+    const uses = usesHere(kind, project && number ? "pull" : "task", pr);
+    return switched ? withoutDesign(uses) : uses;
+  }
+  const offered = botsOf(overview.bots, home?.sourceId).filter(
+    (b) => usesFor(b.kind).length,
   );
   const chosen = useBotChoice({
     sourceId: home?.sourceId,
@@ -182,13 +194,32 @@ export function NewAgent(props: AgentProps) {
         : undefined,
   });
   const { picked } = chosen;
-  const [job, setJob] = useState<ProfileId>("auto");
+  // What the owner chose, which another bot may not be able to do.
+  const [chosenUse, setUse] = useState<ProfileId>();
+  const uses: readonly ProfileId[] =
+    wanted || !picked
+      ? []
+      : [
+          ...new Set([
+            // A plan keeps what it had, also when no bot can start it any more.
+            ...(plan && picked.planned ? [plan.request.profile] : []),
+            ...usesFor(picked.kind),
+          ]),
+        ];
+  const planned = picked?.planned && plan?.request.profile;
+  const use =
+    wanted ??
+    (chosenUse && uses.includes(chosenUse)
+      ? chosenUse
+      : planned || mostUseful(uses, pr));
+  // Without a bot, a task has all of them.
+  const plainUse = chosenUse ?? "auto";
   const [opening] = useState(() => firstOrchestrator(tools));
   const run = useAgentChoice({
     tools,
     place,
     enabled: !home,
-    initial: () => startOfRun(job, opening),
+    initial: () => startOfRun(plainUse, opening),
   });
   const choice = home ? chosen.choice : run;
   const { orchestrator } = choice.value;
@@ -199,22 +230,18 @@ export function NewAgent(props: AgentProps) {
     () => plan?.request.instructions ?? initialInstructions(entry),
   );
   const [requestId] = useState(() => crypto.randomUUID());
-  const detail = useTask(project, taskId);
   const task = data.tasks.find((t) => t.id === taskId);
   const target = entry?.kind === "Task" ? entry.value : task;
-  const prs = (
-    sourcePR ? data.prs : (detail.data?.prs ?? taskPRs(taskId, data))
-  ).filter(ofProject);
-  // An agent that is reused has its own setup, so without a bot it needs only a job.
-  const asksJob = reuse && !wanted && !offered.length && !picked;
-  const profile = home && !asksJob ? (picked?.job ?? wanted) : job;
+  // An agent that is reused has its own setup, so it can also work without a bot.
+  const asksUse = reuse && !wanted && !offered.length && !picked;
+  const profile = home && !asksUse ? use : plainUse;
   const selected = profile && profileOf(profile);
-  const pr = prs.find((p) => p.number === number);
+  const solving = profile === "conflict-fixer";
   const unsafePR =
     pr &&
-    (((profile === "review-fixer" || fixing) && !canFixFeedback(pr)) ||
+    ((selected?.pushes && !canFixFeedback(pr)) ||
       (sourcePR && sourcePR.headRefOid !== pr.headRefOid) ||
-      (fixing && sourcePR?.baseRefName !== pr.baseRefName));
+      (solving && sourcePR && sourcePR.baseRefName !== pr.baseRefName));
   const fork = pr && refusesFork(profile, pr);
   const open = (target && blockers(target))?.open ?? [];
   const others = data.tasks.filter(
@@ -318,7 +345,7 @@ export function NewAgent(props: AgentProps) {
   const required =
     (!project && !global.taskId) ||
     (!design.on && lacksInstructions({ ...common, instructions: "" }));
-  // A message to an agent needs only its job.
+  // A message to an agent needs only what to do.
   const optional = reuse && (!!wanted || !offered.length);
   const lostPR = !pr && !!number;
   const pullProblem = sourcePR
@@ -328,7 +355,7 @@ export function NewAgent(props: AgentProps) {
           ? "Refresh Ducky, then open this form again."
           : "Reopen it before continuing.")
     : unsafePR
-      ? "This job needs a verified PR branch in this repository."
+      ? "This work needs a verified PR branch in this repository."
       : lostPR &&
         !loading &&
         !(taskId && detail.isPending) &&
@@ -369,13 +396,13 @@ export function NewAgent(props: AgentProps) {
     [
       home && (!profile || (!picked && !optional)),
       reuse
-        ? "Choose which job it gets."
+        ? "Choose what it does."
         : offered.length
           ? "Choose a teammate."
           : "Create a bot first.",
     ],
-    [!pr && selected?.requiresPR, "This job needs a pull request."],
-    [fork, "This job cannot start for a fork."],
+    [!pr && selected?.requiresPR, "This work needs a pull request."],
+    [fork, "This work cannot start for a fork."],
     [!reuse && choice.blocked, choice.blocked],
     ...design.reasons,
     [clash, "They need the same tool."],
@@ -445,6 +472,8 @@ export function NewAgent(props: AgentProps) {
         task={target ?? (source || plan ? undefined : initialTask)}
         entry={entry}
         draft={draft}
+        name={mate}
+        use={!home || design.on ? undefined : profile}
       />
       <AlreadyPlanned task={target} view={data} except={plan} />
       {project && schedule.planning && (
@@ -484,15 +513,16 @@ export function NewAgent(props: AgentProps) {
             wanted={wanted}
             onPR={!!number}
             onDesign={!!challenge}
-            job={asksJob ? job : undefined}
-            setJob={setJob}
+            uses={asksUse ? taskUses : uses}
+            use={asksUse ? plainUse : use}
+            setUse={setUse}
             create={() => leaveTo("bot")}
           />
         ) : (
           <Cards
             legend="What does the agent do?"
-            cards={jobCards(job, (id) => {
-              setJob(id);
+            cards={workCards(taskUses, plainUse, (id) => {
+              setUse(id);
               run.fill(startOfRun(id, orchestrator), true);
             })}
           />
@@ -511,7 +541,9 @@ export function NewAgent(props: AgentProps) {
           !picked &&
           !number &&
           !reuse &&
-          offered.some((b) => taskWriters.some((p) => p.id === b.job)) && (
+          offered.some((b) =>
+            taskWriters.some((p) => usesFor(b.kind).includes(p.id)),
+          ) && (
             <p className="muted">
               Choose a teammate to see who continues the work.
             </p>
@@ -566,7 +598,7 @@ export function NewAgent(props: AgentProps) {
           agent={agent}
           worktree={worktree}
           schedule={project && schedule}
-          postable={!!project && !!picked && canPost(picked.job)}
+          postable={!!project && !!picked && !!profile && canPost(profile)}
           place={
             challenge
               ? "It works in the worktree of the design."
@@ -581,9 +613,9 @@ export function NewAgent(props: AgentProps) {
               <>
                 <AgentFields
                   choice={run}
-                  setTool={(tool) => run.fill(startOfRun(job, tool), true)}
+                  setTool={(tool) => run.fill(startOfRun(plainUse, tool), true)}
                 />
-                <RunDefaults job={job} choice={run} />
+                <RunDefaults use={plainUse} choice={run} />
               </>
             )
           }
@@ -601,7 +633,7 @@ export function NewAgent(props: AgentProps) {
             selected &&
             !plannable && (
               <small>
-                “{selected.job}” can push, so it cannot be planned. It only
+                “{selected.use}” can push, so it cannot be planned. It only
                 starts when you start it.
               </small>
             )}
@@ -647,6 +679,9 @@ export function NewAgent(props: AgentProps) {
     </>
   );
 
+  const creatable = kinds
+    .map((k) => k.id)
+    .filter((id) => usesFor(id).length > 0);
   // The form stays on the page meanwhile, so it keeps what the owner wrote.
   return (
     <>
@@ -655,8 +690,7 @@ export function NewAgent(props: AgentProps) {
           <h2>New bot</h2>
           <BotForm
             project={home}
-            job={wanted}
-            jobs={profiles.map((p) => p.id).filter(able)}
+            kinds={creatable}
             saved={(bot) => {
               // It is a new agent, also where one that exists was selected.
               existing.pick("");
@@ -672,8 +706,7 @@ export function NewAgent(props: AgentProps) {
           <h2>New bot</h2>
           <BotForm
             project={project}
-            job={designJob}
-            jobs={[designJob]}
+            kinds={[kindFor(designJob)]}
             saved={(bot) => {
               design.designer.pick(bot);
               back(".design-step input:checked:enabled");

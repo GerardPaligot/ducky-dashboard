@@ -44,7 +44,7 @@ export function agentName({
       ? "#" + taskId.split("#")[1]
       : start(plain(title)) || "Asana task"
     : prNumber && "PR #" + prNumber;
-  return [work, plain(bot?.name ?? "") || profileOf(profile).job]
+  return [work, plain(bot?.name ?? "") || profileOf(profile).use]
     .filter(Boolean)
     .join(" · ");
 }

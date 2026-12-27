@@ -1,12 +1,13 @@
 import { createHash } from "node:crypto";
 import { botsOf } from "../shared/bots.ts";
-import { leadJob } from "../shared/chat.ts";
+import { leadJob, talkOf } from "../shared/chat.ts";
 import { linksTask, repositoryOf, taskIds } from "../shared/links.ts";
 import { limitsOf } from "../shared/limits.ts";
 import { conditionLabel } from "../shared/plans.ts";
-import { canStep, isOver, stepLabel } from "../shared/roadmaps.ts";
+import { isOver, stepLabel, stepUses } from "../shared/roadmaps.ts";
 import { type Agent } from "../shared/schema/agents.ts";
 import { type Chat } from "../shared/schema/chats.ts";
+import { kindOf } from "../shared/schema/kinds.ts";
 import { profileOf } from "../shared/schema/profiles.ts";
 import { type Limits } from "../shared/schema/limits.ts";
 import { type Condition } from "../shared/schema/plans.ts";
@@ -31,7 +32,7 @@ export const hashOf = (key: string) =>
   createHash("sha256").update(key).digest("hex");
 
 // The conversation that has this key, as long as it is one of its project and its
-// teammate still has the job.
+// teammate still leads.
 export function findLead(
   { bots, roadmaps }: Pick<Stores, "bots" | "roadmaps">,
   known: Pick<Chat, "id" | "projectId" | "botId">[],
@@ -40,7 +41,7 @@ export function findLead(
   const chatId = roadmaps.chatOf(hashOf(key));
   const chat = known.find((c) => c.id === chatId);
   const teammate = bots.list().find((b) => b.id === chat?.botId);
-  return chat && teammate?.job === leadJob && !teammate.deleted
+  return chat && talkOf(teammate) === leadJob && !teammate?.deleted
     ? { chatId: chat.id, projectId: chat.projectId }
     : undefined;
 }
@@ -51,6 +52,7 @@ export const howToPropose = (automatic: boolean) => ({
     key: "Your short name for the step, such as api. Lowercase letters, numbers and dashes.",
     taskId: "The ID of an open task of this project.",
     botId: "The ID of a teammate with canDoStep.",
+    use: "Optional. One of the uses of the teammate. Without it, the first one.",
     direction:
       "Optional. What the teammate must know that the task does not say.",
     reason: `Why this step, and why now, in one sentence of at most ${reasonLimit} characters.`,
@@ -276,8 +278,13 @@ export function describe(
       })),
     teammates: team.map((bot) => ({
       ...{ id: bot.id, name: bot.name },
-      job: profileOf(bot.job).job,
-      canDoStep: canStep(bot.job),
+      job: kindOf(bot.kind).name,
+      canDoStep: stepUses(bot.kind).length > 0,
+      // The first one is what a step without a use gets.
+      uses: stepUses(bot.kind).map((use) => ({
+        use,
+        does: profileOf(use).use,
+      })),
     })),
     places: {
       paused: data.plans?.paused ?? false,

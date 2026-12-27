@@ -1,7 +1,7 @@
 import "../../../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chatJob, chatPrompt, leadJob } from "../../../shared/chat.ts";
+import { chatPrompt, leadJob } from "../../../shared/chat.ts";
 import { type Bot } from "../../../shared/schema/bots.ts";
 import { type Snapshot } from "../../../shared/schema/snapshot.ts";
 import { answer } from "../server.ts";
@@ -32,7 +32,7 @@ async function teammate(name: string, more: Partial<Bot> = {}) {
     sourceId: (await overview()).sources!.find((s) => s.name === "Notes")!.id,
     name,
     picture: "duck",
-    job: chatJob,
+    kind: "assistant",
     settings: { orchestrator: "paseo", account: "codex", provider: "codex" },
     instructions: "",
     comments: false,
@@ -174,8 +174,8 @@ test("one teammate leads the work, in a conversation that Ducky started", async 
       prompt: chatPrompt(project, words, false, leadJob),
     };
   };
-  const lead = await teammate("Lead", { job: leadJob });
-  const other = await teammate("Other lead", { job: leadJob });
+  const lead = await teammate("Lead", { kind: "chief" });
+  const other = await teammate("Other lead", { kind: "chief" });
   assert.equal(await chats(link("demo-ideas", { botId: lead.id })), 409);
   const first = start(lead);
   assert.equal(await chats(first), 200);

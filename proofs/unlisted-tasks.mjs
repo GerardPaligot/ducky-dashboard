@@ -165,7 +165,8 @@ const proveOn = (size) =>
 
     // It also gets a new agent.
     await dialog.getByRole("button", { name: "New agent" }).click();
-    await later(button("Start Builder"));
+    await later(dialog.getByRole("radio", { name: /^Builder/ }));
+    await dialog.getByRole("radio", { name: /^Builder/ }).check();
     assert.equal(await dialog.getByText(/not in the project/).count(), 0);
     await button("Start Builder").click({ trial: true });
     await show("old-start");

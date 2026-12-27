@@ -113,7 +113,7 @@ await proveDemo(async (demo) => {
   assert(await wanted.isChecked());
   const all = await titles();
   assert(all.includes("Keep the index up to date"));
-  assert(all.includes("#12 · Implement a task"));
+  assert(all.includes("#12 · Write the code"));
 });
 
 // On the live page, agents change while the panel or the form is open.

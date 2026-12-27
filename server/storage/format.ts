@@ -1,5 +1,7 @@
 import { type DatabaseSync } from "node:sqlite";
 import { withoutLeft } from "../../shared/roadmaps.ts";
+import { type ApprovedLaunch } from "../../shared/schema/launch.ts";
+import { type ProfileId } from "../../shared/schema/profiles.ts";
 import { type Step } from "../../shared/schema/roadmaps.ts";
 
 export const formatOf = (db: DatabaseSync) =>
@@ -10,6 +12,29 @@ export const formatOf = (db: DatabaseSync) =>
 export function raiseFormat(db: DatabaseSync, format: number) {
   if (formatOf(db) < format) db.exec(`PRAGMA user_version = ${format}`);
 }
+
+// Until this format, a bot had a job instead of a kind, and these uses did not exist.
+export const withKinds = {
+  format: 13,
+  uses: [
+    "code-simplifier",
+    "docs-writer",
+    "docs-reviewer",
+    "docs-updater",
+  ] satisfies ProfileId[] as ProfileId[],
+};
+
+// A bot with one of these uses raised the format already. An agent can get one without a
+// bot too.
+export function raiseForUse(db: DatabaseSync, use: ProfileId) {
+  if (withKinds.uses.includes(use)) raiseFormat(db, withKinds.format);
+}
+
+// Whether an older release can read an approved launch and what follows it.
+export const isKnownBefore = ({ profile, workflow }: ApprovedLaunch) =>
+  ![profile, ...(workflow?.review ?? []).map((r) => r.profile)].some((use) =>
+    withKinds.uses.includes(use),
+  );
 
 // For the bots of a workflow, or the steps of a task. Until format 9, it had three
 // reviewers at most, and until format 11 no final check.

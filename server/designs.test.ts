@@ -760,7 +760,6 @@ test("The owner hears once that a design is ready, and again after new work", as
     "agent-waiting",
     "design-ready",
   ]);
-  assert.equal(s.version(), 7);
   await s.approve();
   await s.observe();
   assert.equal((await s.news()).length, 3);
@@ -960,10 +959,8 @@ test("A designer that was never listed keeps its worktree, and is not taken for 
   );
 });
 
-test("A format that is too long is not saved, and a saved one needs a newer release", async (t) => {
+test("A format that is too long is not saved", async (t) => {
   const s = await studio(t);
-
-  assert.notEqual(s.version(), 7);
   refused(
     await s.save({ ...s.designer, format: "a".repeat(8000) }),
     400,
@@ -971,7 +968,6 @@ test("A format that is too long is not saved, and a saved one needs a newer rele
   );
   const format = "Write one line.";
   assert.equal((await s.save({ ...s.designer, format })).status, 200);
-  assert.equal(s.version(), 7);
   const form = s.form({ design: { kind: "write", format } });
   await s.start(form);
   assert.match(s.state.started[0].prompt, /Write one line\./);

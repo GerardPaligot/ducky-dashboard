@@ -79,6 +79,10 @@
 .mate b {
   font-weight: 560;
 }
+/* Without a picture, the name is beside the check mark. */
+.mate:not(:has(.round)) b {
+  padding-inline: 18px;
+}
 .launch-form .mate small {
   margin: 0;
 }
