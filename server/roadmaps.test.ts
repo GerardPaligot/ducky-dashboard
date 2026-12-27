@@ -581,13 +581,15 @@ test("A plan keeps to the places of Ducky, and to its switch", async (t) => {
   await l.run([step(1), step(2), step(3), step(4)]);
   assert.equal(l.started().length, 3);
   const { steps } = (await l.approved())!;
+  // They become ready together, so any of them can be the one that waits.
   const waiting = steps.find((s) => s.state.kind === "waiting")!;
+  const working = steps.find((s) => s.state.kind === "working")!;
   assert.ok(waiting.state.kind === "waiting");
   assert.equal(waiting.state.note, "3 of 3 agents are running on this Mac.");
   assert.equal(waiting.state.queue!.by, "mac");
   assert.equal((await l.ask("GET")).body.places.free, 0);
   await l.ok("plans", { type: "pause", paused: true });
-  l.w.end(l.w.agent(steps[0].launchId));
+  l.w.end(l.w.agent(working.launchId));
   l.w.pass(10);
   await l.look();
   assert.equal(l.started().length, 3);
