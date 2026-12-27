@@ -89,7 +89,7 @@
   width: 28px;
   height: 28px;
 }
-.teammate > span:last-child {
+.teammate > .round + span {
   min-width: 0;
   flex: 1;
 }
@@ -112,10 +112,10 @@
 .project-task .others {
   padding: 4px 7px 4px 44px;
 }
-.tip-place {
-  z-index: 2;
-}
 .tip {
+  position: fixed;
+  inset: auto;
+  margin: 0;
   max-width: min(340px, calc(100vw - 20px));
   padding: 8px 12px;
   border: 1px solid var(--stroke);

@@ -1,5 +1,4 @@
-import { Tooltip } from "@base-ui/react/tooltip";
-import { useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { botOf } from "../../shared/bots.ts";
 import { progressLabel, progressTone } from "../../shared/progress.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
@@ -93,6 +92,33 @@ function PlanLine({ plan, task }: { plan: Plan; task: Task }) {
   );
 }
 
+// The whole text of a line that is cut. Escape closes it. It is only for the eyes,
+// because a screen reader already reads the line.
+function Whole({ line, text }: { line: HTMLElement; text: string }) {
+  const tip = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const el = tip.current!;
+    function follow() {
+      const gap = 4;
+      const { left, top, bottom } = line.getBoundingClientRect();
+      const end = innerWidth - el.offsetWidth - gap;
+      const above = bottom + gap + el.offsetHeight > innerHeight;
+      el.style.left = Math.max(gap, Math.min(left, end)) + "px";
+      el.style.top =
+        (above ? top - gap - el.offsetHeight : bottom + gap) + "px";
+    }
+    el.showPopover();
+    follow();
+    addEventListener("scroll", follow, true);
+    return () => removeEventListener("scroll", follow, true);
+  }, [line, text]);
+  return (
+    <span ref={tip} className="tip" popover="auto" aria-hidden>
+      {text}
+    </span>
+  );
+}
+
 // One agent. A long detail is cut, and then the mouse and the keyboard show it whole.
 function Line({
   picture,
@@ -114,33 +140,38 @@ function Line({
   children?: ReactNode;
 }) {
   const text = useRef<HTMLElement>(null);
-  const [whole, setWhole] = useState(false);
-  const isCut = () =>
-    !!text.current && text.current.scrollWidth > text.current.clientWidth;
+  // The line, while its whole text shows.
+  const [cut, setCut] = useState<HTMLElement>();
+  const hide = () => setCut(undefined);
+  function show() {
+    const line = text.current;
+    if (line && line.scrollWidth > line.clientWidth) setCut(line);
+  }
   return (
-    <Tooltip.Root
-      open={whole}
-      onOpenChange={(next) => setWhole(next && isCut())}
+    <button
+      className="teammate"
+      onClick={() => {
+        hide();
+        open();
+      }}
+      onMouseEnter={show}
+      onMouseLeave={hide}
+      onFocus={(e) => e.currentTarget.matches(":focus-visible") && show()}
+      onBlur={hide}
     >
-      <Tooltip.Trigger className="teammate" onClick={open}>
-        <Round picture={picture} planned={planned}>
-          <ToolLogo tool={tool} />
-        </Round>
-        <span>
-          <b>{name}</b>
-          {detail && (
-            <small ref={text} className={"cut " + (tone ?? "")}>
-              {detail}
-            </small>
-          )}
-          {children}
-        </span>
-      </Tooltip.Trigger>
-      <Tooltip.Portal>
-        <Tooltip.Positioner className="tip-place" sideOffset={4}>
-          <Tooltip.Popup className="tip">{detail}</Tooltip.Popup>
-        </Tooltip.Positioner>
-      </Tooltip.Portal>
-    </Tooltip.Root>
+      <Round picture={picture} planned={planned}>
+        <ToolLogo tool={tool} />
+      </Round>
+      <span>
+        <b>{name}</b>
+        {detail && (
+          <small ref={text} className={"cut " + (tone ?? "")}>
+            {detail}
+          </small>
+        )}
+        {children}
+      </span>
+      {cut && detail && <Whole line={cut} text={detail} />}
+    </button>
   );
 }
