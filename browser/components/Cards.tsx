@@ -1,6 +1,6 @@
 import { Check, Plus } from "lucide-react";
 import { useId, type ReactNode } from "react";
-import { chatJob } from "../../shared/chat.ts";
+import { chatJobs } from "../../shared/chat.ts";
 import { type Picture } from "../../shared/schema/bots.ts";
 import {
   profileOf,
@@ -95,7 +95,7 @@ export function CreateCard({
 // Only "Fix conflicts", "Send to" and the conversations of a project ask for their jobs,
 // and a run has no pull request.
 export const canDo = (job: ProfileId, hasPR: boolean) =>
-  !["conflict-fixer", "findings-fixer", chatJob].includes(job) &&
+  !["conflict-fixer", "findings-fixer", ...chatJobs].includes(job) &&
   (hasPR || !profileOf(job).requiresPR);
 
 // The jobs that need no pull request, for an agent without a bot.

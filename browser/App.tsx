@@ -50,6 +50,7 @@ export function App() {
   const [worktreePlace, setWorktreePlace] = useState(worktreeRoute);
   const [overlay, setOverlay] = useState<Overlay>();
   const [wanted, setWanted] = useState(openFromHash);
+  const [spot, setSpot] = useState<string>();
   const [collapsed, setCollapsed] = useState(false);
   const [rail, setRail] = useState(innerWidth >= 1220);
   const filter = useFilter();
@@ -97,6 +98,7 @@ export function App() {
     setTaskId(undefined);
     setOnWorkflow(false);
     setWorktreePlace({});
+    setSpot(undefined);
     const { hasAddress }: View<Page> = pages.find((p) => p.name === next)!;
     history.replaceState(
       null,
@@ -120,6 +122,11 @@ export function App() {
     history.replaceState(null, "", projectHash(projectId!, { workflow: on }));
   }
   function open(asked: Entry, place = show) {
+    if (asked.kind === "Roadmap") {
+      go("Projects", asked.value.projectId);
+      setSpot(asked.value.id);
+      return;
+    }
     // A workflow or a design is shown on its task.
     const followed =
       (asked.kind === "Workflow" || asked.kind === "Design") &&
@@ -184,6 +191,7 @@ export function App() {
 
   const ducky: Ducky = {
     ...snapshots,
+    arrived: () => setSpot(undefined),
     away,
     close,
     filter,
@@ -196,6 +204,7 @@ export function App() {
     report: notice.report,
     show,
     showWorkflow,
+    spot,
     update,
     worktrees,
     worktreePlace,

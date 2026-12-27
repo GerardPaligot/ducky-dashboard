@@ -4,6 +4,7 @@ import { ago } from "./basics.ts";
 import { assistant, planner } from "./bots.ts";
 import { work } from "./folders.ts";
 import { android } from "./projects.ts";
+import { conversations } from "./roadmaps.ts";
 
 // What Ducky stores for a conversation of a project.
 export interface SavedChat {
@@ -37,13 +38,16 @@ export const agents = (
 }));
 
 // Notes has none. The one of Recipes has no teammate, and was deleted in Paseo.
-export const saved: SavedChat[] = (
-  [
-    ["browser", assistant.id, "orca", "demo-assistant"],
-    ["browser", planner.id, "orca", "demo-chat"],
-    ["recipes", undefined, "paseo", "demo-deleted"],
-  ] as const
-).map(([projectId, botId, orchestrator, agentId]) => ({
-  id: crypto.randomUUID(),
-  ...{ projectId, botId, orchestrator, agentId },
-}));
+export const saved: SavedChat[] = [
+  ...(
+    [
+      ["browser", assistant.id, "orca", "demo-assistant"],
+      ["browser", planner.id, "orca", "demo-chat"],
+      ["recipes", undefined, "paseo", "demo-deleted"],
+    ] as const
+  ).map(([projectId, botId, orchestrator, agentId]) => ({
+    id: crypto.randomUUID(),
+    ...{ projectId, botId, orchestrator, agentId },
+  })),
+  ...conversations,
+];

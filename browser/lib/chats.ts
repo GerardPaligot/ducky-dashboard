@@ -1,6 +1,6 @@
 import { useMutation } from "@tanstack/react-query";
 import { botsOf } from "../../shared/bots.ts";
-import { chatJob } from "../../shared/chat.ts";
+import { chatJob, chatJobs, leadJob } from "../../shared/chat.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
 import { type Chat, type ChatRequest } from "../../shared/schema/chats.ts";
@@ -61,10 +61,12 @@ export function conversationsOf(
   const chats = (data.chats ?? [])
     .filter((c) => c.projectId === id)
     .map((c) => current(c, data));
-  const team = botsOf(data.bots, sourceId).filter((b) => b.job === chatJob);
+  const team = botsOf(data.bots, sourceId).filter((b) =>
+    chatJobs.includes(b.job),
+  );
   const plain = chats.find((c) => !c.botId);
   return [
-    ...(plain || !team.length ? [{ chat: plain }] : []),
+    ...(plain || !team.some((b) => b.job === chatJob) ? [{ chat: plain }] : []),
     ...team.map((bot) => ({
       ...{ botId: bot.id, bot },
       chat: chats.find((c) => c.botId === bot.id),
@@ -78,6 +80,21 @@ export function conversationsOf(
         return { botId, bot, chat, left };
       }),
   ];
+}
+
+export const onlyStarted =
+  "Ducky gives the state of the project only to a conversation that it starts, so you cannot link an existing one to this teammate.";
+
+// Why this teammate cannot get a conversation in the project.
+export function leadProblem(data: Snapshot, project: DuckyProject, bot?: Bot) {
+  if (bot?.job !== leadJob) return;
+  const other = conversationsOf(data, project).find(
+    (c) => c.chat && c.bot?.job === leadJob && c.botId !== bot.id,
+  )?.bot;
+  return (
+    other &&
+    `${other.name} already leads the work of this project. Unlink its conversation first.`
+  );
 }
 
 // What becomes in its tool of a conversation that a teammate or a project gives up.

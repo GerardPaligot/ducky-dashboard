@@ -6,6 +6,7 @@ import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { planItem } from "../shared/plans.ts";
+import { needsOwner, roadmapItem } from "../shared/roadmaps.ts";
 import { listKey, taskName } from "../shared/tasks.ts";
 import {
   followedAs,
@@ -45,6 +46,9 @@ export type Seen = {
   ready?: string[];
   // The designs that the owner was told about, until their designers work again.
   designs?: string[];
+  // The proposals and the steps that the owner was told about. Absent in what older
+  // versions stored.
+  roadmaps?: { proposed: string[]; attention: string[] };
   // When the last update that went back to the previous version failed, once the owner
   // was told. `observe` keeps it.
   update?: string;
@@ -300,6 +304,36 @@ export async function compare(
         title: project.name,
       });
   }
+  const roadmaps = data.roadmaps ?? [];
+  const { proposed = [], attention = [] } = seen?.roadmaps ?? {};
+  // One that is not shown now can come back with its project.
+  const hidden = attention.filter(
+    (key) => !roadmaps.some((r) => r.steps.some((s) => s.launchId === key)),
+  );
+  next.roadmaps = { proposed: [...proposed], attention: [...hidden] };
+  for (const { id, projectId, state, steps } of roadmaps) {
+    if (state.kind === "proposed" && !proposed.includes(id)) {
+      next.roadmaps.proposed.push(id);
+      if (seen)
+        found.push({
+          ...{ kind: "roadmap-proposed", item: roadmapItem(id) },
+          title: data.projects?.find((p) => p.id === projectId)?.name ?? "",
+        });
+    }
+    if (state.kind !== "running") continue;
+    for (const { launchId, state, title } of steps) {
+      if (!needsOwner(state)) continue;
+      next.roadmaps.attention.push(launchId);
+      // Its workflow already said it.
+      const told = "told" in state && state.told;
+      if (seen && !told && !attention.includes(launchId))
+        found.push({
+          ...{ kind: "roadmap-attention", item: roadmapItem(id), title },
+        });
+    }
+  }
+  next.roadmaps.proposed = next.roadmaps.proposed.slice(-startLimit);
+  next.roadmaps.attention = next.roadmaps.attention.slice(-startLimit);
   if (seen)
     for (const { id, pull, state, title } of ended.filter(needsLook))
       if (!told(id))

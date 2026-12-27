@@ -1,0 +1,239 @@
+import { z } from "zod";
+import { resourceId, text } from "./basics.ts";
+import { approvedLaunch, instructionLimit, instructions } from "./launch.ts";
+import { planState } from "./plans.ts";
+import { taskId } from "./tasks.ts";
+
+// The page calls it a plan. Here `plan` is already one planned start, so the plan that
+// the lead of a project proposes, and that the owner approves once, is a roadmap.
+
+export const stepLimit = 10;
+
+export const reasonLimit = 300;
+
+// The name that the lead gives to a step, so that other steps can wait for it.
+export const stepKey = text.regex(/^[a-z0-9][a-z0-9-]{0,39}$/);
+
+// "finished" is the end of the agent that does the task. "merged" is the merge of its pull
+// request, which can be open later than the approval.
+export const until = z.enum(["finished", "merged"]);
+
+export type Until = z.infer<typeof until>;
+
+const after = z.array(z.strictObject({ step: stepKey, until })).max(stepLimit);
+
+export type After = z.infer<typeof after>;
+
+const direction = instructions.trim().max(instructionLimit.project);
+
+const reason = text
+  .trim()
+  .min(1)
+  .max(reasonLimit)
+  .regex(/^[^\x00-\x1f]*$/u);
+
+// What the lead says of a step.
+export const proposedStep = z.strictObject({
+  key: stepKey,
+  taskId,
+  // The teammate.
+  botId: z.uuid(),
+  direction: direction.default(""),
+  reason,
+  // It starts once all of them are done. Empty means at once.
+  after: after.default([]),
+});
+
+export type ProposedStep = z.infer<typeof proposedStep>;
+
+// What the lead sends. It takes the place of its earlier one that waits for an answer.
+export const proposal = z.strictObject({
+  steps: z.array(proposedStep).min(1).max(stepLimit),
+  // Goes to an agent at rest when the owner approves, and never later.
+  message: z
+    .strictObject({
+      agentId: resourceId,
+      text: direction.min(1),
+      reason,
+    })
+    .optional(),
+});
+
+export type Proposal = z.infer<typeof proposal>;
+
+const pull = z.object({ number: z.int().positive(), url: text });
+
+const [waiting, stopped, unconfirmed] = planState.options;
+
+export const stepState = z.discriminatedUnion("kind", [
+  // Nothing started. These are the states of a planned start.
+  waiting,
+  stopped,
+  unconfirmed,
+  // Its agent started.
+  z.object({ kind: z.literal("working"), note: text.optional() }),
+  // Its workflow continues the work.
+  z.object({ kind: z.literal("review"), note: text.optional() }),
+  // Only the owner merges.
+  z.object({ kind: z.literal("ready") }),
+  z.object({ kind: z.literal("done") }),
+  // It started and cannot go on without the owner. `told` when its workflow is already in
+  // what needs the owner.
+  z.object({
+    kind: z.literal("held"),
+    reason: text,
+    told: z.literal(true).optional(),
+  }),
+  // The owner left it out. What waited for it goes on without it.
+  z.object({ kind: z.literal("left") }),
+]);
+
+export type StepState = z.infer<typeof stepState>;
+
+// Not strict, so the page gets a step of the storage without its launch.
+const shownStep = z.object({
+  ...proposedStep.shape,
+  direction: text,
+  // The title of its task.
+  title: text,
+  url: text,
+  // What is different since the lead proposed it, in sentences.
+  changes: z.array(text),
+  // Why it cannot be approved now.
+  problem: text.optional(),
+  state: stepState,
+  // Remembered, because its agent can work again, or be archived.
+  finished: z.literal(true).optional(),
+  pull: pull.optional(),
+  // The request ID of its launch.
+  launchId: z.uuid(),
+});
+
+export type ShownStep = z.infer<typeof shownStep>;
+
+const message = z.object({
+  agentId: resourceId,
+  // The title of the agent.
+  title: text,
+  text,
+  reason: text,
+  problem: text.optional(),
+  state: z.discriminatedUnion("kind", [
+    z.object({ kind: z.literal("waiting") }),
+    // Ducky asked its tool, and has no answer. It never asks again.
+    z.object({ kind: z.literal("unconfirmed") }),
+    z.object({ kind: z.literal("sent") }),
+    z.object({ kind: z.literal("failed"), reason: text }),
+  ]),
+});
+
+export type RoadmapMessage = z.infer<typeof message>;
+
+export const roadmapState = z.discriminatedUnion("kind", [
+  // `revises` is the approved one whose waiting steps it takes the place of.
+  z.object({ kind: z.literal("proposed"), revises: z.uuid().optional() }),
+  z.object({
+    kind: z.literal("refused"),
+    at: z.iso.datetime(),
+    // What the owner tells the lead.
+    reason: text.optional(),
+  }),
+  z.object({ kind: z.literal("running"), at: z.iso.datetime() }),
+  // The owner stopped it. The agents that started go on.
+  z.object({ kind: z.literal("stopped"), at: z.iso.datetime() }),
+  z.object({ kind: z.literal("done"), at: z.iso.datetime() }),
+]);
+
+const head = {
+  id: z.uuid(),
+  projectId: z.uuid(),
+  createdAt: z.iso.datetime(),
+  // Changes with everything that the owner approves.
+  version: text,
+  state: roadmapState,
+};
+
+// At most two for each project: one that the owner approved, and one that waits for an
+// answer or that was refused.
+export const shownRoadmap = z.object({
+  ...head,
+  steps: z.array(shownStep),
+  message: message.optional(),
+});
+
+export type ShownRoadmap = z.infer<typeof shownRoadmap>;
+
+export const step = shownStep.omit({ launchId: true }).extend({
+  // As the owner approves it, with its workflow.
+  launch: approvedLaunch,
+  // Identifies the text of its task.
+  digest: text.optional(),
+  // When it began to wait.
+  since: z.iso.datetime(),
+  // The owner tried it again, so it keeps the approved prompt.
+  again: z.literal(true).optional(),
+});
+
+export type Step = z.infer<typeof step>;
+
+export const roadmap = z.object({
+  ...head,
+  steps: z.array(step),
+  message: message.extend({ launch: approvedLaunch }).optional(),
+});
+
+export type Roadmap = z.infer<typeof roadmap>;
+
+// The prompts of one version, which the page reads when the owner wants to see them.
+export const roadmapPrompts = z.object({
+  version: text,
+  steps: z.array(
+    z.object({
+      key: stepKey,
+      prompts: z.array(z.object({ title: text, prompt: text })),
+    }),
+  ),
+  message: text.optional(),
+});
+
+export type RoadmapPrompts = z.infer<typeof roadmapPrompts>;
+
+const seen = { id: z.uuid(), version: text.min(1).max(100) };
+
+export const roadmapRequest = z.discriminatedUnion("type", [
+  // The steps as the owner wants them. One that is missing is removed.
+  z.strictObject({
+    type: z.literal("edit"),
+    ...seen,
+    steps: z
+      .array(
+        proposedStep.pick({
+          key: true,
+          botId: true,
+          direction: true,
+          after: true,
+        }),
+      )
+      .min(1)
+      .max(stepLimit),
+    // Keeps the message.
+    message: z.boolean(),
+  }),
+  z.strictObject({ type: z.literal("approve"), ...seen }),
+  z.strictObject({
+    type: z.literal("refuse"),
+    ...seen,
+    reason: direction.optional(),
+  }),
+  z.strictObject({ type: z.literal("stop"), id: z.uuid() }),
+  // For a step that needs the owner. `launchId` is the start that the page showed.
+  z.strictObject({
+    type: z.enum(["retry", "leave"]),
+    id: z.uuid(),
+    launchId: z.uuid(),
+  }),
+  // Takes one that ended, or that was refused, off the page.
+  z.strictObject({ type: z.literal("dismiss"), id: z.uuid() }),
+]);
+
+export type RoadmapRequest = z.infer<typeof roadmapRequest>;

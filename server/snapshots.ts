@@ -30,6 +30,7 @@ import {
 import { type ShowOverlaps } from "./overlaps.ts";
 import { createProgress, isOver } from "./progress.ts";
 import { examinerOf, readWork } from "./publish.ts";
+import { type RoadmapEngine } from "./roadmaps.ts";
 import { type Services } from "./services.ts";
 import { inBatches, type Late } from "./sources/cache.ts";
 import { explain } from "./sources/problems.ts";
@@ -43,6 +44,7 @@ export function createSnapshots(
   chats: Pick<Chats, "shown">,
   designs: Pick<ReturnType<typeof createDesigns>, "shown">,
   showOverlaps: ShowOverlaps,
+  showRoadmaps: RoadmapEngine["shown"],
   csrf: string,
 ) {
   const {
@@ -392,6 +394,7 @@ export function createSnapshots(
       // Read last, so that a refresh after a change has them.
       chats: chats.shown(catalog, visible),
       designs: shownDesigns,
+      roadmaps: showRoadmaps(visible),
       bots: bots.list(),
       suggestions: bots.suggestions(),
     });

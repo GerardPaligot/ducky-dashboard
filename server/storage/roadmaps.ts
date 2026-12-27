@@ -1,0 +1,107 @@
+import { DatabaseSync } from "node:sqlite";
+import { z } from "zod";
+import {
+  roadmap,
+  type Roadmap,
+  type Step,
+} from "../../shared/schema/roadmaps.ts";
+
+const toRoadmap = (row: Record<string, unknown>) =>
+  roadmap.parse(JSON.parse(z.string().parse(row.record)));
+
+const isAnswer = ({ state }: Roadmap) =>
+  state.kind === "proposed" || state.kind === "refused";
+
+// The plans of the leads, and which conversation each key belongs to. One record holds a
+// whole plan, so an approval is one write. An older release ignores these tables, and
+// then starts nothing.
+export function openRoadmaps(path: string) {
+  const db = new DatabaseSync(path);
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS roadmaps (
+      id TEXT PRIMARY KEY, record TEXT NOT NULL
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS leadKeys (
+      chatId TEXT PRIMARY KEY, hash TEXT NOT NULL UNIQUE
+    ) STRICT;
+  `);
+  const list = (): Roadmap[] =>
+    db
+      .prepare("SELECT record FROM roadmaps ORDER BY rowid")
+      .all()
+      .map(toRoadmap);
+  const get = (id: string): Roadmap | undefined => {
+    const row = db.prepare("SELECT record FROM roadmaps WHERE id=?").get(id);
+    return row && toRoadmap(row);
+  };
+  const remove = (id: string) =>
+    db.prepare("DELETE FROM roadmaps WHERE id=?").run(id);
+  // Does nothing for one that was removed meanwhile.
+  const save = (value: Roadmap) =>
+    db
+      .prepare("UPDATE roadmaps SET record=? WHERE id=?")
+      .run(JSON.stringify(value), value.id);
+  // Takes the place of the others, or changes nothing.
+  function put(value: Roadmap, others: (string | undefined)[]) {
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      for (const id of [value.id, ...others]) if (id) remove(id);
+      db.prepare("INSERT INTO roadmaps VALUES (?,?)").run(
+        value.id,
+        JSON.stringify(value),
+      );
+      db.exec("COMMIT");
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
+    }
+  }
+  // A project has at most one of each.
+  const of = (projectId: string) => {
+    const mine = list().filter((r) => r.projectId === projectId);
+    return {
+      approved: mine.find((r) => !isAnswer(r)),
+      proposed: mine.find(isAnswer),
+    };
+  };
+  return {
+    list,
+    get,
+    of,
+    save,
+    remove,
+    propose: (value: Roadmap) => put(value, [of(value.projectId).proposed?.id]),
+    // Also ends the earlier plan of the project.
+    approve: (value: Roadmap) => put(value, [of(value.projectId).approved?.id]),
+    // Reads and writes without a wait in between, so no other change is lost.
+    changeStep(id: string, launchId: string, change: Partial<Step>) {
+      const known = get(id);
+      if (known)
+        save({
+          ...known,
+          steps: known.steps.map((s) =>
+            s.launch.requestId === launchId ? { ...s, ...change } : s,
+          ),
+        });
+    },
+    // Only the hash, so the database cannot give a key away.
+    saveKey(chatId: string, hash: string) {
+      db.prepare("INSERT OR REPLACE INTO leadKeys VALUES (?,?)").run(
+        chatId,
+        hash,
+      );
+    },
+    removeKey(chatId: string) {
+      db.prepare("DELETE FROM leadKeys WHERE chatId=?").run(chatId);
+    },
+    chatOf(hash: string): string | undefined {
+      const row = db
+        .prepare("SELECT chatId FROM leadKeys WHERE hash=?")
+        .get(hash);
+      return row && z.string().parse(row.chatId);
+    },
+    close: () => db.close(),
+  };
+}
+
+export type Roadmaps = ReturnType<typeof openRoadmaps>;

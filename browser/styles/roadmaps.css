@@ -1,0 +1,162 @@
+.roadmap {
+  scroll-margin-top: 12px;
+}
+.roadmap:focus {
+  outline: none;
+}
+.roadmap:focus-visible > .panel {
+  outline: 2px solid var(--accent);
+}
+.roadmap > h2 .status {
+  margin-left: auto;
+  letter-spacing: 0;
+  font-weight: 450;
+}
+.roadmap-intro,
+.roadmap-actions,
+.roadmap-message,
+.roadmap ol > li {
+  padding: 14px 16px;
+  overflow-wrap: anywhere;
+}
+.roadmap-actions,
+.roadmap ol,
+.roadmap-message,
+.roadmap ol > li + li {
+  border-top: 1px solid var(--stroke);
+}
+.roadmap-intro p + p,
+.roadmap li p,
+.roadmap-message p,
+.roadmap li div.waiting {
+  margin-top: 6px;
+}
+.roadmap-intro .textbtn {
+  display: inline;
+  padding: 0;
+  color: var(--accent);
+}
+.roadmap ol > li {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 12px;
+}
+.step-number {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--stroke);
+  border-radius: 50%;
+  color: var(--dim);
+  font-size: 11px;
+}
+.step-head {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.step-head h3 {
+  min-width: 0;
+  font-weight: 560;
+}
+.step-head h3 :is(button, a) {
+  display: inline;
+  padding: 0;
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-color: var(--stroke);
+  text-underline-offset: 3px;
+}
+.step-head h3 a svg {
+  display: inline;
+  width: 12px;
+}
+.step-head > .status {
+  flex: none;
+}
+.step-who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  color: var(--mid);
+  font-size: 12px;
+}
+.said {
+  white-space: pre-wrap;
+}
+.said small {
+  margin-right: 4px;
+  color: var(--dim);
+  font-size: 12px;
+}
+.roadmap li div.waiting ul {
+  padding-left: 18px;
+  list-style: disc;
+}
+.step-links,
+.roadmap-links,
+.roadmap-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.step-links {
+  margin-top: 6px;
+}
+.step-links:empty {
+  display: none;
+}
+.step-links .textbtn,
+.roadmap-links .textbtn {
+  padding-left: 0;
+  color: var(--accent);
+}
+.step-links .secondary {
+  padding: 5px 9px;
+  font-size: 12px;
+}
+.roadmap-actions small {
+  flex-basis: 100%;
+  margin: 0;
+}
+.edit-steps > fieldset {
+  margin-top: 14px;
+  padding: 14px;
+  border: 1px solid var(--stroke);
+  border-radius: 8px;
+}
+.edit-steps > fieldset > legend {
+  padding-inline: 4px;
+  font-weight: 560;
+  overflow-wrap: anywhere;
+}
+.step-waits {
+  margin-bottom: 12px;
+}
+.step-waits > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 8px;
+  margin-top: 6px;
+}
+.launch-form .step-waits select {
+  margin: 0;
+}
+@media (max-width: 500px) {
+  .step-waits > div {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .step-waits > div > select:first-child {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 670px) {
+  .step-links > *,
+  .roadmap-actions > button {
+    min-height: 40px;
+  }
+}

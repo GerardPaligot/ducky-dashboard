@@ -5,6 +5,7 @@ import { ago } from "../data/basics.ts";
 import { shortcuts } from "../data/tasks.ts";
 import { type Call, type Route } from "../route.ts";
 import { change, read } from "../state.ts";
+import { follow } from "./roadmaps.ts";
 import { settle, startPlan } from "../starts.ts";
 
 // The owner makes the condition of a plan true, which only the demo offers.
@@ -52,7 +53,7 @@ function handle(data: Snapshot, value: PlanRequest): Snapshot {
   const { list } = data.plans!;
   switch (value.type) {
     case "pause":
-      return settle({ ...data, plans: { paused: value.paused, list } });
+      return follow(settle({ ...data, plans: { paused: value.paused, list } }));
     case "cancel":
       return {
         ...data,

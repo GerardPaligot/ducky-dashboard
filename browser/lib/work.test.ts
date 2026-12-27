@@ -10,7 +10,12 @@ import {
 import { type Plan, type PlanState } from "../../shared/schema/plans.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
+import {
+  type ShownRoadmap,
+  type StepState,
+} from "../../shared/schema/roadmaps.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
+import { roadmapItem } from "../../shared/roadmaps.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
 import { type RunState, type ShownRun } from "../../shared/schema/workflows.ts";
 import { assignedTaskIds, prAgents, taskIds } from "../../shared/links.ts";
@@ -28,6 +33,7 @@ import {
   projectFor,
   queue,
   reusableAgents,
+  roadmapEntry,
   taskCheckout,
   taskEntry,
   taskNote,
@@ -971,4 +977,43 @@ test("A design belongs to the project it started in", () => {
   const both = { ...data, projects: [project(other), project(mine)] };
   assert.equal(projectFor(entry, both)?.id, mine);
   assert.deepEqual(linked(entry, both), []);
+});
+
+test("a plan needs the owner before its approval, and when a step of it does", () => {
+  const plan = (
+    state: ShownRoadmap["state"],
+    ...states: StepState[]
+  ): Snapshot => ({
+    ...{ agents: [], errors: {}, issues: [], prs: [], tasks: [] },
+    roadmaps: [
+      {
+        ...{ id: "plan", projectId: "p", createdAt: "", version: "one", state },
+        steps: states.map((state, i) => ({
+          ...{ key: "s" + i, taskId: "4" + i, title: "Task " + i, url: "" },
+          ...{ botId: "bot", direction: "", reason: "Now.", after: [] },
+          ...{ changes: [], launchId: "l" + i, state },
+        })),
+      },
+    ],
+  });
+  const needs = (data: Snapshot) =>
+    queue(data).map(({ entry, reason }) => [key(entry), reason]);
+  const running = { kind: "running", at: "" } as const;
+  const held = { kind: "held", reason: "It failed." } as const;
+  const waiting = { kind: "waiting" } as const;
+  const item = roadmapItem("plan");
+  assert.deepEqual(needs(plan({ kind: "proposed" }, waiting)), [
+    [item, "Plan to approve"],
+  ]);
+  assert.deepEqual(needs(plan(running, waiting)), []);
+  assert.deepEqual(needs(plan(running, held)), [[item, "Plan · Needs you"]]);
+  // The workflow of the step already says it.
+  assert.deepEqual(needs(plan(running, { ...held, told: true })), []);
+  assert.deepEqual(needs(plan({ kind: "stopped", at: "" }, held)), []);
+  // It keeps its tasks out of what to start next, until each one ends.
+  const busy = (data: Snapshot) => [...busyTasks(data)];
+  assert.deepEqual(busy(plan(running, { kind: "done" }, waiting)), ["41"]);
+  assert.deepEqual(busy(plan({ kind: "proposed" }, waiting)), []);
+  const [value] = plan(running, waiting).roadmaps!;
+  assert.deepEqual(linked(roadmapEntry(value), plan(running, waiting)), []);
 });

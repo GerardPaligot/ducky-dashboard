@@ -458,6 +458,7 @@ await proveDemo(async (demo) => {
   const needs = board.locator(":scope > div").first();
   const cards = needs.locator(":scope > div");
   assert.deepEqual(await cards.locator(".status").allTextContents(), [
+    "Plan · Needs you",
     "Design to review",
     "Ready for you",
     "Workflow stopped",
@@ -641,7 +642,7 @@ await proveDemo(async (demo) => {
   await page
     .getByRole("switch", { name: /^Start planned agents/ })
     .scrollIntoViewIfNeeded();
-  await map.getByText("It also pauses every workflow.").waitFor();
+  await map.getByText("It also pauses every workflow and every plan").waitFor();
   await shot("agents-dark");
   // A task says so before its next step, and links to the switch.
   const starts = page.getByRole("switch", { name: /^Start planned agents/ });

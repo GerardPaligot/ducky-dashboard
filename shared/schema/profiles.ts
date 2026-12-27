@@ -203,6 +203,21 @@ export const profiles = [
     shares: false,
   },
   {
+    // Like "project-chat". It can also read the state of its project from Ducky, and
+    // propose a plan.
+    id: "project-lead",
+    label: "Project lead",
+    job: "Lead the work of the project",
+    bot: "Chief of Staff",
+    picture: "duck",
+    description:
+      "Know the state of the project, and propose to the owner who does what, and in which order. Do not edit files.",
+    requiresPR: false,
+    edits: false,
+    review: false,
+    shares: false,
+  },
+  {
     id: "custom",
     label: "Custom",
     job: "Follow its instructions",

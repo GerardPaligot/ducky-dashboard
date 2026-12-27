@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { z } from "zod";
 import { repositoryOf, taskPRs } from "../../shared/links.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
@@ -118,6 +119,9 @@ const closesWithin = 300_000;
 // How long to wait for a list with a closed issue. A list never has one that was
 // closed long before the merge.
 const listedWithin = 86_400_000;
+
+const digestOf = (...parts: (string | null | undefined)[]) =>
+  createHash("sha256").update(JSON.stringify(parts)).digest("hex");
 
 export function createSources(
   read: Read,
@@ -398,10 +402,14 @@ export function createSources(
     const home = issueRepository(id);
     if (home) {
       const [issue, login] = await Promise.all([
-        findIssue(read, id),
+        findIssue(read, id, true),
         me().catch(() => undefined),
       ]);
-      if (issue) return toIssueTask(issue, home, login);
+      if (issue)
+        return {
+          ...toIssueTask(issue, home, login),
+          digest: digestOf(issue.title, issue.body),
+        };
       throw new IssueProblem(
         404,
         "This issue is not on GitHub, or your account cannot see it.",
@@ -414,7 +422,10 @@ export function createSources(
         404,
         "This task is in the Meta section, which Ducky does not show.",
       );
-    return toTask(row, repository);
+    return {
+      ...toTask(row, repository),
+      digest: digestOf(row.name, row.html_notes, row.notes),
+    };
   }
   async function readOpenPR(
     repository: string,

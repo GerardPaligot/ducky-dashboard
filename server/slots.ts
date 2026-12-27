@@ -1,6 +1,6 @@
 import { sep } from "node:path";
 import { justLaunched } from "../shared/launch.ts";
-import { noPlaceFor } from "../shared/limits.ts";
+import { limitsOf, noPlaceFor } from "../shared/limits.ts";
 import { pausedNote } from "../shared/plans.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
 import { type Queue } from "../shared/schema/limits.ts";
@@ -9,6 +9,7 @@ import { type Run } from "../shared/schema/workflows.ts";
 import { hiddenIn } from "./linked.ts";
 import { type Catalog } from "./orchestrators/index.ts";
 import { type Projects } from "./services.ts";
+import { createStarts } from "./starts.ts";
 import { type Stores } from "./storage/index.ts";
 
 export const silent = (catalog: Catalog, tool: OrchestratorId) =>
@@ -74,12 +75,14 @@ export function createSlots({
   limits,
   plans,
   projects,
+  roadmaps,
   workflows,
-}: Pick<Stores, "limits" | "plans" | "projects" | "workflows">) {
+}: Pick<Stores, "limits" | "plans" | "projects" | "roadmaps" | "workflows">) {
+  const starts = createStarts({ plans, roadmaps });
   // An unconfirmed start keeps its place until the owner looked at it.
   const isOpen = ({ requestId, workflow }: Assignment) => {
     const run = workflow && workflows.run(workflow);
-    return !!plans.get(requestId) || (!!run && !run.dismissed);
+    return !!starts.get(requestId) || (!!run && !run.dismissed);
   };
 
   // Its agent may still work. After some minutes without its project, it is gone.
@@ -88,6 +91,9 @@ export function createSlots({
     ["silent", "checking"].includes(
       hiddenIn(projects, catalog, record)?.kind ?? "",
     );
+
+  const checkoutsOf = () =>
+    new Map(projects.all().map((project) => [project.id, project.sourceId]));
 
   // The launch that started each agent, without the messages that it got since.
   const launchOf = () =>
@@ -142,9 +148,30 @@ export function createSlots({
   // The new agents, without the messages to one that exists. A message has its own end.
   const started = () => projects.unattended().filter((a) => !a.existingAgentId);
 
-  // The plans and the runs that waited for a place, the longest first.
+  // The checkout of each agent that takes a place now. One agent can have several
+  // messages.
+  function placesOf(catalog: Catalog, runs: Run[], except?: string) {
+    const checkouts = checkoutsOf();
+    const launches = launchOf();
+    return new Map(
+      [
+        ...projects.unattended(),
+        ...runs.flatMap((run) => openingOf(run, projects) ?? []),
+      ]
+        .filter(
+          (a) => a.requestId !== except && takesPlace(a, catalog, launches),
+        )
+        .map((a) => [
+          a.agentId ?? a.existingAgentId ?? a.requestId,
+          checkouts.get(a.projectId),
+        ]),
+    );
+  }
+
+  // The plans, the steps of the roadmaps and the runs that waited for a place, the
+  // longest first.
   function waiting(runs: Run[]) {
-    const planned = plans
+    const planned = starts
       .list()
       .flatMap(({ createdAt, id, request, state }) =>
         state.kind === "waiting" && state.queue && !projects.assignment(id)
@@ -166,6 +193,18 @@ export function createSlots({
   }
 
   return {
+    // How many agents of a checkout can still start without a click.
+    free(catalog: Catalog, sourceId: string): number | "no limit" {
+      const known = limits.get();
+      const places = [...placesOf(catalog, workflows.runs()).values()];
+      const { running = Infinity } = limitsOf(known, sourceId);
+      const mac = known.running === "none" ? Infinity : known.running;
+      const free = Math.min(
+        mac - places.length,
+        running - places.filter((place) => place === sourceId).length,
+      );
+      return free === Infinity ? "no limit" : Math.max(0, free);
+    },
     // Whether an agent may still take a place.
     inUse: () => started().some((a) => !a.ended),
     // Remembers which agents are at rest, for when their tool does not answer.
@@ -188,23 +227,10 @@ export function createSlots({
       { id, owner, sourceId }: { id: string; owner: string; sourceId: string },
     ): Held | undefined {
       if (plans.paused()) return { by: "switch", note: pausedNote };
-      const checkouts = new Map(
-        projects.all().map((project) => [project.id, project.sourceId]),
-      );
-      const launches = launchOf();
+      const checkouts = checkoutsOf();
       // Each read parses every run that is kept.
       const runs = workflows.runs();
-      const taken = [
-        ...projects.unattended(),
-        ...runs.flatMap((run) => openingOf(run, projects) ?? []),
-      ].filter((a) => a.requestId !== id && takesPlace(a, catalog, launches));
-      // One agent can have several messages.
-      const places = new Map(
-        taken.map((a) => [
-          a.agentId ?? a.existingAgentId ?? a.requestId,
-          checkouts.get(a.projectId),
-        ]),
-      );
+      const places = placesOf(catalog, runs, id);
       const queue = waiting(runs);
       const own = queue.findIndex((w) => w.id === owner);
       // With its own record, it already passed those that waited longer. Only its tool

@@ -20,6 +20,7 @@ import {
 import { publication } from "./publish.ts";
 import { pr } from "./pulls.ts";
 import { task } from "./tasks.ts";
+import { shownRoadmap } from "./roadmaps.ts";
 import { shownRun, workflow } from "./workflows.ts";
 
 // One line for each field, in alphabetical order.
@@ -70,6 +71,8 @@ export const snapshot = z.object({
   prs: z.array(pr),
   // The latest request of each agent that is not done.
   publications: z.array(publication).optional(),
+  // The plans of the leads. Only the overview has them.
+  roadmaps: z.array(shownRoadmap).optional(),
   sources: z.array(sourceProject).optional(),
   // What a new bot starts with. Only the overview has them.
   suggestions: z.array(suggestion).optional(),

@@ -1,0 +1,229 @@
+import "../../testing/setup.ts";
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { type Agent } from "../../shared/schema/agents.ts";
+import {
+  type ShownRoadmap,
+  type ShownStep,
+} from "../../shared/schema/roadmaps.ts";
+import { type Snapshot } from "../../shared/schema/snapshot.ts";
+import {
+  agentsAtWork,
+  approvalProblem,
+  awaitable,
+  leadName,
+  mergeNote,
+  namesOf,
+  roadmapsOf,
+  startsWhen,
+  waitingFor,
+} from "./steps.ts";
+
+const step = (key: string, more: Partial<ShownStep> = {}): ShownStep => ({
+  key,
+  taskId: "1",
+  botId: "bot",
+  direction: "",
+  reason: "Because.",
+  after: [],
+  title: "Task " + key,
+  url: "",
+  changes: [],
+  state: { kind: "waiting" },
+  launchId: "launch-" + key,
+  ...more,
+});
+const roadmap = (
+  steps: ShownStep[],
+  more: Partial<ShownRoadmap> = {},
+): ShownRoadmap => ({
+  id: "plan",
+  projectId: "project",
+  createdAt: "2026-03-10T10:00:00.000Z",
+  version: "one",
+  state: { kind: "proposed" },
+  steps,
+  ...more,
+});
+const view = (more: Partial<Snapshot>): Snapshot => ({
+  agents: [],
+  errors: {},
+  issues: [],
+  prs: [],
+  tasks: [],
+  ...more,
+});
+const agent = (id: string, more: Partial<Agent> = {}): Agent => ({
+  id,
+  orchestrator: "paseo",
+  canStop: true,
+  canOpen: false,
+  title: id,
+  provider: "codex",
+  status: "running",
+  updatedAt: "",
+  ...more,
+});
+const merged = (step: string) => ({ step, until: "merged" as const });
+const finished = (step: string) => ({ step, until: "finished" as const });
+
+test("a step says when it starts, also after a step of the plan that it changes", () => {
+  const names = namesOf([step("a"), step("b")], [step("old")]);
+  assert.equal(startsWhen([], names), "Starts at once");
+  assert.equal(
+    startsWhen([finished("a"), merged("b"), merged("old")], names),
+    "Starts when the agent of step 1 finishes, the pull request of step 2 is merged, and the pull request of “Task old” is merged",
+  );
+});
+
+test("the merges that a plan waits for are in the order of the steps", () => {
+  const steps = [
+    step("a", { state: { kind: "ready" } }),
+    step("b", { state: { kind: "working" } }),
+    step("c", { after: [merged("b")] }),
+    step("d", { after: [merged("a"), finished("c")] }),
+  ];
+  assert.equal(
+    mergeNote(steps, namesOf(steps)),
+    "Step 3 and step 4 wait until you merge the pull request of step 1 and step 2. Only you can merge.",
+  );
+  // What started or was left out waits for nothing.
+  const later = [
+    steps[0],
+    step("c", { after: [merged("a")], state: { kind: "left" } }),
+    step("d", { after: [merged("a")], state: { kind: "working" } }),
+  ];
+  assert.equal(mergeNote(later, namesOf(later)), undefined);
+});
+
+test("a plan cannot be approved while a step or its message has a problem", () => {
+  const names = namesOf([step("a"), step("b")]);
+  assert.equal(approvalProblem(roadmap([step("a")]), names), false);
+  const message = {
+    ...{ agentId: "x", title: "Agent", text: "Go on.", reason: "It waits." },
+    ...{ problem: "It works again.", state: { kind: "waiting" as const } },
+  };
+  assert.equal(
+    approvalProblem(
+      roadmap([step("a"), step("b", { problem: "Done." })], { message }),
+      names,
+    ),
+    "Change or remove step 2 and the message first. The reason is above.",
+  );
+});
+
+test("a step can wait for each other step that does not make a circle", () => {
+  const steps = [
+    step("a"),
+    step("b", { after: [finished("a")] }),
+    step("c", { after: [finished("b")] }),
+    step("d"),
+  ];
+  const keys = (at: number) => awaitable(steps[at], steps).map((s) => s.key);
+  assert.deepEqual(keys(0), ["d"]);
+  assert.deepEqual(keys(1), ["d"]);
+  assert.deepEqual(keys(2), ["a", "d"]);
+  assert.deepEqual(keys(3), ["a", "b", "c"]);
+});
+
+test("the agents at work include those that the workflow of a step started", () => {
+  const plan = roadmap([
+    step("a", { launchId: "run" }),
+    step("b", { state: { kind: "working" } }),
+    step("c"),
+  ]);
+  const launch = (requestId: string, agentId: string) => ({
+    ...{ requestId, agentId, projectId: "project", profile: "auto" as const },
+    ...{ orchestrator: "paseo" as const, provider: "codex" as const },
+    ...{ createdAt: "", status: "started" as const },
+  });
+  const data = view({
+    agents: [
+      agent("author", { status: "done" }),
+      agent("reviewer"),
+      agent("second", { launchId: "launch-b", status: "waiting" }),
+      agent("other"),
+    ],
+    assignments: [launch("run", "author"), launch("review", "reviewer")],
+    workflows: {
+      saved: [],
+      runs: [
+        {
+          ...{ id: "run", projectId: "project", taskId: "1", title: "Task a" },
+          ...{ createdAt: "", state: { kind: "waiting", step: "review" } },
+          steps: [
+            { id: "code", requestId: "run" },
+            { id: "review", requestId: "review" },
+          ],
+        },
+      ],
+    },
+  });
+  assert.deepEqual(
+    agentsAtWork(plan, data).map((a) => a.id),
+    ["reviewer", "second"],
+  );
+});
+
+test("only the steps that did not start go on without a step that is left out", () => {
+  const plan = roadmap([
+    step("a", { state: { kind: "held", reason: "It failed." } }),
+    step("b", { after: [finished("a")] }),
+    step("c", { after: [finished("a")], state: { kind: "working" } }),
+    step("d", { after: [finished("b")] }),
+  ]);
+  assert.deepEqual(
+    waitingFor("a", plan).map((s) => s.key),
+    ["b"],
+  );
+});
+
+test("a project shows its proposal first, with its steps in the order of the work", () => {
+  const running = roadmap([step("a")], {
+    id: "running",
+    state: { kind: "running", at: "" },
+  });
+  const proposed = roadmap([step("b", { after: [merged("a")] }), step("a")]);
+  const other = roadmap([step("a")], { id: "other", projectId: "else" });
+  const shown = roadmapsOf(
+    "project",
+    view({ roadmaps: [running, other, proposed] }),
+  );
+  assert.deepEqual(
+    shown.map((r) => [r.id, r.steps.map((s) => s.key)]),
+    [
+      ["plan", ["a", "b"]],
+      ["running", ["a"]],
+    ],
+  );
+});
+
+test("a plan names the teammate that talks about its project", () => {
+  const bot = (id: string, name: string) => ({
+    ...{ id, name, sourceId: "source", picture: "duck" as const },
+    ...{ job: "project-lead" as const, instructions: "", comments: false },
+    settings: {
+      ...{ orchestrator: "paseo" as const, account: "one" },
+      provider: "codex" as const,
+    },
+  });
+  const data = view({
+    projects: [
+      {
+        ...{ id: "project", name: "Project", repository: "example/tools" },
+        ...{ sourceId: "source", workspaceId: "", workspaceName: "" },
+        tasks: { tracker: "github" },
+      },
+    ],
+    bots: [bot("one", "First"), bot("two", "Second")],
+    chats: [
+      {
+        ...{ id: "chat", projectId: "project", botId: "two" },
+        ...{ orchestrator: "paseo", state: { kind: "open" } },
+      },
+    ],
+  });
+  assert.equal(leadName("project", data), "Second");
+  assert.equal(leadName("project", { ...data, chats: [] }), "First");
+  assert.equal(leadName("project", view({})), "The Chief of Staff");
+});

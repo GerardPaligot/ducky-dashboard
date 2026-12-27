@@ -6,6 +6,8 @@ import { createWorktreeCheck } from "./checks.ts";
 import { listWorktrees, removeWorktree } from "./cleanup.ts";
 import { undecided } from "./decisions.ts";
 import { createDesigns } from "./designs.ts";
+import { createRoadmaps } from "./roadmaps.ts";
+import { findLead } from "./leads.ts";
 import { findLinked, trackProblems, withLinkedOrigins } from "./linked.ts";
 import {
   discover,
@@ -20,13 +22,19 @@ import { createChanges, share } from "./refresh.ts";
 import { createRemover } from "./removals.ts";
 import { type Answer } from "./route.ts";
 import { type Services } from "./services.ts";
+import { createStarts } from "./starts.ts";
 import { createSlots } from "./slots.ts";
 import { createSnapshots } from "./snapshots.ts";
 import { openStores } from "./storage/index.ts";
 import { createWorkflows } from "./workflows.ts";
 
 // What the routes share.
-export function createContext(services: Services, publicOrigin?: string) {
+export function createContext(
+  services: Services,
+  publicOrigin?: string,
+  // Where an agent on this Mac reaches Ducky.
+  address = () => "",
+) {
   // The page token.
   const csrf = randomBytes(32).toString("hex");
   const stores = openStores(services.dbPath);
@@ -107,7 +115,25 @@ export function createContext(services: Services, publicOrigin?: string) {
     chats,
     designEngine,
     overlaps.show,
+    (visible) => roadmapEngine.shown(visible),
     csrf,
+  );
+  const workflowEngine = createWorkflows(
+    services,
+    stores,
+    slots,
+    agents.linkedAgents,
+    directory,
+    (project, catalog) => snapshots.projectSnapshot(project, catalog),
+    () => overview.recent(),
+  );
+  const roadmapEngine = createRoadmaps(
+    services,
+    stores,
+    agents.linkedAgents,
+    workflowEngine.turnOf,
+    directory,
+    (project, catalog) => snapshots.projectSnapshot(project, catalog),
   );
   // A linked project to read only, so an outage does not hide it.
   async function viewProject(id: string) {
@@ -178,6 +204,7 @@ export function createContext(services: Services, publicOrigin?: string) {
       projects,
       bots,
       plans,
+      stores.roadmaps,
       workflows,
       designs,
       slots,
@@ -185,15 +212,12 @@ export function createContext(services: Services, publicOrigin?: string) {
       snapshots.projectSnapshot,
     ),
     designEngine,
-    workflowEngine: createWorkflows(
-      services,
-      stores,
-      slots,
-      agents.linkedAgents,
-      directory,
-      snapshots.projectSnapshot,
-      overview.recent,
-    ),
+    workflowEngine,
+    roadmapEngine,
+    slots,
+    starts: createStarts(stores),
+    address,
+    findLead: (key: string) => findLead(stores, chats.known(), key),
     // A linked project where an agent can start now, or what to answer without it.
     async findProject(id: string) {
       const catalog = await directory();

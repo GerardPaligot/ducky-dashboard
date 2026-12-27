@@ -3,7 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import { reviewsArchitecture } from "../../shared/architecture.ts";
 import { deletedBot, namesake, withBots } from "../../shared/bots.ts";
-import { chatJob } from "../../shared/chat.ts";
+import { chatJob, leadJob } from "../../shared/chat.ts";
 import { taskWriters } from "../../shared/launch.ts";
 import {
   bot,
@@ -96,6 +96,7 @@ export function openBots(path: string) {
           saved.some((b) => reviewsArchitecture(b.job) || b.picture === "shell")
         )
           raiseFormat(db, 8);
+        if (saved.some((b) => b.job === leadJob)) raiseFormat(db, 10);
         saved.forEach(write);
       });
     },

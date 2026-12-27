@@ -1,7 +1,7 @@
 import { Undo2 } from "lucide-react";
 import { useState } from "react";
 import { formatExcess } from "../../shared/bots.ts";
-import { chatJob } from "../../shared/chat.ts";
+import { chatJob, chatJobs, leadJob } from "../../shared/chat.ts";
 import { defaultFormat, designs, formatOf } from "../../shared/designs.ts";
 import { pictures, nameLimit, type Bot } from "../../shared/schema/bots.ts";
 import { instructionLimit } from "../../shared/schema/launch.ts";
@@ -64,7 +64,8 @@ export function BotForm({
   const [createsIssues, setCreatesIssues] = useState(!!bot?.createsIssues);
   const [format, setFormat] = useState(() => formatOf(bot ?? {}));
   const postable = canPost(job);
-  const chats = job === chatJob;
+  const chats = chatJobs.includes(job);
+  const creates = job === chatJob;
   const commenting = useCommenter(project.id, postable);
   const choice = useAgentChoice({
     tools,
@@ -115,7 +116,7 @@ export function BotForm({
           settings,
           instructions,
           comments: postable && posting,
-          createsIssues: (chats && createsIssues) || undefined,
+          createsIssues: (creates && createsIssues) || undefined,
           format: designs(job) && drawn !== defaultFormat ? drawn : undefined,
         },
       ],
@@ -172,7 +173,7 @@ export function BotForm({
             {posting && <CommenterNote {...commenting} />}
           </>
         )}
-        {chats && project.tasks.tracker === "github" && (
+        {creates && project.tasks.tracker === "github" && (
           <>
             <label className="related-option">
               <input
@@ -232,8 +233,9 @@ export function BotForm({
         )}
         {chats && (
           <small className="mb-3">
-            Say what its conversations are for. It has one at a time in each
-            project.
+            {job === leadJob
+              ? "Say what matters most in this project. Only one teammate at a time leads the work of a project."
+              : "Say what its conversations are for. It has one at a time in each project."}
           </small>
         )}
         <p className="muted empty:hidden">

@@ -36,6 +36,7 @@ export const folders: SampleFolder[] = [
   { id: work + "/garden/plots" },
   { id: work + "/garden-paths", git: true, main: work + "/garden" },
   clone("notes", notes),
+  clone("plants"),
   clone("recipes"),
   // It is only on this Mac, so Ducky refuses it.
   { id: work + "/scratch", git: true },

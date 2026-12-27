@@ -56,7 +56,11 @@ export function tools(page) {
   const preview = dialog.locator("pre");
   const board = map.locator(".board");
   const card = (text) =>
-    board.locator(":scope > div > div").filter({ hasText: text });
+    board
+      .locator(":scope > div > div")
+      .filter({ hasText: text })
+      // The card of a plan names the tasks of its steps.
+      .filter({ hasNotText: /^Plan / });
 
   // Opens the board of a project from the menu. The demo keeps what a proof changed.
   async function attention(project) {

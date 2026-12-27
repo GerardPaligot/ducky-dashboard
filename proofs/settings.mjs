@@ -58,6 +58,7 @@ await proveDemo(async (demo) => {
   // Without a project, there is nothing to follow.
   await removed("Notes");
   await removed("Recipes");
+  await removed("Plants");
   await map.getByText("There is no project in Ducky.").waitFor();
   await button("Overview").click();
   await map.getByText("No agents to display.").waitFor();

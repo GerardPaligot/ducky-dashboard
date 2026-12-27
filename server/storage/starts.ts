@@ -4,6 +4,7 @@ import { z } from "zod";
 import { assignment, type NextSteps } from "../../shared/schema/launch.ts";
 import { plan, type Plan, type PlanState } from "../../shared/schema/plans.ts";
 import { publication } from "../../shared/schema/publish.ts";
+import { roadmap, type Roadmap } from "../../shared/schema/roadmaps.ts";
 import { run, type Run, type StepId } from "../../shared/schema/workflows.ts";
 import { canShare, restoredReason, triggers } from "../../shared/workflows.ts";
 import { setPaused } from "./plans.ts";
@@ -48,6 +49,40 @@ const plansOf = (db: DatabaseSync): Plan[] =>
         .prepare("SELECT record FROM plans")
         .all()
         .map((row) => plan.parse(recordOf(row)));
+
+const roadmapsOf = (db: DatabaseSync): Roadmap[] =>
+  !has(db, "roadmaps")
+    ? []
+    : db
+        .prepare("SELECT record FROM roadmaps")
+        .all()
+        .map((row) => roadmap.parse(recordOf(row)))
+        .filter(({ state }) => state.kind !== "refused");
+
+// The plans of the leads say what the owner approved, stopped or tried again since the
+// copy, so the later ones take the place of those in the copy.
+function takeRoadmaps(db: DatabaseSync, theirs: DatabaseSync) {
+  if (!has(db, "roadmaps")) return;
+  // A release that does not know them started none of their steps.
+  if (!has(theirs, "roadmaps")) return;
+  const rows = theirs
+    .prepare("SELECT id, record FROM roadmaps ORDER BY rowid")
+    .all();
+  const linked = db
+    .prepare("SELECT id FROM projects")
+    .all()
+    .map((p) => p.id);
+  db.exec("DELETE FROM roadmaps");
+  const add = db.prepare("INSERT INTO roadmaps VALUES (?,?)");
+  let lost = false;
+  for (const row of rows) {
+    const { projectId, state } = roadmap.parse(recordOf(row));
+    // Its project was added after the copy, so no page can show its plan.
+    if (linked.includes(projectId)) add.run(row.id, row.record);
+    else lost ||= state.kind === "running";
+  }
+  return lost;
+}
 
 const setState = (db: DatabaseSync, id: string, state: PlanState) =>
   db
@@ -130,7 +165,12 @@ function holdRuns(db: DatabaseSync, runs: Run[]) {
 function hold(db: DatabaseSync) {
   const runs = liveRuns(db);
   holdRuns(db, runs);
-  if (runs.length || plansOf(db).length) pause(db);
+  if (
+    runs.length ||
+    plansOf(db).length ||
+    roadmapsOf(db).some((r) => r.state.kind === "running")
+  )
+    pause(db);
 }
 
 const idsOf = (
@@ -162,9 +202,15 @@ function compare(db: DatabaseSync, theirs: DatabaseSync, tried: boolean) {
   };
   const runs = liveRuns(db);
   const plans = plansOf(db);
+  const lost = !tried && takeRoadmaps(db, theirs);
+  const launches = roadmapsOf(db).flatMap(({ message, steps }) => [
+    ...steps.map((s) => s.launch),
+    ...(message ? [message.launch] : []),
+  ]);
   const steps = [
     ...runs.map(({ id, next }) => idsOf(id, next)),
     ...plans.map(({ id, request }) => idsOf(id, request.workflow)),
+    ...launches.map((l) => idsOf(l.requestId, l.workflow)),
   ].flat();
   // Of the other launches, an older release may not know the job or the project.
   const projects = db
@@ -219,6 +265,17 @@ function compare(db: DatabaseSync, theirs: DatabaseSync, tried: boolean) {
           "Ducky was restored from a copy. The database that it replaced did not have this plan any more, so it does not start by itself.",
       });
   }
+  // Their approved steps came with the plan, so the whole run is theirs.
+  for (const { requestId, workflow } of launches) {
+    const since =
+      workflow &&
+      proofOf(db, "assignments", requestId) &&
+      find("workflowRuns", requestId);
+    if (since)
+      db.prepare(
+        "INSERT INTO workflowRuns VALUES (?,?) ON CONFLICT DO NOTHING",
+      ).run(requestId, JSON.stringify(run.parse(since)));
+  }
   if (tried) return;
   // The owner may have turned a workflow off to stop its messages.
   if (has(db, "workflows"))
@@ -230,7 +287,7 @@ function compare(db: DatabaseSync, theirs: DatabaseSync, tried: boolean) {
       db.prepare(
         "UPDATE workflows SET record=json_set(record, '$.on', json('false')) WHERE sourceId=?",
       ).run(sourceId);
-  if (unknown.length) {
+  if (unknown.length || lost) {
     holdRuns(db, unknown);
     pause(db);
   } else if (has(db, "plansPaused")) {

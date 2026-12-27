@@ -35,6 +35,8 @@ export const task = z.object({
   author: text.optional(),
   due: text.optional(),
   completed: z.boolean().optional(),
+  // Changes with its title and its description. Only a read of this task alone has it.
+  digest: text.optional(),
   // An issue that was closed for another reason, such as "not planned".
   abandoned: z.boolean().optional(),
 });

@@ -5,6 +5,7 @@ import {
 } from "node:http";
 import { admit, signedIn } from "./access.ts";
 import { compress, type Content } from "./compress.ts";
+import { type AddressInfo } from "node:net";
 import { createContext } from "./context.ts";
 import { readPage } from "./files.ts";
 import { unconfirmed } from "./messages.ts";
@@ -28,7 +29,11 @@ const headers = new Map([
 // `local` serves this computer without a login. `remote` serves paired devices
 // at the public origin.
 export function createDucky(services: Services, publicOrigin?: string) {
-  const ducky = createContext(services, publicOrigin);
+  const ducky = createContext(
+    services,
+    publicOrigin,
+    () => "http://127.0.0.1:" + (local.address() as AddressInfo).port,
+  );
   const routes = Object.values(features).flatMap((open) => open(ducky));
   const serve = async (
     req: IncomingMessage,
@@ -51,10 +56,11 @@ export function createDucky(services: Services, publicOrigin?: string) {
         publicOrigin,
         csrf: ducky.csrf,
         findDevice: ducky.devices.find,
+        findLead: ducky.findLead,
         routes,
       });
       if ("status" in admitted) return await json(admitted);
-      const { url, route, params, device, value } = admitted;
+      const { url, route, params, device, lead, value } = admitted;
       if (!route) {
         const file = await readPage(url.pathname);
         if (!file) return await json(refuse(404, "Not found."));
@@ -77,6 +83,7 @@ export function createDucky(services: Services, publicOrigin?: string) {
         query: url.searchParams,
         value,
         device,
+        lead,
         userAgent: req.headers["user-agent"],
         remember: (token) => res.setHeader("Set-Cookie", signedIn(token)),
       };

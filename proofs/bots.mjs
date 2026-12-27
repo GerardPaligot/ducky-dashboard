@@ -46,6 +46,7 @@ await proveDemo(async (demo) => {
     "Tester",
     "Assistant",
     "Release planner",
+    "Chief of Staff",
   ]);
   await map.getByText(/without memory of the others/).waitFor();
   const implementer = rows.filter({ hasText: "Implement a task" }).first();

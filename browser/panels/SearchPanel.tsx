@@ -24,7 +24,12 @@ function SearchPanel() {
       .filter((e) => matches(key(e) + " " + e.value.title))
       .map((e) => ({
         id: key(e),
-        label: e.kind === "PR" ? label(e, shown) : e.kind,
+        label:
+          e.kind === "PR"
+            ? label(e, shown)
+            : e.kind === "Roadmap"
+              ? "Plan"
+              : e.kind,
         title: e.value.title,
         choose: () => open(e),
       })),

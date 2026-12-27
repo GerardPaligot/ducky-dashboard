@@ -1,5 +1,7 @@
 # A planned start
 
+The waiting steps of an approved [plan of a Chief of Staff](roadmaps.md) start in the same way, from point 2 on.
+
 1. `POST /api/plans` checks the request like a [launch](launch.md) and stores it with one condition in the table `plans`.
 2. Every minute, before the snapshot of the watch, `server/plans.ts` checks each plan. The answer is wait, stop with a reason, or start. A source that fails means wait. Any other doubt means stop.
 3. `completed` in each orchestrator says whether an agent ended its turn by itself. Paseo reports a stopped agent as finished, so `server/orchestrators/timeline.ts` looks for the metrics that Paseo adds only to a completed turn.

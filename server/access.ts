@@ -9,7 +9,13 @@ export type Access =
   // Only a paired device, because the route is about that device.
   | { only: "device" }
   // Only a device that is not paired yet, so it has no cookie and no token.
-  | { only: "newcomer" };
+  | { only: "newcomer" }
+  // Only the conversation that leads a project, on this Mac. Its key takes the place of
+  // the page token, and opens nothing else.
+  | { only: "lead" };
+
+// The project of the conversation that a key belongs to.
+export type Lead = { chatId: string; projectId: string };
 
 // The __Host- prefix stops other sites on the same domain from setting it.
 const deviceCookie = "__Host-ducky";
@@ -32,6 +38,8 @@ export interface Gate {
   csrf: string;
   // The ID of the paired device that has this token.
   findDevice(token: string): string | undefined;
+  // The conversation that has this key.
+  findLead(key: string): Lead | undefined;
   routes: Route[];
 }
 
@@ -41,6 +49,7 @@ export interface Admitted {
   route?: Route;
   params: Record<string, string>;
   device?: { id: string; token: string };
+  lead?: Lead;
   value: unknown;
 }
 
@@ -55,7 +64,7 @@ const longestFromNewcomer = 131_072;
 // Every check of a request happens here, before its route runs.
 export async function admit(
   req: IncomingMessage,
-  { publicOrigin, csrf, findDevice, routes }: Gate,
+  { publicOrigin, csrf, findDevice, findLead, routes }: Gate,
 ): Promise<Admitted | Answer> {
   const origin = publicOrigin ?? "http://127.0.0.1:" + req.socket.localPort;
   if (
@@ -85,15 +94,32 @@ export async function admit(
       device = { id, token };
     }
     if (access?.only === "mac") return refuse(403, access.refusal);
+    if (access?.only === "lead")
+      return refuse(403, "This address only works on your Mac.");
   }
-  const exists = publicOrigin || !access || access.only === "mac";
+  const key = /^Bearer (\S+)$/i.exec(req.headers.authorization ?? "")?.[1];
+  const leads = access?.only === "lead";
+  // Whatever else the request has, such as the page token.
+  if (key && !leads)
+    return refuse(
+      403,
+      "This key can only read its project and send a plan. Only the owner can do the rest, on the page.",
+    );
+  const lead = leads && key ? findLead(key) : undefined;
+  if (leads && !lead)
+    return refuse(
+      401,
+      "This key is not valid any more. The owner can start a new conversation on the page of the project.",
+    );
+  const exists = publicOrigin || !access || access.only === "mac" || leads;
   const { route, params = {} } = (exists && match) || {};
   if (req.method !== "GET" && !route) return refuse(405, "Method not allowed.");
   if (route?.method !== "POST")
-    return { url, route, params, device, value: undefined };
+    return { url, route, params, device, lead, value: undefined };
   if (
-    req.headers.origin !== origin ||
-    (access?.only !== "newcomer" && req.headers["x-ducky-token"] !== csrf)
+    !lead &&
+    (req.headers.origin !== origin ||
+      (access?.only !== "newcomer" && req.headers["x-ducky-token"] !== csrf))
   )
     return refuse(403, "Refresh the dashboard and try again.");
   if (req.headers["content-type"]?.split(";")[0] !== "application/json")
@@ -107,7 +133,7 @@ export async function admit(
     if (body.length > longest) return refuse(413, "Shorten the instruction.");
   }
   try {
-    return { url, route, params, device, value: JSON.parse(body) };
+    return { url, route, params, device, lead, value: JSON.parse(body) };
   } catch {
     return refuse(400, "Invalid JSON.");
   }

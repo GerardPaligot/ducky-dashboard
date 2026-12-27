@@ -1,0 +1,448 @@
+import assert from "node:assert/strict";
+import { roadmapRequest } from "../shared/schema/roadmaps.ts";
+import { bot } from "./lib/bots.mjs";
+import { prove, proveDemo } from "./lib/demo.mjs";
+import { later, pairedDevice } from "./lib/page.mjs";
+import { answerProject } from "./lib/server.mjs";
+
+const theme = (page, name) =>
+  page.evaluate((value) => {
+    document.documentElement.dataset.theme = value;
+  }, name);
+
+const planTools = ({ page, map, dialog, narrow, wide, fits, shot }) => {
+  const card = (name) => map.getByRole("region", { name, exact: true });
+  return {
+    card,
+    toApprove: card("Plan to approve"),
+    atWork: card("Plan at work"),
+    // The numbered steps, not the lists in them.
+    stepsOf: (plan) => plan.locator(".panel > ol > li"),
+    says: (text) => dialog.getByText(text).first().waitFor(),
+    toast: async (text) => {
+      const notice = page.locator(".toast").getByText(text);
+      await notice.waitFor();
+      await later(notice, { state: "hidden", within: 15000 });
+    },
+    // Only with the keyboard, once the page can take it.
+    async enter(target) {
+      await target.click({ trial: true });
+      await target.focus();
+      await page.keyboard.press("Enter");
+    },
+    async views(title, area, top = area) {
+      await top.scrollIntoViewIfNeeded();
+      await shot(title + "-dark");
+      await theme(page, "light");
+      await shot(title + "-light");
+      await theme(page, "dark");
+      await narrow();
+      await top.scrollIntoViewIfNeeded();
+      assert(await fits(area), title);
+      await shot(title + "-phone");
+      await wide();
+    },
+  };
+};
+
+// Reads, changes, approves, refuses and stops a plan, once on a computer and once on a
+// phone. The demo starts no agent.
+await proveDemo(async (demo) => {
+  const { page, base, map, nav, dialog, button, narrow, wide, fits, shot } =
+    demo;
+  const { tabs, preview } = demo;
+  const { card, toApprove, atWork, stepsOf, says, toast, enter, views } =
+    planTools(demo);
+  const project = async (id) => {
+    await page.goto("about:blank");
+    await page.goto(base + "/?demo#projects/" + id);
+    await map.locator(".roadmap").first().waitFor();
+  };
+  const inPlan = (plan, name) =>
+    plan.getByRole("button", { name, exact: true });
+  const focused = (target) => target.and(page.locator(":focus")).waitFor();
+
+  // The card says who, when and why, and what only the owner can do.
+  await project("browser");
+  for (const text of [
+    "Chief of Staff proposes this plan. Nothing starts before you approve it.",
+    "Step 2 waits until you merge the pull request of step 1. Only you can merge.",
+    "Starts at once",
+    "Starts when the pull request of step 1 is merged",
+    "Starts when the agent of step 1 finishes",
+    "It reads the rules that the first step changes.",
+    "The text of the task is different.",
+    "Ducky sends it when you approve, and never later.",
+  ])
+    await toApprove.getByText(text).waitFor();
+  await views("proposed", map, toApprove);
+
+  // It is also in what needs the owner, which leads back to it.
+  await tabs.getByRole("button", { name: /^Attention/ }).click();
+  const asked = map.locator(".board button").filter({ hasText: "Plan to app" });
+  await asked.getByText("Plan with 3 steps").waitFor();
+  await shot("attention-dark");
+  await asked.click();
+  await focused(toApprove);
+  await nav.getByRole("button", { name: "Overview", exact: true }).click();
+  await page.keyboard.press("Control+k");
+  await dialog.getByLabel("Search").fill("Plan with 3 steps");
+  await page.keyboard.press("Enter");
+  await toApprove.waitFor();
+
+  for (const [size, resize] of [
+    ["wide", wide],
+    ["phone", narrow],
+  ]) {
+    await project("browser");
+    await resize();
+
+    // The whole prompt of each step.
+    await enter(inPlan(toApprove, "Read the prompts"));
+    await says("Step 1 · Update tracker blocking rules");
+    assert.equal(await preview.count(), 4);
+    assert.match(await preview.first().innerText(), /Keep the format of the/);
+    assert(await fits(dialog));
+    await shot("prompts-" + size);
+    await page.keyboard.press("Escape");
+    await focused(inPlan(toApprove, "Read the prompts"));
+
+    // Another teammate, direction and wait, and a step less.
+    await enter(inPlan(toApprove, "Change"));
+    const third = dialog.getByRole("group", { name: /^Step 3 ·/ });
+    assert(await button("Save changes").isDisabled());
+    await third.getByLabel("Teammate").selectOption({
+      label: "Second opinion · Implement a task",
+    });
+    await third.getByLabel("Direction (optional)").fill("Reuse the dialog.");
+    await third.getByLabel("Until").selectOption("merged");
+    assert(await fits(dialog));
+    await third.scrollIntoViewIfNeeded();
+    await shot("change-" + size);
+    // It would be a circle, so the first step can wait for nothing.
+    const first = dialog.getByRole("group", { name: /^Step 1 ·/ });
+    assert.equal(
+      await first.getByRole("button", { name: /^Wait for a step/ }).count(),
+      0,
+    );
+    await enter(button("Remove step 2"));
+    await says("“Audit background sync retries” is removed.");
+    await dialog.getByLabel(/^Send the message to/).uncheck();
+    await enter(button("Save changes"));
+    await dialog.waitFor({ state: "hidden" });
+    await toast("Plan changed. It waits for your approval.");
+    assert.equal(await stepsOf(toApprove).count(), 2);
+    await stepsOf(toApprove).last().getByText("Second opinion").waitFor();
+    await stepsOf(toApprove).last().getByText("Reuse the dialog.").waitFor();
+    assert.equal(await toApprove.getByText("Message to").count(), 0);
+
+    // One approval starts what can start.
+    await enter(inPlan(toApprove, "Approve"));
+    await toast("Plan approved. Ducky starts its steps.");
+    await focused(atWork);
+    await stepsOf(atWork).first().getByText("At work").waitFor();
+    await stepsOf(atWork).last().getByText("Waiting").waitFor();
+    assert(await fits(map));
+    await shot("approved-" + size);
+
+    // The owner merges, then the next step starts.
+    await inPlan(atWork, "Simulate: work goes on").click();
+    await stepsOf(atWork).first().getByText("Ready to merge").waitFor();
+    await stepsOf(atWork).last().getByText("Waiting").waitFor();
+    await stepsOf(atWork).first().getByRole("button", { name: /^#/ }).waitFor();
+    await inPlan(atWork, "Simulate: work goes on").click();
+    await stepsOf(atWork).first().getByText("Done").waitFor();
+    await stepsOf(atWork).last().getByText("At work").waitFor();
+
+    // A stop leaves the agent at work, with a link to it.
+    await enter(inPlan(atWork, "Stop the plan"));
+    await says("1 agent works now. It goes on");
+    await shot("stop-" + size);
+    await enter(button("Stop the plan").last());
+    await toast("Plan stopped. Nothing new starts.");
+    const ended = card("Stopped plan");
+    await ended.getByText("1 agent still works").waitFor();
+    assert(await fits(map));
+    await shot("stopped-" + size);
+    await ended
+      .getByRole("list", { name: "Agents that still work" })
+      .getByRole("button")
+      .click();
+    await button("Stop").waitFor();
+    await page.keyboard.press("Escape");
+    await enter(inPlan(ended, "Dismiss"));
+    await toast("Plan removed from this page");
+    assert.equal(await map.locator(".roadmap").count(), 0);
+
+    // A refusal starts nothing, and keeps the reason.
+    await project("browser");
+    await enter(inPlan(toApprove, "Refuse"));
+    await dialog.getByLabel("Reason (optional)").fill("The release is first.");
+    assert(await fits(dialog));
+    await shot("refuse-" + size);
+    await enter(button("Refuse plan"));
+    await toast("Plan refused. Nothing started.");
+    await card("Refused plan").getByText("“The release is first.”").waitFor();
+    await shot("refused-" + size);
+
+    // A plan that runs, until its last merge.
+    await project("plants");
+    await atWork.getByText("1 of 5 done").waitFor();
+    await atWork
+      .getByText(
+        "Step 4 and step 5 wait until you merge the pull request of step 2 and step 3.",
+      )
+      .waitFor();
+    assert(await fits(map));
+    await shot("running-" + size);
+    await stepsOf(atWork)
+      .nth(1)
+      .getByRole("button", { name: /^Merge/ })
+      .click();
+    await button("Close").click();
+    for (let left = 7; left > 0; left--)
+      await inPlan(atWork, "Simulate: work goes on")
+        .click({ timeout: 500 })
+        .catch(() => {});
+    await card("Finished plan").waitFor();
+
+    // A step that needs the owner. Only what waits for it is held.
+    await project("recipes");
+    const stuck = stepsOf(atWork).nth(2);
+    await stuck.getByText("Needs you").waitFor();
+    await stuck.getByText("Choose a Claude account").waitFor();
+    assert(await fits(map));
+    await atWork.scrollIntoViewIfNeeded();
+    await shot("stuck-" + size);
+    const name = "Scale a recipe for more people";
+    await enter(inPlan(atWork, "Try again: " + name));
+    await says("This starts a new agent with the prompt that you approved.");
+    await shot("retry-" + size);
+    await enter(dialog.getByRole("button", { name: "Try again" }));
+    await toast("Ducky starts this step again");
+    await stuck.getByText("At work").waitFor();
+    await project("recipes");
+    await enter(inPlan(atWork, "Leave out: " + name));
+    await says(
+      "These steps then start without its work, once the rest that they wait for is done:",
+    );
+    await dialog.getByText("Show the steps in large letters").waitFor();
+    assert(await fits(dialog));
+    await shot("leave-" + size);
+    await enter(button("Leave it out"));
+    await toast("Step left out");
+    await stuck.getByText("Left out").waitFor();
+    await stepsOf(atWork).last().getByText("At work").waitFor();
+    await wide();
+  }
+});
+
+// The teammate that leads the work. Only a conversation that Ducky starts can be its own.
+await proveDemo(async (demo) => {
+  const { page, base, map, tabs, dialog, button, field, shot, narrow, wide } =
+    demo;
+  const { fits } = demo;
+  const { says, toast } = planTools(demo);
+  await page.goto(base + "/?demo#projects/notes");
+  await tabs.getByText("Bots").click();
+  await button("New bot").click();
+  await field("Job").selectOption("project-lead");
+  assert.equal(await dialog.getByLabel("Name").inputValue(), "Chief of Staff");
+  assert.match(
+    await dialog.getByLabel(/^Instructions of this bot/).inputValue(),
+    /^You help the owner to decide what to do next/,
+  );
+  assert.equal(await dialog.getByLabel("Can create issues").count(), 0);
+  await shot("lead-form");
+  await button("Create bot").click();
+  await dialog.waitFor({ state: "hidden" });
+  const talks = map.getByRole("group", { name: "Conversations" });
+  await talks.getByRole("button", { name: /^Chief of Staff/ }).click();
+  await says("so you cannot link an existing one to this teammate.");
+  assert.equal(await button("Link an existing one").count(), 0);
+  await narrow();
+  assert(await fits(dialog));
+  await shot("lead-choice-phone");
+  await wide();
+  await button("Start a conversation").click();
+  await says("only to read the state of this project and to propose a plan");
+  assert.match(
+    await dialog.locator("pre").last().textContent(),
+    /<key of this conversation>/,
+  );
+  await shot("lead-start");
+  await button("Start conversation").click();
+  await toast("Conversation started");
+  await button("Change the conversation with Chief of Staff").click();
+  assert.deepEqual(await talks.locator(".menu button").allInnerTexts(), [
+    "Start a new one",
+    "Unlink",
+  ]);
+});
+
+// What the demo does not have: another device was faster, a version that changed, a new
+// version of a plan that runs, and an answer that never came.
+await prove(async (proof) => {
+  const { page, base, map, dialog, button, shot, narrow, wide, fits } = proof;
+  const { card, toApprove, atWork, stepsOf, says, views } = planTools(proof);
+  const { synthetic, projectId } = await answerProject(page);
+  const lead = bot("p1", "Chief of Staff", { job: "project-lead" });
+  synthetic.bots.push(lead);
+  const [builder] = synthetic.bots;
+  const step = (key, title, more) => ({
+    ...{ key, title, taskId: "123", url: "", botId: builder.id },
+    ...{ direction: "", reason: "It comes first.", after: [], changes: [] },
+    ...{ state: { kind: "waiting" }, launchId: crypto.randomUUID() },
+    ...more,
+  });
+  const plan = (state, steps, more) => ({
+    ...{ id: crypto.randomUUID(), projectId, state, steps, version: "one" },
+    createdAt: new Date().toISOString(),
+    ...more,
+  });
+  const at = new Date().toISOString();
+  const requests = [];
+  const answers = [];
+  await page.route("**/api/roadmaps", async (route) => {
+    requests.push(roadmapRequest.parse(route.request().postDataJSON()));
+    const answer = answers.shift();
+    return answer ? route.fulfill(await answer()) : route.abort();
+  });
+  const visit = async (hash = "#projects/" + projectId, origin = base) => {
+    await page.goto("about:blank");
+    await page.goto(origin + "/" + hash);
+    await map.locator(".roadmap").first().waitFor();
+  };
+
+  // A notification leads to the card.
+  const first = plan({ kind: "proposed" }, [
+    step("a", "Example task"),
+    step("b", "Second task", { after: [{ step: "a", until: "merged" }] }),
+  ]);
+  synthetic.roadmaps = [first];
+  await visit("#open/Roadmap:" + first.id);
+  await toApprove.and(page.locator(":focus")).waitFor();
+  assert.equal(new URL(page.url()).hash, "#projects/" + projectId);
+
+  // Two clicks send one request. Nobody answers, so the owner looks first.
+  const approve = toApprove.getByRole("button", { name: "Approve" });
+  await approve.dblclick();
+  await page.getByText("Look at the plan before you try again.").waitFor();
+  assert.deepEqual(requests, [
+    { type: "approve", id: first.id, version: "one" },
+  ]);
+
+  // The task changed meanwhile. The old version is refused, and the card shows the new one.
+  const { steps } = first;
+  answers.push(() => {
+    synthetic.roadmaps = [
+      {
+        ...first,
+        version: "two",
+        steps: [
+          { ...steps[0], changes: ["The title of the task is different."] },
+          { ...steps[1], problem: "This task is already completed." },
+        ],
+        message: {
+          ...{ agentId: "gone", title: "Old agent", text: "Go on." },
+          ...{ reason: "It waits.", problem: "This agent works again." },
+          state: { kind: "waiting" },
+        },
+      },
+    ];
+    return {
+      status: 409,
+      json: { error: "This plan changed. Look at the new version." },
+    };
+  });
+  await approve.click();
+  await page.getByText("This plan changed. Look at the new version.").waitFor();
+  await toApprove.getByText("The title of the task is different.").waitFor();
+  await toApprove.getByText("This task is already completed.").waitFor();
+  await toApprove
+    .getByText("Change or remove step 2 and the message first.")
+    .waitFor();
+  assert(await approve.isDisabled());
+  await views("changed", map, toApprove);
+
+  // The prompts are prepared again, so they can be newer than the card.
+  await page.route("**/api/roadmaps/*/prompts", (route) =>
+    route.fulfill({
+      json: {
+        version: "three",
+        steps: [{ key: "a", prompts: [{ title: "Start", prompt: "Do it." }] }],
+      },
+    }),
+  );
+  await toApprove.getByRole("button", { name: "Read the prompts" }).click();
+  await says("The plan changed since its card showed it.");
+  await says("This step is not in the new version.");
+  await shot("prompts-newer");
+  await page.keyboard.press("Escape");
+
+  // A form that is older than the plan cannot be saved.
+  await toApprove.getByRole("button", { name: "Change" }).click();
+  await button("Remove step 2").click();
+  assert(await button("Save changes").isEnabled());
+  synthetic.roadmaps = [{ ...first, version: "four" }];
+  await later(dialog.getByText("This plan changed while this form was open."), {
+    within: 20000,
+  });
+  assert(await button("Save changes").isDisabled());
+  await page.keyboard.press("Escape");
+
+  // A new version of a plan that runs, on a paired phone.
+  const working = step("a", "Example task", { state: { kind: "working" } });
+  const running = plan({ kind: "running", at }, [
+    working,
+    step("b", "Second task", { after: [{ step: "a", until: "merged" }] }),
+  ]);
+  const revised = plan({ kind: "proposed", revises: running.id }, [
+    step("c", "Third task", { after: [{ step: "a", until: "finished" }] }),
+  ]);
+  synthetic.roadmaps = [running, revised];
+  synthetic.plans = { paused: true, list: [] };
+  synthetic.agents[1].launchId = working.launchId;
+  await narrow();
+  await visit(undefined, await pairedDevice(page, base));
+  const next = card("New version of the plan");
+  await next.getByText("The plan goes on as it is until you").waitFor();
+  await next.getByText("the agent of “Example task” finishes").waitFor();
+  await next.getByText("Planned starts are paused").waitFor();
+  assert.equal(await map.locator(".roadmap").count(), 2);
+  assert(await fits(map));
+  await shot("revised-phone");
+  await atWork.getByRole("button", { name: "Agent of Example task" }).waitFor();
+  answers.push(() => {
+    synthetic.roadmaps = [
+      { ...running, steps: [working, { ...revised.steps[0] }] },
+    ];
+    return { json: { ok: true } };
+  });
+  await next.getByRole("button", { name: "Approve" }).click();
+  await page
+    .getByText("Plan approved. Planned starts are paused now.")
+    .waitFor();
+  await stepsOf(atWork).last().getByText("Third task").waitFor();
+  assert.equal(await map.locator(".roadmap").count(), 1);
+
+  // A start that nobody confirmed can be double, so the dialog says where to look.
+  const unsure = step("a", "Example task", {
+    state: { kind: "unconfirmed", reason: "Paseo gave no answer." },
+  });
+  synthetic.roadmaps = [{ ...running, steps: [unsure] }];
+  await wide();
+  await visit();
+  await atWork.getByRole("button", { name: "Try again: Example task" }).click();
+  await says("An agent may be running already.");
+  await shot("unconfirmed");
+  answers.push(() => ({
+    status: 409,
+    json: { error: "This step does not need you any more." },
+  }));
+  await dialog.getByRole("button", { name: "Try again" }).click();
+  await says("This step does not need you any more.");
+  assert.deepEqual(requests.at(-1), {
+    ...{ type: "retry", id: running.id, launchId: unsure.launchId },
+  });
+});
