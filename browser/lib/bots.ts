@@ -23,7 +23,7 @@ function botsAfter(bots: Bot[], request: BotRequest) {
     case "delete":
       return bots.map((b) => (b.id === request.id ? deletedBot(b) : b));
     case "keep":
-      return keptBots(bots, request.ids);
+      return keptBots(bots, request);
   }
 }
 

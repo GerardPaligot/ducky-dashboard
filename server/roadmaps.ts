@@ -20,7 +20,7 @@ import {
   type ApprovedLaunch,
   type LaunchRequest,
 } from "../shared/schema/launch.ts";
-import { kindOf } from "../shared/schema/kinds.ts";
+import { hasUse, kindFor, kindOf } from "../shared/schema/kinds.ts";
 import { profileOf, type ProfileId } from "../shared/schema/profiles.ts";
 import {
   roadmap as schema,
@@ -120,6 +120,15 @@ const wantedOf = (
   ...{ key, taskId, botId, direction, reason, after },
   use: teammate === botId ? launch.profile : undefined,
 });
+
+// Whether a step goes on with a use that its teammate had before bots got a kind. No other
+// step can get it.
+const keepsOldUse = (bot: Bot, { use }: ProposedStep, known?: Step) =>
+  !!use &&
+  !hasUse(bot.kind, use) &&
+  kindFor(use) === bot.kind &&
+  known?.botId === bot.id &&
+  known.launch.profile === use;
 
 type Waiting = Pick<ProposedStep, "key" | "after">;
 
@@ -274,8 +283,16 @@ export function createRoadmaps(
     );
 
   // Everything that the launch form also checks. A failed read is no answer.
-  async function check(value: ApprovedLaunch, catalog: Catalog) {
-    const { status, body } = await start(value, catalog, { check: true });
+  async function check(
+    value: ApprovedLaunch,
+    catalog: Catalog,
+    // Its bot was compared already.
+    approvedBot?: boolean,
+  ) {
+    const { status, body } = await start(value, catalog, {
+      check: true,
+      approvedBot,
+    });
     const error = "error" in body ? body.error : undefined;
     if (status === 502) throw new Unread(error);
     return error;
@@ -439,7 +456,8 @@ export function createRoadmaps(
     const bot = botsOf(bots.list(), project.sourceId).find(
       (b) => b.id === botId,
     );
-    const use = bot && stepUse(bot.kind, wanted.use);
+    const old = !!bot && keepsOldUse(bot, wanted, known);
+    const use = old ? wanted.use : bot && stepUse(bot.kind, wanted.use);
     const launch =
       bot && use
         ? launchFor(wanted, bot, use, ground, known?.launch)
@@ -454,7 +472,7 @@ export function createRoadmaps(
           ? `What ${bot.name} does cannot be planned.`
           : undefined) ??
       // First whether the task is of this project, so that nothing says what else is.
-      (await check(launch, catalog)) ??
+      (await check(launch, catalog, old)) ??
       takenBy(taskId, ground, own);
     const step: Step = {
       ...{ key, taskId, botId, direction, reason, after, launch, problem },
@@ -743,9 +761,10 @@ export function createRoadmaps(
       return known ? [{ ...wantedOf(known, step.botId), ...step }] : [];
     });
     if (wanted.length < steps.length) return refuse(409, changed);
+    const team = bots.list();
     // A page from before an update can ask for what this teammate does not do.
     const lacks = steps.find(({ key, botId, use }) => {
-      const bot = bots.list().find((b) => b.id === botId);
+      const bot = team.find((b) => b.id === botId);
       const known = value.steps.find((s) => s.key === key)!;
       return (
         use &&
@@ -755,7 +774,7 @@ export function createRoadmaps(
       );
     });
     if (lacks) return refuse(409, changed);
-    const [problem] = misshaped(wanted, fixedIn(revisedBy(value)), bots.list());
+    const [problem] = misshaped(wanted, fixedIn(revisedBy(value)), team);
     if (problem) {
       const step = value.steps.find((s) => s.key === problem.step);
       return refuse(

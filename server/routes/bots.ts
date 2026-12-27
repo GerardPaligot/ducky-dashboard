@@ -24,7 +24,7 @@ export const bots: Routes = (ducky) => [
         return ok();
       }
       if (request.type === "keep") {
-        bots.keep(request.ids);
+        bots.keep(request);
         return ok();
       }
       const enabled = projects.enabled();

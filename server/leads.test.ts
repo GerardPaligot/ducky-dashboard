@@ -154,9 +154,14 @@ test("The state says what it holds, when it was read and what is missing", async
   );
   assert.deepEqual(
     body.agents.map((a: Record<string, unknown>) => [
-      ...[a.id, a.state, a.teammate, a.taskIds],
+      ...[a.id, a.state, a.teammate, a.does, a.taskIds],
     ]),
-    [[w.agent(request.requestId), "running", "Bot 1", [task(1)]]],
+    [
+      [
+        ...[w.agent(request.requestId), "running", "Bot 1"],
+        ...["Write the code", [task(1)]],
+      ],
+    ],
   );
   assert.deepEqual(body.places, {
     ...{ paused: false, free: 3, stepsThatYouCanAdd: 30 },
@@ -170,6 +175,25 @@ test("The state says what it holds, when it was read and what is missing", async
     later.notRead.some((n: string) => n.startsWith("Orca did not answer")),
   );
   assert.equal(later.places.free, "unknown");
+});
+
+test("The state says what each teammate does in a step and in a planned agent", async (t) => {
+  const l = await leadWorld(t);
+  await l.propose([step(1), step(2, { use: "investigator" })]);
+  const { requestId } = await l.busy(3);
+  await l.w.observe();
+  await l.ok("plans", {
+    type: "create",
+    request: { ...l.w.approved({ taskId: task(4) }), workflow: undefined },
+    condition: { type: "agent", id: l.w.agent(requestId) },
+  });
+  const { body } = await l.ask("GET");
+  const work = ({ use, does }: { use: string; does: string }) => [use, does];
+  assert.deepEqual(body.proposal.steps.map(work), [
+    ["auto", "Write the code"],
+    ["investigator", "Find a cause"],
+  ]);
+  assert.deepEqual(body.plannedAgents.map(work), [["auto", "Write the code"]]);
 });
 
 test("The state holds nothing of another project, and no account, address or key", () => {

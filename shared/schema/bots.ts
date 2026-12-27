@@ -67,9 +67,12 @@ const fitsKind = ({
 export const bot = fields.extend({
   // A deleted bot keeps its name and picture for the agents that it started.
   deleted: z.boolean().optional(),
-  // What it did before bots had a kind, until the owner looked at what the update made of
-  // it. See `mergedBots`.
+  // What it did before bots had a kind, while the owner has a question to answer about it.
+  // See `mergedBots`.
   was: use.optional(),
+  // It got the kind of another bot in that update, and the owner did not say yet which
+  // ones to keep.
+  alike: z.literal(true).optional(),
 });
 
 export type Bot = z.infer<typeof bot>;
@@ -90,11 +93,15 @@ export const botRequest = z.discriminatedUnion("type", [
     bots: z.array(fields.refine(fitsKind)).min(1).max(10),
   }),
   z.strictObject({ type: z.literal("delete"), id: z.uuid() }),
-  // The owner looked at these after the update, and keeps them.
+  // The owner looked at these after the update, and keeps them. This answers one of the two
+  // questions of `mergedBots`.
   z.strictObject({
     type: z.literal("keep"),
+    question: z.enum(["alike", "instructed"]),
     ids: z.array(z.uuid()).min(1).max(1000),
   }),
 ]);
 
 export type BotRequest = z.infer<typeof botRequest>;
+
+export type KeepRequest = Extract<BotRequest, { type: "keep" }>;

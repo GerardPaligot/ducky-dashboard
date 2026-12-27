@@ -1,12 +1,13 @@
 import { existsSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
-import { deletedBot, namesake, withBots } from "../../shared/bots.ts";
+import { deletedBot, keptBots, namesake, withBots } from "../../shared/bots.ts";
 import { taskWriters } from "../../shared/launch.ts";
 import {
   bot,
   suggestion,
   type Bot,
+  type KeepRequest,
   type Suggestion,
 } from "../../shared/schema/bots.ts";
 import { profiles } from "../../shared/schema/profiles.ts";
@@ -78,15 +79,12 @@ export function openBots(path: string) {
       transaction(() => {
         // An older release cannot list any bot once one has a kind.
         raiseFormat(db, withKinds.format);
-        saved.forEach(write);
+        next.filter((b) => saved.some((s) => s.id === b.id)).forEach(write);
       });
     },
     // The owner looked at these after the update that gave each one a kind.
-    keep(ids: string[]) {
-      transaction(() => {
-        for (const { was, ...known } of list())
-          if (was && ids.includes(known.id)) write(known);
-      });
+    keep(request: Pick<KeepRequest, "ids" | "question">) {
+      transaction(() => keptBots(list(), request).forEach(write));
     },
     remove(id: string) {
       const known = list().find((b) => b.id === id);

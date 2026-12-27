@@ -90,16 +90,21 @@ export function giveKinds(
     );
     if (name === firstNames[job] && !taken) names.set(id, first);
   }
-  // The owner looks at a bot that shares its kind now, or that followed instructions.
-  const asks = ({ deleted, id, job, sourceId }: OldBot) =>
+  const isAlike = ({ deleted, id, job, sourceId }: OldBot) =>
     !deleted &&
-    (job === "custom" ||
-      live.some(
-        (b) =>
-          b.id !== id &&
-          b.sourceId === sourceId &&
-          kindFor(b.job) === kindFor(job),
-      ));
+    live.some(
+      (b) =>
+        b.id !== id &&
+        b.sourceId === sourceId &&
+        kindFor(b.job) === kindFor(job),
+    );
+  // The owner looks at a bot that shares its kind now, or that followed instructions.
+  const questionsOf = (bot: OldBot) => ({
+    ...((isAlike(bot) || (!bot.deleted && bot.job === "custom")) && {
+      was: bot.job,
+    }),
+    ...(isAlike(bot) && { alike: true }),
+  });
   // Until now, the job told which bot gets a failed CI back from the final check.
   const healerOf = (sourceId: string) =>
     live.find((b) => b.sourceId === sourceId && b.job === "ci-fixer")?.id;
@@ -113,7 +118,7 @@ export function giveKinds(
       save("bots", "id", bot.id, {
         ...kindedBot(bot),
         name: names.get(bot.id) ?? bot.name,
-        ...(asks(bot) && { was: bot.job }),
+        ...questionsOf(bot),
       });
     // A design keeps a copy of its bots, to say if one changed since.
     for (const { id, record } of rowsOf("designs", "id")) {
@@ -144,6 +149,10 @@ export function giveKinds(
         ci: healerOf(rest.sourceId),
       });
     }
+    // A release from before the workflows left no table.
+    db.exec(
+      "CREATE TABLE IF NOT EXISTS workflows (sourceId TEXT PRIMARY KEY, record TEXT NOT NULL) STRICT",
+    );
     // Its bot keeps this work also where nobody saved a workflow yet.
     for (const sourceId of new Set(live.map((b) => b.sourceId))) {
       const ci = healerOf(sourceId);

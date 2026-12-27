@@ -3,11 +3,7 @@ import { architectureMethod } from "../shared/architecture.ts";
 import { bot } from "./lib/bots.mjs";
 import { prove, proveDemo } from "./lib/demo.mjs";
 import { later } from "./lib/page.mjs";
-
-const setTheme = (page, name) =>
-  page.evaluate((value) => {
-    document.documentElement.dataset.theme = value;
-  }, name);
+import { areaViewsOf } from "./lib/views.mjs";
 
 // The demo has a project with a bot of each kind, and one without.
 await proveDemo(async (demo) => {
@@ -18,17 +14,7 @@ await proveDemo(async (demo) => {
   const name = dialog.getByLabel("Name");
   const rows = map.locator(".row.bot");
   const says = (text) => dialog.getByText(text, { exact: true }).waitFor();
-  // The same view in both themes, and on a phone.
-  async function views(title, area) {
-    await shot(title + "-dark");
-    await setTheme(page, "light");
-    await shot(title + "-light");
-    await setTheme(page, "dark");
-    await narrow();
-    assert(await fits(area), title);
-    await shot(title + "-phone");
-    await wide();
-  }
+  const views = areaViewsOf(demo);
   const project = async (id) => {
     await page.goto("about:blank");
     await page.goto(base + "/?demo#projects/" + id);
@@ -55,7 +41,7 @@ await proveDemo(async (demo) => {
   await implementer
     .getByText("Paseo · Codex · Codex · Codex demo · high")
     .waitFor();
-  await views("list", map);
+  await views("list", map, rows);
 
   // The keyboard creates a bot. Its look follows its kind until the owner changes it.
   await button("New bot").focus();
@@ -97,7 +83,7 @@ await proveDemo(async (demo) => {
   const agents = map.locator(".row.agent");
   const started = agents.filter({ hasText: /Codex.*· Implementer/s });
   await started.getByText("Builder", { exact: true }).waitFor();
-  await views("agents", map);
+  await views("agents", map, agents);
   await started.click();
   await says("Builder · Write the code");
   await shot("agent-panel-dark");

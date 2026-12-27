@@ -26,7 +26,7 @@ export const bots: Route[] = [
           ...old,
           bots:
             value.type === "keep"
-              ? keptBots(bots, value.ids)
+              ? keptBots(bots, value)
               : bots.map((b) => (b.id === value.id ? deletedBot(b) : b)),
         }));
     },

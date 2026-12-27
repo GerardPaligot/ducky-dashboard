@@ -159,6 +159,13 @@ export function useNextSteps(
   };
 }
 
+// What the list says about a step. `other` does one that has no bot.
+const shown = <Id extends string>(
+  id: Id,
+  { bot, profile, prompt }: Pick<ApprovedLaunch, "bot" | "profile" | "prompt">,
+  other?: typeof author,
+) => ({ id, by: bot?.id ?? other, use: profile, prompt });
+
 // The steps after the code, with the exact prompt of each one.
 export function StepList({
   steps: { open, review, fix, final, conflicts },
@@ -166,32 +173,11 @@ export function StepList({
   steps: NextSteps;
 }) {
   const list = [
-    { id: "open", by: open ? author : "you", prompt: open?.prompt },
-    ...(review ?? []).map(
-      ({ bot, profile, prompt }) =>
-        ({ id: "review", by: bot?.id, use: profile, prompt }) as const,
-    ),
-    ...(fix
-      ? [
-          {
-            id: "fix",
-            by: fix.bot?.id ?? author,
-            use: fix.profile,
-            prompt: fix.prompt,
-          } as const,
-        ]
-      : []),
-    ...(final
-      ? [
-          {
-            id: "final",
-            by: final.check.bot?.id,
-            use: final.check.profile,
-            prompt: final.check.prompt,
-          } as const,
-        ]
-      : []),
-  ] as const;
+    { id: "open", by: open ? author : "you", prompt: open?.prompt } as const,
+    ...(review ?? []).map((step) => shown("review", step)),
+    ...(fix ? [shown("fix", fix, author)] : []),
+    ...(final ? [shown("final", final.check)] : []),
+  ];
   const back = sentBack(final);
   return (
     <>
@@ -227,12 +213,7 @@ export function StepList({
         <>
           <h4 className="any-time">If it gets conflicts</h4>
           <ul className="next-steps" aria-label="If it gets conflicts">
-            <Step
-              id="conflicts"
-              by={conflicts.bot?.id ?? author}
-              use={conflicts.profile}
-              prompt={conflicts.prompt}
-            />
+            <Step {...shown("conflicts", conflicts, author)} />
           </ul>
           <small>
             At any time until the pull request is merged or closed, at most{" "}
@@ -267,14 +248,7 @@ export const sentBack = (final: NextSteps["final"]) =>
           ],
         ] as const
       ).flatMap(([id, name, step]) =>
-        step
-          ? {
-              ...{ id, name },
-              by: step.bot?.id ?? author,
-              use: step.profile,
-              prompt: step.prompt,
-            }
-          : [],
+        step ? { ...shown(id, step, author), name } : [],
       );
 
 function Step({

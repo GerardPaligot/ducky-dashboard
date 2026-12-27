@@ -1,6 +1,6 @@
 import { Check, Pencil, Trash2 } from "lucide-react";
 import { mergedBots } from "../../shared/bots.ts";
-import { type Bot } from "../../shared/schema/bots.ts";
+import { type Bot, type KeepRequest } from "../../shared/schema/bots.ts";
 import {
   aKind,
   canReview,
@@ -22,8 +22,8 @@ export function MergedBots({ project, bots }: Props) {
   const { report, show } = useDucky();
   const { alike, instructed } = mergedBots(bots, project.sourceId);
   const change = useBotChange(() => report("Kept as they are"));
-  const keep = (looked: Bot[]) =>
-    change.mutate({ type: "keep", ids: looked.map((b) => b.id) });
+  const keep = (question: KeepRequest["question"], looked: Bot[]) =>
+    change.mutate({ type: "keep", question, ids: looked.map((b) => b.id) });
   if (!alike.length && !instructed.length) return null;
   return (
     <div className="merged-bots">
@@ -51,7 +51,7 @@ export function MergedBots({ project, bots }: Props) {
             <button
               className="secondary"
               disabled={change.isPending}
-              onClick={() => keep([bot])}
+              onClick={() => keep("instructed", [bot])}
             >
               <Check />
               This kind is right
@@ -59,23 +59,18 @@ export function MergedBots({ project, bots }: Props) {
           </div>
         </section>
       ))}
-      {alike.map(({ kind, bots }) => {
-        const looked = bots.filter((b) => b.was && b.was !== "custom");
-        return (
-          <Alike key={kind} project={project} kind={kind} bots={bots}>
-            {looked.length > 0 && (
-              <button
-                className="secondary"
-                disabled={change.isPending}
-                onClick={() => keep(looked)}
-              >
-                <Check />
-                Keep them all
-              </button>
-            )}
-          </Alike>
-        );
-      })}
+      {alike.map(({ kind, bots }) => (
+        <Alike key={kind} project={project} kind={kind} bots={bots}>
+          <button
+            className="secondary"
+            disabled={change.isPending}
+            onClick={() => keep("alike", bots)}
+          >
+            <Check />
+            Keep them all
+          </button>
+        </Alike>
+      ))}
       {change.error && (
         <p role="alert" className="failed">
           {change.error.message}

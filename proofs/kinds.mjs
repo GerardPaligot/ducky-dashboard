@@ -2,31 +2,13 @@ import assert from "node:assert/strict";
 import { bot } from "./lib/bots.mjs";
 import { prove, proveDemo } from "./lib/demo.mjs";
 import { answerProject } from "./lib/server.mjs";
-
-const viewsOf =
-  ({ page, shot, narrow, wide, fits }) =>
-  async (title, area, seen) => {
-    const theme = (name) =>
-      page.evaluate((value) => {
-        document.documentElement.dataset.theme = value;
-      }, name);
-    await theme("light");
-    await shot(title + "-light");
-    await theme("dark");
-    await shot(title + "-dark");
-    await narrow();
-    assert(await fits(area), title);
-    // The first thing to look at, when it is not at the top.
-    await seen?.evaluate((el) => el.scrollIntoView({ block: "center" }));
-    await shot(title + "-phone");
-    await wide();
-  };
+import { areaViewsOf } from "./lib/views.mjs";
 
 // One bot can do several things on a pull request, and each has its own rights.
 await proveDemo(async (demo) => {
   const { page, base, map, tabs, dialog, button, pickBot, readPrompt } = demo;
   const { mate } = demo;
-  const views = viewsOf(demo);
+  const views = areaViewsOf(demo);
   const posting = dialog.getByText("Reviews are posted as sample-owner");
   const work = (name) =>
     dialog
@@ -143,8 +125,7 @@ await proveDemo(async (demo) => {
   await alike.getByText("Before the update: Fix conflicts").waitFor();
   await alike.getByText("Its instructions").click();
   await alike.getByText("Keep each change small.").waitFor();
-  await alike.scrollIntoViewIfNeeded();
-  await views("alike", map);
+  await views("alike", map, alike);
   await alike.getByRole("button", { name: "Delete Mender" }).click();
   await dialog.getByText(/^Delete Mender\?/).waitFor();
   await button("Delete bot").click();
@@ -164,7 +145,7 @@ await proveDemo(async (demo) => {
 // A bot that only followed its instructions, outside the demo.
 await prove(async (live) => {
   const { page, base, map, tabs, dialog, button } = live;
-  const views = viewsOf(live);
+  const views = areaViewsOf(live);
   const { synthetic, projectId } = await answerProject(page);
   const gardener = bot("p1", "Gardener", {
     was: "custom",
@@ -182,13 +163,15 @@ await prove(async (live) => {
   const check = map.getByRole("region", { name: "Check Gardener" });
   await check.getByText(/It is an Implementer now/).waitFor();
   assert.equal(await map.getByText(/bots of the kind/).count(), 0);
-  await views("check", map);
+  await views("check", map, check);
   await check.getByRole("button", { name: "Change Gardener" }).click();
   const kind = dialog.getByRole("combobox", { name: "Kind", exact: true });
   assert.equal(await kind.inputValue(), "implementer");
   await button("Cancel").click();
   await check.getByRole("button", { name: "This kind is right" }).click();
   await check.waitFor({ state: "detached" });
-  assert.deepEqual(sent, [{ type: "keep", ids: [gardener.id] }]);
+  assert.deepEqual(sent, [
+    { type: "keep", question: "instructed", ids: [gardener.id] },
+  ]);
   console.log("the owner checks the kind of a bot that only had instructions");
 });

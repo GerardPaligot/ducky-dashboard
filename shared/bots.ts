@@ -1,6 +1,6 @@
 import { designs, formatOf } from "./designs.ts";
 import { launchPrompt } from "./launch.ts";
-import { type Bot, type Suggestion } from "./schema/bots.ts";
+import { type Bot, type KeepRequest, type Suggestion } from "./schema/bots.ts";
 import {
   promptLimit,
   type Assignment,
@@ -25,24 +25,41 @@ export const namesake = (
 export const nameTaken = (name: string) =>
   `Another bot of this project is called ${name}. Choose another name.`;
 
-// The bots after a request that was accepted.
+// A bot after the owner answered one of the questions of `mergedBots` about it.
+function answered(
+  { was, alike, ...bot }: Bot,
+  question: KeepRequest["question"],
+): Bot {
+  const instructed = was === "custom";
+  return question === "instructed"
+    ? { ...bot, ...(!instructed && was && { was }), ...(alike && { alike }) }
+    : { ...bot, ...(instructed && { was }) };
+}
+
+// The bots after a request that was accepted. A change of a bot shows that its owner
+// looked at it, but only another kind says something about the bots that share its kind.
 export const withBots = (bots: Bot[], saved: Bot[]): Bot[] => [
-  ...bots.map((b) => saved.find((s) => s.id === b.id) ?? b),
+  ...bots.map((b) => {
+    const value = saved.find((s) => s.id === b.id);
+    if (!value || value.kind !== b.kind) return value ?? b;
+    const { was, alike } = answered(b, "instructed");
+    return { ...value, ...(was && { was }), ...(alike && { alike }) };
+  }),
   ...saved.filter((s) => !bots.some((b) => b.id === s.id)),
 ];
 
 // Only what its older agents still show.
-export const deletedBot = ({ was: _, ...bot }: Bot): Bot => ({
+export const deletedBot = ({ was: _, alike: __, ...bot }: Bot): Bot => ({
   ...bot,
   instructions: "",
   deleted: true,
 });
 
 // The bots after the owner looked at some of them and changed nothing. See `mergedBots`.
-export const keptBots = (bots: Bot[], ids: string[]) =>
-  bots.map(({ was, ...bot }): Bot =>
-    was && !ids.includes(bot.id) ? { ...bot, was } : bot,
-  );
+export const keptBots = (
+  bots: Bot[],
+  { ids, question }: Pick<KeepRequest, "ids" | "question">,
+): Bot[] => bots.map((b) => (ids.includes(b.id) ? answered(b, question) : b));
 
 // The bot that started an agent. Work that another bot sent to it later does not
 // change whose agent it is.
@@ -76,7 +93,7 @@ export function mergedBots(bots: Bot[] = [], sourceId?: string) {
     alike: [...kinds]
       .map((kind) => ({ kind, bots: own.filter((b) => b.kind === kind) }))
       // The owner wants a new one beside the only one that is left from before.
-      .filter(({ bots }) => bots.filter((b) => b.was).length > 1),
+      .filter(({ bots }) => bots.filter((b) => b.alike).length > 1),
     instructed: own.filter((b) => b.was === "custom"),
   };
 }

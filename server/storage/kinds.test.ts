@@ -154,13 +154,46 @@ test("Ducky names the bots that share a kind since the update until the owner lo
     [uuid(3)],
   );
   const store = openBots(path);
-  store.keep([uuid(1), uuid(2)]);
+  store.keep({ question: "alike", ids: [uuid(1), uuid(2), uuid(3)] });
   const left = mergedBots(store.list(), sourceId);
   // The other question stays.
   assert.deepEqual([left.alike.length, left.instructed.length], [0, 1]);
-  store.keep([uuid(3)]);
-  assert.ok(store.list().every((b) => !b.was));
+  store.keep({ question: "instructed", ids: [uuid(3)] });
+  assert.ok(store.list().every((b) => !b.was && !b.alike));
   assert.equal(store.list().length, bots.length);
+  store.close();
+});
+
+test("One answer about a bot leaves the question about the bots of its kind", () => {
+  const { bots, path } = update([old(1, "auto"), old(2, "custom")]);
+  const store = openBots(path);
+  const asked = () => {
+    const { alike, instructed } = mergedBots(store.list(), sourceId);
+    return [alike.length, instructed.length];
+  };
+  assert.deepEqual(asked(), [1, 1]);
+  store.keep({ question: "instructed", ids: [uuid(2)] });
+  assert.deepEqual(asked(), [1, 0]);
+  // The page sends a bot without what the update left.
+  const [{ was: _, alike: __, ...builder }] = bots;
+  store.save([{ ...builder, name: "Builder" }]);
+  assert.deepEqual(asked(), [1, 0]);
+  store.save([{ ...builder, kind: "simplifier" }]);
+  assert.deepEqual(asked(), [0, 0]);
+  store.close();
+});
+
+test("A change of a bot that followed instructions answers only the question about it", () => {
+  const { bots, path } = update([old(1, "custom"), old(2, "custom")]);
+  const store = openBots(path);
+  const [{ was: _, alike: __, ...first }] = bots;
+  store.save([{ ...first, name: "Gardener" }]);
+  const { alike, instructed } = mergedBots(store.list(), sourceId);
+  assert.equal(alike.length, 1);
+  assert.deepEqual(
+    instructed.map((b) => b.id),
+    [uuid(2)],
+  );
   store.close();
 });
 
@@ -174,7 +207,7 @@ test("After a delete, a new bot of the same kind is no question", () => {
   const { bots, path } = update([old(1, "auto"), old(2, "ci-fixer")]);
   const store = openBots(path);
   store.remove(uuid(2));
-  const { was: _, ...made } = bots[0];
+  const { was: _, alike: __, ...made } = bots[0];
   store.save([{ ...made, id: uuid(3), name: "Quick one" }]);
   assert.deepEqual(mergedBots(store.list(), sourceId).alike, []);
   store.close();
@@ -211,6 +244,21 @@ test("The bot that fixes CI keeps that work where nobody saved a workflow", () =
     ...{ sourceId, on: false, openPR: false, fix: "author", ci: uuid(2) },
   });
   assert.equal(update([old(1, "auto")]).workflow, undefined);
+});
+
+test("The bot that fixes CI keeps that work after a release that had no workflows", () => {
+  const path = join(folder("kinds"), "db");
+  const db = new DatabaseSync(path);
+  db.exec(
+    "CREATE TABLE bots (id TEXT PRIMARY KEY, record TEXT NOT NULL) STRICT",
+  );
+  db.prepare("INSERT INTO bots VALUES (?,?)").run(
+    uuid(1),
+    JSON.stringify(old(1, "ci-fixer")),
+  );
+  db.close();
+  openBots(path).close();
+  assert.equal(read(path).workflows[0].ci, uuid(1));
 });
 
 test("A bot that started nothing at its step does not start there after the update", () => {
@@ -328,19 +376,55 @@ test("A plan of the Chief of Staff goes on during the update as the owner approv
   assert.equal(l.w.state.started.at(-1)!.prompt, steps[1].launch.prompt);
 });
 
-test("A proposed step of a bot that followed instructions says that it changed", async (t) => {
+test("A proposed step of a bot that followed instructions still follows them after the update", async (t) => {
   const l = await leadWorld(t);
   await l.propose([step(1)]);
   l.w.sql(
     "UPDATE roadmaps SET record=json_set(record,'$.steps[0].launch.profile','custom','$.version','earlier')",
   );
+  const compare = async () => {
+    l.w.pass(6);
+    await l.look();
+  };
+  // Makes its prompt, as the older release did.
+  await compare();
+  l.w.sql(
+    "UPDATE roadmaps SET record=json_set(record,'$.steps[0].changes',json('[]'))",
+  );
   asBefore(l.w, { ...jobs, [uuid(1)]: "custom", [leadBot]: "project-lead" });
+  const [before] = roadmapsOf(l.w.dbPath).map((r) => JSON.parse(r).steps[0]);
+  assert.equal(before.launch.profile, "custom");
+  assert.doesNotMatch(before.launch.prompt, /^Implement/);
   await l.w.restart();
+  await compare();
+  const { id, steps, version } = (await l.proposed())!;
+  const [{ after, botId, changes, key, problem, use }] = steps;
+  assert.deepEqual([use, changes, problem], ["custom", [], undefined]);
+  // A change of something else keeps it too.
+  const edited = await l.send({
+    ...{ type: "edit", id, version, message: true },
+    steps: [{ key, botId, use, after, direction: "" }],
+  });
+  assert.equal(edited.status, 200);
+  assert.equal((await l.approve()).status, 200);
   await l.look();
+  assert.equal(l.w.state.started.at(-1)!.prompt, before.launch.prompt);
+});
+
+test("A proposed step of a bot that followed instructions changes with the kind of its bot", async (t) => {
+  const l = await leadWorld(t);
+  await l.propose([step(1)]);
+  l.w.sql(
+    "UPDATE roadmaps SET record=json_set(record,'$.steps[0].launch.profile','custom','$.version','earlier')",
+  );
+  await l.ok("bots", {
+    type: "save",
+    bots: [{ ...l.w.bots[0], kind: "simplifier" }],
+  });
+  assert.equal((await l.approve()).status, 409);
   const [shown] = (await l.proposed())!.steps;
-  assert.equal(shown.use, "auto");
+  assert.equal(shown.use, "code-simplifier");
   assert.deepEqual(shown.changes, ["Bot 1 changed."]);
-  assert.deepEqual(l.started(), []);
 });
 
 test("After a rollback, a plan with a use that the older release does not know stays out", async (t) => {

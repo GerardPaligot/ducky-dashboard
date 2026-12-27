@@ -113,11 +113,11 @@ export function AgentBot({
 }) {
   const { data } = useDucky();
   const bot = useBotOf()(agent);
-  const chats = data.chats?.some((c) => c.agentId === agent.id);
-  const use = chats
-    ? talkOf(bot)
-    : data.assignments?.find(
-        (a) => a.agentId === agent.id && !a.existingAgentId,
-      )?.profile;
-  return bot ? <BotTag bot={bot} use={detailed ? use : undefined} /> : null;
+  const useOf = () =>
+    data.chats?.some((c) => c.agentId === agent.id)
+      ? talkOf(bot)
+      : data.assignments?.find(
+          (a) => a.agentId === agent.id && !a.existingAgentId,
+        )?.profile;
+  return bot ? <BotTag bot={bot} use={detailed ? useOf() : undefined} /> : null;
 }

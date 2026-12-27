@@ -8,7 +8,7 @@ import { isOver, stepLabel, stepUses } from "../shared/roadmaps.ts";
 import { type Agent } from "../shared/schema/agents.ts";
 import { type Chat } from "../shared/schema/chats.ts";
 import { kindOf } from "../shared/schema/kinds.ts";
-import { profileOf } from "../shared/schema/profiles.ts";
+import { profileOf, type ProfileId } from "../shared/schema/profiles.ts";
 import { type Limits } from "../shared/schema/limits.ts";
 import { type Condition } from "../shared/schema/plans.ts";
 import { type LinkedProject } from "../shared/schema/projects.ts";
@@ -98,6 +98,9 @@ export const withoutAddresses = (value: unknown): unknown =>
     ),
   );
 
+// The ID is for a step of a plan, and the text says what it is.
+const workOf = (use?: ProfileId) => use && { use, does: profileOf(use).use };
+
 // What the lead of a project knows about it. It names each field, so a new field of a
 // snapshot never reaches an agent by itself.
 export function describe(
@@ -174,7 +177,7 @@ export function describe(
     ...("reason" in state && { reasonOfTheOwner: state.reason }),
     steps: steps.map((s) => ({
       ...{ key: s.key, taskId: s.taskId, title: s.title },
-      ...{ teammate: nameOf(s.botId), after: s.after },
+      ...{ teammate: nameOf(s.botId), ...workOf(s.use), after: s.after },
       state:
         state.kind === "proposed" || state.kind === "refused"
           ? undefined
@@ -247,16 +250,18 @@ export function describe(
           : { notCompared: true }),
         outdated: outdated || undefined,
       })),
-    agents: agents.map((a) => ({
-      ...{ id: a.id, title: a.title, state: a.status },
-      ...{ updatedAt: a.updatedAt },
-      teammate: nameOf(
-        assignments.find((l) => l.agentId === a.id && !l.existingAgentId)
-          ?.botId,
-      ),
-      taskIds: taskIds(a, data).filter((id) => own.has(id)),
-      pullRequest: a.prNumber,
-    })),
+    agents: agents.map((a) => {
+      const start = assignments.find(
+        (l) => l.agentId === a.id && !l.existingAgentId,
+      );
+      return {
+        ...{ id: a.id, title: a.title, state: a.status },
+        ...{ updatedAt: a.updatedAt },
+        ...{ teammate: nameOf(start?.botId), ...workOf(start?.profile) },
+        taskIds: taskIds(a, data).filter((id) => own.has(id)),
+        pullRequest: a.prNumber,
+      };
+    }),
     pullRequests: pulls.map((pr) => ({
       ...{ number: pr.number, title: pr.title, url: pr.url },
       ...{ draft: pr.draft, taskIds: tasksOf(pr) },
@@ -271,7 +276,7 @@ export function describe(
       .filter((p) => p.request.projectId === project.id)
       .map(({ awaited, condition, request, state, title }) => ({
         ...{ title, taskId: request.taskId, state: state.kind },
-        teammate: nameOf(request.bot?.id),
+        ...{ teammate: nameOf(request.bot?.id), ...workOf(request.profile) },
         starts: isKnown(condition)
           ? conditionLabel(condition, awaited)
           : "After something outside of this project",
@@ -281,10 +286,7 @@ export function describe(
       job: kindOf(bot.kind).name,
       canDoStep: stepUses(bot.kind).length > 0,
       // The first one is what a step without a use gets.
-      uses: stepUses(bot.kind).map((use) => ({
-        use,
-        does: profileOf(use).use,
-      })),
+      uses: stepUses(bot.kind).map(workOf),
     })),
     places: {
       paused: data.plans?.paused ?? false,

@@ -1605,42 +1605,24 @@ test("A PR from a fork gets no change without a task", async (t) => {
   };
   for (const isCrossRepository of [true, undefined]) {
     Object.assign(f.toolsPR, { isCrossRepository });
-    for (const profile of ["ci-fixer", "perf-improver"] as const) {
+    for (const [profile, reason] of [
+      ["ci-fixer", /from a fork/],
+      ["perf-improver", /from a fork/],
+      ["docs-updater", /branch in this repository/],
+    ] as const) {
       const refused = await launch(profile);
       assert.equal(refused.status, 409);
-      assert.match((await refused.json()).error, /from a fork/);
+      assert.match((await refused.json()).error, reason);
     }
   }
   assert.deepEqual(f.titles, []);
   f.toolsPR.isCrossRepository = false;
-  assert.equal((await launch("perf-improver")).status, 200);
-});
-
-test("An update of the documentation starts on a PR of the repository, and never on a fork", async (t) => {
-  const f = await bound();
-  t.after(() => f.server.close());
-  const { project } = await (await f.send("projects", f.binding)).json();
-  const launch = async () => {
-    const request: LaunchRequest = {
-      ...{ requestId: crypto.randomUUID(), projectId: project.id },
-      ...{ orchestrator: "paseo", provider: "claude", account: "claude" },
-      ...{ profile: "docs-updater", prNumber: 7, instructions: "" },
-      revision: f.toolsPR.headRefOid,
-    };
-    const detail = await f.get("projects/" + project.id);
-    const prompt = launchPrompt(request, detail);
-    return f.send("launch", { ...request, prompt });
-  };
-  for (const isCrossRepository of [true, undefined]) {
-    Object.assign(f.toolsPR, { isCrossRepository });
-    const refused = await launch();
-    assert.equal(refused.status, 409);
-    assert.match((await refused.json()).error, /branch in this repository/);
-  }
-  assert.deepEqual(f.titles, []);
-  f.toolsPR.isCrossRepository = false;
-  assert.equal((await launch()).status, 200);
-  assert.deepEqual(f.titles, ["Bound work · Update the documentation"]);
+  for (const profile of ["perf-improver", "docs-updater"] as const)
+    assert.equal((await launch(profile)).status, 200);
+  assert.deepEqual(f.titles, [
+    "Bound work · Improve performance",
+    "Bound work · Update the documentation",
+  ]);
 });
 
 test("Reusing an agent for a PR keeps the task it was labelled with", async (t) => {

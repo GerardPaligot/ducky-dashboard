@@ -66,7 +66,10 @@ const claude = {
 } as const;
 
 export const bots = [
-  bot("Cook", { was: "auto", instructions: "Keep each change small." }),
+  bot("Cook", {
+    ...{ was: "auto", alike: true },
+    instructions: "Keep each change small.",
+  }),
   bot("Taster", {
     picture: "cat",
     kind: "reviewer",
@@ -84,7 +87,7 @@ export const bots = [
   bot("Mender", {
     picture: "snail",
     kind: "implementer",
-    was: "review-fixer",
+    ...{ was: "review-fixer", alike: true },
   }),
   // Its account is signed out.
   bot("Swift", {
@@ -104,7 +107,7 @@ export const bots = [
   bot("Untangler", {
     picture: "fish",
     kind: "implementer",
-    was: "conflict-fixer",
+    ...{ was: "conflict-fixer", alike: true },
   }),
 ];
 
