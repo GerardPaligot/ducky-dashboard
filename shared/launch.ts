@@ -389,7 +389,7 @@ function repairPrompt(
       .slice(0, mostNamed)
       .map((c) => quoted(c.name))
       .join(", ")}${more > 0 ? `, and ${more} more` : ""}.`,
-    `They fail since ${since.number ? `the merge of ${site}/pull/${since.number}, commit ${since.commit}` : `the commit ${site}/commit/${since.commit}`}.${green ? ` The last commit that passed is ${green}.` : ""}`,
+    `They fail since ${since.number ? `the merge of ${site}/pull/${since.number}, commit ${since.commit}` : `the commit ${site}/commit/${since.commit}`}${since.orEarlier ? ", or since an older one that Ducky did not read" : ""}.${green ? ` The last commit that passed is ${green}.` : ""}`,
     `Before anything else, fetch and check with gh that \`${branch}\` is still at ${repair}, or that the same checks fail on its latest commit. If they pass now, change nothing and say so.`,
     "First find the cause. Read the logs of the failed checks with gh, read the change that broke them, and reproduce the failure here if you can. Name the cause with its evidence before you change code.",
     "Then make the smallest change that repairs it: a fix, or a revert of the change that broke it when a fix is larger or uncertain. Never make a test weaker, skip it or remove it to pass. Change nothing else.",

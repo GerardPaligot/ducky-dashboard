@@ -52,7 +52,7 @@ const kindOf = async (...given: Parameters<typeof stateOf>) => {
   return state.kind === "running" && state.red ? "running red" : state.kind;
 };
 
-test("A branch whose latest commit passed is well, and costs two questions", async (t) => {
+test("A branch whose latest commit passed is well, and costs one question", async (t) => {
   const { g, readHealth } = world(t, [
     { id: "b", at: 30, checks: [job("Tests"), job("Deploy", "SKIPPED")] },
     { id: "a", at: 60, checks: [red()] },
@@ -67,7 +67,7 @@ test("A branch whose latest commit passed is well, and costs two questions", asy
       `https://github.com/example/app/commit/${sha("b")}/checks`,
     ],
   );
-  assert.deepEqual(g.asked, ["history", "checks"]);
+  assert.deepEqual(g.asked, ["latest"]);
 });
 
 test("A red commit after another red one names the first of them", async (t) => {
@@ -250,6 +250,8 @@ test("Every workflow of a repository counts, each with its latest attempt", asyn
   );
 });
 
+const pullRequest = { event: "pull_request" };
+
 test("The checks of a pull request say nothing about the branch", async (t) => {
   assert.equal(
     await kindOf(t, [
@@ -266,6 +268,28 @@ test("The checks of a pull request say nothing about the branch", async (t) => {
     ]),
     "passed",
   );
+});
+
+test("A commit that only its pull request tested does not hide the red one before it", async (t) => {
+  // More of them than Ducky reads at once.
+  const own = [1, 2, 3, 4, 5, 6, 7].map((n) => ({
+    ...{ id: "0" + n, at: 30 + n },
+    checks: [job("Tests", "SUCCESS", pullRequest)],
+  }));
+  const { g, readHealth } = world(t, [
+    ...own,
+    { id: "b", at: 40, checks: [red()] },
+    { id: "a", at: 60, checks: green },
+  ]);
+  const { state } = schema.parse(await readHealth(app));
+  assert.ok(state.kind === "untested");
+  assert.equal(state.since.commit, sha("b"));
+  // The same commit is no end for the red one after it.
+  g.commits.unshift({ id: "d", at: 10, checks: [red()] });
+  const after = schema.parse(await readHealth(app, "fresh")).state;
+  assert.ok(after.kind === "broken");
+  assert.equal(after.since.commit, sha("b"));
+  assert.equal(after.green, sha("a"));
 });
 
 test("Another CI service counts too", async (t) => {
@@ -318,14 +342,35 @@ test("A commit where no check started is not tested, if the branch has a CI", as
   assert.ok(state.kind === "untested");
   assert.equal(state.since.commit, sha("c"));
   assert.equal(state.reason, "No check started.");
-  // CI chose to skip everything, which is an answer.
-  assert.equal(
-    await kindOf(t, [
-      { id: "b", at: 30, checks: [job("Tests", "SKIPPED")] },
-      { id: "a", at: 60, checks: [red()] },
-    ]),
-    "passed",
-  );
+});
+
+test("A commit where CI skipped everything leaves the branch as it was", async (t) => {
+  const skipped = { at: 5, checks: [job("Tests", "SKIPPED")] };
+  const { readHealth } = world(t, [
+    { id: "d", ...skipped },
+    { id: "c", ...skipped },
+    { id: "b", at: 30, checks: [red()] },
+    { id: "a", at: 60, checks: green },
+  ]);
+  const { commit, state, url } = schema.parse(await readHealth(app));
+  t.mock.timers.reset();
+  assert.ok(state.kind === "broken");
+  // The checks that failed are on this one.
+  assert.deepEqual([commit, state.since.commit], [sha("b"), sha("b")]);
+  assert.ok(url.includes(sha("b")));
+  for (const [before, kind] of [
+    [{ checks: green }, "passed"],
+    [{ checks: [refused()] }, "untested"],
+    [{ checks: [running()] }, "running"],
+  ] as const)
+    assert.equal(
+      await kindOf(t, [
+        { id: "b", ...skipped },
+        { id: "a", at: 60, checks: [...before.checks] },
+      ]),
+      kind,
+    );
+  assert.equal(await kindOf(t, [{ id: "a", ...skipped }]), "passed");
 });
 
 test("A branch that was not tested since a failure says so since that failure", async (t) => {
@@ -336,6 +381,52 @@ test("A branch that was not tested since a failure says so since that failure", 
   ]);
   assert.ok(state.kind === "untested");
   assert.equal(state.since.commit, sha("b"));
+});
+
+const manyRed = (count: number): Commit[] =>
+  Array.from({ length: count }, (_, i) => ({
+    ...{ id: String(count - i).padStart(2, "0"), at: 10 + i * 10 },
+    ...{ by: "Owner", checks: [red()] },
+  }));
+
+test("The first bad commit is found behind many others, and those cost nothing again", async (t) => {
+  const { g, readHealth } = world(t, [
+    ...manyRed(40),
+    { id: "a", at: 900, checks: green },
+  ]);
+  const { state } = schema.parse(await readHealth(app));
+  assert.ok(state.kind === "broken");
+  assert.deepEqual([state.since.commit, state.green], [sha("01"), sha("a")]);
+  assert.equal(state.since.orEarlier, undefined);
+  // Five older commits, then twenty at a time.
+  assert.deepEqual(g.asked.splice(0), [
+    "latest",
+    "history",
+    ...Array(3).fill("checks"),
+  ]);
+  assert.deepEqual(await readHealth(app, "fresh"), {
+    ...(await readHealth(app)),
+  });
+  assert.deepEqual(g.asked.splice(0), ["latest", "history"]);
+  // Somebody ran the checks of an older one again, and they passed.
+  g.commits[3].checks = green;
+  const now = schema.parse(await readHealth(app, "fresh")).state;
+  assert.ok(now.kind === "broken");
+  assert.equal(now.since.commit, sha("38"));
+  assert.deepEqual(g.asked.splice(0), ["latest", "history", "checks"]);
+});
+
+test("Without a commit that passed, the first bad one can be older than the list", async (t) => {
+  const { g, readHealth } = world(t, manyRed(3));
+  const since = async () => {
+    const { state } = schema.parse(await readHealth(app, "fresh"));
+    assert.ok(state.kind === "broken");
+    return [state.since.commit, state.since.orEarlier, state.since.mine];
+  };
+  assert.deepEqual(await since(), [sha("01"), undefined, true]);
+  g.cut = true;
+  // Nobody knows whose change broke it, so nobody is told that it is theirs.
+  assert.deepEqual(await since(), [sha("01"), true, undefined]);
 });
 
 test("The commits of a merged branch say nothing about the default branch", async (t) => {
@@ -387,14 +478,18 @@ test("Without an answer, the page keeps the last one and says that it is late", 
     { id: "a", at: 20, checks: [red()] },
   ]);
   g.down = true;
-  // The first failure shows nothing, and is no problem of the pull requests.
+  // The first failure says so, and is no problem of the pull requests.
   const first = await page();
-  assert.deepEqual(first, { health: [], errors: first.errors });
+  assert.deepEqual(first.health, []);
+  assert.match(first.errors.health!, /default branch of example\/app/);
+  assert.doesNotMatch(first.errors.health!, /private/);
   assert.equal(first.errors.github, undefined);
   g.down = false;
   pass(1);
-  const [known] = (await page()).health;
+  const second = await page();
+  const [known] = second.health;
   assert.equal(known.state.kind, "broken");
+  assert.equal(second.errors.health, undefined);
   g.down = true;
   for (const _ of [1, 2, 3]) {
     pass(3);
@@ -402,7 +497,7 @@ test("Without an answer, the page keeps the last one and says that it is late", 
   }
   const { health, errors } = await page();
   assert.deepEqual(health, [{ ...known, late: true }]);
-  assert.equal(errors.github, undefined);
+  assert.deepEqual([errors.github, errors.health], [undefined, undefined]);
   // A decision gets the failure instead.
   await assert.rejects(readHealth(app));
   g.down = false;
@@ -425,13 +520,13 @@ test("GitHub is asked every two minutes, once for each repository, and after a m
     await arrived();
     return g.asked.splice(0).length;
   };
-  assert.equal(await look(), 2);
+  assert.equal(await look(), 1);
   pass(1);
   assert.equal(await look(), 0);
   pass(1);
-  assert.equal(await look(), 2);
+  assert.equal(await look(), 1);
   settleMerge("https://github.com/example/app/pull/3", []);
-  assert.equal(await look(), 2);
+  assert.equal(await look(), 1);
 });
 
 test("Two clicks run the checks again once, and the page shows them as running", async (t) => {
@@ -462,12 +557,37 @@ test("Two clicks run the checks again once, and the page shows them as running",
   assert.equal((await page()).health[0].state.kind, "untested");
 });
 
+test("When GitHub refuses only some of the runs, the owner hears it and tries those again", async (t) => {
+  const { g, page, rerunChecks } = world(t, [
+    {
+      ...{ id: "b", at: 20 },
+      checks: [refused("", { run: 11 }), refused("", { run: 12, workflow: 2 })],
+    },
+  ]);
+  g.rerun = (run) => {
+    if (run.includes("12")) throw Error("private");
+  };
+  await assert.rejects(rerunChecks(app, sha("b")), (error: Error) => {
+    assert.match(error.message, /did not confirm 1 of the 2 runs/);
+    assert.doesNotMatch(error.message, /private/);
+    return true;
+  });
+  const { state } = (await page()).health[0];
+  assert.ok(state.kind === "untested" && state.rerun);
+  g.rerun = undefined;
+  g.reruns = [];
+  await rerunChecks(app, sha("b"));
+  assert.deepEqual(g.reruns, ["repos/example/app/actions/runs/12/rerun"]);
+  assert.equal((await page()).health[0].state.kind, "running");
+});
+
 test("The checks of a commit run again only when GitHub allows it", async (t) => {
   const { g, page, rerunChecks } = world(t, [
     { id: "b", at: 20, checks: [refused()] },
   ]);
-  const refusedWith = (status: number) => (error: { status?: number }) =>
-    error.status === status;
+  const refusedWith =
+    (status: number) => (error: Error & { status?: number }) =>
+      error.status === status && !error.message.includes("private");
   await assert.rejects(rerunChecks(app, sha("a")), refusedWith(409));
   g.permission = "READ";
   await assert.rejects(rerunChecks(app, sha("b")), refusedWith(409));

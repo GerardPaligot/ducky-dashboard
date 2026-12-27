@@ -598,6 +598,8 @@ test("The prompt of a repair says what broke, and allows one pull request", () =
 test("The prompt of a repair names the commit when no pull request broke it", () => {
   const text = repair(health(["Tests"], { number: undefined }));
   assert.match(text, /since the commit \S+Example\/App\/commit\/b{40}\./);
+  const older = repair(health(["Tests"], { orEarlier: true }));
+  assert.match(older, /commit b{40}, or since an older one that Ducky did not/);
 });
 
 test("The name of a check cannot give an order, and a long list ends", () => {

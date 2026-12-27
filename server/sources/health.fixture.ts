@@ -2,8 +2,8 @@ import { type Read } from "./run.ts";
 
 export const minute = 60_000;
 
-// A commit ID from one letter, such as "a".
-export const sha = (letter: string) => letter.repeat(40);
+// A commit ID from a short name, such as "a" or "01".
+export const sha = (name: string) => name.repeat(40).slice(0, 40);
 
 type Job = {
   name: string;
@@ -86,6 +86,8 @@ export function branch(commits: Commit[], me = "Owner") {
     rerun: undefined as ((run: string) => void) | undefined,
     // More checks than one answer holds.
     more: 0,
+    // GitHub has older commits than its list.
+    cut: false,
   };
   const ago = (minutes: number) =>
     new Date(Date.now() - minutes * minute).toISOString();
@@ -118,7 +120,18 @@ export function branch(commits: Commit[], me = "Owner") {
           ...{ state: check.state, targetUrl: check.url ?? null },
           createdAt: ago(at),
         };
-  const history = () => ({
+  const rollup = ({ at, checks = [] }: Commit) => ({
+    statusCheckRollup: checks.length
+      ? {
+          state: rollupOf(checks),
+          contexts: {
+            totalCount: checks.length + g.more,
+            nodes: checks.map((check, i) => context(check, i, at)),
+          },
+        }
+      : null,
+  });
+  const history = (count: number) => ({
     viewer: { login: me },
     repository: {
       viewerPermission: g.permission,
@@ -126,15 +139,22 @@ export function branch(commits: Commit[], me = "Owner") {
         ? {
             name: g.branch,
             target: {
+              ...rollup(g.commits[0]),
               history: {
-                nodes: g.commits.map((c, i) => {
+                nodes: g.commits.slice(0, count).map((c, i) => {
                   const parent = g.commits.slice(i + 1).find((p) => !p.merged);
                   const state = rollupOf(c.checks ?? []);
                   return {
                     ...{ oid: sha(c.id), committedDate: ago(c.at) },
                     messageHeadline: "Commit " + c.id,
                     author: { user: c.by ? { login: c.by } : null },
-                    parents: { nodes: parent ? [{ oid: sha(parent.id) }] : [] },
+                    parents: {
+                      nodes: parent
+                        ? [{ oid: sha(parent.id) }]
+                        : g.cut
+                          ? [{ oid: sha("0ff") }]
+                          : [],
+                    },
                     statusCheckRollup: state && { state },
                     associatedPullRequests: {
                       nodes: c.pull
@@ -162,21 +182,7 @@ export function branch(commits: Commit[], me = "Owner") {
     repository: Object.fromEntries(
       g.commits
         .filter((c) => query.includes(sha(c.id)))
-        .map((c) => {
-          const checks = c.checks ?? [];
-          return [
-            "c" + sha(c.id),
-            {
-              statusCheckRollup: {
-                state: rollupOf(checks),
-                contexts: {
-                  totalCount: checks.length + g.more,
-                  nodes: checks.map((check, i) => context(check, i, c.at)),
-                },
-              },
-            },
-          ];
-        }),
+        .map((c) => ["c" + sha(c.id), rollup(c)]),
     ),
   });
   const read: Read = async (command, args) => {
@@ -187,12 +193,12 @@ export function branch(commits: Commit[], me = "Owner") {
       g.rerun?.(query);
       return {};
     }
-    const isHistory = query.includes("history(");
+    const count = Number(query.match(/history\(first: (\d+)\)/)?.[1] ?? 0);
     const isChecks = query.includes("contexts(");
-    if (!isHistory && !isChecks) return [];
+    if (!count && !isChecks) return [];
     if (g.down) throw Error("private");
-    g.asked.push(isHistory ? "history" : "checks");
-    return { data: isHistory ? history() : checksOf(query) };
+    g.asked.push(!count ? "checks" : count === 1 ? "latest" : "history");
+    return { data: count ? history(count) : checksOf(query) };
   };
   return Object.assign(g, { read });
 }

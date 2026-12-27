@@ -14,6 +14,8 @@ const change = z.object({
   url: link,
   // The owner merged or pushed it. Absent when Ducky could not read who the owner is.
   mine: z.boolean().optional(),
+  // No commit that Ducky read passed, so an older one can be the first.
+  orEarlier: z.literal(true).optional(),
 });
 
 const failedCheck = z.object({ name: text, url: link.optional() });
@@ -53,9 +55,9 @@ export type HealthState = z.infer<typeof healthState>;
 export const health = z.object({
   repository: text,
   branch: text,
-  // The latest one.
+  // The latest one, or the one before it when CI skipped every check of it.
   commit: commitId,
-  // The checks of the latest commit on GitHub.
+  // Its checks on GitHub.
   url: link,
   // When GitHub said it.
   readAt: z.iso.datetime(),

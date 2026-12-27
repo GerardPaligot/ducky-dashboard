@@ -15,56 +15,6 @@ const user = z.object({ login: z.string() }).nullable();
 const nodes = <Row extends z.ZodType>(row: Row) =>
   z.object({ nodes: z.array(row) });
 
-const historyAnswer = z.object({
-  data: z.object({
-    viewer: z.object({ login: z.string() }),
-    repository: z.object({
-      viewerPermission: z.string().nullable(),
-      // A repository without a commit has none.
-      defaultBranchRef: z
-        .object({
-          name: z.string(),
-          target: z.object({
-            history: nodes(
-              z.object({
-                oid: commitId,
-                committedDate: time,
-                messageHeadline: z.string(),
-                author: z.object({ user }).nullable(),
-                parents: nodes(z.object({ oid: commitId })),
-                // Absent when nothing ever checked this commit.
-                statusCheckRollup: z.object({ state: z.string() }).nullable(),
-                associatedPullRequests: nodes(
-                  z.object({
-                    number: z.number(),
-                    title: z.string(),
-                    url: z.string(),
-                    baseRefName: z.string(),
-                    mergedAt: time.nullable(),
-                    mergedBy: user,
-                  }),
-                ),
-              }),
-            ),
-          }),
-        })
-        .nullable(),
-    }),
-  }),
-});
-
-const historyQuery = `viewer { login } repository(owner: $owner, name: $name) {
-    viewerPermission
-    defaultBranchRef { name target { ... on Commit { history(first: 100) { nodes {
-      oid committedDate messageHeadline author { user { login } }
-      parents(first: 1) { nodes { oid } }
-      statusCheckRollup { state }
-      associatedPullRequests(first: 5) { nodes { number title url baseRefName mergedAt mergedBy { login } } }
-    } } } } }
-  }`;
-
-type History = z.infer<typeof historyAnswer>;
-
 const checkRun = z.object({
   __typename: z.literal("CheckRun"),
   databaseId: z.number().nullable(),
@@ -118,55 +68,105 @@ const statusContext = z.object({
   createdAt: time,
 });
 
+// Absent when nothing ever checked the commit.
+const rollup = z
+  .object({
+    state: z.string(),
+    contexts: z.object({
+      totalCount: z.number(),
+      nodes: z.array(
+        z.discriminatedUnion("__typename", [checkRun, statusContext]),
+      ),
+    }),
+  })
+  .nullable();
+
+type Rollup = z.infer<typeof rollup>;
+
+const rollupFields = `statusCheckRollup { state contexts(first: 100) { totalCount nodes {
+    __typename
+    ... on CheckRun {
+      databaseId name status conclusion completedAt url detailsUrl
+      steps(first: 1) { totalCount }
+      annotations(first: 1) { nodes { message } }
+      checkSuite { createdAt status app { slug } workflowRun { databaseId event workflow { databaseId } } }
+    }
+    ... on StatusContext { context state targetUrl createdAt }
+  } } }`;
+
+const historyAnswer = z.object({
+  data: z.object({
+    viewer: z.object({ login: z.string() }),
+    repository: z.object({
+      viewerPermission: z.string().nullable(),
+      // A repository without a commit has none.
+      defaultBranchRef: z
+        .object({
+          name: z.string(),
+          target: z.object({
+            // Of the latest commit.
+            statusCheckRollup: rollup,
+            history: nodes(
+              z.object({
+                oid: commitId,
+                committedDate: time,
+                messageHeadline: z.string(),
+                author: z.object({ user }).nullable(),
+                parents: nodes(z.object({ oid: commitId })),
+                statusCheckRollup: z.object({ state: z.string() }).nullable(),
+                associatedPullRequests: nodes(
+                  z.object({
+                    number: z.number(),
+                    title: z.string(),
+                    url: z.string(),
+                    baseRefName: z.string(),
+                    mergedAt: time.nullable(),
+                    mergedBy: user,
+                  }),
+                ),
+              }),
+            ),
+          }),
+        })
+        .nullable(),
+    }),
+  }),
+});
+
+const historyQuery = (
+  commits: number,
+) => `viewer { login } repository(owner: $owner, name: $name) {
+    viewerPermission
+    defaultBranchRef { name target { ... on Commit { ${rollupFields} history(first: ${commits}) { nodes {
+      oid committedDate messageHeadline author { user { login } }
+      parents(first: 1) { nodes { oid } }
+      statusCheckRollup { state }
+      associatedPullRequests(first: 5) { nodes { number title url baseRefName mergedAt mergedBy { login } } }
+    } } } } }
+  }`;
+
+type History = z.infer<typeof historyAnswer>;
+
 const checksAnswer = z.object({
   data: z.object({
-    repository: z.record(
-      z.string(),
-      z.object({
-        statusCheckRollup: z
-          .object({
-            state: z.string(),
-            contexts: z.object({
-              totalCount: z.number(),
-              nodes: z.array(
-                z.discriminatedUnion("__typename", [checkRun, statusContext]),
-              ),
-            }),
-          })
-          .nullable(),
-      }),
-    ),
+    repository: z.record(z.string(), z.object({ statusCheckRollup: rollup })),
   }),
 });
 
 const checksQuery = (commits: string[]) =>
   `repository(owner: $owner, name: $name) { ${commits
     .map(
-      (commit) => `c${commit}: object(oid: "${commit}") { ... on Commit {
-      statusCheckRollup { state contexts(first: 100) { totalCount nodes {
-        __typename
-        ... on CheckRun {
-          databaseId name status conclusion completedAt url detailsUrl
-          steps(first: 1) { totalCount }
-          annotations(first: 1) { nodes { message } }
-          checkSuite { createdAt status app { slug } workflowRun { databaseId event workflow { databaseId } } }
-        }
-        ... on StatusContext { context state targetUrl createdAt }
-      } } }
-    } }`,
+      (commit) =>
+        `c${commit}: object(oid: "${commit}") { ... on Commit { ${rollupFields} } }`,
     )
     .join(" ")} }`;
 
-export type Checks = z.infer<typeof checksAnswer>;
-
-type Context = NonNullable<
-  Checks["data"]["repository"][string]["statusCheckRollup"]
->["contexts"]["nodes"][number];
+type Context = NonNullable<Rollup>["contexts"]["nodes"][number];
 
 type CheckRun = z.infer<typeof checkRun>;
 
-// Each one costs a part of the limit of GitHub.
-const mostRead = 20;
+// How many older commits one question is about. The first one is often enough.
+const batches = { first: 5, next: 20 };
 
 // GitHub refuses to run the checks of an older one again.
 const rerunnable = 30 * 24 * 60 * 60_000;
@@ -198,18 +198,6 @@ function mainline({ data }: History) {
 }
 
 type Commit = ReturnType<typeof mainline>[number];
-
-// Down to the last commit where everything passed, which nothing older can change.
-function toRead(history: History) {
-  const checked = mainline(history).filter((c) => c.statusCheckRollup);
-  const passed = checked.findIndex(
-    (c) => c.statusCheckRollup!.state === "SUCCESS",
-  );
-  return checked
-    .slice(0, passed < 0 ? undefined : passed + 1)
-    .slice(0, mostRead)
-    .map((c) => c.oid);
-}
 
 // The check of a job has the address of the job. A step can make one too, such as a
 // report of the tests, and that one never has steps.
@@ -296,6 +284,18 @@ type Verdict =
 const isRun = (check: Context): check is CheckRun =>
   check.__typename === "CheckRun";
 
+// GitHub adds a job only once the ones before it ended.
+const goesOn = (checks: Context[]) =>
+  checks.some(
+    (c) => isRun(c) && isJob(c) && c.checkSuite.status !== "COMPLETED",
+  );
+
+// CI chose to test nothing, so the commit before it still decides.
+const isSkipped = (checks: Context[]) =>
+  checks.length > 0 &&
+  checks.every((check) => outcomeOf(check) === "ignored") &&
+  !goesOn(checks);
+
 // What the checks say about one commit. Undefined when they say nothing.
 function judge(
   checks: Context[],
@@ -340,13 +340,7 @@ function judge(
     );
   if (having("cancelled").length)
     return isLatest ? untested("The checks were cancelled.") : undefined;
-  // GitHub adds a job only once the ones before it ended.
-  if (
-    checks.some(
-      (c) => isRun(c) && isJob(c) && c.checkSuite.status !== "COMPLETED",
-    )
-  )
-    return { kind: "running" };
+  if (goesOn(checks)) return { kind: "running" };
   if (having("passed").length) return { kind: "passed" };
   if (!isLatest) return;
   if (checks.length) return { kind: "passed" };
@@ -356,18 +350,40 @@ function judge(
 // The health, and the runs of GitHub Actions to start again.
 export type Reading = { health: Health; runs: number[] };
 
-// Only reads its arguments. Undefined for a repository without a commit.
-export function toHealth(
+const checksOf = (found: Rollup = null) =>
+  latestOf(found?.contexts.nodes ?? []);
+
+const passes = (found?: Rollup) =>
+  judge(checksOf(found), 0, 0, false, true)?.kind === "passed";
+
+// `rollups` has the commits down to the last one that passed, which nothing older can
+// change. Only reads its arguments. Undefined for a repository without a commit.
+function toHealth(
   repository: string,
   history: History,
-  checks: Checks["data"]["repository"],
+  rollups: Map<string, Rollup>,
   now: number,
 ): Reading | undefined {
   const { viewer, repository: about } = history.data;
   const branch = about.defaultBranchRef?.name;
-  const commits = mainline(history);
+  const all = mainline(history);
+  if (!branch || !all.length) return;
+  for (const found of rollups.values())
+    // Those that are missing here can have failed.
+    if (
+      found &&
+      found.state !== "SUCCESS" &&
+      found.contexts.totalCount > found.contexts.nodes.length
+    )
+      throw Error("Incomplete checks");
+  const lists = all.map((c) => checksOf(rollups.get(c.oid)));
+  const hasCI = lists.some((list) => list.length > 0);
+  const tested = Math.max(
+    lists.findIndex((list) => !isSkipped(list)),
+    0,
+  );
+  const commits = all.slice(tested);
   const [latest] = commits;
-  if (!branch || !latest) return;
   const site = `https://github.com/${repository}`;
   const changeOf = (commit: Commit) => {
     // A pull request can also hold it on its way to another branch.
@@ -386,23 +402,9 @@ export function toHealth(
       ),
     };
   };
-  const checksOf = new Map(
-    commits.map(({ oid }) => {
-      const rollup = checks["c" + oid]?.statusCheckRollup;
-      // Those that are missing here can have failed.
-      if (
-        rollup &&
-        rollup.state !== "SUCCESS" &&
-        rollup.contexts.totalCount > rollup.contexts.nodes.length
-      )
-        throw Error("Incomplete checks");
-      return [oid, latestOf(rollup?.contexts.nodes ?? [])];
-    }),
-  );
-  const hasCI = [...checksOf.values()].some((list) => list.length > 0);
-  const verdicts = commits.map((commit) =>
+  const verdicts = commits.map((commit, i) =>
     judge(
-      checksOf.get(commit.oid)!,
+      lists[tested + i],
       Date.parse(changeOf(commit).at),
       now,
       commit === latest,
@@ -411,12 +413,17 @@ export function toHealth(
   );
   const passed = verdicts.findIndex((v, i) => i > 0 && v?.kind === "passed");
   const end = passed < 0 ? commits.length : passed;
-  const oldest = (...kinds: Verdict["kind"][]) =>
-    changeOf(
+  const oldest = (...kinds: Verdict["kind"][]) => {
+    const change = changeOf(
       commits[
         verdicts.slice(0, end).findLastIndex((v) => v && kinds.includes(v.kind))
       ],
     );
+    // GitHub has older commits than the list, and one of them can be the first.
+    return passed < 0 && commits.at(-1)!.parents.nodes.length
+      ? { ...change, mine: undefined, orEarlier: true as const }
+      : change;
+  };
   const [verdict, ...older] = verdicts;
   let state: HealthState;
   let runs: number[] = [];
@@ -479,20 +486,70 @@ export function toHealth(
   };
 }
 
+// Its checks ended. Another attempt gives another state to the commit.
+const isOver = (found: Rollup) =>
+  !!found &&
+  found.contexts.nodes.every((check) =>
+    isRun(check)
+      ? check.status === "COMPLETED" && check.checkSuite.status === "COMPLETED"
+      : !["EXPECTED", "PENDING"].includes(check.state),
+  );
+
+// `over` keeps the older commits whose checks ended, so that a branch that stays red does
+// not cost all of them again.
 export async function readHealth(
   read: Read,
   repository: string,
+  over = new Map<string, Rollup>(),
 ): Promise<Reading | undefined> {
   if (!validRepository(repository)) throw Error("Invalid GitHub repository");
-  const history = historyAnswer.parse(
-    await graphql(read, repository, historyQuery),
-  );
-  const commits = toRead(history);
-  const checks = commits.length
-    ? checksAnswer.parse(await graphql(read, repository, checksQuery(commits)))
-        .data.repository
-    : {};
-  return toHealth(repository, history, checks, Date.now());
+  const ask = async (commits: number) =>
+    historyAnswer.parse(await graphql(read, repository, historyQuery(commits)));
+  const latestOnly = await ask(1);
+  // The long list is slow, and a branch that passed does not need it.
+  const history = passes(
+    latestOnly.data.repository.defaultBranchRef?.target.statusCheckRollup,
+  )
+    ? latestOnly
+    : await ask(100);
+  const [latest, ...older] = mainline(history);
+  const rollups = new Map<string, Rollup>();
+  const target = history.data.repository.defaultBranchRef?.target;
+  if (latest && target) rollups.set(latest.oid, target.statusCheckRollup);
+  const keyOf = ({ oid, statusCheckRollup }: Commit) =>
+    oid + statusCheckRollup?.state;
+  const checked = older.filter((c) => c.statusCheckRollup);
+  let passed = passes(target?.statusCheckRollup);
+  for (let i = 0; !passed && i < checked.length;) {
+    const batch = checked.slice(i, i + (i ? batches.next : batches.first));
+    const unread = batch.filter((c) => !over.has(keyOf(c))).map((c) => c.oid);
+    const answer = unread.length
+      ? checksAnswer.parse(await graphql(read, repository, checksQuery(unread)))
+          .data.repository
+      : {};
+    for (const commit of batch) {
+      const { oid } = commit;
+      const found =
+        over.get(keyOf(commit)) ?? answer["c" + oid]?.statusCheckRollup ?? null;
+      rollups.set(oid, found);
+      if (isOver(found)) over.set(keyOf(commit), found);
+    }
+    passed = batch.some((c) => passes(rollups.get(c.oid)));
+    i += batch.length;
+  }
+  const used = new Set(checked.filter((c) => rollups.has(c.oid)).map(keyOf));
+  for (const key of over.keys()) if (!used.has(key)) over.delete(key);
+  return toHealth(repository, history, rollups, Date.now());
+}
+
+// Keeps them for each repository.
+export function healthReader(read: Read) {
+  const over = new Map<string, Map<string, Rollup>>();
+  return (repository: string) => {
+    const known = over.get(repository) ?? new Map<string, Rollup>();
+    over.set(repository, known);
+    return readHealth(read, repository, known);
+  };
 }
 
 const nothing = " Ducky started nothing.";
@@ -505,9 +562,11 @@ export function createHealth(
   // When Ducky asked GitHub to run the checks of a commit again. GitHub needs some time
   // to show it.
   const asked = new Map<string, number>();
+  // The same for each run, because GitHub can refuse only some of them.
+  const started = new Map<number, number>();
+  const isRecent = (time = -Infinity) => Date.now() - time < startsWithin;
   const wasAsked = (repository: string, commit: string) =>
-    Date.now() - (asked.get(repository.toLowerCase() + commit) ?? -Infinity) <
-    startsWithin;
+    isRecent(asked.get(repository.toLowerCase() + commit));
   // "fresh" is for a decision that must not rest on an old answer.
   function reading(repository: string, late?: Late | "fresh") {
     if (late !== "fresh") return known(repository, late);
@@ -543,21 +602,26 @@ export function createHealth(
           409,
           "The checks changed since you opened this." + nothing,
         );
+      const left = runs.filter((run) => !isRecent(started.get(run)));
       const answers = await Promise.allSettled(
-        runs.map((run) =>
-          read("gh", [
+        left.map(async (run) => {
+          await read("gh", [
             ...["api", "--method", "POST"],
             `repos/${repository}/actions/runs/${run}/rerun`,
-          ]),
-        ),
+          ]);
+          started.set(run, Date.now());
+        }),
       );
       known.forget(repository);
-      const refused = answers.find((a) => a.status === "rejected");
-      if (refused && answers.every((a) => a.status === "rejected"))
+      const refused = answers.filter((a) => a.status === "rejected");
+      if (refused.length)
         throw new Refusal(
           502,
-          "GitHub did not confirm it. Check the runs on GitHub before you try again. " +
-            explain("GitHub", refused.reason),
+          (refused.length < runs.length
+            ? `GitHub did not confirm ${refused.length} of the ${runs.length} runs. The others run again.`
+            : "GitHub did not confirm it.") +
+            " Check the runs on GitHub before you try again. " +
+            explain("GitHub", refused[0].reason),
         );
       asked.set(repository.toLowerCase() + commit, Date.now());
     },

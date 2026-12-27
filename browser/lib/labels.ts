@@ -9,6 +9,7 @@ export const sources = {
   github: "GitHub",
   githubAccount: "GitHub account",
   findings: "Robot comments",
+  health: "Checks of the default branch",
   vitals: "Play Console",
   backup: "Database backup",
 } as const;

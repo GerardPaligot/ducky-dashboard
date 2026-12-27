@@ -141,9 +141,15 @@ export function useSnapshots(projectId?: string, taskId?: string) {
     !projectId ||
     item.projectId === projectId ||
     listed.tasks.some((t) => t.id === item.taskId);
+  const health = healthOf(project?.repository, data);
   // Only the overview knows every agent of a worktree or a pull request.
   const known: Snapshot = {
     ...listed,
+    // Without a health, the page would look as if the branch passed.
+    errors:
+      projectId && !health && data.errors.health
+        ? { ...listed.errors, health: data.errors.health }
+        : listed.errors,
     // Not one of the list on the page, like any task that only an agent brings.
     tasks: alone
       ? [
@@ -155,9 +161,7 @@ export function useSnapshots(projectId?: string, taskId?: string) {
     findings: data.findings,
     fixes: data.fixes,
     overlaps: data.overlaps,
-    health: projectId
-      ? [healthOf(project?.repository, data) ?? []].flat()
-      : data.health,
+    health: projectId ? [health ?? []].flat() : data.health,
     plans: data.plans && {
       ...data.plans,
       list: data.plans.list.filter(

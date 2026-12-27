@@ -42,7 +42,7 @@ const Link = ({ href, children }: { href: string; children: string }) => (
 
 // Since which change a branch is not green, and which checks failed.
 export function Failure({ red }: { red: Red }) {
-  const { at, number, title, url } = red.since;
+  const { at, number, orEarlier, title, url } = red.since;
   const checks = red.kind === "broken" ? red.checks : [];
   const more = checks.length - mostChecks;
   return (
@@ -53,7 +53,8 @@ export function Failure({ red }: { red: Red }) {
           : "Its checks did not pass since "}
         {number ? "the merge of " : "the commit "}
         <Link href={url}>{(number ? `#${number} ` : "") + title}</Link>,{" "}
-        {age(at) === "now" ? "just now" : ago(at)}.
+        {age(at) === "now" ? "just now" : ago(at)}
+        {orEarlier && ", or earlier"}.
       </p>
       {checks.length > 0 && (
         <ul aria-label="Failed checks">

@@ -75,7 +75,7 @@ import {
   requireIssues,
   toTask as toIssueTask,
 } from "./github-issues.ts";
-import { createHealth, readHealth } from "./health.ts";
+import { createHealth, healthReader } from "./health.ts";
 import { createMerges } from "./merges.ts";
 import { createOutcomes } from "./outcomes.ts";
 import { issues, summary } from "./play-console.ts";
@@ -248,9 +248,7 @@ export function createSources(
   );
   const health = createHealth(
     read,
-    watched("GitHub", "health", (repository: string) =>
-      readHealth(read, repository),
-    ),
+    watched("GitHub", "health", healthReader(read)),
   );
   const merges = createMerges(read);
   const readOutcomes = createOutcomes(read);
@@ -579,8 +577,10 @@ export function createSources(
     );
     return notMerged(lists.flat());
   }
-  // One that fails shows nothing, and is no problem of the pull requests.
-  async function readHealths(repositories: string[]): Promise<Health[]> {
+  async function readHealths(
+    repositories: string[],
+    errors: Snapshot["errors"],
+  ): Promise<Health[]> {
     const found = await Promise.all(
       distinct(repositories)
         .filter(validRepository)
@@ -588,7 +588,12 @@ export function createSources(
           const older: Pick<Health, "late"> = {};
           const now = await health
             .readHealth(repository, () => (older.late = true))
-            .catch(() => undefined);
+            .catch((error: unknown) => {
+              errors.health ??=
+                `Ducky could not read the checks of the default branch of ${repository}. ` +
+                explain("GitHub", error);
+              return undefined;
+            });
           return now && { ...now, ...older };
         }),
     );
@@ -665,7 +670,10 @@ export function createSources(
     const [asanaRows, healthRows, githubRows, issueRows, crashRows, anrRows] =
       await Promise.all([
         readAsanaLists(projects, errors),
-        readHealths(projects.map((p) => p.repository)),
+        readHealths(
+          projects.map((p) => p.repository),
+          errors,
+        ),
         readPersonalPRs(
           projects.map((p) => p.repository),
           errors,
@@ -685,6 +693,8 @@ export function createSources(
           }),
         ),
       ]);
+    // GitHub does not answer at all, which one notice says.
+    if (errors.github) delete errors.health;
     const prTasks = new Set(githubRows.flatMap((pr) => pr.taskIds ?? []));
     const agentPrTasks = githubRows
       .filter(

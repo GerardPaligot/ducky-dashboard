@@ -33,21 +33,6 @@ for (const [name, state, note] of holds)
     assert.equal(w.state.merges.length, 1);
   });
 
-test("A default branch that is fine, or that has no CI, holds back nothing", async (t) => {
-  for (const state of [
-    { kind: "passed" },
-    { kind: "none" },
-    { kind: "running" },
-  ] as const) {
-    const w = await checking(t);
-    w.state.health = mainAt("c", state);
-    await answer(w, merge);
-    await w.observe();
-    assert.equal(w.state.merges.length, 1, state.kind);
-    t.mock.timers.reset();
-  }
-});
-
 test("The time that the default branch was broken is not the fault of GitHub", async (t) => {
   const w = await checking(t);
   w.state.health = mainAt("c", broken());

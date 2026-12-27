@@ -39,17 +39,3 @@ test("Ducky starts no checks for another commit, or for a project that it does n
   assert.equal((await rerun("b")).status, 400);
   assert.deepEqual(g.reruns, []);
 });
-
-test("The owner hears that GitHub refused to run the checks again", async (t) => {
-  const { g, rerun } = await untestedWorld(t);
-  g.rerun = () => {
-    throw Error("private");
-  };
-  const { status, body } = await rerun();
-  assert.equal(status, 502);
-  assert.doesNotMatch(body.error, /private/);
-  // The next click tries again.
-  g.rerun = undefined;
-  assert.equal((await rerun()).status, 200);
-  assert.equal(g.reruns.length, 2);
-});

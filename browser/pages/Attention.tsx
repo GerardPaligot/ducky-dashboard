@@ -58,8 +58,8 @@ import {
 function sinceText(health: Health) {
   const red = redOf(health);
   if (!red) return;
-  const { at, number, title } = red.since;
-  return `Since ${number ? `#${number} ` : ""}${title} · ${ago(at)}`;
+  const { at, number, orEarlier, title } = red.since;
+  return `Since ${number ? `#${number} ` : ""}${title} · ${ago(at)}${orEarlier ? " or earlier" : ""}`;
 }
 
 // What a card says under its title.

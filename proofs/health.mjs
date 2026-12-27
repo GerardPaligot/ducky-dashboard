@@ -224,10 +224,26 @@ await prove(async (tools) => {
     assert.equal(await notice.count(), 0);
   }
 
-  // A commit without a pull request, many checks, and an old answer.
-  say(broken, { late: true, readAt: ago(25) });
+  // Ducky never read the checks, so the page does not look as if they passed.
+  const unread = map
+    .locator("div.warning")
+    .filter({ hasText: "Checks of the default branch · Ducky could not read" });
+  synthetic.health = [];
+  synthetic.errors = { health: "Ducky could not read the checks." };
   await refresh();
+  await unread.waitFor();
+  await shot("unread");
+  synthetic.errors = {};
+
+  // A commit without a pull request, many checks, and an old answer.
+  say(
+    { ...broken, since: { ...since, orEarlier: true } },
+    { late: true, readAt: ago(25) },
+  );
+  await refresh();
+  await unread.waitFor({ state: "detached" });
   await notice.getByText("Its checks fail since the commit").waitFor();
+  await notice.getByText(/ago, or earlier\./).waitFor();
   await notice.getByText("and 3 more").waitFor();
   await notice
     .getByText(/GitHub does not answer\. Ducky read this 2\dm ago/)

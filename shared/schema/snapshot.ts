@@ -48,6 +48,8 @@ export const snapshot = z.object({
     githubAccount: text.optional(),
     // The robot comments. The lists of pull requests are complete without them.
     findings: text.optional(),
+    // The checks of a default branch, when Ducky never read them.
+    health: text.optional(),
     vitals: text.optional(),
     backup: text.optional(),
   }),

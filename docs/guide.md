@@ -1027,8 +1027,8 @@ GitHub does not allow it for each commit, for example when no check was ever cre
 
 - Planned agents and workflows continue. Only the [merges that Ducky does](#let-ducky-merge) wait, except the one of the repair.
 - A project without checks on its main branch shows nothing.
-- **A commit for which CI does not start on purpose counts as not tested.** This happens when a workflow ignores some files, for example a change of the documentation only. The notice stays, and Ducky merges nothing by itself, until a later commit passes. You can merge by hand. To avoid it, let one small check run for each commit.
-- Ducky keeps the answer of GitHub for two minutes. If GitHub does not answer after that, the last known state stays, and the notice says how old it is. Ducky never says that a branch is broken without an answer.
+- **A commit for which CI does not start on purpose counts as not tested.** This happens when a workflow ignores some files, for example a change of the documentation only. The notice stays, and Ducky merges nothing by itself, until a later commit passes. You can merge by hand. To avoid it, let one small check run for each commit. A commit where CI starts but skips every check changes nothing: the commit before it still counts.
+- Ducky keeps the answer of GitHub for two minutes. If GitHub does not answer after that, the last known state stays, and the notice says how old it is. Ducky never says that a branch is broken without an answer. If it never got one, the page of the project says that it could not read the checks.
 
 ## Interpret live results
 
