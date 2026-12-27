@@ -488,6 +488,11 @@ test("Work that will not meet is not compared", async (t) => {
     await compare([one], [{ ...agent, taskId: "example/other#1" }]),
     [],
   );
+  // The lists do not have this issue.
+  assert.deepEqual(
+    await compare([one], [{ ...agent, taskId: "example/app#999" }]),
+    withAgent,
+  );
   s.state.over = [agent.id];
   assert.deepEqual(await compare([one], [agent]), []);
   s.state.over = [];

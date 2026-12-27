@@ -173,6 +173,20 @@ test("A pull request has the tasks left out of each of its projects", () => {
   assert.deepEqual(leftOutOf(pulls[0], { ...data, overlaps: undefined }), []);
 });
 
+test("A pull request without a known project has the tasks left out in its repository", () => {
+  // The task that links it is not in the overview.
+  const data: Snapshot = {
+    ...view(),
+    tasks: [],
+    projects: [
+      project("One", asana("10")),
+      project("Moved", asana("10"), "example/site"),
+    ],
+    overlaps: { list: [], leftOut: { one: 3, moved: 6 } },
+  };
+  assert.deepEqual(leftOutOf(pulls[0], data), [{ name: "One", count: 3 }]);
+});
+
 test("An overlap does not change what needs the owner", () => {
   const without = queue(view());
   assert.ok(without.length > 0);

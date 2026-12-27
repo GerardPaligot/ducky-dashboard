@@ -3,6 +3,7 @@ import {
   isPullOf,
   prAgents,
   pullTaskIds,
+  repositoryOf,
 } from "../../shared/links.ts";
 import { type Overlap, type Side } from "../../shared/schema/overlaps.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
@@ -62,15 +63,17 @@ export function overlapLabel(entry: Entry, data: Snapshot) {
 // The projects of a pull request that have tasks that Ducky did not compare.
 export function leftOutOf(pr: PR, data: Snapshot) {
   const { projects = [], overlaps } = data;
-  const found = projects.flatMap((project) => {
-    const count = overlaps?.leftOut[project.id];
-    return count ? [{ project, count }] : [];
-  });
-  if (!found.length) return [];
+  const near = projects.filter(
+    (p) => p.repository.toLowerCase() === repositoryOf(pr.url),
+  );
   const taskIds = pullTaskIds(pr, prAgents(data).get(pr.url) ?? [], data);
-  return found
-    .filter(({ project }) => isPullOf(project, pr, taskIds, data))
-    .map(({ project, count }) => ({ name: project.name, count }));
+  const own = near.filter((p) => isPullOf(p, pr, taskIds, data));
+  // The overview can lack the task that links it. To say nothing would look like a
+  // promise, so each project of its repository counts.
+  return (own.length ? own : near).flatMap(({ id, name }) => {
+    const count = overlaps?.leftOut[id];
+    return count ? [{ name, count }] : [];
+  });
 }
 
 // What to open for a side: its tasks, else its pull request, else its agent.
