@@ -118,9 +118,8 @@ function Awaited({ plan }: { plan: Plan }) {
 // agents.
 export function TaskPlans({ task, view }: { task: Task; view: Snapshot }) {
   const plans = usePlansOf(task, view);
-  const from = taskEntry(task);
   // Kept here, because a plan that started leaves the list before the refusal.
-  const planning = usePlanning({ back: from });
+  const planning = usePlanning();
   return (
     <>
       {plans.length > 0 && (
@@ -130,12 +129,7 @@ export function TaskPlans({ task, view }: { task: Task; view: Snapshot }) {
         >
           <h3>{plans.length > 1 ? "Planned agents" : "Planned agent"}</h3>
           {plans.map((plan) => (
-            <PlanCard
-              key={plan.id}
-              plan={plan}
-              planning={planning}
-              from={from}
-            />
+            <PlanCard key={plan.id} plan={plan} planning={planning} />
           ))}
         </section>
       )}
@@ -148,15 +142,7 @@ export function TaskPlans({ task, view }: { task: Task; view: Snapshot }) {
   );
 }
 
-function PlanCard({
-  plan,
-  planning,
-  from,
-}: {
-  plan: Plan;
-  planning: Planning;
-  from: Entry;
-}) {
+function PlanCard({ plan, planning }: { plan: Plan; planning: Planning }) {
   const { data } = useDucky();
   const { createdAt, request, state } = plan;
   const picture = botOfPlan(plan, data)?.picture;
@@ -212,7 +198,7 @@ function PlanCard({
         )}
         <div className="flex flex-wrap gap-2">
           <PlanButtons plan={plan} planning={planning}>
-            <ChangePlan plan={plan} busy={planning.busy} from={from} />
+            <ChangePlan plan={plan} busy={planning.busy} />
           </PlanButtons>
         </div>
       </div>

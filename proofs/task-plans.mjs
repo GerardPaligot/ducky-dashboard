@@ -313,7 +313,8 @@ await proveDemo(async ({ page, base, rows, button, dialog, shot, ...demo }) => {
   await adjust();
   await dialog.getByLabel("Start later").check();
   await button("Plan Implementer").click();
-  await dialog.waitFor({ state: "detached" });
+  // The panel of the task comes back, with the new plan.
+  await dialog.locator(".plan-card").waitFor();
   await page.setViewportSize({ width: 760, height: 900 });
   await page.goto(base + "/?demo#projects/browser");
   const line = rows

@@ -17,7 +17,6 @@ import {
   world,
   type World,
 } from "./workflows.fixture.ts";
-import { memory } from "./repositories.fixture.ts";
 
 // Bot 2 and Bot 5 post on GitHub, and Bot 6 does not.
 const team = (t: TestContext, ...bots: number[]) =>
@@ -50,9 +49,8 @@ for (const tool of ["paseo", "orca"] as const)
     const { headRefOid } = w.state.pull!;
     const [, ...started] = w.state.started;
     for (const { prompt } of started) assert.ok(prompt.includes(headRefOid!));
-    const places = w.state.agents.slice(1).map((a) => a.path);
-    assert.equal(new Set(places).size, 2);
-    for (const path of places) assert.equal(memory.id(path!).length, 40);
+    const places = w.state.agents.map((a) => a.path);
+    assert.deepEqual(places, Array(3).fill(places[0]));
     assert.deepEqual(await reviewsOf(w), ["working", "working"]);
 
     w.state.threads = [thread(501)];

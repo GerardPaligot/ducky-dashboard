@@ -350,7 +350,10 @@ try {
   await dialog.getByLabel("Agent to wait for").selectOption("busy");
   const approved = await readPrompt(dialog);
   await button("Plan Builder").click();
-  await dialog.waitFor({ state: "detached" });
+  await page
+    .getByText("Agent planned. It starts when the agent “Busy agent” finishes.")
+    .waitFor();
+  await dialog.locator(".launch-actions").waitFor({ state: "detached" });
   const [create] = planned.splice(0);
   assert.equal(create.type, "create");
   assert.deepEqual(create.condition, { type: "agent", id: "busy" });

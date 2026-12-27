@@ -1,6 +1,11 @@
 import { reviewsArchitecture } from "./architecture.ts";
 import { type Findings } from "./findings.ts";
-import { launchBranch, launchPrompt, taskWriters } from "./launch.ts";
+import {
+  launchBranch,
+  launchPrompt,
+  taskWriters,
+  worktreeBlank,
+} from "./launch.ts";
 import { publishPrompt } from "./publish.ts";
 import { type Agent } from "./schema/agents.ts";
 import { type Bot } from "./schema/bots.ts";
@@ -186,6 +191,14 @@ export const fillBlanks = (
     .replaceAll(blanks.revision, revision)
     .replaceAll(blanks.findings, findings.join(", "));
 
+// Whether an approved step can work in the worktree of the pull request. The prompts that
+// were approved before that was possible speak only of a new one.
+export const canShare = ({
+  profile,
+  prompt,
+}: Pick<ApprovedLaunch, "profile" | "prompt">) =>
+  profileOf(profile).shares && prompt.includes(worktreeBlank);
+
 const severalTimes = (
   { requestId: _, ...step }: ApprovedLaunch,
   requestIds: string[],
@@ -244,7 +257,8 @@ export function stepsAfter(
       prNumber: unknown.prNumber,
       revision: unknown.revision,
     };
-    return { ...step, prompt: withBlanks(launchPrompt(filled, data)) };
+    const { shares } = profileOf(step.profile);
+    return { ...step, prompt: withBlanks(launchPrompt(filled, data, shares)) };
   };
   const byBot = (requestId: string, bot: Bot, more?: Partial<LaunchRequest>) =>
     prompted({

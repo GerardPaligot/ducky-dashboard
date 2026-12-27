@@ -1,15 +1,27 @@
 import { useIsMutating, useMutation } from "@tanstack/react-query";
-import { type PlanRequest } from "../../shared/schema/plans.ts";
+import { startLabel } from "../../shared/plans.ts";
+import { type Condition, type PlanRequest } from "../../shared/schema/plans.ts";
 import { holding, isHeld } from "./client.ts";
 import { send } from "./connection.ts";
 import { useDucky } from "./ducky.ts";
 import { useGone } from "./gone.ts";
 import { launchNotice, launchedOf, refreshAccounts } from "./launch.ts";
-import { type Entry } from "./work.ts";
 
-function planNotice(value: PlanRequest, answer: unknown) {
+// What a planned agent waits for, with the title that the owner chose.
+export type Awaited = { condition: Condition; title: string };
+
+type Change = { value: PlanRequest; awaited?: string };
+
+function planNotice(
+  { value, awaited = "" }: Change,
+  answer: unknown,
+  paused?: boolean,
+) {
   if (value.type === "create")
-    return value.replaces ? "Plan changed" : "Agent planned";
+    return (
+      `${value.replaces ? "Plan changed" : "Agent planned"}. ${startLabel(value.condition, awaited)}` +
+      (paused ? " Planned starts are paused now." : "")
+    );
   if (value.type === "cancel") return "Plan removed";
   if (value.type === "pause")
     return value.paused ? "Planned starts paused" : "Planned starts resumed";
@@ -20,25 +32,16 @@ function planNotice(value: PlanRequest, answer: unknown) {
 export type Planning = ReturnType<typeof usePlanning>;
 
 // Changes the planned agents. A dialog shows `error` itself. A page has no place
-// for it, so it asks for a notice. `back` is the task to stay on, or to return to.
-export function usePlanning({
-  notice = false,
-  back,
-}: { notice?: boolean; back?: Entry } = {}) {
-  const { finish, finishOn, go, notify, refresh, report } = useDucky();
+// for it, so it asks for a notice.
+export function usePlanning({ notice = false } = {}) {
+  const { data, finish, notify, refresh, report } = useDucky();
   const gone = useGone();
   const { mutate, error } = useMutation({
     mutationKey: holding("plan"),
-    mutationFn: (value: PlanRequest) => send("/api/plans", value),
-    onSuccess(answer, value) {
-      report(planNotice(value, answer));
-      if (back) {
-        if (!gone.current) finishOn(back);
-        return;
-      }
+    mutationFn: ({ value }: Change) => send("/api/plans", value),
+    onSuccess(answer, change) {
+      report(planNotice(change, answer, data.plans?.paused));
       finish();
-      // The overview lists every plan.
-      if (value.type === "create") go("Overview");
     },
     onError(error) {
       if (notice || gone.current) notify(error.message, true);
@@ -49,8 +52,9 @@ export function usePlanning({
   return {
     busy: useIsMutating({ mutationKey: holding("plan") }) > 0,
     error,
-    act(value: PlanRequest) {
-      if (!isHeld("plan")) mutate(value);
+    // `awaited` is the title of what a new plan waits for.
+    act(value: PlanRequest, awaited?: string) {
+      if (!isHeld("plan")) mutate({ value, awaited });
     },
   };
 }

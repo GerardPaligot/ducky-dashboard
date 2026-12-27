@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { proveDemo } from "./lib/demo.mjs";
+import { later } from "./lib/page.mjs";
 
 // A planned agent, from its form to its start. Nothing leaves the browser.
 await proveDemo(async (demo) => {
@@ -17,8 +18,10 @@ await proveDemo(async (demo) => {
     .filter({ hasText: "Add a shortcut for new tabs" });
   const agentRow = (title) =>
     map.locator(".row.agent").filter({ hasText: title });
-  const overview = () => button("Overview").click();
+  const overview = () =>
+    demo.nav.getByRole("button", { name: "Overview", exact: true }).click();
   const summary = dialog.locator(".launch-details > summary");
+  const toast = page.locator(".toast");
   async function openPlan(title) {
     await waiting.locator(".row").filter({ hasText: title }).click();
     await dialog.getByText("Approved prompt").waitFor();
@@ -50,7 +53,7 @@ await proveDemo(async (demo) => {
   const notes = dialog.getByRole("textbox", {
     name: "Something Implementer should know? Optional",
   });
-  // The project page has just opened, so its tasks arrive after the form.
+  // The form reads the project, so its tasks arrive after it.
   await dialog
     .getByText("Browser · Asana 2000 · Planned agent", { exact: true })
     .waitFor();
@@ -72,6 +75,11 @@ await proveDemo(async (demo) => {
   await notes.fill("Use the new dialog.");
   await button("Plan Implementer").click();
   await dialog.waitFor({ state: "detached" });
+  await toast
+    .getByText(
+      "Plan changed. It starts when the agent “Downloads shortcuts” finishes.",
+    )
+    .waitFor();
   assert.equal(await plans.count(), 1);
   await openPlan("Add a shortcut for new tabs");
   await dialog.getByText("Use the new dialog.").waitFor();
@@ -104,6 +112,13 @@ await proveDemo(async (demo) => {
   await shot("form-mobile");
   await wide();
   await button("Plan Implementer").click();
+  await toast
+    .getByText("Agent planned. It starts when #8431 is merged.")
+    .waitFor();
+  // The details of the task come back, and only Ducky's overview has the plans.
+  await dialog.getByText("Browser · Task 2001").waitFor();
+  await button("Close").click();
+  await overview();
   await waiting.getByText("When #8431").waitFor();
   assert.equal(await plans.count(), 2);
 
@@ -116,6 +131,16 @@ await proveDemo(async (demo) => {
   await shot("agents-dark");
   await overview();
   await waiting.getByText("Planned starts are paused. Nothing").waitFor();
+  // The notice says it too, because the owner can plan from another page.
+  await openPlan("Let people edit shortcuts");
+  await button("Change").click();
+  await button("Plan Implementer").click();
+  await toast
+    .getByText(
+      "Plan changed. It starts when #8431 is merged. Planned starts are paused now.",
+    )
+    .waitFor();
+  await dialog.waitFor({ state: "detached" });
   await openPlan("Let people edit shortcuts");
   await button("Simulate: condition met").click();
   await plans
@@ -168,4 +193,99 @@ await proveDemo(async (demo) => {
   assert.equal(await dialog.getByLabel("Start later").count(), 0);
   assert.equal(await dialog.getByRole("button", { name: /^Plan / }).count(), 0);
   await button("Start Feedback fixer").click({ trial: true });
+
+  // A plan never moves the owner. The page stays as it was, and so does its address.
+  // An open form hides that page from the roles, so this finds it by its tag.
+  const behind = page.locator("main");
+  const place = async () => ({
+    hash: new URL(page.url()).hash,
+    title: await page.locator("h1").innerText(),
+    tab: await behind
+      .locator(".project-tabs [aria-pressed=true]")
+      .allInnerTexts(),
+    scrolled: await behind.evaluate((main) => main.scrollTop),
+  });
+  const planned = (text) => toast.getByText(text).waitFor();
+  async function plan(submit = "Plan Implementer") {
+    await pickBot("Implementer");
+    await adjust();
+    await dialog.getByLabel("Start later").check();
+    await field("Start when").selectOption("pr");
+    await field("Pull request to wait for").selectOption("8431");
+    await button(submit).click();
+  }
+  // They are low, so that each page scrolls.
+  for (const [size, width] of [
+    ["wide", 1500],
+    ["narrow", 390],
+  ]) {
+    await page.setViewportSize({ width, height: 500 });
+
+    // From a tab of a project, with another task than the one of the agent.
+    await page.goto(base + "/?demo#projects/browser");
+    await page.reload();
+    await demo.tabs.getByRole("button", { name: /^Activity/ }).click();
+    const latest = map.getByRole("button", { name: /Restore focus on reopen/ });
+    await latest.last().scrollIntoViewIfNeeded();
+    await map.evaluate((main) => main.scrollBy(0, 40));
+    const tab = await place();
+    assert.match(tab.tab[0], /^Activity/);
+    assert(tab.scrolled > 0);
+    await latest.last().click();
+    await dialog
+      .getByRole("button", { name: "New agent", exact: true })
+      .click();
+    await field("Task").selectOption("2001");
+    await plan();
+    await dialog.waitFor({ state: "detached" });
+    await planned("Agent planned. It starts when #8431 is merged.");
+    assert.deepEqual(await place(), tab);
+    await shot("stays-project-" + size);
+    // The next step expects the same words.
+    await later(toast, { state: "hidden", within: 8000 });
+
+    // From the details of a task.
+    await page.goto(base + "/?demo#projects/browser/tasks/2001");
+    // The step before already planned one for it.
+    await button("Start another agent").click();
+    await plan();
+    await planned("Agent planned. It starts when #8431 is merged.");
+    await dialog.getByText("Browser · Task 2001").waitFor();
+    assert.equal(new URL(page.url()).hash, "#projects/browser/tasks/2001");
+    await shot("stays-task-" + size);
+    await page.reload();
+    await dialog.getByText("Browser · Task 2001").waitFor();
+    await button("Close").click();
+
+    // A change comes back to the overview of Ducky, and so does its cancel.
+    await overview();
+    const changed = waiting
+      .locator(".row")
+      .filter({ hasText: "Add a shortcut for new tabs" });
+    await changed.scrollIntoViewIfNeeded();
+    const home = await place();
+    assert.equal(home.title, "Overview");
+    await changed.click();
+    await button("Change").click();
+    await button("Plan Implementer").click({ trial: true });
+    assert.deepEqual(await place(), home);
+    await button("Cancel").click();
+    await dialog.waitFor({ state: "detached" });
+    assert.deepEqual(await place(), home);
+    await changed.click();
+    await button("Change").click();
+    await adjust();
+    await field("Start when").selectOption("task");
+    await field("Task to wait for").selectOption("2001");
+    await button("Plan Implementer").click();
+    await dialog.waitFor({ state: "detached" });
+    await planned(
+      "Plan changed. It starts when the task “Let people edit shortcuts” is completed.",
+    );
+    assert.deepEqual(await place(), home);
+    await waiting
+      .getByText("When the task “Let people edit shortcuts” is completed")
+      .waitFor();
+    await shot("stays-overview-" + size);
+  }
 });

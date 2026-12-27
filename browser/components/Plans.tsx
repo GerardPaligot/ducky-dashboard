@@ -13,7 +13,7 @@ import { taskLabel } from "../../shared/tasks.ts";
 import { meetCondition } from "../demo/routes/plans.ts";
 import { demoMode } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { usePlanning, type Planning } from "../lib/plans.ts";
+import { usePlanning, type Awaited, type Planning } from "../lib/plans.ts";
 import {
   age,
   planEntry,
@@ -21,7 +21,6 @@ import {
   projectFor,
   projectProblem,
   toolProblem,
-  type Entry,
 } from "../lib/work.ts";
 import { StepList } from "./NextSteps.tsx";
 import { Section, Status } from "./ui.tsx";
@@ -35,7 +34,7 @@ const kinds: Record<Condition["type"], [label: string, item: string]> = {
 const conditionItem = (condition: Condition) =>
   condition.type === "pr" ? String(condition.number) : condition.id;
 
-type ConditionOption = { name: string; condition: Condition };
+type ConditionOption = Awaited & { name: string };
 
 type Choice = { type: Condition["type"]; item: string };
 
@@ -119,14 +118,17 @@ export function useSchedule({
       )
       .map((a) => ({
         name: `${a.title} · ${a.workspace?.name ?? a.provider}`,
+        title: a.title,
         condition: { type: "agent", id: a.id },
       })),
     pr: prs.map((p) => ({
       name: `#${p.number} · ${p.title}`,
+      title: p.title,
       condition: { type: "pr", number: p.number },
     })),
     task: tasks.map((t) => ({
       name: t.title,
+      title: t.title,
       condition: { type: "task", id: t.id },
     })),
   };
@@ -139,7 +141,7 @@ export function useSchedule({
   const options = awaitable[condition.type];
   const awaited = options.find(
     (o) => conditionItem(o.condition) === condition.item,
-  )?.condition;
+  );
   return {
     fixed: !!plan,
     plannable,
@@ -255,33 +257,21 @@ export function PlanButtons({
 }
 
 // Opens the form with the settings of a plan. Nothing may have started from it yet.
-export function ChangePlan({
-  plan,
-  busy,
-  from,
-}: {
-  plan: Plan;
-  busy: boolean;
-  // The task to return to. Without it, the form ends on the overview.
-  from?: Entry;
-}) {
-  const { data, finish, go, project: here } = useDucky();
+export function ChangePlan({ plan, busy }: { plan: Plan; busy: boolean }) {
+  const { data, show } = useDucky();
   const project = projectFor(planEntry(plan), data);
   if (plan.state.kind === "unconfirmed") return null;
   return (
     <button
       className="secondary"
       disabled={busy || !project}
-      onClick={() => {
-        // The project page holds the tasks that the form needs.
-        if (!from || here?.id !== project!.id) go("Projects", project!.id);
-        finish({
+      onClick={() =>
+        show({
           kind: "launch",
           profile: plan.request.taskId ? undefined : plan.request.profile,
           plan,
-          from,
-        });
-      }}
+        })
+      }
     >
       Change
     </button>

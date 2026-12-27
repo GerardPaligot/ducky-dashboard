@@ -375,7 +375,7 @@ export function createOrca(run: typeof orca = orca): Orchestrator {
       ),
       busy: unplaced.flatMap((w) =>
         w.agents?.some((a) => ["running", "waiting"].includes(statusOf(a)))
-          ? [w.path]
+          ? [{ path: w.path }]
           : [],
       ),
     };

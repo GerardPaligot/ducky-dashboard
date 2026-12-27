@@ -17,6 +17,7 @@ import { type BotChoice } from "./BotChoice.tsx";
 import { CommentsOption } from "./Commenter.tsx";
 import { ExistingSetup } from "./ExistingAgent.tsx";
 import { ScheduleFields, type useSchedule } from "./Plans.tsx";
+import { NotShared, worktreeName } from "./WorktreeName.tsx";
 
 // Where an agent works on a pull request: in its worktree, or in a new one.
 export function useWorktree({
@@ -89,21 +90,15 @@ function WorktreeField({
           onChange={(e) => setSeparate(e.target.value === "new")}
         >
           <option value="shared" disabled={!existing}>
-            Worktree of this pull request
+            {worktreeName(true)}
           </option>
-          <option value="new">New worktree</option>
+          <option value="new">{worktreeName(false)}</option>
         </select>
       </label>
       {checking ? (
         <small role="status">Checking the worktree…</small>
       ) : (
-        !id &&
-        refusal && (
-          <small>
-            The worktree of this pull request is not available.{" "}
-            <span>{refusal}</span>
-          </small>
-        )
+        !id && refusal && <NotShared reason={refusal} />
       )}
     </>
   );
@@ -236,15 +231,7 @@ export function LaunchDetails({
           },
         ]
       : []),
-    ...(worktree.offered
-      ? [
-          {
-            text: worktree.id
-              ? "Worktree of this pull request"
-              : "New worktree",
-          },
-        ]
-      : []),
+    ...(worktree.offered ? [{ text: worktreeName(!!worktree.id) }] : []),
     { text: schedule?.planning ? "Starts later" : "Starts now" },
   ];
   return (
