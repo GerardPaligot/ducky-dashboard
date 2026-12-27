@@ -188,6 +188,15 @@ test("The list says what a planned agent waits for", () => {
     says({ state: { kind: "stopped", reason: "#31 was closed." } }),
     { label: "Cook did not start", detail: "#31 was closed." },
   );
+  const reason = "An agent already works on this task: “Work”.";
+  assert.deepEqual(says({ state: { kind: "stopped", asks: true, reason } }), {
+    label: "Cook needs your choice",
+    detail: reason,
+  });
+  assert.equal(
+    says({ afterOthers: true }).detail,
+    "Starts when nobody works on this task any more",
+  );
   assert.deepEqual(says({ state: { kind: "unconfirmed", reason: "Lost" } }), {
     label: "Cook may have started",
     detail: "Check Paseo",

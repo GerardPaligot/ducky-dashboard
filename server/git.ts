@@ -2,6 +2,7 @@ import { execFile, execFileSync, spawn } from "node:child_process";
 import { devNull } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
+import { isNumbered } from "../shared/launch.ts";
 import { atMost } from "./sources/cache.ts";
 
 // The only file of the server that starts Git. Every other one gets a `Git`, so a test can
@@ -184,8 +185,18 @@ export function createGit(patience = 1) {
         }),
       );
     },
-    hasBranch: async (cwd: string, branch: string) =>
-      !!(await line(cwd, "for-each-ref", "refs/heads/" + branch)),
+    // The local branches with this name, or with this name and a number.
+    async branchesOf(cwd: string, name: string) {
+      const ref = "refs/heads/";
+      const rows = await line(
+        cwd,
+        ...["for-each-ref", "--format=%(refname)"],
+        ...[ref + name, ref + name + "-*"],
+      );
+      return lines(rows)
+        .map((row) => row.slice(ref.length))
+        .filter((branch) => isNumbered(name, branch));
+    },
     head: (cwd: string) => line(cwd, "rev-parse", "HEAD"),
     // Rejects when the name leads to no commit.
     commitAt: (cwd: string, ref: string) =>

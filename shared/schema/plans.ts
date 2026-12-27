@@ -22,8 +22,13 @@ export const planState = z.discriminatedUnion("kind", [
     // Present once only a place is missing.
     queue: queue.optional(),
   }),
-  // It needs the owner. Nothing was started.
-  z.object({ kind: z.literal("stopped"), reason: text }),
+  // It needs the owner. Nothing was started. With `asks`, somebody is on its task, and
+  // the owner chooses.
+  z.object({
+    kind: z.literal("stopped"),
+    reason: text,
+    asks: z.literal(true).optional(),
+  }),
   // An agent may have started, so it must never start again.
   z.object({ kind: z.literal("unconfirmed"), reason: text }),
 ]);
@@ -45,6 +50,8 @@ export const plan = z.object({
   // no list any more. Older plans do not have them.
   taskIds: z.array(taskId).optional(),
   createdAt: z.iso.datetime(),
+  // The owner chose to wait until nobody works on its task.
+  afterOthers: z.literal(true).optional(),
   state: planState,
 });
 
@@ -59,6 +66,8 @@ export const planRequest = z.discriminatedUnion("type", [
     replaces: z.uuid().optional(),
   }),
   z.strictObject({ type: z.literal("start"), id: z.uuid() }),
+  // For one that asks. It starts once nobody works on its task.
+  z.strictObject({ type: z.literal("wait"), id: z.uuid() }),
   z.strictObject({ type: z.literal("cancel"), id: z.uuid() }),
   z.strictObject({ type: z.literal("pause"), paused: z.boolean() }),
 ]);

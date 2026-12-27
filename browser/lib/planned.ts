@@ -1,5 +1,6 @@
 import { botOf } from "../../shared/bots.ts";
 import { linksTask, repositoryOf } from "../../shared/links.ts";
+import { nobodyThere } from "../../shared/plans.ts";
 import { needsOwner, progressOf } from "../../shared/progress.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { type Plan, type PlanState } from "../../shared/schema/plans.ts";
@@ -103,7 +104,7 @@ export function plansAfter(
   const { kind, value } = entry;
   const tasks = kind === "Task" ? [value.id, ...completes] : completes;
   return (overview.plans?.list ?? []).filter((plan) => {
-    if (plan.state.kind !== "waiting") return false;
+    if (plan.state.kind !== "waiting" || plan.afterOthers) return false;
     const { condition } = plan;
     switch (condition.type) {
       case "agent":
@@ -165,6 +166,7 @@ export function planSummary(plan: Planned, overview: Snapshot) {
   const tool = toolOfPlan(plan, overview);
   const starts = () => {
     if (isStep(plan)) return startsWhen(plan.step.after, namesFor(plan));
+    if (plan.afterOthers) return "Starts when " + nobodyThere;
     const { name: awaited, happens } = awaitedOf(plan, overview);
     return `Starts when ${awaited} ${happens}`;
   };
@@ -175,7 +177,10 @@ export function planSummary(plan: Planned, overview: Snapshot) {
         detail: starts(),
       };
     case "stopped":
-      return { label: name + " did not start", detail: state.reason };
+      return {
+        label: name + (state.asks ? " needs your choice" : " did not start"),
+        detail: state.reason,
+      };
     case "unconfirmed":
       return {
         label: name + " may have started",

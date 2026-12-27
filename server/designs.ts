@@ -7,7 +7,11 @@ import {
   isOpen,
   opinionMessage,
 } from "../shared/designs.ts";
-import { launchBranch, worktreeReasons } from "../shared/launch.ts";
+import {
+  isLaunchBranch,
+  launchBranch,
+  worktreeReasons,
+} from "../shared/launch.ts";
 import { agentOf, endOf } from "../shared/launches.ts";
 import {
   type Design,
@@ -171,13 +175,15 @@ export function createDesigns(
     catalog: Catalog,
     sourceId: string,
   ): Promise<Seen> {
-    const branch = launchBranch(design.build.requestId);
-    const known =
-      launch.workspaceId ??
-      // The start was not confirmed, so only its branch says where it is.
-      [...((await catalog.worktrees(sourceId)) ?? [])].find(
-        ([, tree]) => tree.branch === branch,
-      )?.[0];
+    let known = launch.workspaceId;
+    if (!known) {
+      // The start was not confirmed, so only its branch says where it is. With several,
+      // nothing does.
+      const found = [...((await catalog.worktrees(sourceId)) ?? [])].filter(
+        ([, tree]) => isLaunchBranch(design.build.requestId, tree.branch),
+      );
+      if (found.length === 1) known = found[0][0];
+    }
     const gone = !known || (await isGone(known).catch(() => false));
     const place = gone ? undefined : known;
     const found = place ? await readSpec(place, design.path) : undefined;
@@ -343,7 +349,7 @@ export function createDesigns(
     // Ducky cannot tell which of the two did it.
     const who = heard ? "An agent" : "The designer";
     const asked = heard ? "the agent" : "the designer";
-    const branch = launchBranch(design.build.requestId);
+    const { requestId } = design.build;
     if (state.kind === "working") return waitFor(state);
     if (heard?.shown.state.kind === "working")
       return (
@@ -355,7 +361,11 @@ export function createDesigns(
     if ("status" in linked) return linked.body.error;
     if (!place)
       return "The worktree of this design is gone, so the builder cannot work there. Stop here, then start the task again.";
-    const moved = `The worktree of this design is not on its branch any more. Run git switch ${branch} there, then try again.`;
+    const moved = async () => {
+      const name = launchBranch(requestId);
+      const [branch = name] = await git.branchesOf(project.sourceId, name);
+      return `The worktree of this design is not on its branch any more. Run git switch ${branch} there, then try again.`;
+    };
     const unread =
       "Git could not read the worktree of this design. Run git status there to see why.";
     try {
@@ -366,15 +376,16 @@ export function createDesigns(
         git,
         catalog,
         project.sourceId,
-        branch,
+        requestId,
+        place,
         launch.orchestrator,
         projects.allAssignments(),
         projects.publications(),
       );
-      if (!("reason" in found)) return found.id === place ? undefined : moved;
+      if (!("reason" in found)) return;
       switch (found.reason) {
         case worktreeReasons.none:
-          return moved;
+          return await moved();
         case worktreeReasons.unreadable:
           return unread;
         case worktreeReasons.occupied:

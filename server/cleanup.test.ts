@@ -1630,13 +1630,18 @@ test("The branch of a launch names its task when its folder has another path", a
   const f = owned(t);
   f.tasks.set("1", "complete");
   const { requestId } = f.launched("/elsewhere", { taskId: "1" });
-  const path = join(f.tmp, "moved");
-  const branch = launchBranch(requestId);
-  f.on.addWorktree(f.root, path, { create: branch });
+  // A tool can add a number to it.
+  const paths = ["", "-2", "-2-fix"].map((end) => {
+    const path = join(f.tmp, "moved" + end);
+    f.on.addWorktree(f.root, path, { create: launchBranch(requestId) + end });
+    return path;
+  });
+  const rows = await (await f.start()).findAll(...paths);
   assert.deepEqual(
-    (await (await f.start()).find(path)).reason,
-    "task-complete",
+    rows.map((row) => row.taskIds),
+    [["1"], ["1"], []],
   );
+  assert.equal(rows[1].reason, "task-complete");
 });
 
 test("A removal reads the task again, and says how much space it freed", async (t) => {
@@ -1705,9 +1710,11 @@ test("The branch of a run from outside a project names its task", async (t) => {
     instructions: "",
   };
   assert.ok(f.store.reserveGlobal(run, "digest", old.toISOString()));
-  const path = f.add(launchBranch(requestId), 0, join(f.tmp, "run"));
-  const row = await (await f.start()).find(path);
-  assert.deepEqual([row.reason, row.taskIds], ["task-complete", ["1"]]);
+  const paths = ["", "-2"].map((end) =>
+    f.add(launchBranch(requestId) + end, 0, join(f.tmp, "run" + end)),
+  );
+  for (const row of await (await f.start()).findAll(...paths))
+    assert.deepEqual([row.reason, row.taskIds], ["task-complete", ["1"]]);
 });
 
 test("A pull request that an agent had before still counts", async (t) => {

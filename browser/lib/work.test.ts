@@ -440,6 +440,9 @@ test("A task whose agent has an open pull request is not ready, even if the pull
   assert.equal(state(view(search, "fix-search")), undefined);
   // The branch that Ducky gave to the launch.
   assert.equal(state(view({}, "ducky/" + requestId)), undefined);
+  // Its tool can add a number to it.
+  assert.equal(state(view({}, `ducky/${requestId}-2`)), undefined);
+  assert.equal(state(view({}, `ducky/${requestId}-2-fix`)), "ready");
   assert.equal(state(view(search, "other")), "ready");
   // A fork can have a branch of the same name.
   for (const branch of ["fix-search", "ducky/" + requestId]) {
@@ -821,6 +824,8 @@ test("Conflicts that a workflow handles need nobody, and the other ones do", () 
   const own = { ...stuck, branch: "ducky/" + id, isCrossRepository: false };
   const early = (pull: PR) => shown(opening, { pull, saved: false }).needs;
   assert.deepEqual(early(own), []);
+  assert.deepEqual(early({ ...own, branch: own.branch + "-2" }), []);
+  assert.deepEqual(early({ ...own, branch: own.branch + "-x" }), left);
   assert.deepEqual(early({ ...own, isCrossRepository: true }), left);
   assert.deepEqual(early(stuck), left);
   const stopped = { ...waiting, kind: "stopped", reason: "No." } as const;

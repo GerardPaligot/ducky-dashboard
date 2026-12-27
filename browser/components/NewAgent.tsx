@@ -21,7 +21,7 @@ import { firstOrchestrator } from "./OrchestratorSelect.tsx";
 import { useSchedule } from "./Plans.tsx";
 import { LongPrompts, Prompts, promptsOf } from "./Prompts.tsx";
 import { RunDefaults, startOfRun } from "./RunDefaults.tsx";
-import { AlreadyPlanned } from "./TaskPlans.tsx";
+import { AlreadyPlanned, AlreadyThere } from "./TaskPlans.tsx";
 import { RelatedOption } from "./TaskState.tsx";
 import { Team } from "./Team.tsx";
 import { useDetour } from "./useDetour.ts";
@@ -449,6 +449,14 @@ export function NewAgent(props: AgentProps) {
         draft={draft}
       />
       <AlreadyPlanned task={target} view={data} except={plan} />
+      {project && schedule.planning && (
+        <AlreadyThere
+          project={project}
+          task={task}
+          pr={pr}
+          condition={schedule.awaited?.condition}
+        />
+      )}
       <fieldset disabled={busy}>
         {asksTask && (
           <label>

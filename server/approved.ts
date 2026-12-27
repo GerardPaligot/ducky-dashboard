@@ -1,5 +1,5 @@
 import { approvedAs } from "../shared/architecture.ts";
-import { launchBranch } from "../shared/launch.ts";
+import { isLaunchBranch } from "../shared/launch.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type PR } from "../shared/schema/pulls.ts";
@@ -34,7 +34,7 @@ export function giveDesign(
           .find(
             (d) =>
               here.has(d.projectId) &&
-              launchBranch(d.build.requestId) === branch,
+              isLaunchBranch(d.build.requestId, branch),
           )
       : undefined;
   const end = design && decisionOn(design, projects);

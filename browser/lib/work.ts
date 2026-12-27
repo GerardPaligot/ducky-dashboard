@@ -6,7 +6,7 @@ import {
   speaksFor,
 } from "../../shared/designs.ts";
 import { mergingOf } from "../../shared/final.ts";
-import { eligibleAgents, launchBranch } from "../../shared/launch.ts";
+import { eligibleAgents, isLaunchBranch } from "../../shared/launch.ts";
 import {
   agentPR,
   assignedTaskIds,
@@ -62,15 +62,14 @@ import { below } from "../../shared/stacks.ts";
 // The open pull request of an agent: the one that names it, or one from its
 // branch or from the branch that Ducky gave to one of its launches.
 function pullOf(agent: Agent, assignments: Assignment[] = [], prs: PR[]) {
-  const launched = assignments
-    .filter((a) => a.agentId === agent.id)
-    .map((a) => launchBranch(a.requestId));
+  const launched = assignments.filter((a) => a.agentId === agent.id);
   return (
     agentPR(agent, prs) ??
     prs.find(
       (p) =>
         onBranch(agent, p) ||
-        (p.isCrossRepository === false && launched.includes(p.branch)),
+        (p.isCrossRepository === false &&
+          launched.some((a) => isLaunchBranch(a.requestId, p.branch))),
     )
   );
 }
@@ -402,7 +401,11 @@ export function roadmapNeed({ state, steps }: ShownRoadmap) {
 export function planStatus({ state }: Pick<Plan, "state">, paused: boolean) {
   switch (state.kind) {
     case "stopped":
-      return { tone: "waiting", label: "Not started", detail: state.reason };
+      return {
+        tone: "waiting",
+        label: state.asks ? "Your choice" : "Not started",
+        detail: state.reason,
+      };
     case "unconfirmed":
       return { tone: "failed", label: "Unconfirmed", detail: state.reason };
     case "waiting":

@@ -33,8 +33,16 @@ import { simplifyMethod } from "./simplify.ts";
 import { readTask, taskInstruction, trackerNames, trackerOf } from "./tasks.ts";
 import { testingMethod, testsProduct } from "./testing.ts";
 
-// The branch of a launch, which its pull request keeps.
+// The branch that Ducky asks for in a launch. Its pull request keeps it.
 export const launchBranch = (requestId: string) => "ducky/" + requestId;
+
+// A tool adds a number to a name that it cannot use, such as "-2".
+export const isNumbered = (name: string, branch: string) =>
+  branch.startsWith(name) && /^(-\d+)?$/.test(branch.slice(name.length));
+
+// Whether a branch has the name that a tool gives to the branch of this launch.
+export const isLaunchBranch = (requestId: string, branch: string) =>
+  isNumbered(launchBranch(requestId), branch);
 
 // These only read a pull request, so they can start without a task.
 export const reviews: ProfileId[] = profiles
@@ -188,7 +196,7 @@ export const unknownWorktree = (tool: OrchestratorId) =>
 // blocks its worktree.
 const listedWithin = 5 * 60_000;
 
-export const justLaunched = (a: Assignment) =>
+export const justLaunched = (a: Pick<Assignment, "createdAt">) =>
   Date.now() - Date.parse(a.createdAt) < listedWithin;
 
 // The jobs that write code from the task alone.

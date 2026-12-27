@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { botsOf } from "../shared/bots.ts";
 import { launchPrompt } from "../shared/launch.ts";
+import { occupiedBy } from "../shared/occupied.ts";
 import { planLimits } from "../shared/plans.ts";
 import {
   canStep,
@@ -52,10 +53,10 @@ import { accessTo, findLinked } from "./linked.ts";
 import { uncheckedTools } from "./messages.ts";
 import { defaultBranch, type Catalog } from "./orchestrators/index.ts";
 import { Refusal } from "./refusal.ts";
+import { readOthers } from "./others.ts";
 import { ok, refuse, type Answer } from "./route.ts";
 import { type Services } from "./services.ts";
 import { RestrictedTask, UnknownAsanaSource } from "./sources/asana.ts";
-import { occupiedBy } from "./occupied.ts";
 import { inBatches } from "./sources/cache.ts";
 import { createStarts } from "./starts.ts";
 import { type Stores } from "./storage/index.ts";
@@ -287,7 +288,12 @@ export function createRoadmaps(
   }
 
   // What is the same for every step of a plan.
-  async function readGround(project: DuckyProject, catalog: Catalog) {
+  async function readGround(
+    project: DuckyProject,
+    catalog: Catalog,
+    // The tasks of the steps that can still start.
+    tasks: string[],
+  ) {
     if (catalog.errors.length) throw new Unread(uncheckedTools(catalog));
     const base = await defaultBranch(services.git, project.sourceId).catch(
       () => {
@@ -304,9 +310,14 @@ export function createRoadmaps(
           throw new Unread("Ducky could not read your GitHub account.");
         })
       : undefined;
-    const { rows } = await linkedAgents(catalog);
+    // The same facts as just before the start, or a step could stop for what the owner
+    // did not see here.
+    const seen = await readOthers(
+      ...[services, linkedAgents(catalog), catalog, project, tasks],
+    );
+    if ("unread" in seen) throw new Unread(seen.unread);
     return {
-      ...{ project, catalog, workflow, reviewers, comments, rows },
+      ...{ project, catalog, workflow, reviewers, comments, seen },
       base: base.slice("origin/".length),
       assignments: projects.allAssignments(),
     };
@@ -365,11 +376,18 @@ export function createRoadmaps(
   // Why its task cannot get one more agent. `own` are the launches of this plan.
   function takenBy(
     taskId: string,
-    { assignments, rows }: Ground,
+    { assignments, seen }: Ground,
     own: Set<string>,
   ) {
+    // The card of its plan asks about a start that was not confirmed.
+    const unconfirmed = assignments
+      .filter((a) => a.status !== "started")
+      .map((a) => a.requestId);
     const occupied = occupiedBy(taskId, {
-      ...{ agents: rows, assignments, runs: workflows.runs(), own },
+      ...{ ...seen, assignments, runs: workflows.runs() },
+      own: new Set([...own, ...unconfirmed]),
+      ...{ bots: bots.list(), projects: projects.list() },
+      publications: projects.publications(),
     });
     if (occupied) return occupied;
     if (plans.list().some((p) => p.request.taskId === taskId))
@@ -468,7 +486,7 @@ export function createRoadmaps(
 
   async function prepareMessage(
     { agentId, text, reason }: NonNullable<Proposal["message"]>,
-    { assignments, catalog, project, rows }: Ground,
+    { assignments, catalog, project, seen: { rows } }: Ground,
     // The tasks of the steps that did not start.
     tasks: string[],
     known?: Roadmap["message"],
@@ -540,7 +558,10 @@ export function createRoadmaps(
       if (project.status === 502) throw new Unread(project.body.error);
       throw new Refusal(project.status, project.body.error);
     }
-    const ground = await readGround(project, catalog);
+    const ground = await readGround(
+      ...[project, catalog],
+      wanted.steps.map((s) => s.taskId),
+    );
     const fixed = fixedIn(revisedBy(value));
     const own = new Set(fixed.map((s) => s.launch.requestId));
     // One of them can have started since.

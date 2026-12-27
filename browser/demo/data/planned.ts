@@ -35,6 +35,7 @@ const photos = task(53, "Load the photos faster");
 const search = task(54, "Search by ingredient");
 const paper = task(55, "Print a recipe on one page");
 const calories = task(56, "Show the calories of a meal", { completed: true });
+const rate = task(57, "Rate a recipe with stars");
 
 function block(blocked: Task, { id, title, url }: Task) {
   blocked.relations = {
@@ -47,7 +48,7 @@ block(phone, timer);
 block(search, timer);
 block(paper, timer);
 
-export const tasks = [timer, phone, photos, search, paper, calories];
+export const tasks = [timer, phone, photos, search, paper, calories, rate];
 
 const pull = (number: number, of: Task, more: Partial<PR>): PR => ({
   ...others[0],
@@ -117,6 +118,12 @@ const workers = [
     ...onPull(62),
     status: "running",
     stage: "Measuring the list of recipes",
+  }),
+  // The owner started it, so it takes no place.
+  worker("rate", rate, swift, 6, {
+    status: "running",
+    stage: "Drawing the stars",
+    title: "Draw the stars",
   }),
   ...[writer, ...reviewers, writer].map((bot, i) =>
     worker("calories-" + i, calories, bot, 300 - i * 20, {}),
@@ -205,6 +212,22 @@ export const plans = [
         kind: "unconfirmed",
         reason:
           "The start was not confirmed, so Ducky does not try again. Check Paseo.",
+      },
+    },
+  ),
+  plan(
+    57,
+    rate,
+    writer,
+    60,
+    {
+      condition: { type: "pr", number: 29 },
+      awaited: "Give each recipe an address",
+    },
+    {
+      state: {
+        ...{ kind: "stopped", asks: true },
+        reason: "An agent already works on this task: “Draw the stars”.",
       },
     },
   ),

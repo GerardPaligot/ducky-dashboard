@@ -365,6 +365,10 @@ test("The launch that made the branch names its author", async (t) => {
   f.pr.branch = "ducky/" + value.requestId;
   memory.renameBranch(f.tree, f.pr.branch);
   assert.deepEqual(await author(), { id: "new-2" });
+  // Its tool can add a number to the name.
+  f.pr.branch += "-2";
+  memory.renameBranch(f.tree, f.pr.branch);
+  assert.deepEqual(await author(), { id: "new-2" });
   // It went on with other work there.
   memory.renameBranch(f.tree, "other");
   assert.deepEqual(await author(), {

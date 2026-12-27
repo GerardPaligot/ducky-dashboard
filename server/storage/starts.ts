@@ -289,8 +289,17 @@ function compare(db: DatabaseSync, theirs: DatabaseSync, tried: boolean) {
     if (tried) continue;
     const known = find("plans", id);
     if (known) {
-      if (state.kind !== "unconfirmed")
-        setState(db, id, plan.pick({ state: true }).parse(known).state);
+      if (state.kind !== "unconfirmed") {
+        const since = plan
+          .pick({ state: true, afterOthers: true })
+          .parse(known);
+        setState(db, id, since.state);
+        // The owner can have answered since the copy.
+        if (since.afterOthers)
+          db.prepare(
+            "UPDATE plans SET record=json_set(record, '$.afterOthers', json('true')) WHERE id=?",
+          ).run(id);
+      }
     } else if (!started && state.kind === "waiting")
       setState(db, id, {
         kind: "stopped",

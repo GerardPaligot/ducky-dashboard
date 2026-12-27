@@ -581,12 +581,16 @@ test("A workflow names the limit that holds a reviewer, before what holds the ot
   );
   await w.post("bots", { type: "save", bots: w.bots });
   await w.limit({ type: "mac", running: 1 });
-  await w.plan("before");
+  // It takes the only place before Orca stops answering, as it starts only once every
+  // tool answers.
+  const planned = await w.plan("before");
+  w.end("before");
+  await w.observe();
+  assert.equal(w.state.started.at(-1)?.requestId, planned.requestId);
   const request = await w.launch(w.approved({ taskId: "example/app#2" }));
   w.write(request);
   w.openPull(request);
   w.state.down = ["orca"];
-  w.end("before");
   await w.observe();
   assert.deepEqual(startedReviews(w, request), []);
   const { state } = await w.run(request.requestId);

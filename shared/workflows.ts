@@ -2,6 +2,7 @@ import { reviewsArchitecture } from "./architecture.ts";
 import { checkLaunches, checkState, lastCheck, mergingOf } from "./final.ts";
 import { type Findings } from "./findings.ts";
 import {
+  isLaunchBranch,
   launchBranch,
   launchPrompt,
   taskWriters,
@@ -207,6 +208,11 @@ export const fillBlanks = (
     .replaceAll(blanks.prNumber, String(prNumber))
     .replaceAll(blanks.revision, revision)
     .replaceAll(blanks.findings, findings.join(", "));
+
+// The approved prompt of a step with the branch that the tool gave to the launch, which
+// can have a number.
+export const fillBranch = (prompt: string, runId: string, branch: string) =>
+  prompt.replaceAll(launchBranch(runId), branch);
 
 // Whether an approved step can work in the worktree of the pull request. The prompts that
 // were approved before that was possible speak only of a new one.
@@ -518,7 +524,7 @@ const solverOf = (pr: Conflicted, { workflows }: Watched) =>
       // branch leads to it.
       (r.pull
         ? r.pull.url.toLowerCase() === pr.url.toLowerCase()
-        : pr.branch === launchBranch(r.id) && pr.isCrossRepository === false),
+        : isLaunchBranch(r.id, pr.branch) && pr.isCrossRepository === false),
   );
 
 // Whether a workflow takes care of the conflicts of this pull request, so they do not

@@ -326,10 +326,27 @@ A planned agent is also on its task. One for a pull request is on each task of t
 - The panel of the task has a card for each planned agent, with who continues after it and what you do yourself. **Start now**, **Change** and **Cancel plan** are there too. After **Change**, you come back to the task. **See the prompt** shows what you approved.
 - If something holds the start back, such as the switch below, a tool that does not answer or no room for another agent, the card says what.
 - A step of a [plan of the Chief of Staff](#let-a-chief-of-staff-propose-a-plan) that you approved is on its task in the same way, until it starts. **Open the plan** goes to its card, where you try it again or leave it out.
-- To start one more agent on that task, choose **Start another agent**. The form says who is already planned.
+- To start one more agent on that task, choose **Start another agent**. The form says who is already planned. If you plan an agent while somebody works on the task, the form says that Ducky asks you again when it is time to start.
 - The panel of what a planned agent waits for says who starts after it. The confirmation of a [merge](#merge-a-pull-request) does too.
 
 Ducky checks the conditions every minute while your Mac is awake, even without an open page. It first gets the default branch from GitHub, so the new worktree has the latest merge. Then it starts the agent with the account, model, reasoning and prompt that you approved. An agent also waits when [too many agents run at the same time](#choose-how-many-agents-run-at-the-same-time). Its card then says which limit it is, and links to the setting.
+
+#### When somebody already works on the task
+
+Ducky never starts a planned agent on a task where somebody already works, unless you decide it. The agent moves to **Needs attention** and asks for your choice. Its card says who works there. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/recipes), with **Rate a recipe with stars**.
+
+- **Start it anyway** starts it now, next to the other agent.
+- **Wait until it is finished** starts it by itself when nobody works on the task any more. It does not ask again.
+- **Cancel the plan** starts nothing.
+
+Somebody works on the task in these cases:
+
+- An agent runs there or waits for you, also one that is on a pull request of the task.
+- An agent was just started there, or just got a message, and does not show yet.
+- A start is not confirmed, so Ducky does not know if the agent works.
+- A [workflow](#let-the-bots-continue-the-work-of-each-other) of the task is not finished, or stopped in a way that you can still resume.
+
+An agent that finished does not count. If the agent waits for another agent of the same task, that one and its workflow do not count either. A planned review does not count the workflow of the pull request that it reviews.
 
 If GitHub, Asana, Paseo or Orca does not answer, the agent waits and its card says what Ducky cannot check. The same applies when Ducky cannot read every related task whose ID is in the prompt. In these cases it does not start and moves to **Needs attention** with the reason:
 
