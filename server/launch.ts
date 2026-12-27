@@ -88,22 +88,27 @@ export async function context(
 ) {
   const missing = { status: 404, error: "This task is not in this project." };
   const tracker = project.tasks.tracker;
-  // An issue names its repository, so nothing has to be read.
-  if (
-    trackerOf(taskId) !== tracker ||
-    (tracker === "github" && !ownsIssue(project, taskId))
-  )
-    return missing;
   const data = {
     ...(await services.readProjectSources(project.tasks, project.repository)),
   };
   const listed = data.tasks.some((t) => t.id === taskId && !t.linkedOnly);
   const unread = data.errors.asana;
+  // Its ID can already say that it is in another place, without a read.
+  if (
+    !listed &&
+    (trackerOf(taskId) !== tracker ||
+      (tracker === "github" && !ownsIssue(project, taskId)))
+  )
+    return missing;
   // A restricted task hides the whole list, so this one must not show alone.
   if (!listed && tracker === "asana" && unread)
     return { status: 502, error: unread };
   const task = await services
-    .readTaskDetail(taskId, project.repository)
+    .readTaskDetail(
+      taskId,
+      project.repository,
+      listed ? undefined : project.tasks,
+    )
     .catch((error: unknown) => {
       throw error instanceof Refusal
         ? error
