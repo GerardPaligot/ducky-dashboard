@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { noRoom, pausedNote } from "../shared/plans.ts";
-import { restoredReason } from "../shared/workflows.ts";
+import { restoredReason, stepNames } from "../shared/workflows.ts";
 import { bot } from "./lib/bots.mjs";
 import { prove, proveDemo } from "./lib/demo.mjs";
 import { later, pairedDevice } from "./lib/page.mjs";
@@ -205,13 +205,13 @@ await proveDemo(async (demo) => {
       text.replace(/\s+/g, " ").trim(),
     );
   // Opens one of the prompts, and checks what Ducky fills in later.
-  const showPrompt = async (name) => {
+  const showPrompt = async (name, ...more) => {
     await button("See the full prompts").click();
     await dialog.getByRole("tab", { name, exact: true }).click();
-    const prompt = dialog.getByRole("tabpanel").locator("pre");
+    const prompt = dialog.getByRole("tabpanel", { name }).locator("pre");
     assert.deepEqual(
       [...new Set(await prompt.locator("mark").allTextContents())].sort(),
-      ["<commit of the pull request>", "<number of the pull request>"],
+      ["<commit of the pull request>", ...more, "<number of the pull request>"],
     );
     await dialog
       .getByText("Ducky adds only what is marked in the prompts")
@@ -259,9 +259,19 @@ await proveDemo(async (demo) => {
   await dialog.getByText("at most 3 times").waitFor();
   await views("form-conflicts", dialog, conflictPrompt);
   await button("Back").click();
-  await views("form-review", dialog, await showPrompt("Review · Taster"));
+  // Nobody knows yet where a reviewer works, so its prompt says what to do in both cases.
+  const kind = "<new or shared>";
+  const reviewing = await showPrompt("Review · Taster", kind);
+  const text = await reviewing.innerText();
+  assert(text.includes(`This worktree is ${kind}.`));
+  assert.match(text, /If it is shared, .* Do not change its branch/);
+  assert.match(text, /If it is new, .* Check out the PR head detached/);
+  await dialog
+    .getByText("whether the worktree of a reviewer is new or shared.")
+    .waitFor();
+  await views("form-review", dialog, reviewing.getByText(kind));
   await button("Back").click();
-  const second = await showPrompt("Review · Stopwatch");
+  const second = await showPrompt("Review · Stopwatch", kind);
   await second.getByText("Look only at what makes a page slow.").waitFor();
   await button("Back").click();
   // Each reviewer can be left out for this task, also with the keyboard.
@@ -369,7 +379,26 @@ await proveDemo(async (demo) => {
   const step = (name) => panel.locator("ol > li").filter({ hasText: name });
   await step("Taster").getByText("Finished").waitFor();
   await step("Stopwatch").getByText("Working").waitFor();
+  // Both reviewers are in the worktree of the pull request.
+  const place = "Worktree of this pull request";
+  const refusal = "The worktree of this pull request is not available.";
+  for (const name of ["Taster", "Stopwatch"])
+    await step(name).getByText(place, { exact: true }).waitFor();
+  assert.equal(await panel.getByText(place, { exact: true }).count(), 2);
+  assert.equal(await panel.getByText(refusal).count(), 0);
   await views("running", dialog, panel);
+  // The panel of one names the author and the other one.
+  await dialog.locator(".session", { hasText: "Stopwatch" }).click();
+  const sharing = dialog.getByRole("heading", {
+    name: "Shares its worktree with",
+  });
+  await sharing.waitFor();
+  assert.deepEqual(
+    await sharing.locator("~ .line > .break-anywhere").allInnerTexts(),
+    ["Print a shopping list Paseo", "Review #42 Paseo"],
+  );
+  await views("neighbours", dialog, sharing);
+  await visit("projects/recipes/tasks/example%2Frecipes%2332");
   await button("Stop the workflow").click();
   await panel.getByText("You stopped it.").waitFor();
   await panel.getByText("You can still choose Review PR").waitFor();
@@ -385,6 +414,13 @@ await proveDemo(async (demo) => {
   await shot("stopped-by-me-dark");
   await visit("projects/recipes/tasks/example%2Frecipes%2333");
   await panel.getByText("1 finding stays open.").waitFor();
+  // One reviewer got a new worktree, and the task says why.
+  await step("Taster").getByText(place, { exact: true }).waitFor();
+  assert.equal(await step("Taster").getByText(refusal).count(), 0);
+  await step("Stopwatch").getByText("New worktree", { exact: true }).waitFor();
+  await step("Stopwatch")
+    .getByText(refusal + " An agent is working there.")
+    .waitFor();
   await views("ready", dialog, panel);
   await visit("projects/recipes/tasks/example%2Frecipes%2334");
   await panel
@@ -392,6 +428,8 @@ await proveDemo(async (demo) => {
     .waitFor();
   await step("Taster").getByText("Finished").waitFor();
   await step("Stopwatch").getByText("Failed").waitFor();
+  // It never started, so it has no worktree.
+  assert.equal(await step("Stopwatch").getByText("worktree").count(), 0);
   await panel.getByText("A step that already started does not").waitFor();
   await views("stopped", dialog, panel);
   // It continues from its step.
@@ -537,12 +575,13 @@ await proveDemo(async (demo) => {
     [
       "<commit of the pull request>",
       "<how to read the approved design>",
+      "<new or shared>",
       "<number of the pull request>",
     ],
   );
   await dialog
     .getByText(
-      "marked in the prompts: the name of the file of the design, how to read the approved design, the number of the pull request, its commit and the findings.",
+      "marked in the prompts: the name of the file of the design, how to read the approved design, the number of the pull request, its commit, the findings and whether the worktree of a reviewer is new or shared.",
     )
     .waitFor();
   await button("Back").click();
@@ -1040,6 +1079,37 @@ await prove(async (tools) => {
   await back();
   await panel.getByText("Workflow stopped").waitFor();
   assert.deepEqual(server.posts, []);
+
+  // A review starts agents, so it says to look for them, and not for a message.
+  const looks = "that already review pull request #42, and for their comments";
+  const resuming = async (unsure, more = { pull }) => {
+    await visit(task42, runs(restored(unsure, more)));
+    await confirm.click();
+    await asking.waitFor();
+    assert.deepEqual(
+      await twice.locator("li").allInnerTexts(),
+      unsure.map((step) => stepNames[step]),
+    );
+  };
+  await resuming(["review"]);
+  await dialog.getByText(looks).waitFor();
+  assert.equal(await dialog.getByText("message to the agent").count(), 0);
+  await views("resume-review", dialog);
+  await resuming(["review"], {});
+  await dialog.getByText("already review its pull request, and").waitFor();
+  await resuming(["open", "review"]);
+  await dialog.getByText(looks).waitFor();
+  await dialog.getByText("The other step is a message to the agent").waitFor();
+  await resuming(["open", "review", "fix"]);
+  await dialog.getByText(looks).waitFor();
+  await dialog
+    .getByText("Each other step is a message to the agent that wrote the code.")
+    .waitFor();
+  await dialog
+    .getByText("check its conversation in Orca, and pull request #42.")
+    .waitFor();
+  await views("resume-both", dialog);
+  await visit(task42, runs(both));
 
   // A refusal stays in the dialog, and nothing is resumed.
   await confirm.click();
