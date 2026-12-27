@@ -15,11 +15,12 @@ import {
 } from "../../shared/schema/projects.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
 import { isParentTask, sourceLink } from "../../shared/tasks.ts";
-import { Empty } from "../components/ui.tsx";
+import { Empty, Section } from "../components/ui.tsx";
 import { useDucky } from "../lib/ducky.ts";
 import { sources } from "../lib/labels.ts";
 import { type View } from "../lib/view.ts";
-import { age } from "../lib/work.ts";
+import { age, queue } from "../lib/work.ts";
+import { Attention } from "./Attention.tsx";
 import { ProjectDetail } from "./ProjectDetail.tsx";
 
 function Projects() {
@@ -100,6 +101,22 @@ function Unavailable({ id }: { id: string }) {
   );
 }
 
+// The workflows that need the owner, and whose project has no page.
+function Stranded() {
+  const { data, open } = useDucky();
+  const items = queue(data).filter(
+    ({ entry }) =>
+      entry.kind === "Workflow" &&
+      !data.projects?.some((p) => p.id === entry.value.projectId),
+  );
+  if (!items.length) return null;
+  return (
+    <Section title="Workflows without a project" count={items.length}>
+      <Attention data={data} items={items} open={open} />
+    </Section>
+  );
+}
+
 function List() {
   const { data, show } = useDucky();
   const add = (more = "") => (
@@ -113,10 +130,15 @@ function List() {
   );
   if (!data.sources?.length)
     return (
-      <div className="empty panel">
-        <p>There is no project in Ducky. Choose the folder of the first one.</p>
-        {add("mx-auto mt-3")}
-      </div>
+      <>
+        <div className="empty panel">
+          <p>
+            There is no project in Ducky. Choose the folder of the first one.
+          </p>
+          {add("mx-auto mt-3")}
+        </div>
+        <Stranded />
+      </>
     );
   return (
     <>
@@ -127,6 +149,7 @@ function List() {
         </p>
         {add()}
       </div>
+      <Stranded />
       {data.sources.map((source) => (
         <Source key={source.id} source={source} />
       ))}

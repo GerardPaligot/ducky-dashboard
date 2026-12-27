@@ -316,7 +316,7 @@ await proveDemo(async (demo) => {
   await panel.getByRole("button", { name: "Stop here" }).waitFor();
   // The owner has nothing to do meanwhile.
   await page.keyboard.press("Escape");
-  await nav.getByRole("button", { name: /^Attention/ }).click();
+  await demo.attention("recipes");
   const cardOf = (lane) =>
     demo.board
       .locator(":scope > div")

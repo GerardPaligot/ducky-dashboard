@@ -122,7 +122,10 @@ export function reasonOf(w: Worktree): string {
     case "unknown":
       return "Ducky could not check everything there. Refresh to try again.";
     case "active":
-      return "There was activity in the last seven days.";
+      return (
+        "There was activity in the last seven days." +
+        (w.files || w.commits ? " " + riskOf(w) : "")
+      );
     case "waiting":
       return pr
         ? `Its pull request #${pr.number} is open.`
@@ -310,7 +313,7 @@ export function useWorktrees(
   >([]);
   // The run that this page saw at work.
   const watched = useRef<string>(undefined);
-  const { data: known } = useCheck(page === "Attention" || merges.length > 0);
+  const { data: known } = useCheck(page === "Overview" || merges.length > 0);
   const { data: run } = useQuery<WorktreeRun | null>({
     queryKey: runKey,
     retry: false,

@@ -1,58 +1,47 @@
 import { LayoutDashboard } from "lucide-react";
+import { useRef } from "react";
 import { Agents } from "../components/Agents.tsx";
 import { Away } from "../components/Away.tsx";
+import { CleanUpLine } from "../components/CleanUpLine.tsx";
 import { PlannedAgents } from "../components/Plans.tsx";
 import { Section, Status } from "../components/ui.tsx";
 import { UpNext } from "../components/UpNext.tsx";
 import { Welcome } from "../components/Welcome.tsx";
 import { useDucky } from "../lib/ducky.ts";
-import { type Page } from "../lib/navigation.ts";
 import { type View } from "../lib/view.ts";
-import { approvedFilter, isApproved, queue } from "../lib/work.ts";
-import { Attention } from "./Attention.tsx";
+import { approvedFilter, isApproved } from "../lib/work.ts";
 import { Issues } from "./Issues.tsx";
 import { Pulls } from "./PullRequests.tsx";
 
 function Overview() {
   const { data, filter, go, open } = useDucky();
   const { agents, issues, prs } = data;
-  const attention = queue(data);
   const active = agents.filter((a) => a.status === "running" && !a.chat);
   const failed = prs.filter((p) => p.ci === "failed");
   const approved = prs.filter(isApproved);
-  // `query` is what the filter of the page then starts with.
-  const summaries: {
-    page: Page;
-    label: string;
-    count: number;
-    tone: string;
-    query?: string;
-  }[] = [
+  const agentList = useRef<HTMLElement>(null);
+  const showPulls = (query: string) => {
+    go("Pull requests");
+    filter.setQuery(query);
+  };
+  const summaries = [
     {
-      page: "Attention",
       label: "Running",
       count: active.length,
       tone: "running",
+      show: () => agentList.current?.scrollIntoView(),
     },
     {
-      page: "Attention",
-      label: "Needs you",
-      count: attention.length,
-      tone: "waiting",
-    },
-    {
-      page: "Pull requests",
       label: "CI failed",
       count: failed.length,
       tone: "failed",
-      query: "failed",
+      show: () => showPulls("failed"),
     },
     {
-      page: "Pull requests",
       label: "Approved",
       count: approved.length,
       tone: "passed",
-      query: approvedFilter,
+      show: () => showPulls(approvedFilter),
     },
   ];
   return (
@@ -60,29 +49,17 @@ function Overview() {
       <Welcome />
       <Away />
       <div className="summaries">
-        {summaries.map(({ page, label, count, tone, query }) => (
-          <button
-            key={label}
-            onClick={() => {
-              go(page);
-              if (query) filter.setQuery(query);
-            }}
-          >
+        {summaries.map(({ label, count, tone, show }) => (
+          <button key={label} onClick={show}>
             <Status tone={tone}>{label}</Status>
             <strong>{count}</strong>
           </button>
         ))}
       </div>
-      <Section
-        title="Needs attention"
-        count={attention.length}
-        go={() => go("Attention")}
-      >
-        <Attention data={data} items={attention.slice(0, 4)} open={open} />
-      </Section>
+      <CleanUpLine />
       <UpNext />
       <PlannedAgents />
-      <Section title="Agents" count={agents.length}>
+      <Section ref={agentList} title="Agents" count={agents.length}>
         <Agents
           data={data}
           list={[...active, ...agents.filter((a) => !active.includes(a))].slice(

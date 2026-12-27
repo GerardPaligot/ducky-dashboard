@@ -98,9 +98,23 @@ Ducky stores the list of projects and their links in `~/.ducky/projects.sqlite`.
 
 Try the [sample project](http://127.0.0.1:4179/?demo#projects/browser), or the one that uses [GitHub Issues](http://127.0.0.1:4179/?demo#projects/notes). To try a parent task, choose **Add project** in the [demo](http://127.0.0.1:4179/?demo#projects), then **android**. Under **Tasks**, select **Asana** and enter `9001`. Then choose **Change** under **Workspace**, select **Use existing workspace** and choose **Privacy**. To try a folder that no agent tool has, choose **garden**. Demo choices reset on reload.
 
-## Start work from Attention
+## See what needs you
 
-Open **Projects**, choose a project, then open **Attention**. Select a task, pull request, or agent card to open its panel.
+What needs you is inside each project. Open **Projects**, choose a project, then open **Attention**. Select a task, pull request, or agent card to open its panel. The **Overview** of the project starts with the same list, under **Needs attention**.
+
+What belongs to no project is in other places:
+
+- An agent with work that is not on GitHub is in [**Worktrees**](#find-forgotten-work-and-clean-up-worktrees), and its row says what is missing. During the first seven days, it is under **In use**, which is closed at first.
+- An agent that waits for you or that you did not read is under **Agents** on the home page, **Overview**. This list has six agents, and those that run come first. For the others, use the search.
+- A pull request is in **Pull requests**. One that waits for your review is also in **Reviews**.
+- A planned agent is on the home page, under **Planned agents**.
+- A workflow whose project is unavailable, or that you removed from Ducky, is at the top of **Projects**.
+
+A [notification](#turn-on-notifications) about one item opens it. One about several items opens the home page.
+
+## Start work from a project
+
+In the **Attention** tab of a project, open a card.
 
 - Choose **New agent** to start an independent session in a visible worktree under the linked project. It is a new worktree, unless you share [the one of a pull request](#share-the-worktree-of-a-pull-request). Starting Ducky from a Paseo or Orca chat does not make the new agent a child of that chat.
 - Choose **Reuse agent** to continue an existing conversation in its current workspace with its current model. Select an idle or finished agent. Each agent has a card with the picture of its bot, or the logo of its tool. From a task, only the agents of the task have a card, and the only one is already chosen. To use another agent, open its own panel, choose **Reuse agent** there and select the task. Then choose the bot whose job and instructions it gets. If no bot of the project can do the work, choose a job instead. Ducky checks for a clean checkout before sending. If a message was not confirmed, Ducky refuses to reuse any agent in that checkout until the first agent shows new activity.
@@ -346,7 +360,7 @@ One agent at a time can fix a pull request. **Conflicts** disappears when GitHub
 
 Two tasks in progress can change the same lines. Ducky finds this before you merge one of them. In each project, it tries to merge the work of your tasks two by two, with Git. The label **Overlaps 2 tasks** means that Git cannot merge this work with the work of two other tasks without help. Two tasks that change the same file, but that Git can merge, have no label. Try the [sample project](http://127.0.0.1:4179/?demo#projects/notes).
 
-The label is on the tasks of the project and on the cards in **Attention**. It is not the same as **Conflicts**, which is about the pull request and its base branch. A task can have both. Lines that already conflict with the base branch are not reported again.
+The label is on the tasks of the project and on the cards in its **Attention** tab. It is not the same as **Conflicts**, which is about the pull request and its base branch. A task can have both. Lines that already conflict with the base branch are not reported again.
 
 - Ducky compares your open pull requests, and the branches of agents that have no pull request yet. Work that is not committed counts too. Files that Git ignores do not.
 - For a pull request, Ducky compares the commit on GitHub. If its worktree has newer work, Ducky compares that work and the panel says so.
@@ -409,7 +423,7 @@ The task shows its steps, the step it is at and what it waits for. The steps con
 - At most three agents that Ducky starts by itself run at the same time, planned ones included. **Start planned agents** in [Agents](http://127.0.0.1:4179/#agents) also pauses every workflow. While it is off, a task whose next step starts by itself says so, and links to the switch.
 - The workflow acts only on a task that you started with **Then the team continues** on, and only on its own pull request.
 
-**Resume** continues a workflow that stopped. It is in the task and on its card in **Attention**, also on a paired device. Try it with **Keep the screen on while cooking** in the [sample project](http://127.0.0.1:4179/?demo#projects/recipes).
+**Resume** continues a workflow that stopped. It is in the task and on its card in the **Attention** tab of its project, also on a paired device. Try it with **Keep the screen on while cooking** in the [sample project](http://127.0.0.1:4179/?demo#projects/recipes).
 
 - It continues in less than a minute, from the step where it stopped, with the bots and prompts that you approved at the start.
 - A step that already started does not start again. If the cause is still there, the workflow stops again and gives the reason.
@@ -615,11 +629,11 @@ To clean up, on your Mac or on a paired device:
 
 Ducky also brings you to this page when there is something to clean:
 
-- **Attention** shows the number of worktrees that are ready to clean and their total size, with **Clean up**. This includes pull requests merged on GitHub and tasks completed outside Ducky, but not the worktrees that you keep. The size says **at least** while Ducky does not know all of them.
+- The home page, **Overview**, shows the number of worktrees that are ready to clean and their total size, with **Clean up**. This includes pull requests merged on GitHub and tasks completed outside Ducky, but not the worktrees that you keep. The size says **at least** while Ducky does not know all of them.
 - After you [merge a pull request](#merge-a-pull-request) in Ducky, the page offers **Remove its worktrees** as soon as one of them is ready to clean. You then see only the worktrees of the author, the reviewers and the fixers. The ready ones are already selected, and the others say why they stay. If you ignore the offer, nothing is removed.
 - A completed task has **Remove its worktrees**. It shows only the worktrees of this task, and the ready ones are already selected.
 
-**Show all** goes back to the full list. For **Attention**, Ducky checks the worktrees in the background while a page needs it, at most once every 30 minutes, and again after a merge or a removal in Ducky.
+**Show all** goes back to the full list. For the line on the home page, Ducky checks the worktrees in the background while a page needs it, at most once every 30 minutes, and again after a merge or a removal in Ducky.
 
 - **Keep** moves a worktree to **In use**, so **Select all** and the numbers leave it out. It changes nothing in Git, Paseo or Orca. Ducky remembers it after a restart and on your other devices. **Stop keeping** puts the worktree back in its section.
 - A new check keeps your selection. A worktree that is no longer ready to clean leaves it, and the page says so.
@@ -696,7 +710,7 @@ Sometimes everything answers, but not what you linked: another GitHub address or
 
 ## Merge a pull request
 
-**Merge** appears on your own pull request when it is ready: in **Pull requests**, on its card in **Attention**, in its panel and in the panel of its task. Try it in the [demo](http://127.0.0.1:4179/?demo#attention). The merge is the only change that Ducky itself makes on GitHub, and only after you confirm it. It uses the account of `gh`.
+**Merge** appears on your own pull request when it is ready: in **Pull requests**, on its card in the **Attention** tab of its project, in its panel and in the panel of its task. Try it in the [demo](http://127.0.0.1:4179/?demo#pull-requests). The merge is the only change that Ducky itself makes on GitHub, and only after you confirm it. It uses the account of `gh`.
 
 1. Choose **Merge**. Ducky reads the pull request again on GitHub.
 2. Check the base branch, the number of commits and changed files, the issues that GitHub will close, the unresolved comments, and the agents that are not done with it. It also names the tasks that [will then have conflicts](#see-which-tasks-conflict-with-each-other), and those that Ducky could not compare.
@@ -714,7 +728,7 @@ A pull request is ready when its CI passed, it has no conflicts, nobody requeste
 
 ## Interpret live results
 
-- Each agent has [one label](#know-what-an-agent-still-needs) that says what remains to do. **Needs attention** has the agents with **Needs an answer**, **Not pushed** or **To read**. Choose **View all** to see the full queue. Ducky leaves the read state to Paseo and Orca. Agents waiting on subagents or background work count as running.
+- Each agent has [one label](#know-what-an-agent-still-needs) that says what remains to do. In a project, **Needs attention** has the agents with **Needs an answer**, **Not pushed** or **To read**. Choose **View all** to see them on the board of its **Attention** tab. Ducky leaves the read state to Paseo and Orca. Agents waiting on subagents or background work count as running.
 - When you start new work on a task, its agents that ended before leave **Needs attention** and **Needs you**, also when they failed. The same happens when you reuse an agent, or ask one to push its work, open a pull request or fix conflicts. If the work is about a pull request without a task, it applies to the agents of that pull request. The panel of the agent says why, for example **Cleared: you started PR reviewer on this task after it**. Choose **Show again** to put it back, until you open it in its tool or start something new. The agent stays unread in Paseo and Orca. These agents stay in the list:
   - An agent that is **Not pushed**, that waits for your input, or that ended after you started the new work.
   - An agent that is linked to the task only by a matching name.

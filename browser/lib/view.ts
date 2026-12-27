@@ -11,8 +11,6 @@ export interface View<Name extends string> {
   group?: string;
   // The number next to its name.
   count?(data: Snapshot): number;
-  // The color of that number.
-  tone?: string;
   // Says in a few words what is new on the page. The menu shows a dot.
   mark?(status: Update["status"]): string | undefined;
   // Shows the filter next to the title.

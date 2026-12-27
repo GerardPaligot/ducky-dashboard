@@ -4,7 +4,7 @@ import { proveDemo } from "./lib/demo.mjs";
 // A planned agent, from its form to its start. Nothing leaves the browser.
 await proveDemo(async (demo) => {
   const { page, base, map, dialog, button, shot, wide, narrow, fits } = demo;
-  const { field, mate, pickBot, adjust, addBot } = demo;
+  const { attention, field, mate, nav, pickBot, adjust, addBot, tabs } = demo;
   const waiting = page
     .locator("section")
     .filter({ has: page.getByRole("heading", { name: /^Planned agents/ }) });
@@ -13,7 +13,8 @@ await proveDemo(async (demo) => {
     .filter({ has: page.getByRole("heading", { name: /^Needs attention/ }) });
   const agentRow = (title) =>
     map.locator(".row.agent").filter({ hasText: title });
-  const overview = () => button("Overview").click();
+  const overview = () =>
+    nav.getByRole("button", { name: "Overview", exact: true }).click();
   const summary = dialog.locator(".launch-details > summary");
   async function openPlan(title) {
     await waiting.locator(".row").filter({ hasText: title }).click();
@@ -129,6 +130,11 @@ await proveDemo(async (demo) => {
   await agentRow("Downloads shortcuts").click();
   await button("Stop").click();
   await button("Confirm stop").click();
+  await waiting.getByText("Not started", { exact: true }).waitFor();
+  await waiting.getByText("The agent it waited for was stopped.").waitFor();
+  // Its project says it too.
+  await attention("Browser");
+  await tabs.getByText("Overview").click();
   await urgent.getByText("Plan · Not started").waitFor();
   await urgent.getByText("The agent it waited for was stopped.").waitFor();
   await shot("attention-dark");
@@ -136,7 +142,7 @@ await proveDemo(async (demo) => {
   assert(await fits(map));
   await shot("attention-mobile");
   await wide();
-  await button("Attention").click();
+  await tabs.getByText("Attention").click();
   await page
     .locator(".board button")
     .filter({ hasText: "The agent it waited for was stopped." })

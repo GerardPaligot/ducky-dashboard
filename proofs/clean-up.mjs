@@ -204,13 +204,13 @@ await proveDemo(async (demo) => {
   await button("Dismiss").click();
   await shows(0, 1, 0);
 
-  // The line of Attention opens the page, with nothing selected.
-  await nav.getByRole("button", { name: /^Attention/ }).click();
+  // The line of the home page opens this one, with nothing selected.
+  await nav.getByRole("button", { name: "Overview", exact: true }).click();
   await map.getByText("3 worktrees to remove · 6.4 GB").waitFor();
-  await shot("attention-dark");
+  await shot("overview-dark");
   await narrow();
   assert(await fits(map));
-  await shot("attention-mobile");
+  await shot("overview-mobile");
   await wide();
   await button("Clean up").click();
   await shows(3, 6, 12);
@@ -219,7 +219,7 @@ await proveDemo(async (demo) => {
   // One that the owner keeps leaves the line.
   await button("Keep · Compare two ways to search in notes").click();
   await shows(2, 6, 13);
-  await nav.getByRole("button", { name: /^Attention/ }).click();
+  await nav.getByRole("button", { name: "Overview", exact: true }).click();
   await map.getByText("2 worktrees to remove · 6.3 GB").waitFor();
 });
 

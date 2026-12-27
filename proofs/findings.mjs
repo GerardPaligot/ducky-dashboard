@@ -169,7 +169,7 @@ await prove(async (tools) => {
         ? route.fulfill({ json: written })
         : route.fulfill({ status: 502, json: { error: "Proof" } });
     }
-    return pathname === "/api/snapshot"
+    return ["/api/snapshot", "/api/projects/" + id].includes(pathname)
       ? route.fulfill({ json: snapshot() })
       : route.fulfill({ status: 404, json: { error: "Proof" } });
   });
@@ -316,10 +316,8 @@ await prove(async (tools) => {
   await views("nothing");
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "hidden" });
-  await page
-    .getByRole("navigation")
-    .getByRole("button", { name: /^Attention/ })
-    .click();
+  await page.goto(base + "/#projects/" + id);
+  await tools.tabs.getByRole("button", { name: /^Attention/ }).click();
   await map
     .getByRole("button")
     .filter({ hasText: "Findings not handled" })

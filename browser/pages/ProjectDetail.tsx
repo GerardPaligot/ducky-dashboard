@@ -122,7 +122,6 @@ export function ProjectDetail({
           attention={attention}
           matches={filter.matches}
           open={open}
-          showTasks
         />
       )}
       {(tab === taskTab || tab === "Overview") && (

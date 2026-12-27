@@ -107,7 +107,7 @@ export function messageFor(
         .join(" "),
       path:
         length || alerts.length
-          ? "/#attention"
+          ? "/#overview"
           : back.paused
             ? "/#agents"
             : "/#updates",
@@ -118,7 +118,7 @@ export function messageFor(
     return {
       title: alerts.length + " updates in Ducky",
       body: labels.join(" · "),
-      path: "/#attention",
+      path: "/#overview",
     };
   const [{ kind, item, title }] = alerts;
   const number = kind.startsWith("pr-") ? "PR #" + item.split("#")[1] : "";

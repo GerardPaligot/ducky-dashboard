@@ -60,7 +60,7 @@ await prove(async ({ page, base, shot }) => {
       ...{ ...stays, group: "missing", files: undefined },
       note: "It has staged changes that are in no commit. Run git worktree repair or restore its folder first.",
     }),
-    worktree("recent", "2", { ...stays, group: "active" }),
+    worktree("recent", "2", { ...stays, group: "active", files: 2 }),
     worktree("review", "3", {
       ...{ ...stays, group: "waiting" },
       pr: {
@@ -271,7 +271,10 @@ await prove(async ({ page, base, shot }) => {
   );
   await heading("In use").click();
   for (const [name, text] of [
-    ["recent", "App · There was activity in the last seven days."],
+    [
+      "recent",
+      "App · There was activity in the last seven days. 2 files are not committed. Commit and push them, or discard them if you do not need them.",
+    ],
     ["review", "App · Its pull request #16 is open."],
     ["main", "App · It is the main checkout."],
   ])
