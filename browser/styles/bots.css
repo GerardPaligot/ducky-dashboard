@@ -1,7 +1,8 @@
 /* Each picture sets its hue, and the theme how light it is. */
 .bot-picture,
 .round,
-.mate {
+.mate,
+.plan-card {
   --picture: oklch(var(--picture-light) var(--picture-chroma) var(--hue));
 }
 .bot-picture {
@@ -19,6 +20,10 @@
   color: var(--mid);
   font-size: 17px;
   font-weight: 600;
+}
+.round.planned {
+  border: 1.5px dashed var(--picture, var(--mid));
+  background: none;
 }
 .round svg {
   width: 55%;

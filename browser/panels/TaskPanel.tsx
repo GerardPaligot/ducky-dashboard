@@ -18,6 +18,12 @@ import { Overlaps } from "../components/Overlaps.tsx";
 import { Publish } from "../components/Publish.tsx";
 import { TaskRelations, TaskState } from "../components/TaskState.tsx";
 import { TaskCleanup } from "../components/TaskCleanup.tsx";
+import {
+  StartsAfter,
+  nobodyYet,
+  TaskPlans,
+  usePlansOf,
+} from "../components/TaskPlans.tsx";
 import { TaskWorkflow } from "../components/TaskWorkflow.tsx";
 import {
   FinishedAgents,
@@ -70,11 +76,15 @@ function TaskPanel({ project, task }: { project: DuckyProject; task: Task }) {
   const { data: live, open, show, shown: data } = useDucky();
   const problem = projectProblem(project, live);
   const botOf = useBotOf();
+  const plans = usePlansOf(task, data);
   const assignments =
     data.assignments?.filter((a) => a.taskId === task.id) ?? [];
   const agents = data.agents.filter((a) => taskIds(a, data).includes(task.id));
   const missing = assignments.filter(
-    (x) => !agents.some((a) => a.id === x.agentId),
+    (x) =>
+      !agents.some((a) => a.id === x.agentId) &&
+      // Its card says more about a start that is not confirmed.
+      !plans.some((p) => p.id === x.requestId),
   );
   const prs = taskPRs(task.id, data);
   const recent = events({ ...data, agents, prs });
@@ -144,6 +154,8 @@ function TaskPanel({ project, task }: { project: DuckyProject; task: Task }) {
       </div>
       <TaskCleanup task={task} />
       <TaskDesign taskId={task.id} />
+      <TaskPlans task={task} view={data} />
+      <StartsAfter entry={taskEntry(task)} />
       <TaskWorkflow taskId={task.id} />
       <Conflicts
         prs={prs}
@@ -196,7 +208,9 @@ function TaskPanel({ project, task }: { project: DuckyProject; task: Task }) {
           </div>
         ))}
         <FinishedAgents agents={finished} row={row} />
-        {!agents.length && !missing.length && <p>No agents assigned.</p>}
+        {!agents.length && !missing.length && (
+          <p>{plans.length ? nobodyYet(plans) : "No agents assigned."}</p>
+        )}
       </section>
       <section>
         <h3>

@@ -55,7 +55,12 @@ await proveDemo(async (demo) => {
     await map
       .getByRole("button", { name: /^Merge / })
       .evaluateAll((all) => all.map((el) => el.getAttribute("aria-label"))),
-    ["Merge android #8428", "Merge android #8426", "Merge notes #17"],
+    [
+      "Merge android #8428",
+      "Merge android #8426",
+      "Merge notes #17",
+      "Merge recipes #61",
+    ],
   );
   const lefts = await map
     .locator(".pull .review")

@@ -1,6 +1,6 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { ChevronRight, Play, X } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { type Condition, type Plan } from "../../shared/schema/plans.ts";
 import { profileOf } from "../../shared/schema/profiles.ts";
@@ -23,6 +23,7 @@ import {
   projectFor,
   projectProblem,
   toolProblem,
+  type Entry,
 } from "../lib/work.ts";
 import { LimitLink, limitName } from "./Limits.tsx";
 import { StepList } from "./NextSteps.tsx";
@@ -212,17 +213,26 @@ export function ScheduleFields({
   );
 }
 
-function PlanButtons({
+// Why a planned agent cannot start now, even with a click.
+export const startProblem = (
+  { request: { orchestrator, projectId } }: Plan,
+  overview: Snapshot,
+) =>
+  projectProblem({ id: projectId }, overview) ??
+  toolProblem(orchestrator, overview);
+
+export function PlanButtons({
   plan,
   planning: { busy, act },
+  children,
 }: {
   plan: Plan;
   planning: Planning;
+  // What stands between the start and the end of the plan.
+  children?: ReactNode;
 }) {
   const { data } = useDucky();
-  const { orchestrator, projectId } = plan.request;
-  const problem =
-    projectProblem({ id: projectId }, data) ?? toolProblem(orchestrator, data);
+  const problem = startProblem(plan, data);
   const unconfirmed = plan.state.kind === "unconfirmed";
   return (
     <>
@@ -237,6 +247,7 @@ function PlanButtons({
           Start now
         </button>
       )}
+      {children}
       <button
         className="secondary"
         disabled={busy}
@@ -246,6 +257,38 @@ function PlanButtons({
         {unconfirmed ? "Dismiss" : "Cancel plan"}
       </button>
     </>
+  );
+}
+
+// Opens the form with the settings of a plan. Nothing may have started from it yet.
+export function ChangePlan({
+  plan,
+  busy,
+  from,
+}: {
+  plan: Plan;
+  busy: boolean;
+  // The task to show again after the form.
+  from?: Entry;
+}) {
+  const { data, show } = useDucky();
+  const project = projectFor(planEntry(plan), data);
+  if (plan.state.kind === "unconfirmed") return null;
+  return (
+    <button
+      className="secondary"
+      disabled={busy || !project}
+      onClick={() =>
+        show({
+          kind: "launch",
+          profile: plan.request.taskId ? undefined : plan.request.profile,
+          plan,
+          from,
+        })
+      }
+    >
+      Change
+    </button>
   );
 }
 
@@ -350,22 +393,9 @@ export function PlanDetails({
         </p>
       )}
       <div className="flex flex-wrap gap-2 my-4">
-        <PlanButtons plan={plan} planning={planning} />
-        {state.kind !== "unconfirmed" && (
-          <button
-            className="secondary"
-            disabled={busy || !project}
-            onClick={() =>
-              show({
-                kind: "launch",
-                profile: request.taskId ? undefined : request.profile,
-                plan,
-              })
-            }
-          >
-            Change
-          </button>
-        )}
+        <PlanButtons plan={plan} planning={planning}>
+          <ChangePlan plan={plan} busy={busy} />
+        </PlanButtons>
         {demoMode && state.kind === "waiting" && (
           <button
             className="secondary"

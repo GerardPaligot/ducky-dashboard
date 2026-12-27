@@ -1,4 +1,4 @@
-import { repositoryOf } from "../../../shared/links.ts";
+import { linksTask, repositoryOf } from "../../../shared/links.ts";
 import { type Plan, type PlanRequest } from "../../../shared/schema/plans.ts";
 import { type Snapshot } from "../../../shared/schema/snapshot.ts";
 import { ago } from "../data/basics.ts";
@@ -7,20 +7,27 @@ import { type Call, type Route } from "../route.ts";
 import { change, read } from "../state.ts";
 import { settle, startPlan } from "../starts.ts";
 
+// These plans have what they waited for, so only a place can hold them back.
+const ready = (data: Snapshot, isMet: (plan: Plan) => boolean): Snapshot => ({
+  ...data,
+  plans: {
+    ...data.plans!,
+    list: data.plans!.list.map((p) =>
+      p.state.kind === "waiting" && isMet(p)
+        ? { ...p, state: { kind: "waiting", queue: { since: ago(0) } } }
+        : p,
+    ),
+  },
+});
+
 // The owner makes the condition of a plan true, which only the demo offers.
 export const meetCondition = (id: string) =>
   change((data) => {
     const plan = data.plans?.list.find((p) => p.id === id);
     if (!plan) return data;
     const { condition } = plan;
-    const list = data.plans!.list.map((p): Plan =>
-      p.id === id
-        ? { ...p, state: { kind: "waiting", queue: { since: ago(0) } } }
-        : p,
-    );
     return settle({
-      ...data,
-      plans: { ...data.plans!, list },
+      ...ready(data, (p) => p.id === id),
       agents: data.agents.map((a) =>
         condition.type === "agent" && a.id === condition.id
           ? {
@@ -48,6 +55,18 @@ export const meetCondition = (id: string) =>
     });
   });
 
+// Starts what waited for a pull request that was merged, or for a task that it closed.
+export const afterMerge = (data: Snapshot, url: string, closed: string[]) =>
+  settle(
+    ready(data, ({ condition, request }) => {
+      const { repository } =
+        data.projects!.find((p) => p.id === request.projectId) ?? {};
+      return condition.type === "pr"
+        ? url === `https://github.com/${repository}/pull/${condition.number}`
+        : condition.type === "task" && closed.includes(condition.id);
+    }),
+  );
+
 function handle(data: Snapshot, value: PlanRequest): Snapshot {
   const { list } = data.plans!;
   switch (value.type) {
@@ -69,8 +88,10 @@ function handle(data: Snapshot, value: PlanRequest): Snapshot {
       const { request, condition, replaces } = value;
       const taskTitle = (id?: string) =>
         [...data.tasks, ...shortcuts].find((t) => t.id === id)?.title;
-      const pullTitle = (number?: number) =>
-        data.prs.find((p) => p.number === number)?.title;
+      const pullOf = (number?: number) =>
+        data.prs.find((p) => p.number === number);
+      const pullTitle = (number?: number) => pullOf(number)?.title;
+      const pr = pullOf(request.prNumber);
       const plan: Plan = {
         id: request.requestId,
         title: taskTitle(request.taskId) ?? pullTitle(request.prNumber) ?? "",
@@ -82,6 +103,8 @@ function handle(data: Snapshot, value: PlanRequest): Snapshot {
               : taskTitle(condition.id)) ?? "",
         condition,
         request,
+        taskIds:
+          pr && data.tasks.filter((t) => linksTask(pr, t)).map((t) => t.id),
         createdAt: ago(0),
         state: { kind: "waiting" },
       };
