@@ -22,6 +22,9 @@ export interface ProjectCard {
 
 type Links = Pick<Snapshot, "projects" | "unavailable">;
 
+// The reason names the tools, or Git, and is too long for a card.
+const silent = "No answer for now";
+
 // The cards of a folder: its projects, or the folder itself without any.
 function cardsOf(
   source: SourceProject,
@@ -43,7 +46,7 @@ function cardsOf(
       .map(({ id, name, outage, repository, tasks }) => ({
         ...{ id, name, repository, source, hasPage: true },
         tracker: tasks.tracker,
-        problem: outage?.reason,
+        problem: outage && silent,
         ...lost,
         // Everything answered, but not what the link says. That can still be wrong.
         ...(outage?.since && {
@@ -53,7 +56,7 @@ function cardsOf(
       })),
     ...unavailable
       .filter((p) => p.sourceId === id)
-      .map(({ id, name }) => ({
+      .map(({ id, name, repository }) => ({
         ...{ id, name, repository, source, hasPage: true },
         problem: "Not available",
         repair: "Choose tasks" as const,
@@ -65,7 +68,7 @@ function cardsOf(
     {
       ...{ id, name, repository, source, hasPage: false },
       ...(outage && {
-        problem: outage.reason,
+        problem: silent,
         detail: outage.reason + " Trying again.",
         repair: "Choose tasks",
       }),

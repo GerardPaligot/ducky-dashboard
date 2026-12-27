@@ -66,38 +66,18 @@
   color: var(--dim);
 }
 .project-card .more:hover,
-.project-card .more[data-popup-open] {
+.project-card .more[aria-expanded="true"] {
   color: var(--text);
   background: var(--stroke);
 }
-.card-menu {
-  min-width: 190px;
-  max-width: min(280px, calc(100vw - 20px));
-  padding: 5px;
-  border: 1px solid var(--stroke);
-  border-radius: 8px;
-  outline: 0;
-  background: var(--card);
-  box-shadow: 0 8px 32px #0003;
+/* As wide as its card, so it stays on the screen of a phone. */
+.project-card .menu {
+  inset: 48px 8px auto;
+  min-width: 0;
 }
-.card-menu .waiting {
-  padding: 6px 9px 9px;
+.menu .waiting {
+  padding: 6px 10px;
   font-size: 12px;
-}
-.card-menu [role="menuitem"] {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  min-height: 38px;
-  padding: 7px 9px;
-  border-radius: 5px;
-  outline: 0;
-  color: var(--mid);
-  cursor: pointer;
-}
-.card-menu [data-highlighted] {
-  color: var(--text);
-  background: var(--hover);
 }
 .project-icon {
   --picture: oklch(var(--picture-light) var(--picture-chroma) var(--hue));

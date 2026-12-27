@@ -1003,6 +1003,7 @@ await prove(async (tools) => {
     {
       ...{ id, name: "Backlog", sourceId: root },
       ...{ reason: "repository", detail: "Git gave no address." },
+      repository: "example/app",
     },
   ];
   const at = "2026-01-01T00:05:00.000Z";

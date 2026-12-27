@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { prove, proveDemo } from "./lib/demo.mjs";
 import { answerProject } from "./lib/server.mjs";
-import { contrast, useTheme } from "./lib/views.mjs";
+import { contrast, useTheme, viewsOf } from "./lib/views.mjs";
 
 const focused = (target) =>
   target.evaluate((el) => el === document.activeElement);
@@ -9,12 +9,13 @@ const focused = (target) =>
 // The page Projects: a card for each project, its menu and what it opens.
 await proveDemo(async (demo) => {
   const { page, map, nav, dialog, button, shot, wide, narrow, fits } = demo;
+  const views = viewsOf(demo);
   const cards = map.locator(".project-card");
   const card = (name) => cards.filter({ hasText: name });
   const open = (name) => card(name).getByRole("button").first();
   const more = (name) => button("Actions for " + name);
-  const menu = page.getByRole("menu");
-  const item = (name) => menu.getByRole("menuitem", { name, exact: true });
+  const menu = map.locator(".menu");
+  const item = (name) => menu.getByRole("button", { name, exact: true });
   const names = () => cards.locator("b").allInnerTexts();
   const tablets = "Improve the layout on tablets";
   await button("Projects").click();
@@ -81,7 +82,7 @@ await proveDemo(async (demo) => {
     await more("Sketches").click();
     await item("Add it again").waitFor();
     const { x, y, width, height } = await menu.boundingBox();
-    assert(width >= 190 && x >= 0 && x + width <= 390);
+    assert(width >= 140 && x >= 0 && x + width <= 390);
     assert(y >= 0 && y + height <= 844);
     await shot("menu-phone-" + theme);
     await page.keyboard.press("Escape");
@@ -109,7 +110,7 @@ await proveDemo(async (demo) => {
   assert(await focused(more("Browser")));
   await page.keyboard.press("Enter");
   await item("Remove from Ducky").waitFor();
-  assert.equal(await menu.getByRole("menuitem").count(), 1);
+  assert.equal(await menu.getByRole("button").count(), 1);
   assert.match(page.url(), /#projects$/);
   await page.keyboard.press("Escape");
   await menu.waitFor({ state: "hidden" });
@@ -117,7 +118,7 @@ await proveDemo(async (demo) => {
 
   // A folder leaves with its two projects, once the owner confirms.
   await page.keyboard.press("Enter");
-  await menu.locator("[role=menuitem]:focus").waitFor();
+  await menu.locator("button:focus").waitFor();
   await page.keyboard.press("Enter");
   await dialog.getByText("Remove Android from Ducky?").waitFor();
   await dialog.getByText("These 2 projects leave Ducky:").waitFor();
@@ -125,16 +126,11 @@ await proveDemo(async (demo) => {
     "Browser",
     tablets,
   ]);
-  for (const theme of ["dark", "light"]) {
-    await useTheme(page, theme);
-    await shot("remove-" + theme);
-    await narrow();
-    assert(await fits(dialog));
-    await shot("remove-phone-" + theme);
-    await wide();
-  }
+  await views("remove");
   await button("Cancel").click();
   await dialog.waitFor({ state: "hidden" });
+  await map.locator(".more:focus").waitFor();
+  assert(await focused(more("Browser")));
   assert.equal(await cards.count(), 7);
   await more("Browser").click();
   await item("Remove from Ducky").click();
@@ -147,14 +143,7 @@ await proveDemo(async (demo) => {
   await open("Journal").focus();
   await page.keyboard.press("Enter");
   await dialog.getByText("example/journal", { exact: true }).waitFor();
-  await shot("choose-tasks-light");
-  await narrow();
-  assert(await fits(dialog));
-  await shot("choose-tasks-phone-light");
-  await useTheme(page, "dark");
-  await shot("choose-tasks-phone-dark");
-  await wide();
-  await shot("choose-tasks-dark");
+  await views("choose-tasks");
   await button("Close").click();
   await more("Sketches").click();
   await item("Add it again").click();

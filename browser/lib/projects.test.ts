@@ -35,10 +35,13 @@ const project = (
 
 const gone = (
   id: string,
-  { id: sourceId }: SourceProject,
+  { id: sourceId, repository }: SourceProject,
+  more: Partial<UnavailableProject> = {},
 ): UnavailableProject => ({
-  ...{ id, name: id, sourceId, reason: "workspace" },
+  ...{ id, name: id, sourceId, repository: repository! },
+  reason: "workspace",
   detail: "The workspace is gone. Choose another one.",
+  ...more,
 });
 
 test("an icon has the first letter or digit of the name", () => {
@@ -109,18 +112,23 @@ test("cards with the same name also show their repository", () => {
 });
 
 test("the repository of a project is the linked one", () => {
-  // Git names another one while Ducky checks the project again.
-  const [one, two] = ["one", "two"].map((n) => source(n));
+  // Git now names another one, or none.
+  const [one, two, three] = ["one", "two", "three"].map((n) => source(n));
   const cards = projectCards({
-    sources: [{ ...one, repository: "example/moved" }, two],
-    projects: [
-      project("p1", one, { name: "Notes" }),
-      project("p2", two, { name: "Notes" }),
+    sources: [
+      { ...one, repository: "example/moved" },
+      { ...two, repository: "example/moved" },
+      { ...three, repository: undefined },
+    ],
+    projects: [project("p1", one, { name: "Notes" })],
+    unavailable: [
+      gone("p2", two, { name: "Notes" }),
+      gone("p3", three, { name: "Notes" }),
     ],
   });
   assert.deepEqual(
     cards.map((c) => c.repository),
-    ["example/one", "example/two"],
+    ["example/one", "example/two", "example/three"],
   );
 });
 
@@ -148,7 +156,7 @@ test("a card says its problem, and its menu how to solve it", () => {
   assert.deepEqual(
     cards.map((c) => [c.name, c.problem, c.repair, c.detail]),
     [
-      ["quiet", "Paseo did not answer.", undefined, undefined],
+      ["quiet", "No answer for now", undefined, undefined],
       ["odd", "Checking it again", undefined, undefined],
       // Its page tells why.
       ["old", "Not available", "Choose tasks", undefined],
@@ -157,7 +165,7 @@ test("a card says its problem, and its menu how to solve it", () => {
       ["left", "No agent tool has it", "Add it again", missing],
       ["bare", "No agent tool has it", "Add it again", missing],
       [
-        ...["silent", "Paseo did not answer.", "Choose tasks"],
+        ...["silent", "No answer for now", "Choose tasks"],
         "Paseo did not answer. Trying again.",
       ],
     ],

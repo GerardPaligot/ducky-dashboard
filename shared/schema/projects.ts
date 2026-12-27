@@ -56,6 +56,8 @@ export type LinkedProject = z.infer<typeof linkedProject>;
 export const unavailableProject = z.object({
   id: text,
   name: text,
+  // The linked one. Git can name another one now.
+  repository: text,
   sourceId: resourceId,
   reason: z.enum(["removed", "workspace", "name", "repository"]),
   // What Ducky found, and what the owner can do.

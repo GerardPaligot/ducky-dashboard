@@ -115,6 +115,7 @@ export function linkedProjects(projects: Projects, catalog: Catalog) {
       unavailable.push({
         id: project.id,
         name: project.name,
+        repository: project.repository,
         sourceId: project.sourceId,
         reason,
         detail: `${fact} ${help}`,

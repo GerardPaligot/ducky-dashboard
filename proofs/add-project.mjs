@@ -478,7 +478,7 @@ const live = prove(async (tools) => {
   await shot("no-tool");
   await button("Actions for fresh").click();
   known.length = 0;
-  await page.getByRole("menuitem", { name: "Add it again" }).click();
+  await button("Add it again").click();
   await dialog.getByText("Ducky adds the folder to Paseo.").waitFor();
   await page.keyboard.press("Escape");
   // It sees the same folders, and can enter no path.

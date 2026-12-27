@@ -1,12 +1,12 @@
-import { Menu } from "@base-ui/react/menu";
+import { Dialog } from "@base-ui/react/dialog";
 import {
   Ellipsis,
   Folders,
   ListChecks,
   Plus,
-  Trash2,
   TriangleAlert,
 } from "lucide-react";
+import { useRef, useState } from "react";
 import { type Outage } from "../../shared/schema/projects.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
 import { trackerNames } from "../../shared/tasks.ts";
@@ -153,10 +153,17 @@ function List() {
 
 function Card({ card }: { card: ProjectCard }) {
   const { go, show } = useDucky();
-  const { hasPage, id, name, problem, repository, source, tracker } = card;
+  const { detail, hasPage, id, name, problem, repair } = card;
+  const { repository, source, tracker } = card;
+  const place = useRef<HTMLLIElement>(null);
+  const [choosing, setChoosing] = useState(false);
   const choose = () => show({ kind: "addProject", folder: source.id });
+  const actions = `Actions for ${name}${repository ? ` in ${repository}` : ""}`;
   return (
-    <li className={hasPage ? "project-card" : "project-card unlinked"}>
+    <li
+      className={hasPage ? "project-card" : "project-card unlinked"}
+      ref={place}
+    >
       <button onClick={() => (hasPage ? go("Projects", id) : choose())}>
         <ProjectIcon id={id} name={name} />
         <b title={name}>{name}</b>
@@ -178,51 +185,36 @@ function Card({ card }: { card: ProjectCard }) {
           </small>
         )}
       </button>
-      <CardMenu card={card} choose={choose} />
-    </li>
-  );
-}
-
-function CardMenu({
-  card: { detail, name, repair, repository, source },
-  choose,
-}: {
-  card: ProjectCard;
-  choose: () => void;
-}) {
-  const { show } = useDucky();
-  return (
-    <Menu.Root>
-      <Menu.Trigger
-        className="more"
-        aria-label={`Actions for ${name}${repository ? ` in ${repository}` : ""}`}
-      >
-        <Ellipsis />
-      </Menu.Trigger>
-      <Menu.Portal>
-        <Menu.Positioner align="end" sideOffset={4} collisionPadding={10}>
-          <Menu.Popup className="card-menu">
-            <Menu.Group>
-              {detail && (
-                <Menu.GroupLabel className="waiting">{detail}</Menu.GroupLabel>
-              )}
-              {repair && (
-                <Menu.Item onClick={choose}>
-                  {repair === "Choose tasks" ? <ListChecks /> : <Plus />}
-                  {repair}
-                </Menu.Item>
-              )}
-              <Menu.Item
-                onClick={() => show({ kind: "removeProject", source })}
+      {/* A dialog, because the menu of Base UI would add 75 kB to the page. */}
+      <Dialog.Root open={choosing} onOpenChange={setChoosing} modal={false}>
+        <Dialog.Trigger className="more" aria-label={actions}>
+          <Ellipsis />
+        </Dialog.Trigger>
+        <Dialog.Portal container={place}>
+          <Dialog.Popup className="menu" aria-label={actions}>
+            {detail && <p className="waiting">{detail}</p>}
+            {repair && (
+              <button
+                onClick={() => {
+                  setChoosing(false);
+                  choose();
+                }}
               >
-                <Trash2 />
-                Remove from Ducky
-              </Menu.Item>
-            </Menu.Group>
-          </Menu.Popup>
-        </Menu.Positioner>
-      </Menu.Portal>
-    </Menu.Root>
+                {repair}
+              </button>
+            )}
+            <button
+              onClick={() => {
+                setChoosing(false);
+                show({ kind: "removeProject", source });
+              }}
+            >
+              Remove from Ducky
+            </button>
+          </Dialog.Popup>
+        </Dialog.Portal>
+      </Dialog.Root>
+    </li>
   );
 }
 

@@ -83,7 +83,7 @@ export function tools(page) {
   // Asks to remove the folder of a card from Ducky. The owner still has to confirm.
   async function remove(project) {
     await button("Actions for " + project).click();
-    await page.getByRole("menuitem", { name: "Remove from Ducky" }).click();
+    await map.getByRole("button", { name: "Remove from Ducky" }).click();
   }
 
   // The button has the second name on a task with a planned agent.
