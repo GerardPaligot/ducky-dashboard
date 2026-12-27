@@ -10,11 +10,17 @@ import {
 } from "./launch.ts";
 import { orchestratorId } from "./tools.ts";
 
-// The current conversation of a project. Its agent has the project in `chat`.
+// One conversation of a project. Each teammate has at most one there. Its agent has the
+// project in `chat`.
 export const chat = z.object({
   // A new one for each start and each link.
   id: z.uuid(),
   projectId: text,
+  // Its teammate, also one that was deleted since. Absent for one that the owner linked
+  // without a teammate, and a project has at most one of those too.
+  botId: z.uuid().optional(),
+  // Absent while nobody knows if it started.
+  agentId: text.optional(),
   orchestrator: orchestratorId,
   state: z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("open") }),
@@ -34,7 +40,8 @@ export type Chat = z.infer<typeof chat>;
 const next = {
   id: z.uuid(),
   projectId: z.uuid(),
-  // The conversation that the page showed. Ducky refuses the change if the project has
+  // The conversation whose place this one takes, as the page showed it: that of the same
+  // teammate, or the one without a teammate. Ducky refuses the change if the teammate has
   // another one now, so two devices never start two.
   replaces: z.uuid().optional(),
 };
@@ -51,7 +58,13 @@ export const chatRequest = z.discriminatedUnion("type", [
     instructions: instructions.max(instructionLimit.project),
     prompt: text.min(1).max(promptLimit.project),
   }),
-  z.strictObject({ type: z.literal("link"), ...next, agentId: resourceId }),
+  z.strictObject({
+    type: z.literal("link"),
+    ...next,
+    agentId: resourceId,
+    // The teammate that the conversation gets.
+    botId: z.uuid().optional(),
+  }),
   z.strictObject({
     type: z.literal("unlink"),
     id: z.uuid(),

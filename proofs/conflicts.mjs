@@ -36,11 +36,6 @@ async function open(answer) {
     dialog,
     map,
     button: (name) => dialog.getByRole("button", { name, exact: true }),
-    nav: (name) =>
-      page
-        .getByRole("navigation")
-        .getByRole("button", { name, exact: true })
-        .click(),
     // The agents that exist and the bots that start a new one, in one choice.
     who: dialog.getByRole("group", { name: "Who fixes the conflicts?" }),
     author: dialog.getByRole("radio", { name: /Wrote this pull request$/ }),
@@ -69,7 +64,7 @@ async function demo() {
     requests.push(url.pathname);
     return route.abort();
   });
-  const { page, dialog, map, button, nav, who, author, worktree, views } = ui;
+  const { page, dialog, map, button, who, author, worktree, views } = ui;
   await page.goto(base + "/?demo");
   await page.evaluate(() => document.fonts.ready);
   await page.goto(base + "/?demo#projects/notes");
@@ -283,10 +278,13 @@ async function live() {
       },
     });
   });
-  const { page, dialog, map, button, nav, who, author, worktree, views } = ui;
+  const { page, dialog, map, button, who, author, worktree, views } = ui;
   const fixer = mate(who, "Fixer");
-  await page.goto(base + "/");
-  await nav("Attention");
+  await page.goto(base + "/#projects/" + id);
+  await map
+    .locator(".project-tabs")
+    .getByRole("button", { name: /^Attention/ })
+    .click();
   await map
     .getByRole("button")
     .filter({ hasText: "Conflicts remain" })

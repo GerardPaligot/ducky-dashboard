@@ -29,7 +29,7 @@ export const snapshot = z.object({
   assignments: z.array(assignment).optional(),
   // The bots of every project, also the deleted ones. Only the overview has them.
   bots: z.array(bot).optional(),
-  // One at most for each project. Only the overview has them.
+  // One at most for each teammate in each project. Only the overview has them.
   chats: z.array(chat).optional(),
   csrf: text.optional(),
   // The latest one of each task. Only the overview has them.

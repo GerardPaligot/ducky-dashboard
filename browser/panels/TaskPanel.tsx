@@ -1,5 +1,11 @@
 import { Dialog } from "@base-ui/react/dialog";
-import { ArrowUpRight, Bot, ChevronRight, GitPullRequest } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowUpRight,
+  Bot,
+  ChevronRight,
+  GitPullRequest,
+} from "lucide-react";
 import { Fragment } from "react";
 import { AgentActions, ReviewButtons } from "../components/AgentActions.tsx";
 import { AgentLink } from "../components/AgentLink.tsx";
@@ -44,13 +50,18 @@ import { trackerNames, trackerOf } from "../../shared/tasks.ts";
 
 // The task that the address names.
 function TaskOnScreen() {
-  const { loading, project, task } = useDucky();
-  return project && task ? (
-    <TaskPanel project={project} task={task} />
-  ) : (
-    <Dialog.Title>
-      {loading ? "Loading task…" : "Task unavailable"}
-    </Dialog.Title>
+  const { close, loading, missing, project, task } = useDucky();
+  if (project && task) return <TaskPanel project={project} task={task} />;
+  if (loading) return <Dialog.Title>Loading task…</Dialog.Title>;
+  return (
+    <>
+      <Dialog.Title>{missing.title}</Dialog.Title>
+      {missing.reason && <p role="alert">{missing.reason}</p>}
+      <button className="secondary" onClick={close}>
+        <ArrowLeft />
+        Back to the project
+      </button>
+    </>
   );
 }
 

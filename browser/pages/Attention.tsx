@@ -6,24 +6,19 @@ import {
   Clock,
   DraftingCompass,
   GitPullRequest,
-  Inbox,
   Workflow,
 } from "lucide-react";
 import { useContext } from "react";
 import { AgentLink } from "../components/AgentLink.tsx";
 import { AgentTasks } from "../components/Agents.tsx";
 import { AgentBot } from "../components/BotTag.tsx";
-import { CleanUpLine } from "../components/CleanUpLine.tsx";
 import { MergeButton } from "../components/Merge.tsx";
 import { OverlapLabel } from "../components/Overlaps.tsx";
 import { Busy } from "../components/TaskState.tsx";
 import { RunActions } from "../components/TaskWorkflow.tsx";
 import { Checks, Empty, Status } from "../components/ui.tsx";
-import { Welcome } from "../components/Welcome.tsx";
-import { useDucky } from "../lib/ducky.ts";
 import { reviewLabel } from "../lib/labels.ts";
 import { type Open } from "../lib/navigation.ts";
-import { type View } from "../lib/view.ts";
 import { assignedTaskIds } from "../../shared/links.ts";
 import {
   agentEntry,
@@ -32,7 +27,6 @@ import {
   label,
   prEntry,
   projectFor,
-  queue,
   planStatus,
   pullLabel,
   taskEntry,
@@ -146,13 +140,11 @@ export function Board({
   attention,
   matches,
   open,
-  showTasks,
 }: {
   data: Snapshot;
   attention: QueueItem[];
   matches: (text: string) => boolean;
   open: Open;
-  showTasks?: boolean;
 }) {
   const busy = useContext(Busy);
   const waiting: QueueItem[] = [];
@@ -196,31 +188,29 @@ export function Board({
     ["Waiting", waiting],
     ["Approved", ready],
   ];
-  if (showTasks) {
-    const assigned = new Set(
-      data.agents.flatMap((agent) => assignedTaskIds(agent, data)),
-    );
-    for (const assignment of data.assignments ?? [])
-      if (assignment.taskId && assignment.status !== "failed")
-        assigned.add(assignment.taskId);
-    for (const design of (data.designs ?? []).filter(isOpen))
-      assigned.add(design.taskId);
-    const tasks = data.tasks.flatMap((task): QueueItem[] => {
-      const entry = taskEntry(task);
-      const note = taskNote(task, data, busy);
-      if (
-        task.completed ||
-        task.linkedOnly ||
-        needsAction.has(key(entry)) ||
-        // Conflicts matter even when an agent has the task.
-        (assigned.has(task.id) && !note?.stuck)
-      )
-        return [];
-      const { tone, text } = note ?? { tone: "idle", text: "Open task" };
-      return [{ entry, tone, reason: text }];
-    });
-    if (tasks.length) lanes.push(["Open tasks", tasks]);
-  }
+  const assigned = new Set(
+    data.agents.flatMap((agent) => assignedTaskIds(agent, data)),
+  );
+  for (const assignment of data.assignments ?? [])
+    if (assignment.taskId && assignment.status !== "failed")
+      assigned.add(assignment.taskId);
+  for (const design of (data.designs ?? []).filter(isOpen))
+    assigned.add(design.taskId);
+  const tasks = data.tasks.flatMap((task): QueueItem[] => {
+    const entry = taskEntry(task);
+    const note = taskNote(task, data, busy);
+    if (
+      task.completed ||
+      task.linkedOnly ||
+      needsAction.has(key(entry)) ||
+      // Conflicts matter even when an agent has the task.
+      (assigned.has(task.id) && !note?.stuck)
+    )
+      return [];
+    const { tone, text } = note ?? { tone: "idle", text: "Open task" };
+    return [{ entry, tone, reason: text }];
+  });
+  if (tasks.length) lanes.push(["Open tasks", tasks]);
   return (
     <div className="board">
       {lanes.map(([title, items]) => {
@@ -279,28 +269,3 @@ export function Board({
     </div>
   );
 }
-
-function Page() {
-  const { data, filter, open } = useDucky();
-  return (
-    <>
-      <Welcome />
-      <CleanUpLine />
-      <Board
-        data={data}
-        attention={queue(data)}
-        matches={filter.matches}
-        open={open}
-      />
-    </>
-  );
-}
-
-export const attention: View<"Attention"> = {
-  name: "Attention",
-  icon: Inbox,
-  count: (data) => queue(data).length,
-  tone: "waiting",
-  filter: true,
-  Content: Page,
-};

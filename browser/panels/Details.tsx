@@ -8,7 +8,7 @@ import { demoMode, read, send } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { AgentAccount } from "../components/Accounts.tsx";
 import { AgentActions, ReviewButtons } from "../components/AgentActions.tsx";
-import { AgentBot } from "../components/BotTag.tsx";
+import { AgentBot, useBotOf } from "../components/BotTag.tsx";
 import { Answer } from "../components/Answer.tsx";
 import { Cleared } from "../components/Cleared.tsx";
 import { Changes } from "../components/Changes.tsx";
@@ -200,6 +200,7 @@ function Details({
   project?: DuckyProject;
 }) {
   const { data: overview, open, projectId, show } = useDucky();
+  const botOf = useBotOf();
   // Every agent, because another project can share the worktree.
   const { agents } = overview;
   // Where a run starts. A project page starts its agents in another way.
@@ -224,6 +225,7 @@ function Details({
   const { value: v } = entry;
   // The conversation of a project does no work to read, send or finish here.
   const chat = entry.kind === "Agent" && !!entry.value.chat;
+  const teammate = entry.kind === "Agent" && botOf(entry.value)?.name;
   // Where the start form would start it.
   const home =
     entry.kind === "Task" ? taskCheckout(entry.value, overview) : undefined;
@@ -326,8 +328,9 @@ function Details({
           </div>
           {chat && (
             <p>
-              This conversation is about {bound?.name ?? "a project"}, not about
-              a task. Read it in {orchestratorNames[entry.value.orchestrator]}.
+              This conversation {teammate && `with ${teammate} `}is about{" "}
+              {bound?.name ?? "a project"}, not about a task. Read it in{" "}
+              {orchestratorNames[entry.value.orchestrator]}.
             </p>
           )}
           <ProgressNote agent={entry.value} />

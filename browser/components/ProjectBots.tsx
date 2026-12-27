@@ -127,7 +127,6 @@ function useSuggested(project: DuckyProject, job: "auto" | "reviewer") {
           ...look,
           job,
           settings: { ...choice.value, account: account.id },
-          instructions: "",
           comments: canPost(job),
         }
       : undefined;

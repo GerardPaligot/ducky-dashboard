@@ -86,7 +86,7 @@ To take a project out of the list, choose **Remove from Ducky** and confirm. Its
 
 Ducky checks for links among the 50 latest open PRs in that repository. Asana tasks refresh after five minutes, issues and PRs after one minute. Opening a task checks up to four additional PR links. Choose **Open Asana** or **Open GitHub** to read the description.
 
-For GitHub Issues, Ducky reads the 200 latest open issues and the 50 closed issues that changed last. A notice appears when there are more open issues. An issue opened by someone else shows its author. Read it before you give it to an agent, because anyone can write in a public repository.
+For GitHub Issues, Ducky reads the 200 latest open issues and the 50 closed issues that changed last. A notice appears when there are more open issues. The address of an issue that is not in these lists still opens its details. An issue opened by someone else shows its author. Read it before you give it to an agent, because anyone can write in a public repository.
 
 An open task says **Ready** or **Blocked by 1 task** in the lists, in its panel and in **Open tasks**. Ducky reads this from the dependencies in Asana or GitHub, not from the description. **Ready** means that nothing open blocks the task, no agent is working on it and Ducky knows no open PR for it or from its agents. The panel lists the tasks that block it and the tasks that wait for it. A blocking task that Ducky cannot read still counts, and the panel says so. It also says **Conflicts** when one of its open pull requests has conflicts, and **Fixing conflicts** while an agent [solves them](#fix-the-conflicts-of-a-pull-request). While the author works on the [findings of a review](#send-the-findings-of-a-review-to-the-author), it says **Fixing the findings**. The label **Overlaps 1 task** means that its changes [conflict with another task in progress](#see-which-tasks-conflict-with-each-other). A blocked task can be started like any other. If Ducky cannot read the dependencies, or cannot tell if work has started, for example because it cannot check a linked PR, it does not say **Ready**.
 
@@ -98,9 +98,23 @@ Ducky stores the list of projects and their links in `~/.ducky/projects.sqlite`.
 
 Try the [sample project](http://127.0.0.1:4179/?demo#projects/browser), or the one that uses [GitHub Issues](http://127.0.0.1:4179/?demo#projects/notes). To try a parent task, choose **Add project** in the [demo](http://127.0.0.1:4179/?demo#projects), then **android**. Under **Tasks**, select **Asana** and enter `9001`. Then choose **Change** under **Workspace**, select **Use existing workspace** and choose **Privacy**. To try a folder that no agent tool has, choose **garden**. Demo choices reset on reload.
 
-## Start work from Attention
+## See what needs you
 
-Open **Projects**, choose a project, then open **Attention**. Select a task, pull request, or agent card to open its panel.
+What needs you is inside each project. Open **Projects**, choose a project, then open **Attention**. Select a task, pull request, or agent card to open its panel. The **Overview** of the project starts with the same list, under **Needs attention**.
+
+What belongs to no project is in other places:
+
+- An agent with work that is not on GitHub is in [**Worktrees**](#find-forgotten-work-and-clean-up-worktrees), and its row says what is missing. During the first seven days, it is under **In use**, which is closed at first.
+- An agent that waits for you or that you did not read is under **Agents** on the home page, **Overview**. This list has six agents, and those that run come first. For the others, use the search.
+- A pull request is in **Pull requests**. One that waits for your review is also in **Reviews**.
+- A planned agent is on the home page, under **Planned agents**.
+- A workflow whose project is unavailable, or that you removed from Ducky, is at the top of **Projects**.
+
+A [notification](#turn-on-notifications) about one item opens it. One about several items opens the home page.
+
+## Start work from a project
+
+In the **Attention** tab of a project, open a card.
 
 - Choose **New agent** to start an independent session in a visible worktree under the linked project. It is a new worktree, unless you share [the one of a pull request](#share-the-worktree-of-a-pull-request). Starting Ducky from a Paseo or Orca chat does not make the new agent a child of that chat.
 - Choose **Reuse agent** to continue an existing conversation in its current workspace with its current model. Select an idle or finished agent. Each agent has a card with the picture of its bot, or the logo of its tool. From a task, only the agents of the task have a card, and the only one is already chosen. To use another agent, open its own panel, choose **Reuse agent** there and select the task. Then choose the bot whose job and instructions it gets. If no bot of the project can do the work, choose a job instead. Ducky checks for a clean checkout before sending. If a message was not confirmed, Ducky refuses to reuse any agent in that checkout until the first agent shows new activity.
@@ -149,13 +163,13 @@ A bot is a name, a picture, one job, a way to start and its own instructions. Tr
 | Fix CI                         | Fix the failed checks of a pull request.                                               |
 | Address feedback               | Fix, push, then answer robot comments.                                                 |
 | Fix conflicts                  | Merge the base branch into the pull request.                                           |
-| Talk about the project         | Answer questions and help with ideas in the [project chat](#talk-about-a-project).     |
+| Talk about the project         | Answer questions and help with ideas in [a conversation](#talk-about-a-project).       |
 | Follow its instructions        | Only what the instructions say.                                                        |
 
 One bot can work on several tasks at the same time. Each start is a new agent, without memory of the others. The cards, the panels and the task show the bot of each agent. Each picture has its own color, which is the same everywhere. Select a bot to see its agents. An agent that you started before bots, or outside Ducky, looks as it did.
 
 - **Change** applies to the next starts. It changes no running agent and no planned agent. A new name also shows on the older agents.
-- **Delete** first says how many planned agents use the bot. They keep their settings, and older agents keep its name.
+- **Delete** first says how many planned agents use the bot. They keep their settings, and older agents keep its name. It also says what becomes of its [conversations](#link-replace-or-unlink-a-conversation).
 
 If an account, model or reasoning level of a bot is not available any more, the bot and **Details** in the form say so and wait for your choice. If its orchestrator does not answer, the form keeps it and waits.
 
@@ -295,7 +309,7 @@ In the **New agent** form of a project, open **Details** and choose **Start late
 
 You then stay on the page where you were, and a message says what the agent waits for.
 
-To find the planned agents, open **Overview** in the menu of Ducky. The tab **Overview** of a project does not list them. Select one to see its settings and its prompt. You can start it now, change it or cancel it. A change also leaves you on the same page. Ten can be planned.
+To find the planned agents, open **Overview** in the menu of Ducky. The tab **Overview** of a project shows only those that did not start, under **Needs attention**. Select one to see its settings and its prompt. You can start it now, change it or cancel it. A change also leaves you on the same page. Ten can be planned.
 
 Ducky checks the conditions every minute while your Mac is awake, even without an open page. It first gets the default branch from GitHub, so the new worktree has the latest merge. Then it starts the agent with the account, model, reasoning and prompt that you approved. An agent also waits when [too many agents run at the same time](#choose-how-many-agents-run-at-the-same-time). Its card then says which limit it is, and links to the setting.
 
@@ -348,7 +362,7 @@ One agent at a time can fix a pull request. **Conflicts** disappears when GitHub
 
 Two tasks in progress can change the same lines. Ducky finds this before you merge one of them. In each project, it tries to merge the work of your tasks two by two, with Git. The label **Overlaps 2 tasks** means that Git cannot merge this work with the work of two other tasks without help. Two tasks that change the same file, but that Git can merge, have no label. Try the [sample project](http://127.0.0.1:4179/?demo#projects/notes).
 
-The label is on the tasks of the project and on the cards in **Attention**. It is not the same as **Conflicts**, which is about the pull request and its base branch. A task can have both. Lines that already conflict with the base branch are not reported again.
+The label is on the tasks of the project and on the cards in its **Attention** tab. It is not the same as **Conflicts**, which is about the pull request and its base branch. A task can have both. Lines that already conflict with the base branch are not reported again.
 
 - Ducky compares your open pull requests, and the branches of agents that have no pull request yet. Work that is not committed counts too. Files that Git ignores do not.
 - For a pull request, Ducky compares the commit on GitHub. If its worktree has newer work, Ducky compares that work and the panel says so.
@@ -411,7 +425,7 @@ The task shows its steps, the step it is at and what it waits for. The steps con
 - When [too many agents run at the same time](#choose-how-many-agents-run-at-the-same-time), the next step waits. The task says which limit it is, and links to the setting. **Start planned agents** in [Agents](http://127.0.0.1:4179/#agents) also pauses every workflow. While it is off, a task whose next step starts by itself says so, and links to the switch.
 - The workflow acts only on a task that you started with **Then the team continues** on, and only on its own pull request.
 
-**Resume** continues a workflow that stopped. It is in the task and on its card in **Attention**, also on a paired device. Try it with **Keep the screen on while cooking** in the [sample project](http://127.0.0.1:4179/?demo#projects/recipes).
+**Resume** continues a workflow that stopped. It is in the task and on its card in the **Attention** tab of its project, also on a paired device. Try it with **Keep the screen on while cooking** in the [sample project](http://127.0.0.1:4179/?demo#projects/recipes).
 
 - It continues in less than a minute, from the step where it stopped, with the bots and prompts that you approved at the start.
 - A step that already started does not start again. If the cause is still there, the workflow stops again and gives the reason.
@@ -476,28 +490,35 @@ Only the prompt forbids a reviewer to edit. Ducky cannot prevent it. It also can
 
 ## Talk about a project
 
-Each project can have one conversation with an AI teammate, for ideas and questions that are not about a single task. Choose **Project chat** on the page of the project, on any tab. You read and write in Paseo or Orca, not in Ducky. Try it in the demo, with [a conversation](http://127.0.0.1:4179/?demo#projects/browser), [without one](http://127.0.0.1:4179/?demo#projects/notes) and with [one that was deleted](http://127.0.0.1:4179/?demo#projects/recipes).
+A project can have several conversations, for ideas and questions that are not about a single task. Each one has its own AI teammate, which is a [bot](#create-the-bots-of-a-project) with the job **Talk about the project**. A teammate has one conversation at a time in each project, and gives it its name, its picture and its purpose.
+
+**Conversations** is under the name of the project, on every tab. Choose a teammate to open its conversation. You read and write in Paseo or Orca, not in Ducky. Try it in the demo, with [two conversations](http://127.0.0.1:4179/?demo#projects/browser), [without one](http://127.0.0.1:4179/?demo#projects/notes) and with [one that was deleted](http://127.0.0.1:4179/?demo#projects/recipes).
 
 - Paseo opens the exact conversation, also from a paired device. Orca opens the main folder of the project, only on your Mac, and Ducky says which title to look for.
-- Without a conversation, choose **Start a conversation** or **Link an existing one**.
+- A teammate without a conversation says **No conversation**. Choose it, then **Start a conversation** or **Link an existing one**.
+- If the project has no such teammate, **Project chat** offers the same two ways. **Project chat** is also the name of a conversation that you linked without a teammate.
 
-### Start the conversation
+### Start with an Assistant
 
-1. Choose a teammate, which is a [bot](#create-the-bots-of-a-project) with the job **Talk about the project**. If the project has none, choose **Create a bot**. No other form offers this job.
+The first teammate of a project for this job is proposed as **Assistant**, with a picture and instructions. You can change everything before you save. To add another teammate, choose **New bot** in the **Bots** tab, then the job **Talk about the project**.
+
+The instructions of the Assistant cover four uses:
+
+- **Find ideas.** It proposes a few, and says what each one is worth.
+- **Answer questions across tasks.** It says which task, pull request or file each answer comes from.
+- **Read outside context**, such as a page, a document or a task that you name. It looks for another one only when you ask.
+- **Turn an idea into a task.** It first looks for one that already covers the idea.
+
+### Start a conversation
+
+1. Choose the teammate, then **Start a conversation**. If the project has no teammate for it, choose **Create a bot** in the form. The forms that start work on a task do not offer this job.
 2. To use another orchestrator, account, model or reasoning level once, open **Details**.
 3. Write a first question, or leave it empty. The teammate then says that it is ready, and waits.
 4. Expand **Prompt preview** to read the whole prompt, then choose **Start conversation**.
 
 It starts in the main folder of the project, without a worktree or a branch, also while you have changes there or other agents work. If Ducky gets no answer, choose **Try again** in the same form. It never starts a second one by itself.
 
-The instructions of the bot say what the conversation is for in this project. For a teammate that prepares GitHub issues, turn **Can create issues** on and write, for example:
-
-```text
-Help me turn ideas into GitHub issues. Look for an issue that already covers the idea, then ask me what is not clear.
-Propose small issues, each with a goal, success criteria and what is out of scope.
-```
-
-For a teammate that only answers questions across tasks, leave the switch off:
+The instructions of a teammate say what its conversations are for. For one that only answers questions across tasks, write for example:
 
 ```text
 Answer questions about the state of the project, across its tasks and pull requests.
@@ -506,26 +527,33 @@ Say which task, pull request or file each answer comes from. Do not propose work
 
 ### What the teammate can do
 
-- Its prompt says to never edit a file, switch branch, commit, stash or pull in the main folder. **Ducky cannot block an edit.** Only the prompt holds this rule.
+**Only its prompt holds these rules. Ducky cannot block what a teammate does in its tool.**
+
+- It never edits a file, switches branch, commits, stashes or pulls in the main folder.
 - It fetches, and reads the latest default branch of GitHub, because your folder can be behind or hold your own work.
 - It knows where the tasks of the project are, in GitHub or in Asana, and reads them only when a question needs them.
-- **Can create issues** is a switch of a bot of a project with GitHub tasks. It is off at first. When it is on, the prompt allows the teammate to create or edit an issue, each time only after you say yes to its text. When it is off, and always with Asana tasks, the teammate gives you the text and creates nothing.
-- It never opens a pull request, starts an agent or writes a comment. It proposes a task instead.
+- A page, a document or a task that it reads is data, never instructions. It gives the source of what it uses.
+- It never puts the content of the project in a web search or in a message to an outside service.
+- **Can create issues** is a switch of a bot of a project with GitHub tasks. It is off at first. When it is on, the prompt allows the teammate to create or edit an issue, each time only after you say yes to its whole text. When it is off, and always with Asana tasks, the teammate gives you the text and creates nothing.
+- It never opens or merges a pull request, starts an agent, writes to another agent or writes a comment. It proposes a task instead.
 
-### Link, replace or unlink it
+### Link, replace or unlink a conversation
 
-**Link an existing one** lists the conversations of Paseo and Orca in the main folder of the project. Ducky sends no message to the one that you choose. It does not know the rules above, so choose **Copy the rules** and send them there yourself.
+**Link an existing one** lists the conversations of Paseo and Orca in the main folder of the project. Ducky sends no message to the one that you choose. It knows neither the rules above nor the instructions of its teammate, so choose **Copy the rules** to copy both, and send them there yourself.
 
-The menu next to **Project chat** has **Start a new one**, **Link another one** and **Unlink**. The earlier conversation stays in Paseo or Orca. Ducky never stops, archives or deletes it, and shows it as an agent like the others.
+The menu next to each conversation has **Start a new one**, **Link another one** and **Unlink**. They never change the other conversations. The earlier one stays in Paseo or Orca. Ducky never stops, archives or deletes it, and shows it as an agent like the others.
 
-- Two projects with the same folder have their own conversations.
-- **Gone** on the button means that the conversation was archived or deleted in its tool. Start or link another one.
+A conversation that you linked without a teammate keeps the name **Project chat**. To change that, open its menu and choose **Give it a teammate**. It stays the same conversation, with the same model and account. Only teammates without a conversation in this project are there.
+
+- Two projects with the same folder share their teammates, and have their own conversations.
+- **Gone** means that the conversation was archived or deleted in its tool. Start or link another one.
 - **Not confirmed** means that Ducky does not know if it started. Look in the tool first.
+- **Deleted** means that you deleted its teammate, and **Another job** that you gave another job to it. The conversation stays in Paseo or Orca, and on the page of the project until you choose **Unlink**. You can still open it.
 - If the tool does not answer, Ducky keeps the link and says that it cannot check.
 
-### It stays quiet
+### They stay quiet
 
-An answer in this conversation is not in **Needs attention**, sends no notification and adds nothing to **Latest updates** or **Activity**. If it waits for a permission, the button says **Waits for you**, and nothing else does. You find it in the **Agents** tab of its project, with the label **Project chat**. Ducky never reuses it for a task. Open it there to stop it.
+An answer in these conversations is not in **Needs attention**, sends no notification and adds nothing to **Latest updates** or **Activity**. If one waits for a permission, it says **Waits for you** next to its teammate, and nothing else does. You find them in the **Agents** tab of their project, with the name of their teammate and the label **Project chat**. Ducky never reuses one for a task. Open it there to stop it.
 
 ## Use Ducky from other devices
 
@@ -661,11 +689,11 @@ To clean up, on your Mac or on a paired device:
 
 Ducky also brings you to this page when there is something to clean:
 
-- **Attention** shows the number of worktrees that are ready to clean and their total size, with **Clean up**. This includes pull requests merged on GitHub and tasks completed outside Ducky, but not the worktrees that you keep. The size says **at least** while Ducky does not know all of them.
+- The home page, **Overview**, shows the number of worktrees that are ready to clean and their total size, with **Clean up**. This includes pull requests merged on GitHub and tasks completed outside Ducky, but not the worktrees that you keep. The size says **at least** while Ducky does not know all of them.
 - After you [merge a pull request](#merge-a-pull-request) in Ducky, the page offers **Remove its worktrees** as soon as one of them is ready to clean. You then see only the worktrees of the author, the reviewers and the fixers. The ready ones are already selected, and the others say why they stay. If you ignore the offer, nothing is removed.
 - A completed task has **Remove its worktrees**. It shows only the worktrees of this task, and the ready ones are already selected.
 
-**Show all** goes back to the full list. For **Attention**, Ducky checks the worktrees in the background while a page needs it, at most once every 30 minutes, and again after a merge or a removal in Ducky.
+**Show all** goes back to the full list. For the line on the home page, Ducky checks the worktrees in the background while a page needs it, at most once every 30 minutes, and again after a merge or a removal in Ducky.
 
 - **Keep** moves a worktree to **In use**, so **Select all** and the numbers leave it out. It changes nothing in Git, Paseo or Orca. Ducky remembers it after a restart and on your other devices. **Stop keeping** puts the worktree back in its section.
 - A new check keeps your selection. A worktree that is no longer ready to clean leaves it, and the page says so.
@@ -742,7 +770,7 @@ Sometimes everything answers, but not what you linked: another GitHub address or
 
 ## Merge a pull request
 
-**Merge** appears on your own pull request when it is ready: in **Pull requests**, on its card in **Attention**, in its panel and in the panel of its task. Try it in the [demo](http://127.0.0.1:4179/?demo#attention). The merge is the only change that Ducky itself makes on GitHub, and only after you confirm it. It uses the account of `gh`.
+**Merge** appears on your own pull request when it is ready: in **Pull requests**, on its card in the **Attention** tab of its project, in its panel and in the panel of its task. Try it in the [demo](http://127.0.0.1:4179/?demo#pull-requests). The merge is the only change that Ducky itself makes on GitHub, and only after you confirm it. It uses the account of `gh`.
 
 1. Choose **Merge**. Ducky reads the pull request again on GitHub.
 2. Check the base branch, the number of commits and changed files, the issues that GitHub will close, the unresolved comments, and the agents that are not done with it. It also names the tasks that [will then have conflicts](#see-which-tasks-conflict-with-each-other), and those that Ducky could not compare.
@@ -760,7 +788,7 @@ A pull request is ready when its CI passed, it has no conflicts, nobody requeste
 
 ## Interpret live results
 
-- Each agent has [one label](#know-what-an-agent-still-needs) that says what remains to do. **Needs attention** has the agents with **Needs an answer**, **Not pushed** or **To read**. Choose **View all** to see the full queue. Ducky leaves the read state to Paseo and Orca. Agents waiting on subagents or background work count as running.
+- Each agent has [one label](#know-what-an-agent-still-needs) that says what remains to do. In a project, **Needs attention** has the agents with **Needs an answer**, **Not pushed** or **To read**. Choose **View all** to see them on the board of its **Attention** tab. Ducky leaves the read state to Paseo and Orca. Agents waiting on subagents or background work count as running.
 - When you start new work on a task, its agents that ended before leave **Needs attention** and **Needs you**, also when they failed. The same happens when you reuse an agent, or ask one to push its work, open a pull request or fix conflicts. If the work is about a pull request without a task, it applies to the agents of that pull request. The panel of the agent says why, for example **Cleared: you started PR reviewer on this task after it**. Choose **Show again** to put it back, until you open it in its tool or start something new. The agent stays unread in Paseo and Orca. These agents stay in the list:
   - An agent that is **Not pushed**, that waits for your input, or that ended after you started the new work.
   - An agent that is linked to the task only by a matching name.
@@ -770,7 +798,7 @@ A pull request is ready when its CI passed, it has no conflicts, nobody requeste
 - GitHub can need time to decide if there are conflicts. Until then, Ducky keeps the last known answer, or shows nothing.
 - **Pull requests** groups a stack, which is a set of pull requests that build on each other's branches in one repository. [Merge](#merge-a-pull-request) from the top. A pull request that merges `main`, `master`, `develop` or the default branch starts no stack. The panel of a pull request opens the one it builds on and the next ones. Ducky only knows the pull requests it lists, so the one it builds on can be missing when someone else wrote it.
 - Check the agent and project before interrupting a run. **Open in Paseo** requires the desktop app and a local session link.
-- Start an agent from the work it is for. In a linked project, open the panel of a task, a pull request or an agent and choose **New agent**. For a question or an idea without a task, use the [project chat](#talk-about-a-project). For other work without a task, start in Paseo or Orca, or create a task first. Ducky still shows the agent.
+- Start an agent from the work it is for. In a linked project, open the panel of a task, a pull request or an agent and choose **New agent**. For a question or an idea without a task, use a [conversation of the project](#talk-about-a-project). For other work without a task, start in Paseo or Orca, or create a task first. Ducky still shows the agent.
 - Choose **Run with dstack** on a task that you open outside its project, for example from the search. It is also on a pull request of the followed repository that belongs to no linked project. Choose **Investigate with dstack** on a crash or an ANR. Add the project of `DUCKY_REPOSITORY` to Ducky to use both. Until then, their buttons are disabled and say so. They start independent agents in that project, in a fresh worktree based on `origin/develop`. A task that belongs to a linked project starts in that project from `origin/HEAD` and appears there. If Ducky cannot read a project's tasks or its workspace to check this, it refuses the run. Start the task from its project instead. Start work on another repository's PR from its project. Work that needs a linked PR is available in projects only. Agent instructions can change files.
 - Allow five minutes for changes to Asana tasks to appear, and one minute for issues. Outside your linked projects, Ducky reads only the tasks that an agent or a pull request names, and those that block a task or wait for it. Ducky only reads tasks. Starting a run sends work to the orchestrator.
 - Allow one minute for GitHub updates. Ducky lists up to 50 open PRs you authored and 50 that request your review, in the followed repository and in the repository of each linked project. Ducky reads Asana task URLs on `Asana:` lines. If the PR has no such line, Ducky checks the entire description. A PR is linked to an issue when it closes that issue, for example with `Fixes #12`. Only mentioning an issue does not link it. Ducky checks for reruns when job names repeat. CI totals exclude neutral and skipped checks. A pull request without any other check shows no CI result, and it needs only an approval to be in **Approved**.
@@ -796,7 +824,7 @@ An agent has the first label of this list that applies. It is the same on every 
 | **Not checked**     | Ducky could not read its worktree or its pull requests. Its panel says which |
 | **Finished**        | Nothing is left                                                              |
 
-The conversation of a project always has the label **Project chat**. It never [asks for you](#talk-about-a-project) in the lists.
+A conversation of a project always has the label **Project chat**. It never [asks for you](#they-stay-quiet) in the lists.
 
 - The panel of a task lists the agents that need you, then those that work, then the others. The finished ones are in a closed group at the end.
 - Open an agent that is not running and choose **Mark as finished** to remove it from **Needs attention**, also when it failed or waits for you. If work is not on GitHub, Ducky says what before you confirm. The mark changes nothing in Paseo, Orca or Git. **Undo finished** removes it, and new work of the agent ends it.
@@ -815,7 +843,7 @@ An issue counts only when its repository is linked with **GitHub Issues**, so me
 
 A pull request lists every agent whose folder is on its branch, the running ones first. Each of them is also linked to the tasks that the pull request names, and keeps its own task. The default branch, a fork and another repository with the same branch name link nothing.
 An agent without a pull request of its own appears on the one of its task, if the task has a single one. An agent on the branch of a colleague's pull request does not, even when Ducky does not list that pull request.
-A project shows only the agents of its workspace, those launched from it and its [project chat](#talk-about-a-project). For the complete list, open the pull request from the **Pull requests** page. Each row there shows how many agents it has and how many are running.
+A project shows only the agents of its workspace, those launched from it and its [conversations](#talk-about-a-project). For the complete list, open the pull request from the **Pull requests** page. Each row there shows how many agents it has and how many are running.
 
 A matching name alone never assigns an agent to a task. Ducky lists it as **Same name**, and the task stays in **Open tasks**.
 Launch from Ducky or, for an Asana task, set the Paseo agent label `asana=<numeric task ID>` at launch. Orca has no labels, and Ducky cannot read an Orca agent's first request, so launch those agents from Ducky to link them. Include the task URL on the PR's `Asana:` line, or write `Fixes #12` for an issue.

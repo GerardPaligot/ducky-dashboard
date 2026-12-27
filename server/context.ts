@@ -161,7 +161,7 @@ export function createContext(services: Services, publicOrigin?: string) {
     ...stores,
     ...agents,
     chatOwners: chats.owners,
-    releaseChat: chats.release,
+    knownChats: chats.known,
     lastKnown: snapshots.lastKnown,
     projectSnapshot: snapshots.projectSnapshot,
     overview,

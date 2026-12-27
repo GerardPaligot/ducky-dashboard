@@ -1034,6 +1034,7 @@ async function bound(tools: Orchestrator[] = [], others: string[] = []) {
     errors: {},
     prs: true,
     tasks: true,
+    moved: false,
     runFails: false,
     sendFails: false,
     prFails: false,
@@ -1153,7 +1154,9 @@ async function bound(tools: Orchestrator[] = [], others: string[] = []) {
       return toolsPR;
     },
     async readTaskDetail() {
-      return task;
+      return state.moved
+        ? { ...task, projects: [{ id: "8", name: "Another backlog" }] }
+        : task;
     },
     async readTaskPRs() {
       return { prs: [toolsPR], partial: false };
@@ -1923,7 +1926,10 @@ test("An Asana outage is not reported as a missing task", async (t) => {
   assert.deepEqual(f.sends, []);
   f.state.unreadable = "";
   f.state.tasks = false;
-  assert.match((await f.get(route)).error, /Task unavailable/);
+  // The list can be some minutes old, so the task says where it is.
+  assert.equal((await f.get(route)).task.id, "42");
+  f.state.moved = true;
+  assert.match((await f.get(route)).error, /not in this project/);
 });
 
 test("Upgrading keeps a project that already used its path as its Paseo id", () => {

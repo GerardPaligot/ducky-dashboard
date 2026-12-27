@@ -468,16 +468,15 @@ await proveDemo(async (demo) => {
   ]);
   for (const one of await cards.all()) assert(await fits(one));
   await views("board", map, needs);
-  await button("Attention").first().click();
   const card = (text) =>
     needs.locator(":scope > div").filter({ hasText: text });
   assert.equal(await card("Convert cups to grams").count(), 1);
   assert.equal(await card("Review #44").count(), 0);
   const total = async () =>
     Number(
-      (await nav.getByRole("button", { name: /^Attention/ }).innerText()).match(
-        /\d+/,
-      )[0],
+      (
+        await tabs.getByRole("button", { name: /^Attention/ }).innerText()
+      ).match(/\d+/)[0],
     );
   // Only a workflow that stopped has the button.
   assert.equal(await button("Resume Convert cups to grams").count(), 0);
@@ -660,6 +659,7 @@ await proveDemo(async (demo) => {
 // Outside the demo: what the page sends, and what it does when Ducky cannot answer.
 await prove(async (tools) => {
   const { page, base, map, dialog, button, tabs, shot } = tools;
+  const { narrow, wide, fits } = tools;
   const root = "/work/app";
   const id = "11111111-1111-4111-8111-111111111111";
   const coder = bot(root, "Coder");
@@ -684,9 +684,10 @@ await prove(async (tools) => {
     tasks: server.tasks ?? [task],
     bots: server.bots ?? [coder, checker, second],
     projects: server.projects ?? [project],
+    unavailable: server.unavailable,
     workflows: server.workflows,
     ...{ assignments: server.assignments, plans: server.plans },
-    sources: [
+    sources: server.sources ?? [
       {
         ...{ id: root, name: "App", repository: "example/app" },
         ...{ orchestrators: ["paseo"], canStart: true },
@@ -942,21 +943,68 @@ await prove(async (tools) => {
   const note =
     "This project is unavailable. Git gave no address for this project, and you linked example/app. Check the origin of its checkout. Then the workflow continues by itself.";
   const waiting = { kind: "waiting", step: "code", note };
+  const listed = map
+    .locator("section")
+    .filter({
+      has: page.getByRole("heading", { name: /^Workflows without a project/ }),
+    })
+    .locator(".session");
+  const projects = async (state) => {
+    server.workflows = { saved: [], runs: [{ ...stopped, state }] };
+    await page.goto("about:blank");
+    await page.goto(base + "/#projects");
+    await map.getByText("Git gave no address.").waitFor();
+  };
+  server.unavailable = [
+    {
+      ...{ id, name: "Backlog", sourceId: root },
+      ...{ reason: "repository", detail: "Git gave no address." },
+    },
+  ];
+  const at = "2026-01-01T00:05:00.000Z";
+  // This project has no page, so the list of the projects shows it.
+  await projects({ ...waiting, project: "missing" });
+  await listed.getByText("Waits for you").waitFor();
+  await listed.getByText("Git gave no address for this project").waitFor();
+  assert.equal(await map.getByRole("button", { name: /^Dismiss/ }).count(), 0);
+  await shot("project-missing-dark");
+  await narrow();
+  assert(await fits(map));
+  await shot("project-missing-phone");
+  await wide();
+  await listed.getByRole("button").first().click();
+  await dialog.getByText("Waits for you").first().waitFor();
+  await projects({ ...waiting, project: "checking" });
+  assert.equal(await listed.count(), 0);
+  // So does the one of a project that the owner removed, also the last project.
+  server.unavailable = [];
+  for (const sources of [undefined, []]) {
+    server.sources = sources;
+    server.workflows = { saved: [], runs: [stopped] };
+    await page.goto("about:blank");
+    await page.goto(base + "/#projects");
+    await listed.getByText("Workflow stopped").waitFor();
+    await button("Resume Sample task").waitFor();
+  }
+
+  // The project is back, with its page.
+  const known = {
+    projects: undefined,
+    tasks: undefined,
+    sources: undefined,
+    unavailable: undefined,
+  };
+  Object.assign(server, known);
+  await page.goto("about:blank");
+  await page.goto(base + "/#projects");
+  await map.locator(".project-list").getByText("Backlog").first().waitFor();
+  assert.equal(await listed.count(), 0);
   const attention = async (state) => {
     server.workflows = { saved: [], runs: [{ ...stopped, state }] };
     await page.goto("about:blank");
-    await page.goto(base + "/#attention");
-    return map.locator(".board > div").first();
+    await page.goto(base);
+    await tools.attention("Backlog");
   };
-  const at = "2026-01-01T00:05:00.000Z";
-  let needs = await attention({ ...waiting, project: "missing" });
-  await needs.getByText("Waits for you").waitFor();
-  await needs.getByText("Git gave no address").waitFor();
-  assert.equal(await map.getByRole("button", { name: /^Dismiss/ }).count(), 0);
-  await shot("project-missing-dark");
-  needs = await attention({ ...waiting, project: "checking" });
-  await needs.getByText("0", { exact: true }).waitFor();
-  assert.equal(await needs.getByText("Sample task").count(), 0);
 
   // The page says which stop it resumes, and shows a refusal.
   const reason = "The agent failed.";
@@ -1013,8 +1061,9 @@ await prove(async (tools) => {
   // device.
   const device = await pairedDevice(page, base);
   for (const from of [base, device]) {
-    await visit("attention", runs(restored(["open"])), from);
-    needs = map.locator(".board > div").first();
+    await visit("projects/" + id, runs(restored(["open"])), from);
+    await tabs.getByRole("button", { name: /^Attention/ }).click();
+    const needs = map.locator(".board > div").first();
     await needs.getByText("Ducky was restored from a copy").waitFor();
     await needs.getByText("“Open the pull request”").waitFor();
     if (from === base) await views("restored-attention", map, needs);
@@ -1055,8 +1104,7 @@ await prove(async (tools) => {
     createdAt: "2026-01-01T00:00:00.000Z",
   };
   const task42 = "projects/" + id + "/tasks/42";
-  const known = { projects: undefined, tasks: undefined };
-  await visit(task42, { ...known, ...runs(both), assignments: [launched] });
+  await visit(task42, { ...runs(both), assignments: [launched] });
   await panel.getByText("“Fix the findings”, “Fix the conflicts”").waitFor();
   await panel.getByText("Ducky first names what may run twice").waitFor();
   assert.equal(await panel.getByText("does not start again").count(), 0);

@@ -60,7 +60,7 @@ await prove(async ({ page, base, shot }) => {
       ...{ ...stays, group: "missing", files: undefined },
       note: "It has staged changes that are in no commit. Run git worktree repair or restore its folder first.",
     }),
-    worktree("recent", "2", { ...stays, group: "active" }),
+    worktree("recent", "2", { ...stays, group: "active", files: 2 }),
     worktree("review", "3", {
       ...{ ...stays, group: "waiting" },
       pr: {
@@ -271,7 +271,10 @@ await prove(async ({ page, base, shot }) => {
   );
   await heading("In use").click();
   for (const [name, text] of [
-    ["recent", "App · There was activity in the last seven days."],
+    [
+      "recent",
+      "App · There was activity in the last seven days. 2 files are not committed. Commit and push them, or discard them if you do not need them.",
+    ],
     ["review", "App · Its pull request #16 is open."],
     ["main", "App · It is the main checkout."],
   ])
@@ -367,6 +370,20 @@ await prove(async ({ page, base, shot }) => {
     ["/api/worktrees/keep", { id: "/work/one", kept: true }],
   ]);
   await map.getByText("Select all 2").waitFor();
+  // A kept one also says what is not pushed.
+  const reflog = "Some commits are only in its history.";
+  for (const [note, text] of [
+    [
+      undefined,
+      "App · Kept by you. 1 file is not committed and 1 commit is not on GitHub. Commit and push them, or discard them if you do not need them.",
+    ],
+    [reflog, "App · Kept by you. " + reflog],
+  ]) {
+    change("one", { files: 1, commits: 1, note });
+    await refresh();
+    await row("one").getByText(text, { exact: true }).waitFor();
+  }
+  change("one", { files: 0, commits: 0, note: undefined });
   await page.reload();
   await shows(["Ready to clean 2", "Needs a look 5", "In use 4"]);
   await heading("In use").click();

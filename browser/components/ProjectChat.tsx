@@ -1,14 +1,19 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { ChevronDown, CircleX, Hand, MessagesSquare } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
-import { chatOf, type CurrentChat } from "../lib/chats.ts";
+import {
+  conversationsOf,
+  type Conversation,
+  type CurrentChat,
+} from "../lib/chats.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { appLink } from "../lib/work.ts";
 import { type ChatStep } from "../panels/Chat.tsx";
 import { useOpening } from "./AgentLink.tsx";
+import { BotPicture } from "./BotTag.tsx";
 
-// The only place that says that the conversation needs the owner.
+// The only place that says that a conversation needs the owner.
 function signOf({ agent, state }: CurrentChat) {
   if (state.kind === "gone")
     return { Icon: CircleX, tone: "failed", text: "Gone" };
@@ -18,37 +23,102 @@ function signOf({ agent, state }: CurrentChat) {
     return { Icon: Hand, tone: "waiting", text: "Waits for you" };
 }
 
-const steps: [ChatStep, string][] = [
-  ["start", "Start a new one"],
-  ["link", "Link another one"],
-  ["unlink", "Unlink"],
-];
+function stepsOf({ botId, chat, left }: Conversation): [ChatStep, string][] {
+  const unlink: [ChatStep, string] = ["unlink", "Unlink"];
+  if (left) return [unlink];
+  return [
+    // Its tool must still list it.
+    ...(!botId && chat?.agent
+      ? [["give", "Give it a teammate"] as [ChatStep, string]]
+      : []),
+    ["start", "Start a new one"],
+    ["link", "Link another one"],
+    unlink,
+  ];
+}
 
-// Opens the conversation of a project, or offers one.
-export function ProjectChat({ project }: { project: DuckyProject }) {
-  const { data, show } = useDucky();
+// The conversations of a project, and the teammates that have none yet.
+export function ProjectChats({ project }: { project: DuckyProject }) {
+  const { data } = useDucky();
+  const row = useRef<HTMLDivElement>(null);
+  const focused = useRef<string>(undefined);
+  // A change can remove the button that has the focus, as an unlink does.
+  useEffect(() => {
+    if (
+      focused.current === undefined ||
+      document.activeElement !== document.body
+    )
+      return;
+    const all = [
+      ...row.current!.querySelectorAll<HTMLElement>(".project-chat"),
+    ];
+    const same = all.find((el) => el.dataset.bot === focused.current);
+    (same ?? all[0]).querySelector<HTMLElement>("a, button")?.focus();
+  });
+  return (
+    <div
+      className="conversations"
+      role="group"
+      aria-label="Conversations"
+      ref={row}
+      onFocus={({ target }) => {
+        focused.current =
+          target.closest<HTMLElement>(".project-chat")?.dataset.bot;
+      }}
+      onBlur={() => {
+        focused.current = undefined;
+      }}
+    >
+      <span aria-hidden>Conversations</span>
+      {conversationsOf(data, project).map((c) => (
+        <ProjectChat key={c.botId ?? ""} project={project} conversation={c} />
+      ))}
+    </div>
+  );
+}
+
+// Opens one conversation, or offers one.
+function ProjectChat({
+  project,
+  conversation,
+}: {
+  project: DuckyProject;
+  conversation: Conversation;
+}) {
+  const { show } = useDucky();
   const opening = useOpening();
   const place = useRef<HTMLDivElement>(null);
   const [choosing, setChoosing] = useState(false);
-  const chat = chatOf(data, project.id);
-  const ask = (step?: ChatStep) => show({ kind: "chat", project, step });
+  const { bot, botId, chat, left } = conversation;
+  const ask = (step?: ChatStep) => show({ kind: "chat", project, botId, step });
   const openable = chat?.problem ? undefined : chat?.agent;
   const link = openable && appLink(openable);
   const sign = chat && signOf(chat);
+  const note = chat ? left : "No conversation";
+  const change = bot
+    ? "Change the conversation with " + bot.name
+    : "Change the project chat";
   const face = (
     <>
-      <MessagesSquare />
-      Project chat
-      {sign && (
-        <span className={"chat-sign " + sign.tone}>
-          <sign.Icon />
-          {sign.text}
-        </span>
-      )}
+      {bot ? <BotPicture picture={bot.picture} /> : <MessagesSquare />}
+      <span className="chat-face">
+        <span>{bot?.name ?? "Project chat"}</span>
+        {note && <small>{note}</small>}
+        {sign && (
+          <span className={"chat-sign " + sign.tone}>
+            <sign.Icon />
+            {sign.text}
+          </span>
+        )}
+      </span>
     </>
   );
   return (
-    <div className="project-chat" ref={place}>
+    <div
+      className={"project-chat" + (chat ? "" : " vacant")}
+      data-bot={botId ?? ""}
+      ref={place}
+    >
       {link ? (
         <a className="secondary" href={link}>
           {face}
@@ -56,8 +126,12 @@ export function ProjectChat({ project }: { project: DuckyProject }) {
       ) : (
         <button
           className="secondary"
-          disabled={opening.isPending}
-          onClick={() => (openable ? opening.mutate(openable) : ask())}
+          // A disabled button would lose the focus.
+          aria-disabled={opening.isPending}
+          onClick={() => {
+            if (!openable) ask();
+            else if (!opening.isPending) opening.mutate(openable);
+          }}
         >
           {face}
         </button>
@@ -65,15 +139,12 @@ export function ProjectChat({ project }: { project: DuckyProject }) {
       {chat && (
         // The menu of Base UI would add 80 kB to the page. Every dialog uses this.
         <Dialog.Root open={choosing} onOpenChange={setChoosing} modal={false}>
-          <Dialog.Trigger
-            className="secondary"
-            aria-label="Change the project chat"
-          >
+          <Dialog.Trigger className="secondary" aria-label={change}>
             <ChevronDown />
           </Dialog.Trigger>
           <Dialog.Portal container={place}>
-            <Dialog.Popup className="menu" aria-label="Change the project chat">
-              {steps.map(([step, text]) => (
+            <Dialog.Popup className="menu" aria-label={change}>
+              {stepsOf(conversation).map(([step, text]) => (
                 <button
                   key={step}
                   onClick={() => {

@@ -5,7 +5,7 @@ import { Age } from "./components/Age.tsx";
 import { CleanUpOffer } from "./components/CleanUpOffer.tsx";
 import { Header } from "./components/Header.tsx";
 import { LatestUpdates } from "./components/LatestUpdates.tsx";
-import { ProjectChat } from "./components/ProjectChat.tsx";
+import { ProjectChats } from "./components/ProjectChat.tsx";
 import { Sidebar } from "./components/Sidebar.tsx";
 import { Busy } from "./components/TaskState.tsx";
 import { Empty } from "./components/ui.tsx";
@@ -127,7 +127,11 @@ export function App() {
     const entry = followed ? taskEntry(followed) : asked;
     const task = entry.kind === "Task" ? entry.value.id : undefined;
     // Only a task of the project on screen has an address there.
-    if (project && tasks.some((t) => t.id === task)) {
+    if (
+      project &&
+      task &&
+      (task === snapshots.task?.id || tasks.some((t) => t.id === task))
+    ) {
       place();
       viewTask(task);
     } else place({ kind: "inspect", entry });
@@ -235,19 +239,17 @@ export function App() {
             <div className="heading">
               <h1 className="break-anywhere">{project?.name ?? page}</h1>
               {projectId && (
-                <div className="flex flex-wrap gap-2">
-                  {project && <ProjectChat project={project} />}
-                  <button
-                    className="secondary shrink-0"
-                    onClick={() => go("Projects")}
-                  >
-                    <ArrowLeft />
-                    All projects
-                  </button>
-                </div>
+                <button
+                  className="secondary shrink-0"
+                  onClick={() => go("Projects")}
+                >
+                  <ArrowLeft />
+                  All projects
+                </button>
               )}
               {view.filter && filter.input}
             </div>
+            {project && <ProjectChats project={project} />}
             {failed && (
               <div className="warning" role="alert">
                 Cannot refresh Ducky.{" "}

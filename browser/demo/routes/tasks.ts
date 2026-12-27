@@ -11,7 +11,7 @@ export const tasks: Route[] = [
     answer({ params }) {
       const id = taskFromPath(params.task);
       const task = tasksOf(projectOf(params.id)).find((t) => t.id === id);
-      if (!task) throw new Refusal(404, "Open the task from its project.");
+      if (!task) throw new Refusal(404, "This task is not in this project.");
       return { task, prs: taskPRs(task.id, read()) };
     },
   },

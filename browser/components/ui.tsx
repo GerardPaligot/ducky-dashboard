@@ -5,7 +5,7 @@ import {
   CircleDot,
   CircleX,
 } from "lucide-react";
-import { type ReactNode } from "react";
+import { type ReactNode, type Ref } from "react";
 import { type PR } from "../../shared/schema/pulls.ts";
 
 const checkIcon = {
@@ -57,16 +57,18 @@ export function Section({
   count,
   note,
   go,
+  ref,
   children,
 }: {
   title: string;
   count: number;
   note?: string;
   go?: () => void;
+  ref?: Ref<HTMLElement>;
   children: ReactNode;
 }) {
   return (
-    <section>
+    <section ref={ref}>
       <h2>
         {title}
         <code>{count}</code>

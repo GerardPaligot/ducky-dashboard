@@ -9,7 +9,7 @@ const setTheme = (page, name) =>
     document.documentElement.dataset.theme = value;
   }, name);
 
-// The demo has a project with seven bots, and one without.
+// The demo has a project with nine bots, and one without.
 await proveDemo(async (demo) => {
   const { page, base, map, dialog, button, field, tabs, shot } = demo;
   const { narrow, wide, fits, model, reasoning } = demo;
@@ -44,6 +44,8 @@ await proveDemo(async (demo) => {
     "Performance reviewer",
     "Simplifier",
     "Tester",
+    "Assistant",
+    "Release planner",
   ]);
   await map.getByText(/without memory of the others/).waitFor();
   const implementer = rows.filter({ hasText: "Implement a task" }).first();
