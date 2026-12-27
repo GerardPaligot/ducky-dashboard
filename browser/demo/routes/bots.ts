@@ -21,13 +21,16 @@ export const bots: Route[] = [
         const taken = value.bots.find((b) => namesake(next, b));
         if (taken) throw new Refusal(409, nameTaken(taken.name));
         change((old) => rename({ ...old, bots: next }, bots));
-      } else
+      } else if (value.type === "keep")
+        change((old) => ({ ...old, bots: keptBots(bots, value) }));
+      else
         change((old) => ({
           ...old,
-          bots:
-            value.type === "keep"
-              ? keptBots(bots, value)
-              : bots.map((b) => (b.id === value.id ? deletedBot(b) : b)),
+          bots: bots.map((b) => (b.id === value.id ? deletedBot(b) : b)),
+          workflows: old.workflows && {
+            ...old.workflows,
+            rules: old.workflows.rules?.filter((r) => r.botId !== value.id),
+          },
         }));
     },
   },

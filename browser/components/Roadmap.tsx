@@ -18,6 +18,7 @@ import {
   needsOwner,
   stepLabel,
 } from "../../shared/roadmaps.ts";
+import { conditionOf } from "../../shared/rules.ts";
 import {
   type RoadmapMessage,
   type ShownRoadmap,
@@ -266,7 +267,8 @@ function Step({
   names,
 }: Shown & { step: ShownStep; number: number; names: Names }) {
   const { data, open, pulls, shown } = useDucky();
-  const { after, botId, changes, direction, problem, reason, state } = step;
+  const { after, botId, changes, direction, problem, reason, rules, state } =
+    step;
   const asked = roadmap.state.kind === "proposed";
   const bot = data.bots?.find((b) => b.id === botId);
   const task = [...shown.tasks, ...data.tasks].find(
@@ -309,6 +311,14 @@ function Step({
         </p>
         {!isOver(state) && <Said name="Why">{reason}</Said>}
         {direction && waits && <Said name="Direction">{direction}</Said>}
+        {waits &&
+          rules?.map((rule) => (
+            <p key={rule.botId}>
+              {data.bots?.find((b) => b.id === rule.botId)?.name ??
+                "A reviewer that was deleted"}{" "}
+              reviews only when {conditionOf(rule)}.
+            </p>
+          ))}
         {asked && changes.length > 0 && (
           <div className="waiting">
             Changed since the proposal:

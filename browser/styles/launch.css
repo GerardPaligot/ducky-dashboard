@@ -254,6 +254,18 @@
 .member:has(input:not(:checked)) .mark {
   background: var(--dim);
 }
+.team .reviews-when {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-top: 6px;
+}
+.launch-form .reviews-when :is(p, label) {
+  margin: 0;
+  font-size: 12px;
+}
 .team .solver {
   display: flex;
   align-items: center;

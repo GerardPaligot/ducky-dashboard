@@ -6,7 +6,6 @@ import { kindFor } from "../shared/schema/kinds.ts";
 import { once } from "node:events";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { type ChangedFile } from "../shared/final.ts";
 import { type Thread } from "../shared/findings.ts";
 import { launchBranch, launchPrompt } from "../shared/launch.ts";
 import { type Bot } from "../shared/schema/bots.ts";
@@ -17,6 +16,7 @@ import {
 import { type LimitRequest } from "../shared/schema/limits.ts";
 import { type ProfileId } from "../shared/schema/profiles.ts";
 import { type PR } from "../shared/schema/pulls.ts";
+import { type ChangedFile } from "../shared/schema/rules.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type OrchestratorId } from "../shared/schema/tools.ts";
 import { type Workflow } from "../shared/schema/workflows.ts";
@@ -106,7 +106,9 @@ export async function world(
     threads: [] as Thread[],
     inText: [] as string[],
     // The files that the pull request changes. GitHub can list less than it counts.
-    files: [{ path: "src/app.ts", status: "changed" }] as ChangedFile[],
+    files: [
+      { path: "src/app.ts", status: "changed", lines: 10 },
+    ] as ChangedFile[],
     fileCount: undefined as number | undefined,
     // Runs while Ducky reads the changed files, just before a merge.
     readingFiles: undefined as (() => Promise<unknown>) | undefined,
@@ -487,6 +489,7 @@ export async function world(
     async plan(
       after: string,
       request: ApprovedLaunch = { ...w.approved(), workflow: undefined },
+      always?: string[],
     ) {
       if (!state.agents.some((a) => a.id === after))
         state.agents.push({
@@ -495,7 +498,7 @@ export async function world(
           ...{ updatedAt: now(), cwd: root, path: root },
         });
       await post("plans", {
-        ...{ type: "create", request },
+        ...{ type: "create", request, always },
         condition: { type: "agent", id: after },
       });
       return request;

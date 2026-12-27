@@ -253,6 +253,14 @@ await proveDemo(async (demo) => {
     await unmerged
       .getByText("Not ready to merge · Needs an approval")
       .waitFor();
+    // It did not start, and its reviewer has a condition.
+    await stepsOf(atWork)
+      .last()
+      .getByText(
+        "Stopwatch reviews only when more than documentation changed.",
+        { exact: true },
+      )
+      .waitFor();
     assert(await fits(map));
     await atWork.scrollIntoViewIfNeeded();
     await shot("stuck-" + size);

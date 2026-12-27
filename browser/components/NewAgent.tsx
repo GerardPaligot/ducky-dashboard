@@ -68,6 +68,9 @@ import { type OrchestratorId } from "../../shared/schema/tools.ts";
 import { refusesFork } from "../../shared/testing.ts";
 import { canFollow } from "../../shared/workflows.ts";
 
+// A launch, and the reviewers that review this task in any case.
+export type Sent = { request: ApprovedLaunch; always?: string[] };
+
 type AgentProps = {
   data: Snapshot;
   busy: boolean;
@@ -83,9 +86,9 @@ type AgentProps = {
       unread: boolean;
       // The agents of every project.
       agents: Agent[];
-      submit: (value: ApprovedLaunch, awaited?: Awaited) => void;
+      submit: (value: Sent, awaited?: Awaited) => void;
       // The same launch, once the owner approved what `designer` writes.
-      submitDesign: (designer: ApprovedLaunch, value: ApprovedLaunch) => void;
+      submitDesign: (designer: ApprovedLaunch, value: Sent) => void;
     }
   | {
       entry: Entry;
@@ -314,12 +317,7 @@ export function NewAgent(props: AgentProps) {
       revision: pr?.headRefOid,
       comments,
     };
-  const next = useNextSteps(
-    project,
-    request || undefined,
-    design.on,
-    plan?.request,
-  );
+  const next = useNextSteps(project, request || undefined, design.on, plan);
   const bound = entry?.kind === "Task" ? projectFor(entry, data) : undefined;
   const base = project
     ? "origin/HEAD"
@@ -444,7 +442,10 @@ export function NewAgent(props: AgentProps) {
   function submit() {
     if ("project" in props) {
       if (!request) return;
-      const launch = { ...request, prompt, workflow: next.steps };
+      const launch = {
+        request: { ...request, prompt, workflow: next.steps },
+        always: next.steps && next.always.length ? next.always : undefined,
+      };
       if (designing)
         props.submitDesign({ ...designing, prompt: designPrompt }, launch);
       else props.submit(launch, schedule.awaited);

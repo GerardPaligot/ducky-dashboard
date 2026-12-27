@@ -59,6 +59,7 @@ let data: Snapshot = {
     saved: [...recipes.workflows.saved, checked.workflow],
     runs: [...recipes.workflows.runs, drawn.run, ...checked.runs],
     merging: [checked.merging],
+    rules: recipes.workflows.rules,
   },
 };
 

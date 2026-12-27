@@ -19,6 +19,8 @@ import {
   type Workflow,
 } from "../../../shared/schema/workflows.ts";
 import { noPlaceFor } from "../../../shared/limits.ts";
+import { exceptDocumentation } from "../../../shared/rules.ts";
+import { type MergedChanges } from "../../../shared/schema/rules.ts";
 import { type Limits } from "../../../shared/schema/limits.ts";
 import { ago, commitId } from "./basics.ts";
 import { work } from "./folders.ts";
@@ -157,6 +159,8 @@ const stages: {
   reviewed: Agent["status"][];
   // Why the second one does not work in the worktree of the pull request.
   apart?: string;
+  // Why the second one did not start.
+  skipped?: string;
   // The agent that solves its conflicts, or did.
   solving?: Agent["status"];
 }[] = [
@@ -229,6 +233,16 @@ const stages: {
       queue: { since: ago(4), by },
     },
     reviewed: [],
+  },
+  // The owner already saw this one, so it needs nobody.
+  {
+    id: "10000000-0000-4000-8000-000000000009",
+    task: task(42, "Explain the units of a recipe"),
+    pull: 50,
+    state: { kind: "ready", at: ago(20), open: 0 },
+    result: { open: 0 },
+    reviewed: ["done"],
+    skipped: "only documentation changed",
   },
   {
     id: "10000000-0000-4000-8000-000000000008",
@@ -449,7 +463,10 @@ export const workflow: Workflow = {
 
 export const workflows: NonNullable<Snapshot["workflows"]> = {
   saved: [workflow],
-  runs: stages.map(({ id, task, pull, state, result }) => ({
+  rules: [
+    { sourceId: source.id, botId: reviewers[1].id, files: exceptDocumentation },
+  ],
+  runs: stages.map(({ id, task, pull, state, result, skipped }) => ({
     id,
     projectId: project.id,
     taskId: task.id,
@@ -459,6 +476,7 @@ export const workflows: NonNullable<Snapshot["workflows"]> = {
     pull: { number: pull, url: link(pull) },
     state,
     result,
+    seen: skipped ? true : undefined,
     conflicts: {
       by: solver.id,
       requestIds: workers
@@ -477,10 +495,13 @@ export const workflows: NonNullable<Snapshot["workflows"]> = {
           by: bot.id,
           use: "reviewer" as const,
           requestId: worker?.assignment.requestId ?? crypto.randomUUID(),
+          reason: worker ? undefined : skipped,
           review: !worker
-            ? state.kind === "waiting"
-              ? ("waiting" as const)
-              : ("failed" as const)
+            ? skipped
+              ? ("skipped" as const)
+              : state.kind === "waiting"
+                ? ("waiting" as const)
+                : ("failed" as const)
             : worker.agent.status === "running"
               ? ("working" as const)
               : ("done" as const),
@@ -492,5 +513,30 @@ export const workflows: NonNullable<Snapshot["workflows"]> = {
         requestId: id === fixer.run ? send.requestId : crypto.randomUUID(),
       },
     ],
+  })),
+};
+
+const places = [
+  ["app/timer/steps.ts", "app/timer/alarm.ts"],
+  ["app/search/list.tsx", "app/search/query.ts", "styles/search.css"],
+  ["server/recipes.ts", "server/storage/recipes.sql"],
+  ["docs/kitchen.md", "README.md"],
+  ["app/photos/upload.ts", "app/photos/photo.tsx"],
+  ["app/print/page.tsx", "styles/print.css", "docs/print.md"],
+  ["server/share.ts", "app/share/link.tsx"],
+  ["app/list/shopping.tsx"],
+  ["server/units.ts", "app/units/cups.ts"],
+  ["package.json"],
+];
+
+// What a rule of a reviewer is tried on. One in ten changes only documentation.
+export const merged: MergedChanges = {
+  pulls: Array.from({ length: 50 }, (_, i) => ({
+    number: 400 - i,
+    files: places[i % places.length].map((path, place) => ({
+      path,
+      status: "changed" as const,
+      lines: ((i * 7 + place * 3) % 40) + 1,
+    })),
   })),
 };

@@ -1089,6 +1089,41 @@ test("The question of a final check is what needs the owner, and nothing says th
   assert.deepEqual(labels(dismissed), [["PR", "Ready to merge"]]);
 });
 
+test("a rule and a review that starts anyway show at once", () => {
+  const [sourceId, botId, id, requestId] = ["/app", "bot", "run", "second"];
+  const rule = { lines: 5 };
+  const none = { saved: [], runs: [] };
+  const ruled = withWorkflow(none, { type: "rule", sourceId, botId, rule });
+  assert.deepEqual(ruled.rules, [{ sourceId, botId, ...rule }]);
+  const always = withWorkflow(ruled, { type: "rule", sourceId, botId });
+  assert.deepEqual(always.rules, []);
+
+  const run = (state: RunState): ShownRun => ({
+    ...{ id, projectId: "one", taskId: "1", title: "", createdAt: "", state },
+    steps: [
+      { id: "review", requestId: "first", review: "done" },
+      { id: "review", requestId, review: "skipped", reason: "too small" },
+    ],
+  });
+  const after = (state: RunState) => {
+    const runs = [run(state)];
+    const known = { saved: [], runs };
+    return withWorkflow(known, { type: "review", id, requestId }).runs[0];
+  };
+  const reviewing = { kind: "waiting", step: "review" } as const;
+  const { state, steps } = after(reviewing);
+  assert.deepEqual(state, reviewing);
+  assert.deepEqual(
+    steps.map((s) => [s.review, s.reason]),
+    [
+      ["done", undefined],
+      ["waiting", undefined],
+    ],
+  );
+  const late = after({ kind: "ready", at: "" }).state;
+  assert.ok(late.kind === "waiting" && late.step === "review");
+});
+
 test("Who merges and the files that Ducky never merges change apart, each in one project", () => {
   const { workflows } = checked(undefined);
   const lead = withWorkflow(workflows, {

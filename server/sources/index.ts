@@ -74,6 +74,7 @@ import {
   requireIssues,
   toTask as toIssueTask,
 } from "./github-issues.ts";
+import { readMerged } from "./merged.ts";
 import { createMerges } from "./merges.ts";
 import { createOutcomes } from "./outcomes.ts";
 import { issues, summary } from "./play-console.ts";
@@ -245,6 +246,12 @@ export function createSources(
     ),
   );
   const merges = createMerges(read);
+  const readMergedFiles = byKey(
+    watched("GitHub", "merged", (repository) =>
+      readMerged(read, merges.readChangedFiles, repository),
+    ),
+    300,
+  );
   const readOutcomes = createOutcomes(read);
   let inFlight = 0;
   // The key holds what linkedTask needs. No part can contain a space.
@@ -1032,6 +1039,7 @@ export function createSources(
     ...merges,
     readCommenter: (repository: string) => commenterOf(read, repository),
     readAssignedPR,
+    readMergedFiles: (repository: string) => readMergedFiles(repository),
     readOpenPR,
     readOutcomes: (...wanted: Parameters<typeof readOutcomes>) =>
       readOutcomes(...wanted),
