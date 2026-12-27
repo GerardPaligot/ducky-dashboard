@@ -1,9 +1,11 @@
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { readdir, readFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import { basename, join } from "node:path";
 import { z } from "zod";
 import { expandHome } from "../config.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { launchModels } from "../../shared/schema/launch.ts";
+import { type QuotaWindow } from "../../shared/schema/quotas.ts";
 import {
   provider as knownProvider,
   type Provider,
@@ -177,15 +179,91 @@ const conversation = z.object({
   ),
 });
 
+// The reports of the other providers can have any shape.
+const usageList = z.array(z.looseObject({ sourceId: z.string() }));
+
+const usageReport = z.object({
+  id: z.string().min(1),
+  sourceId: knownProvider,
+  fetchedAt: z.string(),
+  // When Paseo last got the numbers that it shows.
+  successfulAt: z.string().nullish(),
+  report: z.object({
+    windows: z
+      .array(
+        z.object({
+          id: z.string(),
+          usedPct: z.number().nullish(),
+          resetsAt: z.string().nullish(),
+        }),
+      )
+      .nullish(),
+  }),
+});
+
+// By their ID. The other ones are about one model, or something that Ducky does not know.
+const windowKinds = new Map<string, QuotaWindow["kind"]>([
+  ["five_hour", "session"],
+  ["weekly", "week"],
+  ["extra_usage_monthly", "month"],
+  ["individual_limit", "month"],
+]);
+
 // The first line of a diagnostic names the tool that a provider is based on.
 const baseNames = new Map<string, Provider>([
   ["Claude Code", "claude"],
   ["Codex", "codex"],
 ]);
 
-export function createPaseo(run: typeof paseo = paseo): Orchestrator {
+// Paseo gives it to an agent that another one started.
+const parentLabel = "paseo.parent-agent-id";
+
+const conversationAt = z.object({
+  provider: z.string(),
+  sessionId: z.string().min(1),
+});
+
+// What Paseo saves about an agent. Nothing else of it is read.
+const savedAgent = z.object({
+  id: z.string(),
+  labels: z.object({ [parentLabel]: z.string().optional() }).nullish(),
+  persistence: conversationAt.nullish(),
+  // Before the owner changed its provider.
+  previousSessions: z.array(conversationAt).nullish(),
+});
+
+// The agents of this Mac, also those that were archived.
+async function savedAgents(home: string) {
+  const root = join(home, "agents");
+  const files = await readdir(root, { recursive: true }).catch((error) => {
+    if (error.code === "ENOENT") return [];
+    throw error;
+  });
+  const agents = await Promise.all(
+    files
+      .filter((file) => basename(file).endsWith(".json"))
+      .map((file) =>
+        readFile(join(root, file), "utf8")
+          .then((text) => savedAgent.parse(JSON.parse(text)))
+          // One of another version says nothing about the others.
+          .catch(() => undefined),
+      ),
+  );
+  return agents.filter((agent) => !!agent);
+}
+
+export function createPaseo(
+  run: typeof paseo = paseo,
+  // Where Paseo keeps its data.
+  home = process.env.PASEO_HOME || join(homedir(), ".paseo"),
+): Orchestrator {
   // Null for a provider based on another tool.
   const bases = new Map<string, Provider | null>();
+  // The folder of the settings of each provider. Only Claude Code says it.
+  const homes = new Map<string, string | undefined>();
+
+  // The organization of the account of each provider. Only Claude Code says it.
+  const organizations = new Map<string, string | undefined>();
 
   async function diagnose(id: string, label?: string) {
     const { diagnostic } = z
@@ -197,6 +275,8 @@ export function createPaseo(run: typeof paseo = paseo): Orchestrator {
     if (!base && name === (label ?? name) && /^ *Error:/.test(detail))
       throw Error();
     bases.set(id, base);
+    homes.set(id, /"configDirectory":\s*"([^"\\]+)"/.exec(diagnostic)?.[1]);
+    organizations.set(id, /"orgId":\s*"([^"]+)"/.exec(diagnostic)?.[1]);
     return {
       base,
       signedOut: /"loggedIn":\s*false/.test(diagnostic),
@@ -216,6 +296,142 @@ export function createPaseo(run: typeof paseo = paseo): Orchestrator {
   async function baseOf(id: string) {
     const known = knownProvider.safeParse(id).data ?? bases.get(id);
     return known === undefined ? lookUp(id) : known;
+  }
+
+  // The providers that Ducky can use, once it knows who is signed in there. A diagnostic
+  // opens a login shell, which can leave a process behind. So this asks again only when
+  // Paseo reports about other accounts, or after a day. Each launch asks too.
+  const signedIn = byKey(
+    async (_reports) => {
+      const rows = providerList
+        .parse(await run(["provider", "ls", "--json"]))
+        .filter(
+          ({ enabled, provider, status }) =>
+            enabled === "Enabled" &&
+            !["unavailable", "error"].includes(status) &&
+            bases.get(provider) !== null,
+        );
+      const answers = await Promise.all(
+        rows.map(
+          ({ provider, label }) =>
+            // Codex says nothing about its account.
+            provider === "codex" ||
+            diagnose(provider, label).then(
+              () => true,
+              () => false,
+            ),
+        ),
+      );
+      return {
+        ids: rows.map((row) => row.provider),
+        // One that did not answer can have the account of any report.
+        unread: answers.includes(false),
+      };
+    },
+    ({ unread }) => (unread ? 3600 : 86_400),
+  );
+
+  async function quotas() {
+    const reports = usageList
+      .parse(await run(["usage", "--json"]))
+      .filter((r) => knownProvider.safeParse(r.sourceId).success)
+      .map((r) => usageReport.parse(r));
+    if (!reports.length) return [];
+    const { ids, unread } = await signedIn(
+      reports
+        .map((r) => r.id)
+        .sort()
+        .join(" "),
+    );
+    const about = (provider: Provider) =>
+      reports.filter((r) => r.sourceId === provider);
+    const found = ids.map((id) => ({
+      ...{ id, organization: organizations.get(id) },
+      base: knownProvider.safeParse(id).data ?? bases.get(id),
+    }));
+    return found.flatMap(({ base, id, organization }) => {
+      if (!base) return [];
+      const [report, ...others] =
+        base === "claude"
+          ? // Its ID is `claude:<account>.<organization>`.
+            about(base).filter(
+              (r) => organization && r.id.endsWith("." + organization),
+            )
+          : // Codex does not say its account, so this is only sure when there is one login.
+            !unread && found.every((f) => f.base !== base || f.id === base)
+            ? about(base)
+            : [];
+      if (!report || others.length) return [];
+      const windows = (report.report.windows ?? []).flatMap((w) => {
+        const kind = windowKinds.get(w.id);
+        return kind && typeof w.usedPct === "number"
+          ? {
+              ...{ kind, used: Math.max(0, w.usedPct) },
+              resetsAt: w.resetsAt
+                ? new Date(w.resetsAt).toISOString()
+                : undefined,
+            }
+          : [];
+      });
+      const at = new Date(report.successfulAt ?? report.fetchedAt);
+      return windows.length
+        ? [{ provider: base, account: id, at: at.toISOString(), windows }]
+        : [];
+    });
+  }
+
+  // Each diagnostic can leave a process behind, so one that answered is never asked
+  // again, and one that failed only after an hour.
+  const asked = byKey(
+    (id) =>
+      diagnose(id).then(
+        () => true,
+        () => false,
+      ),
+    (answered) => (answered ? Infinity : 3600),
+  );
+  // Where a provider keeps its conversations. Undefined when nobody knows it.
+  async function placeOf(id: string) {
+    // It says nothing about its folder.
+    if (id === "codex") return { provider: id, home: undefined } as const;
+    // Something else can have asked it.
+    if (!homes.has(id)) await asked(id);
+    const provider = bases.get(id);
+    return provider ? { provider, home: homes.get(id) } : undefined;
+  }
+
+  async function records(agentIds: string[]) {
+    // Another host keeps its records.
+    if (process.env.PASEO_HOST) return [];
+    const agents = await savedAgents(home);
+    const wanted = new Set(agentIds);
+    // A set also gives what is added to it meanwhile.
+    for (const id of wanted)
+      for (const agent of agents)
+        if (agent.labels?.[parentLabel] === id) wanted.add(agent.id);
+    // An agent has several conversations when its provider changed.
+    const found = agents
+      .filter((agent) => wanted.has(agent.id))
+      .flatMap(({ id, labels, persistence, previousSessions }) =>
+        [
+          ...(previousSessions ?? []),
+          ...(persistence ? [persistence] : []),
+        ].map(({ provider, sessionId }) => ({
+          ...{ agentId: id, parentId: labels?.[parentLabel] },
+          ...{ account: provider, sessions: [sessionId] },
+        })),
+      );
+    const places = new Map(
+      await Promise.all(
+        [...new Set(found.map((f) => f.account))].map(
+          async (id) => [id, await placeOf(id)] as const,
+        ),
+      ),
+    );
+    return found.flatMap(({ account, ...record }) => {
+      const place = places.get(account);
+      return place ? { ...record, ...place } : [];
+    });
   }
 
   // Another daemon's paths must never merge with local checkouts.
@@ -470,6 +686,12 @@ export function createPaseo(run: typeof paseo = paseo): Orchestrator {
         await run(["provider", "models", account, "--json"]),
       );
     },
+    records: (agentIds) => records(agentIds),
+    quotas: () =>
+      quotas().catch((error) => {
+        if (notInstalled(error)) return [];
+        throw error;
+      }),
     uniqueNames: true,
     ...(!process.env.PASEO_HOST && {
       async addProject(root: string) {

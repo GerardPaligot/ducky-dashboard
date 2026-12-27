@@ -1,0 +1,471 @@
+import assert from "node:assert/strict";
+import { prove, proveDemo } from "./lib/demo.mjs";
+import { answerProject } from "./lib/server.mjs";
+import { areaViewsOf } from "./lib/views.mjs";
+
+const taskAt = (project, number) =>
+  `projects/${project}/tasks/${encodeURIComponent(`example/${project}#${number}`)}`;
+
+const parts = ({ page, map, dialog }) => ({
+  cost: dialog.getByRole("region", { name: "Cost", exact: true }),
+  costs: map.getByRole("region", { name: "Costs", exact: true }),
+  waiting: map.getByLabel("Wait once an account has used"),
+  hash: () => new URL(page.url()).hash,
+  goTo: (address) =>
+    page.evaluate((value) => {
+      location.hash = value;
+    }, address),
+});
+
+// The task, the project and the row of a merged task.
+await proveDemo(async (demo) => {
+  const { page, map, dialog, rows, narrow, wide, fits } = demo;
+  const { cost, costs, hash, goTo } = parts(demo);
+  const views = areaViewsOf(demo);
+
+  // Five agents. One has no known price, and one could not be read.
+  await goTo(taskAt("plants", 87));
+  const lines = cost.getByRole("list", { name: "Cost of each agent" });
+  const line = (name) => lines.getByRole("listitem").filter({ hasText: name });
+  await lines.waitFor();
+  assert.equal(await lines.getByRole("listitem").count(), 5);
+  const author = await line("Gardener").innerText();
+  assert.match(author, /Write the code · Open the pull request/);
+  assert.match(author, /Finish the work on a pull request/);
+  assert.match(author, /claude-sonnet-5-6 · Started 2 other agents/);
+  assert.match(author, /\$\d+\.\d\d\s+[\d.]+M tokens/);
+  const unpriced = await line("Beetle").innerText();
+  assert.match(unpriced, /[\d.]+M tokens\s+No known price/);
+  assert.doesNotMatch(unpriced, /\$/);
+  const unread = await line("No bot").innerText();
+  assert.match(unread, /Unknown/);
+  assert.doesNotMatch(unread, /\$|tokens/);
+  assert.equal(await line("Check finished work").count(), 2);
+  await cost.getByText("This total is not complete").waitFor();
+  await cost.getByText("A subscription does not bill it.").waitFor();
+  await views("task", dialog, cost);
+
+  // The four kinds of tokens open with the keyboard.
+  const kinds = cost.getByText("See the four kinds of tokens");
+  const table = cost.getByRole("table");
+  assert.equal(await table.isVisible(), false);
+  await kinds.focus();
+  await page.keyboard.press("Enter");
+  await table.waitFor();
+  assert.deepEqual(await table.getByRole("columnheader").allInnerTexts(), [
+    "Agent",
+    "Input",
+    "Output",
+    "Cache read",
+    "Cache written",
+  ]);
+  assert.equal(await table.getByRole("row").count(), 7);
+  await views("task-tokens", dialog, table);
+
+  // Nobody worked on this one.
+  await goTo(taskAt("plants", 92));
+  await cost.getByText("No agent to count yet.").waitFor();
+  assert.doesNotMatch(await cost.innerText(), /\$/);
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "detached" });
+
+  // The project, for 7 and 30 days, with the keyboard.
+  const days = (count) =>
+    costs.getByRole("button", { name: count + " days", exact: true });
+  const total = costs.locator("dl > div").filter({ hasText: "Total" });
+  const top = costs.getByRole("list", { name: "Most expensive tasks" });
+  const shares = (name) => costs.getByRole("list", { name, exact: true });
+  await days(7).waitFor();
+  assert.equal(await days(7).getAttribute("aria-pressed"), "true");
+  const average = costs.locator("dl > div").filter({ hasText: "Average" });
+  assert.match(await average.innerText(), /\$[\d.]+\s*\d merged tasks$/);
+  const week = await total.innerText();
+  assert.match(week, /\$\d+\.\d\d/);
+  await costs.getByText("Average for a merged task").waitFor();
+  await costs.getByText("Conversations of the project").waitFor();
+  assert.equal(await top.getByRole("listitem").count(), 5);
+  await shares("By bot").getByText("Gardener").waitFor();
+  // Nobody knows the share of what could not be read.
+  assert.equal(await shares("By bot").getByText("No bot").count(), 0);
+  await shares("By step").getByText("Check finished work").waitFor();
+  await views("project", map, costs);
+  await days(30).focus();
+  await page.keyboard.press("Enter");
+  assert.equal(await days(30).getAttribute("aria-pressed"), "true");
+  assert.notEqual(await total.innerText(), week);
+  // Nobody could read what one of its merged tasks cost.
+  assert.match(
+    await average.innerText(),
+    /\$[\d.]+\s*\d merged tasks · Not complete$/,
+  );
+  // One that the page does not know has its ID, and each one opens its task.
+  await top.getByText("example/plants#71", { exact: true }).waitFor();
+  await views("project-30-days", map, costs);
+  const known = top.getByRole("link").filter({ hasText: "Remind me to water" });
+  await known.focus();
+  await page.keyboard.press("Enter");
+  await dialog.getByRole("heading", { name: "Remind me to water" }).waitFor();
+  assert.equal(hash(), "#" + taskAt("plants", 81));
+  await cost.getByText("$", { exact: false }).first().waitFor();
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "detached" });
+
+  // Only the row of a merged task has a cost, and the list of all the tasks has none.
+  const priced = rows.filter({ hasText: /Cost: / });
+  const row = priced.filter({ hasText: "Show the next watering on the icon" });
+  assert.match(await row.innerText(), /Cost: \$\d+\.\d\d · [\d.]+M tokens/);
+  assert.equal(await priced.count(), await priced.locator("svg.done").count());
+  assert.equal(
+    await priced.filter({ hasText: "Remove a plant with its photos" }).count(),
+    0,
+  );
+  await views("merged-row", map, row);
+  // The agents of an old task are all unknown, so it has no amount, and its row no cost.
+  const old = "Write a note about a plant";
+  await rows.filter({ hasText: old }).waitFor();
+  assert.equal(await priced.filter({ hasText: old }).count(), 0);
+  await goTo(taskAt("plants", 75));
+  await cost.locator(".cost-total").getByText("Unknown").waitFor();
+  assert.equal(await lines.getByText("Unknown").count(), 2);
+  await cost
+    .getByText("Ducky could not read what these agents used.")
+    .waitFor();
+  assert.doesNotMatch(await cost.innerText(), /\$|tokens/);
+  await views("task-unknown", dialog, cost);
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "detached" });
+
+  // A project without a merged task, and one without any agent.
+  await goTo("projects/tablets");
+  await costs.getByText("No agent worked in these days.").waitFor();
+  await narrow();
+  assert(await fits(map));
+  await wide();
+});
+
+// The accounts, and what waits for one.
+await proveDemo(async (demo) => {
+  const { page, map, dialog, button, pickBot, adjust, field, fits } = demo;
+  const { narrow, nav, wide } = demo;
+  const { waiting, hash, goTo } = parts(demo);
+  const views = areaViewsOf(demo);
+
+  await button("Settings").click();
+  const account = (name) =>
+    map.locator(".quota-account").filter({ hasText: name });
+  const personal = account("Claude (Personal)");
+  await personal.waitFor();
+  assert.equal(await waiting.inputValue(), "90");
+  assert.deepEqual(await waiting.locator("option").allInnerTexts(), [
+    ...Array.from({ length: 11 }, (_, i) => 50 + i * 5 + "%"),
+    "Never",
+  ]);
+  assert.match(
+    await personal.innerText(),
+    /Session\s+94%\s+Starts again (at|on) [\s\S]*Week\s+71%\s+Starts again on /,
+  );
+  const old = account("System default (work@example.com)");
+  assert.match(await old.innerText(), /These numbers are from 3h ago\./);
+  assert.match(await old.innerText(), /Session\s+No number\s+Started again /);
+  // Three other accounts of the demo give no number.
+  assert.equal(await map.locator(".quota-account").count(), 4);
+  assert.equal(await account("personal@example.com").count(), 0);
+  await views("settings", map, waiting);
+
+  // The form shows the same for its account, and only warns.
+  await goTo(taskAt("plants", 92));
+  await button("New agent").click();
+  await pickBot("Gardener");
+  await adjust();
+  const use = dialog.locator(".account-use");
+  await use.getByText("38%").waitFor();
+  const warning = dialog
+    .getByRole("status")
+    .filter({ hasText: "planned work waits" });
+  assert.equal(await warning.count(), 0);
+  await field("Account").selectOption({ label: "Claude (Personal)" });
+  await use.getByText("94%").waitFor();
+  assert.match(
+    await warning.innerText(),
+    /^Claude \(Personal\) used 94% of its limit for the session, and planned work waits from 90%\. The agent can stop before its work is done\. The reset is (at|on) /,
+  );
+  assert(await button("Start Gardener").isEnabled());
+  await views("form", dialog, use);
+  await views("form-warning", dialog, warning);
+  await dialog.getByLabel("Start later").check();
+  await warning.getByText("it waits for the reset").waitFor();
+  await button("Cancel").click();
+
+  // With only one account, there is no field, and the numbers are there too.
+  await goTo("projects/recipes/tasks/example%2Frecipes%2331");
+  await button("New agent").click();
+  await pickBot("Cook");
+  await adjust();
+  assert.equal(await field("Account").count(), 0);
+  await use.getByText("23%").waitFor();
+  await views("form-one-account", dialog, use);
+  await button("Cancel").click();
+
+  // A step and a planned agent wait for the account, and link to the setting.
+  const reason =
+    "The Claude Code account in Paseo used 94% of its limit for the session.";
+  const goesOn = /It goes on by itself after the reset, (at|on) \S/;
+  const change = { name: "Change this limit" };
+  await goTo(taskAt("plants", 93));
+  const workflow = dialog.getByRole("region", { name: "Workflow" });
+  await workflow.getByText(reason).waitFor();
+  assert.match(await workflow.innerText(), goesOn);
+  await workflow
+    .getByText("Waiting for the account", { exact: true })
+    .waitFor();
+  await views("step-waits", dialog, workflow);
+  await goTo(taskAt("plants", 94));
+  const card = dialog.getByRole("region", { name: "Planned agent" });
+  await card.getByText(reason).waitFor();
+  assert.match(await card.innerText(), goesOn);
+  await views("plan-waits", dialog, card);
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "detached" });
+  await nav.getByRole("button", { name: "Overview" }).click();
+  const plan = map
+    .locator(".session.plan")
+    .filter({ hasText: "Keep a list of seeds" });
+  await plan.getByText(reason).waitFor();
+  assert.match(await plan.innerText(), goesOn);
+  await views("overview-waits", map, plan);
+  await narrow();
+  assert(await fits(map));
+  await wide();
+  // The activity opens the start that has waited the longest.
+  await map
+    .locator(".row.away")
+    .filter({ hasText: "Work waits for a subscription" })
+    .click();
+  await workflow.getByText(reason).waitFor();
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "detached" });
+  await plan.getByRole("link", change).focus();
+  await page.keyboard.press("Enter");
+  await waiting.waitFor();
+  assert.equal(hash(), "#settings");
+
+  // A higher limit lets both go on.
+  await map.getByLabel("Agents at the same time").selectOption("none");
+  await waiting.selectOption("95");
+  await page.getByText("Limit saved").first().waitFor();
+  assert.equal(await waiting.inputValue(), "95");
+  await goTo(taskAt("plants", 93));
+  await workflow.getByText("Working", { exact: true }).waitFor();
+  assert.equal(await workflow.getByText(reason).count(), 0);
+  await goTo(taskAt("plants", 94));
+  await dialog.getByText("#94 · Gardener", { exact: true }).waitFor();
+  assert.equal(await card.count(), 0);
+  await views("goes-on", dialog, dialog);
+});
+
+const of = (output, amount) => ({
+  tokens: { input: 1000, output, cacheRead: 0, cacheWrite: 0 },
+  amount,
+});
+
+// Outside the demo: what loads, what fails, and what the page sends.
+await prove(async (demo) => {
+  const { page, map, dialog, button, base, shot } = demo;
+  const { pickBot, adjust, fits, narrow, wide } = demo;
+  const { cost, costs, waiting, goTo } = parts(demo);
+  const { projectId, synthetic } = await answerProject(page);
+  const agentId = "sample1";
+  // Each one is an answer, or a promise of one. Undefined fails.
+  const answers = {};
+  const posts = [];
+  const answer = (path) =>
+    page.route("**" + path + "*", async (route) => {
+      const request = route.request();
+      if (request.method() === "POST") {
+        posts.push(request.postDataJSON());
+        return route.fulfill(
+          answers.refusal
+            ? { status: 409, json: { error: answers.refusal } }
+            : { json: {} },
+        );
+      }
+      const json = await answers[path];
+      return route.fulfill(
+        json ? { json } : { status: 500, json: { error: "It did not work." } },
+      );
+    });
+  for (const path of ["/api/costs/task", "/api/costs/project", "/api/quotas"])
+    await answer(path);
+  const wait = (path) => {
+    const { promise, resolve } = Promise.withResolvers();
+    answers[path] = promise;
+    return resolve;
+  };
+  const refresh = () => button("Refresh").click();
+
+  // The task: it loads, then fails, then answers.
+  const fail = wait("/api/costs/task");
+  await page.goto(`${base}/#projects/${projectId}/tasks/123`);
+  await cost.getByText("Reading the costs…").waitFor();
+  fail();
+  const alert = cost.getByRole("alert");
+  await alert.getByRole("button", { name: "Retry" }).waitFor();
+  assert.doesNotMatch(await cost.innerText(), /\$|Unknown/);
+  await shot("live-failed");
+  const known = {
+    ...{ agentId, steps: ["auto"], models: ["claude-sonnet-5-6"], started: 0 },
+    cost: of(2000, 1.5),
+  };
+  answers["/api/costs/task"] = { total: known.cost, agents: [known] };
+  await alert.getByRole("button", { name: "Retry" }).click();
+  await cost.getByText("$1.50").first().waitFor();
+  assert.equal(await alert.count(), 0);
+
+  // The old numbers stay during the next read, and when it fails.
+  const again = wait("/api/costs/task");
+  const asked = page.waitForRequest("**/api/costs/task*");
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "detached" });
+  await refresh();
+  await goTo(`projects/${projectId}/tasks/123`);
+  await asked;
+  await cost.getByText("$1.50").first().waitFor();
+  assert.equal(await cost.getByText("Reading the costs…").count(), 0);
+  again();
+  await alert.waitFor();
+  await cost.getByText("$1.50").first().waitFor();
+
+  // Nothing could be read: the page never says 0.
+  const nothing = { tokens: of(0).tokens, partial: true };
+  nothing.tokens.input = 0;
+  answers["/api/costs/task"] = {
+    total: nothing,
+    agents: [{ ...known, models: [], cost: undefined }],
+  };
+  await alert.getByRole("button", { name: "Retry" }).click();
+  await cost.locator(".cost-total").getByText("Unknown").waitFor();
+  await cost.getByText("Ducky could not read its record.").waitFor();
+  assert.doesNotMatch(await cost.innerText(), /\$|tokens/);
+  await shot("live-unknown");
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "detached" });
+
+  // The project, in the same way.
+  await costs.getByRole("alert").waitFor();
+  const period = (days) => ({
+    ...{ days, total: nothing, merged: { count: 1, partial: true } },
+    ...{ tasks: [], bots: [], steps: [] },
+  });
+  answers["/api/costs/project"] = {
+    periods: [period(7), period(30)],
+    merged: [],
+  };
+  await costs.getByRole("button", { name: "Retry" }).click();
+  await costs
+    .getByText("Ducky could not read what these agents used.")
+    .waitFor();
+  const total = costs.locator("dl > div").filter({ hasText: "Total" });
+  assert.match(await total.innerText(), /Unknown/);
+  const average = costs.locator("dl > div").filter({ hasText: "Average" });
+  assert.match(await average.innerText(), /Unknown\s*1 merged task$/);
+  assert.doesNotMatch(await costs.innerText(), /\$/);
+  await shot("live-project-unknown");
+
+  // The setting: a refusal keeps the old limit and says why.
+  await goTo("settings");
+  await map.getByRole("button", { name: "Retry" }).waitFor();
+  answers["/api/quotas"] = { limit: 90, accounts: [] };
+  await map.getByRole("button", { name: "Retry" }).click();
+  await waiting.waitFor();
+  // No account gave a number, so none is there.
+  assert.equal(await map.locator(".quota-account").count(), 0);
+  answers.refusal = "Check the limit, then save again.";
+  await waiting.selectOption("80");
+  await map.getByRole("alert").getByText(answers.refusal).waitFor();
+  assert.equal(await waiting.inputValue(), "90");
+  answers.refusal = undefined;
+  await waiting.selectOption("none");
+  await page.getByText("Limit saved").waitFor();
+  assert.equal(await waiting.inputValue(), "none");
+  assert.deepEqual(posts, [{ limit: 80 }, { limit: "none" }]);
+
+  // Only the limit of a month, which is over 100% and has no known reset.
+  const ref = { orchestrator: "paseo", provider: "codex", account: "one" };
+  const silent = "Paseo does not say when it starts again";
+  const month = (days) => ({
+    limit: 90,
+    accounts: [
+      {
+        ...{ ...ref, at: new Date(Date.now() - days * 86_400_000) },
+        windows: [{ kind: "month", used: 104.6 }],
+      },
+    ],
+  });
+  answers["/api/quotas"] = month(0);
+  const id = crypto.randomUUID();
+  const reason =
+    "The Codex account in Paseo used 104% of its limit for the month.";
+  synthetic.plans = {
+    paused: false,
+    list: [
+      {
+        ...{ id, title: "Sample plan", awaited: "Test session" },
+        condition: { type: "agent", id: agentId },
+        request: {
+          ...{ requestId: id, projectId, taskId: "456", profile: "auto" },
+          ...{ includeRelated: false, instructions: "", prompt: "Sample" },
+          ...ref,
+        },
+        createdAt: new Date(),
+        state: {
+          ...{ kind: "waiting", note: reason },
+          queue: { since: new Date(), account: ref },
+        },
+      },
+    ],
+  };
+  await page.goto("about:blank");
+  await page.goto(base + "/#settings");
+  const account = map.locator(".quota-account");
+  await account.getByText(silent).waitFor();
+  assert.match(
+    await account.innerText(),
+    /^One\s+Codex · Paseo\s+Month\s+104%/,
+  );
+  await shot("live-month");
+  await narrow();
+  assert(await fits(map));
+  await shot("live-month-phone");
+  await wide();
+  await goTo("overview");
+  const plan = map.locator(".session.plan");
+  await plan.getByText(reason).waitFor();
+  assert.match(
+    await plan.innerText(),
+    new RegExp(silent + "\\. It goes on by itself once"),
+  );
+  await shot("live-month-plan");
+  await goTo(`projects/${projectId}/tasks/123`);
+  await button("New agent").click();
+  await pickBot("Builder");
+  await adjust();
+  const warning = dialog.getByRole("status").filter({ hasText: "One used" });
+  assert.match(
+    await warning.innerText(),
+    /104% of its limit for the month.*Paseo does not say when it starts again\.$/,
+  );
+  await dialog.locator(".account-use").getByText("104%").waitFor();
+  await narrow();
+  assert(await fits(dialog));
+  await warning.scrollIntoViewIfNeeded();
+  await shot("live-month-form-phone");
+  await wide();
+  assert.doesNotMatch(await page.locator("body").innerText(), /Invalid|NaN/);
+
+  // After the longest time of a month, the number says nothing any more.
+  answers["/api/quotas"] = month(32);
+  await page.goto("about:blank");
+  await page.goto(base + "/#settings");
+  await account.getByText("No number").waitFor();
+  assert.equal(await account.getByText(silent).count(), 0);
+});

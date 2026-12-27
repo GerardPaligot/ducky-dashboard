@@ -1,7 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { activity, type Activity } from "../../shared/schema/activity.ts";
 import { type Found, type Seen } from "../activity.ts";
-import { raiseFormat, repairs } from "./format.ts";
+import { quotaNews, raiseFormat, repairs } from "./format.ts";
 
 const keptDays = 7;
 
@@ -58,6 +58,8 @@ export function openActivity(path: string) {
           raiseFormat(db, 11);
         if (found.some((f) => f.kind.startsWith("main-")))
           raiseFormat(db, repairs);
+        if (found.some((f) => f.kind === "quota-waiting"))
+          raiseFormat(db, quotaNews);
         db.prepare("DELETE FROM activity WHERE at<?").run(
           new Date(now - keptDays * 86400000).toISOString(),
         );

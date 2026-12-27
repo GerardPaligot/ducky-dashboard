@@ -1,0 +1,75 @@
+import "../../testing/setup.ts";
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { folder } from "../../testing/folder.ts";
+import { createOrca } from "./orca.ts";
+
+// The database of Orca, with the parts of it that hold a conversation.
+function orca(rows: Record<string, unknown> = {}) {
+  const home = folder("orca-data");
+  const db = new DatabaseSync(join(home, "agent-session-domain.db"));
+  db.exec(
+    "CREATE TABLE agent_session_records (session_id TEXT PRIMARY KEY, record_json TEXT NOT NULL)",
+  );
+  for (const [id, record] of Object.entries(rows))
+    db.prepare("INSERT INTO agent_session_records VALUES (?,?)").run(
+      ...[id, typeof record === "string" ? record : JSON.stringify(record)],
+    );
+  const tool = createOrca(() => Promise.reject(Error("No command")), home);
+  return { db, records: async (...ids: string[]) => tool.records!(ids) };
+}
+
+const record = (provider: string, handles: object[], path?: string) => ({
+  provider,
+  accountHome: path && { variable: "CLAUDE_CONFIG_DIR", path },
+  providerHandleChain: handles.map((handle) => ({ handle })),
+  lastTurn: { prompt: "secret" },
+});
+
+test("Orca says where each agent keeps its conversations, and nothing else", async (t) => {
+  const o = orca({
+    one: record(
+      "claude",
+      [{ sessionId: "s1" }, { sessionId: "s2" }, { sessionId: "s1" }],
+      "/profiles/a/home",
+    ),
+    two: record("codex", [{ threadId: "t1" }]),
+    new: record("claude", []),
+    unsupported: record("opencode", [{ nativeId: "n1" }]),
+    other: record("claude", [{ sessionId: "s3" }]),
+  });
+  t.after(() => o.db.close());
+  assert.deepEqual(await o.records("one", "two", "new", "unsupported"), [
+    {
+      ...{ agentId: "one", provider: "claude", home: "/profiles/a/home" },
+      sessions: ["s1", "s2"],
+    },
+    ...[{ agentId: "two", provider: "codex", home: undefined }].map((r) => ({
+      ...{ ...r, sessions: ["t1"] },
+    })),
+  ]);
+});
+
+test("A record of Orca with another format says nothing, and a new database is a failure", async (t) => {
+  const o = orca({
+    one: { provider: "claude", chain: ["s1"] },
+    two: record("claude", [{ sessionId: "s2" }]),
+  });
+  t.after(() => o.db.close());
+  assert.deepEqual(
+    (await o.records("one", "two")).map((r) => r.agentId),
+    ["two"],
+  );
+  o.db.exec("ALTER TABLE agent_session_records RENAME TO sessions");
+  await assert.rejects(o.records("two"));
+});
+
+test("Without the database of Orca, no record is known", async () => {
+  const tool = createOrca(
+    () => Promise.reject(Error("No command")),
+    folder("orca-data"),
+  );
+  assert.deepEqual(await tool.records!(["one"]), []);
+});

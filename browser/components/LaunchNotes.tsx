@@ -4,6 +4,7 @@ import { type Agent } from "../../shared/schema/agents.ts";
 import { type Provider } from "../../shared/schema/tools.ts";
 import { OrcaNote } from "./Accounts.tsx";
 import { feedback } from "./AgentActions.tsx";
+import { QuotaWarnings, type UsedAccount } from "./Quotas.tsx";
 
 // What the owner must read before the start, so it is never in Details.
 export function LaunchNotes({
@@ -14,6 +15,8 @@ export function LaunchNotes({
   goOn,
   fork,
   shared,
+  accounts,
+  later,
 }: {
   profile?: ProfileId;
   // The agent that exists and gets the work.
@@ -28,6 +31,10 @@ export function LaunchNotes({
   fork: boolean;
   // Other agents work in the same worktree.
   shared: boolean;
+  // Those that the start uses, as far as Ducky knows them.
+  accounts: UsedAccount[];
+  // It is planned.
+  later: boolean;
 }) {
   return (
     <>
@@ -58,6 +65,7 @@ export function LaunchNotes({
             active account.
           </small>
         ))}
+      <QuotaWarnings accounts={accounts} later={later} />
       {fork && <p role="alert">{forkRefused}</p>}
       {shared && (
         <p>

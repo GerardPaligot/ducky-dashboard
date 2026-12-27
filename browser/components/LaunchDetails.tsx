@@ -17,6 +17,7 @@ import { type BotChoice } from "./BotChoice.tsx";
 import { CommentsOption } from "./Commenter.tsx";
 import { ExistingSetup } from "./ExistingAgent.tsx";
 import { ScheduleFields, type useSchedule } from "./Plans.tsx";
+import { AccountUse } from "./Quotas.tsx";
 import { NotShared, worktreeName } from "./WorktreeName.tsx";
 
 // Where an agent works on a pull request: in its worktree, or in a new one.
@@ -139,24 +140,33 @@ function setupParts(choice: AgentChoice, bot?: BotChoice): Part[] {
   ];
 }
 
-function SetupFields({
-  choice,
-  children,
+// The account of a start, under its field.
+export function ChosenAccount({
+  choice: {
+    accounts: { account, orchestrator, provider, query },
+  },
 }: {
   choice: AgentChoice;
-  children?: ReactNode;
 }) {
-  const { account, query } = choice.accounts;
+  if (!account) return null;
   return (
     <>
-      {children ?? <AgentFields choice={choice} provider={false} />}
       {/* With only one, there is no field that names it. */}
-      {account && query.data?.accounts.length === 1 && (
+      {query.data?.accounts.length === 1 && (
         <small className="wrap-anywhere">Account · {account.name}</small>
       )}
+      <AccountUse account={{ orchestrator, provider, account: account.id }} />
     </>
   );
 }
+
+const SetupFields = ({ choice }: { choice: AgentChoice }) => (
+  <AgentFields
+    choice={choice}
+    provider={false}
+    use={<ChosenAccount choice={choice} />}
+  />
+);
 
 // What is decided already and can change for this launch.
 export function LaunchDetails({
@@ -275,7 +285,7 @@ export function LaunchDetails({
           <SetupFields choice={choice} />
         </fieldset>
       ) : (
-        choice && <SetupFields choice={choice}>{fields}</SetupFields>
+        choice && (fields ?? <SetupFields choice={choice} />)
       )}
       {children}
       {postable && (

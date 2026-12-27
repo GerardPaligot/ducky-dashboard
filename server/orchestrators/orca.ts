@@ -1,8 +1,11 @@
 import { existsSync } from "node:fs";
-import { basename } from "node:path";
+import { homedir } from "node:os";
+import { basename, join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { launchModels } from "../../shared/schema/launch.ts";
+import { type Quota } from "../../shared/schema/quotas.ts";
 import {
   provider as knownProvider,
   providerNames,
@@ -159,6 +162,72 @@ const accountState = z.object({
     .optional(),
 });
 
+// Times are in milliseconds.
+const limitWindow = z
+  .object({ usedPercent: z.number(), resetsAt: z.number().nullish() })
+  .nullish();
+
+const limitReading = z
+  .object({
+    ...{ session: limitWindow, weekly: limitWindow, monthly: limitWindow },
+    updatedAt: z.number(),
+    usageMetadata: z
+      .object({
+        // The account that the numbers are about. Its ID is null for the own sign-in of the
+        // provider.
+        readingAccount: z
+          .object({ accountId: z.string().min(1).nullable() })
+          .nullish(),
+      })
+      .nullish(),
+  })
+  .nullish();
+
+const otherReadings = z.array(z.object({ rateLimits: limitReading })).nullish();
+
+const rateLimits = z.object({
+  rateLimits: z.object({
+    ...{ claude: limitReading, codex: limitReading },
+    // The accounts that Orca does not use now. Their numbers are often older.
+    ...{ inactiveClaudeAccounts: otherReadings },
+    ...{ inactiveCodexAccounts: otherReadings },
+  }),
+});
+
+function quotaOf(
+  provider: Provider,
+  reading: z.infer<typeof limitReading>,
+): Omit<Quota, "orchestrator">[] {
+  const account = reading?.usageMetadata?.readingAccount;
+  if (!reading || !account) return [];
+  const { session, weekly, monthly, updatedAt } = reading;
+  const windows = (
+    [
+      ["session", session],
+      ["week", weekly],
+      ["month", monthly],
+    ] as const
+  ).flatMap(([kind, window]) =>
+    window
+      ? {
+          kind,
+          used: Math.max(0, window.usedPercent),
+          resetsAt: window.resetsAt
+            ? new Date(window.resetsAt).toISOString()
+            : undefined,
+        }
+      : [],
+  );
+  if (!windows.length) return [];
+  return [
+    {
+      ...{ provider, account: account.accountId ?? system },
+      at: new Date(updatedAt).toISOString(),
+      windows,
+    },
+  ];
+}
+
 // The provider's own sign-in, outside the accounts that Orca manages.
 const system = "system";
 
@@ -231,7 +300,55 @@ const settleTime = 5 * 60_000;
 const launchBranch =
   /^(?:refs\/heads\/)?(?:ducky|factory)\/(?:global-)?([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?:-\d+)?$/;
 
-export function createOrca(run: typeof orca = orca): Orchestrator {
+const recordRow = z.object({
+  agentId: z.string(),
+  provider: knownProvider,
+  home: z.string().min(1).nullable(),
+  sessions: z
+    .string()
+    .transform((json): unknown => JSON.parse(json))
+    .pipe(z.array(z.string().nullable())),
+});
+
+// Orca's own list of its conversations, which has no public format. It is only read, and
+// only these parts of it, because others have what the owner wrote.
+function readRecords(folder: string, agentIds: string[]) {
+  const path = join(folder, "agent-session-domain.db");
+  if (!existsSync(path)) return [];
+  const db = new DatabaseSync(path, { readOnly: true });
+  try {
+    return db
+      .prepare(
+        `SELECT session_id AS agentId, record_json ->> '$.provider' AS provider,
+          record_json ->> '$.accountHome.path' AS home,
+          (SELECT json_group_array(coalesce(
+              link.value ->> '$.handle.sessionId', link.value ->> '$.handle.nativeId',
+              link.value ->> '$.handle.threadId'))
+            FROM json_each(record_json, '$.providerHandleChain') AS link) AS sessions
+        FROM agent_session_records
+        WHERE session_id IN (SELECT value FROM json_each(?))`,
+      )
+      .all(JSON.stringify(agentIds))
+      .flatMap((row) => {
+        const { data } = recordRow.safeParse(row);
+        const sessions = [
+          ...new Set(data?.sessions.filter((id) => id !== null)),
+        ];
+        return data && sessions.length
+          ? [{ ...data, home: data.home ?? undefined, sessions }]
+          : [];
+      });
+  } finally {
+    db.close();
+  }
+}
+
+export function createOrca(
+  run: typeof orca = orca,
+  // Where Orca keeps its data.
+  folder = process.env.ORCA_USER_DATA_PATH ||
+    join(homedir(), "Library/Application Support/orca"),
+): Orchestrator {
   const readAccounts = async (provider: Provider) =>
     describeAccounts(
       accountState.parse(await run(["account", "list", "--agent", provider])),
@@ -427,6 +544,28 @@ export function createOrca(run: typeof orca = orca): Orchestrator {
           thinkingOptionIds: m.efforts?.map((e) => e.value) ?? [],
         })),
       );
+    },
+    records: async (agentIds) => readRecords(folder, agentIds),
+    async quotas() {
+      const answer = await run(["account", "list"]).catch((error) => {
+        if (notInstalled(error)) return;
+        throw error;
+      });
+      if (!answer) return [];
+      const { claude, codex, inactiveClaudeAccounts, inactiveCodexAccounts } =
+        rateLimits.parse(answer).rateLimits;
+      const of = (
+        provider: Provider,
+        active: typeof claude,
+        others: typeof inactiveClaudeAccounts,
+      ) =>
+        [active, ...(others ?? []).map((o) => o.rateLimits)].flatMap(
+          (reading) => quotaOf(provider, reading),
+        );
+      return [
+        ...of("claude", claude, inactiveClaudeAccounts),
+        ...of("codex", codex, inactiveCodexAccounts),
+      ];
     },
     async addProject(root) {
       z.object({ repo: z.object({ id: z.string().min(1) }) }).parse(

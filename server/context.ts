@@ -4,6 +4,7 @@ import { createAgents } from "./agents.ts";
 import { createChats } from "./chats.ts";
 import { createWorktreeCheck } from "./checks.ts";
 import { listWorktrees, removeWorktree } from "./cleanup.ts";
+import { createCosts } from "./costs.ts";
 import { undecided } from "./decisions.ts";
 import { createDesigns } from "./designs.ts";
 import { createRoadmaps } from "./roadmaps.ts";
@@ -19,6 +20,7 @@ import { createMemory } from "./orchestrators/memory.ts";
 import { createOverlaps } from "./overlaps.ts";
 import { createPlanner } from "./plans.ts";
 import { type Message, type Subscription } from "./push.ts";
+import { createQuotas } from "./quotas.ts";
 import { createChanges, share } from "./refresh.ts";
 import { createRemover } from "./removals.ts";
 import { type Answer } from "./route.ts";
@@ -50,6 +52,8 @@ export function createContext(
     workflows,
   } = stores;
   const slots = createSlots(stores);
+  const quotaReader = createQuotas(services, stores.quotas);
+  const costEngine = createCosts(services, stores);
   const chats = createChats(stores);
   const memory = createMemory();
   // The tools that its workflows and its open designs use, also for what the owner
@@ -233,9 +237,11 @@ export function createContext(
       directory,
       snapshots.projectSnapshot,
     ),
+    costEngine,
     designEngine,
     workflowEngine,
     roadmapEngine,
+    quotaReader,
     slots,
     address,
     findCheck: (key: string) => findCheck(stores, key),
@@ -254,6 +260,7 @@ export function createContext(
     close() {
       for (const view of [overview, ...views.values()]) view.close();
       worktreeCheck.close();
+      costEngine.close();
       void overlaps.close();
       stores.close();
     },

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { resourceId } from "./basics.ts";
 import { mostReviewers } from "./launch.ts";
+import { accountRef } from "./quotas.ts";
 
 export const mostRunning = 20;
 
@@ -54,6 +55,9 @@ export const queue = z.object({
   // What held it back at the last check: the switch of the planned starts, or a limit.
   // Absent when something else does, and then it holds back no other start.
   by: z.enum(["switch", "mac", "project"]).optional(),
+  // The account that is almost used, when that held it back. Then `by` is absent, because
+  // the starts with another account go on. An older release drops this field.
+  account: accountRef.extend({ until: z.iso.datetime().optional() }).optional(),
 });
 
 export type Queue = z.infer<typeof queue>;

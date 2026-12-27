@@ -12,6 +12,7 @@ import {
 import { type Health, type HealthState } from "../shared/schema/health.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type PR } from "../shared/schema/pulls.ts";
+import { type AccountRef } from "../shared/schema/quotas.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type Task } from "../shared/schema/tasks.ts";
 import { compare, type Seen } from "./activity.ts";
@@ -646,4 +647,88 @@ test("The notification of a design is one of those about agents", () => {
     path: "/#open/Design%3Ad1",
   });
   assert.equal(messageFor(found, { ...choices, agents: false }), undefined);
+});
+
+const waitingFor = (
+  until: number | undefined,
+  { since = 0, ...more }: Partial<AccountRef> & { since?: number } = {},
+): Partial<Snapshot> => ({
+  plans: {
+    paused: false,
+    list: [
+      {
+        ...{ id: "00000000-0000-4000-8000-00000000000" + since },
+        ...{ title: "Task " + since, note: "" },
+        state: {
+          ...{ kind: "waiting", note: "Used." },
+          queue: {
+            since: new Date(since).toISOString(),
+            account: {
+              ...{ orchestrator: "orca", provider: "claude", account: "one" },
+              ...more,
+              until: until ? new Date(until).toISOString() : undefined,
+            },
+          },
+        },
+      },
+    ],
+  } as unknown as Snapshot["plans"],
+});
+
+test("Work that waits for an account is one update until its reset", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1_800_000_000_000 });
+  const hour = 3_600_000;
+  const reset = Date.now() + hour;
+  let seen: Seen | undefined;
+  const told = async (passed: number, refresh: Partial<Snapshot>) => {
+    t.mock.timers.tick(passed);
+    const result = await compare(seen, data(refresh), async () => "OPEN");
+    // As in the database.
+    seen = JSON.parse(JSON.stringify(result.seen)) as Seen;
+    return result.found.map((f) => f.kind);
+  };
+  assert.deepEqual(await told(0, {}), []);
+  const news = ["quota-waiting"];
+  assert.deepEqual(await told(0, waitingFor(reset)), news);
+  assert.deepEqual(await told(1000, waitingFor(reset)), []);
+  const second = { account: "two" };
+  assert.deepEqual(await told(1000, waitingFor(reset, second)), news);
+  // The tool moves the reset by some seconds.
+  assert.deepEqual(await told(hour, waitingFor(reset + 5000)), []);
+  // It then waits for the week, which the owner knows already.
+  assert.deepEqual(await told(1000, waitingFor(reset + 9 * hour)), []);
+  assert.deepEqual(await told(8 * hour, waitingFor(reset + 9 * hour)), []);
+  assert.deepEqual(await told(3 * hour, {}), []);
+  assert.deepEqual(await told(hour, waitingFor(reset + 30 * hour)), news);
+  // Without a reset, once for as long as it lasts.
+  const third = { account: "three" };
+  assert.deepEqual(await told(0, waitingFor(undefined, third)), news);
+  for (let i = 0; i < 3; i++)
+    assert.deepEqual(await told(20 * hour, waitingFor(undefined, third)), []);
+  assert.deepEqual(await told(25 * hour, waitingFor(undefined, third)), news);
+});
+
+test("The first start that waits for an account stands for the others, in the choice of the agents", async () => {
+  const [one] = waitingFor(undefined, { since: 1 }).plans!.list;
+  const [two] = waitingFor(undefined, { since: 2 }).plans!.list;
+  const all = data({ plans: { paused: false, list: [two, one] } });
+  const { found } = await compare(
+    { agents: {}, prs: {}, tasks: [] },
+    all,
+    async () => "OPEN",
+  );
+  assert.deepEqual(
+    found.map((f) => [f.kind, f.item, f.title]),
+    [["quota-waiting", "Plan:" + one.id, "Task 1"]],
+  );
+  const choices = { agents: true, prs: false, titles: true };
+  assert.deepEqual(messageFor(found, choices), {
+    title: "Work waits for a subscription",
+    body: "Task 1 · Used.",
+    path: "/#open/" + encodeURIComponent("Plan:" + one.id),
+  });
+  assert.equal(
+    messageFor(found, { ...choices, agents: false, prs: true }),
+    undefined,
+  );
 });

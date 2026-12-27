@@ -4,6 +4,7 @@ import { openBots } from "./bots.ts";
 import { openChats } from "./chats.ts";
 import { openChecks } from "./checks.ts";
 import { openCleared } from "./cleared.ts";
+import { openCosts } from "./costs.ts";
 import { openDesigns } from "./designs.ts";
 import { openDevices } from "./devices.ts";
 import { openKept } from "./kept.ts";
@@ -13,6 +14,7 @@ import { openPlans } from "./plans.ts";
 import { openProgress } from "./progress.ts";
 import { openProjects } from "./projects.ts";
 import { openPulls } from "./pulls.ts";
+import { openQuotas } from "./quotas.ts";
 import { openRemovals } from "./removals.ts";
 import { openRoadmaps } from "./roadmaps.ts";
 import { openStars } from "./stars.ts";
@@ -30,6 +32,7 @@ export function openStores(dbPath?: string) {
     chats: openChats(path),
     checks: openChecks(path),
     cleared: openCleared(path),
+    costs: openCosts(path),
     designs: openDesigns(path),
     devices: openDevices(path),
     kept: openKept(path),
@@ -39,6 +42,7 @@ export function openStores(dbPath?: string) {
     progress: openProgress(path),
     projects: openProjects(path),
     pulls: openPulls(path),
+    quotas: openQuotas(path),
     removals: openRemovals(path),
     roadmaps: openRoadmaps(path),
     stars: openStars(path),

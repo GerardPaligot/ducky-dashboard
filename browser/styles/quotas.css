@@ -1,0 +1,53 @@
+.quota-account {
+  padding: 12px 18px;
+  border-top: 1px solid var(--stroke);
+  overflow-wrap: anywhere;
+}
+.quota-account > b {
+  margin-right: 8px;
+  font-weight: 500;
+}
+.quota-account small,
+.account-use small {
+  color: var(--dim);
+  font-size: 12px;
+}
+.quota-windows {
+  display: grid;
+  gap: 4px;
+  margin-top: 6px;
+}
+.quota-windows li {
+  display: grid;
+  grid-template-columns: 54px minmax(40px, 140px) 64px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 2px 12px;
+  color: var(--mid);
+  font-size: 12px;
+}
+.quota-windows b {
+  font-weight: 500;
+}
+.quota-windows .over b {
+  color: var(--orange);
+}
+.quota-windows .over i > i {
+  background: var(--orange);
+}
+.account-use {
+  margin-top: 8px;
+}
+@media (max-width: 670px) {
+  .quota-account {
+    padding: 10px;
+  }
+  .quota-windows li {
+    grid-template-columns: 54px minmax(0, 1fr) 64px;
+  }
+  .quota-windows b {
+    text-align: right;
+  }
+  .quota-windows small {
+    grid-column: 2 / -1;
+  }
+}

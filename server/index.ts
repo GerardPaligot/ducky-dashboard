@@ -9,6 +9,7 @@ import { createDucky } from "./server.ts";
 import { createPaseo } from "./orchestrators/paseo.ts";
 import { createOrca } from "./orchestrators/orca.ts";
 import { sendPush } from "./push.ts";
+import { openRecords } from "./records.ts";
 import { readMain } from "./sources/main.ts";
 import { createFailureLog, guard } from "./sources/problems.ts";
 import { run } from "./sources/run.ts";
@@ -60,6 +61,7 @@ const services = {
   shared: true,
   dbPath,
   home: homedir(),
+  records: openRecords(),
   orchestrators: [...new Set(chosen.data)].map((id) => create[id]()),
   sendPush,
   updates: openUpdates({

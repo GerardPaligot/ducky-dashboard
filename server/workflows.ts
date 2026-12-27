@@ -86,7 +86,15 @@ import { nothingToSend, publish } from "./publish.ts";
 import { Refusal } from "./refusal.ts";
 import { ok, refuse } from "./route.ts";
 import { type Services } from "./services.ts";
-import { openingOf, silent, toStart, type Held, type Slots } from "./slots.ts";
+import {
+  heldUntil,
+  launcherOf,
+  openingOf,
+  silent,
+  toStart,
+  type Held,
+  type Slots,
+} from "./slots.ts";
 import { type Stores } from "./storage/index.ts";
 import { alone } from "./worktrees.ts";
 
@@ -504,7 +512,8 @@ export function decide(run: Run, facts: Facts): Decided {
     // The owner asked for it after the others ended, which can be much later.
     !run.late &&
     at !== "conflicts" &&
-    facts.now - Date.parse(createdAt) > planDays * 86_400_000
+    facts.now - Math.max(Date.parse(createdAt), heldUntil(run, facts.now)) >
+      planDays * 86_400_000
   )
     return only(stop(at, `${planDays} days have passed.`));
   if (project) {
@@ -1347,14 +1356,17 @@ export function createWorkflows(
     const reason = off();
     if (reason) return wait(step, reason, true);
     // It keeps its rank until it starts.
-    const queue = ({ by, note }: Held): Waiting => ({
+    const queue = ({ account, by, note }: Held): Waiting => ({
       ...hold(note),
       queue: {
         since: queueAt(run, step)?.since ?? new Date().toISOString(),
-        by,
+        ...{ by, account },
       },
     });
-    const place = { id: requestId, owner: run.id, sourceId };
+    const place = {
+      ...{ id: requestId, launcher: launcherOf(approved) },
+      ...{ owner: run.id, sourceId },
+    };
     const held = slots.held(catalog, place);
     if (held) return queue(held);
     if (!message) {
@@ -1475,7 +1487,16 @@ export function createWorkflows(
     }
   }
 
-  const isQueued = (next: Next) => next.kind === "waiting" && !!next.queue?.by;
+  // Which reason of a reviewer the task shows. The page can link to a limit or an account.
+  // A limit comes first, because it keeps the rank of the reviewers that wait for a place.
+  const weightOf = (next: Next) =>
+    next.kind !== "waiting" || !next.queue
+      ? 0
+      : next.queue.by
+        ? 2
+        : next.queue.account
+          ? 1
+          : 0;
 
   // Which reviewers this commit does not need. Undefined when GitHub has another one now.
   // Without an answer about every file, all of them review.
@@ -1525,10 +1546,9 @@ export function createWorkflows(
         ...([branch!, catalog, checkedAt] as const),
       );
       if (wasStarted("review", requestId)) continue;
-      // What holds one back, such as its tool, may not hold the others. The page can
-      // link to a limit, so that reason comes first.
+      // What holds one back, such as its tool, may not hold the others.
       if (next.kind !== "stopped") {
-        if (!held || (isQueued(next) && !isQueued(held))) held = next;
+        if (!held || weightOf(next) > weightOf(held)) held = next;
         continue;
       }
       const { name } = reviewerOf(approved);
@@ -1701,13 +1721,19 @@ export function createWorkflows(
       if (next.kind !== "waiting" || next.queue || next.you) return next;
       const queue = queueAt(run, next.step);
       const now = { ...run, state: next, ...(settled && { settled }) };
-      return queue && toStart(now, projects)
+      return queue && toStart(now, projects).length
         ? { ...next, queue: { since: queue.since } }
         : next;
     };
+    const wasHeld = run.state.kind === "waiting" && !!run.state.queue?.account;
     const change = (next: Next, dismissed?: true) =>
       workflows.change(run.id, {
         state: withTime(ranked(next)),
+        // Only once it goes on, because each change makes the pages read again.
+        ...(wasHeld &&
+          !(next.kind === "waiting" && next.queue?.account) && {
+            heldUntil: now,
+          }),
         // Nothing was read when its project does not answer.
         ...(facts.reviews.length && { reviews }),
         ...(pull && { pull }),

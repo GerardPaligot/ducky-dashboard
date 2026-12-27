@@ -375,7 +375,7 @@ A planned agent is also on its task. One for a pull request is on each task of t
 - To start one more agent on that task, choose **Start another agent**. The form says who is already planned. If you plan an agent while somebody works on the task, the form says that Ducky asks you again when it is time to start.
 - The panel of what a planned agent waits for says who starts after it. The confirmation of a [merge](#merge-a-pull-request) does too.
 
-Ducky checks the conditions every minute while your Mac is awake, even without an open page. It first gets the default branch from GitHub, so the new worktree has the latest merge. Then it starts the agent with the account, model, reasoning and prompt that you approved. An agent also waits when [too many agents run at the same time](#choose-how-many-agents-run-at-the-same-time). Its card then says which limit it is, and links to the setting.
+Ducky checks the conditions every minute while your Mac is awake, even without an open page. It first gets the default branch from GitHub, so the new worktree has the latest merge. Then it starts the agent with the account, model, reasoning and prompt that you approved. An agent also waits when [too many agents run at the same time](#choose-how-many-agents-run-at-the-same-time). Its card then says which limit it is, and links to the setting. It waits in the same way for [an account that is almost used](#wait-for-an-account-that-is-almost-used).
 
 #### When somebody already works on the task
 
@@ -400,7 +400,7 @@ If GitHub, Asana, Paseo or Orca does not answer, the agent waits and its card sa
 - The pull request was closed, or merged into another branch.
 - Its own task is completed, its pull request has new commits, its project is hidden, its model is not available or its prompt would now be different. Ducky checks the model and the prompt when the condition is met.
 - The default branch on GitHub is not the one in `origin/HEAD` on your Mac.
-- 14 days have passed.
+- 14 days have passed. The time that a ready agent waits for [an account](#wait-for-an-account-that-is-almost-used) or for [a place](#choose-how-many-agents-run-at-the-same-time) does not count, except while **Start planned agents** is off.
 
 **Start now** then sends the prompt that you approved, even if a new one would be different. If a start is not confirmed, Ducky never tries again. Check the orchestrator, then choose **Dismiss**.
 
@@ -502,11 +502,11 @@ The task shows its steps, the step it is at and what it waits for. The steps con
 - Ducky merges nothing by itself, unless you [allow it for the project](#let-ducky-merge).
 - You receive one notification, when the task is ready, when the final check asks you, when Ducky merged or when the workflow stops. An agent that finished does not need you while the next step can start.
 - If a reviewer fails, is stopped or cannot start, the workflow stops and names it. Nothing is sent to the author. A reviewer that works goes on, and one that waits does not start. The findings that are already on GitHub stay there, and you can [send them](#send-the-findings-of-a-review-to-the-author) yourself.
-- The workflow also stops and says why if a reviewer [changed the worktree of the pull request](#where-the-reviewers-of-a-workflow-work), if another agent fails or is stopped, if the pull request is closed, if someone else pushes to it, if an account or a model is not available, or after 14 days. You can then choose **Resume**, or do the next step by hand. If GitHub, Asana, Paseo or Orca does not answer, it waits.
+- The workflow also stops and says why if a reviewer [changed the worktree of the pull request](#where-the-reviewers-of-a-workflow-work), if another agent fails or is stopped, if the pull request is closed, if someone else pushes to it, if an account or a model is not available, or after 14 days. The time that it waits for [an account](#wait-for-an-account-that-is-almost-used) does not count. You can then choose **Resume**, or do the next step by hand. If GitHub, Asana, Paseo or Orca does not answer, it waits.
 - If Git gives no address for the project, or another one than the linked one, the workflow [waits](#when-a-tool-does-not-answer) too. It also waits if the workspace of the project is not found, or if two projects have the same name. Then it continues from the same step by itself.
 - **Stop the workflow** ends it for one task, also when the task is ready. The agents that are working continue. If several reviewers work, you receive one notification, when the last one has finished. **Dismiss** only takes a ready task out of **Needs attention**. Ducky still watches its pull request for conflicts, and for a new commit if there is a final check.
 - A change of the workflow or of a bot applies to the next tasks. If you delete a bot, it leaves its trigger, which can then be empty.
-- When [too many agents run at the same time](#choose-how-many-agents-run-at-the-same-time), the next step waits. The task says which limit it is, and links to the setting. **Start planned agents** in [Agents](http://127.0.0.1:4179/#agents) also pauses every workflow. While it is off, a task whose next step starts by itself says so, and links to the switch.
+- When [too many agents run at the same time](#choose-how-many-agents-run-at-the-same-time), the next step waits. The task says which limit it is, and links to the setting. It also waits for [an account that is almost used](#wait-for-an-account-that-is-almost-used). **Start planned agents** in [Agents](http://127.0.0.1:4179/#agents) also pauses every workflow. While it is off, a task whose next step starts by itself says so, and links to the switch.
 - The workflow acts only on a task that you started with **Then the team continues** on, and only on its own pull request.
 
 **Resume** continues a workflow that stopped. It is in the task and on its card in the **Attention** tab of its project, also on a paired device. Try it with **Keep the screen on while cooking** in the [sample project](http://127.0.0.1:4179/?demo#projects/recipes).
@@ -550,7 +550,7 @@ The task shows every check with its answer, its reason, its commit and what happ
 
 - A new commit cancels the answer, and a new final check follows.
 - After six final checks in a row without an answer of yours, Ducky asks you instead of starting another one.
-- If CI does not end in a day, the workflow stops and tells you. Choose **Resume** to continue.
+- If CI does not end in a day, the workflow stops and tells you. The time that it waits for [an account](#wait-for-an-account-that-is-almost-used) does not count. Choose **Resume** to continue.
 - If the agent of the check fails, is stopped or gives no answer, Ducky asks you. If the bot that got the work back pushes nothing, Ducky asks you too.
 - **Stop the workflow**, the switch of the project and **Start planned agents** also stop the final check.
 
@@ -594,6 +594,22 @@ When several starts wait, the one that has waited the longest goes first, in all
 A new value applies at the next check, at most a minute later, without a restart. A lower value stops no agent. Ducky then starts nothing new until there is room. You can also change it from a paired device.
 
 A task that waits says why, for example **2 of 2 agents are running in this project**. Choose **Change this limit** there to open the setting. Try it with **Set a timer for each step** in the [sample project](http://127.0.0.1:4179/?demo#projects/recipes).
+
+### Wait for an account that is almost used
+
+An agent stops before its work is done when the subscription of its account is used up. So Ducky starts nothing by itself with an account that reached your limit. The start waits, and goes on by itself after the reset. This is for the same starts as [the agents at the same time](#choose-how-many-agents-run-at-the-same-time): the steps of the workflows, the planned agents and the steps of a plan. An agent that you start with a click never waits.
+
+- **To see what is left**, open [Settings](http://127.0.0.1:4179/#settings) and look at **Accounts**. Each account has the percentage that it used of its limits, and when each one starts again. A limit is for a session, a week or a month. The one for a month is what a company accepts to pay, and it can be over 100%. The percentage comes from Paseo or Orca, and Ducky asks at most once a minute. If the numbers are older than five minutes, the page says from when they are.
+- **To change the limit**, choose **Wait once an account has used**, from 50% to 100%, or **Never**. It is 90% until you change it. A higher limit lets what waits go on at the next check, at most a minute later.
+- **In the form of a start**, **Details** shows the same numbers under the account. If the account reached your limit, the form warns you and says when the reset is. You can still start.
+
+A start that waits says which account and how much it used, for example **The Claude Code account in Paseo used 94% of its limit for the session**, and when it goes on, in the time zone of your device. **Change this limit** opens the setting. A reviewer that waits says **Waiting for the account**. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/plants), with **Show the plants in two languages** and **Keep a list of seeds**.
+
+- A start that waits for its account takes no place from the others. The wait can be long, so its time does not count in the 14 days of a workflow or of a planned agent.
+- When an account starts to hold back work, **Since you left** and the [notifications](#turn-on-notifications) say **Work waits for a subscription**, once until its reset. Open it to see what has waited the longest.
+- Ducky never takes another account by itself. To use another one, change the planned agent, or start it yourself with the other account.
+- An old number counts until its reset, also when the tool does not answer any more. After the reset it does not count, and the work goes on. Sometimes the tool does not say when the limit starts again, and the page says so. The number then counts for at most 5 hours for a session, 7 days for a week and 31 days for a month.
+- Some accounts have no number, because their tool does not give it, or does not say which account it is about. They are not in **Accounts**, and nothing waits for them.
 
 ### Skip a reviewer that the change does not need
 
@@ -777,7 +793,7 @@ The card shows if each step waits and for what, works, is in review, has an open
 The steps that are over are in one line at the top, such as **12 steps done**. Select it to see them. A step keeps its number, and one that needs you is never in this line. If many steps wait for a merge, the card gives their number and not their names.
 
 - The steps follow the rules of [planned agents](#plan-an-agent-for-later). A step also waits, and says so, when [too many agents run at the same time](#choose-how-many-agents-run-at-the-same-time). **Start planned agents** also pauses the plan. If GitHub, Asana, Paseo or Orca does not answer, the plan waits.
-- A step that waits stops after 14 days, and then needs you. These 14 days start again each time a step of its plan is over, so a long plan can take more time.
+- A step that waits stops after 14 days, and then needs you. Once it is ready, the time that it waits for [an account](#wait-for-an-account-that-is-almost-used) or for a place does not count. These 14 days start again each time a step of its plan is over, so a long plan can take more time.
 - If a step fails, if you close its pull request without a merge, or if another agent already works on its task, it needs you. Only the steps that wait for it are held.
   - **Try again** starts a new agent with the prompt that you approved. The earlier agent and its pull request stay.
   - **Leave out** gives up the step. The steps that wait for it can then start without its work, once the rest that they wait for is done.
@@ -883,13 +899,44 @@ After every restore that brings back a copy, also when Ducky could compare it, D
 
 1. On an iPhone or iPad, open Ducky in Safari and choose **Share**, then **Add to Home Screen**. Open Ducky from its icon and pair it again, because it does not share Safari's access. Other browsers can skip this step.
 2. On the device, open **Devices** and choose **Turn on notifications**. A first notification confirms that it works.
-3. Choose what to receive. **Agents** covers a run that finishes, fails or needs input, a planned agent that starts or needs you, a design to review, a plan to approve or that needs you, a workflow that is ready or stops, a [final check](#end-with-a-final-check) that asks you, a pull request that Ducky merged, and a project whose workflows wait for you. **Pull requests** covers failed CI, new conflicts, requested changes, requests for your review, and a [main branch](#repair-the-main-branch) that your merge broke, that was not tested after your merge, or that passed again. If Paseo or Orca already notify you about agents, turn **Agents** off.
+3. Choose what to receive. **Agents** covers a run that finishes, fails or needs input, a planned agent that starts or needs you, a design to review, a plan to approve or that needs you, a workflow that is ready or stops, a [final check](#end-with-a-final-check) that asks you, a pull request that Ducky merged, a project whose workflows wait for you, and work that waits for [an account that is almost used](#wait-for-an-account-that-is-almost-used), once until its reset. **Pull requests** covers failed CI, new conflicts, requested changes, requests for your review, and a [main branch](#repair-the-main-branch) that your merge broke, that was not tested after your merge, or that passed again. If Paseo or Orca already notify you about agents, turn **Agents** off.
 
 Your Mac must be awake. It checks for changes every minute and sends each notification, encrypted, through Apple's, Google's, Mozilla's or Microsoft's service. Titles are left out unless you choose **Show titles**. Removing a device also stops its notifications.
 
 ## See what changed while you were away
 
-After 15 minutes without using Ducky, **Overview** starts with **Since you left**. It lists the latest change of each agent, pull request and task: finished or failed runs, CI failures, new conflicts, reviews, merged pull requests, new tasks, planned agents that started or need you, designs to review, workflows that are ready or stopped, final checks that ask you, pull requests that Ducky merged, with the reason, projects whose workflows wait for you, and main branches that broke, were not tested or passed again after your merge. Linking a project does not list the tasks it already has. Choose **Dismiss** to clear it. Each browser keeps its own list. Ducky keeps seven days of changes, and shows the latest 100.
+After 15 minutes without using Ducky, **Overview** starts with **Since you left**. It lists the latest change of each agent, pull request and task: finished or failed runs, CI failures, new conflicts, reviews, merged pull requests, new tasks, planned agents that started or need you, designs to review, workflows that are ready or stopped, final checks that ask you, pull requests that Ducky merged, with the reason, projects whose workflows wait for you, work that waits for an account, and main branches that broke, were not tested or passed again after your merge. Linking a project does not list the tasks it already has. Choose **Dismiss** to clear it. Each browser keeps its own list. Ducky keeps seven days of changes, and shows the latest 100.
+
+## See what the work costs
+
+Ducky shows what each agent used, as an amount in dollars and a number of tokens. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/plants), with the task **Remove a plant with its photos**.
+
+- **A task** has **Cost** in its panel: the total, then a line for each agent with its bot, what it did, its model, how many agents it started itself and what it cost. **See the four kinds of tokens** shows input, output, cache read and cache written for each agent, because their prices are very different.
+- **A project** has **Costs** in its **Overview** tab, for the last 7 or 30 days: the total, the average for a merged task, the five most expensive tasks, and the part of each bot and of each step. The [conversations of the project](#talk-about-a-project) belong to no task. They have their own amount, and they also count in the total, the bots and the steps.
+- **A merged task** shows its cost in the list of the tasks of its project.
+
+### The amount is not a bill
+
+It is an estimate at the price of the API. It lets you compare two tasks, two bots or two models. If you pay a subscription, you pay the same whatever the amount says. To see how much of the subscription is left, look at [your accounts](#wait-for-an-account-that-is-almost-used). A past cost keeps the price of its day.
+
+### What is counted
+
+Ducky reads the records that Claude Code and Codex keep on your Mac. It stores the numbers and never the text, so a cost stays after the agent and its worktree are gone.
+
+- It counts the agents that Ducky started or sent a message to, and the agents that they started themselves.
+- An agent that worked on several tasks counts once. What it used belongs to the task of the last message that Ducky sent to it.
+- What an agent did before Ducky first used it does not count. An agent that you started in Paseo or Orca and that Ducky never used does not count either.
+- The average counts all that a task cost until now, also before the 7 or 30 days.
+
+### When something is missing
+
+- **Unknown** means that Ducky could not read the record of the agent, for example because it was deleted before Ducky read it. It does not mean that the agent was free.
+- **No known price** means that Ducky read the tokens, but does not know the price of the model. The amount appears when an update of Ducky adds the price.
+- **Not complete** means that one of these is missing in a total or in an average. The real amount is higher. An agent without a known amount has no part in the bars.
+
+The history from before this version can be incomplete. Ducky reads the records that are still there, but Orca forgets an agent when its worktree is removed. So all the agents of an old task can be **Unknown**, and then its total is too. From now on, Ducky reads the records every minute, and what it read once stays.
+
+If Ducky cannot read the costs again, the last ones stay, with the reason and **Retry**.
 
 ## Read an agent's answer
 

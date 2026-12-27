@@ -5,10 +5,12 @@ import { healthItem } from "../shared/health.ts";
 import { repositoryOf } from "../shared/links.ts";
 import { type Activity, type ActivityKind } from "../shared/schema/activity.ts";
 import { type Health } from "../shared/schema/health.ts";
+import { type Queue } from "../shared/schema/limits.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { planItem } from "../shared/plans.ts";
+import { accountKey } from "../shared/quotas.ts";
 import { needsOwner, roadmapItem } from "../shared/roadmaps.ts";
 import { listKey, taskName } from "../shared/tasks.ts";
 import {
@@ -61,6 +63,9 @@ export type Seen = {
   // The proposals and the steps that the owner was told about. Absent in what older
   // versions stored.
   roadmaps?: { proposed: string[]; attention: string[] };
+  // The accounts that work waits for, once the owner was told, and the time in milliseconds
+  // when the next wait is news again. Absent in what older versions stored.
+  quotas?: Record<string, number>;
   // When the last update that went back to the previous version failed, once the owner
   // was told. `observe` keeps it.
   update?: string;
@@ -79,6 +84,44 @@ const startLimit = 1000;
 
 // Only for the agents that no tool lists now.
 const agentLimit = 1000;
+
+// A tool can move a reset by some seconds.
+const resetMoves = 10 * 60 * 1000;
+
+// Without a reset, the owner hears again of an account that nothing waited for since a day.
+const withoutReset = 24 * 60 * 60 * 1000;
+
+// The starts that wait for an account that is almost used, the longest first.
+function waitingForAccount({ plans, roadmaps = [], workflows }: Snapshot) {
+  const waits = (
+    state: { kind: string; note?: string; queue?: Queue },
+    item: string,
+    title: string,
+  ) =>
+    state.kind === "waiting" && state.queue?.account
+      ? [
+          {
+            ...{ account: state.queue.account, since: state.queue.since },
+            ...{ item, title, detail: state.note },
+          },
+        ]
+      : [];
+  return [
+    ...(plans?.list ?? []).flatMap(({ id, state, title }) =>
+      waits(state, planItem(id), title),
+    ),
+    ...(workflows?.runs ?? []).flatMap(({ id, state, title }) =>
+      waits(state, runItem(id), title),
+    ),
+    ...roadmaps
+      .filter((r) => r.state.kind === "running")
+      .flatMap(({ id, steps }) =>
+        steps.flatMap(({ state, title }) =>
+          waits(state, roadmapItem(id), title),
+        ),
+      ),
+  ].sort((a, b) => Date.parse(a.since) - Date.parse(b.since));
+}
 
 // What a new answer about a default branch changes, and what to tell the owner. From the
 // first red commit to the next one that passed, the owner hears of it once.
@@ -404,6 +447,20 @@ export async function compare(
   }
   next.roadmaps.proposed = next.roadmaps.proposed.slice(-startLimit);
   next.roadmaps.attention = next.roadmaps.attention.slice(-startLimit);
+  const now = Date.now();
+  next.quotas = Object.fromEntries(
+    Object.entries(seen?.quotas ?? {}).filter(([, until]) => until > now),
+  );
+  for (const { account, since: _, ...item } of waitingForAccount(data)) {
+    const key = accountKey(account);
+    const until = account.until
+      ? Date.parse(account.until) + resetMoves
+      : now + withoutReset;
+    const known = next.quotas[key];
+    if (seen && !known) found.push({ kind: "quota-waiting", ...item });
+    // It can go on for a longer window, and the owner knows it already.
+    next.quotas[key] = Math.max(known ?? 0, until);
+  }
   if (seen) {
     for (const run of ended.filter(needsLook))
       if (!told(run.id))

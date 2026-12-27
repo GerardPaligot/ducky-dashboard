@@ -58,11 +58,11 @@ const stop = (reason: string): Verdict => ({ kind: "stopped", reason });
 type Seen = Others & { catalog: Catalog };
 
 // Ready but for a place. It keeps its rank until it starts.
-const queue = ({ state }: Start, { by, note }: Held): Verdict => {
+const queue = ({ state }: Start, { account, by, note }: Held): Verdict => {
   const since =
     (state.kind === "waiting" && state.queue?.since) ||
     new Date().toISOString();
-  return { kind: "waiting", note, queue: { since, by } };
+  return { kind: "waiting", note, queue: { since, by, account } };
 };
 
 // Something else can hold back a start that waited for a place. It then holds back no
@@ -468,7 +468,11 @@ export function createPlanner(
     catalog: Catalog,
   ): Promise<{ verdict: Verdict; project?: DuckyProject }> {
     const { afterOthers, condition, createdAt, idleSince = createdAt } = plan;
-    if (Date.now() - Date.parse(idleSince) > planDays * 86_400_000)
+    const { queue } = plan.state.kind === "waiting" ? plan.state : {};
+    // Once it is ready, the time that it waits for its account or its place does not count.
+    const until =
+      queue && queue.by !== "switch" ? Date.parse(queue.since) : Date.now();
+    if (until - Date.parse(idleSince) > planDays * 86_400_000)
       return { verdict: stop(`${planDays} days have passed.`) };
     // Somebody can be on its task where Ducky cannot look now.
     const sure = (verdict: Verdict) =>
@@ -510,7 +514,9 @@ export function createPlanner(
     const early = await checkPlan(plan, first);
     if (early.verdict.kind !== "ready" || !early.project) return early.verdict;
     const { sourceId } = early.project;
-    const place = { id: plan.id, owner: plan.id, sourceId };
+    const place = {
+      ...{ id: plan.id, launcher: plan.request, owner: plan.id, sourceId },
+    };
     const held = slots.held(first, place);
     if (held) return queue(plan, held);
     // This one can wait for hours, so it does not get the default branch and the tasks

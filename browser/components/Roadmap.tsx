@@ -47,6 +47,7 @@ import { age, agentEntry, prEntry, taskEntry } from "../lib/work.ts";
 import { AgentLink } from "./AgentLink.tsx";
 import { BotTag } from "./BotTag.tsx";
 import { LimitLink } from "./Limits.tsx";
+import { GoesOn } from "./Quotas.tsx";
 import { MergeButton } from "./Merge.tsx";
 import { Reason, Status } from "./ui.tsx";
 import { useKeptFocus } from "./useKeptFocus.ts";
@@ -343,7 +344,9 @@ function Progress({ roadmap, step }: Shown & { step: ShownStep }) {
   return (
     <>
       {detail && (
-        <p className={needsOwner(state) ? "waiting" : undefined}>{detail}</p>
+        <p className={needsOwner(state) ? "waiting" : undefined}>
+          {detail} {state.kind === "waiting" && <GoesOn queue={state.queue} />}
+        </p>
       )}
       {state.kind === "ready" && merge?.refusal && (
         <p>Not ready to merge · {merge.refusal}</p>

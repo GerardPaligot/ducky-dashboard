@@ -41,6 +41,7 @@ import {
 import { colorOf, Round } from "./BotTag.tsx";
 import { LimitLink } from "./Limits.tsx";
 import { ChangePlan, PlanButtons, startProblem } from "./Plans.tsx";
+import { GoesOn } from "./Quotas.tsx";
 import { ducky, you, type Mate } from "./Team.tsx";
 import { ToolLogo } from "./ToolLogo.tsx";
 
@@ -245,7 +246,10 @@ function Held({
     <p key={reason} className="waiting">
       {reason}{" "}
       {reason === note && (
-        <LimitLink queue={waiting?.queue} projectId={projectId} />
+        <>
+          <GoesOn queue={waiting?.queue} />
+          <LimitLink queue={waiting?.queue} projectId={projectId} />
+        </>
       )}
     </p>
   ));

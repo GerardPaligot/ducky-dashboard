@@ -8,11 +8,13 @@ export async function observe(ducky: Context) {
   const {
     activity,
     backups,
+    costEngine,
     devices,
     overview,
     planner,
     plans,
     projects,
+    quotaReader,
     roadmapEngine,
     roadmaps,
     services,
@@ -28,6 +30,8 @@ export async function observe(ducky: Context) {
       workflows.runs(),
     ]);
   const known = started();
+  // Before any start, which can depend on it.
+  await quotaReader.refresh();
   // First, so that a step starts in the check that sees the merge it waits for. It sees
   // what the workflows do below at the next check.
   await roadmapEngine
@@ -59,6 +63,13 @@ export async function observe(ducky: Context) {
     services.readPRState,
     projects.inDoubt(),
   );
+  try {
+    // Before the news is saved, because it comes once.
+    costEngine.follow(found, data);
+    costEngine.refresh(data.tasks);
+  } catch {
+    process.stderr.write("Ducky could not note the merged tasks.\n");
+  }
   const update = services.updates?.lastRun();
   // This version may not stay. What is new now still is when the update ended.
   if (update?.active && update.step === "restart") return;

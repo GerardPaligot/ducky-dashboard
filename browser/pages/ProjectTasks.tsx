@@ -7,23 +7,34 @@ import {
 import { useState } from "react";
 import { TaskAgents } from "../components/TaskAgents.tsx";
 import { TaskState } from "../components/TaskState.tsx";
+import { useProjectCosts } from "../components/useCosts.ts";
+import { costText } from "../lib/costs.ts";
 import { prEntry, taskEntry, type Entry } from "../lib/work.ts";
 import { assignedTaskIds, taskPRs } from "../../shared/links.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
+import { type Cost } from "../../shared/schema/costs.ts";
+import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
-import { type TaskSource } from "../../shared/schema/tasks.ts";
 import { isParentTask, taskErrors, trackerNames } from "../../shared/tasks.ts";
+
+function mergedText(cost: Cost) {
+  const { main, more } = costText(cost);
+  return ["Cost: " + main, more].filter(Boolean).join(" · ");
+}
 
 export function ProjectTasks({
   data,
-  source,
+  project,
   open,
 }: {
   data: Snapshot;
-  source: TaskSource;
+  project: DuckyProject;
   open: (entry: Entry) => void;
 }) {
+  const source = project.tasks;
   const subtasks = isParentTask(source);
+  // Without an answer, a row has no cost. The overview of the project says why.
+  const merged = useProjectCosts(project.id).data?.merged;
   const [filter, setFilter] = useState<"All" | "Open" | "Completed">("All");
   const [collapsed, setCollapsed] = useState(new Set<string>());
   const byId = new Map(data.tasks.map((task) => [task.id, task]));
@@ -77,6 +88,7 @@ export function ProjectTasks({
           if (!tree && Boolean(task.completed) !== (filter === "Completed"))
             return null;
           const prs = taskPRs(task.id, data);
+          const spent = merged?.find((m) => m.taskId === task.id);
           return (
             <div key={task.id} className="project-task">
               <div
@@ -114,6 +126,7 @@ export function ProjectTasks({
                       <small>Due {task.due}</small>
                     )}
                     {task.author && <small>Opened by {task.author}</small>}
+                    {spent && <small>{mergedText(spent.cost)}</small>}
                   </span>
                 </button>
               </div>

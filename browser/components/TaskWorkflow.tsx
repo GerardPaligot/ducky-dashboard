@@ -44,6 +44,7 @@ import { BotTag } from "./BotTag.tsx";
 import { Decision, FinalChecks } from "./FinalChecks.tsx";
 import { LimitLink } from "./Limits.tsx";
 import { MergeButton } from "./Merge.tsx";
+import { GoesOn } from "./Quotas.tsx";
 import { Status } from "./ui.tsx";
 import { NotShared, worktreeName } from "./WorktreeName.tsx";
 
@@ -76,9 +77,11 @@ function stateOf(run: ShownRun, { id, review }: ShownRun["steps"][number]) {
   if (review && ["now", "stopped"].includes(became)) {
     if (review !== "waiting") return reviews[review];
     if (state.kind === "waiting")
-      return ["mac", "project"].includes(state.queue?.by ?? "")
-        ? { ...reviews.waiting, label: "Waiting for room" }
-        : reviews.waiting;
+      return state.queue?.account
+        ? { ...reviews.waiting, label: "Waiting for the account" }
+        : ["mac", "project"].includes(state.queue?.by ?? "")
+          ? { ...reviews.waiting, label: "Waiting for room" }
+          : reviews.waiting;
   }
   return state.kind === "stopped" && (became === "next" || review === "waiting")
     ? { ...states.next, label: "Not started" }
@@ -226,7 +229,10 @@ function Run({ run, source }: { run: ShownRun; source?: Entry }) {
         <p className={tone === "passed" ? undefined : tone}>
           {detail}{" "}
           {state.kind === "waiting" && (
-            <LimitLink queue={state.queue} projectId={run.projectId} />
+            <>
+              <GoesOn queue={state.queue} />
+              <LimitLink queue={state.queue} projectId={run.projectId} />
+            </>
           )}
         </p>
       )}

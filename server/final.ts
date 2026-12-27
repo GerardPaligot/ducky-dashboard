@@ -17,6 +17,7 @@ import { type Hidden } from "./linked.ts";
 import { merge, NotYet } from "./merge.ts";
 import { Refusal } from "./refusal.ts";
 import { type Services } from "./services.ts";
+import { heldUntil } from "./slots.ts";
 import { type Stores } from "./storage/index.ts";
 import { alone } from "./worktrees.ts";
 import { type Turn } from "./workflows.ts";
@@ -85,7 +86,7 @@ export const asked = (reason: string, now = Date.now()): CheckEvent => ({
 });
 
 // Why the commit cannot be checked yet.
-function notYet(facts: FinalFacts): FinalStep | undefined {
+function notYet(run: Run, facts: FinalFacts): FinalStep | undefined {
   const { now, pull, seenAt } = facts;
   if (pull.draft)
     return forYou(`#${pull.number} is a draft. Mark it ready for review.`);
@@ -93,7 +94,7 @@ function notYet(facts: FinalFacts): FinalStep | undefined {
     return forYou(
       `#${pull.number} has conflicts. Solve them, then the final check follows.`,
     );
-  const long = now - seenAt > waitsFor;
+  const long = now - Math.max(seenAt, heldUntil(run, now)) > waitsFor;
   if (pull.conflicts === undefined)
     return long
       ? { kind: "stop", reason: "GitHub does not say if it has conflicts." }
@@ -158,7 +159,7 @@ export function decideFinal(run: Run, facts: FinalFacts): FinalStep {
     state.kind === "outdated" ||
     (state.kind === "checking" && !started)
   )
-    return notYet(facts) ?? { kind: "check" };
+    return notYet(run, facts) ?? { kind: "check" };
   const moved = pull.head !== last.head;
   const decided = state.kind === "merge" || state.kind === "asks";
   if (!moved && decided && run.state.kind === "ready") return { kind: "ready" };

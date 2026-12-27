@@ -141,6 +141,9 @@ export const run = z.object({
   // The last commit of its pull request, and when Ducky first saw it. GitHub needs some
   // time to start its CI.
   seenHead: z.object({ commit: text, at: z.iso.datetime() }).optional(),
+  // Until when a step waited for an account that is almost used. That time does not count
+  // as a wait that lasts too long.
+  heldUntil: z.iso.datetime().optional(),
   // How many fixes of conflicts are over. A launch after them still goes on.
   settled: z.number().optional(),
   // The steps whose agent ended well. It can be archived since.
@@ -180,7 +183,7 @@ export type Run = z.infer<typeof run>;
 export const shownRun = run
   .omit({
     ...{ next: true, done: true, reviews: true },
-    ...{ resumed: true, seenHead: true, settled: true },
+    ...{ resumed: true, seenHead: true, settled: true, heldUntil: true },
     ...{ rules: true, skipped: true, late: true },
   })
   .extend({

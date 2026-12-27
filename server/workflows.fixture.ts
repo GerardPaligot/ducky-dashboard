@@ -18,6 +18,7 @@ import { type LimitRequest } from "../shared/schema/limits.ts";
 import { type ProfileId } from "../shared/schema/profiles.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import { type ChangedFile } from "../shared/schema/rules.ts";
+import { type Quota } from "../shared/schema/quotas.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type OrchestratorId } from "../shared/schema/tools.ts";
 import { type Workflow } from "../shared/schema/workflows.ts";
@@ -118,6 +119,12 @@ export async function world(
     twin: false,
     completed: true as boolean | Error,
     accounts: true,
+    // The accounts of each tool beside "codex".
+    otherAccounts: [] as string[],
+    // What the accounts used of their subscriptions. An error is a tool that is silent.
+    quotas: {} as Partial<
+      Record<OrchestratorId, Omit<Quota, "orchestrator">[] | Error>
+    >,
     // Runs before a tool answers a start or a message.
     answer: undefined as (() => Promise<void>) | undefined,
     // Runs while a start or a message waits for its turn, as in Orca.
@@ -226,8 +233,17 @@ export async function world(
     },
     accounts: async () => [
       { id: "codex", name: "Codex", usable: state.accounts },
+      // As in the real tools, a name can be an email address.
+      ...state.otherAccounts.map((other) => ({
+        ...{ id: other, name: other + "@example.com", usable: true },
+      })),
     ],
     models: async () => [],
+    async quotas() {
+      const found = state.quotas[id] ?? [];
+      if (found instanceof Error) throw found;
+      return structuredClone(found);
+    },
     createWorkspace: () => Promise.reject(Error()),
     async launchIn(handle, input, ready) {
       const path =
