@@ -402,7 +402,11 @@ await prove(async (tools) => {
       next: { running: "none", projects: [] },
     });
     await running.selectOption("none");
-    assert.equal(await running.inputValue(), "none");
+    // React shows it a moment after the click, and Ducky did not answer yet.
+    await running
+      .locator("option:checked")
+      .getByText("No limit", { exact: true })
+      .waitFor({ state: "attached" });
     resolve();
     await page.getByText("Limit saved").waitFor();
     assert.equal(await running.inputValue(), "none");
