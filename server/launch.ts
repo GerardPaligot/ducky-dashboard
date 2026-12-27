@@ -736,14 +736,16 @@ export async function launch(
   // Only the author gets the findings, and only once. A workflow sends it the conflicts
   // in the same way.
   const toAuthor = findings || (solving && !!existingAgentId);
-  const checkAuthor = async () => {
-    if (!toAuthor && !planning.workflow) return;
-    const current = await directory();
+  // `listing` is what the tools answered just before. The answer is for the next check,
+  // because each listing runs several commands.
+  const checkAuthor = async (listing?: Catalog) => {
+    if (!toAuthor && !planning.workflow) return listing;
+    const current = listing ?? (await directory());
     // An answer that hides the project can hide its agents too.
     const now = findAgain(current);
     if ("status" in now)
       throw new NotStarted(now.body.error, now.status === 502);
-    if (!toAuthor && !solving && profile !== "review-fixer") return;
+    if (!toAuthor && !solving && profile !== "review-fixer") return current;
     const problem = sendProblem(pr!, {
       agents: current.agents,
       assignments: projects
@@ -771,7 +773,7 @@ export async function launch(
         "Another agent works on the branch of this pull request.",
         true,
       );
-    if (!toAuthor) return;
+    if (!toAuthor) return current;
     const author = await findAuthor(
       services,
       projects,
@@ -794,6 +796,7 @@ export async function launch(
       throw new NotStarted(
         `Another agent wrote this pull request. Nothing was sent. Refresh the page and check who gets the ${findings ? "findings" : "conflicts"}.`,
       );
+    return current;
   };
   // This request must not make its own agent or worktree look busy.
   const others = () =>
@@ -818,9 +821,8 @@ export async function launch(
       ),
     );
   };
-  const findPlace = async () => {
-    const current = await directory();
-    return pr
+  const findPlace = (current: Catalog) =>
+    pr
       ? findWorktree(
           services.git,
           current,
@@ -840,9 +842,12 @@ export async function launch(
           others(),
           projects.publications(),
         );
-  };
   // `place` is the worktree to share, and `apart` why a reviewer gets a new one instead.
-  const begin = async (place = worktreeId, apart?: string) => {
+  const begin = async (
+    place = worktreeId,
+    apart?: string,
+    listing?: Catalog,
+  ) => {
     // A repeated request may have waited for the first one.
     const previous = replay();
     if (previous) return previous;
@@ -858,7 +863,7 @@ export async function launch(
       )
         return error(stale, "An agent is already fixing this pull request.");
     }
-    await checkAuthor();
+    const current = await checkAuthor(listing);
     const given = reviewsArchitecture(profile)
       ? giveDesign(services.git, { designs, projects }, project, pr!)
       : undefined;
@@ -947,8 +952,8 @@ export async function launch(
         workspaceId: target.workspace?.id,
       });
     } else if (place) {
-      const find = async () => {
-        const found = await findPlace();
+      const find = async (listing?: Catalog) => {
+        const found = await findPlace(listing ?? (await directory()));
         if ("reason" in found) throw new NotShared(found.reason);
         if (found.id !== place)
           throw new NotShared("The branch is in another worktree now.");
@@ -957,11 +962,11 @@ export async function launch(
         if (refusal) throw new NotStarted(refusal);
         return found;
       };
-      const { handle, agents } = await find();
+      const { handle, agents } = await find(current);
       agentsBefore = agents;
       const ready = async () => {
-        await checkAuthor();
-        record.agentsBefore = (await find()).agents;
+        const current = await checkAuthor();
+        record.agentsBefore = (await find(current)).agents;
         await checkPull();
         pass();
         restartClock();
@@ -1054,8 +1059,9 @@ export async function launch(
     }
   };
   const review = async () => {
-    const found = await findPlace();
-    if ("reason" in found) return begin(undefined, found.reason);
+    const current = await directory();
+    const found = await findPlace(current);
+    if ("reason" in found) return begin(undefined, found.reason, current);
     return alone(found.id, () => begin(found.id)).catch((problem) => {
       if (problem instanceof NotShared) return begin(undefined, problem.reason);
       throw problem;

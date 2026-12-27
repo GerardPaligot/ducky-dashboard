@@ -152,6 +152,37 @@ for (const tool of tools)
     assert.equal(w.state.workspaces.length, 3);
   });
 
+// Each listing runs several commands of each tool.
+for (const tool of tools)
+  test(`In ${tool}, a reviewer lists the agents once more to share, and not to find out that it cannot`, async (t) => {
+    const counts: Record<string, number> = {};
+    for (const how of ["never shares", "cannot share", "shares"])
+      await t.test(how, async (t) => {
+        const job = how === "never shares" ? "tester" : "reviewer";
+        const w = await team(t, [job], tool);
+        const request = await w.launch();
+        await opened(w, request);
+        if (how === "cannot share")
+          writeFileSync(join(treeOf(w, request), "new.txt"), "new");
+        counts[how] = 0;
+        const [listed] = w.services.orchestrators;
+        const { inventory } = listed;
+        listed.inventory = () => {
+          counts[how]++;
+          return inventory();
+        };
+        await w.observe();
+        assert.equal(w.state.started.length, 2);
+        const { worktreeId } = await placeOf(w, request);
+        assert.equal(!!worktreeId, how === "shares");
+      });
+    const never = counts["never shares"];
+    assert.deepEqual(
+      [counts["cannot share"] - never, counts.shares - never],
+      [0, 1],
+    );
+  });
+
 test("A reviewer that runs code gets a new worktree, and the others share", async (t) => {
   const w = await team(t, ["tester", "reviewer"]);
   const request = await w.reviewing();
