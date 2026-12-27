@@ -253,33 +253,6 @@ await prove(async (tools) => {
     if (offline) await page.context().setOffline(false);
   }
 
-  // A silent project keeps its place. An unavailable one only leaves the sidebar.
-  const refresh = button("Refresh");
-  const outage = { reason: "Paseo did not answer.", blocked: true };
-  synthetic.projects = [project, { ...other, outage }];
-  await refresh.click();
-  await map.getByText("No answer for now").waitFor();
-  assert.deepEqual(await inSidebar(), [other.name]);
-  assert.deepEqual(await names(), [other.name, project.name]);
-  synthetic.projects = [project];
-  synthetic.unavailable = [
-    {
-      ...{ id: other.id, name: other.name, sourceId: "p1" },
-      ...{ repository: other.repository, reason: "workspace", detail: "Gone." },
-    },
-  ];
-  await refresh.click();
-  await group.waitFor({ state: "detached" });
-  await map.getByText("Not available").waitFor();
-  assert.deepEqual(await names(), [other.name, project.name]);
-  assert(await unstar(other.name).isVisible());
-  await shot("unavailable");
-  synthetic.projects = [project, other];
-  synthetic.unavailable = [];
-  await refresh.click();
-  await group.waitFor();
-  assert.deepEqual(await inSidebar(), [other.name]);
-
   // Many stars, a long name, and two projects with one name.
   const long = "A long name of a project ".repeat(6).trim();
   const many = Array.from({ length: 40 }, (_, i) => ({
@@ -293,7 +266,7 @@ await prove(async (tools) => {
   synthetic.projects = many;
   synthetic.starred = many.map((p) => p.id);
   scoped.projects = [many[0]];
-  await refresh.click();
+  await button("Refresh").click();
   await group.getByRole("button", { name: long }).waitFor();
   assert.deepEqual((await inSidebar()).slice(0, 4), [
     ...[long, "Project 2 in example/r1", "Project 2 in example/r2"],

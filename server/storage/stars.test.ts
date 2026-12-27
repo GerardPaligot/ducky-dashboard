@@ -66,3 +66,15 @@ test("A star of an unknown project, or an incomplete request, changes nothing", 
   }
   assert.deepEqual(await starred(w), [projectId]);
 });
+
+test("A star that the database refuses is reported as a star", async (t) => {
+  const w = await world(t);
+  w.sql(
+    "CREATE TRIGGER refuse BEFORE INSERT ON stars BEGIN SELECT RAISE(ABORT, 'private'); END",
+  );
+  const request = { projectId: w.project.id, starred: true };
+  const answer = await w.post("stars", request);
+  assert.equal(answer.status, 502);
+  assert.equal(answer.body.error, "The star was not saved. Try again.");
+  assert.deepEqual(await starred(w), []);
+});
