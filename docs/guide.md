@@ -104,7 +104,9 @@ Try the [sample project](http://127.0.0.1:4179/?demo#projects/browser), or the o
 - When something is wrong, a short line takes the place of **GitHub** or **Asana**, for example **No answer for now**. Open the project to read the whole reason. For a folder without tasks, open the menu **⋯** of its card. When a project is not available, **Choose tasks** in this menu links its tasks again.
 - When no agent tool has the folder any more, the card says **No agent tool has it**. Choose **⋯**, then **Add it again**.
 
-To take a project out of Ducky, choose **⋯** on its card, then **Remove from Ducky**, and confirm. This removes its folder, so all the projects of the folder leave. The confirmation names them. Their running agents continue, but Ducky does not show them any more. Their planned agents and workflows do not start any more. The folder, Paseo, Orca and GitHub do not change. Add the folder again to get its links, bots, workflow and history back. The PRs of the followed repository and Android vitals stay in Ducky without any project.
+Select the star on a card, or beside the name of a project on its page, to keep that project close. It is then under **Starred** in the sidebar, on all your devices, and its card comes first in **Projects**.
+
+To take a project out of Ducky, choose **⋯** on its card, then **Remove from Ducky**, and confirm. This removes its folder, so all the projects of the folder leave. The confirmation names them. Their running agents continue, but Ducky does not show them any more. Their planned agents and workflows do not start any more. The folder, Paseo, Orca and GitHub do not change. Add the folder again to get its links, bots, workflow and history back, but not its stars. The PRs of the followed repository and Android vitals stay in Ducky without any project.
 
 ## See what needs you
 

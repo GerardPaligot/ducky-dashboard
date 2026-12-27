@@ -77,22 +77,38 @@ function cardsOf(
   ];
 }
 
-// The projects, then the folders without linked tasks.
+// The starred projects, the others, then the folders without linked tasks.
 export function projectCards({
   sources = [],
+  starred = [],
   ...links
-}: Links & Pick<Snapshot, "sources">): ProjectCard[] {
+}: Links & Pick<Snapshot, "sources" | "starred">): ProjectCard[] {
   const cards = sources.flatMap((source) => cardsOf(source, links));
   const sameName = (a: ProjectCard) =>
     cards.filter((b) => a.name.toLowerCase() === b.name.toLowerCase());
+  const isStarred = (card: ProjectCard) =>
+    card.hasPage && starred.includes(card.id);
   return [
-    ...cards.filter((c) => c.hasPage),
+    ...cards.filter(isStarred),
+    ...cards.filter((c) => c.hasPage && !isStarred(c)),
     ...cards.filter((c) => !c.hasPage),
   ].map((card) => ({
     ...card,
     repository: sameName(card).length > 1 ? card.repository : undefined,
   }));
 }
+
+// Those of the sidebar, in the order of the cards. An unavailable one has nothing to
+// open.
+export const starredProjects = (data: Parameters<typeof projectCards>[0]) =>
+  projectCards(data).filter(
+    ({ id }) =>
+      data.starred?.includes(id) && data.projects?.some((p) => p.id === id),
+  );
+
+// Tells it from another project with the same name.
+export const fullName = ({ name, repository }: ProjectCard) =>
+  repository ? `${name} in ${repository}` : name;
 
 // The first letter or digit, without what comes before it, such as a sign or an emoji.
 export const letterOf = (name: string) =>

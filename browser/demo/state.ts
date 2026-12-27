@@ -46,6 +46,7 @@ let data: Snapshot = {
   prs: [...prs, ...recipes.prs, ...planned.prs, ...plants.prs, ...checked.prs],
   roadmaps: plants.roadmaps,
   sources: [...sources, recipes.source, plants.source],
+  starred: ["notes"],
   suggestions,
   tasks: [
     ...tasks,

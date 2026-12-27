@@ -12,6 +12,7 @@ export const projects: Routes = ({
   projectView,
   projects,
   services,
+  stars,
 }) => {
   let writing = false;
   const exclusive =
@@ -72,7 +73,11 @@ export const projects: Routes = ({
       answer: exclusive(async ({ value }) => {
         const parsed = projectRemoval.safeParse(value);
         if (!parsed.success) return refuse(400, "Choose a project.");
-        projects.disable(parsed.data.sourceId);
+        const { sourceId } = parsed.data;
+        const leaving = projects.all().filter((p) => p.sourceId === sourceId);
+        // First, so that after a crash the owner can remove the project again.
+        stars.remove(leaving.map((p) => p.id));
+        projects.disable(sourceId);
         return ok();
       }),
     },

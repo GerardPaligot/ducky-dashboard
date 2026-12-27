@@ -74,6 +74,8 @@ export const snapshot = z.object({
   // The plans of the leads. Only the overview has them.
   roadmaps: z.array(shownRoadmap).optional(),
   sources: z.array(sourceProject).optional(),
+  // The IDs of the starred projects. One can be unavailable. Only the overview has them.
+  starred: z.array(text).optional(),
   // What a new bot starts with. Only the overview has them.
   suggestions: z.array(suggestion).optional(),
   // How old this result is, in milliseconds, and whether a new one is on its way.

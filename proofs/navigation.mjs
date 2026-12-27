@@ -32,7 +32,8 @@ await proveDemo(async (demo) => {
     "Settings",
     "Updates",
   ];
-  assert.deepEqual(await names(nav), pages);
+  // The starred project of the demo is below the page of the projects.
+  assert.deepEqual(await names(nav), pages.toSpliced(2, 0, "notes"));
   // The first page after the title of its group.
   assert.equal(
     await nav
