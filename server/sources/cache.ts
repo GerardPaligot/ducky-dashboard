@@ -102,6 +102,12 @@ export function cached<T>(
       last = undefined;
       outdated = true;
     },
+    // Forgets, and gives the older answer that stands for a failure.
+    replace(value: T) {
+      last = undefined;
+      outdated = true;
+      good = { value, readAt: Date.now() };
+    },
   });
 }
 
@@ -123,7 +129,13 @@ export function byKey<T>(
   return Object.assign((key: string, late?: Late) => entry(key)(late), {
     due: (key: string) => entries.get(key)?.due() ?? true,
     peek: (key: string) => entries.get(key)?.peek(),
+    replace: (key: string, value: T) => entry(key).replace(value),
     // GitHub names ignore case.
+    last(key: string) {
+      for (const [known, get] of entries)
+        if (known.toLowerCase() === key.toLowerCase() && get.peek())
+          return get.peek();
+    },
     forget(key: string) {
       for (const [known, get] of entries)
         if (known.toLowerCase() === key.toLowerCase()) get.forget();

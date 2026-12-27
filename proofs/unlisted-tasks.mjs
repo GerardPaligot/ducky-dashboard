@@ -73,8 +73,10 @@ const proveOn = (size) =>
         }),
       ],
     ]);
+    const asked = [];
     await page.route("**/api/projects/*/tasks/*", (route) => {
       const id = decodeURIComponent(route.request().url().split("/").at(-1));
+      asked.push(id);
       return route.fulfill(alone.get(id)());
     });
     await page.route("**/api/merge**", (route) => {
@@ -160,6 +162,16 @@ const proveOn = (size) =>
     await dialog.getByText("Completed", { exact: true }).waitFor();
     await dialog.getByText("Agent of the old task").first().waitFor();
     await show("old");
+
+    // It also gets a new agent.
+    await dialog.getByRole("button", { name: "New agent" }).click();
+    await later(button("Start Builder"));
+    assert.equal(await dialog.getByText(/not in the project/).count(), 0);
+    await button("Start Builder").click({ trial: true });
+    await show("old-start");
+    await go(old);
+    await page.reload();
+    await heading("Old task").waitFor();
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "hidden" });
     await map.getByText(other.title).first().waitFor();
@@ -172,6 +184,9 @@ const proveOn = (size) =>
     await go("example/android#98");
     await heading("Task unavailable").waitFor();
     await dialog.getByText(gone).waitFor();
+    // The page does not ask again, because each time costs a call to GitHub.
+    await page.clock.runFor(200000);
+    assert.equal(asked.filter((id) => id === "example/android#98").length, 1);
     await show("gone");
     await button("Back to the project").click();
     await dialog.waitFor({ state: "hidden" });

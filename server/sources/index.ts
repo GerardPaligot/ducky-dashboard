@@ -30,6 +30,7 @@ import {
   checkTask,
   gid,
   inMeta,
+  isHidden,
   isMine as isMyTask,
   isMissing,
   namedResource,
@@ -44,6 +45,7 @@ import {
   type Listed,
 } from "./asana.ts";
 import { type Git } from "../git.ts";
+import { Refusal } from "../refusal.ts";
 import { createBranches } from "./branches.ts";
 import { atMost, byKey, cached, quietly, type Late } from "./cache.ts";
 import { createFindings, readThreads } from "./findings.ts";
@@ -390,6 +392,8 @@ export function createSources(
   async function readTaskDetail(
     id: string,
     repository?: string,
+    // Where to look for a task that the list of its project does not hold.
+    source?: TaskSource,
   ): Promise<Task> {
     const home = issueRepository(id);
     if (home) {
@@ -405,6 +409,11 @@ export function createSources(
     }
     const row = await fetchTask(id, await workspace(), taskFields);
     if (!row) throw new UnknownAsanaSource();
+    if (source?.tracker === "asana" && (await isHidden(read, row, source)))
+      throw new Refusal(
+        404,
+        "This task is in the Meta section, which Ducky does not show.",
+      );
     return toTask(row, repository);
   }
   async function readOpenPR(
@@ -870,7 +879,7 @@ export function createSources(
   }
 
   // After a merge, the next read shows what it changed.
-  function settleMerge(url: string, closes: string[]) {
+  function settleMerge(url: string, closes: { id: string; open: boolean }[]) {
     const repository = repositoryOf(url)!;
     merged.add(url.toLowerCase());
     personalPRs.forget(repository);
@@ -882,10 +891,21 @@ export function createSources(
       key.startsWith(repository.toLowerCase() + "#"),
     );
     branches.forgetBranches(repository);
-    for (const id of closes) {
-      closing.set(id, Date.now());
-      issueLists.forget(issueRepository(id)!);
-      linked.forget(id);
+    for (const { id, open } of closes) {
+      const home = issueRepository(id)!;
+      const row = issueLists
+        .last(home)
+        ?.rows.find((r) => issueReferences(r.url)[0] === id);
+      // One that was closed before can be too old for every list, so nothing would
+      // end the wait.
+      if (open || row?.state === "OPEN") closing.set(id, Date.now());
+      issueLists.forget(home);
+      // It stays as it was if GitHub does not answer when it is read alone.
+      if (row)
+        linked.replace(id, {
+          task: { ...toIssueTask(row, home, me.peek()), linkedOnly: true },
+        });
+      else linked.forget(id);
     }
   }
 

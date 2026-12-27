@@ -4,7 +4,7 @@ import { snapshot, type Snapshot } from "../../shared/schema/snapshot.ts";
 import { planItem } from "../../shared/plans.ts";
 import { client } from "./client.ts";
 import { read, readSnapshot, Refused, Unreachable } from "./connection.ts";
-import { useTask } from "./task.ts";
+import { isGone, useTask } from "./task.ts";
 import {
   agentEntry,
   busyTasks,
@@ -70,8 +70,7 @@ function whyMissing(noProject: boolean, error: Error | null) {
   if (noProject) return { title: "Project unavailable" };
   const refused = error instanceof Refused ? error : undefined;
   return {
-    title:
-      refused?.status === 404 ? "Task unavailable" : "Could not read this task",
+    title: isGone(error) ? "Task unavailable" : "Could not read this task",
     reason: refused?.message ?? "Ducky did not answer.",
   };
 }
@@ -119,11 +118,13 @@ export function useSnapshots(projectId?: string, taskId?: string) {
     ? (project && !detail.isError && detail.data) || empty
     : data;
   const own = listed.tasks.find((t) => t.id === taskId && !t.linkedOnly);
-  const info = useTask(project, taskId);
-  const gone = info.error instanceof Refused && info.error.status === 404;
+  const info = useTask(project, taskId, !!own);
   // The lists do not hold every task of a project, and this one was read alone. Its
   // agents come with the lists.
-  const alone = own || gone || !detail.isSuccess ? undefined : info.data?.task;
+  const alone =
+    own || isGone(info.error) || !detail.isSuccess
+      ? undefined
+      : info.data?.task;
   const task = own ?? alone;
   const isHere = (item: { projectId: string; taskId: string }) =>
     !projectId ||

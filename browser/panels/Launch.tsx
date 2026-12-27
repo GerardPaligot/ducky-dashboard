@@ -31,6 +31,12 @@ function Launch(draft: Draft) {
     ? challenge.design.projectId !== ducky.projectId
     : !!source && ducky.locate(source).elsewhere;
   const here = elsewhere ? undefined : ducky.project;
+  const { task: opened } = ducky;
+  // The lists do not hold every task that the page can open.
+  const listed =
+    opened && !ducky.tasks.some((t) => t.id === opened.id)
+      ? [...ducky.tasks, opened]
+      : ducky.tasks;
   const about = challenge ? designEntry(challenge.design) : source;
   // Kept with the form, so a failed poll cannot remove it and its launch ID.
   const [project] = useState(here ?? (about && projectFor(about, data)));
@@ -48,7 +54,7 @@ function Launch(draft: Draft) {
           : sendLaunch(request),
     onSuccess(launched, { request, build }) {
       finish();
-      const task = here && ducky.tasks.find((t) => t.id === request.taskId);
+      const task = here && listed.find((t) => t.id === request.taskId);
       if (!gone.current) {
         if (challenge) finishOn(designEntry(challenge.design));
         else if (task) open(taskEntry(task));
@@ -73,9 +79,7 @@ function Launch(draft: Draft) {
   const { error, variables } = launching;
   const sent = variables?.request;
   const view = elsewhere ? data : ducky.shown;
-  const tasks = here
-    ? ducky.tasks
-    : data.tasks.filter((t) => inProject(t, project));
+  const tasks = here ? listed : data.tasks.filter((t) => inProject(t, project));
   // The overview does not list the task of each design.
   const asked = challenge && {
     ...{ id: challenge.design.taskId, title: challenge.design.title, url: "" },
