@@ -61,7 +61,7 @@ Paseo does not tell whether a Codex account is signed out, and neither does Orca
 
 ## Choose projects
 
-A project is in Ducky because you added its folder. Paseo and Orca keep their own projects, and an agent needs the folder in one of them. **Projects** has the whole list. A project that is only in Paseo or Orca is not in it, and Ducky does not show its agents.
+A project is in Ducky because you added its folder. Paseo and Orca keep their own projects, and an agent needs the folder in one of them. **Projects** has [a card for each one](#find-a-project). A project that is only in Paseo or Orca is not in it, and Ducky does not show its agents.
 
 1. Open [Projects](http://127.0.0.1:4179/#projects) and choose **Add project**. This works in the same way on your Mac and on a paired device.
 2. Choose the folder. The list starts in the folder that holds most of your projects, or in your home folder.
@@ -73,7 +73,7 @@ A project is in Ducky because you added its folder. Paseo and Orca keep their ow
    - If macOS does not let Ducky read a folder, allow it on your Mac in **System Settings**, under **Privacy & Security**, then **Files and Folders**. The other folders still work.
 3. Check the summary. Choose **Change** on a line to choose something else.
    - **Agent tool**. If Paseo or Orca already has the folder, Ducky uses it and adds the folder to no other tool. If none has it, Ducky adds it to your default orchestrator, or to the other one when the default is not available. Under **Change**, you can take Paseo, Orca or both. Paseo projects need unique names, because Paseo reports only the project name of a workspace. Ducky does not add a second project with the same name there.
-   - **Tasks**. Ducky suggests Asana for DuckDuckGo repositories and GitHub Issues for others. You can also choose **No tasks for now**, then **Choose tasks** later in the list.
+   - **Tasks**. Ducky suggests Asana for DuckDuckGo repositories and GitHub Issues for others. You can also choose **No tasks for now**, then **Choose tasks** later on its card.
      - **Asana**. Search projects by name or paste an Asana project or task ID or URL. Select the result labeled **Project** or **Parent task**. A link containing both a project and a task selects the task.
      - **GitHub Issues**. The tasks are the issues of the project's own repository. Turn Issues on in the repository's settings on GitHub first. Everyone who can see the repository can read its issues, so keep private notes out of the issues of a public one.
    - **Workspace**. It is the main checkout. Ducky asks for another one only when the main checkout already has other tasks. Under **Change**, you can also use an existing workspace. **Create worktree** creates a visible worktree from `origin/HEAD` with the chosen tool, which may run the setup commands of the repository. Check them first.
@@ -81,8 +81,6 @@ A project is in Ducky because you added its folder. Paseo and Orca keep their ow
 5. To link more tasks to a project, choose **Add project** and its folder again. The form shows the tasks that are already linked.
 6. Select the project. Open **Attention** to see agents in its workspace and pull requests linked to its tasks. The **Tasks** or **Subtasks** tab shows the hierarchy under the linked project or parent task, or the issues of the repository with their sub-issues. In Asana, Ducky skips section headings and work in the **Meta** section.
 7. Use **All** to see open and completed work together. Use the chevrons to collapse or expand subtasks. **Open** and **Completed** show matching tasks with their parent names, even when the parent has a different status. Select a task to inspect its parent, subtasks, agents and pull requests.
-
-To take a project out of the list, choose **Remove from Ducky** and confirm. Its running agents continue, but Ducky does not show them any more. Its planned agents and workflows do not start any more. The folder, Paseo, Orca and GitHub do not change. Add the folder again to get its links, bots, workflow and history back. The PRs of the followed repository and Android vitals stay in Ducky without any project.
 
 Ducky checks for links among the 50 latest open PRs in that repository. Asana tasks refresh after five minutes, issues and PRs after one minute. Opening a task checks up to four additional PR links. Choose **Open Asana** or **Open GitHub** to read the description.
 
@@ -96,7 +94,17 @@ An open task says **Ready** or **Blocked by 1 task** in the lists, in its panel 
 
 Ducky stores the list of projects and their links in `~/.ducky/projects.sqlite`. The first start after an upgrade copies an older database to `projects.sqlite.before-orca`, then replaces Paseo ids with checkout paths. The first start with GitHub Issues copies it to `projects.sqlite.before-github` and keeps every project on Asana. An older Ducky cannot read the new database, so restore that copy if you go back. Override the path with `DUCKY_DB` or change the loopback port with `DUCKY_PORT`. Removing a project keeps its links. If its repository is renamed or its workspace is archived, link the same tasks again to restore it. Each Asana project, parent task or repository's issues can have one workspace per project, and each workspace can have one link.
 
-Try the [sample project](http://127.0.0.1:4179/?demo#projects/browser), or the one that uses [GitHub Issues](http://127.0.0.1:4179/?demo#projects/notes). To try a parent task, choose **Add project** in the [demo](http://127.0.0.1:4179/?demo#projects), then **android**. Under **Tasks**, select **Asana** and enter `9001`. Then choose **Change** under **Workspace**, select **Use existing workspace** and choose **Privacy**. To try a folder that no agent tool has, choose **garden**. Demo choices reset on reload.
+Try the [sample project](http://127.0.0.1:4179/?demo#projects/browser), or the one that uses [GitHub Issues](http://127.0.0.1:4179/?demo#projects/notes). To try a parent task, choose **Add project** in the [demo](http://127.0.0.1:4179/?demo#projects), then **android**. Under **Tasks**, select **Asana** and enter `9001`. Then choose **Change** under **Workspace**, select **Use existing workspace** and choose **Privacy**. To try a folder that no agent tool has, choose **garden**. The demo also has a repository with two projects, a folder without tasks and one that no agent tool has. Demo choices reset on reload.
+
+### Find a project
+
+**Projects** has one card for each linked project. It shows the first letter or digit of the name, the name, and **GitHub** or **Asana**. Select the card to open the project. The color of the letter never changes, and has no meaning. Two projects of one repository have two cards. When two cards have the same name, they also show their repository.
+
+- A folder that you added without tasks comes after the projects. Its card has a dashed border. Select it to choose the tasks.
+- When something is wrong, a short line takes the place of **GitHub** or **Asana**, for example **No answer for now**. Open the project to read the whole reason. For a folder without tasks, open the menu **⋯** of its card. When a project is not available, **Choose tasks** in this menu links its tasks again.
+- When no agent tool has the folder any more, the card says **No agent tool has it**. Choose **⋯**, then **Add it again**.
+
+To take a project out of Ducky, choose **⋯** on its card, then **Remove from Ducky**, and confirm. This removes its folder, so all the projects of the folder leave. The confirmation names them. Their running agents continue, but Ducky does not show them any more. Their planned agents and workflows do not start any more. The folder, Paseo, Orca and GitHub do not change. Add the folder again to get its links, bots, workflow and history back. The PRs of the followed repository and Android vitals stay in Ducky without any project.
 
 ## See what needs you
 

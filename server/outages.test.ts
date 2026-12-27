@@ -575,7 +575,10 @@ describe("Outages", { concurrency: 5 }, () => {
       assert.ok(!data.projects?.some((p) => p.id === w.ids[name]));
       const page = await w.get("projects/" + w.ids[name]);
       assert.equal(page.status, 404);
-      return data.unavailable?.find((p) => p.id === w.ids[name])?.reason;
+      const gone = data.unavailable?.find((p) => p.id === w.ids[name]);
+      // The linked one, whatever Git says now.
+      assert.equal(gone?.repository, "example/" + name);
+      return gone.reason;
     };
     w.state.ambiguous = "orca";
     assert.equal(await reasonOf("orca"), "name");

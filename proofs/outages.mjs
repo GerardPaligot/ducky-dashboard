@@ -2,6 +2,21 @@ import assert from "node:assert/strict";
 import { prove, proveDemo } from "./lib/demo.mjs";
 import { answerProject } from "./lib/server.mjs";
 
+// The most lines that the problem of a card takes.
+const tallest = async (map) => {
+  const problems = map.locator(".project-card > button .waiting");
+  assert((await problems.count()) > 0);
+  return problems.evaluateAll((all) =>
+    Math.max(
+      ...all.map((el) =>
+        Math.round(
+          el.clientHeight / parseFloat(getComputedStyle(el).lineHeight),
+        ),
+      ),
+    ),
+  );
+};
+
 // A project whose tool does not answer stays, says so, and starts nothing.
 await proveDemo(async (demo) => {
   const { map, nav, dialog, button, shot, tabs, rows } = demo;
@@ -9,7 +24,7 @@ await proveDemo(async (demo) => {
   const count = nav.getByRole("button", { name: "Projects" }).locator("code");
   const before = await count.innerText();
   await button("Projects").click();
-  await map.locator(".project-list").filter({ hasText: "notes" }).click();
+  await map.locator(".project-card").filter({ hasText: "notes" }).click();
   await button("Simulate: Paseo does not answer").click();
   const notice = map
     .getByRole("status")
@@ -39,10 +54,15 @@ await proveDemo(async (demo) => {
   await shot("task");
   await dialog.getByRole("button", { name: "Close" }).click();
   await button("All projects").click();
-  const row = map.locator(".project-list");
+  const row = map.locator(".project-card");
   assert.equal(await row.count(), Number(before));
-  await row.filter({ hasText: "Paseo did not answer." }).first().waitFor();
+  await row.filter({ hasText: "No answer for now" }).first().waitFor();
   await shot("list");
+  await narrow();
+  assert(await fits(map));
+  assert.equal(await tallest(map), 1);
+  await shot("list-phone");
+  await wide();
   // Orca also knows this project, so an agent can still start there.
   await row.filter({ hasText: "Browser" }).click();
   await notice.waitFor();
@@ -60,7 +80,8 @@ await proveDemo(async (demo) => {
 
 // The same on the live page, which hears of the end at a refresh, and what it says
 // when a project is certainly not there.
-await prove(async ({ page, base, map, dialog, button, shot }) => {
+await prove(async ({ page, base, map, dialog, button, ...more }) => {
+  const { shot, narrow, wide } = more;
   const { synthetic, scoped, projectId } = await answerProject(page);
   const [project] = synthetic.projects;
   const outage = { reason: "Orca did not answer.", blocked: true };
@@ -110,6 +131,7 @@ await prove(async ({ page, base, map, dialog, button, shot }) => {
       ? [
           {
             ...{ id: projectId, name: project.name, sourceId: "p1" },
+            repository: project.repository,
             ...{ reason, detail: text },
           },
         ]
@@ -125,19 +147,47 @@ await prove(async ({ page, base, map, dialog, button, shot }) => {
 
   // The list says why a link is not there, and why a tool shows nothing.
   await button("All projects").click();
-  const listed = map.getByRole("region", { name: "Android" });
-  await listed.getByText("Orca did not answer. Trying again.").waitFor();
+  synthetic.unavailable = [];
+  const reason =
+    "Paseo and Orca did not answer. Git could not read the GitHub address of this project.";
+  const unread = { ...outage, reason };
+  const folder = { ...source, orchestrators: [], outage: unread };
+  synthetic.projects = [{ ...project, outage: unread }];
+  synthetic.sources = [folder, { ...folder, id: "p2", name: "Empty" }];
+  await button("Refresh").click();
+  const actions = (name) => button("Actions for " + name);
+  const menu = map.locator(".menu");
+  await actions("Empty").waitFor();
+  // The card stays short on every screen, and the menu says everything.
+  assert.equal(await tallest(map), 1);
+  await narrow();
+  assert.equal(await tallest(map), 1);
+  await actions("Empty").click();
+  await menu.getByText(reason + " Trying again.").waitFor();
+  await shot("long-reason-phone");
+  await page.keyboard.press("Escape");
+  await menu.waitFor({ state: "hidden" });
+  await wide();
+  synthetic.projects = [];
   synthetic.sources = [source];
   synthetic.unavailable = [
     {
       ...{ id: projectId, name: project.name, sourceId: "p1" },
+      repository: project.repository,
       ...{ reason: "workspace", detail: "The workspace is gone." },
     },
   ];
   await button("Refresh").click();
-  await listed.getByText("The workspace is gone.").waitFor();
-  await listed.getByRole("button", { name: "Choose tasks" }).waitFor();
+  await map.getByText("Not available", { exact: true }).waitFor();
   await shot("unavailable");
+  // Its tasks can go to another workspace, from its menu.
+  await actions(project.name).click();
+  await menu.getByRole("button", { name: "Choose tasks" }).waitFor();
+  await page.keyboard.press("Escape");
+  await menu.waitFor({ state: "hidden" });
+  // Its page tells the whole reason.
+  await map.getByText(project.name, { exact: true }).click();
+  await map.getByText("The workspace is gone.").waitFor();
 
   // A run without a project needs the followed one, unless a tool only is silent.
   const start = button("Investigate with dstack");

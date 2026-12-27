@@ -1,9 +1,101 @@
-.project-list {
-  grid-template-columns: 16px minmax(0, 1.3fr) minmax(0, 1fr) auto 16px;
-  min-height: 54px;
+.project-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 12px;
+  margin-top: 16px;
 }
-.project-list > svg:first-child {
+.project-card {
+  position: relative;
+  display: grid;
+  min-width: 0;
+}
+.project-card > button:first-child {
+  flex-direction: column;
+  align-items: start;
+  gap: 6px;
+  min-width: 0;
+  min-height: 136px;
+  padding: 14px;
+  border: 1px solid var(--stroke);
+  border-radius: 8px;
+  background: var(--card);
+}
+.project-card > button:first-child:hover {
+  border-color: var(--dim);
+  background: var(--hover);
+}
+.project-card.unlinked > button:first-child {
+  border-style: dashed;
+  background: none;
+}
+.project-card b {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  max-width: 100%;
+  margin-top: 6px;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 560;
+  overflow-wrap: anywhere;
+}
+.project-card small {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  color: var(--tone, var(--dim));
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.project-card small.choose {
   color: var(--accent);
+}
+.project-card small svg {
+  width: 14px;
+  height: 14px;
+}
+.project-card .more {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  color: var(--dim);
+}
+.project-card .more:hover,
+.project-card .more[aria-expanded="true"] {
+  color: var(--text);
+  background: var(--stroke);
+}
+/* As wide as its card, so it stays on the screen of a phone. */
+.project-card .menu {
+  inset: 48px 8px auto;
+  min-width: 0;
+}
+.menu .waiting {
+  padding: 6px 10px;
+  font-size: 12px;
+}
+.project-icon {
+  --picture: oklch(var(--picture-light) var(--picture-chroma) var(--hue));
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: color-mix(in oklab, var(--picture) 14%, var(--card));
+  color: color-mix(in oklab, var(--picture) 80%, var(--text));
+  font-size: 18px;
+  font-weight: 650;
+}
+.leaving {
+  padding-left: 18px;
+  color: var(--text);
+  list-style: disc;
 }
 .catalog {
   max-height: 30vh;
@@ -52,10 +144,15 @@
   border-bottom-color: var(--accent);
 }
 @media (max-width: 670px) {
-  .project-list {
-    grid-template-columns: 16px minmax(0, 1fr) auto 16px;
+  .project-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
   }
-  .project-list > span {
+  .project-card > button:first-child {
+    padding: 12px;
+  }
+  /* The problem then fits on one line. */
+  .project-card .waiting svg {
     display: none;
   }
   .project-tabs {
@@ -68,33 +165,6 @@
   .project-meta {
     gap: 4px;
   }
-}
-.source > span {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.source .textbtn {
-  flex-shrink: 0;
-  margin-left: auto;
-}
-.source-note {
-  grid-template-columns: 16px minmax(0, 1fr) auto;
-  align-items: center;
-  min-height: 54px;
-}
-.source-note > div {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-.source-note small {
-  display: block;
-  color: var(--tone, var(--dim));
-  font-size: 12px;
-  margin-top: 3px;
-}
-.source-note + .row,
-.row + .source-note {
-  border-top: 1px solid var(--stroke);
 }
 .popup .place {
   border: 0;

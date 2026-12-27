@@ -997,12 +997,13 @@ await prove(async (tools) => {
     server.workflows = { saved: [], runs: [{ ...stopped, state }] };
     await page.goto("about:blank");
     await page.goto(base + "/#projects");
-    await map.getByText("Git gave no address.").waitFor();
+    await map.getByText("Not available", { exact: true }).waitFor();
   };
   server.unavailable = [
     {
       ...{ id, name: "Backlog", sourceId: root },
       ...{ reason: "repository", detail: "Git gave no address." },
+      repository: "example/app",
     },
   ];
   const at = "2026-01-01T00:05:00.000Z";
@@ -1041,7 +1042,7 @@ await prove(async (tools) => {
   Object.assign(server, known);
   await page.goto("about:blank");
   await page.goto(base + "/#projects");
-  await map.locator(".project-list").getByText("Backlog").first().waitFor();
+  await map.locator(".project-card").getByText("Backlog").first().waitFor();
   assert.equal(await listed.count(), 0);
   const attention = async (state) => {
     server.workflows = { saved: [], runs: [{ ...stopped, state }] };

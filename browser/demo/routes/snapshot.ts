@@ -121,8 +121,8 @@ function overview(): Snapshot {
     projects,
     unavailable: data.projects
       ?.filter((p) => !inDucky(p.sourceId))
-      .map(({ id, name, sourceId }) => ({
-        ...{ id, name, sourceId },
+      .map(({ id, name, repository, sourceId }) => ({
+        ...{ id, name, repository, sourceId },
         reason: "removed" as const,
         detail: Object.values(whyUnavailable("removed")).join(" "),
       })),
