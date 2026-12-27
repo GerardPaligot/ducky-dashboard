@@ -545,7 +545,7 @@ await prove(async (proof) => {
   await atWork.getByText("11 of 42 done · 1 needs you").waitFor();
   await atWork
     .getByText(
-      "26 steps wait until you merge a pull request. Only you can merge.",
+      "26 steps wait until you merge 29 pull requests. Only you can merge.",
     )
     .waitFor();
   const fold = foldOf(atWork);

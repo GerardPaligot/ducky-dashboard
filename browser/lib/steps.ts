@@ -100,19 +100,23 @@ export function overNote(over: ShownStep[]) {
 // The steps that wait for a merge, and who does it. `byDucky` when the project lets
 // Ducky merge after the final check.
 export function mergeNote(steps: ShownStep[], names: Names, byDucky = false) {
+  // A step still names what it waited for once that is merged.
+  const over = new Set(steps.filter((s) => isOver(s.state)).map((s) => s.key));
   const waiting = steps.filter(
     (s) =>
       !hasStarted(s.state) &&
-      !isOver(s.state) &&
-      s.after.some((a) => a.until === "merged"),
+      !over.has(s.key) &&
+      s.after.some((a) => a.until === "merged" && !over.has(a.step)),
   );
   if (!waiting.length) return;
   const merged = mergesFirst(waiting);
   const own = steps.map((s) => s.key).filter((key) => merged.has(key));
-  const first = [...new Set([...own, ...merged])].map(names);
+  const first = [...new Set([...own, ...merged])]
+    .filter((key) => !over.has(key))
+    .map(names);
   const pull =
     first.length > nameLimit
-      ? "a pull request"
+      ? `${first.length} pull requests`
       : `the pull request of ${listed(first)}`;
   const subject = listed(shortened(waiting.map((s) => names(s.key))));
   const waits = `${subject[0].toUpperCase()}${subject.slice(1)} ${waiting.length > 1 ? "wait" : "waits"}`;

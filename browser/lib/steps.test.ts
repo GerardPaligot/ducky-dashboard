@@ -129,15 +129,31 @@ test("a long plan is summed up with numbers", () => {
   const long = chain(30);
   assert.equal(
     mergeNote(long, namesOf(long)),
-    "29 steps wait until you merge a pull request. Only you can merge.",
+    "29 steps wait until you merge 29 pull requests. Only you can merge.",
   );
   assert.equal(
     mergeNote(long, namesOf(long), true),
-    "29 steps wait for the merge of a pull request. Ducky merges after the final check, or asks you.",
+    "29 steps wait for the merge of 29 pull requests. Ducky merges after the final check, or asks you.",
   );
   assert.equal(
     approvalProblem(roadmap(long), namesOf(long)),
     "Change or remove 30 steps first. The reason is above.",
+  );
+  const many = [
+    ...["a", "b", "c", "d", "e", "f"].map((key) => step(key)),
+    step("g", { after: ["a", "b", "c", "d", "e", "f"].map(merged) }),
+  ];
+  assert.equal(
+    mergeNote(many, namesOf(many)),
+    "Step 7 waits until you merge 6 pull requests. Only you can merge.",
+  );
+  // What is merged already does not count.
+  const some = many.map((s, i) =>
+    i < 4 ? { ...s, state: { kind: "done" as const } } : s,
+  );
+  assert.equal(
+    mergeNote(some, namesOf(some)),
+    "Step 7 waits until you merge the pull request of step 5 and step 6. Only you can merge.",
   );
   // The few pull requests to merge first keep their names.
   const wide = [

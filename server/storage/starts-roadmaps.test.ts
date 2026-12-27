@@ -146,6 +146,12 @@ test("Only a step that waits for more than ten others needs a newer release", as
   await l.ok("limits", { type: "mac", running: "none" });
   const { format } = stored(l);
   assert.ok(format < 12);
+  // Each of these waits for one other, whichever steps the owner leaves out.
+  const chain = numbers(1, 30).map((n) =>
+    step(n, { after: n > 1 ? ends(n - 1, n - 1) : [] }),
+  );
+  assert.equal((await l.propose(chain)).status, 200);
+  assert.equal(stored(l).format, format);
   await l.run([
     ...numbers(1, 10).map((n) => step(n)),
     ...numbers(11, 30).map((n) => step(n, { after: ends(1, 10) })),
@@ -156,26 +162,6 @@ test("Only a step that waits for more than ten others needs a newer release", as
     step(12, { after: ends(1, 11) }),
   ]);
   assert.equal(status, 200);
-  assert.equal(stored(l).format, 12);
-});
-
-test("A step that the owner leaves out can make a wait too long for an older release", async (t) => {
-  const l = await leadWorld(t);
-  l.addTasks(14);
-  const { format } = stored(l);
-  await l.run([
-    ...numbers(1, 11).map((n) => step(n)),
-    step(12, { after: ends(1, 6) }),
-    step(13, { after: [...ends(7, 11), ...ends(12, 12)] }),
-  ]);
-  assert.equal(longest(l), 6);
-  l.w.pass(15 * 24 * 60);
-  await l.look();
-  const { id } = (await l.approved())!;
-  const { launchId } = await l.step(12);
-  assert.equal(stored(l).format, format);
-  assert.equal((await l.send({ type: "leave", id, launchId })).status, 200);
-  assert.equal(longest(l), 11);
   assert.equal(stored(l).format, 12);
 });
 
@@ -225,6 +211,9 @@ test("After a restore of an older copy, the steps that the owner left out stay o
     step(12, { after: ends(1, 6) }),
     step(13, { after: [...ends(7, 11), ...ends(12, 12)] }),
   ]);
+  // The older release would accept that step 12 is left out, and could not read the result.
+  assert.equal(longest(l), 6);
+  assert.equal(stored(l).format, 12);
   l.w.pass(15 * 24 * 60);
   await l.look();
   const { id } = (await l.approved())!;
@@ -245,4 +234,35 @@ test("After a restore of an older copy, the steps that the owner left out stay o
     ...{ kind: "stopped", reason: cannotKeep },
   });
   assert.equal(l.started().length, length);
+});
+
+test("After a restore of an older copy, no step that the owner leaves out makes a wait too long", async (t) => {
+  const l = await leadWorld(t);
+  l.addTasks(16);
+  save(l);
+  // Step 14 only gets too many waits once both others are left out.
+  await l.run([
+    ...numbers(1, 12).map((n) => step(n)),
+    step(13, { after: ends(1, 6) }),
+    step(14, { after: [...ends(7, 11), ...ends(15, 15)] }),
+    step(15, { after: [...ends(12, 13)] }),
+    step(16, { after: ends(13, 13) }),
+  ]);
+  assert.equal(longest(l), 6);
+  await goBack(l);
+  await l.look();
+  assert.deepEqual((await l.step(14)).state, {
+    ...{ kind: "stopped", reason: cannotKeep },
+  });
+  for (const n of [13, 15, 16])
+    assert.equal((await l.step(n)).state.kind, "waiting");
+  l.w.pass(15 * 24 * 60);
+  await l.look();
+  const { id } = (await l.approved())!;
+  for (const n of [13, 15]) {
+    const { launchId } = await l.step(n);
+    assert.equal((await l.send({ type: "leave", id, launchId })).status, 200);
+    assert.ok(longest(l) <= 10);
+  }
+  assert.ok(stored(l).format < 12);
 });

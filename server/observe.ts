@@ -28,8 +28,15 @@ export async function observe(ducky: Context) {
       workflows.runs(),
     ]);
   const known = started();
-  // First, so that what it starts or stops is in this refresh. A source that
-  // fails below must not hold it back either.
+  // First, so that a step starts in the check that sees the merge it waits for. It sees
+  // what the workflows do below at the next check.
+  await roadmapEngine
+    .tick()
+    .catch(() =>
+      process.stderr.write("Ducky could not check the plans of the leads.\n"),
+    );
+  // Before the snapshot, so that what it starts or stops is in this refresh. A source
+  // that fails below must not hold it back either.
   await planner
     .tick()
     .catch(() =>
@@ -39,12 +46,6 @@ export async function observe(ducky: Context) {
     .tick()
     .catch(() =>
       process.stderr.write("Ducky could not check the workflows.\n"),
-    );
-  // Last, because it only follows what the others did.
-  await roadmapEngine
-    .tick()
-    .catch(() =>
-      process.stderr.write("Ducky could not check the plans of the leads.\n"),
     );
   // They can wait for days, and pages keep their result meanwhile.
   if (started() !== known) ducky.changed();

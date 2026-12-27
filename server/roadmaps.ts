@@ -878,11 +878,11 @@ export function createRoadmaps(
   }
 
   // The pull request from the branch of a step. Throws when GitHub does not answer.
-  async function pullOf(step: Step, repository: string) {
+  async function pullOf(step: Step, repository: string, fresh?: "fresh") {
     const { requestId } = step.launch;
     const known = step.pull ?? workflows.run(requestId)?.pull;
     const read = (item: string | number) =>
-      services.readOutcomes(repository, [item]).get(item)!;
+      services.readOutcomes(repository, [item], fresh).get(item)!;
     const found = known ? await read(known.number) : [];
     // The agent or the owner can open another one from the same branch.
     if (found.every((p) => p.state === "CLOSED"))
@@ -928,10 +928,21 @@ export function createRoadmaps(
       run?.done?.includes("code") ||
       turn.kind === "done" ||
       undefined;
+    const isAwaited = (until: Until) =>
+      withoutLeft(steps).some(
+        (s) =>
+          !hasStarted(s.state) &&
+          s.after.some((a) => a.step === step.key && a.until === until),
+      );
     let outcome: Awaited<ReturnType<typeof pullOf>>;
     if (finished || step.pull || run?.pull || turn.kind !== "working")
       try {
-        outcome = await pullOf(step, access.project.repository);
+        outcome = await pullOf(
+          step,
+          access.project.repository,
+          // An older answer would start the next step one check later.
+          isAwaited("merged") ? "fresh" : undefined,
+        );
       } catch {
         // The end of its agent is certain, also without GitHub.
         return { finished, pull: step.pull, state: step.state };
@@ -939,12 +950,6 @@ export function createRoadmaps(
     const pull = outcome
       ? { number: outcome.number, url: outcome.url }
       : step.pull;
-    const isAwaited = (until: Until) =>
-      withoutLeft(steps).some(
-        (s) =>
-          !hasStarted(s.state) &&
-          s.after.some((a) => a.step === step.key && a.until === until),
-      );
     const decide = (): StepState => {
       if (outcome?.state === "MERGED") return { kind: "done" };
       if (outcome?.state === "CLOSED")

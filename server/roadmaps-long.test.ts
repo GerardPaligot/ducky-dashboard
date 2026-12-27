@@ -13,6 +13,7 @@ import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { launchBranch } from "../shared/launch.ts";
 import { memory } from "./repositories.fixture.ts";
+import { createOutcomes } from "./sources/outcomes.ts";
 
 const day = 24 * 60;
 
@@ -371,6 +372,54 @@ test("One check asks GitHub and the tracker once for each thing, and nothing for
     merges,
   );
   assert.equal(new Set(asked).size, asked.length);
+});
+
+test("A step starts at the first check after the merge that it waits for", async (t) => {
+  const l = await leadWorld(t);
+  // With the real cache, which gives an older answer while it reads a new one.
+  l.w.services.readOutcomes = createOutcomes(async (_, args) => {
+    const shown = (p: (typeof l.pulls)[number]) => ({
+      ...{ number: p.number, title: p.title, state: p.state },
+      url: "https://github.com/example/app/pull/" + p.number,
+      isCrossRepository: false,
+    });
+    const wanted = args
+      .at(-1)!
+      .matchAll(/(p\d+): \w+\((?:number: (\d+)|headRefName: "([^"]+)")/g);
+    return {
+      data: {
+        repository: Object.fromEntries(
+          [...wanted].map(([, name, number, branch]) => [
+            name,
+            number
+              ? shown(l.pulls.find((p) => p.number === Number(number))!)
+              : {
+                  nodes: l.pulls.filter((p) => p.branch === branch).map(shown),
+                },
+          ]),
+        ),
+      },
+    };
+  });
+  await l.run([
+    step(1),
+    step(2, { after: after("step-1") }),
+    step(3, { after: after("step-2") }),
+  ]);
+  const check = async () => {
+    l.w.pass(1);
+    await l.w.observe();
+  };
+  for (const n of [1, 2]) {
+    await l.write(n);
+    const pull = await l.openPull(n);
+    for (let i = 0; i < 3; i++) await check();
+    assert.equal((await l.step(n)).state.kind, "ready");
+    assert.equal(l.started().length, n);
+    l.merge(pull);
+    await check();
+    assert.equal(l.started().length, n + 1);
+  }
 });
 
 test("A step asks nothing about a merge while another step before it is not over", async (t) => {

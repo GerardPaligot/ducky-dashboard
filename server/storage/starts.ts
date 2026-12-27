@@ -5,11 +5,15 @@ import { checkLaunches } from "../../shared/final.ts";
 import { assignment, type NextSteps } from "../../shared/schema/launch.ts";
 import { plan, type Plan, type PlanState } from "../../shared/schema/plans.ts";
 import { publication } from "../../shared/schema/publish.ts";
-import { roadmap, type Roadmap } from "../../shared/schema/roadmaps.ts";
+import {
+  roadmap,
+  type Roadmap,
+  type Step,
+} from "../../shared/schema/roadmaps.ts";
 import { run, type Run, type StepId } from "../../shared/schema/workflows.ts";
-import { hasStarted, withoutLeft } from "../../shared/roadmaps.ts";
+import { hasStarted, inOrder, withoutLeft } from "../../shared/roadmaps.ts";
 import { canShare, restoredReason, triggers } from "../../shared/workflows.ts";
-import { formatOf, hasLongWait, longWaits } from "./format.ts";
+import { canWaitLong, formatOf, longWaits, mostWaits } from "./format.ts";
 import { setPaused } from "./plans.ts";
 
 type Row = Record<string, SQLOutputValue>;
@@ -63,20 +67,37 @@ const roadmapsOf = (db: DatabaseSync): Roadmap[] =>
         .map((row) => roadmap.parse(recordOf(row)))
         .filter(({ state }) => state.kind !== "refused");
 
+// The waits that an older release can read, whichever steps the owner leaves out there.
+function shortWaits(steps: Step[]) {
+  const kept: Step[] = [];
+  for (const step of inOrder(steps)) {
+    let short: Step = { ...step, after: [] };
+    for (const wait of step.after) {
+      const next = { ...short, after: [...short.after, wait] };
+      if (mostWaits([...kept, next]).get(step.key)! <= longWaits.before)
+        short = next;
+    }
+    kept.push(short);
+  }
+  return kept;
+}
+
 // The same plan for a release that cannot read a long wait. Nothing without an approval,
 // because the lead can send it again.
 function shortened({ steps, ...rest }: Roadmap): Roadmap | undefined {
   if (rest.state.kind === "proposed" || rest.state.kind === "refused") return;
   const now = withoutLeft(steps);
+  const kept = shortWaits(now);
   const reason =
     "This version of Ducky cannot keep all that this step waited for. Check that those steps are done, then try again.";
   return {
     ...rest,
     steps: steps.map((step) => {
-      const { after = [] } = now.find((s) => s.key === step.key) ?? {};
-      const short = { ...step, after: after.slice(0, longWaits.before) };
+      const waitsOf = (list: Step[]) =>
+        list.find((s) => s.key === step.key)?.after ?? [];
+      const short = { ...step, after: waitsOf(kept) };
       const { state } = step;
-      if (after.length === short.after.length || hasStarted(state))
+      if (waitsOf(now).length === short.after.length || hasStarted(state))
         return short;
       return {
         ...short,
@@ -111,7 +132,7 @@ function takeRoadmaps(db: DatabaseSync, theirs: DatabaseSync) {
     // Its project was added after the copy, so no page can show its plan.
     if (!linked.includes(value.projectId))
       lost ||= value.state.kind === "running";
-    else if (isOlder && hasLongWait(value.steps)) {
+    else if (isOlder && canWaitLong(value.steps)) {
       const short = shortened(value);
       if (short) add.run(row.id, JSON.stringify(short));
     } else add.run(row.id, row.record);
