@@ -69,7 +69,14 @@ export type FinalFacts = {
 
 export type FinalStep =
   // `agent` while an agent of this step works, or can.
-  | { kind: "wait"; note?: string; you?: true; agent?: true; hidden?: Hidden }
+  | {
+      kind: "wait";
+      note?: string;
+      you?: true;
+      ci?: true;
+      agent?: true;
+      hidden?: Hidden;
+    }
   | { kind: "ready" }
   | { kind: "stop"; reason: string }
   // Something that needs no agent. What comes next follows from it.
@@ -77,6 +84,8 @@ export type FinalStep =
   | { kind: "check" | "send" | "merge" };
 
 const wait = (note?: string): FinalStep => ({ kind: "wait", note });
+
+const forCi = (note: string): FinalStep => ({ kind: "wait", note, ci: true });
 
 const forYou = (note: string): FinalStep => ({ kind: "wait", note, you: true });
 
@@ -102,9 +111,9 @@ function notYet(run: Run, facts: FinalFacts): FinalStep | undefined {
   if (pull.ci === "pending")
     return long
       ? { kind: "stop", reason: "CI did not end after a day." }
-      : wait("CI is running.");
+      : forCi("CI is running.");
   if (!pull.ci && now - seenAt < ciStarts)
-    return wait("Ducky waits for CI to start.");
+    return forCi("Ducky waits for CI to start.");
   return whileCoding(facts);
 }
 

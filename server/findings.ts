@@ -28,6 +28,14 @@ function requestIdOf(...seen: (string | number[] | undefined)[]) {
     .replace(/(.{8})(.{4})(.{4})(.{4})(.{12})/, "$1-$2-$3-$4-$5");
 }
 
+// What changes with the comments of a pull request. The same one is never read twice.
+export function stampOf(pr: PR, work: Work) {
+  const { headRefOid, unresolved, updatedAt } = pr;
+  const send = latestSend(pr, work);
+  const end = send && endOf(send, work);
+  return [headRefOid, unresolved, updatedAt, end].join(" ");
+}
+
 // The robot comments of the pull requests that have some, or that had some sent.
 export async function readFindings(
   services: Pick<Services, "readFindings">,
@@ -40,14 +48,12 @@ export async function readFindings(
   await inBatches(prs, async (pr) => {
     const send = latestSend(pr, work);
     if (!pr.unresolved && !send) return;
-    const { headRefOid, number, unresolved, updatedAt, url } = pr;
-    const end = send && endOf(send, work);
-    const stamp = [headRefOid, unresolved, updatedAt, end].join(" ");
+    const { headRefOid, number, url } = pr;
     try {
       const found = await services.readFindings(
         repositoryOf(url)!,
         number,
-        stamp,
+        stampOf(pr, work),
         late,
       );
       const finding = findingOf(pr, found, work);

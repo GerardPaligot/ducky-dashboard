@@ -579,6 +579,8 @@ export function createPlanner(
         start(plan.request, catalog, {
           ...{ planned: true, always: plan.always },
           ...{ rules: plan.rules, asApproved: plan.asApproved },
+          readyAt:
+            plan.state.kind === "waiting" ? plan.state.queue?.since : undefined,
           approvedBot: true,
           approvedSteps: true,
           gate: () => {

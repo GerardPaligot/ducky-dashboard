@@ -410,7 +410,7 @@ In a [workflow](#let-the-bots-continue-the-work-of-each-other), a Documenter rev
 An **Architect**, **Optimizer**, **Simplifier**, **Reviewer**, **Tester** or **Documenter** has **Post the review on GitHub**, which lets its agents publish their findings. It changes only their reviews. It is on for a new bot. You can also change it once, under **Details**. The bot and the form show the GitHub account that will post, and who can read the comments. Other people see your name. If the account or the visibility of the repository changed since then, nothing starts.
 
 - The agent sends one review, with a comment on the line of each finding. It never approves or requests changes. If the PR has a new commit, it posts nothing. Without a finding, it posts something only after [a test that could not try everything](#test-a-pull-request).
-- A comment starts with a type such as `fix(tasks):` and ends with 🤖. A robot comment is one that your account wrote and that ends with 🤖.
+- A comment starts with a type such as `fix(tasks):` and ends with 🤖. A robot comment is one that your account wrote and that ends with 🤖. Before the 🤖, it has a mark that GitHub does not show, so that Ducky knows [which bot wrote it](#see-what-each-bot-brings).
 - A new review leaves out what an open comment already says.
 - A task and a PR show the number of unresolved comments, from anyone. **Address feedback** appears in the task when there is at least one, or when changes are requested. **Comments not read** means that Ducky could not count them.
 
@@ -999,6 +999,73 @@ Ducky reads the records that Claude Code and Codex keep on your Mac. It stores t
 The history from before this version can be incomplete. Ducky reads the records that are still there, but Orca forgets an agent when its worktree is removed. So all the agents of an old task can be **Unknown**, and then its total is too. From now on, Ducky reads the records every minute, and what it read once stays.
 
 If Ducky cannot read the costs again, the last ones stay, with the reason and **Retry**.
+
+## See what each bot brings
+
+Ducky records what each bot did, so that you can decide to keep it, change it or remove it. Ducky only shows the facts. It gives no advice and no score, and it never removes, changes or skips a bot because of these numbers. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/plants).
+
+- **A bot** has the tab **Results** in its panel, for the last 30 days, the last 90 days or everything. When its instructions changed, choose which ones to see, to compare the results before and after.
+- **The reviewers of a project** are side by side in its tab **Bots**, under the list of the bots. A bot that you deleted keeps its line, under its name.
+- **A project** has **How the work goes** in its **Overview** tab. It is folded at first.
+- **A task** has **Results** in its panel: its rounds, then the findings of its pull requests. You can [correct them](#correct-the-importance-of-a-finding).
+
+A number of findings opens the list of these findings, each with a link to GitHub. Ducky does not have their text.
+
+### What each number means
+
+| Number                       | What it counts                                                                                                                                                   |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Reviewed pull requests       | Those where a review of the bot ended well, once each. A review that failed, was stopped or did not start never counts                                           |
+| Reviews without a finding    | Those where the bot wrote nothing on GitHub. Ducky cannot tell when a comment there has no known bot, or when the bot does not post its review. It says how many |
+| Findings, by importance      | **Real bug**, **Missing test**, **Small improvement**, **No value** or **Not judged**                                                                            |
+| Found by this bot only       | The findings about a problem that no other bot reported. Only the judged findings count, because nobody compared the others                                      |
+| What happened to them        | Fixed, refused, left open, or closed without an answer. A finding in the text of a review has no thread, so nobody knows                                         |
+| Median time of work          | From the start to the end of its agent, without the time that a question waited for you. Half of the times are shorter                                           |
+| Median time of waiting       | From the moment when it was ready to its start: for a place, for CI or for you                                                                                   |
+| Cost, and for each real bug  | [An estimate at the price of the API](#the-amount-is-not-a-bill). **At least** means that a part is missing. **Unknown** does not mean free                      |
+| How its steps ended          | Also those that were skipped or did not start, with the reason                                                                                                   |
+| Problems found after a merge | Those where [you said](#say-which-pull-request-caused-a-problem) that a pull request which this bot reviewed, at any time, caused them                           |
+
+**How the work goes** shows the median time from the start to the merge, the part that waited for you, the tasks that were merged without a return, and the problems found after a merge. A return is a change that you asked for, or work that the final check sent back. Each number is beside the one of the 30 days before.
+
+### Below 20 pull requests
+
+Each result says how many pull requests are behind it. Below 20, it says **Not enough data**, and Ducky compares nothing. You can still read the numbers. After a few tasks, one large pull request changes everything. The number 20 is a choice that avoids a decision made too early. It is not a proof.
+
+### What these numbers cannot prove
+
+- **A fixed finding is not a good finding.** The author fixes almost every finding, also those of no value. So Ducky shows how many were fixed, and never a percentage.
+- **The importance can be wrong.** Another agent, the one of the [final check](#end-with-a-final-check), judges each finding. The bot that wrote a finding never does, so a finding of the bot that does the final check stays **Not judged**. Without a final check, or when its list is missing, a finding is **Not judged** until you choose.
+- **Two bots do not get the same work.** One can review the difficult changes, and another one only the documentation.
+- **Few findings can be good news.** The code can be good, or the bot can miss a problem. The problems found after a merge say more, but only if you record them.
+
+### Correct the importance of a finding
+
+Open the task and go to **Results**. The findings are together when they are about the same problem.
+
+- Choose another importance for the problem. It is then the same for all its findings.
+- With **Part of**, say that a finding is about the same problem as another one of this pull request, or about one of its own.
+
+Your choice stays, also after another final check.
+
+### Say which pull request caused a problem
+
+In the panel of a task or of a pull request, go to **Caused by**. It is open when the title says that something is repaired. Otherwise, choose **Did a pull request cause this problem?**
+
+Ducky suggests the pull requests that last changed the same lines, from the commits that this Mac has. It looks for them only when you open the choice. That does not prove that they caused the problem, so Ducky records nothing until you choose one. You can also give another number. **Change** and **Remove** correct it later.
+
+### What is recorded
+
+Ducky records numbers, categories, times and IDs, on your Mac only. It never records the text of a finding, of a prompt or of a conversation. The records stay after the bot, the agent, the worktree or the project is gone.
+
+- **It counts from this update.** Ducky does not guess what happened before. A task without records says so, with the date.
+- **An older comment has no known bot.** All the reviewers write with your GitHub account. Since this update, each comment of a bot has a mark that GitHub does not show, with the ID of its launch. A comment without this mark is from an **Unknown bot**.
+- **The cost of the agent that writes the code** includes the message that asks for its pull request. Its time includes that message only when Ducky sends it at once, without waiting for you.
+- **A bot of another checkout** of the same repository is an **Unknown bot** here. Its results are in its own project.
+- **A wait is measured to the minute**, because Ducky looks once a minute.
+- **CI that fails twice on one commit** counts once.
+
+**Export CSV**, in the tab **Bots**, gives the records of the project as a file, with a line for each step, finding, pull request, task and problem.
 
 ## Read an agent's answer
 

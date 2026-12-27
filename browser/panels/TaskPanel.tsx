@@ -18,6 +18,7 @@ import { Overlaps } from "../components/Overlaps.tsx";
 import { Publish } from "../components/Publish.tsx";
 import { Screenshots } from "../components/Screenshots.tsx";
 import { TaskCosts } from "../components/TaskCosts.tsx";
+import { TaskResults } from "../components/TaskResults.tsx";
 import { TaskRelations, TaskState } from "../components/TaskState.tsx";
 import { TaskCleanup } from "../components/TaskCleanup.tsx";
 import {
@@ -220,6 +221,7 @@ function TaskPanel({ project, task }: { project: DuckyProject; task: Task }) {
         )}
       </section>
       <TaskCosts project={project} task={task} />
+      <TaskResults project={project} task={task} prs={prs} />
       <section>
         <h3>
           Pull requests <code>{prs.length}</code>

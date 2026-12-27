@@ -5,6 +5,7 @@ import { demoMode } from "../lib/connection.ts";
 import { botsOf } from "../../shared/bots.ts";
 import { ProjectBots } from "../components/ProjectBots.tsx";
 import { ProjectCosts } from "../components/ProjectCosts.tsx";
+import { ProjectResults } from "../components/ProjectResults.tsx";
 import { ProjectWorkflow } from "../components/ProjectWorkflow.tsx";
 import { Roadmaps } from "../components/Roadmap.tsx";
 import { useDucky } from "../lib/ducky.ts";
@@ -128,6 +129,7 @@ export function ProjectDetail({
             <Attention data={data} items={attention} open={open} />
           </Section>
           <ProjectCosts projectId={project.id} />
+          <ProjectResults projectId={project.id} />
         </>
       )}
       {tab === "Attention" && (

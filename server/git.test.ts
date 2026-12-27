@@ -20,7 +20,7 @@ import {
   type Programs,
   type Store,
 } from "./git.ts";
-import { realAuthor } from "./real-git.fixture.ts";
+import { realAuthor, run } from "./real-git.fixture.ts";
 import {
   createRepositories,
   type Author,
@@ -730,6 +730,8 @@ const calls: {
   keepText: (git, cwd) => git.keepText(cwd, "text"),
   topFolder: (git, cwd) => git.topFolder(cwd),
   mergeBase: (git, cwd) => git.mergeBase(cwd, "main"),
+  writersOf: (git, cwd, head) => git.writersOf(cwd, head, head),
+  landedIn: (git, cwd) => git.landedIn(cwd, "main", 1),
   changedSince: (git, cwd, head) => git.changedSince(cwd, head),
   statusSince: (git, cwd, head) => git.statusSince(cwd, head),
   linesSince: (git, cwd, head) => git.linesSince(cwd, head),
@@ -798,6 +800,7 @@ const indexCalls: { [K in keyof Index]: (index: Index) => unknown } = {
 // Only the real Git answers these. The one in memory fails the test.
 const realOnly = [
   ...["patchSince", "patchOfNew", "moduleHistory", "moduleCommits"],
+  ...["writersOf", "landedIn"],
   ...["store.mergeAttributes", "index.filterAttributes", "index.recorded"],
 ];
 
@@ -915,4 +918,41 @@ test("The repository in memory answers every other question of the real Git", ()
     all.filter((name) => !compared.has(name) && !realOnly.includes(name)),
     [],
   );
+});
+
+test("The lines that a change takes away lead to who brought them, whatever the merge was", async () => {
+  const root = join(folder("writers"), "app");
+  const commit = (files: Record<string, string>, message: string) => {
+    for (const [name, text] of Object.entries(files))
+      writeFileSync(join(root, name), text);
+    realAuthor.add(root);
+    return realAuthor.commit(root, message);
+  };
+  realAuthor.init(root);
+  commit({ "a b.txt": "1\n2\n3\n4\n5\n6\n", "é.txt": "a\nb\n" }, "Start");
+  commit({ "a b.txt": "1\ntwo\n3\n4\n5\n6\n" }, "Name the second (#3)");
+  run(root, "switch", "-q", "-c", "topic");
+  commit({ "a b.txt": "1\ntwo\n3\nfour\nfive\n6\n" }, "Work");
+  run(root, "switch", "-q", "main");
+  commit({ "é.txt": "a\nbee\n" }, "By hand");
+  const merge = "Merge pull request #5 from example/topic";
+  run(root, "merge", "-q", "--no-ff", "-m", merge, "topic");
+  run(root, "switch", "-q", "-c", "fix");
+  const head = commit(
+    { "a b.txt": "1\n2\n3\n4\n6\n+++\n", "é.txt": "a\nb\n", new: "x\n" },
+    "Repair",
+  );
+  // The default branch goes on meanwhile.
+  run(root, "switch", "-q", "main");
+  const base = commit({ "a b.txt": "other\n" }, "Later (#8)");
+  assert.deepEqual(await realGit.writersOf(root, base, head), [
+    { title: merge, lines: 2 },
+    { title: "Name the second (#3)", lines: 1 },
+    { title: "By hand", lines: 1 },
+  ]);
+  assert.deepEqual(await realGit.writersOf(root, base, base), []);
+  // One that is merged is in the default branch, whatever became of its own.
+  assert.equal(await realGit.landedIn(root, "main", 8), base);
+  assert.equal(await realGit.landedIn(root, "main", 99), undefined);
+  assert.ok(await realGit.writersOf(root, base + "^", base));
 });

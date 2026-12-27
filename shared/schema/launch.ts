@@ -194,6 +194,14 @@ export const assignment = z.object({
     .optional(),
   // For a planned one, a fix of conflicts or a send of findings: whether it was seen at rest since.
   ended: z.boolean().optional(),
+  // What `server/results.ts` counts later. The account that it started with, a short hash
+  // of the instructions of its bot, and since when it waited for a place.
+  account: accountId.optional(),
+  instructions: text.optional(),
+  readyAt: text.optional(),
+  // Only for a review that posts: whether its prompt asks for the mark of
+  // `shared/marker.ts`. One that was approved before an update does not.
+  marked: z.boolean().optional(),
 });
 
 export type Assignment = z.infer<typeof assignment>;

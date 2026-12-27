@@ -16,6 +16,7 @@ import {
   taskCosts,
   type TaskCosts,
 } from "../shared/schema/costs.ts";
+import { results } from "../shared/schema/results.ts";
 import { type Workflow } from "../shared/schema/workflows.ts";
 import { answer, checkers, checking, merge } from "./final.fixture.ts";
 import { type FoundRecord } from "./orchestrators/index.ts";
@@ -746,4 +747,25 @@ test("Only a task of a linked project has a cost, and an answer has no path", as
   assert.equal((await w.get("costs/project?project=" + uuid(80))).status, 404);
   const answers = JSON.stringify([await c.task(), await c.project()]);
   assert.doesNotMatch(answers, /secret|private|\.claude/);
+});
+
+test("Each launch has its own cost, with the message that asks for its pull request", async (t) => {
+  const { w, c } = await start(t, { openPR: true });
+  const request = await w.launch();
+  const agent = w.agent(request.requestId);
+  c.spend(agent, 1);
+  w.write(request);
+  await w.observe();
+  assert.equal(w.state.sent.length, 1);
+  w.pass(1);
+  c.spend(agent, 2);
+  // The records of this one are not known.
+  const other = await alone(w, { bot: undefined });
+  await c.project();
+  const { status, body } = await w.get("results?project=" + w.project.id);
+  assert.equal(status, 200, JSON.stringify(body));
+  const { steps } = results.parse(body);
+  const costOf = (id: string) => steps.find((s) => s.id === id)!.cost;
+  assert.equal(costOf(request.requestId)?.known?.amount, 3);
+  assert.deepEqual(costOf(other.requestId), {});
 });

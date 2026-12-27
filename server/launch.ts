@@ -20,6 +20,7 @@ import {
   unreadCommenter,
 } from "../shared/launch.ts";
 import { repairUses } from "../shared/health.ts";
+import { markerOf } from "../shared/marker.ts";
 import { linksTask } from "../shared/links.ts";
 import { agentName, plain, repairName } from "../shared/names.ts";
 import { rulesOf } from "../shared/rules.ts";
@@ -380,6 +381,8 @@ export type Planning = {
   fill?: (prompt: string) => string;
   // When the owner clicked.
   askedAt?: string;
+  // Since when it waited for a place.
+  readyAt?: string;
   // Only for the design of a task. No other start may have a part in one.
   design?: {
     // The file, for the prompt.
@@ -394,6 +397,10 @@ export type Planning = {
     refuse?: () => Promise<string | undefined>;
   };
 };
+
+// Tells whether the instructions of a bot changed, and nothing about them.
+const instructionsOf = ({ bot }: Pick<ApprovedLaunch, "bot">) =>
+  bot && hashOf(bot.instructions.trim()).slice(0, 12);
 
 // The worktree of the pull request cannot be shared now.
 class NotShared extends NotStarted {
@@ -1174,6 +1181,10 @@ export async function launch(
       baseRevision: planning.baseRevision,
       approved: design?.approved,
       findings: sent,
+      account,
+      instructions: instructionsOf(request),
+      readyAt: planning.readyAt ?? planning.askedAt,
+      marked: comments && prompt.includes(markerOf(requestId)),
     };
     // The wait does not count in the time that a tool has to list the agent.
     const restartClock = () => {

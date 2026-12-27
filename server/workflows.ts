@@ -488,7 +488,10 @@ function finish(
       return {
         decision: next.hidden
           ? withoutProject(run, step, next.hidden.kind, next.hidden.reason)
-          : wait(step, next.note, next.you),
+          : {
+              ...wait(step, next.note, next.you),
+              ...(next.ci && { ci: true }),
+            },
         working: next.agent,
       };
     default:

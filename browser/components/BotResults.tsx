@@ -1,0 +1,271 @@
+import { useState } from "react";
+import {
+  endNames,
+  fateNames,
+  importanceNames,
+  resultsOf,
+  reviewersIn,
+  unjudged,
+  versionsOf,
+  type ResultDays,
+} from "../../shared/results.ts";
+import {
+  fate,
+  importance,
+  stepEnd,
+  type ResultFinding,
+  type Results,
+} from "../../shared/schema/results.ts";
+import {
+  amountText,
+  counted,
+  dayText,
+  perBugText,
+  pullLink,
+  reasonsOf,
+  timeText,
+} from "../lib/results.ts";
+import { whenText } from "../lib/quotas.ts";
+import {
+  Behind,
+  Fact,
+  FindingCount,
+  FindingList,
+  Periods,
+  PullLink,
+  ResultState,
+} from "./Results.tsx";
+import { estimate } from "./TaskCosts.tsx";
+import { useResults } from "./useResults.ts";
+
+type Group = { name: string; findings: ResultFinding[]; note?: string };
+
+// Some numbers of findings. Each one opens its list under it, one at a time.
+function Counts({ groups, results }: { groups: Group[]; results: Results }) {
+  const [open, setOpen] = useState<string>();
+  return (
+    <dl className="facts">
+      {groups.map(({ name, findings, note }) => (
+        <Fact
+          key={name}
+          name={name}
+          note={note}
+          more={
+            name === open &&
+            findings.length > 0 && (
+              <FindingList name={name} findings={findings} results={results} />
+            )
+          }
+        >
+          <FindingCount
+            count={findings.length}
+            name={name}
+            open={name === open}
+            toggle={() => setOpen(name === open ? undefined : name)}
+          />
+        </Fact>
+      ))}
+    </dl>
+  );
+}
+
+// The instructions that the bot had, to compare what it did before and after a change.
+function Versions({
+  results,
+  botId,
+  value,
+  choose,
+}: {
+  results: Results;
+  botId: string;
+  value?: string;
+  choose: (instructions?: string) => void;
+}) {
+  const versions = versionsOf(results, botId);
+  if (versions.length < 2) return null;
+  const days = versions.map((v) => dayText(v.since));
+  const twice = new Set(days).size < days.length;
+  return (
+    <label className="versions">
+      Instructions
+      <select
+        value={value ?? ""}
+        onChange={(e) => choose(e.target.value || undefined)}
+      >
+        <option value="">All of them</option>
+        {versions.map(({ instructions, since }, i) => (
+          <option key={instructions} value={instructions}>
+            First used {twice ? whenText(since) : "on " + days[i]}
+          </option>
+        ))}
+      </select>
+      <small>
+        They changed. Choose one of them to compare the results before and
+        after.
+      </small>
+    </label>
+  );
+}
+
+function Numbers({ results, botId }: { results: Results; botId: string }) {
+  const [days, setDays] = useState<ResultDays>(30);
+  const [instructions, setInstructions] = useState<string>();
+  const options = { days, instructions };
+  const own = resultsOf(results, botId, options);
+  const { causes, clean, cost, ends, pulls, unsure } = own;
+  const reviews = reviewersIn(results).includes(botId);
+  const reasons = reasonsOf(results, botId, options);
+  const worked = pulls.length > 0 || stepEnd.options.some((end) => ends[end]);
+  return (
+    <>
+      <Periods days={days} choose={setDays} />
+      <Versions
+        results={results}
+        botId={botId}
+        value={instructions}
+        choose={setInstructions}
+      />
+      {!worked ? (
+        <p className="empty">
+          Nothing is recorded for this choice. Ducky counts since{" "}
+          {dayText(results.since)}.
+        </p>
+      ) : (
+        <>
+          <Behind
+            pulls={pulls.length}
+            what={reviews ? "reviewed pull request" : "pull request"}
+          />
+          {reviews && (
+            <>
+              <section>
+                <h3>Findings</h3>
+                <Counts
+                  results={results}
+                  groups={[
+                    ...importance.options.map((id) => ({
+                      name: importanceNames[id],
+                      findings: own.importance[id],
+                    })),
+                    { name: unjudged, findings: own.unjudged },
+                    {
+                      name: "Found by this bot only",
+                      findings: own.only,
+                      note: "No other bot reported the same problem. Only judged findings count.",
+                    },
+                  ]}
+                />
+                <dl className="facts">
+                  <Fact
+                    name="Reviews without a finding"
+                    note={
+                      unsure.length > 0 &&
+                      `Ducky cannot tell for ${counted(unsure.length, "other pull request")}.`
+                    }
+                  >
+                    {clean.length}
+                  </Fact>
+                </dl>
+              </section>
+              <section>
+                <h3>What happened to them</h3>
+                <Counts
+                  results={results}
+                  groups={fate.options.map((id) => ({
+                    name: fateNames[id],
+                    findings: own.fates[id],
+                  }))}
+                />
+                <p className="muted">
+                  The author fixes almost every finding, so this says nothing
+                  about their quality.
+                </p>
+              </section>
+            </>
+          )}
+          <section>
+            <h3>Time and cost</h3>
+            <dl className="facts">
+              <Fact name="Median time of work">{timeText(own.worked)}</Fact>
+              <Fact name="Median time of waiting">{timeText(own.waited)}</Fact>
+              <Fact name="Cost">{amountText(cost)}</Fact>
+              {reviews && (
+                <Fact name="Cost for each real bug">{perBugText(own)}</Fact>
+              )}
+            </dl>
+            <p className="muted">{estimate}</p>
+          </section>
+          <section>
+            <h3>How its steps ended</h3>
+            <dl className="facts">
+              {stepEnd.options.flatMap((end) =>
+                ends[end]
+                  ? [
+                      <Fact
+                        key={end}
+                        name={endNames[end]}
+                        note={reasons
+                          .filter((r) => r.end === end)
+                          .map(({ count, reason }) => (
+                            <span key={reason} className="block">
+                              {count} × {reason}
+                            </span>
+                          ))}
+                      >
+                        {ends[end]}
+                      </Fact>,
+                    ]
+                  : [],
+              )}
+            </dl>
+          </section>
+          {reviews && (
+            <section>
+              <h3>
+                Problems found after a merge <code>{causes.length}</code>
+              </h3>
+              <p className="muted">
+                {causes.length
+                  ? "You said that a pull request which it reviewed caused them."
+                  : "You choose the cause in the panel of a task or of a pull request."}
+              </p>
+              {causes.length > 0 && (
+                <ul className="cause-list" aria-label="Problems after a merge">
+                  {causes.map(({ at, cause, item }) => (
+                    <li key={JSON.stringify(item)}>
+                      <PullLink url={pullLink(results, cause)} number={cause} />
+                      caused{" "}
+                      {"pull" in item
+                        ? "the problem of #" + item.pull
+                        : "the problem of the task " + item.taskId}{" "}
+                      · {dayText(at)}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
+        </>
+      )}
+    </>
+  );
+}
+
+// What a bot brought to its project, from what Ducky recorded.
+export function BotResults({
+  projectId,
+  botId,
+}: {
+  projectId: string;
+  botId: string;
+}) {
+  const { data, error, refetch } = useResults(projectId);
+  return (
+    <div className="bot-results">
+      {data && <Numbers results={data} botId={botId} />}
+      {(!data || error) && (
+        <ResultState error={error} retry={() => void refetch()} />
+      )}
+    </div>
+  );
+}

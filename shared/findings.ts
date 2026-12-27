@@ -12,6 +12,7 @@ import {
 import { type Finding, type Sent } from "./schema/findings.ts";
 import { type Assignment } from "./schema/launch.ts";
 import { type ProfileId } from "./schema/profiles.ts";
+import { type ChangeType } from "./schema/results.ts";
 
 // A review thread that starts with a robot comment.
 export type Thread = {
@@ -23,6 +24,11 @@ export type Thread = {
   answered: boolean;
   // No person wrote in it.
   robot: boolean;
+  // What `server/results.ts` records of it: when it was written, the launch that its mark
+  // names, and the commit that the last answer calls its fix, which can be shortened.
+  at?: string;
+  launch?: string;
+  fix?: string;
 };
 
 export type Findings = {
@@ -30,6 +36,19 @@ export type Findings = {
   threads: Thread[];
   // The commits with a robot review whose text has a finding, which has no thread.
   inText?: string[];
+  // The findings in the text of a review, and what else is recorded of the pull request.
+  texts?: { id: string; review: number; at: string; launch?: string }[];
+  pull?: {
+    state: "OPEN" | "CLOSED" | "MERGED";
+    mergedAt?: string;
+    type: ChangeType;
+    // Added and removed together.
+    lines: number;
+    files: number;
+    // The commit of its base branch.
+    base: string;
+  };
+  commits?: { id: string; lines: number }[];
 };
 
 export const openThreads = ({ threads }: Findings) =>

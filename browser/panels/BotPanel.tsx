@@ -1,9 +1,11 @@
 import { Dialog } from "@base-ui/react/dialog";
+import { Tabs } from "@base-ui/react/tabs";
 import { Pencil, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { detailsOf } from "../components/BotChoice.tsx";
 import { concurrency, Uses } from "../components/BotForm.tsx";
 import { BotState, setupKey } from "../components/BotState.tsx";
+import { BotResults } from "../components/BotResults.tsx";
 import { BotPicture, useBotOf } from "../components/BotTag.tsx";
 import { CommenterNote, useCommenter } from "../components/Commenter.tsx";
 import { Progress } from "../components/Progress.tsx";
@@ -25,15 +27,60 @@ type Props = {
   id: string;
   // Asks at once whether to delete it.
   deleting?: true;
+  // Opens its results first.
+  results?: true;
 };
 
-function BotPanel({ project, id, deleting }: Props) {
+function BotPanel({ project, id, deleting, results }: Props) {
   const { data } = useDucky();
-  const bot = data.bots?.find((b) => b.id === id && !b.deleted);
-  return bot ? (
-    <Details project={project} bot={bot} asked={!!deleting} />
-  ) : (
-    <Dialog.Title>This bot was deleted</Dialog.Title>
+  const bot = data.bots?.find((b) => b.id === id);
+  if (!bot) return <Dialog.Title>This bot was deleted</Dialog.Title>;
+  const title = (
+    <>
+      <p className="label">{project.name} · Bot</p>
+      <Dialog.Title className="bot-title">
+        <BotPicture picture={bot.picture} />
+        {bot.name}
+      </Dialog.Title>
+    </>
+  );
+  const numbers = <BotResults projectId={project.id} botId={id} />;
+  if (bot.deleted)
+    return (
+      <>
+        {title}
+        <p>This bot was deleted. Its results stay.</p>
+        {!isTeam(project) && numbers}
+      </>
+    );
+  const details = <Details project={project} bot={bot} asked={!!deleting} />;
+  // Nothing works with a bot of the team itself.
+  if (isTeam(project))
+    return (
+      <>
+        {title}
+        {details}
+      </>
+    );
+  return (
+    <>
+      {title}
+      <Tabs.Root
+        className="bot-tabs"
+        defaultValue={results ? "results" : "details"}
+      >
+        <Tabs.List
+          activateOnFocus
+          aria-label={"About " + bot.name}
+          className="prompt-tabs"
+        >
+          <Tabs.Tab value="details">Details</Tabs.Tab>
+          <Tabs.Tab value="results">Results</Tabs.Tab>
+        </Tabs.List>
+        <Tabs.Panel value="details">{details}</Tabs.Panel>
+        <Tabs.Panel value="results">{numbers}</Tabs.Panel>
+      </Tabs.Root>
+    </>
   );
 }
 
@@ -72,11 +119,6 @@ function Details({
   });
   return (
     <>
-      <p className="label">{project.name} · Bot</p>
-      <Dialog.Title className="bot-title">
-        <BotPicture picture={bot.picture} />
-        {bot.name}
-      </Dialog.Title>
       {detailsOf(bot).map((kind) => (
         <p key={kind}>{kind}</p>
       ))}

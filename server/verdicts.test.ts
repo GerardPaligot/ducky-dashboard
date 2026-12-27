@@ -33,8 +33,9 @@ test("The agent of a check reads what Ducky knows", async (t) => {
   await w.observe();
   const { status, body } = await ask(w);
   assert.equal(status, 200);
-  const { how, readAt, earlierAnswers, ...facts } = body;
+  const { how, readAt, earlierAnswers, findings, ...facts } = body;
   assert.ok(how && Date.parse(readAt));
+  assert.deepEqual(findings, []);
   assert.deepEqual(facts, {
     notRead: [],
     task: { id: "example/app#1", title: "Issue 1" },

@@ -42,6 +42,8 @@ interface Turn {
   from: string;
   sentAt: string;
   step: CostStep;
+  // Its request ID. A message that asks for a pull request belongs to the launch before.
+  launch?: string;
   projectId?: string;
   taskId?: string;
   botId?: string;
@@ -137,6 +139,7 @@ export function createCosts(
           ...{ agentId, botId, projectId, taskId, pull: prNumber },
           ...{ from: a.existingAgentId ? createdAt : "", sentAt: createdAt },
           ...{ step: profile, chat: chatJobs.includes(profile) },
+          launch: a.requestId,
         });
     }
     // One in a project also has a launch, with the same ID.
@@ -175,6 +178,7 @@ export function createCosts(
           turn.projectId = before.projectId;
         // It is about the same work, and still the same teammate, unless it says another.
         if (!turn.chat) turn.botId ??= before?.botId;
+        if (turn.step === "publish") turn.launch = before?.launch;
         if (!turn.chat && turn.projectId) {
           const [ofPull] =
             tasksOf.get(pullKey(turn.projectId, turn.pull ?? 0)) ?? [];
@@ -502,6 +506,23 @@ export function createCosts(
           isUsed(cost) ? { taskId, cost } : [],
         ),
       };
+    },
+    // What each launch of these projects used, by request ID, as far as it was read. One
+    // that is missing here is unknown.
+    async ofLaunches(projectIds: string[]): Promise<Map<string, Cost>> {
+      const isWanted = (t: Turn) =>
+        !t.chat && !!t.launch && projectIds.includes(t.projectId ?? "");
+      const history = readHistory();
+      await prepare(isWanted, history);
+      const spent = Map.groupBy(
+        spentOn(isWanted, history),
+        (s) => s.turn.launch!,
+      );
+      return new Map(
+        [...spent].flatMap(([launch, spent]) =>
+          spent.some((s) => !s.cost) ? [] : [[launch, totalOf(spent)]],
+        ),
+      );
     },
     // Notes the tasks whose pull request was merged, as `observe` found it.
     follow(found: Found[], data: Snapshot) {

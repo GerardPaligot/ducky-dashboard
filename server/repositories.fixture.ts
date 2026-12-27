@@ -773,6 +773,10 @@ export function createRepositories() {
         );
       }),
     untracked: (cwd) => ask("untracked", cwd, () => newFiles(cwd)),
+    landedIn: (cwd) =>
+      ask("landedIn", cwd, () => unknown("the title of a commit")),
+    writersOf: (cwd) =>
+      ask("writersOf", cwd, () => unknown("who wrote a line")),
     patchSince: (cwd) =>
       ask("patchSince", cwd, () => unknown("how Git writes a patch")),
     patchOfNew: (cwd) =>
