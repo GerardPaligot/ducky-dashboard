@@ -23,6 +23,7 @@ import { createChanges, share } from "./refresh.ts";
 import { createRemover } from "./removals.ts";
 import { type Answer } from "./route.ts";
 import { type Services } from "./services.ts";
+import { createScreenshots } from "./screenshots.ts";
 import { createStarts } from "./starts.ts";
 import { createSlots } from "./slots.ts";
 import { createSnapshots } from "./snapshots.ts";
@@ -119,6 +120,7 @@ export function createContext(
     );
   const agents = createAgents(projects, chats.mark);
   const overlaps = createOverlaps(services);
+  const images = createScreenshots(services, stores);
   const designEngine = createDesigns(
     services,
     stores,
@@ -133,6 +135,7 @@ export function createContext(
     chats,
     designEngine,
     overlaps.show,
+    images.shown,
     (visible) => roadmapEngine.shown(visible),
     csrf,
   );
@@ -234,6 +237,7 @@ export function createContext(
       snapshots.projectSnapshot,
     ),
     designEngine,
+    images,
     workflowEngine,
     roadmapEngine,
     slots,

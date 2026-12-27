@@ -10,6 +10,7 @@ import {
 import { firstWorkflow } from "../../shared/workflows.ts";
 import { copyDatabase } from "./backups.ts";
 import { raiseFormat, withKinds } from "./format.ts";
+import { transaction } from "./transaction.ts";
 
 // The first name that Ducky gave to a bot of each job.
 const firstNames: Partial<Record<ProfileId, string>> = {
@@ -57,11 +58,7 @@ const plain = (name: string) => name.trim().normalize().toLowerCase();
 
 // Bots had one job each, and now have a kind that does several. This gives each one its
 // kind, once, and changes nothing that already started or that the owner approved.
-export function giveKinds(
-  db: DatabaseSync,
-  path: string,
-  transaction: (write: () => void) => void,
-) {
+export function giveKinds(db: DatabaseSync, path: string) {
   const rowsOf = (table: string, key: string) =>
     db.prepare("SELECT 1 FROM sqlite_master WHERE name=?").get(table)
       ? db
@@ -109,7 +106,7 @@ export function giveKinds(
   const healerOf = (sourceId: string) =>
     live.find((b) => b.sourceId === sourceId && b.job === "ci-fixer")?.id;
   const jobOf = (id?: string) => old.find((b) => b.id === id)?.job;
-  transaction(() => {
+  transaction(db, () => {
     const save = (table: string, key: string, id: string, record: unknown) =>
       db
         .prepare(`UPDATE ${table} SET record=? WHERE ${key}=?`)

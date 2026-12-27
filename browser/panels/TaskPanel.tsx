@@ -16,6 +16,7 @@ import { Findings } from "../components/Findings.tsx";
 import { MergeButton } from "../components/Merge.tsx";
 import { Overlaps } from "../components/Overlaps.tsx";
 import { Publish } from "../components/Publish.tsx";
+import { Screenshots } from "../components/Screenshots.tsx";
 import { TaskRelations, TaskState } from "../components/TaskState.tsx";
 import { TaskCleanup } from "../components/TaskCleanup.tsx";
 import {
@@ -43,6 +44,7 @@ import {
   key,
   prEntry,
   projectProblem,
+  pullUrls,
   taskEntry,
 } from "../lib/work.ts";
 import { assignedTaskIds, taskIds, taskPRs } from "../../shared/links.ts";
@@ -173,6 +175,7 @@ function TaskPanel({ project, task }: { project: DuckyProject; task: Task }) {
         project={project}
         from={taskEntry(task)}
       />
+      <Screenshots urls={pullUrls(task.id, data, live)} />
       <AgentActions data={data} project={project} task={task} />
       <TaskRelations task={task} data={data} open={open} />
       {related.length > 0 && (

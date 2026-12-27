@@ -22,7 +22,7 @@ const pairing = "/api/pair";
 const isChange = (r: Asked) => r.method === "POST";
 // They need a key instead of the page token. `leads.test.ts` and `verdicts.test.ts` test
 // them.
-const needsKey = (r: Asked) => ["/api/lead", "/api/check"].includes(r.path);
+const needsKey = (r: Asked) => /^\/api\/(lead|check)(\/|$)/.test(r.path);
 const managesDevices = (r: Asked) => /^\/api\/devices(\/|$)/.test(r.path);
 // These are about the device that asks, so this Mac has no such route.
 const onlyDevices = [pairing, "/api/notifications"];
@@ -289,6 +289,7 @@ test("Only these routes have rules of their own", async (t) => {
     {
       "GET /api/check": "check",
       "POST /api/check": "check",
+      "GET /api/check/screenshots/:id": "check",
       "GET /api/devices": "mac",
       "POST /api/devices/key": "mac",
       "POST /api/devices/remove": "mac",

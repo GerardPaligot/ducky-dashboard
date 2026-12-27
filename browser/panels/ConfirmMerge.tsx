@@ -3,6 +3,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { IntoRed } from "../components/Merge.tsx";
 import { MergeOverlaps } from "../components/Overlaps.tsx";
+import { FirstScreenshots } from "../components/Screenshots.tsx";
 import { StartsAfter } from "../components/TaskPlans.tsx";
 import { Status } from "../components/ui.tsx";
 import { client, holding, isHeld } from "../lib/client.ts";
@@ -101,6 +102,7 @@ function ConfirmMerge({ pr, source }: Props) {
             completes={offer.closes.map(({ id }) => id)}
             confirming
           />
+          <FirstScreenshots url={pr.url} head={offer.head} />
           {offer.methods.length > 1 ? (
             <fieldset disabled={busy || checking}>
               <legend>Method</legend>

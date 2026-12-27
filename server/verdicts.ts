@@ -1,15 +1,25 @@
 // What the agent of a final check reads, and its one answer.
-import { checkState, lastCheck, repairGoal } from "../shared/final.ts";
+import {
+  checkPath,
+  checkState,
+  lastCheck,
+  repairGoal,
+} from "../shared/final.ts";
 import {
   reasonLimit,
   type Check,
   type Verdict,
 } from "../shared/schema/checks.ts";
+import {
+  type Screenshot,
+  type Screenshots,
+} from "../shared/schema/screenshots.ts";
 import { type Run } from "../shared/schema/workflows.ts";
 import { type CheckKey } from "./access.ts";
 import { type Context } from "./context.ts";
 import { hashOf, withoutAddresses } from "./leads.ts";
-import { ok, refuse, type Answer } from "./route.ts";
+import { ok, refuse, type Answer, type Picture } from "./route.ts";
+import { type Catalog } from "./orchestrators/index.ts";
 import { type Stores } from "./storage/index.ts";
 
 // The check that this key belongs to, as long as it is the last one of its workflow.
@@ -60,16 +70,43 @@ function waitingFor(
 }
 
 // Whoever has the key of an agent that ended is not that agent.
-async function isAlive(ducky: Context, { requestId }: CheckKey) {
+async function isAlive(
+  ducky: Context,
+  { requestId }: CheckKey,
+  catalog?: Catalog,
+) {
   const turn = await ducky.workflowEngine.turnOf(
     ducky.projects.assignment(requestId),
-    await ducky.directory(),
+    catalog ?? (await ducky.directory()),
   );
   return (
     turn.kind === "working" ||
     (turn.kind === "unsure" && !turn.rested) ||
     (turn.kind === "lost" && !!turn.hidden && !turn.gone)
   );
+}
+
+// How long an answer about an agent also counts for the images.
+const aliveFor = 60_000;
+
+type Seen = { at: number; alive: Promise<boolean> };
+
+const seen = new WeakMap<Context, Map<string, Seen>>();
+
+// A check loads many images at once, and each question would list every agent of the tools.
+function wasAlive(ducky: Context, key: CheckKey, catalog?: Catalog) {
+  const known = seen.get(ducky) ?? new Map<string, Seen>();
+  seen.set(ducky, known);
+  const now = Date.now();
+  for (const [id, { at }] of known) if (now - at >= aliveFor) known.delete(id);
+  const last = known.get(key.requestId);
+  if (last && !catalog) return last.alive;
+  const alive = isAlive(ducky, key, catalog);
+  known.set(key.requestId, { at: now, alive });
+  // Only a yes is worth keeping.
+  const forget = () => known.delete(key.requestId);
+  void alive.then((yes) => yes || forget(), forget);
+  return alive;
 }
 
 const sameAnswer = (
@@ -130,12 +167,57 @@ const earlier = ({ head, answer, events }: Check) => ({
   })),
 });
 
+const imagesPath = checkPath + "/screenshots/";
+
+// The images of its pull request, at addresses that its key opens.
+function describeImages(
+  { address, screenshots }: Context,
+  url: string,
+  head: string,
+) {
+  let record: Screenshots | undefined;
+  try {
+    record = screenshots.of(url)?.record;
+  } catch {
+    // The check goes on without them.
+  }
+  if (!record?.pairs.length) return;
+  const { commit, note, pairs } = record;
+  const at = (image?: Screenshot) =>
+    image && address() + imagesPath + image.src.split("/").at(-1);
+  return {
+    ...{ commit, ofThisCommit: commit === head, note },
+    pairs: pairs.map(({ before, after, ...pair }) => ({
+      ...pair,
+      ...{ before: at(before), after: at(after) },
+    })),
+  };
+}
+
+// One image, for the check of its pull request only.
+export async function showImage(
+  ducky: Context,
+  key: CheckKey,
+  id: string,
+): Promise<Answer | Picture> {
+  if (!waitingFor(ducky, key) || !(await wasAlive(ducky, key))) return over();
+  const url = waitingFor(ducky, key)?.run.pull?.url;
+  const image = ducky.screenshots.image(id);
+  return url && image?.url === url.toLowerCase()
+    ? image
+    : refuse(404, "This check has no such image.");
+}
+
 export async function describeCheck(
   ducky: Context,
   key: CheckKey,
 ): Promise<Answer> {
-  if (!waitingFor(ducky, key) || !(await isAlive(ducky, key))) return over();
+  if (!waitingFor(ducky, key)) return over();
+  const catalog = await ducky.directory();
+  if (!(await wasAlive(ducky, key, catalog))) return over();
   const { projects, services } = ducky;
+  // The test can have ended just before.
+  await ducky.images.collect(catalog).catch(() => {});
   const { run, check } = waitingFor(ducky, key) ?? {};
   const project = projects.list().find((p) => p.id === run?.projectId);
   if (!run?.pull || !check || !project) return over();
@@ -171,6 +253,7 @@ export async function describeCheck(
           .map((c) => c.name),
         ...{ openComments: pr?.unresolved, conflicts: pr?.conflicts },
       },
+      screenshots: describeImages(ducky, url, check.head),
       reviewedCommit:
         lastReview?.revision ?? "No reviewer of the workflow read it.",
       earlierAnswers: run.checks!.slice(0, -1).map(earlier),

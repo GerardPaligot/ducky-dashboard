@@ -7,6 +7,7 @@ import {
   type Opinion,
 } from "../../shared/schema/designs.ts";
 import { raiseForSteps } from "./format.ts";
+import { transaction } from "./transaction.ts";
 
 // The designs of the tasks, each with the copy that the owner approved.
 export function openDesigns(path: string) {
@@ -18,16 +19,6 @@ export function openDesigns(path: string) {
   `);
   const parse = (row: Record<string, unknown>) =>
     design.parse(JSON.parse(z.string().parse(row.record)));
-  function transaction(write: () => void) {
-    db.exec("BEGIN IMMEDIATE");
-    try {
-      write();
-      db.exec("COMMIT");
-    } catch (error) {
-      db.exec("ROLLBACK");
-      throw error;
-    }
-  }
   const replace = (value: Design) =>
     db
       .prepare("UPDATE designs SET record=? WHERE id=?")
@@ -65,7 +56,7 @@ export function openDesigns(path: string) {
         .all(value.taskId)
         .map(parse)
         .filter(isOpen);
-      transaction(() => {
+      transaction(db, () => {
         for (const other of others)
           replace({ ...other, end: { kind: "stopped", at: value.createdAt } });
         raiseForSteps(db, value.build.workflow);
@@ -75,7 +66,7 @@ export function openDesigns(path: string) {
         );
       });
       return () =>
-        transaction(() => {
+        transaction(db, () => {
           db.prepare("DELETE FROM designs WHERE id=?").run(value.id);
           others.forEach(replace);
         });

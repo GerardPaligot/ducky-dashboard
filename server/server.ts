@@ -11,7 +11,7 @@ import { readPage } from "./files.ts";
 import { unconfirmed } from "./messages.ts";
 import { observe } from "./observe.ts";
 import { Refusal } from "./refusal.ts";
-import { refuse, type Answer, type Call } from "./route.ts";
+import { refuse, type Answer, type Call, type Picture } from "./route.ts";
 import * as features from "./routes/index.ts";
 import { type Services } from "./services.ts";
 
@@ -89,13 +89,14 @@ export function createDucky(services: Services, publicOrigin?: string) {
         userAgent: req.headers["user-agent"],
         remember: (token) => res.setHeader("Set-Cookie", signedIn(token)),
       };
-      let answer: Answer;
+      let answer: Answer | Picture;
       try {
         answer = await route.answer(call);
       } finally {
         if (route.method === "POST") ducky.changed();
       }
-      await json(answer);
+      if ("content" in answer) await end(200, answer.type, answer.content);
+      else await json(answer);
     } catch (error) {
       await json(
         error instanceof Refusal

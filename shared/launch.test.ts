@@ -35,6 +35,7 @@ const prompt = (
   profile: ProfileId,
   worktreeId?: string,
   more: Partial<LaunchRequest> = {},
+  undecided?: boolean,
 ) =>
   launchPrompt(
     {
@@ -50,6 +51,7 @@ const prompt = (
       ...more,
     },
     data,
+    undecided,
   );
 
 test("The prompt of a shared worktree protects the work of the others", () => {
@@ -225,16 +227,17 @@ test("The job that tests a pull request has its whole method", () => {
   for (const text of [local, posting]) {
     for (const rule of [
       /^Use the product, try each success criterion and report what fails, without editing code\./,
-      /pull\/7 at a{40}\.[\s\S]*success criteria from the task, else from the issue that the pull request closes, else from its description\. Do not invent any/,
-      /how to start the product in the project's instructions and in those below\. Use it as a person does.* Passing tests alone do not count/,
-      /Try each criterion, then the main failure and limit of the change/,
-      /Use only test data, a separate copy and a free port\. Never use the owner's running copy, a real account or production data\. If there is no other way, do not test, and say so/,
-      /At the end, stop everything you started and delete your temporary files/,
-      /Report a failure only after it happened twice from a clean start/,
-      /Leave style, missing tests and performance to the other reviewers/,
-      /Keep a problem that the base branch has too in your answer here, unless the task asks to fix it/,
-      /In each finding, give the steps, what happens and what should happen\. Describe the product and never quote the task\. Put it on the changed line that causes it, or on the closest related one/,
-      /List every criterion in your answer here as passed, failed or not tested, with how you tried it/,
+      /pull\/7 at a{40}\.[\s\S]*success criteria from the task, else the issue that the pull request closes, else its description\. Invent none/,
+      /how to start the product in the project's instructions and those below\. Use it as a person does.* Passing tests do not count/,
+      /Try each one, then the main failure and limit of the change/,
+      /Use only test data, a separate copy and a free port\. Never the owner's running copy, a real account or production data\. If impossible, do not test, and say so/,
+      /At the end, stop what you started and delete temporary files/,
+      /Report a failure only if it happened twice from a clean start/,
+      /Leave style, missing tests and performance to others/,
+      /Keep a problem of the base branch in your answer here, unless it is the task/,
+      /In each finding, give the steps, what happens and what should happen\. Never quote the task\. Put it on the changed line that causes it, or the closest one/,
+      /List every criterion in your answer here as passed, failed or not tested, and how\. Say which images are missing, or why none is needed/,
+      /screenshot each changed screen, wide and phone size, before \(base branch\) and after, same state and data: 6 pairs at most, main first\. Leave them unpublished in `ducky-screenshots\/` here, .* like `1-home-wide-before\.png` and `1-home-wide-after\.png`, then `2-home-phone-…`/,
     ])
       assert.match(text, rule);
     assert.doesNotMatch(text, /dstack:|undefined/);
@@ -365,6 +368,26 @@ test("The longest instructions still fit in a prompt with the rules for comments
     assert.ok(prompt("perf-improver", worktreeId, more).length < 8192);
     assert.ok(prompt("review-fixer", worktreeId, more).length < 8192);
   }
+});
+
+test("A test leaves its images in its own worktree, wherever it works", () => {
+  const instructions = "x".repeat(instructionLimit.project);
+  const account = "a".repeat(64);
+  const more = { instructions, taskId: "1".repeat(32) };
+  const posting = { ...more, comments: { ...comments, account } };
+  const undecided = prompt("tester", undefined, posting, true);
+  const again = prompt("tester", undefined, {
+    ...{ ...posting, existingAgentId: projectId },
+  });
+  for (const text of [undecided, again, prompt("tester", "/topic", posting)]) {
+    assert.match(text, /in `ducky-screenshots\/` here/);
+    assert.doesNotMatch(text, /commit or files/);
+    assert.ok(text.length < 8192, String(text.length));
+  }
+  assert.match(undecided, /commit or existing files/);
+  assert.match(again, /images still go in the worktree where you started/);
+  // The other reviewers still change nothing.
+  assert.match(prompt("reviewer", undefined, more, true), /commit or files/);
 });
 
 test("The longest instructions of a review still fit with a long repository name and subtasks", () => {

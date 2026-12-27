@@ -4,6 +4,9 @@ import { type Context } from "./context.ts";
 // What Ducky answers, as JSON.
 export type Answer = { status: number; body: unknown };
 
+// An image, instead of JSON.
+export type Picture = { type: string; content: Buffer };
+
 export const ok = (body: unknown = { ok: true }): Answer => ({
   status: 200,
   body,
@@ -42,7 +45,7 @@ export interface Route {
   access?: Access;
   // Ducky refuses the other changes while it waits to restart for an update.
   duringUpdate?: boolean;
-  answer(call: Call): Answer | Promise<Answer>;
+  answer(call: Call): Answer | Picture | Promise<Answer | Picture>;
 }
 
 // The routes of one feature.
