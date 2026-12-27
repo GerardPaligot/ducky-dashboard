@@ -42,7 +42,11 @@ const issue = z.object({
   subIssues: related,
 });
 
+const whole = issue.extend({ body: z.string().nullish() });
+
 type Issue = z.infer<typeof issue>;
+
+type Whole = z.infer<typeof whole>;
 
 const fields = Object.keys(issue.shape).join(",");
 
@@ -119,7 +123,11 @@ export async function requireIssues(read: Read, repository: string) {
 }
 
 // Undefined when the issue does not exist, moved, or is hidden from this account.
-export async function findIssue(read: Read, id: string) {
+export async function findIssue(
+  read: Read,
+  id: string,
+  withBody = false,
+): Promise<Whole | undefined> {
   const [repository, number] = id.split("#");
   const row = await read("gh", [
     "issue",
@@ -128,14 +136,14 @@ export async function findIssue(read: Read, id: string) {
     "--repo",
     repository,
     "--json",
-    fields,
+    fields + (withBody ? ",body" : ""),
   ]).catch((error: unknown) => {
     if (!turnedOff(error) && !said(error, /could not resolve to/i)) throw error;
   });
   if (row === undefined) return;
   // gh also finds a pull request by its number, with a different state.
   const { url } = z.object({ url: z.string() }).parse(row);
-  return isAt(url, id) ? issue.parse(row) : undefined;
+  return isAt(url, id) ? whole.parse(row) : undefined;
 }
 
 export const readLogin = async (read: Read) =>

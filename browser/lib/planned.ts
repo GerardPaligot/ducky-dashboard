@@ -2,12 +2,17 @@ import { botOf } from "../../shared/bots.ts";
 import { linksTask, repositoryOf } from "../../shared/links.ts";
 import { needsOwner, progressOf } from "../../shared/progress.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
-import { type Plan } from "../../shared/schema/plans.ts";
+import { type Plan, type PlanState } from "../../shared/schema/plans.ts";
 import { profileOf } from "../../shared/schema/profiles.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
+import {
+  type ShownRoadmap,
+  type ShownStep,
+} from "../../shared/schema/roadmaps.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
+import { namesOf, startsWhen } from "./steps.ts";
 import { byProgress, type Entry } from "./work.ts";
 
 // Only the overview has the plans, the bots and the launches of every project, so
@@ -48,6 +53,45 @@ export function plansOf(
   });
 }
 
+// A step of a plan of the Chief of Staff that did not start. Its ID is the one of its
+// launch, as for an agent that the owner planned alone.
+export type PlannedStep = {
+  id: string;
+  state: PlanState;
+  step: ShownStep;
+  roadmap: ShownRoadmap;
+};
+
+export type Planned = Plan | PlannedStep;
+
+export const isStep = (planned: Planned): planned is PlannedStep =>
+  "step" in planned;
+
+// The steps for a task in the plans that run. The owner approved nothing in the others.
+export const stepsOf = (
+  task: Pick<Task, "id">,
+  agents: Agent[],
+  { roadmaps }: Snapshot,
+) =>
+  (roadmaps ?? []).flatMap((roadmap) =>
+    roadmap.state.kind !== "running"
+      ? []
+      : roadmap.steps.flatMap((step): PlannedStep[] => {
+          const { launchId: id, state, taskId } = step;
+          return taskId === task.id &&
+            (state.kind === "waiting" ||
+              state.kind === "stopped" ||
+              state.kind === "unconfirmed") &&
+            !agents.some((a) => a.launchId === id)
+            ? [{ id, state, step, roadmap }]
+            : [];
+        }),
+  );
+
+// The other steps of its plan have only a title here, because no number is on screen.
+export const namesFor = ({ roadmap }: PlannedStep) =>
+  namesOf([], roadmap.steps);
+
 const sameId = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 // The planned agents that still wait for an item. A merge can also complete tasks.
@@ -74,11 +118,22 @@ export function plansAfter(
   });
 }
 
-export const botOfPlan = ({ request }: Plan, { bots }: Snapshot) =>
-  bots?.find((b) => b.id === request.bot?.id);
+export function botOfPlan(plan: Planned, { bots }: Snapshot) {
+  const id = isStep(plan) ? plan.step.botId : plan.request.bot?.id;
+  return bots?.find((b) => b.id === id);
+}
 
-export const nameOfPlan = (plan: Plan, overview: Snapshot) =>
-  botOfPlan(plan, overview)?.name ?? `“${profileOf(plan.request.profile).job}”`;
+export const nameOfPlan = (plan: Planned, overview: Snapshot) =>
+  botOfPlan(plan, overview)?.name ??
+  (isStep(plan)
+    ? "A teammate that was deleted"
+    : `“${profileOf(plan.request.profile).job}”`);
+
+// The page does not have the launch of a step, only its teammate.
+export const toolOfPlan = (plan: Planned, overview: Snapshot) =>
+  isStep(plan)
+    ? botOfPlan(plan, overview)?.settings.orchestrator
+    : plan.request.orchestrator;
 
 // What a planned agent waits for, as "#31 is merged". `title` says more where there is
 // room for it.
@@ -104,28 +159,33 @@ export function awaitedOf(
 }
 
 // Where a planned agent is, in a few words.
-export function planSummary(plan: Plan, overview: Snapshot) {
+export function planSummary(plan: Planned, overview: Snapshot) {
   const name = nameOfPlan(plan, overview);
-  const { state, request } = plan;
-  const { name: awaited, happens } = awaitedOf(plan, overview);
+  const { state } = plan;
+  const tool = toolOfPlan(plan, overview);
+  const starts = () => {
+    if (isStep(plan)) return startsWhen(plan.step.after, namesFor(plan));
+    const { name: awaited, happens } = awaitedOf(plan, overview);
+    return `Starts when ${awaited} ${happens}`;
+  };
   switch (state.kind) {
     case "waiting":
       return {
         label: name + " is planned",
-        detail: `Starts when ${awaited} ${happens}`,
+        detail: starts(),
       };
     case "stopped":
       return { label: name + " did not start", detail: state.reason };
     case "unconfirmed":
       return {
         label: name + " may have started",
-        detail: `Check ${orchestratorNames[request.orchestrator]}`,
+        detail: tool ? `Check ${orchestratorNames[tool]}` : state.reason,
       };
   }
 }
 
 export type Teammate =
-  { kind: "agent"; agent: Agent } | { kind: "plan"; plan: Plan };
+  { kind: "agent"; agent: Agent } | { kind: "plan"; plan: Planned };
 
 const rowLimit = 3;
 
@@ -139,7 +199,7 @@ const updated = ({ updatedAt }: Agent) => Date.parse(updatedAt) || 0;
 
 // Who a row of the list shows, those that need the owner first, and how many it leaves
 // out. The finished agents are only counted, unless there is nobody else.
-export function teammatesOf(agents: Agent[], plans: Plan[]) {
+export function teammatesOf(agents: Agent[], plans: Planned[]) {
   const { left, finished } = byProgress(agents);
   const all = [
     ...left.map((agent): Teammate => ({ kind: "agent", agent })),

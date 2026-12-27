@@ -23,6 +23,8 @@ const tones: Record<ActivityKind, string> = {
   "plan-started": "running",
   "plan-attention": "waiting",
   "project-missing": "waiting",
+  "roadmap-attention": "waiting",
+  "roadmap-proposed": "waiting",
   "workflow-ready": "passed",
   "workflow-stopped": "waiting",
 };

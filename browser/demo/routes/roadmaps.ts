@@ -1,0 +1,280 @@
+import { launchPrompt } from "../../../shared/launch.ts";
+import {
+  canStep,
+  hasStarted,
+  inOrder,
+  isOver,
+  needsOwner,
+} from "../../../shared/roadmaps.ts";
+import { type ApprovedLaunch } from "../../../shared/schema/launch.ts";
+import {
+  type After,
+  type RoadmapPrompts,
+  type RoadmapRequest,
+  type ShownRoadmap,
+  type ShownStep,
+  type StepState,
+} from "../../../shared/schema/roadmaps.ts";
+import { type Snapshot } from "../../../shared/schema/snapshot.ts";
+import { ago } from "../data/basics.ts";
+import { pullOf } from "../data/roadmaps.ts";
+import { Refusal, type Call, type Route } from "../route.ts";
+import { change, read } from "../state.ts";
+import { startAgent } from "./launch.ts";
+
+const withRoadmap = (data: Snapshot, next: ShownRoadmap): Snapshot => ({
+  ...data,
+  roadmaps: data.roadmaps?.map((r) => (r.id === next.id ? next : r)),
+});
+
+const withStep = (
+  roadmap: ShownRoadmap,
+  key: string,
+  part: Partial<ShownStep>,
+): ShownRoadmap => ({
+  ...roadmap,
+  steps: roadmap.steps.map((s) => (s.key === key ? { ...s, ...part } : s)),
+});
+
+// What a step starts, with the settings of its teammate.
+function launchOf(
+  { botId, direction, launchId, taskId }: ShownStep,
+  projectId: string,
+  data: Snapshot,
+): ApprovedLaunch {
+  const { id, instructions, job, settings } = data.bots!.find(
+    (b) => b.id === botId,
+  )!;
+  const request = {
+    ...settings,
+    ...{ requestId: launchId, projectId, taskId, profile: job },
+    bot: { id, instructions },
+    includeRelated: false,
+    instructions: direction,
+  };
+  return { ...request, prompt: launchPrompt(request, data) };
+}
+
+const start = (data: Snapshot, roadmap: ShownRoadmap, step: ShownStep) =>
+  withRoadmap(
+    startAgent(data, launchOf(step, roadmap.projectId, data)),
+    withStep(roadmap, step.key, {
+      state: { kind: "working" },
+      launchId: step.launchId,
+    }),
+  );
+
+const isMet = ({ step, until }: After[number], steps: ShownStep[]) => {
+  const { state, finished } = steps.find((s) => s.key === step) ?? {};
+  return !state || isOver(state) || (until === "finished" && finished === true);
+};
+
+// What the server sees of a step that started.
+function seen({ launchId, pull, state }: ShownStep, data: Snapshot): StepState {
+  if (state.kind === "ready" && !data.prs.some((p) => p.url === pull?.url))
+    return { kind: "done" };
+  const agent = data.agents.find((a) => a.launchId === launchId);
+  return state.kind === "working" && agent?.stage === "Stopped"
+    ? { kind: "held", reason: "You stopped its agent." }
+    : state;
+}
+
+// Does what the server does every minute.
+export function follow(data: Snapshot): Snapshot {
+  let next = data;
+  for (const { id } of data.roadmaps ?? []) {
+    const current = () => next.roadmaps!.find((r) => r.id === id)!;
+    if (current().state.kind !== "running") continue;
+    const steps = current().steps.map((s) => ({ ...s, state: seen(s, next) }));
+    next = withRoadmap(next, { ...current(), steps });
+    if (!next.plans?.paused)
+      for (const step of steps)
+        if (
+          step.state.kind === "waiting" &&
+          step.after.every((a) => isMet(a, steps))
+        )
+          next = start(next, current(), step);
+    if (steps.every((s) => isOver(s.state)))
+      next = withRoadmap(next, {
+        ...current(),
+        state: { kind: "done", at: ago(0) },
+      });
+  }
+  return next;
+}
+
+// The first agent that works finishes with a pull request. Without one, the owner merges.
+// Only the demo offers this.
+export const advance = (id: string) =>
+  change((data) => {
+    const roadmap = data.roadmaps?.find((r) => r.id === id);
+    if (!roadmap) return data;
+    const steps = inOrder(roadmap.steps);
+    const at = (kind: StepState["kind"]) =>
+      steps.find((s) => s.state.kind === kind);
+    const working = at("working");
+    if (!working) {
+      const url = at("ready")?.pull?.url;
+      return follow({ ...data, prs: data.prs.filter((p) => p.url !== url) });
+    }
+    const task = {
+      ...{ id: working.taskId, title: working.title, url: working.url },
+    };
+    const number = 70 + roadmap.steps.indexOf(working);
+    const pr = {
+      ...pullOf(number, task),
+      url: `https://github.com/${data.projects!.find((p) => p.id === roadmap.projectId)!.repository}/pull/${number}`,
+      updatedAt: ago(0),
+    };
+    return follow(
+      withRoadmap(
+        {
+          ...data,
+          prs: [pr, ...data.prs],
+          agents: data.agents.map((a) =>
+            a.launchId === working.launchId
+              ? { ...a, status: "done", stage: "Done", updatedAt: ago(0) }
+              : a,
+          ),
+        },
+        withStep(roadmap, working.key, {
+          state: { kind: "ready" },
+          finished: true,
+          pull: { number, url: pr.url },
+        }),
+      ),
+    );
+  });
+
+function approved(roadmap: ShownRoadmap): ShownRoadmap {
+  const { message } = roadmap;
+  return {
+    ...roadmap,
+    state: { kind: "running", at: ago(0) },
+    message: message && { ...message, state: { kind: "sent" } },
+  };
+}
+
+// The version that the page shows, or a refusal.
+function shown(roadmap: ShownRoadmap, version: string) {
+  if (roadmap.state.kind !== "proposed" || roadmap.version !== version)
+    throw new Refusal(
+      409,
+      "This plan changed. Look at the new version, then decide again.",
+    );
+  return roadmap;
+}
+
+function stuck({ steps }: ShownRoadmap, launchId: string) {
+  const step = steps.find((s) => s.launchId === launchId);
+  if (!step || !needsOwner(step.state))
+    throw new Refusal(409, "This step does not need you any more.");
+  return step;
+}
+
+function handle(data: Snapshot, request: RoadmapRequest): Snapshot {
+  const roadmap = data.roadmaps?.find((r) => r.id === request.id);
+  if (!roadmap)
+    throw new Refusal(409, "This plan is not on the page any more.");
+  const { message, state, steps } = roadmap;
+  switch (request.type) {
+    case "edit": {
+      shown(roadmap, request.version);
+      const next = request.steps.map((step): ShownStep => {
+        const { problem: _, ...old } = steps.find((s) => s.key === step.key)!;
+        const bot = data.bots?.find((b) => b.id === step.botId);
+        return {
+          ...{ ...old, ...step },
+          ...((!bot || bot.deleted || !canStep(bot.job)) && {
+            problem: "This teammate cannot do this step. Choose another one.",
+          }),
+        };
+      });
+      return withRoadmap(data, {
+        ...roadmap,
+        steps: next,
+        message: request.message ? message : undefined,
+        version: crypto.randomUUID(),
+      });
+    }
+    case "approve": {
+      shown(roadmap, request.version);
+      if (steps.some((s) => s.problem) || message?.problem)
+        throw new Refusal(409, "A part of this plan cannot start.");
+      const revises = state.kind === "proposed" && state.revises;
+      const earlier = data.roadmaps?.find((r) => r.id === revises);
+      if (!earlier) return follow(withRoadmap(data, approved(roadmap)));
+      const kept = earlier.steps.filter((s) => hasStarted(s.state));
+      return follow({
+        ...withRoadmap(data, {
+          ...approved({ ...earlier, message }),
+          steps: [...kept, ...steps],
+        }),
+        roadmaps: data.roadmaps?.filter((r) => r !== roadmap),
+      });
+    }
+    case "refuse":
+      shown(roadmap, request.version);
+      return withRoadmap(data, {
+        ...roadmap,
+        state: { kind: "refused", at: ago(0), reason: request.reason },
+      });
+    case "stop":
+      return withRoadmap(data, {
+        ...roadmap,
+        state: { kind: "stopped", at: ago(0) },
+      });
+    case "retry":
+      return start(data, roadmap, {
+        ...stuck(roadmap, request.launchId),
+        launchId: crypto.randomUUID(),
+      });
+    case "leave":
+      return follow(
+        withRoadmap(
+          data,
+          withStep(roadmap, stuck(roadmap, request.launchId).key, {
+            state: { kind: "left" },
+          }),
+        ),
+      );
+    case "dismiss":
+      return {
+        ...data,
+        roadmaps: data.roadmaps?.filter((r) => r !== roadmap),
+      };
+  }
+}
+
+export const roadmaps: Route[] = [
+  {
+    method: "POST",
+    path: "/api/roadmaps",
+    answer({ value }: Call<RoadmapRequest>) {
+      change((old) => handle(old, value));
+    },
+  },
+  {
+    method: "GET",
+    path: "/api/roadmaps/:id/prompts",
+    answer({ params }): RoadmapPrompts {
+      const data = read();
+      const roadmap = data.roadmaps?.find((r) => r.id === params.id);
+      if (!roadmap)
+        throw new Refusal(404, "This plan is not on the page any more.");
+      return {
+        version: roadmap.version,
+        steps: roadmap.steps.map((step) => ({
+          key: step.key,
+          prompts: [
+            {
+              title: "Start",
+              prompt: launchOf(step, roadmap.projectId, data).prompt,
+            },
+          ],
+        })),
+        message: roadmap.message?.text,
+      };
+    },
+  },
+];

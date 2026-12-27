@@ -25,7 +25,7 @@ A feature has its own file in each folder that it needs. A list gets one line, i
 | Proof                        | `proofs/<topic>.mjs`                                                                           |                                                                  |
 | How it works, if not obvious | `flows/<feature>.md` in this folder                                                            |                                                                  |
 
-- `server/access.ts` checks each request before its route runs. A route that says nothing about `access` gets the strict rules: this Mac or a paired device, and the page token for a change. `server/access.test.ts` tries every route of the list.
+- `server/access.ts` checks each request before its route runs. A route that says nothing about `access` gets the strict rules: this Mac or a paired device, and the page token for a change. The agent that [leads a project](flows/roadmaps.md) has a key for one route. `server/access.test.ts` tries every route of the list.
 - `browser/lib/connection.ts` makes every request of the page: `read` for data, `send` for a change. In the demo, `browser/demo/server.ts` answers instead of the server, so a page or a dialog does not need to know.
 - `browser/App.tsx` holds the layout, the navigation and the dialog on screen. `useDucky` in `browser/lib/ducky.ts` gives them to the pages and dialogs.
 - Import from the file that defines something. No other file exports it again.

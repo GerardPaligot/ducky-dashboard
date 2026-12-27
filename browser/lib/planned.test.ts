@@ -5,6 +5,10 @@ import { type Agent } from "../../shared/schema/agents.ts";
 import { type Plan, type PlanState } from "../../shared/schema/plans.ts";
 import { type Progress } from "../../shared/schema/progress.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
+import {
+  type ShownRoadmap,
+  type ShownStep,
+} from "../../shared/schema/roadmaps.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
 import {
@@ -12,6 +16,7 @@ import {
   plansAfter,
   plansOf,
   planSummary,
+  stepsOf,
   teammatesOf,
 } from "./planned.ts";
 import { agentEntry, prEntry, taskEntry } from "./work.ts";
@@ -188,6 +193,67 @@ test("The list says what a planned agent waits for", () => {
     detail: "Check Paseo",
   });
   assert.equal(awaitedOf(plan("p", {}), data).title, "Another title");
+});
+
+const step = (key: string, more: Partial<ShownStep> = {}): ShownStep => ({
+  ...{ key, taskId: "1", botId: "cook", title: "Task " + key, url: "" },
+  ...{ direction: "", reason: "Because.", after: [], changes: [] },
+  ...{ state: { kind: "waiting" }, launchId: "launch-" + key, ...more },
+});
+
+const withSteps = (kind: string, ...steps: ShownStep[]): Snapshot => ({
+  ...overview(),
+  roadmaps: [
+    {
+      ...{ id: "map", projectId: "app", createdAt: "", version: "one" },
+      ...{ state: { kind, at: "" }, steps },
+    } as ShownRoadmap,
+  ],
+});
+
+test("A task has the steps of a plan that runs, until they start", () => {
+  const reason = "Closed";
+  const steps = [
+    step("waits"),
+    step("stopped", { state: { kind: "stopped", reason } }),
+    step("lost", { state: { kind: "unconfirmed", reason } }),
+    step("works", { state: { kind: "working" } }),
+    step("held", { state: { kind: "held", reason } }),
+    step("done", { state: { kind: "done" } }),
+    step("left", { state: { kind: "left" } }),
+    step("other", { taskId: "2" }),
+  ];
+  const of = (data: Snapshot, agents: Agent[] = []) =>
+    stepsOf(task("1"), agents, data).map((s) => s.step.key);
+  const running = withSteps("running", ...steps);
+  assert.deepEqual(of(running), ["waits", "stopped", "lost"]);
+  // The page can show the agent before the plan says that it started.
+  const started = { ...agent("a", "working"), launchId: "launch-waits" };
+  assert.deepEqual(of(running, [started]), ["stopped", "lost"]);
+  for (const kind of ["proposed", "refused", "stopped", "done"])
+    assert.deepEqual(of(withSteps(kind, ...steps)), []);
+});
+
+test("The list says what a step waits for, by its title", () => {
+  const says = (more: Partial<ShownStep>, data?: Partial<Snapshot>) => {
+    const all = withSteps("running", step("first"), step("next", more));
+    const view = { ...all, ...data };
+    return planSummary(stepsOf(task("1"), [], view)[1], view);
+  };
+  assert.deepEqual(says({ after: [{ step: "first", until: "merged" }] }), {
+    label: "Cook is planned",
+    detail: "Starts when the pull request of “Task first” is merged",
+  });
+  assert.equal(says({}).detail, "Starts at once");
+  const lost = { kind: "unconfirmed", reason: "Nobody confirmed it." } as const;
+  assert.deepEqual(says({ state: lost }), {
+    label: "Cook may have started",
+    detail: "Check Paseo",
+  });
+  assert.deepEqual(says({ state: lost }, { bots: [] }), {
+    label: "A teammate that was deleted may have started",
+    detail: "Nobody confirmed it.",
+  });
 });
 
 const row = (agents: Agent[], plans: Plan[] = []) => {

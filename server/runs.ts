@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { botProblem } from "../shared/bots.ts";
-import { chatJob, onlyFromProject } from "../shared/chat.ts";
+import { chatJobs, onlyFromProject } from "../shared/chat.ts";
 import { globalPrompt, lacksInstructions } from "../shared/launch.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
 import { profiles } from "../shared/schema/profiles.ts";
@@ -74,7 +74,7 @@ export async function startRun(
   askedAt: string,
 ): Promise<Answer> {
   const { bots, projects, services } = ducky;
-  if (run.profile === chatJob) return refuse(400, onlyFromProject);
+  if (chatJobs.includes(run.profile)) return refuse(400, onlyFromProject);
   const place = await placeRun(ducky, catalog, run.orchestrator, run.taskId);
   if ("status" in place) return place;
   const { current, bound } = place;

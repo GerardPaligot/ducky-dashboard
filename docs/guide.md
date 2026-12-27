@@ -142,7 +142,7 @@ For work on a pull request, use its buttons in the panel of the task or of the p
 
 ### Create the bots of a project
 
-A bot is a name, a picture, one job, a way to start and its own instructions. Try the [sample project](http://127.0.0.1:4179/?demo#projects/browser), which has seven, or [the one without any](http://127.0.0.1:4179/?demo#projects/notes).
+A bot is a name, a picture, one job, a way to start and its own instructions. Try the [sample project](http://127.0.0.1:4179/?demo#projects/browser), which has ten, or [the one without any](http://127.0.0.1:4179/?demo#projects/notes).
 
 1. Open a project and choose **Bots**. Without a bot, Ducky suggests one that implements tasks and one that reviews pull requests. **Create both** creates them.
 2. Choose **New bot** for another one. Two bots of a project cannot share a name.
@@ -164,6 +164,7 @@ A bot is a name, a picture, one job, a way to start and its own instructions. Tr
 | Address feedback               | Fix, push, then answer robot comments.                                                 |
 | Fix conflicts                  | Merge the base branch into the pull request.                                           |
 | Talk about the project         | Answer questions and help with ideas in [a conversation](#talk-about-a-project).       |
+| Lead the work of the project   | [Propose who does what, and in which order](#let-a-chief-of-staff-propose-a-plan).     |
 | Follow its instructions        | Only what the instructions say.                                                        |
 
 One bot can work on several tasks at the same time. Each start is a new agent, without memory of the others. The cards, the panels and the task show the bot of each agent. Each picture has its own color, which is the same everywhere. Select a bot to see its agents. An agent that you started before bots, or outside Ducky, looks as it did.
@@ -316,6 +317,7 @@ A planned agent is also on its task. One for a pull request is on each task of t
 - The list of tasks says **Cook is planned** and what Cook waits for, or **Cook did not start** and why. **Cook may have started** means that the start is not confirmed.
 - The panel of the task has a card for each planned agent, with who continues after it and what you do yourself. **Start now**, **Change** and **Cancel plan** are there too. After **Change**, you come back to the task. **See the prompt** shows what you approved.
 - If something holds the start back, such as the switch below, a tool that does not answer or no room for another agent, the card says what.
+- A step of a [plan of the Chief of Staff](#let-a-chief-of-staff-propose-a-plan) that you approved is on its task in the same way, until it starts. **Open the plan** goes to its card, where you try it again or leave it out.
 - To start one more agent on that task, choose **Start another agent**. The form says who is already planned.
 - The panel of what a planned agent waits for says who starts after it. The confirmation of a [merge](#merge-a-pull-request) does too.
 
@@ -331,7 +333,7 @@ If GitHub, Asana, Paseo or Orca does not answer, the agent waits and its card sa
 
 **Start now** then sends the prompt that you approved, even if a new one would be different. If a start is not confirmed, Ducky never tries again. Check the orchestrator, then choose **Dismiss**.
 
-To pause every planned start, open [Agents](http://127.0.0.1:4179/#agents) and turn **Start planned agents** off. **Start now** still works. This also pauses every [workflow](#let-the-bots-continue-the-work-of-each-other). Ducky can also pause them itself, [after a restore](#workflows-and-planned-agents-after-a-return-or-a-restore). **Agents** then says why, until you change the switch.
+To pause every planned start, open [Agents](http://127.0.0.1:4179/#agents) and turn **Start planned agents** off. **Start now** still works. This also pauses every [workflow](#let-the-bots-continue-the-work-of-each-other) and every [plan of a Chief of Staff](#let-a-chief-of-staff-propose-a-plan). Ducky can also pause them itself, [after a restore](#workflows-and-planned-agents-after-a-return-or-a-restore). **Agents** then says why, until you change the switch.
 
 Paseo also calls an agent finished when you stop it. Ducky reads Paseo's local record of the conversation to tell the two apart, so it cannot wait for an agent on another host. **Review fixer**, a [fix of conflicts](#fix-the-conflicts-of-a-pull-request) and a [send of findings](#send-the-findings-of-a-review-to-the-author) cannot be planned, because they can push. Neither can a message to an existing agent. A planned **PR reviewer** can post comments. It does not start if your GitHub account or the visibility of the repository changed. A planned agent always gets a new worktree, also when you give it a pull request.
 
@@ -454,7 +456,7 @@ If the workflow has a bot for conflicts, the pull request is watched from the mo
 
 ### Choose how many agents run at the same time
 
-This limit is for the agents that Ducky starts by itself: the steps of the workflows and the planned agents. An agent that waits for your input counts, and so does one whose tool does not answer. An agent that you start with a click never waits and never counts.
+This limit is for the agents that Ducky starts by itself: the steps of the workflows, the planned agents and the steps of a [plan of a Chief of Staff](#let-a-chief-of-staff-propose-a-plan). An agent that waits for your input counts, and so does one whose tool does not answer. An agent that you start with a click never waits and never counts.
 
 - **For the whole Mac**, open [Settings](http://127.0.0.1:4179/#settings) and choose **Agents at the same time**, from 1 to 20 or **No limit**. It is 3 until you change it. Several agents at the same time can make the Mac slow. [Agents](http://127.0.0.1:4179/#agents) shows the value next to **Start planned agents**.
 - **For one project**, open the project, choose **Workflow**, then **Agents at the same time**. **Same as the Mac** is the first value. The limit applies to the planned agents of the project too, also when its workflow is off. If it is higher than the limit of the Mac, the limit of the Mac applies, and the page says so.
@@ -563,6 +565,61 @@ A conversation that you linked without a teammate keeps the name **Project chat*
 
 An answer in these conversations is not in **Needs attention**, sends no notification and adds nothing to **Latest updates** or **Activity**. If one waits for a permission, it says **Waits for you** next to its teammate, and nothing else does. You find them in the **Agents** tab of their project, with the name of their teammate and the label **Project chat**. Ducky never reuses one for a task. Open it there to stop it.
 
+## Let a Chief of Staff propose a plan
+
+A Chief of Staff is a teammate that knows the state of a project. Ask it what to do next, and it proposes a plan: which tasks, by which teammate, in which order and why. You approve the plan once. Ducky then starts every step, and you merge. Try it in the demo, with [a plan to approve](http://127.0.0.1:4179/?demo#projects/browser), [one that runs](http://127.0.0.1:4179/?demo#projects/plants) and [one with a step that needs you](http://127.0.0.1:4179/?demo#projects/recipes).
+
+### Create the Chief of Staff
+
+1. Open the **Bots** tab of the project, choose **New bot**, then the job **Lead the work of the project**. The name and the instructions of the first one are already filled. You can change them.
+2. Choose the Chief of Staff in **Conversations**, then **Start a conversation**. Ducky gives it an address and a key for this project only. You cannot link an existing conversation, because it has no key.
+
+A project has at most one conversation of this kind. The key ends when you unlink or replace the conversation.
+
+With its key, the Chief of Staff reads what Ducky knows about the project: its tasks and what blocks them, its teammates, agents, pull requests, workflows and plans. It also reads when Ducky read each source, and what is missing. It can then send a plan, and nothing else. It does not create tasks. Ask the [Assistant](#start-with-an-assistant) for that.
+
+### An example, from the question to the last merge
+
+1. You ask in the conversation: “What should we do this week?” The Chief of Staff reads the state of the project and answers.
+2. You ask for a plan. It sends three steps to Ducky. If something in it cannot work, Ducky refuses it and says why, and the Chief of Staff sends another one.
+   - Step 1, **Update the rules**, goes to the Implementer and starts at once.
+   - Step 2, **Audit the rules**, starts when you merge the pull request of step 1.
+   - Step 3, **Edit the shortcuts**, starts when the agent of step 1 finishes.
+3. You get a notification. It opens the card **Plan to approve** on the page of the project. You read the reason of each step, then **Read the prompts**.
+4. With **Change**, you give step 3 to another teammate. Then you choose **Approve**. Step 1 starts, and no step asks you again.
+5. The agent of step 1 finishes, so step 3 starts. The [workflow](#let-the-bots-continue-the-work-of-each-other) of the project reviews the pull request of step 1. The card says **Ready to merge** once you can merge it with Ducky.
+6. You merge it, and step 2 starts from the merged code.
+7. You merge the two other pull requests. The card says **Finished plan**.
+
+### Read, change and approve a plan
+
+The card is in the **Overview** tab of the project. The plan is also in **Needs attention**. All of this works from a phone and a paired device.
+
+- A plan has one to ten steps. Each one has a task, a teammate, a reason, and sometimes a direction for the agent. It starts at once, or when all that it waits for is done: the end of an agent, or the merge of a pull request, even one that does not exist yet.
+- The card names the steps that wait for a merge. **Only you merge.**
+- **Read the prompts** shows the whole text that each agent gets, with the next steps of the workflow.
+- **Change** lets you remove a step, or change its teammate, its direction or what it waits for. If you remove a step, those that waited for it wait for what it waited for. Nothing starts when you save.
+- A plan can have a message for an agent at rest. Ducky sends it when you approve, and never later. It cannot go to an agent on the task of a step that did not start. You can take it out with **Change**.
+- **Refuse** starts nothing. The Chief of Staff can read the reason that you write.
+- If a task, a teammate or the workflow changed since the proposal, the card says so. Ducky refuses an approval of the older version, so you see the new one first.
+- Two clicks, or two devices, never start a step twice.
+
+### Follow a plan, or stop it
+
+The card shows if each step waits and for what, works, is in review, has an open pull request, is ready to merge, is done or needs you, with links to its agent and its pull request. If a pull request is open but not ready to merge, the card says why. A step is done when its pull request is merged, or when its agent finished without one.
+
+- The steps follow the rules of [planned agents](#plan-an-agent-for-later). A step also waits, and says so, when [too many agents run at the same time](#choose-how-many-agents-run-at-the-same-time). **Start planned agents** also pauses the plan. If GitHub, Asana, Paseo or Orca does not answer, the plan waits.
+- If a step fails, if you close its pull request without a merge, or if another agent already works on its task, it needs you. Only the steps that wait for it are held.
+  - **Try again** starts a new agent with the prompt that you approved. The earlier agent and its pull request stay.
+  - **Leave out** gives up the step. The steps that wait for it can then start without its work, once the rest that they wait for is done.
+- **Stop the plan** starts nothing new. The card says how many agents still work, with a link to each one. They go on unless you stop them. You cannot start the same plan again.
+- You can ask the Chief of Staff for another version while the plan runs. It changes only the steps that did not start, and nothing changes before you approve it. A step that you tried again stays as you approved it.
+- **Dismiss** removes a plan that is finished, stopped or refused from the page.
+
+### What Ducky cannot prevent
+
+**The Chief of Staff is an agent on your Mac, with your rights.** Its key opens only what is described above, and Ducky refuses the key everywhere else. This limits the way that Ducky gives it. It cannot stop a program that goes around it, for example one that reads your files or uses your GitHub account. Its other rules, such as to edit nothing and to treat the text of a task as data, are only in its prompt.
+
 ## Use Ducky from other devices
 
 Ducky stays on your Mac, next to your agents and credentials. A web server you control forwards its page through an SSH tunnel that the Mac opens, so nothing connects to the Mac from outside. The page shows work data and can start agents. Publish it only on a private network, and check that your employer allows it.
@@ -652,7 +709,7 @@ Ducky cannot tell what already started if the replaced database is missing or ca
 
 1. On an iPhone or iPad, open Ducky in Safari and choose **Share**, then **Add to Home Screen**. Open Ducky from its icon and pair it again, because it does not share Safari's access. Other browsers can skip this step.
 2. On the device, open **Devices** and choose **Turn on notifications**. A first notification confirms that it works.
-3. Choose what to receive. **Agents** covers a run that finishes, fails or needs input, a planned agent that starts or needs you, a design to review, a workflow that is ready or stops, and a project whose workflows wait for you. **Pull requests** covers failed CI, new conflicts, requested changes and requests for your review. If Paseo or Orca already notify you about agents, turn **Agents** off.
+3. Choose what to receive. **Agents** covers a run that finishes, fails or needs input, a planned agent that starts or needs you, a design to review, a plan to approve or that needs you, a workflow that is ready or stops, and a project whose workflows wait for you. **Pull requests** covers failed CI, new conflicts, requested changes and requests for your review. If Paseo or Orca already notify you about agents, turn **Agents** off.
 
 Your Mac must be awake. It checks for changes every minute and sends each notification, encrypted, through Apple's, Google's, Mozilla's or Microsoft's service. Titles are left out unless you choose **Show titles**. Removing a device also stops its notifications.
 

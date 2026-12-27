@@ -1378,6 +1378,7 @@ export function createWorkflows(
   }
 
   return {
+    turnOf,
     async tick() {
       const list = workflows
         .runs()

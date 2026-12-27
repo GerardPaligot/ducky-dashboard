@@ -13,13 +13,20 @@ export async function observe(ducky: Context) {
     planner,
     plans,
     projects,
+    roadmapEngine,
+    roadmaps,
     services,
     workflowEngine,
     workflows,
   } = ducky;
   backups.keepDaily();
   const started = () =>
-    JSON.stringify([plans.list(), projects.unattended(), workflows.runs()]);
+    JSON.stringify([
+      plans.list(),
+      projects.unattended(),
+      roadmaps.list(),
+      workflows.runs(),
+    ]);
   const known = started();
   // First, so that what it starts or stops is in this refresh. A source that
   // fails below must not hold it back either.
@@ -33,7 +40,13 @@ export async function observe(ducky: Context) {
     .catch(() =>
       process.stderr.write("Ducky could not check the workflows.\n"),
     );
-  // Both can wait for days, and pages keep their result meanwhile.
+  // Last, because it only follows what the others did.
+  await roadmapEngine
+    .tick()
+    .catch(() =>
+      process.stderr.write("Ducky could not check the plans of the leads.\n"),
+    );
+  // They can wait for days, and pages keep their result meanwhile.
   if (started() !== known) ducky.changed();
   let data = await overview.recent();
   // This refresh may have found lists that expired. The news is in the new ones.

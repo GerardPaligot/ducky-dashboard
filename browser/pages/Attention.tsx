@@ -6,6 +6,7 @@ import {
   Clock,
   DraftingCompass,
   GitPullRequest,
+  ListOrdered,
   Workflow,
 } from "lucide-react";
 import { useContext } from "react";
@@ -27,6 +28,7 @@ import {
   label,
   prEntry,
   projectFor,
+  roadmapNeed,
   planStatus,
   pullLabel,
   taskEntry,
@@ -63,8 +65,9 @@ function Subtitle({ entry, data }: { entry: Entry; data: Snapshot }) {
       ? planStatus(entry.value, false).detail
       : entry.kind === "Workflow"
         ? runLabel(entry.value).detail
-        : entry.kind === "Design" &&
-          designLabel(entry.value.state, entry.value.opinion).detail;
+        : entry.kind === "Design"
+          ? designLabel(entry.value.state, entry.value.opinion).detail
+          : entry.kind === "Roadmap" && roadmapNeed(entry.value)?.detail;
   return detail ? <span className="agent-tasks">{detail}</span> : null;
 }
 
@@ -92,7 +95,9 @@ export function Attention({
                   ? Workflow
                   : entry.kind === "Design"
                     ? DraftingCompass
-                    : GitPullRequest;
+                    : entry.kind === "Roadmap"
+                      ? ListOrdered
+                      : GitPullRequest;
       return (
         <div className="session" key={key(entry)}>
           <button className="row attention" onClick={() => open(entry)}>
@@ -126,7 +131,11 @@ export function Attention({
 function cardLabel(entry: Entry, data: Snapshot) {
   if (entry.kind === "Plan")
     return orchestratorNames[entry.value.request.orchestrator];
-  if (entry.kind === "Workflow" || entry.kind === "Design")
+  if (
+    entry.kind === "Workflow" ||
+    entry.kind === "Design" ||
+    entry.kind === "Roadmap"
+  )
     return projectFor(entry, data)?.name ?? entry.kind;
   if (entry.kind !== "Agent") return label(entry, data);
   const { provider, prNumber, prRepository } = entry.value;

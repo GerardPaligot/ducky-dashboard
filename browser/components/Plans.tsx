@@ -465,7 +465,8 @@ export function PlanSwitch({
             <b>Start planned agents</b>
             <small>
               When this is off, planned agents stay listed and none starts by
-              itself. Start now still works. It also pauses every workflow.
+              itself. Start now still works. It also pauses every workflow and
+              every plan that you approved.
             </small>
           </span>
         </label>

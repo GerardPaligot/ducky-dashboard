@@ -1,0 +1,35 @@
+# The plan of a Chief of Staff
+
+The page calls it a plan. In the code it is a **roadmap**, because `plan` is already one [planned start](plans.md). `shared/schema/roadmaps.ts` holds its shape, and `shared/roadmaps.ts` the rules that both sides use.
+
+## The conversation
+
+1. A teammate with the job `project-lead` leads the work. Its [conversation](chat.md) starts like the others, but a project has at most one. `chiefOfStaff` in `shared/chat.ts` fills its form.
+2. `server/chats.ts` makes a random key for each start. The prompt that the owner reads has blanks for the address of Ducky and for the key. `fillLead` fills them only for the agent. The table `leadKeys` holds a hash of the key. An agent that Ducky did not start has no key, so it cannot be linked to this teammate.
+3. The key goes in `Authorization` and opens only `GET` and `POST /api/lead`, on this Mac. `server/access.ts` refuses it on every other route, also next to a valid page token. `server/routes/leads.ts` is the full list of what the agent can do. Do not add to it without a decision of the owner.
+4. The key ends when the conversation is unlinked, replaced or gone from its tool, and while its teammate is deleted or has another job.
+5. `describe` in `server/leads.ts` makes the state of the project. It names each field, so a new field of the snapshot never reaches the agent by itself. It leaves out other projects, accounts, email addresses and keys.
+
+**Known limit.** The agent runs on this Mac with the rights of the owner, so it could read the page token like any program there. The key limits the way that its prompt gives it. It is not a sandbox. The other rules are only in the prompt.
+
+## The proposal
+
+1. `propose` in `server/roadmaps.ts` checks the whole plan and answers with everything that is wrong. Nothing is stored and the owner sees nothing until it can work.
+2. Each step holds the launch that the owner approves, made like the launch form makes it, with the steps of the [workflow](workflows.md). `launch` with `check` does the checks of a real start.
+3. `version` is a digest of all that the owner approves: the prompts, the waits, the reasons, the text of the tasks and the steps that already started. Ducky makes the plan again when the owner opens the prompts or approves, and every five minutes. If the version is another one, the approval gets 409, and `changes` says on the card what is different.
+4. A project has at most one approved plan and one proposal. A new proposal takes the place of the last one.
+
+## The run
+
+1. The approval is one write of one record, in the table `roadmaps`. An older release ignores the table and starts nothing.
+2. There is no second engine. `server/starts.ts` gives the planned starts and the waiting steps of the running plans as one list, and `server/plans.ts` starts both. `server/slots.ts` counts both.
+3. Just before a step starts, `server/occupied.ts` checks that no other agent works on its task. A step has the condition `steps`. `checkBefore` reads what each step before it became. A merge must be in `origin/HEAD` before the next step starts from it.
+4. `follow` finds what became of a step that started, from its launch record, its workflow, its agent and the pull request of its branch. If something does not answer, the step keeps its state. So a silence never starts, skips or fails a step.
+5. A step that needs the owner is `stopped`, `unconfirmed` or `held`. It holds only the steps that wait for it. `retry` gives a started step new IDs, because a launch ID is only for one start. `leave` lets the others go on without it. They then wait for what it waited for, see `withoutLeft`.
+6. The launch record is the only proof of a start, as for a planned start. A start without an answer is `unconfirmed` and never happens again by itself.
+7. A message goes out once, just after the approval. Its state is `unconfirmed` before it is sent, so a crash cannot send it twice or later.
+8. A stop is one write that waits for nothing. The start checks the plan again just before it reserves its ID.
+9. A new version during the run has `revises`. The steps that started stay in the plan, and the new steps take the place of the others. A step that the owner tried again stays too, unless the plan was stopped. A step that starts in the meantime changes the version, so the owner reads it again, and `prepare` checks the whole plan again with it.
+10. `tick` lists the agents of the tools only when a plan needs them. A proposal is compared every five minutes, also after a comparison that failed.
+11. `ready` means that the pull request is open and nobody works on it. `stepLabel` says **Ready to merge** only when `mergeRefusal` allows the merge.
+12. A database restore takes the plans from the replaced database, because they say what the owner decided since. Without it, Ducky pauses all planned starts.

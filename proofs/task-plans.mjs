@@ -7,8 +7,13 @@ const recipe = (number) =>
   "/?demo#projects/recipes/tasks/" +
   encodeURIComponent("example/recipes#" + number);
 
-const listed = (rows, title) =>
-  rows.filter({ hasText: title }).locator(".teammates > li");
+// By the title of its task, because a planned step also names another task.
+const rowOf = (rows, title) =>
+  rows.filter({
+    has: rows.page().locator(".task-node").filter({ hasText: title }),
+  });
+
+const listed = (rows, title) => rowOf(rows, title).locator(".teammates > li");
 
 // The lines of each agent in a row of the list.
 async function texts(rows, title) {
@@ -81,10 +86,20 @@ await proveDemo(async (demo) => {
     ],
     ["Print a recipe on one page", ["Cook may have started · Check Paseo"]],
     ["Show the calories of a meal", ["Cook · Finished", "+3 finished"]],
+    // Two steps of the plan of the Chief of Staff.
+    [
+      "List the amounts in a table",
+      ["Swift did not start · Choose a Claude account that is signed in."],
+    ],
+    [
+      "Show the steps in large letters",
+      [
+        "Cook is planned · Starts when the pull request of “List the amounts in a table” is merged",
+      ],
+    ],
   ])
     assert.deepEqual(await texts(rows, title), expected);
-  await rows
-    .filter({ hasText: "Scale a recipe for more people" })
+  await rowOf(rows, "Scale a recipe for more people")
     .getByText("No agent", { exact: true })
     .waitFor();
   // Only the agents that did not start have dashes.
@@ -406,4 +421,78 @@ await proveDemo(async ({ page, base, rows, button, dialog, shot, ...demo }) => {
   await whole.waitFor({ state: "hidden" });
   await page.keyboard.press("Enter");
   await dialog.locator(".plan-card").waitFor();
+});
+
+// A step of a plan of the Chief of Staff is on its task too. Its decisions are on the
+// card of the plan.
+await proveDemo(async (demo) => {
+  const { page, base, map, rows, dialog, button, shot } = demo;
+  const { wide, narrow, fits } = demo;
+  const card = dialog.locator(".plan-card");
+  const steps = map.getByRole("region", { name: "Plan at work" });
+  // A plan that waits for an answer planned nothing yet.
+  await page.goto(base + "/?demo#projects/browser");
+  // A task of it still has no agent.
+  await rowOf(rows, "Let people edit shortcuts")
+    .getByText("No agent", { exact: true })
+    .waitFor();
+
+  await page.goto(base + recipe(91));
+  await card.getByText("Cook starts by itself").waitFor();
+  await card
+    .getByText(
+      "when the pull request of “List the amounts in a table” is merged",
+    )
+    .waitFor();
+  await dialog
+    .getByText("No agent has worked on this task yet.")
+    .last()
+    .waitFor();
+  for (const theme of ["dark", "light"]) {
+    await useTheme(page, theme);
+    await shot("step-" + theme);
+    await narrow();
+    assert(await fits(dialog));
+    await shot("step-mobile-" + theme);
+    await wide();
+  }
+  await useTheme(page, "dark");
+  // A second agent on this task would stop the step.
+  await button("Start another agent").click();
+  await dialog
+    .getByText(
+      "Cook is planned for this task. Starts when the pull request of “List the amounts in a table” is merged.",
+    )
+    .waitFor();
+  await button("Cancel").click();
+
+  await page.goto(base + "/?demo#agents");
+  const toggle = page.getByRole("switch", { name: /Start planned agents/ });
+  await toggle.click();
+  await page.goto(base + recipe(91));
+  await card.getByText("Planned starts are paused in").waitFor();
+  assert.equal(await card.getByText("starts by itself").count(), 0);
+  await page.goto(base + "/?demo#agents");
+  await toggle.click();
+
+  await page.goto(base + recipe(90));
+  await card.getByText("Swift did not start").waitFor();
+  await card.getByText("Choose a Claude account that is signed in.").waitFor();
+  await shot("step-stopped-dark");
+  await button("Open the plan").press("Enter");
+  await dialog.waitFor({ state: "detached" });
+  await steps.waitFor();
+  assert(await steps.evaluate((el) => el === document.activeElement));
+
+  // Once it started, the task has only its agent.
+  await steps.getByRole("button", { name: /^Try again: List/ }).click();
+  await dialog.getByRole("button", { name: "Try again" }).click();
+  await dialog.waitFor({ state: "detached" });
+  await page.goto(base + "/?demo#projects/recipes");
+  await listed(rows, "List the amounts in a table")
+    .getByText("Working")
+    .waitFor();
+  assert.deepEqual(await texts(rows, "List the amounts in a table"), [
+    "Swift · Working",
+  ]);
 });

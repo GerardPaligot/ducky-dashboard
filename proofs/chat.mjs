@@ -110,6 +110,7 @@ await proveDemo(async (demo) => {
   assert.deepEqual(await groups.allInnerTexts(), [
     "Assistant",
     "Release planner",
+    "Chief of Staff",
   ]);
   await views("open", map);
   for (const tab of ["Agents", "Bots", "Worktrees", "Activity"]) {
@@ -174,6 +175,7 @@ await proveDemo(async (demo) => {
   assert.deepEqual(await groups.allInnerTexts(), [
     "Assistant",
     "Release planner\nNo conversation",
+    "Chief of Staff",
   ]);
   assert.equal(await planner.more.count(), 0);
   await helper.more.waitFor();
@@ -241,6 +243,7 @@ await proveDemo(async (demo) => {
   await toast("Bot deleted");
   assert.deepEqual(await groups.allInnerTexts(), [
     "Assistant",
+    "Chief of Staff",
     "Release planner\nDeleted",
   ]);
   await views("deleted", map);
@@ -254,7 +257,10 @@ await proveDemo(async (demo) => {
   await key("Enter");
   await enter(button("Unlink"));
   await toast("Conversation unlinked");
-  assert.deepEqual(await groups.allInnerTexts(), ["Assistant"]);
+  assert.deepEqual(await groups.allInnerTexts(), [
+    "Assistant",
+    "Chief of Staff",
+  ]);
   await focusOn(helper.face);
 
   // One without a teammate, which its tool does not have any more.

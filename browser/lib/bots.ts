@@ -6,7 +6,12 @@ import {
   nameTaken,
   withBots,
 } from "../../shared/bots.ts";
-import { assistant, chatJob } from "../../shared/chat.ts";
+import {
+  assistant,
+  chatJob,
+  chiefOfStaff,
+  leadJob,
+} from "../../shared/chat.ts";
 import {
   pictures,
   type Bot,
@@ -47,13 +52,18 @@ export function useBotChange(done: (request: BotRequest) => void) {
   });
 }
 
-// A name and a picture that no other bot of the project has. The first teammate for
-// conversations is an assistant.
+// The first teammate of a project for each conversation job.
+const firsts: Partial<Record<ProfileId, typeof assistant>> = {
+  [chatJob]: assistant,
+  [leadJob]: chiefOfStaff,
+};
+
+// A name and a picture that no other bot of the project has.
 export function firstLook(bots: Bot[], sourceId: string, job: ProfileId) {
   const { bot, picture } = profileOf(job);
   const others = botsOf(bots, sourceId);
-  const first = job === chatJob && !others.some((b) => b.job === chatJob);
-  const usual = first ? assistant : { name: bot, instructions: "" };
+  const first = others.some((b) => b.job === job) ? undefined : firsts[job];
+  const usual = first ?? { name: bot, instructions: "" };
   let { name } = usual;
   for (let n = 2; namesake(bots, { id: "", sourceId, name }); n++)
     name = `${usual.name} ${n}`;

@@ -1,4 +1,4 @@
-import { User } from "lucide-react";
+import { ListChecks, User } from "lucide-react";
 import { type ReactNode } from "react";
 import { taskIds } from "../../shared/links.ts";
 import { pausedNote } from "../../shared/plans.ts";
@@ -12,17 +12,25 @@ import { pageHash, projectHash } from "../lib/navigation.ts";
 import {
   awaitedOf,
   botOfPlan,
+  isStep,
   nameOfPlan,
+  namesFor,
   plansAfter,
   plansOf,
   planSummary,
   pullFor,
+  stepsOf,
+  toolOfPlan,
+  type Planned,
+  type PlannedStep,
 } from "../lib/planned.ts";
 import { usePlanning, type Planning } from "../lib/plans.ts";
+import { waitsUntil } from "../lib/steps.ts";
 import {
   agentEntry,
   ago,
   prEntry,
+  roadmapEntry,
   taskEntry,
   type Entry,
 } from "../lib/work.ts";
@@ -32,16 +40,20 @@ import { ChangePlan, PlanButtons, startProblem } from "./Plans.tsx";
 import { you, type Mate } from "./Team.tsx";
 import { ToolLogo } from "./ToolLogo.tsx";
 
-// The planned agents of a task. `view` has the agents that the page shows with it.
-export function usePlansOf(task: Task | undefined, view: Snapshot) {
+// The planned agents of a task, with the steps of the plans that run. `view` has the
+// agents that the page shows with it.
+export function usePlansOf(task: Task | undefined, view: Snapshot): Planned[] {
   const { data, pulls } = useDucky();
   if (!task) return [];
   const agents = view.agents.filter((a) => taskIds(a, view).includes(task.id));
-  return plansOf(task, agents, data, pulls);
+  return [
+    ...plansOf(task, agents, data, pulls),
+    ...stepsOf(task, agents, data),
+  ];
 }
 
 // What the panel of a task says when it lists no agent, but has a planned one.
-export const nobodyYet = (plans: Plan[]) =>
+export const nobodyYet = (plans: Planned[]) =>
   plans.some((p) => p.state.kind === "unconfirmed")
     ? "An agent may be running on this task."
     : "No agent has worked on this task yet.";
@@ -129,14 +141,18 @@ export function TaskPlans({ task, view }: { task: Task; view: Snapshot }) {
           aria-label={plans.length > 1 ? "Planned agents" : "Planned agent"}
         >
           <h3>{plans.length > 1 ? "Planned agents" : "Planned agent"}</h3>
-          {plans.map((plan) => (
-            <PlanCard
-              key={plan.id}
-              plan={plan}
-              planning={planning}
-              from={taskEntry(task)}
-            />
-          ))}
+          {plans.map((plan) =>
+            isStep(plan) ? (
+              <StepCard key={plan.id} plan={plan} />
+            ) : (
+              <PlanCard
+                key={plan.id}
+                plan={plan}
+                planning={planning}
+                from={taskEntry(task)}
+              />
+            ),
+          )}
         </section>
       )}
       {planning.error && (
@@ -146,6 +162,89 @@ export function TaskPlans({ task, view }: { task: Task; view: Snapshot }) {
       )}
     </>
   );
+}
+
+// What every planned agent has: who it is, when it starts and what is wrong. `until` is
+// what it waits for.
+function Card({
+  plan,
+  until,
+  children,
+}: {
+  plan: Planned;
+  until?: ReactNode;
+  children: ReactNode;
+}) {
+  const { data } = useDucky();
+  const { state } = plan;
+  const picture = botOfPlan(plan, data)?.picture;
+  const tool = toolOfPlan(plan, data);
+  const waiting = state.kind === "waiting";
+  const paused = waiting && !!data.plans?.paused;
+  return (
+    <div
+      className={waiting ? "plan-card" : "plan-card urgent"}
+      style={colorOf(picture)}
+    >
+      <div className="plan-who">
+        <Round picture={picture} planned>
+          {tool && <ToolLogo tool={tool} />}
+        </Round>
+        <div>
+          <b>
+            {waiting && !paused
+              ? nameOfPlan(plan, data) + " starts by itself"
+              : planSummary(plan, data).label}
+          </b>
+          {until && (
+            <p>
+              {waiting ? "when " : "It was planned for when "}
+              {until}
+            </p>
+          )}
+        </div>
+      </div>
+      {!waiting && <p className="waiting">{state.reason}</p>}
+      {state.kind === "unconfirmed" && (
+        <p>
+          An agent may be running. Check{" "}
+          {tool ? orchestratorNames[tool] : "its tool"} before you start another
+          one.
+        </p>
+      )}
+      {paused && (
+        <p className="waiting">
+          Planned starts are paused in <a href={pageHash("Agents")}>Agents</a>,
+          so it does not start by itself.
+        </p>
+      )}
+      {children}
+    </div>
+  );
+}
+
+// Why a planned agent that could start still waits.
+function Held({
+  plan: { state },
+  projectId,
+  problem,
+}: {
+  plan: Planned;
+  projectId: string;
+  problem?: string;
+}) {
+  // Ducky can know of an outage before the next check of the plan.
+  const waiting = state.kind === "waiting" ? state : undefined;
+  const note = waiting?.note !== pausedNote ? waiting?.note : undefined;
+  const reasons = [...new Set([note, problem])].filter((r) => r !== undefined);
+  return reasons.map((reason) => (
+    <p key={reason} className="waiting">
+      {reason}{" "}
+      {reason === note && (
+        <LimitLink queue={waiting?.queue} projectId={projectId} />
+      )}
+    </p>
+  ));
 }
 
 function PlanCard({
@@ -159,58 +258,16 @@ function PlanCard({
 }) {
   const { data } = useDucky();
   const { createdAt, request, state } = plan;
-  const picture = botOfPlan(plan, data)?.picture;
-  const tool = orchestratorNames[request.orchestrator];
-  const waiting = state.kind === "waiting";
-  const paused = waiting && !!data.plans?.paused;
-  const problem =
-    state.kind === "unconfirmed" ? undefined : startProblem(plan, data);
-  // Ducky can know of an outage before the next check of the plan.
-  const note = waiting && state.note !== pausedNote ? state.note : undefined;
-  const reasons = [...new Set([note, problem])].filter((r) => r !== undefined);
+  const unconfirmed = state.kind === "unconfirmed";
   return (
     <>
-      <div
-        className={waiting ? "plan-card" : "plan-card urgent"}
-        style={colorOf(picture)}
-      >
-        <div className="plan-who">
-          <Round picture={picture} planned>
-            <ToolLogo tool={request.orchestrator} />
-          </Round>
-          <div>
-            <b>
-              {waiting && !paused
-                ? nameOfPlan(plan, data) + " starts by itself"
-                : planSummary(plan, data).label}
-            </b>
-            <p>
-              {waiting ? "when " : "It was planned for when "}
-              <Awaited plan={plan} />
-            </p>
-          </div>
-        </div>
-        {!waiting && <p className="waiting">{state.reason}</p>}
-        {state.kind === "unconfirmed" && (
-          <p>
-            An agent may be running. Check {tool} before you start another one.
-          </p>
-        )}
-        {paused && (
-          <p className="waiting">
-            Planned starts are paused in <a href={pageHash("Agents")}>Agents</a>
-            , so it does not start by itself.
-          </p>
-        )}
-        {reasons.map((reason) => (
-          <p key={reason} className="waiting">
-            {reason}{" "}
-            {waiting && reason === note && (
-              <LimitLink queue={state.queue} projectId={request.projectId} />
-            )}
-          </p>
-        ))}
-        {request.workflow && state.kind !== "unconfirmed" && (
+      <Card plan={plan} until={<Awaited plan={plan} />}>
+        <Held
+          plan={plan}
+          projectId={request.projectId}
+          problem={unconfirmed ? undefined : startProblem(plan, data)}
+        />
+        {request.workflow && !unconfirmed && (
           <Afterwards plan={plan} steps={request.workflow} />
         )}
         <div className="flex flex-wrap gap-2">
@@ -218,15 +275,40 @@ function PlanCard({
             <ChangePlan plan={plan} busy={planning.busy} from={from} />
           </PlanButtons>
         </div>
-      </div>
+      </Card>
       <details className="plan-prompt">
         <summary>
-          <span>See the prompt</span> · {tool} ·{" "}
+          <span>See the prompt</span> ·{" "}
+          {orchestratorNames[request.orchestrator]} ·{" "}
           {providerNames[request.provider]} · planned {ago(createdAt)}
         </summary>
         <pre>{request.prompt}</pre>
       </details>
     </>
+  );
+}
+
+// A step is changed, tried again or left out on the card of its plan.
+function StepCard({ plan }: { plan: PlannedStep }) {
+  const { open } = useDucky();
+  const { roadmap, step } = plan;
+  return (
+    <Card
+      plan={plan}
+      until={step.after.length > 0 && waitsUntil(step.after, namesFor(plan))}
+    >
+      <Held plan={plan} projectId={roadmap.projectId} />
+      <p>It is a step of a plan that you approved.</p>
+      <div className="flex flex-wrap gap-2">
+        <button
+          className="secondary"
+          onClick={() => open(roadmapEntry(roadmap))}
+        >
+          <ListChecks />
+          Open the plan
+        </button>
+      </div>
+    </Card>
   );
 }
 
@@ -335,7 +417,8 @@ export function AlreadyPlanned({
     <div className="already-planned" role="note">
       {plans.map((plan) => {
         const { label, detail } = planSummary(plan, data);
-        const { title } = awaitedOf(plan, data);
+        // A step already names the task that it waits for.
+        const title = isStep(plan) ? undefined : awaitedOf(plan, data).title;
         return (
           <p key={plan.id} className="waiting">
             {label} for this task. {detail.replace(/\.$/, "")}

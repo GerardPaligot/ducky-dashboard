@@ -1,6 +1,6 @@
 # The conversations of a project
 
-A project of Ducky can have several, on agents in its main folder. Each teammate, which is a [bot](bots.md) with the job `project-chat`, has at most one there. One more can have no teammate, because the owner linked it that way. Ducky stores the links and never the content, not even the title.
+A project of Ducky can have several, on agents in its main folder. Each teammate, which is a [bot](bots.md) with the job `project-chat` or `project-lead`, has at most one there. A project has at most one that [leads its work](roadmaps.md). One more can have no teammate, because the owner linked it that way. Ducky stores the links and never the content, not even the title.
 
 1. `shared/chat.ts` holds the prompt, its rules, and `assistant`, which fills the form of the first teammate. `chatRules` is also what the owner copies for a conversation that Ducky did not start, with the instructions of the teammate. The rules are only in the prompt, because Ducky cannot block what a teammate does in its tool.
 2. The page sends each change to `POST /api/chats` with a new ID, and with `replaces`, the ID of the conversation that it showed for this teammate. The same ID again gives the first answer. If the teammate has another conversation in the meantime, the answer is 409. So two clicks or two devices never start two.
@@ -11,6 +11,6 @@ A project of Ducky can have several, on agents in its main folder. Each teammate
 7. A project without a page has no button, so its conversations are agents like the others until the project is back. Another project can then link one, and the first one loses it.
 8. The agent has the ID of the project in `chat`. A rule about work or attention reads this field: `decide`, `taskIds`, `agentPulls`, `canClear` and `eligibleAgents` in `shared/`, `events` in `browser/lib/work.ts`, and the activity and the publications on the server. After an unlink the field is gone, and the agent is like the others.
 9. Only `ProjectChats` in `browser/components/` shows that one waits for the owner. `conversationsOf` in `browser/lib/chats.ts` gives them in the order of the page, and says why one cannot be opened on this device. `useBotOf` names the teammate of an agent, before the bot of its launch.
-10. The job `project-chat` is only for these conversations. The launch forms, the runs, the plans and the workflows do not offer it, and the server refuses it there.
+10. The jobs of `chatJobs` are only for these conversations. The launch forms, the runs, the plans and the workflows do not offer it, and the server refuses it there.
 
 `createsIssues` of a [bot](bots.md) counts only for a project with GitHub tasks. Two projects of one checkout share their bots, so `canCreateIssues` asks both.

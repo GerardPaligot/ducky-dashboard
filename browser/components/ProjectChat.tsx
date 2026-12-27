@@ -1,6 +1,7 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { ChevronDown, CircleX, Hand, MessagesSquare } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { leadJob } from "../../shared/chat.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import {
   conversationsOf,
@@ -23,7 +24,12 @@ function signOf({ agent, state }: CurrentChat) {
     return { Icon: Hand, tone: "waiting", text: "Waits for you" };
 }
 
-function stepsOf({ botId, chat, left }: Conversation): [ChatStep, string][] {
+function stepsOf({
+  bot,
+  botId,
+  chat,
+  left,
+}: Conversation): [ChatStep, string][] {
   const unlink: [ChatStep, string] = ["unlink", "Unlink"];
   if (left) return [unlink];
   return [
@@ -32,7 +38,9 @@ function stepsOf({ botId, chat, left }: Conversation): [ChatStep, string][] {
       ? [["give", "Give it a teammate"] as [ChatStep, string]]
       : []),
     ["start", "Start a new one"],
-    ["link", "Link another one"],
+    ...(bot?.job === leadJob
+      ? []
+      : [["link", "Link another one"] as [ChatStep, string]]),
     unlink,
   ];
 }

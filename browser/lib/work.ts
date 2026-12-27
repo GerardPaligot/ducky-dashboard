@@ -32,6 +32,7 @@ import {
   type SourceProject,
 } from "../../shared/schema/projects.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
+import { type ShownRoadmap } from "../../shared/schema/roadmaps.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
 import {
@@ -42,6 +43,7 @@ import {
   type ShownRun,
   type WorkflowRequest,
 } from "../../shared/schema/workflows.ts";
+import { isOver, needsOwner as stepNeedsOwner } from "../../shared/roadmaps.ts";
 import { inProject, shortName } from "../../shared/tasks.ts";
 import {
   agentsOf,
@@ -98,7 +100,7 @@ export type TaskState = { kind: "ready" } | { kind: "blocked"; count: number };
 
 // The tasks that an agent is working on, or may be. One that waits for an
 // answer counts, and so does a launch that is not confirmed, a workflow that goes
-// on or a design that nobody decided about. An agent that is done still counts while
+// on, a design that nobody decided about or a step of a plan that runs. An agent that is done still counts while
 // its pull request is open, in any of the views.
 export function busyTasks(...views: Snapshot[]) {
   const hasPR = (agent: Agent, data: Snapshot) =>
@@ -120,6 +122,11 @@ export function busyTasks(...views: Snapshot[]) {
         r.state.kind === "waiting" ? [r.taskId] : [],
       ),
       ...(data.designs ?? []).filter(isOpen).map((d) => d.taskId),
+      ...(data.roadmaps ?? []).flatMap(({ state, steps }) =>
+        state.kind === "running"
+          ? steps.flatMap((s) => (isOver(s.state) ? [] : [s.taskId]))
+          : [],
+      ),
     ]),
   );
 }
@@ -292,7 +299,8 @@ export type Entry =
   | { kind: "Issue"; value: Issue }
   | { kind: "Plan"; value: Plan }
   | { kind: "Workflow"; value: ShownRun }
-  | { kind: "Design"; value: ShownDesign };
+  | { kind: "Design"; value: ShownDesign }
+  | { kind: "Roadmap"; value: ShownRoadmap & { title: string } };
 
 export type QueueItem = { entry: Entry; reason: string; tone: string };
 
@@ -318,7 +326,42 @@ export const designEntry = (value: ShownDesign): Entry => ({
   value,
 });
 
-export function planStatus({ state }: Plan, paused: boolean) {
+// Its key is the item of its notification. The page calls it a plan, and it has no title
+// of its own.
+export const roadmapEntry = (value: ShownRoadmap): Entry => ({
+  kind: "Roadmap",
+  value: { ...value, title: roadmapTitle(value) },
+});
+
+const roadmapTitle = ({ steps }: ShownRoadmap) =>
+  steps.length === 1 ? "Plan with 1 step" : `Plan with ${steps.length} steps`;
+
+// Why a plan needs the owner. A workflow already says it for its own step.
+export function roadmapNeed({ state, steps }: ShownRoadmap) {
+  if (state.kind === "proposed")
+    return {
+      reason: state.revises ? "New version to approve" : "Plan to approve",
+      detail: new Intl.ListFormat("en").format(steps.map((s) => s.title)),
+    };
+  const stuck = steps.flatMap(({ state, title }) =>
+    stepNeedsOwner(state) &&
+    "reason" in state &&
+    !(state.kind === "held" && state.told)
+      ? [{ title, reason: state.reason }]
+      : [],
+  );
+  if (state.kind !== "running" || !stuck.length) return;
+  const [{ title, reason }] = stuck;
+  return {
+    reason: "Plan · Needs you",
+    detail:
+      stuck.length > 1
+        ? `${stuck.length} steps need you.`
+        : `${title}: ${reason}`,
+  };
+}
+
+export function planStatus({ state }: Pick<Plan, "state">, paused: boolean) {
   switch (state.kind) {
     case "stopped":
       return { tone: "waiting", label: "Not started", detail: state.reason };
@@ -430,7 +473,7 @@ export function projectFor(e: Entry, data: Snapshot) {
   const projects = data.projects ?? [];
   if (e.kind === "Plan")
     return projects.find((p) => p.id === e.value.request.projectId);
-  if (e.kind === "Workflow" || e.kind === "Design")
+  if (e.kind === "Workflow" || e.kind === "Design" || e.kind === "Roadmap")
     return projects.find((p) => p.id === e.value.projectId);
   if (e.kind === "Agent" && e.value.chat)
     return projects.find((p) => p.id === e.value.chat);
@@ -459,7 +502,8 @@ export function linked(e: Entry, data: Snapshot) {
     e.kind === "Issue" ||
     e.kind === "Plan" ||
     e.kind === "Workflow" ||
-    e.kind === "Design"
+    e.kind === "Design" ||
+    e.kind === "Roadmap"
   )
     return records;
   if (e.kind === "Agent") {
@@ -500,6 +544,15 @@ export function queue(data: Snapshot) {
       const { tone, label } = planStatus(plan, false);
       return { entry: planEntry(plan), tone, reason: "Plan · " + label };
     });
+  for (const roadmap of data.roadmaps ?? []) {
+    const need = roadmapNeed(roadmap);
+    if (need)
+      items.push({
+        entry: roadmapEntry(roadmap),
+        tone: "waiting",
+        reason: need.reason,
+      });
+  }
   const reviews = (data.designs ?? []).filter(needsReview);
   const urgent = urgentRuns(data);
   // A workflow speaks for its agents, also after the owner dismissed it. What they do

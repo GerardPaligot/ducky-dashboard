@@ -7,6 +7,7 @@ import {
   chatJob,
   chatPrompt,
   chatRules,
+  leadJob,
 } from "../../shared/chat.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
@@ -28,7 +29,9 @@ import { TooLong } from "../components/TooLong.tsx";
 import { Empty } from "../components/ui.tsx";
 import {
   conversationsOf,
+  leadProblem,
   leftBehind,
+  onlyStarted,
   useChatChange,
   type CurrentChat,
 } from "../lib/chats.ts";
@@ -78,8 +81,10 @@ function Chat({ project, botId, step: asked }: Props) {
   if (step === "unlink")
     return earlier ? <Unlink {...props} earlier={earlier} /> : null;
   // Another conversation helps only when this one is lost.
-  const offers =
-    !left && (!chat || ["gone", "unconfirmed"].includes(chat.state.kind));
+  const lost = !chat || ["gone", "unconfirmed"].includes(chat.state.kind);
+  const leads = bot?.job === leadJob;
+  const problem = leadProblem(data, project, bot);
+  const offers = !left && !problem && lost;
   return (
     <>
       <Dialog.Title className="bot-title">
@@ -95,13 +100,17 @@ function Chat({ project, botId, step: asked }: Props) {
             : "One conversation with an AI teammate, for ideas and questions that are not about a single task. It stays in Paseo or Orca, and this button opens it."}
       </p>
       {left && <p>{leftNote[left]}</p>}
+      {!left && problem && <p>{problem}</p>}
+      {offers && leads && <p>{onlyStarted}</p>}
       <div className="flex flex-wrap justify-end gap-2">
         {offers ? (
           <>
-            <button className="secondary" onClick={() => choose("link")}>
-              <Link />
-              Link an existing one
-            </button>
+            {!leads && (
+              <button className="secondary" onClick={() => choose("link")}>
+                <Link />
+                Link an existing one
+              </button>
+            )}
             <button className="primary" onClick={() => choose("start")}>
               <MessagesSquare />
               Start a conversation
@@ -162,7 +171,7 @@ function useOffered({ project, bot }: StepProps) {
     bot ? [] : conversationsOf(data, project).map((c) => c.chat && c.botId),
   );
   const team = botsOf(data.bots, project.sourceId).filter(
-    (b) => b.job === chatJob,
+    (b) => b.job === (bot?.job ?? chatJob),
   );
   return {
     offered: team.filter((b) =>
@@ -233,6 +242,7 @@ function Start({ project, bot: only, earlier }: StepProps) {
         project,
         { bot, instructions: question },
         canCreateIssues(project, picked),
+        picked?.job,
       )
     : "";
   const problem = projectProblem(project, data);
@@ -253,6 +263,13 @@ function Start({ project, bot: only, earlier }: StepProps) {
             or branch. Its prompt says to change nothing there, but Ducky cannot
             block an edit.
           </p>
+          {only?.job === leadJob && (
+            <p>
+              Ducky gives it an address and a key, only to read the state of
+              this project and to propose a plan. The prompt preview shows where
+              they go.
+            </p>
+          )}
           {earlier && <p>{leftBehind(earlier)}</p>}
           <fieldset disabled={busy || !!lost}>
             <Cards legend="Teammate" cards={botCards(chosen, offered)}>

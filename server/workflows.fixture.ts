@@ -167,7 +167,9 @@ export async function world(
     ],
     models: async () => [],
     createWorkspace: () => Promise.reject(Error()),
-    async launchIn(path, input, ready) {
+    async launchIn(handle, input, ready) {
+      const path =
+        state.workspaces.find((w) => w.handle === handle)?.path ?? handle;
       await state.queue?.();
       if (id === "orca") await ready();
       state.started.push(input);
@@ -302,6 +304,8 @@ export async function world(
       (await fetch(origin + "/api/snapshot")).json();
     const { csrf } = await read();
     return {
+      origin,
+      csrf: csrf!,
       observe,
       read,
       async post(path: string, body: unknown) {
@@ -367,6 +371,7 @@ export async function world(
     read: () => ducky.read(),
     post: (path: string, body: unknown) => ducky.post(path, body),
     get: (path: string) => ducky.get(path),
+    page: () => ({ origin: ducky.origin, csrf: ducky.csrf }),
     async restart(during = () => {}) {
       await ducky.close();
       during();

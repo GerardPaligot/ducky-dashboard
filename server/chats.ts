@@ -1,6 +1,13 @@
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { botProblem, botsOf } from "../shared/bots.ts";
-import { canCreateIssues, chatJob, chatPrompt } from "../shared/chat.ts";
+import {
+  canCreateIssues,
+  chatJob,
+  chatJobs,
+  chatPrompt,
+  fillLead,
+  leadJob,
+} from "../shared/chat.ts";
 import { justLaunched } from "../shared/launch.ts";
 import { type Agent } from "../shared/schema/agents.ts";
 import {
@@ -9,10 +16,12 @@ import {
   type ChatStart,
 } from "../shared/schema/chats.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
+import { type ProfileId } from "../shared/schema/profiles.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { orchestratorNames } from "../shared/schema/tools.ts";
 import { type Context } from "./context.ts";
 import { chooseAccount, validateModel } from "./launch.ts";
+import { hashOf } from "./leads.ts";
 import { accessTo, findLinked, hiddenIn, linkedProjects } from "./linked.ts";
 import { agentGone, notListed, silence, unknownProject } from "./messages.ts";
 import { NotStarted, sourceRef, type Catalog } from "./orchestrators/index.ts";
@@ -166,6 +175,11 @@ async function link(
   const catalog = await directory();
   const project = findLinked(projects, catalog, projectId);
   if ("status" in project) return project;
+  if (bots.list().some((b) => b.id === botId && b.job === leadJob))
+    return refuse(
+      409,
+      "Only a conversation that Ducky starts can lead the work, because it gets a key of its own. Start a new one.",
+    );
   const talks = botsOf(bots.list(), project.sourceId).some(
     (b) => b.id === botId && b.job === chatJob,
   );
@@ -202,10 +216,8 @@ async function link(
   return ok();
 }
 
-async function start(
-  { bots, chats, directory, projects, services }: Context,
-  request: ChatStart,
-): Promise<Answer> {
+async function start(ducky: Context, request: ChatStart): Promise<Answer> {
+  const { bots, chats, directory, projects, roadmaps, services } = ducky;
   const askedAt = new Date().toISOString();
   const { id, projectId, bot, provider, model, reasoning, prompt } = request;
   const tool = request.orchestrator;
@@ -214,11 +226,29 @@ async function start(
   if ("status" in project) return project;
   const { sourceId } = project;
   const known = bots.list();
-  const changedBot = botProblem({ bot, profile: chatJob }, sourceId, known);
-  if (changedBot) return refuse(409, changedBot);
   const teammate = known.find((b) => b.id === bot.id)!;
+  const profile =
+    chatJobs.find((job) => job === teammate?.job) ?? (chatJob as ProfileId);
+  const changedBot = botProblem({ bot, profile }, sourceId, known);
+  if (changedBot) return refuse(409, changedBot);
+  const leads = profile === leadJob;
+  if (
+    leads &&
+    ducky
+      .knownChats()
+      .some(
+        (c) =>
+          c.projectId === projectId &&
+          c.id !== request.replaces &&
+          projects.assignment(c.id)?.profile === leadJob,
+      )
+  )
+    return refuse(
+      409,
+      "This project already has a conversation that leads its work. Unlink it first.",
+    );
   const createsIssues = canCreateIssues(project, teammate);
-  if (chatPrompt(project, request, createsIssues) !== prompt)
+  if (chatPrompt(project, request, createsIssues, profile) !== prompt)
     return refuse(
       409,
       "The prompt would now be different. Open the form again, then check it.",
@@ -257,7 +287,7 @@ async function start(
   };
   const { handle, agents } = await find();
   const record: Assignment = {
-    ...{ requestId: id, projectId, botId: bot.id, profile: chatJob },
+    ...{ requestId: id, projectId, botId: bot.id, profile },
     ...{ orchestrator: tool, provider, model, reasoning },
     ...{ worktreeId: sourceId, agentsBefore: agents, askedAt },
     createdAt: new Date().toISOString(),
@@ -269,12 +299,16 @@ async function start(
     { id, projectId, botId: null, orchestrator: tool, agentId: null },
     request.replaces,
   );
+  // Only the agent gets the key. The page shows the prompt without it.
+  const key = leads ? randomBytes(32).toString("base64url") : undefined;
+  if (key) roadmaps.saveKey(id, hashOf(key));
   starting.add(id);
   try {
     const { agentId, account: used } = await orchestrator.launchIn(
       handle,
       {
-        ...{ requestId: id, provider, account, model, reasoning, prompt },
+        ...{ requestId: id, provider, account, model, reasoning },
+        prompt: key ? fillLead(prompt, ducky.address(), key) : prompt,
         title: `${teammate.name} · ${project.name}`,
       },
       async () => {
@@ -294,6 +328,7 @@ async function start(
   } catch (error) {
     if (!(error instanceof NotStarted)) return ok({ assignment: record });
     projects.release(id);
+    roadmaps.removeKey(id);
     if (earlier) chats.save(earlier, id);
     else chats.remove(id);
     throw error;

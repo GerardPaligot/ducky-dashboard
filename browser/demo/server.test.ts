@@ -3,6 +3,7 @@ import { fakeServices } from "../../server/services.fixture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createDucky } from "../../server/server.ts";
+import { leadPath } from "../../shared/chat.ts";
 import { answer, routes } from "./server.ts";
 import { change } from "./state.ts";
 
@@ -19,7 +20,9 @@ test("the demo answers the same requests as the server", () => {
     list.map(({ method, path }) => method + " " + path).sort();
   const ducky = createDucky(fakeServices);
   assert.ok(ducky.routes.length > 1);
-  assert.deepEqual(names(routes), names(ducky.routes));
+  // Only the agent that leads a project asks this one, never the page.
+  const ofPage = ducky.routes.filter((r) => r.path !== leadPath);
+  assert.deepEqual(names(routes), names(ofPage));
 });
 
 test("the demo remembers a change and refuses what it cannot do", async () => {

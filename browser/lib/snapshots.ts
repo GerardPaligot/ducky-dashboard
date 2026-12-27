@@ -13,6 +13,7 @@ import {
   key,
   planEntry,
   prEntry,
+  roadmapEntry,
   runEntry,
   taskEntry,
   type Entry,
@@ -34,6 +35,7 @@ export const entriesOf = ({
   plans,
   workflows,
   designs,
+  roadmaps,
 }: Snapshot) => [
   ...agents.map(agentEntry),
   ...tasks.map(taskEntry),
@@ -42,6 +44,7 @@ export const entriesOf = ({
   ...(plans?.list ?? []).map(planEntry),
   ...(workflows?.runs ?? []).map(runEntry),
   ...(designs ?? []).map(designEntry),
+  ...(roadmaps ?? []).map(roadmapEntry),
 ];
 
 // Ducky starts a refresh 14 seconds after the last one. This asks for its result as
@@ -157,6 +160,9 @@ export function useSnapshots(projectId?: string, taskId?: string) {
       runs: data.workflows.runs.filter(isHere),
     },
     designs: data.designs?.filter(isHere),
+    roadmaps: data.roadmaps?.filter(
+      (r) => !projectId || r.projectId === projectId,
+    ),
     agents: listed.agents.map((a) => {
       const latest = data.agents.find((b) => b.id === a.id);
       if (!latest) return a;

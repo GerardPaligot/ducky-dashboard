@@ -3,7 +3,6 @@ import { botOf } from "../../shared/bots.ts";
 import { progressLabel, progressTone } from "../../shared/progress.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { type Picture } from "../../shared/schema/bots.ts";
-import { type Plan } from "../../shared/schema/plans.ts";
 import { profileOf } from "../../shared/schema/profiles.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
 import { type OrchestratorId } from "../../shared/schema/tools.ts";
@@ -12,7 +11,10 @@ import {
   botOfPlan,
   plansOf,
   planSummary,
+  stepsOf,
   teammatesOf,
+  toolOfPlan,
+  type Planned,
 } from "../lib/planned.ts";
 import { agentEntry, planStatus, taskEntry } from "../lib/work.ts";
 import { Round } from "./BotTag.tsx";
@@ -22,7 +24,10 @@ import { Status } from "./ui.tsx";
 // Who works on a task, or will, in a list.
 export function TaskAgents({ task, agents }: { task: Task; agents: Agent[] }) {
   const { data, open, pulls } = useDucky();
-  const plans = plansOf(task, agents, data, pulls);
+  const plans = [
+    ...plansOf(task, agents, data, pulls),
+    ...stepsOf(task, agents, data),
+  ];
   const { shown, more, finished } = teammatesOf(agents, plans);
   if (!shown.length) return <small>No agent</small>;
   const left = [
@@ -71,7 +76,7 @@ function AgentLine({ agent }: { agent: Agent }) {
   );
 }
 
-function PlanLine({ plan, task }: { plan: Plan; task: Task }) {
+function PlanLine({ plan, task }: { plan: Planned; task: Task }) {
   const { data, open } = useDucky();
   const { label, detail } = planSummary(plan, data);
   const waiting = plan.state.kind === "waiting";
@@ -79,7 +84,7 @@ function PlanLine({ plan, task }: { plan: Plan; task: Task }) {
     <Line
       planned
       picture={botOfPlan(plan, data)?.picture}
-      tool={plan.request.orchestrator}
+      tool={toolOfPlan(plan, data)}
       name={label}
       detail={detail}
       tone={waiting ? undefined : planStatus(plan, false).tone}
@@ -131,7 +136,8 @@ function Line({
   children,
 }: {
   picture?: Picture;
-  tool: OrchestratorId;
+  // Unknown for a step whose teammate was deleted.
+  tool?: OrchestratorId;
   planned?: boolean;
   name: string;
   detail?: string;
@@ -160,7 +166,7 @@ function Line({
       onBlur={hide}
     >
       <Round picture={picture} planned={planned}>
-        <ToolLogo tool={tool} />
+        {tool && <ToolLogo tool={tool} />}
       </Round>
       <span>
         <b>{name}</b>

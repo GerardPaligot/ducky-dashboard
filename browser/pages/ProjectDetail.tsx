@@ -1,10 +1,11 @@
 import { ArrowUpRight, FolderGit2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toggleOutage } from "../demo/routes/projects.ts";
 import { demoMode } from "../lib/connection.ts";
 import { botsOf } from "../../shared/bots.ts";
 import { ProjectBots } from "../components/ProjectBots.tsx";
 import { ProjectWorkflow } from "../components/ProjectWorkflow.tsx";
+import { Roadmaps } from "../components/Roadmap.tsx";
 import { useDucky } from "../lib/ducky.ts";
 import { Agents } from "../components/Agents.tsx";
 import { Empty, Section, Status } from "../components/ui.tsx";
@@ -29,7 +30,7 @@ export function ProjectDetail({
   data: Snapshot;
   open: Open;
 }) {
-  const { data: overview, onWorkflow, showWorkflow } = useDucky();
+  const { data: overview, onWorkflow, showWorkflow, spot } = useDucky();
   const [other, setOther] = useState("Overview");
   const tab = onWorkflow ? "Workflow" : other;
   function setTab(name: string) {
@@ -47,6 +48,10 @@ export function ProjectDetail({
   const attention = queue(data);
   const recent = events(data);
   const leftOut = data.overlaps?.leftOut[project.id];
+  // The card of a plan is only there.
+  useEffect(() => {
+    if (spot) setTab("Overview");
+  }, [spot]);
   const tabs = [
     ["Overview", undefined],
     ["Attention", attention.length],
@@ -110,16 +115,19 @@ export function ProjectDetail({
         {tab === "Worktrees" && worktreeFilter.input}
       </div>
       {tab === "Overview" && (
-        <Section
-          title="Needs attention"
-          count={attention.length}
-          go={() => {
-            filter.setQuery("");
-            setTab("Attention");
-          }}
-        >
-          <Attention data={data} items={attention} open={open} />
-        </Section>
+        <>
+          <Roadmaps project={project} />
+          <Section
+            title="Needs attention"
+            count={attention.length}
+            go={() => {
+              filter.setQuery("");
+              setTab("Attention");
+            }}
+          >
+            <Attention data={data} items={attention} open={open} />
+          </Section>
+        </>
       )}
       {tab === "Attention" && (
         <Board

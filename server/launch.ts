@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { fillApproved, reviewsArchitecture } from "../shared/architecture.ts";
 import { botProblem } from "../shared/bots.ts";
-import { chatJob, onlyFromProject } from "../shared/chat.ts";
+import { chatJobs, onlyFromProject } from "../shared/chat.ts";
 import { isFixing } from "../shared/conflicts.ts";
 import { fillFile, fillOpinion } from "../shared/designs.ts";
 import {
@@ -444,7 +444,7 @@ export async function launch(
     comments,
     prompt,
   } = request;
-  if (profile === chatJob) return error(400, onlyFromProject);
+  if (chatJobs.includes(profile)) return error(400, onlyFromProject);
   if (request.design && !planning.design)
     return error(400, "Start a design from the form of a task.");
   // It works in the worktree of the design.

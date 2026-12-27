@@ -4,7 +4,6 @@ import { canPlan, planLimits } from "../shared/plans.ts";
 import { type ApprovedLaunch } from "../shared/schema/launch.ts";
 import {
   type Condition,
-  type Plan,
   type PlanRequest,
   type PlanState,
 } from "../shared/schema/plans.ts";
@@ -25,24 +24,28 @@ import {
   fetchDefault,
   type Catalog,
 } from "./orchestrators/index.ts";
+import { needsOwner, withoutLeft } from "../shared/roadmaps.ts";
+import { occupiedBy } from "./occupied.ts";
 import { type Projects, type Services } from "./services.ts";
 import { silent, type Held, type Slots } from "./slots.ts";
 import { RestrictedTask, UnknownAsanaSource } from "./sources/asana.ts";
 import { IssueProblem } from "./sources/github-issues.ts";
+import { createStarts, type Start, type StepCondition } from "./starts.ts";
 import { type Bots } from "./storage/bots.ts";
 import { type Designs } from "./storage/designs.ts";
 import { type Plans } from "./storage/plans.ts";
+import { type Roadmaps } from "./storage/roadmaps.ts";
 import { type Workflows } from "./storage/workflows.ts";
 import { alone } from "./worktrees.ts";
 
-// `commit` is a merge that the new worktree must contain.
-type Verdict = PlanState | { kind: "ready"; commit?: string };
+// `commits` are the merges that the new worktree must contain.
+type Verdict = PlanState | { kind: "ready"; commits?: string[] };
 
 const wait = (note?: string): Verdict => ({ kind: "waiting", note });
 const stop = (reason: string): Verdict => ({ kind: "stopped", reason });
 
 // Ready but for a place. It keeps its rank until it starts.
-const queue = ({ state }: Plan, { by, note }: Held): Verdict => {
+const queue = ({ state }: Start, { by, note }: Held): Verdict => {
   const since =
     (state.kind === "waiting" && state.queue?.since) ||
     new Date().toISOString();
@@ -51,7 +54,7 @@ const queue = ({ state }: Plan, { by, note }: Held): Verdict => {
 
 // Something else can hold back a start that waited for a place. It then holds back no
 // other one, and keeps its rank. Without a note, its condition is not met any more.
-const ranked = ({ state }: Plan, next: PlanState): PlanState =>
+const ranked = ({ state }: Start, next: PlanState): PlanState =>
   next.kind === "waiting" &&
   next.note &&
   !next.queue &&
@@ -79,6 +82,7 @@ export function createPlanner(
   projects: Projects,
   bots: Bots,
   plans: Plans,
+  roadmaps: Roadmaps,
   workflows: Workflows,
   designs: Designs,
   slots: Slots,
@@ -89,6 +93,7 @@ export function createPlanner(
   ) => Promise<Snapshot>,
 ) {
   const { git } = services;
+  const starts = createStarts({ plans, roadmaps });
   // The fetches that did not begin yet. Plans that are ready together share one,
   // and Git refuses two at the same time.
   const queued = new Map<string, ReturnType<typeof fetchDefault>>();
@@ -250,7 +255,7 @@ export function createPlanner(
         );
       return answer(
         pr.commit
-          ? { kind: "ready", commit: pr.commit }
+          ? { kind: "ready", commits: [pr.commit] }
           : wait("GitHub does not name the merge commit yet."),
         pr.title,
       );
@@ -267,9 +272,48 @@ export function createPlanner(
     );
   }
 
+  // Whether every step before this one is done. A step that needs the owner never stops
+  // the ones that wait for it. They start once the owner solved it.
+  async function checkBefore(
+    { roadmap, step }: StepCondition,
+    project: DuckyProject,
+    catalog: Catalog,
+  ): Promise<Verdict> {
+    const steps = withoutLeft(roadmaps.get(roadmap)?.steps ?? []);
+    const after = steps.find((s) => s.key === step)?.after ?? [];
+    const commits: string[] = [];
+    let held: Verdict | undefined;
+    for (const { step: key, until } of after) {
+      const before = steps.find((s) => s.key === key);
+      if (!before) return stop("A step that it waits for is not in the plan.");
+      const { finished, pull, state, title } = before;
+      if (until === "finished" ? finished : pull) {
+        if (until === "finished") continue;
+        const { verdict } = await checkCondition(
+          { type: "pr", number: pull!.number },
+          project,
+          catalog,
+        );
+        if (verdict.kind === "ready") {
+          commits.push(...(verdict.commits ?? []));
+          continue;
+        }
+        // It was merged, and not where the next step starts. Waiting changes nothing.
+        if (verdict.kind === "stopped" && state.kind === "done") return verdict;
+        if (verdict.kind === "stopped" && !needsOwner(state))
+          held ??= wait(verdict.reason);
+        else if (verdict.kind === "waiting" && verdict.note) held ??= verdict;
+      }
+      held ??= wait(
+        needsOwner(state) ? `“${title}” needs you first.` : undefined,
+      );
+    }
+    return held ?? { kind: "ready", commits };
+  }
+
   // The worktree starts from this Mac's copy of the default branch.
   async function prepare(
-    { id, request }: Plan,
+    { id, request }: Start,
     { sourceId }: DuckyProject,
     catalog: Catalog,
   ): Promise<Verdict> {
@@ -289,12 +333,12 @@ export function createPlanner(
   }
 
   // The launch record is the only proof of a start. True when there is one.
-  function settle({ id, request }: Plan) {
+  function settle({ id, request }: Start) {
     const record = projects.assignment(id);
     if (!record) return false;
-    if (record.status === "started") plans.remove(id);
+    if (record.status === "started") starts.started(id);
     else
-      plans.setState(id, {
+      starts.setState(id, {
         kind: "unconfirmed",
         reason: `The start was not confirmed, so Ducky does not try again. Check ${orchestratorNames[request.orchestrator]}.`,
       });
@@ -302,15 +346,44 @@ export function createPlanner(
   }
 
   async function judge(
-    plan: Plan,
+    plan: Start,
     catalog: Catalog,
   ): Promise<{ verdict: Verdict; project?: DuckyProject }> {
     if (Date.now() - Date.parse(plan.createdAt) > planLimits.days * 86_400_000)
       return { verdict: stop(`${planLimits.days} days have passed.`) };
+    const { condition } = plan;
+    if (condition.type === "steps") {
+      // First what it waits for, because that asks the task tracker for nothing.
+      const project = findLinked(projects, catalog, plan.request.projectId);
+      if (!projects.list().some((p) => p.id === plan.request.projectId))
+        return { verdict: stop("Its project is not in Ducky any more.") };
+      if ("status" in project) return { verdict: wait(project.body.error) };
+      const before = await checkBefore(condition, project, catalog);
+      if (before.kind !== "ready") return { verdict: before };
+      const work = await checkWork(plan.request, catalog);
+      if (work.verdict.kind !== "ready") return { verdict: work.verdict };
+      // The owner can have started another agent for this task since the approval.
+      const { taskId } = plan.request;
+      const own = new Set(
+        roadmaps.get(condition.roadmap)?.steps.map((s) => s.launch.requestId),
+      );
+      const occupied =
+        taskId &&
+        occupiedBy(taskId, {
+          agents: catalog.agents,
+          assignments: projects.allAssignments(),
+          // Trying it again is the answer of the owner to an older workflow.
+          runs: plan.asApproved ? [] : workflows.runs(),
+          own,
+        });
+      return occupied
+        ? { verdict: stop(occupied) }
+        : { verdict: before, project: work.project };
+    }
     const { verdict, project } = await checkWork(plan.request, catalog);
     if (verdict.kind !== "ready" || !project) return { verdict };
     const found = await checkCondition(
-      plan.condition,
+      condition,
       project,
       catalog,
       plan.awaitedIn,
@@ -320,7 +393,7 @@ export function createPlanner(
 
   // Undefined once it started.
   async function advance(
-    plan: Plan,
+    plan: Start,
     first: Catalog,
   ): Promise<Verdict | undefined> {
     const early = await judge(plan, first);
@@ -350,11 +423,9 @@ export function createPlanner(
       () => undefined,
     );
     if (main === undefined) return unchecked("Git");
-    if (
-      verdict.commit &&
-      !(main && (await git.contains(project.sourceId, main, verdict.commit)))
-    )
-      return wait("The merge is not in the default branch on GitHub yet.");
+    for (const commit of verdict.commits ?? [])
+      if (!(main && (await git.contains(project.sourceId, main, commit))))
+        return wait("The merge is not in the default branch on GitHub yet.");
     const release = services.updates ? services.updates.hold() : () => {};
     if (!release) return wait("Ducky is restarting for an update.");
     try {
@@ -364,6 +435,7 @@ export function createPlanner(
       const { status, body } = await alone("start " + project.sourceId, () =>
         start(plan.request, catalog, {
           planned: true,
+          asApproved: plan.asApproved,
           approvedBot: true,
           approvedSteps: true,
           gate: () => {
@@ -375,7 +447,7 @@ export function createPlanner(
                 : undefined);
             return (
               late ??
-              (plans.get(plan.id) ? undefined : "This plan was cancelled.")
+              (starts.get(plan.id) ? undefined : "This plan was cancelled.")
             );
           },
         }),
@@ -489,7 +561,7 @@ export function createPlanner(
         409,
         "The plan that you changed is gone or already started. Check Overview.",
       );
-    if (plans.list().length - (replaces ? 1 : 0) >= planLimits.planned)
+    if (starts.list().length - (replaces ? 1 : 0) >= planLimits.planned)
       return failure(
         409,
         `${planLimits.planned} agents are already planned. Cancel one first.`,
@@ -554,7 +626,7 @@ export function createPlanner(
 
   return {
     async tick() {
-      const list = plans.list();
+      const list = starts.list();
       // A start counts until Ducky saw its agent at rest, also without a plan.
       if (!list.length && !slots.inUse()) return;
       const catalog = await directory();
@@ -562,11 +634,11 @@ export function createPlanner(
       await Promise.all(
         list.map(({ id }) =>
           turn(id, async () => {
-            const plan = plans.get(id);
+            const plan = starts.get(id);
             if (!plan || settle(plan) || plan.state.kind !== "waiting") return;
             const next = await advance(plan, catalog);
             if (next && next.kind !== "ready")
-              plans.setState(id, ranked(plan, next));
+              starts.setState(id, ranked(plan, next));
           }),
         ),
       );

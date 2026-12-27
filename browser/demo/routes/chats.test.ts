@@ -1,7 +1,7 @@
 import "../../../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chatJob, chatPrompt } from "../../../shared/chat.ts";
+import { chatJob, chatPrompt, leadJob } from "../../../shared/chat.ts";
 import { type Bot } from "../../../shared/schema/bots.ts";
 import { type Snapshot } from "../../../shared/schema/snapshot.ts";
 import { answer } from "../server.ts";
@@ -138,4 +138,26 @@ test("a deleted conversation is gone only when its tool answers", async () => {
   assert.equal((await chatOf("recipes"))?.state.kind, "unchecked");
   toggleOutage();
   assert.equal((await chatOf("recipes"))?.state.kind, "gone");
+});
+
+test("one teammate leads the work, in a conversation that Ducky started", async () => {
+  const project = (await overview()).projects!.find((p) => p.id === "notes")!;
+  const start = ({ id, instructions, settings }: Bot) => {
+    const words = { bot: { id, instructions }, instructions: "" };
+    return {
+      ...{ type: "start", id: newId(), projectId: "notes", ...words },
+      ...settings,
+      prompt: chatPrompt(project, words, false, leadJob),
+    };
+  };
+  const lead = await teammate("Lead", { job: leadJob });
+  const other = await teammate("Other lead", { job: leadJob });
+  assert.equal(await chats(link("demo-ideas", { botId: lead.id })), 409);
+  const first = start(lead);
+  assert.equal(await chats(first), 200);
+  assert.equal(await chats(start(other)), 409);
+  assert.equal(await chats(unlink(first.id)), 200);
+  const second = start(other);
+  assert.equal(await chats(second), 200);
+  assert.equal(await chats(unlink(second.id)), 200);
 });

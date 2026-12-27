@@ -1,5 +1,11 @@
 import { botProblem, botsOf } from "../../../shared/bots.ts";
-import { canCreateIssues, chatJob, chatPrompt } from "../../../shared/chat.ts";
+import {
+  canCreateIssues,
+  chatJob,
+  chatJobs,
+  chatPrompt,
+  leadJob,
+} from "../../../shared/chat.ts";
 import { type Agent } from "../../../shared/schema/agents.ts";
 import {
   type Chat,
@@ -60,13 +66,29 @@ function stateOf(
 function start(request: ChatStart, project: DuckyProject): SavedChat {
   const { id, bot, orchestrator, provider, model, reasoning } = request;
   const { bots = [] } = read();
-  const problem = botProblem({ bot, profile: chatJob }, project.sourceId, bots);
+  const job = bots.find((b) => b.id === bot.id)?.job ?? chatJob;
+  const problem = chatJobs.includes(job)
+    ? botProblem({ bot, profile: job }, project.sourceId, bots)
+    : "This bot has another job now. Choose it again.";
   if (problem) throw new Refusal(409, problem);
+  if (
+    job === leadJob &&
+    current.some(
+      (c) =>
+        c.projectId === project.id &&
+        c.botId !== bot.id &&
+        bots.find((b) => b.id === c.botId)?.job === leadJob,
+    )
+  )
+    throw new Refusal(
+      409,
+      "Another teammate leads the work of this project. Unlink its conversation first.",
+    );
   const allowed = canCreateIssues(
     project,
     bots.find((b) => b.id === bot.id),
   );
-  if (request.prompt !== chatPrompt(project, request, allowed))
+  if (request.prompt !== chatPrompt(project, request, allowed, job))
     throw new Refusal(409, "The prompt changed. Check it, then start again.");
   const agent: Agent = {
     id: "demo-" + id,
@@ -74,7 +96,7 @@ function start(request: ChatStart, project: DuckyProject): SavedChat {
     canStop: orchestrator === "paseo",
     canOpen: orchestrator === "orca",
     launchId: id,
-    title: request.instructions.trim() || profileOf(chatJob).job,
+    title: request.instructions.trim() || profileOf(job).job,
     provider,
     account: request.account,
     status: "running",
@@ -87,7 +109,7 @@ function start(request: ChatStart, project: DuckyProject): SavedChat {
     requestId: id,
     projectId: project.id,
     botId: bot.id,
-    profile: chatJob,
+    profile: job,
     worktreeId: project.sourceId,
     agentId: agent.id,
     createdAt: agent.updatedAt,

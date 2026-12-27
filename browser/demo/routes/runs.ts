@@ -7,6 +7,7 @@ import { ago } from "../data/basics.ts";
 import { type Call, type Route } from "../route.ts";
 import { change } from "../state.ts";
 import { runs as started } from "./cleared.ts";
+import { follow } from "./roadmaps.ts";
 import { settle } from "../starts.ts";
 
 function start(action: Extract<Action, { type: "start" }>) {
@@ -56,14 +57,16 @@ function start(action: Extract<Action, { type: "start" }>) {
 
 const stop = (id: string) =>
   change((old) =>
-    settle({
-      ...old,
-      agents: old.agents.map((agent) =>
-        agent.id === id
-          ? { ...agent, status: "idle", stage: "Stopped", updatedAt: ago(0) }
-          : agent,
-      ),
-    }),
+    follow(
+      settle({
+        ...old,
+        agents: old.agents.map((agent) =>
+          agent.id === id
+            ? { ...agent, status: "idle", stage: "Stopped", updatedAt: ago(0) }
+            : agent,
+        ),
+      }),
+    ),
   );
 
 export const runs: Route[] = [

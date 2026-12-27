@@ -82,7 +82,7 @@ await proveDemo(async (demo) => {
   await board.getByText("Review tab restoration").waitFor();
   // A PR that is ready to merge needs the owner, and so does one with conflicts, and its task is listed with them.
   assert.deepEqual(await board.locator("h2 code").allTextContents(), [
-    "4",
+    "5",
     "2",
     "1",
     "0",

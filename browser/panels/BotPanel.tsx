@@ -11,7 +11,7 @@ import { leftBehind } from "../lib/chats.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { type Popup } from "../lib/popup.ts";
 import { agentEntry } from "../lib/work.ts";
-import { canCreateIssues, chatJob } from "../../shared/chat.ts";
+import { canCreateIssues, chatJobs, leadJob } from "../../shared/chat.ts";
 import { designs } from "../../shared/designs.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
 import { profileOf } from "../../shared/schema/profiles.ts";
@@ -64,8 +64,13 @@ function Details({ project, bot }: { project: DuckyProject; bot: Bot }) {
       <p>{profileOf(bot.job).job}</p>
       <BotState key={setupKey(bot)} bot={bot} project={project} />
       {bot.comments && <CommenterNote {...commenting} />}
-      {bot.job !== chatJob ? (
+      {!chatJobs.includes(bot.job) ? (
         <p className="muted">{concurrency}</p>
+      ) : bot.job === leadJob ? (
+        <p>
+          It proposes who does what, and in which order. Nothing starts before
+          you approve its plan on the page of the project.
+        </p>
       ) : (
         <p>
           {canCreateIssues(project, bot)
