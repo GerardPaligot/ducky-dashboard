@@ -304,6 +304,34 @@ await proveDemo(async ({ page, base, rows, dialog, button }) => {
   await listed(rows, "Send the shopping list").getByText("Working").waitFor();
 });
 
+// Outside the page of its project, no address keeps the task open behind the form.
+await proveDemo(async ({ page, base, dialog, button, field, ...demo }) => {
+  await page.goto(base + "/?demo");
+  await page.getByRole("heading", { name: /^Planned agents/ }).waitFor();
+  await page.keyboard.press("Control+k");
+  await dialog.getByRole("textbox", { name: "Search" }).fill("to a phone");
+  await dialog
+    .getByRole("button", { name: /^Task.*Send the shopping list to a phone/s })
+    .click();
+  const card = dialog.locator(".plan-card");
+  const title = dialog.getByRole("heading", {
+    name: "Send the shopping list to a phone",
+  });
+  await button("Change").click();
+  await dialog.locator(".launch-actions").waitFor();
+  await button("Cancel").click();
+  await title.waitFor();
+  await card.getByText("#61 Set a timer").waitFor();
+  await button("Change").click();
+  await demo.adjust();
+  await field("Start when").selectOption("task");
+  await field("Task to wait for").selectOption("example/recipes#51");
+  await button("Plan Cook").click();
+  await card.getByText("is completed").waitFor();
+  await title.waitFor();
+  assert.equal(await page.locator("h1").innerText(), "Overview");
+});
+
 // A long title is cut on one line. The mouse and the keyboard show it whole.
 await proveDemo(async ({ page, base, rows, button, dialog, shot, ...demo }) => {
   const { adjust, pickBot } = demo;
@@ -350,6 +378,10 @@ await proveDemo(async ({ page, base, rows, button, dialog, shot, ...demo }) => {
   await page.keyboard.press("Shift+Tab");
   await page.keyboard.press("Tab");
   await whole.getByText(text).waitFor();
+  await line.hover();
+  await whole.waitFor();
+  await page.keyboard.press("Escape");
+  await whole.waitFor({ state: "hidden" });
   await page.keyboard.press("Enter");
   await dialog.locator(".plan-card").waitFor();
 });

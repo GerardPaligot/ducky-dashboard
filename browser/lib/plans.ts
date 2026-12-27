@@ -6,6 +6,7 @@ import { send } from "./connection.ts";
 import { useDucky } from "./ducky.ts";
 import { useGone } from "./gone.ts";
 import { launchNotice, launchedOf, refreshAccounts } from "./launch.ts";
+import { type Entry } from "./work.ts";
 
 // What a planned agent waits for, with the title that the owner chose.
 export type Awaited = { condition: Condition; title: string };
@@ -32,16 +33,20 @@ function planNotice(
 export type Planning = ReturnType<typeof usePlanning>;
 
 // Changes the planned agents. A dialog shows `error` itself. A page has no place
-// for it, so it asks for a notice.
-export function usePlanning({ notice = false } = {}) {
-  const { data, finish, notify, refresh, report } = useDucky();
+// for it, so it asks for a notice. `back` is the task to show again.
+export function usePlanning({
+  notice = false,
+  back,
+}: { notice?: boolean; back?: Entry } = {}) {
+  const { data, finish, finishOn, notify, refresh, report } = useDucky();
   const gone = useGone();
   const { mutate, error } = useMutation({
     mutationKey: holding("plan"),
     mutationFn: ({ value }: Change) => send("/api/plans", value),
     onSuccess(answer, change) {
       report(planNotice(change, answer, data.plans?.paused));
-      finish();
+      if (back && !gone.current) finishOn(back);
+      else finish();
     },
     onError(error) {
       if (notice || gone.current) notify(error.message, true);

@@ -129,7 +129,12 @@ export function TaskPlans({ task, view }: { task: Task; view: Snapshot }) {
         >
           <h3>{plans.length > 1 ? "Planned agents" : "Planned agent"}</h3>
           {plans.map((plan) => (
-            <PlanCard key={plan.id} plan={plan} planning={planning} />
+            <PlanCard
+              key={plan.id}
+              plan={plan}
+              planning={planning}
+              from={taskEntry(task)}
+            />
           ))}
         </section>
       )}
@@ -142,7 +147,15 @@ export function TaskPlans({ task, view }: { task: Task; view: Snapshot }) {
   );
 }
 
-function PlanCard({ plan, planning }: { plan: Plan; planning: Planning }) {
+function PlanCard({
+  plan,
+  planning,
+  from,
+}: {
+  plan: Plan;
+  planning: Planning;
+  from: Entry;
+}) {
   const { data } = useDucky();
   const { createdAt, request, state } = plan;
   const picture = botOfPlan(plan, data)?.picture;
@@ -198,7 +211,7 @@ function PlanCard({ plan, planning }: { plan: Plan; planning: Planning }) {
         )}
         <div className="flex flex-wrap gap-2">
           <PlanButtons plan={plan} planning={planning}>
-            <ChangePlan plan={plan} busy={planning.busy} />
+            <ChangePlan plan={plan} busy={planning.busy} from={from} />
           </PlanButtons>
         </div>
       </div>

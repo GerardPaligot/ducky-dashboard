@@ -21,6 +21,7 @@ import {
   projectFor,
   projectProblem,
   toolProblem,
+  type Entry,
 } from "../lib/work.ts";
 import { StepList } from "./NextSteps.tsx";
 import { Section, Status } from "./ui.tsx";
@@ -257,7 +258,16 @@ export function PlanButtons({
 }
 
 // Opens the form with the settings of a plan. Nothing may have started from it yet.
-export function ChangePlan({ plan, busy }: { plan: Plan; busy: boolean }) {
+export function ChangePlan({
+  plan,
+  busy,
+  from,
+}: {
+  plan: Plan;
+  busy: boolean;
+  // The task to show again after the form.
+  from?: Entry;
+}) {
   const { data, show } = useDucky();
   const project = projectFor(planEntry(plan), data);
   if (plan.state.kind === "unconfirmed") return null;
@@ -270,6 +280,7 @@ export function ChangePlan({ plan, busy }: { plan: Plan; busy: boolean }) {
           kind: "launch",
           profile: plan.request.taskId ? undefined : plan.request.profile,
           plan,
+          from,
         })
       }
     >
