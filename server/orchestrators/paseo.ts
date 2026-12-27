@@ -1,4 +1,4 @@
-import { readdir, readFile } from "node:fs/promises";
+import { readdir, readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { z } from "zod";
@@ -232,23 +232,41 @@ const savedAgent = z.object({
   previousSessions: z.array(conversationAt).nullish(),
 });
 
+type SavedAgent = z.infer<typeof savedAgent>;
+
+// What each file says, until it changes.
+type SavedFiles = Map<
+  string,
+  { stamp: string; agent: Promise<SavedAgent | undefined> }
+>;
+
 // The agents of this Mac, also those that were archived.
-async function savedAgents(home: string) {
+async function savedAgents(home: string, known: SavedFiles) {
   const root = join(home, "agents");
   const files = await readdir(root, { recursive: true }).catch((error) => {
     if (error.code === "ENOENT") return [];
     throw error;
   });
+  const paths = files
+    .filter((file) => basename(file).endsWith(".json"))
+    .map((file) => join(root, file));
+  const read = (path: string) =>
+    readFile(path, "utf8")
+      .then((text) => savedAgent.parse(JSON.parse(text)))
+      // One of another version says nothing about the others.
+      .catch(() => undefined);
   const agents = await Promise.all(
-    files
-      .filter((file) => basename(file).endsWith(".json"))
-      .map((file) =>
-        readFile(join(root, file), "utf8")
-          .then((text) => savedAgent.parse(JSON.parse(text)))
-          // One of another version says nothing about the others.
-          .catch(() => undefined),
-      ),
+    paths.map(async (path) => {
+      const found = await stat(path).catch(() => undefined);
+      if (!found) return;
+      const stamp = `${found.mtimeMs} ${found.size} ${found.ino}`;
+      if (known.get(path)?.stamp !== stamp)
+        known.set(path, { stamp, agent: read(path) });
+      return known.get(path)!.agent;
+    }),
   );
+  const listed = new Set(paths);
+  for (const path of known.keys()) if (!listed.has(path)) known.delete(path);
   return agents.filter((agent) => !!agent);
 }
 
@@ -400,10 +418,11 @@ export function createPaseo(
     return provider ? { provider, home: homes.get(id) } : undefined;
   }
 
+  const savedFiles: SavedFiles = new Map();
   async function records(agentIds: string[]) {
     // Another host keeps its records.
     if (process.env.PASEO_HOST) return [];
-    const agents = await savedAgents(home);
+    const agents = await savedAgents(home, savedFiles);
     const wanted = new Set(agentIds);
     // A set also gives what is added to it meanwhile.
     for (const id of wanted)

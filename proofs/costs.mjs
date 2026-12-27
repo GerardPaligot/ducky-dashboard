@@ -294,7 +294,10 @@ await prove(async (demo) => {
         json ? { json } : { status: 500, json: { error: "It did not work." } },
       );
     });
-  for (const path of ["/api/costs/task", "/api/costs/project", "/api/quotas"])
+  for (const path of [
+    ...["/api/costs/task", "/api/costs/project"],
+    ...["/api/quotas", "/api/limits"],
+  ])
     await answer(path);
   const wait = (path) => {
     const { promise, resolve } = Promise.withResolvers();
@@ -374,7 +377,7 @@ await prove(async (demo) => {
   // The setting: a refusal keeps the old limit and says why.
   await goTo("settings");
   await map.getByRole("button", { name: "Retry" }).waitFor();
-  answers["/api/quotas"] = { limit: 90, accounts: [] };
+  answers["/api/quotas"] = { accounts: [] };
   await map.getByRole("button", { name: "Retry" }).click();
   await waiting.waitFor();
   // No account gave a number, so none is there.
@@ -384,16 +387,20 @@ await prove(async (demo) => {
   await map.getByRole("alert").getByText(answers.refusal).waitFor();
   assert.equal(await waiting.inputValue(), "90");
   answers.refusal = undefined;
+  synthetic.limits = { running: 3, account: "none", projects: [] };
   await waiting.selectOption("none");
   await page.getByText("Limit saved").waitFor();
   assert.equal(await waiting.inputValue(), "none");
-  assert.deepEqual(posts, [{ limit: 80 }, { limit: "none" }]);
+  assert.deepEqual(posts, [
+    { type: "account", account: 80 },
+    { type: "account", account: "none" },
+  ]);
+  synthetic.limits = undefined;
 
   // Only the limit of a month, which is over 100% and has no known reset.
   const ref = { orchestrator: "paseo", provider: "codex", account: "one" };
   const silent = "Paseo does not say when it starts again";
   const month = (days) => ({
-    limit: 90,
     accounts: [
       {
         ...{ ...ref, at: new Date(Date.now() - days * 86_400_000) },

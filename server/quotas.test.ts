@@ -1,9 +1,14 @@
 import "../testing/setup.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
+import { setTimeout as wait } from "node:timers/promises";
 import { checkState, lastCheck } from "../shared/final.ts";
 import { type ApprovedLaunch } from "../shared/schema/launch.ts";
-import { type Quotas, type QuotaWindow } from "../shared/schema/quotas.ts";
+import {
+  type QuotaLimit,
+  type Quotas,
+  type QuotaWindow,
+} from "../shared/schema/quotas.ts";
 import { type OrchestratorId } from "../shared/schema/tools.ts";
 import { runItem } from "../shared/workflows.ts";
 import {
@@ -64,8 +69,8 @@ async function look(w: World, minutes = 1) {
   await w.observe();
 }
 
-const setLimit = async (w: World, limit: Quotas["limit"]) =>
-  assert.equal((await w.post("quotas", { limit })).status, 200);
+const setLimit = (w: World, account: QuotaLimit) =>
+  w.limit({ type: "account", account });
 
 const isStarted = (w: World, { requestId }: { requestId: string }) =>
   w.state.started.some((s) => s.requestId === requestId);
@@ -148,10 +153,9 @@ test("A new limit applies at the next check, and stays after a restart", async (
   w.end("before");
   await look(w);
   assert.ok(!isStarted(w, request));
-  assert.equal((await w.post("quotas", { limit: 40 })).status, 400);
   await setLimit(w, 95);
   await w.restart();
-  assert.equal(((await w.get("quotas")).body as Quotas).limit, 95);
+  assert.equal((await w.read()).limits!.account, 95);
   await look(w);
   assert.ok(isStarted(w, request));
 });
@@ -254,6 +258,44 @@ test("A plan that waits a month for its account still starts, also when it then 
   w.end(w.agent(busy.requestId));
   await look(w);
   assert.ok(isStarted(w, request));
+});
+
+test("The time that a plan waits for a place counts in its 14 days", async (t) => {
+  const { w, request } = await planned(t);
+  await w.limit({ type: "mac", running: 1 });
+  await plan(w, "other");
+  w.end("other");
+  await look(w);
+  w.end("before");
+  await look(w, 13 * day);
+  assert.equal((await waitOf(w, request)).queue!.by, "mac");
+  await look(w, 2 * day);
+  const state = await stateOf(w, request);
+  assert.ok(state.kind === "stopped", JSON.stringify(state));
+  assert.match(state.reason, /14 days/);
+});
+
+test("The 14 days of a plan start again when its account holds it back no more", async (t) => {
+  const { w, request } = await planned(t);
+  use(w, 100, 20 * day, { kind: "month" });
+  w.end("before");
+  await look(w);
+  await look(w, 18 * day);
+  assert.ok((await waitOf(w, request)).queue!.account);
+  // Whatever holds it back since, such as the switch or a tool that is silent.
+  await w.post("plans", { type: "pause", paused: true });
+  await look(w, 4 * day);
+  assert.equal((await waitOf(w, request)).queue!.by, "switch");
+  await w.post("plans", { type: "pause", paused: false });
+  w.state.down = [w.tool];
+  await look(w, 4 * day);
+  await waitOf(w, request);
+  await look(w, 9 * day);
+  await waitOf(w, request);
+  await look(w, 2 * day);
+  const state = await stateOf(w, request);
+  assert.ok(state.kind === "stopped", JSON.stringify(state));
+  assert.match(state.reason, /14 days/);
 });
 
 test("A step of a plan of the Chief of Staff waits, and is told as that plan", async (t) => {
@@ -552,6 +594,27 @@ test("Without an account in the approved launch, the default of the project coun
   stores.projects.preferAccount({ ...ref, sourceId: "/app", account: "two" });
   assert.equal(held(), undefined);
   stores.close();
+});
+
+test("A tool that does not say its numbers yet does not delay the starts", async (t) => {
+  const { w, request } = await planned(t);
+  await look(w);
+  const orca = w.services.orchestrators.find((o) => o.id === "orca")!;
+  const { promise, resolve } = Promise.withResolvers<[]>();
+  orca.quotas = () => promise;
+  w.end("before");
+  await Promise.race([look(w), wait(10_000, undefined, { ref: false })]);
+  assert.ok(isStarted(w, request));
+  // After a long time without numbers, a start waits for them.
+  const next = await plan(w, "next");
+  w.end("next");
+  w.pass(10);
+  const seen = w.observe();
+  await wait(50);
+  assert.ok(!isStarted(w, next));
+  resolve([]);
+  await seen;
+  assert.ok(isStarted(w, next));
 });
 
 test("The log says that a tool failed, and nothing of its answer", async () => {

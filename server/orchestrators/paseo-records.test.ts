@@ -1,7 +1,7 @@
 import "../../testing/setup.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { folder } from "../../testing/folder.ts";
 import { createPaseo } from "./paseo.ts";
@@ -37,6 +37,8 @@ function paseo(t: TestContext) {
         JSON.stringify({ id, title: "x", labels: {}, persistence, ...more }),
       );
     },
+    remove: (id: string) =>
+      rmSync(join(home, "agents", "private-app", id + ".json")),
     startedBy: (parent: string) => ({
       labels: { "paseo.parent-agent-id": parent },
     }),
@@ -91,6 +93,24 @@ test("Paseo asks a provider once, and one that failed again only after an hour",
   assert.deepEqual(p.state.diagnosed.sort(), [
     ...["claude-lost", "claude-lost", "claude-work"],
   ]);
+});
+
+test("Paseo reads again only the files of the agents that changed", async (t) => {
+  const p = paseo(t);
+  for (const id of ["one", "two", "three"]) p.save(id, "codex");
+  const parse = t.mock.method(JSON, "parse");
+  const read = async () => {
+    parse.mock.resetCalls();
+    const found = await p.records("one", "two", "three", "four");
+    const sessions = found.flatMap((r) => r.sessions).sort();
+    return [parse.mock.callCount(), ...sessions];
+  };
+  assert.deepEqual(await read(), [3, "of-one", "of-three", "of-two"]);
+  assert.deepEqual(await read(), [0, "of-one", "of-three", "of-two"]);
+  p.save("two", "codex", { persistence: at("codex", "moved") });
+  p.save("four", "codex");
+  p.remove("three");
+  assert.deepEqual(await read(), [2, "moved", "of-four", "of-one"]);
 });
 
 test("Without its folder or with another host, Paseo knows no record", async (t) => {

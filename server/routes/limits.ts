@@ -12,7 +12,7 @@ export const limits: Routes = ({ bots, limits, projects, workflows }) => [
       if (!parsed.success)
         return refuse(400, "Check the limit, then save again.");
       const request = parsed.data;
-      if (request.type !== "mac" && !projects.enabled().has(request.sourceId))
+      if ("sourceId" in request && !projects.enabled().has(request.sourceId))
         return refuse(403, notInDucky);
       if (request.type === "reviewers") {
         const { reviewers, sourceId } = request;

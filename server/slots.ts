@@ -51,8 +51,21 @@ export function openingOf(
 // What says the account of a new agent. Undefined for a message to the agent that wrote the
 // code, which keeps its own.
 type Launcher =
-  | Pick<LaunchRequest, "account" | "bot" | "orchestrator" | "provider">
+  | (Pick<LaunchRequest, "account" | "bot" | "orchestrator" | "provider"> & {
+      // The owner asked for it, so no account holds it back.
+      byOwner?: true;
+    })
   | undefined;
+
+// With the mark of a reviewer that a rule skipped, and that the owner started anyway.
+export const withOwner = <T extends NonNullable<Launcher>>(
+  { late, skipped }: Run,
+  requestId: string,
+  launcher: T,
+): T =>
+  [late, skipped?.anyway].some((ids) => ids?.includes(requestId))
+    ? { ...launcher, byOwner: true }
+    : launcher;
 
 // The agents that the step of a run still has to start.
 export function toStart(run: Run, projects: Projects): Launcher[] {
@@ -67,7 +80,9 @@ export function toStart(run: Run, projects: Projects): Launcher[] {
     case "open":
       return open && !projects.publication(open.requestId) ? [undefined] : [];
     case "review":
-      return reviewersOfRun(run).filter(missing);
+      return reviewersOfRun(run)
+        .filter(missing)
+        .map((r) => withOwner(run, r.requestId, r));
     case "fix":
       return fix && missing(fix) ? [launcherOf(fix)] : [];
     case "final": {
@@ -95,8 +110,14 @@ export const launcherOf = (step: Launcher) => (step?.bot ? step : undefined);
 // Why a start waits now: for its account, or for a place.
 export type Held = Pick<Queue, "by" | "account"> & { note: string };
 
-// Until when an account that was almost used held back a run.
-export const heldUntil = ({ heldUntil, state }: Run, now: number) =>
+// Until when an account that was almost used held back a start.
+export const heldUntil = (
+  {
+    heldUntil,
+    state,
+  }: { heldUntil?: string; state: { kind: string; queue?: Queue } },
+  now: number,
+) =>
   state.kind === "waiting" && state.queue?.account
     ? now
     : Date.parse(heldUntil ?? "") || 0;
@@ -204,13 +225,15 @@ export function createSlots({
     );
   }
 
-  // The account that a start of this plan or run uses. Undefined when nobody knows it.
+  // The account that can hold back a start of this plan or run. Undefined when nobody
+  // knows it.
   function accountOf(
     owner: string,
     sourceId: string | undefined,
     launcher: Launcher,
     catalog: Catalog,
   ): AccountRef | undefined {
+    if (launcher?.byOwner) return;
     if (launcher) {
       const { orchestrator, provider } = launcher;
       const account =
@@ -230,8 +253,9 @@ export function createSlots({
   // The window that holds back every start with an account now.
   function createOver() {
     const known = quotas.get();
+    const { account } = limits.get();
     return (ref: AccountRef | undefined) =>
-      ref && overQuota(quotaOf(known, ref), known.limit);
+      ref && overQuota(quotaOf(known, ref), account);
   }
 
   // The plans, the steps of the roadmaps and the runs that waited for a place, the

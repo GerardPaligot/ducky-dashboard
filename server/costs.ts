@@ -1,26 +1,35 @@
+import { setImmediate as breathe } from "node:timers/promises";
 import { chatJob, chatJobs } from "../shared/chat.ts";
-import { addCosts, costOf, noCost } from "../shared/costs.ts";
-import { repositoryOf } from "../shared/links.ts";
+import {
+  addCosts,
+  byCost,
+  costOf,
+  isUsed,
+  noCost,
+  periodOf,
+  totalOf,
+} from "../shared/costs.ts";
+import { prAgents, pullTaskIds, repositoryOf } from "../shared/links.ts";
 import {
   type AgentCost,
   type Cost,
-  type CostPeriod,
   type CostStep,
   type ProjectCosts,
   type TaskCosts,
 } from "../shared/schema/costs.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type Task } from "../shared/schema/tasks.ts";
-import { orchestratorNames } from "../shared/schema/tools.ts";
+import {
+  orchestratorNames,
+  type OrchestratorId,
+} from "../shared/schema/tools.ts";
 import { type Found } from "./activity.ts";
 import { type Orchestrator } from "./orchestrators/index.ts";
-import { grouped } from "./records.ts";
+import { type RecordFile } from "./records.ts";
 import { type Services } from "./services.ts";
 import { inBatches } from "./sources/cache.ts";
 import { type ReadPart } from "./storage/costs.ts";
 import { type Stores } from "./storage/index.ts";
-
-const day = 86_400_000;
 
 // How many messages are saved together. A transaction for each file takes much longer.
 const saveAfter = 2000;
@@ -57,25 +66,12 @@ type Reading = "whole" | "partial" | "nothing";
 
 const pullKey = (projectId: string, number: number) => projectId + "#" + number;
 
-const isUsed = ({ tokens }: Cost) =>
-  Object.values(tokens).some((count) => count > 0);
+// What one agent used in an hour with one model. Nothing that Ducky sent is between its
+// messages.
+type Part = Pick<Spent, "at" | "model"> & { cost: Cost; inside?: string };
 
-const total = (spent: Spent[]) => addCosts(spent.map((s) => s.cost));
-
-// The most expensive first. Without a price, the number of tokens decides.
-function byCost(a?: Cost, b?: Cost) {
-  const size = (cost?: Cost) =>
-    cost ? Object.values(cost.tokens).reduce((x, y) => x + y) : -1;
-  return (b?.amount ?? -1) - (a?.amount ?? -1) || size(b) - size(a);
-}
-
-// The most expensive first, without those that are unknown. The total then says that it
-// is not complete.
-const shares = <K>(spent: Spent[], keyOf: (turn: Turn) => K) =>
-  [...grouped(spent, (s) => keyOf(s.turn))]
-    .map(([key, spent]) => ({ key, cost: total(spent) }))
-    .filter(({ cost }) => isUsed(cost))
-    .sort((a, b) => byCost(a.cost, b.cost));
+// How long the work of a page can hold back the rest of the server, in milliseconds.
+const pause = 10;
 
 // Tells what each task and project costs, from the records of the agents.
 export function createCosts(
@@ -93,6 +89,23 @@ export function createCosts(
 ) {
   let closed = false;
   let reading: Promise<void> | undefined;
+  // The tools that did not answer the last time.
+  const silent = new Set<OrchestratorId>();
+  // What was read and is not saved yet, of every read that goes on.
+  let parts: ReadPart[] = [];
+  let waiting = 0;
+  // The last read of each file, while it goes on.
+  const busy = new Map<string, Promise<void>>();
+  // By agent, until it uses more or gets something from Ducky.
+  const sums = new Map<string, { cuts: string; parts: Part[] }>();
+
+  function save() {
+    const read = parts;
+    parts = [];
+    waiting = 0;
+    if (closed || !read.length) return;
+    for (const agentId of costs.save(read)) sums.delete(agentId);
+  }
 
   // What Ducky sent to each agent, in its order, and the tasks of each pull request.
   function readHistory() {
@@ -136,7 +149,8 @@ export function createCosts(
         });
     for (const { agentId, botId, projectId, since } of costs.chats())
       turns.push({
-        ...{ agentId, projectId, botId: botId ?? undefined },
+        ...{ agentId, botId: botId ?? undefined },
+        projectId: projectId ?? undefined,
         ...{ from: since, sentAt: since, step: chatJob, chat: true },
       });
     for (const p of projects.allPublications()) {
@@ -150,7 +164,7 @@ export function createCosts(
         ...{ from: createdAt, sentAt: createdAt, step: "publish" },
       });
     }
-    const byAgent = grouped(turns, (t) => t.agentId);
+    const byAgent = Map.groupBy(turns, (t) => t.agentId);
     for (const turns of byAgent.values()) {
       turns.sort((a, b) => (a.from < b.from ? -1 : Number(a.from > b.from)));
       let before: Turn | undefined;
@@ -158,7 +172,7 @@ export function createCosts(
         if (before?.projectId && turn.owners?.includes(before.projectId))
           turn.projectId = before.projectId;
         // It is about the same work, and still the same teammate, unless it says another.
-        turn.botId ??= before?.botId;
+        if (!turn.chat) turn.botId ??= before?.botId;
         if (!turn.chat && turn.projectId) {
           const [ofPull] =
             tasksOf.get(pullKey(turn.projectId, turn.pull ?? 0)) ?? [];
@@ -168,15 +182,74 @@ export function createCosts(
         before = turn;
       }
     }
-    return { byAgent: byAgent as Map<string, Turn[]>, projects: all, tasksOf };
+    const known = new Map(costs.agents().map((a) => [a.agentId, a]));
+    return {
+      ...{ byAgent: byAgent as Map<string, Turn[]>, projects: all, tasksOf },
+      known,
+      children: Map.groupBy(known.values(), (a) => a.parentId),
+    };
   }
 
   type History = ReturnType<typeof readHistory>;
 
+  // When Ducky sent something to this agent, or to one that is above it.
+  const cutsOf = (agentId: string, history: History): string[] => {
+    const parentId = history.known.get(agentId)?.parentId;
+    return [
+      ...(history.byAgent.get(agentId) ?? []).map((t) => t.from),
+      ...(parentId ? cutsOf(parentId, history) : []),
+    ];
+  };
+
+  // What this agent used. An agent can write thousands of messages, so a page never adds
+  // them up again.
+  function partsOf(agentId: string, history: History): Part[] {
+    const cuts = [...new Set(cutsOf(agentId, history))].sort();
+    const same = sums.get(agentId);
+    if (same?.cuts === cuts.join()) return same.parts;
+    const groups = Map.groupBy(
+      costs.messages(agentId),
+      ({ at, inside, model }) =>
+        // An ISO date until its hour.
+        [
+          cuts.filter((c) => c <= at).length,
+          at.slice(0, 13),
+          inside,
+          model,
+        ].join(),
+    );
+    const parts = [...groups.values()].map((messages) => {
+      const { at, inside, model } = messages.at(-1)!;
+      return { at, inside, model, cost: addCosts(messages.map(costOf)) };
+    });
+    sums.set(agentId, { cuts: cuts.join(), parts });
+    return parts;
+  }
+
+  // Adds up what is new for these turns, and lets the rest of the server work meanwhile.
+  async function prepare(isWanted: (turn: Turn) => boolean, history: History) {
+    const ids = new Set(
+      [...history.byAgent].flatMap(([id, turns]) =>
+        turns.some(isWanted) ? [id] : [],
+      ),
+    );
+    let since = Date.now();
+    // A set also gives what is added to it meanwhile.
+    for (const id of ids) {
+      for (const child of history.children.get(id) ?? [])
+        ids.add(child.agentId);
+      if (Date.now() - since >= pause) {
+        await breathe();
+        if (closed) return;
+        since = Date.now();
+      }
+      partsOf(id, history);
+    }
+  }
+
   // What was used for these turns, as far as it was read.
-  function spentOn(isWanted: (turn: Turn) => boolean, { byAgent }: History) {
-    const known = new Map(costs.agents().map((a) => [a.agentId, a]));
-    const children = grouped(known.values(), (a) => a.parentId);
+  function spentOn(isWanted: (turn: Turn) => boolean, history: History) {
+    const { byAgent, children, known } = history;
     // What an agent did before Ducky used it belongs to the agent that started it.
     function turnAt(agentId: string, at: string): Turn | undefined {
       const parentId = known.get(agentId)?.parentId;
@@ -191,18 +264,21 @@ export function createCosts(
     function add(agentId: string): Reading {
       const before = seen.get(agentId);
       if (before) return before;
-      const messages = costs.messages(agentId);
-      for (const message of messages) {
-        const { at, inside, model } = message;
+      const parts = partsOf(agentId, history);
+      for (const { at, cost, inside, model } of parts) {
         const turn = turnAt(agentId, at);
         if (!turn || !isWanted(turn)) continue;
         const by = inside ?? (agentId === turn.agentId ? undefined : agentId);
-        spent.push({ turn, at, by, model, cost: costOf(message) });
+        spent.push({ turn, at, by, model, cost });
       }
       const inside = (children.get(agentId) ?? []).map((c) => add(c.agentId));
+      const { partial, tool } = known.get(agentId) ?? {};
       const whole =
-        !known.get(agentId)?.partial && inside.every((i) => i === "whole");
-      const found: Reading = !messages.length
+        !partial &&
+        // It can have used more since.
+        !(tool && silent.has(tool)) &&
+        inside.every((i) => i === "whole");
+      const found: Reading = !parts.length
         ? "nothing"
         : whole
           ? "whole"
@@ -229,11 +305,57 @@ export function createCosts(
     try {
       const found = (await tool.records?.(agentIds)) ?? [];
       failures?.worked(name, "records");
-      return found;
+      silent.delete(tool.id);
+      if (!closed) forget(tool.id, agentIds, found);
+      return found.map((record) => ({ ...record, tool: tool.id }));
     } catch (error) {
-      // What was read before stays.
+      // What was read before stays, and the page says that it is not complete.
       failures?.failed(name, "records", error, Date.now() - start);
+      silent.add(tool.id);
       return [];
+    }
+  }
+
+  // Those of these agents that their tool does not list any more use nothing more.
+  function forget(
+    tool: OrchestratorId,
+    agentIds: string[],
+    found: { agentId: string }[],
+  ) {
+    const asked = new Set(agentIds);
+    const listed = new Set(found.map((f) => f.agentId));
+    const known = new Map(costs.agents().map((a) => [a.agentId, a]));
+    const isAsked = (id: string | null): boolean =>
+      !!id && (asked.has(id) || isAsked(known.get(id)?.parentId ?? null));
+    for (const agent of known.values())
+      if (
+        agent.tool === tool &&
+        !listed.has(agent.agentId) &&
+        isAsked(agent.agentId)
+      )
+        costs.saveAgent({ ...agent, tool: null });
+  }
+
+  // Reads what is new in a file. Reads of the same file follow each other, so that each
+  // one goes on from where the one before it ended.
+  async function readFile(agentId: string, file: RecordFile) {
+    const { key } = file;
+    const work = Promise.resolve(busy.get(key))
+      .catch(() => {})
+      .then(async () => {
+        if (parts.some((part) => part.file === key)) save();
+        if (closed) return;
+        await records!.read(file, costs.file(key), (messages, state) => {
+          parts.push({ file: key, agentId, messages, state });
+          waiting += messages.length;
+          if (waiting >= saveAfter) save();
+        });
+      });
+    busy.set(key, work);
+    try {
+      await work;
+    } finally {
+      if (busy.get(key) === work) busy.delete(key);
     }
   }
 
@@ -244,35 +366,20 @@ export function createCosts(
       await Promise.all(orchestrators.map((tool) => recordsOf(tool, agentIds)))
     ).flat();
     const located = await records.locate(found);
-    let parts: ReadPart[] = [];
-    let waiting = 0;
-    const save = () => {
-      if (!closed && parts.length) costs.save(parts);
-      parts = [];
-      waiting = 0;
-    };
     const unread = new Set<string>();
     await inBatches(
       [...located].flatMap(([{ agentId }, { files }]) =>
         files.map((file) => ({ agentId, file })),
       ),
-      async ({ agentId, file }) => {
-        if (closed) return;
-        await records
-          .read(file, costs.file(file.key), (messages, state) => {
-            parts.push({ file: file.key, agentId, messages, state });
-            waiting += messages.length;
-            if (waiting >= saveAfter) save();
-          })
-          .catch(() => unread.add(agentId));
-      },
+      ({ agentId, file }) =>
+        readFile(agentId, file).catch(() => void unread.add(agentId)),
     );
     save();
     if (closed) return;
     // An agent has several when it changed its provider.
-    for (const [agentId, rows] of grouped(found, (r) => r.agentId))
+    for (const [agentId, rows] of Map.groupBy(found, (r) => r.agentId))
       costs.saveAgent({
-        ...{ agentId, parentId: rows[0].parentId ?? null },
+        ...{ agentId, parentId: rows[0].parentId ?? null, tool: rows[0].tool },
         partial:
           unread.has(agentId) ||
           rows
@@ -300,46 +407,28 @@ export function createCosts(
     const ids = new Set(done.map((t) => t.id).filter((id) => withPull.has(id)));
     if (!ids.size) return;
     const spent = spentOn(({ taskId }) => ids.has(taskId ?? ""), history);
-    for (const [taskId, all] of grouped(spent, (s) => s.turn.taskId!)) {
+    for (const [taskId, all] of Map.groupBy(spent, (s) => s.turn.taskId!)) {
       const times = all.filter((s) => s.model).map((s) => s.at);
       if (times.length) costs.setMerged(taskId, times.sort().at(-1)!);
     }
   }
 
-  function periodOf(
-    days: CostPeriod["days"],
-    spent: Spent[],
-    // The merged tasks, with all that each one cost.
-    merged: { taskId: string; at: string; cost?: Cost }[],
-  ): CostPeriod {
-    const since = new Date(Date.now() - days * day).toISOString();
-    const recent = spent.filter((s) => s.at >= since);
-    const done = merged.filter((m) => m.at >= since);
-    const amounts = done.flatMap((m) => m.cost?.amount ?? []);
-    const talks = recent.filter((s) => s.turn.chat);
-    return {
-      days,
-      total: total(recent),
-      merged: {
-        count: done.length,
-        average: amounts.length
-          ? amounts.reduce((a, b) => a + b) / amounts.length
-          : undefined,
-        ...(done.some((m) => m.cost?.partial) && { partial: true }),
-      },
-      tasks: shares(recent, (t) => t.taskId)
-        .flatMap(({ key, cost }) => (key ? { taskId: key, cost } : []))
-        .slice(0, 5),
-      bots: shares(recent, (t) => t.botId).map(({ key, cost }) => ({
-        ...(key && { botId: key }),
-        cost,
-      })),
-      steps: shares(recent, (t) => t.step).map(({ key, cost }) => ({
-        step: key,
-        cost,
-      })),
-      chats: talks.length ? total(talks) : undefined,
-    };
+  // Notes which conversations the owner linked, changed or unlinked.
+  function followChats() {
+    const since = new Date().toISOString();
+    const last = new Map(costs.chats().map((c) => [c.agentId, c]));
+    const linked = new Set<string>();
+    for (const { agentId, botId, id, projectId } of chats.list()) {
+      // Ducky has the launch of the others.
+      if (!agentId || projects.assignment(id)) continue;
+      linked.add(agentId);
+      const before = last.get(agentId);
+      if (before?.projectId !== projectId || before.botId !== botId)
+        costs.linkChat({ agentId, projectId, botId, since });
+    }
+    for (const { agentId, projectId } of last.values())
+      if (projectId && !linked.has(agentId))
+        costs.linkChat({ agentId, projectId: null, botId: null, since });
   }
 
   const agentsOf = (isWanted: (turn: Turn) => boolean) =>
@@ -353,7 +442,8 @@ export function createCosts(
         t.projectId === projectId && t.taskId === taskId;
       await read(agentsOf(isWanted));
       const history = readHistory();
-      const byAgent = grouped(
+      await prepare(isWanted, history);
+      const byAgent = Map.groupBy(
         spentOn(isWanted, history),
         (s) => s.turn.agentId,
       );
@@ -369,7 +459,7 @@ export function createCosts(
               steps: [...new Set(turns.map((t) => t.step))],
               models: [...new Set(spent.flatMap((s) => s.model ?? []))],
               started: new Set(spent.flatMap((s) => s.by ?? [])).size,
-              cost: spent.some((s) => !s.cost) ? undefined : total(spent),
+              cost: spent.some((s) => !s.cost) ? undefined : totalOf(spent),
             },
           ];
         },
@@ -381,13 +471,15 @@ export function createCosts(
     async ofProject(projectId: string, tasks: Task[]): Promise<ProjectCosts> {
       const isWanted = (t: Turn) => t.projectId === projectId;
       await read(agentsOf(isWanted));
+      const history = readHistory();
+      await prepare(isWanted, history);
       settle(tasks);
-      const spent = spentOn(isWanted, readHistory());
+      const spent = spentOn(isWanted, history);
       const times = costs.merged();
-      const merged = [...grouped(spent, (s) => s.turn.taskId)].flatMap(
+      const merged = [...Map.groupBy(spent, (s) => s.turn.taskId)].flatMap(
         ([taskId, spent]) => {
           const at = taskId && times.get(taskId);
-          return at ? { taskId, at, cost: total(spent) } : [];
+          return at ? { taskId, at, cost: totalOf(spent) } : [];
         },
       );
       return {
@@ -400,13 +492,16 @@ export function createCosts(
       };
     },
     // Notes the tasks whose pull request was merged, as `observe` found it.
-    follow(found: Found[], { prs, tasks }: Pick<Snapshot, "prs" | "tasks">) {
+    follow(found: Found[], data: Snapshot) {
       for (const { id, checks = [] } of workflows.checked())
         for (const event of checks.flatMap((c) => c.events)) {
           if (event.kind !== "merged") continue;
           const taskId = workflows.run(id)?.taskId;
           if (taskId) costs.setMerged(taskId, event.at);
         }
+      const agents = prAgents(data);
+      for (const pr of data.prs)
+        costs.linkPull(pr.url, pullTaskIds(pr, agents.get(pr.url) ?? [], data));
       const urls = found.flatMap(({ kind, url }) =>
         kind === "pr-merged" && url ? [url.toLowerCase()] : [],
       );
@@ -414,32 +509,27 @@ export function createCosts(
       const { projects, tasksOf } = readHistory();
       const now = new Date().toISOString();
       for (const url of urls) {
-        const pr = prs.find((p) => p.url.toLowerCase() === url);
         const number = Number(url.split("/").at(-1));
         const ids = [
           ...projects
             .filter((p) => p.repository.toLowerCase() === repositoryOf(url))
             .flatMap((p) => [...(tasksOf.get(pullKey(p.id, number)) ?? [])]),
-          ...tasks
+          ...data.tasks
             .filter((t) => t.prUrls?.some((u) => u.toLowerCase() === url))
             .map((t) => t.id),
-          ...[pr?.taskId ?? [], pr?.taskIds ?? []].flat(),
+          ...costs.tasksOfPull(url),
         ];
         for (const id of ids) costs.setMerged(id, now);
       }
     },
     // Reads the records of every agent in the background, one time after the other.
     refresh(tasks: Task[]) {
-      for (const { agentId, botId, id, projectId } of chats.list())
-        // Ducky has the launch of the others.
-        if (agentId && !projects.assignment(id))
-          costs.linkChat({
-            ...{ agentId, projectId, botId },
-            since: new Date().toISOString(),
-          });
+      followChats();
       if (!records) return;
       reading ??= read(agentsOf(() => true))
-        .then(() => {
+        .then(async () => {
+          if (closed) return;
+          await prepare(() => true, readHistory());
           if (!closed) settle(tasks);
         })
         .catch(() => {

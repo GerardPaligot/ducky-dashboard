@@ -1,4 +1,5 @@
 import {
+  limits,
   type LimitRequest,
   type Limits,
   type ProjectLimits,
@@ -9,7 +10,7 @@ export const runningName = "Agents at the same time";
 export const reviewersName = "Reviewers for one pull request";
 
 // What applies until the owner changes it.
-export const firstLimits: Limits = { running: 3, projects: [] };
+export const firstLimits: Limits = limits.parse({ running: 3, projects: [] });
 const firstReviewers = 6;
 
 export const limitsOf = (
@@ -26,6 +27,8 @@ export function withLimit(
   request: LimitRequest,
 ): Limits {
   if (request.type === "mac") return { ...limits, running: request.running };
+  if (request.type === "account")
+    return { ...limits, account: request.account };
   const { sourceId } = request;
   const { running, reviewers } = limitsOf(limits, sourceId);
   const next: ProjectLimits =

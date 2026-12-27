@@ -88,12 +88,12 @@ import { ok, refuse } from "./route.ts";
 import { type Services } from "./services.ts";
 import {
   heldUntil,
-  launcherOf,
   openingOf,
   silent,
   toStart,
   type Held,
   type Slots,
+  withOwner,
 } from "./slots.ts";
 import { type Stores } from "./storage/index.ts";
 import { alone } from "./worktrees.ts";
@@ -1364,7 +1364,8 @@ export function createWorkflows(
       },
     });
     const place = {
-      ...{ id: requestId, launcher: launcherOf(approved) },
+      id: requestId,
+      launcher: approved?.bot && withOwner(run, requestId, approved),
       ...{ owner: run.id, sourceId },
     };
     const held = slots.held(catalog, place);

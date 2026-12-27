@@ -38,11 +38,6 @@ export const quotaLimit = z.union([
 
 export type QuotaLimit = z.infer<typeof quotaLimit>;
 
-export const quotas = z.object({
-  limit: quotaLimit,
-  accounts: z.array(quota),
-});
+export const quotas = z.object({ accounts: z.array(quota) });
 
 export type Quotas = z.infer<typeof quotas>;
-
-export const quotaRequest = z.strictObject({ limit: quotaLimit });

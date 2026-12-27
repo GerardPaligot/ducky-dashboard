@@ -21,6 +21,9 @@ export const planState = z.discriminatedUnion("kind", [
     note: text.optional(),
     // Present once only a place is missing.
     queue: queue.optional(),
+    // Until when an account that is almost used held it back. That time does not count in
+    // the 14 days.
+    heldUntil: z.iso.datetime().optional(),
   }),
   // It needs the owner. Nothing was started. With `asks`, somebody is on its task, and
   // the owner chooses.

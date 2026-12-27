@@ -7,9 +7,6 @@ import {
 } from "./schema/quotas.ts";
 import { orchestratorNames, providerNames } from "./schema/tools.ts";
 
-// What applies until the owner changes it.
-export const firstQuotaLimit = 90;
-
 export const windowNames: Record<QuotaWindow["kind"], string> = {
   session: "Session",
   week: "Week",

@@ -4,6 +4,7 @@ import {
   quotaOf,
   windowNames,
 } from "../../shared/quotas.ts";
+import { firstLimits } from "../../shared/limits.ts";
 import { type Queue } from "../../shared/schema/limits.ts";
 import {
   type AccountRef,
@@ -11,7 +12,9 @@ import {
   type QuotaLimit,
 } from "../../shared/schema/quotas.ts";
 import { orchestratorNames, providerNames } from "../../shared/schema/tools.ts";
-import { useQuotaChange, useQuotas, whenText } from "../lib/quotas.ts";
+import { useDucky } from "../lib/ducky.ts";
+import { useLimitChange } from "../lib/limits.ts";
+import { useQuotas, whenText } from "../lib/quotas.ts";
 import { ago } from "../lib/work.ts";
 import { useAccountName } from "./Accounts.tsx";
 
@@ -59,9 +62,12 @@ function Windows({ quota, limit }: { quota: Quota; limit: QuotaLimit }) {
   );
 }
 
+const useLimit = () => (useDucky().data.limits ?? firstLimits).account;
+
 // The same for the account of a form. Nothing when its tool gives no number.
 export function AccountUse({ account }: { account: AccountRef }) {
   const { data, isError } = useQuotas();
+  const limit = useLimit();
   if (!data)
     return isError ? (
       <small>Ducky could not read what this account used.</small>
@@ -70,7 +76,7 @@ export function AccountUse({ account }: { account: AccountRef }) {
   return (
     quota && (
       <div className="account-use">
-        <Windows quota={quota} limit={data.limit} />
+        <Windows quota={quota} limit={limit} />
       </div>
     )
   );
@@ -88,17 +94,18 @@ export function QuotaWarnings({
   later: boolean;
 }) {
   const { data } = useQuotas();
+  const limit = useLimit();
   if (!data) return null;
   // A designer and a builder can have the same one.
   const once = new Map(accounts.map((used) => [accountKey(used.ref), used]));
   return [...once].map(([key, { ref, name }]) => {
-    const over = overQuota(quotaOf(data, ref), data.limit);
+    const over = overQuota(quotaOf(data, ref), limit);
     return (
       over && (
         <p key={key} className="waiting" role="status">
           {name} used {Math.floor(over.used)}% of its limit for the{" "}
           {windowNames[over.kind].toLowerCase()}, and planned work waits from{" "}
-          {data.limit}%.{" "}
+          {limit}%.{" "}
           {later
             ? "If this is still so when it can start, it waits for the reset."
             : "The agent can stop before its work is done."}
@@ -140,7 +147,7 @@ const choices = Array.from({ length: 11 }, (_, i) => 50 + i * 5);
 // What each account used, and from where the planned work waits.
 export function QuotaSettings() {
   const { data, error, refetch } = useQuotas();
-  const change = useQuotaChange();
+  const { act, error: refused, limits } = useLimitChange();
   if (!data)
     return error ? (
       <p role="alert" className="mt-6">
@@ -152,7 +159,7 @@ export function QuotaSettings() {
     ) : (
       <p className="muted mt-6">Reading what the accounts used…</p>
     );
-  const limit = change.saving ?? data.limit;
+  const limit = limits.account;
   return (
     <section>
       <h2>Accounts</h2>
@@ -163,7 +170,10 @@ export function QuotaSettings() {
             <select
               value={limit}
               onChange={({ target: { value } }) =>
-                change.act(value === "none" ? value : Number(value))
+                act({
+                  type: "account",
+                  account: value === "none" ? value : Number(value),
+                })
               }
             >
               {choices.map((n) => (
@@ -184,9 +194,9 @@ export function QuotaSettings() {
           <Account key={accountKey(quota)} quota={quota} limit={limit} />
         ))}
       </div>
-      {(change.error ?? error) && (
+      {(refused ?? error) && (
         <p role="alert" className="failed">
-          {(change.error ?? error)!.message}
+          {(refused ?? error)!.message}
         </p>
       )}
     </section>

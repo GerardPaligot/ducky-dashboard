@@ -419,7 +419,7 @@ If GitHub, Asana, Paseo or Orca does not answer, the agent waits and its card sa
 - The pull request was closed, or merged into another branch.
 - Its own task is completed, its pull request has new commits, its project is hidden, its model is not available or its prompt would now be different. Ducky checks the model and the prompt when the condition is met.
 - The default branch on GitHub is not the one in `origin/HEAD` on your Mac.
-- 14 days have passed. The time that a ready agent waits for [an account](#wait-for-an-account-that-is-almost-used) or for [a place](#choose-how-many-agents-run-at-the-same-time) does not count, except while **Start planned agents** is off.
+- 14 days have passed. The time that a ready agent waits for [an account](#wait-for-an-account-that-is-almost-used) does not count, and the 14 days start again after it. The time that it waits for [a place](#choose-how-many-agents-run-at-the-same-time) counts.
 
 **Start now** then sends the prompt that you approved, even if a new one would be different. If a start is not confirmed, Ducky never tries again. Check the orchestrator, then choose **Dismiss**.
 
@@ -812,7 +812,7 @@ The card shows if each step waits and for what, works, is in review, has an open
 The steps that are over are in one line at the top, such as **12 steps done**. Select it to see them. A step keeps its number, and one that needs you is never in this line. If many steps wait for a merge, the card gives their number and not their names.
 
 - The steps follow the rules of [planned agents](#plan-an-agent-for-later). A step also waits, and says so, when [too many agents run at the same time](#choose-how-many-agents-run-at-the-same-time). **Start planned agents** also pauses the plan. If GitHub, Asana, Paseo or Orca does not answer, the plan waits.
-- A step that waits stops after 14 days, and then needs you. Once it is ready, the time that it waits for [an account](#wait-for-an-account-that-is-almost-used) or for a place does not count. These 14 days start again each time a step of its plan is over, so a long plan can take more time.
+- A step that waits stops after 14 days, and then needs you. The time that it waits for [an account](#wait-for-an-account-that-is-almost-used) does not count, but the time that it waits for a place does. These 14 days start again each time a step of its plan is over, so a long plan can take more time.
 - If a step fails, if you close its pull request without a merge, or if another agent already works on its task, it needs you. Only the steps that wait for it are held.
   - **Try again** starts a new agent with the prompt that you approved. The earlier agent and its pull request stay.
   - **Leave out** gives up the step. The steps that wait for it can then start without its work, once the rest that they wait for is done.
@@ -951,7 +951,7 @@ Ducky reads the records that Claude Code and Codex keep on your Mac. It stores t
 
 - **Unknown** means that Ducky could not read the record of the agent, for example because it was deleted before Ducky read it. It does not mean that the agent was free.
 - **No known price** means that Ducky read the tokens, but does not know the price of the model. The amount appears when an update of Ducky adds the price.
-- **Not complete** means that one of these is missing in a total or in an average. The real amount is higher. An agent without a known amount has no part in the bars.
+- **Not complete** means that one of these is missing in a total or in an average. The real amount is higher. A total also says it while Paseo or Orca does not answer. An agent without a known amount has no part in the bars.
 
 The history from before this version can be incomplete. Ducky reads the records that are still there, but Orca forgets an agent when its worktree is removed. So all the agents of an old task can be **Unknown**, and then its total is too. From now on, Ducky reads the records every minute, and what it read once stays.
 

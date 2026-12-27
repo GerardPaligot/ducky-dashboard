@@ -1,8 +1,7 @@
 import { chatJob } from "../../../shared/chat.ts";
-import { addCosts } from "../../../shared/costs.ts";
+import { byCost, periodOf, totalOf } from "../../../shared/costs.ts";
 import {
   type AgentCost,
-  type CostPeriod,
   type ProjectCosts,
   type TaskCosts,
 } from "../../../shared/schema/costs.ts";
@@ -14,9 +13,6 @@ import { projectOf } from "./projects.ts";
 import { withChats } from "./chats.ts";
 
 type Work = (typeof works)[number];
-
-const daysSince = (date: string) =>
-  (Date.now() - Date.parse(date)) / 86_400_000;
 
 // What the agents on the page used, by launch. A larger task is one with a larger number.
 function launched(): Work[] {
@@ -31,7 +27,7 @@ function launched(): Work[] {
         (profile === "auto" ? 1.5 : 0.5);
       const work = {
         ...{ projectId, taskId, agentId, botId, model },
-        days: daysSince(createdAt),
+        at: createdAt,
         started: existingAgentId ? undefined : startedBy[agentId],
       };
       const opened = workflows!.runs.some((r) => r.id === requestId && r.pull);
@@ -53,7 +49,7 @@ function talks(): Work[] {
           {
             ...{ projectId: chat, agentId: id, step: chatJob },
             botId: chats!.find((c) => c.agentId === id)?.botId,
-            ...{ days: daysSince(updatedAt), model: modelOf.claude },
+            ...{ at: updatedAt, chat: true, model: modelOf.claude },
             cost: used(modelOf.claude, talkSize),
           },
         ]
@@ -66,15 +62,11 @@ const all = (projectId: string) =>
     (w) => w.projectId === projectId,
   );
 
-const total = (list: Work[]) => addCosts(list.map((w) => w.cost));
-
 // The most expensive first.
-function grouped<Key>(list: Work[], keyOf: (work: Work) => Key) {
-  return [...new Set(list.map(keyOf))]
-    .map((key) => [key, list.filter((w) => keyOf(w) === key)] as const)
-    .map(([key, works]) => ({ key, works, cost: total(works) }))
-    .sort((a, b) => (b.cost.amount ?? 0) - (a.cost.amount ?? 0));
-}
+const grouped = (list: Work[], keyOf: (work: Work) => string) =>
+  [...Map.groupBy(list, keyOf)]
+    .map(([key, works]) => ({ key, works, cost: totalOf(works) }))
+    .sort((a, b) => byCost(a.cost, b.cost));
 
 function agentOf(works: Work[]): AgentCost {
   const [{ agentId, botId }] = works;
@@ -84,7 +76,7 @@ function agentOf(works: Work[]): AgentCost {
     steps: [...new Set(works.map((w) => w.step))],
     models: [...new Set(models)],
     started: Math.max(...works.map((w) => w.started ?? 0)),
-    cost: works.some((w) => w.cost) ? total(works) : undefined,
+    cost: works.some((w) => w.cost) ? totalOf(works) : undefined,
   };
 }
 
@@ -98,45 +90,11 @@ function mergedOf(list: Work[]) {
     .filter(({ key }) => !tasks.some((t) => t.id === key && !t.completed))
     .map(({ key: taskId, works, cost }) => ({
       ...{ taskId, cost },
-      days: Math.min(...works.map((w) => w.days)),
+      at: works
+        .map((w) => w.at)
+        .sort()
+        .at(-1)!,
     }));
-}
-
-// Who or what nobody could read has no share, as on the server.
-const shares = <Key>(list: Work[], keyOf: (work: Work) => Key) =>
-  grouped(
-    list.filter((w) => w.cost),
-    keyOf,
-  );
-
-function periodOf(everything: Work[], days: 7 | 30): CostPeriod {
-  const list = everything.filter((w) => w.days < days);
-  const chats = list.filter((w) => !w.taskId);
-  const merged = mergedOf(everything).filter((m) => m.days < days);
-  const amounts = merged.flatMap((m) => m.cost.amount ?? []);
-  return {
-    ...{ days, total: total(list) },
-    merged: {
-      count: merged.length,
-      average: amounts.length
-        ? amounts.reduce((a, b) => a + b) / amounts.length
-        : undefined,
-      ...(merged.some((m) => m.cost.partial) && { partial: true }),
-    },
-    tasks: shares(
-      list.filter((w) => w.taskId),
-      (w) => w.taskId!,
-    )
-      .slice(0, 5)
-      .map(({ key: taskId, cost }) => ({ taskId, cost })),
-    bots: shares(list, (w) => w.botId).map(({ key: botId, cost }) => ({
-      ...{ botId, cost },
-    })),
-    steps: shares(list, (w) => w.step).map(({ key: step, cost }) => ({
-      ...{ step, cost },
-    })),
-    chats: chats.length ? total(chats) : undefined,
-  };
 }
 
 export const costs: Route[] = [
@@ -148,7 +106,7 @@ export const costs: Route[] = [
         (w) => w.taskId === query.get("task"),
       );
       return {
-        total: total(list),
+        total: totalOf(list),
         agents: grouped(list, (w) => w.agentId).map((g) => agentOf(g.works)),
       };
     },
@@ -158,9 +116,17 @@ export const costs: Route[] = [
     path: "/api/costs/project",
     answer({ query }): ProjectCosts {
       const list = all(projectOf(query.get("project")!).id);
+      const spent = list.map((turn) => ({
+        turn,
+        at: turn.at,
+        cost: turn.cost,
+      }));
+      const merged = mergedOf(list);
       return {
-        periods: [periodOf(list, 7), periodOf(list, 30)],
-        merged: mergedOf(list)
+        periods: ([7, 30] as const).map((days) =>
+          periodOf(days, spent, merged),
+        ),
+        merged: merged
           .filter(({ cost }) => !isUnknown(cost))
           .map(({ taskId, cost }) => ({ taskId, cost })),
       };

@@ -32,6 +32,8 @@ export const readState = z.object({
   offset: z.int().min(0),
   // The model of the lines that follow. Only Codex writes it apart.
   model: z.string().optional(),
+  // Codex works at another speed than the standard one, which has another price.
+  fast: z.literal(true).optional(),
   // A line does not have the known format, so what the file says is not complete.
   failed: z.literal(true).optional(),
 });
@@ -42,17 +44,6 @@ export interface Located {
   files: RecordFile[];
   // The conversations without a file.
   missing: string[];
-}
-
-export function grouped<T, K>(items: Iterable<T>, keyOf: (item: T) => K) {
-  const groups = new Map<K, T[]>();
-  for (const item of items) {
-    const key = keyOf(item);
-    const group = groups.get(key);
-    if (group) group.push(item);
-    else groups.set(key, [item]);
-  }
-  return groups;
 }
 
 // Small enough that the other work of the server goes on between two of them.
@@ -82,6 +73,12 @@ const claudeLine = z.object({
 });
 
 const codexModel = z.object({ model: z.string().min(1) });
+
+const codexSettings = z.object({
+  payload: z.object({
+    thread_settings: z.object({ service_tier: z.string().nullish() }),
+  }),
+});
 
 const codexCount = z.object({
   timestamp: time,
@@ -155,6 +152,7 @@ const formats: Record<Provider, Format> = {
   codex: {
     markers: [
       Buffer.from('"type":"turn_context"'),
+      Buffer.from('"type":"thread_settings_applied"'),
       Buffer.from('"type":"token_count"'),
     ],
     read(line, { key, inside, start = 0 }, state) {
@@ -162,8 +160,14 @@ const formats: Record<Provider, Format> = {
         state.model = codexModel.parse(line.payload).model;
         return;
       }
-      if (line.type !== "event_msg" || line.payload?.type !== "token_count")
+      if (line.type !== "event_msg") return;
+      if (line.payload?.type === "thread_settings_applied") {
+        const { thread_settings } = codexSettings.parse(line).payload;
+        const { service_tier: tier } = thread_settings;
+        state.fast = (!!tier && tier !== "default") || undefined;
         return;
+      }
+      if (line.payload?.type !== "token_count") return;
       const {
         timestamp: at,
         ordinal = start,
@@ -184,6 +188,7 @@ const formats: Record<Provider, Format> = {
         // Without a name, it has no price.
         model: state.model ?? "unknown",
         output: last.output_tokens,
+        fast: state.fast,
       };
     },
   },
@@ -308,7 +313,7 @@ export function openRecords(home = homedir()) {
         if (head) heads.set(id, head);
       },
     );
-    const children = grouped(later, (id) => heads.get(id)?.parent);
+    const children = Map.groupBy(later, (id) => heads.get(id)?.parent);
     const filesOf = (id: string, inside?: string): RecordFile[] => [
       {
         ...{ key: id, path: threads.get(id)!, provider: "codex", inside },
@@ -326,7 +331,7 @@ export function openRecords(home = homedir()) {
     // The files of each agent, with those of the agents that it started itself.
     async locate(records: AgentRecord[]): Promise<Map<AgentRecord, Located>> {
       const located = new Map<AgentRecord, Located>();
-      const groups = grouped(
+      const groups = Map.groupBy(
         records,
         (r) => r.provider + " " + (r.home ?? join(home, "." + r.provider)),
       );

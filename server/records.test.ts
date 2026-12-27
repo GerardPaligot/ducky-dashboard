@@ -8,6 +8,7 @@ import {
   claudeLine,
   codexHead,
   codexModel,
+  codexSettings,
   codexUsage,
   recordHome,
   userLine,
@@ -157,7 +158,7 @@ test("Codex counts each request once, with the model of its turn", async () => {
   assert.deepEqual(messages[0], {
     ...{ id: id + ":110", inside: undefined, model: "sample-1", at },
     ...{ input: 60, output: 10, cacheRead: 40 },
-    ...{ cacheWrite: 0, cacheWriteLong: 0 },
+    ...{ cacheWrite: 0, cacheWriteLong: 0, fast: undefined },
   });
   assert.deepEqual(
     messages.map((m) => m.input),
@@ -167,6 +168,23 @@ test("Codex counts each request once, with the model of its turn", async () => {
   f.add(f.codex(id), codexUsage(500, { input: 90, output: 10 }));
   const [next] = (await r.read(codex(id))).messages;
   assert.deepEqual([next.model, next.input], ["sample-2", 90]);
+});
+
+test("Codex notes a request at another speed than the standard one", async () => {
+  const f = recordHome();
+  const id = thread(1);
+  const r = reader(f.home);
+  let total = 0;
+  const use = () => codexUsage(++total, { input: 1 });
+  f.add(f.codex(id), codexHead(id), use());
+  f.add(f.codex(id), codexSettings("default"), use());
+  f.add(f.codex(id), codexSettings("priority"), use());
+  const fast = async () =>
+    (await r.read(codex(id))).messages.map((m) => !!m.fast);
+  assert.deepEqual(await fast(), [false, false, true]);
+  // It stays known for the next read, until another choice.
+  f.add(f.codex(id), use(), codexSettings(null), use());
+  assert.deepEqual(await fast(), [true, false]);
 });
 
 test("Codex counts the agents that a conversation started, without what they copied", async () => {

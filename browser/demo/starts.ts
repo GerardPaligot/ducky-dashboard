@@ -45,10 +45,13 @@ const readyReviews = ({ bots, workflows }: Snapshot) =>
   );
 
 // The account that holds back a start, and why.
-function heldByAccount({ orchestrator, provider, account }: Ready["uses"]) {
+function heldByAccount(
+  { limits }: Snapshot,
+  { orchestrator, provider, account }: Ready["uses"],
+) {
   if (!orchestrator || !provider || !account) return;
   const ref = { orchestrator, provider, account };
-  const over = overQuota(quotaOf(quotas, ref), quotas.limit);
+  const over = overQuota(quotaOf(quotas, ref), limits!.account);
   return (
     over && {
       account: { ...ref, until: over.resetsAt },
@@ -63,7 +66,7 @@ function held(
   { id, projectId, queue, uses }: Ready,
 ): (Pick<Queue, "by" | "account"> & { note: string }) | undefined {
   if (data.plans!.paused) return { by: "switch", note: pausedNote };
-  const limited = heldByAccount(uses);
+  const limited = heldByAccount(data, uses);
   if (limited) return limited;
   const sourceOf = (project: string) =>
     data.projects!.find((p) => p.id === project)?.sourceId;

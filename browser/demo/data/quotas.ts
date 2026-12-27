@@ -1,6 +1,6 @@
 import { launchPrompt } from "../../../shared/launch.ts";
 import { agentName } from "../../../shared/names.ts";
-import { firstQuotaLimit, quotaNote } from "../../../shared/quotas.ts";
+import { quotaNote } from "../../../shared/quotas.ts";
 import { type Activity } from "../../../shared/schema/activity.ts";
 import { type Agent } from "../../../shared/schema/agents.ts";
 import { type Assignment } from "../../../shared/schema/launch.ts";
@@ -64,7 +64,7 @@ const accounts: Quota[] = [
 ];
 
 // What the demo knows, until the page is loaded again. The other accounts have no number.
-export const quotas: Quotas = { limit: firstQuotaLimit, accounts };
+export const quotas: Quotas = { accounts };
 
 const waits = (minutes: number): { note: string; queue: Queue } => ({
   note: quotaNote(busy, session),

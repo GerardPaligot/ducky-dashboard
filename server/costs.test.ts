@@ -2,6 +2,8 @@ import "../testing/setup.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { setTimeout as wait } from "node:timers/promises";
+import { kindFor } from "../shared/schema/kinds.ts";
+import { chatJob } from "../shared/chat.ts";
 import { launchPrompt } from "../shared/launch.ts";
 import {
   type AgentCost,
@@ -205,17 +207,26 @@ test("An agent whose record cannot be read is unknown, never 0", async (t) => {
   assert.deepEqual([amount(periods[0]), periods[0].total.partial], [1, true]);
 });
 
-test("A tool that does not answer leaves what was known, and the rest works", async (t) => {
+test("A tool that does not answer leaves what was known, which is not complete", async (t) => {
   const { w, c } = await start(t);
   const agent = w.agent((await alone(w)).requestId);
   c.spend(agent, 1);
   await c.task();
   c.state.broken = true;
   c.spend(agent, 1);
-  assert.equal((await c.task()).total.amount, 1);
+  const total = async () => {
+    const { amount, partial } = (await c.task()).total;
+    return [amount, partial];
+  };
+  assert.deepEqual(await total(), [1, true]);
   await w.observe();
   c.state.broken = false;
-  assert.equal((await c.task()).total.amount, 2);
+  assert.deepEqual(await total(), [2, undefined]);
+  // One that is gone used all that it ever will.
+  c.state.known.clear();
+  await total();
+  c.state.broken = true;
+  assert.deepEqual(await total(), [2, undefined]);
 });
 
 test("Without the records, every cost is unknown", async (t) => {
@@ -428,6 +439,35 @@ test("The average of a merged task has its whole cost, by the days of its merge"
   );
 });
 
+test("A merge without a workflow is noted for the task that its pull request had while it was open", async (t) => {
+  for (const linked of [true, false]) {
+    const { w, c } = await start(t);
+    const request = await alone(w);
+    c.spend(w.agent(request.requestId), 3);
+    w.write(request);
+    // Its description has the link, or only its agent says the task.
+    w.openPull(request, linked ? { taskIds: [taskId] } : {});
+    w.state.listed = true;
+    if (linked) w.state.agents.length = 0;
+    await w.observe();
+    // The agent can be gone before the merge.
+    w.state.agents.length = 0;
+    await w.observe();
+    await w.restart();
+    w.state.pullState = "MERGED";
+    await w.observe();
+    await w.observe();
+    const { merged, periods } = await c.project();
+    assert.deepEqual(
+      merged.map((m) => [m.taskId, m.cost.amount]),
+      [[taskId, 3]],
+      `linked: ${linked}`,
+    );
+    assert.deepEqual(periods[0].merged, { count: 1, average: 3 });
+    t.mock.timers.reset();
+  }
+});
+
 test("A task that was completed with a pull request before Ducky noted merges is merged", async (t) => {
   const { w, c } = await start(t, { openPR: true, review: undefined });
   const request = await w.launch();
@@ -483,6 +523,73 @@ test("A conversation of the project is in no task, and has its own line", async 
     [1],
   );
   assert.equal((await c.task()).total.amount, 1);
+});
+
+test("A conversation counts for the teammate that it had then, and for none once it is unlinked", async (t) => {
+  const { w, c } = await start(t);
+  w.state.agents.push({
+    ...{ id: "talk", tool: w.tool, provider: "codex", title: "Talk" },
+    ...{ parsableTitle: "", status: "done", reusable: true, unread: false },
+    ...{ updatedAt: new Date().toISOString(), cwd: w.root, path: w.root },
+  });
+  const teammate = (n: number) => ({
+    ...{ ...w.bots[0], id: uuid(n), name: "Teammate " + n },
+    kind: kindFor(chatJob),
+  });
+  await w.post("bots", { type: "save", bots: [teammate(81), teammate(82)] });
+  const change = async (value: object) => {
+    const { body, status } = await w.post("chats", {
+      ...{ projectId: w.project.id, ...value },
+    });
+    assert.equal(status, 200, JSON.stringify(body));
+    await w.observe();
+    w.pass(1);
+  };
+  const link = (n: number, more: object = {}) =>
+    change({ type: "link", id: uuid(n), agentId: "talk", ...more });
+  await link(70);
+  c.spend("talk", 1);
+  w.pass(1);
+  await link(71, { botId: uuid(81), replaces: uuid(70) });
+  c.spend("talk", 2);
+  w.pass(1);
+  await change({ type: "unlink", id: uuid(71) });
+  await link(72, { botId: uuid(82) });
+  c.spend("talk", 4);
+  w.pass(1);
+  await change({ type: "unlink", id: uuid(72) });
+  c.spend("talk", 100);
+  const [week] = (await c.project()).periods;
+  assert.deepEqual([week.chats?.amount, amount(week)], [7, 7]);
+  assert.deepEqual(
+    week.bots.map((b) => [b.botId, b.cost.amount]),
+    [
+      [uuid(82), 4],
+      [uuid(81), 2],
+      [undefined, 1],
+    ],
+  );
+});
+
+test("Requests at the same time read a record once", async (t) => {
+  const { w, c } = await start(t);
+  const agent = w.agent((await alone(w)).requestId);
+  for (let i = 0; i < 50; i++) c.spend(agent, 1);
+  const records = w.services.records!;
+  const before = records.read;
+  let read = 0;
+  t.mock.method(records, "read", ((...[file, state, save]) =>
+    before(file, state, (messages, next) => {
+      read += messages.length;
+      save(messages, next);
+    })) satisfies typeof records.read);
+  const answers = await Promise.all([c.task(), c.project(), c.task()]);
+  assert.equal(read, 50);
+  assert.deepEqual(
+    [answers[0].total.amount, answers[2].total.amount],
+    [50, 50],
+  );
+  assert.equal(amount(answers[1].periods[0]), 50);
 });
 
 test("Only the five most expensive tasks are shown, the first one first", async (t) => {

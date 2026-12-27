@@ -36,7 +36,7 @@ import {
 import { needsOwner, withoutLeft } from "../shared/roadmaps.ts";
 import { readOthers, type Seen as Others } from "./others.ts";
 import { type Projects, type Services } from "./services.ts";
-import { silent, type Held, type Slots } from "./slots.ts";
+import { heldUntil, silent, type Held, type Slots } from "./slots.ts";
 import { RestrictedTask, UnknownAsanaSource } from "./sources/asana.ts";
 import { atMost } from "./sources/cache.ts";
 import { IssueProblem } from "./sources/github-issues.ts";
@@ -75,6 +75,18 @@ const ranked = ({ state }: Start, next: PlanState): PlanState =>
   state.queue
     ? { ...next, queue: { since: state.queue.since } }
     : next;
+
+const heldOf = ({ state }: Start) => ({
+  state,
+  heldUntil: state.kind === "waiting" ? state.heldUntil : undefined,
+});
+
+// Keeps until when its account held it back, whatever holds it back now.
+function withHold(plan: Start, next: PlanState): PlanState {
+  if (next.kind !== "waiting" || next.queue?.account) return next;
+  const until = heldUntil(heldOf(plan), Date.now());
+  return until ? { ...next, heldUntil: new Date(until).toISOString() } : next;
+}
 
 const unchecked = (name: string) => wait(`Ducky cannot check ${name}.`);
 
@@ -468,11 +480,9 @@ export function createPlanner(
     catalog: Catalog,
   ): Promise<{ verdict: Verdict; project?: DuckyProject }> {
     const { afterOthers, condition, createdAt, idleSince = createdAt } = plan;
-    const { queue } = plan.state.kind === "waiting" ? plan.state : {};
-    // Once it is ready, the time that it waits for its account or its place does not count.
-    const until =
-      queue && queue.by !== "switch" ? Date.parse(queue.since) : Date.now();
-    if (until - Date.parse(idleSince) > planDays * 86_400_000)
+    const now = Date.now();
+    const since = Math.max(Date.parse(idleSince), heldUntil(heldOf(plan), now));
+    if (now - since > planDays * 86_400_000)
       return { verdict: stop(`${planDays} days have passed.`) };
     // Somebody can be on its task where Ducky cannot look now.
     const sure = (verdict: Verdict) =>
@@ -780,7 +790,7 @@ export function createPlanner(
             if (!plan || settle(plan) || plan.state.kind !== "waiting") return;
             const verdict = await advance(plan, catalog);
             if (!verdict || verdict.kind === "ready") return;
-            const next = ranked(plan, verdict);
+            const next = withHold(plan, ranked(plan, verdict));
             // Each write of a step writes its whole plan again.
             if (JSON.stringify(next) !== JSON.stringify(plan.state))
               starts.setState(id, next);

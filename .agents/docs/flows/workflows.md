@@ -65,7 +65,7 @@ A workflow can end with a check by a teammate of the kind `chief`. It is another
 
 ## The limits
 
-`POST /api/limits` saves one value at a time: how many agents Ducky starts by itself at the same time on this Mac, the same for one checkout, and how many bots review one pull request there. `server/storage/limits.ts` keeps them in tables of their own, because an older release cannot read a workflow with another field. Without a row, `firstLimits` applies: 3 agents and 6 reviewers. Each check reads them again, so a new value needs no restart.
+`POST /api/limits` saves one value at a time: how many agents Ducky starts by itself at the same time on this Mac, the same for one checkout, how many bots review one pull request there, and from which percentage an [account](quotas.md) holds back the starts. `server/storage/limits.ts` keeps them in tables of their own, because an older release cannot read a workflow with another field. Without a row, `firstLimits` applies: 3 agents, 6 reviewers and 90%. Each check reads them again, so a new value needs no restart.
 
 - The limit of the Mac also applies to a project with a higher one. A project that is full leaves the free places of the Mac to the others.
 - The number of reviewers is only checked when a workflow is saved. A run and a plan keep the reviewers that were approved.

@@ -14,7 +14,7 @@ export const limits: Route[] = [
       if (!request) throw new Refusal(400, "Check the limit, then save again.");
       const { bots, sources, workflows } = read();
       if (
-        request.type !== "mac" &&
+        "sourceId" in request &&
         !sources!.some((s) => s.id === request.sourceId)
       )
         throw new Refusal(403, "Add this project to Ducky first.");

@@ -65,6 +65,16 @@ export const codexModel = (model: string, ordinal = 1) =>
     ...{ type: "turn_context", payload: { cwd: "/private", model } },
   });
 
+// The settings that Codex notes, such as the speed that the owner chose.
+export const codexSettings = (service_tier?: string | null) =>
+  line({
+    ...{ timestamp: new Date().toISOString(), type: "event_msg" },
+    payload: {
+      type: "thread_settings_applied",
+      thread_settings: { model: "sample-1", service_tier },
+    },
+  });
+
 // `input` has what was read from the cache in it. `total` is that of the conversation.
 export const codexUsage = (
   total: number,

@@ -18,14 +18,19 @@ export function openLimits(path: string) {
     CREATE TABLE IF NOT EXISTS macLimit (
       id INTEGER PRIMARY KEY CHECK (id = 1), record TEXT NOT NULL
     ) STRICT;
+    CREATE TABLE IF NOT EXISTS accountLimit (
+      id INTEGER PRIMARY KEY CHECK (id = 1), record TEXT NOT NULL
+    ) STRICT;
     CREATE TABLE IF NOT EXISTS projectLimits (
       sourceId TEXT PRIMARY KEY, record TEXT NOT NULL
     ) STRICT;
   `);
   const get = (): Limits => {
     const mac = db.prepare("SELECT record FROM macLimit").get();
+    const account = db.prepare("SELECT record FROM accountLimit").get();
     return limits.parse({
       running: mac ? recordOf(mac) : firstLimits.running,
+      account: account ? recordOf(account) : firstLimits.account,
       projects: db
         .prepare("SELECT record FROM projectLimits ORDER BY rowid")
         .all()
@@ -39,6 +44,10 @@ export function openLimits(path: string) {
       if (request.type === "mac")
         db.prepare("INSERT OR REPLACE INTO macLimit VALUES (1,?)").run(
           JSON.stringify(next.running),
+        );
+      else if (request.type === "account")
+        db.prepare("INSERT OR REPLACE INTO accountLimit VALUES (1,?)").run(
+          JSON.stringify(next.account),
         );
       else
         db.prepare("INSERT OR REPLACE INTO projectLimits VALUES (?,?)").run(

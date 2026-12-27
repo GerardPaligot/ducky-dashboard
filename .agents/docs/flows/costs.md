@@ -7,24 +7,26 @@ What a task or a project costs, from the records that Claude Code and Codex keep
 1. The adapter of each tool says where the conversations of an agent are (`records` in `server/orchestrators/`). Orca has them in its `agent-session-domain.db`, Paseo in the files of its `agents` folder. Neither format is public.
 2. `server/records.ts` finds the files and reads each one from where it stopped, only up to its last whole line. It parses only the lines that have a marker, such as `"type":"assistant"`. A file that is smaller than before is read again from its start.
 3. `server/storage/costs.ts` keeps one row for each message, by its ID. A message that is written or read again only raises its numbers, so nothing counts twice. The rows stay when the file, the agent or the worktree is gone.
-4. `server/costs.ts` decides for whom it was, and adds it up at each request. The amount is never stored, so a price that is added later also applies to older messages.
+4. `server/costs.ts` decides for whom it was, and adds it up at each request. The amount is never stored, so a price that is added later also applies to older messages. The sums of an agent stay in memory until it uses more or Ducky sends it something, because a refresh must not add up every message again.
 
-`observe` reads the records of every agent each minute, in the background. A request for a cost first reads the agents that it is about.
+`observe` reads the records of every agent each minute, in the background. A request for a cost first reads the agents that it is about. Reads of the same file follow each other, so the second one reads only what is new.
 
 ## Whose cost it is
 
 - Ducky sends a launch or a message to an agent, and what the agent uses belongs to the last one before it. So an agent of two tasks counts once. What it did before the first one counts only if Ducky started it.
 - The task is the one of the launch, else of its workflow, else of its pull request, else of what the agent got before.
 - An agent that another one started counts in the line of that one, until Ducky sends it something itself.
-- A conversation of the project is in no task. One that the owner linked counts from the moment when Ducky saw the link, which `costChats` keeps.
+- A conversation of the project is in no task. One that the owner linked counts from the moment when Ducky saw the link. `costChats` has a row for each change of its project or teammate, and one without a project when it is unlinked.
 
 ## Merged tasks
 
-`mergedTasks` has the time of the last merge of each task. `follow` fills it from the news of `observe` and the final checks. A completed task from before, or whose merge Ducky missed, gets the time of its last message when it has a pull request.
+`mergedTasks` has the time of the last merge of each task. `follow` fills it from the news of `observe` and the final checks. GitHub no longer lists a merged pull request, so `costPulls` keeps the tasks that each one had while it was open. A completed task from before, or whose merge Ducky missed, gets the time of its last message when it has a pull request.
 
 ## What is not known
 
 - An agent without one message is **Unknown**, and its total is `partial`. This is also the answer when a format changed, when a file was removed before Ducky read it, or when the tool forgot the agent. Orca forgets one when its worktree is removed.
+- An agent of a tool that does not answer is `partial`, because it can have used more since. One that its tool no longer lists is not: `tool` in `costAgents` is then null.
+- Codex notes the speed of its requests. Another one than the standard speed has another price, so it has no amount.
 - A project leaves out the bots, steps and tasks of which nothing is known. Its total is then `partial`.
 - `paseo provider diagnostic` can leave a process behind. So `records` asks a provider once, and one that failed again only after an hour.
 - Only the numbers, the model, the time and the IDs of a record leave `server/records.ts`. Never log a line or a path of a record.

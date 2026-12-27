@@ -14,7 +14,8 @@ export interface Work {
   agentId: string;
   botId?: string;
   step: CostStep;
-  days: number;
+  at: string;
+  chat?: true;
   model?: string;
   // How many agents it started itself.
   started?: number;
@@ -47,13 +48,13 @@ const botanist = bots.find((b) => b.name === "Botanist")!;
 // could not be read before that. The price of a model is not known.
 const others: Work[] = [
   {
-    ...{ projectId: plants.id, taskId: asking.taskId, days: 0 },
+    ...{ projectId: plants.id, taskId: asking.taskId, at: ago(0) },
     ...{ agentId: "demo-past-review", botId: reviewer.id, step: "reviewer" },
     model: "demo-fast",
     cost: used("demo-fast", 2),
   },
   {
-    ...{ projectId: plants.id, taskId: asking.taskId, days: 0 },
+    ...{ projectId: plants.id, taskId: asking.taskId, at: ago(0) },
     ...{ agentId: "demo-past-cause", step: "investigator" },
   },
 ];
@@ -84,7 +85,7 @@ const past = (
     [checker, "reviewer", size && size / 4],
   ] as const;
   return parts.map(([by, step, size]) => ({
-    ...{ projectId, taskId, botId: by, step, days },
+    ...{ projectId, taskId, botId: by, step, at: ago(days * 1440) },
     agentId: `demo-past-${taskId}-${step}`,
     ...(size && {
       model: modelOf.claude,

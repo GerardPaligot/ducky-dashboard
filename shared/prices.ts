@@ -112,6 +112,7 @@ export type Usage = {
   cacheRead: number;
   cacheWrite: number;
   cacheWriteLong: number;
+  // The fast mode of Claude Code, or any tier of Codex that is not the standard one.
   fast?: boolean;
 };
 

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { resourceId } from "./basics.ts";
 import { mostReviewers } from "./launch.ts";
-import { accountRef } from "./quotas.ts";
+import { accountRef, quotaLimit } from "./quotas.ts";
 
 export const mostRunning = 20;
 
@@ -25,6 +25,9 @@ export type ProjectLimits = z.infer<typeof projectLimits>;
 
 export const limits = z.object({
   running: macLimit,
+  // From which percentage of its subscription an account holds back what Ducky starts by
+  // itself. It is 90 until the owner changes it.
+  account: quotaLimit.default(90),
   // Only the projects that the owner changed.
   projects: z.array(projectLimits),
 });
@@ -34,6 +37,7 @@ export type Limits = z.infer<typeof limits>;
 // One value at a time, so that two devices do not undo each other.
 export const limitRequest = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("mac"), running: macLimit }),
+  z.strictObject({ type: z.literal("account"), account: quotaLimit }),
   z.strictObject({
     type: z.literal("project"),
     sourceId: resourceId,

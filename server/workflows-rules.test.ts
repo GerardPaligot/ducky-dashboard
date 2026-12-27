@@ -421,6 +421,21 @@ test("“Start it anyway” during the reviews starts it with them, once", async
   assert.equal(await w.at(), "waiting fix");
 });
 
+test("A reviewer that the owner starts anyway does not wait for its account", async (t) => {
+  const w = await ruled(t);
+  const at = new Date().toISOString();
+  const windows = [{ kind: "week" as const, used: 99 }];
+  const full = { provider: "codex" as const, account: "codex", at, windows };
+  w.state.quotas.paseo = [full];
+  w.pass(1);
+  const request = await reviewed(w);
+  assert.deepEqual(await shown(w), ["waiting", "skipped: " + because]);
+  await start(w, request);
+  await w.observe();
+  assert.deepEqual(started(w, request), [1]);
+  assert.deepEqual(await shown(w), ["waiting", "working"]);
+});
+
 test("“Start it anyway” before the first start holds for the next commit too", async (t) => {
   const w = await ruled(t);
   await w.limit({ type: "mac", running: 1 });

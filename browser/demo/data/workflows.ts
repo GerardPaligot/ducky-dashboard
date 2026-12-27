@@ -18,7 +18,7 @@ import {
   type StepId,
   type Workflow,
 } from "../../../shared/schema/workflows.ts";
-import { noPlaceFor } from "../../../shared/limits.ts";
+import { firstLimits, noPlaceFor } from "../../../shared/limits.ts";
 import { exceptDocumentation } from "../../../shared/rules.ts";
 import { type MergedChanges } from "../../../shared/schema/rules.ts";
 import { type Limits } from "../../../shared/schema/limits.ts";
@@ -121,7 +121,7 @@ const solver = bots.at(-1)!;
 
 // The project has a lower limit than the Mac.
 export const limits: Limits = {
-  running: 3,
+  ...firstLimits,
   projects: [{ sourceId: source.id, running: 2, reviewers: 6 }],
 };
 

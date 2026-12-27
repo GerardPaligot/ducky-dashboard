@@ -13,7 +13,8 @@ const post = async (path: string, value: unknown) => {
   });
   return { status: response.status, body: await response.json() };
 };
-const setLimit = (limit: QuotaLimit) => post("/api/quotas", { limit });
+const setLimit = (account: QuotaLimit) =>
+  post("/api/limits", { type: "account", account });
 const pause = (paused: boolean) =>
   post("/api/plans", { type: "pause", paused });
 
