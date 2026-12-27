@@ -419,6 +419,7 @@ test("Notifications follow the device's choices and hide titles by default", () 
   assert.equal(messageFor([conflict], { ...choices, prs: false }), undefined);
   const both = messageFor([failed, waiting, merged], choices);
   assert.equal(both?.title, "2 updates in Ducky");
+  assert.equal(both?.path, "/#overview");
   assert.doesNotMatch(JSON.stringify(both), /Secret/);
   assert.equal(messageFor([waiting], { ...choices, agents: false }), undefined);
   assert.equal(messageFor([merged], choices), undefined);

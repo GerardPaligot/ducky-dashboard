@@ -39,8 +39,8 @@ async function apart(...parts) {
 const closed = (dialog) => dialog.waitFor({ state: "hidden" });
 
 await proveDemo(async (demo) => {
-  const { page, base, map, dialog, nav, button, card, openTask, shot } = demo;
-  const { wide, narrow } = demo;
+  const { page, base, map, dialog, button, card, openTask, shot } = demo;
+  const { attention, wide, narrow } = demo;
   const views = viewsOf(demo);
   const pull = (text) => map.locator(".pull").filter({ hasText: text });
   const mergeOf = (name) => button("Merge " + name);
@@ -171,16 +171,20 @@ await proveDemo(async (demo) => {
   assert.equal(await only.count(), 0);
 
   // The other one of the same repository starts with that method.
-  await nav.getByRole("button", { name: "Attention" }).click();
-  const waiting = card("Test tab restore on API 35");
-  await waiting.getByRole("button", { name: "Merge android #8426" }).waitFor();
+  await button("Pull requests").click();
+  await mergeOf("android #8426").waitFor();
   assert.equal(await mergeOf("android #8428").count(), 0);
+  await attention("notes");
+  await mergeOf("notes #17").waitFor();
   assert.equal(
     await card("Write notes as Markdown files")
       .getByRole("button", { name: /^Merge/ })
       .count(),
     0,
   );
+  await attention("Browser");
+  const waiting = card("Test tab restore on API 35");
+  await waiting.getByRole("button", { name: "Merge android #8426" }).waitFor();
   await views("board", waiting);
   await waiting.getByRole("button", { name: /^Merge/ }).click();
   assert(await method("Squash and merge").isChecked());
