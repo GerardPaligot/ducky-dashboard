@@ -12,6 +12,7 @@ import {
   withoutLeft,
   withoutStep,
 } from "../shared/roadmaps.ts";
+import { taskIds } from "../shared/links.ts";
 import { type Bot } from "../shared/schema/bots.ts";
 import {
   approvedLaunch,
@@ -109,8 +110,10 @@ const withNewIds = (value: ApprovedLaunch): ApprovedLaunch =>
     ),
   );
 
+type Waiting = Pick<ProposedStep, "key" | "after">;
+
 // Whether a step comes after another one, also through others.
-const comesAfter = (steps: ProposedStep[], key: string, other: string) => {
+const comesAfter = (steps: Waiting[], key: string, other: string) => {
   const seen = new Set<string>();
   const walk = (at: string): boolean =>
     (steps.find((s) => s.key === at)?.after ?? []).some(({ step }) => {
@@ -122,11 +125,19 @@ const comesAfter = (steps: ProposedStep[], key: string, other: string) => {
   return walk(key);
 };
 
+// The same, when one of the waits in between is for the merge of the other one.
+const comesAfterMerge = (steps: Waiting[], key: string, other: string) =>
+  steps.some(
+    (s) =>
+      s.after.some((a) => a.step === other && a.until === "merged") &&
+      (s.key === key || comesAfter(steps, key, s.key)),
+  );
+
 // What cannot work in a plan, whatever its tasks are. `fixed` are the steps of the running
 // plan that stay.
 function misshaped(
   steps: ProposedStep[],
-  fixed: Pick<Step, "key" | "botId" | "state" | "taskId">[],
+  fixed: Pick<Step, "key" | "after" | "botId" | "state" | "taskId">[],
   bots: Bot[],
 ): Problem[] {
   const problems: Problem[] = [];
@@ -137,6 +148,11 @@ function misshaped(
     const bot = bots.find((b) => b.id === found?.botId);
     return bot && profileOf(bot.job);
   };
+  // One that the owner tried again still waits.
+  const waiting = [
+    ...steps,
+    ...fixed.filter((s) => s.state.kind === "waiting"),
+  ];
   if (steps.length + fixed.length > stepLimit)
     add(
       undefined,
@@ -148,7 +164,7 @@ function misshaped(
     if (fixed.some((s) => s.key === key))
       add(
         key,
-        "This step already started, so a new version cannot change it. Leave it out of the new version.",
+        "This step already started, or the owner tried it again, so a new version cannot change it. Leave it out of the new version.",
       );
     for (const { step, until } of after) {
       const job = jobOf(step);
@@ -170,19 +186,30 @@ function misshaped(
       if (jobOf(key)?.edits && jobOf(other.key)?.edits)
         add(key, `“${other.key}” already writes the code of this task.`);
       else if (
-        !comesAfter(steps, key, other.key) &&
-        !comesAfter(steps, other.key, key)
+        !comesAfter(waiting, key, other.key) &&
+        !comesAfter(waiting, other.key, key)
       )
         add(
           key,
           `“${other.key}” is for the same task, so one of the two must wait for the other.`,
         );
+      // GitHub closes an issue with its pull request, and no step starts on a closed one.
+      else if (trackerOf(taskId) === "github")
+        for (const [late, early] of [
+          [key, other.key],
+          [other.key, key],
+        ])
+          if (comesAfterMerge(waiting, late, early))
+            add(
+              late,
+              `The merge of “${early}” closes this issue, so this step could not start. Wait for the end of its agent instead.`,
+            );
     }
   });
-  const loop = circle(steps);
+  const loop = circle(waiting);
   if (loop && loop.length > 1)
     add(
-      loop[0],
+      loop.find((key) => steps.some((s) => s.key === key)),
       `These steps wait for each other: ${[...loop, loop[0]].join(" → ")}.`,
     );
   return problems;
@@ -440,6 +467,8 @@ export function createRoadmaps(
   async function prepareMessage(
     { agentId, text, reason }: NonNullable<Proposal["message"]>,
     { assignments, catalog, project, rows }: Ground,
+    // The tasks of the steps that did not start.
+    tasks: string[],
     known?: Roadmap["message"],
   ): Promise<NonNullable<Roadmap["message"]>> {
     const row = rows.find((a) => a.id === agentId);
@@ -467,7 +496,9 @@ export function createRoadmaps(
         ? "This agent has no task in this project."
         : !ready.some((a) => a.id === agentId)
           ? "This agent is not at rest, or cannot get a message now."
-          : await check(launch, catalog),
+          : taskIds(row, { assignments }).some((id) => tasks.includes(id))
+            ? "Its agent has the task of a step, which cannot start while that agent works."
+            : await check(launch, catalog),
       state: { kind: "waiting" },
     };
   }
@@ -486,8 +517,15 @@ export function createRoadmaps(
       : undefined;
   };
 
+  // Also a step that the owner tried again, unless the owner then stopped the plan.
   const fixedIn = (value?: Roadmap) =>
-    (value?.steps ?? []).filter((s) => isFixed(s, stores));
+    (value?.steps ?? []).filter(
+      (s) =>
+        isFixed(s, stores) ||
+        (value?.state.kind === "running" &&
+          s.state.kind === "waiting" &&
+          s.again),
+    );
 
   // The proposal as it would start now. `wanted` is what the owner or the lead asks for.
   async function prepare(
@@ -517,12 +555,21 @@ export function createRoadmaps(
         ),
       );
     });
+    // What started since the proposal can make it impossible.
+    const wrong = misshaped(left, fixed, bots.list());
+    const problemOf = (key: string) =>
+      wrong.find((p) => (p.step ?? left.at(-1)?.key) === key)?.problem;
+    const waiting = fixed.filter((s) => s.state.kind === "waiting");
+    const tasks = [...left, ...waiting].map((s) => s.taskId);
     const next: Roadmap = schema.parse({
       ...value,
-      steps: inOrder(left.map((s) => steps.get(s.key)!)),
+      steps: inOrder(left.map((s) => steps.get(s.key)!)).map((s) => ({
+        ...s,
+        problem: s.problem ?? problemOf(s.key),
+      })),
       message:
         wanted.message &&
-        (await prepareMessage(wanted.message, ground, value.message)),
+        (await prepareMessage(wanted.message, ground, tasks, value.message)),
     });
     return { ...next, version: versionOf(next, fixed) };
   }
@@ -607,8 +654,9 @@ export function createRoadmaps(
 
   // Compares a proposal with what is true now, and keeps the new version.
   async function renew(value: Roadmap, catalog: Catalog) {
-    const next = await prepare(value, catalog);
+    // Also when it fails, so that a source that is down is not asked at each check.
     checkedAt.set(value.id, Date.now());
+    const next = await prepare(value, catalog);
     // Without a wait since the last read, and never over another decision.
     const now = roadmaps.get(value.id);
     if (now?.version === value.version && now.state.kind === "proposed") {
@@ -689,15 +737,6 @@ export function createRoadmaps(
       (rest, { key }) => withoutStep(rest, key),
       [...kept, ...dropped],
     );
-    if (
-      next.steps.some((s) =>
-        s.after.some((a) => !all.some((o) => o.key === a.step)),
-      )
-    )
-      return refuse(
-        409,
-        "The plan that this one changes is not there any more. Ask for a new plan.",
-      );
     const { approved } = roadmaps.of(next.projectId);
     if (approved?.state.kind === "running" && !revised)
       return refuse(409, "Another plan of this project runs. Stop it first.");
@@ -964,7 +1003,29 @@ export function createRoadmaps(
     }
   }
 
-  async function advance(id: string, catalog: Catalog) {
+  const isDue = (id: string) =>
+    Date.now() - (checkedAt.get(id) ?? 0) >= checkedEvery;
+
+  // A merge is final, and after a stop nothing waits for an agent that ended.
+  const canChange = (value: Roadmap, { pull, state }: Step) =>
+    hasStarted(state) &&
+    !(state.kind === "done" && (pull || value.state.kind === "stopped"));
+
+  // Whether a check of this plan needs the agents that the tools list now.
+  function needsAgents(value: Roadmap) {
+    if (value.state.kind === "proposed") return isDue(value.id);
+    return value.steps.some((s) => {
+      const record = projects.assignment(s.launch.requestId);
+      return (
+        canChange(value, s) ||
+        // A tool can list its agent late.
+        (!!record && record.status !== "started" && !isOver(s.state))
+      );
+    });
+  }
+
+  // Without a catalog, no plan needed one.
+  async function advance(id: string, catalog?: Catalog) {
     const known = roadmaps.get(id);
     if (!known) return;
     // Nobody sees a plan without its project, and its steps would keep their places.
@@ -979,29 +1040,25 @@ export function createRoadmaps(
     if (known.state.kind === "stopped") settle(known);
     const value = roadmaps.get(id)!;
     if (value.state.kind === "proposed") {
-      if (Date.now() - (checkedAt.get(id) ?? 0) >= checkedEvery)
-        await renew(value, catalog).catch(() => {});
+      if (catalog && isDue(id)) await renew(value, catalog).catch(() => {});
       return;
     }
     if (value.state.kind !== "running" && value.state.kind !== "stopped")
       return;
+    const followed = catalog
+      ? value.steps.filter((s) => canChange(value, s))
+      : [];
     await Promise.all(
-      value.steps
-        .filter((s) => hasStarted(s.state))
-        // A merge is final.
-        .filter((s) => !(s.state.kind === "done" && s.pull))
-        .map(async (step) => {
-          const next = await follow(value, step, catalog).catch(
-            () => undefined,
-          );
-          const now = roadmaps
-            .get(id)
-            ?.steps.find((s) => s.launch.requestId === step.launch.requestId);
-          if (!next || !now || !hasStarted(now.state)) return;
-          const { finished, pull, state } = now;
-          if (digest(next) !== digest({ finished, pull, state }))
-            roadmaps.changeStep(id, step.launch.requestId, next);
-        }),
+      followed.map(async (step) => {
+        const next = await follow(value, step, catalog!).catch(() => undefined);
+        const now = roadmaps
+          .get(id)
+          ?.steps.find((s) => s.launch.requestId === step.launch.requestId);
+        if (!next || !now || !hasStarted(now.state)) return;
+        const { finished, pull, state } = now;
+        if (digest(next) !== digest({ finished, pull, state }))
+          roadmaps.changeStep(id, step.launch.requestId, next);
+      }),
     );
     const now = roadmaps.get(id);
     if (
@@ -1046,9 +1103,9 @@ export function createRoadmaps(
           ["proposed", "running", "stopped"].includes(r.state.kind),
         );
       if (!list.length) return;
-      const catalog = await directory();
+      const catalog = list.some(needsAgents) ? await directory() : undefined;
       // Also confirms the launches whose agent a tool lists late.
-      await linkedAgents(catalog);
+      if (catalog) await linkedAgents(catalog);
       await Promise.all(
         list.map(({ id, projectId }) =>
           inTurn(projectId, () => advance(id, catalog)),

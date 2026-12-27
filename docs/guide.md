@@ -578,7 +578,7 @@ With its key, the Chief of Staff reads what Ducky knows about the project: its t
    - Step 3, **Edit the shortcuts**, starts when the agent of step 1 finishes.
 3. You get a notification. It opens the card **Plan to approve** on the page of the project. You read the reason of each step, then **Read the prompts**.
 4. With **Change**, you give step 3 to another teammate. Then you choose **Approve**. Step 1 starts, and no step asks you again.
-5. The agent of step 1 finishes, so step 3 starts. The [workflow](#let-the-bots-continue-the-work-of-each-other) of the project reviews the pull request of step 1. The card says **Ready to merge**.
+5. The agent of step 1 finishes, so step 3 starts. The [workflow](#let-the-bots-continue-the-work-of-each-other) of the project reviews the pull request of step 1. The card says **Ready to merge** once you can merge it with Ducky.
 6. You merge it, and step 2 starts from the merged code.
 7. You merge the two other pull requests. The card says **Finished plan**.
 
@@ -590,21 +590,21 @@ The card is in the **Overview** tab of the project. The plan is also in **Needs 
 - The card names the steps that wait for a merge. **Only you merge.**
 - **Read the prompts** shows the whole text that each agent gets, with the next steps of the workflow.
 - **Change** lets you remove a step, or change its teammate, its direction or what it waits for. If you remove a step, those that waited for it wait for what it waited for. Nothing starts when you save.
-- A plan can have a message for an agent at rest. Ducky sends it when you approve, and never later. You can take it out with **Change**.
+- A plan can have a message for an agent at rest. Ducky sends it when you approve, and never later. It cannot go to an agent on the task of a step that did not start. You can take it out with **Change**.
 - **Refuse** starts nothing. The Chief of Staff can read the reason that you write.
 - If a task, a teammate or the workflow changed since the proposal, the card says so. Ducky refuses an approval of the older version, so you see the new one first.
 - Two clicks, or two devices, never start a step twice.
 
 ### Follow a plan, or stop it
 
-The card shows if each step waits and for what, works, is in review, is ready to merge, is done or needs you, with links to its agent and its pull request. A step is done when its pull request is merged, or when its agent finished without one.
+The card shows if each step waits and for what, works, is in review, has an open pull request, is ready to merge, is done or needs you, with links to its agent and its pull request. If a pull request is open but not ready to merge, the card says why. A step is done when its pull request is merged, or when its agent finished without one.
 
 - The steps follow the rules of [planned agents](#plan-an-agent-for-later). A step also waits, and says so, when [too many agents run at the same time](#choose-how-many-agents-run-at-the-same-time). **Start planned agents** also pauses the plan. If GitHub, Asana, Paseo or Orca does not answer, the plan waits.
 - If a step fails, if you close its pull request without a merge, or if another agent already works on its task, it needs you. Only the steps that wait for it are held.
   - **Try again** starts a new agent with the prompt that you approved. The earlier agent and its pull request stay.
   - **Leave out** gives up the step. The steps that wait for it can then start without its work, once the rest that they wait for is done.
 - **Stop the plan** starts nothing new. The card says how many agents still work, with a link to each one. They go on unless you stop them. You cannot start the same plan again.
-- You can ask the Chief of Staff for another version while the plan runs. It changes only the steps that did not start, and nothing changes before you approve it.
+- You can ask the Chief of Staff for another version while the plan runs. It changes only the steps that did not start, and nothing changes before you approve it. A step that you tried again stays as you approved it.
 - **Dismiss** removes a plan that is finished, stopped or refused from the page.
 
 ### What Ducky cannot prevent

@@ -1,7 +1,14 @@
 import "../testing/setup.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { canStep, circle, inOrder, withoutStep } from "./roadmaps.ts";
+import { type PR } from "./schema/pulls.ts";
+import {
+  canStep,
+  circle,
+  inOrder,
+  stepLabel,
+  withoutStep,
+} from "./roadmaps.ts";
 import { type After } from "./schema/roadmaps.ts";
 
 const node = (key: string, ...after: After) => ({ key, after });
@@ -50,4 +57,30 @@ test("Only a job that starts from a task can be a step", () => {
     ...(["project-chat", "project-lead"] as const),
   ])
     assert.ok(!canStep(job), job);
+});
+
+test("A step is ready to merge only when Ducky can merge its pull request", () => {
+  const url = "https://github.com/example/app/pull/7";
+  const labelWith = (more?: Partial<PR>) =>
+    stepLabel(
+      { state: { kind: "ready" }, pull: { number: 7, url } },
+      more
+        ? [
+            {
+              ...{ number: 7, url, title: "Change", branch: "work" },
+              ...{ baseRefName: "main", intoDefault: true, mine: true },
+              ...{ ci: "passed", review: "approved", mergeState: "allowed" },
+              ...{ updatedAt: "", ...more },
+            } as PR,
+          ]
+        : [],
+    ).label;
+  assert.equal(labelWith({}), "Ready to merge");
+  const others: Partial<PR>[] = [
+    { draft: true },
+    { ci: "failed" },
+    { conflicts: true },
+  ];
+  for (const more of [...others, undefined])
+    assert.equal(labelWith(more), "Pull request open");
 });

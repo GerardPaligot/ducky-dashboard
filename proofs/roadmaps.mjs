@@ -211,6 +211,10 @@ await proveDemo(async (demo) => {
     const stuck = stepsOf(atWork).nth(2);
     await stuck.getByText("Needs you").waitFor();
     await stuck.getByText("Choose a Claude account").waitFor();
+    // Its pull request is open, and the owner cannot merge it yet.
+    const open = stepsOf(atWork).first();
+    await open.getByText("Pull request open").waitFor();
+    await open.getByText("Not ready to merge · Needs an approval").waitFor();
     assert(await fits(map));
     await atWork.scrollIntoViewIfNeeded();
     await shot("stuck-" + size);
@@ -396,9 +400,15 @@ await prove(async (proof) => {
   const running = plan({ kind: "running", at }, [
     working,
     step("b", "Second task", { after: [{ step: "a", until: "merged" }] }),
+    step("d", "Merged task", { state: { kind: "done" } }),
   ]);
   const revised = plan({ kind: "proposed", revises: running.id }, [
-    step("c", "Third task", { after: [{ step: "a", until: "finished" }] }),
+    step("c", "Third task", {
+      after: [
+        { step: "a", until: "finished" },
+        { step: "d", until: "merged" },
+      ],
+    }),
   ]);
   synthetic.roadmaps = [running, revised];
   synthetic.plans = { paused: true, list: [] };
@@ -412,6 +422,18 @@ await prove(async (proof) => {
   assert.equal(await map.locator(".roadmap").count(), 2);
   assert(await fits(map));
   await shot("revised-phone");
+  // The form also names the step that is done.
+  await next.getByRole("button", { name: "Change" }).click();
+  assert.deepEqual(
+    await dialog
+      .getByLabel("Step to wait for")
+      .locator("option:checked")
+      .allInnerTexts(),
+    ["Example task", "Merged task"],
+  );
+  assert(await fits(dialog));
+  await shot("revised-form-phone");
+  await page.keyboard.press("Escape");
   await atWork.getByRole("button", { name: "Agent of Example task" }).waitFor();
   answers.push(() => {
     synthetic.roadmaps = [

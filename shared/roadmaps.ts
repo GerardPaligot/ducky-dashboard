@@ -1,11 +1,14 @@
 import { chatJobs } from "./chat.ts";
+import { mergeRefusal } from "./merge.ts";
 import { canPlan } from "./plans.ts";
 import { type ProfileId, profileOf } from "./schema/profiles.ts";
+import { type PR } from "./schema/pulls.ts";
 import {
   type After,
   type ShownStep,
   type StepState,
 } from "./schema/roadmaps.ts";
+import { below } from "./stacks.ts";
 
 export const roadmapItem = (id: string) => "Roadmap:" + id;
 
@@ -99,7 +102,17 @@ export const mergesFirst = (steps: Pick<ShownStep, "key" | "after">[]) =>
     ),
   );
 
-export function stepLabel(state: StepState): { tone: string; label: string } {
+// The pull request of a step, and why Ducky does not merge it now. Nothing when the lists
+// of GitHub do not hold it.
+export function mergeOf({ pull }: Pick<ShownStep, "pull">, prs: PR[]) {
+  const pr = pull && prs.find((p) => p.url === pull.url);
+  return pr && { pr, refusal: mergeRefusal(pr, below(pr, prs)) };
+}
+
+export function stepLabel(
+  { pull, state }: Pick<ShownStep, "pull" | "state">,
+  prs: PR[],
+): { tone: string; label: string } {
   switch (state.kind) {
     case "waiting":
       return { tone: "idle", label: "Waiting" };
@@ -111,8 +124,12 @@ export function stepLabel(state: StepState): { tone: string; label: string } {
       return { tone: "running", label: "At work" };
     case "review":
       return { tone: "running", label: "In review" };
-    case "ready":
+    case "ready": {
+      const merge = mergeOf({ pull }, prs);
+      if (!merge || merge.refusal)
+        return { tone: "idle", label: "Pull request open" };
       return { tone: "passed", label: "Ready to merge" };
+    }
     case "done":
       return { tone: "passed", label: "Done" };
     case "left":

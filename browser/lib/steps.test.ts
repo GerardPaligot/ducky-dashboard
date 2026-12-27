@@ -11,6 +11,7 @@ import {
   agentsAtWork,
   approvalProblem,
   awaitable,
+  earlierSteps,
   leadName,
   mergeNote,
   namesOf,
@@ -124,6 +125,27 @@ test("a step can wait for each other step that does not make a circle", () => {
   assert.deepEqual(keys(1), ["d"]);
   assert.deepEqual(keys(2), ["a", "d"]);
   assert.deepEqual(keys(3), ["a", "b", "c"]);
+});
+
+test("a new version can name each step that it waits for, also one that is done", () => {
+  const old = roadmap(
+    [
+      step("a", { state: { kind: "done" } }),
+      step("b", { state: { kind: "done" } }),
+      step("c", { state: { kind: "working" } }),
+      step("d"),
+      step("e"),
+    ],
+    { id: "old", state: { kind: "running", at: "2026-03-10T10:00:00.000Z" } },
+  );
+  const next = roadmap([step("e"), step("f", { after: [merged("a")] })], {
+    state: { kind: "proposed", revises: "old" },
+  });
+  const earlier = earlierSteps(next, view({ roadmaps: [old, next] }));
+  assert.deepEqual(
+    earlier.map((s) => s.key),
+    ["a", "c"],
+  );
 });
 
 test("the agents at work include those that the workflow of a step started", () => {

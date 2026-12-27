@@ -2,13 +2,7 @@ import { Dialog } from "@base-ui/react/dialog";
 import { Plus, Trash2, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { botsOf } from "../../shared/bots.ts";
-import {
-  canStep,
-  hasStarted,
-  inOrder,
-  isOver,
-  withoutStep,
-} from "../../shared/roadmaps.ts";
+import { canStep, inOrder, withoutStep } from "../../shared/roadmaps.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
 import { instructionLimit } from "../../shared/schema/launch.ts";
 import { profileOf } from "../../shared/schema/profiles.ts";
@@ -21,7 +15,7 @@ import {
 import { useDucky } from "../lib/ducky.ts";
 import { type Popup } from "../lib/popup.ts";
 import { useRoadmapChange } from "../lib/roadmaps.ts";
-import { awaitable, revisedBy } from "../lib/steps.ts";
+import { awaitable, earlierSteps } from "../lib/steps.ts";
 
 type Props = { id: string };
 
@@ -61,13 +55,7 @@ function Form({ opened }: { opened: ShownRoadmap }) {
   );
   const now = data.roadmaps?.find((r) => r.id === id);
   const stale = now?.version !== version || now.state.kind !== "proposed";
-  // The steps of the approved plan that this one can wait for.
-  const earlier = (revisedBy(opened, data)?.steps ?? []).filter(
-    (s) =>
-      hasStarted(s.state) &&
-      !isOver(s.state) &&
-      !steps.some((x) => x.key === s.key),
-  );
+  const earlier = earlierSteps(opened, data);
   const edited =
     sends !== !!message ||
     JSON.stringify(steps.map(pick)) !== JSON.stringify(first.map(pick));

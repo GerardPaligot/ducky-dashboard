@@ -246,3 +246,113 @@ test("A new version does not repeat the news about a step that still needs the o
   const news = await l.w.news();
   assert.equal(news.filter((k) => k === "roadmap-attention").length, 1);
 });
+
+test("A new version cannot give a task to a second agent when its step starts meanwhile", async (t) => {
+  const l = await leadWorld(t);
+  await l.run([step(1), step(2, { after: after("step-1") })]);
+  const other = step(2, { key: "other", after: after("step-1") });
+  assert.equal((await l.propose([other])).status, 200);
+  await l.finish(1);
+  assert.equal(await l.states(), "1 done, 2 working");
+  // The first answer shows the new version. The second click is for that one.
+  assert.equal((await l.approve()).status, 409);
+  assert.match(
+    (await l.proposed())!.steps[0].problem!,
+    /“step-2” already writes the code of this task/,
+  );
+  assert.equal((await l.approve()).status, 409);
+  await l.look();
+  assert.equal(l.started().length, 2);
+});
+
+test("A new version keeps a step that the owner tried again", async (t) => {
+  const l = await leadWorld(t);
+  await l.run([step(1), step(2, { after: after("step-1") })]);
+  const { launchId } = await l.step(1);
+  l.w.end(l.w.agent(launchId), { status: "failed" });
+  await l.look();
+  assert.equal(await l.states(), "1 held, 2 waiting");
+  await l.propose([step(3, { after: after("step-1") })]);
+  const { id } = (await l.approved())!;
+  assert.equal((await l.send({ type: "retry", id, launchId })).status, 200);
+  assert.equal(await l.states(), "1 waiting, 2 waiting");
+  assert.equal((await l.approve()).status, 409);
+  const answer = await l.approve();
+  assert.equal(answer.status, 200, JSON.stringify(answer.body));
+  assert.equal(await l.states(), "1 waiting, 3 waiting");
+  await l.look();
+  assert.equal(await l.states(), "1 working, 3 waiting");
+});
+
+test("A step that was tried again does not come back after a stop", async (t) => {
+  const l = await leadWorld(t);
+  await l.run([step(1)]);
+  const { launchId } = await l.step(1);
+  l.w.end(l.w.agent(launchId), { status: "failed" });
+  await l.look();
+  const { id } = (await l.approved())!;
+  await l.send({ type: "retry", id, launchId });
+  await l.propose([step(3)]);
+  await stop(l);
+  await l.approve();
+  assert.equal((await l.approve()).status, 200);
+  await l.look();
+  assert.equal(await l.states(), "3 working");
+});
+
+// How many times Ducky lists the agents, and reads a task, in some checks.
+async function countReads(l: LeadWorld, checks: number) {
+  const { orchestrators } = l.w.services;
+  const [paseo] = orchestrators;
+  const { inventory } = paseo;
+  const { readTaskDetail } = l.w.services;
+  const count = { lists: 0, tasks: 0 };
+  paseo.inventory = (...asked) => {
+    count.lists++;
+    return inventory(...asked);
+  };
+  l.w.services.readTaskDetail = (...asked) => {
+    count.tasks++;
+    return readTaskDetail(...asked);
+  };
+  for (let i = 0; i < checks; i++) await l.w.observe();
+  paseo.inventory = inventory;
+  l.w.services.readTaskDetail = readTaskDetail;
+  return count;
+}
+
+test("Ducky lists the agents once more only for a plan that needs it", async (t) => {
+  const l = await leadWorld(t);
+  const usual = (await countReads(l, 4)).lists;
+  await l.propose([step(1)]);
+  assert.equal((await countReads(l, 4)).lists, usual);
+  await l.approve();
+  await l.look();
+  assert.ok((await countReads(l, 4)).lists > usual);
+  await l.finish(1);
+  assert.equal(await l.states(), "1 done");
+  await l.propose([step(2), step(3, { after: after("step-2") })]);
+  await l.approve();
+  await l.look();
+  await l.finish(2);
+  await stop(l);
+  await l.finish(3);
+  assert.equal(await l.states(), "2 done, 3 done");
+  assert.equal((await l.approved())!.state.kind, "stopped");
+  assert.equal((await countReads(l, 4)).lists, usual);
+});
+
+test("A comparison that failed is not repeated at each check", async (t) => {
+  const l = await leadWorld(t);
+  await l.propose([step(1)]);
+  l.more.tasksDown = true;
+  l.w.pass(6);
+  assert.equal((await countReads(l, 4)).tasks, 1);
+  l.more.tasksDown = false;
+  l.tasks.get(task(1))!.digest = "second";
+  l.w.pass(6);
+  await l.look();
+  assert.deepEqual((await l.proposed())!.steps[0].changes, [
+    "Its task changed.",
+  ]);
+});

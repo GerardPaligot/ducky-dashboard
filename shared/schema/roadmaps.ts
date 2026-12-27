@@ -74,7 +74,7 @@ export const stepState = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("working"), note: text.optional() }),
   // Its workflow continues the work.
   z.object({ kind: z.literal("review"), note: text.optional() }),
-  // Only the owner merges.
+  // Its pull request is open and nobody works on it. Only the owner merges.
   z.object({ kind: z.literal("ready") }),
   z.object({ kind: z.literal("done") }),
   // It started and cannot go on without the owner. `told` when its workflow is already in

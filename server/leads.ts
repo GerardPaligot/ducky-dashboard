@@ -175,7 +175,7 @@ export function describe(
       state:
         state.kind === "proposed" || state.kind === "refused"
           ? undefined
-          : stepLabel(s.state).label,
+          : stepLabel(s, data.prs).label,
       note:
         "reason" in s.state
           ? s.state.reason

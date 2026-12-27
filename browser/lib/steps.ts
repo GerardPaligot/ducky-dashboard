@@ -27,6 +27,16 @@ export const revisedBy = ({ state }: ShownRoadmap, data: Snapshot) =>
     ? data.roadmaps?.find((r) => r.id === state.revises)
     : undefined;
 
+// The steps of the approved plan that this one can wait for, and those that it already
+// waits for, also when they are done.
+export const earlierSteps = (plan: ShownRoadmap, data: Snapshot) =>
+  (revisedBy(plan, data)?.steps ?? []).filter(
+    ({ key, state }) =>
+      !plan.steps.some((s) => s.key === key) &&
+      ((hasStarted(state) && !isOver(state)) ||
+        plan.steps.some((s) => s.after.some((a) => a.step === key))),
+  );
+
 // A step of this plan has a number. One of the plan that it changes has only a title.
 export function namesOf(
   steps: Pick<ShownStep, "key">[],

@@ -99,6 +99,33 @@ test("Ducky refuses waits that never end", async (t) => {
   assert.equal(await l.proposed(), undefined);
 });
 
+test("A step cannot wait for the merge that closes its own issue", async (t) => {
+  const l = await leadWorld(t);
+  const critic = { ...l.bot, id: uuid(21), name: "Critic", job: "challenger" };
+  await l.ok("bots", { type: "save", bots: [critic] });
+  const second = (waits: object[]) =>
+    step(1, { key: "critic", botId: critic.id, after: waits });
+  const problem =
+    "critic: The merge of “step-1” closes this issue, so this step could not start. Wait for the end of its agent instead.";
+  assert.deepEqual(await l.problems([step(1), second(after("step-1"))]), [
+    problem,
+  ]);
+  // Also through a step for another task.
+  assert.deepEqual(
+    await l.problems([
+      step(1),
+      step(2, { after: after("step-1") }),
+      second(after(["step-2", "finished"])),
+    ]),
+    [problem],
+  );
+  const { status, body } = await l.propose([
+    step(1),
+    second(after(["step-1", "finished"])),
+  ]);
+  assert.equal(status, 200, JSON.stringify(body));
+});
+
 test("A plan that Ducky cannot read comes back with how to write it", async (t) => {
   const l = await leadWorld(t);
   const many = Array.from({ length: 11 }, (_, i) => step(i + 1));
@@ -431,7 +458,7 @@ test("A new version changes only the steps that did not start, once it is approv
   ]);
   const first = (await l.approved())!;
   assert.deepEqual(await l.problems([step(1), step(4)]), [
-    "step-1: This step already started, so a new version cannot change it. Leave it out of the new version.",
+    "step-1: This step already started, or the owner tried it again, so a new version cannot change it. Leave it out of the new version.",
   ]);
   const { status, body } = await l.propose([
     step(4, { after: after("step-1") }),
@@ -586,6 +613,19 @@ test("The message goes out once, at the approval", async (t) => {
   await l.w.restart();
   await l.look();
   assert.equal(state.sent.length, 1);
+});
+
+test("A message cannot wake an agent on the task of a step", async (t) => {
+  const l = await leadWorld(t);
+  const earlier = await l.busy(4);
+  l.w.write(earlier);
+  await l.look();
+  const agentId = l.w.agent(earlier.requestId);
+  const message = { agentId, text: "Add a test.", reason: "It has none." };
+  assert.deepEqual(await l.problems([step(4)], { message }), [
+    "The message: Its agent has the task of a step, which cannot start while that agent works.",
+  ]);
+  assert.equal((await l.propose([step(1)], { message })).status, 200);
 });
 
 test("A message that could not go out at the approval never goes out later", async (t) => {

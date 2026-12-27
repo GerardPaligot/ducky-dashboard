@@ -14,6 +14,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import {
   hasStarted,
   isOver,
+  mergeOf,
   needsOwner,
   stepLabel,
 } from "../../shared/roadmaps.ts";
@@ -248,14 +249,14 @@ function Step({
   number,
   names,
 }: Shown & { step: ShownStep; number: number; names: Names }) {
-  const { data, open, shown } = useDucky();
+  const { data, open, pulls, shown } = useDucky();
   const { after, botId, changes, direction, problem, reason, state } = step;
   const asked = roadmap.state.kind === "proposed";
   const bot = data.bots?.find((b) => b.id === botId);
   const task = [...shown.tasks, ...data.tasks].find(
     (t) => t.id === step.taskId,
   );
-  const { tone, label } = stepLabel(state);
+  const { tone, label } = stepLabel(step, pulls);
   const waits = !hasStarted(state) && !isOver(state);
   return (
     <li>
@@ -311,7 +312,8 @@ function Progress({ roadmap, step }: Shown & { step: ShownStep }) {
   const change = useRoadmapChange({ notice: true });
   const { state, pull } = step;
   const agent = agentOfStep(step, data);
-  const pr = pull && pulls.find((p) => p.url === pull.url);
+  const merge = mergeOf(step, pulls);
+  const pr = merge?.pr;
   const detail =
     "reason" in state ? state.reason : "note" in state ? state.note : undefined;
   const stuck = roadmap.state.kind === "running" && needsOwner(state);
@@ -325,6 +327,9 @@ function Progress({ roadmap, step }: Shown & { step: ShownStep }) {
     <>
       {detail && (
         <p className={needsOwner(state) ? "waiting" : undefined}>{detail}</p>
+      )}
+      {state.kind === "ready" && merge?.refusal && (
+        <p>Not ready to merge · {merge.refusal}</p>
       )}
       {state.kind === "waiting" && roadmap.state.kind === "running" && (
         <LimitLink
