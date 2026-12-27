@@ -72,6 +72,8 @@ export function useSnapshots(projectId?: string, taskId?: string) {
   const live = useQuery<Snapshot>({
     queryKey: ["snapshot"],
     retry: false,
+    // The form of a plan uses it too, and the page already keeps it up to date.
+    refetchOnMount: false,
     refetchInterval: (query) =>
       query.state.error instanceof Unreachable
         ? 5000

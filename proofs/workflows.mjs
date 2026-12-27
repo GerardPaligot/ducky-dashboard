@@ -330,10 +330,17 @@ await proveDemo(async (demo) => {
   await field("Agent to wait for").selectOption({ index: 1 });
   await steps.waitFor();
   await taster.uncheck();
-  await button("Plan Cook").click();
   const planned = map
     .locator(".plan .row")
     .filter({ hasText: "Scale a recipe for more people" });
+  // Ducky's overview lists it, and the form returns to the task.
+  const planCook = async () => {
+    await button("Plan Cook").click();
+    await dialog.locator(".launch-actions").waitFor({ state: "detached" });
+    await button("Close").click();
+    await nav.getByRole("button", { name: "Overview" }).click();
+  };
+  await planCook();
   await planned.click();
   // Changing it keeps out the reviewer that was cleared.
   await button("Change").click();
@@ -347,9 +354,7 @@ await proveDemo(async (demo) => {
   assert.equal(await dialog.getByRole("tab", { name: /^Review/ }).count(), 1);
   await button("Back").click();
   await button("Cancel").click();
-  await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "detached" });
-  await nav.getByRole("button", { name: "Overview" }).click();
   await planned.click();
   await dialog.getByRole("heading", { name: "Next steps" }).waitFor();
   await steps.getByText("Mender").waitFor();
@@ -557,13 +562,14 @@ await proveDemo(async (demo) => {
   await adjust();
   await dialog.getByLabel("Start later").check();
   await field("Agent to wait for").selectOption({ index: 1 });
-  await button("Plan Cook").click();
+  await planCook();
   await planned.click();
   await button("Change").click();
   await inspector.waitFor();
   assert(await inspector.isChecked());
   await button("Cancel").click();
-  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "detached" });
+  await page.goto(base + "/?demo#projects/recipes");
   await start();
   await inspector.click();
   await inspector.click();
