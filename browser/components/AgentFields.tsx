@@ -178,9 +178,12 @@ export function AgentFields({
   choice,
   provider: showProvider = true,
   setTool = choice.setTool,
+  use,
   children,
 }: {
   choice: AgentChoice;
+  // What the account used, in a form that starts an agent.
+  use?: ReactNode;
   // Off where only a bot chooses the provider.
   provider?: boolean;
   setTool?: (tool: OrchestratorId) => void;
@@ -224,6 +227,7 @@ export function AgentFields({
         />
       )}
       <AccountField key={accounts.scope} choice={accounts} />
+      {use}
       <div className="grid grid-cols-2 gap-3">
         <label>
           Model

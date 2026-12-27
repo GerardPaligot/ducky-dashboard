@@ -63,7 +63,7 @@ test("A repair needs a newer release, with or without a workflow of a task befor
   assert.equal(s.version(), 13);
 });
 
-test("The news of a default branch need a newer release", () => {
+test("The news of a default branch or of an account need a newer release", () => {
   const path = join(folder("news"), "ducky.sqlite");
   const activity = openActivity(path);
   const version = () => {
@@ -78,6 +78,8 @@ test("The news of a default branch need a newer release", () => {
   assert.ok(version() < 13);
   activity.save(seen, [{ ...news, kind: "main-broken" }]);
   assert.equal(version(), 13);
+  activity.save(seen, [{ ...news, kind: "quota-waiting" }]);
+  assert.equal(version(), 15);
   activity.close();
 });
 

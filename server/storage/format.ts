@@ -49,6 +49,9 @@ export function raiseForSteps(
 // Until this format, every workflow had a task, and no activity was about a default branch.
 export const repairs = 13;
 
+// Until this format, no activity was about a subscription.
+export const quotaNews = 15;
+
 // Until this format, a step could wait for ten others at most.
 export const longWaits = { format: 12, before: 10 };
 

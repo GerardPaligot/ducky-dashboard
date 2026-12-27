@@ -4,6 +4,7 @@ import { toggleOutage } from "../demo/routes/projects.ts";
 import { demoMode } from "../lib/connection.ts";
 import { botsOf } from "../../shared/bots.ts";
 import { ProjectBots } from "../components/ProjectBots.tsx";
+import { ProjectCosts } from "../components/ProjectCosts.tsx";
 import { ProjectWorkflow } from "../components/ProjectWorkflow.tsx";
 import { Roadmaps } from "../components/Roadmap.tsx";
 import { useDucky } from "../lib/ducky.ts";
@@ -126,6 +127,7 @@ export function ProjectDetail({
           >
             <Attention data={data} items={attention} open={open} />
           </Section>
+          <ProjectCosts projectId={project.id} />
         </>
       )}
       {tab === "Attention" && (
@@ -149,7 +151,7 @@ export function ProjectDetail({
           </p>
           <ProjectTasks
             data={{ ...data, tasks }}
-            source={project.tasks}
+            project={project}
             open={open}
           />
         </section>

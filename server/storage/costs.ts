@@ -1,0 +1,198 @@
+import { DatabaseSync } from "node:sqlite";
+import { z } from "zod";
+import { orchestratorId } from "../../shared/schema/tools.ts";
+import { readState, type ReadState, type RecordMessage } from "../records.ts";
+
+// An agent that a tool knows, and the one that started it there.
+const knownAgent = z.object({
+  agentId: z.string(),
+  parentId: z.string().nullable(),
+  // Some of its records could not be read.
+  partial: z.number().transform((value) => !!value),
+  // Null once the tool does not list it any more. What was read is then all there is.
+  tool: orchestratorId.nullable(),
+});
+
+export type KnownAgent = z.infer<typeof knownAgent>;
+
+const chatLink = z.object({
+  agentId: z.string(),
+  // Null since the owner unlinked it.
+  projectId: z.string().nullable(),
+  botId: z.string().nullable(),
+  since: z.string(),
+});
+
+export type ChatLink = z.infer<typeof chatLink>;
+
+export type SavedMessage = RecordMessage & { agentId: string };
+
+export interface ReadPart {
+  file: string;
+  agentId: string;
+  messages: RecordMessage[];
+  state: ReadState;
+}
+
+const counts = [
+  "input",
+  "output",
+  "cacheRead",
+  "cacheWrite",
+  "cacheWriteLong",
+] as const;
+
+// What the agents used. It stays when an agent, its conversation or its project is gone.
+// An amount is never here, because `shared/prices.ts` can learn a price later.
+export function openCosts(path: string) {
+  const db = new DatabaseSync(path);
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS costMessages (
+      id TEXT PRIMARY KEY, agentId TEXT NOT NULL,
+      -- The agent that wrote it, when the one of the tool started it itself.
+      inside TEXT,
+      model TEXT NOT NULL, at TEXT NOT NULL,
+      input INTEGER NOT NULL, output INTEGER NOT NULL, cacheRead INTEGER NOT NULL,
+      cacheWrite INTEGER NOT NULL, cacheWriteLong INTEGER NOT NULL,
+      fast INTEGER NOT NULL
+    ) STRICT;
+    CREATE INDEX IF NOT EXISTS costMessagesOf ON costMessages(agentId, at);
+    -- Where the last read of each file ended. Its name has only IDs.
+    CREATE TABLE IF NOT EXISTS costFiles (
+      file TEXT PRIMARY KEY, state TEXT NOT NULL
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS costAgents (
+      agentId TEXT PRIMARY KEY, parentId TEXT, partial INTEGER NOT NULL,
+      tool TEXT
+    ) STRICT;
+    -- The project and the teammate of each conversation that the owner linked, since
+    -- Ducky saw them. A change adds a row.
+    CREATE TABLE IF NOT EXISTS costChats (
+      agentId TEXT NOT NULL, projectId TEXT, botId TEXT,
+      since TEXT NOT NULL, PRIMARY KEY (agentId, since)
+    ) STRICT;
+    -- The tasks of each pull request while it was open, because GitHub lists it no more
+    -- once it is merged.
+    CREATE TABLE IF NOT EXISTS costPulls (
+      url TEXT NOT NULL, taskId TEXT NOT NULL, PRIMARY KEY (url, taskId)
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS mergedTasks (
+      taskId TEXT PRIMARY KEY, at TEXT NOT NULL
+    ) STRICT;
+  `);
+  const readFile = db.prepare("SELECT state FROM costFiles WHERE file=?");
+  const saveFile = db.prepare("INSERT OR REPLACE INTO costFiles VALUES (?,?)");
+  // The same message can be written again with more tokens, or read again. It stays with
+  // the agent that had it first, because a conversation can go on in a copy.
+  const saveMessage = db.prepare(`
+    INSERT INTO costMessages VALUES (?,?,?,?,?,?,?,?,?,?,?)
+    ON CONFLICT(id) DO UPDATE SET
+      ${counts.map((c) => `${c}=max(${c}, excluded.${c})`).join(", ")}
+    WHERE ${counts.map((c) => `excluded.${c} > ${c}`).join(" OR ")}
+    RETURNING agentId
+  `);
+  const messagesOf = db.prepare(
+    "SELECT * FROM costMessages WHERE agentId=? ORDER BY at",
+  );
+  function transaction(write: () => void) {
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      write();
+      db.exec("COMMIT");
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
+    }
+  }
+  return {
+    file(file: string): ReadState | undefined {
+      const row = readFile.get(file);
+      return row && readState.parse(JSON.parse(z.string().parse(row.state)));
+    },
+    // The messages and where the read of their files ended, together. Gives the agents
+    // that used more than before.
+    save(parts: ReadPart[]) {
+      const changed = new Set<string>();
+      transaction(() => {
+        for (const { file, agentId, messages, state } of parts) {
+          for (const m of messages) {
+            const row = saveMessage.get(
+              ...[m.id, agentId, m.inside ?? null, m.model, m.at],
+              ...counts.map((c) => m[c]),
+              Number(!!m.fast),
+            );
+            if (row) changed.add(row.agentId as string);
+          }
+          saveFile.run(file, JSON.stringify(state));
+        }
+      });
+      return changed;
+    },
+    agents: (): KnownAgent[] =>
+      z.array(knownAgent).parse(db.prepare("SELECT * FROM costAgents").all()),
+    saveAgent({ agentId, parentId, partial, tool }: KnownAgent) {
+      db.prepare(
+        `INSERT INTO costAgents VALUES ($agentId,$parentId,$partial,$tool)
+        ON CONFLICT(agentId) DO UPDATE SET
+          parentId=excluded.parentId, partial=excluded.partial, tool=excluded.tool
+        WHERE parentId IS NOT excluded.parentId OR partial<>excluded.partial
+          OR tool IS NOT excluded.tool`,
+      ).run({ agentId, parentId, partial: Number(partial), tool });
+    },
+    // In the order of their times. Only this file writes them, so they are not checked.
+    messages: (agentId: string): SavedMessage[] =>
+      messagesOf.all(agentId).map((row) => ({
+        ...(row as unknown as SavedMessage),
+        inside: (row.inside as string | null) ?? undefined,
+        fast: !!row.fast || undefined,
+      })),
+    // The oldest first.
+    chats: (): ChatLink[] =>
+      z
+        .array(chatLink)
+        .parse(db.prepare("SELECT * FROM costChats ORDER BY since").all()),
+    linkChat({ agentId, projectId, botId, since }: ChatLink) {
+      db.prepare("INSERT OR REPLACE INTO costChats VALUES (?,?,?,?)").run(
+        ...[agentId, projectId, botId, since],
+      );
+    },
+    tasksOfPull: (url: string): string[] =>
+      db
+        .prepare("SELECT taskId FROM costPulls WHERE url=? ORDER BY taskId")
+        .all(url.toLowerCase())
+        .map((row) => z.string().parse(row.taskId)),
+    // An empty list changes nothing: the link can come from an agent that is gone.
+    linkPull(url: string, taskIds: string[]) {
+      const ids = [...new Set(taskIds)].sort();
+      if (!ids.length || `${ids}` === `${this.tasksOfPull(url)}`) return;
+      transaction(() => {
+        db.prepare("DELETE FROM costPulls WHERE url=?").run(url.toLowerCase());
+        for (const id of ids)
+          db.prepare("INSERT INTO costPulls VALUES (?,?)").run(
+            ...[url.toLowerCase(), id],
+          );
+      });
+    },
+    // When the pull request of each task was merged.
+    merged: () =>
+      new Map(
+        db
+          .prepare("SELECT taskId, at FROM mergedTasks")
+          .all()
+          .map((row) => [
+            z.string().parse(row.taskId),
+            z.string().parse(row.at),
+          ]),
+      ),
+    // The last merge counts, in whatever order Ducky learns of them.
+    setMerged(taskId: string, at: string) {
+      db.prepare(
+        `INSERT INTO mergedTasks VALUES (?,?)
+        ON CONFLICT(taskId) DO UPDATE SET at=excluded.at WHERE excluded.at > at`,
+      ).run(taskId, at);
+    },
+    close: () => db.close(),
+  };
+}
+
+export type Costs = ReturnType<typeof openCosts>;

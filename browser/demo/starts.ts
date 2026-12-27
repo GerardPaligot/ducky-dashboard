@@ -2,37 +2,72 @@ import { agentIdOf } from "../../shared/launches.ts";
 import { noPlaceFor } from "../../shared/limits.ts";
 import { whoIsOn } from "../../shared/occupied.ts";
 import { pausedNote, planItem } from "../../shared/plans.ts";
+import { overQuota, quotaNote, quotaOf } from "../../shared/quotas.ts";
 import { type Assignment } from "../../shared/schema/launch.ts";
 import { type Queue } from "../../shared/schema/limits.ts";
 import { type Plan, type PlanState } from "../../shared/schema/plans.ts";
+import { type AccountRef } from "../../shared/schema/quotas.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { ago } from "./data/basics.ts";
+import { quotas } from "./data/quotas.ts";
 import { startAgent } from "./routes/launch.ts";
 import { withRun } from "./runs.ts";
 
 // A start that is ready, but for a place.
-type Ready = { id: string; projectId: string; queue: Queue };
+type Ready = {
+  id: string;
+  projectId: string;
+  queue: Queue;
+  // The one of its launch.
+  uses: Partial<AccountRef>;
+};
 
 const readyPlans = ({ plans }: Snapshot) =>
   plans!.list.flatMap(({ afterOthers, createdAt, id, request, state }) => {
     if (state.kind !== "waiting") return [];
     const queue = state.queue ?? (afterOthers && { since: createdAt });
-    return queue ? [{ id, projectId: request.projectId, queue }] : [];
+    return queue
+      ? [{ id, projectId: request.projectId, queue, uses: request }]
+      : [];
   });
 
 // Only a review waits in the demo. Each of its reviewers is one start.
-const readyReviews = ({ workflows }: Snapshot) =>
+const readyReviews = ({ bots, workflows }: Snapshot) =>
   (workflows?.runs ?? []).flatMap(({ id, projectId, state, steps }) =>
     state.kind === "waiting" && state.queue
       ? steps
           .filter((s) => s.review === "waiting")
-          .map((step) => ({ id, projectId, queue: state.queue!, step }))
+          .map((step) => ({
+            ...{ id, projectId, queue: state.queue!, step },
+            uses: bots!.find((b) => b.id === step.by)!.settings,
+          }))
       : [],
   );
 
+// The account that holds back a start, and why.
+function heldByAccount(
+  { limits }: Snapshot,
+  { orchestrator, provider, account }: Ready["uses"],
+) {
+  if (!orchestrator || !provider || !account) return;
+  const ref = { orchestrator, provider, account };
+  const over = overQuota(quotaOf(quotas, ref), limits!.account);
+  return (
+    over && {
+      account: { ...ref, until: over.resetsAt },
+      note: quotaNote(ref, over),
+    }
+  );
+}
+
 // What holds back a start, as on the server.
-function held(data: Snapshot, { id, projectId, queue }: Ready) {
-  if (data.plans!.paused) return { by: "switch" as const, note: pausedNote };
+function held(
+  data: Snapshot,
+  { id, projectId, queue, uses }: Ready,
+): (Pick<Queue, "by" | "account"> & { note: string }) | undefined {
+  if (data.plans!.paused) return { by: "switch", note: pausedNote };
+  const limited = heldByAccount(data, uses);
+  if (limited) return limited;
   const sourceOf = (project: string) =>
     data.projects!.find((p) => p.id === project)?.sourceId;
   const taken = data.assignments!.filter(
@@ -96,12 +131,14 @@ function othersOn(data: Snapshot, plan: Plan) {
 function tryPlan(data: Snapshot, ready: Ready): Snapshot {
   const { id, queue } = ready;
   const plan = data.plans!.list.find((p) => p.id === id)!;
-  const { by, note } = held(data, ready) ?? {};
-  if (by)
+  const reason = held(data, ready);
+  if (reason) {
+    const { note, ...by } = reason;
     return withPlan(data, id, {
       ...{ kind: "waiting", note },
-      queue: { ...queue, by },
+      queue: { since: queue.since, ...by },
     });
+  }
   const others = othersOn(data, plan);
   if (others)
     return withPlan(
@@ -132,15 +169,17 @@ function tryReview(
   ready: ReturnType<typeof readyReviews>[number],
 ): Snapshot {
   const { id, queue, step } = ready;
-  const { by, note } = held(data, ready) ?? {};
-  if (by)
+  const reason = held(data, ready);
+  if (reason) {
+    const { note, ...by } = reason;
     return withRun(data, id, (run) => ({
       ...run,
       state: {
         ...{ kind: "waiting", step: "review", note },
-        queue: { ...queue, by },
+        queue: { since: queue.since, ...by },
       },
     }));
+  }
   const { projectId, pull, taskId } = data.workflows!.runs.find(
     (r) => r.id === id,
   )!;

@@ -233,6 +233,7 @@ await proveDemo(async (demo) => {
   const away = map.locator("section").filter({
     has: page.getByRole("heading", { name: /^Since you left/ }),
   });
+  await away.getByRole("button", { name: /^Show \d+ more$/ }).click();
   await away.getByText("The final check asks you").waitFor();
   await away.getByText("Ducky merged a pull request").waitFor();
   await away.getByText("The icon shows the next watering").waitFor();

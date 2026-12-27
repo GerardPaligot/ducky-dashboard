@@ -9,6 +9,7 @@ import { type Agent } from "../../shared/schema/agents.ts";
 import { type AgentAnswer } from "../../shared/schema/answers.ts";
 import { type LaunchModel } from "../../shared/schema/launch.ts";
 import { type SourceProject } from "../../shared/schema/projects.ts";
+import { type Quota } from "../../shared/schema/quotas.ts";
 import {
   orchestratorId,
   orchestratorNames,
@@ -93,6 +94,23 @@ export interface LaunchInput {
   prompt: string;
 }
 
+// Where the provider of an agent keeps what it did. A tool has its own ID for an agent.
+export interface AgentRecord {
+  agentId: string;
+  provider: Provider;
+  // The IDs of its conversation at the provider. One that was resumed can have several.
+  sessions: string[];
+  // The folder of the settings of the provider, when it is not the usual one.
+  home?: string;
+}
+
+// A tool can know an agent and not where one of its conversations is. It is then not gone,
+// and what was read of it is not complete.
+export type FoundRecord = (AgentRecord | { agentId: string; unread: true }) & {
+  // The agent that started it in this tool.
+  parentId?: string;
+};
+
 // Thrown while no agent has received anything, so the request may be sent again.
 // `temporary` when the same request can work later without a change.
 export class NotStarted extends Refusal {
@@ -161,6 +179,12 @@ export interface Orchestrator {
   worktrees(root: string): Promise<string[]>;
   // Never forces. The tool can answer that it did it and still leave the folder.
   removeWorktree(path: string): Promise<void>;
+  // Of these agents, and of those that they started in this tool. One that is missing in
+  // the answer is gone. Rejects when the tool cannot tell.
+  records?(agentIds: string[]): Promise<FoundRecord[]>;
+  // What the accounts used of their subscriptions. An account is missing when the tool
+  // does not know it. Rejects when the tool does not answer.
+  quotas?(): Promise<Omit<Quota, "orchestrator">[]>;
   stop?(agent: Agent): Promise<void>;
   open?(agent: Agent): Promise<void>;
   // Shows a file of the workspace with this handle, on this Mac. Its path is relative.

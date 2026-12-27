@@ -321,3 +321,155 @@ test("Paseo lists and archives its own worktrees on this Mac", async (t) => {
   );
   await assert.rejects(failing(Error("down")));
 });
+
+// Paseo with these providers, by the organization of each one. Without one, it cannot say.
+function withUsage(
+  logins: Record<string, { base?: string; organization?: string | Error }>,
+  reports: unknown,
+) {
+  const asked: string[] = [];
+  const state = { reports };
+  const { accounts, quotas } = createPaseo(async (args) => {
+    asked.push(args.filter((arg) => arg !== "--json").join(" "));
+    if (args[0] === "usage") return state.reports;
+    if (args[1] === "ls")
+      return Object.keys(logins).map((provider) => ({
+        ...{ provider, label: provider, status: "available" },
+        enabled: "Enabled",
+      }));
+    const id = args[2];
+    const { base = "Claude Code", organization } = logins[id];
+    if (organization instanceof Error) throw organization;
+    const auth = { loggedIn: true, email: "me@example.com" };
+    return {
+      provider: id,
+      diagnostic:
+        base +
+        "\n  Auth: " +
+        JSON.stringify({ ...auth, orgId: organization }, null, 2),
+    };
+  });
+  return { accounts, asked, state, quotas: quotas! };
+}
+
+const usage = (id: string, windows: object[] = [{}], more: object = {}) => ({
+  ...{ id, sourceId: id.split(":")[0], account: { label: "me@example.com" } },
+  ...{ fetchedAt: "2026-05-01T12:00:00.000Z", ...more },
+  report: {
+    status: "available",
+    windows: windows.map((w) => ({
+      ...{ id: "five_hour", usedPct: 18 },
+      ...{ resetsAt: "2026-05-01T14:00:00+02:00", ...w },
+    })),
+  },
+});
+
+const accountsOf = async ({ quotas }: ReturnType<typeof withUsage>) =>
+  (await quotas()).map((q) => [q.provider, q.account, q.windows[0].used]);
+
+test("Paseo gives the number of an account by its organization, only with one match", async () => {
+  const first = usage("claude:me.org-a");
+  const second = usage("claude:me.org-b", [{ usedPct: 91 }]);
+  const logins = {
+    claude: { organization: "org-a" },
+    "claude-personal": { organization: "org-b" },
+  };
+  assert.deepEqual(await accountsOf(withUsage(logins, [first, second])), [
+    ["claude", "claude", 18],
+    ["claude", "claude-personal", 91],
+  ]);
+  for (const [organization, reports] of [
+    ["org-c", [first, second]],
+    [undefined, [first]],
+    [Error("private"), [first]],
+    ["org-a", [first, usage("claude:other.org-a")]],
+    ["org-a", []],
+  ] as const)
+    assert.deepEqual(
+      await accountsOf(withUsage({ claude: { organization } }, reports)),
+      [],
+    );
+});
+
+test("Paseo gives the number of Codex only when there is one login", async () => {
+  const codex = { base: "Codex" };
+  const report = usage("codex:me", [
+    { id: "individual_limit", usedPct: 99, resetsAt: null },
+  ]);
+  assert.deepEqual(await accountsOf(withUsage({ codex }, [report])), [
+    ["codex", "codex", 99],
+  ]);
+  for (const [logins, reports] of [
+    [{ codex }, [report, usage("codex:other")]],
+    [{ codex, "codex-work": codex }, [report]],
+    [{ "codex-work": codex }, [report]],
+    [{ codex, other: { organization: Error("private") } }, [report]],
+  ] as const)
+    assert.deepEqual(await accountsOf(withUsage(logins, reports)), []);
+});
+
+test("Paseo's windows of one model are left out, and the time is that of the numbers", async () => {
+  const report = usage(
+    "claude:me.org-a",
+    [
+      {},
+      { id: "weekly", resetsAt: null },
+      { id: "extra_usage_monthly", usedPct: 99.9 },
+      { id: "weekly_model_fable", usedPct: 100 },
+      { id: "limit:x:weekly", usedPct: 100 },
+      { id: "five_hour", usedPct: null },
+    ],
+    { successfulAt: "2026-05-01T11:00:00.000Z" },
+  );
+  const logins = { claude: { organization: "org-a" } };
+  const resetsAt = "2026-05-01T12:00:00.000Z";
+  assert.deepEqual(await withUsage(logins, [report]).quotas(), [
+    {
+      ...{ provider: "claude", account: "claude" },
+      at: "2026-05-01T11:00:00.000Z",
+      windows: [
+        { kind: "session", used: 18, resetsAt },
+        { kind: "week", used: 18, resetsAt: undefined },
+        { kind: "month", used: 99.9, resetsAt },
+      ],
+    },
+  ]);
+});
+
+test("An unknown shape of the usage in Paseo is a failure, except for another provider", async () => {
+  const logins = { claude: { organization: "org-a" } };
+  const known = usage("claude:me.org-a");
+  const other = { sourceId: "kimi", report: 3 };
+  assert.equal((await withUsage(logins, [other, known]).quotas()).length, 1);
+  for (const reports of [
+    {},
+    [{ ...known, report: 3 }],
+    [usage("claude:me.org-a", [{ usedPct: "18%" }])],
+    [usage("claude:me.org-a", [{ resetsAt: "soon" }])],
+  ])
+    await assert.rejects(withUsage(logins, reports).quotas());
+});
+
+test("Paseo is asked who is signed in only when its accounts change, and by each launch", async () => {
+  const logins = {
+    claude: { organization: "org-a" },
+    codex: { base: "Codex" },
+    other: { organization: Error("private") as Error | string },
+  };
+  const p = withUsage(logins, [usage("claude:me.org-a")]);
+  const count = () => p.asked.filter((a) => a.includes("diagnostic")).length;
+  await p.quotas();
+  await p.quotas();
+  assert.equal(count(), 2);
+  p.state.reports = [usage("claude:me.org-a"), usage("claude:me.org-b")];
+  await p.quotas();
+  assert.equal(count(), 4);
+  // The owner signed in somewhere else.
+  logins.claude.organization = "org-b";
+  logins.other.organization = "org-a";
+  await p.accounts("claude");
+  assert.deepEqual(
+    (await p.quotas()).map((q) => q.account),
+    ["claude", "other"],
+  );
+});

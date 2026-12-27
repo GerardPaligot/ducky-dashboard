@@ -159,7 +159,7 @@ export function LimitLink({
   const { data, show } = useDucky();
   const known = data.projects?.some((p) => p.id === projectId);
   const hash =
-    queue?.by === "mac"
+    queue?.by === "mac" || queue?.account
       ? pageHash("Settings")
       : queue?.by === "project" && known
         ? projectHash(projectId, { workflow: true })

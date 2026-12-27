@@ -15,7 +15,7 @@ export const limits: Route[] = [
       if (!request) throw new Refusal(400, "Check the limit, then save again.");
       const { bots, sources, workflows } = read();
       if (
-        request.type !== "mac" &&
+        "sourceId" in request &&
         !(request.type === "reviewers" && request.sourceId === teamId) &&
         !sources!.some((s) => s.id === request.sourceId)
       )

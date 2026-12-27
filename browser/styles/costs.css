@@ -1,0 +1,177 @@
+.popup .cost-total {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin-block: 0 6px;
+}
+.cost-total b {
+  font-size: 20px;
+  font-weight: 560;
+  letter-spacing: -0.4px;
+}
+.cost-total span {
+  color: var(--mid);
+}
+.popup .costs p.muted {
+  margin-block: 6px 10px;
+}
+.costs li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  padding: 9px 6px;
+  border-top: 1px solid var(--stroke);
+}
+.costs li b {
+  font-weight: 500;
+}
+.costs .bot-tag {
+  max-width: 100%;
+}
+.cost-amount {
+  text-align: right;
+}
+.costs details {
+  border-top: 1px solid var(--stroke);
+}
+.costs summary {
+  padding: 9px 6px;
+  color: var(--accent);
+  font-size: 12px;
+}
+.costs table {
+  width: 100%;
+  font-size: 12px;
+}
+.costs :is(th, td) {
+  padding: 5px 6px;
+  border-top: 1px solid var(--stroke);
+  font-weight: 400;
+  text-align: right;
+  vertical-align: baseline;
+}
+.costs th:first-child {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.costs thead th {
+  border: 0;
+  color: var(--dim);
+}
+.costs tr:last-child > * {
+  font-weight: 560;
+}
+
+.project-costs .scope {
+  margin: 0 0 0 auto;
+  letter-spacing: normal;
+  font-weight: 400;
+}
+.project-costs .panel {
+  padding: 16px 18px;
+}
+.project-costs .panel > .empty {
+  padding: 12px;
+}
+.project-costs .panel > .muted {
+  margin: 14px 0 0;
+}
+.project-costs dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 40px;
+}
+.project-costs dt {
+  color: var(--dim);
+  font-size: 12px;
+}
+.project-costs dd b {
+  font-size: 18px;
+  font-weight: 560;
+  letter-spacing: -0.4px;
+}
+.project-costs dd small {
+  margin-left: 8px;
+  color: var(--dim);
+  font-size: 12px;
+}
+.cost-parts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px 32px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--stroke);
+}
+.cost-parts h3 {
+  margin-bottom: 6px;
+  color: var(--dim);
+  font-size: 12px;
+  font-weight: 450;
+}
+.cost-parts li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 2px 12px;
+  padding-block: 5px;
+  font-size: 12px;
+}
+.cost-parts li b {
+  font-weight: 500;
+}
+.cost-parts a {
+  display: block;
+  padding: 0;
+  overflow: hidden;
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cost-parts a:hover {
+  background: none;
+  color: var(--accent);
+  text-decoration: underline;
+}
+/* The bars have the same length, so that they compare. */
+.cost-parts .cost-shares li {
+  grid-template-columns: minmax(0, 1fr) 72px;
+}
+.cost-shares li > :is(b, small) {
+  text-align: right;
+}
+.cost-shares small {
+  color: var(--dim);
+  font-size: 12px;
+}
+/* The part that is used, on all that can be. */
+:is(.cost-shares, .quota-windows) li > i {
+  align-self: center;
+  height: 6px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--accent) 14%, var(--card));
+}
+:is(.cost-shares, .quota-windows) li > i > i {
+  display: block;
+  height: 100%;
+  border-radius: 0 3px 3px 0;
+  background: var(--accent);
+}
+@media (max-width: 1100px) {
+  .cost-parts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 670px) {
+  .project-costs .panel {
+    padding: 12px;
+  }
+  .costs :is(th, td) {
+    padding-inline: 4px;
+  }
+  /* A finger needs the room. */
+  .cost-parts a {
+    padding-block: 7px;
+  }
+}

@@ -1,0 +1,135 @@
+import { chatJob } from "../../../shared/chat.ts";
+import { byCost, periodOf, totalOf } from "../../../shared/costs.ts";
+import {
+  type AgentCost,
+  type ProjectCosts,
+  type TaskCosts,
+} from "../../../shared/schema/costs.ts";
+import { isUnknown } from "../../lib/costs.ts";
+import { modelOf, startedBy, talkSize, used, works } from "../data/costs.ts";
+import { type Route } from "../route.ts";
+import { read } from "../state.ts";
+import { projectOf } from "./projects.ts";
+import { withChats } from "./chats.ts";
+
+type Work = (typeof works)[number];
+
+// What the agents on the page used, by launch. A larger task is one with a larger number.
+function launched(): Work[] {
+  const { assignments, workflows } = read();
+  return assignments!.flatMap(
+    ({ agentId, botId, createdAt, profile, projectId, ...more }): Work[] => {
+      const { existingAgentId, provider, requestId, taskId } = more;
+      if (!agentId || !taskId) return [];
+      const model = modelOf[provider];
+      const size =
+        (1 + (Number(taskId.match(/\d+$/)?.[0]) % 4)) *
+        (profile === "auto" ? 1.5 : 0.5);
+      const work = {
+        ...{ projectId, taskId, agentId, botId, model },
+        at: createdAt,
+        started: existingAgentId ? undefined : startedBy[agentId],
+      };
+      const opened = workflows!.runs.some((r) => r.id === requestId && r.pull);
+      return [
+        { ...work, step: profile, cost: used(model, size) },
+        ...(opened
+          ? [{ ...work, step: "publish" as const, cost: used(model, 0.2) }]
+          : []),
+      ];
+    },
+  );
+}
+
+function talks(): Work[] {
+  const { agents, chats } = withChats(read());
+  return agents.flatMap(({ chat, id, updatedAt }): Work[] =>
+    chat
+      ? [
+          {
+            ...{ projectId: chat, agentId: id, step: chatJob },
+            botId: chats!.find((c) => c.agentId === id)?.botId,
+            ...{ at: updatedAt, chat: true, model: modelOf.claude },
+            cost: used(modelOf.claude, talkSize),
+          },
+        ]
+      : [],
+  );
+}
+
+const all = (projectId: string) =>
+  [...launched(), ...works, ...talks()].filter(
+    (w) => w.projectId === projectId,
+  );
+
+// The most expensive first.
+const grouped = (list: Work[], keyOf: (work: Work) => string) =>
+  [...Map.groupBy(list, keyOf)]
+    .map(([key, works]) => ({ key, works, cost: totalOf(works) }))
+    .sort((a, b) => byCost(a.cost, b.cost));
+
+function agentOf(works: Work[]): AgentCost {
+  const [{ agentId, botId }] = works;
+  const models = works.flatMap((w) => w.model ?? []);
+  return {
+    ...{ agentId, botId },
+    steps: [...new Set(works.map((w) => w.step))],
+    models: [...new Set(models)],
+    started: Math.max(...works.map((w) => w.started ?? 0)),
+    cost: works.some((w) => w.cost) ? totalOf(works) : undefined,
+  };
+}
+
+// The tasks that are completed, or that are not listed any more.
+function mergedOf(list: Work[]) {
+  const { tasks } = read();
+  return grouped(
+    list.filter((w) => w.taskId),
+    (w) => w.taskId!,
+  )
+    .filter(({ key }) => !tasks.some((t) => t.id === key && !t.completed))
+    .map(({ key: taskId, works, cost }) => ({
+      ...{ taskId, cost },
+      at: works
+        .map((w) => w.at)
+        .sort()
+        .at(-1)!,
+    }));
+}
+
+export const costs: Route[] = [
+  {
+    method: "GET",
+    path: "/api/costs/task",
+    answer({ query }): TaskCosts {
+      const list = all(projectOf(query.get("project")!).id).filter(
+        (w) => w.taskId === query.get("task"),
+      );
+      return {
+        total: totalOf(list),
+        agents: grouped(list, (w) => w.agentId).map((g) => agentOf(g.works)),
+      };
+    },
+  },
+  {
+    method: "GET",
+    path: "/api/costs/project",
+    answer({ query }): ProjectCosts {
+      const list = all(projectOf(query.get("project")!).id);
+      const spent = list.map((turn) => ({
+        turn,
+        at: turn.at,
+        cost: turn.cost,
+      }));
+      const merged = mergedOf(list);
+      return {
+        periods: ([7, 30] as const).map((days) =>
+          periodOf(days, spent, merged),
+        ),
+        merged: merged
+          .filter(({ cost }) => !isUnknown(cost))
+          .map(({ taskId, cost }) => ({ taskId, cost })),
+      };
+    },
+  },
+];

@@ -18,6 +18,7 @@
 @import "./chat.css";
 @import "./checks.css";
 @import "./conflicts.css";
+@import "./costs.css";
 @import "./designs.css";
 @import "./devices.css";
 @import "./findings.css";
@@ -33,6 +34,7 @@
 @import "./projects.css";
 @import "./publish.css";
 @import "./pulls.css";
+@import "./quotas.css";
 @import "./roadmaps.css";
 @import "./screenshots.css";
 @import "./tasks.css";

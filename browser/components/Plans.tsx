@@ -27,6 +27,7 @@ import {
 } from "../lib/work.ts";
 import { LimitLink, limitName } from "./Limits.tsx";
 import { StepList } from "./NextSteps.tsx";
+import { GoesOn } from "./Quotas.tsx";
 import { Section, Status } from "./ui.tsx";
 
 const kinds: Record<Condition["type"], [label: string, item: string]> = {
@@ -319,7 +320,14 @@ export function PlannedAgents() {
                 {plan.title}
                 <span className="agent-tasks">
                   <span>{planLabel(plan)}</span>
-                  {detail && <span className={tone}>{detail}</span>}
+                  {detail && (
+                    <span className={tone}>
+                      {detail}{" "}
+                      {plan.state.kind === "waiting" && (
+                        <GoesOn queue={plan.state.queue} />
+                      )}
+                    </span>
+                  )}
                 </span>
               </b>
               <ChevronRight />
@@ -377,11 +385,14 @@ export function PlanDetails({
         <p className={tone}>
           {detail}{" "}
           {state.kind === "waiting" && (
-            <LimitLink
-              className="inline-action"
-              queue={state.queue}
-              projectId={request.projectId}
-            />
+            <>
+              <GoesOn queue={state.queue} />
+              <LimitLink
+                className="inline-action"
+                queue={state.queue}
+                projectId={request.projectId}
+              />
+            </>
           )}
         </p>
       )}

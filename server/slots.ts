@@ -3,8 +3,13 @@ import { checkState, lastCheck } from "../shared/final.ts";
 import { justLaunched } from "../shared/launch.ts";
 import { limitsOf, noPlaceFor } from "../shared/limits.ts";
 import { pausedNote } from "../shared/plans.ts";
-import { type Assignment } from "../shared/schema/launch.ts";
+import { overQuota, quotaNote, quotaOf } from "../shared/quotas.ts";
+import {
+  type Assignment,
+  type LaunchRequest,
+} from "../shared/schema/launch.ts";
 import { type Queue } from "../shared/schema/limits.ts";
+import { type AccountRef } from "../shared/schema/quotas.ts";
 import { type OrchestratorId } from "../shared/schema/tools.ts";
 import { type Run } from "../shared/schema/workflows.ts";
 import { reviewersOfRun } from "../shared/workflows.ts";
@@ -43,40 +48,79 @@ export function openingOf(
   };
 }
 
-// How many agents the step of a run still has to start.
-export function toStart(run: Run, projects: Projects) {
+// What says the account of a new agent. Undefined for a message to the agent that wrote the
+// code, which keeps its own.
+type Launcher =
+  | (Pick<LaunchRequest, "account" | "bot" | "orchestrator" | "provider"> & {
+      // The owner asked for it, so no account holds it back.
+      byOwner?: true;
+    })
+  | undefined;
+
+// With the mark of a reviewer that a rule skipped, and that the owner started anyway.
+export const withOwner = <T extends NonNullable<Launcher>>(
+  { late, skipped }: Run,
+  requestId: string,
+  launcher: T,
+): T =>
+  [late, skipped?.anyway].some((ids) => ids?.includes(requestId))
+    ? { ...launcher, byOwner: true }
+    : launcher;
+
+// The agents that the step of a run still has to start.
+export function toStart(run: Run, projects: Projects): Launcher[] {
   const { next, settled = 0, state } = run;
-  if (state.kind !== "waiting") return 0;
+  if (state.kind !== "waiting") return [];
   const missing = ({ requestId }: { requestId: string }) =>
     !projects.assignment(requestId);
   const { open, fix, conflicts } = next;
   switch (state.step) {
     case "code":
-      return 0;
+      return [];
     case "open":
-      return open && !projects.publication(open.requestId) ? 1 : 0;
+      return open && !projects.publication(open.requestId) ? [undefined] : [];
     case "review":
-      return reviewersOfRun(run).filter(missing).length;
+      return reviewersOfRun(run)
+        .filter(missing)
+        .map((r) => withOwner(run, r.requestId, r));
     case "fix":
-      return fix && missing(fix) ? 1 : 0;
+      return fix && missing(fix) ? [launcherOf(fix)] : [];
     case "final": {
       const last = lastCheck(run);
       const at = last && checkState(last);
-      if (at?.kind === "checking") return missing(last!) ? 1 : 0;
-      return at?.kind === "sent" && missing(at) ? 1 : 0;
+      if (at?.kind === "checking")
+        return missing(last!) ? [next.final!.check] : [];
+      return at?.kind === "sent" && missing(at)
+        ? [launcherOf(next.final![at.to] ?? next.final!.author)]
+        : [];
     }
     case "conflicts": {
       // A fix that is not settled goes on.
       const started = (conflicts?.requestIds ?? []).filter((id) =>
         projects.assignment(id),
       );
-      return started.length > settled ? 0 : 1;
+      return started.length > settled ? [] : [launcherOf(conflicts)];
     }
   }
 }
 
-// Why a start has no place now.
-export type Held = { by: NonNullable<Queue["by"]>; note: string };
+// Without a bot, the step is a message to the agent that wrote the code.
+export const launcherOf = (step: Launcher) => (step?.bot ? step : undefined);
+
+// Why a start waits now: for its account, or for a place.
+export type Held = Pick<Queue, "by" | "account"> & { note: string };
+
+// Until when an account that was almost used held back a start.
+export const heldUntil = (
+  {
+    heldUntil,
+    state,
+  }: { heldUntil?: string; state: { kind: string; queue?: Queue } },
+  now: number,
+) =>
+  state.kind === "waiting" && state.queue?.account
+    ? now
+    : Date.parse(heldUntil ?? "") || 0;
 
 // The places of the agents that Ducky starts without a click. The plans and the
 // workflows share them.
@@ -84,9 +128,13 @@ export function createSlots({
   limits,
   plans,
   projects,
+  quotas,
   roadmaps,
   workflows,
-}: Pick<Stores, "limits" | "plans" | "projects" | "roadmaps" | "workflows">) {
+}: Pick<
+  Stores,
+  "limits" | "plans" | "projects" | "quotas" | "roadmaps" | "workflows"
+>) {
   const starts = createStarts({ plans, roadmaps });
   // An unconfirmed start keeps its place until the owner looked at it.
   const isOpen = ({ requestId, workflow }: Assignment) => {
@@ -177,20 +225,68 @@ export function createSlots({
     );
   }
 
+  // The account that can hold back a start of this plan or run. Undefined when nobody
+  // knows it.
+  function accountOf(
+    owner: string,
+    sourceId: string | undefined,
+    launcher: Launcher,
+    catalog: Catalog,
+  ): AccountRef | undefined {
+    if (launcher?.byOwner) return;
+    if (launcher) {
+      const { orchestrator, provider } = launcher;
+      const account =
+        launcher.account ??
+        (sourceId && projects.preferredAccount(sourceId, launcher));
+      return account ? { orchestrator, provider, account } : undefined;
+    }
+    const { agentId, orchestrator, provider } =
+      projects.assignment(owner) ?? {};
+    if (!agentId || !orchestrator || !provider) return;
+    const account =
+      catalog.agents.find((a) => a.id === agentId)?.account ??
+      projects.agentAccount(agentId);
+    return account ? { orchestrator, provider, account } : undefined;
+  }
+
+  // The window that holds back every start with an account now.
+  function createOver() {
+    const known = quotas.get();
+    const { account } = limits.get();
+    return (ref: AccountRef | undefined) =>
+      ref && overQuota(quotaOf(known, ref), account);
+  }
+
   // The plans, the steps of the roadmaps and the runs that waited for a place, the
-  // longest first.
-  function waiting(runs: Run[]) {
+  // longest first. `count` leaves out the starts that still wait for their account.
+  function waiting(
+    runs: Run[],
+    catalog: Catalog,
+    checkouts: ReturnType<typeof checkoutsOf>,
+    over: ReturnType<typeof createOver>,
+  ) {
+    const countOf = (owner: string, projectId: string, starts: Launcher[]) =>
+      starts.filter(
+        (launcher) =>
+          !over(accountOf(owner, checkouts.get(projectId), launcher, catalog)),
+      ).length;
     const planned = starts
       .list()
       .flatMap(({ createdAt, id, request, state }) =>
         state.kind === "waiting" && state.queue && !projects.assignment(id)
-          ? [{ ...state.queue, id, createdAt, count: 1, of: request.projectId }]
+          ? [
+              {
+                ...{ ...state.queue, id, createdAt, of: request.projectId },
+                count: countOf(id, request.projectId, [request]),
+              },
+            ]
           : [],
       );
     const running = runs.flatMap((run) => {
       const { createdAt, dismissed, id, projectId, state } = run;
       if (dismissed || state.kind !== "waiting" || !state.queue) return [];
-      const count = toStart(run, projects);
+      const count = countOf(id, projectId, toStart(run, projects));
       return [{ ...state.queue, id, createdAt, count, of: projectId }];
     });
     // Several can begin to wait at once.
@@ -233,14 +329,27 @@ export function createSlots({
     held(
       catalog: Catalog,
       // Its request, and the plan or the run that it belongs to.
-      { id, owner, sourceId }: { id: string; owner: string; sourceId: string },
+      {
+        id,
+        launcher,
+        owner,
+        sourceId,
+      }: { id: string; launcher: Launcher; owner: string; sourceId: string },
     ): Held | undefined {
       if (plans.paused()) return { by: "switch", note: pausedNote };
+      const over = createOver();
+      const account = accountOf(owner, sourceId, launcher, catalog);
+      const window = over(account);
+      if (account && window)
+        return {
+          account: { ...account, until: window.resetsAt },
+          note: quotaNote(account, window),
+        };
       const checkouts = checkoutsOf();
       // Each read parses every run that is kept.
       const runs = workflows.runs();
       const places = placesOf(catalog, runs, id);
-      const queue = waiting(runs);
+      const queue = waiting(runs, catalog, checkouts, over);
       const own = queue.findIndex((w) => w.id === owner);
       // With its own record, it already passed those that waited longer. Only its tool
       // makes it wait now.
@@ -251,8 +360,10 @@ export function createSlots({
             .slice(0, own < 0 ? undefined : own)
             // One that something else holds back keeps nobody waiting. But it can be
             // ready again at the same check as this one, so it counts until this one
-            // was refused once.
-            .filter((w) => w.by || !queue[own]?.by)
+            // was refused once. One that waited for its account is ready after the reset.
+            .filter(
+              (w) => w.by || (w.account && !over(w.account)) || !queue[own]?.by,
+            )
             .flatMap(({ count, of }) => {
               const place = checkouts.get(of);
               return place ? Array<string>(count).fill(place) : [];

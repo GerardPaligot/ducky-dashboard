@@ -21,10 +21,15 @@ import { ago, commitId, days } from "./basics.ts";
 import { chief, gardener, project, pullOf, source, task } from "./roadmaps.ts";
 
 // The final checks of the plants, where Ducky merges after the answer "Merge".
-const reviewer: Bot = {
+// The account of the reviewer is almost used, as `quotas.ts` says.
+export const reviewer: Bot = {
   ...{ id: crypto.randomUUID(), sourceId: source.id, name: "Beetle" },
   ...{ picture: "bug", kind: "reviewer", instructions: "", comments: true },
-  settings: { orchestrator: "paseo", account: "codex", provider: "codex" },
+  settings: {
+    orchestrator: "paseo",
+    account: "claude-personal",
+    provider: "claude",
+  },
 };
 
 export const bots = [reviewer];

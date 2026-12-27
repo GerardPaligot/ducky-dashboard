@@ -42,7 +42,10 @@ const places = (): Places & { bots: Bot[] } => ({
     bot("Dog", "reviewer"),
     bot("Duck", "chief"),
   ],
-  limits: { running: 3, projects: [{ sourceId: root, reviewers: 4 }] },
+  limits: {
+    ...{ running: 3, account: 90 },
+    projects: [{ sourceId: root, reviewers: 4 }],
+  },
   workflows: {
     saved: [workflow],
     runs: [],
@@ -89,7 +92,7 @@ test("The version stays when only the order of the fields or another place chang
   others.workflows!.merging = [{ sourceId: root, by: "lead", guarded: [] }];
   // Not how many agents work at the same time either.
   others.limits = {
-    running: 9,
+    ...{ running: 9, account: 90 },
     projects: [
       { sourceId: root, reviewers: 4, running: 1 },
       { sourceId: other, reviewers: 1 },

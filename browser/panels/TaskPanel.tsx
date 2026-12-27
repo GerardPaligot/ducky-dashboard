@@ -17,6 +17,7 @@ import { MergeButton } from "../components/Merge.tsx";
 import { Overlaps } from "../components/Overlaps.tsx";
 import { Publish } from "../components/Publish.tsx";
 import { Screenshots } from "../components/Screenshots.tsx";
+import { TaskCosts } from "../components/TaskCosts.tsx";
 import { TaskRelations, TaskState } from "../components/TaskState.tsx";
 import { TaskCleanup } from "../components/TaskCleanup.tsx";
 import {
@@ -218,6 +219,7 @@ function TaskPanel({ project, task }: { project: DuckyProject; task: Task }) {
           <p>{plans.length ? nobodyYet(plans) : "No agents assigned."}</p>
         )}
       </section>
+      <TaskCosts project={project} task={task} />
       <section>
         <h3>
           Pull requests <code>{prs.length}</code>

@@ -74,6 +74,7 @@ export const activityLabels: Record<ActivityKind, string> = {
   "plan-started": "Planned agent started",
   "plan-attention": "Planned agent needs you",
   "project-missing": "Project needs you",
+  "quota-waiting": "Work waits for a subscription",
   "roadmap-attention": "A plan needs you",
   "roadmap-proposed": "Plan to approve",
   "workflow-asks": "The final check asks you",

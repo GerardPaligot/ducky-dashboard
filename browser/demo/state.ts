@@ -8,6 +8,7 @@ import { issues } from "./data/issues.ts";
 import { assignments } from "./data/launches.ts";
 import * as planned from "./data/planned.ts";
 import { plans } from "./data/plans.ts";
+import * as limited from "./data/quotas.ts";
 import { projects, sources } from "./data/projects.ts";
 import { prs } from "./data/pulls.ts";
 import { screenshots } from "./data/screenshots.ts";
@@ -20,7 +21,7 @@ import * as recipes from "./data/workflows.ts";
 
 // What the demo knows, until the page is loaded again.
 let data: Snapshot = {
-  activity: [...activity, ...checked.activity].sort(
+  activity: [...activity, ...checked.activity, ...limited.activity].sort(
     (a, b) => Date.parse(b.at) - Date.parse(a.at),
   ),
   agents: [
@@ -30,6 +31,7 @@ let data: Snapshot = {
     ...planned.agents,
     ...plants.agents,
     ...checked.agents,
+    ...limited.agents,
     ...conversations,
   ],
   assignments: [
@@ -39,6 +41,7 @@ let data: Snapshot = {
     ...planned.assignments,
     ...plants.assignments,
     ...checked.assignments,
+    ...limited.assignments,
   ],
   bots: [
     ...bots,
@@ -54,9 +57,19 @@ let data: Snapshot = {
     ...recipes.limits,
     projects: [...recipes.limits.projects, team.limits],
   },
-  plans: { ...plans!, list: [...plans!.list, ...planned.plans] },
+  plans: {
+    ...plans!,
+    list: [...plans!.list, ...planned.plans, ...limited.plans],
+  },
   projects: [...projects, recipes.project, plants.project],
-  prs: [...prs, ...recipes.prs, ...planned.prs, ...plants.prs, ...checked.prs],
+  prs: [
+    ...prs,
+    ...recipes.prs,
+    ...planned.prs,
+    ...plants.prs,
+    ...checked.prs,
+    ...limited.prs,
+  ],
   roadmaps: plants.roadmaps,
   screenshots,
   sources: [...sources, recipes.source, plants.source],
@@ -68,10 +81,16 @@ let data: Snapshot = {
     ...planned.tasks,
     ...plants.tasks,
     ...checked.tasks,
+    ...limited.tasks,
   ],
   workflows: {
     saved: [...recipes.workflows.saved, checked.workflow, team.workflow],
-    runs: [...recipes.workflows.runs, drawn.run, ...checked.runs],
+    runs: [
+      ...recipes.workflows.runs,
+      drawn.run,
+      ...checked.runs,
+      ...limited.runs,
+    ],
     merging: [checked.merging],
     rules: [...(recipes.workflows.rules ?? []), ...team.rules],
   },

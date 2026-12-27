@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { resourceId } from "./basics.ts";
 import { mostReviewers } from "./launch.ts";
+import { accountRef, quotaLimit } from "./quotas.ts";
 
 export const mostRunning = 20;
 
@@ -24,6 +25,9 @@ export type ProjectLimits = z.infer<typeof projectLimits>;
 
 export const limits = z.object({
   running: macLimit,
+  // From which percentage of its subscription an account holds back what Ducky starts by
+  // itself. It is 90 until the owner changes it.
+  account: quotaLimit.default(90),
   // Only the projects that the owner changed.
   projects: z.array(projectLimits),
 });
@@ -33,6 +37,7 @@ export type Limits = z.infer<typeof limits>;
 // One value at a time, so that two devices do not undo each other.
 export const limitRequest = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("mac"), running: macLimit }),
+  z.strictObject({ type: z.literal("account"), account: quotaLimit }),
   z.strictObject({
     type: z.literal("project"),
     sourceId: resourceId,
@@ -54,6 +59,9 @@ export const queue = z.object({
   // What held it back at the last check: the switch of the planned starts, or a limit.
   // Absent when something else does, and then it holds back no other start.
   by: z.enum(["switch", "mac", "project"]).optional(),
+  // The account that is almost used, when that held it back. Then `by` is absent, because
+  // the starts with another account go on. An older release drops this field.
+  account: accountRef.extend({ until: z.iso.datetime().optional() }).optional(),
 });
 
 export type Queue = z.infer<typeof queue>;

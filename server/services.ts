@@ -1,6 +1,7 @@
 import { type Git } from "./git.ts";
 import { type Orchestrator } from "./orchestrators/index.ts";
 import { type Send } from "./push.ts";
+import { type Records } from "./records.ts";
 import { type FailureLog } from "./sources/problems.ts";
 import { type Sources } from "./sources/index.ts";
 import { openProjects } from "./storage/projects.ts";
@@ -15,6 +16,9 @@ export interface Services extends Sources {
   home: string;
   sendPush: Send;
   failures?: FailureLog;
+  // The files where the providers keep what the agents did. Without it, their cost is
+  // unknown.
+  records?: Records;
   // Shares each refresh between everything that asks. Tests change what the tools
   // answer between two requests, so without it each request reads again.
   shared?: boolean;

@@ -1,0 +1,43 @@
+import "../../testing/setup.ts";
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { addCosts, noCost } from "../../shared/costs.ts";
+import { costText } from "./costs.ts";
+
+const tokens = {
+  input: 200_000,
+  output: 300_000,
+  cacheRead: 11_000_000,
+  cacheWrite: 700_000,
+};
+
+test("a cost has its amount and all its tokens", () => {
+  assert.deepEqual(costText({ tokens, amount: 12.345 }), {
+    main: "$12.35",
+    more: "12.2M tokens",
+  });
+  assert.equal(costText({ tokens, amount: 0.004 }).main, "Under $0.01");
+});
+
+test("a cost without a known price shows its tokens and no amount", () => {
+  assert.deepEqual(costText({ tokens, partial: true }), {
+    main: "12.2M tokens",
+    more: "No known price",
+  });
+});
+
+test("a cost that lacks a part says so", () => {
+  assert.match(
+    costText({ tokens, amount: 3, partial: true }).more!,
+    /Not complete/,
+  );
+});
+
+test("what nobody could read is unknown, and never 0", () => {
+  assert.deepEqual(costText(), { main: "Unknown" });
+  assert.deepEqual(costText(addCosts([undefined, undefined])), {
+    main: "Unknown",
+  });
+  // An agent that did nothing yet is known.
+  assert.equal(costText(noCost).main, "$0.00");
+});

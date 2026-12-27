@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { accountFor } from "../../shared/launch.ts";
 import { accountChoices } from "../../shared/schema/accounts.ts";
+import { type AccountRef } from "../../shared/schema/quotas.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { teamId } from "../../shared/schema/team.ts";
 import {
@@ -224,11 +225,15 @@ export function AccountField({
   );
 }
 
-export function AgentAccount({ agent }: { agent: Agent }) {
-  const { orchestrator, account } = agent;
-  const { data: provider } = knownProvider.safeParse(
-    agent.provider.split("/")[0].toLowerCase(),
-  );
+// The name of an account, or why there is none. Only this address gives it.
+export function useAccountName({
+  orchestrator,
+  provider,
+  account,
+}: Partial<AccountRef> & Pick<AccountRef, "orchestrator">): {
+  name?: string;
+  problem?: string;
+} {
   const known = !!provider && !!account;
   const query = useQuery({
     enabled: known,
@@ -237,11 +242,22 @@ export function AgentAccount({ agent }: { agent: Agent }) {
     retry: false,
     queryFn: ({ signal }) => readAccounts(orchestrator, provider!, signal),
   });
-  if (!known) return <>Account unknown</>;
-  if (query.isPending) return <>Loading account…</>;
-  if (query.isError) return <>Account name unavailable</>;
+  if (!known) return { problem: "Account unknown" };
+  if (query.isPending) return { problem: "Loading account…" };
+  if (query.isError) return { problem: "Account name unavailable" };
   const name = query.data.accounts.find((a) => a.id === account)?.name;
-  if (!name) return <>Account removed from {orchestratorNames[orchestrator]}</>;
+  return name
+    ? { name }
+    : { problem: "Account removed from " + orchestratorNames[orchestrator] };
+}
+
+export function AgentAccount({ agent }: { agent: Agent }) {
+  const { orchestrator, account } = agent;
+  const { data: provider } = knownProvider.safeParse(
+    agent.provider.split("/")[0].toLowerCase(),
+  );
+  const { name, problem } = useAccountName({ orchestrator, provider, account });
+  if (!name) return <>{problem}</>;
   return (
     <>
       Account · {name}

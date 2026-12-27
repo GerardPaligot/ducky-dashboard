@@ -36,7 +36,7 @@ import {
 import { needsOwner, withoutLeft } from "../shared/roadmaps.ts";
 import { readOthers, type Seen as Others } from "./others.ts";
 import { type Projects, type Services } from "./services.ts";
-import { silent, type Held, type Slots } from "./slots.ts";
+import { heldUntil, silent, type Held, type Slots } from "./slots.ts";
 import { RestrictedTask, UnknownAsanaSource } from "./sources/asana.ts";
 import { atMost } from "./sources/cache.ts";
 import { IssueProblem } from "./sources/github-issues.ts";
@@ -58,11 +58,11 @@ const stop = (reason: string): Verdict => ({ kind: "stopped", reason });
 type Seen = Others & { catalog: Catalog };
 
 // Ready but for a place. It keeps its rank until it starts.
-const queue = ({ state }: Start, { by, note }: Held): Verdict => {
+const queue = ({ state }: Start, { account, by, note }: Held): Verdict => {
   const since =
     (state.kind === "waiting" && state.queue?.since) ||
     new Date().toISOString();
-  return { kind: "waiting", note, queue: { since, by } };
+  return { kind: "waiting", note, queue: { since, by, account } };
 };
 
 // Something else can hold back a start that waited for a place. It then holds back no
@@ -75,6 +75,24 @@ const ranked = ({ state }: Start, next: PlanState): PlanState =>
   state.queue
     ? { ...next, queue: { since: state.queue.since } }
     : next;
+
+const heldOf = ({ state }: Start) => ({
+  state,
+  heldUntil: state.kind === "waiting" ? state.heldUntil : undefined,
+});
+
+// Keeps until when its account held it back, whatever holds it back now. A plan that asks
+// can wait again.
+function withHold(plan: Start, next: PlanState): PlanState {
+  if (
+    next.kind === "unconfirmed" ||
+    (next.kind === "stopped" && !next.asks) ||
+    (next.kind === "waiting" && next.queue?.account)
+  )
+    return next;
+  const until = heldUntil(heldOf(plan), Date.now());
+  return until ? { ...next, heldUntil: new Date(until).toISOString() } : next;
+}
 
 const unchecked = (name: string) => wait(`Ducky cannot check ${name}.`);
 
@@ -468,7 +486,9 @@ export function createPlanner(
     catalog: Catalog,
   ): Promise<{ verdict: Verdict; project?: DuckyProject }> {
     const { afterOthers, condition, createdAt, idleSince = createdAt } = plan;
-    if (Date.now() - Date.parse(idleSince) > planDays * 86_400_000)
+    const now = Date.now();
+    const since = Math.max(Date.parse(idleSince), heldUntil(heldOf(plan), now));
+    if (now - since > planDays * 86_400_000)
       return { verdict: stop(`${planDays} days have passed.`) };
     // Somebody can be on its task where Ducky cannot look now.
     const sure = (verdict: Verdict) =>
@@ -510,7 +530,9 @@ export function createPlanner(
     const early = await checkPlan(plan, first);
     if (early.verdict.kind !== "ready" || !early.project) return early.verdict;
     const { sourceId } = early.project;
-    const place = { id: plan.id, owner: plan.id, sourceId };
+    const place = {
+      ...{ id: plan.id, launcher: plan.request, owner: plan.id, sourceId },
+    };
     const held = slots.held(first, place);
     if (held) return queue(plan, held);
     // This one can wait for hours, so it does not get the default branch and the tasks
@@ -753,7 +775,10 @@ export function createPlanner(
       return failure(404, "This plan was cancelled or already started.");
     const { afterOthers, state } = plan;
     if (state.kind === "stopped" && state.asks)
-      plans.wait(id, { kind: "waiting", note: state.reason });
+      plans.wait(id, {
+        ...{ kind: "waiting", note: state.reason },
+        heldUntil: state.heldUntil,
+      });
     // A second click finds the plan as the first one left it.
     else if (!afterOthers || state.kind !== "waiting")
       return failure(409, "This plan does not ask for a choice any more.");
@@ -774,7 +799,7 @@ export function createPlanner(
             if (!plan || settle(plan) || plan.state.kind !== "waiting") return;
             const verdict = await advance(plan, catalog);
             if (!verdict || verdict.kind === "ready") return;
-            const next = ranked(plan, verdict);
+            const next = withHold(plan, ranked(plan, verdict));
             // Each write of a step writes its whole plan again.
             if (JSON.stringify(next) !== JSON.stringify(plan.state))
               starts.setState(id, next);

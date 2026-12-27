@@ -14,13 +14,14 @@ import {
   useDesignStep,
 } from "./DesignStep.tsx";
 import { useExistingAgent } from "./ExistingAgent.tsx";
-import { LaunchDetails, useWorktree } from "./LaunchDetails.tsx";
+import { ChosenAccount, LaunchDetails, useWorktree } from "./LaunchDetails.tsx";
 import { LaunchNotes } from "./LaunchNotes.tsx";
 import { LaunchTitle } from "./LaunchTitle.tsx";
 import { useNextSteps } from "./NextSteps.tsx";
 import { firstOrchestrator } from "./OrchestratorSelect.tsx";
 import { useSchedule } from "./Plans.tsx";
 import { LongPrompts, Prompts, promptsOf } from "./Prompts.tsx";
+import { type UsedAccount } from "./Quotas.tsx";
 import { RunDefaults, startOfRun } from "./RunDefaults.tsx";
 import { AlreadyPlanned, AlreadyThere } from "./TaskPlans.tsx";
 import { RelatedOption } from "./TaskState.tsx";
@@ -469,6 +470,25 @@ export function NewAgent(props: AgentProps) {
   // Who gets the work, if it has a name.
   const mate = design.on ? design.name : reuse ? existing.name : chosen.name;
   const later = schedule.planning || plan;
+  // The accounts that the start uses. Ducky does not know the one of every agent.
+  const accounts: UsedAccount[] = agent
+    ? agent.account
+      ? [
+          {
+            name: "The account of this agent",
+            ref: { ...agent, account: agent.account },
+          },
+        ]
+      : []
+    : [...(design.on ? [design.designer.choice] : []), choice].flatMap(
+        ({ accounts: { account, orchestrator, provider } }) =>
+          account
+            ? {
+                name: account.name,
+                ref: { orchestrator, provider, account: account.id },
+              }
+            : [],
+      );
   const author = {
     name: chosen.name ?? "The agent",
     picture: (chosen.live ?? picked)?.picture,
@@ -578,6 +598,8 @@ export function NewAgent(props: AgentProps) {
           goOn={plan && !sourcePR ? () => setNumber(undefined) : undefined}
           fork={!!fork}
           shared={!!challenge || (!!worktree.id && !worktree.checking)}
+          accounts={accounts}
+          later={schedule.planning}
         />
         {clash && (
           <p role="alert" className="waiting">
@@ -635,6 +657,7 @@ export function NewAgent(props: AgentProps) {
                 <AgentFields
                   choice={run}
                   setTool={(tool) => run.fill(startOfRun(plainUse, tool), true)}
+                  use={<ChosenAccount choice={run} />}
                 />
                 <RunDefaults use={plainUse} choice={run} />
               </>

@@ -9,6 +9,7 @@ const other = "/other";
 
 const limits = (running: Limits["running"], own?: number): Limits => ({
   running,
+  account: 90,
   projects: own ? [{ sourceId: app, running: own, reviewers: 6 }] : [],
 });
 
@@ -17,7 +18,7 @@ test("The first values are three agents and six reviewers, also after a change o
   const one = withLimit(undefined, {
     ...{ type: "project", sourceId: app, running: 2 },
   });
-  assert.equal(one.running, 3);
+  assert.deepEqual([one.running, one.account], [3, 90]);
   assert.deepEqual(limitsOf(one, app), {
     ...{ sourceId: app, running: 2, reviewers: 6 },
   });

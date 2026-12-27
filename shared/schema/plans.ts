@@ -21,6 +21,9 @@ export const planState = z.discriminatedUnion("kind", [
     note: text.optional(),
     // Present once only a place is missing.
     queue: queue.optional(),
+    // Until when an account that is almost used held it back. That time does not count in
+    // the 14 days.
+    heldUntil: z.iso.datetime().optional(),
   }),
   // It needs the owner. Nothing was started. With `asks`, somebody is on its task, and
   // the owner chooses.
@@ -28,6 +31,8 @@ export const planState = z.discriminatedUnion("kind", [
     kind: z.literal("stopped"),
     reason: text,
     asks: z.literal(true).optional(),
+    // As above, for when the owner chooses to wait.
+    heldUntil: z.iso.datetime().optional(),
   }),
   // An agent may have started, so it must never start again.
   z.object({ kind: z.literal("unconfirmed"), reason: text }),

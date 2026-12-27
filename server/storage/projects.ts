@@ -269,6 +269,11 @@ export function openProjects(path: string) {
           db.prepare(`DELETE FROM ${table} WHERE requestId=?`).run(requestId);
       });
     },
+    allPublications: (): Publication[] =>
+      db
+        .prepare("SELECT record FROM publications ORDER BY rowid")
+        .all()
+        .map(toPublication),
     // The latest request of each agent.
     lastPublications(): Publication[] {
       return db
