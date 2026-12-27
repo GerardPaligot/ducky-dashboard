@@ -122,7 +122,7 @@ export function createSlots({
   const started = () => projects.unattended().filter((a) => !a.existingAgentId);
 
   // The plans and the runs that waited for a place, the longest first.
-  function waiting() {
+  function waiting(runs: Run[]) {
     const planned = plans
       .list()
       .flatMap(({ createdAt, id, request, state }) =>
@@ -130,7 +130,7 @@ export function createSlots({
           ? [{ ...state.queue, id, createdAt, count: 1, of: request.projectId }]
           : [],
       );
-    const running = workflows.runs().flatMap((run) => {
+    const running = runs.flatMap((run) => {
       const { createdAt, dismissed, id, projectId, state } = run;
       if (dismissed || state.kind !== "waiting" || !state.queue) return [];
       const count = toStart(run, projects);
@@ -169,9 +169,11 @@ export function createSlots({
       const checkouts = new Map(
         projects.all().map((project) => [project.id, project.sourceId]),
       );
+      // Each read parses every run that is kept.
+      const runs = workflows.runs();
       const taken = [
         ...projects.unattended(),
-        ...workflows.runs().flatMap((run) => openingOf(run, projects) ?? []),
+        ...runs.flatMap((run) => openingOf(run, projects) ?? []),
       ].filter((a) => a.requestId !== id && takesPlace(a, catalog));
       // One agent can have several messages.
       const places = new Map(
@@ -180,7 +182,7 @@ export function createSlots({
           checkouts.get(a.projectId),
         ]),
       );
-      const queue = waiting();
+      const queue = waiting(runs);
       const own = queue.findIndex((w) => w.id === owner);
       // With its own record, it already passed those that waited longer. Only its tool
       // makes it wait now.

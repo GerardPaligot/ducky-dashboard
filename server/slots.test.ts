@@ -6,11 +6,18 @@ import { type ApprovedLaunch } from "../shared/schema/launch.ts";
 import { type LimitRequest } from "../shared/schema/limits.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type OrchestratorId } from "../shared/schema/tools.ts";
-import { automatic, world, type World } from "./workflows.fixture.ts";
+import {
+  automatic,
+  review,
+  thread,
+  uuid,
+  world,
+  type World,
+} from "./workflows.fixture.ts";
 
 // Two projects. The workflow of the first one asks for the pull request.
-async function start(t: TestContext, tool?: OrchestratorId) {
-  const w = await world(t, automatic, tool);
+async function start(t: TestContext, tool?: OrchestratorId, more = {}) {
+  const w = await world(t, { ...automatic, ...more }, tool);
   return { w, app: w.project, other: await w.addProject() };
 }
 
@@ -205,6 +212,66 @@ for (const tool of ["paseo", "orca"] as const)
     assert.equal(begun(), 3);
     await finish(w, third);
     assert.ok(isStarted(w, fourth));
+  });
+
+test("A workflow keeps a place for each reviewer that waits", async (t) => {
+  const { w, app, other } = await start(t);
+  await w.hire(2);
+  await w.limit(mac(2));
+  const busy = await working(w, app, 2);
+  const older = await w.launch(w.approved());
+  w.write(older);
+  w.openPull(older);
+  await w.observe();
+  assert.equal((await waitOf(w, older)).queue!.by, "mac");
+  const younger = await plan(w, other, "younger");
+  await ready(w, "younger");
+  for (const { requestId } of busy) w.end(w.agent(requestId));
+  await w.observe();
+  for (const reviewer of older.workflow!.review!)
+    assert.ok(isStarted(w, reviewer));
+  assert.ok(!isStarted(w, younger));
+});
+
+// The bots of the last steps, each with what makes it start after the review.
+const lastSteps = {
+  fix: {
+    settings: { fix: uuid(3) },
+    happen: (w: World) => void w.state.threads.push(thread(501)),
+  },
+  conflicts: {
+    settings: { fix: undefined, conflicts: uuid(4) },
+    happen: (w: World) => w.pull({ conflicts: true }),
+  },
+};
+
+for (const [step, { settings, happen }] of Object.entries(lastSteps))
+  test(`A workflow that waits at its step ${step} goes before a younger start`, async (t) => {
+    const { w, app, other } = await start(t, "paseo", settings);
+    const [busy] = await working(w, app, 1);
+    const older = await w.launch(w.approved());
+    w.write(older);
+    w.openPull(older, {
+      ...{ conflicts: false, baseRefOid: "c".repeat(40) },
+      ...{ intoDefault: true, mine: true },
+    });
+    w.state.listed = true;
+    await w.observe();
+    await w.limit(mac(1));
+    w.end(review(older));
+    w.pass(3);
+    if (step === "conflicts") await w.observe();
+    happen(w);
+    await w.observe();
+    const state = await waitOf(w, older);
+    assert.ok("step" in state && state.step === step);
+    assert.equal(state.queue!.by, "mac");
+    const younger = await plan(w, other, "younger");
+    await ready(w, "younger");
+    const before = w.state.started.length;
+    await finish(w, busy);
+    assert.equal(w.state.started.length, before + 1);
+    assert.ok(!isStarted(w, younger));
   });
 
 test("A start with a free place says that another one waited longer", async (t) => {
