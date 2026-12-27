@@ -1,6 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import { chat } from "../../shared/schema/chats.ts";
+import { transaction } from "./transaction.ts";
 
 const savedChat = chat.omit({ state: true }).extend({
   // Null for one that Ducky started. The launch with the same ID has both.
@@ -28,16 +29,6 @@ export function openChats(path: string) {
       id TEXT PRIMARY KEY, botId TEXT NOT NULL
     ) STRICT;
   `);
-  function transaction(write: () => void) {
-    db.exec("BEGIN IMMEDIATE");
-    try {
-      write();
-      db.exec("COMMIT");
-    } catch (error) {
-      db.exec("ROLLBACK");
-      throw error;
-    }
-  }
   const drop = (id: string) => {
     for (const table of ["chats", "moreChats", "chatBots"])
       db.prepare(`DELETE FROM ${table} WHERE id=?`).run(id);
@@ -51,7 +42,7 @@ export function openChats(path: string) {
       DELETE FROM moreChats WHERE id IN (SELECT id FROM chats);
     `);
   // An older version can have removed the one in `chats`.
-  transaction(fill);
+  transaction(db, fill);
   return {
     // Those that an older version knows come first.
     list: (): SavedChat[] =>
@@ -68,7 +59,7 @@ export function openChats(path: string) {
       { projectId, id, botId, orchestrator, agentId }: SavedChat,
       replaces?: string,
     ) {
-      transaction(() => {
+      transaction(db, () => {
         if (replaces) drop(replaces);
         const taken = db
           .prepare("SELECT 1 FROM chats WHERE projectId=?")
@@ -81,7 +72,7 @@ export function openChats(path: string) {
       });
     },
     remove(id: string) {
-      transaction(() => {
+      transaction(db, () => {
         drop(id);
         fill();
       });

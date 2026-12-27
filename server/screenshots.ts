@@ -53,7 +53,8 @@ type Files = {
 } & Partial<Record<Side, string>>;
 
 // The names of the files say what each one is. The order of the numbers is the one of the
-// agent, the most important first.
+// agent, the most important first. Both images of a pair should have the same number. If
+// each has its own, the title and the size say which ones are together.
 export function pairsOf(names: string[]) {
   const pairs = new Map<string, Files>();
   const others: string[] = [];
@@ -73,10 +74,19 @@ export function pairsOf(names: string[]) {
     pairs.set(key, pair);
   }
   // The names are in their order already, and a sort keeps it for the same number.
-  return {
-    pairs: [...pairs.values()].sort((a, b) => a.order - b.order),
-    others,
-  };
+  const sorted = [...pairs.values()].sort((a, b) => a.order - b.order);
+  const joined: Files[] = [];
+  for (const pair of sorted) {
+    const half = joined.find(
+      (p) =>
+        p.title === pair.title &&
+        p.size === pair.size &&
+        sides.every((side) => !p[side] !== !pair[side]),
+    );
+    if (half) Object.assign(half, { ...pair, order: half.order });
+    else joined.push(pair);
+  }
+  return { pairs: joined, others };
 }
 
 const wrongs: Record<Wrong, string> = {

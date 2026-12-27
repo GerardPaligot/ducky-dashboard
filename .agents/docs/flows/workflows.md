@@ -57,7 +57,7 @@ A workflow can end with a check by a teammate of the kind `chief`. It is another
 
 - `launch` calls `fill` just before the start. It makes a random key and writes it only in the prompt that the agent gets. The table `checkKeys` has its hash. Neither the key nor the reason of a check is in the launch record or a log. Each try of a start makes a new key.
 - It opens only `GET` and `POST /api/check`, and the [images](screenshots.md) of its own pull request at `GET /api/check/screenshots/:id`, on this Mac. `GET` gives the task, or the goal of a repair, the pull request, CI, the open comments, the addresses of the images, the reviewed commit and the earlier answers. `POST` takes one answer about the commit of the check. The same answer again is a success, and another one is refused.
-- It ends with the answer, with the agent, with a newer check, and when the run stops. `server/verdicts.ts` decides it at each request.
+- It ends with the answer, with the agent, with a newer check, and when the run stops. `server/verdicts.ts` decides it at each request. Only for an image, an agent that ended counts as working for a minute at most.
 - It cannot merge, start or stop anything. The answer "Merge" is only one of the conditions of a merge.
 - **Known limit.** As for the key of a lead, it is not a sandbox. The agent runs with the rights of the owner, and only its prompt forbids the rest.
 

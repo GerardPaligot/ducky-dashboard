@@ -1,7 +1,9 @@
+import { basename } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import { screenshots } from "../../shared/schema/screenshots.ts";
 import { type Image } from "../images.ts";
+import { transaction } from "./transaction.ts";
 
 // The images of each pull request. They are in a file of their own, because the main
 // database is copied each day and before each release.
@@ -37,8 +39,30 @@ const content = z.object({
   url: z.string(),
 });
 
-export function openScreenshots(dbPath?: string) {
-  const db = new DatabaseSync(dbPath ? fileFor(dbPath) : ":memory:");
+function open(path: string) {
+  const db = new DatabaseSync(path);
+  try {
+    prepare(db);
+    return db;
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+}
+
+// Ducky must also start with a file that is damaged. The images are then only in memory.
+function openOrDoWithout(path: string): { db: DatabaseSync; problem?: string } {
+  try {
+    return { db: open(path) };
+  } catch {
+    return {
+      db: open(":memory:"),
+      problem: `Ducky cannot open ${basename(path)}, so images of earlier tests are missing. Move this file away, then restart Ducky.`,
+    };
+  }
+}
+
+const prepare = (db: DatabaseSync) =>
   // The file gets smaller when images go. It only works before the first table.
   db.exec(`
     PRAGMA auto_vacuum = FULL;
@@ -52,21 +76,18 @@ export function openScreenshots(dbPath?: string) {
     ) STRICT;
     CREATE INDEX IF NOT EXISTS imagesOf ON images (url);
   `);
-  function transaction(write: () => void) {
-    db.exec("BEGIN IMMEDIATE");
-    try {
-      write();
-      db.exec("COMMIT");
-    } catch (error) {
-      db.exec("ROLLBACK");
-      throw error;
-    }
-  }
+
+export function openScreenshots(dbPath?: string) {
+  const { db, problem } = openOrDoWithout(
+    dbPath ? fileFor(dbPath) : ":memory:",
+  );
   function clear(url: string) {
     db.prepare("DELETE FROM images WHERE url=?").run(url);
     db.prepare("DELETE FROM screenshots WHERE url=?").run(url);
   }
   return {
+    // Why the images are not stored, for the owner.
+    problem,
     all: (): Stored[] =>
       db
         .prepare("SELECT * FROM screenshots ORDER BY url")
@@ -84,7 +105,7 @@ export function openScreenshots(dbPath?: string) {
       images: Map<string, Kept> = new Map(),
     ) {
       const url = record.url.toLowerCase();
-      transaction(() => {
+      transaction(db, () => {
         clear(url);
         db.prepare("INSERT INTO screenshots VALUES (?,?,?,?)").run(
           ...[url, requestId, version, JSON.stringify(record)],
@@ -111,7 +132,7 @@ export function openScreenshots(dbPath?: string) {
         .get(id);
       return row && content.parse(row);
     },
-    remove: (url: string) => transaction(() => clear(url.toLowerCase())),
+    remove: (url: string) => transaction(db, () => clear(url.toLowerCase())),
     close: () => db.close(),
   };
 }

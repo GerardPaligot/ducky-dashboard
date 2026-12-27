@@ -14,6 +14,7 @@ import { profiles } from "../../shared/schema/profiles.ts";
 import { copyDatabase } from "./backups.ts";
 import { raiseFormat, withKinds } from "./format.ts";
 import { giveKinds } from "./kinds.ts";
+import { transaction } from "./transaction.ts";
 
 // The bots of each project, and what a new one starts with.
 export function openBots(path: string) {
@@ -28,18 +29,8 @@ export function openBots(path: string) {
       PRIMARY KEY (sourceId, job, side)
     ) STRICT;
   `);
-  function transaction(write: () => void) {
-    db.exec("BEGIN IMMEDIATE");
-    try {
-      write();
-      db.exec("COMMIT");
-    } catch (error) {
-      db.exec("ROLLBACK");
-      throw error;
-    }
-  }
-  adoptConfigurations(db, path, transaction);
-  giveKinds(db, path, transaction);
+  adoptConfigurations(db, path);
+  giveKinds(db, path);
   const list = (): Bot[] =>
     db
       .prepare("SELECT record FROM bots ORDER BY rowid")
@@ -76,7 +67,7 @@ export function openBots(path: string) {
           return { bot: value, reason: "gone" };
         if (namesake(next, value)) return { bot: value, reason: "name" };
       }
-      transaction(() => {
+      transaction(db, () => {
         // An older release cannot list any bot once one has a kind.
         raiseFormat(db, withKinds.format);
         next.filter((b) => saved.some((s) => s.id === b.id)).forEach(write);
@@ -84,7 +75,7 @@ export function openBots(path: string) {
     },
     // The owner looked at these after the update that gave each one a kind.
     keep(request: Pick<KeepRequest, "ids" | "question">) {
-      transaction(() => keptBots(list(), request).forEach(write));
+      transaction(db, () => keptBots(list(), request).forEach(write));
     },
     remove(id: string) {
       const known = list().find((b) => b.id === id);
@@ -98,11 +89,7 @@ export type Bots = ReturnType<typeof openBots>;
 
 // Older versions saved how to start each profile of a project. "all" was for those
 // that had no choices of their own.
-function adoptConfigurations(
-  db: DatabaseSync,
-  path: string,
-  transaction: (write: () => void) => void,
-) {
+function adoptConfigurations(db: DatabaseSync, path: string) {
   if (
     !db
       .prepare("SELECT 1 FROM sqlite_master WHERE name = 'configurations'")
@@ -123,7 +110,7 @@ function adoptConfigurations(
   const copy = path + ".before-bots";
   if (rows.length && path !== ":memory:" && !existsSync(copy))
     copyDatabase(db, copy);
-  transaction(() => {
+  transaction(db, () => {
     const add = db.prepare(
       "INSERT OR REPLACE INTO botSuggestions VALUES (?,?,?,?)",
     );

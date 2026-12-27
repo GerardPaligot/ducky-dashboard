@@ -6,6 +6,7 @@ import {
   existsSync,
   lutimesSync,
   mkdirSync,
+  readFileSync,
   rmSync,
   symlinkSync,
   utimesSync,
@@ -205,6 +206,35 @@ test("The images of an earlier test in the same worktree are not those of the ne
   assert.deepEqual(await shown(w), []);
 });
 
+test("Both images of a pair are together, also when each has its own number", async (t) => {
+  const w = await open(t);
+  const files = ["home", "list", "new", "end", "plan", "last"].flatMap(
+    (name, i) => [
+      [`${2 * i + 1}-${name}-wide-before.png`, png(i + 1, 1)],
+      [`${2 * i + 2}-${name}-wide-after.png`, png(i + 1, 2)],
+    ],
+  );
+  // Two screens with the same name stay apart.
+  await tested(w, {
+    ...Object.fromEntries(files.slice(0, 8)),
+    ...pair(20, "same"),
+    ...pair(21, "same"),
+  });
+  const [{ note, pairs }] = await shown(w);
+  assert.equal(note, undefined);
+  assert.deepEqual(
+    pairs.map((p) => [p.title, p.before?.width, p.after?.width, p.missing]),
+    [
+      ["Home", 1, 1, undefined],
+      ["List", 2, 2, undefined],
+      ["New", 3, 3, undefined],
+      ["End", 4, 4, undefined],
+      ["Same", 20, 20, undefined],
+      ["Same", 21, 21, undefined],
+    ],
+  );
+});
+
 test("Only the first six pairs are kept", async (t) => {
   const w = await open(t);
   await tested(
@@ -332,10 +362,32 @@ test("The page works without the store of the images", async (t) => {
     assert.equal(prs.length, 1);
     assert.equal(screenshots?.length, 1, "the images are read again");
   }
+  assert.equal((await w.read()).errors.screenshots, undefined);
   db.exec("DROP TABLE screenshots");
-  const { prs, screenshots } = await w.read();
+  const { errors, prs, screenshots } = await w.read();
   assert.equal(prs.length, 1);
   assert.deepEqual(screenshots ?? [], []);
+  // A failure does not look like a change that nobody sees.
+  assert.match(errors.screenshots!, /could not read the images/);
+});
+
+test("Ducky starts with a damaged file of images, and says so", async (t) => {
+  const w = await open(t);
+  await tested(w, pair(1));
+  assert.equal((await shown(w)).length, 1);
+  await w.restart(() => {
+    for (const end of ["-wal", "-shm", "-journal"])
+      rmSync(storeOf(w) + end, { force: true });
+    writeFileSync(storeOf(w), "This is no database.".repeat(500));
+  });
+  const { errors, prs, screenshots } = await w.read();
+  assert.equal(prs.length, 1);
+  assert.match(errors.screenshots!, /projects-screenshots|cannot open/);
+  // Those of a worktree that is still there are read again.
+  const { src } = screenshots![0].pairs[0].before!;
+  assert.equal((await load(w, src)).status, 200);
+  // Ducky leaves the file as it is.
+  assert.match(readFileSync(storeOf(w), "utf8"), /^This is no database/);
 });
 
 test("The images of a repository that no project has go after 30 days", async (t) => {
@@ -431,4 +483,36 @@ test("A final check can see the images of its pull request, and no others", asyn
   assert.equal((await get(unknown)).status, 404);
   await w.post("workflows", { type: "stop", id: (await w.run()).id });
   assert.equal((await get(after)).status, 401);
+});
+
+test("A check with many images asks the agent tools once", async (t) => {
+  const w = await checking(t);
+  w.state.listed = true;
+  await tested(w, { ...pair(1), ...pair(2) });
+  await shown(w);
+  const key = keyOf(checkers(w).at(-1)!.prompt);
+  let asked = 0;
+  for (const tool of w.services.orchestrators) {
+    const { inventory } = tool;
+    t.mock.method(tool, "inventory", (...given: []) => {
+      asked++;
+      return inventory.apply(tool, given);
+    });
+  }
+  const { body } = await ask(w);
+  const tools = w.services.orchestrators.length;
+  assert.equal(asked, tools);
+  const get = (address: string) =>
+    fetch(address, { headers: { authorization: "Bearer " + key } });
+  const all = body.screenshots.pairs.flatMap(
+    (p: { before: string; after: string }) => [p.before, p.after],
+  );
+  for (const image of await Promise.all(all.map(get)))
+    assert.equal(image.status, 200);
+  assert.equal(asked, tools);
+  // Its agent ends without an answer, so the key soon opens nothing.
+  w.end(w.agent(checkers(w).at(-1)!.requestId));
+  w.pass(2);
+  assert.equal((await get(all[0])).status, 401);
+  assert.equal(asked, 2 * tools);
 });

@@ -1,6 +1,6 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { ChevronLeft, ChevronRight, Images, X } from "lucide-react";
-import { useRef, useState, type Ref } from "react";
+import { useRef, useState } from "react";
 import { repositoryOf } from "../../shared/links.ts";
 import {
   type Screenshots as Group,
@@ -66,99 +66,25 @@ const Outdated = () => (
 
 type Place = { index: number; side: Side };
 
-// What the viewer says about an image, and the way to the others.
-function FullSize({
+// An image in full size and the way to the others, on top of the panel, which stays as it
+// is.
+function Viewer({
   group: { commit, outdated, pairs },
-  place,
+  place: { index, side },
   move,
-  area,
 }: {
   group: Group;
   place: Place;
-  move: (place: Place) => void;
-  area: Ref<HTMLDivElement>;
+  move: (place?: Place) => void;
 }) {
-  const { index, side } = place;
+  const area = useRef<HTMLDivElement>(null);
   const pair = pairs[index];
   const image = pair[side];
   const step = (by: number) =>
     move({ side, index: (index + by + pairs.length) % pairs.length });
   return (
-    <>
-      <Dialog.Close className="close" aria-label="Close">
-        <X />
-      </Dialog.Close>
-      <div aria-live="polite" aria-atomic="true">
-        <Dialog.Title>{pair.title}</Dialog.Title>
-        <Dialog.Description className="muted">
-          <b>{sideNames[side]}</b> · {sizes[pair.size].label}
-          {image && ` · ${image.width} × ${image.height}`} · Commit{" "}
-          <code>{commit.slice(0, 7)}</code>
-        </Dialog.Description>
-        {outdated && <Outdated />}
-      </div>
-      {/* Another side keeps the place in the image, and another pair starts at its top. */}
-      <div
-        className="screenshot-full"
-        key={index}
-        ref={area}
-        role="group"
-        aria-label="Image in full size"
-        tabIndex={0}
-      >
-        <Picture key={image?.src ?? side} pair={pair} side={side} full />
-      </div>
-      <div className="screenshot-bar">
-        {sides.map((s) => (
-          <button
-            className="secondary"
-            key={s}
-            aria-pressed={s === side}
-            onClick={() => move({ index, side: s })}
-          >
-            {sideNames[s]}
-          </button>
-        ))}
-        {pairs.length > 1 && (
-          <>
-            <button
-              className="secondary ml-auto"
-              aria-label="Previous pair"
-              onClick={() => step(-1)}
-            >
-              <ChevronLeft />
-            </button>
-            <span>
-              {index + 1} of {pairs.length}
-            </span>
-            <button
-              className="secondary"
-              aria-label="Next pair"
-              onClick={() => step(1)}
-            >
-              <ChevronRight />
-            </button>
-          </>
-        )}
-      </div>
-    </>
-  );
-}
-
-// An image in full size, on top of the panel, which stays as it is.
-function Viewer({
-  group,
-  place,
-  move,
-}: {
-  group: Group;
-  place?: Place;
-  move: (place?: Place) => void;
-}) {
-  const area = useRef<HTMLDivElement>(null);
-  return (
     <Dialog.Root
-      open={!!place}
+      open
       onOpenChange={(open) => {
         if (!open) move();
       }}
@@ -170,36 +96,92 @@ function Viewer({
           initialFocus={area}
           onKeyDown={(event) => {
             const { altKey, ctrlKey, key, metaKey, shiftKey } = event;
-            if (!place || altKey || ctrlKey || metaKey || shiftKey) return;
+            if (altKey || ctrlKey || metaKey || shiftKey) return;
             if (key !== "ArrowLeft" && key !== "ArrowRight") return;
             // It would also scroll the image.
             event.preventDefault();
-            move({ ...place, side: key === "ArrowLeft" ? "before" : "after" });
+            move({ index, side: key === "ArrowLeft" ? "before" : "after" });
           }}
         >
-          {place && (
-            <FullSize group={group} place={place} move={move} area={area} />
-          )}
+          <Dialog.Close className="close" aria-label="Close">
+            <X />
+          </Dialog.Close>
+          <div aria-live="polite" aria-atomic="true">
+            <Dialog.Title>{pair.title}</Dialog.Title>
+            <Dialog.Description className="muted">
+              <b>{sideNames[side]}</b> · {sizes[pair.size].label}
+              {image && ` · ${image.width} × ${image.height}`} · Commit{" "}
+              <code>{commit.slice(0, 7)}</code>
+            </Dialog.Description>
+            {outdated && <Outdated />}
+          </div>
+          {/* Another side keeps the place in the image, and another pair starts at its top. */}
+          <div
+            className="screenshot-full"
+            key={index}
+            ref={area}
+            role="group"
+            aria-label="Image in full size"
+            tabIndex={0}
+          >
+            <Picture key={image?.src ?? side} pair={pair} side={side} full />
+          </div>
+          <div className="screenshot-bar">
+            {sides.map((s) => (
+              <button
+                className="secondary"
+                key={s}
+                aria-pressed={s === side}
+                onClick={() => move({ index, side: s })}
+              >
+                {sideNames[s]}
+              </button>
+            ))}
+            {pairs.length > 1 && (
+              <>
+                <button
+                  className="secondary ml-auto"
+                  aria-label="Previous pair"
+                  onClick={() => step(-1)}
+                >
+                  <ChevronLeft />
+                </button>
+                <span>
+                  {index + 1} of {pairs.length}
+                </span>
+                <button
+                  className="secondary"
+                  aria-label="Next pair"
+                  onClick={() => step(1)}
+                >
+                  <ChevronRight />
+                </button>
+              </>
+            )}
+          </div>
         </Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>
   );
 }
 
-// The pairs of a pull request, or only the first one.
-function Pairs({ group, first }: { group: Group; first?: boolean }) {
+// The pairs of a pull request, or only the one at `first`.
+function Pairs({ group, first }: { group: Group; first?: number }) {
   const [asked, setPlace] = useState<Place>();
   const { commit, note, outdated, pairs } = group;
   // A new test can bring fewer pairs.
   const place = asked && pairs[asked.index] ? asked : undefined;
+  const shown = pairs
+    .map((pair, index) => ({ pair, index }))
+    .filter(({ index }) => first === undefined || first === index);
   return (
     <>
       {outdated && pairs.length > 0 && <Outdated />}
-      {pairs.slice(0, first ? 1 : undefined).map((pair, index) => (
+      {shown.map(({ pair, index }) => (
         <div className="screenshot-pair" key={index}>
           <p>
             <b>{pair.title}</b> · {sizes[pair.size].label}
-            {first && (
+            {first !== undefined && (
               <>
                 {" "}
                 · Commit <code>{commit.slice(0, 7)}</code>
@@ -230,17 +212,17 @@ function Pairs({ group, first }: { group: Group; first?: boolean }) {
           </div>
         </div>
       ))}
-      {first && pairs.length > 1 && (
+      {first !== undefined && pairs.length > 1 && (
         <button
           className="secondary"
-          onClick={() => setPlace({ index: 0, side: "before" })}
+          onClick={() => setPlace({ index: first, side: "before" })}
         >
           <Images />
           See all {pairs.length} pairs
         </button>
       )}
-      {!first && note && <p className="muted">{note}</p>}
-      <Viewer group={group} place={place} move={setPlace} />
+      {first === undefined && note && <p className="muted">{note}</p>}
+      {place && <Viewer group={group} place={place} move={setPlace} />}
     </>
   );
 }
@@ -272,14 +254,23 @@ export function Screenshots({ urls }: { urls: string[] }) {
   );
 }
 
-// The first pair, where the owner is about to merge.
-export function FirstScreenshots({ url }: { url: string }) {
+// The first pair with an image, where the owner is about to merge. `head` is the commit
+// that this merges, which the lists can have later.
+export function FirstScreenshots({
+  url,
+  head,
+}: {
+  url: string;
+  head?: string;
+}) {
   const { data } = useDucky();
   const group = screenshotsOf(url, data);
-  if (!group?.pairs.length) return null;
+  const first = group?.pairs.findIndex((p) => p.before || p.after) ?? -1;
+  if (!group || first < 0) return null;
+  const outdated = head ? head !== group.commit : group.outdated;
   return (
     <div className="screenshots first" role="group" aria-label={heading}>
-      <Pairs group={group} first />
+      <Pairs group={{ ...group, outdated }} first={first} />
     </div>
   );
 }

@@ -102,7 +102,7 @@ function ConfirmMerge({ pr, source }: Props) {
             completes={offer.closes.map(({ id }) => id)}
             confirming
           />
-          <FirstScreenshots url={pr.url} />
+          <FirstScreenshots url={pr.url} head={offer.head} />
           {offer.methods.length > 1 ? (
             <fieldset disabled={busy || checking}>
               <legend>Method</legend>

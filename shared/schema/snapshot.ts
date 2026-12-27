@@ -52,6 +52,8 @@ export const snapshot = z.object({
     // The checks of a default branch, when Ducky never read them.
     health: text.optional(),
     vitals: text.optional(),
+    // The images of tests.
+    screenshots: text.optional(),
     backup: text.optional(),
   }),
   // Only the overview has them. One at most for each pull request.

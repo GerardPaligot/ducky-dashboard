@@ -232,7 +232,7 @@ await prove(async (tools) => {
     ...more,
   });
   synthetic.errors = {};
-  synthetic.prs = [1, 2, 3].map(pull);
+  synthetic.prs = [1, 2, 3, 4, 5].map(pull);
   synthetic.screenshots = [
     group(1, {
       outdated: true,
@@ -251,6 +251,25 @@ await prove(async (tools) => {
     group(2, {
       pairs: [],
       note: "The product did not start, so there are no images.",
+    }),
+    // Each file was refused.
+    group(4, {
+      pairs: [
+        {
+          ...{ title: "Home", size: "wide" },
+          missing: "The image after the change is gone.",
+        },
+      ],
+    }),
+    group(5, {
+      commit: "b".repeat(40),
+      pairs: [
+        { title: "Home", size: "wide", missing: "They were not taken." },
+        {
+          ...{ title: "Settings", size: "wide" },
+          ...{ before: wideImage, after: wideImage },
+        },
+      ],
     }),
   ];
   await page.route("**/api/screenshots/*", (route) => {
@@ -277,7 +296,8 @@ await prove(async (tools) => {
           url,
           number,
           title,
-          head,
+          // A push that the lists do not have yet.
+          head: number === 5 ? "c".repeat(40) : head,
           base: "main",
           commits: 1,
           files: 1,
@@ -341,6 +361,30 @@ await prove(async (tools) => {
   await button("Merge").and(page.locator(":enabled")).waitFor();
   assert.equal(await first.count(), 0);
   assert.equal(await dialog.getByRole("img").count(), 0);
+  await button("Cancel").click();
+  await button("Close").click();
+
+  // Nor when no image could be used, but the panel says why.
+  await map.locator(".pull").filter({ hasText: "Change 4" }).click();
+  await region
+    .getByText("The image after the change is gone.")
+    .first()
+    .waitFor();
+  await dialog.getByRole("button", { name: /^Merge/ }).click();
+  await button("Merge").and(page.locator(":enabled")).waitFor();
+  assert.equal(await first.count(), 0);
+  await button("Cancel").click();
+  await button("Close").click();
+
+  // The confirmation compares with the commit that it merges, and starts with a pair that
+  // has an image.
+  await map.locator(".pull").filter({ hasText: "Change 5" }).click();
+  await region.getByText("Commit bbbbbbb").waitFor();
+  assert.equal(await region.getByText(earlier).count(), 0);
+  await dialog.getByRole("button", { name: /^Merge/ }).click();
+  await first.getByText(earlier).waitFor();
+  await first.getByText("Settings · Wide screen").waitFor();
+  assert.equal(await first.getByRole("img").count(), 2);
   await button("Cancel").click();
   await button("Close").click();
 

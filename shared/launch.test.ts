@@ -237,7 +237,7 @@ test("The job that tests a pull request has its whole method", () => {
       /Keep a problem of the base branch in your answer here, unless it is the task/,
       /In each finding, give the steps, what happens and what should happen\. Never quote the task\. Put it on the changed line that causes it, or the closest one/,
       /List every criterion in your answer here as passed, failed or not tested, and how\. Say which images are missing, or why none is needed/,
-      /screenshot each changed screen, wide and phone size, before \(base branch\) and after, same state and data: 6 pairs at most, main first\. Leave them unpublished in `ducky-screenshots\/` here/,
+      /screenshot each changed screen, wide and phone size, before \(base branch\) and after, same state and data: 6 pairs at most, main first\. Leave them unpublished in `ducky-screenshots\/` here, .* like `1-home-wide-before\.png` and `1-home-wide-after\.png`, then `2-home-phone-…`/,
     ])
       assert.match(text, rule);
     assert.doesNotMatch(text, /dstack:|undefined/);

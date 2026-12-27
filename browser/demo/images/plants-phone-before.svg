@@ -1,40 +1,33 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="390" height="844" viewBox="0 0 390 844" font-family="Helvetica, Arial, sans-serif" fill="#22352a">
 <defs>
 <g id="plant"><g fill="#4c9a63"><ellipse cx="0" cy="-20" rx="7" ry="19"/><ellipse cx="-12" cy="-13" rx="6" ry="16" transform="rotate(-38 -12 -13)"/><ellipse cx="12" cy="-13" rx="6" ry="16" transform="rotate(38 12 -13)"/></g><path d="M-15 0h30l-4 23h-22z" fill="#c9784f"/></g>
+<g id="card"><rect width="358" height="72" rx="10" fill="#fff" stroke="#d9e3da"/><use href="#plant" x="34" y="42"/></g>
 </defs>
 <rect width="390" height="844" fill="#f4f7f2"/>
 <rect width="390" height="64" fill="#2f6b48"/>
 <text x="16" y="40" font-size="20" font-weight="bold" fill="#fff">My plants</text>
-<rect x="16" y="80" width="358" height="72" rx="10" fill="#fff" stroke="#d9e3da"/>
-<use href="#plant" x="50" y="122"/>
+<use href="#card" x="16" y="80"/>
 <text x="88" y="112" font-size="17" font-weight="bold">Aloe</text>
 <text x="88" y="134" font-size="14" fill="#66786c">Water in 6 days</text>
-<rect x="16" y="160" width="358" height="72" rx="10" fill="#fff" stroke="#d9e3da"/>
-<use href="#plant" x="50" y="202"/>
+<use href="#card" x="16" y="160"/>
 <text x="88" y="192" font-size="17" font-weight="bold">Basil</text>
 <text x="88" y="214" font-size="14" fill="#66786c">Water today</text>
-<rect x="16" y="240" width="358" height="72" rx="10" fill="#fff" stroke="#d9e3da"/>
-<use href="#plant" x="50" y="282"/>
+<use href="#card" x="16" y="240"/>
 <text x="88" y="272" font-size="17" font-weight="bold">Calathea</text>
 <text x="88" y="294" font-size="14" fill="#66786c">Water tomorrow</text>
-<rect x="16" y="320" width="358" height="72" rx="10" fill="#fff" stroke="#d9e3da"/>
-<use href="#plant" x="50" y="362"/>
+<use href="#card" x="16" y="320"/>
 <text x="88" y="352" font-size="17" font-weight="bold">Fern</text>
 <text x="88" y="374" font-size="14" fill="#66786c">Water in 2 days</text>
-<rect x="16" y="400" width="358" height="72" rx="10" fill="#fff" stroke="#d9e3da"/>
-<use href="#plant" x="50" y="442"/>
+<use href="#card" x="16" y="400"/>
 <text x="88" y="432" font-size="17" font-weight="bold">Ivy</text>
 <text x="88" y="454" font-size="14" fill="#66786c">Water in 4 days</text>
-<rect x="16" y="480" width="358" height="72" rx="10" fill="#fff" stroke="#d9e3da"/>
-<use href="#plant" x="50" y="522"/>
+<use href="#card" x="16" y="480"/>
 <text x="88" y="512" font-size="17" font-weight="bold">Mint</text>
 <text x="88" y="534" font-size="14" fill="#66786c">Water today</text>
-<rect x="16" y="560" width="358" height="72" rx="10" fill="#fff" stroke="#d9e3da"/>
-<use href="#plant" x="50" y="602"/>
+<use href="#card" x="16" y="560"/>
 <text x="88" y="592" font-size="17" font-weight="bold">Monstera</text>
 <text x="88" y="614" font-size="14" fill="#66786c">Water in 3 days</text>
-<rect x="16" y="640" width="358" height="72" rx="10" fill="#fff" stroke="#d9e3da"/>
-<use href="#plant" x="50" y="682"/>
+<use href="#card" x="16" y="640"/>
 <text x="88" y="672" font-size="17" font-weight="bold">Orchid</text>
 <text x="88" y="694" font-size="14" fill="#66786c">Water in 5 days</text>
 </svg>

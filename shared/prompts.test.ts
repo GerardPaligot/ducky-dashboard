@@ -27,7 +27,7 @@ const before: Record<string, string> = {
   "review-fixer": "4a90169dcdc56b79",
   reviewer: "7ce8967d78b3e98f",
   simplifier: "4f650e5832a4379e",
-  tester: "563e6ca8f36d3093",
+  tester: "dbc997888bb47f3d",
 };
 
 // The uses that came with the kinds.
