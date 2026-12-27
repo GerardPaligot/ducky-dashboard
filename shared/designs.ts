@@ -1,6 +1,8 @@
 import { type Agent } from "./schema/agents.ts";
 import { type Bot } from "./schema/bots.ts";
-import { type DesignState, type ShownDesign } from "./schema/designs.ts";
+// Node removes the whole line only like this. That schema needs the one of the bots, which
+// needs this file.
+import type { DesignState, ShownDesign } from "./schema/designs.ts";
 import { type LaunchRequest } from "./schema/launch.ts";
 import { type ProfileId } from "./schema/profiles.ts";
 

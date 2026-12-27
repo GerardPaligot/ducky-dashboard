@@ -20,8 +20,9 @@ type Asked = Pick<Route, "method" | "path">;
 
 const pairing = "/api/pair";
 const isChange = (r: Asked) => r.method === "POST";
-// It needs a key instead of the page token. `leads.test.ts` tests it.
-const isLead = (r: Asked) => r.path === "/api/lead";
+// They need a key instead of the page token. `leads.test.ts` and `verdicts.test.ts` test
+// them.
+const needsKey = (r: Asked) => ["/api/lead", "/api/check"].includes(r.path);
 const managesDevices = (r: Asked) => /^\/api\/devices(\/|$)/.test(r.path);
 // These are about the device that asks, so this Mac has no such route.
 const onlyDevices = [pairing, "/api/notifications"];
@@ -161,7 +162,7 @@ test("Every change needs the page token, except pairing", async (t) => {
   const changes = routes.filter(isChange);
   assert.ok(changes.length > 1);
   for (const route of changes) {
-    if (isLead(route)) continue;
+    if (needsKey(route)) continue;
     const wrong = { "x-ducky-token": "wrong" };
     const paired = await send("device", route, cookie);
     if (route.path === pairing) {
@@ -189,7 +190,7 @@ test("Every route checks the address and the origin, and every change its body",
   const { send, token, pair, routes } = await start(t);
   const headers = { ...token, ...(await pair()) };
   for (const route of routes) {
-    if (isLead(route)) continue;
+    if (needsKey(route)) continue;
     const from = onlyDevices.includes(route.path) ? "device" : "mac";
     const status = async (more: Record<string, string>, body?: string) =>
       (await send(from, route, { ...headers, ...more }, body)).status;
@@ -286,6 +287,8 @@ test("Only these routes have rules of their own", async (t) => {
       routes.flatMap((r) => (r.access ? [[name(r), r.access.only]] : [])),
     ),
     {
+      "GET /api/check": "check",
+      "POST /api/check": "check",
       "GET /api/devices": "mac",
       "POST /api/devices/key": "mac",
       "POST /api/devices/remove": "mac",
@@ -317,6 +320,7 @@ test("A route that says nothing about access gets the strict rules", async (t) =
         csrf: "token",
         findDevice: (token) => (token === "paired" ? "phone" : undefined),
         findLead: () => undefined,
+        findCheck: () => undefined,
         routes,
       });
       res.writeHead("status" in admitted ? admitted.status : 200).end();

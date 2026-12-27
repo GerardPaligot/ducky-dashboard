@@ -18,6 +18,7 @@ import { repository } from "../data/basics.ts";
 import { overlaps } from "../data/overlaps.ts";
 import { findingsIn } from "../findings.ts";
 import { type Route } from "../route.ts";
+import { checkHistory } from "../runs.ts";
 import { read } from "../state.ts";
 import { withChats } from "./chats.ts";
 import { clear } from "./cleared.ts";
@@ -85,6 +86,7 @@ function overview(): Snapshot {
     ...data,
     csrf: "demo",
     designs: shownDesigns(data),
+    workflows: { ...data.workflows!, history: [checkHistory(data)] },
     agents,
     findings: findingsIn(data),
     fixes: fixesOf(data.prs, data),

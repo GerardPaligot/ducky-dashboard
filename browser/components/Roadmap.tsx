@@ -24,6 +24,7 @@ import {
   type ShownStep,
 } from "../../shared/schema/roadmaps.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
+import { mergesItself } from "../../shared/workflows.ts";
 import { advance } from "../demo/routes/roadmaps.ts";
 import { demoMode } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
@@ -96,12 +97,13 @@ function Roadmap({ roadmap }: { roadmap: ShownRoadmap }) {
   }, [spot]);
   const revised = revisedBy(roadmap, data);
   const names = namesOf(steps, revised?.steps);
+  const home = data.projects?.find((p) => p.id === roadmap.projectId);
   const [title, usual] = titles[state.kind];
   const stuck =
     state.kind === "running" ? steps.filter((s) => needsOwner(s.state)) : [];
   const merges =
     (state.kind === "proposed" || state.kind === "running") &&
-    mergeNote(steps, names);
+    mergeNote(steps, names, !!home && mergesItself(home.sourceId, data));
   const name = revised ? "New version of the plan" : title;
   return (
     <section className="roadmap" aria-label={name} tabIndex={-1} ref={card}>

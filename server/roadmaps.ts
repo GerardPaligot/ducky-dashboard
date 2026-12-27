@@ -42,6 +42,7 @@ import {
   botsAt,
   canFollow,
   stepNames,
+  finalAnswer,
   stepsAfter,
   workflowOf,
 } from "../shared/workflows.ts";
@@ -354,6 +355,7 @@ export function createRoadmaps(
                 conflicts:
                   conflicts?.requestIds ??
                   [1, 2, 3].map(() => randomUUID() as string),
+                final: {},
               },
             })
           : undefined,
@@ -946,6 +948,9 @@ export function createRoadmaps(
             note,
           };
         }
+        const answer = finalAnswer(run);
+        if (answer?.kind === "asks")
+          return held(answer.question ?? answer.reason, true);
       }
       if (turn.kind === "none") return { kind: "working" };
       if (turn.kind === "working") return { kind: "working", note: turn.note };
@@ -1186,7 +1191,7 @@ export function createRoadmaps(
 // Every prompt that one step can send, in the order of the work.
 function promptsOf({ bot, prompt, workflow }: ApprovedLaunch, bots: Bot[]) {
   const nameOf = (id?: string) => bots.find((b) => b.id === id)?.name;
-  const { open, review = [], fix, conflicts } = workflow ?? {};
+  const { open, review = [], fix, final, conflicts } = workflow ?? {};
   const titled = (title: string, name?: string) =>
     name ? `${name} · ${title}` : title;
   return [
@@ -1202,6 +1207,25 @@ function promptsOf({ bot, prompt, workflow }: ApprovedLaunch, bots: Bot[]) {
             title: titled(stepNames.fix, nameOf(fix.bot?.id)),
             prompt: fix.prompt,
           },
+        ]
+      : []),
+    ...(final
+      ? [
+          {
+            title: titled(stepNames.final, nameOf(final.check.bot?.id)),
+            prompt: final.check.prompt,
+          },
+          ...[final.author, final.findings, final.ci].flatMap((step) =>
+            step
+              ? {
+                  title: titled(
+                    "Finish what the final check sends back",
+                    nameOf(step.bot?.id),
+                  ),
+                  prompt: step.prompt,
+                }
+              : [],
+          ),
         ]
       : []),
     ...(conflicts

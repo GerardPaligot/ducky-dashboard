@@ -1,5 +1,6 @@
 import { agentOutcome, prNeeds } from "../shared/attention.ts";
 import { designItem, needsReview, speaksFor } from "../shared/designs.ts";
+import { checkState, lastCheck } from "../shared/final.ts";
 import { repositoryOf } from "../shared/links.ts";
 import { type Activity, type ActivityKind } from "../shared/schema/activity.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
@@ -9,6 +10,7 @@ import { planItem } from "../shared/plans.ts";
 import { needsOwner, roadmapItem } from "../shared/roadmaps.ts";
 import { listKey, taskName } from "../shared/tasks.ts";
 import {
+  finalAnswer,
   followedAs,
   handlesConflicts,
   lacksProject,
@@ -44,6 +46,8 @@ export type Seen = {
   // When each of them ended. Absent in what older versions stored.
   endings?: Record<string, string | undefined>;
   ready?: string[];
+  // The workflows whose pull request Ducky merged. Absent in what older versions stored.
+  merged?: string[];
   // The designs that the owner was told about, until their designers work again.
   designs?: string[];
   // The proposals and the steps that the owner was told about. Absent in what older
@@ -122,6 +126,19 @@ export async function compare(
       )
       .map((run) => run.pull?.url.toLowerCase()),
   );
+  // The pull requests that Ducky merged, or asked GitHub to merge. The news of a merge
+  // is then the one of its workflow, which says why.
+  const merges = (data.workflows?.runs ?? []).flatMap((run) => {
+    const last = lastCheck(run);
+    const at = last && checkState(last);
+    if (at?.kind === "merging" && !run.dismissed) return { run, done: false };
+    return at?.kind === "merged" && at.by === "ducky"
+      ? { run, done: true, detail: last!.answer?.reason }
+      : [];
+  });
+  const mergeOf = (url: string) =>
+    merges.find((m) => m.run.pull?.url.toLowerCase() === url.toLowerCase());
+  next.merged = merges.flatMap(({ run, done }) => (done ? run.id : []));
   // One reviewer speaks for the others of its workflow, first of all one that failed.
   const reviewers = new Map<string, Found>();
   for (const agent of data.agents) {
@@ -195,10 +212,11 @@ export async function compare(
     // One of a project in doubt comes back with it, and is not new then.
     if (
       !state ||
-      (state === "OPEN" && repositories.has(repositoryOf(pr.url) ?? ""))
+      (state === "OPEN" && repositories.has(repositoryOf(pr.url) ?? "")) ||
+      (state === "MERGED" && mergeOf(pr.url)?.done === false)
     )
       next.prs[item] = pr;
-    else if (state !== "OPEN")
+    else if (state !== "OPEN" && !(state === "MERGED" && mergeOf(pr.url)))
       found.push({
         kind: state === "MERGED" ? "pr-merged" : "pr-closed",
         item,
@@ -334,14 +352,24 @@ export async function compare(
   }
   next.roadmaps.proposed = next.roadmaps.proposed.slice(-startLimit);
   next.roadmaps.attention = next.roadmaps.attention.slice(-startLimit);
-  if (seen)
-    for (const { id, pull, state, title } of ended.filter(needsLook))
-      if (!told(id))
+  if (seen) {
+    for (const run of ended.filter(needsLook))
+      if (!told(run.id))
         found.push({
-          kind: state.kind === "ready" ? "workflow-ready" : "workflow-stopped",
-          item: runItem(id),
-          title,
-          url: pull?.url,
+          kind:
+            finalAnswer(run)?.kind === "asks"
+              ? "workflow-asks"
+              : run.state.kind === "ready"
+                ? "workflow-ready"
+                : "workflow-stopped",
+          ...{ item: runItem(run.id), title: run.title, url: run.pull?.url },
         });
+    for (const { detail, done, run } of merges)
+      if (done && !seen.merged?.includes(run.id))
+        found.push({
+          ...{ kind: "workflow-merged", item: runItem(run.id) },
+          ...{ title: run.title, url: run.pull?.url, detail },
+        });
+  }
   return { seen: next, found };
 }

@@ -7,7 +7,12 @@ export function raiseFormat(db: DatabaseSync, format: number) {
   if (Number(now) < format) db.exec(`PRAGMA user_version = ${format}`);
 }
 
-// Until this format, a workflow had three reviewers at most.
-export function raiseForReviewers(db: DatabaseSync, reviewers: unknown[] = []) {
-  if (reviewers.length > 3) raiseFormat(db, 9);
+// For the bots of a workflow, or the steps of a task. Until format 9, it had three
+// reviewers at most, and until format 11 no final check.
+export function raiseForSteps(
+  db: DatabaseSync,
+  { review = [], final }: { review?: unknown[]; final?: unknown } = {},
+) {
+  if (review.length > 3) raiseFormat(db, 9);
+  if (final) raiseFormat(db, 11);
 }

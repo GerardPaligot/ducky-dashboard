@@ -189,6 +189,34 @@ export const profiles = [
     shares: false,
   },
   {
+    // Only a workflow starts it, with the teammate that leads the work of the project.
+    id: "final-checker",
+    label: "Final check",
+    job: "Check finished work",
+    bot: "Final checker",
+    picture: "duck",
+    description:
+      "Check if the work on a pull request is really finished, and give Ducky one answer. Do not edit code.",
+    requiresPR: true,
+    edits: false,
+    review: false,
+    shares: true,
+  },
+  {
+    // Only a workflow starts it, when its final check sends the work back.
+    id: "final-fixer",
+    label: "Finish the work",
+    job: "Finish the work on a pull request",
+    bot: "Finisher",
+    picture: "duck",
+    description:
+      "Do what the final check found missing on a pull request, and verify it.",
+    requiresPR: true,
+    edits: true,
+    review: false,
+    shares: false,
+  },
+  {
     // Only "Project chat" offers it. It works in the main folder, without a task.
     id: "project-chat",
     label: "Project chat",
@@ -236,3 +264,10 @@ export type ProfileId = (typeof profiles)[number]["id"];
 export const profileOf = (id: ProfileId) => profiles.find((p) => p.id === id)!;
 
 export const canPost = (id: ProfileId) => profileOf(id).review === "posts";
+
+// Ducky starts them itself, so no bot has one of these jobs.
+export const internalJobs: readonly ProfileId[] = [
+  "findings-fixer",
+  "final-checker",
+  "final-fixer",
+];

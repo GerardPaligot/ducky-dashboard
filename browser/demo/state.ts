@@ -2,6 +2,7 @@ import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { activity } from "./data/activity.ts";
 import { agents } from "./data/agents.ts";
 import { bots, suggestions } from "./data/bots.ts";
+import * as checked from "./data/checks.ts";
 import { issues } from "./data/issues.ts";
 import { assignments } from "./data/launches.ts";
 import * as planned from "./data/planned.ts";
@@ -16,13 +17,16 @@ import * as recipes from "./data/workflows.ts";
 
 // What the demo knows, until the page is loaded again.
 let data: Snapshot = {
-  activity,
+  activity: [...activity, ...checked.activity].sort(
+    (a, b) => Date.parse(b.at) - Date.parse(a.at),
+  ),
   agents: [
     ...agents,
     ...recipes.agents,
     ...drawn.agents,
     ...planned.agents,
     ...plants.agents,
+    ...checked.agents,
     ...conversations,
   ],
   assignments: [
@@ -31,21 +35,29 @@ let data: Snapshot = {
     ...drawn.assignments,
     ...planned.assignments,
     ...plants.assignments,
+    ...checked.assignments,
   ],
-  bots: [...bots, ...recipes.bots, ...plants.bots],
+  bots: [...bots, ...recipes.bots, ...plants.bots, ...checked.bots],
   errors: {},
   issues,
   limits: recipes.limits,
   plans: { ...plans!, list: [...plans!.list, ...planned.plans] },
   projects: [...projects, recipes.project, plants.project],
-  prs: [...prs, ...recipes.prs, ...planned.prs, ...plants.prs],
+  prs: [...prs, ...recipes.prs, ...planned.prs, ...plants.prs, ...checked.prs],
   roadmaps: plants.roadmaps,
   sources: [...sources, recipes.source, plants.source],
   suggestions,
-  tasks: [...tasks, ...recipes.tasks, ...planned.tasks, ...plants.tasks],
+  tasks: [
+    ...tasks,
+    ...recipes.tasks,
+    ...planned.tasks,
+    ...plants.tasks,
+    ...checked.tasks,
+  ],
   workflows: {
-    ...recipes.workflows,
-    runs: [...recipes.workflows.runs, drawn.run],
+    saved: [...recipes.workflows.saved, checked.workflow],
+    runs: [...recipes.workflows.runs, drawn.run, ...checked.runs],
+    merging: [checked.merging],
   },
 };
 

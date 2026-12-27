@@ -1,0 +1,139 @@
+import { z } from "zod";
+import { commitId, resourceId, text } from "./basics.ts";
+
+// The final check of a pull request, at the end of a workflow.
+
+export const reasonLimit = 1500;
+
+// Read by an agent and shown on the page.
+const words = text
+  .trim()
+  .min(1)
+  .max(reasonLimit)
+  .regex(/^[^\0]*$/u);
+
+// Who does what is missing: the one that fixes the findings of the workflow, or the bot
+// that fixes CI.
+const target = z.enum(["findings", "ci"]);
+
+export type Target = z.infer<typeof target>;
+
+// What the agent of a check sends to Ducky, once.
+export const verdict = z.discriminatedUnion("answer", [
+  z.strictObject({
+    answer: z.literal("merge"),
+    commit: commitId,
+    reason: words,
+  }),
+  z.strictObject({
+    answer: z.literal("back"),
+    commit: commitId,
+    to: target,
+    reason: words,
+  }),
+  z.strictObject({
+    answer: z.literal("ask"),
+    commit: commitId,
+    question: words,
+    reason: words,
+  }),
+]);
+
+export type Verdict = z.infer<typeof verdict>;
+
+const at = z.iso.datetime();
+
+// What happened after a check, in order. The last one says where it is.
+export const checkEvent = z.discriminatedUnion("kind", [
+  // Ducky asks the owner, whatever the answer was: there was none, or a rule of Ducky
+  // stops the merge or the work.
+  z.object({ kind: z.literal("asked"), at, reason: text }),
+  // An agent gets the work back. Its launch record is the proof that it started.
+  z.object({
+    kind: z.literal("sent"),
+    at,
+    to: z.enum([...target.options, "author"]),
+    requestId: z.uuid(),
+    // What the owner wrote. Without it, the agent gets the reason of the check.
+    text: words.optional(),
+  }),
+  // The owner wants another check of the same commit.
+  z.object({ kind: z.literal("again"), at }),
+  // The pull request has another commit, so the answer does not count any more.
+  z.object({ kind: z.literal("outdated"), at }),
+  // Ducky asked GitHub for the merge, which can have happened.
+  z.object({ kind: z.literal("merging"), at }),
+  z.object({ kind: z.literal("merged"), at, by: z.enum(["ducky", "you"]) }),
+]);
+
+export type CheckEvent = z.infer<typeof checkEvent>;
+
+export const check = z.object({
+  // The launch of its agent, which is the proof that it started.
+  requestId: z.uuid(),
+  // What it is about.
+  head: commitId,
+  base: text,
+  at,
+  // The answer of its agent. Absent until then, and when it gave none.
+  answer: z
+    .object({
+      kind: z.enum(["merge", "back", "ask"]),
+      at,
+      reason: text,
+      to: target.optional(),
+      question: text.optional(),
+    })
+    .optional(),
+  events: z.array(checkEvent),
+});
+
+export type Check = z.infer<typeof check>;
+
+export const guardLimit = 50;
+
+// Files and folders of the repository. `matchesPath` in `shared/final.ts` reads them.
+export const guarded = z
+  .array(
+    text
+      .trim()
+      .min(1)
+      .max(256)
+      .regex(/^[^\x00-\x1f/][^\x00-\x1f]*$/u),
+  )
+  .max(guardLimit);
+
+// Who merges in a checkout. Not a part of its workflow, so that a page with an older
+// workflow can never turn it on.
+export const merging = z.object({
+  sourceId: resourceId,
+  by: z.enum(["you", "lead"]),
+  // Since when. An answer from before does not start a merge.
+  since: at.optional(),
+  // The files that Ducky never merges by itself.
+  guarded,
+});
+
+export type Merging = z.infer<typeof merging>;
+
+// The last answers in a checkout, and how often the owner agreed with "Merge".
+export const checkHistory = z.object({
+  sourceId: resourceId,
+  // The latest first.
+  last: z.array(
+    z.object({
+      runId: z.uuid(),
+      title: text,
+      pull: z.object({ number: z.number(), url: text }),
+      check,
+    }),
+  ),
+  // How many times the answer was "Merge", and how many of those the owner merged
+  // without asking for a change.
+  merge: z.number(),
+  agreed: z.number(),
+});
+
+export type CheckHistory = z.infer<typeof checkHistory>;
+
+export const historyLength = 10;

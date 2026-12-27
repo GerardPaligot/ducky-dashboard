@@ -1,5 +1,5 @@
 import { type Condition } from "./schema/plans.ts";
-import { type ProfileId } from "./schema/profiles.ts";
+import { internalJobs, type ProfileId } from "./schema/profiles.ts";
 
 export const planLimits = { planned: 10, days: 14 };
 
@@ -8,7 +8,7 @@ export const pausedNote = "Planned starts are paused on the Agents page.";
 
 // These can push, so a person must start them.
 export const canPlan = (profile: ProfileId) =>
-  !["review-fixer", "conflict-fixer", "findings-fixer"].includes(profile);
+  !["review-fixer", "conflict-fixer", ...internalJobs].includes(profile);
 
 export const planItem = (id: string) => "Plan:" + id;
 

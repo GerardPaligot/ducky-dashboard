@@ -64,6 +64,8 @@ const agentAlerts: ActivityKind[] = [
   "project-missing",
   "roadmap-attention",
   "roadmap-proposed",
+  "workflow-asks",
+  "workflow-merged",
   "workflow-ready",
   "workflow-stopped",
 ];
@@ -122,11 +124,13 @@ export function messageFor(
       body: labels.join(" · "),
       path: "/#overview",
     };
-  const [{ kind, item, title }] = alerts;
+  const [{ kind, item, title, detail }] = alerts;
   const number = kind.startsWith("pr-") ? "PR #" + item.split("#")[1] : "";
   return {
     title: activityLabels[kind] + (number && " · " + number),
-    body: titles ? title.slice(0, 200) : "Open Ducky to see it.",
+    body: titles
+      ? [title, detail].filter(Boolean).join(" · ").slice(0, 200)
+      : "Open Ducky to see it.",
     path: "/#open/" + encodeURIComponent(item),
   };
 }

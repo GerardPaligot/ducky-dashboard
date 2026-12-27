@@ -235,7 +235,7 @@ function StepFields({
             >
               <option value="finished">Its agent finishes</option>
               <option value="merged" disabled={!canMerge(other)}>
-                I merge its pull request
+                Its pull request is merged
               </option>
             </select>
             <button

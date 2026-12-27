@@ -42,7 +42,11 @@ test("the demo refuses more reviewers than the number of the project", async () 
   const { status, body } = await save();
   assert.equal(status, 409);
   assert.match(body.error, /“Reviewers for one pull request” is 2/);
-  assert.deepEqual(read().workflows!.saved, [workflow]);
+  const saved = read().workflows!.saved;
+  assert.deepEqual(
+    saved.filter((w) => w.sourceId === sourceId),
+    [workflow],
+  );
   await setLimit({ type: "reviewers", sourceId, reviewers: 3 });
   assert.equal((await save()).status, 200);
 });

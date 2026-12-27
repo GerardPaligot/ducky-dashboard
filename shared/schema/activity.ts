@@ -19,6 +19,8 @@ export const activityKind = z.enum([
   "project-missing",
   "roadmap-attention",
   "roadmap-proposed",
+  "workflow-asks",
+  "workflow-merged",
   "workflow-ready",
   "workflow-stopped",
 ]);
@@ -33,6 +35,8 @@ export const activity = z.object({
   item: text,
   title: text,
   url: text.optional(),
+  // Why, for a merge that nobody confirmed.
+  detail: text.optional(),
 });
 
 export type Activity = z.infer<typeof activity>;

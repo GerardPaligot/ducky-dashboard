@@ -2,6 +2,7 @@ import { leadPath } from "../../shared/chat.ts";
 import { proposal } from "../../shared/schema/roadmaps.ts";
 import { type Access } from "../access.ts";
 import { describeProject, howToPropose, receivePlan } from "../leads.ts";
+import { mergesItself } from "../../shared/workflows.ts";
 import { type Routes } from "../route.ts";
 
 const access: Access = { only: "lead" };
@@ -22,6 +23,15 @@ export const leads: Routes = (ducky) => [
     answer({ lead, value }) {
       const { data, error } = proposal.safeParse(value);
       if (data) return receivePlan(ducky, lead!, data);
+      const { sourceId = "" } =
+        ducky.projects.list().find((p) => p.id === lead!.projectId) ?? {};
+      const automatic = mergesItself(sourceId, {
+        bots: ducky.bots.list(),
+        workflows: {
+          ...{ saved: ducky.workflows.list(), runs: [] },
+          merging: ducky.checks.merging(),
+        },
+      });
       return {
         status: 400,
         body: {
@@ -30,7 +40,7 @@ export const leads: Routes = (ducky) => [
             at: path.join("."),
             problem: message,
           })),
-          how: howToPropose,
+          how: howToPropose(automatic),
         },
       };
     },

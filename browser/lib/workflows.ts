@@ -10,12 +10,22 @@ import { useDucky } from "./ducky.ts";
 import { useGone } from "./gone.ts";
 import { withWorkflow } from "./work.ts";
 
-const notices: Record<WorkflowRequest["type"], string> = {
+const notices: Record<Exclude<WorkflowRequest["type"], "merging">, string> = {
   save: "Workflow saved",
   stop: "Workflow stopped",
   dismiss: "Workflow dismissed",
   resume: "Workflow resumed",
+  guard: "List saved",
+  reply: "Answer sent",
+  recheck: "A new final check starts soon",
 };
+
+const noticeOf = (request: WorkflowRequest) =>
+  request.type === "merging"
+    ? request.by === "lead"
+      ? "Ducky merges from now on"
+      : "You merge from now on"
+    : notices[request.type];
 
 // The stop on screen, so that an old page cannot resume a later one.
 export const resumeOf = ({ id, state }: ShownRun): WorkflowRequest => ({
@@ -42,9 +52,9 @@ export function useWorkflowChange({
           old && { ...old, workflows: withWorkflow(old.workflows, request) },
       );
     },
-    onSuccess(_, { type }) {
+    onSuccess(_, request) {
       if (!gone.current) done?.();
-      report(notices[type]);
+      report(noticeOf(request));
     },
     onError(error) {
       if (notice || gone.current) notify(error.message, true);

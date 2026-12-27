@@ -7,6 +7,7 @@ import {
   type OpinionState,
   type ShownDesign,
 } from "../../shared/schema/designs.ts";
+import { type Check } from "../../shared/schema/checks.ts";
 import { type Plan, type PlanState } from "../../shared/schema/plans.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
@@ -17,7 +18,11 @@ import {
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { roadmapItem } from "../../shared/roadmaps.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
-import { type RunState, type ShownRun } from "../../shared/schema/workflows.ts";
+import {
+  type RunState,
+  type ShownRun,
+  type WorkflowRequest,
+} from "../../shared/schema/workflows.ts";
 import { assignedTaskIds, prAgents, taskIds } from "../../shared/links.ts";
 import {
   agentEntry,
@@ -1016,4 +1021,116 @@ test("a plan needs the owner before its approval, and when a step of it does", (
   assert.deepEqual(busy(plan({ kind: "proposed" }, waiting)), []);
   const [value] = plan(running, waiting).roadmaps!;
   assert.deepEqual(linked(roadmapEntry(value), plan(running, waiting)), []);
+});
+
+const finalId = "00000000-0000-4000-8000-000000000001";
+const answeredAt = "2026-01-01T12:00:00.000Z";
+const own: PR = {
+  ...{ ...tools, mine: true, mergeState: "allowed" as const },
+  review: "approved",
+};
+// A task whose final check has this answer, with the setting of its project.
+const checked = (
+  answer: Check["answer"],
+  { state, ...more }: Partial<ShownRun> = {},
+): Snapshot => ({
+  ...{ agents: [], issues: [], errors: {} },
+  ...{ prs: [own], tasks: [task("42")] },
+  workflows: {
+    saved: [],
+    merging: [{ sourceId: "/one", by: "you", guarded: ["docs/"] }],
+    runs: [
+      {
+        ...{ id: finalId, projectId: finalId, taskId: "42", title: "Task 42" },
+        createdAt: answeredAt,
+        pull: { number: own.number, url: own.url },
+        steps: [{ id: "code" }, { id: "final" }],
+        checks: [
+          {
+            ...{ requestId: finalId, head: "a", base: "main", events: [] },
+            ...{ at: answeredAt, answer },
+          },
+        ],
+        state: state ?? { kind: "ready", at: answeredAt },
+        ...more,
+      },
+    ],
+  },
+});
+
+test("The question of a final check is what needs the owner, and nothing says that its pull request is ready", () => {
+  const asks = checked({
+    ...{ kind: "ask", at: answeredAt },
+    ...{ question: "Keep the old name?", reason: "Two texts differ." },
+  });
+  const labels = (data: Snapshot) =>
+    queue(data).map(({ entry, reason }) => [entry.kind, reason]);
+  assert.deepEqual(labels(asks), [["Workflow", "Needs you"]]);
+  const note = taskNote(task("42"), asks, busyTasks(asks));
+  assert.equal(note?.text, "Needs you");
+  const merge = checked({ kind: "merge", at: answeredAt, reason: "Done." });
+  assert.deepEqual(labels(merge), [["Workflow", "Ready to merge"]]);
+  // Once its workflow says nothing any more, the pull request does.
+  const dismissed = checked(
+    { kind: "merge", at: answeredAt, reason: "Done." },
+    { seen: true },
+  );
+  assert.deepEqual(labels(dismissed), [["PR", "Ready to merge"]]);
+});
+
+test("Who merges and the files that Ducky never merges change apart, each in one project", () => {
+  const { workflows } = checked(undefined);
+  const lead = withWorkflow(workflows, {
+    ...{ type: "merging", sourceId: "/one", by: "lead" },
+  });
+  const [{ since, ...setting }] = lead.merging!;
+  assert.deepEqual(setting, {
+    sourceId: "/one",
+    by: "lead",
+    guarded: ["docs/"],
+  });
+  assert.ok(since);
+  const both = withWorkflow(lead, {
+    ...{ type: "guard", sourceId: "/one", guarded: [] },
+  });
+  assert.deepEqual(both.merging, [
+    { sourceId: "/one", by: "lead", since, guarded: [] },
+  ]);
+  const back = withWorkflow(both, {
+    ...{ type: "merging", sourceId: "/one", by: "you" },
+  });
+  assert.equal(back.merging![0].since, undefined);
+  const two = withWorkflow(back, {
+    ...{ type: "guard", sourceId: "/two", guarded: ["a/"] },
+  });
+  assert.deepEqual(
+    two.merging!.map((m) => [m.sourceId, m.by, m.guarded]),
+    [
+      ["/one", "you", []],
+      ["/two", "you", ["a/"]],
+    ],
+  );
+  // A change of the workflow keeps them.
+  const workflow = { sourceId: "/one", on: true, openPR: false };
+  const saved = withWorkflow(two, { type: "save", workflow });
+  assert.deepEqual(saved.merging, two.merging);
+});
+
+test("After an answer to the final check, the workflow goes on without the owner", () => {
+  const { workflows } = checked(
+    { kind: "ask", at: answeredAt, reason: "Two texts differ." },
+    { seen: true },
+  );
+  const after = (request: WorkflowRequest) => {
+    const [run] = withWorkflow(workflows, request).runs;
+    assert.deepEqual(
+      [run.state.kind, "step" in run.state && run.state.step, run.seen],
+      ["waiting", "final", undefined],
+    );
+    return run.checks![0].events.at(-1);
+  };
+  const request = { id: finalId, check: finalId };
+  const sent = after({ ...request, type: "reply", text: "Keep it." });
+  assert.equal(sent?.kind === "sent" && sent.text, "Keep it.");
+  assert.equal(after({ ...request, type: "recheck" })?.kind, "again");
 });

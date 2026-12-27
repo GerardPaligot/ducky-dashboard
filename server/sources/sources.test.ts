@@ -1962,6 +1962,32 @@ const pullRows = (numbers: number[]) =>
     url: "https://github.com/example/app/pull/" + number,
   }));
 
+test("still sees asked changes after the reviewer only commented", async () => {
+  const { readProjectSources } = sourcesOf(async (command, args) => {
+    if (args[0] === "projects") return { data: project };
+    if (args[1] === "graphql") {
+      const { data } = threads({ p5: [[]], p6: [[]] });
+      const latestOpinionatedReviews = {
+        nodes: [{ state: "CHANGES_REQUESTED" }],
+      };
+      Object.assign(data.repository.p5, { latestOpinionatedReviews });
+      return { data };
+    }
+    if (command === "gh")
+      return pullRows([5, 6]).map((row) => ({
+        ...row,
+        reviewDecision: "",
+        latestReviews: [{ state: "COMMENTED" }],
+      }));
+    return fixture(command, args);
+  });
+  const { prs } = await readProjectSources(android, "example/app");
+  assert.deepEqual(
+    [5, 6].map((n) => prs.find((p) => p.number === n)?.review),
+    ["changes", "unknown"],
+  );
+});
+
 test("counts the unresolved comments of all pull requests with one call for each page", async () => {
   const queries: string[] = [];
   const { readProjectSources } = sourcesOf(async (command, args) => {

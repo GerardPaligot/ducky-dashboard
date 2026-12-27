@@ -10,6 +10,9 @@ export type Mate = { name: string; picture?: Picture };
 
 export const you: Mate = { name: "You" };
 
+// Ducky acts itself only to merge.
+export const ducky: Mate = { name: "Ducky", picture: "duck" };
+
 const namesOf = (bots: Bot[]) =>
   new Intl.ListFormat("en").format(bots.map((b) => b.name));
 
@@ -26,6 +29,7 @@ export function Team({
   const { data, go } = useDucky();
   const { team, follow, setFollow, reviewers, wanted, want } = next;
   const { posting, commenting, start, withDesign, withoutDesign } = next;
+  const { checker, checked, setChecked, byDucky, byYou, setByYou } = next;
   // Without a bot, a step goes to the agent that wrote the code.
   const by = (step: { bot?: { id: string } }) =>
     step.bot
@@ -60,16 +64,55 @@ export function Team({
             )}
             {reviewers.length > 0 && (
               <li>
-                <Reviewers {...{ reviewers, wanted, want }} />
+                <Choice
+                  legend="Reviewers for this task"
+                  bots={reviewers}
+                  {...{ wanted, want }}
+                />
                 <small>review</small>
               </li>
             )}
             {team.fix && <Step who={by(team.fix)}>fixes the findings</Step>}
-            <Step who={you}>merge</Step>
+            {checker && (
+              <li>
+                <Choice
+                  legend="Final check for this task"
+                  bots={[checker]}
+                  wanted={checked ? [checker] : []}
+                  want={(_, on) => setChecked(on)}
+                />
+                <small>checks it</small>
+              </li>
+            )}
+            {byDucky && !byYou ? (
+              <Step who={ducky}>merges</Step>
+            ) : (
+              <Step who={you}>merge</Step>
+            )}
           </ol>
+          {byDucky && (
+            <>
+              <label className="related-option">
+                <input
+                  type="checkbox"
+                  checked={byYou}
+                  onChange={(e) => setByYou(e.target.checked)}
+                />
+                I merge this one myself
+              </label>
+              {!byYou && (
+                <p>
+                  Ducky merges it after the answer Merge of the final check.
+                  Nobody else looks at it before.
+                </p>
+              )}
+            </>
+          )}
           {!team.review && (
             <p>
-              Nobody reviews. The task is ready once its pull request is open.
+              Nobody reviews.{" "}
+              {team.final ? "The final check starts" : "The task is ready"} once
+              its pull request is open.
             </p>
           )}
           {withoutDesign.length > 0 && (
@@ -142,14 +185,18 @@ export const Step = ({ who, children }: { who: Mate; children: ReactNode }) => (
 );
 
 // One that is left out stays there, so that a click brings it back.
-const Reviewers = ({
-  reviewers,
+const Choice = ({
+  legend,
+  bots,
   wanted,
   want,
-}: Pick<ReturnType<typeof useNextSteps>, "reviewers" | "wanted" | "want">) => (
+}: {
+  legend: string;
+  bots: Bot[];
+} & Pick<ReturnType<typeof useNextSteps>, "wanted" | "want">) => (
   <fieldset>
-    <legend className="sr-only">Reviewers for this task</legend>
-    {reviewers.map((bot: Bot) => (
+    <legend className="sr-only">{legend}</legend>
+    {bots.map((bot) => (
       <label key={bot.id} className="member">
         <input
           type="checkbox"

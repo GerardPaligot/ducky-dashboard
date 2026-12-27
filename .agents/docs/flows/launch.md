@@ -13,4 +13,5 @@ In a project, a [bot](bots.md) fills the form. A run outside any project asks fo
    - `alone` runs one start at a time in each shared checkout, for a new agent and for a reused one. The tools list a new agent late, so `occupied` in `shared/launch.ts` also counts recent launches.
    - The branch of a shared Orca worktree has the launch ID of another agent. If a launch there is not confirmed, Ducky links it to the only agent that appeared in the worktree within five minutes.
    - The builder of a [design](designs.md) and the teammate who challenges it work in the worktree of its designer. Only `server/designs.ts` can start these launches, and the usual routes refuse them.
+   - Only a [workflow](workflows.md#the-final-check) can start a `final-checker` and a `final-fixer`. Their pull request is read alone, because its task can be completed. `fill` completes their prompt just before the start, with the key of the check or with what is missing. The record never has it.
 4. The launch is confirmed. Without an answer it stays `uncertain` and is never repeated.

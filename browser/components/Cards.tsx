@@ -3,6 +3,7 @@ import { useId, type ReactNode } from "react";
 import { chatJobs } from "../../shared/chat.ts";
 import { type Picture } from "../../shared/schema/bots.ts";
 import {
+  internalJobs,
   profileOf,
   profiles,
   type ProfileId,
@@ -92,10 +93,10 @@ export function CreateCard({
   );
 }
 
-// Only "Fix conflicts", "Send to" and the conversations of a project ask for their jobs,
-// and a run has no pull request.
+// Only "Fix conflicts", the conversations of a project and Ducky itself ask for their
+// jobs, and a run has no pull request.
 export const canDo = (job: ProfileId, hasPR: boolean) =>
-  !["conflict-fixer", "findings-fixer", ...chatJobs].includes(job) &&
+  !["conflict-fixer", ...internalJobs, ...chatJobs].includes(job) &&
   (hasPR || !profileOf(job).requiresPR);
 
 // The jobs that need no pull request, for an agent without a bot.

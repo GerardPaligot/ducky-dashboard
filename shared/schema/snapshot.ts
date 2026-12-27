@@ -21,7 +21,7 @@ import { publication } from "./publish.ts";
 import { pr } from "./pulls.ts";
 import { task } from "./tasks.ts";
 import { shownRoadmap } from "./roadmaps.ts";
-import { shownRun, workflow } from "./workflows.ts";
+import { shownWorkflows } from "./workflows.ts";
 
 // One line for each field, in alphabetical order.
 export const snapshot = z.object({
@@ -84,11 +84,8 @@ export const snapshot = z.object({
   tasks: z.array(task),
   // The linked projects that are not in `projects`.
   unavailable: z.array(unavailableProject).optional(),
-  // The workflows that the owner saved, and those of the tasks. Only the overview has
-  // them. The latest one of each task, and the others that need the owner.
-  workflows: z
-    .object({ saved: z.array(workflow), runs: z.array(shownRun) })
-    .optional(),
+  // Those that the owner saved, and those of the tasks. Only the overview has them.
+  workflows: shownWorkflows.optional(),
 });
 
 export type Snapshot = z.infer<typeof snapshot>;

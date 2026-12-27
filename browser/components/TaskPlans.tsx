@@ -7,6 +7,7 @@ import { type Plan } from "../../shared/schema/plans.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
 import { orchestratorNames, providerNames } from "../../shared/schema/tools.ts";
+import { mergesItself } from "../../shared/workflows.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { pageHash, projectHash } from "../lib/navigation.ts";
 import {
@@ -37,7 +38,7 @@ import {
 import { colorOf, Round } from "./BotTag.tsx";
 import { LimitLink } from "./Limits.tsx";
 import { ChangePlan, PlanButtons, startProblem } from "./Plans.tsx";
-import { you, type Mate } from "./Team.tsx";
+import { ducky, you, type Mate } from "./Team.tsx";
 import { ToolLogo } from "./ToolLogo.tsx";
 
 // The planned agents of a task, with the steps of the plans that run. `view` has the
@@ -317,13 +318,14 @@ const names = new Intl.ListFormat("en");
 // Who goes on after a planned agent, until the work comes back to the owner.
 function Afterwards({
   plan,
-  steps: { open, review, fix },
+  steps: { open, review, fix, final },
 }: {
   plan: Plan;
   steps: NextSteps;
 }) {
   const { data } = useDucky();
   const { picture } = botOfPlan(plan, data) ?? {};
+  const home = data.projects?.find((p) => p.id === plan.request.projectId);
   const author: Mate = { name: nameOfPlan(plan, data), picture };
   const mate = (bot?: { id: string }): Mate =>
     data.bots?.find((b) => b.id === bot?.id) ?? { name: "An agent" };
@@ -340,7 +342,12 @@ function Afterwards({
     ...(fix
       ? [[[fix.bot ? mate(fix.bot) : author], "fixes"] as [Mate[], string]]
       : []),
-    [[you], "merge"],
+    ...(final
+      ? [[[mate(final.check.bot)], "checks it"] as [Mate[], string]]
+      : []),
+    final && !final.byYou && home && mergesItself(home.sourceId, data)
+      ? [[ducky], "merges"]
+      : [[you], "merge"],
   ];
   return (
     <div className="afterwards">

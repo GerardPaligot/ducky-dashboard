@@ -179,6 +179,7 @@ test("Every message that permits a push says not to wait for CI with conflicts",
     ...["new", "reused", "shared"].map((place) => "review-fixer, " + place),
     ...["new", "reused", "shared"].map((place) => "conflict-fixer, " + place),
     ...["new", "reused", "shared"].map((place) => "findings-fixer, " + place),
+    ...["new", "reused", "shared"].map((place) => "final-fixer, " + place),
   ]);
   assert.deepEqual(
     names((text) => text.includes(afterPush)),

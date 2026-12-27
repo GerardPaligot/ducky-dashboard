@@ -1,5 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
+import { lastCheck } from "../../shared/final.ts";
+import { type Check, type CheckEvent } from "../../shared/schema/checks.ts";
 import {
   run,
   workflow,
@@ -7,12 +9,18 @@ import {
   type Workflow,
 } from "../../shared/schema/workflows.ts";
 import { resumedState } from "../../shared/workflows.ts";
-import { raiseFormat, raiseForReviewers } from "./format.ts";
+import { raiseFormat, raiseForSteps } from "./format.ts";
 
 const recordOf = (row: Record<string, unknown>): unknown =>
   JSON.parse(z.string().parse(row.record));
 
 const toRun = (row: Record<string, unknown>) => run.parse(recordOf(row));
+
+const checked = run
+  .pick({ id: true, projectId: true, title: true, checks: true })
+  .extend({ pull: run.shape.pull.nullable() });
+
+export type Checked = z.infer<typeof checked>;
 
 // What continues the work in each project, and the workflow of each task.
 export function openWorkflows(path: string) {
@@ -54,23 +62,26 @@ export function openWorkflows(path: string) {
         .all()
         .map((row) => workflow.parse(recordOf(row))),
     save(value: Workflow) {
-      raiseForReviewers(db, value.review);
+      raiseForSteps(db, value);
       db.prepare(
         "INSERT INTO workflows VALUES (?,?) ON CONFLICT(sourceId) DO UPDATE SET record=excluded.record",
       ).run(value.sourceId, JSON.stringify(value));
     },
     // Its triggers keep only their other bots.
     removeBot(id: string) {
-      for (const { review = [], fix, conflicts, ...others } of this.list())
-        if ([...review, fix, conflicts].includes(id)) {
+      for (const workflow of this.list()) {
+        const { review = [], fix, final, conflicts, ...others } = workflow;
+        if ([...review, fix, final, conflicts].includes(id)) {
           const left = review.filter((bot) => bot !== id);
           this.save({
             ...others,
             ...(left.length && { review: left }),
             ...(fix !== id && { fix }),
+            ...(final !== id && { final }),
             ...(conflicts !== id && { conflicts }),
           });
         }
+      }
     },
     // The latest one of each task and those that still need something, the latest first.
     runs: (): Run[] =>
@@ -110,7 +121,7 @@ export function openWorkflows(path: string) {
                 : state,
             dismissed: true,
           });
-        raiseForReviewers(db, value.next.review);
+        raiseForSteps(db, value.next);
         db.prepare("INSERT INTO workflowRuns VALUES (?,?)").run(
           value.id,
           JSON.stringify(value),
@@ -128,6 +139,59 @@ export function openWorkflows(path: string) {
       if (known && !known.dismissed && known.state.kind !== "stopped")
         replace({ ...known, ...value });
     },
+    // Every one with an answer of its final check, the latest first, and without its
+    // prompts.
+    checked: (): Checked[] =>
+      db
+        .prepare(
+          `SELECT json_object(
+            'id', id, 'projectId', record ->> '$.projectId',
+            'title', record ->> '$.title', 'pull', record -> '$.pull',
+            'checks', record -> '$.checks') AS record
+          FROM workflowRuns WHERE record -> '$.checks' IS NOT NULL
+          ORDER BY rowid DESC`,
+        )
+        .all()
+        .map((row) => checked.parse(recordOf(row))),
+    // Adds a final check that starts next. It takes the place of one that never started.
+    addCheck(id: string, value: Check) {
+      const known = get(id);
+      if (!known || known.dismissed || known.state.kind === "stopped") return;
+      const others = (known.checks ?? []).filter(
+        (c) => c.requestId !== value.requestId,
+      );
+      replace({ ...known, checks: [...others, value] });
+    },
+    // The answer of the agent of the last check, once.
+    answer(id: string, requestId: string, answer: Check["answer"]) {
+      const known = get(id);
+      const last = known && lastCheck(known);
+      if (last?.requestId === requestId && !last.answer)
+        replace({
+          ...known!,
+          checks: [...known!.checks!.slice(0, -1), { ...last, answer }],
+        });
+    },
+    // What happened after the last check, unless something else happened since `seen`.
+    // Only a merge can still happen to a run that ended.
+    note(id: string, seen: Check, event: CheckEvent, more?: Partial<Run>) {
+      const known = get(id);
+      const last = known && lastCheck(known);
+      if (
+        !known ||
+        JSON.stringify(last) !== JSON.stringify(seen) ||
+        (event.kind !== "merged" &&
+          (known.dismissed || known.state.kind === "stopped"))
+      )
+        return false;
+      const check = { ...seen, events: [...seen.events, event] };
+      replace({
+        ...known,
+        ...more,
+        checks: [...known.checks!.slice(0, -1), check],
+      });
+      return true;
+    },
     // Also for one that stopped, because its reviewers go on.
     review(id: string, reviews: Run["reviews"]) {
       const known = get(id);
@@ -142,7 +206,8 @@ export function openWorkflows(path: string) {
         ...known,
         state: resumedState(step),
         resumed: known.resumed ?? at ?? known.createdAt,
-        unsure: undefined,
+        // What waits for the last commit has its whole time again.
+        ...{ unsure: undefined, seenHead: undefined },
       });
     },
     // Remembers whether the pull request of a stopped one is closed.

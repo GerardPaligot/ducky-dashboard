@@ -4,6 +4,7 @@ export { bot } from "./BotPanel.tsx";
 export { chat } from "./Chat.tsx";
 export { finish } from "./ConfirmFinished.tsx";
 export { merge } from "./ConfirmMerge.tsx";
+export { merging } from "./ConfirmMerging.tsx";
 export { publish } from "./ConfirmPublish.tsx";
 export { resume } from "./ConfirmResume.tsx";
 export { roadmapChange } from "./ConfirmRoadmap.tsx";

@@ -88,6 +88,10 @@ test("the merges that a plan waits for are in the order of the steps", () => {
     mergeNote(steps, namesOf(steps)),
     "Step 3 and step 4 wait until you merge the pull request of step 1 and step 2. Only you can merge.",
   );
+  assert.equal(
+    mergeNote(steps, namesOf(steps), true),
+    "Step 3 and step 4 wait for the merge of the pull request of step 1 and step 2. Ducky merges after the final check, or asks you.",
+  );
   // What started or was left out waits for nothing.
   const later = [
     steps[0],

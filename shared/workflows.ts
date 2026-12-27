@@ -1,4 +1,5 @@
 import { reviewsArchitecture } from "./architecture.ts";
+import { checkLaunches, checkState, lastCheck, mergingOf } from "./final.ts";
 import { type Findings } from "./findings.ts";
 import {
   launchBranch,
@@ -68,6 +69,13 @@ export const triggers: Trigger[] = [
     author: true,
   },
   {
+    // It reads the finished work, and changes nothing.
+    id: "final",
+    title: "Everything else ended",
+    jobs: ["project-lead"],
+    author: false,
+  },
+  {
     id: "conflicts",
     title: "A pull request has conflicts",
     jobs: ["conflict-fixer"],
@@ -80,6 +88,7 @@ export const stepNames: Record<StepId, string> = {
   open: "Open the pull request",
   review: "Review it",
   fix: "Fix the findings",
+  final: "Final check",
   conflicts: "Fix the conflicts",
 };
 
@@ -212,6 +221,9 @@ const severalTimes = (
   requestIds: string[],
 ) => ({ ...step, requestIds });
 
+// Its ID is chosen at each start.
+const anyTime = ({ requestId: _, ...step }: ApprovedLaunch) => step;
+
 // The steps that follow a launch, as the form shows them and the server checks them.
 export function stepsAfter(
   request: LaunchRequest,
@@ -234,6 +246,8 @@ export function stepsAfter(
       // By the ID of the bot, only for the reviewers that the owner wants for this task.
       review: Record<string, string>;
       conflicts: string[];
+      // Whether this task has the final check, and whether the owner merges it anyway.
+      final?: { byYou?: boolean };
       // The bots among the reviewers that only an approved design starts.
       withDesign?: string[];
     };
@@ -285,6 +299,11 @@ export function stepsAfter(
   );
   const [fixer] = botsAt("fix", workflow, bots);
   const [solver] = botsAt("conflicts", workflow, bots);
+  const [lead] = ids.final ? botsAt("final", workflow, bots) : [];
+  const healer = bots?.find(
+    (b) =>
+      !b.deleted && b.sourceId === workflow.sourceId && b.job === "ci-fixer",
+  );
   // The agent that writes the code. It keeps its own setup.
   const byAuthor = (requestId: string, profile: ProfileId) =>
     prompted(
@@ -298,6 +317,9 @@ export function stepsAfter(
       },
       "author",
     );
+  // Stands for the ID of a step that gets one at each start.
+  const finish = (bot: Bot) =>
+    anyTime(byBot(request.requestId, bot, { profile: "final-fixer" }));
   const [first] = ids.conflicts;
   const solving =
     workflow.conflicts === author
@@ -335,6 +357,15 @@ export function stepsAfter(
       : workflow.fix === author
         ? byAuthor(ids.fix, "findings-fixer")
         : fixer && byBot(ids.fix, fixer),
+    final: lead && {
+      check: anyTime(
+        byBot(request.requestId, lead, { profile: "final-checker" }),
+      ),
+      author: anyTime(byAuthor(request.requestId, "final-fixer")),
+      findings: fixer && finish(fixer),
+      ci: healer && finish(healer),
+      ...(ids.final?.byYou && { byYou: true as const }),
+    },
     conflicts: solving && severalTimes(solving, ids.conflicts),
   };
 }
@@ -371,13 +402,14 @@ function reviewOf(
 }
 
 export function showRun(
-  { next, done, reviews, settled: _, resumed: __, ...run }: Run,
+  { next, done, reviews, settled: _, resumed: __, seenHead: ___, ...run }: Run,
   // Whether this launch was started.
   started: (requestId: string) => boolean = () => false,
 ): ShownRun {
-  const { open, review, fix, conflicts } = next;
+  const { open, review, fix, final, conflicts } = next;
   return {
     ...run,
+    ...(final?.byYou && { byYou: true as const }),
     conflicts: conflicts && {
       by: conflicts.bot?.id ?? author,
       requestIds: conflicts.requestIds.filter(started),
@@ -400,6 +432,15 @@ export function showRun(
             },
           ]
         : []),
+      ...(final
+        ? [
+            {
+              id: "final" as const,
+              by: final.check.bot?.id,
+              requestId: lastCheck(run)?.requestId,
+            },
+          ]
+        : []),
     ],
   };
 }
@@ -408,14 +449,25 @@ export function showRun(
 export const unresolved = ({ threads }: Findings) =>
   threads.filter((t) => !t.resolved).length;
 
-// A ready task can still get conflicts, so its workflow goes on until its pull request
-// is merged or closed.
+// A ready task can still get conflicts, or a commit that nobody checked. Its workflow
+// goes on until its pull request is merged or closed.
 export const isWatching = ({
   state,
   dismissed,
   conflicts,
-}: Pick<ShownRun, "state" | "dismissed" | "conflicts">) =>
-  state.kind === "ready" && !dismissed && !!conflicts;
+  steps,
+}: Pick<ShownRun, "state" | "dismissed" | "conflicts" | "steps">) =>
+  state.kind === "ready" &&
+  !dismissed &&
+  (!!conflicts || steps.some((s) => s.id === "final"));
+
+// What the final check of a ready task says: the owner can merge it, or has to decide.
+// Undefined without a final check.
+export function finalAnswer(run: Pick<ShownRun, "state" | "checks">) {
+  const check = lastCheck(run);
+  const state = run.state.kind === "ready" && check && checkState(check);
+  if (state && (state.kind === "merge" || state.kind === "asks")) return state;
+}
 
 // It ended, and the owner did not take it out of what needs them.
 export const needsLook = ({ dismissed, seen, state }: ShownRun) =>
@@ -530,7 +582,13 @@ export const goesOn = (run: Pick<ShownRun, "dismissed" | "state">) =>
 
 // The step that starts next without the owner, once the current one ended.
 export function startsNext(run: ShownRun): StepId | undefined {
-  if (!goesOn(run) || run.result) return;
+  if (!goesOn(run)) return;
+  if (run.result)
+    return run.state.kind === "waiting" &&
+      run.state.step === "conflicts" &&
+      run.steps.some((s) => s.id === "final")
+      ? "final"
+      : undefined;
   const next = run.steps.find(
     (step) => step.review === "waiting" || stepState(run, step.id) === "next",
   );
@@ -539,12 +597,17 @@ export function startsNext(run: ShownRun): StepId | undefined {
 
 // The agents that did a step of a workflow.
 export function agentsOf(
-  { steps, conflicts }: Pick<ShownRun, "steps" | "conflicts">,
+  {
+    steps,
+    conflicts,
+    checks,
+  }: Pick<ShownRun, "steps"> & Pick<Partial<ShownRun>, "conflicts" | "checks">,
   assignments: Assignment[] = [],
 ) {
   const ids = [
     ...steps.map((s) => s.requestId),
     ...(conflicts?.requestIds ?? []),
+    ...checkLaunches({ checks }),
   ];
   return new Set(
     assignments
@@ -642,14 +705,56 @@ export function followedAs(
 const findings = (count: number) =>
   `${count} ${count === 1 ? "finding stays" : "findings stay"} open`;
 
+// Whether Ducky merges the next tasks of a project after the answer "Merge".
+export function mergesItself(
+  sourceId: string,
+  { bots, workflows }: Pick<Snapshot, "bots" | "workflows">,
+) {
+  const workflow = workflowOf(workflows?.saved, sourceId);
+  return (
+    workflow.on &&
+    botsAt("final", workflow, bots).length > 0 &&
+    mergingOf(workflows?.merging, sourceId).by === "lead"
+  );
+}
+
+// Who merged the pull request of a workflow after its final check, if someone did.
+export function mergerOf(run: Pick<ShownRun, "checks">) {
+  const last = lastCheck(run);
+  const state = last && checkState(last);
+  return state?.kind === "merged" ? state.by : undefined;
+}
+
 // What to say about a workflow, in a list and on its task.
-export function runLabel({ state, steps, pull }: ShownRun): {
+export function runLabel(run: ShownRun): {
   tone: string;
   label: string;
   detail?: string;
 } {
+  const { state, steps, pull, checks } = run;
+  const by = mergerOf(run);
+  // It is over, and not stopped.
+  if (by)
+    return {
+      tone: "passed",
+      label: by === "ducky" ? "Merged by Ducky" : "Merged by you",
+      detail: lastCheck(run)?.answer?.reason,
+    };
   switch (state.kind) {
-    case "ready":
+    case "ready": {
+      const answer = finalAnswer(run);
+      if (answer?.kind === "asks")
+        return {
+          tone: "waiting",
+          label: "Needs you",
+          detail: answer.question ?? answer.reason,
+        };
+      if (answer)
+        return {
+          tone: "passed",
+          label: "Ready to merge",
+          detail: answer.reason,
+        };
       return {
         tone: "passed",
         label: "Ready for you",
@@ -669,6 +774,7 @@ export function runLabel({ state, steps, pull }: ShownRun): {
             .filter(Boolean)
             .join(" ") || undefined,
       };
+    }
     case "stopped":
       return {
         tone: "waiting",
@@ -676,11 +782,19 @@ export function runLabel({ state, steps, pull }: ShownRun): {
         detail: state.reason,
       };
     case "waiting": {
+      const last = lastCheck({ checks });
+      const checking = last && checkState(last).kind;
       const at = {
         code: "Writing the code",
         open: "Opening the pull request",
         review: pull ? `Reviewing #${pull.number}` : "Reviewing",
         fix: "Fixing the findings",
+        final:
+          checking === "sent"
+            ? "Finishing the work"
+            : checking === "merge" || checking === "merging"
+              ? "Merging"
+              : "Final check",
         conflicts: "Fixing conflicts",
       }[state.step];
       if (state.project === "checking")
@@ -702,6 +816,10 @@ export function runLabel({ state, steps, pull }: ShownRun): {
 // What each step of a workflow became.
 export function stepState(run: ShownRun, id: StepId) {
   const { result, state, steps } = run;
+  if (id === "final" && state.kind !== "ready") {
+    if (state.step !== "final") return "next";
+    return state.kind === "stopped" ? "stopped" : "now";
+  }
   if (state.kind === "ready" || result) {
     const { fixed } = state.kind === "ready" ? state : result!;
     // Without a finding, nobody had to fix anything.

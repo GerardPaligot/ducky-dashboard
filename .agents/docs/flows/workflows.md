@@ -19,6 +19,31 @@
 13. `handlesConflicts` in `shared/workflows.ts` says if the conflicts of a pull request need the owner, for the page, the notifications and the watch. `solvesConflicts` also counts the fixes that started, so the task does not promise a fourth one.
 14. While the next step can start, or another reviewer works, the agent that ended does not need the owner. A run that stopped during its reviews also speaks for the reviewers that go on. When a run ends, it speaks for its agents until then, and `server/activity.ts` reports it once. When the owner ended it during its reviews, by a stop or a merge, `reviewedTogether` holds the reviewers back until the last one ended, for one notification.
 
+## The final check
+
+A workflow can end with a check by a teammate with the job `project-lead`. It is another job than the one of its conversation: `final-checker` only reads, and shares the worktree of the pull request. Its text and its rules are in `shared/final.ts`. `server/final.ts` has `decideFinal`, which `decide` calls once every other step ended and no conflict is left to solve. It has no side effect.
+
+1. `next.final` holds the approved prompts without request IDs, because a check can come many times: one for the check, and one for each agent that can get the work back. `run.checks` has each check with its commit, its base branch, its answer and what happened next. `checkState` says where the last one is. Nothing else says it.
+2. An ID is random, and stored in the run before the start. The launch record with this ID is the only proof of the start, as for the other steps. So a crash or a second check at the same time starts nothing twice.
+3. A check starts when the pull request is not a draft, GitHub says that it has no conflict, CI ended and no agent works on the branch. A pull request without CI waits two minutes after `seenHead`, because GitHub starts CI late. If CI does not end in a day, the workflow stops, and Resume waits again.
+4. A new commit ends the answer. Once the agent ended, the check becomes `outdated` and a new one starts. The shared overview also wakes a ready run for it. After `checkLimit` checks in a row without an action of the owner, the owner is asked instead.
+5. An agent that ends without an answer, fails or cannot start is a question to the owner, `asked`. It never means "Merge".
+6. After "Send back", the bot that fixes the findings, or the one that fixes CI, gets the reason. Without that bot, the author gets it. The job is `final-fixer`. When it ends without a new commit, the owner is asked. After `sendBacks` times, the owner is asked instead.
+7. After "Merge", the run is ready and the owner merges, or Ducky does it as [a merge](merge.md#without-a-click) says.
+8. The run is ready when the owner has to act: `finalAnswer` gives the question or the answer "Merge". `reply` sends the words of the owner to the author, and `recheck` asks for another check. Both name the check that the page showed. If it is not the last one any more, they are refused.
+9. The switch of the workflow, the switch of the planned starts and Stop hold back a check, a message and a merge.
+10. After a restore, `unsure` has `final` in each run with this step, and `settleMerging` puts a project back to **You** unless the replaced database has exactly the same choice. Nothing of the final check starts before Resume.
+
+### The key of a check
+
+- `launch` calls `fill` just before the start. It makes a random key and writes it only in the prompt that the agent gets. The table `checkKeys` has its hash. Neither the key nor the reason of a check is in the launch record or a log. Each try of a start makes a new key.
+- It opens only `GET` and `POST /api/check`, on this Mac. `GET` gives the task, the pull request, CI, the open comments, the reviewed commit and the earlier answers. `POST` takes one answer about the commit of the check. The same answer again is a success, and another one is refused.
+- It ends with the answer, with the agent, with a newer check, and when the run stops. `server/verdicts.ts` decides it at each request.
+- It cannot merge, start or stop anything. The answer "Merge" is only one of the conditions of a merge.
+- **Known limit.** As for the key of a lead, it is not a sandbox. The agent runs with the rights of the owner, and only its prompt forbids the rest.
+
+`history` in the snapshot has the last ten answers of each checkout, how many said "Merge", and how many of those the owner merged with that commit. What Ducky merged counts only in the first number.
+
 ## The limits
 
 `POST /api/limits` saves one value at a time: how many agents Ducky starts by itself at the same time on this Mac, the same for one checkout, and how many bots review one pull request there. `server/storage/limits.ts` keeps them in tables of their own, because an older release cannot read a workflow with another field. Without a row, `firstLimits` applies: 3 agents and 6 reviewers. Each check reads them again, so a new value needs no restart.
@@ -35,4 +60,4 @@ A start that is ready but has no place keeps `queue` in its waiting state, in a 
 - A plan whose condition is not met any more, and a run that is at another step, lose it.
 - The second gate, in Orca, comes when the start has its own record. It checks only the limits then, not the order.
 
-More than three reviewers in a workflow, a run, a plan or a design raise the format of the database to 9. An older release cannot read them, so a rollback uses the copy that the older one left. See `raiseForReviewers` in `server/storage/format.ts`.
+More than three reviewers in a workflow, a run, a plan or a design raise the format of the database to 9. An older release cannot read them, so a rollback uses the copy that the older one left. A final check raises it to 11. See `raiseForSteps` in `server/storage/format.ts`.

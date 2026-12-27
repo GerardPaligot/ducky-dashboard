@@ -18,6 +18,14 @@ export function openActivity(path: string) {
       id INTEGER PRIMARY KEY CHECK (id = 1), value TEXT NOT NULL
     ) STRICT;
   `);
+  if (
+    !db
+      .prepare(
+        "SELECT 1 FROM pragma_table_info('activity') WHERE name='detail'",
+      )
+      .get()
+  )
+    db.exec("ALTER TABLE activity ADD COLUMN detail TEXT");
   return {
     seen(): Seen | undefined {
       const row = db.prepare("SELECT value FROM seen").get();
@@ -29,7 +37,7 @@ export function openActivity(path: string) {
       db.exec("BEGIN IMMEDIATE");
       try {
         const add = db.prepare(
-          "INSERT INTO activity (at,kind,item,title,url) VALUES (?,?,?,?,?)",
+          "INSERT INTO activity (at,kind,item,title,url,detail) VALUES (?,?,?,?,?,?)",
         );
         for (const f of found)
           add.run(
@@ -38,9 +46,16 @@ export function openActivity(path: string) {
             f.item,
             f.title,
             f.url ?? null,
+            f.detail ?? null,
           );
         if (found.some((f) => f.kind === "project-missing")) raiseFormat(db, 2);
         if (found.some((f) => f.kind === "design-ready")) raiseFormat(db, 7);
+        if (
+          found.some((f) =>
+            ["workflow-asks", "workflow-merged"].includes(f.kind),
+          )
+        )
+          raiseFormat(db, 11);
         db.prepare("DELETE FROM activity WHERE at<?").run(
           new Date(now - keptDays * 86400000).toISOString(),
         );
@@ -57,7 +72,13 @@ export function openActivity(path: string) {
       db
         .prepare("SELECT * FROM activity ORDER BY id DESC LIMIT ?")
         .all(shown)
-        .map((row) => activity.parse({ ...row, url: row.url ?? undefined })),
+        .map((row) =>
+          activity.parse({
+            ...row,
+            url: row.url ?? undefined,
+            detail: row.detail ?? undefined,
+          }),
+        ),
     close: () => db.close(),
   };
 }

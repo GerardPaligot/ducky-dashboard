@@ -1,11 +1,18 @@
 import { z } from "zod";
 import { resourceId, text } from "./basics.ts";
+import {
+  check,
+  checkHistory,
+  guarded,
+  merging,
+  reasonLimit,
+} from "./checks.ts";
 import { nextSteps, reviewersOf } from "./launch.ts";
 import { queue } from "./limits.ts";
 import { taskId } from "./tasks.ts";
 
 // What starts a bot. Each one is a line of `triggers` in `shared/workflows.ts`.
-const triggerId = z.enum(["review", "fix", "conflicts"]);
+const triggerId = z.enum(["review", "fix", "final", "conflicts"]);
 
 export type TriggerId = z.infer<typeof triggerId>;
 
@@ -27,6 +34,8 @@ export const workflow = z.strictObject({
     (ids = []) => new Set(ids).size === ids.length,
   ),
   fix: worker.optional(),
+  // The teammate that checks the finished work.
+  final: z.uuid().optional(),
   conflicts: worker.optional(),
 });
 
@@ -114,6 +123,11 @@ export const run = z.object({
   state: runState,
   // Present once every step ended. Only conflicts can keep it from being ready then.
   result: result.optional(),
+  // The final checks, the latest last.
+  checks: z.array(check).optional(),
+  // The last commit of its pull request, and when Ducky first saw it. GitHub needs some
+  // time to start its CI.
+  seenHead: z.object({ commit: text, at: z.iso.datetime() }).optional(),
   // How many fixes of conflicts are over. A launch after them still goes on.
   settled: z.number().optional(),
   // The steps whose agent ended well. It can be archived since.
@@ -138,7 +152,7 @@ export type Run = z.infer<typeof run>;
 export const shownRun = run
   .omit({
     ...{ next: true, done: true, reviews: true },
-    ...{ resumed: true, settled: true },
+    ...{ resumed: true, seenHead: true, settled: true },
   })
   .extend({
     // Who fixes its conflicts, and the launches that did or do it. Absent when nobody
@@ -146,6 +160,8 @@ export const shownRun = run
     conflicts: z
       .object({ by: worker, requestIds: z.array(z.uuid()) })
       .optional(),
+    // The owner merges this one, whatever its project says.
+    byYou: z.literal(true).optional(),
     steps: z.array(
       z.object({
         id: stepId,
@@ -162,6 +178,17 @@ export const shownRun = run
 
 export type ShownRun = z.infer<typeof shownRun>;
 
+// The workflows as the overview shows them.
+export const shownWorkflows = z.object({
+  saved: z.array(workflow),
+  // The latest one of each task, and the others that need the owner.
+  runs: z.array(shownRun),
+  // Only the checkouts where the owner changed it.
+  merging: z.array(merging).optional(),
+  // Only the checkouts with an answer.
+  history: z.array(checkHistory).optional(),
+});
+
 export const workflowRequest = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("save"), workflow }),
   // Ends the workflow of a task, also one that is ready. Its agent goes on.
@@ -173,6 +200,28 @@ export const workflowRequest = z.discriminatedUnion("type", [
     type: z.literal("resume"),
     id: z.uuid(),
     at: z.iso.datetime().optional(),
+  }),
+  // Who merges in a project, and what Ducky never merges there. Each is a request of its
+  // own, so that two devices do not undo each other.
+  z.strictObject({
+    type: z.literal("merging"),
+    ...merging.pick({ sourceId: true, by: true }).shape,
+  }),
+  z.strictObject({ type: z.literal("guard"), sourceId: resourceId, guarded }),
+  // Sends the words of the owner to the author, or asks for another final check. `check`
+  // is the one that the page showed.
+  z.strictObject({
+    type: z.literal("reply"),
+    ...{ id: z.uuid(), check: z.uuid() },
+    text: text
+      .trim()
+      .min(1)
+      .max(reasonLimit)
+      .regex(/^[^\0]*$/u),
+  }),
+  z.strictObject({
+    type: z.literal("recheck"),
+    ...{ id: z.uuid(), check: z.uuid() },
   }),
 ]);
 

@@ -45,6 +45,7 @@ import {
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
 import {
+  finalAnswer,
   handlesConflicts,
   needsLook,
   runLabel,
@@ -157,9 +158,18 @@ export function Board({
   const waiting: QueueItem[] = [];
   const ready: QueueItem[] = [];
   const needsAction = new Set(attention.map((item) => key(item.entry)));
+  // The card of a final check already offers to merge its pull request.
+  const checked = new Set(
+    attention.map(({ entry }) =>
+      entry.kind === "Workflow" && finalAnswer(entry.value)
+        ? entry.value.pull?.url.toLowerCase()
+        : undefined,
+    ),
+  );
   for (const pr of data.prs) {
     const entry = prEntry(pr);
-    if (needsAction.has(key(entry))) continue;
+    if (needsAction.has(key(entry)) || checked.has(pr.url.toLowerCase()))
+      continue;
     if (isApproved(pr)) {
       ready.push({
         entry,

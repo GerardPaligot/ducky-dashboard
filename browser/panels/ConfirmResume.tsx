@@ -2,7 +2,7 @@ import { Dialog } from "@base-ui/react/dialog";
 import { repositoryOf } from "../../shared/links.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
 import { type ShownRun } from "../../shared/schema/workflows.ts";
-import { stepNames } from "../../shared/workflows.ts";
+import { mergesItself, stepNames } from "../../shared/workflows.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { type Popup } from "../lib/popup.ts";
 import { pullLabel, type Entry } from "../lib/work.ts";
@@ -18,9 +18,14 @@ function ConfirmResume({ run, source }: Props) {
   });
   const { id, pull, title, unsure = [] } = run;
   const one = unsure.length === 1;
-  const messages = unsure.filter((step) => step !== "review");
-  // Only a review starts agents. The other steps are messages to the author.
-  const review = messages.length < unsure.length;
+  const final = unsure.includes("final");
+  const home = data.projects?.find((p) => p.id === run.projectId);
+  const automatic = !run.byYou && !!home && mergesItself(home.sourceId, data);
+  const messages = unsure.filter(
+    (step) => step !== "review" && step !== "final",
+  );
+  // A review and a final check start agents. The other steps are messages to the author.
+  const review = unsure.includes("review");
   const request = pull
     ? `pull request ${pullLabel(pull.number, repositoryOf(pull.url), data)}`
     : "its pull request";
@@ -44,9 +49,19 @@ function ConfirmResume({ run, source }: Props) {
           that already review {request}, and for their comments on GitHub.
         </p>
       )}
+      {final && (
+        <p>
+          The final check starts a new agent, and can send the work to another
+          one. First look for agents of this project that already check or
+          finish {request}.{" "}
+          {automatic
+            ? "After the answer Merge, Ducky merges, as you chose for this project."
+            : "Ducky does not merge it. You do."}
+        </p>
+      )}
       {messages.length > 0 && (
         <p>
-          {review
+          {review || final
             ? messages.length === 1
               ? "The other step is a message"
               : "Each other step is a message"

@@ -7,7 +7,7 @@ import {
   withCleared,
 } from "../shared/cleared.ts";
 import { fixesOf, settledFix } from "../shared/conflicts.ts";
-import { settledSend } from "../shared/findings.ts";
+import { settledFinish, settledSend } from "../shared/findings.ts";
 import { assignedTaskIds, repositoryOf, taskPRs } from "../shared/links.ts";
 import { type Agent } from "../shared/schema/agents.ts";
 import { type LinkedProject } from "../shared/schema/projects.ts";
@@ -19,6 +19,7 @@ import { type Agents } from "./agents.ts";
 import { type Chats } from "./chats.ts";
 import { type createDesigns } from "./designs.ts";
 import { connect, localReferences } from "./connections.ts";
+import { historyOf } from "./final.ts";
 import { readFindings } from "./findings.ts";
 import { linkableSources, originProblem } from "./linked.ts";
 import { toolErrors, unreadOrigin, unsureTools } from "./messages.ts";
@@ -51,6 +52,7 @@ export function createSnapshots(
     activity,
     backups,
     bots,
+    checks,
     cleared,
     limits,
     plans,
@@ -327,7 +329,11 @@ export function createSnapshots(
       errors: unsureTools(catalog),
     };
     for (const pr of current)
-      for (const settled of [settledFix(pr, work), settledSend(pr, work)])
+      for (const settled of [
+        settledFix(pr, work),
+        settledSend(pr, work),
+        settledFinish(pr, work),
+      ])
         if (settled) projects.confirm(settled);
     let lateFindings: string | undefined;
     const findings = await readFindings(
@@ -389,7 +395,10 @@ export function createSnapshots(
       ...result,
       agents,
       overlaps,
-      workflows: { saved: workflows.list(), runs },
+      workflows: {
+        ...{ saved: workflows.list(), runs, merging: checks.merging() },
+        history: historyOf(workflows.checked(), projects.list()),
+      },
       limits: limits.get(),
       // Read last, so that a refresh after a change has them.
       chats: chats.shown(catalog, visible),

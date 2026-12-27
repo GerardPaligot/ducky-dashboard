@@ -25,6 +25,8 @@ const tones: Record<ActivityKind, string> = {
   "project-missing": "waiting",
   "roadmap-attention": "waiting",
   "roadmap-proposed": "waiting",
+  "workflow-asks": "waiting",
+  "workflow-merged": "passed",
   "workflow-ready": "passed",
   "workflow-stopped": "waiting",
 };
@@ -51,7 +53,10 @@ export function Away() {
           const content = (
             <>
               <Status tone={tones[a.kind]}>{activityLabels[a.kind]}</Status>
-              <b>{a.title}</b>
+              <b>
+                {a.title}
+                {a.detail && <small>{a.detail}</small>}
+              </b>
               <code>{age(a.at)}</code>
             </>
           );

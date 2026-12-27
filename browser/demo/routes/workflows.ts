@@ -1,62 +1,48 @@
+import { lastCheck, mayMerge, mergingOf } from "../../../shared/final.ts";
 import { limitsOf, reviewersName } from "../../../shared/limits.ts";
-import { type ApprovedLaunch } from "../../../shared/schema/launch.ts";
-import { type Snapshot } from "../../../shared/schema/snapshot.ts";
 import {
   author,
   type ProjectStart,
-  type ShownRun,
   type WorkflowRequest,
 } from "../../../shared/schema/workflows.ts";
 import {
   canResume,
   canStop,
+  finalAnswer,
   misfit,
   removeFirst,
-  showRun,
   triggers,
   workersAt,
+  workflowOf,
 } from "../../../shared/workflows.ts";
 import { withWorkflow } from "../../lib/work.ts";
-import { ago, repository } from "../data/basics.ts";
-import { shortcuts } from "../data/tasks.ts";
+import { ago, commitId, repository } from "../data/basics.ts";
 import { Refusal, type Call, type Route } from "../route.ts";
+import { withEvent, withRun } from "../runs.ts";
 import { change, read } from "../state.ts";
+import { mergePull } from "./merge.ts";
 import { projectOf } from "./projects.ts";
-
-// Adds the workflow of a launch. It takes the place of the earlier ones of its task.
-export function followLaunch(data: Snapshot, launch: ApprovedLaunch): Snapshot {
-  const { requestId, projectId, taskId, bot, workflow: next } = launch;
-  if (!next || !taskId) return data;
-  const { saved = [], runs = [] } = data.workflows ?? {};
-  const replaced = runs
-    .filter((r) => r.taskId === taskId)
-    .reduce((all, { id }) => withWorkflow(all, { type: "stop", id }), {
-      saved,
-      runs,
-    });
-  const run: ShownRun = showRun({
-    id: requestId,
-    projectId,
-    taskId,
-    title:
-      [...data.tasks, ...shortcuts].find((t) => t.id === taskId)?.title ?? "",
-    botId: bot?.id,
-    createdAt: ago(0),
-    next,
-    state: { kind: "waiting", step: "code" },
-  });
-  return { ...data, workflows: { saved, runs: [run, ...replaced.runs] } };
-}
 
 // What the server refuses.
 function check(request: WorkflowRequest) {
   const { bots = [], limits, workflows } = read();
+  // The page offers nothing here that the server refuses.
+  if (request.type === "merging" || request.type === "guard") return;
   if (request.type !== "save") {
     const run = workflows?.runs.find((r) => r.id === request.id);
     if (!run) throw new Refusal(404, "This workflow is no longer available.");
     if (request.type === "resume") {
       if (run.state.kind === "stopped" && !canResume(run))
         throw new Refusal(409, "This workflow ended, so it cannot continue.");
+      return;
+    }
+    if (request.type === "reply" || request.type === "recheck") {
+      if (
+        run.dismissed ||
+        !finalAnswer(run) ||
+        lastCheck(run)?.requestId !== request.check
+      )
+        throw new Refusal(409, "This workflow changed. Check it again.");
       return;
     }
     if (request.type === "stop" ? !canStop(run) : run.state.kind === "waiting")
@@ -85,6 +71,94 @@ function check(request: WorkflowRequest) {
     }
 }
 
+const soon = 4000;
+
+// The workflow, while its final check can go on without the owner.
+function checking(id: string) {
+  const { plans, projects, workflows } = read();
+  const run = workflows?.runs.find((r) => r.id === id);
+  const sourceId = projects?.find((p) => p.id === run?.projectId)?.sourceId;
+  return run?.state.kind === "waiting" &&
+    run.state.step === "final" &&
+    sourceId &&
+    workflowOf(workflows?.saved, sourceId).on &&
+    !plans?.paused
+    ? { run, sourceId }
+    : undefined;
+}
+
+// The author pushes what the owner asked for, which cancels the answer.
+function pushAgain(id: string) {
+  const pull = checking(id)?.run.pull;
+  if (!pull) return;
+  const headRefOid = commitId(crypto.randomUUID().slice(0, 8));
+  change((old) => ({
+    ...withRun(old, id, (r) => withEvent(r, { kind: "outdated", at: ago(0) })),
+    prs: old.prs.map((p) => (p.url === pull.url ? { ...p, headRefOid } : p)),
+  }));
+  checkAgain(id);
+}
+
+// A new check starts, and later answers "Merge".
+function checkAgain(id: string) {
+  const pull = checking(id)?.run.pull;
+  const pr = read().prs.find((p) => p.url === pull?.url);
+  if (!pr) return;
+  change((old) =>
+    withRun(old, id, (r) => ({
+      ...r,
+      state: { kind: "waiting", step: "final" },
+      checks: [
+        ...r.checks!,
+        {
+          ...{ requestId: crypto.randomUUID(), at: ago(0), events: [] },
+          ...{ head: pr.headRefOid!, base: pr.baseRefName! },
+        },
+      ],
+    })),
+  );
+  setTimeout(answerMerge, soon, id);
+}
+
+function answerMerge(id: string) {
+  if (!checking(id)) return;
+  change((old) =>
+    withRun(old, id, (r) => ({
+      ...r,
+      checks: r.checks!.map((c, i, all) =>
+        i < all.length - 1
+          ? c
+          : {
+              ...c,
+              answer: {
+                ...{ kind: "merge", at: ago(0) },
+                reason:
+                  "The last point is settled. No comment is open, and CI passed.",
+              },
+            },
+      ),
+    })),
+  );
+  setTimeout(mergeOrAsk, soon, id);
+}
+
+// The setting is read just before the merge, because it can change after the answer.
+function mergeOrAsk(id: string) {
+  const { run, sourceId } = checking(id) ?? {};
+  if (!run || !sourceId) return;
+  const merging = mergingOf(read().workflows?.merging, sourceId);
+  const answeredAt = lastCheck(run)?.answer?.at;
+  if (answeredAt && mayMerge(merging, answeredAt) && !run.byYou)
+    mergePull(run.pull!.url, "ducky");
+  else
+    change((old) =>
+      withRun(old, id, (r) => ({
+        ...r,
+        state: { kind: "ready", at: ago(0), ...r.result },
+      })),
+    );
+}
+
 export const workflows: Route[] = [
   {
     method: "GET",
@@ -102,6 +176,8 @@ export const workflows: Route[] = [
         ...old,
         workflows: withWorkflow(old.workflows, value),
       }));
+      if (value.type === "reply") setTimeout(pushAgain, soon, value.id);
+      if (value.type === "recheck") setTimeout(checkAgain, soon, value.id);
     },
   },
 ];

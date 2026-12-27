@@ -392,6 +392,23 @@ test("A restart keeps the history and repeats nothing", async (t) => {
   assert.deepEqual(second.list(), []);
 });
 
+test("A merge of Ducky says why, unless the titles are hidden", () => {
+  const merged = {
+    ...{ kind: "workflow-merged" as const, item: "Workflow:r1" },
+    ...{ title: "Secret plan", detail: "Every criterion is met." },
+  };
+  const choices = { agents: true, prs: false, titles: true };
+  assert.equal(
+    messageFor([merged], choices)?.body,
+    "Secret plan · Every criterion is met.",
+  );
+  assert.deepEqual(messageFor([merged], { ...choices, titles: false }), {
+    title: "Ducky merged a pull request",
+    body: "Open Ducky to see it.",
+    path: "/#open/Workflow%3Ar1",
+  });
+});
+
 test("Notifications follow the device's choices and hide titles by default", () => {
   const failed = {
     kind: "pr-failed" as const,

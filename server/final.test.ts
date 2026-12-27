@@ -1,0 +1,807 @@
+import "../testing/setup.ts";
+import { test, type TestContext } from "node:test";
+import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
+import { type ApprovedLaunch } from "../shared/schema/launch.ts";
+import { mergeChecked } from "./final.ts";
+import { hashOf } from "./leads.ts";
+import { after, leadWorld, step } from "./roadmaps.fixture.ts";
+import { openStores } from "./storage/index.ts";
+import {
+  answer,
+  ask,
+  back,
+  changes,
+  checkers,
+  checking,
+  guard,
+  healer,
+  keyOf,
+  lastState,
+  merge,
+  mergeable,
+  pushes,
+  question,
+  setMerger,
+  verdictOf,
+  written,
+} from "./final.fixture.ts";
+import {
+  byHand,
+  lead,
+  noteOf,
+  review,
+  reasonOf,
+  uuid,
+  type World,
+} from "./workflows.fixture.ts";
+
+const news = async (w: World) =>
+  (await w.read()).activity!.map((a) => a.kind).reverse();
+
+test("Ducky merges after the answer Merge, once, and tells it once", async (t) => {
+  const w = await checking(t);
+  const head = w.state.pull!.headRefOid!;
+  await answer(w, { ...merge, reason: "Every criterion is met." });
+  await w.observe();
+  assert.deepEqual(w.state.merges, [{ number: 7, method: "squash", head }]);
+  assert.equal(await lastState(w), "merged");
+  const run = await w.run();
+  assert.ok(run.dismissed && run.state.kind === "stopped");
+  assert.equal(run.state.reason, "Ducky merged the pull request.");
+  await w.observe();
+  await w.observe();
+  assert.equal(w.state.merges.length, 1);
+  const told = (await w.read()).activity!.filter((a) =>
+    /merged|ready|stopped/.test(a.kind),
+  );
+  assert.deepEqual(
+    told.map(({ kind, detail, url }) => ({ kind, detail, url })),
+    [
+      {
+        ...{ kind: "workflow-merged", detail: "Every criterion is met." },
+        url: "https://github.com/example/app/pull/7",
+      },
+    ],
+  );
+});
+
+test("Without this permission, the owner merges after the answer Merge", async (t) => {
+  for (const given of [{ by: "you" }, { byYou: true }] as const) {
+    const w = await checking(t, given);
+    await answer(w, merge);
+    await w.observe();
+    assert.equal(await w.at(), "ready");
+    assert.ok((await news(w)).includes("workflow-ready"));
+    w.pass(1);
+    // A permission that comes later is not about this answer.
+    await setMerger(w, "you");
+    await setMerger(w, "lead");
+    await w.observe();
+    assert.deepEqual(w.state.merges, []);
+    w.state.pullState = "MERGED";
+    await w.observe();
+    assert.deepEqual(
+      (await w.run()).checks![0].events.map((e) => e.kind),
+      ["merged"],
+    );
+    const [history] = (await w.read()).workflows!.history!;
+    assert.deepEqual([history.merge, history.agreed], [1, 1]);
+    assert.equal(history.last[0].check.events[0].kind, "merged");
+    t.mock.timers.reset();
+  }
+});
+
+test("A question of the check goes to the owner", async (t) => {
+  const w = await checking(t);
+  await answer(w, question);
+  await w.observe();
+  assert.equal(await w.at(), "ready");
+  assert.equal(await lastState(w), "asks: Read all of it.");
+  assert.equal((await news(w)).at(-1), "workflow-asks");
+  await w.observe();
+  assert.deepEqual(w.state.merges, []);
+});
+
+test("Work that is sent back goes to the author with the reason, then has a new check", async (t) => {
+  const w = await checking(t);
+  await answer(w, { ...back, reason: "A test is missing." });
+  await w.observe();
+  assert.equal(w.state.sent.length, 1);
+  assert.equal(w.state.sent[0].id, w.agent(w.request.requestId));
+  assert.match(
+    w.state.sent[0].prompt,
+    /final check says:\n> A test is missing\./,
+  );
+  await w.observe();
+  assert.equal(checkers(w).length, 1);
+  w.pass(2);
+  w.end(w.agent(w.request.requestId));
+  pushes(w);
+  await w.observe();
+  assert.equal(checkers(w).length, 2);
+  await answer(w, merge);
+  await w.observe();
+  assert.equal(w.state.merges.length, 1);
+});
+
+test("The bot that fixes findings gets the work back in place of the author", async (t) => {
+  const w = await checking(t, { settings: { fix: uuid(3) } });
+  await answer(w, back);
+  await w.observe();
+  assert.equal(w.state.sent.length, 0);
+  assert.equal(w.state.started.length, 3);
+  assert.match(w.state.started[2].prompt, /The final check says:/);
+  w.end(w.agent(w.state.started[2].requestId));
+  w.pass(3);
+  await w.observe();
+  assert.match(await lastState(w), /^asks: .*pushed nothing/);
+});
+
+test("The third time, the owner decides instead of an agent", async (t) => {
+  const w = await checking(t);
+  for (const _ of [1, 2]) {
+    await answer(w, back);
+    await w.observe();
+    w.pass(2);
+    w.end(w.agent(w.request.requestId));
+    pushes(w);
+    await w.observe();
+  }
+  assert.equal(checkers(w).length, 3);
+  await answer(w, back);
+  await w.observe();
+  assert.equal(w.state.sent.length, 2);
+  assert.equal(await w.at(), "ready");
+  assert.match(
+    await lastState(w),
+    /^asks: Ducky already sent this work back 2 times/,
+  );
+});
+
+test("An agent that ends without an answer never means Merge", async (t) => {
+  for (const [completed, status] of [
+    [true, "done"],
+    [false, "done"],
+    [true, "failed"],
+  ] as const) {
+    const w = await checking(t);
+    w.state.completed = completed;
+    w.end(w.agent(checkers(w)[0].requestId), { status });
+    w.pass(3);
+    await w.observe();
+    assert.equal(await w.at(), "ready");
+    assert.match(await lastState(w), /^asks: The final check gave no answer/);
+    // The answer of an agent that is over comes too late.
+    assert.equal((await ask(w, verdictOf(w, merge))).status, 401);
+    await w.observe();
+    assert.deepEqual(w.state.merges, []);
+    t.mock.timers.reset();
+  }
+});
+
+test("A new commit ends an answer, also once the task is ready", async (t) => {
+  const w = await checking(t, { by: "you" });
+  await answer(w, merge);
+  await w.observe();
+  assert.equal(await w.at(), "ready");
+  pushes(w);
+  w.state.listed = true;
+  await w.observe();
+  assert.equal(checkers(w).length, 2);
+  const { checks } = await w.run();
+  assert.deepEqual(
+    checks![0].events.map((e) => e.kind),
+    ["outdated"],
+  );
+  assert.equal(checks![1].head, w.state.pull!.headRefOid);
+});
+
+test("Ducky asks the owner about what it never merges by itself", async (t) => {
+  const refusals: [RegExp, (w: World) => unknown][] = [
+    [/not resolved/, (w) => w.pull({ unresolved: 1 })],
+    [/CI failed/, (w) => w.pull({ ci: "failed" })],
+    [/no CI/, (w) => w.pull({ ci: undefined })],
+    [/Changes requested/, (w) => w.pull({ review: "changes" })],
+    [/Needs an approval/, (w) => w.pull({ mergeState: "approval" })],
+    [/base branch changed/, (w) => w.pull({ baseRefName: "develop" })],
+    [/conflicts/, (w) => w.pull({ conflicts: true })],
+    [/lists 1 of its 9 changed files/, (w) => (w.state.fileCount = 9)],
+    [
+      /\.github\/workflows\/ci\.yml/,
+      (w) => (w.state.files = changes(".github/workflows/ci.yml")),
+    ],
+    [
+      /removes the test file src\/app\.test\.ts/,
+      (w) => (w.state.files = changes("src/app.test.ts", "removed")),
+    ],
+    [
+      /only you merge a change of deploy\//,
+      async (w) => {
+        w.state.files = changes("deploy/run.sh");
+        await guard(w, "deploy/");
+      },
+    ],
+    [/never merged/, (w) => w.sql("DELETE FROM merges")],
+    [
+      /no longer allows this way/,
+      (w) => w.sql("UPDATE merges SET method='rebase'"),
+    ],
+  ];
+  for (const [reason, change] of refusals) {
+    const w = await checking(t);
+    await change(w);
+    await answer(w, merge);
+    await w.observe();
+    assert.equal(await w.at(), "ready", String(reason));
+    assert.match(await lastState(w), reason);
+    assert.match(await lastState(w), /^asks: /);
+    assert.deepEqual(w.state.merges, []);
+    t.mock.timers.reset();
+  }
+});
+
+test("Ducky waits for what passes by itself, then merges", async (t) => {
+  const passing: [
+    Parameters<World["pull"]>[0],
+    Parameters<World["pull"]>[0],
+  ][] = [
+    [{ ci: "pending" }, { ci: "passed" }],
+    [{ mergeState: "unknown" }, { mergeState: "allowed" }],
+    [{ conflicts: undefined }, { conflicts: false }],
+    [{ unresolved: undefined }, { unresolved: 0 }],
+    [{ mine: undefined }, { mine: true }],
+  ];
+  for (const [change, passed] of passing) {
+    const w = await checking(t);
+    w.pull(change);
+    await answer(w, merge);
+    await w.observe();
+    assert.equal(await w.at(), "waiting final", JSON.stringify(change));
+    assert.deepEqual(w.state.merges, []);
+    w.pull(passed);
+    await w.observe();
+    assert.equal(w.state.merges.length, 1);
+    t.mock.timers.reset();
+  }
+});
+
+// Everything that the owner can use to stop a merge.
+const brakes: Record<string, (w: World) => Promise<unknown>> = {
+  "the setting": (w) => setMerger(w, "you"),
+  "the workflow": (w) =>
+    w.post("workflows", {
+      type: "save",
+      workflow: { ...w.workflow, on: false },
+    }),
+  "the planned starts": (w) => w.post("plans", { type: "pause", paused: true }),
+  Stop: async (w) =>
+    w.post("workflows", { type: "stop", id: (await w.run()).id }),
+  "a guarded path": (w) => guard(w, "src/"),
+};
+
+test("The owner can stop a merge until it happens", async (t) => {
+  for (const [name, stop] of Object.entries(brakes))
+    for (const late of [false, true]) {
+      const w = await checking(t);
+      if (late)
+        w.state.readingFiles = async () => {
+          const { status } = (await stop(w)) as { status: number };
+          assert.equal(status, 200, name);
+        };
+      await answer(w, merge);
+      if (!late) await stop(w);
+      await w.observe();
+      w.state.readingFiles = undefined;
+      await w.observe();
+      assert.deepEqual(w.state.merges, [], `${name}, late: ${late}`);
+      t.mock.timers.reset();
+    }
+});
+
+test("The workflow goes on once the owner turns it on again", async (t) => {
+  const w = await checking(t);
+  await answer(w, merge);
+  await brakes["the workflow"](w);
+  await w.observe();
+  assert.match(await noteOf(w), /The workflow of this project is off/);
+  await w.post("workflows", { type: "save", workflow: w.workflow });
+  await w.observe();
+  assert.equal(w.state.merges.length, 1);
+});
+
+test("Neither switch lets a check or a message start", async (t) => {
+  for (const name of ["the workflow", "the planned starts"]) {
+    const w = await written(t);
+    await brakes[name](w);
+    await w.observe();
+    assert.equal(checkers(w).length, 0, name);
+    assert.equal(await w.at(), "waiting final");
+    t.mock.timers.reset();
+    const other = await checking(t);
+    await answer(other, back);
+    await brakes[name](other);
+    await other.observe();
+    assert.equal(other.state.sent.length, 0, name);
+    t.mock.timers.reset();
+  }
+});
+
+test("A check waits for a pull request that can be checked", async (t) => {
+  const w = await written(t, { pull: { draft: true } });
+  const states: [Parameters<World["pull"]>[0], RegExp][] = [
+    [{ draft: false, conflicts: undefined }, /not decided/],
+    [{ conflicts: true }, /has conflicts/],
+    [{ conflicts: false, ci: "pending" }, /CI is running/],
+  ];
+  for (const [change, note] of states) {
+    w.pull(change);
+    await w.observe();
+    assert.match(await noteOf(w), note);
+  }
+  assert.equal(checkers(w).length, 0);
+  // The check reads why it failed.
+  w.pull({ ci: "failed" });
+  await w.observe();
+  assert.equal(checkers(w).length, 1);
+});
+
+test("CI that never ends stops the workflow, and Resume waits again", async (t) => {
+  const w = await written(t, { pull: { ci: "pending" } });
+  await w.observe();
+  w.pass(23 * 60);
+  await w.observe();
+  assert.equal(await w.at(), "waiting final");
+  w.pass(2 * 60);
+  await w.observe();
+  assert.match(await reasonOf(w), /CI did not end after a day/);
+  const { id } = await w.run();
+  assert.equal((await w.post("workflows", { type: "resume", id })).status, 200);
+  await w.observe();
+  assert.equal(await w.at(), "waiting final");
+  w.pull({ ci: "passed" });
+  await w.observe();
+  assert.equal(checkers(w).length, 1);
+});
+
+test("A pull request without CI is checked after two minutes", async (t) => {
+  const w = await written(t, { pull: { ci: undefined } });
+  await w.observe();
+  assert.match(await noteOf(w), /waits for CI to start/);
+  w.pass(1);
+  await w.observe();
+  assert.equal(checkers(w).length, 0);
+  w.pass(1);
+  await w.observe();
+  assert.equal(checkers(w).length, 1);
+});
+
+test("Two looks at once start one check and merge once", async (t) => {
+  const w = await written(t);
+  await Promise.all([w.observe(), w.observe()]);
+  assert.equal(checkers(w).length, 1);
+  await answer(w, merge);
+  await Promise.all([w.observe(), w.observe()]);
+  assert.equal(w.state.merges.length, 1);
+});
+
+// A planned agent takes the only place, just before the check starts.
+async function full(t: TestContext) {
+  const w = await written(t);
+  await w.limit({ type: "mac", running: 1 });
+  await w.plan("earlier", {
+    ...w.approved({ taskId: "example/app#2" }),
+    workflow: undefined,
+  });
+  w.end("earlier");
+  await w.observe();
+  assert.equal(checkers(w).length, 0);
+  return w;
+}
+
+test("A check that needs a place waits for it", async (t) => {
+  const w = await full(t);
+  const { state } = (await w.read()).workflows!.runs.find(
+    (r) => r.id === w.request.requestId,
+  )!;
+  assert.ok(state.kind === "waiting" && state.queue?.by);
+  await w.limit({ type: "mac", running: 2 });
+  await w.observe();
+  assert.equal(checkers(w).length, 1);
+});
+
+test("A restart repeats no check, no message and no merge", async (t) => {
+  const w = await written(t);
+  await w.observe();
+  await w.restart();
+  await w.observe();
+  assert.equal(checkers(w).length, 1);
+  await answer(w, back);
+  await w.observe();
+  await w.restart();
+  await w.observe();
+  assert.equal(w.state.sent.length, 1);
+  w.pass(2);
+  w.end(w.agent(w.request.requestId));
+  pushes(w);
+  await w.observe();
+  await answer(w, merge);
+  // The answer of GitHub gets lost, and the merge happened.
+  w.state.mergePull = () => {
+    w.state.pullState = "MERGED";
+    w.state.githubDown = true;
+    throw Error("private");
+  };
+  await w.observe();
+  assert.equal(await lastState(w), "merging");
+  await w.restart(() => {
+    w.state.githubDown = false;
+  });
+  await w.observe();
+  await w.observe();
+  assert.equal(w.state.merges.length, 1);
+  assert.equal(await lastState(w), "merged");
+  assert.deepEqual(
+    (await news(w)).filter((k) => /merged/.test(k)),
+    ["workflow-merged"],
+  );
+});
+
+test("A check that was stored and never started keeps its ID", async (t) => {
+  const w = await full(t);
+  const of = async () => (await w.run(w.request.requestId)).checks!;
+  const [{ requestId }] = await of();
+  await w.restart();
+  await w.limit({ type: "mac", running: 2 });
+  await w.observe();
+  assert.deepEqual(
+    (await of()).map((c) => c.requestId),
+    [requestId],
+  );
+  assert.equal(checkers(w)[0].requestId, requestId);
+});
+
+test("A merge without an answer of GitHub is tried again, then asked", async (t) => {
+  const w = await checking(t);
+  w.state.mergePull = () => {
+    throw Error("private");
+  };
+  await answer(w, merge);
+  for (const _ of [1, 2, 3, 4]) {
+    await w.observe();
+    // Not at once, because GitHub can be slow.
+    await w.observe();
+    w.pass(2);
+  }
+  assert.equal(w.state.merges.length, 3);
+  assert.equal(await w.at(), "ready");
+  assert.match(await lastState(w), /^asks: Ducky asked GitHub 3 times/);
+});
+
+test("The owner answers a question, or wants another check", async (t) => {
+  const w = await checking(t);
+  await answer(w, question);
+  await w.observe();
+  const { id, checks } = await w.run();
+  const check = checks![0].requestId;
+  const text = "Yes.\nAlso rename it.";
+  const reply = { type: "reply", id, check, text };
+  assert.equal((await w.post("workflows", reply)).status, 200);
+  // Another page still shows the question.
+  assert.equal((await w.post("workflows", reply)).status, 409);
+  await w.observe();
+  assert.match(
+    w.state.sent[0].prompt,
+    /The owner says:\n> Yes\.\n> Also rename it\./,
+  );
+  w.pass(2);
+  w.end(w.agent(w.request.requestId));
+  pushes(w);
+  await w.observe();
+  assert.equal(checkers(w).length, 2);
+  await answer(w, question);
+  await w.observe();
+  const again = { type: "recheck", id, check };
+  assert.equal((await w.post("workflows", again)).status, 409);
+  const last = (await w.run()).checks![1].requestId;
+  const { status } = await w.post("workflows", { ...again, check: last });
+  assert.equal(status, 200);
+  await w.observe();
+  assert.equal(checkers(w).length, 3);
+});
+
+test("The owner can send back work that is ready to merge", async (t) => {
+  const w = await checking(t, { by: "you" });
+  await answer(w, merge);
+  await w.observe();
+  const { id, checks } = await w.run();
+  const { status } = await w.post("workflows", {
+    ...{ type: "reply", id, check: checks![0].requestId, text: "Not yet." },
+  });
+  assert.equal(status, 200);
+  await w.observe();
+  assert.equal(w.state.sent.length, 1);
+  const [history] = (await w.read()).workflows!.history!;
+  assert.deepEqual([history.merge, history.agreed], [1, 0]);
+});
+
+test("After a restore, nothing of the final check starts before the owner resumes it", async (t) => {
+  const w = await checking(t);
+  await answer(w, merge);
+  await w.restart(() => {
+    w.sql(
+      "UPDATE workflowRuns SET record=json_set(record, '$.unsure', json('[\"final\"]'))",
+    );
+  });
+  await w.observe();
+  assert.deepEqual(w.state.merges, []);
+  assert.match(await reasonOf(w), /restored/);
+  const { id } = await w.run();
+  assert.equal((await w.post("workflows", { type: "resume", id })).status, 200);
+  await w.observe();
+  assert.equal(w.state.merges.length, 1);
+});
+
+test("The key of a check is in no record of Ducky", async (t) => {
+  const w = await checking(t);
+  const key = keyOf(checkers(w)[0].prompt);
+  await answer(w, { ...back, reason: "The secret reason." });
+  await w.observe();
+  const db = new DatabaseSync(w.dbPath, { readOnly: true });
+  const tables = db
+    .prepare("SELECT name FROM sqlite_schema WHERE type='table'")
+    .all();
+  const text = JSON.stringify(
+    tables.map(({ name }) => db.prepare(`SELECT * FROM "${name}"`).all()),
+  );
+  db.close();
+  assert.ok(!text.includes(key));
+  assert.ok(text.includes(hashOf(key)));
+  // Only the check itself has the reason, not the launch that sends it.
+  assert.equal(text.split("The secret reason.").length, 2);
+  assert.ok(!JSON.stringify(await w.read()).includes(key));
+});
+
+test("A final check that the owner starts by hand is refused", async (t) => {
+  const w = await checking(t, { by: "you" });
+  for (const profile of ["final-checker", "final-fixer"] as const) {
+    const request = w.approved({
+      ...{ profile, prNumber: 7, revision: w.state.pull!.headRefOid },
+    });
+    const { status } = await w.post("launch", {
+      ...request,
+      workflow: undefined,
+    });
+    assert.equal(status, 400);
+  }
+  assert.equal(checkers(w).length, 1);
+});
+
+test("Two pull requests of a repository are never merged together", async (t) => {
+  const w = await checking(t);
+  const stores = openStores(w.dbPath);
+  t.after(() => stores.close());
+  const { headRefOid: head, url } = w.state.pull!;
+  const check = { requestId: uuid(90), head: head!, base: "main", at: "" };
+  let begun = 0;
+  const mergeOne = () =>
+    mergeChecked(
+      w.services,
+      stores.merges,
+      url,
+      { ...check, events: [] },
+      {
+        mergedAt: stores.merges.lastAt("example/app"),
+        stopped: () => undefined,
+        guarded: () => [],
+        begin: () => !!++begun,
+      },
+    );
+  // GitHub did not say yet that the first one is merged.
+  w.state.mergePull = () => {};
+  const [first, second] = await Promise.all([mergeOne(), mergeOne()]);
+  assert.equal(first, undefined);
+  assert.ok(second?.passes);
+  assert.match(second.reason, /just merged another/);
+  assert.equal(begun, 1);
+  assert.equal(w.state.merges.length, 1);
+});
+
+test("The next merge waits until GitHub knows about the conflicts again", async (t) => {
+  const w = await checking(t);
+  const stores = openStores(w.dbPath);
+  t.after(() => stores.close());
+  await answer(w, merge);
+  stores.merges.asked("example/app");
+  w.pull({ conflicts: undefined });
+  await w.observe();
+  assert.match(await noteOf(w), /just merged another/);
+  w.pass(1);
+  await w.observe();
+  assert.match(await noteOf(w), /not decided/);
+  w.pull({ conflicts: false });
+  await w.observe();
+  assert.equal(w.state.merges.length, 1);
+});
+
+test("What changes while Ducky reads the files still counts", async (t) => {
+  const w = await checking(t);
+  w.state.readingFiles = async () => void w.pull({ unresolved: 1 });
+  await answer(w, merge);
+  await w.observe();
+  assert.deepEqual(w.state.merges, []);
+  assert.match(await lastState(w), /^asks: A comment is not resolved/);
+});
+
+test("Ducky never merges with what it read too long ago", async (t) => {
+  const w = await checking(t);
+  // The Mac sleeps between two reads.
+  w.state.readingFiles = async () => w.pass(2);
+  await answer(w, merge);
+  await w.observe();
+  assert.deepEqual(w.state.merges, []);
+  assert.match(await noteOf(w), /took too long/);
+  w.state.readingFiles = undefined;
+  await w.observe();
+  assert.equal(w.state.merges.length, 1);
+});
+
+test("Ducky does not merge while a tool does not answer", async (t) => {
+  const w = await checking(t);
+  await answer(w, merge);
+  w.state.down = ["orca"];
+  await w.observe();
+  assert.deepEqual(w.state.merges, []);
+  assert.match(await noteOf(w), /an agent may work on this branch/);
+  w.state.down = [];
+  await w.observe();
+  assert.equal(w.state.merges.length, 1);
+});
+
+test("What keeps a merge back for a day becomes a question", async (t) => {
+  const w = await checking(t);
+  await answer(w, merge);
+  w.pull({ mergeState: "unknown" });
+  await w.observe();
+  assert.equal(await w.at(), "waiting final");
+  w.pass(25 * 60);
+  await w.observe();
+  assert.match(await lastState(w), /^asks: GitHub is still checking it/);
+});
+
+test("New commits do not start checks without end", async (t) => {
+  const w = await checking(t);
+  for (let n = 0; n < 8; n++) {
+    pushes(w);
+    if ((await w.at()) === "waiting final")
+      w.end(w.agent(checkers(w).at(-1)!.requestId));
+    await w.observe();
+  }
+  assert.equal(checkers(w).length, 6);
+  assert.match(await lastState(w), /^asks: Ducky already did 6 final checks/);
+  const { id, checks } = await w.run();
+  const check = checks!.at(-1)!.requestId;
+  await w.post("workflows", { type: "recheck", id, check });
+  await w.observe();
+  assert.equal(checkers(w).length, 7);
+});
+
+test("GitHub does not decide forever", async (t) => {
+  const w = await checking(t);
+  w.pull({ conflicts: undefined });
+  await answer(w, merge);
+  await w.observe();
+  assert.equal(await w.at(), "waiting final");
+  w.pass(31);
+  await w.observe();
+  assert.match(await lastState(w), /^asks: GitHub does not say/);
+});
+
+test("Conflicts that Ducky solves come before another check", async (t) => {
+  const w = await checking(t, { settings: { conflicts: uuid(4) } });
+  await answer(w, merge);
+  w.pull({ conflicts: true, baseRefOid: "c".repeat(40), intoDefault: true });
+  await w.observe();
+  assert.equal(await w.at(), "waiting conflicts");
+  assert.equal(w.state.started.length, 3);
+  w.end(w.agent(w.state.started[2].requestId));
+  pushes(w);
+  w.pull({ conflicts: false });
+  await w.observe();
+  assert.equal(checkers(w).length, 2);
+  await answer(w, merge);
+  await w.observe();
+  assert.equal(w.state.merges.length, 1);
+});
+
+test("Ducky does not merge while an agent that the owner started works on it", async (t) => {
+  const w = await checking(t);
+  await answer(w, merge);
+  w.state.listed = true;
+  const { requestId } = await byHand(w, "review-fixer");
+  await w.observe();
+  assert.match(await noteOf(w), /An agent is fixing/);
+  w.end(w.agent(requestId));
+  await w.observe();
+  assert.equal(w.state.merges.length, 1);
+});
+
+test("The review comes before the final check, which knows what it read", async (t) => {
+  const w = await written(t, { settings: { review: [uuid(2)] } });
+  await w.observe();
+  assert.equal(await w.at(), "waiting review");
+  w.end(review(w.request));
+  w.pass(3);
+  await w.observe();
+  assert.equal(checkers(w).length, 1);
+  const { body } = await ask(w);
+  assert.equal(body.reviewedCommit, w.state.pull!.headRefOid);
+});
+
+test("A step of a plan that waits for the merge starts after the one of Ducky", async (t) => {
+  const l = await leadWorld(t, { review: undefined, final: lead });
+  l.w.sql("INSERT INTO merges VALUES (?,?)", "example/app", "squash");
+  await setMerger(l.w, "lead");
+  assert.match((await l.ask("GET")).body.project.whoMerges, /^Ducky/);
+  await l.run([step(1), step(2, { after: after(["step-1", "merged"]) })]);
+  const { launchId: requestId } = await l.step(1);
+  const { steps } = (await l.approved())!;
+  assert.equal(steps.length, 2);
+  await l.write(1);
+  l.w.openPull({ requestId } as ApprovedLaunch, mergeable);
+  await l.look();
+  await answer(l.w, question);
+  await l.look();
+  assert.equal((await l.step(1)).state.kind, "held");
+  const run = await l.w.run(requestId);
+  await l.w.post("workflows", {
+    ...{ type: "recheck", id: run.id, check: run.checks![0].requestId },
+  });
+  await l.look();
+  const pull = await l.openPull(1, { number: 7 });
+  l.w.state.mergePull = () => {
+    l.w.state.pullState = "MERGED";
+    l.merge(pull);
+  };
+  await answer(l.w, merge);
+  await l.look();
+  assert.equal(l.w.state.merges.length, 1);
+  assert.equal(await l.states(), "1 done, 2 working");
+});
+
+test("A bot that fixes CI gets what the check sends back about it", async (t) => {
+  const w = await checking(t, { heal: true });
+  await answer(w, { ...back, to: "ci" });
+  await w.observe();
+  assert.equal(w.state.sent.length, 0);
+  assert.match(w.state.started[2].prompt, /The final check says:/);
+  const { assignments } = await w.read();
+  const last = assignments!.find((a) => a.profile === "final-fixer")!;
+  assert.equal(last.botId, healer);
+});
+
+test("A start without an answer of its tool is not repeated", async (t) => {
+  const w = await written(t);
+  w.state.answer = () => Promise.reject(Error("private"));
+  await w.observe();
+  assert.equal(checkers(w).length, 1);
+  w.state.answer = undefined;
+  await w.observe();
+  await w.restart();
+  w.pass(5);
+  await w.observe();
+  assert.equal(checkers(w).length, 1);
+  assert.match(await lastState(w), /^asks: .*not confirmed/);
+});
+
+test("The owner decides when nobody can take the work back", async (t) => {
+  const w = await checking(t);
+  await answer(w, back);
+  w.state.agents = w.state.agents.filter(
+    (a) => a.id !== w.agent(w.request.requestId),
+  );
+  await w.observe();
+  assert.equal(w.state.sent.length, 0);
+  assert.equal(await w.at(), "ready");
+  assert.match(await lastState(w), /^asks: Ducky could not send the work back/);
+});

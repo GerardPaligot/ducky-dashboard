@@ -1,0 +1,283 @@
+import { checkLaunches } from "../../../shared/final.ts";
+import { type Activity } from "../../../shared/schema/activity.ts";
+import { type Agent } from "../../../shared/schema/agents.ts";
+import { type Bot } from "../../../shared/schema/bots.ts";
+import {
+  type Check,
+  type CheckEvent,
+  type CheckHistory,
+  type Merging,
+} from "../../../shared/schema/checks.ts";
+import { type Assignment } from "../../../shared/schema/launch.ts";
+import { type PR } from "../../../shared/schema/pulls.ts";
+import { type Task } from "../../../shared/schema/tasks.ts";
+import {
+  type RunState,
+  type ShownRun,
+  type Workflow,
+} from "../../../shared/schema/workflows.ts";
+import { runItem } from "../../../shared/workflows.ts";
+import { ago, commitId, days } from "./basics.ts";
+import { chief, gardener, project, pullOf, source, task } from "./roadmaps.ts";
+
+// The final checks of the plants, where Ducky merges after the answer "Merge".
+const reviewer: Bot = {
+  ...{ id: crypto.randomUUID(), sourceId: source.id, name: "Beetle" },
+  ...{ picture: "bug", job: "reviewer", instructions: "", comments: true },
+  settings: { orchestrator: "paseo", account: "codex", provider: "codex" },
+};
+
+export const bots = [reviewer];
+
+const result = { open: 0, fixed: true as const };
+
+const answered = (
+  minutes: number,
+  commit: string,
+  answer: Omit<NonNullable<Check["answer"]>, "at">,
+  ...events: CheckEvent[]
+): Check => ({
+  requestId: crypto.randomUUID(),
+  ...{ head: commitId(commit), base: "main", at: ago(minutes + 6) },
+  answer: { ...answer, at: ago(minutes) },
+  events,
+});
+
+const toAuthor = (minutes: number): CheckEvent => ({
+  ...{ kind: "sent", at: ago(minutes), to: "author" },
+  requestId: crypto.randomUUID(),
+});
+
+const stages: {
+  task: Task;
+  pull: number;
+  state: RunState;
+  checks: Check[];
+  more?: Partial<ShownRun>;
+}[] = [
+  {
+    task: task(86, "Name a plant from its photo", "plants"),
+    pull: 96,
+    state: { kind: "waiting", step: "final" },
+    checks: [
+      answered(
+        3,
+        "e096",
+        {
+          kind: "back",
+          to: "findings",
+          reason:
+            "The task asks for a message when no plant is found, and the code shows an empty page. The comment about it was resolved without a change.",
+        },
+        toAuthor(2),
+      ),
+    ],
+  },
+  {
+    task: task(87, "Remove a plant with its photos", "plants"),
+    pull: 97,
+    state: { kind: "ready", at: ago(38), ...result },
+    checks: [
+      answered(
+        64,
+        "e197",
+        {
+          kind: "back",
+          to: "ci",
+          reason: "CI failed. The test of the empty list expects the old text.",
+        },
+        toAuthor(63),
+        { kind: "outdated", at: ago(50) },
+      ),
+      answered(38, "e097", {
+        kind: "ask",
+        question: "Must the photos also leave the backup?",
+        reason:
+          "Every criterion is met and CI passed. But this deletes stored photos, and the task does not say what happens to their copies.",
+      }),
+    ],
+  },
+  {
+    task: task(88, "Show the next watering on the icon", "plants", {
+      completed: true,
+    }),
+    pull: 98,
+    state: {
+      ...{ kind: "stopped", step: "final", at: ago(69) },
+      reason: "Ducky merged the pull request.",
+    },
+    checks: [
+      answered(
+        70,
+        "e098",
+        {
+          kind: "merge",
+          reason:
+            "The icon shows the next watering, also after a restart. Both comments are fixed in the code, and CI passed.",
+        },
+        { kind: "merging", at: ago(69) },
+        { kind: "merged", at: ago(69), by: "ducky" },
+      ),
+    ],
+    more: { dismissed: true },
+  },
+  {
+    task: task(89, "Sort the plants by room", "plants"),
+    pull: 99,
+    state: { kind: "ready", at: ago(25), ...result },
+    checks: [
+      answered(25, "e099", {
+        kind: "merge",
+        reason:
+          "The list keeps the rooms in the order of the owner. No comment is open, and CI passed.",
+      }),
+    ],
+    more: { byYou: true },
+  },
+];
+
+// Nobody started the last one.
+export const tasks = [
+  ...stages.map((s) => s.task),
+  task(92, "Share a plant with a friend", "plants"),
+];
+
+export const prs: PR[] = stages
+  .filter((s) => !s.task.completed)
+  .map(({ checks, pull, state, task }) => ({
+    ...pullOf(pull, task),
+    headRefOid: checks.at(-1)!.head,
+    // The author pushes to it now.
+    ...(state.kind === "waiting" && {
+      ci: "pending" as const,
+      checks: [{ name: "Unit tests", status: "pending" as const }],
+    }),
+    review: "pending",
+  }));
+
+export const runs = stages.map(
+  ({ checks, more, pull, state, task }, i): ShownRun => ({
+    id: "20000000-0000-4000-8000-00000000000" + (i + 1),
+    ...{ projectId: project.id, taskId: task.id, title: task.title },
+    ...{ botId: gardener.id, createdAt: ago(200) },
+    pull: { number: pull, url: pullOf(pull, task).url },
+    ...{ state, result, checks },
+    steps: [
+      {
+        ...{ id: "code", by: gardener.id },
+        requestId: "20000000-0000-4000-8000-00000000000" + (i + 1),
+      },
+      { id: "open", by: "author", requestId: crypto.randomUUID() },
+      {
+        ...{ id: "review", by: reviewer.id, review: "done" },
+        requestId: crypto.randomUUID(),
+      },
+      { id: "fix", by: "author", requestId: crypto.randomUUID() },
+      { id: "final", by: chief.id, requestId: checks.at(-1)!.requestId },
+    ],
+    ...more,
+  }),
+);
+
+export const workflow: Workflow = {
+  ...{ sourceId: source.id, on: true, openPR: true },
+  ...{ review: [reviewer.id], fix: "author", final: chief.id },
+};
+
+export const merging: Merging = {
+  ...{ sourceId: source.id, by: "lead", since: days(9) },
+  guarded: ["server/storage/", "**/*.sql"],
+};
+
+// The answers of workflows that are not listed any more.
+export const earlier: CheckHistory["last"] = (
+  [
+    [71, "Water several plants at once", 2],
+    [64, "Write the name of a plant in two languages", 4],
+    [58, "Show a plant without a photo", 6],
+  ] as const
+).map(([number, title, ago]) => ({
+  runId: crypto.randomUUID(),
+  title,
+  pull: { number, url: pullOf(number, task(number, title, "plants")).url },
+  check: answered(
+    ago * 1440,
+    "e0" + number,
+    {
+      kind: "merge",
+      reason: "Every criterion is met, no comment is open, and CI passed.",
+    },
+    { kind: "merged", at: days(ago), by: "you" },
+  ),
+}));
+
+// The author of each task, and the agents of its final checks. Without `workflow`, they
+// take no place from the samples of the limits.
+const workers = runs.flatMap((run, i) => {
+  const { checks = [], id, pull, taskId, title } = run;
+  const pr = pullOf(pull!.number, stages[i].task);
+  const works = run.state.kind === "waiting";
+  const author = { requestId: id, bot: gardener, agentId: "demo-" + id };
+  const all = [
+    { ...author, profile: "auto" as const },
+    ...checks.map(({ requestId }) => ({
+      ...{ requestId, bot: chief, agentId: "demo-" + requestId },
+      profile: "final-checker" as const,
+    })),
+    // What they sent back is a message to the author.
+    ...checkLaunches(run)
+      .filter((x) => !checks.some((c) => c.requestId === x))
+      .map((requestId) => ({
+        ...{ ...author, requestId },
+        profile: "final-fixer" as const,
+      })),
+  ];
+  return all.map(({ agentId, bot, profile, requestId }) => {
+    const running = works && agentId === author.agentId;
+    const updatedAt = ago(running ? 1 : 72);
+    return {
+      agent: {
+        ...{ id: agentId, orchestrator: "paseo", launchId: requestId },
+        ...{ canStop: true, canOpen: false, taskId },
+        title:
+          profile === "final-checker" ? "Final check of #" + pr.number : title,
+        workspace: { id: "plants-" + pr.number, name: title },
+        ...{ provider: bot.settings.provider, account: bot.settings.account },
+        ...{ branch: pr.branch, prNumber: pr.number, prVia: "branch" },
+        ...{ prRepository: project.repository, branchPRs: [pr.url] },
+        taskLinks: [{ taskId, via: "agent" }],
+        status: running ? "running" : "done",
+        stage: running ? "Finishing the work" : undefined,
+        updatedAt,
+      } satisfies Agent as Agent,
+      assignment: {
+        ...{ requestId, projectId: project.id, taskId, agentId, profile },
+        ...{ workspaceId: "plants-" + pr.number, botId: bot.id },
+        ...{ orchestrator: "paseo", provider: bot.settings.provider },
+        prNumber: profile === "auto" ? undefined : pr.number,
+        createdAt: ago(running ? 2 : 90),
+        status: "started",
+      } satisfies Assignment as Assignment,
+    };
+  });
+});
+
+export const agents = workers
+  .filter(({ assignment }) => assignment.profile !== "final-fixer")
+  .map((w) => w.agent);
+
+export const assignments = workers.map((w) => w.assignment);
+
+const [, asking, merged] = runs;
+
+export const activity: Activity[] = [
+  {
+    ...{ id: 101, at: ago(38), kind: "workflow-asks" },
+    ...{ item: runItem(asking.id), title: asking.title },
+  },
+  {
+    ...{ id: 102, at: ago(69), kind: "workflow-merged" },
+    ...{ item: runItem(merged.id), title: merged.title, url: merged.pull!.url },
+    detail: merged.checks![0].answer!.reason,
+  },
+];

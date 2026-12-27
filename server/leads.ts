@@ -21,7 +21,7 @@ import {
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type Relation, type Task } from "../shared/schema/tasks.ts";
 import { inProject, listKey, ownsIssue } from "../shared/tasks.ts";
-import { runLabel } from "../shared/workflows.ts";
+import { mergesItself, runLabel } from "../shared/workflows.ts";
 import { type Lead } from "./access.ts";
 import { type Context } from "./context.ts";
 import { ok, refuse, type Answer } from "./route.ts";
@@ -45,7 +45,7 @@ export function findLead(
     : undefined;
 }
 
-export const howToPropose = {
+export const howToPropose = (automatic: boolean) => ({
   send: 'JSON: {"steps":[…],"message":{…}}. The message is optional.',
   step: {
     key: "Your short name for the step, such as api. Lowercase letters, numbers and dashes.",
@@ -66,10 +66,12 @@ export const howToPropose = {
   rules: [
     `One plan at a time, with 1 to ${stepLimit} steps.`,
     "While a plan runs, a new one changes only the steps that did not start. Send every step that must still start, without those that started. The new steps can wait for those.",
-    "A step that writes code continues with the workflow of the project: the review, the fixes and the conflicts. So give it no step of its own.",
-    "Only the owner merges. Say which steps wait for that.",
+    "A step that writes code continues with the workflow of the project: the review, the fixes, the final check and the conflicts. So give it no step of its own.",
+    automatic
+      ? "Ducky merges a pull request after the answer Merge of its final check, and the owner merges the others. You never merge. Say which steps wait for a merge."
+      : "Only the owner merges. Say which steps wait for that.",
   ],
-};
+});
 
 // Nothing that Ducky read about another project, and no name of an account.
 const sources: Partial<Record<keyof Snapshot["errors"], string>> = {
@@ -87,7 +89,7 @@ const sources: Partial<Record<keyof Snapshot["errors"], string>> = {
 const address = /[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+/g;
 
 // An address can be in a title that somebody wrote.
-const withoutAddresses = (value: unknown): unknown =>
+export const withoutAddresses = (value: unknown): unknown =>
   JSON.parse(
     JSON.stringify(value, (_, part: unknown) =>
       typeof part === "string" ? part.replace(address, "<address>") : part,
@@ -165,6 +167,7 @@ export function describe(
   const team = botsOf(data.bots, project.sourceId);
   const nameOf = (id?: string) => data.bots?.find((b) => b.id === id)?.name;
   const runs = data.workflows?.runs ?? [];
+  const automatic = mergesItself(project.sourceId, data);
   const planOf = ({ createdAt, message, state, steps }: ShownRoadmap) => ({
     createdAt,
     state: state.kind,
@@ -221,7 +224,12 @@ export function describe(
   return withoutAddresses({
     readAt,
     notRead,
-    project: { name: project.name, repository: project.repository },
+    project: {
+      ...{ name: project.name, repository: project.repository },
+      whoMerges: automatic
+        ? "Ducky, after the answer Merge of the final check. Else the owner."
+        : "The owner",
+    },
     tasks: tasks.map(taskOf),
     conflicts: (data.overlaps?.list ?? [])
       .filter((o) => o.projectId === project.id)
@@ -280,7 +288,7 @@ export function describe(
     },
     plan: approved ? planOf(approved) : "There is no approved plan.",
     proposal: proposed ? planOf(proposed) : "No proposal waits for the owner.",
-    how: howToPropose,
+    how: howToPropose(automatic),
   });
 }
 
