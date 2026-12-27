@@ -340,6 +340,9 @@ await proveDemo(async (demo) => {
   );
   await button("Start Implementer").click();
   await button("Start Implementer").waitFor({ state: "detached" });
-  await dialog.getByText("Implement a task", { exact: true }).first().waitFor();
+  await dialog
+    .getByText("#13 · Implementer", { exact: true })
+    .first()
+    .waitFor();
   await page.keyboard.press("Escape");
 });

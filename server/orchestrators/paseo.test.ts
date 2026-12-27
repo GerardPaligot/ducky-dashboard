@@ -26,6 +26,27 @@ async function listed(daemon: unknown, rows: unknown) {
   );
 }
 
+test("Paseo confirms the new name of an agent, or the change fails", async () => {
+  const asked: string[][] = [];
+  let answer: unknown;
+  const { rename } = createPaseo(async (args) => {
+    asked.push(args);
+    return answer;
+  });
+  const name = '- The "big" 🦆';
+  answer = { agentId: "one", name, labels: "-" };
+  await rename("one", name);
+  assert.deepEqual(asked, [
+    ["agent", "update", "--json", "--name=" + name, "--", "one"],
+  ]);
+  for (answer of [
+    {},
+    { agentId: "one", name: "Old" },
+    { agentId: "two", name },
+  ])
+    await assert.rejects(rename("one", name));
+});
+
 test("A workspace is ambiguous when two projects have its project's name", async () => {
   const { ambiguous, workspaces } = await discover(
     memory.git,

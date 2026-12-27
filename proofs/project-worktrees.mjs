@@ -411,16 +411,16 @@ await proveDemo(async (demo) => {
     return row(name).locator("dd").getByRole("button").allInnerTexts();
   };
   assert.deepEqual(await agentsIn("recipes-42-code"), [
-    "Print a shopping list",
-    "Review #42",
-    "Review #42",
+    "#32 · Cook",
+    "#32 · Taster",
+    "#32 · Stopwatch",
   ]);
   await row("recipes-42-code").getByText("An agent is working").waitFor();
   assert.deepEqual(await agentsIn("recipes-43-code"), [
-    "Convert cups to grams",
-    "Review #43",
+    "#33 · Cook",
+    "#33 · Taster",
   ]);
-  assert.deepEqual(await agentsIn("recipes-43-review-2"), ["Review #43"]);
+  assert.deepEqual(await agentsIn("recipes-43-review-2"), ["#33 · Stopwatch"]);
   await shot("reviewers-light");
   await enter("Browser");
   await map.getByText("Select all 2").waitFor();

@@ -2,10 +2,17 @@ import "../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { connect, requestLinks } from "./connections.ts";
+import { connect as connectAll, requestLinks } from "./connections.ts";
 import { agentPR, workspaceLinks, taskPRs } from "../shared/links.ts";
 import { type Agent } from "../shared/schema/agents.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
+
+// Ducky started none of the agents, unless a test says it.
+const connect = (
+  data: Snapshot,
+  refs: Parameters<typeof connectAll>[1],
+  started: ReadonlySet<string | null> = new Set(),
+) => connectAll(data, refs, started);
 
 const agent: Agent = {
   orchestrator: "paseo",
@@ -85,6 +92,19 @@ test("Every agent on a branch links to its PR and tasks, and identifies the work
     0,
   );
 });
+test("The name that Ducky gave to an agent suggests no task", () => {
+  // Also one that the owner opened in a worktree of Ducky, which gives it a launch ID.
+  const mine = { ...agent, title: "Fix it", launchId: "launch" };
+  const link = (started: string[]) =>
+    connect(
+      { ...data, prs: [], agents: [mine] },
+      new Map(),
+      new Set(started),
+    )[0].taskLinks;
+  assert.deepEqual(link([]), [{ taskId: "1", via: "name" }]);
+  assert.deepEqual(link([agent.id]), []);
+});
+
 test("A fork, another repository and an unknown repository cannot claim an agent's branch", () => {
   const link = (more: Partial<Agent>, isCrossRepository = false) => {
     const prs = [{ ...data.prs[0], isCrossRepository }];

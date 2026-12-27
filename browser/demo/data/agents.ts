@@ -1,5 +1,6 @@
 import { type Agent } from "../../../shared/schema/agents.ts";
 import { ago, notes, pullUrl, repository } from "./basics.ts";
+import { nameOf } from "./launches.ts";
 import { prs } from "./pulls.ts";
 import { asanaTasks, githubTasks } from "./tasks.ts";
 
@@ -25,7 +26,7 @@ export const agents: Agent[] = [
       "Check password handoff",
       "Profile cold starts",
       "Port privacy controls",
-      "Downloads shortcuts",
+      nameOf("demo-4"),
       "Smooth tab gestures",
       "Review tracker rules",
     ][i],
@@ -94,14 +95,16 @@ export const agents: Agent[] = [
     branch: prs[2].branch,
   })),
   {
+    // Orca did not take the name, and kept the one that it made from the prompt.
     id: "demo-downloads-b",
-    orchestrator: "paseo",
-    canStop: true,
-    canOpen: false,
+    orchestrator: "orca",
+    canStop: false,
+    canOpen: true,
+    unnamed: true,
     workspace: { id: "downloads-b", name: "Downloads B" },
     branch: "feat/latest-downloads",
     provider: "Claude",
-    account: "claude",
+    account: "system",
     title: "Latest downloads shortcut",
     taskId: asanaTasks[4].id,
     taskLinks: [{ taskId: asanaTasks[4].id, via: "agent" }],
@@ -118,7 +121,7 @@ export const agents: Agent[] = [
     branch: "sync-notes",
     provider: "claude",
     account: "claude",
-    title: "Sync notes between devices",
+    title: nameOf("demo-sync"),
     taskId: githubTasks[0].id,
     taskLinks: [{ taskId: githubTasks[0].id, via: "agent" }],
     status: "done",
@@ -141,7 +144,7 @@ export const agents: Agent[] = [
     branch: "sync-offline",
     provider: "claude",
     account: "claude",
-    title: "Resolve edits made offline",
+    title: nameOf("demo-offline"),
     taskId: githubTasks[1].id,
     taskLinks: [{ taskId: githubTasks[1].id, via: "agent" }],
     status: "done",
@@ -160,7 +163,7 @@ export const agents: Agent[] = [
     branchPRs: ["https://github.com/" + notes + "/pull/17"],
     provider: "claude",
     account: "claude",
-    title: "Find words in a note",
+    title: nameOf("demo-find"),
     taskId: githubTasks[4].id,
     taskLinks: [{ taskId: githubTasks[4].id, via: "agent" }],
     status: "idle",
@@ -178,14 +181,15 @@ export const agents: Agent[] = [
     branchPRs: [pullUrl(8426)],
     provider: "codex",
     account: "codex",
-    title: "Review tab restoration",
+    title: nameOf("demo-review"),
     taskId: asanaTasks[0].id,
     taskLinks: [{ taskId: asanaTasks[0].id, via: "agent" }],
     status: "done",
     unread: true,
     updatedAt: ago(32),
   },
-  // One for each label, on the same task.
+  // One for each label, on the same task. They started before Ducky named its agents,
+  // so each has another title.
   ...(
     [
       ["highlight", "Highlight the words found", "idle", 74],

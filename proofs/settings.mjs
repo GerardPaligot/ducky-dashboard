@@ -31,7 +31,7 @@ await proveDemo(async (demo) => {
   await investigate();
   await page.getByRole("textbox").fill("Review new settings");
   await button("Start run").click();
-  await agents.getByText("Review new settings").waitFor();
+  await agents.getByText("Implement a task", { exact: true }).waitFor();
   const notice = page.getByText("Demo · Run started");
   await notice.waitFor();
   await later(notice, { state: "hidden" });
@@ -39,8 +39,14 @@ await proveDemo(async (demo) => {
   await removed("Browser");
   await button("Overview").click();
   await agents.getByText("Search while typing").waitFor();
-  assert.equal(await page.getByText("Review new settings").count(), 0);
-  assert.equal(await page.getByText("Review tab restoration").count(), 0);
+  assert.equal(
+    await page.getByText("Implement a task", { exact: true }).count(),
+    0,
+  );
+  assert.equal(
+    await page.getByText("Fix native input focus… · Reviewer").count(),
+    0,
+  );
   // The button says what is missing.
   await button("Crashes").click();
   await map.getByText("WebView.onTouchEvent").click();
@@ -70,7 +76,7 @@ await proveDemo(async (demo) => {
     .waitFor();
   await button("Add").click();
   await map.getByText("Browser", { exact: true }).click();
-  await unread.getByText("Review tab restoration").waitFor();
+  await unread.getByText("Fix native input focus… · Reviewer").waitFor();
   await button("Crashes").click();
   await map.getByText("WebView.onTouchEvent").click();
   assert(await start.isEnabled());

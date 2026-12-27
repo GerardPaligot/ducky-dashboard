@@ -114,6 +114,9 @@ export async function world(
     mergePull: undefined as (() => void) | undefined,
     started: [] as LaunchInput[],
     sent: [] as { id: string; prompt: string }[],
+    // The name of each agent in its tool, and whether Orca refuses to give one.
+    names: {} as Record<string, string>,
+    nameless: false,
     // The workspace and the path of each file that Orca was asked to show.
     opened: [] as string[][],
     pushed: [] as Message[],
@@ -129,9 +132,10 @@ export async function world(
     tool: OrchestratorId,
     path: string,
     branch: string,
-    { account, requestId }: LaunchInput,
+    { account, name, requestId }: LaunchInput,
   ) => {
     const agentId = "agent-" + requestId;
+    if (tool === "paseo") state.names[agentId] = name;
     state.agents.push({
       ...{ id: agentId, tool, provider: "codex", account: "codex" },
       ...{ title: "Work", parsableTitle: "", status: "running" },
@@ -221,6 +225,11 @@ export async function world(
       await state.answer?.();
       set(agent.id, { status: "running" });
       return { account: "codex" };
+    },
+    ...(id === "paseo" && { namesAtStart: true }),
+    async rename(agentId, name) {
+      if (state.nameless) throw Error("private");
+      state.names[agentId] = name;
     },
     worktrees: async () => [],
     removeWorktree: () => Promise.reject(Error()),

@@ -7,7 +7,7 @@ await proveDemo(async (demo) => {
   const { tabs, rows, unread, taskChoice } = demo;
   await button("Projects").click();
   await map.getByText("Browser", { exact: true }).click();
-  await unread.getByText("Review tab restoration").waitFor();
+  await unread.getByText("Fix native input focus… · Reviewer").waitFor();
   // Two clicks from here to the form, which is about the task.
   await rows.getByText("Fix native input").click();
   await button("New agent").click();
@@ -26,7 +26,10 @@ await proveDemo(async (demo) => {
     .filter({ hasText: "Fix native input" })
     .getByText("Working", { exact: true })
     .waitFor();
-  assert.equal(await rows.getByText("Review tab restoration").count(), 0);
+  assert.equal(
+    await rows.getByText("Fix native input focus… · Reviewer").count(),
+    0,
+  );
   await rows
     .filter({ hasText: "Add a shortcut for new tabs" })
     .getByText("Implementer is planned")
@@ -35,9 +38,9 @@ await proveDemo(async (demo) => {
   await button("Light mode").click();
   await shot("project-light");
   for (const [tab, value] of [
-    ["Agents", "Review tab restoration"],
+    ["Agents", "Fix native input focus… · Reviewer"],
     ["Pull requests", "Test tab restore on API 35"],
-    ["Activity", "Downloads shortcuts"],
+    ["Activity", "Add shortcuts to the… · Implementer"],
     ["Tasks", "Add a shortcut for new tabs"],
   ]) {
     await tabs.getByText(tab).click();
@@ -48,7 +51,7 @@ await proveDemo(async (demo) => {
   assert.equal(await map.getByText("Updated", { exact: true }).count(), 0);
   await map
     .locator(".agent")
-    .filter({ hasText: "Review tab restoration" })
+    .filter({ hasText: "Fix native input focus… · Reviewer" })
     .getByText("Fix native input focus after restoring a tab")
     .waitFor();
   await shot("agents-light");

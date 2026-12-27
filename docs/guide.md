@@ -179,7 +179,7 @@ A bot is a name, a picture, one job, a way to start and its own instructions. Tr
 
 One bot can work on several tasks at the same time. Each start is a new agent, without memory of the others. The cards, the panels and the task show the bot of each agent. Each picture has its own color, which is the same everywhere. Select a bot to see its agents. An agent that you started before bots, or outside Ducky, looks as it did.
 
-- **Change** applies to the next starts. It changes no running agent and no planned agent. A new name also shows on the older agents.
+- **Change** applies to the next starts. It changes no running agent and no planned agent. In Ducky, a new name also shows on the older agents. [In Orca and Paseo](#find-an-agent-in-orca-and-paseo), they keep theirs.
 - **Delete** first says how many planned agents use the bot. They keep their settings, and older agents keep its name. It also says what becomes of its [conversations](#link-replace-or-unlink-a-conversation).
 
 If an account, model or reasoning level of a bot is not available any more, the bot and **Details** in the form say so and wait for your choice. If its orchestrator does not answer, the form keeps it and waits.
@@ -189,6 +189,27 @@ Ducky stores bots on your Mac, so your paired devices have them too. Two links t
 A run of a task from **Up next** or the search uses the bots of its project. In a run without a project, each job has a card. Under **Details**, **Save defaults** stores the provider, model and reasoning for this job and orchestrator in this browser. **Reset defaults** restores Codex with provider defaults. Demo settings stay separate.
 
 Ducky stores assignments locally in the project database. If a launch remains pending or unconfirmed, check the orchestrator before starting another agent. Retrying in the same form uses the same launch ID. Opening a new form creates a new ID.
+
+### Find an agent in Orca and Paseo
+
+Ducky gives a name to each agent that it starts, so that you find it in the list of its tool. In Orca, this is the name of its tab. The task comes first, then the bot:
+
+| The agent works on                 | Its name                         |
+| ---------------------------------- | -------------------------------- |
+| A GitHub issue                     | **#137 · Reviewer**              |
+| An Asana task                      | **Add a dark theme… · Reviewer** |
+| A pull request without a task      | **PR #138 · Reviewer**           |
+| A [project](#talk-about-a-project) | **Chief of Staff**               |
+
+- The title of an Asana task ends after 24 characters at most, at the end of a word.
+- An agent without a bot has its job in place of the bot, such as **#137 · Fix CI**.
+- A message to an agent does not change its name. The author that fixes the findings keeps the one that it got first.
+- Two agents of the same bot on the same task have the same name.
+- The prompt says nothing about the name, and the agent gets no message about it.
+
+If the tool cannot set the name, such as an older version of Orca, the agent still starts and its workflow goes on. The panel of the agent then says that its name was not set, and which title to look for.
+
+Agents that exist already keep their name. For the conversation of a teammate, you can [change it](#give-a-conversation-the-name-of-its-teammate).
 
 ### Start a task with a design
 
@@ -643,6 +664,15 @@ A conversation that you linked without a teammate keeps the name **Project chat*
 - **Deleted** means that you deleted its teammate, and **Another job** that you gave another job to it. The conversation stays in Paseo or Orca, and on the page of the project until you choose **Unlink**. You can still open it.
 - If the tool does not answer, Ducky keeps the link and says that it cannot check.
 
+### Give a conversation the name of its teammate
+
+A conversation that Ducky starts has the name of its teammate in Paseo or Orca. When it has another name there, choose **Use the name of the teammate** in the menu next to it, or in the panel of its agent. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/browser), with **Release planner**. The name can differ for a conversation that you linked, one that Ducky started in an older version, or a name that the tool could not set.
+
+- If you rename a teammate, its conversations get the new name, but only those that had the earlier one.
+- A name that you gave by hand stays until you choose **Use the name of the teammate**.
+- A conversation without a teammate, or whose teammate has left, keeps its name.
+- If the tool refuses, Ducky says so, and nothing else changes.
+
 ### They stay quiet
 
 An answer in these conversations is not in **Needs attention**, sends no notification and adds nothing to **Latest updates** or **Activity**. If one waits for a permission, it says **Waits for you** next to its teammate, and nothing else does. You find them in the **Agents** tab of their project, with the name of their teammate and the label **Project chat**. Ducky never reuses one for a task. Open it there to stop it.
@@ -811,7 +841,7 @@ After 15 minutes without using Ducky, **Overview** starts with **Since you left*
 
 ## Read an agent's answer
 
-Open an agent and read **Last message**. It shows the last thing that the agent wrote to you, without its reasoning, its tool calls and your own messages. While the agent works, the panel says that this is not its final answer, and reads it again after each refresh. **Linked work**, with the tasks and pull requests of the agent, is just above the message. When the agent has written nothing, there is no **Last message**. Try it in the [demo](http://127.0.0.1:4179/?demo), with the agent **Review tab restoration**.
+Open an agent and read **Last message**. It shows the last thing that the agent wrote to you, without its reasoning, its tool calls and your own messages. While the agent works, the panel says that this is not its final answer, and reads it again after each refresh. **Linked work**, with the tasks and pull requests of the agent, is just above the message. When the agent has written nothing, there is no **Last message**. Try it in the [demo](http://127.0.0.1:4179/?demo), with the agent **Fix native input focus… · Reviewer**.
 
 - A long message starts shortened. Choose **Show all** to read the rest, or **Copy** to copy all of it as Markdown.
 - An answer can quote a stranger. Ducky shows HTML as text, loads no image and opens only `https` links.

@@ -88,7 +88,7 @@ await proveDemo(async (demo) => {
     [
       "Rate a recipe with stars",
       [
-        "Cook needs your choice · An agent already works on this task: “Draw the stars”.",
+        "Cook needs your choice · An agent already works on this task: “#57 · Swift”.",
         "Swift · Working",
       ],
     ],

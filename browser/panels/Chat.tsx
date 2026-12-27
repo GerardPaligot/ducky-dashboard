@@ -24,6 +24,7 @@ import {
 import { BotForm } from "../components/BotForm.tsx";
 import { BotPicture, BotTag } from "../components/BotTag.tsx";
 import { Cards, CreateCard } from "../components/Cards.tsx";
+import { ChatName } from "../components/ChatName.tsx";
 import { LaunchDetails, useWorktree } from "../components/LaunchDetails.tsx";
 import { TooLong } from "../components/TooLong.tsx";
 import { Empty } from "../components/ui.tsx";
@@ -48,7 +49,7 @@ type Props = {
   project: DuckyProject;
   // The teammate whose conversation it is. Absent for the one without a teammate.
   botId?: string;
-  // Absent to say why Ducky opens nothing, and to offer a start and a link.
+  // Absent to say why Ducky opens nothing, and to offer a start, a link and a name.
   step?: ChatStep;
 };
 
@@ -63,8 +64,10 @@ function Chat({ project, botId, step: asked }: Props) {
   const { data, close } = useDucky();
   // Also when it was deleted since, or a link would have no teammate.
   const bot = data.bots?.find((b) => b.id === botId);
-  const { chat, left } =
-    conversationsOf(data, project).find((c) => c.botId === botId) ?? {};
+  const conversation = conversationsOf(data, project).find(
+    (c) => c.botId === botId,
+  );
+  const { chat, left, misnamed } = conversation ?? {};
   const [step, setStep] = useState(asked);
   const [earlier, setEarlier] = useState(chat);
   function choose(next: ChatStep) {
@@ -92,13 +95,16 @@ function Chat({ project, botId, step: asked }: Props) {
         {bot?.name ?? "Project chat"}
       </Dialog.Title>
       <Place project={project} />
-      <p className="wrap-anywhere">
+      <p className="wrap-anywhere empty:hidden">
         {chat
-          ? (chat.problem ?? "Ducky can open this conversation again.")
+          ? (chat.problem ??
+            // The owner is here for the name.
+            (misnamed ? null : "Ducky can open this conversation again."))
           : bot
             ? "This teammate has no conversation in this project. Once it has one, one click opens it in Paseo or Orca."
             : "One conversation with an AI teammate, for ideas and questions that are not about a single task. It stays in Paseo or Orca, and this button opens it."}
       </p>
+      <ChatName conversation={conversation} />
       {left && <p>{leftNote[left]}</p>}
       {!left && problem && <p>{problem}</p>}
       {offers && leads && <p>{onlyStarted}</p>}

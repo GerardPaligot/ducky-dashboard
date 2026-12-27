@@ -99,7 +99,7 @@ export async function readOwners(
   const launches = projects
     .allAssignments()
     .filter((a) => a.status !== "failed");
-  const runs = projects.taskRuns();
+  const runs = projects.globalRuns();
   const repositories = new Map(
     projects.list().map((p) => [p.id, p.repository]),
   );

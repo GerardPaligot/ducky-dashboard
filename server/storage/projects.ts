@@ -80,6 +80,10 @@ export function openProjects(path: string) {
     CREATE TABLE IF NOT EXISTS globalRuns (
       requestId TEXT PRIMARY KEY, digest TEXT NOT NULL, agentId TEXT
     ) STRICT;
+    -- The starts whose tool did not confirm the name of the agent, with its hash.
+    CREATE TABLE IF NOT EXISTS unnamed (
+      requestId TEXT PRIMARY KEY, name TEXT NOT NULL
+    ) STRICT;
     CREATE TABLE IF NOT EXISTS assignments (
       requestId TEXT PRIMARY KEY,
       projectId TEXT NOT NULL REFERENCES projects(id),
@@ -128,13 +132,13 @@ export function openProjects(path: string) {
         .prepare("SELECT digest,agentId FROM globalRuns WHERE requestId=?")
         .get(requestId);
     },
-    taskRuns() {
+    globalRuns() {
       return z
         .array(
           z.object({
             requestId: z.string(),
             agentId: z.string().nullable(),
-            taskId: z.string(),
+            taskId: z.string().nullable(),
             // Absent for a run of an older version.
             askedAt: z.string().nullable(),
             profile: z.enum(profiles.map((p) => p.id)).nullable(),
@@ -143,7 +147,7 @@ export function openProjects(path: string) {
         .parse(
           db
             .prepare(
-              "SELECT requestId,agentId,taskId,askedAt,profile FROM globalRuns WHERE taskId IS NOT NULL ORDER BY rowid DESC",
+              "SELECT requestId,agentId,taskId,askedAt,profile FROM globalRuns ORDER BY rowid DESC",
             )
             .all(),
         );
@@ -230,10 +234,44 @@ export function openProjects(path: string) {
         record.requestId,
       );
     },
+    // The new agents that Ducky started, in any project or in none. Reading the whole
+    // records would take much longer.
+    starts: () =>
+      z
+        .array(
+          z.object({
+            requestId: z.string(),
+            agentId: z.string().nullable(),
+            prNumber: z.number().nullable(),
+            // The hash of the name that its tool did not confirm.
+            unnamed: z.string().nullable(),
+          }),
+        )
+        .parse(
+          db
+            .prepare(
+              `SELECT started.*, unnamed.name AS unnamed FROM (
+                SELECT requestId, json_extract(record, '$.agentId') AS agentId,
+                  json_extract(record, '$.prNumber') AS prNumber FROM assignments
+                  WHERE json_extract(record, '$.existingAgentId') IS NULL
+                UNION SELECT requestId, agentId, NULL FROM globalRuns
+              ) started LEFT JOIN unnamed USING (requestId)`,
+            )
+            .all(),
+        ),
+    expectName(requestId: string, hash: string) {
+      db.prepare("INSERT OR REPLACE INTO unnamed VALUES (?,?)").run(
+        requestId,
+        hash,
+      );
+    },
+    setNamed(requestId: string) {
+      db.prepare("DELETE FROM unnamed WHERE requestId=?").run(requestId);
+    },
     // Only for a launch that certainly reached no agent. It can then be retried.
     release(requestId: string) {
       transaction(() => {
-        for (const table of ["assignments", "globalRuns"])
+        for (const table of ["assignments", "globalRuns", "unnamed"])
           db.prepare(`DELETE FROM ${table} WHERE requestId=?`).run(requestId);
       });
     },

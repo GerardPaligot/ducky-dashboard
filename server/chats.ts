@@ -9,7 +9,9 @@ import {
   leadJob,
 } from "../shared/chat.ts";
 import { justLaunched } from "../shared/launch.ts";
+import { chatName, isNamed } from "../shared/names.ts";
 import { type Agent } from "../shared/schema/agents.ts";
+import { type Bot } from "../shared/schema/bots.ts";
 import {
   type Chat,
   type ChatRequest,
@@ -18,7 +20,10 @@ import {
 import { type Assignment } from "../shared/schema/launch.ts";
 import { type ProfileId } from "../shared/schema/profiles.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
-import { orchestratorNames } from "../shared/schema/tools.ts";
+import {
+  orchestratorNames,
+  type OrchestratorId,
+} from "../shared/schema/tools.ts";
 import { type Context } from "./context.ts";
 import { chooseAccount, validateModel } from "./launch.ts";
 import { hashOf } from "./leads.ts";
@@ -26,6 +31,7 @@ import { accessTo, findLinked, hiddenIn, linkedProjects } from "./linked.ts";
 import { agentGone, notListed, silence, unknownProject } from "./messages.ts";
 import { NotStarted, sourceRef, type Catalog } from "./orchestrators/index.ts";
 import { ok, refuse, type Answer } from "./route.ts";
+import { inBatches } from "./sources/cache.ts";
 import { type Stores } from "./storage/index.ts";
 import { alone } from "./worktrees.ts";
 
@@ -139,6 +145,7 @@ export const changeChat = (ducky: Context, request: ChatRequest) =>
       if (current?.projectId === projectId) chats.remove(id);
       return ok();
     }
+    if (request.type === "name") return useName(ducky, request);
     const { type, replaces } = request;
     const botId = type === "start" ? request.bot.id : request.botId;
     if (current) {
@@ -163,6 +170,79 @@ export const changeChat = (ducky: Context, request: ChatRequest) =>
       return refuse(409, changed);
     return type === "start" ? start(ducky, request) : link(ducky, request);
   });
+
+// One name at a time, so that the last one of a teammate stays.
+const naming = <T>(work: () => Promise<T>) => alone("chat names", work);
+
+const toolOf = ({ services }: Context, id: OrchestratorId) =>
+  services.orchestrators.find((o) => o.id === id)!;
+
+const useName = (
+  ducky: Context,
+  { id, projectId }: Extract<ChatRequest, { type: "name" }>,
+) =>
+  naming(async () => {
+    const { bots, directory, knownChats, projects } = ducky;
+    const catalog = await directory();
+    const project = findLinked(projects, catalog, projectId);
+    if ("status" in project) return project;
+    const chat = knownChats().find(
+      (c) => c.id === id && c.projectId === projectId,
+    );
+    if (!chat?.agentId) return refuse(409, changed);
+    const teammate = botsOf(bots.list(), project.sourceId).find(
+      (b) => b.id === chat.botId && chatJobs.includes(b.job),
+    );
+    if (!teammate)
+      return refuse(
+        409,
+        "This conversation has no teammate any more, so its name stays. Refresh the page.",
+      );
+    const agent = catalog.agents.find((a) => a.id === chat.agentId);
+    if (!agent) return notListed(catalog, agentGone);
+    const name = chatName(teammate);
+    if (isNamed(agent, name)) return ok();
+    const tool = orchestratorNames[agent.orchestrator];
+    return toolOf(ducky, agent.orchestrator)
+      .rename(agent.id, name)
+      .then(
+        () => ok(),
+        () =>
+          refuse(
+            502,
+            `${tool} did not confirm the new name. Try again. If it still fails, update ${tool}, or change the name there.`,
+          ),
+      );
+  });
+
+// Gives the conversations of these teammates their new name, unless they have another
+// one than `earlier` says. A failure only leaves the button that does it.
+export const renameChats = (ducky: Context, earlier: Bot[], saved: Bot[]) =>
+  naming(async () => {
+    const names = new Map(
+      saved.flatMap((bot) => {
+        const old = earlier.find((b) => b.id === bot.id);
+        return old &&
+          chatJobs.includes(bot.job) &&
+          chatName(old) !== chatName(bot)
+          ? [[bot.id, { old: old.name, name: chatName(bot) }] as const]
+          : [];
+      }),
+    );
+    const chats = ducky
+      .knownChats()
+      .filter((c) => c.agentId && names.has(c.botId ?? ""));
+    if (!chats.length) return;
+    const { agents } = await ducky.directory();
+    await inBatches(chats, async ({ agentId, botId }) => {
+      const agent = agents.find((a) => a.id === agentId);
+      const { old, name } = names.get(botId!)!;
+      if (agent && isNamed(agent, old))
+        await toolOf(ducky, agent.orchestrator)
+          .rename(agent.id, name)
+          .catch(() => {});
+    });
+  }).catch(() => {});
 
 const digestOf = (request: ChatStart) =>
   createHash("sha256").update(JSON.stringify(request)).digest("hex");
@@ -302,6 +382,7 @@ async function start(ducky: Context, request: ChatStart): Promise<Answer> {
   // Only the agent gets the key. The page shows the prompt without it.
   const key = leads ? randomBytes(32).toString("base64url") : undefined;
   if (key) roadmaps.saveKey(id, hashOf(key));
+  const name = chatName(teammate);
   starting.add(id);
   try {
     const { agentId, account: used } = await orchestrator.launchIn(
@@ -309,7 +390,7 @@ async function start(ducky: Context, request: ChatStart): Promise<Answer> {
       {
         ...{ requestId: id, provider, account, model, reasoning },
         prompt: key ? fillLead(prompt, ducky.address(), key) : prompt,
-        title: `${teammate.name} · ${project.name}`,
+        name,
       },
       async () => {
         record.agentsBefore = (await find()).agents;
@@ -324,6 +405,12 @@ async function start(ducky: Context, request: ChatStart): Promise<Answer> {
     };
     projects.confirm(assignment);
     projects.rememberAccount(agentId, used);
+    await naming(async () => {
+      // The owner can rename the teammate while the tool starts the agent.
+      const now = chatName(bots.list().find((b) => b.id === bot.id)!);
+      if (now !== name || !orchestrator.namesAtStart)
+        await orchestrator.rename(agentId, now);
+    }).catch(() => {});
     return ok({ assignment, accountChanged: used !== account || undefined });
   } catch (error) {
     if (!(error instanceof NotStarted)) return ok({ assignment: record });

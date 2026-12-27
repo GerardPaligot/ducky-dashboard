@@ -1,12 +1,14 @@
+import { linksTask } from "../../../shared/links.ts";
+import { agentName } from "../../../shared/names.ts";
 import { type Agent } from "../../../shared/schema/agents.ts";
 import {
   type ApprovedLaunch,
   type LaunchModel,
 } from "../../../shared/schema/launch.ts";
-import { profileOf } from "../../../shared/schema/profiles.ts";
 import { type Snapshot } from "../../../shared/schema/snapshot.ts";
 import { type Provider } from "../../../shared/schema/tools.ts";
 import { ago } from "../data/basics.ts";
+import { shortcuts } from "../data/tasks.ts";
 import { answerThreads, toSend } from "../findings.ts";
 import { type Call, type Route } from "../route.ts";
 import { followLaunch } from "../runs.ts";
@@ -53,6 +55,11 @@ export function startAgent(data: Snapshot, launch: ApprovedLaunch): Snapshot {
     );
   const agentId = previous?.id ?? "demo-" + requestId;
   const createdAt = ago(0);
+  const pr = data.prs.find((p) => p.number === prNumber);
+  // A pull request can link the task that the launch does not name.
+  const task = [...data.tasks, ...shortcuts].find((t) =>
+    taskId ? t.id === taskId : pr && linksTask(pr, t),
+  );
   const run: Agent = {
     ...previous,
     id: agentId,
@@ -62,7 +69,11 @@ export function startAgent(data: Snapshot, launch: ApprovedLaunch): Snapshot {
     launchId: requestId,
     title:
       previous?.title ??
-      (launch.bot ? profileOf(profile).job : profileOf(profile).label),
+      agentName({
+        ...{ profile, prNumber, taskId: task?.id ?? taskId },
+        title: task?.title,
+        bot: data.bots?.find((b) => b.id === launch.bot?.id),
+      }),
     provider,
     account: launch.account ?? previous?.account,
     unread: false,

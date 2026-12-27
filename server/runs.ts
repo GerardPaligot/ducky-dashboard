@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { botProblem } from "../shared/bots.ts";
 import { chatJobs, onlyFromProject } from "../shared/chat.ts";
 import { globalPrompt, lacksInstructions } from "../shared/launch.ts";
+import { agentName } from "../shared/names.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
 import { profiles } from "../shared/schema/profiles.ts";
 import { type Action } from "../shared/schema/runs.ts";
@@ -9,10 +10,15 @@ import {
   orchestratorNames,
   type OrchestratorId,
 } from "../shared/schema/tools.ts";
-import { issueRepository } from "../shared/tasks.ts";
+import { issueRepository, trackerOf } from "../shared/tasks.ts";
 import { boundProjects } from "./bindings.ts";
 import { type Context } from "./context.ts";
-import { chooseAccount, validateModel } from "./launch.ts";
+import {
+  chooseAccount,
+  expectName,
+  nameAgent,
+  validateModel,
+} from "./launch.ts";
 import { linkableSources, linkedProjects } from "./linked.ts";
 import { notInDucky, notListed, unknownProject } from "./messages.ts";
 import {
@@ -113,6 +119,14 @@ export async function startRun(
       ? "This task no longer belongs to a project. Open the form again."
       : botProblem(run, current.project.id, bots.list());
   if (changedBot) return refuse(409, changedBot);
+  // Beside the checks below, because only the name of the agent needs it.
+  const title =
+    run.taskId && trackerOf(run.taskId) === "asana"
+      ? services.readTaskDetail(run.taskId).then(
+          (task) => task.title,
+          () => undefined,
+        )
+      : undefined;
   const account = await chooseAccount(
     orchestrator,
     projects,
@@ -122,6 +136,10 @@ export async function startRun(
   if (typeof account !== "string") return account;
   const problem = await validateModel(orchestrator, run, account);
   if (problem) return problem;
+  const name = agentName({
+    ...{ taskId: run.taskId, title: await title, profile: run.profile },
+    bot: bots.list().find((b) => b.id === run.bot?.id),
+  });
   if (!projects.enabled().has(current.project.id))
     return refuse(403, notInDucky);
   const base = bound.length
@@ -130,6 +148,7 @@ export async function startRun(
   if (!base) return refuse(409, "Set origin/HEAD before launching a worktree.");
   if (!projects.reserveGlobal(run, digest, askedAt))
     return replay(projects.globalRun(run.requestId));
+  expectName(orchestrator, projects, run.requestId, name);
   const record: Assignment | undefined = bound.length
     ? {
         requestId: run.requestId,
@@ -151,6 +170,7 @@ export async function startRun(
     .launch(source, base, "ducky/global-" + run.requestId, {
       ...run,
       account,
+      name,
     })
     .catch((error) => {
       if (error instanceof NotStarted) projects.release(run.requestId);
@@ -160,6 +180,9 @@ export async function startRun(
   projects.confirmGlobal(run.requestId, agentId);
   if (record) projects.confirm({ ...record, ...launched, status: "started" });
   projects.rememberAccount(agentId, used);
+  await nameAgent(orchestrator, projects, {
+    ...{ requestId: run.requestId, agentId, name },
+  });
   return ok({
     id: agentId,
     accountChanged: used !== account || undefined,

@@ -86,7 +86,10 @@ export interface LaunchInput {
   model?: string;
   reasoning?: string;
   taskId?: string;
-  title?: string;
+  // The name of the agent.
+  name: string;
+  // The name of the workspace, for a tool that asks for one.
+  workspaceTitle?: string;
   prompt: string;
 }
 
@@ -143,6 +146,10 @@ export interface Orchestrator {
     prompt: string,
     ready: () => Promise<void>,
   ): Promise<{ account?: string }>;
+  // Rejects unless the tool confirms the name.
+  rename(agentId: string, name: string): Promise<void>;
+  // The start already gives the agent its name.
+  namesAtStart?: true;
   // Whether the last turn of an agent at rest ended by itself, not by a stop.
   // Rejects when the tool cannot tell.
   completed(agentId: string): Promise<boolean>;

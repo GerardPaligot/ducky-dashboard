@@ -508,7 +508,7 @@ test("An issue opens and launches in its project", async (t) => {
   assert.equal(launched.body.assignment.status, "started");
   assert.deepEqual(f.creates, ["notes"]);
   const [args] = f.runs;
-  assert.equal(args[args.indexOf("--title") + 1], "example/notes#12 · auto");
+  assert.equal(args[args.indexOf("--title") + 1], "#12 · Implement a task");
   assert.ok(args.includes("ducky=" + request.requestId));
   assert.ok(!args.some((arg) => arg.startsWith("asana=")));
   for (const page of ["snapshot", route]) {

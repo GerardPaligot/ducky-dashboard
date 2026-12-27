@@ -41,8 +41,8 @@ await proveDemo(async (demo) => {
   await reuse.focus();
   await page.keyboard.press("Enter");
   await agents.waitFor();
-  assert(await agent("Review tab restoration").isChecked());
-  assert.deepEqual(await titles(), ["Review tab restoration"]);
+  assert(await agent("Fix native input focus… · Reviewer").isChecked());
+  assert.deepEqual(await titles(), ["Fix native input focus… · Reviewer"]);
   // The form is about this task, so it has no field to choose another one.
   await dialog.getByText("Browser · Asana 1000", { exact: true }).waitFor();
   assert.equal(await taskChoice.count(), 0);
@@ -64,9 +64,9 @@ await proveDemo(async (demo) => {
   // The panel of an agent still offers it for any task.
   await page.goto(base + "/?demo#open/Agent%3Ademo-review");
   await reuse.click();
-  assert(await agent("Review tab restoration").isChecked());
+  assert(await agent("Fix native input focus… · Reviewer").isChecked());
   await taskChoice.selectOption("1004");
-  assert(await agent("Review tab restoration").isChecked());
+  assert(await agent("Fix native input focus… · Reviewer").isChecked());
   await pickBot("Implementer");
   await send.click({ trial: true });
   await button("Cancel").click();
@@ -113,7 +113,7 @@ await proveDemo(async (demo) => {
   assert(await wanted.isChecked());
   const all = await titles();
   assert(all.includes("Keep the index up to date"));
-  assert(all.includes("Sync notes between devices"));
+  assert(all.includes("#12 · Implement a task"));
 });
 
 // On the live page, agents change while the panel or the form is open.

@@ -42,21 +42,23 @@ await proveDemo(async (demo) => {
   assert.equal(await model.inputValue(), "");
   await page.getByRole("textbox").fill("Review new settings");
   await button("Start run").click();
-  await page.getByText("Review new settings", { exact: true }).first().click();
-  await page.getByRole("dialog").waitFor();
+  await dialog.waitFor({ state: "hidden" });
+  // Without a bot and a task, only its job names it.
+  await page.getByText("Design a task", { exact: true }).first().click();
+  await dialog.waitFor();
   await shot("inspect");
   await page.keyboard.press("Escape");
   await page.keyboard.press("Control+k");
-  await page.getByRole("textbox").fill("Review new settings");
+  await page.getByRole("textbox").fill("Design a task");
   await page
     .getByRole("dialog")
-    .getByText("Review new settings", { exact: true })
+    .getByText("Design a task", { exact: true })
     .waitFor();
   await page.keyboard.press("Escape");
   // It belongs to no project, so the home page has it with the other agents.
   await map
     .locator(".session")
-    .filter({ hasText: "Review new settings" })
+    .filter({ hasText: "Design a task" })
     .getByText("Working", { exact: true })
     .waitFor();
   await button("Pull requests").click();

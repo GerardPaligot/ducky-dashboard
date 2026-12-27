@@ -151,7 +151,7 @@ for (const orchestrator of tools)
         ? [
             ...["run", "--json", "--no-wait", "--provider", "codex"],
             ...["--workspace", "base", "--label", "ducky=" + value.id],
-            ...["--title", "Teammate · Input", "--", value.prompt],
+            ...["--title", "Teammate", "--", value.prompt],
           ]
         : [
             ...["agent", "launch", "--agent", "codex"],
@@ -164,10 +164,17 @@ for (const orchestrator of tools)
       ...{ botId: w.bot.id, agentId: "new-1" },
       state: { kind: "open" },
     });
+    // Orca has no option for the name, so it gets it just after.
+    assert.deepEqual(
+      f.state.renames,
+      orchestrator === "paseo"
+        ? []
+        : [["chat", "rename", "--session=new-1", "--name=Teammate"]],
+    );
     const agent = await w.agent("new-1");
     assert.deepEqual(
-      [agent?.chat, agent?.progress],
-      [w.projectId, { kind: "chat" }],
+      [agent?.title, agent?.chat, agent?.progress],
+      ["Teammate", w.projectId, { kind: "chat" }],
     );
     // The page of the project has it too, although its workspace is another one.
     const { agents } = await w.project();
@@ -240,7 +247,7 @@ test("Two teammates have two conversations, and a change of one leaves the other
   const second = w.start({ bot });
   assert.equal((await w.send(second)).status, 200);
   const [, write] = f.state.writes;
-  assert.equal(write[write.indexOf("--title") + 1], "Second · Input");
+  assert.equal(write[write.indexOf("--title") + 1], "Second");
   assert.match(write.at(-1)!, /Be bold\./);
   for (const id of ["new-1", "new-2"])
     assert.equal((await w.agent(id))?.chat, w.projectId);
@@ -489,6 +496,8 @@ for (const orchestrator of tools)
     // The same click again, and another one that does not know about it.
     assert.equal((await w.send(value)).body.assignment.status, "uncertain");
     assert.equal((await w.send(w.start({ orchestrator }))).status, 409);
+    // Nobody knows yet which agent would get the name.
+    assert.equal((await w.send(named(w, value.id))).status, 409);
     assert.equal(state.writes.length, 1);
     appears(w.f, orchestrator, "late", value.id);
     assert.equal(await w.state(), "open");
@@ -1014,4 +1023,216 @@ test("Nothing else starts an agent that talks about the project", async (t) => {
     assert.deepEqual([status, answer.error], only, route);
   }
   assert.deepEqual(w.f.state.writes, []);
+});
+
+const named = (w: World, id: string) => ({
+  ...{ type: "name", id, projectId: w.projectId },
+});
+
+const titleOf = async (w: World, id: string) => (await w.agent(id))?.title;
+
+// Holds the next rename until it is let go.
+function hold(f: Fixture) {
+  const { run } = f.paseo;
+  let go = () => {};
+  const held = new Promise<void>((resolve) => (go = resolve));
+  f.paseo.run = async (args) => {
+    if (args[0] === "agent") await held;
+    return run(args);
+  };
+  return () => go();
+}
+
+for (const orchestrator of tools)
+  test(`A renamed teammate renames its ${orchestrator} conversation, and no agent of a task`, async (t) => {
+    const w = await world(t);
+    const { state } = w.f;
+    const name = '- The "big"  🦆';
+    await w.send(w.start({ orchestrator }));
+    // Another agent has the same name in its tool.
+    if (orchestrator === "paseo") talks(w.f, "same", { name: "Teammate" });
+    state.renames = [];
+    await w.saveBot({ instructions: "Be bold." });
+    assert.deepEqual(state.renames, []);
+    await w.saveBot({ name });
+    const plain = '--name=- The "big" 🦆';
+    assert.deepEqual(state.renames, [
+      orchestrator === "paseo"
+        ? ["agent", "update", "--json", plain, "--", "new-1"]
+        : ["chat", "rename", "--session=new-1", plain],
+    ]);
+    assert.equal(await titleOf(w, "new-1"), '- The "big" 🦆');
+    // The next one knows the name without its second space.
+    await w.saveBot({ name: "Advisor" });
+    assert.equal(await titleOf(w, "new-1"), "Advisor");
+    assert.equal(state.writes.length, 1);
+  });
+
+test("A name that the owner gave stays, in each project of the checkout", async (t) => {
+  const w = await world(t);
+  const other = w.other();
+  await w.send(w.start());
+  await w.send(w.start({}, other));
+  const [, theirs] = w.f.paseo.agents as { name: string }[];
+  theirs.name = "Mine";
+  await w.saveBot({ name: "Advisor" });
+  assert.equal(await titleOf(w, "new-1"), "Advisor");
+  assert.equal(await titleOf(w, "new-2"), "Mine");
+  theirs.name = "Advisor";
+  await w.saveBot({ name: "Guide" });
+  assert.equal(await titleOf(w, "new-1"), "Guide");
+  assert.equal(await titleOf(w, "new-2"), "Guide");
+});
+
+test("A renamed teammate renames its conversations together", async (t) => {
+  const w = await world(t);
+  await w.send(w.start());
+  await w.send(w.start({}, w.other()));
+  const { run } = w.f.paseo;
+  let asked = 0;
+  let go = () => {};
+  const both = new Promise<void>((resolve) => (go = resolve));
+  w.f.paseo.run = async (args) => {
+    if (args[0] === "agent") {
+      // The first one waits for the second.
+      if (++asked === 2) go();
+      await both;
+    }
+    return run(args);
+  };
+  await w.saveBot({ name: "Advisor" });
+  for (const id of ["new-1", "new-2"])
+    assert.equal(await titleOf(w, id), "Advisor");
+});
+
+test("The last of two quick names stays", async (t) => {
+  const w = await world(t);
+  await w.send(w.start());
+  const go = hold(w.f);
+  const first = w.saveBot({ name: "Advisor" });
+  while ((await w.read()).bots![0].name !== "Advisor");
+  const second = w.saveBot({ name: "Guide" });
+  while ((await w.read()).bots![0].name !== "Guide");
+  go();
+  await Promise.all([first, second]);
+  assert.equal(await titleOf(w, "new-1"), "Guide");
+  assert.equal(w.f.state.renames.length, 2);
+});
+
+for (const orchestrator of tools)
+  test(`A teammate that is renamed while ${orchestrator} starts its conversation gives it the new name`, async (t) => {
+    const w = await world(t);
+    let open = () => {};
+    w.f.state.gate = new Promise((resolve) => (open = resolve));
+    const starting = w.send(w.start({ orchestrator }));
+    while (!w.f.state.writes.length)
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    await w.saveBot({ name: "Advisor" });
+    open();
+    assert.equal((await starting).status, 200);
+    assert.equal(await titleOf(w, "new-1"), "Advisor");
+    assert.equal(w.f.state.renames.length, 1);
+  });
+
+test("A teammate is saved also when its tool cannot rename its conversation", async (t) => {
+  const w = await world(t);
+  const { paseo, state } = w.f;
+  await w.send(w.start());
+  state.nameless.push("paseo");
+  await w.saveBot({ name: "Advisor" });
+  state.paseoDown = true;
+  await w.saveBot({ name: "Guide" });
+  state.paseoDown = false;
+  assert.equal(await titleOf(w, "new-1"), "Teammate");
+  assert.equal(state.renames.length, 1);
+  // Without a conversation, nobody has to ask the tools.
+  await w.send(w.unlink((await w.chat())!.id));
+  const { run } = paseo;
+  let asked = 0;
+  paseo.run = (args) => {
+    asked++;
+    return run(args);
+  };
+  await w.saveBot({ name: "Mentor" });
+  assert.equal(asked, 0);
+});
+
+for (const orchestrator of tools)
+  test(`A click gives a ${orchestrator} conversation the name of its teammate`, async (t) => {
+    const f = fixture();
+    talks(f, "mine");
+    f.orca.rows[0].agents.push(f.orcaAgent("mine"));
+    if (orchestrator === "paseo") f.orca.rows[0].agents = [];
+    else f.paseo.agents = [];
+    const w = await world(t, f);
+    const linked = w.link("mine", { botId: w.bot.id });
+    await w.send(linked);
+    assert.notEqual(await titleOf(w, "mine"), "Teammate");
+    for (let i = 0; i < 2; i++)
+      assert.equal((await w.send(named(w, linked.id))).status, 200);
+    assert.equal(await titleOf(w, "mine"), "Teammate");
+    // The second click had nothing to change, and the agent got no message.
+    assert.equal(f.state.renames.length, 1);
+    assert.deepEqual(f.state.writes, []);
+  });
+
+test("A conversation that Orca could not name starts, and gets its name later", async (t) => {
+  const w = await world(t);
+  const { state } = w.f;
+  state.nameless.push("orca");
+  const value = w.start({ orchestrator: "orca" });
+  const { status, body } = await w.send(value);
+  assert.deepEqual([status, body.assignment.status], [200, "started"]);
+  assert.equal(await w.state(), "open");
+  const agent = await w.agent("new-1");
+  assert.deepEqual([agent?.title, agent?.unnamed], ["Orca new-1", undefined]);
+  const refused = await w.send(named(w, value.id));
+  assert.equal(refused.status, 502);
+  assert.match(refused.body.error, /^Orca did not confirm .* update Orca/);
+  assert.doesNotMatch(refused.body.error, /secret/);
+  state.nameless = [];
+  assert.equal((await w.send(named(w, value.id))).status, 200);
+  assert.equal(await titleOf(w, "new-1"), "Teammate");
+  assert.equal(state.writes.length, 1);
+});
+
+test("A click names nothing without a teammate, an agent or an answer", async (t) => {
+  const f = fixture();
+  talks(f, "mine");
+  const w = await world(t, f);
+  const refusal = async (body: unknown) => {
+    const { status, body: answer } = await w.send(body);
+    return [status, answer.error];
+  };
+  const changed =
+    "This conversation changed. Refresh the page, then try again.";
+  const nobody =
+    "This conversation has no teammate any more, so its name stays. Refresh the page.";
+  assert.deepEqual(await refusal(named(w, crypto.randomUUID())), [
+    409,
+    changed,
+  ]);
+  const alone = w.link("mine");
+  await w.send(alone);
+  assert.deepEqual(await refusal(named(w, alone.id)), [409, nobody]);
+  const given = w.link("mine", { botId: w.bot.id, replaces: alone.id });
+  await w.send(given);
+  const { id: elsewhere } = w.other();
+  assert.deepEqual(
+    await refusal({ ...named(w, given.id), projectId: elsewhere }),
+    [409, changed],
+  );
+  f.state.paseoDown = true;
+  const [status, error] = await refusal(named(w, given.id));
+  assert.equal(status, 502);
+  assert.match(error, /could not check Paseo/);
+  f.state.paseoDown = false;
+  const [agent] = f.paseo.agents.splice(0, 1);
+  assert.deepEqual(await refusal(named(w, given.id)), [
+    ...[404, "This agent is no longer available."],
+  ]);
+  f.paseo.agents.push(agent);
+  await w.post("bots", { type: "delete", id: w.bot.id });
+  assert.deepEqual(await refusal(named(w, given.id)), [409, nobody]);
+  assert.deepEqual(f.state.renames, []);
 });

@@ -162,7 +162,10 @@ const projects = proveDemo(async (demo) => {
   await feedback("Improve autofill on multi-step forms", "8430");
   await button("Cancel").click();
   await page.keyboard.press("Escape");
-  assert.doesNotMatch(await board.innerText(), /Review tab restoration|#8431/);
+  assert.doesNotMatch(
+    await board.innerText(),
+    /Fix native input focus… · Reviewer|#8431/,
+  );
   await button("Projects").click();
   await addProject("Asana");
   await dialog.getByText("Performance", { exact: true }).click();

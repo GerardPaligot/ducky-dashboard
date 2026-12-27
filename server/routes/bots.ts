@@ -1,14 +1,16 @@
 import { formatExcess, nameTaken } from "../../shared/bots.ts";
 import { botRequest } from "../../shared/schema/bots.ts";
+import { renameChats } from "../chats.ts";
 import { notInDucky } from "../messages.ts";
 import { ok, refuse, type Routes } from "../route.ts";
 
-export const bots: Routes = ({ bots, projects, workflows }) => [
+export const bots: Routes = (ducky) => [
   {
     method: "POST",
     path: "/api/bots",
     // The form checked the account and the model, and each launch checks again.
-    answer({ value }) {
+    async answer({ value }) {
+      const { bots, projects, workflows } = ducky;
       const parsed = botRequest.safeParse(value);
       if (!parsed.success)
         return refuse(400, "Check the choices of this bot, then save again.");
@@ -33,8 +35,12 @@ export const bots: Routes = ({ bots, projects, workflows }) => [
             `The format of the design is ${excess} characters too long for the prompt. Shorten it, then save again.`,
           );
       }
+      const earlier = bots.list();
       const refused = bots.save(request.bots);
-      if (!refused) return ok();
+      if (!refused) {
+        await renameChats(ducky, earlier, request.bots);
+        return ok();
+      }
       return refuse(
         409,
         refused.reason === "name"

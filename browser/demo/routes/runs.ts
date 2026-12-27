@@ -1,23 +1,28 @@
 import { startedProfile } from "../../../shared/cleared.ts";
+import { agentName } from "../../../shared/names.ts";
 import { type Agent } from "../../../shared/schema/agents.ts";
 import { type Assignment } from "../../../shared/schema/launch.ts";
 import { type Action } from "../../../shared/schema/runs.ts";
-import { taskName } from "../../../shared/tasks.ts";
 import { ago } from "../data/basics.ts";
 import { type Call, type Route } from "../route.ts";
-import { change } from "../state.ts";
+import { change, read } from "../state.ts";
 import { runs as started } from "./cleared.ts";
 import { follow } from "./roadmaps.ts";
 import { settle } from "../starts.ts";
 
 function start(action: Extract<Action, { type: "start" }>) {
-  const { account, instructions, orchestrator, provider, taskId } = action;
+  const { account, orchestrator, provider, taskId } = action;
+  const { bots, tasks } = read();
   const run: Agent = {
     id: "demo-" + action.requestId,
     orchestrator,
     canStop: orchestrator === "paseo",
     canOpen: orchestrator === "orca",
-    title: instructions.trim() || (taskId ? taskName(taskId) : ""),
+    title: agentName({
+      ...action,
+      title: tasks.find((t) => t.id === taskId)?.title,
+      bot: bots?.find((b) => b.id === action.bot?.id),
+    }),
     taskId,
     taskLinks: taskId ? [{ taskId, via: "agent" }] : [],
     provider,

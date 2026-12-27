@@ -1,4 +1,5 @@
 import { justLaunched } from "../shared/launch.ts";
+import { plain } from "../shared/names.ts";
 import { type Agent } from "../shared/schema/agents.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
@@ -6,6 +7,7 @@ import { issueRepository, ownsIssue } from "../shared/tasks.ts";
 import { type Chats } from "./chats.ts";
 import { localReferences } from "./connections.ts";
 import { describeAgents, type Catalog } from "./orchestrators/index.ts";
+import { hashOf } from "./leads.ts";
 import { type Projects } from "./services.ts";
 import { linkedProjects } from "./linked.ts";
 
@@ -14,6 +16,9 @@ export function createAgents(projects: Projects, markChats: Chats["mark"]) {
   // Anyone can mention an issue. It is a task only in a repository that is linked.
   const isTask = (id: string) =>
     !issueRepository(id) || projects.list().some((p) => ownsIssue(p, id));
+  // The agents that Ducky started. Read it after `assignedAgents`, which finds those of the
+  // launches that nobody confirmed.
+  const startedAgents = () => new Set(projects.starts().map((s) => s.agentId));
   function assignedAgents(
     found: Agent[],
     assignments: Assignment[],
@@ -27,8 +32,24 @@ export function createAgents(projects: Projects, markChats: Chats["mark"]) {
       found.some(
         (a) => a.id === id && [...errors, ...older].includes(a.orchestrator),
       );
+    // Several conversations can start in one main folder, also for two projects. Only
+    // a launch that nobody confirmed needs this, so the launches are read once for it.
+    let launches: Assignment[] | undefined;
+    const allLaunches = () => (launches ??= projects.allAssignments());
+    const globalRuns = projects.globalRuns();
+    // The title of an agent that Ducky started can have the one of its task, which can
+    // name any pull request. Only its launch knows the right one.
+    const starts = projects.starts();
+    const misleads = ({ id, launchId, prNumber, prVia }: Agent) => {
+      if (prVia !== "title") return false;
+      const start = starts.find((s) =>
+        s.agentId ? s.agentId === id : s.requestId === launchId,
+      );
+      return !!start && start.prNumber !== prNumber;
+    };
     const inventory = found.map((agent) => ({
       ...agent,
+      ...(misleads(agent) && { prNumber: undefined, prVia: undefined }),
       account: agent.account ?? projects.agentAccount(agent.id),
       taskId: agent.taskId && isTask(agent.taskId) ? agent.taskId : undefined,
     }));
@@ -36,10 +57,6 @@ export function createAgents(projects: Projects, markChats: Chats["mark"]) {
       const found = inventory.filter(matches);
       return found.length === 1 ? found[0].id : undefined;
     };
-    // Several conversations can start in one main folder, also for two projects. Only
-    // a launch that nobody confirmed needs this, so the launches are read once for it.
-    let launches: Assignment[] | undefined;
-    const allLaunches = () => (launches ??= projects.allAssignments());
     const isTaken = ({ id, chat }: Agent) =>
       !!chat ||
       allLaunches().some((a) => !a.existingAgentId && a.agentId === id);
@@ -74,7 +91,7 @@ export function createAgents(projects: Projects, markChats: Chats["mark"]) {
       requestId: string,
       matches: (agent: Agent) => boolean = () => true,
     ) => only((agent) => agent.launchId === requestId && matches(agent));
-    const runs = projects.taskRuns().map((run) => {
+    const runs = globalRuns.map((run) => {
       const agentId = run.agentId ?? launched(run.requestId);
       if (agentId && !run.agentId && !isOld(agentId))
         projects.confirmGlobal(run.requestId, agentId);
@@ -102,7 +119,10 @@ export function createAgents(projects: Projects, markChats: Chats["mark"]) {
     const rows = inventory.flatMap((row) => {
       const agent = {
         ...row,
-        taskId: row.taskId ?? runs.find((r) => r.agentId === row.id)?.taskId,
+        taskId:
+          row.taskId ??
+          runs.find((r) => r.agentId === row.id && r.taskId)?.taskId ??
+          undefined,
       };
       const given = assignments.filter(
         (a) =>
@@ -145,10 +165,26 @@ export function createAgents(projects: Projects, markChats: Chats["mark"]) {
         },
       ];
     });
-    // Again, because a launch above can be one that nobody confirmed until now.
-    return markChats(rows, catalog).filter(
-      ({ chat }) => !project || !chat || chat === project.id,
+    // Read after the launches above were confirmed.
+    const unnamed = new Map(
+      projects
+        .starts()
+        .flatMap((s) => (s.agentId && s.unnamed ? [[s.agentId, s]] : [])),
     );
+    // The answer of the tool can be lost, or the owner can give the name there.
+    const isUnnamed = ({ id, title }: Agent): true | undefined => {
+      const start = unnamed.get(id);
+      if (!start) return;
+      if (hashOf(plain(title)) !== start.unnamed) return true;
+      projects.setNamed(start.requestId);
+    };
+    // Again, because a launch above can be one that nobody confirmed until now.
+    return markChats(rows, catalog)
+      .filter(({ chat }) => !project || !chat || chat === project.id)
+      .map((agent) => ({
+        ...agent,
+        unnamed: isUnnamed(agent),
+      }));
   }
   // Every agent with its task, whatever its project.
   async function linkedAgents(catalog: Catalog) {
@@ -187,10 +223,10 @@ export function createAgents(projects: Projects, markChats: Chats["mark"]) {
       firstTasks.has(agent.id) ? firstTasks.get(agent.id) : taskOf(agent);
     return {
       ...{ visible, unavailable, assignments },
-      ...{ rows, refs, taskOf, workTaskOf },
+      ...{ rows, refs, taskOf, workTaskOf, started: startedAgents() },
     };
   }
-  return { isTask, assignedAgents, linkedAgents };
+  return { isTask, assignedAgents, linkedAgents, startedAgents };
 }
 
 export type Agents = ReturnType<typeof createAgents>;

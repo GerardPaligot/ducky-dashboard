@@ -990,7 +990,7 @@ test("PR-only feedback uses the exact preview for a fresh or eligible existing a
   );
   assert.equal(writes[1][0], "run");
   assert.equal(writes[1].at(-1), prompt);
-  assert.ok(writes[1].includes("PR #7 · review-fixer"));
+  assert.ok(writes[1].includes("PR #7 · Address feedback"));
   agent.status = "closed";
   agent.updatedAt = "second";
   const second = { ...reuse, requestId: crypto.randomUUID() };
@@ -1530,9 +1530,9 @@ test("A PR can be reviewed without a task, even from a fork", async (t) => {
     assert.equal(assignment.taskId, undefined);
   }
   assert.deepEqual(f.titles, [
-    "PR #7 · reviewer",
-    "PR #7 · interrogate",
-    "PR #7 · perf-reviewer",
+    "Bound work · Review a pull request",
+    "Bound work · Challenge a design or a change",
+    "Bound work · Review performance",
   ]);
   assert.equal((await launch("auto")).status, 400);
   assert.equal(
@@ -1582,7 +1582,10 @@ test("A PR from a fork is never tested or simplified, because the agent runs its
   f.toolsPR.isCrossRepository = false;
   assert.equal((await launch("tester")).status, 200);
   assert.equal((await launch("simplifier")).status, 200);
-  assert.deepEqual(f.titles, ["PR #7 · tester", "PR #7 · simplifier"]);
+  assert.deepEqual(f.titles, [
+    "Bound work · Test a pull request",
+    "Bound work · Simplify a pull request",
+  ]);
 });
 
 test("Reusing an agent for a PR keeps the task it was labelled with", async (t) => {
@@ -1727,6 +1730,7 @@ function withOrca() {
     if (args[1] === "ps") return { truncated: false, worktrees: rows };
     if (args[0] === "account") return { accounts: [], activeAccountId: null };
     if (args[1] === "list") return { truncated: false, agents: [] };
+    if (args[0] === "chat") return { applied: true };
     const cwd = folder("orca-new");
     const branch = args[args.indexOf("--branch") + 1];
     rows.push(row("checkout", cwd, { branch, agents: [chat("launched")] }));
@@ -1979,7 +1983,10 @@ test("Runs saved before Ducky recorded their task keep their confirmation", () =
       ),
       false,
     );
-    assert.deepEqual(projects.taskRuns(), []);
+    assert.deepEqual(
+      projects.globalRuns().map((run) => [run.agentId, run.taskId]),
+      [["agent", null]],
+    );
     projects.close();
   }
 });

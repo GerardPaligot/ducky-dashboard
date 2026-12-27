@@ -1,4 +1,5 @@
 import { launchBranch, launchPrompt } from "../../../shared/launch.ts";
+import { agentName } from "../../../shared/names.ts";
 import { type Agent } from "../../../shared/schema/agents.ts";
 import { type Design } from "../../../shared/schema/designs.ts";
 import {
@@ -186,18 +187,18 @@ const agentOf = (
   },
 ) => {
   const { build, taskId, title } = design;
-  const { bot, requestId, name, stage } = {
+  const { bot, requestId, stage } = {
     design: {
       ...{ bot: designer, requestId: design.id },
-      ...{ name: "Design: " + title, stage: "Comparing two approaches" },
+      stage: "Comparing two approaches",
     },
     build: {
       ...{ bot: writer, requestId: build.requestId },
-      ...{ name: title, stage: "Reading the design" },
+      stage: "Reading the design",
     },
     challenge: {
       ...{ bot: challenger, requestId: design.opinions?.at(-1)?.id ?? "" },
-      ...{ name: "Challenge: " + title, stage: "Reading the design" },
+      stage: "Reading the design",
     },
   }[job];
   const { id: workspaceId, branch } = worktreeOf(design);
@@ -211,7 +212,7 @@ const agentOf = (
       canStop: true,
       canOpen: false,
       launchId: requestId,
-      title: name,
+      title: agentName({ taskId, bot, profile: bot.job }),
       workspace: { id: workspaceId, name: title },
       taskLinks: [{ taskId, via: "agent" }],
       unread: !working,

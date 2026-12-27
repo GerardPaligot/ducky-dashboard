@@ -10,6 +10,7 @@ import { AgentAccount } from "../components/Accounts.tsx";
 import { AgentActions, ReviewButtons } from "../components/AgentActions.tsx";
 import { AgentBot, useBotOf } from "../components/BotTag.tsx";
 import { Answer } from "../components/Answer.tsx";
+import { ChatName } from "../components/ChatName.tsx";
 import { Cleared } from "../components/Cleared.tsx";
 import { Changes } from "../components/Changes.tsx";
 import { PlanDetails } from "../components/Plans.tsx";
@@ -35,6 +36,7 @@ import {
 import { DesignDetails, TaskDesign } from "../components/DesignReview.tsx";
 import { RunDetails, TaskWorkflow } from "../components/TaskWorkflow.tsx";
 import { Checks, Reason, Status } from "../components/ui.tsx";
+import { conversationsOf } from "../lib/chats.ts";
 import { reviewLabel, unresolvedLabel } from "../lib/labels.ts";
 import { usePlanning } from "../lib/plans.ts";
 import { type Popup } from "../lib/popup.ts";
@@ -340,6 +342,21 @@ function Details({
               This conversation {teammate && `with ${teammate} `}is about{" "}
               {bound?.name ?? "a project"}, not about a task. Read it in{" "}
               {orchestratorNames[entry.value.orchestrator]}.
+            </p>
+          )}
+          {chat && bound && (
+            <ChatName
+              conversation={conversationsOf(overview, bound).find(
+                (c) => c.chat?.agentId === entry.value.id,
+              )}
+              from={entry}
+            />
+          )}
+          {entry.value.unnamed && (
+            <p className="wrap-anywhere">
+              Its name was not set in{" "}
+              {orchestratorNames[entry.value.orchestrator]}. Look for “
+              {entry.value.title}” there.
             </p>
           )}
           <ProgressNote agent={entry.value} />

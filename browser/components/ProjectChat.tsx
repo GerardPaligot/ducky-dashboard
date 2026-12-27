@@ -13,6 +13,7 @@ import { appLink } from "../lib/work.ts";
 import { type ChatStep } from "../panels/Chat.tsx";
 import { useOpening } from "./AgentLink.tsx";
 import { BotPicture } from "./BotTag.tsx";
+import { takeName } from "./ChatName.tsx";
 
 // The only place that says that a conversation needs the owner.
 function signOf({ agent, state }: CurrentChat) {
@@ -29,10 +30,12 @@ function stepsOf({
   botId,
   chat,
   left,
-}: Conversation): [ChatStep, string][] {
+  misnamed,
+}: Conversation): [ChatStep | undefined, string][] {
   const unlink: [ChatStep, string] = ["unlink", "Unlink"];
   if (left) return [unlink];
   return [
+    ...(misnamed ? [[undefined, takeName] as [undefined, string]] : []),
     // Its tool must still list it.
     ...(!botId && chat?.agent
       ? [["give", "Give it a teammate"] as [ChatStep, string]]
@@ -165,7 +168,7 @@ function ProjectChat({
             <Dialog.Popup className="menu" aria-label={change}>
               {stepsOf(conversation).map(([step, text]) => (
                 <button
-                  key={step}
+                  key={text}
                   onClick={() => {
                     setChoosing(false);
                     ask(step);

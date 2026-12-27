@@ -1,5 +1,6 @@
 import { type Thread } from "../../../shared/findings.ts";
 import { worktreeReasons } from "../../../shared/launch.ts";
+import { agentName } from "../../../shared/names.ts";
 import { type Agent } from "../../../shared/schema/agents.ts";
 import { type Bot } from "../../../shared/schema/bots.ts";
 import { type Assignment } from "../../../shared/schema/launch.ts";
@@ -330,10 +331,7 @@ const workers = stages.flatMap(({ id, task, pull, reviewed, apart, solving }) =>
         canStop: true,
         canOpen: false,
         launchId: requestId,
-        title:
-          step === "code"
-            ? task.title
-            : (step === "review" ? "Review #" : "Fix conflicts of #") + pull,
+        title: agentName({ taskId: task.id, bot, profile }),
         workspace: { id: workspaceId, name: task.title },
         branch: workspaceId === own ? "recipes-" + pull : undefined,
         prNumber: pull,

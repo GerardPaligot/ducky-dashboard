@@ -89,7 +89,7 @@ async function demo() {
   // The agent that wrote the pull request is chosen already.
   await dialog
     .getByRole("radio", {
-      name: "Claude Code Resolve edits made offline Paseo · sync-offline Wrote this pull request",
+      name: "Claude Code #13 · Implement a task Paseo · sync-offline Wrote this pull request",
       checked: true,
     })
     .waitFor();

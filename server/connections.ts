@@ -97,7 +97,13 @@ export function localReferences(
   }
 }
 
-export function connect(data: Snapshot, refs: References): Agent[] {
+export function connect(
+  data: Snapshot,
+  refs: References,
+  // The agents that Ducky started. The launch ID of another one can come from the branch
+  // of its worktree.
+  started: ReadonlySet<string | null>,
+): Agent[] {
   return data.agents.map((row): Agent => {
     if (row.chat) return row;
     // Numbers and branch names repeat across repositories.
@@ -132,7 +138,12 @@ export function connect(data: Snapshot, refs: References): Agent[] {
     if (named) linkTasks(named, namedVia);
     for (const pr of branchPRs) linkTasks(pr, "branch");
     const titleMatches =
-      agent.branch && !agent.taskId && !agent.prNumber && !ref
+      agent.branch &&
+      !agent.taskId &&
+      !agent.prNumber &&
+      !ref &&
+      // Ducky chose its name, which can be the one of a job.
+      !started.has(agent.id)
         ? data.tasks.filter(
             (t) => normalizedName(t.title) === normalizedName(agent.title),
           )

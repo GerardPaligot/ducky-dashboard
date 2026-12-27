@@ -6,14 +6,15 @@ import {
   chatPrompt,
   leadJob,
 } from "../../../shared/chat.ts";
+import { chatName, isNamed } from "../../../shared/names.ts";
 import { type Agent } from "../../../shared/schema/agents.ts";
+import { type Bot } from "../../../shared/schema/bots.ts";
 import {
   type Chat,
   type ChatRequest,
   type ChatStart,
 } from "../../../shared/schema/chats.ts";
 import { type Assignment } from "../../../shared/schema/launch.ts";
-import { profileOf } from "../../../shared/schema/profiles.ts";
 import { type DuckyProject } from "../../../shared/schema/projects.ts";
 import { type Snapshot } from "../../../shared/schema/snapshot.ts";
 import { ago } from "../data/basics.ts";
@@ -66,7 +67,8 @@ function stateOf(
 function start(request: ChatStart, project: DuckyProject): SavedChat {
   const { id, bot, orchestrator, provider, model, reasoning } = request;
   const { bots = [] } = read();
-  const job = bots.find((b) => b.id === bot.id)?.job ?? chatJob;
+  const teammate = bots.find((b) => b.id === bot.id)!;
+  const job = teammate?.job ?? chatJob;
   const problem = chatJobs.includes(job)
     ? botProblem({ bot, profile: job }, project.sourceId, bots)
     : "This bot has another job now. Choose it again.";
@@ -84,10 +86,7 @@ function start(request: ChatStart, project: DuckyProject): SavedChat {
       409,
       "Another teammate leads the work of this project. Unlink its conversation first.",
     );
-  const allowed = canCreateIssues(
-    project,
-    bots.find((b) => b.id === bot.id),
-  );
+  const allowed = canCreateIssues(project, teammate);
   if (request.prompt !== chatPrompt(project, request, allowed, job))
     throw new Refusal(409, "The prompt changed. Check it, then start again.");
   const agent: Agent = {
@@ -96,7 +95,7 @@ function start(request: ChatStart, project: DuckyProject): SavedChat {
     canStop: orchestrator === "paseo",
     canOpen: orchestrator === "orca",
     launchId: id,
-    title: request.instructions.trim() || profileOf(job).job,
+    title: chatName(teammate),
     provider,
     account: request.account,
     status: "running",
@@ -151,7 +150,7 @@ function link(
 
 // The conversation that a change replaces: the one of the same teammate, or the one
 // that gets a teammate.
-function replacedBy(value: Exclude<ChatRequest, { type: "unlink" }>) {
+function replacedBy(value: Exclude<ChatRequest, { type: "unlink" | "name" }>) {
   const botId = value.type === "start" ? value.bot.id : value.botId;
   const here = current.filter((c) => c.projectId === value.projectId);
   const replaced =
@@ -165,6 +164,38 @@ function replacedBy(value: Exclude<ChatRequest, { type: "unlink" }>) {
   return replaced;
 }
 
+const withName = (data: Snapshot, agentId: string, bot: Bot): Snapshot => ({
+  ...data,
+  agents: data.agents.map((a) =>
+    a.id === agentId ? { ...a, title: chatName(bot) } : a,
+  ),
+});
+
+function name({ id, projectId }: Extract<ChatRequest, { type: "name" }>) {
+  const { agents, bots } = read();
+  const chat = current.find((c) => c.id === id && c.projectId === projectId);
+  const bot = bots?.find((b) => b.id === chat?.botId && !b.deleted);
+  if (!chat || !bot || !agents.some((a) => a.id === chat.agentId))
+    throw new Refusal(
+      409,
+      "This conversation changed. Close this panel, then check it.",
+    );
+  change((old) => withName(old, chat.agentId, bot));
+}
+
+// A conversation takes the new name of its teammate, only if it had the earlier one.
+export const rename = (data: Snapshot, before: Bot[]) =>
+  current.reduce((next, { agentId, botId }) => {
+    const earlier = before.find((b) => b.id === botId);
+    const bot = next.bots?.find(
+      (b) => b.id === botId && chatJobs.includes(b.job),
+    );
+    const agent = next.agents.find((a) => a.id === agentId);
+    return earlier && bot && agent && isNamed(agent, earlier.name)
+      ? withName(next, agentId, bot)
+      : next;
+  }, data);
+
 export const chats: Route[] = [
   {
     method: "POST",
@@ -173,6 +204,7 @@ export const chats: Route[] = [
       const project = projectOf(value.projectId);
       if (value.type === "unlink")
         current = current.filter((c) => c.id !== value.id);
+      else if (value.type === "name") name(value);
       else if (!current.some((c) => c.id === value.id)) {
         const replaced = replacedBy(value);
         const next =

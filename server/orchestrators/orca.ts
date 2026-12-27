@@ -459,7 +459,7 @@ export function createOrca(run: typeof orca = orca): Orchestrator {
                 source,
                 base,
                 branch,
-                request.title ?? basename(branch),
+                request.workspaceTitle ?? basename(branch),
               ),
               "--agent",
               request.provider,
@@ -507,6 +507,12 @@ export function createOrca(run: typeof orca = orca): Orchestrator {
             return deliver();
           })
         : deliver();
+    },
+    async rename(agentId, name) {
+      z.object({ applied: z.literal(true) }).parse(
+        // After a space, Orca would read a name with a dash as an option.
+        await run(["chat", "rename", "--session=" + agentId, "--name=" + name]),
+      );
     },
     async completed(agentId) {
       const { worktrees } = worktreeList.parse(

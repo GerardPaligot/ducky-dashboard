@@ -322,7 +322,7 @@ await proveDemo(async (demo) => {
       .locator(":scope > div")
       .filter({ has: page.getByRole("heading", { name: lane }) })
       .getByText("Plan the meals of a week");
-  await demo.board.getByText("Challenge a design or a change").waitFor();
+  await demo.board.getByText("#38 · Critic").waitFor();
   assert.equal(await cardOf(/^Needs you/).count(), 0);
   await demo.openTask("Plan the meals of a week");
   await opinion.getByRole("button", { name: "Stop Critic" }).click();

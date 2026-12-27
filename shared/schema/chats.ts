@@ -70,6 +70,12 @@ export const chatRequest = z.discriminatedUnion("type", [
     id: z.uuid(),
     projectId: z.uuid(),
   }),
+  // Gives it the name of its teammate in its tool, in place of any other name.
+  z.strictObject({
+    type: z.literal("name"),
+    id: z.uuid(),
+    projectId: z.uuid(),
+  }),
 ]);
 
 export type ChatRequest = z.infer<typeof chatRequest>;

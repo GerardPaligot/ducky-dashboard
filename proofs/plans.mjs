@@ -19,6 +19,8 @@ await proveDemo(async (demo) => {
     .filter({ hasText: "Add a shortcut for new tabs" });
   const agentRow = (title) =>
     map.locator(".row.agent").filter({ hasText: title });
+  // What the two plans of this proof start.
+  const ofPlans = /(Let people edit|Add a shortcut for new)… · Implementer/;
   const overview = () =>
     nav.getByRole("button", { name: "Overview", exact: true }).click();
   const summary = dialog.locator(".launch-details > summary");
@@ -28,7 +30,7 @@ await proveDemo(async (demo) => {
     await dialog.getByText("Approved prompt").waitFor();
   }
   await waiting
-    .getByText("When the agent “Downloads shortcuts” finishes")
+    .getByText("When the agent “Add shortcuts to the… · Implementer” finishes")
     .waitFor();
   await plans.getByText("Waiting", { exact: true }).waitFor();
   await waiting.scrollIntoViewIfNeeded();
@@ -78,7 +80,7 @@ await proveDemo(async (demo) => {
   await dialog.waitFor({ state: "detached" });
   await toast
     .getByText(
-      "Plan changed. It starts when the agent “Downloads shortcuts” finishes.",
+      "Plan changed. It starts when the agent “Add shortcuts to the… · Implementer” finishes.",
     )
     .waitFor();
   assert.equal(await plans.count(), 1);
@@ -147,16 +149,18 @@ await proveDemo(async (demo) => {
   await plans
     .getByText("Planned starts are paused on the Agents page.")
     .waitFor();
-  assert.equal(await agentRow("Implement a task").count(), 0);
+  assert.equal(await agentRow(ofPlans).count(), 0);
   await shot("paused-dark");
   await button("Open Agents").click();
   await toggle.click();
   await overview();
-  await agentRow("Implement a task").getByText("Working").waitFor();
+  await agentRow("Let people edit… · Implementer")
+    .getByText("Working")
+    .waitFor();
   assert.equal(await plans.count(), 1);
 
   // An agent that was stopped did not finish, so its plan needs the owner.
-  await agentRow("Downloads shortcuts").click();
+  await agentRow("Add shortcuts to the… · Implementer").click();
   await button("Stop").click();
   await button("Confirm stop").click();
   await plans.getByText("Not started", { exact: true }).waitFor();
@@ -184,14 +188,14 @@ await proveDemo(async (demo) => {
   await button("Start now").click();
   await overview();
   assert.equal(await plans.count(), 0);
-  assert.equal(await agentRow("Implement a task").count(), 2);
+  assert.equal(await agentRow(ofPlans).count(), 2);
 
   // Cancel removes a plan and starts nothing.
   await page.reload();
   await overview();
   await plans.getByRole("button", { name: "Cancel plan", exact: true }).click();
   await plans.waitFor({ state: "detached" });
-  assert.equal(await agentRow("Implement a task").count(), 0);
+  assert.equal(await agentRow(ofPlans).count(), 0);
 
   // A bot that can push starts only when the owner starts it.
   await page.goto(base + "/?demo#projects/browser/tasks/1000");
@@ -302,7 +306,7 @@ await proveDemo(async (demo) => {
   // Somebody works on the task when its planned agent can start, so it asks. Nothing
   // starts before the choice.
   const rated = "Rate a recipe with stars";
-  const there = "An agent already works on this task: “Draw the stars”.";
+  const there = "An agent already works on this task: “#57 · Swift”.";
   const choices = [
     "Start it anyway",
     "Wait until it is finished",
@@ -390,10 +394,7 @@ await proveDemo(async (demo) => {
   await views("waits-task");
   await useTheme(page, "dark");
   assert.equal(await cooks.count(), 0);
-  await dialog
-    .locator(".session")
-    .filter({ hasText: "Draw the stars" })
-    .click();
+  await dialog.locator(".session").filter({ hasText: "#57 · Swift" }).click();
   await button("Stop").click();
   await button("Confirm stop").click();
   await page.goto(base + "/?demo#overview");

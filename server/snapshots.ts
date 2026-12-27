@@ -41,7 +41,7 @@ import { type Stores } from "./storage/index.ts";
 export function createSnapshots(
   services: Services,
   stores: Stores,
-  { isTask, assignedAgents, linkedAgents }: Agents,
+  { isTask, assignedAgents, linkedAgents, startedAgents }: Agents,
   chats: Pick<Chats, "shown">,
   designs: Pick<ReturnType<typeof createDesigns>, "shown">,
   showOverlaps: ShowOverlaps,
@@ -122,13 +122,13 @@ export function createSnapshots(
           ...publicationStarts(
             projects.lastPublications().filter((p) => !opened.has(p.requestId)),
           ),
-          ...projects.taskRuns().flatMap(({ agentId, ...run }) =>
-            agentId && run.askedAt && run.profile
+          ...projects.globalRuns().flatMap(({ agentId, taskId, ...run }) =>
+            agentId && taskId && run.askedAt && run.profile
               ? [
                   {
                     at: run.askedAt,
                     what: startedProfile(run.profile),
-                    on: { taskId: run.taskId },
+                    on: { taskId },
                   },
                 ]
               : [],
@@ -214,7 +214,7 @@ export function createSnapshots(
     };
     const { data: complete } = await withUnlistedPRs({
       ...result,
-      agents: connect(result, refs),
+      agents: connect(result, refs, startedAgents()),
     });
     return snapshot.parse(complete);
   }
@@ -226,6 +226,7 @@ export function createSnapshots(
       assignments,
       rows,
       refs,
+      started,
       taskOf,
       workTaskOf,
     } = await linkedAgents(catalog);
@@ -300,6 +301,7 @@ export function createSnapshots(
     const connected = connect(
       { ...data, prs, agents: rows, sources },
       refs,
+      started,
     ).map((a) => {
       const root = catalog.workspaces.get(a.workspace?.id ?? "")?.root ?? "";
       const blocked = catalog.sources.some(
