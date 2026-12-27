@@ -526,7 +526,7 @@ async function serve(page) {
     }),
     bot(teamId, "Second", { instructions: "Write little." }),
   ];
-  const server = { sent: [], first, second, copies: 0 };
+  const server = { sent: [], first, second, copies: 0, owners: 0 };
   const overview = {
     ...{ agents: [], tasks: [], prs: [], issues: [], errors: {} },
     ...{ csrf: "proof", bots: [first, second], sources: [], projects: [] },
@@ -605,6 +605,7 @@ async function serve(page) {
         links: overview.projects.map((p) => ({ ...p, gone: false })),
       });
     if (pathname.endsWith("/commenter")) {
+      server.owners++;
       await server.owner?.promise;
       return server.unknown
         ? answer({ error: "GitHub is away." }, 502)
@@ -658,10 +659,14 @@ const halfway = prove(async (tools) => {
   assert(await dialog.getByLabel("No bots for now").isChecked());
   await button("Close").click();
 
-  // It fails, and only the copy is left.
+  // It fails, and only the copy is left. The owner replaced an account before.
+  server.signedOut = true;
   await open();
-  await group.getByText("Start with my team").waitFor();
-  await button("Change bots").click();
+  await group.locator("b").getByText("Start with my team").waitFor();
+  const accounts = ["First", "Second"].map((name) =>
+    line(name).getByRole("combobox", { name: "Account", exact: true }),
+  );
+  for (const account of accounts) await account.selectOption("two");
   await line("Second").getByLabel("Instructions").fill("Write less.");
   server.refused = "First could not be copied.";
   server.held = Promise.withResolvers();
@@ -675,6 +680,8 @@ const halfway = prove(async (tools) => {
   for (const name of ["Repository", "Agent tool", "Tasks", "Workspace"])
     assert.equal(await dialog.getByRole("group", { name }).count(), 0, name);
   await never(/already linked/);
+  for (const account of accounts)
+    assert.equal(await account.inputValue(), "two");
   await views("half-added");
   // The same new bots, and no second project.
   await button("Try again").click();
@@ -718,6 +725,20 @@ const closed = prove(async (tools) => {
     )
     .waitFor();
   assert.equal(new URL(page.url()).hash, "#agents");
+
+  // The project is in Ducky now, so whose repository it is changes nothing. Ducky asks
+  // only when the owner wants the team.
+  server.refused = undefined;
+  await page.goto(base + "/#projects");
+  const { owners } = server;
+  await button("Add project").click();
+  await dialog.getByRole("button", { name: /^own Git repository/ }).click();
+  await says("This project is in Ducky already.");
+  await button("Change bots").click();
+  assert.equal(server.owners, owners);
+  await dialog.getByLabel("Start with my team").check();
+  await says("Reviews are posted as Someone, and everyone can read them.");
+  assert.equal(server.owners, owners + 1);
 });
 
 // The answer is lost, so the form looks for the new bots.

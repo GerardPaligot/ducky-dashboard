@@ -226,8 +226,11 @@ export function AddProjectChoices({
   // Orca always shows the main checkout. Paseo needs a workspace for it.
   const opens =
     !workspaces.some((w) => w.id === folder.id) && !usable.includes("orca");
+  // The two forms below have the same keys, so what the owner chose for each bot stays
+  // when the project is added and its copy fails.
   const teamLine = (
     <TeamLine
+      key="team"
       line={team}
       tools={usable}
       open={open.bots}
@@ -242,7 +245,7 @@ export function AddProjectChoices({
           <b>{repository}</b> is in Ducky.
           {team.copying && !busy && " Its bots were not copied."}
         </p>
-        <fieldset disabled={busy}>
+        <fieldset key="form" disabled={busy}>
           {teamLine}
           {(team.copying || team.copy.arrived) && (
             <CopyAlerts copy={team.copy} failure={failure} onCheck={onChange} />
@@ -272,7 +275,7 @@ export function AddProjectChoices({
     );
   return (
     <>
-      <fieldset disabled={busy}>
+      <fieldset key="form" disabled={busy}>
         <Choice
           name="Repository"
           change={onLeave}

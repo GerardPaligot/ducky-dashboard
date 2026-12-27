@@ -30,7 +30,11 @@ export function useTeamLine({
   const team = botsOf(bots, teamId);
   const kept = botsOf(bots, folder.id);
   const offered = team.length > 0 && !kept.length;
-  const commenting = useFolderCommenter(folder.id, offered);
+  // For a project that is in Ducky, the answer decides nothing. It only says who posts.
+  const commenting = useFolderCommenter(
+    folder.id,
+    offered && (!folder.added || !!wanted),
+  );
   const { data: commenter, isFetching } = commenting.poster;
   // The owner already decided once about a project that is in Ducky.
   const first = folder.added

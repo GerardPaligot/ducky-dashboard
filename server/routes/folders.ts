@@ -12,6 +12,12 @@ export const folders: Routes = ({ directory, projects, services }) => {
     device: !!device,
     added: projects.enabled(),
   });
+  // The repository of each folder that was checked. The form asks who posts there just
+  // after, and must not wait for all the tools again. A device has its own entries,
+  // because the Mac can check folders that a device must not know.
+  const checked = new Map<string, string>();
+  const keyOf = ({ device }: Call, path: string) =>
+    (device ? "device " : "mac ") + path;
   return [
     {
       method: "GET",
@@ -19,16 +25,16 @@ export const folders: Routes = ({ directory, projects, services }) => {
       async answer(call) {
         const path = askedIn(call);
         if (!path.success) return noPath;
-        return ok(
-          await checkFolder(
-            services.git,
-            await directory(),
-            services.orchestrators,
-            projects,
-            path.data,
-            chooserOf(call),
-          ),
+        const folder = await checkFolder(
+          services.git,
+          await directory(),
+          services.orchestrators,
+          projects,
+          path.data,
+          chooserOf(call),
         );
+        checked.set(keyOf(call, folder.id), folder.repository);
+        return ok(folder);
       },
     },
     {
@@ -38,6 +44,8 @@ export const folders: Routes = ({ directory, projects, services }) => {
       async answer(call) {
         const path = askedIn(call);
         if (!path.success) return noPath;
+        const known = checked.get(keyOf(call, path.data));
+        if (known) return showCommenter(services, known);
         const { repository } = await examine(
           services.git,
           await directory(),

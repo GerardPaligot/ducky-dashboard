@@ -2,12 +2,7 @@ import { Dialog } from "@base-ui/react/dialog";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { teamId } from "../../shared/schema/team.ts";
 import { useCommenter } from "../components/Commenter.tsx";
-import {
-  CopiedBots,
-  CopyActions,
-  CopyAlerts,
-  CopyNotes,
-} from "../components/CopiedBots.tsx";
+import { CopyForm } from "../components/CopiedBots.tsx";
 import { useDucky } from "../lib/ducky.ts";
 import { type Popup } from "../lib/popup.ts";
 import { addedNotice, useCopying, useTeamCopy } from "../lib/team.ts";
@@ -17,11 +12,11 @@ type Props = { project: DuckyProject };
 
 // Copies My team to a project that is in Ducky already.
 function AddTeam({ project }: Props) {
-  const { data, show } = useDucky();
+  const { data } = useDucky();
   const { name, repository, sourceId } = project;
-  const { busy, failure, held, reset, send } = useCopying(addedNotice);
+  const copying = useCopying(addedNotice);
   const copy = useTeamCopy({
-    ...{ from: teamId, to: sourceId, repository, held, failure },
+    ...{ ...copying, from: teamId, to: sourceId, repository },
   });
   const commenting = useCommenter(
     project.id,
@@ -37,22 +32,12 @@ function AddTeam({ project }: Props) {
             : `Ducky adds only the bots whose kind is missing in ${name}. It changes neither its bots, nor its workflow, nor its number of reviewers.`}
         </p>
       )}
-      <fieldset disabled={busy}>
-        <CopiedBots
-          copy={copy}
-          tools={toolsOf(data, sourceId)}
-          place={{ project: sourceId }}
-          hidden={copy.arrived}
-        />
-        {!copy.arrived && <CopyNotes copy={copy} commenting={commenting} />}
-        <CopyAlerts {...{ copy, failure }} onCheck={reset} />
-        <CopyActions
-          {...{ busy, copy, failure }}
-          name="Add my team"
-          close={() => show()}
-          send={() => send(copy)}
-        />
-      </fieldset>
+      <CopyForm
+        {...{ copy, copying, commenting }}
+        tools={toolsOf(data, sourceId)}
+        place={{ project: sourceId }}
+        name="Add my team"
+      />
     </>
   );
 }

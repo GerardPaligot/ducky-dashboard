@@ -130,7 +130,10 @@ test("The version changes with everything that a copy takes, in both places", ()
 
 test("The line says what the workflow starts by itself", () => {
   const says = (more: Partial<Workflow>) =>
-    whatStarts({ ...workflow, ...more });
+    whatStarts({ ...workflow, ...more }, [
+      bot("Cat", "reviewer", { comments: true }),
+      ...["Dog", "Rat"].map((id) => bot(id, "reviewer")),
+    ]);
   assert.equal(
     says({}),
     "After you start a bot, the workflow opens the pull request, starts 3 reviews, asks for the fix of the findings, starts a final check, and asks for the fix of conflicts by itself. You merge.",
@@ -145,6 +148,13 @@ test("The line says what the workflow starts by itself", () => {
   assert.equal(
     says({ on: false }),
     "The workflow is off, so nothing starts by itself.",
+  );
+  // These two do not post, so no fix step comes after them.
+  assert.equal(
+    says({
+      ...{ review: ["Dog", "Rat"], final: undefined, conflicts: undefined },
+    }),
+    "After you start a bot, the workflow opens the pull request and starts 2 reviews by itself. You merge.",
   );
   // Without a review, nobody has findings to fix.
   assert.equal(

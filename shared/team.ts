@@ -240,15 +240,20 @@ export function lostSteps({ bots, workflow }: Team, left: string[]): string[] {
 const listed = new Intl.ListFormat("en");
 
 // What the workflow does without a click.
-export function whatStarts({ on, openPR, ...workflow }: Workflow): string {
+export function whatStarts(
+  { on, openPR, ...workflow }: Workflow,
+  bots: Bot[],
+): string {
   const { review = [], fix, final, conflicts } = workflow;
   const does = [
     ...(openPR ? ["opens the pull request"] : []),
     ...(review.length
       ? [`starts ${review.length} ${review.length > 1 ? "reviews" : "review"}`]
       : []),
-    // Without a review, there is nothing to fix.
-    ...(fix && review.length ? ["asks for the fix of the findings"] : []),
+    // Without a review on GitHub, there is nothing to fix.
+    ...(fix && bots.some((b) => b.comments && review.includes(b.id))
+      ? ["asks for the fix of the findings"]
+      : []),
     ...(final ? ["starts a final check"] : []),
     ...(conflicts ? ["asks for the fix of conflicts"] : []),
   ];

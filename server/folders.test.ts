@@ -80,7 +80,10 @@ async function world(
   const inOrca: string[] = [];
   const nameOf = (path: string) =>
     paseoNames.get(path) ?? path.slice(tmp.length + 1);
+  // How many times Ducky asked a tool.
+  const asked = { times: 0 };
   const answers = (tool: "paseo" | "orca") => {
+    asked.times++;
     if (state[tool] === "silent") throw Error("secret");
     if (state[tool] === "absent")
       throw Object.assign(Error(), { code: "ENOENT" });
@@ -233,6 +236,7 @@ async function world(
     ask,
     at,
     changes,
+    asked,
     check,
     checkouts,
     get,
@@ -749,12 +753,24 @@ describe("Browsing the folders of the Mac", { concurrency: 5 }, () => {
     assert.equal((await w.get("folder/commenter")).status, 400);
   });
 
+  test("The form that checked a folder does not wait for the tools again to know who posts", async (t) => {
+    const w = await world(t);
+    const { body } = await w.get(checking(w.at("fresh/inside")));
+    const { times } = w.asked;
+    assert.ok(times > 0);
+    assert.equal((await w.get(reader(body.id))).status, 200);
+    assert.equal(w.asked.times, times);
+    assert.deepEqual(w.github.asked, ["example/fresh"]);
+  });
+
   test("A device learns nothing about the repository of a folder that it cannot choose", async (t) => {
     const w = await world(t);
     const away = join(elsewhere(), "away");
     mkdirSync(w.at(".secret"));
     clone(w.at(".secret"), "vault");
     const device = await w.pair();
+    // Also when the Mac checked it before.
+    assert.equal((await w.get(checking(away))).status, 200);
     for (const path of [away, w.at(".secret/vault"), "/missing"]) {
       const { body, status } = await device(reader(path));
       assert.equal(status, 403, path);

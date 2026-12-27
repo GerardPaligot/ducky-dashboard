@@ -13,7 +13,8 @@ import {
   teamName,
   whatStarts,
 } from "../../shared/team.ts";
-import { type CopySetup, type TeamCopy } from "../lib/team.ts";
+import { useDucky } from "../lib/ducky.ts";
+import { type CopySetup, type TeamCopy, type useCopying } from "../lib/team.ts";
 import { type Place } from "./Accounts.tsx";
 import { AgentFields, SetupLine, useAgentChoice } from "./AgentFields.tsx";
 import { detailsOf } from "./BotChoice.tsx";
@@ -149,7 +150,7 @@ export function CopyNotes({
     <div className="copy-notes">
       {copy.whole && (
         <>
-          <p>{whatStarts(copy.whole.workflow)}</p>
+          <p>{whatStarts(copy.whole.workflow, copy.bots)}</p>
           {to === teamId && (
             <p>
               {reviewersName}: {copy.whole.reviewers}
@@ -239,33 +240,28 @@ export function CopyAlerts({
   );
 }
 
-export function CopyActions({
+// The whole form of a dialog that copies.
+export function CopyForm({
   copy,
+  copying: { busy, failure, reset, send },
   name,
-  busy,
-  failure,
-  close,
-  send,
+  commenting,
+  ...list
 }: {
   copy: TeamCopy;
+  copying: ReturnType<typeof useCopying>;
   // What the main button does.
   name: string;
-  busy: boolean;
-  failure?: string;
-  close: () => void;
-  send: () => void;
-}) {
-  if (copy.arrived)
-    return (
-      <div className="copy-actions">
-        <button className="primary" onClick={close}>
-          Done
-        </button>
-      </div>
-    );
+} & Pick<Parameters<typeof CopiedBots>[0], "tools" | "place"> &
+  Pick<Parameters<typeof CopyNotes>[0], "commenting">) {
+  const { show } = useDucky();
+  const { arrived } = copy;
   return (
-    <>
-      {!copy.copy.bots.length && (
+    <fieldset disabled={busy}>
+      <CopiedBots {...{ copy, ...list }} hidden={arrived} />
+      {!arrived && <CopyNotes {...{ copy, commenting }} />}
+      <CopyAlerts {...{ copy, failure }} onCheck={reset} />
+      {!arrived && !copy.copy.bots.length && (
         <small>
           {copy.lines.length
             ? "Choose at least one bot."
@@ -273,13 +269,29 @@ export function CopyActions({
         </small>
       )}
       <div className="copy-actions">
-        <button className="secondary" onClick={close}>
-          Cancel
-        </button>
-        <button className="primary" disabled={!copy.ready} onClick={send}>
-          {busy ? "Copying…" : failure && !copy.changed ? "Try again" : name}
-        </button>
+        {arrived ? (
+          <button className="primary" onClick={() => show()}>
+            Done
+          </button>
+        ) : (
+          <>
+            <button className="secondary" onClick={() => show()}>
+              Cancel
+            </button>
+            <button
+              className="primary"
+              disabled={!copy.ready}
+              onClick={() => send(copy)}
+            >
+              {busy
+                ? "Copying…"
+                : failure && !copy.changed
+                  ? "Try again"
+                  : name}
+            </button>
+          </>
+        )}
       </div>
-    </>
+    </fieldset>
   );
 }
