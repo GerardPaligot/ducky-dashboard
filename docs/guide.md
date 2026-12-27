@@ -815,10 +815,11 @@ A worktree is a copy of a project where an agent works. Open **Worktrees** to ch
 
 To clean up, on your Mac or on a paired device:
 
-1. Select worktrees under **Ready to clean**, or choose **Select all**. With a filter, **Select all** only takes the rows on screen. Nothing is selected when you open the page.
+1. Select worktrees under **Ready to clean**, or choose **Select all**. With a filter, **Select all** only takes the rows on screen. Nothing is selected when you open the page. Under **In use**, you can also select [the ones that you used lately](#clean-a-worktree-that-you-used-lately).
 2. Read the bar at the bottom. It has the number selected, their total size and what is deleted: everything in the folders, including the files that Git ignores, such as build output and local settings. The branches stay.
 3. Choose **Clean up**. This is the confirmation, and no other window opens. Ducky checks each worktree again just before it removes it. If something changed, it keeps the worktree and says why.
-4. Read the result on each row. The line at the bottom has the number removed, the number that stayed and the space that was freed. Choose **Dismiss** when you are done.
+4. Watch the rows leave. Each worktree leaves the list and the numbers as soon as it is removed, and the line at the bottom gives the progress. At the end, this line has the number removed, the number that stayed and the space that was freed. **Show the removed worktrees** opens their titles.
+5. Read why the others stayed. A worktree that stayed, or whose removal is not confirmed, keeps its row with the reason until you choose **Dismiss**. If every worktree was removed, there is nothing more to read. The line then also goes away when you leave the page.
 
 Ducky also brings you to this page when there is something to clean:
 
@@ -829,21 +830,35 @@ Ducky also brings you to this page when there is something to clean:
 **Show all** goes back to the full list. For the line on the home page, Ducky checks the worktrees in the background while a page needs it, at most once every 30 minutes, and again after a merge or a removal in Ducky.
 
 - **Keep** moves a worktree to **In use**, so **Select all** and the numbers leave it out. It changes nothing in Git, Paseo or Orca. Ducky remembers it after a restart and on your other devices. **Stop keeping** puts the worktree back in its section.
-- A new check keeps your selection. A worktree that is no longer ready to clean leaves it, and the page says so.
+- A new check keeps your selection. A worktree that changed, for example because an agent started there, leaves it, and the page says so.
 - Ducky measures the sizes in the background. The bar says when the total is partial, and you can clean up before every size is known. The freed space is an estimate, because folders can share files on the disk.
-- The removals run on the Mac, so they continue when you close the page or lock the phone. Every device shows the result, in the list where you started, until you choose **Dismiss** or start another removal.
+- The removals run on the Mac, so they continue when you close the page or lock the phone. Every device shows the result, in the list where you started. If you left before the end, the line is there when you come back. It stays until you choose **Dismiss** or start another removal. If every worktree was removed, it also goes away once you saw it and left.
 - Ducky removes one list at a time. While it works, another device cannot start a second one.
 - If Ducky restarts in the middle, the worktrees that it did not start stay. It does not continue by itself, and the result says so.
 
 How Ducky decides:
 
-- The work of a worktree is finished when its task is complete, or when its pull request is merged or closed. This includes the worktrees of the reviewers and fixers. A worktree with several tasks waits until all of them are complete, and an open pull request always keeps it. A commit that is newer than the merge is new work, so that pull request does not count. When Ducky cannot read a task, it keeps the worktree. When it knows no task and no pull request, the worktree is ready to clean after seven days without activity.
+- The work of a worktree is finished when its task is complete, or when its pull request is merged or closed. This includes the worktrees of the reviewers and fixers. A worktree with several tasks waits until all of them are complete, and an open pull request always keeps it. A commit that is newer than the merge is new work, so that pull request does not count. When Ducky cannot read a task, it keeps the worktree. When it knows no task and no pull request, the worktree is ready to clean after seven days without activity. Before that, you can [select it yourself](#clean-a-worktree-that-you-used-lately).
 - Activity is the last commit or checkout, the last change of an uncommitted file, or the last update of an agent. Commits count as published when a branch on GitHub or an open pull request has them, or when a merged pull request ended on the same commit.
 - Ducky also looks for work that no file shows. Commits that are only in `git reflog` or in a submodule count as commits that are not on GitHub. A worktree with an unfinished rebase or merge needs a look.
 - Paseo or Orca removes the worktrees that it manages, and also closes their agents and terminals. Paseo may run the teardown commands of the project. Git removes the others. Ducky never forces a removal.
 - Ducky never removes the main checkout, the workspace of a linked project, or a worktree that contains another one.
 - Git and Orca remove a worktree with submodules only by force, so Ducky keeps it unless Paseo manages it.
 - When a folder is gone, Git still lists its worktree. If you select it, Git only forgets the entry. **Select all** never takes it, because you may have moved the folder. In this case, run `git worktree repair <new path>` in the project instead. The row has no checkbox if the entry still holds staged changes or commits that are nowhere else.
+
+### Clean a worktree that you used lately
+
+You do not have to wait for seven days when a worktree has nothing to lose. Under **In use**, its row says "Nothing to lose, but used in the last 7 days", with the date of the last use, and it has a checkbox. The other rows of **In use** have none.
+
+A row has this checkbox when all of these are true:
+
+- It has no file that is not committed, and no commit that is missing from GitHub.
+- No agent is running or waiting there, and Paseo and Orca both answer.
+- Its task and its pull request are not open, or Ducky knows none.
+- Nobody worked there in the last hour.
+- You did not choose to keep it, and Ducky can remove it.
+
+You select these worktrees one by one. **Select all**, the number on the home page and the offer after a merge never take them. The bar at the bottom says how many of the selected ones come from **In use**. Ducky checks all these conditions again just before the removal. If one changed, the worktree stays and its row says why. The branch stays, as for the others.
 
 ### Clean up one project
 

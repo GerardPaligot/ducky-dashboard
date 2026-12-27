@@ -129,6 +129,8 @@ export function reasonOf(w: Worktree): string {
         "There was activity in the last seven days." +
         (w.files || w.commits ? " " + riskOf(w) : "")
       );
+    case "recent":
+      return `Nothing to lose, but used in the last 7 days. Last used on ${new Date(w.activeAt!).toLocaleDateString([], { dateStyle: "medium" })}.`;
     case "waiting":
       return pr
         ? `Its pull request #${pr.number} is open.`
@@ -178,6 +180,46 @@ export function resultText(results: Result[]) {
 // With when the page asked, because a check of every project ends long after that.
 type Read = WorktreeList & { askedAt: number };
 
+const changeLists = (next: (rows: Worktree[]) => Worktree[]) =>
+  client.setQueriesData<Read>(
+    { queryKey },
+    (list) => list && { ...list, worktrees: next(list.worktrees) },
+  );
+
+// When this page learned that a worktree is gone, and from which run.
+const gone = new Map<string, { run: string; at: number }>();
+
+// An answer that the page asked for before that can still have it. After that, the same
+// path is a new worktree.
+const without = (list: WorktreeList, askedAt: number): WorktreeList => ({
+  ...list,
+  worktrees: list.worktrees.filter(
+    ({ id }) => (gone.get(id)?.at ?? 0) <= askedAt,
+  ),
+});
+
+// Takes the ones that are newly removed out of every list. Each answer repeats the others.
+function follow(run: WorktreeRun | null) {
+  // The lists of a page that just opened are not older than its first answer.
+  const at = client.getQueryData(runKey) === undefined ? 0 : Date.now();
+  for (const { state, worktree } of run?.results ?? []) {
+    const { id } = worktree;
+    if (state !== "removed" || gone.get(id)?.run === run!.id) continue;
+    gone.set(id, { run: run!.id, at });
+    if (!at) continue;
+    const others = (rows: Worktree[]) => rows.filter((w) => w.id !== id);
+    changeLists(others);
+    client.setQueryData<Check>(
+      checkKey,
+      (check) =>
+        check?.list && {
+          ...check,
+          list: { ...check.list, worktrees: others(check.list.worktrees) },
+        },
+    );
+  }
+}
+
 // It goes on when the owner opens another page, and the last result stays.
 const check = (
   path: string,
@@ -198,7 +240,7 @@ const check = (
     const list = await read(path, worktreeList);
     // Ducky measures the folders of each new list.
     void client.invalidateQueries({ queryKey: sizesKey });
-    return { ...list, askedAt };
+    return { ...without(list, askedAt), askedAt };
   },
 });
 
@@ -273,18 +315,13 @@ const useCheck = (enabled: boolean) =>
       const since = check.checking
         ? (client.getQueryData<Check>(checkKey)?.since ?? 0)
         : asked;
-      return { ...check, since };
+      const list = check.list && without(check.list, asked);
+      return { ...check, list, since };
     },
   });
 
 const samePlace = (a: WorktreePlace, b: WorktreePlace) =>
   a.projectId === b.projectId && a.taskId === b.taskId && a.pull === b.pull;
-
-const changeLists = (next: (rows: Worktree[]) => Worktree[]) =>
-  client.setQueriesData<Read>(
-    { queryKey },
-    (list) => list && { ...list, worktrees: next(list.worktrees) },
-  );
 
 type Removal = {
   worktrees: Worktree[];
@@ -322,8 +359,13 @@ export function useWorktrees(
     retry: false,
     networkMode: "always",
     refetchInterval: ({ state }) => (isRemoving(state.data) ? 1000 : 15000),
-    queryFn: ({ signal }) =>
-      read("/api/worktrees/run", worktreeRun.nullable(), { signal }),
+    queryFn: async ({ signal }) => {
+      const run = await read("/api/worktrees/run", worktreeRun.nullable(), {
+        signal,
+      });
+      follow(run);
+      return run;
+    },
   });
   useEffect(() => {
     if (!run) return;
@@ -333,22 +375,14 @@ export function useWorktrees(
     }
     if (watched.current !== run.id) return;
     watched.current = undefined;
-    const removed = run.results.flatMap(({ state, worktree }) =>
-      state === "removed" ? [worktree.id] : [],
-    );
+    const removed = run.results.filter(({ state }) => state === "removed");
     report(
       `${removed.length} of ${plural(run.results.length, "worktree")} removed`,
     );
-    void leave(removed);
-  }, [run]);
-  // Takes the ones that are gone out of every list.
-  async function leave(removed: string[]) {
-    // A check that began before can still list them.
-    await client.cancelQueries({ queryKey });
-    changeLists((rows) => rows.filter((w) => !removed.includes(w.id)));
+    // The ones that stayed can be in another section now.
     void client.invalidateQueries({ queryKey });
     void client.invalidateQueries({ queryKey: checkKey });
-  }
+  }, [run]);
 
   const drop = (url: string) =>
     setMerges((old) => old.filter((m) => m.url !== url));
@@ -416,16 +450,28 @@ export function useWorktrees(
 
   const dismissal = useMutation({
     networkMode: "always",
-    mutationFn: (id: string) => send("/api/worktrees/dismiss", { id }),
-    onError: (error) =>
-      notify(
-        error instanceof Refused
-          ? error.message
-          : "Ducky did not answer. Try again.",
-        true,
-      ),
+    mutationFn: ({ id }: { id: string; quiet?: boolean }) =>
+      send("/api/worktrees/dismiss", { id }),
+    onError(error, { quiet }) {
+      if (!quiet)
+        notify(
+          error instanceof Refused
+            ? error.message
+            : "Ducky did not answer. Try again.",
+          true,
+        );
+    },
     onSettled: () => client.invalidateQueries({ queryKey: runKey }),
   });
+  // For a result that the owner read and left. If Ducky does not answer, it comes back.
+  function forget() {
+    const { variables, isError } = dismissal;
+    if (!run || (variables?.id === run.id && !isError)) return;
+    dismissal.mutate({ id: run.id, quiet: true });
+    // An answer from before must not bring it back.
+    void client.cancelQueries({ queryKey: runKey });
+    client.setQueryData(runKey, null);
+  }
 
   // Says if Ducky saved the mark.
   async function keep({ id }: Worktree, kept: boolean) {
@@ -474,7 +520,8 @@ export function useWorktrees(
         results: here ? last.results : [],
         order: (here && (asking.isPending ? sent : own)?.order) || [],
         running: !!here && removing,
-        dismiss: () => run && dismissal.mutate(run.id),
+        dismiss: () => run && dismissal.mutate({ id: run.id }),
+        forget,
       };
     },
     removing,

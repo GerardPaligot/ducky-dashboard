@@ -276,6 +276,10 @@ await prove(async (tools) => {
     ...{ group: "active", reason: undefined, removable: false },
   };
   const kept = { ...safe(1)[0], id: "/work/kept", kept: true };
+  const recent = {
+    ...{ ...safe(1)[0], id: "/work/recent", group: "recent" },
+    ...{ reason: undefined, activeAt: "2026-01-31T10:00:00Z" },
+  };
   const check = (worktrees, sizes, measuring = false) => ({
     ...(worktrees && { list: { worktrees, errors: [] } }),
     checking: !worktrees,
@@ -310,7 +314,7 @@ await prove(async (tools) => {
   // Neither does the first check while it runs, nor one that finds nothing safe.
   for (const [answer, wait] of [
     [check(undefined, []), 61000],
-    [check([open, kept], []), 3000],
+    [check([open, kept, recent], []), 3000],
   ]) {
     known = answer;
     const read = next("requestfinished");
@@ -320,20 +324,20 @@ await prove(async (tools) => {
   }
 
   const all = safe(12);
-  known = check([...all, open, kept], [], true);
+  known = check([...all, open, kept, recent], [], true);
   await page.clock.runFor(61000);
   await map.getByText("12 worktrees to remove", { exact: true }).waitFor();
   // The sizes follow soon.
-  known = check([...all, open, kept], sizesOf(all.slice(1), 7e8), true);
+  known = check([...all, open, kept, recent], sizesOf(all.slice(1), 7e8), true);
   await page.clock.runFor(3000);
   await map.getByText("12 worktrees to remove · at least 7.7 GB").waitFor();
   known = check(
-    [...all, open, kept],
+    [...all, open, kept, recent],
     [[all[0].id, null], ...sizesOf(all.slice(1), 1e9)],
   );
   await page.clock.runFor(3000);
   await map.getByText("12 worktrees to remove · at least 11 GB").waitFor();
-  known = check([...all, open, kept], sizesOf(all, (2 / 3) * 1e9));
+  known = check([...all, open, kept, recent], sizesOf(all, (2 / 3) * 1e9));
   await page.clock.runFor(61000);
   await map
     .getByText("12 worktrees to remove · 8 GB", { exact: true })

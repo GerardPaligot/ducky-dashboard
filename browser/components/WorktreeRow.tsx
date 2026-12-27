@@ -1,5 +1,5 @@
 import { ArrowUpRight } from "lucide-react";
-import { type ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { progressTone } from "../../shared/progress.ts";
 import { orchestratorNames } from "../../shared/schema/tools.ts";
 import { type Worktree } from "../../shared/schema/worktrees.ts";
@@ -8,13 +8,28 @@ import { agentEntry, age } from "../lib/work.ts";
 import { plural, reasonOf, type Result } from "../lib/worktrees.ts";
 import { Status } from "./ui.tsx";
 
-const outcomes: Record<Result["state"], [tone: string, label: string]> = {
+// One that is removed has no row.
+const outcomes: Partial<
+  Record<Result["state"], [tone: string, label: string]>
+> = {
   waiting: ["idle", "Waiting"],
   removing: ["running", "Removing…"],
-  removed: ["passed", "Removed"],
   stayed: ["waiting", "Not removed"],
   unconfirmed: ["failed", "Not confirmed"],
 };
+
+// The row leaves its section, so the focus goes to the one that takes its place.
+export function focusAfter(row: Element | null, options?: FocusOptions) {
+  const next =
+    row?.nextElementSibling ??
+    (row?.previousElementSibling?.matches(".worktree:not([inert])")
+      ? row.previousElementSibling
+      : undefined);
+  const target =
+    next?.querySelector<HTMLElement>(".act button:enabled, summary") ??
+    row?.closest(".section")?.querySelector<HTMLElement>("summary");
+  target?.focus(options);
+}
 
 export function WorktreeRow({
   worktree: w,
@@ -29,16 +44,27 @@ export function WorktreeRow({
   size?: string;
   // What a removal does with it.
   result?: Result;
-  // Its checkbox. Null keeps its place empty.
+  // Its checkbox, if it can be selected.
   pick?: ReactNode;
   action?: ReactNode;
 }) {
-  const [tone, label] = result ? outcomes[result.state] : [];
+  const row = useRef<HTMLDivElement>(null);
+  // The row is still in the page when this runs.
+  useLayoutEffect(() => {
+    const el = row.current!;
+    return () => {
+      const focused = el.contains(document.activeElement);
+      // The last rows of a section can leave together.
+      el.inert = true;
+      if (focused) focusAfter(el, { preventScroll: true });
+    };
+  }, []);
+  const [tone, label] = (result && outcomes[result.state]) ?? [];
   const missing = w.group === "missing";
-  // Once it is removed, the owner has nothing to do about a missing folder.
+  // During a removal, the owner has nothing to do about a missing folder.
   const reason = result?.reason ?? (result && missing ? "" : reasonOf(w));
   return (
-    <div className={"row worktree" + (pick === undefined ? "" : " pick")}>
+    <div className="row worktree" ref={row}>
       {pick}
       <div className="what">
         <label htmlFor={w.id}>

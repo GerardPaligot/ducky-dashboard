@@ -289,7 +289,11 @@ try {
   await see("Demo · 5d6e7f8 is live");
   await button("Return to the previous version").scrollIntoViewIfNeeded();
   await shot("phone");
-  assert.equal(sent.length, 2);
+  // The demo sent nothing. The last one is the result of the removal, which the owner left.
+  assert.deepEqual(
+    sent.map(([path]) => path),
+    ["/api/update", "/api/update", "/api/worktrees/dismiss"],
+  );
   console.log("an update asks first, reloads the page and explains a failure");
 } catch (error) {
   await showFailure(browser, "update");

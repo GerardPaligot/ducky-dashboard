@@ -1,8 +1,8 @@
 import { ChevronRight, GitBranch } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CleanupBar } from "../components/CleanupBar.tsx";
 import { Empty } from "../components/ui.tsx";
-import { WorktreeRow } from "../components/WorktreeRow.tsx";
+import { focusAfter, WorktreeRow } from "../components/WorktreeRow.tsx";
 import { Refused } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { projectHash, worktreeHash } from "../lib/navigation.ts";
@@ -137,19 +137,6 @@ function useSelection(
   };
 }
 
-// The row leaves its section, so the focus goes to the one that takes its place.
-function focusAfter(row: Element | null) {
-  const next =
-    row?.nextElementSibling ??
-    (row?.previousElementSibling?.matches(".worktree")
-      ? row.previousElementSibling
-      : undefined);
-  const target =
-    next?.querySelector<HTMLElement>(".act button:enabled, summary") ??
-    row?.closest(".section")?.querySelector<HTMLElement>("summary");
-  target?.focus();
-}
-
 // The worktrees of one project, one task or one pull request, or all of them.
 export function WorktreeBoard({
   check,
@@ -168,25 +155,30 @@ export function WorktreeBoard({
   const { data: list, error } = check;
   // After a merge, the owner sees why the others stay.
   const [open, setOpen] = useState({ ready: true, look: !!pull, use: !!pull });
+  const place: WorktreePlace = { projectId: project?.id, taskId, pull };
+  const { order, results, running, dismiss, forget } = worktrees.at(place);
+  // The others are gone, so they have no row.
+  const pending = results.filter((r) => r.state !== "removed");
+  const { selected, left, select } = useSelection(list, pending, place);
   const {
     data: measured,
     isPending,
     isPlaceholderData,
-  } = useSizes(open.look || open.use, !!list);
+  } = useSizes(
+    open.look || open.use || selected.some((w) => w.group === "recent"),
+    !!list,
+  );
   // The placeholder is an answer without the ones that are not safe.
   const measuring = isPending || isPlaceholderData || measured?.measuring;
-  const place: WorktreePlace = { projectId: project?.id, taskId, pull };
-  const { order, results, running, dismiss } = worktrees.at(place);
-  const { selected, left, select } = useSelection(list, results, place);
   const { busy, result: elsewhere } = useElsewhere(place);
   const sharing = useSharing(project, list?.worktrees);
   const locked = !data.csrf || worktrees.removing;
 
   const all = list?.worktrees.filter((w) => belongs(w, place)) ?? [];
   // A row with a result stays where it was, whatever a new check says.
-  const rest = all.filter((w) => !results.some((r) => r.worktree.id === w.id));
-  const rows = [...results.map((r) => r.worktree), ...rest];
-  if (results.length) {
+  const rest = all.filter((w) => !pending.some((r) => r.worktree.id === w.id));
+  const rows = [...pending.map((r) => r.worktree), ...rest];
+  if (pending.length) {
     const rank = (w: Worktree) =>
       order.includes(w.id) ? order.indexOf(w.id) : order.length;
     rows.sort((a, b) => rank(a) - rank(b));
@@ -208,11 +200,16 @@ export function WorktreeBoard({
     );
   const sizeOf = (w: Worktree) => {
     if (w.group === "missing") return;
-    const freed = results.find((r) => r.worktree.id === w.id)?.freed;
-    const size = freed ?? measured?.sizes[w.id];
+    const size = measured?.sizes[w.id];
     if (typeof size === "number") return sizeText(size);
     return size === undefined && measuring ? "Measuring…" : "Size unknown";
   };
+  // Where every one is gone, the line has nothing more to say once the owner leaves.
+  const leave = useRef<() => void>(undefined);
+  useEffect(() => {
+    leave.current = results.length && !pending.length ? forget : undefined;
+  });
+  useEffect(() => () => leave.current?.(), []);
   async function keep(w: Worktree, kept: boolean, row: Element | null) {
     if (kept) select([w], false);
     if (!(await worktrees.keep(w, kept))) return;
@@ -226,7 +223,7 @@ export function WorktreeBoard({
 
   const rowOf = (w: Worktree) => {
     const section = sectionOf(w);
-    const result = results.find((r) => r.worktree.id === w.id);
+    const result = pending.find((r) => r.worktree.id === w.id);
     const disabled = locked || worktrees.saving.includes(w.id);
     return (
       <WorktreeRow
@@ -236,7 +233,8 @@ export function WorktreeBoard({
         size={sizeOf(w)}
         result={result}
         pick={
-          section === "use" ? undefined : !result && canSelect(w) ? (
+          !result &&
+          canSelect(w) && (
             <input
               type="checkbox"
               id={w.id}
@@ -244,8 +242,6 @@ export function WorktreeBoard({
               disabled={disabled}
               onChange={(e) => select([w], e.target.checked)}
             />
-          ) : (
-            <span />
           )
         }
         action={
@@ -295,14 +291,16 @@ export function WorktreeBoard({
             <code>{own.length}</code>
           </h2>
         </summary>
-        {!total && !running && <p className="muted">{nothing}</p>}
+        {!total && !(running && inside.length) && (
+          <p className="muted">{nothing}</p>
+        )}
         {total > 0 && !shown.length && (
           <p className="muted">No worktree here matches the filter.</p>
         )}
         {shown.length > 0 && (
           <div className="panel">
             {name === "ready" && own.length > 0 && (
-              <label className="row worktree pick">
+              <label className="row worktree">
                 <input
                   type="checkbox"
                   ref={(box) => {
@@ -331,8 +329,9 @@ export function WorktreeBoard({
             Only the worktrees of the {taskId ? "task" : "pull request"}{" "}
             <b>
               {taskId
-                ? (rows.find((w) => w.taskIds?.[0] === taskId)?.title ??
-                  taskName(taskId))
+                ? ([...rows, ...results.map((r) => r.worktree)].find(
+                    (w) => w.taskIds?.[0] === taskId,
+                  )?.title ?? taskName(taskId))
                 : "#" + pull!.split("/").at(-1)}
             </b>
           </p>
