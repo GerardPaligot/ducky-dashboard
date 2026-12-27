@@ -454,7 +454,11 @@ export function createPlanner(
         );
     }
     const { pr } = work;
-    const listed = pr && (await projectSnapshot(work.project, catalog)).tasks;
+    const { repository, tasks: source } = work.project;
+    // Only the tasks. The agents of the project would need a Git call each.
+    const { tasks } = pr
+      ? await services.readProjectSources(source, repository)
+      : { tasks: [] };
     // Nothing below waits, so two requests cannot both take the last place.
     if (replaces && (!plans.get(replaces) || projects.assignment(replaces)))
       return failure(
@@ -475,7 +479,13 @@ export function createPlanner(
         condition,
         awaitedIn,
         request,
-        taskIds: listed?.filter((t) => linksTask(pr!, t)).map((t) => t.id),
+        // The list can miss a task that the pull request names.
+        taskIds: pr && [
+          ...new Set([
+            ...(pr.taskIds ?? []),
+            ...tasks.filter((t) => linksTask(pr, t)).map((t) => t.id),
+          ]),
+        ],
         createdAt: new Date().toISOString(),
         state: { kind: "waiting" },
       },
