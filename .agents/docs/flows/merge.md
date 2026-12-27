@@ -10,7 +10,7 @@
 
 ## Without a click
 
-Ducky merges by itself only after the answer "Merge" of a [final check](workflows.md#the-final-check), and only where the owner chose **Chief of Staff** for the project. `mayMerge` ignores an answer from before that choice. The table `merging` holds it, apart from the workflow, so that a page with an older workflow cannot turn it on. With `byYou`, the owner merges one task, whatever the project says.
+Ducky merges by itself only after the answer "Merge" of a [final check](workflows.md#the-final-check), and only where the owner chose **Chief of Staff** for the project. `mayMerge` ignores an answer from before that choice. The table `merging` holds it, apart from the workflow, so that a page with an older workflow cannot turn it on. `letsMerge` also needs a teammate at the final check of the project now, so that emptying this step stops the merges of the tasks that already started. With `byYou`, the owner merges one task, whatever the project says.
 
 1. `mergeChecked` in `server/final.ts` uses the same `merge` as the button. It reads everything again. The commit and the base branch must be those of the check. `mergeRefusal` must allow it, no comment may be open, and the way to merge is the last one that the owner used in the repository.
 2. `filesToAsk` in `shared/final.ts` names the files that need the owner: anything in `.github/`, a removed test, and the paths that the owner guards in the project. If GitHub lists fewer files than it counts, the owner is asked. The files are read first, because GitHub protects only the commit: the comments, CI and the base branch have to be the last things read.

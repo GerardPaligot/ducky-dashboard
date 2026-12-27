@@ -19,6 +19,8 @@ test("A guarded folder covers all that is in it, with or without a slash", () =>
   for (const [pattern, path] of [
     ["server/storage", "server/storage/a/b.ts"],
     ["server/storage/", "server/storage/a.ts"],
+    ["./server/storage/", "server/storage/a.ts"],
+    ["./*.sql", "a.sql"],
     ["*.sql", "db/a.sql"],
     ["package.json", "apps/web/package.json"],
     ["server/**/keys.ts", "server/keys.ts"],

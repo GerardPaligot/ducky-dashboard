@@ -705,18 +705,21 @@ export function followedAs(
 const findings = (count: number) =>
   `${count} ${count === 1 ? "finding stays" : "findings stay"} open`;
 
-// Whether Ducky merges the next tasks of a project after the answer "Merge".
-export function mergesItself(
+// Whether a project lets Ducky merge, also what already started: the owner chose it, and
+// a teammate still does the final check.
+export const letsMerge = (
   sourceId: string,
   { bots, workflows }: Pick<Snapshot, "bots" | "workflows">,
-) {
-  const workflow = workflowOf(workflows?.saved, sourceId);
-  return (
-    workflow.on &&
-    botsAt("final", workflow, bots).length > 0 &&
-    mergingOf(workflows?.merging, sourceId).by === "lead"
-  );
-}
+) =>
+  botsAt("final", workflowOf(workflows?.saved, sourceId), bots).length > 0 &&
+  mergingOf(workflows?.merging, sourceId).by === "lead";
+
+// Whether Ducky merges the next tasks of a project after the answer "Merge".
+export const mergesItself = (
+  sourceId: string,
+  data: Pick<Snapshot, "bots" | "workflows">,
+) =>
+  workflowOf(data.workflows?.saved, sourceId).on && letsMerge(sourceId, data);
 
 // Who merged the pull request of a workflow after its final check, if someone did.
 export function mergerOf(run: Pick<ShownRun, "checks">) {

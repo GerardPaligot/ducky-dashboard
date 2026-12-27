@@ -491,7 +491,7 @@ In **Workflow**, the last box has **Who merges?**. It is **You** until you chang
 
 The box helps you decide. It shows the last ten answers, and how many times you merged after **Merge** without asking for a change.
 
-- **To go back**, choose **You**. No merge starts after that, also when the answer was already given. Ducky cannot take back a merge that GitHub already received.
+- **To go back**, choose **You**, or remove the bot of the final check. No merge starts after that, also when the answer was already given. Ducky cannot take back a merge that GitHub already received.
 - **For one task**, select **I merge this one myself** when you start it.
 - An answer from before you chose **Chief of Staff** merges nothing. That task stays ready to merge, and you merge it.
 - You get one notification for each merge, with a link to the pull request. **Since you left** shows the reason.

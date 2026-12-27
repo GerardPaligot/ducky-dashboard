@@ -47,6 +47,7 @@ import {
   showRun,
   workersAt,
   handlesConflicts,
+  letsMerge,
   triggers,
   unresolved,
   workflowOf,
@@ -56,6 +57,7 @@ import {
   asked,
   authorWorks,
   decideFinal,
+  isSpent,
   mergeChecked,
   mergeOf,
   undecided,
@@ -967,8 +969,13 @@ export function createWorkflows(
   // time.
   const merging = (run: Run, sourceId: string) => {
     const at = lastCheck(run)?.answer?.at;
+    if (!at || run.next.final?.byYou) return false;
+    const known = { saved: workflows.list(), runs: [] };
     return (
-      !!at && !run.next.final?.byYou && mayMerge(checks.mergingOf(sourceId), at)
+      letsMerge(sourceId, {
+        bots: bots.list(),
+        workflows: { ...known, merging: checks.merging() },
+      }) && mayMerge(checks.mergingOf(sourceId), at)
     );
   };
 
@@ -1057,8 +1064,9 @@ export function createWorkflows(
     if (next.final && pull && pull !== "unread" && pull.state === "OPEN") {
       turns.final = await turnOf(finalLaunch(run), catalog);
       facts.final = {
+        // The time for CI begins once the commit can be checked.
         seenAt:
-          run.seenHead?.commit === pull.head
+          run.seenHead?.commit === pull.head && !pull.draft && !pull.conflicts
             ? Date.parse(run.seenHead!.at)
             : facts.now,
         merges: merging(run, project.sourceId),
@@ -1688,7 +1696,7 @@ export function createWorkflows(
     const needsCheck = (run: Run) => {
       const head = heads.get(run.pull?.url.toLowerCase() ?? "");
       const last = lastCheck(run);
-      return !!run.next.final && !!head && head !== last?.head;
+      return !!run.next.final && !!head && head !== last?.head && !isSpent(run);
     };
     return new Set(
       watched
@@ -1782,6 +1790,8 @@ export function createWorkflows(
     const unsure = run.unsure?.filter((step) => step !== "final");
     workflows.note(run.id, last, event, {
       ...{ state: resumedState("final"), seen: undefined },
+      // CI can run again for the same commit, and has its whole time again.
+      seenHead: undefined,
       // As with Resume, the owner looked at it.
       unsure: unsure?.length ? unsure : undefined,
     });

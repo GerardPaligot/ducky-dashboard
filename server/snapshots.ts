@@ -7,6 +7,7 @@ import {
   withCleared,
 } from "../shared/cleared.ts";
 import { fixesOf, settledFix } from "../shared/conflicts.ts";
+import { historyOf } from "../shared/final.ts";
 import { settledFinish, settledSend } from "../shared/findings.ts";
 import { assignedTaskIds, repositoryOf, taskPRs } from "../shared/links.ts";
 import { type Agent } from "../shared/schema/agents.ts";
@@ -19,7 +20,6 @@ import { type Agents } from "./agents.ts";
 import { type Chats } from "./chats.ts";
 import { type createDesigns } from "./designs.ts";
 import { connect, localReferences } from "./connections.ts";
-import { historyOf } from "./final.ts";
 import { readFindings } from "./findings.ts";
 import { linkableSources, originProblem } from "./linked.ts";
 import { toolErrors, unreadOrigin, unsureTools } from "./messages.ts";

@@ -1,17 +1,11 @@
-import { checkState, lastCheck } from "../../shared/final.ts";
-import {
-  historyLength,
-  type CheckEvent,
-  type CheckHistory,
-} from "../../shared/schema/checks.ts";
+import { lastCheck } from "../../shared/final.ts";
+import { type CheckEvent } from "../../shared/schema/checks.ts";
 import { type ApprovedLaunch } from "../../shared/schema/launch.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type ShownRun } from "../../shared/schema/workflows.ts";
 import { showRun } from "../../shared/workflows.ts";
 import { withWorkflow } from "../lib/work.ts";
 import { ago } from "./data/basics.ts";
-import { earlier } from "./data/checks.ts";
-import { source } from "./data/roadmaps.ts";
 import { shortcuts } from "./data/tasks.ts";
 
 export const withRun = (
@@ -54,32 +48,6 @@ export function afterRun(
     },
     dismissed: true,
   }));
-}
-
-// The answers of the final checks in the plants, the only project with older ones.
-export function checkHistory({ workflows }: Snapshot): CheckHistory {
-  const answers = [
-    ...workflows!.runs.flatMap(({ checks = [], id, pull, title }) =>
-      pull
-        ? checks
-            .filter((c) => c.answer)
-            .map((check) => ({ runId: id, title, pull, check }))
-        : [],
-    ),
-    ...earlier,
-  ].sort(
-    (a, b) => Date.parse(b.check.answer!.at) - Date.parse(a.check.answer!.at),
-  );
-  const merge = answers.filter((a) => a.check.answer!.kind === "merge");
-  return {
-    sourceId: source.id,
-    last: answers.slice(0, historyLength),
-    merge: merge.length,
-    agreed: merge.filter(({ check }) => {
-      const state = checkState(check);
-      return state.kind === "merged" && state.by === "you";
-    }).length,
-  };
 }
 
 // Adds the workflow of a launch. It takes the place of the earlier ones of its task.

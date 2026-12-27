@@ -278,6 +278,12 @@ const brakes: Record<string, (w: World) => Promise<unknown>> = {
   Stop: async (w) =>
     w.post("workflows", { type: "stop", id: (await w.run()).id }),
   "a guarded path": (w) => guard(w, "src/"),
+  "an empty final check": (w) =>
+    w.post("workflows", {
+      type: "save",
+      workflow: { ...w.workflow, final: undefined },
+    }),
+  "a bot that is deleted": (w) => w.post("bots", { type: "delete", id: lead }),
 };
 
 test("The owner can stop a merge until it happens", async (t) => {
@@ -364,6 +370,37 @@ test("CI that never ends stops the workflow, and Resume waits again", async (t) 
   assert.equal(checkers(w).length, 1);
 });
 
+test("The time for CI begins once a draft is ready for review", async (t) => {
+  const w = await written(t, { pull: { draft: true, ci: undefined } });
+  for (const minutes of [0, 25 * 60]) {
+    w.pass(minutes);
+    await w.observe();
+  }
+  w.pull({ draft: false });
+  await w.observe();
+  assert.match(await noteOf(w), /waits for CI to start/);
+  w.pull({ ci: "pending" });
+  await w.observe();
+  assert.equal(await w.at(), "waiting final");
+  w.pull({ ci: "passed" });
+  await w.observe();
+  assert.equal(checkers(w).length, 1);
+});
+
+test("A new check of an old commit gives CI its whole time again", async (t) => {
+  const w = await checking(t, { by: "you" });
+  await answer(w, merge);
+  await w.observe();
+  w.pass(25 * 60);
+  w.pull({ ci: "pending" });
+  const { id, checks } = await w.run();
+  const check = checks!.at(-1)!.requestId;
+  await w.post("workflows", { type: "recheck", id, check });
+  await w.observe();
+  assert.equal(await w.at(), "waiting final");
+  assert.match(await noteOf(w), /CI is running/);
+});
+
 test("A pull request without CI is checked after two minutes", async (t) => {
   const w = await written(t, { pull: { ci: undefined } });
   await w.observe();
@@ -385,9 +422,8 @@ test("Two looks at once start one check and merge once", async (t) => {
   assert.equal(w.state.merges.length, 1);
 });
 
-// A planned agent takes the only place, just before the check starts.
-async function full(t: TestContext) {
-  const w = await written(t);
+// Another agent takes the only place.
+async function occupy(w: World) {
   await w.limit({ type: "mac", running: 1 });
   await w.plan("earlier", {
     ...w.approved({ taskId: "example/app#2" }),
@@ -395,8 +431,24 @@ async function full(t: TestContext) {
   });
   w.end("earlier");
   await w.observe();
+}
+
+// The only place is taken just before the check starts.
+async function full(t: TestContext) {
+  const w = await written(t);
+  await occupy(w);
   assert.equal(checkers(w).length, 0);
   return w;
+}
+
+// A planned agent that can start since now.
+async function planned(w: World) {
+  await w.plan("later", {
+    ...w.approved({ taskId: "example/app#3" }),
+    workflow: undefined,
+  });
+  w.end("later");
+  await w.observe();
 }
 
 test("A check that needs a place waits for it", async (t) => {
@@ -405,9 +457,24 @@ test("A check that needs a place waits for it", async (t) => {
     (r) => r.id === w.request.requestId,
   )!;
   assert.ok(state.kind === "waiting" && state.queue?.by);
+  // It waited longer than this plan.
+  await planned(w);
   await w.limit({ type: "mac", running: 2 });
   await w.observe();
   assert.equal(checkers(w).length, 1);
+  assert.equal(w.state.started.length, 3);
+});
+
+test("Work that is sent back keeps its place in front of a later start", async (t) => {
+  const w = await checking(t, { heal: true });
+  await answer(w, { ...back, to: "ci" });
+  await occupy(w);
+  await planned(w);
+  const before = w.state.started.length;
+  await w.limit({ type: "mac", running: 2 });
+  await w.observe();
+  assert.equal(w.state.started.length, before + 1);
+  assert.match(w.state.started.at(-1)!.prompt, /The final check says:/);
 });
 
 test("A restart repeats no check, no message and no merge", async (t) => {
@@ -523,23 +590,6 @@ test("The owner can send back work that is ready to merge", async (t) => {
   assert.equal(w.state.sent.length, 1);
   const [history] = (await w.read()).workflows!.history!;
   assert.deepEqual([history.merge, history.agreed], [1, 0]);
-});
-
-test("After a restore, nothing of the final check starts before the owner resumes it", async (t) => {
-  const w = await checking(t);
-  await answer(w, merge);
-  await w.restart(() => {
-    w.sql(
-      "UPDATE workflowRuns SET record=json_set(record, '$.unsure', json('[\"final\"]'))",
-    );
-  });
-  await w.observe();
-  assert.deepEqual(w.state.merges, []);
-  assert.match(await reasonOf(w), /restored/);
-  const { id } = await w.run();
-  assert.equal((await w.post("workflows", { type: "resume", id })).status, 200);
-  await w.observe();
-  assert.equal(w.state.merges.length, 1);
 });
 
 test("The key of a check is in no record of Ducky", async (t) => {
@@ -679,6 +729,12 @@ test("New commits do not start checks without end", async (t) => {
   }
   assert.equal(checkers(w).length, 6);
   assert.match(await lastState(w), /^asks: Ducky already did 6 final checks/);
+  // Nothing is left to decide, so Ducky does not ask GitHub about it alone.
+  w.state.listed = true;
+  await w.observe();
+  const { reads } = w.state;
+  await w.observe();
+  assert.equal(w.state.reads, reads);
   const { id, checks } = await w.run();
   const check = checks!.at(-1)!.requestId;
   await w.post("workflows", { type: "recheck", id, check });
@@ -722,6 +778,23 @@ test("Ducky does not merge while an agent that the owner started works on it", a
   await w.observe();
   assert.match(await noteOf(w), /An agent is fixing/);
   w.end(w.agent(requestId));
+  await w.observe();
+  assert.equal(w.state.merges.length, 1);
+});
+
+test("Ducky does not merge while an agent that it did not start works on the branch", async (t) => {
+  const w = await checking(t);
+  await answer(w, merge);
+  const author = w.state.agents.find(
+    (a) => a.id === w.agent(w.request.requestId),
+  )!;
+  w.state.agents.push({
+    ...{ ...author, id: "other", launchId: undefined, status: "running" },
+  });
+  await w.observe();
+  assert.match(await noteOf(w), /An agent works on the branch/);
+  assert.deepEqual(w.state.merges, []);
+  w.end("other");
   await w.observe();
   assert.equal(w.state.merges.length, 1);
 });

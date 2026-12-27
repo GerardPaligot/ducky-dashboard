@@ -10,13 +10,7 @@ import {
   timesSent,
 } from "../shared/final.ts";
 import { repositoryOf } from "../shared/links.ts";
-import {
-  historyLength,
-  type Check,
-  type CheckEvent,
-  type CheckHistory,
-} from "../shared/schema/checks.ts";
-import { type DuckyProject } from "../shared/schema/projects.ts";
+import { type Check, type CheckEvent } from "../shared/schema/checks.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import { type Run } from "../shared/schema/workflows.ts";
 import { type Hidden } from "./linked.ts";
@@ -24,7 +18,6 @@ import { merge, NotYet } from "./merge.ts";
 import { Refusal } from "./refusal.ts";
 import { type Services } from "./services.ts";
 import { type Stores } from "./storage/index.ts";
-import { type Checked } from "./storage/workflows.ts";
 import { alone } from "./worktrees.ts";
 import { type Turn } from "./workflows.ts";
 
@@ -133,6 +126,15 @@ const over = (turn: Turn, done: string) =>
       ? turn.note
       : done;
 
+// Ducky asked the owner after too many checks. Only the owner starts another one, also
+// for a commit that is newer.
+export function isSpent(run: Run) {
+  const last = lastCheck(run);
+  return (
+    !!last && checksInRow(run) >= checkLimit && checkState(last).kind === "asks"
+  );
+}
+
 // What the final phase of a workflow does now. It only reads its arguments. Every other
 // step ended, and no conflict is left that Ducky solves.
 export function decideFinal(run: Run, facts: FinalFacts): FinalStep {
@@ -143,10 +145,8 @@ export function decideFinal(run: Run, facts: FinalFacts): FinalStep {
   const note = (event: CheckEvent): FinalStep => ({ kind: "note", event });
   const ask = (reason: string) => note(asked(reason, now));
   const started = turn.kind !== "none";
-  // Only the owner starts another one, also for a commit that is newer.
-  const spent = checksInRow(run) >= checkLimit;
-  if (spent && state?.kind === "asks") return { kind: "ready" };
-  if (spent && state?.kind === "outdated")
+  if (isSpent(run)) return { kind: "ready" };
+  if (checksInRow(run) >= checkLimit && state?.kind === "outdated")
     return ask(
       `Ducky already did ${checkLimit} final checks, and each time a new commit came. Look who pushes them.`,
     );
@@ -317,38 +317,3 @@ export const mergeChecked = (
     }
   });
 };
-
-// The last answers in each checkout, and how often the owner agreed with "Merge".
-export function historyOf(
-  runs: Checked[],
-  projects: Pick<DuckyProject, "id" | "sourceId">[],
-): CheckHistory[] {
-  const answers = runs
-    .flatMap(({ id, checks = [], projectId, pull, title }) => {
-      const project = projects.find((p) => p.id === projectId);
-      if (!project || !pull) return [];
-      return checks.flatMap((check) =>
-        check.answer
-          ? [{ sourceId: project.sourceId, runId: id, title, pull, check }]
-          : [],
-      );
-    })
-    .sort(
-      (a, b) => Date.parse(b.check.answer!.at) - Date.parse(a.check.answer!.at),
-    );
-  return [...new Set(answers.map((a) => a.sourceId))].map((sourceId) => {
-    const own = answers.filter((a) => a.sourceId === sourceId);
-    const merge = own.filter(({ check }) => check.answer!.kind === "merge");
-    return {
-      sourceId,
-      last: own
-        .slice(0, historyLength)
-        .map(({ sourceId: _, ...answer }) => answer),
-      merge: merge.length,
-      agreed: merge.filter(({ check }) => {
-        const state = checkState(check);
-        return state.kind === "merged" && state.by === "you";
-      }).length,
-    };
-  });
-}

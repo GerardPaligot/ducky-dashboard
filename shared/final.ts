@@ -1,9 +1,16 @@
 // The final check of a workflow: what its agent is told, where a check is, and what
 // Ducky never merges by itself.
 import { leadBlanks } from "./chat.ts";
-import { type Check, type CheckEvent, type Merging } from "./schema/checks.ts";
+import {
+  historyLength,
+  type Check,
+  type CheckEvent,
+  type CheckHistory,
+  type Merging,
+} from "./schema/checks.ts";
 import { type LaunchRequest } from "./schema/launch.ts";
-import { type Run } from "./schema/workflows.ts";
+import { type DuckyProject } from "./schema/projects.ts";
+import { type Run, type ShownRun } from "./schema/workflows.ts";
 
 // After this many, the next "Send back" asks the owner instead.
 export const sendBacks = 2;
@@ -167,7 +174,9 @@ export const isTest = (path: string) =>
 // `*` stands for a part of a name, and `**` for any folders. A folder covers everything in
 // it, and a name without a `/` is one of any folder.
 export function matchesPath(pattern: string, path: string) {
-  const deep = pattern.includes("/") ? pattern : "**/" + pattern;
+  // GitHub never writes the `./` that some paths begin with.
+  const plain = pattern.replace(/^(\.(\/|$))+/u, "");
+  const deep = plain.includes("/") ? plain : "**/" + plain;
   const parts = deep.replace(/\/$/u, "").split(/(\*\*\/|\*\*|\*)/u);
   const source = parts.map((part) => {
     if (part === "**/") return "(?:.*/)?";
@@ -200,4 +209,41 @@ export function filesToAsk(
     if (path)
       return `It changes ${path}, and only you merge a change of ${pattern} in this project.`;
   }
+}
+
+// The last answers in each checkout, and how often the owner agreed with "Merge".
+export function historyOf(
+  runs: (Pick<ShownRun, "id" | "projectId" | "title" | "checks"> & {
+    pull?: ShownRun["pull"] | null;
+  })[],
+  projects: Pick<DuckyProject, "id" | "sourceId">[],
+): CheckHistory[] {
+  const answers = runs
+    .flatMap(({ id, checks = [], projectId, pull, title }) => {
+      const project = projects.find((p) => p.id === projectId);
+      if (!project || !pull) return [];
+      return checks.flatMap((check) =>
+        check.answer
+          ? [{ sourceId: project.sourceId, runId: id, title, pull, check }]
+          : [],
+      );
+    })
+    .sort(
+      (a, b) => Date.parse(b.check.answer!.at) - Date.parse(a.check.answer!.at),
+    );
+  return [...new Set(answers.map((a) => a.sourceId))].map((sourceId) => {
+    const own = answers.filter((a) => a.sourceId === sourceId);
+    const merge = own.filter(({ check }) => check.answer!.kind === "merge");
+    return {
+      sourceId,
+      last: own
+        .slice(0, historyLength)
+        .map(({ sourceId: _, ...answer }) => answer),
+      merge: merge.length,
+      agreed: merge.filter(({ check }) => {
+        const state = checkState(check);
+        return state.kind === "merged" && state.by === "you";
+      }).length,
+    };
+  });
 }

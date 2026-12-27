@@ -5,7 +5,6 @@ import { type Bot } from "../../../shared/schema/bots.ts";
 import {
   type Check,
   type CheckEvent,
-  type CheckHistory,
   type Merging,
 } from "../../../shared/schema/checks.ts";
 import { type Assignment } from "../../../shared/schema/launch.ts";
@@ -190,25 +189,26 @@ export const merging: Merging = {
 };
 
 // The answers of workflows that are not listed any more.
-export const earlier: CheckHistory["last"] = (
+export const earlier = (
   [
     [71, "Water several plants at once", 2],
     [64, "Write the name of a plant in two languages", 4],
     [58, "Show a plant without a photo", 6],
   ] as const
 ).map(([number, title, ago]) => ({
-  runId: crypto.randomUUID(),
-  title,
+  ...{ id: crypto.randomUUID(), projectId: project.id, title },
   pull: { number, url: pullOf(number, task(number, title, "plants")).url },
-  check: answered(
-    ago * 1440,
-    "e0" + number,
-    {
-      kind: "merge",
-      reason: "Every criterion is met, no comment is open, and CI passed.",
-    },
-    { kind: "merged", at: days(ago), by: "you" },
-  ),
+  checks: [
+    answered(
+      ago * 1440,
+      "e0" + number,
+      {
+        kind: "merge",
+        reason: "Every criterion is met, no comment is open, and CI passed.",
+      },
+      { kind: "merged", at: days(ago), by: "you" },
+    ),
+  ],
 }));
 
 // The author of each task, and the agents of its final checks. Without `workflow`, they

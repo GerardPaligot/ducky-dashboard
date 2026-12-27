@@ -7,6 +7,7 @@ import {
   uuid,
   world,
   type World,
+  reasonOf,
 } from "../workflows.fixture.ts";
 import {
   answer,
@@ -506,6 +507,7 @@ test("After a restore, Ducky merges what was checked only once the owner resumes
   await check(w);
   assert.deepEqual(w.state.merges, []);
   assert.equal(await w.at(), "stopped final");
+  assert.match(await reasonOf(w), /restored/);
   assert.equal((await resume(w)).status, 200);
   await check(w);
   assert.equal(w.state.merges.length, 1);
