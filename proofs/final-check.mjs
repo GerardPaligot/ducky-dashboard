@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
-import { proveDemo } from "./lib/demo.mjs";
+import { bot } from "./lib/bots.mjs";
+import { prove, proveDemo } from "./lib/demo.mjs";
 import { later } from "./lib/page.mjs";
+import { answerProject } from "./lib/server.mjs";
 import { areaViewsOf, viewsOf } from "./lib/views.mjs";
 
 // The demo plays the server, so nothing here starts an agent or merges a pull request.
@@ -9,13 +11,15 @@ const question = "Must the photos also leave the backup?";
 const sentBack = "Name a plant from its photo";
 const merged = "Show the next watering on the icon";
 const mine = "Sort the plants by room";
+const open = "Let a neighbor water the plants";
+const toTry = "Look at the icon on your phone";
 const fresh = "Share a plant with a friend";
 
 const focused = (at) => at.evaluate((el) => el === document.activeElement);
 
 await proveDemo(async (demo) => {
   const { page, base, map, dialog, button, tabs, nav, card } = demo;
-  const { attention, narrow, wide, fits, pickBot, shot } = demo;
+  const { attention, narrow, wide, fits, pickBot, shot, rows } = demo;
   const area = areaViewsOf(demo);
   const views = viewsOf(demo);
   const { keyboard } = page;
@@ -33,7 +37,7 @@ await proveDemo(async (demo) => {
   const panel = dialog.getByRole("region", { name: "Workflow" });
   const openRun = async (title) => {
     await tabs.getByText("Tasks").click();
-    await map.getByText(title).click();
+    await rows.getByText(title).click();
     await panel.waitFor();
   };
   const merges = map.getByRole("combobox", { name: "Who merges?" });
@@ -48,7 +52,7 @@ await proveDemo(async (demo) => {
 
   // Without a Chief of Staff, the page offers to create one.
   await visit("projects/browser");
-  await tabs.getByText("Bots").click();
+  await tabs.getByText("Team").click();
   await map.locator(".row.bot").filter({ hasText: "Chief of Staff" }).click();
   await button("Delete").click();
   await button("Delete bot").click();
@@ -87,8 +91,14 @@ await proveDemo(async (demo) => {
     "Nobody else looks at the work before it is merged.",
     "It does not fit a project where a merge also deploys.",
     "It does not fit a repository that belongs to a company.",
+    "Ducky starts an agent that failed again, once and without you.",
+    "It decides alone about small doubts",
+    "It asks you only when the task itself has to change",
   ])
     await dialog.getByText(risk).waitFor();
+  // The answers to blocked agents come with it, unless the owner says no.
+  const answers = dialog.getByLabel("Let it also answer a blocked agent");
+  assert(await answers.isChecked());
   await views("confirm");
   await button("Cancel").focus();
   await keyboard.press("Enter");
@@ -102,12 +112,22 @@ await proveDemo(async (demo) => {
   await said("Ducky merges from now on");
   assert.equal(await merges.inputValue(), "lead");
   assert(await focused(merges));
-  await last.getByText("Ducky merges the pull request").waitFor();
+  await last.getByText("and Ducky merges it").waitFor();
+  const answerer = page.getByRole("combobox", {
+    name: "Who answers a blocked agent?",
+  });
+  assert.equal(await answerer.inputValue(), "lead");
   // The way back asks nothing.
   await keyboard.press("Y");
   await said("You merge from now on");
   assert.equal(await dialog.count(), 0);
   assert.equal(await merges.inputValue(), "you");
+  // Who answers stays, so the next question does not offer it again.
+  assert.equal(await answerer.inputValue(), "lead");
+  await merges.selectOption("lead");
+  await confirm.waitFor();
+  assert.equal(await answers.count(), 0);
+  await button("Cancel").click();
 
   // What helps to decide: the last answers, and what always needs the owner.
   await workflowOf("plants");
@@ -118,8 +138,11 @@ await proveDemo(async (demo) => {
       "5 answers were Merge until now. You merged 3 of them without asking for a change.",
     )
     .waitFor();
-  assert.equal(await history.locator("details").count(), 8);
+  assert.equal(await history.locator("details").count(), 9);
+  await history.getByText(/ of 9 were decided without you\./).waitFor();
+  await last.getByText("It asks you only when the task itself").waitFor();
   await history.locator("summary").filter({ hasText: merged }).click();
+  await history.getByText("a new column, and no plant is lost").waitFor();
   await history.getByText("Ducky merged it.").waitFor();
   await area("setting", last);
   await area("history", history);
@@ -152,6 +175,8 @@ await proveDemo(async (demo) => {
   await card(asking).getByText("Needs you").waitFor();
   await card(asking).getByText(question).waitFor();
   await card(mine).getByText("Ready to merge").waitFor();
+  await card(merged).getByText("To try yourself").waitFor();
+  await card(merged).getByText(toTry).waitFor();
   assert.equal(await card(sentBack).getByText("Needs you").count(), 0);
   await area("attention", map);
 
@@ -176,8 +201,19 @@ await proveDemo(async (demo) => {
   await panel.getByText("Merged by Ducky").waitFor();
   await step.getByText("Done").waitFor();
   await panel.getByRole("link", { name: "Open #98" }).waitFor();
-  assert.equal(await panel.getByRole("button").count(), 0);
+  // What was decided without the owner, and what only they can try.
+  const decisions = panel.getByRole("region", { name: "Decisions" });
+  await decisions.first().getByText("in a new column").waitFor();
+  const trying = panel.getByRole("region", { name: "To try yourself" });
+  await trying.getByText(toTry).waitFor();
   await views("merged");
+  await trying.getByRole("button", { name: "Mark as done" }).focus();
+  await keyboard.press("Enter");
+  await said("Marked as done");
+  await trying.waitFor({ state: "detached" });
+  assert(await focused(panel));
+  await decisions.first().waitFor();
+  assert.equal(await panel.getByRole("button").count(), 0);
   await close();
   await openRun(mine);
   await panel.getByText("Ready to merge", { exact: true }).waitFor();
@@ -188,13 +224,21 @@ await proveDemo(async (demo) => {
 
   // The owner answers the author. A new commit, a new check and the merge follow.
   await openRun(asking);
-  await panel.getByText("Needs you").waitFor();
+  await panel.getByText("Needs you", { exact: true }).waitFor();
   await panel.getByText(question).first().waitFor();
   assert.equal(await checks.count(), 2);
   await views("asks");
+  await panel.getByText("Data would be lost.").first().waitFor();
   const send = button("Send to the author");
+  const reply = panel.getByLabel("Your answer");
+  // The recommendation can go as it is, or be changed before.
+  assert.match(await reply.inputValue(), /^Keep the photos in the backup/);
+  assert(await send.isEnabled());
+  assert.match(await send.getAttribute("class"), /primary/);
+  await reply.focus();
+  await keyboard.press("ControlOrMeta+a");
+  await keyboard.press("Backspace");
   assert(await send.isDisabled());
-  await panel.getByLabel("Your answer").focus();
   await keyboard.type("Yes, remove them there too.");
   await keyboard.press("Tab");
   assert(await focused(send));
@@ -209,6 +253,23 @@ await proveDemo(async (demo) => {
   await views("checking");
   await later(panel.getByText("Merged by Ducky"), { within: 20_000 });
   assert.equal(await checks.count(), 3);
+  await close();
+
+  // Here the recommendation is to merge, which only the owner starts.
+  await openRun(open);
+  await panel.getByText("Can everyone who has the link").first().waitFor();
+  await panel.getByText("It opens an access that the task").first().waitFor();
+  await panel.getByText("recommends to merge it").waitFor();
+  const merge = panel.getByRole("button", { name: /^Merge/ });
+  assert.match(await merge.getAttribute("class"), /primary/);
+  assert.equal(await reply.inputValue(), "");
+  assert.match(await send.getAttribute("class"), /secondary/);
+  await views("asks-merge");
+  await merge.focus();
+  await keyboard.press("Enter");
+  await dialog.getByRole("heading", { name: /^Merge/ }).waitFor();
+  await button("Merge").click();
+  await panel.getByText("Merged by you").waitFor();
   await close();
 
   // A new check of the same commit. The owner merges this one, whatever the project says.
@@ -238,19 +299,19 @@ await proveDemo(async (demo) => {
     .getByRole("button", { name: "The Chief of Staff asks you " + asking })
     .waitFor();
   await away.getByText("Ducky merged a pull request").waitFor();
-  await away.getByText("The icon shows the next watering").waitFor();
+  await away.getByText("the next watering in a new column").waitFor();
   await area("away", away);
 });
 
 // The form of a start says who merges, before the start.
 await proveDemo(async (demo) => {
-  const { page, base, map, dialog, button, tabs, pickBot } = demo;
+  const { page, base, dialog, button, rows, tabs, pickBot } = demo;
   const views = viewsOf(demo);
   const { keyboard } = page;
   await page.goto("about:blank");
   await page.goto(base + "/?demo#projects/plants");
   await tabs.getByText("Tasks").click();
-  await map.getByText(fresh).click();
+  await rows.getByText(fresh).click();
   await dialog
     .getByRole("button", { name: /^(New agent|Start another agent)$/ })
     .click();
@@ -298,4 +359,85 @@ await proveDemo(async (demo) => {
   assert.equal((await names()).includes("Final check"), false);
   await button("Back").click();
   await views("form-without");
+});
+
+// A project where the Chief of Staff merged before it could answer. The offer comes once.
+await prove(async (tools) => {
+  const { page, base, button, map, tabs } = tools;
+  const area = areaViewsOf(tools);
+  const { synthetic, projectId } = await answerProject(page);
+  const { sourceId } = synthetic.projects.find((p) => p.id === projectId);
+  const chief = bot(sourceId, "Boss", { kind: "chief" });
+  synthetic.bots = [chief];
+  const since = new Date().toISOString();
+  synthetic.workflows = {
+    ...{ runs: [], answering: [] },
+    saved: [{ sourceId, on: true, openPR: true, final: chief.id }],
+    merging: [{ sourceId, by: "lead", since, guarded: [] }],
+  };
+  const changes = [];
+  await page.route("**/api/workflows", (route) => {
+    const request = route.request().postDataJSON();
+    changes.push(request);
+    const { by } = request;
+    synthetic.workflows.answering = [{ sourceId, by }];
+    return route.fulfill({ json: {} });
+  });
+  await page.goto(base + "/#projects/" + projectId);
+  await tabs.getByText("Workflow").click();
+  const offer = map.getByRole("region", { name: "Answers to blocked agents" });
+  await offer.waitFor();
+  await area("offer", offer);
+  await button("I answer them").focus();
+  await page.keyboard.press("Enter");
+  await offer.waitFor({ state: "detached" });
+  assert.deepEqual(changes, [{ type: "answering", sourceId, by: "you" }]);
+  await page.reload();
+  await map.getByRole("combobox", { name: "Who merges?" }).waitFor();
+  assert.equal(await offer.count(), 0);
+});
+
+// A check that gave no answer leaves work that nobody checked.
+await prove(async (tools) => {
+  const { page, base, button, dialog } = tools;
+  const { projectId, scoped, synthetic } = await answerProject(page);
+  const views = viewsOf(tools);
+  const [id, check] = [crypto.randomUUID(), crypto.randomUUID()];
+  const at = new Date().toISOString();
+  const reason = "The final check gave no answer. The agent failed.";
+  const { url } = scoped.prs[0];
+  const run = {
+    ...{ id, projectId, taskId: "123", title: "Example task", createdAt: at },
+    ...{ pull: { number: 42, url }, state: { kind: "ready", at, open: 0 } },
+    steps: [
+      { id: "code", requestId: id },
+      { id: "final", requestId: check },
+    ],
+    checks: [
+      {
+        ...{ requestId: check, head: "c".repeat(40), base: "main", at },
+        events: [{ kind: "asked", at, reason }],
+      },
+    ],
+  };
+  const workflows = { saved: [], runs: [run] };
+  Object.assign(synthetic, { workflows });
+  Object.assign(scoped, { workflows });
+  const posts = [];
+  await page.route("**/api/workflows", (route) => {
+    posts.push(route.request().postDataJSON());
+    return route.fulfill({ json: { ok: true } });
+  });
+  await page.goto(`${base}/#projects/${projectId}/tasks/123`);
+  await dialog.getByText("Nobody checked the work as it is now.").waitFor();
+  assert.equal(await dialog.getByLabel("Your answer").inputValue(), "");
+  const again = dialog.locator("button.primary", {
+    hasText: "New final check",
+  });
+  assert.equal(await dialog.locator(".final-decision .primary").count(), 1);
+  await views("nobody-checked");
+  await again.focus();
+  await page.keyboard.press("Enter");
+  await button("New final check").waitFor();
+  assert.deepEqual(posts, [{ type: "recheck", id, check }]);
 });

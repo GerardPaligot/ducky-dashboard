@@ -62,7 +62,7 @@ await proveDemo(async (demo) => {
   assert(await draft.isChecked());
   await button("Cancel").click();
   await page.keyboard.press("Escape");
-  await map.getByText("View all").click();
+  await map.getByText("Show all").click();
   await card("Sync notes between devices")
     .getByText("Not pushed", { exact: true })
     .waitFor();

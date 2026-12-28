@@ -1,4 +1,3 @@
-import { useState } from "react";
 import {
   enoughPulls,
   isEnough,
@@ -93,21 +92,14 @@ function Table({
   );
 }
 
-// How the work of a project goes. Closed, it reads nothing.
+// How the work of a project goes.
 export function ProjectResults({ projectId }: { projectId: string }) {
-  const [open, setOpen] = useState(false);
   return (
     <section className="project-results" aria-label="How the work goes">
-      <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
-        <summary>
-          <h2>How the work goes</h2>
-        </summary>
-        {open && (
-          <div className="panel">
-            <Numbers projectId={projectId} />
-          </div>
-        )}
-      </details>
+      <h2>How the work goes</h2>
+      <div className="panel">
+        <Numbers projectId={projectId} />
+      </div>
     </section>
   );
 }

@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { resourceId, text } from "./basics.ts";
-import { words } from "./checks.ts";
+import { askReason, words } from "./checks.ts";
 
-// An agent that ended its turn while its step is not done, in a task of an approved plan.
+// An agent that failed, or ended its turn, while its step is not done.
 
 // Where its agent stopped. With `code`, it left no work to send.
 export const blockedStep = z.enum([
@@ -22,8 +22,9 @@ export const unblocking = z.discriminatedUnion("answer", [
   }),
   z.strictObject({
     answer: z.literal("ask"),
+    because: askReason,
     question: words,
-    // What the owner could answer.
+    // What the owner could answer, which is the recommendation.
     message: words,
     reason: words,
   }),
@@ -41,7 +42,8 @@ export const blockEvent = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("sent"),
     at,
-    by: z.enum(["lead", "you"]),
+    // "ducky" when it started the agent again, once and without anybody.
+    by: z.enum(["lead", "you", "ducky"]),
     text: words,
     requestId: z.uuid(),
     // Only for who reads it: it has no launch record, so nothing went out.
@@ -60,7 +62,8 @@ export const blockEvent = z.discriminatedUnion("kind", [
 export type BlockEvent = z.infer<typeof blockEvent>;
 
 export const block = z.object({
-  // The launch of who looks, which is the proof that it started.
+  // The launch of who looks, which is the proof that it started. Nobody looked when Ducky
+  // started the agent again.
   id: z.uuid(),
   step: blockedStep,
   // The launch of its reviewer. Only at the review in Ducky, where several can work.
@@ -72,6 +75,8 @@ export const block = z.object({
   // What the agent wrote at the end of its turn, and why Ducky did not go on.
   said: text,
   why: text,
+  // Its tool says that the turn failed.
+  failed: z.literal(true).optional(),
   // Absent until then, and when there was none.
   answer: z
     .object({
@@ -80,6 +85,7 @@ export const block = z.object({
       reason: text,
       message: text,
       question: text.optional(),
+      because: askReason.optional(),
     })
     .optional(),
   events: z.array(blockEvent),

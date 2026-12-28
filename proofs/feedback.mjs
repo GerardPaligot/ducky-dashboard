@@ -71,8 +71,12 @@ await prove(async (tools) => {
   );
   await unread.getByText("Linked only").waitFor();
   await unread.getByText("Example task").waitFor();
-  assert.equal(await rows.getByText("Linked only").count(), 0);
   await shot("linked-session");
+  // The list of the tasks does not have it.
+  await page.goto(base + "/#projects/" + projectId + "/tasks");
+  await rows.getByText("Second task").waitFor();
+  assert.equal(await rows.getByText("Linked only").count(), 0);
+  await page.goto(base + "/#projects/" + projectId + "/tasks/tasks/123");
   await dialog.getByText("New agent").click();
   await pickBot("Builder");
   const prompt = await readPrompt();
@@ -92,7 +96,7 @@ await prove(async (tools) => {
   await page.reload();
   await dialog.getByText(/Unconfirmed/).waitFor();
   await page.keyboard.press("Escape");
-  await tabs.getByText("Attention").click();
+  await map.getByRole("button", { name: /^Board/ }).click();
   assert.equal(
     await nativeLink(board).getAttribute("href"),
     "paseo://h/local/agent/sample1",
@@ -162,7 +166,7 @@ await prove(async (tools) => {
   );
   await shot("pr-panel-dark");
   await page.keyboard.press("Escape");
-  await tabs.getByText("Agents").click();
+  await tabs.getByText("Team").click();
   await map.getByText("Linked only").waitFor();
   await map.getByText("Example task").waitFor();
   await shot("linked-agents");

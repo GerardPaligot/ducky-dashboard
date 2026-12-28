@@ -69,5 +69,6 @@ await proveDemo(async (demo) => {
   await dialog.getByRole("searchbox").fill("9002");
   await dialog.getByText("9002", { exact: true }).click();
   await button("Add").click();
+  await tabs.getByText("Subtasks").click();
   await map.getByText("No subtasks to display.").waitFor();
 });

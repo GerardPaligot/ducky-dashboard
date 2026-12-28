@@ -37,7 +37,7 @@ async function noLimit(page, base) {
 await proveDemo(async (demo) => {
   const { page, base, map, dialog, button, field, shot, rows } = demo;
   const { wide, narrow, fits, adjust, pickBot } = demo;
-  const list = () => page.goto(base + "/?demo#projects/recipes");
+  const list = () => page.goto(base + "/?demo#projects/recipes/tasks");
   // The address changes without a reload, so the demo keeps what the proof did.
   const openRecipe = async (number, title) => {
     await page.goto(base + recipe(number));
@@ -93,19 +93,23 @@ await proveDemo(async (demo) => {
       ],
     ],
     ["Show the calories of a meal", ["Cook · Finished", "+3 finished"]],
-    // Two steps of the plan of the Chief of Staff.
+  ])
+    assert.deepEqual(await texts(rows, title), expected);
+  // Two steps of the plan of the Chief of Staff are on its card, and not in the list.
+  for (const [title, expected] of [
     [
       "List the amounts in a table",
-      ["Swift did not start · Choose a Claude account that is signed in."],
+      [/\bSwift\b/, /Needs you/, /Choose a Claude account that is signed in\./],
     ],
     [
       "Show the steps in large letters",
-      [
-        "Cook is planned · Starts when the pull request of “List the amounts in a table” is merged",
-      ],
+      [/\bCook\b/, /Starts when the pull request of step 3 is merged/],
     ],
-  ])
-    assert.deepEqual(await texts(rows, title), expected);
+  ]) {
+    const step = map.locator("details.step").filter({ hasText: title });
+    for (const text of expected) assert.match(await step.innerText(), text);
+    assert.equal(await rowOf(rows, title).count(), 0);
+  }
   await rowOf(rows, "Scale a recipe for more people")
     .getByText("No agent", { exact: true })
     .waitFor();
@@ -132,7 +136,7 @@ await proveDemo(async (demo) => {
   await useTheme(page, "dark");
 
   // A row has three agents at most, and says how many it leaves out.
-  await page.goto(base + "/?demo#projects/notes");
+  await page.goto(base + "/?demo#projects/notes/tasks");
   const many = await texts(rows, "Search in every note");
   assert.equal(many.length, 5);
   assert.deepEqual(many.slice(3), ["+3 more", "+1 finished"]);
@@ -344,7 +348,7 @@ await proveDemo(async ({ page, base, rows, dialog, button }) => {
   await dialog.waitFor({ state: "detached" });
   assert.equal(new URL(page.url()).hash, "#projects/recipes/workflow");
   await noLimit(page, base);
-  await page.goto(base + "/?demo#projects/recipes");
+  await page.goto(base + "/?demo#projects/recipes/tasks");
   await listed(rows, "Send the shopping list").getByText("Working").waitFor();
 });
 
@@ -388,7 +392,10 @@ await proveDemo(async ({ page, base, rows, button, dialog, shot, ...demo }) => {
   // The panel of the task comes back, with the new plan.
   await dialog.locator(".plan-card").waitFor();
   await page.setViewportSize({ width: 760, height: 900 });
-  await page.goto(base + "/?demo#projects/browser");
+  await page.goto(base + "/?demo#projects/browser/tasks");
+  // The task leaves the plan that waits for an answer, and is in the list again.
+  await button("Refuse").click();
+  await button("Refuse plan").click();
   const line = rows
     .filter({ hasText: "Let people edit shortcuts" })
     .locator(".teammate");
@@ -438,8 +445,14 @@ await proveDemo(async (demo) => {
   const card = dialog.locator(".plan-card");
   const steps = map.getByRole("region", { name: "Plan at work" });
   // A plan that waits for an answer planned nothing yet.
-  await page.goto(base + "/?demo#projects/browser");
+  await page.goto(base + "/?demo#projects/browser/tasks/2001");
   // A task of it still has no agent.
+  await dialog.getByText("No agents assigned.").waitFor();
+  assert.equal(await card.count(), 0);
+  // Once it is refused, the list has the task again, without an agent.
+  await page.goto(base + "/?demo#projects/browser/tasks");
+  await button("Refuse").click();
+  await button("Refuse plan").click();
   await rowOf(rows, "Let people edit shortcuts")
     .getByText("No agent", { exact: true })
     .waitFor();
@@ -495,11 +508,13 @@ await proveDemo(async (demo) => {
   await steps.getByRole("button", { name: /^Try again: List/ }).click();
   await dialog.getByRole("button", { name: "Try again" }).click();
   await dialog.waitFor({ state: "detached" });
-  await page.goto(base + "/?demo#projects/recipes");
-  await listed(rows, "List the amounts in a table")
-    .getByText("Working")
-    .waitFor();
-  assert.deepEqual(await texts(rows, "List the amounts in a table"), [
-    "Swift · Working",
-  ]);
+  const started = steps
+    .locator("details.step")
+    .filter({ hasText: "List the amounts in a table" });
+  await started.locator("summary").getByText("At work").waitFor();
+  await page.goto(base + recipe(90));
+  const mates = dialog.locator(".session");
+  await mates.filter({ hasText: "Swift" }).getByText("Working").waitFor();
+  assert.equal(await mates.count(), 1);
+  assert.equal(await card.count(), 0);
 });

@@ -283,7 +283,7 @@ const recent = runs.map((run, i): Work => {
       ),
       ...[bug, twin, design],
     ],
-    findings: found[number],
+    findings: found[number] ?? [],
     pull: {
       ...{ number, url: pullUrl(number), type: "feat", files: 4, lines: 180 },
       ...(number === 98

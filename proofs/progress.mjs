@@ -89,17 +89,21 @@ await proveDemo(async (demo) => {
   await page.keyboard.press("Escape");
 
   // The label is the same on every page.
-  await tabs.getByText("Agents").click();
+  await tabs.getByText("Team").click();
   const agent = (title) => map.locator(".session").filter({ hasText: title });
   for (const [title, label] of all.slice(1))
     await agent(title).getByText(label, { exact: true }).waitFor();
+  const finished = map.locator(".finished-agents");
+  assert.equal(await agent("Show the best notes first").isVisible(), false);
+  await finished.getByText("Finished 2").click();
   await agent("Show the best notes first").getByText("Finished").waitFor();
   await shot("project-agents");
   await narrow();
   assert(await fits(map));
+  await finished.scrollIntoViewIfNeeded();
   await shot("project-agents-mobile");
   await wide();
-  await tabs.getByText("Attention").click();
+  await map.getByRole("button", { name: /^Board/ }).click();
   const needs = board
     .locator(":scope > div")
     .filter({ has: page.getByRole("heading", { name: /^Needs you/ }) });

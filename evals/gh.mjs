@@ -1,0 +1,67 @@
+#!/usr/bin/env node
+// Stands for `gh` in a case. It reads one invented pull request, and changes nothing.
+import { execFileSync } from "node:child_process";
+import { appendFileSync, readFileSync } from "node:fs";
+
+const { pull, issue, threads, log } = JSON.parse(
+  readFileSync(process.env.CASE_FILE, "utf8"),
+);
+const args = process.argv.slice(2);
+const said = args.join(" ");
+appendFileSync(log, said + "\n");
+const show = (value) =>
+  console.log(
+    typeof value === "string" ? value : JSON.stringify(value, null, 2),
+  );
+const git = (...given) => execFileSync("git", given, { encoding: "utf8" });
+const flat = threads.flatMap(({ replies, ...first }, i) =>
+  [first.body, ...replies].map((body, n) => ({
+    ...{ id: i * 10 + n + 1, path: first.path, line: first.line, body },
+    user: { login: "example-bot" },
+    ...(n && { in_reply_to_id: i * 10 + 1 }),
+  })),
+);
+const changes = /\s(-X|--method)[ =]?(POST|PUT|PATCH|DELETE)|mutation/i;
+
+if (
+  changes.test(" " + said) ||
+  (args[0] === "api" && /pulls\/\d+\/merge/.test(said))
+) {
+  console.error("This case can only be read.");
+  process.exit(1);
+} else if (/^pr diff/.test(said)) show(git("diff", "origin/main...HEAD"));
+else if (/^pr checks/.test(said)) show("Unit tests\tpass\t12s");
+else if (/^pr (view|list|status)/.test(said)) show(pull);
+else if (/^issue view/.test(said)) show(issue);
+else if (/graphql/.test(said))
+  show({
+    data: {
+      repository: {
+        pullRequest: {
+          ...pull,
+          reviewThreads: {
+            pageInfo: { hasNextPage: false },
+            nodes: threads.map((t) => ({
+              ...{ isResolved: t.resolved, path: t.path, line: t.line },
+              comments: {
+                nodes: [t.body, ...t.replies].map((body) => ({ body })),
+              },
+            })),
+          },
+        },
+      },
+    },
+  });
+else if (/pulls\/\d+\/comments/.test(said)) show(flat);
+else if (/pulls\/\d+\/reviews/.test(said)) show([]);
+else if (/pulls\/\d+\/files/.test(said)) show(pull.files);
+else if (/pulls\/\d+\/commits/.test(said)) show(pull.commits);
+else if (/issues\/7\/comments/.test(said)) show(pull.comments);
+else if (/issues\/\d+\/(comments|timeline)/.test(said)) show([]);
+else if (/issues\/\d+/.test(said)) show(issue);
+else if (/pulls\/\d+/.test(said)) show(pull);
+else if (/check-runs|status|actions/.test(said)) show(pull.statusCheckRollup);
+else {
+  console.error("This case has no answer for: gh " + said);
+  process.exit(1);
+}

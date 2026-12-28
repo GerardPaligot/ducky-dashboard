@@ -2,6 +2,7 @@ import "../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
+import { answeringOf } from "../shared/blocked.ts";
 import { changedTeam, copyOf, withCopy } from "../shared/team.ts";
 import { type Bot } from "../shared/schema/bots.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
@@ -308,13 +309,12 @@ test("Who merges is never copied, and a project without bots goes back to You", 
 test("Who answers a blocked agent is never copied, and a project without bots goes back to You", async (t) => {
   const { w } = await withTeam(t);
   const by = async (sourceId: string) =>
-    (await w.read()).workflows!.answering?.find((a) => a.sourceId === sourceId)
-      ?.by;
+    answeringOf((await w.read()).workflows!.answering ?? [], sourceId).by;
   await post(w, "workflows", {
     ...{ type: "answering", sourceId: w.root, by: "lead" },
   });
   await copy(w, w.root, teamId);
-  assert.equal(await by(teamId), undefined);
+  assert.equal(await by(teamId), "you");
   assert.equal(await by(w.root), "lead");
   for (const { id } of w.bots) await post(w, "bots", { type: "delete", id });
   await copy(w, teamId, w.root);

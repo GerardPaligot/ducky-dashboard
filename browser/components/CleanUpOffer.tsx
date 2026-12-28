@@ -1,14 +1,13 @@
 import { X } from "lucide-react";
 import { useDucky } from "../lib/ducky.ts";
-import { worktreeHash } from "../lib/navigation.ts";
 import { plural } from "../lib/worktrees.ts";
 
 // Offers to remove what a merge leaves on the Mac.
 export function CleanUpOffer() {
-  const { worktrees } = useDucky();
+  const { showWorktrees, worktrees } = useDucky();
   const { offer } = worktrees;
   if (!offer) return null;
-  const { url, name, ready } = offer;
+  const { url, name, project, ready } = offer;
   return (
     <div className="offer" role="status">
       <div>
@@ -18,11 +17,9 @@ export function CleanUpOffer() {
       <button
         className="secondary"
         onClick={() => {
-          worktrees.preload();
+          worktrees.preload(project);
           worktrees.drop(url);
-          // In the history, so Back returns to the page of the merge.
-          location.hash = worktreeHash({ pull: url });
-          document.querySelector("main")?.scrollTo(0, 0);
+          showWorktrees({ projectId: project?.id, pull: url });
         }}
       >
         Remove its worktrees

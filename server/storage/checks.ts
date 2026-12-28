@@ -1,6 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
-import { answeringOf } from "../../shared/blocked.ts";
 import { mergingOf } from "../../shared/final.ts";
 import { answering, type Answering } from "../../shared/schema/blocks.ts";
 import { merging, type Merging } from "../../shared/schema/checks.ts";
@@ -41,7 +40,6 @@ export function setAnswerer(
   sourceId: string,
   by: Answering["by"],
 ) {
-  if (answeringOf(listAnswering(db), sourceId).by === by) return;
   db.prepare("INSERT OR REPLACE INTO answering VALUES (?,?)").run(
     sourceId,
     JSON.stringify({ sourceId, by } satisfies Answering),

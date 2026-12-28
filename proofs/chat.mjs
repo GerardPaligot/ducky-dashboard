@@ -113,7 +113,15 @@ await proveDemo(async (demo) => {
     "Chief of Staff",
   ]);
   await views("open", map);
-  for (const tab of ["Agents", "Bots", "Worktrees", "Activity"]) {
+  for (const tab of [
+    "Team",
+    "Tasks",
+    "Workflow",
+    "Results",
+    "Code",
+    "Crashes",
+    "Overview",
+  ]) {
     await tabs.getByText(tab).click();
     assert(await row.isVisible(), tab);
   }
@@ -128,7 +136,7 @@ await proveDemo(async (demo) => {
   // They are quiet, except in the list of the agents of their project, which names
   // the teammate.
   assert.equal(await map.getByText("Plan the next release").count(), 0);
-  await tabs.getByText("Agents").click();
+  await tabs.getByText("Team").click();
   const marked = session("Plan the next release");
   await marked.getByText("Project chat", { exact: true }).waitFor();
   await marked.getByText("Release planner").waitFor();
@@ -181,7 +189,7 @@ await proveDemo(async (demo) => {
   await helper.more.waitFor();
   await views("one-without", map);
   // Now it is an agent like the others, outside the workspace of this project.
-  await tabs.getByText("Agents").click();
+  await tabs.getByText("Team").click();
   assert.equal(await session("Plan the next release").count(), 0);
   await session("Assistant").waitFor();
   await overview();
@@ -224,7 +232,7 @@ await proveDemo(async (demo) => {
   await enter(start);
   await toast("Conversation started");
   await focusOn(helper.more);
-  await tabs.getByText("Agents").click();
+  await tabs.getByText("Team").click();
   await session("Assistant")
     .getByText("Project chat", { exact: true })
     .waitFor();
@@ -237,7 +245,7 @@ await proveDemo(async (demo) => {
   await key("Escape");
 
   // The delete of a teammate says what stays.
-  await tabs.getByText("Bots").click();
+  await tabs.getByText("Team").click();
   await map.locator(".row.bot").filter({ hasText: "Release planner" }).click();
   await button("Delete").click();
   await says(
@@ -254,7 +262,6 @@ await proveDemo(async (demo) => {
   await views("deleted", map);
   await planner.open();
   await looks("Plan the next release");
-  await tabs.getByText("Agents").click();
   await marked.getByText("Release planner").waitFor();
   await enter(planner.more);
   await focusOn(items.first());
@@ -345,14 +352,15 @@ await proveDemo(async (demo) => {
   await scout.more.waitFor();
   assert.deepEqual(await groups.allInnerTexts(), ["Scout"]);
   // It works, and only its own tab says so.
-  await tabs.getByText("Attention").click();
+  await map.getByRole("button", { name: /^Board/ }).click();
   await working.waitFor();
   // The one in Conversations.
   assert.equal(await map.getByText("Scout").count(), 1);
   assert.equal(await page.locator(".rail").getByText("Scout").count(), 0);
-  await tabs.getByText("Activity").click();
+  await tabs.getByText("Overview").click();
+  await map.getByRole("heading", { name: /^Ready to start/ }).waitFor();
   assert.equal(await map.getByText("Scout").count(), 1);
-  await tabs.getByText("Agents").click();
+  await tabs.getByText("Team").click();
   await session("Scout").getByText("Project chat", { exact: true }).waitFor();
   await session("Scout").locator(".bot-tag").waitFor();
   assert.equal(await session("Scout").count(), 1);
@@ -360,7 +368,7 @@ await proveDemo(async (demo) => {
   assert.equal(await running.innerText(), count);
   await button("Projects").click();
   await map.getByText("notes", { exact: true }).click();
-  await tabs.getByText("Agents").click();
+  await tabs.getByText("Team").click();
 
   // Another one replaces it. The earlier one stays, as an agent like the others.
   await scout.choose("Link another one");
@@ -405,7 +413,7 @@ await proveDemo(async (demo) => {
   await dialog.getByRole("heading", { name: "Paste text" }).waitFor();
   await key("Escape");
   await dialog.waitFor({ state: "hidden" });
-  await tabs.getByText("Bots").click();
+  await tabs.getByText("Team").click();
   await map.locator(".row.bot").click();
   await says("It can create an issue on GitHub, each after you say yes");
   await key("Escape");
@@ -468,7 +476,7 @@ await proveDemo(async (demo) => {
   await toast("Conversation linked");
   assert.deepEqual(await groups.allInnerTexts(), ["Assistant"]);
   await focusOn(helper.face);
-  await tabs.getByText("Agents").click();
+  await tabs.getByText("Team").click();
   await session("Compare file formats").getByText("Assistant").waitFor();
   await helper.choose("Start a new one");
   await says("The earlier conversation stays in Paseo.");
@@ -477,15 +485,16 @@ await proveDemo(async (demo) => {
   await shot("replace-phone");
   await start.click();
   await toast("Conversation started");
-  await tabs.getByText("Agents").click();
+  await tabs.getByText("Team").click();
   await session("Assistant").waitFor();
   assert(await fits(map));
+  await session("Assistant").scrollIntoViewIfNeeded();
   await shot("agents-phone");
 
   // The words that the owner did not write follow the kind.
   await wide();
   await project("notes");
-  await tabs.getByText("Bots").click();
+  await tabs.getByText("Team").click();
   await button("New bot").click();
   assert.equal(await words.inputValue(), "");
   await field("Kind").selectOption({ label: "Assistant" });
@@ -592,7 +601,7 @@ await prove(async (tools) => {
   now({ kind: "open" }, [{ ...talkTo, status: "waiting" }]);
   await visit();
   await group.getByRole("link", { name: "Guide Waits for you" }).waitFor();
-  await tabs.getByText("Attention").click();
+  await map.getByRole("button", { name: /^Board/ }).click();
   assert.equal(await map.getByText("Current conversation").count(), 0);
   await views("permission", map);
 
@@ -716,7 +725,7 @@ await prove(async (tools) => {
     },
   ];
   await visit();
-  await tabs.getByText("Agents").click();
+  await tabs.getByText("Team").click();
   const talked = map.locator(".session", { hasText: talkTo.title });
   await talked.waitFor();
   assert.equal(await talked.getByText("Guide").count(), 0);

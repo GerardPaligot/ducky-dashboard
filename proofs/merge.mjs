@@ -40,7 +40,7 @@ const closed = (dialog) => dialog.waitFor({ state: "hidden" });
 
 await proveDemo(async (demo) => {
   const { page, base, map, dialog, button, card, openTask, shot } = demo;
-  const { attention, wide, narrow } = demo;
+  const { attention, wide, narrow, fits, nav, tabs } = demo;
   const views = viewsOf(demo);
   const pull = (text) => map.locator(".pull").filter({ hasText: text });
   const mergeOf = (name) => button("Merge " + name);
@@ -63,6 +63,7 @@ await proveDemo(async (demo) => {
       "Merge plants #66",
       "Merge plants #97",
       "Merge plants #99",
+      "Merge plants #101",
       "Merge songs #72",
       "Merge songs #71",
     ],
@@ -175,6 +176,7 @@ await proveDemo(async (demo) => {
   await others.getByText("Migrate privacy settings to Compose").waitFor();
   await others.getByText("3 files are not committed.").waitFor();
   await views("offer-list");
+  assert(page.url().endsWith("#worktrees/pull/example/android/8428"));
   // Nothing was removed. An address without a number gives the full list.
   await page.evaluate(() => (location.hash = "#worktrees/pull/example"));
   await map.getByText("Select all 5").waitFor();
@@ -233,12 +235,71 @@ await proveDemo(async (demo) => {
   const [own, review] = ["Search inside a note", "Review the search in a note"];
   for (const name of [own, review])
     assert(await map.getByLabel(name, { exact: true }).isChecked());
+  // They are in the project of the merge, and Back returns to it.
+  const inNotes = () => {
+    const address = "#projects/notes/code/worktrees/pull/example/notes/17";
+    assert(page.url().endsWith(address), page.url());
+  };
+  inNotes();
+  await map.getByRole("heading", { name: "notes", level: 1 }).waitFor();
+  assert.equal(await map.locator(".worktree b").count(), 2);
+  await views("offer-project");
+  // Back returns to the tab of the button, through the other tabs that the owner saw.
+  const tab = (name) =>
+    tabs.getByRole("button", { name: new RegExp("^" + name) });
+  const backTo = async (name, ...visited) => {
+    const chosen = (text) =>
+      tabs
+        .locator("[aria-pressed=true]")
+        .filter({ hasText: new RegExp("^" + text) })
+        .waitFor();
+    const list = map.getByText("worktrees of the pull request #17");
+    for (const other of visited) {
+      await tab(other).click();
+      await chosen(other);
+      assert.equal(await list.count(), 0);
+    }
+    for (const other of visited.slice(0, -1).reverse()) {
+      await page.goBack();
+      await chosen(other);
+    }
+    if (visited.length) {
+      await page.goBack();
+      await list.waitFor();
+      inNotes();
+    }
+    await page.goBack();
+    await chosen(name);
+    const at = name === "Overview" ? "" : "/" + name.toLowerCase();
+    assert(page.url().endsWith("#projects/notes" + at), page.url());
+  };
+  const again = async () => {
+    await page.evaluate(
+      () =>
+        (location.hash =
+          "#projects/notes/code/worktrees/pull/example/notes/17"),
+    );
+    await map.getByText("worktrees of the pull request #17").waitFor();
+  };
+  await backTo("Overview", "Tasks");
+  await again();
+  await backTo("Overview", "Tasks", "Code");
+  // The menu leads to the project that is already on screen.
+  await nav.getByRole("button", { name: "notes", exact: true }).click();
+  await again();
+  await backTo("Overview", "Tasks", "Code");
+  await again();
+  await backTo("Overview");
+  await page.goForward();
+  for (const name of [own, review])
+    await map.getByLabel(name, { exact: true }).waitFor();
   // The offer was used, so what the owner kept does not bring it back.
   await map.getByLabel(review, { exact: true }).uncheck();
   await button("Clean up 1 worktree").click();
   await later(page.getByText("Demo · 1 of 1 worktree removed"));
   await map.getByText("1 worktree removed, 0 stayed.").waitFor();
   await map.getByLabel(review, { exact: true }).waitFor();
+  inNotes();
   assert.equal(await map.locator(".worktree").getByText(own).count(), 0);
   assert.equal(await found.count(), 0);
 
@@ -258,6 +319,124 @@ await proveDemo(async (demo) => {
   await page.keyboard.press("Escape");
   await closed(dialog);
   await later(offer.getByText("1 worktree to remove"));
+  // This page has no address of its own, and Back still returns to it.
+  await button("Pull requests").click();
+  await cleanUp.click();
+  await only.waitFor();
+  await page.goBack();
+  await map.getByRole("heading", { name: "Pull requests", level: 1 }).waitFor();
+
+  // The owner went to another project before the clean up.
+  await attention("Browser");
+  await tabs.getByRole("button", { name: /^Code/ }).click();
+  await mergeOf("android #8426").click();
+  await confirm.click();
+  await closed(dialog);
+  await attention("notes");
+  const chosen = tabs.getByRole("button", { name: /^Tasks/ });
+  await chosen.click();
+  await map.getByText("Sync notes between devices").first().click();
+  await dialog.getByRole("heading", { name: /^Sync notes/ }).waitFor();
+  await page.keyboard.press("Escape");
+  await closed(dialog);
+  await narrow();
+  const second = offerOf(page, "android #8426");
+  await later(second.getByText("2 worktrees to remove"));
+  await second.getByRole("button", { name: "Remove its worktrees" }).click();
+  const both = map.getByText("Only the worktrees of the pull request #8426");
+  await both.waitFor();
+  await map.getByRole("heading", { name: "Browser", level: 1 }).waitFor();
+  await bar.getByText("2 selected").waitFor();
+  assert(await fits(map));
+  // What the page of the project has above the tabs does not hide the list.
+  const inSight = async () => {
+    const [list, end] = [await both.boundingBox(), await bar.boundingBox()];
+    assert(list.y > 0 && list.y + list.height < end.y, "The list is hidden.");
+  };
+  await inSight();
+  await shot("offer-other-project-mobile");
+  // After a reload, the list comes later than the page, which then scrolls again.
+  await page.reload();
+  await map.locator(".worktree b").first().waitFor();
+  await page.waitForFunction(() => {
+    const list = document.querySelector("main [aria-label=Worktrees]");
+    return list.getBoundingClientRect().top < innerHeight / 2;
+  });
+  await wide();
+  // Back returns to the tab, also after a reload in the same project.
+  const inTasks = async () => {
+    await map.getByRole("heading", { name: "notes", level: 1 }).waitFor();
+    await map
+      .getByRole("heading", { name: /^(Not in the plan|Tasks and)/ })
+      .waitFor();
+    assert.equal(await chosen.getAttribute("aria-pressed"), "true");
+  };
+  await page.goBack();
+  await inTasks();
+  await page.goForward();
+  await both.waitFor();
+  await page.reload();
+  await both.waitFor();
+  assert.equal(await map.locator(".worktree b").count(), 2);
+  await page.goBack();
+  await inTasks();
+  await again();
+  await page.reload();
+  await map.getByText("worktrees of the pull request #17").waitFor();
+  await page.goBack();
+  await inTasks();
+  await again();
+  await backTo("Tasks", "Team");
+  await again();
+  await backTo("Tasks", "Team", "Code");
+
+  // On a phone, a merge from the home page opens the page Worktrees.
+  await narrow();
+  await page.goto(base + "/?demo&phone");
+  await openTask("Migrate privacy settings to Compose");
+  await dialog.getByRole("button", { name: "Merge android #8428" }).click();
+  await confirm.click();
+  await page.getByText("Demo · Merged android #8428").waitFor();
+  await page.keyboard.press("Escape");
+  await closed(dialog);
+  await later(offer.getByText("1 worktree to remove"));
+  await cleanUp.click();
+  const onPage = async () => {
+    await only.waitFor();
+    const address = "#worktrees/pull/example/android/8428";
+    assert(page.url().endsWith(address), page.url());
+    await map.getByRole("heading", { name: "Worktrees", level: 1 }).waitFor();
+    assert.equal(await map.locator(".worktree b").count(), 2);
+  };
+  const isSelected = async () => {
+    await bar.getByText("1 selected").waitFor();
+    const ready = map.getByLabel("Review privacy controls", { exact: true });
+    assert(await ready.isChecked());
+  };
+  const isHome = () =>
+    map.getByRole("heading", { name: "Overview", level: 1 }).waitFor();
+  await onPage();
+  await isSelected();
+  assert(await fits(map));
+  await shot("offer-home-mobile");
+  await page.goBack();
+  await isHome();
+  await page.goForward();
+  await onPage();
+  await isSelected();
+  // The demo forgets the merge with a reload, but not the list on screen.
+  await page.reload();
+  await onPage();
+  await button("Show all").click();
+  await map
+    .getByLabel("Compare two ways to search in notes", { exact: true })
+    .waitFor();
+  assert(page.url().endsWith("#worktrees"), page.url());
+  assert.equal(await only.count(), 0);
+  assert.equal(await map.getByRole("checkbox", { checked: true }).count(), 0);
+  assert(await fits(map));
+  await page.goBack();
+  await isHome();
 });
 
 // What the page sends, and what it does with each answer.

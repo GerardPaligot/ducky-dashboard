@@ -52,12 +52,21 @@ await proveDemo(async (demo) => {
   const other = (text) =>
     dialog.locator(".overlaps > ul > li").filter({ hasText: text });
 
-  // The project: what needs attention, then its tasks.
+  // The project: what needs the owner, then its tasks.
   await page.goto(base + "/?demo#projects/notes");
   const found = "Find text in the open note";
   for (const size of [narrow, wide]) {
     await size();
-    await map.locator(".attention").filter({ hasText: found }).waitFor();
+    await tabs.getByRole("button", { name: "Overview" }).click();
+    // The board, further down, has the others.
+    for (const text of [sync, "Merge edits made offline"])
+      await map
+        .locator(".attention")
+        .filter({ hasText: text })
+        .first()
+        .waitFor();
+    await saysNoOverlap(map);
+    await tabs.getByRole("button", { name: /^Tasks/ }).click();
     for (const [task, state] of [
       [offline, "Blocked by 1 task · Conflicts"],
       [sync, "Ready"],
@@ -93,14 +102,14 @@ await proveDemo(async (demo) => {
   await page.keyboard.press("Escape");
 
   // The board of the project.
-  await tabs.getByRole("button", { name: /^Attention/ }).click();
+  await map.getByRole("button", { name: /^Board/ }).click();
   for (const size of [narrow, wide]) {
     await size();
     for (const text of [found, "Merge edits made offline", sync])
       await card(text).first().waitFor();
     await saysNoOverlap(map);
   }
-  await views("project-attention", card(found));
+  await views("project-board", card(found));
   // The panel of an agent on a branch without a pull request.
   await card(sync).getByText("Not pushed", { exact: true }).click();
   for (const size of [narrow, wide]) {
@@ -204,7 +213,7 @@ await prove(async (tools) => {
       },
     }),
   );
-  await page.goto(base + "/#projects/" + projectId);
+  await page.goto(base + "/#projects/" + projectId + "/tasks");
   const task = rows.getByRole("button", { name: "Example task" });
   await task.waitFor();
   await saysNoOverlap(map);

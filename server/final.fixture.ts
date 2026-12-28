@@ -2,7 +2,12 @@ import { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { checkPath, checkState, lastCheck } from "../shared/final.ts";
 import { type Bot } from "../shared/schema/bots.ts";
-import { type Target, type Verdict } from "../shared/schema/checks.ts";
+import {
+  type AskReason,
+  type Recommendation,
+  type Target,
+  type Verdict,
+} from "../shared/schema/checks.ts";
 import { type PR } from "../shared/schema/pulls.ts";
 import { type ChangedFile } from "../shared/schema/rules.ts";
 import { type Workflow } from "../shared/schema/workflows.ts";
@@ -99,16 +104,24 @@ export async function ask(
 // Each answer, without its reason.
 export const merge = { answer: "merge" } as const;
 export const back = { answer: "back", to: "findings" } as const;
-export const question = { answer: "ask", question: "Is this fine?" } as const;
+export const question: Short = {
+  ...{ answer: "ask", question: "Is this fine?", because: "loss" },
+  recommend: { do: "send", message: "Keep the old rows." },
+};
 
 type Short = Pick<Verdict, "answer"> & {
   to?: Target;
   question?: string;
+  because?: AskReason;
+  recommend?: Recommendation;
+  decisions?: string[];
+  toTry?: string;
   reason?: string;
 };
 
 export const verdictOf = (w: World, verdict: Short) => ({
   ...{ commit: w.state.pull!.headRefOid, reason: "Read all of it." },
+  decisions: [],
   ...verdict,
 });
 

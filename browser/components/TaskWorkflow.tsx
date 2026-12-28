@@ -1,6 +1,7 @@
 import { Dialog } from "@base-ui/react/dialog";
 import {
   ArrowUpRight,
+  Check,
   Circle,
   CircleCheck,
   CircleDot,
@@ -14,7 +15,9 @@ import {
   X,
 } from "lucide-react";
 import { useRef, type ComponentProps } from "react";
+import { recommendationOf } from "../../shared/asking.ts";
 import { askingBlock, placeOf } from "../../shared/blocked.ts";
+import { lastCheck, toTryOf } from "../../shared/final.ts";
 import { pausedNote } from "../../shared/plans.ts";
 import { progressOf } from "../../shared/progress.ts";
 import { conflictLimit } from "../../shared/schema/launch.ts";
@@ -41,12 +44,12 @@ import {
   stepState,
 } from "../../shared/workflows.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { pageHash, projectHash } from "../lib/navigation.ts";
+import { pageHash, taskHash } from "../lib/navigation.ts";
 import { projectFor, runEntry, runOf, type Entry } from "../lib/work.ts";
 import { resumeOf, useWorkflowChange } from "../lib/workflows.ts";
 import { BlockedAgents, OwnAnswer } from "./BlockedAgents.tsx";
 import { BotTag } from "./BotTag.tsx";
-import { Decision, FinalChecks } from "./FinalChecks.tsx";
+import { Decision, Decisions, FinalChecks, ToTry } from "./FinalChecks.tsx";
 import { LimitLink } from "./Limits.tsx";
 import { LocalFindings, OtherCommits, Unanswered } from "./LocalFindings.tsx";
 import { MergeButton } from "./Merge.tsx";
@@ -82,7 +85,7 @@ function stateOf(run: ShownRun, { id, review }: ShownRun["steps"][number]) {
   if (id === "final" && finalAnswer(run)?.kind === "asks")
     return { ...states.stopped, label: "Asks you" };
   const block = askingBlock(run)?.block;
-  if (block && placeOf(block.step, !!run.local) === id)
+  if (block && placeOf(block, !!run.local) === id)
     return { ...states.stopped, label: "Asks you" };
   // Whatever became of the task.
   if (review === "skipped") return reviews.skipped;
@@ -308,7 +311,9 @@ function Run({ run, source }: { run: ShownRun; source?: Entry }) {
       {!mergerOf(run) && run.pull && finalAnswer(run)?.kind === "merge" && (
         <FirstScreenshots url={run.pull.url} />
       )}
+      <ToTry run={run} change={change} />
       <Decision run={run} source={source} change={change} />
+      {mergerOf(run) && <Decisions check={lastCheck(run)} />}
       <OwnAnswer run={run} change={change} />
       {local && <Unanswered run={{ ...run, local }} change={change} />}
       {local && <OtherCommits run={{ ...run, local }} change={change} />}
@@ -405,7 +410,7 @@ function Run({ run, source }: { run: ShownRun; source?: Entry }) {
           </button>
           {canStop(run) && (
             <small>
-              It leaves Needs attention. Ducky still watches for{" "}
+              It leaves Needs you. Ducky still watches for{" "}
               {[
                 ...(run.conflicts ? ["conflicts"] : []),
                 ...(run.steps.some((s) => s.id === "final")
@@ -454,7 +459,7 @@ export function RunDetails({ run }: { run: ShownRun }) {
           <button
             className="secondary"
             onClick={() => {
-              location.hash = projectHash(project.id, { taskId: run.taskId });
+              location.hash = taskHash(project.id, run.taskId!);
             }}
           >
             <ListChecks />
@@ -481,12 +486,33 @@ export function RunDetails({ run }: { run: ShownRun }) {
 export function RunActions({ run }: { run: ShownRun }) {
   const { pulls } = useDucky();
   const change = useWorkflowChange({ notice: true });
+  if (toTryOf(run))
+    return (
+      <div className="run-actions">
+        <button
+          className="secondary"
+          aria-label={"Mark as done: " + run.title}
+          disabled={change.busy}
+          onClick={() =>
+            change.act({
+              ...{ type: "tried", id: run.id },
+              check: lastCheck(run)!.requestId,
+            })
+          }
+        >
+          <Check />
+          Mark as done
+        </button>
+      </div>
+    );
   if (!needsLook(run)) return null;
   const url = finalAnswer(run) && run.pull?.url.toLowerCase();
   const pr = url && pulls.find((p) => p.url.toLowerCase() === url);
   return (
     <div className="run-actions">
-      {pr && <MergeButton pr={pr} />}
+      {pr && (
+        <MergeButton pr={pr} main={recommendationOf(run)?.do === "merge"} />
+      )}
       {canResume(run) && (
         <ResumeButton
           className="secondary"

@@ -1,5 +1,6 @@
 import { type DatabaseSync } from "node:sqlite";
 import { withoutLeft } from "../../shared/roadmaps.ts";
+import { type Block } from "../../shared/schema/blocks.ts";
 import { type ApprovedLaunch } from "../../shared/schema/launch.ts";
 import { type KindId } from "../../shared/schema/kinds.ts";
 import { type ProfileId } from "../../shared/schema/profiles.ts";
@@ -21,13 +22,25 @@ export const withKinds = 14;
 export const lessons = 16;
 
 // Until this format, nobody answered an agent that was blocked.
-export const blocks = 17;
+const blocks = 17;
 
 // Until this format, no bot looked at the security.
 const security = 18;
 
 // Until this format, every review of a workflow was about a pull request.
 export const local = 19;
+
+// Until this format, only a person or the Chief of Staff wrote to a blocked agent.
+export const restarts = 20;
+
+// The first format that has this blocked agent. Until reviews in Ducky, nobody answered an
+// agent that reviews or fixes the findings.
+export const blockSince = ({ events, step }: Block) =>
+  events.some((e) => e.kind === "sent" && e.by === "ducky")
+    ? restarts
+    : step === "review" || step === "fix"
+      ? local
+      : blocks;
 
 // The first format with each use, without those from before the formats.
 const usesSince: Partial<Record<ProfileId, number>> = {

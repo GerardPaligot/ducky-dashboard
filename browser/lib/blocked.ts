@@ -1,7 +1,7 @@
 import { blockState, lookingNote } from "../../shared/blocked.ts";
 import { type Block, type BlockEvent } from "../../shared/schema/blocks.ts";
 
-// What the page says about a blocked agent of a plan.
+// What the page says about a blocked agent.
 
 export const answererNames = { you: "You", lead: "Chief of Staff" } as const;
 
@@ -20,8 +20,11 @@ export function blockLabel(block: Block, stopped: boolean) {
   if (sent && state.kind !== "asks")
     return {
       tone: "passed",
-      label:
-        sent.by === "lead" ? "The Chief of Staff answered" : "You answered",
+      label: {
+        lead: "The Chief of Staff answered",
+        you: "You answered",
+        ducky: "Ducky started it again",
+      }[sent.by],
     };
   if (stopped || state.kind === "over")
     return { tone: "idle", label: "No answer was sent" };
@@ -31,7 +34,9 @@ export function blockLabel(block: Block, stopped: boolean) {
     label:
       state.kind === "sent" && state.by === "you"
         ? "Your answer goes to the agent soon"
-        : "The answer goes to the agent soon",
+        : state.kind === "sent" && state.by === "ducky"
+          ? "Ducky starts it again soon"
+          : "The answer goes to the agent soon",
   };
 }
 
@@ -40,6 +45,10 @@ export function blockEventText(event: BlockEvent, block: Block) {
     case "asked":
       return `Ducky asks you. ${event.reason}`;
     case "sent":
+      if (event.by === "ducky")
+        return event.unsent
+          ? "Ducky did not start it again."
+          : "Ducky started it again, with what was already done.";
       if (event.by === "lead")
         return event.unsent
           ? "Ducky did not send this answer to the agent."

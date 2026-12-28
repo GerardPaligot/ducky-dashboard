@@ -3,7 +3,7 @@ import { prove, proveDemo } from "./lib/demo.mjs";
 import { later } from "./lib/page.mjs";
 import { answerProject } from "./lib/server.mjs";
 
-// The tab of a project shows and removes only its own worktrees, even when another
+// The tab Code of a project shows and removes only its own worktrees, even when another
 // project has the same name.
 await prove(async ({ page, base, map, button, tabs, shot }) => {
   const { synthetic, scoped } = await answerProject(page);
@@ -123,7 +123,7 @@ await prove(async ({ page, base, map, button, tabs, shot }) => {
       .locator("code")
       .getByText(String(count), { exact: true })
       .waitFor();
-  const tab = tabs.getByRole("button", { name: /^Worktrees/ });
+  const tab = tabs.getByRole("button", { name: /^Code/ });
   const visit = async ({ id }) => {
     await page.evaluate((hash) => (location.hash = hash), "#projects/" + id);
     await tab.waitFor();
@@ -136,20 +136,20 @@ await prove(async ({ page, base, map, button, tabs, shot }) => {
     (await tabs.getByRole("button").allInnerTexts())
       .slice(-3)
       .map((text) => text.replace(/\s*\d+$/, "")),
-    ["Pull requests", "Worktrees", "Activity"],
+    ["Workflow", "Results", "Code"],
   );
   await page.waitForTimeout(300);
   assert.deepEqual(reads, []);
-  assert.equal(await tab.innerText(), "Worktrees");
+  assert.equal(await tab.innerText(), "Code");
   gate = [];
   await tab.click();
   await map.getByText("Checking worktrees…").waitFor();
-  assert.equal(await tab.innerText(), "Worktrees");
   await until(() => gate.length, "The tab did not ask.");
   gate.shift()();
   gate = undefined;
   await map.getByLabel("topic/work/one/a", { exact: true }).waitFor();
-  assert.match(await tab.innerText(), /^Worktrees\s*2$/);
+  // The tab has no number of its own.
+  assert.equal(await tab.innerText(), "Code");
   assert.deepEqual(reads, [one.id]);
   assert.equal(await map.locator(".worktree b").count(), 3);
   assert.equal(await map.getByText("Same name ·").count(), 0);
@@ -164,14 +164,14 @@ await prove(async ({ page, base, map, button, tabs, shot }) => {
   await map.getByRole("alert").getByText(failure).waitFor();
   await map.getByText("Showing the last check.").waitFor();
   await map.getByLabel("topic/work/one/a", { exact: true }).waitFor();
-  assert.match(await tab.innerText(), /2$/);
+  await has("Ready to clean", 2);
   await shot("failed");
   failure = undefined;
   await button("Retry").click();
   await map.getByRole("alert").waitFor({ state: "detached" });
 
   // The last list is there at once, while Ducky checks again.
-  await tabs.getByRole("button", { name: /^Agents/ }).click();
+  await tabs.getByRole("button", { name: /^Team/ }).click();
   gate = [];
   const before = reads.length;
   await tab.click();
@@ -181,15 +181,14 @@ await prove(async ({ page, base, map, button, tabs, shot }) => {
   for (const answer of gate) await answer();
   gate = undefined;
 
-  // Keep counts on the tab and on the page, without another check.
+  // Keep counts on the page, without another check.
   const checks = reads.length;
   await button("Keep · topic/work/one/a").click();
   await has("In use", 2);
-  assert.match(await tab.innerText(), /1$/);
+  await has("Ready to clean", 1);
   await section("In use").click();
   await button("Stop keeping · topic/work/one/a").click();
   await has("Ready to clean", 2);
-  assert.match(await tab.innerText(), /2$/);
   assert.equal(reads.length, checks);
 
   // The other projects do not share the selection, even with the same worktrees.
@@ -229,7 +228,7 @@ await prove(async ({ page, base, map, button, tabs, shot }) => {
   slow = undefined;
   await page.waitForTimeout(300);
   await has("In use", 2);
-  assert.match(await tab.innerText(), /0$/);
+  await has("Ready to clean", 0);
   await map.getByText("No worktree is ready to clean.").waitFor();
   rows = safe;
   await button("Refresh").click();
@@ -245,10 +244,10 @@ await prove(async ({ page, base, map, button, tabs, shot }) => {
   await has("In use", 3);
   gate = [];
   await visit(two);
-  assert.match(await tab.innerText(), /0$/);
   await tab.click();
   await until(() => gate.length, "The tab did not check again.");
   await has("In use", 2);
+  await has("Ready to clean", 0);
   await map.getByText("Proof for two.").waitFor();
   assert.equal(await map.getByText("Proof for one.").count(), 0);
   errors = [];
@@ -259,14 +258,11 @@ await prove(async ({ page, base, map, button, tabs, shot }) => {
 
   // Its own cleanup, whose result stays in the project.
   await visit(one);
-  assert.match(await tab.innerText(), /2$/);
   await tab.click();
   await map.getByText("Select all 2").click();
   await button("Clean up 2 worktrees").click();
   await map.getByText("Removing 1 of 2…").waitFor();
-  assert.match(await tab.innerText(), /2$/);
   await shot("removing");
-  // The number follows each removal.
   rows = rows.filter((w) => w.id !== "/work/one/a");
   run = {
     ...run,
@@ -279,7 +275,6 @@ await prove(async ({ page, base, map, button, tabs, shot }) => {
     state: "hidden",
   });
   await map.getByText("Removing 2 of 2…").waitFor();
-  assert.match(await tab.innerText(), /1$/);
 
   const reason =
     "Ducky is still removing worktrees from Same name. Wait until it is done.";
@@ -308,11 +303,17 @@ await prove(async ({ page, base, map, button, tabs, shot }) => {
   await has("Ready to clean", 1);
   assert(await all.isEnabled());
   assert.equal(await map.getByText("topic/work/one/a").count(), 0);
+  await map.getByText("The result of the last removal is in Same").waitFor();
+  // The tab of another project does not speak of it.
+  await visit(two);
+  await tab.click();
+  await has("Ready to clean", 1);
+  assert.equal(await map.getByText("The result of the last").count(), 0);
   // Before the next check of the project.
   gate = [];
   await visit(one);
-  assert.match(await tab.innerText(), /0$/);
   await tab.click();
+  await has("Ready to clean", 0);
   await map
     .getByText("2 worktrees removed, 0 stayed. About 1 GB freed.")
     .waitFor();
@@ -328,14 +329,14 @@ await prove(async ({ page, base, map, button, tabs, shot }) => {
   await page.goto("about:blank");
   await page.goto(base + "/#worktrees");
   await map
-    .getByText("in Same name, in its tab Worktrees.", { exact: false })
+    .getByText("in Same name, in its tab Code.", { exact: false })
     .waitFor();
   assert.equal(await map.getByText("About 1 GB freed.").count(), 0);
   await button("Open it").click();
-  await tab.click();
   await map.getByText("About 1 GB freed.").waitFor();
+  assert.equal(await tab.getAttribute("aria-pressed"), "true");
   // Every one was removed, so the line does not wait for the owner in another tab.
-  await tabs.getByRole("button", { name: /^Agents/ }).click();
+  await tabs.getByRole("button", { name: /^Team/ }).click();
   await until(() => !run, "The page did not dismiss it.");
   await tab.click();
   await map.getByText("no worktree other than its main checkout").waitFor();
@@ -343,9 +344,199 @@ await prove(async ({ page, base, map, button, tabs, shot }) => {
   assert.equal(sent.length, 1);
 });
 
+// A task or a pull request opens the tab of its project, but only for what is there.
+await prove(async (tools) => {
+  const { page, base, map, dialog, button, tabs, nav } = tools;
+  const { synthetic, scoped, projectId } = await answerProject(page);
+  const pull = (repository, number) => ({
+    ...scoped.prs[0],
+    ...{ number, title: "Change " + number, taskIds: [], mine: true },
+    url: `https://github.com/example/${repository}/pull/${number}`,
+    ...{ ci: "passed", mergeState: "allowed" },
+  });
+  const own = pull("android", 50);
+  const foreign = pull("other", 51);
+  const completed = (t) => ({ ...t, completed: true });
+  scoped.prs = synthetic.prs = [own, foreign];
+  scoped.tasks = scoped.tasks.map(completed);
+  synthetic.tasks = synthetic.tasks.map(completed);
+  const row = (name, sourceId, more) => ({
+    ...{ id: "/work/" + name, title: "Topic " + name, project: "Android" },
+    ...{ sourceIds: [sourceId], branch: name, head: "a".repeat(40) },
+    ...{ main: false, kept: false, agents: [], files: 0, commits: 0 },
+    ...{ group: "safe", reason: "inactive", removable: true },
+    ...more,
+  });
+  const waits = { group: "waiting", reason: undefined, removable: false };
+  const address = ({ url }) => [url.toLowerCase()];
+  let rows = [
+    row("author", "p1", { ...waits, pulls: address(own) }),
+    row("away", "/work/away", { ...waits, pulls: address(own) }),
+    row("foreign", "p1", { ...waits, pulls: address(foreign) }),
+    row("task", "p1", { taskIds: ["123"] }),
+    row("task-away", "/work/away", { taskIds: ["123"] }),
+    row("second-away", "/work/away", { taskIds: ["456"] }),
+    row("linked", "p1", { taskIds: ["567"] }),
+    row("old", "p1", { taskIds: ["999"] }),
+  ];
+  let gate;
+  await page.route("**/api/projects/*/worktrees", (route) => {
+    const worktrees = rows.filter((w) => w.sourceIds.includes("p1"));
+    const answer = () => route.fulfill({ json: { worktrees, errors: [] } });
+    return gate ? gate.push(answer) : answer();
+  });
+  await page.route("**/api/worktrees", (route) =>
+    route.fulfill({ json: { worktrees: rows, errors: [] } }),
+  );
+  await page.route("**/api/worktrees/check", (route) =>
+    route.fulfill({
+      json: {
+        list: { worktrees: rows, errors: [] },
+        checking: false,
+        sizes: { sizes: {}, measuring: false },
+      },
+    }),
+  );
+  let run = null;
+  await page.route("**/api/worktrees/run", (route) =>
+    route.fulfill({ json: run }),
+  );
+  await page.route("**/api/worktrees/remove", (route) => {
+    const { place, worktrees } = route.request().postDataJSON();
+    run = {
+      ...{ id: crypto.randomUUID(), place },
+      results: worktrees.map((worktree) => ({ worktree, state: "removing" })),
+    };
+    return route.fulfill({ json: run });
+  });
+  await page.route("**/api/merge**", (route) => {
+    const request = route.request();
+    if (request.method() === "POST") {
+      const { url } = request.postDataJSON();
+      synthetic.prs = scoped.prs = scoped.prs.filter((p) => p.url !== url);
+      rows = rows.map((w) =>
+        w.pulls?.includes(url)
+          ? { ...w, group: "safe", reason: "pr-merged", removable: true }
+          : w,
+      );
+      return route.fulfill({ json: { ok: true } });
+    }
+    const url = new URL(request.url()).searchParams.get("url");
+    const { number, title } = scoped.prs.find((p) => p.url === url);
+    return route.fulfill({
+      json: {
+        ...{ url, number, title, head: "a".repeat(40), base: "develop" },
+        ...{ commits: 1, files: 1, closes: [], methods: ["squash"] },
+        ...{ preferred: "squash", deletesBranch: false },
+      },
+    });
+  });
+  const tab = (name) =>
+    tabs.getByRole("button", { name: new RegExp("^" + name) });
+  const titles = () => map.locator(".worktree b").allInnerTexts();
+  const home = "#projects/" + projectId;
+  const leadsTo = async (hash, ...expected) => {
+    await button("Remove its worktrees").click();
+    await map.getByText("Only the worktrees of the").waitFor();
+    assert(page.url().endsWith(hash), page.url());
+    await map.locator(".worktree b").first().waitFor();
+    assert.deepEqual(await titles(), expected);
+  };
+
+  // From the home page, the page has the ones of every folder. Back returns there.
+  for (const size of [tools.narrow, tools.wide]) {
+    await size();
+    await page.goto(base);
+    await tools.openTask("Synthetic task");
+    await leadsTo("/#worktrees/task/123", "Topic task", "Topic task-away");
+    await page.reload();
+    await map.getByText("Only the worktrees of the").waitFor();
+    await page.goBack();
+    await map.getByRole("heading", { name: "Overview", level: 1 }).waitFor();
+    await page.goForward();
+    await button("Show all").click();
+    await map.getByText("Topic second-away").waitFor();
+    assert(page.url().endsWith("/#worktrees"), page.url());
+  }
+
+  // A task with one here and one in another folder, then with none here.
+  await page.goto(base + "/" + home + "/tasks/123");
+  await leadsTo(home + "/code/worktrees/task/123", "Topic task");
+  await page.evaluate((hash) => (location.hash = hash), home + "/tasks/456");
+  await dialog.getByRole("heading", { name: "Second task" }).waitFor();
+  await leadsTo("/#worktrees/task/456", "Topic second-away");
+  // One that is too old for the lists of the project.
+  await page.route("**/api/projects/*/tasks/999", (route) =>
+    route.fulfill({
+      json: {
+        task: { id: "999", title: "Old task", url: "", completed: true },
+        prs: [],
+      },
+    }),
+  );
+  await page.evaluate((hash) => (location.hash = hash), home + "/tasks/999");
+  await dialog.getByRole("heading", { name: "Old task" }).waitFor();
+  await leadsTo(home + "/code/worktrees/task/999", "Topic old");
+  // A task that only an agent brings is not one of the project.
+  await page.evaluate((hash) => (location.hash = hash), home);
+  await tab("Team").click();
+  await map.getByText("Test session").click();
+  await dialog.getByRole("button", { name: /Linked only/ }).click();
+  await leadsTo("/#worktrees/task/567", "Topic linked");
+
+  // The tab and the page both know the worktrees from before the merge.
+  const merge = async ({ number }) => {
+    await page.evaluate((hash) => (location.hash = hash), home);
+    await tab("Code").click();
+    await map.getByText("Topic linked").first().waitFor();
+    await nav.getByRole("button", { name: "Worktrees", exact: true }).click();
+    await map.getByText("Topic second-away").waitFor();
+    await page.evaluate((hash) => (location.hash = hash), home);
+    await tab("Code").click();
+    await map
+      .getByRole("button", { name: new RegExp(`^Merge .*#${number}$`) })
+      .click();
+    await button("Merge").click();
+    await later(page.getByText("1 worktree to remove"));
+  };
+  await merge(own);
+  gate = [];
+  await leadsTo(
+    home + "/code/worktrees/pull/example/android/50",
+    "Topic author",
+  );
+  assert(await map.getByLabel("Topic author", { exact: true }).isChecked());
+  for (const answer of gate) await answer();
+  gate = undefined;
+
+  // The full list of the project says where a result is.
+  await button("Clean up 1 worktree").click();
+  await map.getByText("Removing 1 of 1…").waitFor();
+  await button("Show all").click();
+  await map
+    .getByText("still removing worktrees from the list of a pull request")
+    .waitFor();
+  const reason = "It has a new file.";
+  run = {
+    ...run,
+    results: run.results.map((r) => ({ ...r, state: "stayed", reason })),
+  };
+  await later(
+    map.getByText("The result of the last removal is in the list of a pull"),
+  );
+  await button("Open it").click();
+  await map.getByText("0 worktrees removed, 1 stayed.").waitFor();
+  assert(page.url().endsWith(home + "/code/worktrees/pull/example/android/50"));
+  run = null;
+
+  // A pull request of another repository is not one of the project either.
+  await merge(foreign);
+  await leadsTo("/#worktrees/pull/example/other/51", "Topic foreign");
+});
+
 await proveDemo(async (demo) => {
   const { map, page, button, shot, tabs, wide, narrow, fits } = demo;
-  const tab = tabs.getByRole("button", { name: /^Worktrees/ });
+  const tab = tabs.getByRole("button", { name: /^Code/ });
   const heading = (title) =>
     map.getByRole("heading", { name: new RegExp("^" + title) });
   const enter = async (name) => {
@@ -356,12 +547,13 @@ await proveDemo(async (demo) => {
   const names = () => map.locator(".worktree b").allInnerTexts();
   await enter("Browser");
   await map.getByText("Select all 2").waitFor();
-  assert.match(await tab.innerText(), /2$/);
   const android = await names();
   assert.equal(android.length, 14);
   await shot("tab-dark");
   // The name of the project is on no row, so it does not match all of them.
-  const filter = tabs.getByRole("searchbox");
+  const filter = map
+    .getByRole("region", { name: "Worktrees", exact: true })
+    .getByRole("searchbox");
   for (const [text, count] of [
     ["tab-colors", 1],
     ["ready to clean", 2],

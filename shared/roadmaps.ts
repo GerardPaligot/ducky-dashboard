@@ -118,10 +118,20 @@ export function mergeOf({ pull }: Pick<ShownStep, "pull">, prs: PR[]) {
   return pr && { pr, refusal: mergeRefusal(pr, below(pr, prs)) };
 }
 
+export type StepLabel =
+  | "Waiting"
+  | "Needs you"
+  | "At work"
+  | "In review"
+  | "Pull request open"
+  | "Ready to merge"
+  | "Done"
+  | "Left out";
+
 export function stepLabel(
   { pull, state }: Pick<ShownStep, "pull" | "state">,
   prs: PR[],
-): { tone: string; label: string } {
+): { tone: string; label: StepLabel } {
   switch (state.kind) {
     case "waiting":
       return { tone: "idle", label: "Waiting" };

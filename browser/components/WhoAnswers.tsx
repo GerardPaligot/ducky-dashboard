@@ -1,3 +1,4 @@
+import { asksOnly } from "../../shared/asking.ts";
 import { answeringOf, chiefOf } from "../../shared/blocked.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { answererNames } from "../lib/blocked.ts";
@@ -5,7 +6,7 @@ import { useDucky } from "../lib/ducky.ts";
 import { useWorkflowChange } from "../lib/workflows.ts";
 import { MissingBot } from "./BotChoice.tsx";
 
-// Who answers an agent of a plan that ended its turn and needs an answer to go on.
+// Who answers an agent that failed twice, or that ended its turn and needs an answer to go on.
 export function WhoAnswers({
   project,
   final,
@@ -43,7 +44,7 @@ export function WhoAnswers({
       <small>
         {by === "you"
           ? "The task waits for you, and you answer its agent."
-          : "The Chief of Staff looks at the agent. It answers what the task, the plan or the rules of the project already settle, and asks you everything else. Choose You to stop this. No answer is sent after that, also when it was already written."}
+          : `The Chief of Staff reads what the agent wrote and its work, and answers it. ${asksOnly} Choose You to stop this. No answer is sent after that, also when it was already written.`}
       </small>
       {!chief && (
         <MissingBot

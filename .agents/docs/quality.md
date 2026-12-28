@@ -46,6 +46,13 @@ Push again only if you already have the permission to push to this branch. If yo
 
 **A reviewer** does not run everything again. Read the result of CI, and run only what you need to prove a finding.
 
+### The answers of a final check
+
+A test cannot say if a real agent follows the rules for a question. After a change of `shared/asking.ts`, of the prompt in `shared/final.ts` or of `howToAnswer` in `server/verdicts.ts`, run `node evals/final-check.mjs` by hand, and give the result in the pull request. It takes about three minutes. It starts one `claude` for each case of `evals/cases.mjs` and uses a subscription, so CI does not run it.
+
+- Each case is invented work in a temporary folder, with the answers that fit the rules. It reaches neither Ducky nor GitHub.
+- At most two of ten can ask you without a reason of the list. For another wrong answer, first read its reason: the case itself can have a mistake that an agent has to fix.
+
 ### Where CI runs
 
 CI runs on an Ubuntu computer of the owner, with three runners that have the label `ducky-ci`. They use no minutes of GitHub. Each runner does one job at a time, so a second pull request waits for the first.

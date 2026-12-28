@@ -140,7 +140,7 @@ try {
   const href = (scope, name) =>
     scope.getByRole("link", { name }).getAttribute("href");
 
-  await page.goto(base + "/#projects/" + notes.id);
+  await page.goto(base + "/#projects/" + notes.id + "/tasks");
   await main.getByText("Request of a reader").waitFor();
   const list = "https://github.com/Example/notes/issues";
   assert.equal(await href(main, "GitHub Issues"), list);
@@ -198,7 +198,7 @@ try {
   await page.keyboard.press("Escape");
 
   detail = scoped([], { githubTasks: "Turn on Issues for Example/notes." });
-  await page.goto(base + "/#projects/" + notes.id);
+  await page.goto(base + "/#projects/" + notes.id + "/tasks");
   await page.reload();
   await main.getByText("GitHub Issues · Turn on Issues").waitFor();
   await main.getByText("Could not load GitHub tasks.").waitFor();
@@ -257,9 +257,9 @@ try {
     await page.goto(base + "/#projects/" + notes.id);
     for (const [title, rows] of [
       ["Overview", ".attention"],
-      ["Attention", ".board"],
+      ["Board", ".board"],
     ]) {
-      await main.locator(".project-tabs").getByText(title).click();
+      await main.getByRole("button", { name: new RegExp("^" + title) }).click();
       const text = main.locator(rows).getByText(every);
       await text.waitFor();
       for (const area of [main, text])
@@ -291,6 +291,7 @@ await proveDemo(async (demo) => {
   await button("Light mode").click();
   await button("Projects").click();
   await map.getByRole("button", { name: /^notes/ }).click();
+  await tabs.getByText("Tasks").click();
   await map.getByRole("button", { name: /^All 8/ }).waitFor();
   await rows
     .filter({ hasText: "Resolve edits made offline" })
@@ -303,15 +304,18 @@ await proveDemo(async (demo) => {
   assert(await fits(map));
   await shot("issues-mobile");
   await wide();
-  await tabs.getByText("Pull requests").click();
-  await map.getByText("Merge edits made offline").waitFor();
+  await tabs.getByText("Code").click();
+  await map.locator(".pull").getByText("Merge edits made offline").waitFor();
   assert.equal(await map.locator(".pull").count(), 4);
   await tabs.getByText("Tasks").click();
   await map.getByText("Export a note as Markdown").click();
   await dialog.getByText(/Opened by sample-reader/).waitFor();
   await page.keyboard.press("Escape");
   await map.getByText("Resolve edits made offline").click();
-  assert.match(page.url(), /#projects\/notes\/tasks\/example%2Fnotes%2313$/);
+  assert.match(
+    page.url(),
+    /#projects\/notes\/tasks\/tasks\/example%2Fnotes%2313$/,
+  );
   await page.reload();
   await dialog
     .getByRole("heading", { name: "Resolve edits made offline" })

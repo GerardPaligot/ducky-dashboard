@@ -51,5 +51,5 @@ A reviewer that the owner starts later waits for whoever fixes the findings, and
 
 - The [final check](workflows.md#the-final-check) gets each finding with its answer.
 - The [results](results.md) and the [lessons](lessons.md) read them beside the comments of GitHub, once the pull request is known. The ID of a comment on GitHub is a number, and the one of a finding is a text.
-- A [blocked agent](unblock.md) of a plan can also be at `commit`, `review` or `fix`. `placeOf` needs to know if the run is in Ducky, because the step after `code` is another one.
+- A [blocked agent](unblock.md) can also be at `commit`, `review` or `fix`. `placeOf` needs to know if the run is in Ducky, because the step after `code` is another one.
 - An older release cannot read these runs, so the first one raises the format of the database to 19.

@@ -87,6 +87,10 @@ test("An answer that Ducky cannot take changes nothing", async (t) => {
     { ...verdictOf(w, merge), reason: "x".repeat(1501) },
     { ...verdictOf(w, merge), merge: true },
     { ...verdictOf(w, back), to: "you" },
+    { ...verdictOf(w, merge), decisions: undefined },
+    { ...verdictOf(w, question), because: undefined },
+    { ...verdictOf(w, question), because: "I am not sure" },
+    { ...verdictOf(w, question), recommend: undefined },
   ]) {
     const { status, body: said } = await ask(w, body);
     assert.equal(status, 400);

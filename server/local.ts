@@ -105,7 +105,8 @@ function toCommit(run: Run, facts: Facts): Decision {
   // With a pull request of the owner, how its agent ended says nothing more.
   const over = hasEnded(turn) ? isAsked || !!pull : !!pull && !isAtWork(turn);
   const at = isAsked || ("step" in run.state && run.state.step === step);
-  const held = !over && pending(run, at ? step : "code", turn);
+  const held =
+    !over && pending(run, at ? step : "code", turn, isAsked ? step : "code");
   if (held) return held;
   if (!isAsked && !pull) return { kind: "start", step };
   if (!ready || ready === "unread")

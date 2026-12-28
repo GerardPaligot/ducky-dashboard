@@ -42,6 +42,7 @@ server/             The local server (Node)
   storage/            SQLite: projects, launches, devices, backups
 shared/             Schemas, prompts and link rules used by both sides
 proofs/             Browser checks with sample data, one file for each topic
+evals/              Answers of a real agent to invented work, run by hand
 deploy/             Mac services, releases and VPS gateway
 .agents/            Docs and skills for Claude Code and Codex
 ```

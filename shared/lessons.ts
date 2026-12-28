@@ -35,7 +35,7 @@ export const learnerOf = (bots: Bot[] | undefined, sourceId: string) =>
   botsOf(bots, sourceId).find((b) => hasUse(b.kind, "lesson-finder"));
 
 export const noLearner =
-  "This project has no Assistant. Add one in the Bots tab, because it reads the reviews.";
+  "This project has no Assistant. Add one in the Team tab, because it reads the reviews.";
 
 export const lessonItem = (projectId: string) => "Lessons:" + projectId;
 

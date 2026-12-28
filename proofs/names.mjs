@@ -46,17 +46,18 @@ await proveDemo(async (demo) => {
   const agentsOf = async (project) => {
     await page.goto("about:blank");
     await page.goto(base + "/?demo#projects/" + project);
-    await tabs.getByText("Agents").click();
+    await tabs.getByText("Team").click();
     await map.locator(".session").first().waitFor();
+    // The finished ones are folded.
+    const fold = map.locator(".finished-agents summary");
+    if (await fold.count()) await fold.click();
   };
   const rename = async (from, to) => {
-    await tabs.getByText("Bots").click();
     await map.locator(".row.bot").filter({ hasText: from }).first().click();
     await button("Change").click();
     await dialog.getByLabel("Name").fill(to);
     await button("Save bot").click();
     await dialog.waitFor({ state: "hidden" });
-    await tabs.getByText("Agents").click();
   };
   const other =
     "Its name in Orca is “Plan the next release”, not “Release planner”.";
@@ -205,7 +206,7 @@ await prove(async (tools) => {
 
   // The panel stays, without the button, although the title is still the earlier one.
   await visit();
-  await tabs.getByText("Agents").click();
+  await tabs.getByText("Team").click();
   await openSession("Older name");
   answers.push({ json: { ok: true } });
   await take.click();
@@ -239,7 +240,7 @@ await prove(async (tools) => {
     const entries = await (await menu(name)).allInnerTexts();
     assert(!entries.includes(takeName), name);
     await page.keyboard.press("Escape");
-    await tabs.getByText("Agents").click();
+    await tabs.getByText("Team").click();
     await openSession("Older name");
     assert.equal(await take.count(), 0, name);
   };

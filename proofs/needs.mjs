@@ -74,9 +74,9 @@ await proveDemo(async (demo) => {
   for (const [name, title, address, card] of [
     ["notes", "Show the best notes first", "#projects/notes"],
     ["Browser", "Test tab restore on API 35", "#projects/browser"],
-    ["Browser", "Plan with 3 steps", "#projects/browser", ".roadmap"],
+    ["Browser", "Plan with 3 steps", "#projects/browser/tasks", ".roadmap"],
     [shared, "was not tested", "#projects/browser", ".health"],
-    ["plants", "Rules from the reviews", "#projects/plants", ".lesson"],
+    ["plants", "Rules from the reviews", "#projects/plants"],
     [
       "plants",
       "Remove a plant with its photos",
@@ -108,6 +108,7 @@ await proveDemo(async (demo) => {
   await at("Pull requests");
 
   // The number of a project is the one of its page, and Show all has every item.
+  const toBoard = map.getByRole("button", { name: /^Board/ });
   for (const name of alone) {
     const count = await numberOf(name);
     const all = group(name).getByRole("button", { name: /^Show all/ });
@@ -126,32 +127,26 @@ await proveDemo(async (demo) => {
         .getByRole("button")
         .first()
         .click();
-      await tabs.getByRole("button", { name: /^Attention/ }).click();
+      await toBoard.click();
     }
     await at(name);
     const lane = board.locator("h2").filter({ hasText: "Needs you" });
     assert.equal(await lane.locator("code").innerText(), String(count));
-    const tab = tabs.getByRole("button", { name: /^Attention/ });
-    assert.equal(await tab.locator("code").innerText(), String(count));
+    assert.equal(await toBoard.locator("code").innerText(), String(count));
   }
   // Also on the page of the project itself, from another tab.
   await go("notes");
-  await tabs.getByRole("button", { name: /^Agents/ }).click();
+  await tabs.getByRole("button", { name: /^Team/ }).click();
   await group("notes")
     .getByRole("button", { name: /^Show all/ })
     .click();
   await board.waitFor();
 
-  // From its Workflow tab, which has an address, Back returns to that tab.
-  for (const [name, address, item] of [
-    ["browser", "#projects/browser", need("Browser", "Plan with 3 steps")],
-    ["browser", "#projects/browser", need(shared, "was not tested")],
-    ["plants", "#projects/plants", need("plants", "Rules from the reviews")],
-    [
-      "notes",
-      "#projects/notes",
-      group("notes").getByRole("button", { name: /^Show all/ }),
-    ],
+  // From another tab of the same project, Back returns to that tab.
+  const allNotes = group("notes").getByRole("button", { name: /^Show all/ });
+  for (const [name, address, tab, item] of [
+    ["browser", "#projects/browser", "/tasks", need("Browser", "Plan with 3")],
+    ["notes", "#projects/notes", "/board", allNotes],
   ]) {
     await page.evaluate((to) => (location.hash = to), address + "/workflow");
     const workflow = tabs
@@ -162,7 +157,7 @@ await proveDemo(async (demo) => {
     for (let i = 0; i < 2; i++) {
       await item.click();
       await workflow.waitFor({ state: "detached" });
-      assert.equal(hash(page), address, name);
+      assert.equal(hash(page), address + tab);
       await page.evaluate(() => history.back());
       await workflow.waitFor();
       assert.equal(hash(page), address + "/workflow");
@@ -179,11 +174,34 @@ await proveDemo(async (demo) => {
     await dialog.waitFor({ state: "detached" });
     assert.equal(hash(page), address + "/workflow");
   }
-  // From another tab, it returns to the page before the project.
+  // The notice of a branch is on every tab, and the rules open over it. The tab stays.
+  const rules = need("plants", "Rules from the reviews");
+  await page.evaluate(() => (location.hash = "#projects/browser/workflow"));
+  await at("Browser");
+  await need(shared, "was not tested").click();
+  await map.locator(".health:focus").waitFor();
+  assert.equal(hash(page), "#projects/browser/workflow");
+  await page.evaluate(() => (location.hash = "#projects/plants/workflow"));
+  await at("plants");
+  await rules.click();
+  await dialog.locator(".lesson").waitFor();
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "detached" });
+  assert.equal(hash(page), "#projects/plants/workflow");
+  // From another project, Back returns to it at once.
+  await need("Browser", "Plan with 3 steps").click();
+  await map.locator(".roadmap:focus").waitFor();
+  await page.evaluate(() => history.back());
+  await at("plants");
+  // From another page, Back returns to it, also when the item was opened twice.
   await go("Pull requests");
-  await need("plants", "Rules from the reviews").click();
-  await map.locator(".lesson:focus").waitFor();
-  await need("plants", "Rules from the reviews").click();
+  for (let i = 0; i < 2; i++) {
+    await rules.click();
+    await dialog.locator(".lesson").waitFor();
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "detached" });
+    assert.equal(hash(page), "#projects/plants");
+  }
   await page.evaluate(() => history.back());
   await at("Pull requests");
   await go("notes");
@@ -253,6 +271,12 @@ await proveDemo(async (demo) => {
   await dialog.waitFor({ state: "detached" });
   await page.evaluate(() => history.back());
   await at("Pull requests");
+  await toggle(page).click();
+  await over.getByRole("button", { name: /^Show all \d+ of notes$/ }).click();
+  await over.waitFor({ state: "detached" });
+  await board.waitFor();
+  // Also in the project on screen.
+  await tabs.getByRole("button", { name: /^Team/ }).click();
   await toggle(page).click();
   await over.getByRole("button", { name: /^Show all \d+ of notes$/ }).click();
   await over.waitFor({ state: "detached" });

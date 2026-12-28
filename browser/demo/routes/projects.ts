@@ -10,7 +10,7 @@ import {
 } from "../../../shared/schema/services.ts";
 import { type Snapshot } from "../../../shared/schema/snapshot.ts";
 import { orchestratorId } from "../../../shared/schema/tools.ts";
-import { type AsanaSource } from "../../../shared/schema/tasks.ts";
+import { type AsanaSource, type Task } from "../../../shared/schema/tasks.ts";
 import {
   inProject,
   isParentTask,
@@ -56,6 +56,14 @@ export function tasksOf(project: DuckyProject) {
     ? children.toSpliced(1, 0, ...privacySubtasks)
     : children;
 }
+
+// `known` are the tasks where the server finds the subtasks.
+export const withSubtasks = (tasks: Task[], known: Task[]): Task[] =>
+  tasks.map((t) => ({
+    ...t,
+    openSubtasks: known.filter((s) => s.parentId === t.id && !s.completed)
+      .length,
+  }));
 
 const silent = "paseo";
 
@@ -120,7 +128,7 @@ export function view(project: DuckyProject): Snapshot {
         : a.workspace?.id === project.workspaceId ||
           assignments?.some((assignment) => assignment.agentId === a.id),
     ),
-    tasks,
+    tasks: withSubtasks(tasks, [...new Set([...data.tasks, ...tasks])]),
     prs: data.prs.filter(
       (p) =>
         repositoryOf(p.url) === project.repository &&
