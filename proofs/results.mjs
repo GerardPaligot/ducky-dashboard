@@ -440,7 +440,12 @@ await prove(async (demo) => {
 
   // Folded, the section of the project asks nothing.
   await goTo("projects/" + projectId);
+  // It keeps the tab.
   await page.reload();
+  await map
+    .locator(".project-tabs")
+    .getByRole("button", { name: "Overview", exact: true })
+    .click();
   await work.waitFor();
   answer = undefined;
   await button("Refresh").click();
