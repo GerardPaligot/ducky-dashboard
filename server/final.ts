@@ -57,6 +57,8 @@ export type FinalFacts = {
   };
   // An agent works on the branch, whoever started it.
   fixing?: boolean;
+  // A review in Ducky found something, or got an answer, since the last check began.
+  newer?: boolean;
   // When Ducky first saw this commit.
   seenAt: number;
   // Ducky merges after this answer.
@@ -151,7 +153,7 @@ export function isSpent(run: Run) {
 // What the final phase of a workflow does now. It only reads its arguments. Every other
 // step ended, and no conflict is left that Ducky solves.
 export function decideFinal(run: Run, facts: FinalFacts): FinalStep {
-  const { now, turn, pull, merges } = facts;
+  const { now, turn, pull, merges, newer } = facts;
   const mergedAt = Date.parse(facts.mergedAt ?? "") || -Infinity;
   const last = lastCheck(run);
   const state = last && checkState(last);
@@ -172,7 +174,8 @@ export function decideFinal(run: Run, facts: FinalFacts): FinalStep {
     return notYet(run, facts) ?? { kind: "check" };
   const moved = pull.head !== last.head;
   const decided = state.kind === "merge" || state.kind === "asks";
-  if (!moved && decided && run.state.kind === "ready") return { kind: "ready" };
+  if (!moved && !newer && decided && run.state.kind === "ready")
+    return { kind: "ready" };
   // The words of the owner go to the author whatever the commit is.
   if (state.kind === "sent" && !started && (!moved || state.text !== undefined))
     return { kind: "send" };
@@ -187,6 +190,9 @@ export function decideFinal(run: Run, facts: FinalFacts): FinalStep {
   if (acts && "rested" in turn && !turn.rested)
     if (state.kind === "sent" || turn.kind === "unsure")
       return { kind: "wait", agent: true };
+  // Its answer knows nothing of that.
+  if (newer && (decided || state.kind === "merging"))
+    return note({ kind: "again", at: new Date(now).toISOString() });
   switch (state.kind) {
     case "checking":
       return ask(

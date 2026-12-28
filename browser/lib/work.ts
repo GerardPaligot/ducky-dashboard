@@ -215,12 +215,19 @@ const designing = (taskId: string, data: Snapshot) => {
   return !!design && isOpen(design);
 };
 
+// A review in Ducky waits for the owner before its pull request. Nothing else says it.
+const holdsReview = ({ dismissed, local, state }: ShownRun) =>
+  !!local && !dismissed && state.kind === "waiting" && !!state.you;
+
 // The workflows that need the owner: those that ended, those where a blocked agent needs
-// an answer, and those whose project is not found.
+// an answer, those that hold a review in Ducky, and those whose project is not found.
 const urgentRuns = (data: Snapshot) =>
   (data.workflows?.runs ?? []).filter(
     (run) =>
-      (needsLook(run) || askingBlock(run) || lacksProject(run)) &&
+      (needsLook(run) ||
+        askingBlock(run) ||
+        holdsReview(run) ||
+        lacksProject(run)) &&
       !(run.taskId && designing(run.taskId, data)),
   );
 
@@ -267,6 +274,11 @@ export function withWorkflow(
     const others = known.answering?.filter((a) => a.sourceId !== sourceId);
     return { ...known, answering: [...(others ?? []), { by, sourceId }] };
   }
+  if (request.type === "place") {
+    const { type: _, ...place } = request;
+    const others = known.places?.filter((p) => p.sourceId !== place.sourceId);
+    return { ...known, places: [...(others ?? []), place] };
+  }
   if (request.type === "rule") {
     const { botId, rule, sourceId } = request;
     const others = known.rules?.filter((r) => r.botId !== botId) ?? [];
@@ -279,7 +291,24 @@ export function withWorkflow(
     ...known,
     runs: runs.map((run): ShownRun => {
       if (run.id !== request.id) return run;
-      const { state } = run;
+      const { local, state } = run;
+      if (request.type === "replaced")
+        return local
+          ? { ...run, local: { ...local, secrets: local.secrets - 1 } }
+          : run;
+      if (request.type === "resend" || request.type === "anyway") {
+        if (!local) return run;
+        if (request.type === "anyway" && request.head)
+          return { ...run, state: resumedState("open") };
+        const { unanswered: _, ...known } = local;
+        return request.type === "resend"
+          ? { ...run, local: known, state: resumedState("fix") }
+          : {
+              ...run,
+              local: { ...known, anyway: true },
+              state: resumedState("open"),
+            };
+      }
       if (request.type === "review") {
         const steps = run.steps.map((step) =>
           step.requestId === request.requestId
@@ -289,7 +318,7 @@ export function withWorkflow(
         // The others still work, or it starts after them.
         return !run.result &&
           state.kind === "waiting" &&
-          !["fix", "final"].includes(state.step)
+          !["fix", "final", ...(local ? ["open"] : [])].includes(state.step)
           ? { ...run, steps }
           : {
               ...{ ...run, steps, state: resumedState("review") },
@@ -314,7 +343,7 @@ export function withWorkflow(
           requestId: crypto.randomUUID(),
         };
         return {
-          ...{ ...run, state: resumedState(placeOf(block.step)) },
+          ...{ ...run, state: resumedState(placeOf(block.step, !!local)) },
           blocks: run.blocks!.map((b) =>
             b === block ? { ...b, events: [...b.events, sent] } : b,
           ),
@@ -798,7 +827,8 @@ export function queue(data: Snapshot, overview = data) {
     progressOf(agent).kind !== "needs-you" &&
     data.workflows?.runs.some((run) => {
       const { state, dismissed } = run;
-      if (state.kind === "waiting" && !askingBlock(run)) return false;
+      if (state.kind === "waiting" && !askingBlock(run) && !holdsReview(run))
+        return false;
       if (!agentsOf(run, data.assignments).has(agent.id)) return false;
       if (endedQuietly(run, agent, data.assignments)) return true;
       return "at" in state && state.at

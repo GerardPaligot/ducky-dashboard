@@ -137,7 +137,7 @@ const fromProject = proveDemo(async (demo) => {
   await map.getByText(sentence).waitFor();
   await map.getByRole("button", { name: "New bot" }).waitFor();
   assert.deepEqual(await map.locator(".row b").allInnerTexts(), [
-    ...["Android", "Recipes", "Plants"],
+    ...["Android", "Recipes", "Plants", "Songs"],
   ]);
   await areas("empty", map);
 

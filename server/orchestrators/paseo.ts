@@ -631,6 +631,12 @@ export function createPaseo(
           const reason = await localAttention(info?.home, id, expandHome(cwd));
           const status = statusOf(agent, reason);
           const label = agent.labels?.asana;
+          const atRest =
+            !agent.background &&
+            ["idle", "done", "completed", "closed"].includes(agent.status);
+          const crowded = live.some(
+            (other) => other.cwd === cwd && other.id !== id && working(other),
+          );
           return {
             id,
             title,
@@ -655,13 +661,8 @@ export function createPaseo(
               : undefined,
             launchId: agent.labels?.ducky ?? agent.labels?.factory,
             taskId: label && /^\d+$/.test(label) ? label : undefined,
-            reusable:
-              !agent.background &&
-              ["idle", "done", "completed", "closed"].includes(agent.status) &&
-              !live.some(
-                (other) =>
-                  other.cwd === cwd && other.id !== id && working(other),
-              ),
+            reusable: atRest && !crowded,
+            ...(atRest && crowded && { crowded }),
           };
         }),
       ),

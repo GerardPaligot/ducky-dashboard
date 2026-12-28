@@ -11,6 +11,9 @@ export const unsent = z.object({
   // The open pull request of the branch, if there is one.
   prNumber: z.number().optional(),
   taskId: text.optional(),
+  // Present when the work was reviewed in Ducky: what its pull request says about that.
+  // Absent in it when the project wants no summary.
+  reviewed: z.object({ summary: text.optional() }).optional(),
   // The last choice in this project.
   draft: z.boolean(),
   // Why the agent cannot be asked to send it now.

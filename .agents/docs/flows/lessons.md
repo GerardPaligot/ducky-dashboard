@@ -18,7 +18,7 @@ The numbers of the reviewers in the **Workflow** tab are not part of this. They 
 
 ## What the agent can read
 
-- The text of a comment never goes through Ducky. The agent reads it with `gh`, and `readWith` writes the command: only the comments of the account of the owner that end with 🤖. A thread where a person wrote is not in the list.
+- The findings of a [review in Ducky](reviews.md) come with their text, while Ducky still has it. The text of a comment on GitHub never goes through Ducky. The agent reads it with `gh`, and `readWith` writes the command: only the comments of the account of the owner that end with 🤖. A thread where a person wrote is not in the list.
 - Its key opens `/api/lesson` and nothing else, only on this Mac, and only while the lesson works. The database has only its hash, in the table of the keys of the [final check](workflows.md).
 - Ducky does not lock its tools. As for a reviewer, the prompt says that it changes and posts nothing.
 
@@ -26,7 +26,7 @@ The numbers of the reviewers in the **Workflow** tab are not part of this. They 
 
 - Each comment of a rule is in the list of these pull requests and was fixed (`fateOf` in `server/results.ts`). They come from three pull requests or more. Ducky counts them and makes the links, so a number is never what the agent says.
 - The file is a path inside the repository.
-- `leakIn` refuses a link, an ID or a title of a task in Asana, a secret, a path of this computer and an email address. It also checks what the owner writes, because the pull request shows it. It knows only common shapes of secrets. A title counts from 12 characters or three words. The titles come from the workflows and from the open tasks, which Ducky reads in Asana for each answer, so the title of a completed task without a workflow is not known. When the project has its tasks in Asana and Asana does not answer, Ducky takes no new words.
+- `leakIn` refuses a link, an ID or a title of a task in Asana, a secret, a path of this computer and an email address. It also checks what the owner writes, because the pull request shows it. It knows only common shapes of secrets. A title counts from 12 characters or three words. The titles come from the workflows and from the open tasks, which `server/titles.ts` reads in Asana for each answer, so the title of a completed task without a workflow is not known. When the project has its tasks in Asana and Asana does not answer, Ducky takes no new words.
 
 ## A refused rule
 

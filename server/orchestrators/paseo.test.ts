@@ -2,7 +2,7 @@ import "../../testing/setup.ts";
 import { folder } from "../../testing/folder.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { memory } from "../repositories.fixture.ts";
@@ -214,6 +214,50 @@ test("Paseo says which agent keeps a folder busy, also outside its workspace", a
     { path: "/tmp/elsewhere", agentId: "works" },
     { path: "/tmp/test", agentId: "works" },
   ]);
+});
+
+test("Paseo says which agent only another one in its folder keeps from a message", async () => {
+  const root = realpathSync(folder("crowded"));
+  memory.init(root, "git@github.com:example/app.git");
+  const row = (id: string, status: string) => ({
+    ...{
+      id,
+      name: id,
+      cwd: root,
+      status,
+      workspaceId: "ws",
+      provider: "codex",
+    },
+    updatedAt: "2026-01-01T00:00:00Z",
+  });
+  const crowded = async (...rows: ReturnType<typeof row>[]) => {
+    const tool = createPaseo(async (args) =>
+      args[0] === "project"
+        ? [{ projectId: "p", name: "P", path: root, kind: "git" }]
+        : args[0] === "workspace"
+          ? [{ workspaceId: "ws", name: "W", project: "P", cwd: root }]
+          : args[0] === "daemon"
+            ? {}
+            : rows,
+    );
+    const { agents } = await discover(
+      memory.git,
+      [tool],
+      () => new Set([root]),
+    );
+    return agents.map((a) => [a.id, a.reusable, a.crowded]);
+  };
+  assert.deepEqual(await crowded(row("author", "idle")), [
+    ["author", true, undefined],
+  ]);
+  assert.deepEqual(
+    await crowded(row("author", "idle"), row("reader", "running")),
+    [
+      ["author", false, true],
+      // It cannot get one for another reason.
+      ["reader", false, undefined],
+    ],
+  );
 });
 
 test("Reading a failure in Paseo does not hide that the agent needs an answer", async () => {

@@ -27,6 +27,7 @@
 - A refused read throws `Paused`. It is no failure, so the last answer stays, sets no notice and reaches no log. `server/storage/answers.ts` keeps this answer in the table `pausedAnswers` for the next start of Ducky, also in the daily copies of the database. `restoreAnswers` checks its shape, and one that does not fit is read again after the pause.
 - `pausedReason` is the note of a workflow, a plan or a planned agent that waits, and the reason of a refused click. Each check after the pause goes on by itself.
 - A launch with a task reads it, so a workflow waits at its next bot while **Tasks** is paused. A message to the author has no task and goes on. Only a pause of the code stops the whole workflow (`isPaused` in `server/workflows.ts`).
+- An agent at work can still send its review to Ducky. The titles that no text may have then come from the last list (`server/titles.ts`). If Ducky never read that list, the agent has to send the same again.
 - `resumedAt` keeps the time of the pause out of the limits that a step has, and out of the 14 days of a workflow or a plan.
 - The last answer does not change during a pause, so `server/activity.ts` finds nothing new in it and does not ask GitHub about a pull request that left the list. What changed meanwhile is news at the first read after the pause.
 

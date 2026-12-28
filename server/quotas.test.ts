@@ -644,20 +644,38 @@ test("A tool that does not say its numbers yet does not delay the starts", async
   assert.ok(isStarted(w, next));
 });
 
-test("The log says that a tool failed, and nothing of its answer", async () => {
+test("The log and the page say that a tool failed, and nothing of its answer", async (t) => {
   const lines: string[] = [];
   const stores = openStores();
   const tool = {
     id: "orca",
     quotas: () => Promise.reject(Error("me@example.com is over")),
-  } as unknown as Orchestrator;
+  } as Partial<Orchestrator> as Orchestrator;
   const failures = createFailureLog((line) => lines.push(line));
-  await createQuotas(
+  let used = true;
+  const reader = createQuotas(
     { failures, orchestrators: [tool] },
-    stores.quotas,
-  ).refresh();
+    ...([stores.quotas, () => used] as const),
+  );
+  await reader.refresh();
   assert.equal(lines.length, 1);
   assert.match(lines[0], /Orca · another failure/);
-  assert.doesNotMatch(lines[0], /@/);
+  assert.match(reader.show().errors!.orca!, /Orca/);
+  assert.doesNotMatch(lines[0] + reader.show().errors!.orca, /@/);
+  // Only the last read counts.
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() + 5 * 60_000 });
+  const { quotas } = tool;
+  tool.quotas = async () => [];
+  await reader.refresh();
+  assert.deepEqual(reader.show().errors, {});
+  // Nor does a tool that no project uses any more keep its failure.
+  tool.quotas = quotas;
+  t.mock.timers.tick(5 * 60_000);
+  await reader.refresh();
+  assert.ok(reader.show().errors!.orca);
+  used = false;
+  t.mock.timers.tick(5 * 60_000);
+  await reader.refresh();
+  assert.deepEqual(reader.show().errors, {});
   stores.close();
 });

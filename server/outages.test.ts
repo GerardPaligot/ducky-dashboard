@@ -6,22 +6,46 @@ import { memory } from "./repositories.fixture.ts";
 import { describe, test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { renameSync } from "node:fs";
-import { join } from "node:path";
+import { cpSync, renameSync } from "node:fs";
+import { request, type IncomingMessage } from "node:http";
+import { type AddressInfo } from "node:net";
+import { basename, dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { buffer } from "node:stream/consumers";
 import { globalPrompt, launchPrompt } from "../shared/launch.ts";
+import { type Bot } from "../shared/schema/bots.ts";
 import { type LaunchRequest } from "../shared/schema/launch.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type OrchestratorId } from "../shared/schema/tools.ts";
+import { studio } from "./designs.fixture.ts";
+import { checkers, checking, keyOf } from "./final.fixture.ts";
+import { found, inFix, inReview } from "./local.fixture.ts";
+import { png } from "./images.fixture.ts";
 import {
   type InventoryAgent,
   type Orchestrator,
 } from "./orchestrators/index.ts";
 import { type Message } from "./push.ts";
+import { claudeLine, recordHome } from "./records.fixture.ts";
+import { openRecords } from "./records.ts";
+import { type Route } from "./route.ts";
 import { createDucky } from "./server.ts";
 import { type Services } from "./services.ts";
+import { questionOf } from "./sources/github.fixture.ts";
+import { hub } from "./sources/hub.fixture.ts";
 import { createFailureLog } from "./sources/problems.ts";
 import { withServices } from "../shared/services.ts";
+import { type Read } from "./sources/run.ts";
+import { sourcesOf } from "./sources/sources.fixture.ts";
+import { openDevices } from "./storage/devices.ts";
+import { openScreenshots } from "./storage/screenshots.ts";
+import { looking, looks } from "./unblock.fixture.ts";
+import {
+  thread,
+  uuid,
+  world as workflows,
+  type World as Work,
+} from "./workflows.fixture.ts";
 
 function checkout(name: string) {
   const root = folder(name);
@@ -718,4 +742,432 @@ describe("Outages", { concurrency: 5 }, () => {
     assert.deepEqual((await ducky.snapshot()).activity, news);
     assert.deepEqual(await records(), before);
   });
+});
+
+type Commented = { pullRequest: { reviewThreads: { nodes: object[] } } };
+
+// What Asana, GitHub and Play Console answer about a task at work.
+function outside({ state }: Pick<Work, "state">): Read {
+  const github = hub();
+  github.add("example/app", 3, 6);
+  if (state.pull) {
+    const { branch, headRefOid, number, url } = state.pull;
+    github.open("example/app", branch, headRefOid!);
+    const [pull] = github.repository("example/app").pulls;
+    Object.assign(pull, { number, url, body: "Closes #1" });
+  }
+  const workspace = { gid: "1", name: "example" };
+  const project = { gid: "70", name: "Tasks" };
+  const task = {
+    ...{ gid: "42", name: "Task", assignee: { gid: "9" } },
+    permalink_url: "https://app.asana.com/0/70/42",
+    projects: [project],
+  };
+  const at = new Date().toISOString();
+  return async (command, args, heard) => {
+    if (questionOf(args) === "Merged") {
+      const file = { path: "a.ts", changeType: "ADDED" };
+      const files = { nodes: [{ ...file, additions: 1, deletions: 0 }] };
+      const nodes = [{ number: 3, mergedAt: at, changedFiles: 1, files }];
+      return { data: { repository: { pullRequests: { nodes } } } };
+    }
+    if (command === "gh") {
+      const answer = await github.run(command, args, heard);
+      if (questionOf(args) === "Findings") {
+        const { data } = answer as { data: { repository: Commented } };
+        const comment = { fullDatabaseId: 1, createdAt: at, body: "Look. 🤖" };
+        const nodes = [{ ...comment, viewerDidAuthor: true }];
+        data.repository.pullRequest.reviewThreads.nodes = [
+          { isResolved: false, comments: { totalCount: 1, nodes } },
+        ];
+      }
+      return answer;
+    }
+    if (command === "uv") {
+      const type = args.includes("ANR") ? "ANR" : "CRASH";
+      const issue = args.find((arg) => arg.startsWith("--issue="))?.slice(8);
+      return issue
+        ? { type, issue, reports: [{ frames: ["Main"] }] }
+        : { type, issues: [{ id: type }] };
+    }
+    const [what, how] = args;
+    if (what === "workspaces") return { data: [workspace] };
+    if (what === "users") return { data: { gid: "9" } };
+    if (what === "typeahead") return { data: [project] };
+    const one = what === "projects" ? project : task;
+    return { data: how === "get" ? { ...one, workspace } : [one] };
+  };
+}
+
+// The name of a command, such as "gh Pulls" or "asana-agent tasks list".
+const commandName = (command: string, args: string[]) =>
+  [
+    command.split("/").at(-1),
+    ...(command === "uv"
+      ? [args[args.indexOf("--type") + 1], args.at(-1)!.split("=")[0]]
+      : [questionOf(args) ?? args.slice(0, 2)].flat()),
+  ].join(" ");
+
+// What each route is asked. The key is the one of an agent, or the cookie of a device.
+type Asked = [route: string, path: string, headers?: Record<string, string>];
+
+type Scene = { w: Pick<Work, "dbPath" | "services" | "state">; asked: Asked[] };
+
+const bearer = (key: string) => ({ authorization: "Bearer " + key });
+
+const everything: Asked = ["/api/snapshot", "/api/snapshot"];
+
+// A task in its final check, in a repository that also has tasks in Asana and an app.
+async function inFinalCheck(t: TestContext): Promise<Scene> {
+  const w = await checking(t);
+  const at = new Date().toISOString();
+  const { requestId, taskId } = w.request;
+  const { headRefOid, url } = w.state.pull!;
+  const image = crypto.randomUUID();
+  const images = openScreenshots(w.dbPath);
+  const after = { src: "/api/screenshots/" + image, width: 4, height: 3 };
+  images.save(
+    {
+      ...{ requestId, version: "1" },
+      record: {
+        ...{ url, commit: headRefOid!, outdated: false, takenAt: at },
+        pairs: [{ title: "Home", size: "wide", after }],
+      },
+    },
+    new Map([[image, { type: "image/png", content: png() }]]),
+  );
+  images.close();
+  const app = "com.example.app";
+  const [other] = link(w.dbPath, [
+    withServices(
+      {
+        ...{ name: "Tasks", repository: "example/app", sourceId: w.root },
+        ...{ workspaceId: join(w.trees, requestId), workspaceName: "New" },
+        tasks: { tracker: "asana", kind: "project", id: "70" },
+      },
+      { crashes: { app } },
+    ),
+  ]);
+  const devices = openDevices(w.dbPath);
+  const token = devices.pair(devices.offer().key, "Phone");
+  devices.close();
+  // Git in memory does not know which lines a change takes away.
+  const landed = memory.commitOn(w.root, "origin/main", "Add the tabs (#3)");
+  memory.setRef(w.root, "refs/remotes/origin/main", landed);
+  w.services.git = {
+    ...w.services.git,
+    replacedIn: async () => new Map([["tabs.ts", ["1,1"]]]),
+    blame: async () => [landed],
+  };
+  // Each agent wrote one message.
+  const home = recordHome();
+  w.services.records = openRecords(home.home);
+  for (const { id } of w.state.agents)
+    home.add(home.claude(id), claudeLine({ output: 9 }));
+  w.services.orchestrators.find((o) => o.id === w.tool)!.records = async (
+    ids,
+  ) => ids.map((id) => ({ agentId: id, provider: "claude", sessions: [id] }));
+  w.state.quotas.paseo = [
+    {
+      ...{ provider: "codex", account: "codex", at },
+      windows: [{ kind: "week", used: 5 }],
+    },
+  ];
+  const agent = w.agent(requestId);
+  w.state.answers[agent] = "Done.";
+  const key = bearer(keyOf(checkers(w)[0].prompt));
+  const task = encodeURIComponent(taskId!);
+  const root = encodeURIComponent(w.root);
+  const [mine, theirs] = [w.project, other].map((p) => "/api/projects/" + p.id);
+  const about = "project=" + w.project.id;
+  const tool = "orchestrator=paseo&provider=codex";
+  return {
+    w,
+    asked: [
+      // First, because it only shows what the others noted.
+      ["/api/results", "/api/results?" + about],
+      ["/api/accounts", `/api/accounts?${tool}&run=${task}`],
+      ["/api/answer", "/api/answer?id=" + agent],
+      ["/api/asana-projects", "/api/asana-projects?q=Tasks"],
+      ["/api/changes", "/api/changes?id=" + agent],
+      ["/api/check", "/api/check", key],
+      ["/api/check/screenshots/:id", "/api/check/screenshots/" + image, key],
+      ["/api/costs/project", "/api/costs/project?" + about],
+      ["/api/costs/task", `/api/costs/task?${about}&task=${task}`],
+      ["/api/devices", "/api/devices"],
+      ["/api/folder", "/api/folder?path=" + root],
+      ["/api/folder/commenter", "/api/folder/commenter?path=" + root],
+      ["/api/folders", "/api/folders"],
+      ["/api/merge", "/api/merge?url=" + encodeURIComponent(url)],
+      ["/api/models", "/api/models?" + tool],
+      [
+        "/api/notifications",
+        "/api/notifications",
+        { cookie: "__Host-ducky=" + token, host: new URL(phone).host },
+      ],
+      ["/api/projects/:id", mine],
+      ["/api/projects/:id", theirs],
+      ["/api/projects/:id/author", mine + "/author?pr=7"],
+      ["/api/projects/:id/commenter", mine + "/commenter"],
+      ["/api/projects/:id/merged", mine + "/merged"],
+      ["/api/projects/:id/start", mine + "/start"],
+      ["/api/projects/:id/tasks/:task", `${mine}/tasks/${task}`],
+      ["/api/projects/:id/tasks/:task", theirs + "/tasks/42"],
+      [
+        "/api/projects/:id/worktree",
+        mine + "/worktree?pr=7&orchestrator=paseo",
+      ],
+      ["/api/projects/:id/worktrees", mine + "/worktrees"],
+      ["/api/quotas", "/api/quotas"],
+      ["/api/results/suspects", `/api/results/suspects?${about}&pull=7`],
+      ["/api/screenshots/:id", "/api/screenshots/" + image],
+      everything,
+      ["/api/trace", "/api/trace?id=CRASH&app=" + app],
+      ["/api/update", "/api/update"],
+      ["/api/worktrees", "/api/worktrees"],
+      ["/api/worktrees/check", "/api/worktrees/check"],
+      ["/api/worktrees/run", "/api/worktrees/run"],
+      ["/api/worktrees/sizes", "/api/worktrees/sizes"],
+    ],
+  };
+}
+
+// The Chief of Staff leads a plan, and looks at a blocked agent.
+async function inPlan(t: TestContext): Promise<Scene> {
+  const { key, w } = await looking(t);
+  const [{ id }] = (await w.read()).roadmaps!;
+  return {
+    w,
+    asked: [
+      ["/api/blocked", "/api/blocked", bearer(keyOf(looks(w)[0].prompt))],
+      ["/api/lead", "/api/lead", bearer(key)],
+      ["/api/roadmaps/:id/prompts", `/api/roadmaps/${id}/prompts`],
+      everything,
+    ],
+  };
+}
+
+// A design waits for the owner.
+async function inDesign(t: TestContext): Promise<Scene> {
+  const s = await studio(t);
+  await s.designed();
+  const path = "/api/designs/" + s.ids.design;
+  return { w: s, asked: [["/api/designs/:id", path], everything] };
+}
+
+// An agent learns from the reviews.
+async function inLesson(t: TestContext): Promise<Scene> {
+  const w = await workflows(t);
+  const mergedAt = new Date().toISOString();
+  w.services.readMergedTimes = async () =>
+    [200, 201, 202].map((number) => ({ number, mergedAt }));
+  w.services.readFindings = async () => ({
+    head: "",
+    threads: [thread(1, { at: mergedAt, resolved: true, fix: "a".repeat(7) })],
+  });
+  const teacher: Bot = {
+    ...{ ...w.bots[0], id: uuid(40), name: "Mole", kind: "assistant" },
+  };
+  for (const [path, body] of [
+    ["bots", { type: "save", bots: [teacher] }],
+    ["lessons", { type: "learn", projectId: w.project.id }],
+  ] as const) {
+    const answer = await w.post(path, body);
+    assert.equal(answer.status, 200, JSON.stringify(answer.body));
+  }
+  const [, key] = /Bearer ([\w-]{43})"/.exec(w.state.started.at(-1)!.prompt)!;
+  return {
+    w,
+    asked: [["/api/lesson", "/api/lesson", bearer(key)], everything],
+  };
+}
+
+// A reviewer reads the work before its pull request, and another one sent a finding.
+async function inLocalReview(t: TestContext): Promise<Scene> {
+  const l = await inReview(t, { settings: { review: [uuid(2), uuid(5)] } });
+  await l.reviews([found("The list is empty.")]);
+  const key = bearer(await l.reviewKey(1));
+  const path = `/api/workflows/${l.request.requestId}/findings`;
+  return {
+    w: l,
+    asked: [
+      ["/api/review", "/api/review", key],
+      ["/api/workflows/:id/findings", path],
+      everything,
+    ],
+  };
+}
+
+// The author fixes what a reviewer found there.
+async function inLocalFix(t: TestContext): Promise<Scene> {
+  const l = await inFix(t);
+  const key = bearer(l.fixKey());
+  return { w: l, asked: [["/api/fixes", "/api/fixes", key], everything] };
+}
+
+// Where an answer gives a reason.
+const says = /^(errors?|note|notRead|partial|problem|reason)$/;
+
+// Where an answer has a shorter list than before, or nothing in its place.
+function lost(before: unknown, after: unknown, at = ""): string[] {
+  if (Array.isArray(before)) {
+    if (!Array.isArray(after) || after.length < before.length) return [at];
+    return before.flatMap((part, i) => lost(part, after[i], at + "." + i));
+  }
+  if (!before || typeof before !== "object") return [];
+  if (!after || typeof after !== "object") return [at];
+  return Object.entries(before).flatMap(([key, part]) =>
+    says.test(key)
+      ? []
+      : lost(part, (after as Record<string, unknown>)[key], at + "." + key),
+  );
+}
+
+// What an answer says about what it lacks.
+const reasonsIn = (value: unknown, isReason = false): string[] =>
+  value && typeof value === "object"
+    ? Object.entries(value).flatMap(([key, part]) =>
+        reasonsIn(part, isReason || says.test(key)),
+      )
+    : isReason && value
+      ? [String(value)]
+      : [];
+
+const scenes = {
+  ...{ inFinalCheck, inPlan, inDesign, inLesson },
+  ...{ inLocalReview, inLocalFix },
+};
+
+test("An answer says why something is missing when a source, a tool or a store fails", async (t) => {
+  const asked = new Set<string>();
+  let routes: Route[] = [];
+  for (const [name, open] of Object.entries(scenes))
+    await t.test(name, async (t) => {
+      const scene = await open(t);
+      const { services } = scene.w;
+      const run = outside(scene.w);
+      // What was used, and the one that fails now.
+      const used = new Set<string>();
+      let down: string | undefined;
+      const use = (name: string) => {
+        used.add(name);
+        if (name === down) throw Error("private");
+      };
+      const { readMergeFacts, readPublished } = services;
+      const watched = (): Services => ({
+        ...services,
+        ...sourcesOf(async (command, args, heard) => {
+          use(commandName(command, args));
+          return run(command, args, heard);
+        }),
+        async readMergeFacts(...about) {
+          use("gh MergeFacts");
+          return readMergeFacts(...about);
+        },
+        async readPublished(...about) {
+          use("gh Published");
+          return readPublished(...about);
+        },
+        orchestrators: services.orchestrators.map(
+          (tool) =>
+            new Proxy(tool, {
+              get(_, key) {
+                const part: unknown = Reflect.get(tool, key);
+                if (typeof part !== "function") return part;
+                return async (...args: unknown[]) => {
+                  use(`${tool.id} ${String(key)}`);
+                  return part.apply(tool, args);
+                };
+              },
+            }),
+        ),
+      });
+      // Each one starts without what another one read.
+      async function start() {
+        const place = folder("outage");
+        cpSync(dirname(scene.w.dbPath), place, { recursive: true });
+        const dbPath = join(place, basename(scene.w.dbPath));
+        const ducky = createDucky({ ...watched(), dbPath }, phone);
+        const { local, remote } = ducky;
+        for (const server of [local, remote!]) {
+          server.listen(0, "127.0.0.1");
+          await once(server, "listening");
+        }
+        const get = async (path: string, headers = {}) => {
+          const server = "host" in headers ? remote! : local;
+          const { port } = server.address() as AddressInfo;
+          const sent = request({ port, host: "127.0.0.1", path, headers });
+          sent.end();
+          const [response] = (await once(sent, "response")) as [
+            IncomingMessage,
+          ];
+          const content = await buffer(response);
+          const type = response.headers["content-type"];
+          return {
+            status: response.statusCode!,
+            body: (type === "application/json"
+              ? JSON.parse(String(content))
+              : content.length) as unknown,
+          };
+        };
+        return {
+          ...{ dbPath, routes: ducky.routes, close: () => local.close() },
+          async read() {
+            const answers = [];
+            for (const [, path, headers] of scene.asked)
+              answers.push(await get(path, headers));
+            return answers;
+          },
+        };
+      }
+
+      const works = await start();
+      t.after(works.close);
+      const before = await works.read();
+      routes = works.routes;
+      for (const [i, [route]] of scene.asked.entries()) {
+        asked.add(route);
+        const { body, status } = before[i];
+        assert.equal(status, 200, `${route} ${JSON.stringify(body)}`);
+      }
+      const silent: string[] = [];
+      const compare = (name: string, after: typeof before) => {
+        for (const [i, { body, status }] of after.entries()) {
+          const known = new Set(reasonsIn(before[i].body));
+          const gone = lost(before[i].body, body);
+          if (status === 200 && !gone.length) continue;
+          if (!reasonsIn(body).some((reason) => !known.has(reason)))
+            silent.push(`${name} · ${scene.asked[i][1]} · ${gone.join(" ")}`);
+        }
+      };
+
+      for (const name of [...used]) {
+        down = name;
+        const ducky = await start();
+        compare(name, await ducky.read());
+        ducky.close();
+      }
+      down = undefined;
+      for (const file of [
+        works.dbPath,
+        works.dbPath.replace(".sqlite", "-screenshots.sqlite"),
+      ]) {
+        const db = new DatabaseSync(file);
+        const tables = db
+          .prepare(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'",
+          )
+          .all();
+        for (const { name } of tables) {
+          db.exec(`ALTER TABLE ${name} RENAME TO away`);
+          compare("table " + name, await works.read());
+          db.exec(`ALTER TABLE away RENAME TO ${name}`);
+        }
+        db.close();
+      }
+      assert.deepEqual(silent, []);
+    });
+  // A new route needs a line in a scene.
+  const reads = routes.filter((r) => r.method === "GET").map((r) => r.path);
+  assert.deepEqual([...asked].sort(), reads.sort());
 });

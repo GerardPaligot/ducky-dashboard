@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { text } from "./basics.ts";
 import { queue } from "./limits.ts";
+import { findingId } from "./local.ts";
 
 // What an agent learned from the comments of the reviewers, and what the owner decided.
 
@@ -8,8 +9,8 @@ const at = z.iso.datetime();
 
 const pullNumber = z.int().positive();
 
-// The first comment of a review thread.
-const commentId = z.int().positive();
+// The first comment of a review thread, or a finding of a review in Ducky.
+const commentId = z.union([z.int().positive(), findingId]);
 
 // How many rules the owner has to decide about at most.
 export const mostRules = 5;

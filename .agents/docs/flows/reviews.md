@@ -1,0 +1,55 @@
+# A review in Ducky
+
+A project can have its review on this Mac, before the pull request. The run is a normal [workflow](workflows.md), with the same `start`, gates, limits, queue, conflicts, final check and merge. Only the order of the steps changes, and the place of the findings. `shared/local.ts` has the words, the prompts and the summary, `shared/schema/local.ts` the shapes, `server/local.ts` the decisions and `server/reviews.ts` what the agents read and send.
+
+## The choice
+
+- `POST /api/workflows` with `place` saves where the bots of a checkout review, and if the pull request gets a summary. The table is `reviewPlaces`, because an older release refuses a workflow with another field. Without a row, `reviewPlaceOf` gives GitHub.
+- The choice of one task is `next.local`, the message that asks for the commit. Its presence is the choice. The server builds the steps again with it, so a later change of the project moves no task. A step of a [plan of the Chief of Staff](roadmaps.md) takes the choice of the project.
+- A [repair](health.md#the-repair) and the run that applies [rules](lessons.md) stay on GitHub, because their agent opens the pull request itself. So does a task without a reviewer.
+- `run.local` is on each run of this kind that the page gets, and on no other one. Ask it, never the setting.
+
+## The steps
+
+`followLocal` takes the place of `follow`. It has no side effect, and goes forward from the first step each time.
+
+1. `commit`: the author gets the message through [`publish`](publish.md). It pushes nothing. `readReady` takes the commit that the last line of its answer names, and only when the worktree is clean, at that commit and beyond the default branch.
+2. `review`: every reviewer starts at `run.local.commit`. `findSkippedHere` reads the changed files from Git. Only a row in `localReviews` says that a bot reviewed. A bot that ended without one failed, however its turn ended. **Resume** gives a new launch to each reviewer that did not send its review and whose agent does not work, also when a restore lost the record of its launch.
+3. `fix`: one message has all the findings without an answer. A bot that fixes them works only in the worktree of the author, which `findLocal` finds, because the branch can be in no second one. Without that worktree, `launch` starts nothing: the step waits if the worktree is busy or unreadable, and otherwise the owner is asked. `sends` stores each message before it goes out. A finding that comes later gets one more message. When an answer is missing, `unanswered` is true and the owner chooses `resend` or `anyway`. When nobody can fix them, `sends` is empty and only `anyway` is left. A message that could not start keeps the reason in `failed`, and Ducky does not try it again before the owner acts. A reason that can pass by itself is not kept.
+4. `open`: `reviewSummary` fills the blank of the approved prompt. It shortens the texts before it leaves a finding out. `reviewedIn` gives the same summary to **Open PR** once the review is over, whichever agent sends the work. The approved prompt says if there is one, and the setting of the project only where the owner opens the pull requests. After **Stop**, there is no summary, but the author still sends the commits of who fixed the findings. An open secret holds this step, and the button of the owner too. After a click on **Open PR**, `opening` is the turn of that agent, so the run waits for nobody until it ended.
+
+The owner can open the pull request earlier. Reviewers that share the worktree do not hold back **Open PR**, as long as the worktree is clean at the reviewed commit. The review then goes on in Ducky.
+
+`isBehind` waits until GitHub has the reviewed commit and those of the fixes. A rebase or a squash replaces them, so the owner can accept the last commit of the pull request: `anyway` with `head`. `accepted` keeps this one commit, apart from the consent about the missing answers, and another push asks again.
+
+`runOfPull` finds the run of a pull request by its address, for the prompt and for the key. Another review of it, also by hand or from another project of the same repository, then writes in Ducky. Before the author committed the work, such a review is refused.
+
+An open finding or an open secret also stops a [merge without a click](merge.md#without-a-click). `whyHeld` says why. A finding or an answer that is newer than the start of the last final check gives `again`, so another check reads it first. The gate just before the merge looks at this too.
+
+A reviewer that the owner starts later waits for whoever fixes the findings, and for an answer of the Chief of Staff to a blocked agent. It then reads what that left.
+
+## The findings
+
+- The snapshot has only counts. The page reads the texts with `GET /api/workflows/:id/findings` when the panel is open, and again when the counts change.
+- The ID of a finding is its launch and its place in the list, so a repeated request adds nothing.
+- An agent wrote each text. The page shows it as text, never as Markdown or HTML. In the pull request, it is inside a fence, so a name, a number or an address links to nothing and notifies nobody. About a secret, the summary gives no place, no text and no reason. In a prompt it is data.
+- Ducky refuses a text with a secret, a path of this Mac, or a title or link of a task in Asana. The name of a file is checked in the same way. Only the files that Git has at the reviewed commit, or that the change removed, can look like an ID or a secret.
+- The titles are those of the [lessons](lessons.md), from `server/titles.ts`. When Asana does not answer, the agent has to send the same again. A project without its tasks in Asana reads no list.
+- No text has a control character, a mark that turns its direction or another invisible one. An emoji can still join its parts.
+- The texts, the files and the reasons are removed `findingDays` after the end of the task. `runMoves` has this time, so a [restore](updates.md) takes the rows of each run that it takes. The type and the answer stay.
+- `secret` stays open after the fix until the owner sends `replaced`. The reviewer or the bot that fixes it can set it.
+
+## The keys
+
+- `launch` writes a new key in the prompt just before the start, as for a [final check](workflows.md#the-key-of-a-check). Only its hash is stored.
+- The key of a reviewer opens `/api/review`. The key of who fixes opens `/api/fixes`. Each works only on this Mac, for its own launch, while that agent works. The page token opens neither.
+- The key of a reviewer that is a step also needs the run at `review`. The one of a review that the owner started by hand works at any step. The key of who fixes works while its message is the last one, whatever the step is, because a later reviewer can start meanwhile. Neither works after the owner ended the workflow.
+- The first answer counts. The same one again is a success, and another one is refused.
+- **Known limit.** It is not a sandbox. The agent runs with the rights of the owner. Ducky gives it no way to comment on GitHub, and only its prompt forbids it to go around that.
+
+## What else reads them
+
+- The [final check](workflows.md#the-final-check) gets each finding with its answer.
+- The [results](results.md) and the [lessons](lessons.md) read them beside the comments of GitHub, once the pull request is known. The ID of a comment on GitHub is a number, and the one of a finding is a text.
+- A [blocked agent](unblock.md) of a plan can also be at `commit`, `review` or `fix`. `placeOf` needs to know if the run is in Ducky, because the step after `code` is another one.
+- An older release cannot read these runs, so the first one raises the format of the database to 19.

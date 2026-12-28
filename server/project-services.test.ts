@@ -6,6 +6,7 @@ import { type GlobalRequest } from "../shared/schema/runs.ts";
 import { type ServicesRequest } from "../shared/schema/services.ts";
 import { type OrchestratorId } from "../shared/schema/tools.ts";
 import { usesTool } from "../shared/services.ts";
+import { found, inReview, local } from "./local.fixture.ts";
 import {
   automatic,
   noteOf,
@@ -201,6 +202,48 @@ test("A workflow waits at its next review while its tasks are paused", async (t)
   await pause(w, "tasks", false);
   await w.observe();
   assert.equal(w.state.started.length, started + 1);
+});
+
+test("A pause of the code during a check starts no review in Ducky", async (t) => {
+  const w = await local(t);
+  await w.writes();
+  const tool = w.services.orchestrators.find((o) => o.id === "paseo")!;
+  const { answer } = tool;
+  // Ducky reads that the author committed the work just before it starts the reviewers.
+  tool.answer = async (id) => {
+    await pause(w, "code", true);
+    return answer(id);
+  };
+  const started = w.state.started.length;
+  await w.commits();
+  assert.equal(w.state.started.length, started);
+  assert.match(await noteOf(w), /Code is paused in this project/);
+  tool.answer = answer;
+  await pause(w, "code", false);
+  await w.observe();
+  assert.ok(w.state.started.length > started);
+});
+
+test("A reviewer in Ducky sends its review while the tasks are paused", async (t) => {
+  const w = await inReview(t);
+  w.sql("UPDATE projects SET taskSource='asana:project:7'");
+  await pause(w, "tasks", true);
+  const title = "Prepare the sample partner page";
+  const read = w.services.readProjectSources;
+  let known = false;
+  // Only the last answer is there, for who takes an older one.
+  w.services.readProjectSources = async (...given) => ({
+    ...(await read(...given)),
+    tasks:
+      known && given[4] ? [{ id: "1200000000000009", title, url: "" }] : [],
+    errors: given[4] ? {} : { asana: "Tasks are paused." },
+  });
+  const review = [found("The list is empty.")];
+  assert.equal((await w.sends(review)).status, 502);
+  known = true;
+  const told = await w.sends([found(`It is “${title}”.`)]);
+  assert.match(told.body.problems[0].problem, /the title of a task/);
+  assert.equal((await w.sends(review)).status, 200);
 });
 
 test("A pause is not a limit that a workflow went over", async (t) => {

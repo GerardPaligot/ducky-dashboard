@@ -69,6 +69,7 @@ test("A page that only asks starts a check 30 minutes after the last one began",
   // One that failed counts too, and leaves the list.
   await fail();
   assert.deepEqual(ids(), ["/a"]);
+  assert.equal(checks.known().problem, undefined);
   assert.equal(asked.length, 2);
   // Also one that a page waited for.
   clock.now = 50 * minutes;
@@ -78,6 +79,27 @@ test("A page that only asks starts a check 30 minutes after the last one began",
   clock.now = 79 * minutes;
   assert.deepEqual(ids(), ["/b"]);
   assert.equal(asked.length, 3);
+});
+
+test("Without a list, the answer says that the check failed, until one succeeds", async () => {
+  const { checks, answer, fail, ids } = start();
+  const problem = () => checks.known().problem;
+  assert.equal(problem(), undefined);
+  await fail();
+  assert.match(problem()!, /could not check the worktrees/);
+  checks.changed();
+  await answer(["/a", "/b"]);
+  assert.equal(problem(), undefined);
+  // The project that answers has none any more.
+  checks.changed();
+  await answer([], ["/a"]);
+  assert.deepEqual(ids(), ["/a"]);
+
+  // Its tool did not answer, which is not an empty list either.
+  const silent = start();
+  silent.checks.known();
+  await silent.answer([], ["/a"]);
+  assert.match(silent.checks.known().problem!, /could not check/);
 });
 
 test("Everything that asks shares the check that runs, and one more after a change", async () => {
@@ -131,7 +153,25 @@ test("An outage never replaces the last good list, and is not one itself", async
   checks.changed();
   await answer(["/a/poor", "/b/new"], ["/a"]);
   assert.deepEqual(ids(), ["/b/new", "/a"]);
+  assert.deepEqual(checks.known().list!.errors, []);
   assert.deepEqual(checks.sizes().sizes, { "/a": 5, "/b/new": 5 });
+});
+
+test("A project that is silent in the first good list is named once, until it answers", async () => {
+  const { checks, answer, ids } = start();
+  const missing = () =>
+    checks.known().list!.errors.map(({ sourceIds }) => sourceIds);
+  checks.known();
+  await answer(["/a", "/b/one", "/b/two"], ["/b"]);
+  assert.deepEqual(ids(), ["/a"]);
+  assert.deepEqual(missing(), [["/b"]]);
+  assert.match(
+    checks.known().list!.errors[0].reason,
+    /could not check all its worktrees/,
+  );
+  checks.changed();
+  await answer(["/a", "/b/one"]);
+  assert.deepEqual(missing(), []);
 });
 
 test("A worktree that was removed leaves the list at once", async () => {

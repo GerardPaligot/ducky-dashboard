@@ -93,6 +93,7 @@ async function world(
     tasks: Array.from({ length: 11 }, (_, i) => issue(i + 1)),
     // Set to make the reads of single tasks fail.
     tasksDown: false,
+    taskReads: 0,
     reading: undefined as (() => void) | undefined,
     // How many times the overview was read.
     overviews: 0,
@@ -190,6 +191,7 @@ async function world(
       return state.merge;
     },
     async readTaskDetail(id) {
+      state.taskReads++;
       if (state.tasksDown) throw Error("private");
       return state.tasks.find((task) => task.id === id)!;
     },
@@ -388,6 +390,34 @@ test("A plan that still waits keeps the shared result, and one that starts does 
   await w.observe();
   assert.equal(w.state.started.length, 1);
   assert.deepEqual(w.plans().list, []);
+});
+
+test("The task of a plan is read every five minutes while the agent before it works, and at once after it", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const w = await world(t);
+  const { state } = w;
+  await plan(w, w.approved());
+  const readsAfter = async (minutes: number) => {
+    t.mock.timers.tick(minutes * 60_000);
+    state.taskReads = 0;
+    await w.observe();
+    return state.taskReads;
+  };
+  state.tasksDown = true;
+  assert.equal(await readsAfter(0), 1);
+  // Its agent has a question, which is not its end.
+  state.agents[0].status = "waiting";
+  assert.equal(await readsAfter(4), 0);
+  assert.equal(await readsAfter(1), 1);
+  assert.deepEqual(only(w).state, {
+    kind: "waiting",
+    note: "Ducky cannot check GitHub.",
+  });
+  // The start does not wait for the next read.
+  state.tasksDown = false;
+  w.finish();
+  await w.observe();
+  assert.equal(state.started.length, 1);
 });
 
 test("A planned agent starts once with what was approved, after the agent before it", async (t) => {

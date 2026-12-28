@@ -70,6 +70,8 @@ export type InventoryAgent = Pick<
   path: string;
   cwd: string;
   reusable: boolean;
+  // Only the work of another agent in its folder keeps it from being reusable.
+  crowded?: true;
   // The title without a number that the tool may have cut in half.
   parsableTitle: string;
 };
@@ -476,13 +478,15 @@ export async function discover(
     sources.filter((s) => s.unread).map((s) => s.project.id),
   );
   const agents = answers.flatMap(({ tool, agents, old }) =>
-    agents.flatMap(({ path, ...agent }) => {
+    agents.flatMap(({ path, crowded, ...agent }) => {
       const workspace = workspaces.get(path);
       if (!workspace || !active.has(workspace.root)) return [];
+      const isKnown = !old && !unread.has(workspace.root);
       return [
         {
           ...agent,
-          reusable: agent.reusable && !old && !unread.has(workspace.root),
+          reusable: agent.reusable && isKnown,
+          ...(crowded && isKnown && { crowded }),
           sourceId: workspace.root,
           workspace: { id: path, name: workspace.name },
           orchestrator: tool.id,
@@ -521,7 +525,11 @@ export async function discover(
     sources,
     workspaces,
     working,
-    agents: agents.map((a) => ({ ...a, reusable: a.reusable && !busy(a) })),
+    agents: agents.map((a) =>
+      a.reusable && busy(a)
+        ? { ...a, reusable: false, crowded: true as const }
+        : a,
+    ),
     errors,
     // Why each of them did not answer.
     reasons,
@@ -595,7 +603,8 @@ export async function describeAgents(
   const refs = followed ?? checkouts[0].refs;
   const known = checkouts.flatMap(({ refs }) => [...refs.keys()]);
   const paths = await Promise.all(rows.map((a) => real(expandHome(a.cwd))));
-  return rows.map(({ sourceId: _, parsableTitle, reusable, ...agent }, i) => {
+  return rows.map((row, i) => {
+    const { sourceId: _, crowded: __, parsableTitle, reusable, ...agent } = row;
     const path = paths[i];
     const local = refs.has(path);
     // A Paseo agent can work outside its workspace, so only its folder counts.

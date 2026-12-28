@@ -12,15 +12,14 @@ import {
   type Verdict,
 } from "../shared/schema/checks.ts";
 import { importance } from "../shared/schema/results.ts";
-import {
-  type Screenshot,
-  type Screenshots,
-} from "../shared/schema/screenshots.ts";
+import { type Screenshot } from "../shared/schema/screenshots.ts";
 import { type Run } from "../shared/schema/workflows.ts";
+import { countFindings } from "../shared/local.ts";
 import { type CheckKey } from "./access.ts";
 import { type Context } from "./context.ts";
 import { stampOf } from "./findings.ts";
 import { hashOf, withoutAddresses } from "./leads.ts";
+import { describeFinding } from "./reviews.ts";
 import { ok, refuse, type Answer, type Picture } from "./route.ts";
 import { type Catalog } from "./orchestrators/index.ts";
 import { type Stores } from "./storage/index.ts";
@@ -182,12 +181,7 @@ function describeImages(
   url: string,
   head: string,
 ) {
-  let record: Screenshots | undefined;
-  try {
-    record = screenshots.of(url)?.record;
-  } catch {
-    // The check goes on without them.
-  }
+  const record = screenshots.of(url)?.record;
   if (!record?.pairs.length) return;
   const { commit, note, pairs } = record;
   const at = (image?: Screenshot) =>
@@ -239,6 +233,12 @@ export async function describeCheck(
   const findings = await ducky.resultEngine
     .toJudge(run, project, pr && stampOf(pr, work))
     .catch(() => undefined);
+  let images: ReturnType<typeof describeImages> | "unread";
+  try {
+    images = describeImages(ducky, url, check.head);
+  } catch {
+    images = "unread";
+  }
   // One that the owner started later can have read a newer commit.
   const [lastReview] = (run.next.review ?? [])
     .flatMap((r) => projects.assignment(r.requestId) ?? [])
@@ -250,6 +250,8 @@ export async function describeCheck(
       pr.unresolved === undefined &&
       "Ducky could not read which comments are open.",
     !findings && "Ducky could not list the findings. Answer without them.",
+    images === "unread" &&
+      "Ducky could not read the images of the test. Answer without them.",
   ].filter((text) => typeof text === "string");
   return ok(
     withoutAddresses({
@@ -278,7 +280,13 @@ export async function describeCheck(
           .map((c) => c.name),
         ...{ openComments: pr?.unresolved, conflicts: pr?.conflicts },
       },
-      screenshots: describeImages(ducky, url, check.head),
+      screenshots: images === "unread" ? undefined : images,
+      // Before GitHub had the work.
+      review: run.next.local && {
+        ...countFindings(ducky.local.findings(run.id)),
+        findings: ducky.local.findings(run.id).map(describeFinding),
+        notes: ducky.local.reviews(run.id).flatMap((r) => r.note ?? []),
+      },
       findings,
       reviewedCommit:
         lastReview?.revision ?? "No reviewer of the workflow read it.",

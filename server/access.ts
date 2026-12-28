@@ -18,7 +18,11 @@ export type Access =
   // Only the agent that learns from the reviews, on this Mac, in the same way.
   | { only: "lesson" }
   // Only the agent that looks at a blocked one, on this Mac, in the same way.
-  | { only: "block" };
+  | { only: "block" }
+  // Only a reviewer of a task that is reviewed in Ducky, on this Mac, in the same way.
+  | { only: "review" }
+  // Only who fixes the findings of that review, on this Mac, in the same way.
+  | { only: "fix" };
 
 // The project of the conversation that a key belongs to.
 export type Lead = { chatId: string; projectId: string };
@@ -29,8 +33,14 @@ export type CheckKey = { runId: string; requestId: string };
 // The blocked agent that a key belongs to.
 export type BlockKey = { runId: string; blockId: string };
 
+// The review that a key belongs to.
+export type ReviewKey = { runId: string; requestId: string };
+
+// The message about the findings of a review that a key belongs to.
+export type FixKey = { runId: string; send: string };
+
 // The accesses that a key opens.
-const byKey = ["lead", "check", "lesson", "block"];
+const byKey = ["lead", "check", "lesson", "block", "review", "fix"];
 
 // The __Host- prefix stops other sites on the same domain from setting it.
 const deviceCookie = "__Host-ducky";
@@ -61,6 +71,10 @@ export interface Gate {
   findLesson(key: string): string | undefined;
   // The blocked agent that this key can answer.
   findBlock(key: string): BlockKey | undefined;
+  // The review that this key can read about and send.
+  findReview(key: string): ReviewKey | undefined;
+  // The findings that this key can read and answer.
+  findFix(key: string): FixKey | undefined;
   routes: Route[];
 }
 
@@ -74,6 +88,8 @@ export interface Admitted {
   check?: CheckKey;
   lesson?: string;
   block?: BlockKey;
+  review?: ReviewKey;
+  fix?: FixKey;
   value: unknown;
 }
 
@@ -96,6 +112,8 @@ export async function admit(
     findCheck,
     findLesson,
     findBlock,
+    findReview,
+    findFix,
     routes,
   }: Gate,
 ): Promise<Admitted | Answer> {
@@ -135,8 +153,10 @@ export async function admit(
   const checks = access?.only === "check";
   const learns = access?.only === "lesson";
   const unblocks = access?.only === "block";
+  const reviews = access?.only === "review";
+  const fixes = access?.only === "fix";
   // Whatever else the request has, such as the page token.
-  if (key && !leads && !checks && !learns && !unblocks)
+  if (key && !byKey.includes(access?.only ?? ""))
     return refuse(
       403,
       findCheck(key)
@@ -145,7 +165,11 @@ export async function admit(
           ? "This key can only read the reviews and send proposals. Only the owner can do the rest, on the page."
           : findBlock(key)
             ? "This key can only read about its blocked agent and answer once. Only the owner can do the rest, on the page."
-            : "This key can only read its project and send a plan. Only the owner can do the rest, on the page.",
+            : findReview(key)
+              ? "This key can only read about its review and send it. Only the owner can do the rest, on the page."
+              : findFix(key)
+                ? "This key can only read its findings and answer them. Only the owner can do the rest, on the page."
+                : "This key can only read its project and send a plan. Only the owner can do the rest, on the page.",
     );
   const lead = leads && key ? findLead(key) : undefined;
   if (leads && !lead)
@@ -171,20 +195,27 @@ export async function admit(
       401,
       "This key is not valid any more. This look is over, so stop here.",
     );
+  const review = reviews && key ? findReview(key) : undefined;
+  if (reviews && !review)
+    return refuse(
+      401,
+      "This key is not valid any more. This review is over, so stop here.",
+    );
+  const fix = fixes && key ? findFix(key) : undefined;
+  if (fixes && !fix)
+    return refuse(
+      401,
+      "This key is not valid any more. These findings are not yours any more, so stop here.",
+    );
+  const allowed = { lead, check, lesson, block, review, fix };
   const exists =
     publicOrigin || !access || ["mac", ...byKey].includes(access.only);
   const { route, params = {} } = (exists && match) || {};
   if (req.method !== "GET" && !route) return refuse(405, "Method not allowed.");
   if (route?.method !== "POST")
-    return {
-      ...{ url, route, params, device, lead, check, lesson, block },
-      value: undefined,
-    };
+    return { ...{ url, route, params, device, ...allowed }, value: undefined };
   if (
-    !lead &&
-    !check &&
-    !lesson &&
-    !block &&
+    !Object.values(allowed).some(Boolean) &&
     (req.headers.origin !== origin ||
       (access?.only !== "newcomer" && req.headers["x-ducky-token"] !== csrf))
   )
@@ -201,7 +232,7 @@ export async function admit(
   }
   try {
     return {
-      ...{ url, route, params, device, lead, check, lesson, block },
+      ...{ url, route, params, device, ...allowed },
       value: JSON.parse(body),
     };
   } catch {

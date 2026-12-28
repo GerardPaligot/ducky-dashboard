@@ -10,6 +10,7 @@ import {
 import { documentationMethod, documentationPrompt } from "./documentation.ts";
 import { checkBlanks, checkMethod } from "./final.ts";
 import { acceptedIn, applies, applyMethod, lessonMethod } from "./lessons.ts";
+import { fixRules, reviewedHere, reviewRules } from "./local.ts";
 import { markerOf } from "./marker.ts";
 import { performanceMethod } from "./performance.ts";
 import { afterPush } from "./publish.ts";
@@ -74,12 +75,14 @@ function profilePrompt(
     comments,
   }: GlobalRequest & Pick<LaunchRequest, "comments">,
   description: string = profileOf(profile).description,
+  // Ducky takes the findings, so the others need not read them in the answer.
+  inDucky = false,
 ) {
   const skill = skills[profile];
   return [
     skill && (provider === "claude" ? "/" : "$") + "dstack:" + skill,
     description,
-    canPost(profile) && !comments && "Report findings locally.",
+    canPost(profile) && !comments && !inDucky && "Report findings locally.",
   ]
     .filter(Boolean)
     .join(" ");
@@ -435,6 +438,8 @@ export function launchPrompt(
   data: Snapshot,
   // Nobody knows yet if its worktree is new or shared, so the prompt covers both.
   undecided = false,
+  // The branch of the work, for a step of a review in Ducky before its pull request.
+  local?: string,
 ): string {
   const { taskId, prNumber, revision, instructions, worktreeId, comments } =
     request;
@@ -460,17 +465,27 @@ export function launchPrompt(
   const checks = request.profile === "final-checker";
   const looks = request.profile === "block-checker";
   const finishes = request.profile === "final-fixer" && pr;
+  // Another review of such a pull request also writes in Ducky.
+  const inDucky =
+    canPost(request.profile) &&
+    (local !== undefined || (!!pr && !!reviewedHere(pr.url, data)));
+  // The commit that is reviewed or fixed without a pull request.
+  const alone = local !== undefined && !prNumber && revision;
+  const answers = alone && !inDucky;
   const documents = request.profile === "docs-updater" && pr;
   // These start from the pull request, not from the default branch.
-  const fixes = feedback || conflicts || findings || finishes || documents;
-  const rules = conflicts
-    ? conflictPrompt(request, project?.repository, conflicts)
-    : finishes
-      ? finishPrompt(request, project?.repository, finishes)
-      : documents
-        ? documentationPrompt(request, project?.repository, documents)
-        : findings &&
-          findingsPrompt(request, project?.repository, pr!, findings.open);
+  const fixes =
+    feedback || conflicts || findings || finishes || documents || answers;
+  const rules = answers
+    ? fixRules(revision, local)
+    : conflicts
+      ? conflictPrompt(request, project?.repository, conflicts)
+      : finishes
+        ? finishPrompt(request, project?.repository, finishes)
+        : documents
+          ? documentationPrompt(request, project?.repository, documents)
+          : findings &&
+            findingsPrompt(request, project?.repository, pr!, findings.open);
   const task =
     taskId &&
     request.includeRelated !== false &&
@@ -486,18 +501,21 @@ export function launchPrompt(
       ? profilePrompt(request, "Review the change in this pull request.")
       : profilePrompt(
           request,
-          repair
-            ? repairs
-            : learned
-              ? applies
-              : writing
-                ? writesDesign
-                : challenge
-                  ? challengesDesign
-                  : undefined,
+          answers
+            ? "Check the findings of the review, fix the valid ones and verify."
+            : repair
+              ? repairs
+              : learned
+                ? applies
+                : writing
+                  ? writesDesign
+                  : challenge
+                    ? challengesDesign
+                    : undefined,
+          inDucky,
         ),
     taskId &&
-      (writing || challenge || finishes || checks || looks
+      (writing || challenge || finishes || checks || looks || alone
         ? readTask(taskId)
         : taskInstruction(taskId)),
     worktreeId && `This worktree is shared with other agents. ${onBranch}`,
@@ -509,8 +527,8 @@ export function launchPrompt(
       !looks &&
       [
         `This worktree is ${worktreeBlank}.`,
-        `- If it is shared, other agents can work in it too. ${onBranch} ${staysOut(request.profile)}`,
-        `- If it is new, it starts at origin/HEAD of ${project?.repository}. Check out the PR head detached before working.`,
+        `- If it is shared, other agents can work in it too. ${alone ? `It is on the branch of the work. Check that it is at ${revision}, and that nothing is uncommitted. Stop otherwise.` : onBranch} ${staysOut(request.profile)}`,
+        `- If it is new, it starts at origin/HEAD of ${project?.repository}. Check out ${alone ? revision : "the PR head"} detached before working.`,
       ].join("\n"),
     !undecided &&
       !worktreeId &&
@@ -518,7 +536,7 @@ export function launchPrompt(
       !fixes &&
       !looks &&
       (!design || writing) &&
-      `This isolated worktree starts at origin/HEAD of ${project?.repository}.`,
+      `This isolated worktree starts at origin/HEAD of ${project?.repository}.${alone ? ` Check out ${revision} detached before working.` : ""}`,
     request.existingAgentId &&
       !fixes &&
       `Use a new clean isolated worktree from origin/HEAD of ${project?.repository}. Leave existing work untouched.${testsProduct(request.profile) ? " Your images still go in the worktree where you started." : ""}`,
@@ -571,9 +589,12 @@ export function launchPrompt(
                 request,
                 project?.repository,
                 base && "origin/" + base,
+                local !== undefined,
               ),
-            comments &&
-              commentRules(comments.account, project?.repository, request),
+            inDucky
+              ? reviewRules(request)
+              : comments &&
+                commentRules(comments.account, project?.repository, request),
             interrogate &&
               [
                 `Fetch the base of the pull request, ${base ? "origin/" + base : "its base branch"}. Limit the review to the change from their merge base to the revision above.`,

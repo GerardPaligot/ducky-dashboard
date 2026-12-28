@@ -130,7 +130,7 @@ test("The key opens nothing but its check", async (t) => {
     );
     assert.equal(
       status,
-      ["/api/blocked", "/api/lead", "/api/lesson"].includes(path) ? 401 : 403,
+      /^\/api\/(blocked|fixes|lead|lesson|review)$/.test(path) ? 401 : 403,
       method + " " + path,
     );
   }

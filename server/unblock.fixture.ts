@@ -45,14 +45,21 @@ export async function planned(
   t: TestContext,
   {
     by = "lead",
+    prepare,
     settings,
-  }: { by?: "you" | "lead"; settings?: Partial<Workflow> } = {},
+  }: {
+    by?: "you" | "lead";
+    // Runs before the plan.
+    prepare?: (w: World) => unknown;
+    settings?: Partial<Workflow>;
+  } = {},
 ) {
   const l = await leadWorld(t, {
     ...{ openPR: true, review: undefined },
     ...settings,
   });
   if (by === "lead") await setAnswerer(l.w, by);
+  await prepare?.(l.w);
   await l.run([step(1, { direction: "Keep the change small." })]);
   const { launchId } = await l.step(1);
   const { w } = l;

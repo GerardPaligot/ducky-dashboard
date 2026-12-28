@@ -286,6 +286,22 @@ export function createGit(patience = 1) {
       fields(
         await line(cwd, "ls-tree", "-z", "--full-tree", "--name-only", at),
       ),
+    // Those of these paths that are files of a commit.
+    async filesAt(cwd: string, commit: string, paths: string[]) {
+      if (!paths.length) return [];
+      const found = await line(
+        cwd,
+        ...["--literal-pathspecs", "ls-tree", "-z", "--full-tree", commit],
+        ...["--", ...paths],
+      );
+      return fields(found).flatMap((row) => {
+        const [about, path] = row.split("\t");
+        // Git shows what a folder has for a path that ends with a slash.
+        return about.split(" ")[1] !== "tree" && paths.includes(path)
+          ? path
+          : [];
+      });
+    },
     // Whether a rule ignores this path, also when a commit has it.
     isIgnored: (cwd: string, path: string) =>
       line(cwd, "check-ignore", "-q", "--no-index", path).then(
@@ -410,13 +426,15 @@ export function createGit(patience = 1) {
           ...["diff", ...plainDiff, "--name-only", "-z", commit, "--"],
         ),
       ),
-    // `status` is a letter, such as "A" for a new file.
-    async statusSince(cwd: string, commit: string) {
+    // `status` is a letter, such as "A" for a new file. With `to`, up to that commit,
+    // whatever the files of the checkout are.
+    async statusSince(cwd: string, commit: string, to?: string) {
       const found = fields(
         await ask(
           cwd,
           forChanges,
-          ...["diff", ...plainDiff, "--name-status", "-z", commit, "--"],
+          ...["diff", ...plainDiff, "--name-status", "-z", commit],
+          ...(to ? [to, "--"] : ["--"]),
         ),
       );
       const files: { status: string; path: string }[] = [];
@@ -424,14 +442,16 @@ export function createGit(patience = 1) {
         files.push({ status: found[i], path: found[i + 1] });
       return files;
     },
-    // The changed lines of each file. Without numbers for one that is not text.
-    linesSince: async (cwd: string, commit: string) =>
+    // The changed lines of each file, in the same way. Without numbers for one that is not
+    // text.
+    linesSince: async (cwd: string, commit: string, to?: string) =>
       new Map(
         fields(
           await ask(
             cwd,
             forChanges,
-            ...["diff", ...plainDiff, "--numstat", "-z", commit, "--"],
+            ...["diff", ...plainDiff, "--numstat", "-z", commit],
+            ...(to ? [to, "--"] : ["--"]),
           ),
         ).map((row): [string, { added?: number; removed?: number }] => {
           const [added, removed, ...path] = row.split("\t");

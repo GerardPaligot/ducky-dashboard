@@ -1,9 +1,12 @@
 import "../testing/setup.ts";
-import { world, type World } from "./workflows.fixture.ts";
+import { memory } from "./repositories.fixture.ts";
+import { after, leadWorld, step } from "./roadmaps.fixture.ts";
+import { looking } from "./unblock.fixture.ts";
+import { uuid, world, type World } from "./workflows.fixture.ts";
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import { type NotificationChoices } from "../shared/schema/notifications.ts";
 import { backUp, restore } from "./storage/backups.ts";
 import { openDevices } from "./storage/devices.ts";
@@ -119,3 +122,177 @@ test("A failed update says that the starts are paused, and adds the other news t
     Array(2).fill("The previous version is live again."),
   );
 });
+
+test("A click during a check gives the next part a new list of the agents", async (t) => {
+  const { run, w } = await leadWorld(t);
+  await run([step(1)]);
+  await w.plan("before", {
+    ...w.approved({ taskId: "example/app#3" }),
+    workflow: undefined,
+  });
+  const started = w.state.started.length;
+  const [paseo] = w.services.orchestrators;
+  const { inventory } = paseo;
+  // The plan of the lead lists the agents first.
+  paseo.inventory = async (...given) => {
+    paseo.inventory = inventory;
+    const found = await inventory(...given);
+    w.set("before", { status: "done" });
+    await w.post("plans", { type: "pause", paused: false });
+    return found;
+  };
+  await w.observe();
+  assert.equal(w.state.started.length, started + 1);
+});
+
+// What Ducky asks from now on. `listed` is what it asks Git for each list of the agents.
+async function watched(w: World) {
+  const { services } = w;
+  const asked: string[] = [];
+  const watch = (on: object, name: string, as = name) => {
+    const read = Reflect.get(on, name) as (...given: unknown[]) => unknown;
+    Reflect.set(on, name, (...given: unknown[]) => {
+      asked.push(as);
+      return read(...given);
+    });
+  };
+  for (const [name, read] of Object.entries(services))
+    if (/^(check|read)/.test(name) && typeof read === "function")
+      watch(services, name);
+  for (const tool of services.orchestrators)
+    watch(tool, "inventory", tool.id + " agents");
+  // As on the Mac of the owner, where a page that is open made the list just before.
+  services.shared = true;
+  await w.restart();
+  const listed = ["defaultBranch", "originUrl", "sharedFolder", "worktrees"];
+  return async (during: () => Promise<unknown>) => {
+    await w.get("snapshot?now");
+    asked.length = 0;
+    memory.asked();
+    await during();
+    const git = memory.asked().map(({ name }) => name);
+    return {
+      lists: asked.filter((name) => name.endsWith(" agents")).sort(),
+      others: [
+        ...new Set([
+          ...asked.filter((name) => !name.endsWith(" agents")),
+          ...git.filter((name) => !listed.includes(name)),
+        ]),
+      ].sort(),
+    };
+  };
+}
+
+const waiting: Record<
+  string,
+  {
+    start: (t: TestContext) => Promise<World>;
+    // What only another question can tell, such as a merge on GitHub.
+    asks?: string[];
+    // What Ducky reads again after some minutes.
+    reads?: string;
+  }
+> = {
+  "a plan": {
+    async start(t) {
+      const w = await world(t);
+      await w.plan("before");
+      return w;
+    },
+    reads: "readTaskDetail",
+  },
+  "a plan for a pull request": {
+    async start(t) {
+      const w = await world(t);
+      const author = await w.launch({ ...w.approved(), workflow: undefined });
+      w.write(author);
+      w.openPull(author);
+      w.state.listed = true;
+      await w.plan("before", {
+        ...w.approved({
+          ...{ profile: "reviewer", taskId: undefined, prNumber: 7 },
+          revision: w.state.pull!.headRefOid,
+          bot: { id: uuid(2), instructions: "Be brief." },
+        }),
+        workflow: undefined,
+      });
+      return w;
+    },
+    reads: "readOpenPR",
+  },
+  "a proposal": {
+    async start(t) {
+      const l = await leadWorld(t);
+      const { services, state } = l.w;
+      const { readTaskDetail } = services;
+      services.readTaskDetail = async (...given) => {
+        if (state.githubDown) throw Error("private");
+        return readTaskDetail(...given);
+      };
+      await l.propose([step(1), step(2, { after: after("step-1") })]);
+      return l.w;
+    },
+    reads: "readTaskDetail",
+  },
+  "an approved plan": {
+    async start(t) {
+      const l = await leadWorld(t);
+      await l.run([step(1), step(2, { after: after("step-1") })]);
+      return l.w;
+    },
+  },
+  "a workflow": {
+    async start(t) {
+      const w = await world(t);
+      await w.launch();
+      return w;
+    },
+  },
+  "a workflow in review": {
+    async start(t) {
+      const w = await world(t);
+      await w.reviewing();
+      return w;
+    },
+    asks: ["branchesOf", "readOpenPR"],
+  },
+  "a blocked agent": {
+    start: async (t) => (await looking(t)).w,
+    asks: ["branchesOf", "readOutcomes"],
+  },
+};
+
+for (const [name, { start, asks = [], reads }] of Object.entries(waiting))
+  test(`The second check asks nothing again for ${name} when nothing changed`, async (t) => {
+    const w = await start(t);
+    const { state } = w;
+    const asked = await watched(w);
+    const failures: Record<string, () => () => void> = {
+      nothing: () => () => {},
+      GitHub() {
+        state.githubDown = true;
+        return () => (state.githubDown = false);
+      },
+      Git: () => memory.fail("slow"),
+      "a tool"() {
+        state.down = ["paseo"];
+        return () => (state.down = []);
+      },
+    };
+    for (const [failed, fail] of Object.entries(failures)) {
+      const repair = fail();
+      // Long enough for what Ducky only reads from time to time.
+      w.pass(6);
+      const first = await asked(w.observe);
+      if (reads && ["nothing", "GitHub"].includes(failed))
+        assert.ok(first.others.includes(reads), failed);
+      // The plan of a lead sees what its workflow says one check later.
+      await w.observe();
+      w.pass(1);
+      const { lists, others } = await asked(w.observe);
+      assert.deepEqual(lists, [...new Set(lists)], failed);
+      const more = others.filter((question) => !asks.includes(question));
+      assert.deepEqual(more, [], failed);
+      repair();
+    }
+  });

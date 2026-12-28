@@ -21,6 +21,7 @@ import { type Git } from "./git.ts";
 import { NotStarted, real, type Catalog } from "./orchestrators/index.ts";
 import { type Projects, type Services } from "./services.ts";
 import { byKey, inBatches, type Late } from "./sources/cache.ts";
+import { type ReviewedIn } from "./reviews.ts";
 import { alone, busy } from "./worktrees.ts";
 
 const settled = (agent: Agent) =>
@@ -57,6 +58,8 @@ function whyBlocked(
   catalog: Catalog,
   assignments: Assignment[],
   publications: Publication[],
+  // The agents that only read there.
+  readers?: Set<string>,
 ) {
   const tool = orchestratorNames[agent.orchestrator];
   const last =
@@ -71,8 +74,11 @@ function whyBlocked(
     return last.status === "uncertain"
       ? `The last message was not confirmed. Check the agent in ${tool}.`
       : unread;
-  if (busy(catalog, path, assignments, publications)) return occupied;
-  if (!agent.reusable || !id.safeParse(agent.id).success)
+  if (busy(catalog, path, assignments, publications, readers)) return occupied;
+  // The readers do not keep it from getting a message.
+  const crowded =
+    readers && catalog.agents.find((a) => a.id === agent.id)?.crowded;
+  if ((!agent.reusable && !crowded) || !id.safeParse(agent.id).success)
     return agent.orchestrator === "orca"
       ? "Orca sends messages to chat agents only."
       : `${tool} cannot send a message to this agent.`;
@@ -148,9 +154,15 @@ export async function readWork(
   catalog: Catalog,
   rows: Agent[],
   workTaskOf: (agent: Agent) => string | undefined,
-  // For a request that is about to be sent. It must not block itself.
-  sending?: { requestId: string },
-  late?: Late,
+  reviewedIn: ReturnType<ReviewedIn>,
+  {
+    late,
+    sending,
+  }: {
+    late?: Late;
+    // For a request that is about to be sent. It must not block itself.
+    sending?: { requestId: string };
+  },
 ) {
   const { git } = services;
   const examiner = examinerOf(git);
@@ -216,7 +228,10 @@ export async function readWork(
         for (const agent of agents) sent.add(agent.id);
         return;
       }
-      const agent = ownerOf(agents, assignments);
+      const here = reviewedIn(sourceId, branch);
+      const agent =
+        agents.find((a) => a.id === here?.author) ??
+        ownerOf(agents, assignments);
       if (!agent) return;
       const files = await examiner
         .files(place, rows, { branch, base })
@@ -230,12 +245,19 @@ export async function readWork(
         files,
         prNumber: remote?.prNumber,
         taskId: workTaskOf(agent),
+        ...(here?.reviewed && { reviewed: here.reviewed }),
         draft: projects.prefersDraft(sourceId),
         blocked: seen.errors.length
           ? uncheckedTools(seen)
           : !remote
             ? unreadBranch
-            : whyBlocked(agent, path, catalog, assignments, publications),
+            : (whyBlocked(
+                ...([agent, path, catalog, assignments, publications] as const),
+                // The push changes nothing of what they read.
+                !changes && head === here?.readers?.commit
+                  ? here.readers.agents
+                  : undefined,
+              ) ?? here?.blocked),
       });
     },
   );
@@ -261,6 +283,7 @@ export async function publish(
     catalog: Catalog;
     rows: Agent[];
     workTaskOf: (agent: Agent) => string | undefined;
+    reviewedIn: ReturnType<ReviewedIn>;
   }>,
   value: unknown,
   // Only for a workflow, which sends it without a click, with the prompt that the owner
@@ -297,7 +320,7 @@ export async function publish(
     if (previous) return ok(previous);
   };
   const check = async () => {
-    const { catalog, rows, workTaskOf } = await read();
+    const { catalog, rows, workTaskOf, reviewedIn } = await read();
     const seen = seenAt(
       ...([projects, catalog] as const),
       catalog.agents.find((a) => a.id === agentId)?.sourceId,
@@ -330,7 +353,8 @@ export async function publish(
       catalog,
       rows.filter((a) => a.workspace?.id === path),
       workTaskOf,
-      { requestId },
+      reviewedIn,
+      { sending: { requestId } },
     );
     const unsent = work.unsent.get(agentId);
     if (!unsent)

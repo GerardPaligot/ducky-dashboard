@@ -1,12 +1,12 @@
 import { ok, type Routes } from "../route.ts";
 
-export const quotas: Routes = ({ quotaReader, quotas }) => [
+export const quotas: Routes = ({ quotaReader }) => [
   {
     method: "GET",
     path: "/api/quotas",
     async answer() {
       await quotaReader.refresh();
-      return ok(quotas.get());
+      return ok(quotaReader.show());
     },
   },
 ];

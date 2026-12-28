@@ -30,6 +30,7 @@ export function BlockedAgents({ run }: { run: ShownRun }) {
           block={block}
           open={block.id === now}
           stopped={run.state.kind === "stopped"}
+          inDucky={!!run.local}
         />
       ))}
     </section>
@@ -40,10 +41,13 @@ function Blocked({
   block,
   open,
   stopped,
+  inDucky,
 }: {
   block: Block;
   open: boolean;
   stopped: boolean;
+  // Whether the bots review this task in Ducky.
+  inDucky: boolean;
 }) {
   const { answer, at, events, said, step, why } = block;
   const { tone, label } = blockLabel(block, stopped);
@@ -52,7 +56,7 @@ function Blocked({
       <summary>
         <span className={tone}>{label}</span>
         <span className="muted">
-          {stepNames[placeOf(step)]} · {ago(answer?.at ?? at)}
+          {stepNames[placeOf(step, inDucky)]} · {ago(answer?.at ?? at)}
         </span>
       </summary>
       <p>{why}</p>

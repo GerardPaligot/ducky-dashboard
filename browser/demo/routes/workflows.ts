@@ -2,8 +2,18 @@ import { askingBlock } from "../../../shared/blocked.ts";
 import { lastCheck, mayMerge, mergingOf } from "../../../shared/final.ts";
 import { limitsOf, reviewersName } from "../../../shared/limits.ts";
 import {
+  countFindings,
+  reviewPlaceOf,
+  secretNote,
+} from "../../../shared/local.ts";
+import {
+  type LocalFinding,
+  type TaskReview,
+} from "../../../shared/schema/local.ts";
+import {
   author,
   type ProjectStart,
+  type ShownRun,
   type WorkflowRequest,
 } from "../../../shared/schema/workflows.ts";
 import {
@@ -19,6 +29,7 @@ import {
 } from "../../../shared/workflows.ts";
 import { withWorkflow } from "../../lib/work.ts";
 import { ago, commitId, repository } from "../data/basics.ts";
+import { link, pullFor, reviews } from "../data/reviews.ts";
 import { merged } from "../data/workflows.ts";
 import { Refusal, type Call, type Route } from "../route.ts";
 import { withEvent, withRun } from "../runs.ts";
@@ -60,6 +71,29 @@ function check(request: WorkflowRequest) {
         throw new Refusal(409, "This workflow changed. Check it again.");
       return;
     }
+    if (request.type === "resend" || request.type === "anyway") {
+      const { local, state } = run;
+      if (request.type === "anyway" && request.head) {
+        if (state.kind !== "waiting" || state.head !== request.head)
+          throw new Refusal(409, "This workflow changed. Check it again.");
+        return;
+      }
+      if (
+        !local?.unanswered ||
+        local.sends.at(-1) !== request.send ||
+        (request.type === "anyway" && local.secrets)
+      )
+        throw new Refusal(409, "This workflow changed. Check it again.");
+      return;
+    }
+    if (request.type === "replaced") {
+      const finding = reviews
+        .get(run.id)
+        ?.findings.find((f) => f.id === request.finding);
+      if (!finding?.secret || finding.replacedAt)
+        throw new Refusal(409, "This workflow changed. Check it again.");
+      return;
+    }
     if (request.type === "stop" ? !canStop(run) : run.state.kind === "waiting")
       throw new Refusal(409, "This workflow changed. Check it again.");
     return;
@@ -67,10 +101,12 @@ function check(request: WorkflowRequest) {
   const { workflow } = request;
   const { reviewers } = limitsOf(limits, workflow.sourceId);
   const chosen = workersAt("review", workflow).length;
+  const { places } = read().workflows ?? {};
+  const inDucky = reviewPlaceOf(places, workflow.sourceId).in === "ducky";
   if (chosen > reviewers)
     throw new Refusal(
       409,
-      `“${reviewersName}” is ${reviewers}. ${removeFirst(chosen, reviewers)}`,
+      `“${reviewersName}” is ${reviewers}. ${removeFirst(chosen, reviewers, inDucky)}`,
     );
   for (const { id } of triggers)
     for (const worker of workersAt(id, workflow)) {
@@ -80,7 +116,7 @@ function check(request: WorkflowRequest) {
           b.id === worker && !b.deleted && b.sourceId === workflow.sourceId,
       );
       const reason = bot
-        ? misfit(id, bot)
+        ? misfit(id, bot, inDucky)
         : "This bot is no longer in this project. Choose another one.";
       if (reason) throw new Refusal(409, reason);
     }
@@ -100,6 +136,81 @@ function checking(id: string) {
     !plans?.paused
     ? { run, sourceId }
     : undefined;
+}
+
+// Changes the findings of a task, and what its workflow says about them.
+function changeFindings(id: string, next: (f: LocalFinding) => LocalFinding) {
+  const known = reviews.get(id)!;
+  const findings = known.findings.map(next);
+  reviews.set(id, { ...known, findings });
+  change((old) =>
+    withRun(old, id, (r) => ({
+      ...r,
+      local: { ...r.local!, ...countFindings(findings) },
+    })),
+  );
+}
+
+// The workflow of a review in Ducky, while it can go on without the owner.
+function reviewedRun(id: string) {
+  const run = read().workflows?.runs.find((r) => r.id === id);
+  return run?.local && run.state.kind === "waiting" && !run.local.unanswered
+    ? { ...run, local: run.local }
+    : undefined;
+}
+
+// The author answers what it left out.
+function answerRest(id: string) {
+  if (!reviewedRun(id)) return;
+  const commit = commitId("ab69");
+  changeFindings(id, (f) =>
+    f.answer ? f : { ...f, answer: { kind: "fixed", at: ago(0), commit } },
+  );
+  change((old) =>
+    withRun(old, id, (r) => ({
+      ...r,
+      state: { kind: "waiting", step: "open" },
+    })),
+  );
+  setTimeout(openReviewed, soon, id);
+}
+
+// The author opens the pull request, unless a secret holds it.
+function openReviewed(id: string) {
+  const run = reviewedRun(id);
+  if (!run) return;
+  const { fixed, open } = run.local;
+  const result = { open, fixed: fixed > 0 || undefined };
+  const ready: Pick<ShownRun, "result" | "state"> = {
+    result,
+    state: { kind: "ready", at: ago(0), ...result },
+  };
+  if (run.pull) {
+    // The owner went on with the one that is open.
+    change((old) => withRun(old, id, (r) => ({ ...r, ...ready })));
+    return;
+  }
+  const note = secretNote(run.local);
+  if (note) {
+    change((old) =>
+      withRun(old, id, (r) => ({
+        ...r,
+        state: { kind: "waiting", step: "open", note, you: true },
+      })),
+    );
+    return;
+  }
+  const task = read().tasks.find((t) => t.id === run.taskId)!;
+  const others = read().prs.filter((p) => p.url === link(p.number));
+  const number = Math.max(...others.map((p) => p.number)) + 1;
+  const pr = pullFor(number, task);
+  change((old) => ({
+    ...withRun(old, id, (r) => ({
+      ...{ ...r, ...ready },
+      pull: { number, url: pr.url },
+    })),
+    prs: [pr, ...old.prs],
+  }));
 }
 
 // The author pushes what the owner asked for, which cancels the answer.
@@ -251,6 +362,15 @@ export const workflows: Route[] = [
     }),
   },
   {
+    method: "GET",
+    path: "/api/workflows/:id/findings",
+    answer({ params: { id } }): TaskReview {
+      if (!read().workflows?.runs.some((r) => r.id === id))
+        throw new Refusal(404, "This workflow is no longer available.");
+      return reviews.get(id) ?? { reviews: [], findings: [] };
+    },
+  },
+  {
     method: "POST",
     path: "/api/workflows",
     answer({ value }: Call<WorkflowRequest>) {
@@ -273,6 +393,24 @@ export const workflows: Route[] = [
           ),
         );
         setTimeout(endReview, soon, id, requestId);
+      }
+      if (value.type === "resend") setTimeout(answerRest, soon, value.id);
+      if (value.type === "anyway") setTimeout(openReviewed, soon, value.id);
+      if (value.type === "replaced") {
+        const { finding, id } = value;
+        changeFindings(id, (f) =>
+          f.id === finding ? { ...f, replacedAt: ago(0) } : f,
+        );
+        const run = reviewedRun(id);
+        if (run?.state.kind === "waiting" && run.state.step === "open") {
+          change((old) =>
+            withRun(old, id, (r) => ({
+              ...r,
+              state: { kind: "waiting", step: "open" },
+            })),
+          );
+          setTimeout(openReviewed, soon, id);
+        }
       }
       if (value.type === "answer") setTimeout(workAgain, soon, value.id);
       if (value.type === "reply") setTimeout(pushAgain, soon, value.id);

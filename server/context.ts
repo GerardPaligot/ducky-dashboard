@@ -16,6 +16,7 @@ import { createDesigns } from "./designs.ts";
 import { createLessons } from "./lessons.ts";
 import { createRoadmaps } from "./roadmaps.ts";
 import { findLead } from "./leads.ts";
+import { findFix, findReview, giveKey, reviewedIn } from "./reviews.ts";
 import { findCheck } from "./verdicts.ts";
 import {
   findLinked,
@@ -256,7 +257,7 @@ export function createContext(
       }),
     });
   };
-  const agents = createAgents(projects, chats.mark);
+  const agents = createAgents(projects, chats.mark, () => reviewedIn(stores));
   const overlaps = createOverlaps(services);
   const images = createScreenshots(services, stores);
   const designEngine = createDesigns(
@@ -342,6 +343,8 @@ export function createContext(
     }
     return view;
   }
+  const fillReview = (requestId: string, prompt: string, runId: string) =>
+    giveKey(stores, address(), requestId, prompt, runId);
   // The owner can start an agent in any tool, and its worktree must stay.
   const cleanup = { ...stores, ...agents, services, directory: everyTool };
   const worktreeCheck = createWorktreeCheck((sourceId) =>
@@ -370,6 +373,8 @@ export function createContext(
     directory,
     everyTool,
     followServices,
+    // One list for the parts of a check, until something changes.
+    listedOnce: () => share(directory, changes, { kept: true }).recent,
     view,
     planner: createPlanner(
       services,
@@ -383,7 +388,9 @@ export function createContext(
       agents.linkedAgents,
       directory,
       snapshots.projectSnapshot,
+      fillReview,
     ),
+    fillReview,
     costEngine,
     designEngine,
     images,
@@ -396,6 +403,8 @@ export function createContext(
     address,
     findBlock: (key: string) => findBlock(stores, key),
     findCheck: (key: string) => findCheck(stores, key),
+    findFix: (key: string) => findFix(stores, key),
+    findReview: (key: string) => findReview(stores, key),
     findLead: (key: string) => findLead(stores, chats.known(), key),
     findLesson: lessonEngine.find,
     // A linked project where an agent can start now, or what to answer without it.

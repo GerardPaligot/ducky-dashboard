@@ -11,6 +11,7 @@ import {
 } from "./checks.ts";
 import { nextSteps, reviewersOf } from "./launch.ts";
 import { queue } from "./limits.ts";
+import { findingId, localWork, reviewPlace, shownLocal } from "./local.ts";
 import { profiles } from "./profiles.ts";
 import { reviewRule, rule } from "./rules.ts";
 import { taskId } from "./tasks.ts";
@@ -47,7 +48,8 @@ export const workflow = z.strictObject({
 
 export type Workflow = z.infer<typeof workflow>;
 
-export const stepId = z.enum(["code", "open", ...triggerId.options]);
+// `commit` is only for a task that is reviewed in Ducky before its pull request.
+export const stepId = z.enum(["code", "commit", "open", ...triggerId.options]);
 
 export type StepId = z.infer<typeof stepId>;
 
@@ -79,6 +81,9 @@ export const runState = z.discriminatedUnion("kind", [
     // What Ducky found does not fit the link of its project, so nothing starts. It is
     // "missing" once that lasts, and then the owner has to look.
     project: z.enum(["checking", "missing"]).optional(),
+    // The last commit of an open pull request that misses a reviewed one. The owner can
+    // say that it is right.
+    head: commitId.optional(),
   }),
   z.object({
     kind: z.literal("ready"),
@@ -146,6 +151,8 @@ export const run = z.object({
   checks: z.array(check).optional(),
   // The times when its agent ended its turn and the Chief of Staff looked, the latest last.
   blocks: z.array(block).optional(),
+  // Only for a task that is reviewed in Ducky.
+  local: localWork.optional(),
   // The last commit of its pull request, and when Ducky first saw it. GitHub needs some
   // time to start its CI.
   seenHead: z.object({ commit: text, at: z.iso.datetime() }).optional(),
@@ -198,6 +205,8 @@ export const shownRun = run
     ...{ rules: true, skipped: true, late: true, restored: true },
   })
   .extend({
+    // Present when its bots review in Ducky, and its pull request opens after that.
+    local: shownLocal.optional(),
     // Who fixes its conflicts, and the launches that did or do it. Absent when nobody
     // does.
     conflicts: z
@@ -240,6 +249,8 @@ export const shownWorkflows = z.object({
   merging: z.array(merging).optional(),
   // The same for who answers a blocked agent.
   answering: z.array(answering).optional(),
+  // The same for where the bots review.
+  places: z.array(reviewPlace).optional(),
   // Only the checkouts with an answer.
   history: z.array(checkHistory).optional(),
 });
@@ -268,6 +279,8 @@ export const workflowRequest = z.discriminatedUnion("type", [
     ...answering.pick({ sourceId: true, by: true }).shape,
   }),
   z.strictObject({ type: z.literal("guard"), sourceId: resourceId, guarded }),
+  // Where the bots review. It changes nothing for a task that started.
+  z.strictObject({ type: z.literal("place"), ...reviewPlace.shape }),
   // When a reviewer reviews. Without `rule`, always.
   z.strictObject({
     type: z.literal("rule"),
@@ -299,6 +312,24 @@ export const workflowRequest = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("recheck"),
     ...{ id: z.uuid(), check: z.uuid() },
+  }),
+  // Sends the findings without an answer again. `send` is the last message that the page
+  // showed.
+  z.strictObject({
+    type: z.literal("resend"),
+    ...{ id: z.uuid(), send: z.uuid() },
+  }),
+  // Opens the pull request without the missing answers. Without `send`, nobody was asked for
+  // one. With `head`, goes on with that last commit of the pull request instead.
+  z.strictObject({
+    type: z.literal("anyway"),
+    ...{ id: z.uuid(), send: z.uuid().optional() },
+    head: commitId.optional(),
+  }),
+  // The owner replaced the secret that a finding is about.
+  z.strictObject({
+    type: z.literal("replaced"),
+    ...{ id: z.uuid(), finding: findingId },
   }),
 ]);
 

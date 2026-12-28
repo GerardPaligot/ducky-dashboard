@@ -18,7 +18,9 @@ import {
   launchName,
   launchPrompt,
   unreadCommenter,
+  worktreeReasons,
 } from "../shared/launch.ts";
+import { reviewedHere } from "../shared/local.ts";
 import { repairUses } from "../shared/health.ts";
 import { markerOf } from "../shared/marker.ts";
 import { linksTask } from "../shared/links.ts";
@@ -38,6 +40,7 @@ import {
 } from "../shared/schema/launch.ts";
 import { startsOnPull } from "../shared/schema/kinds.ts";
 import { type Lesson } from "../shared/schema/lessons.ts";
+import { type ReviewPlace } from "../shared/schema/local.ts";
 import { canPost, profileOf, profiles } from "../shared/schema/profiles.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type PR } from "../shared/schema/pulls.ts";
@@ -59,6 +62,7 @@ import { forkRefused, refusesFork, testsProduct } from "../shared/testing.ts";
 import {
   canFollow,
   canShare,
+  showRun,
   stepsAfter,
   workflowOf,
 } from "../shared/workflows.ts";
@@ -104,6 +108,7 @@ import {
   busy,
   findBlocked,
   findDesigned,
+  findLocal,
   findWorktree,
 } from "./worktrees.ts";
 
@@ -397,6 +402,11 @@ export type Planning = {
   // link it yet, and one from another branch is refused.
   workflow?: string;
   branch?: string;
+  // Only for a step of a workflow before its pull request: the branch of the work, the title
+  // of its task and the worktree of its author. The revision is a commit of that branch.
+  local?: { branch: string; title: string; place?: string };
+  // Completes the prompt of a review of the owner that writes in Ducky, for this task.
+  fillReview?: (requestId: string, prompt: string, runId: string) => string;
   // The commit of the base branch, for a fix of conflicts.
   baseRevision?: string;
   // The robot comments that its prompt names.
@@ -449,8 +459,10 @@ class NotShared extends NotStarted {
 }
 
 // The final check has none yet, because each start of it gets a new one.
-export const stepIds = ({ open, review, fix, conflicts }: NextSteps) => [
-  ...[open, ...(review ?? []), fix].flatMap((step) => step?.requestId ?? []),
+export const stepIds = ({ local, open, review, fix, conflicts }: NextSteps) => [
+  ...[local, open, ...(review ?? []), fix].flatMap(
+    (step) => step?.requestId ?? [],
+  ),
   ...(conflicts?.requestIds ?? []),
 ];
 
@@ -464,8 +476,10 @@ async function checkSteps(
   workflows: Workflows,
   project: DuckyProject,
   request: ApprovedLaunch,
+  // What the pull request says about a review in Ducky.
+  place: ReviewPlace,
 ): Promise<{ status: number; error: string } | undefined> {
-  const { open, review, fix, final, conflicts } = request.workflow!;
+  const { local, open, review, fix, final, conflicts } = request.workflow!;
   const refuse = (status: number, error: string) => ({ status, error });
   const base = await defaultBranch(services.git, project.sourceId);
   if (!base) return refuse(409, "Set origin/HEAD before launching a worktree.");
@@ -480,7 +494,13 @@ async function checkSteps(
   const expected = stepsAfter(request, {
     ...{ workflow, bots: bots.list(), project, comments },
     base: base.slice("origin/".length),
+    // A repair, and the rules of the project, have their pull request first.
+    local:
+      local && !request.repair && !request.lessons
+        ? { summary: place.summary }
+        : undefined,
     ids: {
+      commit: local?.requestId,
       open: open?.requestId ?? "",
       // The owner can leave some out for one task, but cannot add one.
       review: Object.fromEntries(
@@ -619,13 +639,19 @@ export async function launch(
   const paused = pausedReason(
     project,
     ...(taskId ? (["tasks"] as const) : []),
-    ...(prNumber || repair || learns || applied ? (["code"] as const) : []),
+    ...(prNumber || planning.local || repair || learns || applied
+      ? (["code"] as const)
+      : []),
   );
   if (paused) return error(502, paused);
   const undecided = applied && planning.gate?.();
   if (undecided) return error(409, undecided);
+  const { local } = planning;
+  // Who works on the branch of a task that has no pull request yet.
+  const fixesHere = !!local && profileOf(profile).edits;
   if (
     !prNumber &&
+    !local &&
     (revision || profiles.find((p) => p.id === profile)?.requiresPR)
   )
     return error(400, "Select a linked pull request.");
@@ -639,7 +665,7 @@ export async function launch(
       "Only a review of a pull request on a known revision can post comments.",
     );
   const { existingAgentId, worktreeId } = request;
-  const findings = profile === "findings-fixer";
+  const findings = profile === "findings-fixer" && !local;
   if (findings && (!existingAgentId || !revision || taskId))
     return error(
       400,
@@ -679,7 +705,10 @@ export async function launch(
       return error(409, "This launch ID was already used.");
     const refused =
       !planning.approvedSteps &&
-      (await checkSteps(services, projects, bots, workflows, project, request));
+      (await checkSteps(
+        ...([services, projects, bots, workflows, project, request] as const),
+        workflows.placeOf(project.sourceId),
+      ));
     if (refused) return error(refused.status, refused.error);
   }
   const { branch } = planning;
@@ -688,7 +717,9 @@ export async function launch(
   // owner to do it.
   const solving = (conflicts || checks || finishes) && !!planning.workflow;
   const stale =
-    solving || replies || (planning.workflow && canPost(profile)) ? 502 : 409;
+    solving || replies || local || (planning.workflow && canPost(profile))
+      ? 502
+      : 409;
   const isOurs = (found?: PR) =>
     found?.branch === branch && found?.isCrossRepository === false;
   let data: Pick<Snapshot, "tasks" | "prs" | "errors">;
@@ -708,6 +739,9 @@ export async function launch(
     // Its workflow knows the task, which can be completed since.
     data = { tasks: [], prs: [], errors: {} };
     title = blocked.title;
+  } else if (local) {
+    data = { tasks: [], prs: [], errors: {} };
+    title = local.title;
   } else if (repair) {
     broken = await readBroken(services, project.repository, repair);
     data = { tasks: [], prs: [], errors: {} };
@@ -785,7 +819,7 @@ export async function launch(
       "Refresh the project and check the pull request revision.",
     );
   if (
-    (profile === "review-fixer" || findings) &&
+    ((profile === "review-fixer" && !local) || findings) &&
     (!revision || !pr || !canFixFeedback(pr))
   )
     return error(
@@ -829,6 +863,30 @@ export async function launch(
   // The robot comments that the message names.
   let sent = checked && toSend(checked.found);
   const open = sent?.map((t) => t.id);
+  // A review that the owner starts writes where the others of its task did.
+  const here =
+    !planning.workflow && pr && canPost(profile)
+      ? reviewedHere(pr.url, {
+          workflows: {
+            saved: [],
+            runs: workflows
+              .runs()
+              .filter((r) => r.next.local)
+              .map((r) => showRun(r)),
+          },
+        })
+      : undefined;
+  if (here && (comments || !planning.fillReview))
+    return error(
+      409,
+      "The review of this task is in Ducky, so this one cannot write on GitHub. Refresh the page and start it again.",
+    );
+  // Without a commit there is no change to compare, so its findings would have no place.
+  if (here && !here.local?.commit)
+    return error(
+      409,
+      "The author of this work did not commit it for the review yet. Wait until its reviewers start, then start this one again.",
+    );
   const expected = launchPrompt(
     // The prompt says itself that this worktree has a design.
     inDesign ? { ...request, worktreeId: undefined } : request,
@@ -841,6 +899,7 @@ export async function launch(
       agents: [],
       issues: [],
       projects: [project],
+      ...(here && { workflows: { saved: [], runs: [here] } }),
     },
   );
   if (planning.workflow) {
@@ -952,6 +1011,29 @@ export async function launch(
       throw new NotStarted(checked.error, checked.status === 502);
     sent = toSend(checked.found);
   };
+  // Before a pull request, only Git and the tools say if somebody else works there.
+  const checkBranch = async (current: Catalog) => {
+    const { branch } = local!;
+    if (current.errors.length)
+      throw new NotStarted(
+        uncheckedTools(current, ", where an agent may work on this branch"),
+        true,
+      );
+    const agents = await describeAgents(current, project.sourceId);
+    if (
+      agents.some(
+        (a) => a.branch === branch && ["running", "waiting"].includes(a.status),
+      )
+    )
+      throw new NotStarted(
+        "Another agent works on the branch of this task.",
+        true,
+      );
+    const trees = await services.git.worktrees(project.sourceId);
+    const tree = trees.get(local!.place ?? "");
+    if (tree?.branch !== branch || tree.head !== revision)
+      throw new NotStarted("The branch of this task changed.", true);
+  };
   // Only the author gets the findings, and only once. A workflow sends it the conflicts
   // in the same way.
   const toAuthor = findings || (solving && !!existingAgentId);
@@ -965,6 +1047,10 @@ export async function launch(
     const now = findAgain(current);
     if ("status" in now)
       throw new NotStarted(now.body.error, now.status === 502);
+    if (local) {
+      if (fixesHere) await checkBranch(current);
+      return current;
+    }
     if (!toAuthor && !solving && profile !== "review-fixer") return current;
     const problem = sendProblem(pr!, {
       agents: current.agents,
@@ -1022,7 +1108,10 @@ export async function launch(
   const others = () =>
     projects.allAssignments().filter((a) => a.requestId !== requestId);
   // A reviewer of a workflow works in the worktree of the pull request if it can.
-  const share = !!planning.workflow && canShare(request);
+  // Who fixes the findings before the pull request can work nowhere else.
+  const share =
+    !!planning.workflow &&
+    (canShare(request) || (fixesHere && !existingAgentId));
   // The agents that review the same pull request for this workflow. One that ended, or
   // that got a message, can do other work now.
   const mates = () => {
@@ -1052,27 +1141,38 @@ export async function launch(
           others(),
           projects.publications(),
         )
-      : pr
-        ? findWorktree(
+      : local
+        ? findLocal(
             services.git,
             current,
             project.sourceId,
-            pr,
+            { ...local, commit: revision! },
             request.orchestrator,
             others(),
             projects.publications(),
-            share ? mates() : undefined,
+            fixesHere ? undefined : mates(),
           )
-        : findDesigned(
-            services.git,
-            current,
-            project.sourceId,
-            planning.design?.branchOf ?? requestId,
-            worktreeId,
-            request.orchestrator,
-            others(),
-            projects.publications(),
-          );
+        : pr
+          ? findWorktree(
+              services.git,
+              current,
+              project.sourceId,
+              pr,
+              request.orchestrator,
+              others(),
+              projects.publications(),
+              share ? mates() : undefined,
+            )
+          : findDesigned(
+              services.git,
+              current,
+              project.sourceId,
+              planning.design?.branchOf ?? requestId,
+              worktreeId,
+              request.orchestrator,
+              others(),
+              projects.publications(),
+            );
   // `place` is the worktree to share, and `apart` why a reviewer gets a new one instead.
   const begin = async (
     place = worktreeId,
@@ -1103,7 +1203,12 @@ export async function launch(
     }
     const current = await checkAuthor(listing);
     const design = reviewsArchitecture(profile)
-      ? giveDesign(services.git, { designs, projects }, project, pr!)
+      ? giveDesign(
+          services.git,
+          { designs, projects },
+          project,
+          pr ?? { ...local!, isCrossRepository: false },
+        )
       : undefined;
     const { file, opinion } = planning.design ?? {};
     // The owner saw the prompt with a design, so nothing else has the one without.
@@ -1129,7 +1234,10 @@ export async function launch(
         : undefined;
     const input = {
       ...request,
-      prompt: planning.fill?.(complete) ?? complete,
+      prompt:
+        planning.fill?.(complete) ??
+        (here && planning.fillReview!(requestId, complete, here.id)) ??
+        complete,
       account: account!,
       name: agentName({
         taskId: taskId ?? run?.taskId ?? linked?.id,
@@ -1201,7 +1309,11 @@ export async function launch(
         if (!now || "body" in now || now.updatedAt !== target.updatedAt)
           throw new NotStarted(
             "This agent or its checkout changed while the message waited. Ducky sent nothing.",
-            solving || replies || !now || ("body" in now && now.status === 502),
+            solving ||
+              replies ||
+              !!local ||
+              !now ||
+              ("body" in now && now.status === 502),
           );
         await checkAuthor();
         await checkPull();
@@ -1354,9 +1466,20 @@ export async function launch(
   const review = async () => {
     const current = await directory();
     const found = await findPlace(current);
-    if ("reason" in found) return begin(undefined, found.reason, current);
+    // Its branch can be in no second worktree.
+    const elsewhere = (reason: string, listing?: Catalog) => {
+      if (!fixesHere) return begin(undefined, reason, listing);
+      throw new NotStarted(
+        `Nothing was started. ${reason}`,
+        !!current.errors.length ||
+          [worktreeReasons.occupied, worktreeReasons.unreadable].includes(
+            reason,
+          ),
+      );
+    };
+    if ("reason" in found) return elsewhere(found.reason, current);
     return alone(found.id, () => begin(found.id)).catch((problem) => {
-      if (problem instanceof NotShared) return begin(undefined, problem.reason);
+      if (problem instanceof NotShared) return elsewhere(problem.reason);
       throw problem;
     });
   };
