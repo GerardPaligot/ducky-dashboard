@@ -1,7 +1,11 @@
 // What a bot brought, from the facts of `schema/results.ts`. The page, the demo and the
 // export share this, so a number is the same everywhere.
 import { addCosts } from "./costs.ts";
-import { type Cost } from "./schema/costs.ts";
+import { isAlone } from "./final.ts";
+import { type Bot } from "./schema/bots.ts";
+import { type Check } from "./schema/checks.ts";
+import { type BotCost, type Cost, type ProjectCosts } from "./schema/costs.ts";
+import { usesOf } from "./schema/kinds.ts";
 import { canPost, profileOf } from "./schema/profiles.ts";
 import {
   changeType,
@@ -11,6 +15,7 @@ import {
   type Fate,
   type Importance,
   type ResultCause,
+  type ResultCheck,
   type ResultFinding,
   type Results,
   type ResultStep,
@@ -18,6 +23,7 @@ import {
   type StepEnd,
   type Waits,
 } from "./schema/results.ts";
+import { stepId, type StepId } from "./schema/workflows.ts";
 
 // Below this many pull requests, a comparison would say nothing. A choice, not a proof.
 export const enoughPulls = 20;
@@ -55,7 +61,15 @@ export const endNames: Record<StepEnd, string> = {
 // Without a number, everything.
 export const resultPeriods = [30, 90, undefined] as const;
 
-export type ResultDays = (typeof resultPeriods)[number];
+// Those of a project.
+export const projectPeriods = [7, 30] as const;
+
+export type ProjectDays = (typeof projectPeriods)[number];
+
+export type ResultDays = (typeof resultPeriods)[number] | ProjectDays;
+
+// Why a step of a workflow that ended did not start. Any other reason is a failure.
+export const noTurn = "The workflow ended before its turn.";
 
 const day = 86_400_000;
 
@@ -65,6 +79,23 @@ const spanOf = (days: ResultDays, now: number): Span => ({
   from: days ? now - days * day : -Infinity,
   to: Infinity,
 });
+
+// As many days before them.
+const spanBefore = (days: ProjectDays, now: number): Span => ({
+  from: now - 2 * days * day,
+  to: now - days * day,
+});
+
+// Whether Ducky recorded all of these days.
+const covers = ({ since }: Results, { from }: Span) =>
+  Date.parse(since) <= from;
+
+// The same for the last days of a page.
+export const coversLast = (
+  results: Results,
+  days: ProjectDays,
+  now = Date.now(),
+) => covers(results, spanOf(days, now));
 
 const isIn = ({ from, to }: Span, time?: string) =>
   !!time && Date.parse(time) >= from && Date.parse(time) < to;
@@ -119,7 +150,10 @@ export type BotResults = {
   // The median, in milliseconds.
   worked?: number;
   waited?: number;
+  // Only of these steps. What the bot used in some days is in the costs of the project.
   cost: Cost;
+  // Findings about the same problem are one bug.
+  bugs: number;
   // Absent without a real bug, or without a known price.
   perBug?: number;
   // The problems of these days that a pull request which it reviewed caused, whenever it
@@ -151,11 +185,21 @@ export function resultsOf(
     days,
     instructions,
     now = Date.now(),
-  }: { days?: ResultDays; instructions?: string; now?: number } = {},
+    projectId,
+    span = spanOf(days, now),
+  }: {
+    days?: ResultDays;
+    instructions?: string;
+    now?: number;
+    // Only its work there. The checkout can be in several projects.
+    projectId?: string;
+    span?: Span;
+  } = {},
 ): BotResults {
-  const span = spanOf(days, now);
   const all = stepsById(results);
-  const own = results.steps.filter((s) => s.botId === botId);
+  const own = results.steps.filter(
+    (s) => s.botId === botId && (!projectId || s.projectId === projectId),
+  );
   const reviews = own.some((s) => canPost(s.use));
   const ever = own.filter(
     (s) =>
@@ -189,9 +233,9 @@ export function resultsOf(
   for (const { end } of steps) if (end) ends[end]++;
   const started = steps.filter(hasStarted);
   const cost = addCosts(started.map((s) => s.cost?.known));
-  const bugs = new Set(byImportance.bug.map((f) => f.problem ?? f.id)).size;
+  const bugs = problems(byImportance.bug);
   return {
-    ...{ pulls, fates, ends, cost },
+    ...{ pulls, fates, ends, cost, bugs },
     left: steps.filter((s) => s.end === "skipped" || s.end === "unstarted"),
     clean: quiet.filter(isKnown),
     unsure: quiet.filter((n) => !isKnown(n)),
@@ -271,15 +315,11 @@ export function regroup<F extends Grouped>(
   ];
 }
 
-// A task, with the pull requests that the page knows for it. Or only pull requests, or what
-// the numbers of the last days need.
-export type About =
-  { taskId?: string; pulls: number[] } | { days: NonNullable<ResultDays> };
+// A task, with the pull requests that the page knows for it. Or only pull requests.
+export type About = { taskId?: string; pulls: number[] };
 
 // What an address asks for. Undefined for the whole project.
 export function aboutIn(query: URLSearchParams): About | undefined {
-  const days = resultPeriods.find((d) => String(d) === query.get("days"));
-  if (days) return { days };
   const taskId = query.get("task") ?? undefined;
   const pulls = query.get("pulls") ?? undefined;
   if (taskId === undefined && pulls === undefined) return;
@@ -289,34 +329,11 @@ export function aboutIn(query: URLSearchParams): About | undefined {
   };
 }
 
-type Recorded = {
-  taskId?: string;
-  pull?: number;
-  startedAt?: string;
-  readyAt?: string;
-};
+type Recorded = { taskId?: string; pull?: number };
 
 // Tells which steps, tasks and pull requests are about it, also through what Ducky
-// recorded. `found` says when each pull request got a comment.
-export function isAbout(
-  about: About,
-  recorded: Recorded[],
-  found: { pull: number; at: string }[],
-  now = Date.now(),
-) {
-  if ("days" in about) {
-    const span = spanOf(about.days, now);
-    const isNew = ({ readyAt, startedAt }: Recorded) =>
-      isIn(span, startedAt ?? readyAt);
-    // With their older steps, so that each comment keeps its author.
-    const pulls = new Set([
-      ...recorded.filter(isNew).map((r) => r.pull),
-      ...found.filter((f) => isIn(span, f.at)).map((f) => f.pull),
-    ]);
-    return (item: Recorded) =>
-      (!!item.pull && pulls.has(item.pull)) || isNew(item);
-  }
-  const { pulls, taskId } = about;
+// recorded.
+export function isAbout({ pulls, taskId }: About, recorded: Recorded[]) {
   const all = new Set(pulls);
   if (taskId)
     for (const { pull, taskId: other } of recorded)
@@ -326,8 +343,11 @@ export function isAbout(
 }
 
 // The bots that reviewed, the one with the most pull requests first.
-export const reviewersIn = (results: Results) => {
-  const steps = results.steps.filter((s) => canPost(s.use));
+// With a project, only from its steps: the checkout can be in several ones.
+export const reviewersIn = (results: Results, projectId?: string) => {
+  const steps = results.steps.filter(
+    (s) => canPost(s.use) && (!projectId || s.projectId === projectId),
+  );
   const pulls = Map.groupBy(steps, (s) => s.botId);
   return [...pulls]
     .flatMap(([botId, own]) =>
@@ -348,15 +368,20 @@ export const orphansIn = (
 // those of an agent that no bot started, so that nothing is missing from the sum.
 export function broughtIn(
   results: Results,
-  { days = 30, now = Date.now() }: { days?: ResultDays; now?: number } = {},
+  {
+    days = 30,
+    now = Date.now(),
+    projectId,
+  }: { days?: ResultDays; now?: number; projectId?: string } = {},
 ) {
   const steps = stepsById(results);
   const unknown = results.findings.filter(
     (f) => !authorOf(f, steps) && isIn(spanOf(days, now), f.at),
   );
   return {
-    reviewers: reviewersIn(results).flatMap((botId) => {
-      const { fates, pulls } = resultsOf(results, botId, { days, now });
+    reviewers: reviewersIn(results, projectId).flatMap((botId) => {
+      const about = { days, now, projectId };
+      const { fates, pulls } = resultsOf(results, botId, about);
       const comments = fate.options.flatMap((id) => fates[id]);
       return pulls.length || comments.length
         ? [{ botId, comments, fates, pulls }]
@@ -386,8 +411,12 @@ export type ProjectResults = {
   // The medians, in milliseconds.
   toMerge?: number;
   forYou?: number;
-  // How many went to the merge without a return, and how many problems came after one.
+  // The part of all this time that waited for the owner, from 0 to 1.
+  share?: number;
+  // How many went to the merge without a return, and their part of all, from 0 to 1.
   straight: number;
+  straightShare?: number;
+  // How many problems came after a merge.
   problems: number;
 };
 
@@ -408,13 +437,17 @@ function projectIn(
   const done = works.filter(
     (w) => w.projectId === projectId && merged.has(w.pull ?? 0),
   );
+  const times = done.map((w) => merged.get(w.pull!)! - Date.parse(w.startedAt));
+  const all = times.reduce((sum, time) => sum + time, 0);
+  const you = done.reduce((sum, w) => sum + w.waited.you, 0);
+  const straight = done.filter((w) => !cameBack(w)).length;
   return {
     pulls: done.length,
-    toMerge: median(
-      done.map((w) => merged.get(w.pull!)! - Date.parse(w.startedAt)),
-    ),
+    toMerge: median(times),
+    share: all > 0 ? Math.min(1, you / all) : undefined,
     forYou: median(done.map((w) => w.waited.you)),
-    straight: done.filter((w) => !cameBack(w)).length,
+    straight,
+    straightShare: done.length ? straight / done.length : undefined,
     problems: causes.filter(
       (c) => c.projectId === projectId && isIn(span, c.at),
     ).length,
@@ -425,20 +458,264 @@ function projectIn(
 export function projectResults(
   results: Results,
   projectId: string,
-  days = 30,
+  days: ProjectDays = 30,
   now = Date.now(),
 ) {
-  const from = now - days * day;
-  const start = from - days * day;
+  const before = spanBefore(days, now);
   return {
-    now: projectIn(results, projectId, { from, to: Infinity }),
+    now: projectIn(results, projectId, spanOf(days, now)),
     // Absent when Ducky did not record all of these days.
-    before:
-      Date.parse(results.since) <= start
-        ? projectIn(results, projectId, { from: start, to: from })
-        : undefined,
+    before: covers(results, before)
+      ? projectIn(results, projectId, before)
+      : undefined,
   };
 }
+
+// What the results keep of a final check.
+export const toResultCheck = (
+  check: Check,
+): Omit<ResultCheck, "projectId" | "runId" | "botId"> => ({
+  ...{ id: check.requestId, at: check.at, answer: check.answer?.kind },
+  alone: isAlone(check) || undefined,
+  sent: check.events.some((e) => e.kind === "sent") || undefined,
+  merged: check.events.flatMap((e) => (e.kind === "merged" ? e.by : [])).at(-1),
+});
+
+type Of = { projectId: string; botId?: string; span: Span };
+
+const checksIn = ({ checks }: Results, { botId, projectId, span }: Of) =>
+  checks.filter(
+    (c) =>
+      c.projectId === projectId &&
+      (!botId || c.botId === botId) &&
+      isIn(span, c.at),
+  );
+
+// What the final checks of a project ended with, and what the owner still had to do.
+export function decisionsIn(
+  results: Results,
+  projectId: string,
+  days: ProjectDays = 30,
+  now = Date.now(),
+) {
+  const all = checksIn(results, { projectId, span: spanOf(days, now) });
+  const having = (answer?: ResultCheck["answer"]) =>
+    all.filter((c) => c.answer === answer);
+  const [merge, back, ask] = [having("merge"), having("back"), having("ask")];
+  const { length: unanswered } = having();
+  return {
+    checks: all.length,
+    ...{ merge: merge.length, back: back.length, ask: ask.length },
+    unanswered,
+    answered: all.length - unanswered,
+    alone: all.filter((c) => c.alone).length,
+    // Each task once.
+    merged: new Set(all.flatMap((c) => (c.merged === "ducky" ? c.runId : [])))
+      .size,
+    // Its questions that the owner answered with a merge of the same commit.
+    agreed: ask.filter((c) => c.merged === "you" && !c.sent).length,
+  };
+}
+
+export type StepResults = {
+  step: StepId;
+  ran: number;
+  // The medians, in milliseconds.
+  worked?: number;
+  waited?: number;
+  cost: Cost;
+  failed: number;
+  // How often its work came back. Absent for a step that changes no code.
+  returned?: number;
+};
+
+const writes = ({ use }: Pick<ResultStep, "use">) => profileOf(use).edits;
+
+// How each step of the workflow went, for the steps that started in these days.
+export function workflowIn(
+  results: Results,
+  projectId: string,
+  days: ProjectDays = 30,
+  now = Date.now(),
+): StepResults[] {
+  const span = spanOf(days, now);
+  const own = results.steps.filter((s) => s.projectId === projectId && s.step);
+  const writers = Map.groupBy(own.filter(writes), (s) => s.runId);
+  // What comes back is the last work before the check.
+  const returned = new Set(
+    results.checks
+      .filter((c) => c.sent)
+      .map(
+        (c) =>
+          (writers.get(c.runId) ?? [])
+            .filter((s) => s.startedAt! <= c.at)
+            .sort((a, b) => (a.startedAt! < b.startedAt! ? -1 : 1))
+            .at(-1)?.id,
+      ),
+  );
+  const recent = Map.groupBy(
+    own.filter((s) => isIn(span, s.startedAt ?? s.readyAt)),
+    (s) => s.step!,
+  );
+  return stepId.options.flatMap((step) => {
+    const all = recent.get(step) ?? [];
+    const steps = all.filter(hasStarted);
+    // Its tool or Ducky could not start these.
+    const unable = all.filter(
+      (s) => s.end === "unstarted" && s.reason !== noTurn,
+    );
+    if (!steps.length && !unable.length) return [];
+    return {
+      ...{ step, ran: steps.length },
+      worked: median(steps.flatMap((s) => workedFor(s) ?? [])),
+      waited: median(steps.map((s) => sumOf(s.waited))),
+      cost: addCosts(steps.map((s) => s.cost?.known)),
+      failed: steps.filter((s) => s.end === "failed").length + unable.length,
+      returned: all.some(writes)
+        ? steps.filter((s) => returned.has(s.id)).length
+        : undefined,
+    };
+  });
+}
+
+// An amount for one result. `partial` when a part of it is missing.
+export type Each = Pick<Cost, "amount" | "partial">;
+
+// The main result of a bot, and what one of these costs. `each` is absent without one.
+// `count` has the merged pull requests, those that it reviewed, the final checks or how many
+// times it worked.
+export type MainResult = { count: number; each?: Each } & (
+  | { kind: "code" | "other" }
+  | {
+      kind: "review";
+      bugs: number;
+      improvements: number;
+      tests: number;
+      unjudged: number;
+    }
+  | { kind: "check"; alone: number }
+);
+
+const eachOf = ({ amount, partial }: Cost, count: number): Each | undefined =>
+  count
+    ? {
+        amount: amount === undefined ? undefined : amount / count,
+        ...(partial && { partial }),
+      }
+    : undefined;
+
+const problems = (findings: ResultFinding[]) =>
+  new Set(findings.map((f) => f.problem ?? f.id)).size;
+
+// What the bot is there for: what it did in these days, or else the first use of its kind.
+function mainKind({ kind }: Pick<Bot, "kind">, steps: ResultStep[]) {
+  if (kind === "chief") return "check";
+  const uses = steps.length ? steps.map((s) => s.use) : [usesOf(kind)[0]];
+  if (uses.some(canPost)) return "review";
+  return uses.some((use) => writes({ use })) ? "code" : "other";
+}
+
+function mainIn(
+  results: Results,
+  kind: MainResult["kind"],
+  { botId, projectId, span }: Of & { botId: string },
+  used?: BotCost,
+): MainResult {
+  const own = results.steps.filter(
+    (s) => s.botId === botId && s.projectId === projectId && hasStarted(s),
+  );
+  const costOf = (steps: ResultStep[]) =>
+    addCosts(steps.map((s) => s.cost?.known));
+  if (kind === "code") {
+    const merged = new Set(
+      results.pulls.flatMap((p) =>
+        p.state === "merged" && isIn(span, p.mergedAt) ? p.number : [],
+      ),
+    );
+    const wrote = own.filter((s) => writes(s) && merged.has(s.pull ?? 0));
+    const pulls = unique(wrote.map((s) => s.pull));
+    // All that it did for them, also before these days.
+    const cost = costOf(own.filter((s) => pulls.includes(s.pull ?? 0)));
+    const isOlder = results.pulls.some(
+      (p) => p.older && pulls.includes(p.number),
+    );
+    return {
+      ...{ kind, count: pulls.length },
+      each: eachOf(isOlder ? { ...cost, partial: true } : cost, pulls.length),
+    };
+  }
+  if (kind === "review") {
+    const found = resultsOf(results, botId, { projectId, span });
+    const { bugs, cost, importance, pulls, unjudged } = found;
+    return {
+      ...{ kind, count: pulls.length, bugs, unjudged: unjudged.length },
+      improvements: problems(importance.improvement),
+      tests: problems(importance.test),
+      each: eachOf(cost, bugs),
+    };
+  }
+  if (kind === "check") {
+    const checks = checksIn(results, { botId, projectId, span });
+    const ids = new Set(checks.map((c) => c.id));
+    // Those from before the first record have no cost here.
+    const steps = own.filter((s) => ids.has(s.id));
+    return {
+      ...{ kind, count: checks.length },
+      alone: checks.filter((c) => c.alone).length,
+      each: eachOf(costOf(steps), steps.length),
+    };
+  }
+  const { cost, times: count = 0 } = used ?? {};
+  return { kind, count, each: cost && eachOf(cost, count) };
+}
+
+export const costOfBot = (
+  costs: ProjectCosts | undefined,
+  botId: string,
+  days: ResultDays,
+): Cost | undefined =>
+  costs?.periods
+    .find((p) => p.days === days)
+    ?.bots.find((b) => b.botId === botId)?.cost;
+
+// What a bot cost and brought in a project, in the last 30 days and in the 30 days before.
+// Undefined when it did not work in the last ones.
+export function numbersOf(
+  bot: Pick<Bot, "id" | "kind">,
+  projectId: string,
+  { costs, results }: { costs: ProjectCosts; results: Results },
+  now = Date.now(),
+) {
+  const days = 30;
+  const period = costs.periods.find((p) => p.days === days);
+  const used = (part?: { bots: BotCost[] }) =>
+    part?.bots.find((b) => b.botId === bot.id);
+  const [span, earlier] = [spanOf(days, now), spanBefore(days, now)];
+  const of = { botId: bot.id, projectId };
+  const steps = results.steps.filter(
+    (s) =>
+      s.botId === bot.id &&
+      s.projectId === projectId &&
+      isIn(span, s.startedAt),
+  );
+  const cost = used(period);
+  if (!cost && !steps.length && !checksIn(results, { ...of, span }).length)
+    return;
+  const kind = mainKind(bot, steps);
+  return {
+    cost: cost?.cost,
+    main: mainIn(results, kind, { ...of, span }, cost),
+    before: {
+      cost: used(period?.before)?.cost,
+      // Absent when Ducky did not record all of these days.
+      main: covers(results, earlier)
+        ? mainIn(results, kind, { ...of, span: earlier }, used(period?.before))
+        : undefined,
+    },
+  };
+}
+
+export type BotNumbers = NonNullable<ReturnType<typeof numbersOf>>;
 
 const typed = /^(\w+)(\([^)]*\))?!?:/;
 

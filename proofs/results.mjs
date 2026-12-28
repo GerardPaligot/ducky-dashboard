@@ -24,6 +24,167 @@ const parts = ({ page, map, dialog }) => ({
   },
 });
 
+// What each bot costs and brings: its line, its details and the project say the same.
+await proveDemo(async (demo) => {
+  const { page, map, dialog, tabs, narrow, wide, fits, shot } = demo;
+  const { goTo, close } = parts(demo);
+  const views = areaViewsOf(demo);
+  const lines = map.locator(".row.bot");
+  const line = (name) =>
+    lines.filter({ has: page.getByText(name, { exact: true }) });
+  const costs = lines.locator(".bot-cost");
+  const names = () => lines.locator("b").allInnerTexts();
+  const amount = (text) => Number(/\$([\d.]+)/.exec(text)?.[1] ?? -1);
+
+  await goTo("projects/plants/team");
+  await costs.first().waitFor();
+  for (const [name, wanted] of Object.entries({
+    Gardener:
+      /\d+ merged pull requests · \$[\d.]+ for each\s[^]*At least \$[\d.]+$/,
+    Beetle: /\d+ real bugs in \d+ reviewed pull requests · \$[\d.]+ for each\s/,
+    Rabbit:
+      /No real bug in \d+ reviewed pull requests · \d+ small improvements · 1 missing test\s/,
+    "Chief of Staff": /\d+ final checks, \d+ decided alone\s/,
+    Assistant: /Worked \d+ times · \$[\d.]+ for each\s/,
+    Heron: /Not used$/,
+  }))
+    assert.match(await line(name).innerText(), wanted);
+  assert.doesNotMatch(await line("Rabbit").innerText(), /for each/);
+  assert.doesNotMatch(await line("Heron").innerText(), /\$/);
+  // It was deleted, so it is only in the results.
+  assert.equal(await line("Mole").count(), 0);
+  await map.getByText("The cost for each result has only").waitFor();
+  const byName = await names();
+  assert.deepEqual(
+    byName,
+    byName.toSorted((a, b) => a.localeCompare(b)),
+  );
+  await views("team", map, lines);
+
+  // The keyboard sorts by cost. One that did not work is the last one.
+  const sort = map
+    .getByRole("group", { name: "Sort by" })
+    .getByRole("button", { name: "Cost" });
+  await sort.focus();
+  await page.keyboard.press("Enter");
+  assert.equal(await sort.getAttribute("aria-pressed"), "true");
+  const sorted = (await costs.allInnerTexts()).map(amount);
+  assert.deepEqual(
+    sorted,
+    sorted.toSorted((a, b) => b - a),
+  );
+  assert.equal((await names()).at(-1), "Heron");
+  await shot("team-by-cost");
+
+  // The details start with the same cost, and lead to the tab with all the results.
+  const summary = dialog.getByRole("region", { name: "Last 30 days" });
+  const fact = (name) =>
+    summary.locator("dl > div").filter({
+      has: page.getByText(name, { exact: true }),
+    });
+  const cost = await line("Beetle").locator(".bot-cost").innerText();
+  await line("Beetle").focus();
+  await page.keyboard.press("Enter");
+  await fact("Cost").waitFor();
+  assert((await fact("Cost").innerText()).includes(cost));
+  assert.match(
+    await fact("Cost for each real bug").innerText(),
+    /\$[\d.]+\s+\$[\d.]+ (more|less) than before$/,
+  );
+  await summary.getByText("An estimate at the price of the API").waitFor();
+  await views("bot-summary", dialog, summary);
+  await summary.getByRole("button", { name: "See all results" }).focus();
+  await page.keyboard.press("Enter");
+  const tab = dialog.getByRole("tab", { name: "Results" });
+  assert.equal(await tab.getAttribute("aria-selected"), "true");
+  assert(await tab.evaluate((el) => el === document.activeElement));
+  await dialog.getByText(/^\d+ reviewed pull requests/).waitFor();
+  assert((await dialog.innerText()).includes(cost));
+  await close();
+  for (const [name, text] of [
+    ["Heron", "Not used"],
+    ["Rabbit", "None yet"],
+    ["Turtle", "Not enough data"],
+  ]) {
+    await line(name).click();
+    await summary.getByText(text).first().waitFor();
+    await shot("bot-summary-" + name.toLowerCase());
+    await close();
+  }
+
+  // A conversation has a cost and no result, so both places say the cost.
+  await line("Assistant").click();
+  const talk = await fact("Cost").locator("dd").first().innerText();
+  await summary.getByRole("button", { name: "See all results" }).click();
+  await dialog.getByText("Nothing is recorded for this choice.").waitFor();
+  const panel = dialog.getByRole("tabpanel", { name: "Results" });
+  assert.match(await panel.innerText(), /Cost\s+\$[\d.]+/);
+  assert((await panel.innerText()).includes(talk));
+  await views("bot-talk", dialog);
+  await close();
+
+  // The project has the same cost, and one choice of the days for all of it.
+  await tabs.getByRole("button", { name: "Results" }).click();
+  const area = (name) => map.getByRole("region", { name, exact: true });
+  const own = area("Costs").getByRole("listitem").filter({ hasText: "Beetle" });
+  await own.waitFor();
+  assert((await own.innerText()).includes(cost));
+  // The bot that was deleted stays here.
+  await area("Costs").getByText("Mole").waitFor();
+  await area("What the reviewers bring").getByText("Mole").waitFor();
+  const steps = area("Steps of the workflow");
+  assert.deepEqual(await steps.getByRole("rowheader").allInnerTexts(), [
+    ...["Write the code", "Review it", "Fix the findings", "Final check"],
+    "Fix the conflicts",
+  ]);
+  assert.match(
+    await steps.getByRole("row").filter({ hasText: "Review it" }).innerText(),
+    /At least \$/,
+  );
+  const chief = area("The Chief of Staff");
+  const text = await chief.innerText();
+  const [all, merge, back, ask, open, answered] = [
+    ...[/(\d+) final checks/, /Merge\s+(\d+)/, /Send back\s+(\d+)/],
+    ...[/Ask you\s+(\d+)/, /No answer\s+(\d+)/],
+    /Decided without you\s+\d+ of (\d+)/,
+  ].map((find) => Number(find.exec(text)[1]));
+  assert.equal(merge + back + ask + open, all);
+  assert.equal(answered, all - open);
+  assert.match(text, /You answered \d+ of these with a merge and no change/);
+  assert.match(text, /Tasks merged without you\s+\d+/);
+  await views("workflow", map, steps);
+  await views("chief", map, chief);
+  const areas = [
+    ...["How the work goes", "The workflow", "The Chief of Staff", "Costs"],
+    "What the reviewers bring",
+  ];
+  const read = () => Promise.all(areas.map((name) => area(name).innerText()));
+  const month = await read();
+  const week = map.getByRole("button", { name: "Last 7 days" });
+  await week.focus();
+  await page.keyboard.press("Enter");
+  assert.equal(await week.getAttribute("aria-pressed"), "true");
+  const seven = await read();
+  for (const [i, name] of areas.entries())
+    assert.notEqual(seven[i], month[i], name);
+  assert.match(seven[0], /Not enough data/);
+  assert.doesNotMatch(seven.join(), /NaN|Invalid|undefined/);
+  // The last column of the table is there for the arrow keys on a phone.
+  await narrow();
+  assert.equal(await fits(steps), false);
+  await steps.focus();
+  await page.keyboard.down("ArrowRight");
+  await page.clock.runFor(500);
+  await page.keyboard.up("ArrowRight");
+  await page.waitForFunction(
+    (el) => el.scrollLeft > 0,
+    await steps.elementHandle(),
+  );
+  assert(await fits(map));
+  await shot("workflow-moved-phone");
+  await wide();
+});
+
 // The bots: the table, the file and the panel of one.
 await proveDemo(async (demo) => {
   const { page, map, dialog, tabs, narrow, wide, fits, shot } = demo;
@@ -184,7 +345,8 @@ await proveDemo(async (demo) => {
   await tabs.getByRole("button", { name: "Results" }).click();
   const { work } = parts(demo);
   await work.getByText("Not enough data").waitFor();
-  assert.doesNotMatch(await work.innerText(), /30 days before\s/);
+  assert.doesNotMatch(await work.innerText(), /(more|less) than before/);
+  await work.getByText("A comparison needs 20 merged pull requests").waitFor();
   await views("work-empty", map, work);
   await goTo(taskAt("notes", "example/notes#12"));
   const { results } = parts(demo);
@@ -292,14 +454,16 @@ await proveDemo(async (demo) => {
   assert.equal(await work.count(), 0);
   await tabs.getByRole("button", { name: "Results" }).focus();
   await page.keyboard.press("Enter");
-  await work.getByRole("table").waitFor();
-  assert.deepEqual(await work.getByRole("columnheader").allInnerTexts(), [
-    "Last 30 days",
-    "30 days before",
+  const figures = work.locator("dl > div");
+  await figures.first().waitFor();
+  assert.deepEqual(await figures.locator("dt").allInnerTexts(), [
+    ...["Merged tasks", "Median time from the start to the merge"],
+    ...["Part that waited for you", "Cost for a merged task"],
+    "Merged without a return",
   ]);
   assert.match(
-    await work.innerText(),
-    /without a return\s+18 of 26\s+16 of 25/,
+    await figures.last().innerText(),
+    /69%\s+18 of 26\s+5 points more than before$/,
   );
   assert.equal(await work.getByText("Not enough data").count(), 0);
   await views("work", map, work);
@@ -327,7 +491,7 @@ await prove(async (demo) => {
       {
         ...{ id: step, projectId, taskId: "123", pull: 42, waited, asked: 0 },
         ...{ botId: builder.id, use: "reviewer", startedAt: at, endedAt: at },
-        ...{ end: "finished", findings: "known", cost: {} },
+        ...{ end: "finished", findings: "known", cost: {}, step: "review" },
       },
     ],
     findings: [
@@ -336,7 +500,7 @@ await prove(async (demo) => {
         url: "https://github.com/example/android/pull/42#discussion_r7",
       },
     ],
-    ...{ pulls: [], works: [], causes: [] },
+    ...{ pulls: [], works: [], checks: [], causes: [] },
   };
   scoped.tasks[1].title = "Fix the example";
   let answer;
@@ -359,6 +523,16 @@ await prove(async (demo) => {
     const json = await answer;
     return route.fulfill(
       json ? { json } : { status: 500, json: { error: "It did not work." } },
+    );
+  });
+  let costs;
+  let costReads = 0;
+  await page.route("**/api/costs/project*", (route) => {
+    costReads++;
+    return route.fulfill(
+      costs
+        ? { json: costs }
+        : { status: 500, json: { error: "The costs did not answer." } },
     );
   });
   await page.route("**/api/results/suspects*", (route) => {
@@ -434,6 +608,7 @@ await prove(async (demo) => {
     .click();
   const row = map.getByRole("row").filter({ hasText: "Builder" });
   await row.getByText("Not enough data").waitFor();
+  await row.getByText("Unknown").nth(1).waitFor();
   assert.match(await row.innerText(), /Unknown\s+Unknown\s+0$/);
   assert.doesNotMatch(await row.innerText(), /\$/);
   await narrow();
@@ -447,6 +622,52 @@ await prove(async (demo) => {
     name: "Results",
   });
   await tab.waitFor();
+  // When the numbers cannot be read, the bots and their buttons still work.
+  answer = undefined;
+  await map
+    .locator(".project-tabs")
+    .getByRole("button", { name: "Team" })
+    .click();
+  const bot = map.locator(".row.bot").filter({ hasText: "Builder" });
+  const order = map.locator(".bot-order");
+  await page.reload();
+  await order.getByRole("alert").getByText("It did not work.").waitFor();
+  assert.doesNotMatch(await bot.innerText(), /\$|Not used|Unknown/);
+  await shot("live-team-phone");
+  await bot.click();
+  const summary = dialog.getByRole("region", { name: "Last 30 days" });
+  await summary.getByRole("alert").getByText("It did not work.").waitFor();
+  await dialog.getByRole("button", { name: "Change" }).waitFor();
+  await close();
+  answer = recorded;
+  await order.getByRole("button", { name: "Retry" }).click();
+  // The costs still do not answer, so there is no number.
+  await order
+    .getByRole("alert")
+    .getByText("The costs did not answer.")
+    .waitFor();
+  assert.equal(await bot.locator(".bot-cost").count(), 0);
+  costs = { merged: [], periods: [] };
+  await order.getByRole("button", { name: "Retry" }).click();
+  await bot.locator(".bot-cost").getByText("Unknown").waitFor();
+  // The results are shorter than the 30 days, and the page says it.
+  await order.getByText(/But Ducky counts the results only since/).waitFor();
+  // The panel uses what the list has just read, and reads again with the next refresh.
+  const known = [reads, costReads];
+  await bot.click();
+  await summary.getByText("Unknown").first().waitFor();
+  await summary.getByRole("button", { name: "See all results" }).click();
+  await dialog.getByText("How its steps ended").waitFor();
+  assert.deepEqual([reads, costReads], known);
+  await close();
+  const again = page.waitForResponse("**/api/costs/project*");
+  await button("Refresh").click();
+  await again;
+  assert.deepEqual([reads, costReads], [known[0] + 1, known[1] + 1]);
+  await goTo("projects/" + projectId);
+  await page.reload();
+  await tab.waitFor();
+
   answer = undefined;
   reads = 0;
   const refreshed = page.waitForResponse(/\/api\/projects\/[^/]+$/);
@@ -458,5 +679,9 @@ await prove(async (demo) => {
   answer = recorded;
   await work.getByRole("button", { name: "Retry" }).click();
   await work.getByText("Not enough data").waitFor();
+  await map
+    .getByRole("region", { name: "The workflow", exact: true })
+    .getByText(/Ducky counts them since .* are missing here/)
+    .waitFor();
   await shot("live-work-phone");
 });

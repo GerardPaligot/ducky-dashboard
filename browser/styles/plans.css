@@ -67,6 +67,10 @@
 .afterwards li {
   flex-wrap: nowrap;
 }
+/* The names of several reviewers go under their pictures, to use the whole width. */
+.afterwards li:has(.round + .round) {
+  flex-wrap: wrap;
+}
 .afterwards li + li::before {
   content: "›" / "";
   color: var(--dim);

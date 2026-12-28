@@ -54,24 +54,42 @@ export type TaskCosts = z.infer<typeof taskCosts>;
 
 const taskCost = z.object({ taskId, cost });
 
-export const costPeriod = z.object({
-  days: z.union([z.literal(7), z.literal(30)]),
-  total: cost,
+const botCost = z.object({
+  // Absent for the agents that no bot started.
+  botId: z.uuid().optional(),
+  // Without an amount and tokens, nothing of it could be read.
+  cost,
+  // How many launches, messages and conversations used something.
+  times: count,
+});
+
+export type BotCost = z.infer<typeof botCost>;
+
+// What is compared with the days before.
+const compared = z.object({
   // The tasks whose pull request was merged in these days, with all that they cost.
   // `average` is absent without such a task, or without a known price. It is `partial` when
-  // the cost of one of them is not complete, so the real one is higher.
+  // the cost of one of them is not complete. The real one can be higher or lower, because
+  // `average` leaves out a task without an amount.
   merged: z.object({
     count,
     average: z.number().optional(),
     partial: z.literal(true).optional(),
   }),
+  // Those that worked, the most expensive first.
+  bots: z.array(botCost),
+});
+
+export const costPeriod = compared.extend({
+  // Absent for everything that Ducky read.
+  days: z.union([z.literal(7), z.literal(30), z.literal(90)]).optional(),
+  total: cost,
   // The five most expensive ones, the first one first.
   tasks: z.array(taskCost).max(5),
-  // The most expensive first. Without an ID, the agents that no bot started.
-  bots: z.array(z.object({ botId: z.uuid().optional(), cost })),
-  steps: z.array(z.object({ step: costStep, cost })),
   // The conversations of the project, which are in no task. Absent without one.
   chats: cost.optional(),
+  // As many days before them. Absent for everything.
+  before: compared.optional(),
 });
 
 export type CostPeriod = z.infer<typeof costPeriod>;

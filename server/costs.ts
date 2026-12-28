@@ -3,6 +3,7 @@ import { chatJob, chatJobs } from "../shared/chat.ts";
 import {
   addCosts,
   byCost,
+  costDays,
   costOf,
   isUsed,
   noCost,
@@ -505,9 +506,7 @@ export function createCosts(
         },
       );
       return {
-        periods: ([7, 30] as const).map((days) =>
-          periodOf(days, spent, merged),
-        ),
+        periods: costDays.map((days) => periodOf(days, spent, merged)),
         merged: merged.flatMap(({ taskId, cost }) =>
           isUsed(cost) ? { taskId, cost } : [],
         ),

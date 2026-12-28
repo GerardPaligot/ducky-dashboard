@@ -486,7 +486,7 @@ await prove(async (demo) => {
       json: {
         ...{ since: ago(6), repository: "example/android", steps: [review] },
         findings: [],
-        ...{ pulls: [], works: [], causes: [] },
+        ...{ pulls: [], works: [], checks: [], causes: [] },
       },
     }),
   );

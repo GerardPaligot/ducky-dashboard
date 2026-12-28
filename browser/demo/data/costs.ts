@@ -12,6 +12,8 @@ export interface Work {
   // Absent for a conversation of the project.
   taskId?: string;
   agentId: string;
+  // Its request ID. Without one, it is a launch of its own.
+  launch?: string;
   botId?: string;
   step: CostStep;
   at: string;

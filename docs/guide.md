@@ -198,14 +198,14 @@ A [notification](#turn-on-notifications) about one item opens it. One about seve
 
 The page of a project has six tabs. Try them in the [sample project](http://127.0.0.1:4179/?demo#projects/browser).
 
-| Tab          | What it has                                                                                                                                                                    |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Overview** | **Needs you**, the progress of the plan, then **Ready to start**                                                                                                               |
-| **Tasks**    | The full [plan](#follow-a-plan-or-stop-it), then the other tasks. The name is **Subtasks** when you linked a parent task                                                       |
-| **Team**     | The [bots](#create-the-bots-of-a-project), then the agents. The finished agents are closed together at the end                                                                 |
-| **Workflow** | [Which bot continues](#let-the-bots-continue-the-work-of-each-other) when another one finishes, the limits, and how an agent [learns from the reviews](#ask-an-agent-to-learn) |
-| **Results**  | The [costs](#see-what-the-work-costs), [**How the work goes**](#what-each-number-means) and [**What the reviewers bring**](#what-the-reviewers-bring)                          |
-| **Code**     | The pull requests, then the [worktrees](#clean-up-one-project)                                                                                                                 |
+| Tab          | What it has                                                                                                                                                                                              |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Overview** | **Needs you**, the progress of the plan, then **Ready to start**                                                                                                                                         |
+| **Tasks**    | The full [plan](#follow-a-plan-or-stop-it), then the other tasks. The name is **Subtasks** when you linked a parent task                                                                                 |
+| **Team**     | The [bots](#create-the-bots-of-a-project), each with [its cost and its main result](#compare-the-bots-of-a-project), then the agents. The finished agents are closed together at the end                 |
+| **Workflow** | [Which bot continues](#let-the-bots-continue-the-work-of-each-other) when another one finishes, the limits, and how an agent [learns from the reviews](#ask-an-agent-to-learn)                           |
+| **Results**  | [How the work goes, what each step and the Chief of Staff did](#see-how-the-work-of-a-project-goes), the [costs](#see-what-the-work-costs) and [**What the reviewers bring**](#what-the-reviewers-bring) |
+| **Code**     | The pull requests, then the [worktrees](#clean-up-one-project)                                                                                                                                           |
 
 A project that uses Play Console also has the tab [**Crashes**](#see-the-crashes-and-the-anrs).
 
@@ -1255,16 +1255,23 @@ The service runs a copy of one commit, in `~/.ducky/releases`. Nothing you edit 
 
 When a newer commit of `main` on GitHub has passed its CI, **Update available** appears within five minutes. A mark beside **Updates** in the sidebar also shows it. Nothing is installed until you confirm.
 
+Ducky then prepares this version in the background: it gets the files, installs the packages and builds the page. It does not restart, and does not touch the database. [Updates](http://127.0.0.1:4179/#updates) shows **Preparing**, then **Ready to install**. Only the restart is left after your click.
+
 1. Open [Updates](http://127.0.0.1:4179/#updates). **Version** shows the live version, its date and the pull requests that the update brings. If the CI of the latest commit is running, failed or has no result, Ducky says so and does not offer that commit.
 2. Choose **Update**, then **Confirm update**. This also works from a paired device.
-3. Keep using Ducky while it downloads, checks and builds the new version. It then waits for any launch or message that is being sent, refuses new ones, and restarts. Running agents are not affected.
-4. The page reloads and says which version is live. If a form is open, it reloads after you close the form.
+3. If the version is not ready yet, keep using Ducky. The update waits for the preparation that is running, or does the same steps itself.
+4. Ducky waits for any launch or message that is being sent, refuses new ones, and restarts. Running agents are not affected.
+5. The page reloads and says which version is live. If a form is open, it reloads after you close the form.
 
-If the checks fail, the live version stays. After the restart, Ducky waits up to 3 minutes for the new version to answer, because a busy Mac can be slow. If it does not answer, or if its process stops, the previous version returns. After a process that stopped, this takes less than a minute. Your workflows [continue](#workflows-and-planned-agents-after-a-return-or-a-restore).
+The preparation has a low priority, so it leaves the Mac to your agents. Ducky tries it once for each commit. If it fails, you see neither **Preparing** nor **Ready to install**, and get no notification. **Update** tries again. Ducky prepares nothing [below 1,500 points of GitHub](#when-few-github-requests-are-left), or when the update changes the macOS services. If the Mac restarts during a preparation, Ducky starts it again, and never installs the incomplete one.
 
-- **Version** gives the reason. When the previous version returned, you also receive one notification, which says if some tasks need you.
-- `~/.ducky/update.log` keeps every failed update: its time, its version, how long Ducky waited and which request did not answer.
-- `~/.ducky/update-output.log` has the output of the last update from the page.
+The Mac trusts the CI of `main` and does not run the tests again. CI runs on Ubuntu, so a problem that exists only on macOS shows at the restart. The previous version then returns.
+
+If a step before the restart fails, the live version stays. After the restart, Ducky waits up to 3 minutes for the new version to answer, because a busy Mac can be slow. If it does not answer, or if its process stops, the previous version returns. After a process that stopped, this takes less than a minute. Your workflows [continue](#workflows-and-planned-agents-after-a-return-or-a-restore).
+
+- **Version** names the step that failed and gives the reason. When the previous version returned, you also receive one notification, which says if some tasks need you.
+- `~/.ducky/update.log` keeps every failed update and every failed preparation: the time, the version, the step and the last 20 lines of its output. It also has the names of the tests that failed, how long Ducky waited and which request did not answer. The next update does not erase it.
+- `~/.ducky/update-output.log` has the whole output of the last update from the page only.
 
 If the Mac restarts during an update from the page, the update continues after you log in.
 
@@ -1278,7 +1285,7 @@ npm run release -- rollback   # returns to the previous release
 npm run release -- local      # installs the current local commit, for an emergency
 ```
 
-The terminal shows the details itself. If the Mac restarts during one of these commands, run it again. Only `local` uses your local commits, and it refuses uncommitted changes. Ducky keeps the live release and the previous one.
+The terminal shows the details itself. If the Mac restarts during one of these commands, run it again. Only `local` uses your local commits, and it refuses uncommitted changes. It runs every check and every test first, because CI may not have tested that commit. Ducky keeps the live release, the previous one, and at most one that is ready to install.
 
 Two kinds of update need more:
 
@@ -1340,7 +1347,7 @@ After 15 minutes without using Ducky, **Overview** starts with **Since you left*
 Ducky shows what each agent used, as an amount in dollars and a number of tokens. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/plants/tasks), with the task **Remove a plant with its photos**.
 
 - **A task** has **Cost** in its line **Cost and results**: the total, then a line for each agent with its bot, what it did, its model, how many agents it started itself and what it cost. **See the four kinds of tokens** shows input, output, cache read and cache written for each agent, because their prices are very different.
-- **A project** has **Costs** in its **Results** tab, for the last 7 or 30 days: the total, the average for a merged task, the five most expensive tasks, and the part of each bot and of each step. The [conversations of the project](#talk-about-a-project) belong to no task. They have their own amount, and they also count in the total, the bots and the steps.
+- **A project** has **Costs** in its **Results** tab, for the last 7 or 30 days: the total, the five most expensive tasks and the part of each bot. The [conversations of the project](#talk-about-a-project) belong to no task. They have their own amount, and they also count in the total and in the bots. The cost for a merged task is at the top of the tab, and the cost of each step is in [**The workflow**](#see-how-the-work-of-a-project-goes).
 - **A merged task** shows its cost in the list of the tasks of its project.
 
 ### The amount is not a bill
@@ -1354,13 +1361,13 @@ Ducky reads the records that Claude Code and Codex keep on your Mac. It stores t
 - It counts the agents that Ducky started or sent a message to, and the agents that they started themselves.
 - An agent that worked on several tasks counts once. What it used belongs to the task of the last message that Ducky sent to it.
 - What an agent did before Ducky first used it does not count. An agent that you started in Paseo or Orca and that Ducky never used does not count either.
-- The average counts all that a task cost until now, also before the 7 or 30 days.
+- The cost for a merged task is an average. It counts all that a task cost until now, also before the 7 or 30 days.
 
 ### When something is missing
 
-- **Unknown** means that Ducky could not read the record of the agent, for example because it was deleted before Ducky read it. It does not mean that the agent was free.
+- **Unknown** means that Ducky could not read the record of the agent, for example because it was deleted before Ducky read it. It does not mean that the agent was free. The cost for each result also says it when Ducky read the tokens, but does not know the price of the model.
 - **No known price** means that Ducky read the tokens, but does not know the price of the model. The amount appears when an update of Ducky adds the price.
-- **Not complete** means that one of these is missing in a total or in an average. The real amount is higher. A total also says it while Paseo or Orca does not answer. An agent without a known amount has no part in the bars.
+- **Not complete** means that one of these is missing in a total or in an average. A real total is higher. A real average can be higher or lower, because it leaves out the tasks without a known amount. A total also says it while Paseo or Orca does not answer. An agent without a known amount has no part in the bars. The cost of a bot, of a step, of a result or of one of the most expensive tasks says **At least** instead.
 
 The history from before this version can be incomplete. Ducky reads the records that are still there, but Orca forgets an agent when its worktree is removed. So all the agents of an old task can be **Unknown**, and then its total is too. From now on, Ducky reads the records every minute, and what it read once stays.
 
@@ -1370,13 +1377,57 @@ If Ducky cannot read the costs again, the last ones stay, with the reason and **
 
 Ducky records what each bot did, so that you can decide to keep it, change it or remove it. Ducky only shows the facts. It gives no advice and no score, and it never removes, changes or skips a bot because of these numbers. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/plants/results).
 
-- **A bot** has the tab **Results** in its panel, for the last 30 days, the last 90 days or everything. When its instructions changed, choose which ones to see, to compare the results before and after.
-- **What the reviewers brought in the last 30 days** is in the tab **Results** of the project, at the end. It says [what became of their comments](#what-the-reviewers-bring).
+- **The bots of a project** each have their cost and their main result in the tab **Team**. You can [compare them](#compare-the-bots-of-a-project).
+- **A bot** starts its panel with its last 30 days. **See all results** opens its tab **Results**, for the last 30 days, the last 90 days or everything. When its instructions changed, choose which ones to see, to compare the results before and after.
+- **What the reviewers brought** is in the tab **Results** of the project, at the end. It says [what became of their comments](#what-the-reviewers-bring).
 - **The reviewers of a project** are side by side in its tab **Team**, under the list of the bots. A bot that you deleted keeps its line, under its name.
-- **A project** has **How the work goes** in its **Results** tab, below the costs.
+- **A project** has [how its work goes](#see-how-the-work-of-a-project-goes) in its **Results** tab, above the costs.
 - **A task** has **Results** in its line **Cost and results**: its rounds, then the findings of its pull requests. You can [correct them](#correct-the-importance-of-a-finding).
 
 A number of findings opens the list of these findings, each with a link to GitHub. The findings of a [review in Ducky](#review-in-ducky-before-the-pull-request) count too, once its pull request is open.
+
+### Compare the bots of a project
+
+In the tab **Team**, the line of each bot has what it cost in the last 30 days and its main result. Sort the bots by **Name** or by **Cost**.
+
+| Bot                | Its main result                                                                                                                                                                                                                |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| One that writes    | The pull requests that were merged in these days, with the cost for each                                                                                                                                                       |
+| A reviewer         | Its real bugs and the pull requests that it reviewed, with the cost for each real bug. Without a real bug, the line says so, with its small improvements and its missing tests                                                 |
+| The Chief of Staff | Its [final checks](#end-with-a-final-check), and how many it decided alone. One agent can do several checks, and each one counts                                                                                               |
+| Another one        | How many times it worked, with the cost for each time. A new agent is one time. Each message that Ducky sends to the same agent is another one. What you write in Paseo or Orca is not, so a long conversation can be one time |
+
+A bot that both reviewed and wrote code in these days shows only its reviews.
+
+A bot that did not work in these 30 days says **Not used**. That is not a cost of zero. It is only about this project: the bot can have worked in another project with the same folder.
+
+The panel of a bot compares its cost, and its cost for each result, with the 30 days before. The cost for each result needs 20 results in both periods. For a reviewer, these are the pull requests that it reviewed. When there is no comparison, the page says why.
+
+- **The cost of a bot is the same** in **Team**, in its panel and in **Results**, for the same days. The exception is the tab **Results** of a bot after a choice under **Instructions**. It then has only the recorded steps with these instructions, and for a reviewer only its reviews.
+- **The cost for each result is not the whole cost divided by the results.** It has only the steps that led to these results. For a writer, it has all its work on the pull requests that were merged, also before these days, and leaves out its work on the others. So you cannot find one number from the other. When some of this work is from before Ducky recorded the results, it says **At least**.
+- **The costs can be older than the results.** Ducky reads the old records of the agents, but it counts the results [only since an update](#what-is-recorded). Until that is 30 days ago, **Team** says since when.
+- **A deleted bot** leaves the list of the bots. Its cost stays in **Costs**. A reviewer also stays in the table of the reviewers in **Team**, and in **What the reviewers bring**.
+- **When Ducky cannot read these numbers**, the bots and their buttons still work. Choose **Retry**.
+
+### See how the work of a project goes
+
+The tab **Results** of a project shows the last 30 days. **Last 7 days** changes the whole tab.
+
+**How the work goes** has five numbers:
+
+| Number                                  | What it counts                                                                                                                                                                                                        |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Merged tasks                            | The tasks whose pull request was merged in these days. The page also says how many pull requests had a workflow that Ducky recorded, when that is another number. The time, the wait and the returns count only these |
+| Median time from the start to the merge | From the start of the workflow to the merge. Half of the times are shorter                                                                                                                                            |
+| Part that waited for you                | The time that waited for your answer or your merge, in all the time from the start to the merge                                                                                                                       |
+| Cost for a merged task                  | The average of all that these tasks cost, also before these days                                                                                                                                                      |
+| Merged without a return                 | Those where you asked for no change, and where no final check sent the work back                                                                                                                                      |
+
+Each number says how much it changed since the period before, with the same number of days. Both periods need 20 merged pull requests with a workflow. Otherwise, the page says why it compares nothing.
+
+**The workflow** has a line for each step that ran: how often, its median time of work and of waiting, its cost, and how often it failed. A step that Ducky or its tool could not start failed, and did not run. **Sent back** counts the work that came back after a final check. The review and the final check change no code, so they have none. When Ducky counts for less than these days, the page says since when, because the older steps and their cost are missing there.
+
+**The Chief of Staff** says how many final checks ended with **Merge**, **Send back** or **Ask you**. **Decided without you** uses the same rule as the [history of the setting](#let-ducky-merge). A check without an answer decided nothing. **Tasks merged without you** counts the tasks that Ducky merged after a final check, once each. So it is another number: a check that sends the work back is decided without you too, and merges nothing. Of the questions, the page says how many you answered with a merge and no change. Many of these can mean that the Chief of Staff asks too often. It can also mean that it asks well: a merge that was right does not make the question useless. These numbers also have the checks from before Ducky recorded the results.
 
 ### What each number means
 
@@ -1395,17 +1446,17 @@ A number of findings opens the list of these findings, each with a link to GitHu
 
 A [review in Ducky](#review-in-ducky-before-the-pull-request) counts once its bot sent it, whether that bot posts on GitHub or not.
 
-**How the work goes** shows the median time from the start to the merge, the part that waited for you, the tasks that were merged without a return, and the problems found after a merge. A return is a change that you asked for, or work that the final check sent back. Each number is beside the one of the 30 days before.
-
 ### Below 20 pull requests
 
-Each result says how many pull requests are behind it. Below 20, it says **Not enough data**, and Ducky compares nothing. You can still read the numbers. After a few tasks, one large pull request changes everything. The number 20 is a choice that avoids a decision made too early. It is not a proof.
+Each result says how many pull requests are behind it. Below 20, it says **Not enough data**, and Ducky compares nothing. The cost of a bot in its panel is an exception: Ducky compares it with the 30 days before when both are complete. For a bot that neither writes nor reviews, the 20 are its final checks or the times that it worked. You can still read the numbers. After a few tasks, one large pull request changes everything. The number 20 is a choice that avoids a decision made too early. It is not a proof.
 
 ### What these numbers cannot prove
 
 - **A fixed finding is not a good finding.** The author fixes almost every finding, also those of no value. So Ducky shows how many were fixed, and never a percentage.
 - **The importance can be wrong.** Another agent, the one of the [final check](#end-with-a-final-check), judges each finding. The bot that wrote a finding never does, so a finding of the bot that does the final check stays **Not judged**. Without a final check, or when its list is missing, a finding is **Not judged** until you choose.
 - **Two bots do not get the same work.** One can review the difficult changes, and another one only the documentation.
+- **A low cost is not a good bot.** The costs are estimates, and a cheap review can miss a real bug. Compare two bots only when they get the same kind of work.
+- **A merged pull request has several authors.** When two bots wrote code for it, it counts for both.
 - **Few findings can be good news.** The code can be good, or the bot can miss a problem. The problems found after a merge say more, but only if you record them.
 
 ### Correct the importance of a finding
@@ -1427,7 +1478,7 @@ Ducky suggests the pull requests that last changed the same lines, from the comm
 
 Ducky records numbers, categories, times and IDs, on your Mac only. It never records the text of a comment on GitHub, of a prompt or of a conversation. It keeps the text of a finding only for a [review in Ducky](#review-in-ducky-before-the-pull-request), until 90 days after the end of the task. The records stay after the bot, the agent, the worktree or the project is gone.
 
-- **It counts from this update.** Ducky does not guess what happened before. A task without records says so, with the date.
+- **It counts from this update.** Ducky does not guess what happened before. Only the costs and the final checks can be older. A task without records says so, with the date.
 - **An older comment has no known bot.** All the reviewers write with your GitHub account. Since this update, each comment of a bot has a mark that GitHub does not show, with the ID of its launch. A comment without this mark is from an **Unknown bot**.
 - **The cost of the agent that writes the code** includes the message that asks for its pull request. Its time includes that message only when Ducky sends it at once, without waiting for you.
 - **A bot of another checkout** of the same repository is an **Unknown bot** here. Its results are in its own project.
@@ -1442,14 +1493,14 @@ The reviewers often write the same comment again and again. Ducky shows what eac
 
 ### What the reviewers bring
 
-Open a project and choose **Results**. At the end, **What the reviewers bring** has one line for each reviewer, for the last 30 days.
+Open a project and choose **Results**. At the end, **What the reviewers bring** has one line for each reviewer, for the days that you chose at the top.
 
 - **Pull requests** counts those that it reviewed, once each. **Comments** counts what it wrote there.
 - **Fixed**, **Refused** and **Still open** say what became of the comments, from the answer in each thread. **Closed, no answer** and **Not known** appear only when there are some. **Comments** is always the sum of these columns.
 - Select a number to see its comments, each with a link to GitHub.
 - An **Unknown bot** has its own line. Ducky cannot tell [which reviewer wrote these comments](#what-is-recorded).
 - The findings of a [review in Ducky](#review-in-ducky-before-the-pull-request) count as comments.
-- If Ducky counts for less than 30 days, the page says since when.
+- If Ducky counts for less than these days, the page says since when.
 
 **A reviewer with few comments is not always useless.** The code can be good, and one comment can stop a serious bug. A fixed comment is also [not always a good one](#what-these-numbers-cannot-prove).
 
@@ -1641,6 +1692,7 @@ Open [Settings](http://127.0.0.1:4179/#settings) and look at **GitHub**. It has 
 - A project is quiet when no agent works in it, none of its workflows or plans waits for GitHub, and its page is not open. When you open it, you see its last data at once, with its age, and Ducky reads it again. Below 1,500 points, it does so only when the data is older than 2 minutes. Below 500, choose **Refresh** to read it again.
 - While the page of a project is open, Ducky reads its issues every minute, or every 2 minutes below 1,500 points. So a new link between two issues appears there too. Without the page, Ducky reads them when GitHub reports a change, or after 5 minutes.
 - Below 1,500 points, the page says that Ducky reads GitHub less often, why, and until when. This is not a problem, so you get no notification. It ends by itself when the points start again.
+- Below 1,500 points, Ducky does not [prepare its own updates](#update-ducky). **Update** still works.
 - **Refresh** reads everything again, also with few points.
 - A launch, a merge and each step of a workflow always check the newest answer of GitHub.
 

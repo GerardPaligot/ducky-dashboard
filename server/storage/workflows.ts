@@ -229,6 +229,23 @@ export function openWorkflows(path: string) {
         .map((row) =>
           z.object({ projectId: z.string(), number: z.number() }).parse(row),
         ),
+    // The number of the pull request of each older run, by its ID, in the same way.
+    pullsBefore: (at: string) =>
+      new Map(
+        db
+          .prepare(
+            `SELECT id, record ->> '$.pull.number' AS number FROM workflowRuns
+              WHERE record ->> '$.createdAt' < ?
+                AND record ->> '$.pull.number' IS NOT NULL`,
+          )
+          .all(at)
+          .map((row) => {
+            const { id, number } = z
+              .object({ id: z.string(), number: z.number() })
+              .parse(row);
+            return [id, number];
+          }),
+      ),
     // A run that is ready waits for CI first, and then for the owner.
     noteCi: (runId: string, pending: boolean) =>
       void db

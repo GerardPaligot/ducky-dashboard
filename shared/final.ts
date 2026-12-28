@@ -305,9 +305,9 @@ export function filesToAsk(
   }
 }
 
-// Whether the owner was never asked about it.
-const isAlone = ({ answer, events }: Check) =>
-  answer?.kind !== "ask" && !events.some((e) => e.kind === "asked");
+// Whether it was decided without the owner. One without an answer decided nothing.
+export const isAlone = ({ answer, events }: Check) =>
+  !!answer && answer.kind !== "ask" && !events.some((e) => e.kind === "asked");
 
 // The last answers in each checkout, and how often the owner agreed with "Merge".
 export function historyOf(

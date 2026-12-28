@@ -196,30 +196,42 @@ a.result-link {
 .project-results .panel {
   padding: 14px 18px;
 }
-.project-results table {
-  width: 100%;
-  max-width: 720px;
+.figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 16px 24px;
 }
-.project-results :is(th, td) {
-  padding: 7px 8px 7px 0;
-  font-weight: 400;
-  text-align: right;
-  vertical-align: baseline;
+.figures > div {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
 }
-.project-results th[scope="row"] {
+.figures dt {
   color: var(--mid);
-  text-align: left;
+  font-size: 12px;
 }
-.project-results thead th {
+.figures dd b {
+  display: block;
+  font-size: 18px;
+  font-weight: 560;
+  letter-spacing: -0.4px;
+}
+.figures small {
+  display: block;
   color: var(--dim);
   font-size: 12px;
 }
-.project-results tbody tr > * {
-  border-top: 1px solid var(--stroke);
+.decisions {
+  padding: 12px 18px;
 }
-.project-results tbody td {
-  white-space: nowrap;
-  font-weight: 560;
+.decisions .facts {
+  max-width: 480px;
+}
+.result-days {
+  margin-top: 18px;
+}
+.result-days .scope {
+  margin: 0;
 }
 .project-results .panel > p {
   margin: 12px 0 0;

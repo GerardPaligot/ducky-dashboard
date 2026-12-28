@@ -23,11 +23,22 @@ To know the bot of a comment elsewhere, use `threads[].launch` of `readFindings`
 2. `observe` calls `follow` of `server/results.ts` each minute, in the background, except below [500 points of GitHub](github.md#what-waits). It notes the questions of the agents, the end of each launch, the commits that failed in CI, and the pull requests that changed.
 3. `describeCheck` gives the IDs of the findings to the final check. It reads them again only when the pull request changed. `receiveVerdict` gives the list of its answer to `judge`.
 4. The owner corrects the importance and the groups, and names the cause of a problem, with `POST /api/results`.
-5. `show` puts the launches, the runs and these rows together at each request. The page asks GitHub for nothing. The panel of a task or of a pull request asks only for its own part, with `task` and `pulls`, and gets no cost. The numbers of the reviewers ask with `days`, and also get the older steps of these pull requests, so that each comment keeps its author.
+5. `show` puts the launches, the runs and these rows together at each request. The page asks GitHub for nothing. The panel of a task or of a pull request asks only for its own part, with `task` and `pulls`, and gets no cost and no list of final checks.
 
 The bot of a message is the one of its agent. Only `readHistory` in `server/costs.ts` decides it, so the results and the costs agree.
 
 Each row has a natural key, and writing it again changes nothing. So a restart, another version of a plan or a second read never counts twice.
+
+## The numbers of a bot and of a project
+
+`numbersOf` in `shared/results.ts` has the cost and the main result of a bot in a project. Its line in **Team** and its details read it.
+
+- **One cost.** What a bot cost in some days is always `costOfBot`, from `/api/costs/project`. The steps have costs too, but they start at `resultSince` and count by their start. Never add them up for the cost of a bot.
+- **The cost for each result** comes from the steps that led to these results. So a cost from before `resultSince` is not divided by results that Ducky did not record then.
+- **A checkout can be in several projects.** Give `projectId` for the numbers of one project.
+- **A final check** is a row of `results.checks`, and not an agent, because one conversation can have several. `checksIn` counts them. `isAlone` in `shared/final.ts` says which ones were decided without the owner, here and in the history of the setting. The checks can be from before `resultSince`.
+- **`step`** is the step of the workflow. What a final check sends back is a `fix`, whatever agent gets it. The answer to a blocked agent has none.
+- **A comparison** of the cost for each result, or of the numbers of a project, needs `enoughPulls` in both periods, and `resultSince` before the first one. The whole cost of a bot only needs a complete cost in both periods.
 
 ## The findings, for another feature
 
@@ -52,7 +63,7 @@ A list of the final check that does not fit is ignored as a whole: another shape
 
 ## What is not known
 
-- `resultSince` is the moment of the update. Nothing from before it is counted.
+- `resultSince` is the moment of the update. Nothing from before it is counted, except the final checks.
 - A review is `known` only if its launch asked for the mark, its agent finished, and GitHub was read more than two minutes later without a finding that nobody signed. Only then can it say that there was nothing to find. A review that posts nothing is `private`. A [review in Ducky](reviews.md) is `known` once its bot sent it, whether it posts on GitHub or not.
 - An end is kept for good once the agent finished. One that failed or was stopped can go on, so its later end replaces it. When its tool does not answer, Ducky asks again later.
 - A mark from a bot of another checkout of the same repository has no step here, so its finding is **Unknown**. Its own project has it.

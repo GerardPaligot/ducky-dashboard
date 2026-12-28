@@ -1,7 +1,8 @@
-import { useState, type ReactNode } from "react";
-import { costStepName, costText, isUnknown, moneyText } from "../lib/costs.ts";
+import { type ReactNode } from "react";
+import { costText, isUnknown } from "../lib/costs.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { taskHash } from "../lib/navigation.ts";
+import { amountText } from "../lib/results.ts";
 import { type Cost, type CostPeriod } from "../../shared/schema/costs.ts";
 import { taskName } from "../../shared/tasks.ts";
 import {
@@ -11,7 +12,6 @@ import {
   incomplete,
   unread,
 } from "./TaskCosts.tsx";
-import { useProjectCosts } from "./useCosts.ts";
 
 type Part = { id: string; name: ReactNode; cost: Cost };
 
@@ -29,7 +29,7 @@ function Shares({ title, parts }: { title: string; parts: Part[] }) {
           return (
             <li key={part.id}>
               <span>{part.name}</span>
-              <b>{costText(part.cost).main}</b>
+              <b>{amountText(part.cost)}</b>
               {amount !== undefined && (
                 <>
                   <i aria-hidden>
@@ -48,14 +48,17 @@ function Shares({ title, parts }: { title: string; parts: Part[] }) {
   );
 }
 
-function Figure({
+export function Figure({
   name,
   value,
   note,
+  change,
 }: {
   name: string;
   value: string;
   note?: string;
+  // Since the days before.
+  change?: string;
 }) {
   return (
     <div>
@@ -63,13 +66,14 @@ function Figure({
       <dd>
         <b>{value}</b>
         {note && <small>{note}</small>}
+        {change && <small>{change}</small>}
       </dd>
     </div>
   );
 }
 
 function Period({
-  period: { total, merged, tasks, bots, steps, chats },
+  period: { total, tasks, bots, chats },
   projectId,
 }: {
   period: CostPeriod;
@@ -87,24 +91,6 @@ function Period({
     <>
       <dl>
         <Figure name="Total" value={all.main} note={all.more} />
-        <Figure
-          name="Average for a merged task"
-          value={
-            merged.average === undefined
-              ? merged.count
-                ? "Unknown"
-                : "None yet"
-              : moneyText(merged.average)
-          }
-          note={
-            merged.count
-              ? `${merged.count} merged task${merged.count > 1 ? "s" : ""}` +
-                (merged.partial && merged.average !== undefined
-                  ? " · Not complete"
-                  : "")
-              : undefined
-          }
-        />
         {talks && (
           <Figure
             name="Conversations of the project"
@@ -124,7 +110,7 @@ function Period({
                     <a href={taskHash(projectId, taskId, "costs")}>
                       {titleOf(taskId)}
                     </a>
-                    <b>{costText(cost).main}</b>
+                    <b>{amountText(cost)}</b>
                   </li>
                 ))}
               </ol>
@@ -135,14 +121,6 @@ function Period({
             parts={bots.map(({ botId, cost }) => ({
               id: botId ?? "none",
               name: <CostBot botId={botId} />,
-              cost,
-            }))}
-          />
-          <Shares
-            title="By step"
-            parts={steps.map(({ step, cost }) => ({
-              id: step,
-              name: costStepName(step),
               cost,
             }))}
           />
@@ -157,32 +135,25 @@ function Period({
   );
 }
 
-// What the agents of a project cost lately.
-export function ProjectCosts({ projectId }: { projectId: string }) {
-  const [days, setDays] = useState<CostPeriod["days"]>(7);
-  const { data, error, refetch } = useProjectCosts(projectId);
-  const period = data?.periods.find((p) => p.days === days);
+// What the agents of a project cost in these days.
+export function ProjectCosts({
+  projectId,
+  period,
+  error,
+  retry,
+}: {
+  projectId: string;
+  // Absent until it is read.
+  period?: CostPeriod;
+  error: Error | null;
+  retry: () => void;
+}) {
   return (
     <section className="project-costs" aria-label="Costs">
-      <h2>
-        Costs
-        <span className="scope" role="group" aria-label="Days">
-          {([7, 30] as const).map((count) => (
-            <button
-              key={count}
-              aria-pressed={count === days}
-              onClick={() => setDays(count)}
-            >
-              {count} days
-            </button>
-          ))}
-        </span>
-      </h2>
+      <h2>Costs</h2>
       <div className="panel">
         {period && <Period period={period} projectId={projectId} />}
-        {(!data || error) && (
-          <CostState error={error} retry={() => void refetch()} />
-        )}
+        {(!period || error) && <CostState error={error} retry={retry} />}
       </div>
     </section>
   );

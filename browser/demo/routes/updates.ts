@@ -18,11 +18,10 @@ let status: UpdateStatus = {
       { title: "fix: keep the filter after a refresh", url: pullUrl(8502) },
     ],
     gateway: false,
+    ready: true,
   },
   sending: 0,
 };
-
-const steps = ["download", "install", "check", "restart"] as const;
 
 function show(next: UpdateStatus) {
   status = next;
@@ -37,10 +36,8 @@ function begin({ type, commit }: UpdateRequest) {
     at: new Date().toISOString(),
     active,
   });
-  // A rollback has nothing to download or build.
-  const wanted = type === "update" ? steps : steps.slice(-1);
-  for (const [i, step] of wanted.entries())
-    setTimeout(() => show({ live, run: run(step, true), sending: 0 }), i * 900);
+  // Both versions are complete, so only the restart is left.
+  show({ live, run: run("restart", true), sending: 0 });
   setTimeout(
     () =>
       show({
@@ -50,7 +47,7 @@ function begin({ type, commit }: UpdateRequest) {
         run: run("done", false),
         sending: 0,
       }),
-    wanted.length * 900,
+    3000,
   );
 }
 

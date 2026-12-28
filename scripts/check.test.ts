@@ -136,6 +136,36 @@ test("Each failed check is named, and the others still run", () => {
   assert.doesNotMatch(stdout, /^Failed: .*build/m);
 });
 
+test("The end names each test that failed, also when its output is cut", () => {
+  const f = world();
+  f.command(
+    "npm",
+    `cat <<'END'
+✖ late (1.5ms)
+✖ failing tests:
+
+test at server/plans.test.ts:12:3
+✖ waits (at most) (2.25ms)
+  Error: private
+  test at server/other.test.ts:1:1
+  ✖ not a test (1ms)
+${"x".repeat(7000)}
+
+test at server/tasks.test.ts:1:1
+✖ server/tasks.test.ts (120.7ms)
+  'test failed'
+END
+exit 1
+`,
+  );
+  const { stdout } = f.run("check.mjs", ["test"]);
+  assert.match(
+    stdout,
+    /\nFailed test: server\/plans\.test\.ts · waits \(at most\)\nFailed test: server\/tasks\.test\.ts · server\/tasks\.test\.ts\nFailed: test\n$/,
+  );
+  assert.equal(stdout.match(/^Failed test: /gm)?.length, 2);
+});
+
 test("An unknown name is refused before any check runs", () => {
   const f = world();
   const { status, stderr } = f.run("check.mjs", ["types", "typos"]);

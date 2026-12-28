@@ -27,8 +27,10 @@ import {
   firstOf,
   isAbout,
   isReview,
+  noTurn,
   problemOf,
   regroup,
+  toResultCheck,
   type About,
 } from "../shared/results.ts";
 import { testsProduct } from "../shared/testing.ts";
@@ -217,11 +219,11 @@ export function createResults(
 
   // The launches of these projects since Ducky records. A conversation is no step.
   const launchesOf = (found: Pick<DuckyProject, "id">[]) =>
-    found
-      .flatMap((p) => projects.assignments(p.id))
-      .filter(
-        (a) => a.createdAt >= results.since && !chatJobs.includes(a.profile),
-      );
+    recentIn(found.flatMap((p) => projects.assignments(p.id)));
+  const recentIn = (all: Assignment[]) =>
+    all.filter(
+      (a) => a.createdAt >= results.since && !chatJobs.includes(a.profile),
+    );
 
   // `root` is a checkout of its repository.
   async function see(
@@ -470,7 +472,8 @@ export function createResults(
     const moves = Map.groupBy(workflows.moves(), (m) => m.runId);
     const ends = results.ends();
     const questions = Map.groupBy(results.questions(), (q) => q.requestId);
-    const launches = launchesOf(own).sort((a, b) =>
+    const all = own.flatMap((p) => projects.assignments(p.id));
+    const launches = recentIn(all).sort((a, b) =>
       a.createdAt < b.createdAt ? -1 : 1,
     );
     const launchOf = new Map(launches.map((a) => [a.requestId, a]));
@@ -482,14 +485,15 @@ export function createResults(
         ),
     );
     const asks = projects.allPublications();
-    const numberOf = (a: Assignment, run?: Run) =>
+    // `ofRun` is the one of its workflow.
+    const numberOf = (a: Assignment, ofRun?: number) =>
       a.prNumber ??
-      run?.pull?.number ??
+      ofRun ??
       asks.find((p) => p.agentId === a.agentId && p.prNumber)?.prNumber;
     const numbers = new Set<number>();
     const steps = launches.map((a): ResultStep => {
       const run = runOf.get(a.workflow ?? a.requestId);
-      const pull = numberOf(a, run);
+      const pull = numberOf(a, run?.pull?.number);
       if (pull) numbers.add(pull);
       const { endedAt, end } = endOf(a, run);
       const asked = (questions.get(a.requestId) ?? []).reduce(
@@ -506,6 +510,7 @@ export function createResults(
       const { readyAt, waited } = waitOf(a, run);
       return {
         ...{ id: a.requestId, projectId: a.projectId, runId: run?.id },
+        step: run && shownStep(a, run),
         ...{ taskId: a.taskId ?? run?.taskId, pull, use: a.profile },
         botId: a.botId ?? known.get(a.requestId)?.botId,
         provider: a.provider,
@@ -522,6 +527,16 @@ export function createResults(
             }),
       };
     });
+
+    // The pull requests with work from before the first record.
+    function olderPulls() {
+      const ofRuns = workflows.pullsBefore(results.since);
+      return new Set(
+        all
+          .filter((a) => a.createdAt < results.since)
+          .map((a) => numberOf(a, ofRuns.get(a.workflow ?? a.requestId))),
+      );
+    }
 
     function endOf(
       a: Assignment,
@@ -590,8 +605,7 @@ export function createResults(
           moves.get(run.id)?.find((m) => m.step === "review")?.at ??
           run.createdAt,
       };
-      const never =
-        over && !run.unsure?.length && "The workflow ended before its turn.";
+      const never = over && !run.unsure?.length && noTurn;
       for (const { bot, profile: use, requestId: id } of run.next.review ??
         []) {
         if (launchOf.has(id)) continue;
@@ -603,7 +617,7 @@ export function createResults(
             : never);
         if (reason)
           steps.push({
-            ...{ id, use, botId: bot?.id, reason, ...shared },
+            ...{ id, use, botId: bot?.id, reason, step: "review", ...shared },
             end: skipped ? "skipped" : "unstarted",
           });
       }
@@ -612,27 +626,29 @@ export function createResults(
         steps.push({
           ...{ id: run.id + " final", use: check.profile, reason: never },
           ...{ botId: check.bot?.id, end: "unstarted", ...shared },
+          step: "final",
         });
       if (run.pull) numbers.add(run.pull.number);
     }
 
-    const commented = about ? results.commentedAt() : undefined;
     const isAsked =
       about &&
-      isAbout(
-        about,
-        [
-          ...steps,
-          ...runs.map((run) => ({
-            taskId: run.taskId,
-            pull: run.pull?.number,
-          })),
-        ],
-        [...numbers].flatMap((pull) => {
-          const at = commented!.get(urlOf(repository, pull));
-          return at ? [{ pull, at }] : [];
-        }),
-      );
+      isAbout(about, [
+        ...steps,
+        ...runs.map((run) => ({ taskId: run.taskId, pull: run.pull?.number })),
+      ]);
+    // Each one that Ducky has, also from before the other records.
+    const checks = about
+      ? []
+      : workflows.checked().flatMap(({ checks = [], id, projectId }) =>
+          ids.has(projectId)
+            ? checks.map((check) => ({
+                ...{ ...toResultCheck(check), projectId, runId: id },
+                botId: known.get(check.requestId)?.botId,
+              }))
+            : [],
+        );
+    const older = about ? undefined : olderPulls();
     const pulls: Results["pulls"] = [];
     const findings: ResultFinding[] = [];
     const stepOfId = new Map(steps.map((s) => [s.id, s]));
@@ -646,6 +662,7 @@ export function createResults(
       pulls.push({
         ...{ number, url, state, mergedAt, type, lines, files },
         failures: results.failures(key),
+        older: older?.has(number) || undefined,
       });
       const settled = settledOf(results.judgments(key));
       for (const { at, commit, fate, id, launch, lines, review } of [
@@ -757,7 +774,7 @@ export function createResults(
       };
     });
     return {
-      ...{ since: results.since, repository, findings, pulls },
+      ...{ since: results.since, repository, findings, pulls, checks },
       steps: isAsked ? steps.filter(isAsked) : steps,
       works: isAsked ? works.filter(isAsked) : works,
       causes: results.causes(sourceId),
@@ -932,4 +949,13 @@ function stepOf({ requestId }: Assignment, run: Run): StepId | undefined {
   if (review?.some((r) => r.requestId === requestId)) return "review";
   if (conflicts?.requestIds.includes(requestId)) return "conflicts";
   return "final";
+}
+
+// The same for the page. What a final check sends back is a fix, and the answer to a
+// blocked agent is no step.
+function shownStep(a: Assignment, run: Run): StepId | undefined {
+  if (["block-checker", "block-fixer"].includes(a.profile)) return;
+  const step = stepOf(a, run);
+  const isCheck = run.checks?.some((c) => c.requestId === a.requestId);
+  return step === "final" && !isCheck ? "fix" : step;
 }

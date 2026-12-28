@@ -31,6 +31,8 @@ Every query asks for `rateLimit { cost }` and has a name. A query without a name
 - A project where a step waits has its `pulls` and `step` reads as often as ever, on each level, also below 500 points. The steps read the rest themselves, without `late`.
 - At the normal level, a quiet project has its `pulls` reads every minute too, and the others after 5 minutes. Below 1,500 points, all of them wait 15 minutes.
 
+`server/updates.ts` prepares an [update](updates.md) only at the normal level.
+
 In reserve, the weekly lessons and the results are not read either, and the page shows the last updates of Ducky that it knows.
 
 A [pause](services.md#a-pause) changes no pace. When every project of a repository paused **Code**, the gate refuses the reads of its code before they start, and the last answers stay. The issues are the **Tasks** of a project, so they keep their pace.

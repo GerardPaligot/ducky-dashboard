@@ -1,18 +1,25 @@
 import { chatJob } from "../../../shared/chat.ts";
-import { byCost, periodOf, totalOf } from "../../../shared/costs.ts";
+import { byCost, costDays, periodOf, totalOf } from "../../../shared/costs.ts";
 import {
   type AgentCost,
   type ProjectCosts,
   type TaskCosts,
 } from "../../../shared/schema/costs.ts";
 import { isUnknown } from "../../lib/costs.ts";
-import { modelOf, startedBy, talkSize, used, works } from "../data/costs.ts";
+import {
+  modelOf,
+  startedBy,
+  talkSize,
+  used,
+  works,
+  type Work,
+} from "../data/costs.ts";
+import { works as learned } from "../data/lessons.ts";
+import { works as recorded } from "../data/results.ts";
 import { type Route } from "../route.ts";
 import { read } from "../state.ts";
 import { projectOf } from "./projects.ts";
 import { withChats } from "./chats.ts";
-
-type Work = (typeof works)[number];
 
 // What the agents on the page used, by launch. A larger task is one with a larger number.
 function launched(): Work[] {
@@ -27,7 +34,7 @@ function launched(): Work[] {
         (profile === "auto" ? 1.5 : 0.5);
       const work = {
         ...{ projectId, taskId, agentId, botId, model },
-        at: createdAt,
+        ...{ launch: requestId, at: createdAt },
         started: existingAgentId ? undefined : startedBy[agentId],
       };
       const opened = workflows!.runs.some((r) => r.id === requestId && r.pull);
@@ -58,7 +65,7 @@ function talks(): Work[] {
 }
 
 const all = (projectId: string) =>
-  [...launched(), ...works, ...talks()].filter(
+  [...launched(), ...works, ...recorded, ...learned, ...talks()].filter(
     (w) => w.projectId === projectId,
   );
 
@@ -123,9 +130,7 @@ export const costs: Route[] = [
       }));
       const merged = mergedOf(list);
       return {
-        periods: ([7, 30] as const).map((days) =>
-          periodOf(days, spent, merged),
-        ),
+        periods: costDays.map((days) => periodOf(days, spent, merged)),
         merged: merged
           .filter(({ cost }) => !isUnknown(cost))
           .map(({ taskId, cost }) => ({ taskId, cost })),

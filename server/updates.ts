@@ -1,5 +1,5 @@
-import { execFile } from "node:child_process";
-import { mkdir, realpath, rename, rm, writeFile } from "node:fs/promises";
+import { execFile, spawn } from "node:child_process";
+import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -18,10 +18,13 @@ import { copyNeeded } from "./storage/backups.ts";
 import {
   gitId,
   installedServices,
+  isReady,
   linked,
   lockReleases,
   otherServices,
+  preparationFailed,
   readProgress,
+  recordFailedPreparation,
   releaseDate,
   servicePlist,
   servicesCommands,
@@ -30,8 +33,8 @@ import {
 } from "./storage/release.ts";
 
 const short = (commit: string) => commit.slice(0, 7);
-const finished = (run: Progress) =>
-  run.step === "done" || run.step === "failed";
+const finished = (step: Progress["step"]) =>
+  step === "done" || step === "failed";
 
 // The job runs outside the service of Ducky, which it stops. macOS starts it
 // again after a restart, until the release script removes its file.
@@ -77,6 +80,34 @@ export async function startJob(folder: string, args: string[]) {
   }
 }
 
+export type Preparation = {
+  // True when it ended without an error, also when it had nothing to do.
+  ended: Promise<boolean>;
+  stop(): void;
+};
+
+export function startPreparation(folder: string, args: string[]): Preparation {
+  const child = spawn(process.execPath, args, {
+    cwd: folder,
+    // Its own group, to stop also what it started. It can outlive this server.
+    detached: true,
+    stdio: "ignore",
+  });
+  return {
+    ended: new Promise((resolve) => {
+      child.on("error", () => resolve(false));
+      child.on("exit", (code) => resolve(code === 0));
+    }),
+    stop() {
+      try {
+        process.kill(-child.pid!, "SIGKILL");
+      } catch {
+        // It just ended.
+      }
+    },
+  };
+}
+
 export type Updates = NonNullable<ReturnType<typeof openUpdates>>;
 
 // Only the live release can be updated. A server started from a workspace has none.
@@ -84,6 +115,7 @@ export function openUpdates({
   readMain,
   points,
   start = startJob,
+  prepare = startPreparation,
   dbPath,
   publicOrigin,
   folder = join(homedir(), ".ducky"),
@@ -92,6 +124,7 @@ export function openUpdates({
   readMain: () => Promise<MainCommit[]>;
   points?: Pick<Points, "level">;
   start?: (folder: string, args: string[]) => Promise<unknown>;
+  prepare?: (folder: string, args: string[]) => Preparation;
   dbPath: string;
   publicOrigin?: string;
   folder?: string;
@@ -110,11 +143,48 @@ export function openUpdates({
   const main = cached(readMain, 120);
   let sending = 0;
   let starting = false;
+  let preparation: { commit: string; stop(): void } | undefined;
+
+  // The script of the live release, for the job and for a preparation.
+  const script = (type: string, commit: string, date?: string) => [
+    join(realpathSync(root), "deploy/release.mjs"),
+    ...[type, commit, ...(date ? [date] : [])],
+  ];
+
+  function stopPreparation() {
+    const stopped = preparation;
+    preparation = undefined;
+    stopped?.stop();
+  }
+
+  // Gets the files, the packages and the page, so that the update only restarts.
+  function prepareOffer(offer: NonNullable<UpdateStatus["offer"]>) {
+    const { commit, date } = offer;
+    const run = lastRun();
+    if (starting || run?.active || offer.ready || offer.commands) return;
+    if (preparation?.commit === commit || preparationFailed(folder, commit))
+      return;
+    if (run?.step === "failed" && run.commit === commit) return;
+    if (points && points.level() !== "normal") return;
+    stopPreparation();
+    const { ended, stop } = prepare(folder, script("prepare", commit, date));
+    const own = { commit, stop };
+    preparation = own;
+    ended
+      .then((worked) => {
+        // Ducky stopped it for another version.
+        if (preparation !== own) return;
+        preparation = undefined;
+        if (!worked) recordFailedPreparation(folder, commit);
+      })
+      // On a full disk, Ducky goes on and tries again.
+      .catch(() => {});
+  }
 
   function lastRun(): UpdateStatus["run"] {
     const run = readProgress(folder);
     if (!run) return;
-    if (finished(run)) return { ...run, active: false };
+    if (finished(run.step)) return { ...run, active: false };
     const lock = lockReleases(folder);
     lock?.close();
     // The job needs a moment to start and take the lock.
@@ -123,10 +193,11 @@ export function openUpdates({
       return { ...run, active: true };
     // It may have finished since the first read.
     const now = readProgress(folder);
-    if (now && finished(now)) return { ...now, active: false };
+    if (now && finished(now.step)) return { ...now, active: false };
     return {
       ...run,
       step: "failed",
+      during: run.step,
       message: `The update stopped before the end. ${short(live)} is live.`,
       active: false,
     };
@@ -163,6 +234,7 @@ export function openUpdates({
           found.services === installedServices(folder)
             ? undefined
             : servicesCommands(publicOrigin),
+        ready: isReady(folder, found.commit) || undefined,
       },
     };
   }
@@ -181,7 +253,13 @@ export function openUpdates({
       sending,
     };
     // The release script and the page ask often during a run, so do not wait for GitHub.
-    if (run?.active) return base;
+    // Only an update of the same version waits for the preparation.
+    if (run?.active)
+      return {
+        ...base,
+        preparing: preparation?.commit === run.commit || undefined,
+      };
+    const preparing = () => (preparation ? true : undefined);
     const before = linked(folder, "previous");
     const previous =
       before && before !== live
@@ -193,11 +271,14 @@ export function openUpdates({
           }
         : undefined;
     try {
-      return { ...base, previous, ...describe(await readCommits(needed)) };
+      const found = describe(await readCommits(needed));
+      if (found.offer) prepareOffer(found.offer);
+      return { ...base, previous, ...found, preparing: preparing() };
     } catch {
       return {
         ...base,
         previous,
+        preparing: preparing(),
         problem:
           "Ducky cannot check for updates. Check your connection and gh auth status.",
       };
@@ -228,17 +309,19 @@ export function openUpdates({
           return "This version is not offered any more. Check Updates again.";
         if (now.offer?.commands && type === "update")
           return "This update changes the macOS services. Install it on your Mac.";
+        // A preparation of this version goes on, and the update waits for it.
+        if (type === "update" && preparation?.commit !== commit)
+          stopPreparation();
         writeProgress(folder, commit, "start");
         try {
-          await start(folder, [
-            join(await realpath(root), "deploy/release.mjs"),
-            type,
-            commit,
-            ...(type === "update" && target.date ? [target.date] : []),
-          ]);
+          const date = type === "update" ? target.date : undefined;
+          await start(folder, script(type, commit, date));
         } catch {
           const message = "macOS did not start the update. Nothing changed.";
-          writeProgress(folder, commit, "failed", message);
+          writeProgress(folder, commit, "failed", {
+            message,
+            during: "start",
+          });
           return message;
         }
       } finally {
