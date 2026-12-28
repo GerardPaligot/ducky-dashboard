@@ -10,6 +10,7 @@ import {
 import { teamName } from "../../shared/team.ts";
 import { leftBehind } from "./chats.ts";
 import { factsOf, folderName } from "./follow.ts";
+import { reviewedOtherwise } from "./planned.ts";
 
 // What the owner decides before a request is sent.
 export type Question = {
@@ -83,6 +84,7 @@ export function questionOf(
           edit.on === "bots"
             ? { on: "bots", request: withMore(edit.request, more) }
             : edit,
+        more,
       },
     },
   };
@@ -129,7 +131,7 @@ const howNames = {
 };
 
 export function changesOf(effect: TeamEffect, data: Snapshot): Change[] {
-  const { answers, bots, held, merges, sourceId, workflow } = effect;
+  const { answers, bots, held, merges, resets, sourceId, workflow } = effect;
   const known = linkOf(data, sourceId)?.bots ?? [];
   return [
     ...bots.flatMap(({ how, id, name, what }): Change[] => [
@@ -141,6 +143,10 @@ export function changesOf(effect: TeamEffect, data: Snapshot): Change[] {
     ...(workflow.length
       ? [{ text: "The workflow changes.", what: workflow }]
       : []),
+    ...reviewedOtherwise(sourceId, effect.rules, data).map(({ title }) => ({
+      text: `The planned agent of “${title}” keeps its reviewers, but uses the new conditions of when they review.`,
+      warns: true as const,
+    })),
     // One that the owner knows about already is on the page of the project.
     ...held
       .filter((h) => known.find((l) => l.id === h.id)?.held !== h.why)
@@ -164,6 +170,14 @@ export function changesOf(effect: TeamEffect, data: Snapshot): Change[] {
       ? [
           {
             text: "Its Chief of Staff will answer the blocked agents, because this project already chose that.",
+            warns: true as const,
+          },
+        ]
+      : []),
+    ...(resets
+      ? [
+          {
+            text: "Who merges and who answers a blocked agent go back to You here, because this project had no bot.",
             warns: true as const,
           },
         ]

@@ -90,6 +90,18 @@ export function reviewersProblem(
     return removeFirst(chosen, reviewers, isLocal(places, sourceId));
 }
 
+// A workflow with a lower number of reviewers. The page does not show a bot that has
+// another kind now, so the owner could not remove it.
+export function withinLimit(
+  workflow: Workflow,
+  bots: Places["bots"],
+  reviewers: number,
+): Workflow {
+  if ((workflow.review ?? []).length <= reviewers) return workflow;
+  const review = botsAt("review", workflow, bots).map((b) => b.id);
+  return { ...workflow, review: review.length ? review : undefined };
+}
+
 // Why an edit cannot be saved in its own place. What the projects that follow say comes
 // after it.
 export function editProblem(
@@ -135,8 +147,19 @@ export function withEdit(places: Places, edit: TeamEdit): Places {
     const others = bots.filter((b) => b.sourceId !== teamId);
     return withWork({ ...places, bots: [...others, ...team.bots] }, team);
   }
-  if (edit.on === "reviewers")
-    return { ...places, limits: withLimit(limits, edit.request) };
+  if (edit.on === "reviewers") {
+    const { reviewers, sourceId } = edit.request as ReviewersEdit;
+    return {
+      ...places,
+      limits: withLimit(limits, edit.request),
+      workflows: {
+        ...workflows,
+        saved: workflows.saved.map((w) =>
+          w.sourceId === sourceId ? withinLimit(w, bots, reviewers) : w,
+        ),
+      },
+    };
+  }
   if (edit.on === "bots") {
     const { request } = edit;
     return {

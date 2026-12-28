@@ -122,7 +122,12 @@ export const teamRequest = z.discriminatedUnion("type", [
     seen,
   }),
   // Changes one project that follows. What it changes is its own from then on.
-  z.strictObject({ type: z.literal("here"), edit: teamEdit }),
+  // `more` is as above, for when the bot follows again.
+  z.strictObject({
+    type: z.literal("here"),
+    edit: teamEdit,
+    more: more.optional(),
+  }),
   z.strictObject({
     type: z.literal("follow"),
     projects: z.array(start).min(1).max(100),
@@ -177,6 +182,10 @@ export const teamEffect = z.object({
   merges: z.literal(true).optional(),
   // Its Chief of Staff starts to answer the blocked agents.
   answers: z.literal(true).optional(),
+  // It had no bot, so the choices that it kept for the Chief of Staff go back to the owner.
+  resets: z.literal(true).optional(),
+  // The bots whose condition to review changes. A planned agent also uses the new one.
+  rules: z.array(id).optional(),
 });
 
 export type TeamEffect = z.infer<typeof teamEffect>;

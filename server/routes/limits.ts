@@ -1,5 +1,6 @@
+import { withinLimit } from "../../shared/edits.ts";
 import { limitRequest } from "../../shared/schema/limits.ts";
-import { botsAt, workflowOf } from "../../shared/workflows.ts";
+import { workflowOf } from "../../shared/workflows.ts";
 import { notInDucky } from "../messages.ts";
 import { ok, refuse, type Routes } from "../route.ts";
 import { notPlain } from "../team.ts";
@@ -24,14 +25,8 @@ export const limits: Routes = (ducky) => [
         if (answer) return answer;
         const { reviewers, sourceId } = request;
         const workflow = workflowOf(workflows.list(), sourceId);
-        const chosen = botsAt("review", workflow, bots.list());
-        // The page does not show a bot that has another kind now, so the owner could not
-        // remove it.
-        if ((workflow.review ?? []).length > reviewers)
-          workflows.save({
-            ...workflow,
-            review: chosen.length ? chosen.map((bot) => bot.id) : undefined,
-          });
+        const next = withinLimit(workflow, bots.list(), reviewers);
+        if (next !== workflow) workflows.save(next);
       }
       limits.save(request);
       return ok();

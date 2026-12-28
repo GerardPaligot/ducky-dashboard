@@ -474,7 +474,11 @@ const withMore = (link: Following, id: string, more: string) => ({
 });
 
 // The change of one project. What it changes does not follow any more.
-function changeHere(edit: TeamEdit, places: Places, facts: Facts): Places {
+function changeHere(
+  { edit, more }: Extract<TeamRequest, { type: "here" }>,
+  places: Places,
+  facts: Facts,
+): Places {
   const sourceId = placeOfEdit(edit, places);
   // The same request already deleted this bot.
   if (!sourceId) return places;
@@ -489,6 +493,7 @@ function changeHere(edit: TeamEdit, places: Places, facts: Facts): Places {
     for (const bot of edit.request.bots) {
       checkFormat(bot, sourceId, facts);
       link = linkedAs(link, bot.id, "own");
+      if (more !== undefined) link = withMore(link, bot.id, more);
     }
   return settled(withLink(withEdit(places, edit), link), sourceId);
 }
@@ -565,6 +570,14 @@ function effectOf(sourceId: string, before: Places, after: Places): TeamEffect {
   // A bot that goes away also leaves a workflow that is the project's own.
   const workflow =
     work.length || sameWork(was, is) ? work : [{ what: "Workflow" }];
+  const ruleIn = ({ rules }: Team, id: string) =>
+    stable(rules.find((r) => r.botId === id));
+  const rules = [...new Set([...was.rules, ...is.rules].map((r) => r.botId))];
+  const leads = ({ workflows }: Places) =>
+    [
+      mergingOf(workflows?.merging, sourceId),
+      answeringOf(workflows?.answering, sourceId),
+    ].some(({ by }) => by === "lead");
   const links = link?.bots ?? [];
   // Of the bots that My team has no more.
   const gone = (linkOf(before, sourceId)?.bots ?? []).filter(
@@ -608,6 +621,8 @@ function effectOf(sourceId: string, before: Places, after: Places): TeamEffect {
     answers:
       (answersItself(sourceId, after) && !answersItself(sourceId, before)) ||
       undefined,
+    resets: (leads(before) && !leads(after)) || undefined,
+    rules: rules.filter((id) => ruleIn(was, id) !== ruleIn(is, id)),
   };
 }
 
@@ -704,7 +719,7 @@ function change(request: TeamRequest, before: Places, facts: Facts): Places {
     case "all":
       return changeAll(request, before, facts);
     case "here":
-      return changeHere(request.edit, before, facts);
+      return changeHere(request, before, facts);
     case "follow":
       return request.projects.reduce(
         (places, start) => begin(start, places, facts),

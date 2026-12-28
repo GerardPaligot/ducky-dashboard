@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { type Plan, type PlanState } from "../../shared/schema/plans.ts";
+import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type Progress } from "../../shared/schema/progress.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
 import {
@@ -16,6 +17,7 @@ import {
   plansAfter,
   plansOf,
   planSummary,
+  reviewedOtherwise,
   stepsOf,
   teammatesOf,
 } from "./planned.ts";
@@ -301,4 +303,28 @@ test("A row counts the finished agents, unless there is nobody else", () => {
     finished: 3,
   });
   assert.deepEqual(row([]), { names: [], more: 0, finished: 0 });
+});
+
+test("A new condition of a reviewer also counts for the agents that are planned with it", () => {
+  const project = (id: string) =>
+    ({ id, sourceId: "/ducky-test/" + id }) as unknown as DuckyProject;
+  const request = {
+    ...{ projectId: "app", workflow: { review: [{ bot: { id: "mouse" } }] } },
+  };
+  const list = [
+    plan("counts", {}, request),
+    plan("elsewhere", {}, { ...request, projectId: "site" }),
+    // The owner chose that this one always reviews.
+    plan("always", { always: ["mouse"] }, request),
+    plan("lost", { state: { kind: "unconfirmed", reason: "Lost." } }, request),
+    plan("alone", {}, { projectId: "app" }),
+  ];
+  const found = (rules?: string[]) =>
+    reviewedOtherwise("/ducky-test/app", rules, {
+      ...{ plans: { paused: false, list } },
+      projects: ["app", "site"].map(project),
+    }).map((p) => p.id);
+  assert.deepEqual(found(["mouse"]), ["counts"]);
+  assert.deepEqual(found(["cat"]), []);
+  assert.deepEqual(found(), []);
 });

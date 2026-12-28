@@ -281,7 +281,7 @@ One bot can work on several tasks at the same time. Each start is a new agent, w
 
 - **Change** applies to the next starts. It changes no running agent and no planned agent. In Ducky, a new name also shows on the older agents. [In Orca and Paseo](#find-an-agent-in-orca-and-paseo), they keep theirs.
 - **Delete** first says how many planned agents use the bot. They keep their settings, and older agents keep its name. It also says what becomes of its [conversations](#link-replace-or-unlink-a-conversation).
-- In a project that follows [My team](#make-an-exception-for-one-project), both ask if the change is for all the projects or only for this one.
+- In a project that follows [My team](#make-an-exception-for-one-project), both ask if the change is for all the projects or only for this one, while the bot follows.
 
 If an account, model or reasoning level of a bot is not available any more, the bot and **Details** in the form say so and wait for your choice. If its orchestrator does not answer, the form keeps it and waits.
 
@@ -318,6 +318,8 @@ There are two ways to fill it:
 | [When each reviewer reviews](#skip-a-reviewer-that-the-change-does-not-need) | Conversations, history, costs and plans                                                                           |
 | [Where the bots review](#review-in-ducky-before-the-pull-request)            | The bots that only this project has                                                                               |
 
+A project that has no bot when it starts to follow is an exception. Who merges and who answers a blocked agent go back to **You**, also if you chose **Chief of Staff** before. The form says so. Otherwise, Ducky could merge there without a new choice from you.
+
 **Check the lists of the reviewers.** They name the files and folders of one repository, such as `server/`. In a project with other folders, a reviewer could skip a change that it should read. The forms show each list. A project that needs another list can have its own workflow.
 
 #### Make projects follow My team
@@ -347,16 +349,20 @@ If the project was added but could not follow My team, the project stays. The fo
 
 Change a bot, the workflow or the number of reviewers in **My team**. Before Ducky saves it, it names the projects that change and what changes in each one, then those that keep their own version. When a bot goes away, it also names the planned agents and the plans that still need it. **Update 3 projects** saves all of it, and **Cancel** changes nothing and keeps what you wrote.
 
-A change applies to the next starts and to the next tasks. A running agent, a planned agent and a task that already started keep what they have.
+Read its warnings before you confirm. A change can give a project its first [final check](#end-with-a-final-check). If **Who merges?** is **Chief of Staff** there, Ducky then merges by itself. In the same way, a new Chief of Staff can start to [answer the blocked agents](#let-the-chief-of-staff-answer-a-blocked-agent) of a project that already chose that.
+
+A change applies to the next starts and to the next tasks. A running agent and a task that already started keep what they have. So does a planned agent, except for [when its reviewers review](#skip-a-reviewer-that-the-change-does-not-need): it uses the conditions that apply when it starts. The confirmation names each planned agent that gets a new condition.
 
 If something changed since you opened the question, for example on another device, nothing is saved. Ducky shows the new changes and asks again.
 
 #### Make an exception for one project
 
-When you change a bot or the workflow in a project that follows, Ducky asks where the change goes:
+When you change a bot or a workflow that still follows My team, Ducky asks where the change goes. It does not ask for a bot or a workflow that is already the project's own, or for a bot that only this project has. The two choices are:
 
 - **In all projects** changes My team, so all the projects that follow change.
 - **Only here** makes this bot, or the whole workflow, the project's own. A change of My team does not change it any more. The rest of the project still follows.
+
+The number of reviewers, when each one reviews and where the bots review are parts of the workflow. **Only here** for one of them makes the whole workflow the project's own.
 
 When you delete a bot, the second choice is **Leave it out here**. The other projects keep the bot.
 
@@ -368,9 +374,13 @@ The tabs **Team** and **Workflow** say what is the project's own, what is differ
 
 #### When a project waits for a bot
 
-A project cannot use each setup of My team. The tool of a bot can be missing in the project, or its account can be signed out. The bot then keeps its last setup in this project, or does not arrive yet, and the rest changes. The project and **My team** say why. Ducky never chooses another tool or account in your place. Solve the problem, then choose **Try again**. A new bot also waits when the project already has another bot with its name. If the project does not need a bot that waits, choose **Leave it out here**.
+A project cannot use each setup of My team. The tool of a bot can be missing in the project, its account can be signed out, or its model or reasoning level can be unavailable. The bot then keeps its last setup in this project, or does not arrive yet, and the rest changes. The project and **My team** say why. Ducky never chooses another tool or account in your place. Solve the problem, then choose **Try again**. A new bot also waits when the project already has another bot with its name. If the project does not need a bot that waits, choose **Leave it out here**.
 
-If a tool does not answer, Ducky cannot check the setup, so it changes no project and says so.
+Three problems stop the whole change, so Ducky saves nothing in any project and says why:
+
+- A tool does not answer, so Ducky cannot check a new setup. Try again later.
+- You give a bot of My team a new name that another bot of a project already has. Ducky names the project. Change one of the two names.
+- The instructions of a bot are too long together with those that a project adds, or its format of the design is too long there. Ducky names the project. Shorten the text.
 
 After you used an older version of Ducky, a project can miss a change of My team. It says so, and **Update** shows the changes before it makes them.
 

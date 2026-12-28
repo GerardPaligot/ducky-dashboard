@@ -9,7 +9,7 @@ My team is one more place in the tables of the bots, the workflows, the rules, t
 
 ## What follows
 
-The bots and the workflow of a project that follows stay in their usual tables, with IDs of their own. Nothing that starts an agent knows about My team, so a run, a planned agent and an approved plan keep what they had, and only the next starts use a change.
+The bots and the workflow of a project that follows stay in their usual tables, with IDs of their own. Nothing that starts an agent knows about My team, so a run and an approved plan keep what they had, and only the next starts use a change. A planned agent keeps its bots and its steps too, but reads the [rules of its reviewers](workflows.md) when it starts, as in every project. `rules` of an effect lets the question say so.
 
 The table `follows` has one record for each checkout that follows (`Following` in `shared/schema/team.ts`). It has a link for each bot of My team, and `ownWorkflow` when the workflow is the project's own. A link says which bot of the project is the one of My team, and:
 
@@ -18,6 +18,13 @@ The table `follows` has one record for each checkout that follows (`Following` i
 - `held`: why the bot kept its last setup, or is not there yet.
 
 A project differs by whole bot or by whole workflow. This keeps it easy to see what follows. Two projects in the same folder share their bots, so they follow together.
+
+## A new field
+
+The projects that follow only get what these lists name:
+
+- A field of a bot needs a line in the list of keys in `toTeam` and one in `botDifferences`, both in `shared/follow.ts`. Without them, **In all projects** loses the field and the question does not show it.
+- A step or a setting of the workflow needs a line in `teamAt` and `placed` in `shared/team.ts`, and in `toTeam` and `workDifferences` in `shared/follow.ts`.
 
 ## One computation
 
@@ -38,7 +45,7 @@ A request that only makes something the project's own, or stops, needs no confir
 Only the server can ask the tools. It checks the tool, the account, the model and the reasoning of each setup that changes, and nothing when no setup does. The computation cannot wait, so `checkSetups` in `server/team.ts` collects what is not known, asks for it, and computes again until nothing is missing. Nothing waits from the last computation to the save.
 
 - A setup that cannot be used does not hold back the others. The bot keeps its last setup in this project. A bot that was never there is not added, and the workflow goes on without it. `held` says why, and the owner confirms once more, because the page could not know it.
-- A tool that does not answer refuses the whole change, because Ducky cannot tell the two apart. A bot that already has a `held` keeps it instead, so one silent tool does not stop every other change.
+- A tool that does not answer refuses the whole change, because Ducky cannot tell the two apart. A bot that already has a `held` keeps it instead, while the request does not change its setup, so one silent tool does not stop every other change. A new setup that a silent tool cannot check still refuses the whole change.
 - `update` tries again. The page offers it.
 
 A new bot whose name the project already has waits in the same way, because it has no link yet that the owner could change first. A new name that is taken, or a text that is too long, refuses the whole change. The sentence names the project.

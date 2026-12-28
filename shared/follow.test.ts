@@ -622,6 +622,57 @@ test("What a project adds comes back with a bot that was left out", () => {
   );
 });
 
+test("What a project adds while it makes a bot its own comes back too", () => {
+  let places = followed();
+  const own = named(places, app, "Reader");
+  const add = { type: "more", sourceId: app, bot: reader } as const;
+  places = done({ ...add, more: "Read src/ first." }, places).after;
+  const next = {
+    ...own,
+    name: "Lens",
+    instructions: "Be brief.\n\nRead lib/.",
+  };
+  const here = { type: "here", edit: save(next), more: "Read lib/." } as const;
+  places = done(here, places).after;
+  assert.equal(named(places, app, "Lens").instructions, next.instructions);
+  const back = { type: "set", sourceId: app, bot: reader, as: "team" } as const;
+  places = done(back, places).after;
+  assert.equal(named(places, app, "Reader").instructions, next.instructions);
+});
+
+test("A lower number of reviewers also removes a bot that does not fit now", () => {
+  let places = withMouse();
+  const mouse = theirs(places, id(4));
+  const lower = {
+    on: "reviewers",
+    request: { type: "reviewers", sourceId: teamId, reviewers: 1 },
+  } as const;
+  for (const edit of [
+    save({ ...mouse, kind: "implementer" }),
+    lower,
+    save(mouse),
+  ])
+    places = done(all(edit), places).after;
+  for (const sourceId of [teamId, app, site])
+    assert.deepEqual(steps(places, sourceId).review, ["Reader"]);
+});
+
+test("The preview says whose condition changes, and which choices go back to the owner", () => {
+  const places = withMouse();
+  const { projects } = done(all(rule(teamId, id(4), 5)), places);
+  assert.deepEqual(
+    projects.map((p) => p.rules),
+    projects.map((p) => [named(places, p.sourceId, "Mouse").id]),
+  );
+  assert.equal(projects[0].resets, undefined);
+
+  const empty = first();
+  empty.workflows!.merging = [{ sourceId: site, by: "lead", guarded: [] }];
+  const start = { type: "follow", projects: [firstStart(site, empty)] };
+  const [effect] = done(start as TeamRequest, empty).projects;
+  assert.equal(effect.resets, true);
+});
+
 test("The preview names what a project keeps of a bot that My team deletes", () => {
   let places = followed();
   const own = { ...named(places, app, "Reader"), name: "Lens" };
