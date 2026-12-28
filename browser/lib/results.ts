@@ -143,14 +143,14 @@ const some = (count: number, name: string) =>
 export function mainText(main: MainResult): string {
   switch (main.kind) {
     case "code":
-      return main.pulls
-        ? counted(main.pulls, resultNames.code)
+      return main.count
+        ? counted(main.count, resultNames.code)
         : "No merged pull request";
     case "review": {
-      const { bugs, improvements, pulls, tests, unjudged } = main;
-      if (!pulls)
+      const { bugs, count, improvements, tests, unjudged } = main;
+      if (!count)
         return bugs ? counted(bugs, resultNames.review) : "No finished review";
-      const found = `${bugs ? counted(bugs, resultNames.review) : "No real bug"} in ${counted(pulls, "reviewed pull request")}`;
+      const found = `${bugs ? counted(bugs, resultNames.review) : "No real bug"} in ${counted(count, "reviewed pull request")}`;
       if (bugs) return found;
       return [
         found,
@@ -162,11 +162,11 @@ export function mainText(main: MainResult): string {
         .join(" · ");
     }
     case "check":
-      return main.checks
-        ? `${counted(main.checks, resultNames.check)}, ${main.alone} decided alone`
+      return main.count
+        ? `${counted(main.count, resultNames.check)}, ${main.alone} decided alone`
         : "No final check";
     case "other":
-      return main.times ? "Worked " + counted(main.times, "time") : "At work";
+      return main.count ? "Worked " + counted(main.count, "time") : "At work";
   }
 }
 
@@ -176,19 +176,6 @@ const counts: typeof resultNames = {
   check: "final checks",
   other: "times of work",
 };
-
-// How many pull requests, checks or times are behind the cost for each result.
-export function countOf(main: MainResult) {
-  switch (main.kind) {
-    case "code":
-    case "review":
-      return main.pulls;
-    case "check":
-      return main.checks;
-    case "other":
-      return main.times;
-  }
-}
 
 // How much a number changed, in the unit that the page shows. Two numbers that look the
 // same are the same.
@@ -229,7 +216,7 @@ export function costChange({ before, cost }: BotNumbers) {
 export function eachChange({ before, main }: BotNumbers, since: string) {
   if (!before.main)
     return `No comparison, because Ducky counts since ${dayText(since)}.`;
-  if (![main, before.main].every((m) => isEnough(countOf(m))))
+  if (![main, before.main].every((m) => isEnough(m.count)))
     return `${notEnough}. A comparison needs ${enoughPulls} ${counts[main.kind]} in these 30 days and in ${month}.`;
   if (!before.main.each) return `None in ${month}.`;
   return moneyChange(main.each, before.main.each) ?? notWhole;

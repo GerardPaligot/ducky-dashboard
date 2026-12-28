@@ -127,7 +127,7 @@ function Numbers({
   const own = resultsOf(results, botId, { days, instructions, projectId });
   const { causes, clean, ends, pulls, unsure } = own;
   // The same as on the page of the project. Only its steps tell the instructions apart.
-  const reviews = reviewersIn(results).includes(botId);
+  const reviews = reviewersIn(results, projectId).includes(botId);
   const reasons = reasonsOf(own.left);
   const { failed, finished, stopped, unsure: unknown } = ends;
   const cost = instructions

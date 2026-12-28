@@ -138,11 +138,11 @@ test("a cause is found from the task and from its pull request", () => {
 test("a bot says its main result, and never a real bug that it did not find", () => {
   const review = (more: object) =>
     mainText({
-      ...{ kind: "review", pulls: 25, bugs: 0, improvements: 0, tests: 0 },
+      ...{ kind: "review", count: 25, bugs: 0, improvements: 0, tests: 0 },
       ...{ unjudged: 0, ...more },
     } as MainResult);
-  assert.equal(mainText({ kind: "code", pulls: 1 }), "1 merged pull request");
-  assert.equal(mainText({ kind: "code", pulls: 0 }), "No merged pull request");
+  assert.equal(mainText({ kind: "code", count: 1 }), "1 merged pull request");
+  assert.equal(mainText({ kind: "code", count: 0 }), "No merged pull request");
   assert.equal(
     review({ bugs: 4, tests: 2 }),
     "4 real bugs in 25 reviewed pull requests",
@@ -151,12 +151,12 @@ test("a bot says its main result, and never a real bug that it did not find", ()
     review({ improvements: 3, tests: 1, unjudged: 2 }),
     "No real bug in 25 reviewed pull requests · 3 small improvements · 1 missing test · 2 not judged",
   );
-  assert.equal(review({ pulls: 0 }), "No finished review");
+  assert.equal(review({ count: 0 }), "No finished review");
   assert.equal(
-    mainText({ kind: "check", checks: 38, alone: 30 }),
+    mainText({ kind: "check", count: 38, alone: 30 }),
     "38 final checks, 30 decided alone",
   );
-  assert.equal(mainText({ kind: "other", times: 1 }), "Worked 1 time");
+  assert.equal(mainText({ kind: "other", count: 1 }), "Worked 1 time");
 });
 
 test("a change says how much, and two numbers that look the same are the same", () => {
@@ -184,11 +184,11 @@ test("a change says how much, and two numbers that look the same are the same", 
 
 test("a cost for each result is compared only with enough of them, and says why not", () => {
   const cost = { ...noCost, amount: 9 };
-  const code = (pulls: number, amount: number): MainResult => ({
-    ...{ kind: "code", pulls, each: { amount } },
+  const code = (count: number, amount: number): MainResult => ({
+    ...{ kind: "code", count, each: { amount } },
   });
-  const review = (pulls: number): MainResult => ({
-    ...{ kind: "review", pulls, bugs: 1, improvements: 0, tests: 0 },
+  const review = (count: number): MainResult => ({
+    ...{ kind: "review", count, bugs: 1, improvements: 0, tests: 0 },
     ...{ unjudged: 0, each: { amount: 1 } },
   });
   const change = (now: number, before?: MainResult) =>

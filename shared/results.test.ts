@@ -235,6 +235,7 @@ test("A project compares its last days with those before, once it recorded them"
     [2, 3 * day, 1, 1],
   );
   assert.deepEqual([before?.pulls, before?.toMerge], [1, day]);
+  assert.deepEqual([last.straightShare, before?.straightShare], [0.5, 1]);
   const young = of({ ...found, since: ago(59) });
   assert.equal(projectResults(young, project, 30, now).before, undefined);
   assert.equal(projectResults(of(found), uuid(8), 30, now).now.pulls, 0);
@@ -437,7 +438,7 @@ test("The result of a writer is its merged pull requests, with all that each one
     ],
   };
   const own = mainOf("implementer", found)!;
-  assert.deepEqual(own.main, { kind: "code", pulls: 2, each: { amount: 4 } });
+  assert.deepEqual(own.main, { kind: "code", count: 2, each: { amount: 4 } });
   // The whole cost is the one of the costs.
   assert.equal(own.cost?.amount, 12);
   assert.equal(own.before.main?.kind, "code");
@@ -466,7 +467,7 @@ test("The result of a reviewer is its real bugs, and without one there is no cos
   assert.deepEqual(
     mainOf("reviewer", { steps, findings: [same, again, test] })!.main,
     {
-      ...{ kind: "review", pulls: 2, bugs: 1, unjudged: 0 },
+      ...{ kind: "review", count: 2, bugs: 1, unjudged: 0 },
       ...{ improvements: 0, tests: 1, each: { amount: 6 } },
     },
   );
@@ -476,7 +477,7 @@ test("The result of a reviewer is its real bugs, and without one there is no cos
       findings: [test, better, finding("5", steps[1])],
     })!.main,
     {
-      ...{ kind: "review", pulls: 2, bugs: 0, unjudged: 1 },
+      ...{ kind: "review", count: 2, bugs: 0, unjudged: 1 },
       ...{ improvements: 1, tests: 1, each: undefined },
     },
   );
@@ -498,7 +499,7 @@ test("The result of a Chief of Staff counts each final check, and not its agents
     checked(7, { botId: second, answer: "merge", alone: true }),
   ];
   assert.deepEqual(mainOf("chief", { steps, checks })!.main, {
-    ...{ kind: "check", checks: 4, alone: 2, each: { amount: 1.5 } },
+    ...{ kind: "check", count: 4, alone: 2, each: { amount: 1.5 } },
   });
 });
 
@@ -507,7 +508,7 @@ test("A Chief of Staff whose costs nobody has still did its final checks", () =>
   const own = mainOf("chief", { checks }, costsOf())!;
   assert.equal(own.cost, undefined);
   assert.deepEqual(own.main, {
-    ...{ kind: "check", checks: 1, alone: 1, each: undefined },
+    ...{ kind: "check", count: 1, alone: 1, each: undefined },
   });
 });
 
@@ -532,12 +533,22 @@ test("A reviewer of a checkout has only its work of the project that asks", () =
   const pulls = (projectId?: string) =>
     resultsOf(of({ steps }), first, { now, projectId }).pulls;
   assert.deepEqual([pulls(project), pulls()], [[1], [1, 2]]);
+  // One that only wrote code here is no reviewer of this project.
+  const found = of({
+    steps: [
+      review(first, 1, { projectId: uuid(8) }),
+      review(first, 2, { use: "auto", findings: undefined }),
+    ],
+  });
+  assert.deepEqual(reviewersIn(found, project), []);
+  assert.deepEqual(reviewersIn(found, uuid(8)), [first]);
+  assert.deepEqual(broughtIn(found, { now, projectId: project }).reviewers, []);
 });
 
 test("Another bot counts how many times it worked", () => {
   const costs = costsOf([first, 1, 3], [first, 2, 5], [first, 40, 9]);
   const own = mainOf("assistant", {}, costs)!;
-  assert.deepEqual(own.main, { kind: "other", times: 2, each: { amount: 4 } });
+  assert.deepEqual(own.main, { kind: "other", count: 2, each: { amount: 4 } });
   assert.equal(own.before.cost?.amount, 9);
 });
 
@@ -603,7 +614,7 @@ test("The final checks of a project say how each one ended, and what the owner s
   const found = of({ checks });
   assert.deepEqual(decisionsIn(found, project, 7, now), {
     ...{ checks: 8, merge: 3, back: 1, ask: 3, unanswered: 1 },
-    ...{ alone: 3, merged: 1, agreed: 1 },
+    ...{ answered: 7, alone: 3, merged: 1, agreed: 1 },
   });
   assert.equal(decisionsIn(found, project, 30, now).checks, 9);
   assert.equal(decisionsIn(found, uuid(8), 30, now).checks, 0);

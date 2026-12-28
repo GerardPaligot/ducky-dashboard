@@ -77,7 +77,7 @@ function Table({
   const [days, setDays] = useState<ResultDays>(30);
   // The bot and the column whose findings are on screen.
   const [open, setOpen] = useState<{ row: string; name: string }>();
-  const all = reviewersIn(results).map((botId) => ({
+  const all = reviewersIn(results, project.id).map((botId) => ({
     botId,
     own: resultsOf(results, botId, { days, projectId: project.id }),
   }));

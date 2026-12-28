@@ -1265,9 +1265,9 @@ Ducky reads the records that Claude Code and Codex keep on your Mac. It stores t
 
 ### When something is missing
 
-- **Unknown** means that Ducky could not read the record of the agent, for example because it was deleted before Ducky read it. It does not mean that the agent was free.
+- **Unknown** means that Ducky could not read the record of the agent, for example because it was deleted before Ducky read it. It does not mean that the agent was free. The cost for each result also says it when Ducky read the tokens, but does not know the price of the model.
 - **No known price** means that Ducky read the tokens, but does not know the price of the model. The amount appears when an update of Ducky adds the price.
-- **Not complete** means that one of these is missing in a total or in an average. A real total is higher. A real average can be higher or lower, because it leaves out the tasks without a known amount. A total also says it while Paseo or Orca does not answer. An agent without a known amount has no part in the bars. The cost of a bot, of a step or of a result says **At least** instead.
+- **Not complete** means that one of these is missing in a total or in an average. A real total is higher. A real average can be higher or lower, because it leaves out the tasks without a known amount. A total also says it while Paseo or Orca does not answer. An agent without a known amount has no part in the bars. The cost of a bot, of a step, of a result or of one of the most expensive tasks says **At least** instead.
 
 The history from before this version can be incomplete. Ducky reads the records that are still there, but Orca forgets an agent when its worktree is removed. So all the agents of an old task can be **Unknown**, and then its total is too. From now on, Ducky reads the records every minute, and what it read once stays.
 
@@ -1297,14 +1297,16 @@ In the tab **Team**, the line of each bot has what it cost in the last 30 days a
 | The Chief of Staff | Its [final checks](#end-with-a-final-check), and how many it decided alone. One agent can do several checks, and each one counts                                                                                               |
 | Another one        | How many times it worked, with the cost for each time. A new agent is one time. Each message that Ducky sends to the same agent is another one. What you write in Paseo or Orca is not, so a long conversation can be one time |
 
-A bot that did not work in these 30 days says **Not used**. That is not a cost of zero.
+A bot that both reviewed and wrote code in these days shows only its reviews.
+
+A bot that did not work in these 30 days says **Not used**. That is not a cost of zero. It is only about this project: the bot can have worked in another project with the same folder.
 
 The panel of a bot compares its cost, and its cost for each result, with the 30 days before. The cost for each result needs 20 results in both periods. For a reviewer, these are the pull requests that it reviewed. When there is no comparison, the page says why.
 
-- **The cost of a bot is the same** in **Team**, in its panel and in **Results**, for the same days.
+- **The cost of a bot is the same** in **Team**, in its panel and in **Results**, for the same days. The exception is the tab **Results** of a bot after a choice under **Instructions**. It then has only the recorded steps with these instructions, and for a reviewer only its reviews.
 - **The cost for each result is not the whole cost divided by the results.** It has only the steps that led to these results. For a writer, it has all its work on the pull requests that were merged, also before these days, and leaves out its work on the others. So you cannot find one number from the other. When some of this work is from before Ducky recorded the results, it says **At least**.
 - **The costs can be older than the results.** Ducky reads the old records of the agents, but it counts the results [only since an update](#what-is-recorded). Until that is 30 days ago, **Team** says since when.
-- **A deleted bot** is not in **Team** any more. Its cost and its results stay in the tab **Results** of the project.
+- **A deleted bot** leaves the list of the bots. Its cost stays in **Costs**. A reviewer also stays in the table of the reviewers in **Team**, and in **What the reviewers bring**.
 - **When Ducky cannot read these numbers**, the bots and their buttons still work. Choose **Retry**.
 
 ### See how the work of a project goes
@@ -1323,9 +1325,9 @@ The tab **Results** of a project shows the last 30 days. **Last 7 days** changes
 
 Each number says how much it changed since the period before, with the same number of days. Both periods need 20 merged pull requests with a workflow. Otherwise, the page says why it compares nothing.
 
-**The workflow** has a line for each step that ran: how often, its median time of work and of waiting, its cost, and how often it failed. A step that Ducky or its tool could not start failed, and did not run. **Sent back** counts the work that came back after a final check. The review and the final check change no code, so they have none.
+**The workflow** has a line for each step that ran: how often, its median time of work and of waiting, its cost, and how often it failed. A step that Ducky or its tool could not start failed, and did not run. **Sent back** counts the work that came back after a final check. The review and the final check change no code, so they have none. When Ducky counts for less than these days, the page says since when, because the older steps and their cost are missing there.
 
-**The Chief of Staff** says how many final checks ended with **Merge**, **Send back** or **Ask you**. **Decided without you** uses the same rule as the [history of the setting](#let-ducky-merge). A check without an answer decided nothing. Of the questions, the page says how many you answered with a merge and no change. Many of these can mean that the Chief of Staff asks too often. It can also mean that it asks well: a merge that was right does not make the question useless. These numbers also have the checks from before Ducky recorded the results.
+**The Chief of Staff** says how many final checks ended with **Merge**, **Send back** or **Ask you**. **Decided without you** uses the same rule as the [history of the setting](#let-ducky-merge). A check without an answer decided nothing. **Tasks merged without you** counts the tasks that Ducky merged after a final check, once each. So it is another number: a check that sends the work back is decided without you too, and merges nothing. Of the questions, the page says how many you answered with a merge and no change. Many of these can mean that the Chief of Staff asks too often. It can also mean that it asks well: a merge that was right does not make the question useless. These numbers also have the checks from before Ducky recorded the results.
 
 ### What each number means
 
@@ -1346,7 +1348,7 @@ A [review in Ducky](#review-in-ducky-before-the-pull-request) counts once its bo
 
 ### Below 20 pull requests
 
-Each result says how many pull requests are behind it. Below 20, it says **Not enough data**, and Ducky compares nothing. You can still read the numbers. After a few tasks, one large pull request changes everything. The number 20 is a choice that avoids a decision made too early. It is not a proof.
+Each result says how many pull requests are behind it. Below 20, it says **Not enough data**, and Ducky compares nothing. The cost of a bot in its panel is an exception: Ducky compares it with the 30 days before when both are complete. For a bot that neither writes nor reviews, the 20 are its final checks or the times that it worked. You can still read the numbers. After a few tasks, one large pull request changes everything. The number 20 is a choice that avoids a decision made too early. It is not a proof.
 
 ### What these numbers cannot prove
 

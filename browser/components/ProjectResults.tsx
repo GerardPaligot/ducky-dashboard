@@ -25,7 +25,7 @@ import {
   timeText,
 } from "../lib/results.ts";
 import { Brought } from "./Brought.tsx";
-import { ProjectCosts } from "./ProjectCosts.tsx";
+import { Figure, ProjectCosts } from "./ProjectCosts.tsx";
 import { Fact, Periods, ResultState } from "./Results.tsx";
 import { useProjectCosts } from "./useCosts.ts";
 import { useResults } from "./useResults.ts";
@@ -75,74 +75,63 @@ function HowItGoes({
       : undefined;
   const merged = period?.merged;
   const mergedBefore = compared && period?.before?.merged;
-  const straight = ({ pulls, straight }: typeof now) =>
-    pulls ? straight / pulls : undefined;
   const cost = merged && { ...merged, amount: merged.average };
   const costBefore = mergedBefore && {
     ...mergedBefore,
     amount: mergedBefore.average,
   };
-  const figures: {
-    name: string;
-    value: string;
-    note?: string;
-    change?: string;
-  }[] = [
-    {
-      name: "Merged tasks",
-      value: merged ? String(merged.count) : missing,
-      // The other numbers need a workflow.
-      note:
-        merged && merged.count !== now.pulls
-          ? `${counted(now.pulls, "pull request")} with a workflow${coversLast(results, days) ? "" : " since " + dayText(results.since)}`
-          : undefined,
-      change: changeOf(merged?.count, mergedBefore?.count, String),
-    },
-    {
-      name: "Median time from the start to the merge",
-      value: now.pulls ? timeText(now.toMerge) : none,
-      change: changeOf(now.toMerge, compared?.toMerge, timeText, minute),
-    },
-    {
-      name: "Part that waited for you",
-      value: now.share === undefined ? none : percent(now.share),
-      note: now.pulls ? `Median: ${timeText(now.forYou)}` : undefined,
-      change: changeOf(now.share, compared?.share, points, 0.01),
-    },
-    {
-      name: "Cost for a merged task",
-      value: !cost ? missing : cost.count ? averageText(cost) : none,
-      note: cost?.partial && !costBefore ? "Not complete" : undefined,
-      change:
-        cost && costBefore ? (moneyChange(cost, costBefore) ?? notWhole) : "",
-    },
-    {
-      name: "Merged without a return",
-      value: now.pulls ? percent(straight(now)!) : none,
-      note: now.pulls ? `${now.straight} of ${now.pulls}` : undefined,
-      change: changeOf(
-        straight(now),
-        compared && straight(compared),
-        points,
-        0.01,
-      ),
-    },
-  ];
   return (
     <section className="project-results" aria-label="How the work goes">
       <h2>How the work goes</h2>
       <div className="panel">
         <dl className="figures">
-          {figures.map(({ name, value, note, change }) => (
-            <div key={name}>
-              <dt>{name}</dt>
-              <dd>
-                <b>{value}</b>
-                {note && <small>{note}</small>}
-                {change && <small>{change}</small>}
-              </dd>
-            </div>
-          ))}
+          <Figure
+            name="Merged tasks"
+            value={merged ? String(merged.count) : missing}
+            // The other numbers need a workflow.
+            note={
+              merged && merged.count !== now.pulls
+                ? `${counted(now.pulls, "pull request")} with a workflow${coversLast(results, days) ? "" : " since " + dayText(results.since)}`
+                : undefined
+            }
+            change={changeOf(merged?.count, mergedBefore?.count, String)}
+          />
+          <Figure
+            name="Median time from the start to the merge"
+            value={now.pulls ? timeText(now.toMerge) : none}
+            change={changeOf(now.toMerge, compared?.toMerge, timeText, minute)}
+          />
+          <Figure
+            name="Part that waited for you"
+            value={now.share === undefined ? none : percent(now.share)}
+            note={now.pulls ? `Median: ${timeText(now.forYou)}` : undefined}
+            change={changeOf(now.share, compared?.share, points, 0.01)}
+          />
+          <Figure
+            name="Cost for a merged task"
+            value={!cost ? missing : cost.count ? averageText(cost) : none}
+            note={cost?.partial && !costBefore ? "Not complete" : undefined}
+            change={
+              cost && costBefore
+                ? (moneyChange(cost, costBefore) ?? notWhole)
+                : undefined
+            }
+          />
+          <Figure
+            name="Merged without a return"
+            value={
+              now.straightShare === undefined
+                ? none
+                : percent(now.straightShare)
+            }
+            note={now.pulls ? `${now.straight} of ${now.pulls}` : undefined}
+            change={changeOf(
+              now.straightShare,
+              compared?.straightShare,
+              points,
+              0.01,
+            )}
+          />
         </dl>
         {compared ? (
           <p className="muted">“Before” is the {days} days before these.</p>
@@ -211,10 +200,12 @@ function TheWorkflow({ results, project, days }: Shown) {
             </table>
           </div>
           <p className="muted">
-            Only the steps that started in these days. “Sent back” counts the
-            work that did not pass a final check, or that you sent back after
-            one. The cost of “{stepNames.code}” has the message that asks for
-            the pull request.
+            Only the steps that started in these days.{" "}
+            {!coversLast(results, days) &&
+              `Ducky counts them since ${dayText(results.since)}, so the older ones and their cost are missing here. `}
+            “Sent back” counts the work that did not pass a final check, or that
+            you sent back after one. The cost of “{stepNames.code}” has the
+            message that asks for the pull request.
           </p>
         </>
       ) : (
@@ -229,7 +220,8 @@ function TheWorkflow({ results, project, days }: Shown) {
 
 function TheChief({ results, project, days }: Shown) {
   const found = decisionsIn(results, project.id, days);
-  const { agreed, alone, ask, back, checks, merge, merged, unanswered } = found;
+  const { agreed, alone, answered, ask, back, checks } = found;
+  const { merge, merged, unanswered } = found;
   const facts: [string, ReactNode, string?][] = [
     ["Merge", merge],
     ["Send back", back],
@@ -241,7 +233,7 @@ function TheChief({ results, project, days }: Shown) {
         : undefined,
     ],
     ...(unanswered ? [["No answer", unanswered] as [string, number]] : []),
-    ["Decided without you", `${alone} of ${checks - unanswered}`],
+    ["Decided without you", `${alone} of ${answered}`],
     ["Tasks merged without you", merged],
   ];
   return (

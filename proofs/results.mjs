@@ -489,7 +489,7 @@ await prove(async (demo) => {
       {
         ...{ id: step, projectId, taskId: "123", pull: 42, waited, asked: 0 },
         ...{ botId: builder.id, use: "reviewer", startedAt: at, endedAt: at },
-        ...{ end: "finished", findings: "known", cost: {} },
+        ...{ end: "finished", findings: "known", cost: {}, step: "review" },
       },
     ],
     findings: [
@@ -524,13 +524,15 @@ await prove(async (demo) => {
     );
   });
   let costs;
-  await page.route("**/api/costs/project*", (route) =>
-    route.fulfill(
+  let costReads = 0;
+  await page.route("**/api/costs/project*", (route) => {
+    costReads++;
+    return route.fulfill(
       costs
         ? { json: costs }
         : { status: 500, json: { error: "The costs did not answer." } },
-    ),
-  );
+    );
+  });
   await page.route("**/api/results/suspects*", (route) => {
     asked++;
     assert.match(route.request().url(), /pull=42$/);
@@ -645,6 +647,18 @@ await prove(async (demo) => {
   await bot.locator(".bot-cost").getByText("Unknown").waitFor();
   // The results are shorter than the 30 days, and the page says it.
   await order.getByText(/But Ducky counts the results only since/).waitFor();
+  // The panel uses what the list has just read, and reads again with the next refresh.
+  const known = [reads, costReads];
+  await bot.click();
+  await summary.getByText("Unknown").first().waitFor();
+  await summary.getByRole("button", { name: "See all results" }).click();
+  await dialog.getByText("How its steps ended").waitFor();
+  assert.deepEqual([reads, costReads], known);
+  await close();
+  const again = page.waitForResponse("**/api/costs/project*");
+  await button("Refresh").click();
+  await again;
+  assert.deepEqual([reads, costReads], [known[0] + 1, known[1] + 1]);
   await goTo("projects/" + projectId);
   await page.reload();
   await tab.waitFor();
@@ -660,5 +674,9 @@ await prove(async (demo) => {
   answer = recorded;
   await work.getByRole("button", { name: "Retry" }).click();
   await work.getByText("Not enough data").waitFor();
+  await map
+    .getByRole("region", { name: "The workflow", exact: true })
+    .getByText(/Ducky counts them since .* are missing here/)
+    .waitFor();
   await shot("live-work-phone");
 });

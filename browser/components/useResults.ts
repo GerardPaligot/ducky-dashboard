@@ -28,6 +28,7 @@ export const useResults = (project: string, about?: About) =>
     }),
     results,
     "Cannot read the results.",
+    !about,
   );
 
 export const useSuspects = (project: string, pull?: number) =>

@@ -219,11 +219,11 @@ export function createResults(
 
   // The launches of these projects since Ducky records. A conversation is no step.
   const launchesOf = (found: Pick<DuckyProject, "id">[]) =>
-    found
-      .flatMap((p) => projects.assignments(p.id))
-      .filter(
-        (a) => a.createdAt >= results.since && !chatJobs.includes(a.profile),
-      );
+    recentIn(found.flatMap((p) => projects.assignments(p.id)));
+  const recentIn = (all: Assignment[]) =>
+    all.filter(
+      (a) => a.createdAt >= results.since && !chatJobs.includes(a.profile),
+    );
 
   // `root` is a checkout of its repository.
   async function see(
@@ -472,7 +472,8 @@ export function createResults(
     const moves = Map.groupBy(workflows.moves(), (m) => m.runId);
     const ends = results.ends();
     const questions = Map.groupBy(results.questions(), (q) => q.requestId);
-    const launches = launchesOf(own).sort((a, b) =>
+    const all = own.flatMap((p) => projects.assignments(p.id));
+    const launches = recentIn(all).sort((a, b) =>
       a.createdAt < b.createdAt ? -1 : 1,
     );
     const launchOf = new Map(launches.map((a) => [a.requestId, a]));
@@ -484,14 +485,15 @@ export function createResults(
         ),
     );
     const asks = projects.allPublications();
-    const numberOf = (a: Assignment, run?: Run) =>
+    // `ofRun` is the one of its workflow.
+    const numberOf = (a: Assignment, ofRun?: number) =>
       a.prNumber ??
-      run?.pull?.number ??
+      ofRun ??
       asks.find((p) => p.agentId === a.agentId && p.prNumber)?.prNumber;
     const numbers = new Set<number>();
     const steps = launches.map((a): ResultStep => {
       const run = runOf.get(a.workflow ?? a.requestId);
-      const pull = numberOf(a, run);
+      const pull = numberOf(a, run?.pull?.number);
       if (pull) numbers.add(pull);
       const { endedAt, end } = endOf(a, run);
       const asked = (questions.get(a.requestId) ?? []).reduce(
@@ -528,12 +530,11 @@ export function createResults(
 
     // The pull requests with work from before the first record.
     function olderPulls() {
-      const all = new Map(workflows.since("").map((run) => [run.id, run]));
+      const ofRuns = workflows.pullsBefore(results.since);
       return new Set(
-        own
-          .flatMap((p) => projects.assignments(p.id))
+        all
           .filter((a) => a.createdAt < results.since)
-          .map((a) => numberOf(a, all.get(a.workflow ?? a.requestId))),
+          .map((a) => numberOf(a, ofRuns.get(a.workflow ?? a.requestId))),
       );
     }
 

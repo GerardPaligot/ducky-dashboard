@@ -1215,3 +1215,30 @@ test("A pull request says that it has work from before the update", async (t) =>
     [[7, true]],
   );
 });
+
+test("The older work on a pull request can be known only from its workflow", async (t) => {
+  const f = await start(t, { review: undefined });
+  const { w } = f;
+  const request = await w.launch();
+  w.write(request);
+  w.openPull(request, mergeable);
+  await f.observe();
+  await f.rest(w.agent(request.requestId));
+  w.pass(5);
+  await w.restart(() => {
+    w.sql("UPDATE resultSince SET at=?", new Date().toISOString());
+    // Another one never had a pull request.
+    w.sql(
+      `INSERT INTO workflowRuns SELECT ?1, json_remove(json_set(record, '$.id', ?1), '$.pull') FROM workflowRuns`,
+      uuid(70),
+    );
+  });
+  w.pass(1);
+  const { requestId } = await byHand(w, "review-fixer");
+  await f.rest(w.agent(requestId));
+  const { pulls } = await f.show();
+  assert.deepEqual(
+    pulls.map((p) => [p.number, p.older]),
+    [[7, true]],
+  );
+});

@@ -48,14 +48,17 @@ function Shares({ title, parts }: { title: string; parts: Part[] }) {
   );
 }
 
-function Figure({
+export function Figure({
   name,
   value,
   note,
+  change,
 }: {
   name: string;
   value: string;
   note?: string;
+  // Since the days before.
+  change?: string;
 }) {
   return (
     <div>
@@ -63,6 +66,7 @@ function Figure({
       <dd>
         <b>{value}</b>
         {note && <small>{note}</small>}
+        {change && <small>{change}</small>}
       </dd>
     </div>
   );

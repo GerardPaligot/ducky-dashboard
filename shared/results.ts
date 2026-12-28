@@ -343,8 +343,11 @@ export function isAbout({ pulls, taskId }: About, recorded: Recorded[]) {
 }
 
 // The bots that reviewed, the one with the most pull requests first.
-export const reviewersIn = (results: Results) => {
-  const steps = results.steps.filter((s) => canPost(s.use));
+// With a project, only from its steps: the checkout can be in several ones.
+export const reviewersIn = (results: Results, projectId?: string) => {
+  const steps = results.steps.filter(
+    (s) => canPost(s.use) && (!projectId || s.projectId === projectId),
+  );
   const pulls = Map.groupBy(steps, (s) => s.botId);
   return [...pulls]
     .flatMap(([botId, own]) =>
@@ -376,7 +379,7 @@ export function broughtIn(
     (f) => !authorOf(f, steps) && isIn(spanOf(days, now), f.at),
   );
   return {
-    reviewers: reviewersIn(results).flatMap((botId) => {
+    reviewers: reviewersIn(results, projectId).flatMap((botId) => {
       const about = { days, now, projectId };
       const { fates, pulls } = resultsOf(results, botId, about);
       const comments = fate.options.flatMap((id) => fates[id]);
@@ -410,8 +413,10 @@ export type ProjectResults = {
   forYou?: number;
   // The part of all this time that waited for the owner, from 0 to 1.
   share?: number;
-  // How many went to the merge without a return, and how many problems came after one.
+  // How many went to the merge without a return, and their part of all, from 0 to 1.
   straight: number;
+  straightShare?: number;
+  // How many problems came after a merge.
   problems: number;
 };
 
@@ -435,12 +440,14 @@ function projectIn(
   const times = done.map((w) => merged.get(w.pull!)! - Date.parse(w.startedAt));
   const all = times.reduce((sum, time) => sum + time, 0);
   const you = done.reduce((sum, w) => sum + w.waited.you, 0);
+  const straight = done.filter((w) => !cameBack(w)).length;
   return {
     pulls: done.length,
     toMerge: median(times),
     share: all > 0 ? Math.min(1, you / all) : undefined,
     forYou: median(done.map((w) => w.waited.you)),
-    straight: done.filter((w) => !cameBack(w)).length,
+    straight,
+    straightShare: done.length ? straight / done.length : undefined,
     problems: causes.filter(
       (c) => c.projectId === projectId && isIn(span, c.at),
     ).length,
@@ -495,10 +502,12 @@ export function decisionsIn(
   const having = (answer?: ResultCheck["answer"]) =>
     all.filter((c) => c.answer === answer);
   const [merge, back, ask] = [having("merge"), having("back"), having("ask")];
+  const { length: unanswered } = having();
   return {
     checks: all.length,
     ...{ merge: merge.length, back: back.length, ask: ask.length },
-    unanswered: having().length,
+    unanswered,
+    answered: all.length - unanswered,
     alone: all.filter((c) => c.alone).length,
     // Each task once.
     merged: new Set(all.flatMap((c) => (c.merged === "ducky" ? c.runId : [])))
@@ -573,19 +582,18 @@ export function workflowIn(
 export type Each = Pick<Cost, "amount" | "partial">;
 
 // The main result of a bot, and what one of these costs. `each` is absent without one.
-export type MainResult = { each?: Each } & (
-  | { kind: "code"; pulls: number }
+// `count` has the merged pull requests, those that it reviewed, the final checks or how many
+// times it worked.
+export type MainResult = { count: number; each?: Each } & (
+  | { kind: "code" | "other" }
   | {
       kind: "review";
-      // Those that it reviewed, once each.
-      pulls: number;
       bugs: number;
       improvements: number;
       tests: number;
       unjudged: number;
     }
-  | { kind: "check"; checks: number; alone: number }
-  | { kind: "other"; times: number }
+  | { kind: "check"; alone: number }
 );
 
 const eachOf = ({ amount, partial }: Cost, count: number): Each | undefined =>
@@ -632,7 +640,7 @@ function mainIn(
       (p) => p.older && pulls.includes(p.number),
     );
     return {
-      ...{ kind, pulls: pulls.length },
+      ...{ kind, count: pulls.length },
       each: eachOf(isOlder ? { ...cost, partial: true } : cost, pulls.length),
     };
   }
@@ -640,7 +648,7 @@ function mainIn(
     const found = resultsOf(results, botId, { projectId, span });
     const { bugs, cost, importance, pulls, unjudged } = found;
     return {
-      ...{ kind, pulls: pulls.length, bugs, unjudged: unjudged.length },
+      ...{ kind, count: pulls.length, bugs, unjudged: unjudged.length },
       improvements: problems(importance.improvement),
       tests: problems(importance.test),
       each: eachOf(cost, bugs),
@@ -652,13 +660,13 @@ function mainIn(
     // Those from before the first record have no cost here.
     const steps = own.filter((s) => ids.has(s.id));
     return {
-      ...{ kind, checks: checks.length },
+      ...{ kind, count: checks.length },
       alone: checks.filter((c) => c.alone).length,
       each: eachOf(costOf(steps), steps.length),
     };
   }
-  const { cost, times = 0 } = used ?? {};
-  return { kind, times, each: cost && eachOf(cost, times) };
+  const { cost, times: count = 0 } = used ?? {};
+  return { kind, count, each: cost && eachOf(cost, count) };
 }
 
 export const costOfBot = (
