@@ -162,3 +162,82 @@ export async function answerProject(page) {
   );
   return { synthetic, scoped, projectId };
 }
+
+// Answers for the form that starts an agent on a task. The proof puts its bots and its
+// workflows in `server`, and can change what Ducky knows or refuses. `server.posts` has
+// what the page sent.
+export async function answerTask(page) {
+  const root = "/work/app";
+  const task = {
+    ...{ id: "42", title: "Sample task", url: "" },
+    projects: [{ id: "7", name: "Backlog" }],
+  };
+  const project = withServices({
+    ...{ id: "11111111-1111-4111-8111-111111111111", name: "Backlog" },
+    ...{ repository: "example/app", sourceId: root },
+    ...{ workspaceId: root, workspaceName: "Base" },
+    tasks: { tracker: "asana", kind: "project", id: "7" },
+  });
+  const server = { posts: [] };
+  const overview = () => ({
+    ...{ agents: [], prs: [], issues: [], errors: {}, csrf: "proof" },
+    tasks: server.tasks ?? [task],
+    bots: server.bots,
+    projects: server.projects ?? [project],
+    unavailable: server.unavailable,
+    workflows: server.workflows,
+    ...{ assignments: server.assignments, plans: server.plans },
+    sources: server.sources ?? [
+      {
+        ...{ id: root, name: "App", repository: "example/app" },
+        ...{ orchestrators: ["paseo"], canStart: true },
+        ...{ workspaceCount: 1, workspaces: [{ id: root, name: "Base" }] },
+      },
+    ],
+  });
+  await page.route("**/api/**", (route) => {
+    const request = route.request();
+    const { pathname } = new URL(request.url());
+    const refuse = (error) => route.fulfill({ status: 409, json: { error } });
+    if (request.method() === "POST") {
+      const body = request.postDataJSON();
+      server.posts.push([pathname, body]);
+      if (server.answer) return server.answer.then(refuse);
+      if (server.refused) return refuse(server.refused);
+      server.accept?.();
+      return route.fulfill({
+        json: {
+          assignment: {
+            ...body,
+            status: "started",
+            createdAt: "2026-01-01T00:00:00Z",
+          },
+        },
+      });
+    }
+    if (pathname === "/api/models") return route.fulfill({ json: [] });
+    if (pathname === "/api/accounts")
+      return route.fulfill({
+        json: {
+          accounts: [{ id: "one", name: "One", usable: true }],
+          sourceId: root,
+        },
+      });
+    if (pathname.endsWith("/commenter"))
+      return server.unread
+        ? refuse("Ducky could not read your GitHub account.")
+        : route.fulfill({
+            json: { account: "sample-owner", audience: "private" },
+          });
+    if (pathname.endsWith("/start"))
+      return server.noBase
+        ? refuse("Git did not answer.")
+        : route.fulfill({
+            json: { commit: "a".repeat(40), latest: true, base: "trunk" },
+          });
+    if (pathname.includes("/tasks/"))
+      return route.fulfill({ json: { task, prs: [] } });
+    return route.fulfill({ json: overview() });
+  });
+  return { server, task, project };
+}

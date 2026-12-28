@@ -3,6 +3,7 @@ import { withServices } from "../shared/services.ts";
 import { bot } from "./lib/bots.mjs";
 import { prove, proveDemo } from "./lib/demo.mjs";
 import { later, pairedDevice } from "./lib/page.mjs";
+import { readable } from "./lib/steps.mjs";
 import { areaViewsOf } from "./lib/views.mjs";
 
 const upTo = (most) => Array.from({ length: most }, (_, i) => String(i + 1));
@@ -469,42 +470,16 @@ await prove(async (tools) => {
   const boxes = group.getByRole("checkbox");
   await button("Start Coder").click({ trial: true });
   assert.equal(await boxes.count(), 10);
-  // Each one is whole, and none covers another one.
-  const apart = async () => {
-    const outer = await dialog.boundingBox();
-    const steps = await dialog
-      .getByRole("list", { name: "Next steps" })
-      .locator(".member")
-      .evaluateAll((all) =>
-        all.map((el) => {
-          const { left, right, top, bottom } = el.getBoundingClientRect();
-          return { left, right, top, bottom };
-        }),
-      );
-    // The word beside them stays on one line.
-    const word = group.locator("xpath=..").getByText("review", { exact: true });
-    assert((await word.boundingBox()).height < 25);
-    // The author opens the pull request and fixes the findings, and the owner merges.
-    assert.equal(steps.length, 13);
-    for (const [i, a] of steps.entries()) {
-      assert(a.left >= outer.x && a.right <= outer.x + outer.width);
-      for (const b of steps.slice(i + 1))
-        assert(
-          a.right <= b.left ||
-            b.right <= a.left ||
-            a.bottom <= b.top ||
-            b.bottom <= a.top,
-          "Two members of the team overlap.",
-        );
-    }
-  };
+  // The author opens the pull request and fixes the findings, and the owner merges.
+  const steps = dialog.getByRole("list", { name: "Next steps" });
+  assert.equal(await steps.locator(".member").count(), 13);
   for (const [resize, size] of [
     [wide, "computer"],
     [narrow, "phone"],
   ]) {
     await resize();
     assert(await fits(dialog), size);
-    await apart();
+    await readable(steps, size, { joined: true });
     for (const theme of ["dark", "light"]) {
       await page.evaluate((value) => {
         document.documentElement.dataset.theme = value;

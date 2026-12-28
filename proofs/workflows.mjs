@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { withServices } from "../shared/services.ts";
 import { pausedNote } from "../shared/plans.ts";
 import { restoredReason, stepNames } from "../shared/workflows.ts";
 import { bot, mate } from "./lib/bots.mjs";
 import { prove, proveDemo } from "./lib/demo.mjs";
 import { later, pairedDevice } from "./lib/page.mjs";
+import { answerTask } from "./lib/server.mjs";
 import { areaViewsOf as viewsOf } from "./lib/views.mjs";
 
 const parts = (map) => ({
@@ -720,85 +720,17 @@ await proveDemo(async (demo) => {
 await prove(async (tools) => {
   const { page, base, map, dialog, button, tabs, shot } = tools;
   const { narrow, wide, fits } = tools;
-  const root = "/work/app";
-  const id = "11111111-1111-4111-8111-111111111111";
+  const { server, project } = await answerTask(page);
+  const { id, sourceId: root } = project;
   const coder = bot(root, "Coder");
   const checker = bot(root, "Checker", { kind: "reviewer", comments: true });
   const second = bot(root, "Second", { kind: "reviewer", comments: true });
+  const bots = [coder, checker, second];
   const saved = {
     ...{ sourceId: root, on: true, openPR: false },
     ...{ review: [checker.id, second.id], fix: "author" },
   };
-  const task = {
-    ...{ id: "42", title: "Sample task", url: "" },
-    projects: [{ id: "7", name: "Backlog" }],
-  };
-  const server = { posts: [], workflows: { saved: [saved], runs: [] } };
-  const project = withServices({
-    ...{ id, name: "Backlog", repository: "example/app", sourceId: root },
-    ...{ workspaceId: root, workspaceName: "Base" },
-    tasks: { tracker: "asana", kind: "project", id: "7" },
-  });
-  const overview = () => ({
-    ...{ agents: [], prs: [], issues: [], errors: {}, csrf: "proof" },
-    tasks: server.tasks ?? [task],
-    bots: server.bots ?? [coder, checker, second],
-    projects: server.projects ?? [project],
-    unavailable: server.unavailable,
-    workflows: server.workflows,
-    ...{ assignments: server.assignments, plans: server.plans },
-    sources: server.sources ?? [
-      {
-        ...{ id: root, name: "App", repository: "example/app" },
-        ...{ orchestrators: ["paseo"], canStart: true },
-        ...{ workspaceCount: 1, workspaces: [{ id: root, name: "Base" }] },
-      },
-    ],
-  });
-  await page.route("**/api/**", (route) => {
-    const request = route.request();
-    const { pathname } = new URL(request.url());
-    const refuse = (error) => route.fulfill({ status: 409, json: { error } });
-    if (request.method() === "POST") {
-      const body = request.postDataJSON();
-      server.posts.push([pathname, body]);
-      if (server.answer) return server.answer.then(refuse);
-      if (server.refused) return refuse(server.refused);
-      server.accept?.();
-      return route.fulfill({
-        json: {
-          assignment: {
-            ...body,
-            status: "started",
-            createdAt: "2026-01-01T00:00:00Z",
-          },
-        },
-      });
-    }
-    if (pathname === "/api/models") return route.fulfill({ json: [] });
-    if (pathname === "/api/accounts")
-      return route.fulfill({
-        json: {
-          accounts: [{ id: "one", name: "One", usable: true }],
-          sourceId: root,
-        },
-      });
-    if (pathname.endsWith("/commenter"))
-      return server.unread
-        ? refuse("Ducky could not read your GitHub account.")
-        : route.fulfill({
-            json: { account: "sample-owner", audience: "private" },
-          });
-    if (pathname.endsWith("/start"))
-      return server.noBase
-        ? refuse("Git did not answer.")
-        : route.fulfill({
-            json: { commit: "a".repeat(40), latest: true, base: "trunk" },
-          });
-    if (pathname.includes("/tasks/"))
-      return route.fulfill({ json: { task, prs: [] } });
-    return route.fulfill({ json: overview() });
-  });
+  Object.assign(server, { bots, workflows: { saved: [saved], runs: [] } });
   const open = async (state = {}) => {
     Object.assign(server, { unread: false, noBase: false, posts: [] }, state);
     await page.goto("about:blank");
@@ -892,7 +824,7 @@ await prove(async (tools) => {
     [checker.id, undefined],
     [inspector.id, undefined],
   ]);
-  Object.assign(server, { workflows, bots: undefined });
+  Object.assign(server, { workflows, bots });
 
   // A change that Ducky refuses is not shown as saved.
   await page.goto("about:blank");
@@ -915,7 +847,7 @@ await prove(async (tools) => {
   await toggle.click();
   await page.getByText("Workflow saved").waitFor();
   assert.equal(server.posts.at(-1)[1].workflow.on, false);
-  server.bots = undefined;
+  server.bots = bots;
 
   // One reviewer works, and the other one waits.
   const waits = (note, by) => ({
