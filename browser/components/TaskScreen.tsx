@@ -1,6 +1,12 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { ArrowUpRight } from "lucide-react";
-import { useLayoutEffect, useRef, useState, type FocusEvent } from "react";
+import {
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FocusEvent,
+} from "react";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
 import { trackerNames, trackerOf } from "../../shared/tasks.ts";
@@ -90,11 +96,14 @@ export function TaskScreen({
   const screen = useRef<HTMLDivElement>(null);
   const area = useKeptFocus<HTMLDivElement>(".task-now");
 
-  const live = stageOf(about, {
-    chosen,
-    unsent: (now) =>
-      !!about.run && drafts.left(about.run, held?.now ?? now).length > 0,
-  });
+  // Reads all the lists, so a key in the field of the card must not do it again.
+  const sent = useMemo(() => stageOf(about, { chosen }), [about, chosen]);
+  const unsent =
+    !!about.run && drafts.left(about.run, held?.now ?? sent.now).length > 0;
+  const live = useMemo(
+    () => (unsent ? stageOf(about, { chosen, unsent }) : sent),
+    [about, chosen, sent, unsent],
+  );
   const changed =
     !!held && !cardChange.busy && versionOf(held.now) !== versionOf(live.now);
   const shown = changed || (held && cardChange.busy) ? held : live;

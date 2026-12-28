@@ -13,6 +13,7 @@ import { type ProfileId } from "../../shared/schema/profiles.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
+import { type Task } from "../../shared/schema/tasks.ts";
 import {
   orchestratorId,
   orchestratorNames,
@@ -29,6 +30,8 @@ export type Draft = {
   // The panel to return to, when it is not the one of `source`.
   from?: Entry;
   reuse?: boolean;
+  // The task to work on, when no address names it.
+  task?: Task;
   prNumber?: number;
   // The plan that this form changes.
   plan?: Plan;

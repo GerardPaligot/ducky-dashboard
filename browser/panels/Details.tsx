@@ -152,14 +152,17 @@ function PullDetails({ pr, data }: { pr: PR; data: Snapshot }) {
   );
 }
 
-// A task that has no address on this page.
-function TaskDetails({
+// A task, on the page of its project or of another one.
+export function TaskDetails({
   entry,
+  source,
   data: view,
   project: onPage,
   linked,
 }: {
   entry: TaskEntry;
+  // The panel to return to. A task with an address needs none.
+  source?: Entry;
   data: Snapshot;
   // The project on screen, when it has this task.
   project?: DuckyProject;
@@ -218,7 +221,7 @@ function TaskDetails({
           from,
         )}
         project={here}
-        source={entry}
+        source={source}
         linked={linked}
       />
     </>
@@ -264,7 +267,9 @@ function Inspect({ entry: asked, linked }: Props) {
     );
   const home = elsewhere ? undefined : project;
   if (isTask(entry))
-    return <TaskDetails {...{ entry, data, linked }} project={home} />;
+    return (
+      <TaskDetails {...{ entry, data, linked }} source={entry} project={home} />
+    );
   return <Details key={key(entry)} entry={entry} data={data} project={home} />;
 }
 

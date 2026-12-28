@@ -61,7 +61,10 @@ const taskOf = ({ kind, value }: Entry) =>
     ? value.id
     : kind === "Workflow" || kind === "Design"
       ? value.taskId
-      : undefined;
+      : // One that waits needs nobody, and its panel has all its settings.
+        kind === "Plan" && value.state.kind !== "waiting"
+        ? value.request.taskId
+        : undefined;
 
 export function App() {
   const [page, setPage] = useState(pageFromHash);
@@ -212,7 +215,7 @@ export function App() {
     } else place({ kind: "inspect", entry, linked: { line } });
   }
 
-  // A workflow or a design is shown on its task.
+  // A workflow, a design or a plan that needs the owner is shown on its task.
   function onTask(asked: Entry) {
     const id = taskOf(asked);
     const task = id && [...tasks, ...data.tasks].find((t) => t.id === id);

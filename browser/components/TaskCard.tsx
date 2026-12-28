@@ -77,7 +77,7 @@ export function TaskCard({
   showNew: () => void;
 }) {
   const { change, planning, stage } = props;
-  const { free, now, words } = stage;
+  const { free, now, silence, words } = stage;
   const { label, since, text, tone } = words;
   const at = ago(since);
   const Content = cards[now.kind] as ComponentType<Now & Props>;
@@ -101,6 +101,9 @@ export function TaskCard({
         {at !== "—" && <small>{at}</small>}
       </div>
       {text && <p className="now-text">{text}</p>}
+      {silence && (
+        <p className="waiting">{silence} This is what Ducky knew before.</p>
+      )}
       <Content {...now} {...props} changed={changed} />
       {free && (
         <p className="muted">
@@ -274,7 +277,8 @@ function PullCard({ pr, ...props }: Of<"pull"> & Props) {
     ...{ label, icon, disabled: !!problem },
     click: () => start(profile),
   });
-  // The first one that applies is the main one.
+  // The first one that applies is the main one, if the owner has something to do.
+  const first = !merges && stage.needed;
   const actions = [
     here && pr.ci === "failed" && launch("Fix CI", "ci-fixer"),
     pushes &&
@@ -289,7 +293,7 @@ function PullCard({ pr, ...props }: Of<"pull"> & Props) {
     { label: "Open it", click: () => open(prEntry(pr)) },
   ]
     .filter((a) => !!a)
-    .slice(0, merges ? 2 : 3);
+    .slice(0, first ? 3 : 2);
   return (
     <>
       <p>
@@ -301,7 +305,7 @@ function PullCard({ pr, ...props }: Of<"pull"> & Props) {
         {actions.map(({ click, label, ...action }, i) => (
           <button
             key={label}
-            className={!i && !merges && stage.needed ? "primary" : "secondary"}
+            className={!i && first ? "primary" : "secondary"}
             disabled={"disabled" in action && action.disabled}
             onClick={click}
           >
@@ -318,12 +322,12 @@ function PullCard({ pr, ...props }: Of<"pull"> & Props) {
 
 // How a new agent starts on this task. Without `start`, `reason` says why it cannot. The
 // page of its project has a form of its own.
-function useStart({ project, subject: { task, view } }: PartProps) {
+function useStart({ project, source, subject: { task, view } }: PartProps) {
   const { data, projectId, show } = useDucky();
   if (!task) return {};
   if (project)
     return {
-      start: () => show({ kind: "launch", reuse: false }),
+      start: () => show({ kind: "launch", reuse: false, task, from: source }),
       reason: projectProblem(project, data),
     };
   if (projectId)
@@ -373,7 +377,7 @@ function More({
   setOpen: (open: boolean) => void;
 }) {
   const { show } = useDucky();
-  const { change, project, stage, subject } = props;
+  const { change, project, source, stage, subject } = props;
   const { agents, missing, plans, prs, run, task, view } = subject;
   const { reason, start } = useStart(props);
   const refusal = !project
@@ -419,7 +423,9 @@ function More({
             <button
               className="secondary"
               disabled={!!refusal}
-              onClick={() => show({ kind: "launch", reuse: true })}
+              onClick={() =>
+                show({ kind: "launch", reuse: true, task, from: source })
+              }
             >
               <Bot />
               Reuse agent

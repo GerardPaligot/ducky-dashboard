@@ -188,7 +188,12 @@ await proveDemo(async (demo) => {
     .click();
   assert.equal(await button("Simulate: condition met").count(), 0);
   await shot("stopped-panel-dark");
-  await button("Start now").click();
+  // A plan that needs the owner opens its task, with the plan in the card.
+  await dialog.getByRole("list", { name: "Path of the task" }).waitFor();
+  await demo.now.getByText("The agent it waited for was stopped.").waitFor();
+  await demo.now.getByRole("button", { name: "Start now" }).click();
+  await demo.now.getByText("1 agent is working").waitFor();
+  await button("Close").click();
   await overview();
   assert.equal(await plans.count(), 0);
   assert.equal(await agentRow(ofPlans).count(), 2);
@@ -345,19 +350,22 @@ await proveDemo(async (demo) => {
   await useTheme(page, "dark");
   await button("Close").click();
 
-  // The overview of Ducky and the panel of the plan have the same three.
+  // The overview of Ducky has the same three, and opens the task.
   await overview();
   await shared.getByText("Your choice", { exact: true }).waitFor();
   await shared.getByText(there).waitFor();
   await offers(shared);
   await areaViewsOf(demo)("asks-overview", shared);
   await shared.locator(".row").click();
-  await dialog.getByText("Approved prompt").waitFor();
-  await dialog.getByText(there).waitFor();
-  for (const name of choices) await button(name).first().waitFor();
+  await dialog.getByRole("heading", { name: rated }).waitFor();
+  await demo.now.getByText("Cook needs your choice").waitFor();
+  await planCard.getByText(there).waitFor();
+  await offers(planCard);
   for (const name of ["Change", "Start now", "Cancel plan"])
-    assert.equal(await dialog.getByRole("button", { name }).count(), 0);
-  await views("asks-panel");
+    assert.equal(
+      await dialog.getByRole("button", { name, exact: true }).count(),
+      0,
+    );
   await useTheme(page, "dark");
   await button("Close").click();
   await attention("recipes");

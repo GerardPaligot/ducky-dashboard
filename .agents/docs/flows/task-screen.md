@@ -6,8 +6,10 @@ A task, a workflow and a design have one screen, wherever they open. `browser/li
 2. `stageOf` gives the path, the subject of the card (`Now`), its words, what else needs the owner, and the lines.
    - What needs the owner comes from `queue` in `browser/lib/work.ts`, in its order, so the card and the [lists](needs.md) agree. `restOf` chooses the card only when nothing needs the owner. `dismissedOf` adds a workflow that no list names any more, but that the owner can still answer.
    - The labels are those of the lists, such as `runLabel` and `designLabel`. Never write another one for the same state.
+   - `stepOf` says what became of a step of a workflow. The path, the number of steps that are done and the list of the steps all read it.
+   - `silenceOf` says that the tool of the work does not answer, so the card can be old.
    - `order` has the order of the lines for each part of the path.
-3. `TaskScreen` in `browser/components/` shows the path, `TaskCard` and one `TaskLine` for each line. `panels/TaskPanel.tsx` uses it for a task with an address, and `panels/Details.tsx` for the others, for a workflow and for a design. `RunCard` has the card of a workflow at each of its states.
+3. `TaskScreen` in `browser/components/` shows the path, `TaskCard` and one `TaskLine` for each line. `TaskDetails` in `panels/Details.tsx` uses it for a task, a workflow and a design. `panels/TaskPanel.tsx` shows the task that the address names with it. `RunCard` has the card of a workflow at each of its states.
 4. `TaskScreen` also holds what a refresh must not take away:
    - The open lines. `settle` keeps their order while one is open or has the focus, because a node that moves loses the focus.
    - The card, as it was when the owner started to write. `versionOf` says if there is something else to read now.
@@ -17,7 +19,7 @@ A task, a workflow and a design have one screen, wherever they open. `browser/li
 ## A new card
 
 1. Add its kind to `Now`. Then the types ask for its words in `wordsOf` and for its component in `cards` of `TaskCard.tsx`.
-2. If it needs the owner, add the item to `queue`, and its case to `cardsOf`. If not, give it its place in `restOf`.
+2. If it needs the owner, add the item to `queue`, its case to `cardsOf`, and its name to `nameOf` in `TaskCard.tsx`. The types do not ask for the name, and without one the card calls it "Its workflow". If not, give it its place in `restOf`.
 3. Add its key to `idOf`, or two cards of this kind count as one. If it has a place in the path, add it to `placeOfNeed` and `plainPath`.
 4. Give it one `primary` button at most, and two others. What the owner needs less often is a button in `More`, in the same file. A button that is off has its reason in text.
 
@@ -29,5 +31,6 @@ A new state of a workflow is not a new kind. It goes in `RunCard`.
 2. Add its result to `said` in `linesOf`. Return nothing when it has nothing to say.
 3. Add it to each part of `order`. The types do not ask for this one, and a line that is not there never shows.
 4. Add its title and its content to `lines` in `TaskLines.tsx`. The content mounts when the owner first opens the line, so a request for it belongs there.
+5. Each line makes the screen higher. Before a line is open, no task of the demo can be higher than 900 pixels on a computer and 1200 on a phone. `highest` in `proofs/stages.mjs` has these limits, and `npm run proof -- stages` checks them.
 
 `open(entry, line)` of `useDucky` opens a task at a line. More history of a decision is not a new line. It goes in `DecisionsLine`, and in the result of `decisionsLine`. Both show only what the workflow of the task has, so a source without a workflow needs a field in `Subject`.

@@ -19,7 +19,7 @@ const tallest = async (map) => {
 
 // A project whose tool does not answer stays, says so, and starts nothing.
 await proveDemo(async (demo) => {
-  const { map, nav, dialog, button, shot, tabs, rows } = demo;
+  const { page, map, nav, dialog, now, button, shot, tabs, rows } = demo;
   const { narrow, fits, wide, openMore, newAgent } = demo;
   const count = nav.getByRole("button", { name: "Projects" }).locator("code");
   const before = await count.innerText();
@@ -53,6 +53,14 @@ await proveDemo(async (demo) => {
   );
   await dialog.getByText("Paseo did not answer.").first().waitFor();
   await shot("task");
+  await dialog.getByRole("button", { name: "Close" }).click();
+  // The card of a task in progress says that it can be old.
+  await page.evaluate(() => {
+    location.hash = "#projects/recipes/tasks/example%2Frecipes%2340";
+  });
+  await now.getByText("Writing the code", { exact: true }).waitFor();
+  await now.getByText("Paseo does not answer now.").waitFor();
+  await shot("silent-task");
   await dialog.getByRole("button", { name: "Close" }).click();
   await button("Projects").click();
   const row = map.locator(".project-card");

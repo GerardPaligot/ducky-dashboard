@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { type Agent } from "../../shared/schema/agents.ts";
 import { type Block } from "../../shared/schema/blocks.ts";
+import { type Bot } from "../../shared/schema/bots.ts";
 import { type Check, type CheckEvent } from "../../shared/schema/checks.ts";
 import {
   type DesignState,
@@ -16,10 +17,18 @@ import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
 import { type RunState, type ShownRun } from "../../shared/schema/workflows.ts";
 import { withServices } from "../../shared/services.ts";
+import { pictures } from "../../shared/schema/pictures.ts";
 import { read } from "../demo/state.ts";
 import { overviewOf } from "./held.ts";
 import { type LineId } from "./navigation.ts";
-import { settle, stageOf, subjectOf, versionOf, type Stage } from "./stage.ts";
+import {
+  settle,
+  stageOf,
+  stepOf,
+  subjectOf,
+  versionOf,
+  type Stage,
+} from "./stage.ts";
 import { busyTasks, queue, taskNote } from "./work.ts";
 
 const id = "00000000-0000-4000-8000-000000000001";
@@ -59,6 +68,7 @@ const run = (state: RunState, more: Partial<ShownRun> = {}): ShownRun => ({
   ...{ steps, state, pull: { number: 7, url: pull.url } },
   ...more,
 });
+type Review = NonNullable<ShownRun["steps"][number]["review"]>;
 const ready = { kind: "ready", at, open: 0 } as const;
 const checked = (
   answer: Partial<NonNullable<Check["answer"]>>,
@@ -82,6 +92,13 @@ const plan = (state: Plan["state"]): Plan => ({
     ...{ taskId: "42", profile: "auto", provider: "codex" },
     ...{ instructions: "", prompt: "Work." },
   },
+});
+
+const assigned = (more: Partial<Assignment> = {}): Assignment => ({
+  ...{ requestId: id, projectId: id, taskId: "42", agentId: agent.id },
+  ...{ workspaceId: "main", profile: "auto", provider: "codex" },
+  ...{ orchestrator: "paseo", createdAt: at, status: "started" },
+  ...more,
 });
 
 // Its agent asks the owner.
@@ -110,7 +127,7 @@ function shown(more: More = {}, chosen?: string): Stage {
     { task: view.tasks[0] },
     { ...from, busy: busyTasks(view) },
   );
-  return stageOf(subject, { chosen, unsent: () => !!more.unsent });
+  return stageOf(subject, { chosen, unsent: more.unsent });
 }
 
 const card = (stage: Stage) => [stage.now.kind, stage.words.label];
@@ -119,6 +136,8 @@ const path = ({ path }: Stage) =>
 const lines = (stage: Stage) => stage.lines.map((l) => l.id);
 const line = ({ lines }: Stage, id: LineId) =>
   lines.find((l) => l.id === id)?.result;
+const tone = ({ lines }: Stage, id: LineId) =>
+  lines.find((l) => l.id === id)?.tone;
 
 test("a task that nobody started says if it can start", () => {
   const free = shown();
@@ -241,13 +260,7 @@ test("work after a merge comes before the workflow that is over", () => {
   assert.deepEqual(card(later), ["agents", "1 agent is working"]);
   assert.match(path(later)!, /^code now/);
   // Its own agent and its own pull request are not new.
-  const assignments: Assignment[] = [
-    {
-      ...{ requestId: id, projectId: id, taskId: "42", agentId: agent.id },
-      ...{ workspaceId: "main", profile: "auto", provider: "codex" },
-      ...{ orchestrator: "paseo", createdAt: at, status: "started" },
-    },
-  ];
+  const assignments = [assigned()];
   assert.deepEqual(
     card(shown({ run: merged, prs: [pull], agents: [agent], assignments })),
     ["run", "Merged by you"],
@@ -287,6 +300,11 @@ test("nobody guesses what became of a pull request that is not open", () => {
   const gone = shown({ agents: [{ ...left, prNumber: 7 }] });
   assert.equal(gone.now.kind, "agents");
   assert.equal(path(gone), undefined);
+  // Nothing is left to read, so the card offers a new start.
+  const progress = { kind: "finished" } as const;
+  const over = shown({ agents: [{ ...left, prNumber: 7, progress }] });
+  assert.equal(over.now.kind, "start");
+  assert.equal(path(over), undefined);
 });
 
 test("a review in Ducky that did not end well is not called clean", () => {
@@ -316,6 +334,17 @@ test("a design to read, a planned agent and a silent source have a card", () => 
   assert.deepEqual(card(drawn), ["design", "Design to review"]);
   assert.match(path(drawn)!, /^code you/);
   assert.equal(line(drawn, "design"), "Design to review");
+  // It takes the place of the workflow that stopped before it.
+  const reason = "The review did not end.";
+  const stopped = run({ kind: "stopped", step: "review", reason, at });
+  const redrawn = shown({
+    ...{ run: stopped, agents: [agent], prs: [pull] },
+    designs: [design({ kind: "review", version, words: 9 })],
+  });
+  assert.deepEqual(card(redrawn), ["design", "Design to review"]);
+  assert.match(path(redrawn)!, /^code you, pull later/);
+  assert.match(line(redrawn, "steps")!, /^Workflow stopped/);
+  assert.equal(tone(redrawn, "steps"), undefined);
   const planned = shown({
     plans: { paused: false, list: [plan({ kind: "waiting" })] },
   });
@@ -376,16 +405,189 @@ test("the path has only the steps of the workflow, in their order", () => {
   ]);
   // Before the start, the workflow of the project says it.
   const saved = { sourceId: "/tools", on: true, openPR: true, final: other };
-  const before = (on: boolean) =>
-    shown({ workflows: { saved: [{ ...saved, on }], runs: [] } }).path;
+  const boss: Bot = {
+    ...{ id: other, sourceId: "/tools", name: "Boss", picture: pictures[0] },
+    ...{ kind: "chief", instructions: "", comments: false },
+    settings: { orchestrator: "paseo", account: "", provider: "codex" },
+  };
+  const before = (on: boolean, more: Partial<Bot> = {}, also: More = {}) =>
+    shown({
+      bots: [{ ...boss, ...more }],
+      workflows: { saved: [{ ...saved, on }], runs: [] },
+      ...also,
+    }).path;
   assert.deepEqual(
     before(true)?.map((p) => p.id),
+    ["code", "pull", "final", "merged"],
+  );
+  // One that can no longer do it starts nothing.
+  for (const more of [{ kind: "implementer" }, { deleted: true }] as const)
+    assert.deepEqual(
+      before(true, more)?.map((p) => p.id),
+      ["code", "pull", "merged"],
+    );
+  const reviewed = { ...saved, review: [other], final: undefined };
+  const workflows = { saved: [reviewed], runs: [] };
+  for (const [kind, parts] of [
+    ["reviewer", ["code", "pull", "review", "merged"]],
+    ["implementer", ["code", "pull", "merged"]],
+  ] as const)
+    assert.deepEqual(
+      before(true, { kind }, { workflows })?.map((p) => p.id),
+      parts,
+    );
+  // A new design starts the workflow again, whatever an earlier agent did.
+  const version = "a".repeat(64);
+  const designs = [design({ kind: "review", version, words: 9 })];
+  assert.deepEqual(
+    before(true, {}, { agents: [agent], designs })?.map((p) => p.id),
     ["code", "pull", "final", "merged"],
   );
   assert.deepEqual(
     before(false)?.map((p) => p.id),
     ["code", "pull", "review", "merged"],
   );
+});
+
+test("the number of steps that are done is the one of their list", () => {
+  const said = (state: RunState, more?: Partial<ShownRun>) =>
+    line(shown({ run: run(state, more) }), "steps");
+  const review = (review: "done" | "working" | "failed") => ({
+    steps: steps.map((s) => (s.review ? { ...s, review } : s)),
+  });
+  const reason = "The pull request was merged.";
+  const merged = { kind: "stopped", step: "review", reason, at } as const;
+  // Merged on GitHub, before the end of the review.
+  assert.equal(said(merged, review("working")), "Merged · 2 of 5 done");
+  assert.equal(said(merged, review("failed")), "Merged · 2 of 5 done");
+  assert.equal(said(merged, review("done")), "Merged · 3 of 5 done");
+  // Nobody had to fix anything, and only the final check asks.
+  const checks = checked({ kind: "ask", question: "Which one?" });
+  assert.equal(said(ready, { checks }), "Needs you · 4 of 5 done");
+  assert.match(said(ready, { checks, seen: true })!, /5 of 5 done$/);
+  const over = { ...merged, step: "final" } as const;
+  const byDucky = checked({}, { kind: "merged", at, by: "ducky" });
+  assert.equal(
+    said(over, { checks: byDucky }),
+    "Merged by Ducky · 5 of 5 done",
+  );
+});
+
+test("each step of a workflow has one state, wherever the page says it", () => {
+  const became = (
+    state: RunState,
+    { review = "done", ...more }: Partial<ShownRun> & { review?: Review } = {},
+  ) => {
+    const all = steps.map((s) => (s.review ? { ...s, review } : s));
+    const one = run(state, { steps: all, ...more });
+    return one.steps.map((s) => stepOf(one, s)).join(", ");
+  };
+  const waiting = { kind: "waiting", step: "review" } as const;
+  const stopped = { ...waiting, kind: "stopped", reason: "No.", at } as const;
+  assert.equal(
+    became(waiting, { review: "working" }),
+    "done, done, review-working, next, next",
+  );
+  // The other one goes on, or it starts again after a stop.
+  assert.match(became(waiting, { review: "waiting" }), /review-waiting/);
+  assert.equal(
+    became(stopped, { review: "waiting" }),
+    "done, done, next, next, next",
+  );
+  assert.match(became(ready, { review: "skipped" }), /^done, done, skipped,/);
+  // The work went back to an earlier step.
+  const conflicts = { kind: "waiting", step: "conflicts" } as const;
+  assert.match(became(conflicts), /^done, done, review-done, next/);
+  const blocks: Block[] = [asking];
+  const coding = { kind: "waiting", step: "open" } as const;
+  assert.match(became(coding, { blocks, pull: undefined }), /^done, asks/);
+});
+
+test("the card says since when an agent works, only if Ducky knows it", () => {
+  const since = (more: More) => shown(more).words.since;
+  const [first, last] = [
+    "2026-01-01T08:00:00.000Z",
+    "2026-01-01T09:00:00.000Z",
+  ];
+  // The last activity is not the start.
+  assert.equal(since({ agents: [agent] }), undefined);
+  const again = [
+    assigned({ createdAt: first }),
+    assigned({ requestId: other, createdAt: last }),
+    assigned({ createdAt: at, taskId: "43" }),
+  ];
+  assert.equal(since({ agents: [agent], assignments: again }), last);
+  const second = { ...agent, id: "second" };
+  const assignments = [
+    assigned({ createdAt: last }),
+    assigned({ agentId: "second", createdAt: first }),
+  ];
+  assert.equal(since({ agents: [agent, second], assignments }), first);
+});
+
+test("the card says that the tool of its work does not answer", () => {
+  const errors = { paseo: "Timed out." };
+  const said = /^Paseo does not answer now\.$/;
+  const waiting = run({ kind: "waiting", step: "code" }, { pull: undefined });
+  const asked: Agent = {
+    ...{ ...agent, status: "done" },
+    progress: { kind: "not-pushed" },
+  };
+  for (const more of [
+    { agents: [agent] },
+    { agents: [asked] },
+    { agents: [agent], run: waiting },
+    { designs: [design({ kind: "working" })] },
+  ]) {
+    assert.equal(shown(more).silence, undefined);
+    assert.match(shown({ ...more, errors }).silence ?? "", said);
+    // Another tool has no part in it.
+    assert.equal(
+      shown({ ...more, errors: { orca: "Timed out." } }).silence,
+      undefined,
+    );
+  }
+  // What the owner has to do does not depend on it.
+  const checks = checked({});
+  assert.equal(
+    shown({ agents: [agent], run: run(ready, { checks }), errors }).silence,
+    undefined,
+  );
+});
+
+test("the color of a line says how much it matters", () => {
+  const launch = (status: Assignment["status"]) =>
+    tone(
+      shown({
+        agents: [agent],
+        assignments: [assigned({ agentId: undefined, status })],
+      }),
+      "agents",
+    );
+  assert.equal(launch("failed"), "failed");
+  assert.equal(launch("uncertain"), "waiting");
+  assert.equal(launch("pending"), "running");
+  const files = ["src/app.ts"];
+  const against = (files: string[]) =>
+    shown({
+      prs: [pull],
+      overlaps: {
+        leftOut: {},
+        list: [
+          {
+            ...{ projectId: id, at, outdated: false },
+            sides: [
+              { item: pull.url, taskIds: ["42"] },
+              { item: "other", taskIds: ["43"] },
+            ],
+            result: { kind: "compared", files, skipped: ["go.sum"] },
+          },
+        ],
+      },
+    });
+  assert.equal(line(against(files), "overlaps"), "Overlaps 1 task");
+  assert.equal(tone(against(files), "overlaps"), "blue");
+  assert.equal(tone(against([]), "overlaps"), undefined);
 });
 
 test("the first need is the card, and the owner can take another one", () => {

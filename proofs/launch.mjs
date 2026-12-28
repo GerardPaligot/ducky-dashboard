@@ -400,20 +400,23 @@ try {
   await button("Change").click();
   await dialog.locator(".place").getByText("Planned agent").waitFor();
   await button("Plan Builder").click();
-  await dialog.waitFor({ state: "detached" });
+  // Back to the task of the plan.
+  await dialog.locator(".launch-actions").waitFor({ state: "detached" });
   const [replaced] = planned.splice(0);
   assert.equal(replaced.replaces, saved.id);
   assert.notEqual(replaced.request.requestId, saved.id);
   assert.equal(replaced.request.prompt, saved.request.prompt);
   const { orchestrator, provider, account } = replaced.request;
   assert.deepEqual({ orchestrator, provider, account }, other);
+  plans.list.shift();
+  await page.goto("about:blank");
   await open(unsure);
   await dialog.getByText("Check Paseo before you start another").waitFor();
   assert.equal(await button("Start now").count(), 0);
   assert.equal(await button("Change").count(), 0);
   await page.screenshot({ path: output + "/plan-unconfirmed.png" });
   await button("Dismiss").click();
-  await dialog.waitFor({ state: "detached" });
+  await page.getByText("Plan removed").waitFor();
   assert.deepEqual(planned, [{ type: "cancel", id: unsure }]);
   // A plan that started opens its agent.
   await open(agents[0].launchId);

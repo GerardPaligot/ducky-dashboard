@@ -528,7 +528,7 @@ await prove(async (tools) => {
       ],
       ...more,
     };
-    const workflows = { saved: [], runs: [run] };
+    const workflows = { saved: [], runs: more ? [run] : [] };
     Object.assign(synthetic, { workflows });
     Object.assign(scoped, { workflows, agents: [], prs: [{ ...pr, ...pull }] });
     await page.goto("about:blank");
@@ -575,4 +575,12 @@ await prove(async (tools) => {
   // Its first images, which have no answer here.
   await now.getByText("Home").waitFor();
   await now.getByText("This image did not load.").nth(1).waitFor();
+
+  // One that waits for an approval needs nothing from the owner.
+  const waits = await show(undefined, {
+    ...{ ci: "passed", review: "pending", unresolved: 2 },
+    ...{ mine: true, conflicts: false },
+  });
+  assert.deepEqual(waits.mains, []);
+  assert.deepEqual(waits.others, ["Address feedback", "See the comments"]);
 });

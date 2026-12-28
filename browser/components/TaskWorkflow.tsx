@@ -12,7 +12,6 @@ import {
 } from "lucide-react";
 import { type ComponentProps } from "react";
 import { recommendationOf } from "../../shared/asking.ts";
-import { askingBlock, placeOf } from "../../shared/blocked.ts";
 import { lastCheck, toTryOf } from "../../shared/final.ts";
 import { pausedNote } from "../../shared/plans.ts";
 import { progressOf } from "../../shared/progress.ts";
@@ -33,14 +32,13 @@ import {
   needsLook,
   opensItself,
   finalAnswer,
-  mergerOf,
   runLabel,
   stepNames,
   startsNext,
-  stepState,
 } from "../../shared/workflows.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { pageHash } from "../lib/navigation.ts";
+import { stepOf } from "../lib/stage.ts";
 import { type Entry } from "../lib/work.ts";
 import { resumeOf, useWorkflowChange } from "../lib/workflows.ts";
 import { BotTag } from "./BotTag.tsx";
@@ -67,33 +65,36 @@ const reviews = {
   done: { ...states.done, label: "Finished" },
   failed: { icon: CircleX, tone: "failed", label: "Failed" },
   unsure: { icon: CirclePause, tone: "waiting", label: "Check its agent" },
-  skipped: states.skipped,
 };
 
-function stateOf(run: ShownRun, { id, review }: ShownRun["steps"][number]) {
+function stateOf(run: ShownRun, step: ShownRun["steps"][number]) {
   const { state } = run;
-  if (id === "final" && mergerOf(run)) return states.done;
-  if (id === "final" && finalAnswer(run)?.kind === "asks")
-    return { ...states.stopped, label: "Asks you" };
-  const block = askingBlock(run)?.block;
-  if (block && placeOf(block, !!run.local) === id)
-    return { ...states.stopped, label: "Asks you" };
-  // Whatever became of the task.
-  if (review === "skipped") return reviews.skipped;
-  const became = stepState(run, id);
-  if (review && ["now", "stopped"].includes(became)) {
-    if (review !== "waiting") return reviews[review];
-    if (state.kind === "waiting")
-      return state.queue?.account
-        ? { ...reviews.waiting, label: "Waiting for the account" }
-        : ["mac", "project"].includes(state.queue?.by ?? "")
-          ? { ...reviews.waiting, label: "Waiting for room" }
-          : reviews.waiting;
+  const became = stepOf(run, step);
+  switch (became) {
+    case "asks":
+      return { ...states.stopped, label: "Asks you" };
+    case "review-working":
+      return reviews.working;
+    case "review-done":
+      return reviews.done;
+    case "review-failed":
+      return reviews.failed;
+    case "review-unsure":
+      return reviews.unsure;
+    case "review-waiting": {
+      const { waiting } = reviews;
+      const queue = state.kind === "waiting" ? state.queue : undefined;
+      return queue?.account
+        ? { ...waiting, label: "Waiting for the account" }
+        : ["mac", "project"].includes(queue?.by ?? "")
+          ? { ...waiting, label: "Waiting for room" }
+          : waiting;
+    }
   }
   // A review in Ducky waits for the owner at this step.
   if (run.local && became === "now" && state.kind === "waiting" && state.you)
     return needsYou;
-  return state.kind === "stopped" && (became === "next" || review === "waiting")
+  return state.kind === "stopped" && became === "next"
     ? { ...states.next, label: "Not started" }
     : states[became];
 }

@@ -20,7 +20,19 @@ const proveOn = (size) =>
     const { synthetic, scoped, projectId } = await answerProject(page);
     synthetic.projects[0].tasks = { tracker: "github" };
     synthetic.errors = {};
-    const task = issue(merged, "Synthetic merged task", { completed: false });
+    const beside = issue("example/android#14", "Synthetic linked task", {
+      ...{ completed: false, linkedOnly: true },
+    });
+    const task = issue(merged, "Synthetic merged task", {
+      completed: false,
+      relations: {
+        blockedBy: { tasks: [], unchecked: 0 },
+        blocking: {
+          tasks: [beside],
+          unchecked: 0,
+        },
+      },
+    });
     const other = issue("example/android#13", "Synthetic other task");
     const pull = {
       ...scoped.prs[0],
@@ -40,7 +52,7 @@ const proveOn = (size) =>
     ];
     Object.assign(scoped, {
       agents: synthetic.agents,
-      tasks: [task, other],
+      tasks: [task, other, beside],
       prs: [pull],
     });
     const worktree = {
@@ -66,6 +78,7 @@ const proveOn = (size) =>
     // What Ducky answers for one task that it reads alone.
     const alone = new Map([
       [merged, () => ({ json: { task, prs: scoped.prs } })],
+      [beside.id, () => ({ json: { task: beside, prs: [] } })],
       [
         old,
         () => ({
@@ -119,6 +132,22 @@ const proveOn = (size) =>
     await go(merged);
     await heading(task.title).waitFor();
     await facts.getByText("Open", { exact: true }).waitFor();
+    // A linked task that the list does not hold gets its own agent, not the one of the
+    // task behind it.
+    const linked = await tools.openLine("Linked tasks");
+    await linked.getByRole("button", { name: /Synthetic linked task/ }).click();
+    await heading("Synthetic linked task").waitFor();
+    await button("Start").or(tools.newAgent).first().click();
+    await button("Cancel").waitFor();
+    await dialog.getByText("Synthetic linked task").first().waitFor();
+    assert.equal(await dialog.getByText(task.title).count(), 0);
+    await show("linked-start");
+    await button("Cancel").click();
+    await heading("Synthetic linked task").waitFor();
+    await go(merged);
+    await page.reload();
+    await heading(task.title).waitFor();
+
     await dialog.getByRole("button", { name: /^Merge/ }).click();
     await button("Merge").waitFor();
     await page.evaluate(() => {

@@ -22,6 +22,7 @@ import { screenshotsOf } from "../../shared/screenshots.ts";
 import { below } from "../../shared/stacks.ts";
 import {
   agentsOf,
+  botsAt,
   finalAnswer,
   handlesConflicts,
   mergerOf,
@@ -64,6 +65,7 @@ import {
   stateLabel,
   taskEntry,
   taskState,
+  toolProblem,
   unhandled,
   unhandledLabel,
   type Entry,
@@ -214,9 +216,11 @@ export const isMerged = (run: ShownRun) =>
   !!mergerOf(run) ||
   (run.state.kind === "stopped" && run.state.reason === pullMerged);
 
-// The owner took it away, or a new one took its place.
-const live = ({ run }: Subject) =>
-  run && (!run.dismissed || isMerged(run)) ? run : undefined;
+// The owner took it away, or a new one or a new design took its place.
+const live = ({ design, run }: Subject) =>
+  run && (isMerged(run) || !(run.dismissed || (design && isOpen(design))))
+    ? run
+    : undefined;
 
 // What an item of the list is about, if it is a part of this work.
 function cardsOf({ kind, value }: Entry, subject: Subject): Now[] {
@@ -293,8 +297,8 @@ function needsOf(subject: Subject): Need[] {
 // A workflow that no list names any more, although the owner can still answer it, merge it
 // or resume it.
 function dismissedOf(subject: Subject, needs: Need[]): Need[] {
-  const { run } = subject;
-  if (!run || run.dismissed || run.state.kind === "waiting") return [];
+  const run = live(subject);
+  if (!run || run.state.kind === "waiting") return [];
   const now: Now = { kind: "run", run };
   const { label: reason, tone } = runLabel(run);
   return isMerged(run) || needs.some((n) => n.id === idOf(now))
@@ -370,7 +374,16 @@ function pullWords(pr: PR, { overview, view }: Subject): Words {
   return { label: "Pull request open", tone: "blue", text, ...at };
 }
 
-function agentsWords({ agents, missing }: Subject): Words {
+// When Ducky last gave this work to an agent. Undefined for one that it did not start.
+const startOf = ({ id }: Agent, { overview, taskId }: Subject) =>
+  (overview.assignments ?? [])
+    .filter((a) => a.agentId === id && a.taskId === taskId)
+    .map((a) => a.createdAt)
+    .sort()
+    .at(-1);
+
+function agentsWords(subject: Subject): Words {
+  const { agents, missing } = subject;
   const working = agents.filter((a) => progressOf(a).kind === "working");
   if (working.length)
     return {
@@ -379,7 +392,10 @@ function agentsWords({ agents, missing }: Subject): Words {
           ? "1 agent is working"
           : `${working.length} agents are working`,
       tone: "running",
-      since: working[0].updatedAt,
+      since: working
+        .flatMap((a) => startOf(a, subject) ?? [])
+        .sort()
+        .at(0),
     };
   const [start] = missing.filter((a) =>
     ["pending", "uncertain"].includes(a.status),
@@ -426,6 +442,23 @@ export function runWords(run: ShownRun, { plans }: Snapshot): Words {
             ? createdAt
             : undefined,
   };
+}
+
+// A tool that does not answer, so the card has what Ducky knew before.
+function silenceOf(now: Now, subject: Subject) {
+  const { overview } = subject;
+  const tools =
+    now.kind === "agent"
+      ? [now.agent.orchestrator]
+      : now.kind === "design"
+        ? now.design.state.kind === "working"
+          ? [now.design.designer.orchestrator]
+          : []
+        : now.kind === "agents" ||
+            (now.kind === "run" && now.run.state.kind === "waiting")
+          ? byProgress(subject.agents).left.map((a) => a.orchestrator)
+          : [];
+  return tools.flatMap((tool) => toolProblem(tool, overview) ?? []).at(0);
 }
 
 // What the card says first. The labels are the ones of the list.
@@ -510,11 +543,31 @@ const asks = (run: ShownRun) => !run.seen && finalAnswer(run)?.kind === "asks";
 export const isOver = (review?: string) =>
   !!review && !["waiting", "working"].includes(review);
 
-const isDone = (run: ShownRun, { id, review }: ShownRun["steps"][number]) =>
-  review
-    ? isOver(review) && review !== "unsure"
-    : ["done", "skipped"].includes(stepState(run, id)) &&
-      !(id === "final" && asks(run));
+// What became of a step, for the path, for the number of steps that are done and for the
+// list of the steps.
+export function stepOf(
+  run: ShownRun,
+  { id, review }: ShownRun["steps"][number],
+) {
+  if (id === "final" && mergerOf(run)) return "done";
+  if (id === "final" && asks(run)) return "asks";
+  const block = askingBlock(run)?.block;
+  if (block && placeOf(block, !!run.local) === id) return "asks";
+  // Whatever became of the task.
+  if (review === "skipped") return "skipped";
+  if (review === "waiting" && run.state.kind === "stopped") return "next";
+  const became = stepState(run, id);
+  // Several reviewers work at once, so each one has its own state. The one that finished
+  // stays so when the work goes back to an earlier step.
+  return review &&
+    (["now", "stopped"].includes(became) ||
+      (became === "next" && review === "done"))
+    ? (`review-${review}` as const)
+    : became;
+}
+
+const isDone = (run: ShownRun, step: ShownRun["steps"][number]) =>
+  ["done", "skipped", "review-done"].includes(stepOf(run, step));
 
 // The parts in the order of its steps, because a review in Ducky comes before the pull
 // request.
@@ -549,7 +602,9 @@ function plainPath(subject: Subject, now: Now): Part[] {
   const asked = planned && !isStep(planned) && planned.request.workflow;
   const saved =
     project && workflowOf(overview.workflows?.saved, project.sourceId);
-  const started = agents.length > 0 || prs.length > 0;
+  // The code comes after its design.
+  const started =
+    now.kind !== "design" && (agents.length > 0 || prs.length > 0);
   // Once it started, the workflow of the project has no part in it.
   const on = !started && saved?.on ? saved : undefined;
   const place = overview.workflows?.places?.find(
@@ -560,8 +615,8 @@ function plainPath(subject: Subject, now: Now): Part[] {
     : on
       ? {
           local: place?.in === "ducky",
-          review: !!on.review?.length,
-          final: !!on.final,
+          review: botsAt("review", on, overview.bots).length > 0,
+          final: botsAt("final", on, overview.bots).length > 0,
         }
       : { local: false, review: true, final: false };
   const review: PartId[] = next.review ? ["review"] : [];
@@ -574,15 +629,18 @@ function plainPath(subject: Subject, now: Now): Part[] {
     "merged",
   ];
   const pr = now.kind === "pull" ? now.pr : prs[0];
-  const at: PartId | undefined = pr
-    ? pr.draft || pr.conflicts || pr.ci === "failed" || pr.ci === "pending"
-      ? "pull"
-      : mergeRefusal(pr, below(pr, view.prs))
-        ? "review"
-        : "merged"
-    : now.kind === "start" || !(agents.length || starting(subject).length)
+  const at: PartId | undefined =
+    now.kind === "design"
       ? undefined
-      : "code";
+      : pr
+        ? pr.draft || pr.conflicts || pr.ci === "failed" || pr.ci === "pending"
+          ? "pull"
+          : mergeRefusal(pr, below(pr, view.prs))
+            ? "review"
+            : "merged"
+        : now.kind === "start" || !(agents.length || starting(subject).length)
+          ? undefined
+          : "code";
   const index = at ? Math.max(0, ids.indexOf(at)) : -1;
   return ids.map((id, i) => ({
     id,
@@ -630,7 +688,7 @@ function pathOf(all: Subject, now: Now, need?: Need): Part[] | undefined {
   if (
     !run &&
     !prs.length &&
-    now.kind === "agents" &&
+    ["agents", "start"].includes(now.kind) &&
     agents.some((a) => a.prNumber) &&
     !agents.some((a) => progressOf(a).kind === "working") &&
     !starting(subject).length
@@ -767,17 +825,14 @@ function screensLine(subject: Subject): Said {
   };
 }
 
-function stepsLine({ overview, run }: Subject): Said {
+function stepsLine(subject: Subject): Said {
+  const { overview, run } = subject;
   if (!run) return;
   const { label, tone } = runWords(run, overview);
   const done = run.steps.filter((s) => isDone(run, s)).length;
-  const merged = isMerged(run);
   return {
-    result: joined([
-      label,
-      `${merged ? run.steps.length : done} of ${run.steps.length} done`,
-    ]),
-    tone: run.dismissed && !merged ? undefined : tone,
+    result: joined([label, `${done} of ${run.steps.length} done`]),
+    tone: live(subject) ? tone : undefined,
   };
 }
 
@@ -805,8 +860,11 @@ function agentsLine({ agents, missing, overview, plans }: Subject): Said {
         return count > 1 ? `${name} (${count})` : name;
       })
       .join(" · "),
-    tone:
-      left.some(needsOwner) || plans.some((p) => p.state.kind !== "waiting")
+    tone: missing.some((a) => a.status === "failed")
+      ? "failed"
+      : left.some(needsOwner) ||
+          missing.some((a) => a.status === "uncertain") ||
+          plans.some((p) => p.state.kind !== "waiting")
         ? "waiting"
         : left.some((a) => progressOf(a).kind === "working")
           ? "running"
@@ -865,15 +923,15 @@ export const workOf = ({ prs, task }: Subject) =>
 function overlapsLine(subject: Subject): Said {
   const entry = workOf(subject);
   const all = entry ? overlapsOf(entry, subject.view) : [];
-  return all.length
-    ? {
-        result:
-          overlapLabel(entry!, subject.view) ??
-          (all.some((o) => o.result.kind === "failed")
-            ? "Not compared"
-            : "No conflict"),
-      }
-    : undefined;
+  if (!all.length) return;
+  const label = overlapLabel(entry!, subject.view);
+  // It never needs the owner, so it has the color of a fact.
+  if (label) return { result: label, tone: "blue" };
+  return {
+    result: all.some((o) => o.result.kind === "failed")
+      ? "Not compared"
+      : "No conflict",
+  };
 }
 
 // Its parent and its subtasks.
@@ -974,6 +1032,8 @@ export type Stage = {
   subject: Subject;
   now: Now;
   words: Words;
+  // Why the words can be old.
+  silence?: string;
   // The card needs the owner.
   needed: boolean;
   // The list says "Ready", although there is something else to say first.
@@ -988,7 +1048,7 @@ export type Stage = {
 // owner about this work is on no card, and was not sent.
 export function stageOf(
   about: Subject,
-  { chosen, unsent }: { chosen?: string; unsent?: (now: Now) => boolean } = {},
+  { chosen, unsent = false }: { chosen?: string; unsent?: boolean } = {},
 ): Stage {
   const needs = needsOf(about);
   const ready = dismissedOf(about, needs);
@@ -1000,6 +1060,7 @@ export function stageOf(
   return {
     ...{ now, path, subject, id: idOf(now) },
     words: wordsOf(now, subject, need),
+    silence: silenceOf(now, subject),
     needed: !!need,
     free:
       now.kind !== "start" &&
@@ -1008,7 +1069,7 @@ export function stageOf(
     others: [...needs, ...ready].filter(
       (n) => n !== need && n.id !== idOf(now),
     ),
-    lines: linesOf(subject, now, path, !!unsent?.(now)),
+    lines: linesOf(subject, now, path, unsent),
   };
 }
 

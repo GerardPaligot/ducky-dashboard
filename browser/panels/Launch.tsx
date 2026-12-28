@@ -39,7 +39,7 @@ function Launch(draft: Draft) {
     ? challenge.design.projectId !== ducky.projectId
     : !!source && ducky.locate(source).elsewhere;
   const here = elsewhere ? undefined : ducky.project;
-  const { task: opened } = ducky;
+  const opened = draft.task ?? ducky.task;
   // The lists do not hold every task that the page can open.
   const listed =
     opened && !ducky.tasks.some((t) => t.id === opened.id)
@@ -110,7 +110,7 @@ function Launch(draft: Draft) {
             ? [...tasks.filter((t) => t.id !== asked.id), asked]
             : tasks,
         }}
-        initialTask={asked ?? (repair || lessons ? undefined : ducky.task)}
+        initialTask={asked ?? (repair || lessons ? undefined : opened)}
         draft={draft}
         unread={!!here && ducky.detail.isError}
         agents={data.agents}

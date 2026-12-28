@@ -256,6 +256,8 @@ The card says what happens now, or what you have to do. It has one main button a
 - A workflow that waits for a step of yours has this step in the card, such as **Open PR** or **Send again**.
 - A pull request that needs you has all its reasons in the card. The main button is the first one that applies, such as **Fix CI**, **Fix conflicts** or **Address feedback**.
 - **Not known** means that Paseo, Orca or GitHub does not answer, so Ducky cannot say if somebody works on the task.
+- While Paseo or Orca does not answer, the card of an agent at work says so, and shows what Ducky knew before.
+- **1 agent is working** says since when, if Ducky started this agent.
 - A task without a workflow has the same card. Ducky fills it from its agents and its pull requests.
 
 What needs you comes before what goes on. When several things need you, the card has the first one, in the order of the list **Needs you**. The others have one line each at the end of the card, with a workflow that you dismissed and can still answer. Select one to bring it into the card.
@@ -298,7 +300,7 @@ A button that is off has its reason below.
 The page refreshes by itself, and keeps what you are doing:
 
 - **An open line** stays open until you close it or the task, also when the task goes to another stage or when you come back from a dialog. The lines keep their order as long as one is open.
-- **The card** stays as it is while you write in it. If something else comes first in the meantime, the card says **This changed while you were writing.** Choose **Show what is new** to see it.
+- **The card** stays as it is while you write in it. If its question changes, or if something else comes first in the meantime, the card says **This changed while you were writing.** Choose **Show what is new** to see it. Until then, a card with the question of a final check has no **Merge** button.
 - **A text that you did not send** goes to **Decisions**, under **Text that was not sent**, once its question is over. You can copy it or remove it there. This tab of the browser keeps the text, also after a reload.
 
 ## Start work from a project
@@ -560,7 +562,7 @@ When a pull request changes something visible, the Tester takes screenshots befo
 
 - The task has them in the line **Screens**. The panel of the pull request has them under **What changed on screen**. **Before** is the base branch. The images appear when the agent of the test ends.
 - Select an image to open it in full size. The arrow keys **←** and **→** show **Before** and **After** at the same place.
-- A task that is **Ready to merge** after a [final check](#end-with-a-final-check) and the confirmation of a [merge](#merge-a-pull-request) show the first pair. A button such as **See all 2 pairs** opens the others.
+- The card of a task that you can merge and the confirmation of a [merge](#merge-a-pull-request) show the first pair. A button such as **See all 2 pairs** opens the others.
 - Each group names its commit. After a new commit, it says that the images are from an earlier version, until the next test that takes images replaces them.
 - A [final check](#end-with-a-final-check) can look at them too.
 
@@ -645,7 +647,7 @@ In the **New agent** form of a project, open **Details** and choose **Start late
 
 You then stay on the page where you were, and a message says what the agent waits for.
 
-To find the planned agents, open the home page, **Overview**, from the sidebar. The page of a project shows only those that did not start, under **Needs you**. Select one to see its settings and its prompt. You can start it now, change it or cancel it. A change also leaves you on the same page. You can plan as many as you want.
+To find the planned agents, open the home page, **Overview**, from the sidebar. The page of a project shows only those that did not start, under **Needs you**. Select one to see its settings and its prompt. One that needs you opens [its task](#see-where-a-task-is), with the same choices in the card. You can start it now, change it or cancel it. A change also leaves you on the same page. You can plan as many as you want.
 
 A planned agent is also on its task. One for a pull request is on each task of that pull request. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/recipes/tasks), with **Send the shopping list to a phone**.
 
