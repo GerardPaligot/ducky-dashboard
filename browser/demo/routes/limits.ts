@@ -1,8 +1,7 @@
+import { reviewersProblem } from "../../../shared/edits.ts";
 import { withLimit } from "../../../shared/limits.ts";
-import { reviewPlaceOf } from "../../../shared/local.ts";
 import { limitRequest } from "../../../shared/schema/limits.ts";
 import { teamId } from "../../../shared/schema/team.ts";
-import { botsAt, removeFirst, workflowOf } from "../../../shared/workflows.ts";
 import { Refusal, type Call, type Route } from "../route.ts";
 import { settle } from "../starts.ts";
 import { change, read } from "../state.ts";
@@ -14,30 +13,16 @@ export const limits: Route[] = [
     answer({ value }: Call) {
       const { data: request } = limitRequest.safeParse(value);
       if (!request) throw new Refusal(400, "Check the limit, then save again.");
-      const { bots, sources, workflows } = read();
+      const { sources } = read();
       if (
         "sourceId" in request &&
         !(request.type === "reviewers" && request.sourceId === teamId) &&
         !sources!.some((s) => s.id === request.sourceId)
       )
         throw new Refusal(403, "Add this project to Ducky first.");
-      if (request.type === "reviewers") {
-        const { sourceId, reviewers } = request;
-        const here = botsAt(
-          "review",
-          workflowOf(workflows?.saved, sourceId),
-          bots,
-        ).length;
-        if (reviewers < here)
-          throw new Refusal(
-            409,
-            removeFirst(
-              here,
-              reviewers,
-              reviewPlaceOf(workflows?.places, sourceId).in === "ducky",
-            ),
-          );
-      }
+      const problem =
+        request.type === "reviewers" && reviewersProblem(request, read());
+      if (problem) throw new Refusal(409, problem);
       change((old) =>
         settle({ ...old, limits: withLimit(old.limits, request) }),
       );

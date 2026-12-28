@@ -9,6 +9,7 @@ import { once } from "node:events";
 import { chmodSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { join } from "node:path";
+import { botsOf } from "../shared/bots.ts";
 import { globalPrompt } from "../shared/launch.ts";
 import { type Bot } from "../shared/schema/bots.ts";
 import { type FolderCheck, type FolderList } from "../shared/schema/folders.ts";
@@ -19,7 +20,7 @@ import { createPaseo } from "./orchestrators/paseo.ts";
 import { Refusal } from "./refusal.ts";
 import { createDucky } from "./server.ts";
 import { openProjects } from "./storage/projects.ts";
-import { placeIn, requestFor } from "./team.fixture.ts";
+import { all, copying } from "./team.fixture.ts";
 
 process.env.PASEO_HOME = folder("paseo-home");
 delete process.env.PASEO_HOST;
@@ -847,17 +848,17 @@ describe("Browsing the folders of the Mac", { concurrency: 5 }, () => {
       200,
     );
     const now = (await device("snapshot")).body;
-    const copy = requestFor(now, sourceId, teamId);
-    assert.equal((await device("team/copy", copy)).status, 200);
+    const copy = all(copying(now, sourceId));
+    assert.equal((await device("team", copy)).status, 200);
     const own = { ...bot, id: crypto.randomUUID(), sourceId: teamId };
     const bots = [{ ...own, name: "Second" }];
     assert.equal((await device("bots", { type: "save", bots })).status, 200);
-    const team = placeIn((await device("snapshot")).body, teamId);
+    const team = botsOf((await device("snapshot")).body.bots, teamId);
     assert.deepEqual(
-      team.bots.map((b) => b.name),
+      team.map((b) => b.name),
       ["Writer", "Second"],
     );
-    assert.equal((await w.ask("team/copy", copy)).status, 401);
+    assert.equal((await w.ask("team", copy)).status, 401);
   });
 
   test("A folder that macOS closes says to allow it, and the others still open", async (t) => {

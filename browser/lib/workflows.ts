@@ -8,6 +8,7 @@ import { client, holding, isHeld } from "./client.ts";
 import { send } from "./connection.ts";
 import { useDucky } from "./ducky.ts";
 import { useGone } from "./gone.ts";
+import { useEdit } from "./team.ts";
 import { withWorkflow } from "./work.ts";
 
 const notices: Record<
@@ -58,6 +59,11 @@ export function useWorkflowChange({
 }: { notice?: boolean; done?: () => void } = {}) {
   const { notify, refresh, report } = useDucky();
   const gone = useGone();
+  const edit = useEdit();
+  function finished(request: WorkflowRequest) {
+    if (!gone.current) done?.();
+    report(noticeOf(request));
+  }
   const { mutate, error, isPending, variables } = useMutation({
     mutationKey: holding("workflow"),
     async mutationFn(request: WorkflowRequest) {
@@ -69,17 +75,14 @@ export function useWorkflowChange({
           old && { ...old, workflows: withWorkflow(old.workflows, request) },
       );
     },
-    onSuccess(_, request) {
-      if (!gone.current) done?.();
-      report(noticeOf(request));
-    },
+    onSuccess: (_, request) => finished(request),
     onError(error) {
       if (notice || gone.current) notify(error.message, true);
     },
     onSettled: () => void refresh(),
   });
   return {
-    busy: isPending,
+    busy: isPending || edit.busy,
     error,
     // The kind of the request that failed.
     failed: error ? variables?.type : undefined,
@@ -87,7 +90,15 @@ export function useWorkflowChange({
     saving:
       isPending && variables.type === "save" ? variables.workflow : undefined,
     act(request: WorkflowRequest) {
-      if (!isHeld("workflow")) mutate(request);
+      if (isHeld("workflow")) return;
+      const plain = () => mutate(request);
+      // The other ones are not in My team.
+      if (["save", "rule", "place"].includes(request.type))
+        edit.send({
+          ...{ edit: { on: "workflow", request }, plain },
+          done: () => finished(request),
+        });
+      else plain();
     },
   };
 }

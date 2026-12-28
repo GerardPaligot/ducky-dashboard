@@ -142,8 +142,7 @@ export function ProjectLimits({
                 triggers.find((t) => t.several)!,
                 inDucky,
               )}
-              ” takes. A new number applies to the next{" "}
-              {inTeam ? "projects" : "tasks"}.
+              ” takes. A new number applies to the next tasks.
             </small>
           </div>
         )}

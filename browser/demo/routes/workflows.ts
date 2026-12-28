@@ -1,22 +1,17 @@
 import { askingBlock } from "../../../shared/blocked.ts";
+import { workflowProblem } from "../../../shared/edits.ts";
 import {
   lastCheck,
   mayMerge,
   mergingOf,
   toTryOf,
 } from "../../../shared/final.ts";
-import { limitsOf, reviewersName } from "../../../shared/limits.ts";
-import {
-  countFindings,
-  reviewPlaceOf,
-  secretNote,
-} from "../../../shared/local.ts";
+import { countFindings, secretNote } from "../../../shared/local.ts";
 import {
   type LocalFinding,
   type TaskReview,
 } from "../../../shared/schema/local.ts";
 import {
-  author,
   type ProjectStart,
   type ShownRun,
   type WorkflowRequest,
@@ -26,10 +21,6 @@ import {
   canReview,
   canStop,
   finalAnswer,
-  misfit,
-  removeFirst,
-  triggers,
-  workersAt,
   workflowOf,
 } from "../../../shared/workflows.ts";
 import { withWorkflow } from "../../lib/work.ts";
@@ -45,7 +36,7 @@ import { projectOf } from "./projects.ts";
 
 // What the server refuses.
 function check(request: WorkflowRequest) {
-  const { bots = [], limits, workflows } = read();
+  const { workflows } = read();
   // The page offers nothing here that the server refuses.
   if ("sourceId" in request) return;
   if (request.type !== "save") {
@@ -108,28 +99,8 @@ function check(request: WorkflowRequest) {
       throw new Refusal(409, "This workflow changed. Check it again.");
     return;
   }
-  const { workflow } = request;
-  const { reviewers } = limitsOf(limits, workflow.sourceId);
-  const chosen = workersAt("review", workflow).length;
-  const { places } = read().workflows ?? {};
-  const inDucky = reviewPlaceOf(places, workflow.sourceId).in === "ducky";
-  if (chosen > reviewers)
-    throw new Refusal(
-      409,
-      `“${reviewersName}” is ${reviewers}. ${removeFirst(chosen, reviewers, inDucky)}`,
-    );
-  for (const { id } of triggers)
-    for (const worker of workersAt(id, workflow)) {
-      if (worker === author) continue;
-      const bot = bots.find(
-        (b) =>
-          b.id === worker && !b.deleted && b.sourceId === workflow.sourceId,
-      );
-      const reason = bot
-        ? misfit(id, bot, inDucky)
-        : "This bot is no longer in this project. Choose another one.";
-      if (reason) throw new Refusal(409, reason);
-    }
+  const problem = workflowProblem(request.workflow, read());
+  if (problem) throw new Refusal(409, problem);
 }
 
 const soon = 4000;

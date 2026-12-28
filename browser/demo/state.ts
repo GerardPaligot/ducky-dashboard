@@ -25,7 +25,7 @@ import * as plants from "./data/roadmaps.ts";
 import * as recipes from "./data/workflows.ts";
 
 // What the demo knows, until the page is loaded again.
-let data: Snapshot = {
+let data = team.withFollowers({
   activity: [
     ...activity,
     ...blocked.activity,
@@ -82,7 +82,10 @@ let data: Snapshot = {
     ...plans!,
     list: [...plans!.list, ...planned.plans, ...limited.plans],
   },
-  projects: [...projects, recipes.project, plants.project, songs.project],
+  projects: [
+    ...projects,
+    ...[recipes.project, plants.project, songs.project, team.project],
+  ],
   prs: [
     ...prs,
     ...recipes.prs,
@@ -94,7 +97,10 @@ let data: Snapshot = {
   ],
   roadmaps: plants.roadmaps,
   screenshots,
-  sources: [...sources, recipes.source, plants.source, songs.source],
+  sources: [
+    ...sources,
+    ...[recipes.source, plants.source, songs.source, team.source],
+  ],
   starred: ["notes"],
   suggestions,
   tasks: [
@@ -124,7 +130,7 @@ let data: Snapshot = {
     merging: [checked.merging],
     rules: [...(recipes.workflows.rules ?? []), ...team.rules],
   },
-};
+});
 
 let reread = () => {};
 

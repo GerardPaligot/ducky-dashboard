@@ -6,6 +6,7 @@ import { useDucky } from "../lib/ducky.ts";
 import { useGone } from "../lib/gone.ts";
 import { type Popup } from "../lib/popup.ts";
 import { useSaved } from "../lib/saved.ts";
+import { linkOf } from "../../shared/follow.ts";
 import { type SourceProject } from "../../shared/schema/projects.ts";
 
 type Props = { source: Pick<SourceProject, "id" | "name"> };
@@ -57,6 +58,8 @@ function RemoveProject({ source: { id, name } }: Props) {
       <p>
         Add the folder again to get its links, bots, workflow and history back,
         but not its stars.
+        {linkOf(data, id) &&
+          " It does not follow My team any more, until you choose it again."}
       </p>
       {removing.isError && (
         <p role="alert" className="failed">

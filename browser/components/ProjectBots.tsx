@@ -6,7 +6,7 @@ import { type Bot } from "../../shared/schema/bots.ts";
 import { canReview, type KindId } from "../../shared/schema/kinds.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { teamId } from "../../shared/schema/team.ts";
-import { offered } from "../../shared/team.ts";
+import { teamName } from "../../shared/team.ts";
 import { firstLook, useBotChange } from "../lib/bots.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { dayText } from "../lib/results.ts";
@@ -30,6 +30,7 @@ import { CommenterNote, useCommenter } from "./Commenter.tsx";
 import { firstOrchestrator } from "./OrchestratorSelect.tsx";
 import { Reviewers } from "./Reviewers.tsx";
 import { estimate } from "./TaskCosts.tsx";
+import { BotStanding, Following, standingOf } from "./Following.tsx";
 
 export const ProjectBots = ({ project }: { project: DuckyProject }) =>
   // Nothing works with a bot of the team itself.
@@ -74,8 +75,9 @@ function Bots({
   const { sourceId } = project;
   const bots = botsOf(data.bots, sourceId);
   const inTeam = isTeam(project);
-  const ofTeam = inTeam ? [] : offered(teamId, sourceId, data);
-  const addTeam = () => show({ kind: "addTeam", project });
+  const standing = inTeam ? undefined : standingOf(data, sourceId);
+  const ofTeam = inTeam || standing ? [] : botsOf(data.bots, teamId);
+  const follow = () => show({ kind: "followTeam", sourceIds: [sourceId] });
   return (
     <section>
       <h2>
@@ -104,13 +106,14 @@ function Bots({
             Use as my team
           </button>
           {ofTeam.length > 0 && (
-            <button className="secondary" onClick={addTeam}>
+            <button className="secondary" onClick={follow}>
               <Users />
-              Add my team
+              Follow {teamName}
             </button>
           )}
         </div>
       )}
+      {standing && <Following {...{ project, standing }} />}
       <MergedBots project={project} bots={bots} />
       {numbers && bots.length > 0 && (
         <div className="bot-order">
@@ -155,6 +158,7 @@ function Bots({
                     {kind}
                   </small>
                 ))}
+                {standing && <BotStanding id={bot.id} standing={standing} />}
                 {numbers && <BotResult bot={bot} numbers={numbers} />}
                 <BotState key={setupKey(bot)} bot={bot} project={project} />
               </span>
@@ -168,12 +172,13 @@ function Bots({
           {ofTeam.length > 0 && (
             <div className="panel add-team">
               <p>
-                Start with a copy of your usual bots and workflow:{" "}
+                Use your usual bots and workflow, and get each later change of
+                them:{" "}
                 {new Intl.ListFormat("en").format(ofTeam.map((b) => b.name))}.
               </p>
-              <button className="primary" onClick={addTeam}>
+              <button className="primary" onClick={follow}>
                 <Users />
-                Add my team
+                Follow {teamName}
               </button>
             </div>
           )}

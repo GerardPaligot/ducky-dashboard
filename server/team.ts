@@ -1,85 +1,198 @@
-import { teamId, type CopyRequest } from "../shared/schema/team.ts";
+import { basename } from "node:path";
+import { editProblem, placeOfEdit } from "../shared/edits.ts";
+import { outcomeOf, wayOf, type Facts } from "../shared/follow.ts";
+import { type Bot } from "../shared/schema/bots.ts";
+import { type LaunchModel } from "../shared/schema/launch.ts";
+import {
+  teamId,
+  type TeamAnswer,
+  type TeamEdit,
+  type TeamRequest,
+} from "../shared/schema/team.ts";
 import { orchestratorNames, providerNames } from "../shared/schema/tools.ts";
-import { copyOf, copyProblem, isCopied } from "../shared/team.ts";
+import { usesTool } from "../shared/services.ts";
+import { stable, type Places } from "../shared/team.ts";
+import { renameChats } from "./chats.ts";
 import { type Context } from "./context.ts";
 import { readAccounts } from "./launch.ts";
 import { notInDucky } from "./messages.ts";
+import { type Catalog } from "./orchestrators/index.ts";
 import { ok, refuse, type Answer } from "./route.ts";
 import { type Projects } from "./services.ts";
 
 // Whether bots and their workflow can be saved here: in a project, or in My team.
-export const takesBots = (
-  projects: Pick<Projects, "enabled">,
-  sourceId: string,
-) => sourceId === teamId || projects.enabled().has(sourceId);
+const takesBots = (projects: Pick<Projects, "enabled">, sourceId: string) =>
+  sourceId === teamId || projects.enabled().has(sourceId);
 
-// Why a project cannot use the setup of one of these bots now.
-async function whyUnusable(
-  { directory, services }: Context,
-  { bots, to }: CopyRequest,
-): Promise<Answer | undefined> {
-  const catalog = await directory();
-  const source = catalog.sources.find((s) => s.project.id === to);
-  const known = new Map<string, ReturnType<typeof readAccounts>>();
-  for (const { name, settings } of bots) {
-    const { account: wanted, orchestrator: id, provider } = settings;
-    if (catalog.errors.includes(id))
-      return refuse(502, `${name}: ${catalog.reasons[id]}`);
-    const tool = services.orchestrators.find((o) => o.id === id);
-    if (!tool || !source?.handles[id])
-      return refuse(
-        409,
-        `${name} uses ${orchestratorNames[id]}, which does not have this project. Choose another tool for ${name}, or leave it out.`,
-      );
-    const key = `${id} ${provider}`;
-    const read = known.get(key) ?? readAccounts(tool, provider);
-    known.set(key, read);
-    const accounts = await read;
-    if (!Array.isArray(accounts))
-      return refuse(accounts.status, `${name}: ${accounts.body.error}`);
-    const account = accounts.find((a) => a.id === wanted);
-    const what = `${providerNames[provider]} account of ${name}`;
-    if (account?.unread)
-      return refuse(
-        502,
-        `${orchestratorNames[id]} could not check the ${what}. Try again.`,
-      );
-    if (!account?.usable)
-      return refuse(
-        409,
-        `The ${what} is signed out or not in ${orchestratorNames[id]} any more. Choose another account for ${name}, or leave it out.`,
-      );
-  }
+const placesOf = ({ bots, checks, limits, team, workflows }: Context) =>
+  ({
+    bots: bots.list(),
+    follows: team.follows(),
+    limits: limits.get(),
+    workflows: {
+      ...{ saved: workflows.list(), runs: [] },
+      ...{ rules: workflows.rules(), places: workflows.places() },
+      ...{ merging: checks.merging(), answering: checks.answering() },
+    },
+  }) satisfies Places;
+
+function factsOf({
+  projects,
+}: Pick<Context, "projects">): Omit<Facts, "unusable"> {
+  const enabled = projects.enabled();
+  const linked = projects.list();
+  const of = (id: string) => linked.find((p) => p.sourceId === id);
+  return {
+    isHere: (id) => enabled.has(id),
+    nameOf: (id) => of(id)?.name ?? basename(id),
+    repositoryOf: (id) => of(id)?.repository,
+  };
 }
 
-export async function copyTeam(
-  ducky: Context,
-  request: CopyRequest,
-): Promise<Answer> {
-  const { bots, limits, projects, team, workflows } = ducky;
-  const { from, to } = request;
-  const settled = () =>
-    !projects.enabled().has(from === teamId ? to : from)
-      ? refuse(403, notInDucky)
-      : isCopied(request, bots.list())
-        ? ok()
-        : undefined;
-  const early =
-    settled() ??
-    (to === teamId ? undefined : await whyUnusable(ducky, request));
-  if (early) return early;
-  // Nothing below waits, so no other request comes between these checks and the copy.
-  const late = settled();
-  if (late) return late;
-  const places = {
-    bots: bots.list(),
-    limits: limits.get(),
-    workflows: { saved: workflows.list(), rules: workflows.rules(), runs: [] },
+// Reads each thing once, also for two bots that need it at the same time.
+function once<T>() {
+  const reads = new Map<string, Promise<T>>();
+  return (key: string, read: () => Promise<T>) => {
+    const value = reads.get(key) ?? read();
+    reads.set(key, value);
+    return value;
   };
-  // Without a linked project, no bot can write a design there yet.
-  const { repository } = projects.list().find((p) => p.sourceId === to) ?? {};
-  const problem = copyProblem(request, places, repository);
+}
+
+type Problem = ReturnType<Facts["unusable"]>;
+
+// Whether the projects can use the setups of the bots, for one request. The rules of
+// My team cannot wait for a tool, so they learn what is not known yet, and start again.
+function checkSetups({ directory, projects, services }: Context) {
+  const known = new Map<string, Problem>();
+  const asked = new Map<string, [string, Bot]>();
+  const tools = once<Catalog>();
+  const accounts = once<Awaited<ReturnType<typeof readAccounts>>>();
+  const models = once<LaunchModel[]>();
+  async function check(
+    sourceId: string,
+    { name, settings }: Bot,
+  ): Promise<Problem> {
+    const { model, orchestrator: id, provider, reasoning } = settings;
+    const tool = orchestratorNames[id];
+    const own = projects.list().filter((p) => p.sourceId === sourceId);
+    if (own.length && !own.some((p) => usesTool(p, id)))
+      return {
+        why: `${name} uses ${tool}, and this project does not. Turn it on in the services of the project, or choose another tool for ${name}.`,
+      };
+    const catalog = await tools("", () => directory());
+    if (catalog.errors.includes(id))
+      return { why: `${name}: ${catalog.reasons[id]}`, unsure: true };
+    const source = catalog.sources.find((s) => s.project.id === sourceId);
+    const orchestrator = services.orchestrators.find((o) => o.id === id);
+    if (!orchestrator || !source?.handles[id])
+      return {
+        why: `${name} uses ${tool}, which does not have this project. Add the project to ${tool}, or choose another tool for ${name}.`,
+      };
+    const list = await accounts(`${id} ${provider}`, () =>
+      readAccounts(orchestrator, provider),
+    );
+    if (!Array.isArray(list))
+      return { why: `${name}: ${list.body.error}`, unsure: true };
+    const account = list.find((a) => a.id === settings.account);
+    const what = `${providerNames[provider]} account of ${name}`;
+    if (account?.unread)
+      return {
+        why: `${tool} could not check the ${what}. Try again.`,
+        unsure: true,
+      };
+    if (!account?.usable)
+      return {
+        why: `The ${what} is signed out or not in ${tool} any more. Sign in there, or choose another account for ${name}.`,
+      };
+    if (!model) return;
+    const choices = await models(stable([id, provider, account.id]), () =>
+      orchestrator.models(provider, account.id).catch(() => []),
+    );
+    if (!choices.length)
+      return {
+        why: `${tool} could not list the models for ${name}. Try again.`,
+        unsure: true,
+      };
+    const found = choices.find((m) => m.id === model);
+    if (!found || (reasoning && !found.thinkingOptionIds.includes(reasoning)))
+      return {
+        why: `The model or the reasoning level of ${name} is not in ${tool} any more. Choose another one for ${name}.`,
+      };
+  }
+  return {
+    unusable(sourceId: string, bot: Bot, held?: string): Problem {
+      const key = stable([sourceId, bot.name, bot.settings]);
+      if (!known.has(key)) asked.set(key, [sourceId, bot]);
+      const problem = known.get(key);
+      return problem?.unsure && held ? { why: held } : problem;
+    },
+    isMissing: () => asked.size > 0,
+    async learn() {
+      const missing = [...asked];
+      asked.clear();
+      await Promise.all(
+        missing.map(async ([key, setup]) =>
+          known.set(key, await check(...setup)),
+        ),
+      );
+    },
+  };
+}
+
+// Changes My team, what follows it, or how a project follows it. `shared/follow.ts` says
+// what that does to every place.
+export async function changeTeam(
+  ducky: Context,
+  request: TeamRequest,
+): Promise<Answer> {
+  const setups = checkSetups(ducky);
+  const compute = () => {
+    const before = placesOf(ducky);
+    const facts = { ...factsOf(ducky), unusable: setups.unusable };
+    return { before, outcome: outcomeOf(request, before, facts) };
+  };
+  let { before, outcome } = compute();
+  while (setups.isMissing()) {
+    await setups.learn();
+    ({ before, outcome } = compute());
+  }
+  // Nothing waits from the last computation to the save, so no other request comes between.
+  if ("problem" in outcome) return refuse(outcome.status, outcome.problem);
+  const { after, asks, projects, seen } = outcome;
+  const shown = "seen" in request ? request.seen : undefined;
+  if (asks && shown !== seen)
+    return ok({
+      confirm: { seen, changed: shown ? true : undefined, projects },
+    } satisfies TeamAnswer);
+  ducky.team.save(before, after);
+  await renameChats(ducky, before.bots, after.bots ?? []);
+  const { workflows, ...saved } = placesOf(ducky);
+  const { runs: _, ...work } = workflows;
+  return ok({ saved: { ...saved, workflows: work } } satisfies TeamAnswer);
+}
+
+// The answer to the usual request of a form, when it cannot save its edit by itself. What
+// follows My team changes only with `/api/team`, except a delete of a bot that is the
+// project's own. Without an answer, nothing waited, so the request saves what this checked.
+export function notPlain(
+  ducky: Context,
+  edit: TeamEdit,
+): Answer | Promise<Answer> | undefined {
+  const places = placesOf(ducky);
+  const sourceId = placeOfEdit(edit, places);
+  // A bot that is not there any more.
+  if (!sourceId) return;
+  if (!takesBots(ducky.projects, sourceId)) return refuse(403, notInDucky);
+  const way = wayOf(edit, places, factsOf(ducky));
+  if (way === "here") return changeTeam(ducky, { type: "here", edit });
+  if (way === "ask")
+    return refuse(
+      409,
+      sourceId === teamId
+        ? "Projects follow My team now. Refresh the page, then make this change again."
+        : "This project follows My team now. Refresh the page, then make this change again.",
+    );
+  const problem = editProblem(edit, places);
   if (problem) return refuse(409, problem);
-  team.save(to, copyOf(request, places));
-  return ok();
 }

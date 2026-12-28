@@ -6,7 +6,6 @@ import {
 } from "../shared/services.ts";
 import { randomBytes, randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import { botsOf } from "../shared/bots.ts";
 import {
   checkState,
   fillCheck,
@@ -24,7 +23,6 @@ import {
   launchBranch,
 } from "../shared/launch.ts";
 import { agentOf, endOf, hasRested, launchesOn } from "../shared/launches.ts";
-import { limitsOf, reviewersName } from "../shared/limits.ts";
 import {
   countFindings,
   fillLocal,
@@ -33,7 +31,7 @@ import {
   unansweredIn,
 } from "../shared/local.ts";
 import { pausedNote, planDays } from "../shared/plans.ts";
-import { alwaysNote, alwaysReviews, whySkipped } from "../shared/rules.ts";
+import { whySkipped } from "../shared/rules.ts";
 import {
   askingBlock,
   blockState,
@@ -42,6 +40,7 @@ import {
   noChief,
   placeOf,
 } from "../shared/blocked.ts";
+import { type WorkEdit } from "../shared/edits.ts";
 import { type BlockedStep, type BlockEvent } from "../shared/schema/blocks.ts";
 import { type Check, type CheckEvent } from "../shared/schema/checks.ts";
 import {
@@ -58,7 +57,6 @@ import {
   type OrchestratorId,
 } from "../shared/schema/tools.ts";
 import {
-  author,
   stepId,
   type Result,
   type Reviewed,
@@ -69,7 +67,6 @@ import {
   type WorkflowRequest,
 } from "../shared/schema/workflows.ts";
 import {
-  botsAt,
   opensItself,
   pullMerged,
   canResume,
@@ -79,19 +76,15 @@ import {
   fillBlanks,
   fillBranch,
   isWatching,
-  misfit,
-  removeFirst,
   restoredReason,
   reviewersOfRun,
   resumedState,
   showRun,
-  workersAt,
   handlesConflicts,
   letsMerge,
   triggers,
   unresolved,
   workflowOf,
-  useAt,
 } from "../shared/workflows.ts";
 import { type Agents } from "./agents.ts";
 import {
@@ -158,7 +151,6 @@ import {
   withOwner,
 } from "./slots.ts";
 import { type Stores } from "./storage/index.ts";
-import { takesBots } from "./team.ts";
 import {
   beforeLate,
   blockedAt,
@@ -850,7 +842,7 @@ export function createWorkflows(
   // Ducky merged a pull request by itself.
   merged: () => void,
 ) {
-  const { bots, checks, designs, limits, merges, plans, projects } = stores;
+  const { bots, checks, designs, merges, plans, projects } = stores;
   const { workflows } = stores;
 
   const reviewerOf = ({
@@ -2486,52 +2478,6 @@ export function createWorkflows(
       .map(({ id }) => id);
   }
 
-  function save({ workflow }: Extract<WorkflowRequest, { type: "save" }>) {
-    if (!takesBots(projects, workflow.sourceId)) return refuse(403, notInDucky);
-    const { reviewers } = limitsOf(limits.get(), workflow.sourceId);
-    const inDucky = workflows.placeOf(workflow.sourceId).in === "ducky";
-    const chosen = workersAt("review", workflow).length;
-    if (chosen > reviewers)
-      return refuse(
-        409,
-        `“${reviewersName}” is ${reviewers}. ${removeFirst(chosen, reviewers, inDucky)}`,
-      );
-    for (const { id } of triggers)
-      for (const worker of workersAt(id, workflow)) {
-        if (worker === author) continue;
-        const bot = botsOf(bots.list(), workflow.sourceId).find(
-          (b) => b.id === worker,
-        );
-        const reason = bot
-          ? misfit(id, bot, inDucky)
-          : "This bot is no longer in this project. Choose another one.";
-        if (reason) return refuse(409, reason);
-      }
-    workflows.save(workflow);
-    return ok();
-  }
-
-  function saveRule({
-    sourceId,
-    botId,
-    rule,
-  }: Extract<WorkflowRequest, { type: "rule" }>) {
-    if (!takesBots(projects, sourceId)) return refuse(403, notInDucky);
-    const workflow = workflowOf(workflows.list(), sourceId);
-    const reviewers = botsAt("review", workflow, bots.list());
-    const place = reviewers.findIndex((b) => b.id === botId);
-    if (rule && place < 0)
-      return refuse(409, "This bot does not review in this project any more.");
-    if (
-      rule &&
-      place === alwaysReviews(reviewers.map((b) => useAt("review", b.kind)))
-    )
-      return refuse(409, alwaysNote(reviewers[place].name));
-    if (rule) workflows.saveRule({ sourceId, botId, ...rule });
-    else workflows.removeRule(botId);
-    return ok();
-  }
-
   // The next check continues it. It decides again from everything that is true then.
   function resume(run: Run, at?: string, idle?: Set<string>) {
     const { id, state } = run;
@@ -2578,15 +2524,6 @@ export function createWorkflows(
   }
 
   const changed = () => refuse(409, "This workflow changed. Check it again.");
-
-  function setPlace({
-    type: _,
-    ...place
-  }: Extract<WorkflowRequest, { type: "place" }>) {
-    if (!projects.enabled().has(place.sourceId)) return refuse(404, notInDucky);
-    workflows.savePlace(place);
-    return ok();
-  }
 
   // The pull request misses commits of the work, and the owner says that it is right.
   function accept({ dismissed, id, local, state }: Run, head: string) {
@@ -2847,11 +2784,8 @@ export function createWorkflows(
         ),
       );
     },
-    handle(request: WorkflowRequest) {
-      if (request.type === "save") return save(request);
-      if (request.type === "rule") return saveRule(request);
+    handle(request: Exclude<WorkflowRequest, WorkEdit>) {
       if (request.type === "answering") return setAnswering(request);
-      if (request.type === "place") return setPlace(request);
       if ("sourceId" in request) return setMerging(request);
       const { id, type } = request;
       const run = workflows.run(id);

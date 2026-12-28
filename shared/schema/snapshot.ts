@@ -24,6 +24,7 @@ import {
 import { publication } from "./publish.ts";
 import { pr } from "./pulls.ts";
 import { task } from "./tasks.ts";
+import { following } from "./team.ts";
 import { shownRoadmap } from "./roadmaps.ts";
 import { screenshots } from "./screenshots.ts";
 import { shownWorkflows } from "./workflows.ts";
@@ -63,6 +64,8 @@ export const snapshot = z.object({
   findings: z.array(finding).optional(),
   // One at most for each pull request.
   fixes: z.array(fix).optional(),
+  // The checkouts that follow My team. Only the overview has them.
+  follows: z.array(following).optional(),
   // Only the overview has it.
   github: githubUse.optional(),
   // One for each repository of a linked project that GitHub answered about. Only the

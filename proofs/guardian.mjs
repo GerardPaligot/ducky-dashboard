@@ -152,6 +152,8 @@ await proveDemo(async (demo) => {
   await button("New bot").click();
   await field("Kind").selectOption({ label: "Guardian" });
   await button("Create bot").click();
+  // Two projects follow My team, so they get it too.
+  await button("Update 2 projects").click();
   await rows.getByText("Guardian", { exact: true }).waitFor();
   console.log("a Guardian has its form, its button, its place and its label");
 });

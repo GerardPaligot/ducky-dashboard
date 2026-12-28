@@ -7,27 +7,29 @@ import { client, holding } from "../lib/client.ts";
 import { read, Refused, send } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { useGone } from "../lib/gone.ts";
-import { refreshAccounts } from "../lib/launch.ts";
 import { type Popup } from "../lib/popup.ts";
 import { useSaved } from "../lib/saved.ts";
-import { addedNotice, sendCopy, type Places } from "../lib/team.ts";
+import { sendTeam } from "../lib/team.ts";
 import {
   folderCheck,
   type FolderCheck,
   type FolderList,
 } from "../../shared/schema/folders.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
-import { type CopyRequest } from "../../shared/schema/team.ts";
+import { type TeamRequest } from "../../shared/schema/team.ts";
 
-// What the form sends: the project, then the bots of My team that it starts with.
+// What the form sends: the project, then how it follows My team.
 export type Adding = {
   request: object;
-  copy?: CopyRequest;
-  places: Places;
+  follow?: {
+    request: Extract<TeamRequest, { type: "follow" }>;
+    // What the form showed.
+    seen: string;
+  };
 };
 
 // The project was added, and stays.
-class NotCopied extends Error {
+class NotFollowing extends Error {
   project?: DuckyProject;
   constructor(message: string, project?: DuckyProject) {
     super(message);
@@ -61,7 +63,7 @@ function AddProject({ folder }: Props) {
         signal,
       }),
   });
-  // The project that is in Ducky since a first try, without the bots that it had to get.
+  // The project that is in Ducky since a first try, and that had to follow My team.
   const [landed, setLanded] = useState<{ project?: DuckyProject }>();
   function leave(project?: DuckyProject) {
     if (gone.current) return;
@@ -70,28 +72,35 @@ function AddProject({ folder }: Props) {
   }
   const mutation = useMutation<DuckyProject | undefined, Error, Adding>({
     mutationKey: holding("add-project"),
-    async mutationFn({ request, copy }) {
-      const { project } = landed ?? (await send("/api/projects", request));
-      if (copy)
-        await sendCopy(copy).catch((error) => {
-          throw new NotCopied(error.message, project);
-        });
+    async mutationFn({ request, follow }) {
+      const { project } = await send("/api/projects", request);
+      if (!follow) return project;
+      const confirm = await sendTeam({
+        ...follow.request,
+        seen: follow.seen,
+      }).catch((error) => {
+        throw new NotFollowing(error.message, project);
+      });
+      if (confirm)
+        throw new NotFollowing(
+          "What this project gets is different from what this form showed. Try again to see it.",
+          project,
+        );
       return project;
     },
-    async onSuccess(project, { copy }) {
+    async onSuccess(project, { follow }) {
       await saved();
       leave(project);
       const added = project ? "Project linked" : "Project added";
-      report(copy ? `${added}, ${addedNotice(copy)}` : added);
+      report(follow ? added + ", and it follows My team" : added);
     },
     async onError(error) {
-      if (error instanceof NotCopied) {
+      if (error instanceof NotFollowing) {
         setLanded({ project: error.project });
-        void refreshAccounts();
         await saved();
         if (gone.current)
           notify(
-            `The project is in Ducky, but its bots were not copied. ${error.message}`,
+            `The project is in Ducky, but it does not follow My team. ${error.message}`,
             true,
           );
       } else if (gone.current) notify(error.message, true);
@@ -130,11 +139,6 @@ function AddProject({ folder }: Props) {
           arrive={arrive}
           busy={mutation.isPending}
           failure={mutation.error?.message}
-          held={
-            mutation.isPending || mutation.isSuccess
-              ? mutation.variables.places
-              : undefined
-          }
           landed={!!landed}
           onChange={mutation.reset}
           onLeave={() => choose()}

@@ -1,6 +1,5 @@
 import { useId, useState } from "react";
 import { Choice } from "./Choice.tsx";
-import { CopyAlerts } from "./CopiedBots.tsx";
 import {
   OrchestratorSelect,
   firstOrchestrator,
@@ -16,7 +15,7 @@ import {
 } from "./ServiceChoices.tsx";
 import { TeamLine, useTeamLine } from "./TeamLine.tsx";
 import { useDucky } from "../lib/ducky.ts";
-import { type Places } from "../lib/team.ts";
+import { useAsk } from "../lib/team.ts";
 import { type Adding } from "../panels/AddProject.tsx";
 import { type FolderCheck } from "../../shared/schema/folders.ts";
 import { workspaceTitle } from "../../shared/schema/projects.ts";
@@ -50,7 +49,6 @@ export function AddProjectChoices({
   arrive,
   busy,
   failure,
-  held,
   landed,
   onChange,
   onDone,
@@ -61,9 +59,7 @@ export function AddProjectChoices({
   arrive: (step: HTMLElement | null) => void;
   busy: boolean;
   failure?: string;
-  // What was there when the form was sent, until Ducky refuses it.
-  held?: Places;
-  // The project is in Ducky, and only the copy of its bots is left.
+  // The project is in Ducky, and only does not follow My team yet.
   landed: boolean;
   onChange: () => void;
   onDone: () => void;
@@ -72,6 +68,7 @@ export function AddProjectChoices({
   onSubmit: (adding: Adding) => void;
 }) {
   const { close, data } = useDucky();
+  const asking = useAsk();
   const heading = useId();
   const { added, links, repository, workspaces } = folder;
   // The overview is newer than the check when a tool stops answering.
@@ -150,10 +147,7 @@ export function AddProjectChoices({
     bots: false,
     ...opened,
   };
-  const team = useTeamLine({ folder, held, failure });
-  // It stays open once the owner solved the problem.
-  if (team.copying && team.copy.stuck && !open.bots)
-    setOpened({ ...opened, bots: true });
+  const team = useTeamLine({ folder, tools: usable });
   const toggle = (id: keyof typeof open) =>
     setOpened({ ...opened, [id]: !open[id] });
 
@@ -170,7 +164,7 @@ export function AddProjectChoices({
           ? "Enter a workspace name of 120 characters at most that does not start with a hyphen."
           : undefined;
   const silent = missing.filter((t) => t.problem);
-  const teamReady = !team.checking && (!team.copying || team.copy.ready);
+  const teamReady = !team.checking && !team.problem;
   const ready =
     teamReady &&
     !conflict &&
@@ -182,7 +176,7 @@ export function AddProjectChoices({
         (place === "new"
           ? !!name.trim() && usable.includes(builder)
           : others.some((w) => w.id === workspace))
-      : tracker === "none" && (!added || adding.length > 0 || team.copying));
+      : tracker === "none" && (!added || adding.length > 0 || team.following));
   function choose(next: typeof tracker) {
     setTracker(next);
     setChosen(undefined);
@@ -204,8 +198,7 @@ export function AddProjectChoices({
             : { workspaceId: place === "main" ? folder.id : workspace }),
         }),
       },
-      copy: team.copying ? team.copy.request : undefined,
-      places: data,
+      follow: team.follow,
     });
   };
   const sourceName = (tasks: TaskSource) =>
@@ -214,43 +207,61 @@ export function AddProjectChoices({
   // Orca always shows the main checkout. Paseo needs a workspace for it.
   const opens =
     !workspaces.some((w) => w.id === folder.id) && !usable.includes("orca");
-  // The two forms below have the same keys, so what the owner chose for each bot stays
-  // when the project is added and its copy fails.
+  // The two forms below have the same keys, so what the owner chose stays when the
+  // project is added and the rest fails.
   const teamLine = (
     <TeamLine
       key="team"
       line={team}
-      tools={usable}
       open={open.bots}
       toggle={() => toggle("bots")}
       onChange={onChange}
     />
+  );
+  const alerts = (
+    <>
+      {team.problem && (
+        <p role="alert" className="waiting">
+          {team.problem}
+        </p>
+      )}
+      {failure && (
+        <p role="alert" className="failed">
+          {failure}
+        </p>
+      )}
+    </>
   );
   if (landed)
     return (
       <>
         <p role="status">
           <b>{repository}</b> is in Ducky.
-          {team.copying && !busy && " Its bots were not copied."}
+          {team.following && !busy && " It does not follow My team yet."}
         </p>
-        <fieldset key="form" disabled={busy}>
+        <fieldset key="form" disabled={busy || asking.busy}>
           {teamLine}
-          {(team.copying || team.copy.arrived) && (
-            <CopyAlerts copy={team.copy} failure={failure} onCheck={onChange} />
-          )}
+          {team.following && alerts}
         </fieldset>
         <div className="line mt-5">
-          {team.copying ? (
+          {team.following ? (
             <>
               <button disabled={busy} onClick={onDone}>
-                Continue without them
+                Continue without it
               </button>
               <button
                 className="primary"
-                disabled={busy || !teamReady}
-                onClick={submit}
+                disabled={busy || asking.busy || !team.follow || !teamReady}
+                onClick={() =>
+                  asking.ask({
+                    title: "Follow My team?",
+                    action: "Follow My team",
+                    ...team.follow!,
+                    done: onDone,
+                  })
+                }
               >
-                {busy ? "Copying…" : "Try again"}
+                Try again
               </button>
             </>
           ) : (
@@ -486,12 +497,7 @@ export function AddProjectChoices({
             project there.
           </p>
         ))}
-        {team.copying && <CopyAlerts copy={team.copy} onCheck={onChange} />}
-        {failure && (
-          <p role="alert" className="failed">
-            {failure}
-          </p>
-        )}
+        {alerts}
       </fieldset>
       <div className="line mt-5">
         <button disabled={busy} onClick={close}>
