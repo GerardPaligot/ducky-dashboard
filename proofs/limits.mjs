@@ -479,7 +479,7 @@ await prove(async (tools) => {
   ]) {
     await resize();
     assert(await fits(dialog), size);
-    await readable(steps, size);
+    await readable(steps, size, { joined: true });
     for (const theme of ["dark", "light"]) {
       await page.evaluate((value) => {
         document.documentElement.dataset.theme = value;

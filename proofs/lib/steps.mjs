@@ -2,9 +2,14 @@ import assert from "node:assert/strict";
 
 // Checks a list of steps as the owner sees it. No picture, text, mark or line covers
 // another one, nothing leaves the list, and no word continues on the next line. With
-// `cut`, a word that is wider than the screen can.
-export async function readable(list, title, { cut = false } = {}) {
-  const problems = await list.evaluate((list, cut) => {
+// `cut`, a word that is wider than the screen can. With `joined`, one line is between
+// each step and the next.
+export async function readable(
+  list,
+  title,
+  { cut = false, joined = false } = {},
+) {
+  const check = (list, { cut, joined }) => {
     const found = [];
     const parts = [];
     const add = (name, rect, of) => {
@@ -40,8 +45,8 @@ export async function readable(list, title, { cut = false } = {}) {
         const [left, top, width, height] = [
           parseFloat(style.left) + box.left,
           parseFloat(style.top) + box.top,
-          Math.max(parseFloat(style.width), 1),
-          Math.max(parseFloat(style.height), 1),
+          parseFloat(style.width),
+          parseFloat(style.height),
         ];
         if (style.display !== "none")
           add("line", new DOMRect(left, top, width, height), side);
@@ -60,7 +65,19 @@ export async function readable(list, title, { cut = false } = {}) {
         if (a.of !== b.of && !apart(a, b))
           found.push(`${a.name} and ${b.name} overlap.`);
     }
+    const steps = [...list.children].map((el) => el.getBoundingClientRect());
+    for (const [i, { bottom }] of steps.slice(0, -1).entries()) {
+      const between = parts.filter(
+        ({ name, ...line }) =>
+          name === "line" &&
+          line.top >= bottom - 1 &&
+          line.bottom <= steps[i + 1].top + 1,
+      );
+      if (joined && between.length !== 1)
+        found.push(`${between.length} lines are after step ${i + 1}.`);
+    }
     return parts.length ? [...new Set(found)] : ["The list is empty."];
-  }, cut);
+  };
+  const problems = await list.evaluate(check, { cut, joined });
   assert.deepEqual(problems, [], title);
 }

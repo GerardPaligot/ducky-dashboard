@@ -1,12 +1,10 @@
 import assert from "node:assert/strict";
-import { withServices } from "../shared/services.ts";
 import { bot } from "./lib/bots.mjs";
 import { prove } from "./lib/demo.mjs";
+import { answerTask } from "./lib/server.mjs";
 import { readable } from "./lib/steps.mjs";
 import { useTheme } from "./lib/views.mjs";
 
-const root = "/work/app";
-const projectId = crypto.randomUUID();
 // 60 characters is the longest name that Ducky accepts.
 const long = (n) =>
   `Careful reviewer of accessibility and internationalization ${n}`;
@@ -51,72 +49,11 @@ const sizes = [
 await prove(async (tools) => {
   const { page, base, map, dialog, button, field, mate, adjust, shot, fits } =
     tools;
-  const server = { bots: [], plans: [], posts: [] };
-  const task = {
-    ...{ id: "42", title: "Sample task", url: "" },
-    projects: [{ id: "7", name: "Backlog" }],
-  };
+  const { server, task, project } = await answerTask(page);
+  const { id: projectId, sourceId: root } = project;
   const other = { ...task, id: "43", title: "Another task" };
   const since = "2026-01-01T00:00:00.000Z";
-  const overview = () => {
-    const [coder, chief, , ...reviewers] = server.bots;
-    return {
-      ...{ agents: [], prs: [], issues: [], errors: {}, csrf: "proof" },
-      ...{ tasks: [task, other], bots: server.bots },
-      projects: [
-        withServices({
-          ...{ id: projectId, name: "Backlog", repository: "example/app" },
-          ...{ sourceId: root, workspaceId: root, workspaceName: "Base" },
-          tasks: { tracker: "asana", kind: "project", id: "7" },
-        }),
-      ],
-      plans: { paused: false, list: server.plans },
-      workflows: {
-        ...{ runs: [], answering: [] },
-        saved: [
-          {
-            ...{ sourceId: root, on: true, openPR: true, fix: "author" },
-            ...{ review: reviewers.map((b) => b.id), final: chief.id },
-            conflicts: coder.id,
-          },
-        ],
-        places: [{ sourceId: root, in: "ducky", summary: true }],
-        merging: [{ sourceId: root, by: "lead", since, guarded: [] }],
-      },
-      sources: [
-        {
-          ...{ id: root, name: "App", repository: "example/app" },
-          ...{ orchestrators: ["paseo"], canStart: true },
-          ...{ workspaceCount: 1, workspaces: [{ id: root, name: "Base" }] },
-        },
-      ],
-    };
-  };
-  await page.route("**/api/**", (route) => {
-    const request = route.request();
-    const { pathname } = new URL(request.url());
-    if (request.method() === "POST") {
-      server.posts.push([pathname, request.postDataJSON()]);
-      return route.fulfill({ json: { ok: true } });
-    }
-    const answers = [
-      [pathname === "/api/models", []],
-      [
-        pathname === "/api/accounts",
-        {
-          accounts: [{ id: "one", name: "One", usable: true }],
-          sourceId: root,
-        },
-      ],
-      [
-        pathname.endsWith("/start"),
-        { commit: "a".repeat(40), latest: true, base: "trunk" },
-      ],
-      [pathname.includes("/tasks/"), { task, prs: [] }],
-      [true, overview()],
-    ];
-    return route.fulfill({ json: answers.find(([asked]) => asked)[1] });
-  });
+  server.tasks = [task, other];
 
   const steps = dialog.getByRole("list", { name: "Next steps" });
   const design = dialog.getByRole("list", { name: "Design" });
@@ -126,20 +63,33 @@ await prove(async (tools) => {
     await page.evaluate(() => document.fonts.ready);
   };
   const open = async (names) => {
-    server.plans = [];
-    server.bots = [
-      bot(root, names.coder),
-      bot(root, names.chief, { kind: "chief" }),
-      bot(root, names.architect, { kind: "architect" }),
-      ...names.reviewers.map((name) => bot(root, name, { kind: "reviewer" })),
-    ];
+    const coder = bot(root, names.coder);
+    const chief = bot(root, names.chief, { kind: "chief" });
+    const architect = bot(root, names.architect, { kind: "architect" });
+    const reviewers = names.reviewers.map((name) =>
+      bot(root, name, { kind: "reviewer" }),
+    );
+    server.plans = undefined;
+    server.bots = [coder, chief, architect, ...reviewers];
+    server.workflows = {
+      ...{ runs: [], answering: [] },
+      saved: [
+        {
+          ...{ sourceId: root, on: true, openPR: true, fix: "author" },
+          ...{ review: reviewers.map((b) => b.id), final: chief.id },
+          conflicts: coder.id,
+        },
+      ],
+      places: [{ sourceId: root, in: "ducky", summary: true }],
+      merging: [{ sourceId: root, by: "lead", since, guarded: [] }],
+    };
     await visit();
     await button("New agent").click();
     await mate(names.coder).check();
     await steps.waitFor();
   };
-  // Looks at a list at each size, in both themes.
-  const look = async (list, name, options) => {
+  // Looks at a list at each size, in both themes. In the form, a line joins the steps.
+  const look = async (list, name, { cut, joined = true } = {}) => {
     for (const [size, viewport] of sizes) {
       await page.setViewportSize(viewport);
       const title = `${name} on a ${size}`;
@@ -148,7 +98,7 @@ await prove(async (tools) => {
         await useTheme(page, theme);
         await shot(`${name}-${size}-${theme}`);
       }
-      await readable(list, title, size === "phone" ? options : {});
+      await readable(list, title, { cut: cut && size === "phone", joined });
       assert(await fits(dialog), title);
       assert(await fits(page.locator("html")), title);
     }
@@ -226,17 +176,16 @@ await prove(async (tools) => {
     const [address, { condition, request }] = server.posts[0];
     assert.equal(address, "/api/plans");
     assert.equal(request.workflow.review.length, 7);
-    server.plans = [
-      {
-        ...{ id: request.requestId, title: task.title, awaited: other.title },
-        ...{ condition, request, createdAt: since },
-        state: { kind: "waiting" },
-      },
-    ];
+    const plan = {
+      ...{ id: request.requestId, title: task.title, awaited: other.title },
+      ...{ condition, request, createdAt: since },
+      state: { kind: "waiting" },
+    };
+    server.plans = { paused: false, list: [plan] };
     await visit();
     await dialog.getByRole("region", { name: "Planned agent" }).waitFor();
     assert.equal(await steps.getByRole("listitem").count(), 6);
-    await look(steps, name + "-planned", options);
+    await look(steps, name + "-planned", { ...options, joined: false });
     // On a phone, the seven pictures leave the width to the names.
     await page.setViewportSize(sizes[2][1]);
     const { width } = await steps
@@ -247,6 +196,6 @@ await prove(async (tools) => {
     await visit("overview");
     await map.locator(".session.plan .row").click();
     await dialog.getByRole("heading", { name: "Next steps" }).waitFor();
-    await look(steps, name + "-plan-panel", options);
+    await look(steps, name + "-plan-panel", { ...options, joined: false });
   }
 });
