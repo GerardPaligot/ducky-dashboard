@@ -1,6 +1,6 @@
 # The screen of a task
 
-A task, a workflow and a design have one screen, wherever they open. `browser/lib/stage.ts` decides everything that it says, without React. The components only show it.
+A task, a workflow, a design and a [result](completions.md) have one screen, wherever they open. `browser/lib/stage.ts` decides everything that it says, without React. The components only show it.
 
 1. `subjectOf` gathers what is known about one piece of work: its task, workflow, design, agents, pull requests, plans and launches without an agent. `task` is absent when no list has it.
 2. `stageOf` gives the path, the subject of the card (`Now`), its words, what else needs the owner, and the lines.
@@ -8,9 +8,10 @@ A task, a workflow and a design have one screen, wherever they open. `browser/li
    - The labels are those of the lists, such as `runLabel` and `designLabel`. Never write another one for the same state.
    - `stepOf` says what became of a step of a workflow. The path, the number of steps that are done and the list of the steps all read it.
    - `silenceOf` says that the tool of the work does not answer, so the card can be old.
+   - `resultPath` is the path of a task without a pull request: its work, its final check and its end.
    - `order` has the order of the lines for each part of the path.
    - The [conversation of the task](talks.md) is `talk`, and its agent is `talker`, never one of `agents`. A permission that it waits for is a card. Its button is in `More`, and what the owner asked for there is in `DecisionsLine`.
-3. `TaskScreen` in `browser/components/` shows the path, `TaskCard` and one `TaskLine` for each line. `TaskDetails` in `panels/Details.tsx` uses it for a task, a workflow and a design. `panels/TaskPanel.tsx` shows the task that the address names with it. `RunCard` has the card of a workflow at each of its states.
+3. `TaskScreen` in `browser/components/` shows the path, `TaskCard` and one `TaskLine` for each line. `TaskDetails` in `panels/Details.tsx` uses it for a task, a workflow, a design and a result. `locate` in `browser/lib/snapshots.ts` shows the result of a task that is completed while its panel is open, because no list has that task any more. `panels/TaskPanel.tsx` shows the task that the address names with it. `RunCard` has the card of a workflow at each of its states, and `ResultCard` the one of a result.
 4. `TaskScreen` also holds what a refresh must not take away:
    - The open lines. `settle` keeps their order while one is open or has the focus, because a node that moves loses the focus.
    - The card, as it was when the owner started to write. `versionOf` says if there is something else to read now.
@@ -34,4 +35,4 @@ A new state of a workflow is not a new kind. It goes in `RunCard`.
 4. Add its title and its content to `lines` in `TaskLines.tsx`. The content mounts when the owner first opens the line, so a request for it belongs there.
 5. Each line makes the screen higher. Before a line is open, no task of the demo can be higher than 900 pixels on a computer and 1200 on a phone. `highest` in `proofs/stages.mjs` has these limits, and `npm run proof -- stages` checks them.
 
-`open(entry, line)` of `useDucky` opens a task at a line. More history of a decision is not a new line. It goes in `DecisionsLine`, and in the result of `decisionsLine`. Both show only what the workflow of the task has, so a source without a workflow needs a field in `Subject`.
+`open(entry, line)` of `useDucky` opens a task at a line. More history of a decision is not a new line. It goes in `DecisionsLine`, and in the result of `decisionsLine`. Both show what the workflow and the result of the task have, so another source needs a field in `Subject`.

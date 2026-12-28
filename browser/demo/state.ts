@@ -5,6 +5,7 @@ import { agents } from "./data/agents.ts";
 import * as blocked from "./data/blocked.ts";
 import { bots, suggestions } from "./data/bots.ts";
 import * as checked from "./data/checks.ts";
+import * as ended from "./data/completions.ts";
 import { health } from "./data/health.ts";
 import { issues } from "./data/issues.ts";
 import { assignments } from "./data/launches.ts";
@@ -31,6 +32,7 @@ let data = team.withFollowers({
     ...activity,
     ...blocked.activity,
     ...checked.activity,
+    ...ended.activity,
     ...limited.activity,
   ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)),
   agents: [
@@ -40,6 +42,7 @@ let data = team.withFollowers({
     ...planned.agents,
     ...plants.agents,
     ...checked.agents,
+    ...ended.agents,
     ...largest.agents,
     ...limited.agents,
     ...songs.agents,
@@ -52,6 +55,7 @@ let data = team.withFollowers({
     ...planned.assignments,
     ...plants.assignments,
     ...checked.assignments,
+    ...ended.assignments,
     ...largest.assignments,
     ...limited.assignments,
     ...songs.assignments,
@@ -67,6 +71,7 @@ let data = team.withFollowers({
     ...team.bots,
     ...songs.bots,
   ],
+  completions: ended.completions,
   errors: {},
   github: {
     level: "normal",
@@ -114,6 +119,7 @@ let data = team.withFollowers({
     ...planned.tasks,
     ...plants.tasks,
     ...checked.tasks,
+    ...ended.tasks,
     ...largest.tasks,
     ...limited.tasks,
     ...songs.tasks,

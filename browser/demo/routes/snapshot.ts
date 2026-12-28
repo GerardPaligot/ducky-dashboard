@@ -1,4 +1,5 @@
 import { visibleActivity } from "../../../shared/attention.ts";
+import { endedAs } from "../../../shared/completions.ts";
 import { fixesOf } from "../../../shared/conflicts.ts";
 import {
   assignedTaskIds,
@@ -44,7 +45,9 @@ function labelled(data: Snapshot): Agent[] {
     const use = data.assignments!.find((a) => a.agentId === id)?.profile;
     return withProgress(agent, {
       marked: marks.get(id) === updatedAt,
-      followed: followedAs(agent, data.workflows?.runs, data.assignments),
+      followed:
+        followedAs(agent, data.workflows?.runs, data.assignments) ??
+        endedAs(agent, data.completions, data.assignments),
       unpushed: unsent && {
         files: unsent.files,
         commits: 0,
@@ -116,7 +119,8 @@ function overview(): Snapshot {
     designs,
     held: projects.map((p) =>
       heldBy(p.id, view(p), {
-        ...{ designs, prs, tasks, workflows: data.workflows },
+        ...{ completions: data.completions, designs, prs, tasks },
+        workflows: data.workflows,
       }),
     ),
     workflows: {

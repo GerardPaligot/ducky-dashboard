@@ -1,0 +1,90 @@
+import { DatabaseSync } from "node:sqlite";
+import { z } from "zod";
+import {
+  completion,
+  type Completion,
+  type CompletionEvent,
+} from "../../shared/schema/completions.ts";
+import { transaction } from "./transaction.ts";
+
+const parse = (row: Record<string, unknown>) =>
+  completion.parse(JSON.parse(z.string().parse(row.record)));
+
+// How each task without a pull request ended, and which launch each key belongs to. An older
+// release does not read these tables, so they need no newer format.
+export function openCompletions(path: string) {
+  const db = new DatabaseSync(path);
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS completions (
+      id TEXT PRIMARY KEY, record TEXT NOT NULL
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS endKeys (
+      id TEXT PRIMARY KEY, hash TEXT NOT NULL UNIQUE
+    ) STRICT;
+  `);
+  const get = (id: string): Completion | undefined => {
+    const row = db.prepare("SELECT record FROM completions WHERE id=?").get(id);
+    return row && parse(row);
+  };
+  const replace = (value: Completion) =>
+    db
+      .prepare("UPDATE completions SET record=? WHERE id=?")
+      .run(JSON.stringify(value), value.id);
+  return {
+    get,
+    // The oldest first.
+    list: (): Completion[] =>
+      db
+        .prepare("SELECT record FROM completions ORDER BY rowid")
+        .all()
+        .map(parse),
+    // A start that is tried again keeps the first one.
+    add(value: Completion) {
+      db.prepare("INSERT OR IGNORE INTO completions VALUES (?,?)").run(
+        value.id,
+        JSON.stringify(value),
+      );
+    },
+    // False when something else happened since `seen`, so that nothing happens twice.
+    note(
+      id: string,
+      seen: Pick<Completion, "events">,
+      event: CompletionEvent,
+      more?: Partial<Pick<Completion, "restored">>,
+    ) {
+      let done = false;
+      transaction(db, () => {
+        const known = get(id);
+        if (!known || known.events.length !== seen.events.length) return;
+        const events = [...known.events, event];
+        replace({ ...known, ...more, events, hold: undefined });
+        done = true;
+      });
+      return done;
+    },
+    hold(
+      id: string,
+      seen: Pick<Completion, "events">,
+      hold: Completion["hold"],
+    ) {
+      const known = get(id);
+      if (known && known.events.length === seen.events.length)
+        replace({ ...known, hold });
+    },
+    // Only the hash, so the database cannot give a key away. Each message to the agent has a
+    // new key.
+    saveKey(id: string, hash: string) {
+      db.prepare("INSERT OR REPLACE INTO endKeys VALUES (?,?)").run(id, hash);
+    },
+    ownerOf(hash: string): string | undefined {
+      const row = db.prepare("SELECT id FROM endKeys WHERE hash=?").get(hash);
+      return row && z.string().parse(row.id);
+    },
+    // Whether Ducky asked the agent of this launch how its task ended.
+    wasAsked: (id: string) =>
+      !!db.prepare("SELECT 1 FROM endKeys WHERE id=?").get(id),
+    close: () => db.close(),
+  };
+}
+
+export type Completions = ReturnType<typeof openCompletions>;

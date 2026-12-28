@@ -7,6 +7,8 @@ import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { author, type ShownRun } from "../../shared/schema/workflows.ts";
 import { below } from "../../shared/stacks.ts";
 import { agentsOf, canResume, finalAnswer } from "../../shared/workflows.ts";
+import { type useResultChange } from "../lib/completions.ts";
+import { type Drafts } from "../lib/drafts.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { type LineId } from "../lib/navigation.ts";
 import { isMerged, isOver, type Stage, type Subject } from "../lib/stage.ts";
@@ -34,6 +36,9 @@ export type PartProps = {
 };
 
 export type CardProps = PartProps & {
+  // How the owner completes a task that needs no pull request.
+  ending: ReturnType<typeof useResultChange>;
+  drafts: Drafts;
   // What the owner wrote in the field of the card. Undefined as long as it has what Ducky
   // put there.
   draft?: string;

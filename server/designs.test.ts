@@ -1,5 +1,5 @@
 import "../testing/setup.ts";
-import { taskId, uuid } from "./workflows.fixture.ts";
+import { taskId, uuid, unfilled } from "./workflows.fixture.ts";
 import { file, kindOf, refused, studio, type Form } from "./designs.fixture.ts";
 import { memory } from "./repositories.fixture.ts";
 import { test } from "node:test";
@@ -70,7 +70,7 @@ for (const tool of ["paseo", "orca"] as const)
     );
     assert.equal(s.builds().length, 1);
     assert.equal(
-      s.builds()[0].prompt,
+      unfilled(s.builds()[0].prompt),
       build.prompt.replaceAll(fileBlank, file),
     );
     const { assignment } = answers[0].body;
@@ -112,7 +112,10 @@ test("Without the workflow, the approval still starts the builder with a directi
   );
   assert.match(request.prompt, /Start from the direction/);
   assert.equal((await s.approve()).status, 200);
-  assert.equal(s.builds()[0].prompt, build.prompt.replace(fileBlank, file));
+  assert.equal(
+    unfilled(s.builds()[0].prompt),
+    build.prompt.replace(fileBlank, file),
+  );
   assert.deepEqual((await s.read()).workflows!.runs, []);
 });
 
@@ -697,7 +700,10 @@ test("The page names the bots that changed since the start, and the start keeps 
   assert.match(notes[0], /^Cook changed since .* keeps what you chose/);
   assert.match(notes[1], /^Bot 2 was deleted since /);
   assert.equal((await s.approve()).status, 200);
-  assert.equal(s.builds()[0].prompt, build.prompt.replace(fileBlank, file));
+  assert.equal(
+    unfilled(s.builds()[0].prompt),
+    build.prompt.replace(fileBlank, file),
+  );
   assert.deepEqual((await s.detail()).notes, []);
 });
 

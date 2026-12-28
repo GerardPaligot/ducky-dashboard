@@ -116,6 +116,30 @@ const stages = [
     ...{ says: ["A commit has a secret."], main: "See the finding" },
   },
   {
+    ...{ name: "asks", at: ["plants", 112], label: "Needs your answer" },
+    path: "Work waits for you, Final check later, Completed later",
+    says: ["May the comparison have a service that is not free?"],
+    main: "Send to the agent",
+  },
+  {
+    ...{ name: "kept", at: ["plants", 113], label: "Kept open" },
+    path: "Work done, Final check done, Completed later",
+    says: ["asks for the numbers of a whole week", /^Ducky asks you again on/],
+    others: ["Ask for more", "Complete the task"],
+  },
+  {
+    ...{ name: "result", at: ["plants", 114], label: "Result ready" },
+    path: "Work done, Final check waits for you, Completed later",
+    says: ["This repository is public, so you read the comment first."],
+    ...{ main: "Complete the task", others: ["Ask for more"] },
+  },
+  {
+    ...{ name: "ended", at: ["plants", 110], label: "Completed", row: "" },
+    path: "Work done, Final check done, Completed done",
+    says: ["Ducky completed it, after the final check of its result."],
+    results: ["1 result · 1 check of it"],
+  },
+  {
     // Without a workflow, from its agents.
     ...{ name: "agents", at: ["notes", 19], label: "To read", row: "" },
     path: "Code waits for you, Pull request later, Review later, Merged later",

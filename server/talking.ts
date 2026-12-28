@@ -12,7 +12,7 @@ import {
 import { type StepId, type Run } from "../shared/schema/workflows.ts";
 import { type Talk, type TalkStart } from "../shared/schema/talks.ts";
 import { orchestratorNames } from "../shared/schema/tools.ts";
-import { talkJob, talkMessage } from "../shared/talks.ts";
+import { talkJob, talkMessage, type TalkAsk } from "../shared/talks.ts";
 import { chiefOf, noChief } from "../shared/blocked.ts";
 import { workflowOf } from "../shared/workflows.ts";
 import { type Planning } from "./launch.ts";
@@ -31,7 +31,12 @@ import {
   type Talks,
 } from "./talks.ts";
 import { isAtWork, wait, withoutProject } from "./turns.ts";
-import { type Next, type Starting, type Turn } from "./workflows.ts";
+import {
+  type Holder,
+  type Next,
+  type Starting,
+  type Turn,
+} from "./workflows.ts";
 import { alone } from "./worktrees.ts";
 
 // Who gets a message there: the agent, and the launch that says its tool and its provider.
@@ -45,6 +50,9 @@ type Settings = Pick<
 const noWork = "This task is over, or it has no agent.";
 
 type Work = Pick<Talk, "work" | "projectId" | "taskId" | "title">;
+
+// The work of a workflow, or a task that ends without a pull request.
+export type Topic = Holder & Pick<Run, "taskId" | "title">;
 
 export function createTalking(
   stores: Stores,
@@ -67,7 +75,7 @@ export function createTalking(
     ) => ReturnType<Starting["begin"]>;
     services: Pick<Services, "readOutcomes">;
     start: (
-      run: Run,
+      run: Holder,
       starting: Starting,
       catalog: Catalog,
       checkedAt: number,
@@ -75,7 +83,7 @@ export function createTalking(
     turnOf: (record: Assignment | undefined, catalog: Catalog) => Promise<Turn>;
   },
 ) {
-  const { bots, projects, workflows } = stores;
+  const { bots, completions, projects, workflows } = stores;
 
   // Each message has a new key of the conversation, and only its hash is kept.
   function giveKey(talkId: string) {
@@ -152,12 +160,12 @@ export function createTalking(
     );
   }
 
-  const workOf = ({ id, projectId, taskId, title }: Run): Work => ({
+  const workOf = ({ id, projectId, taskId, title }: Topic): Work => ({
     ...{ work: id, projectId, taskId, title },
   });
 
   async function begin(
-    run: Run,
+    run: Topic,
     step: StepId,
     off: Starting["off"],
     catalog: Catalog,
@@ -197,15 +205,22 @@ export function createTalking(
         (a) => a.id === existingAgentId && a.updatedAt === previousUpdate,
       ));
 
-  const isAnswered = ({ blocks = [], checks = [] }: Run, last: Assignment) =>
-    checks.some((c) => c.requestId === last.requestId && c.answer) ||
-    blocks.some((b) => b.id === last.requestId && b.answer);
+  function isAnswered(work: string, { requestId }: Assignment) {
+    const { blocks = [], checks = [] } = workflows.run(work) ?? {};
+    return (
+      checks.some((c) => c.requestId === requestId && c.answer) ||
+      blocks.some((b) => b.id === requestId && b.answer) ||
+      !!completions
+        .get(work)
+        ?.events.some((e) => e.kind === "judged" && e.requestId === requestId)
+    );
+  }
 
   // What a conversation can do now. With `lost`, another one takes its place.
   async function look(
     talk: Talk,
     step: StepId,
-    run: Run,
+    run: Topic,
     catalog: Catalog,
   ): Promise<Listener | { next: Next } | { lost?: string }> {
     const launch = projects.assignment(talk.id);
@@ -253,7 +268,7 @@ export function createTalking(
       );
     // Only a check or a look that failed there. After any other turn that failed, the next
     // message can work, and another conversation would lose what was said.
-    if (agent.status === "failed" && !isFirst && !isAnswered(run, last))
+    if (agent.status === "failed" && !isFirst && !isAnswered(run.id, last))
       return { lost: "The earlier conversation failed." };
     return { agentId: agent.id, launch };
   }
@@ -275,7 +290,7 @@ export function createTalking(
     // Who gets the next message of Ducky. Else what the workflow waits for: its
     // conversation starts first, or somebody talks there.
     async ready(
-      run: Run,
+      run: Topic,
       step: StepId,
       off: Starting["off"],
       catalog: Catalog,
@@ -327,7 +342,7 @@ export function createTalking(
       await begin(run, run.state.step, off, catalog, checkedAt);
     },
     // The whole message for the agent, with what only it gets.
-    message(work: string, id: string, asks: "check" | "look", ask: string) {
+    message(work: string, id: string, asks: TalkAsk, ask: string) {
       const talk = liveTalk(stores, work)!;
       return talkMessage(id, asks, ask, address(), giveKey(talk.id));
     },
@@ -340,10 +355,8 @@ export function createTalking(
           hiddenIn(projects, catalog, last)
         )
           continue;
-        const run = workflows.run(talk.work);
         const ended =
-          (run && isAnswered(run, last)) ||
-          !isAtWork(await turnOf(last, catalog));
+          isAnswered(talk.work, last) || !isAtWork(await turnOf(last, catalog));
         const now = projects.assignment(last.requestId);
         if (now && ended) projects.confirm({ ...now, ended });
       }

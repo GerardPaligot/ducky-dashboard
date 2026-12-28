@@ -8,6 +8,10 @@ import {
   type ShownDesign,
 } from "../../shared/schema/designs.ts";
 import { type Check } from "../../shared/schema/checks.ts";
+import {
+  type CompletionEvent,
+  type ShownCompletion,
+} from "../../shared/schema/completions.ts";
 import { type Lesson } from "../../shared/schema/lessons.ts";
 import { type Plan, type PlanState } from "../../shared/schema/plans.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
@@ -17,6 +21,7 @@ import {
   type StepState,
 } from "../../shared/schema/roadmaps.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
+import { endedAs, resultItem } from "../../shared/completions.ts";
 import { healthItem } from "../../shared/health.ts";
 import { lessonItem } from "../../shared/lessons.ts";
 import { roadmapItem } from "../../shared/roadmaps.ts";
@@ -52,6 +57,8 @@ import {
   taskState,
   withWorkflow,
 } from "./work.ts";
+import { type Assignment } from "../../shared/schema/launch.ts";
+import { withProgress } from "../../shared/progress.ts";
 import { withServices } from "../../shared/services.ts";
 
 const pr = (repository: string, taskId: string): PR => ({
@@ -1516,4 +1523,70 @@ test("The pull request of a workflow stays with its task after the merge", () =>
   assert.deepEqual(pullUrls("42", data, overview), [tools.url]);
   assert.deepEqual(pullUrls("42", { ...data, prs: [] }, overview), [url]);
   assert.deepEqual(pullUrls("42", { ...data, prs: [] }, data), []);
+});
+
+test("A task with a result is not free, and needs attention once when the owner decides", () => {
+  const id = "00000000-0000-4000-8000-000000000001";
+  const at = "2026-01-02T12:00:00.000Z";
+  const relations = {
+    blockedBy: { tasks: [], unchecked: 0 },
+    blocking: { tasks: [], unchecked: 0 },
+  };
+  const result = { kind: "finished", at, result: "It is a cache." } as const;
+  const judged = (until: string): CompletionEvent => ({
+    ...{ kind: "judged", at, requestId: id, answer: "keep" },
+    ...{ reason: "One week.", until },
+  });
+  const view = (
+    events: CompletionEvent[],
+    more: Partial<ShownCompletion> = {},
+  ): Snapshot => {
+    const completions = [
+      {
+        ...{ id, projectId: id, taskId: "42", title: "Task 42" },
+        ...{ createdAt: at, events, ...more },
+      },
+    ];
+    const assignments: Assignment[] = [
+      {
+        ...{ requestId: id, projectId: id, taskId: "42", agentId: agent.id },
+        ...{ workspaceId: "main", profile: "investigator", createdAt: at },
+        ...{ provider: "codex", orchestrator: "paseo", status: "started" },
+      },
+    ];
+    const writer: Agent = {
+      ...{ ...agent, status: "done", unread: true, updatedAt: at },
+      ...{ prNumber: undefined, prRepository: undefined },
+    };
+    return {
+      ...{ prs: [], issues: [], errors: {}, assignments, completions },
+      tasks: [{ ...task("42"), relations }],
+      agents: [
+        withProgress(writer, {
+          followed: endedAs(writer, completions, assignments),
+        }),
+      ],
+    };
+  };
+  const noteOf = (data: Snapshot) =>
+    taskNote(data.tasks[0], data, busyTasks(data));
+  const asked = { kind: "asked", at, reason: "It is public." } as const;
+  for (const [data, label, needsOwner] of [
+    [view([result]), "Checking the result", false],
+    [view([result, asked]), "Result ready", true],
+    [view([result, judged("2999-01-01")]), "Kept open", false],
+    [view([result, judged("2020-01-01")]), "Kept open", true],
+    [view([], { unread: true }), "Result to read", true],
+  ] as const) {
+    assert.equal(noteOf(data)?.text, label);
+    assert(busyTasks(data).has("42"));
+    assert.deepEqual(
+      queue(data).map((q) => [key(q.entry), q.reason]),
+      needsOwner ? [[resultItem(id), label]] : [],
+    );
+  }
+  // Nothing is left to say once it is over.
+  const over = view([result, { kind: "completed", at, by: "you" }]);
+  assert.deepEqual(queue(over), []);
+  assert(!busyTasks(over).has("42"));
 });

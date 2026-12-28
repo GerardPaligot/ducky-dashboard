@@ -2,8 +2,8 @@ import { healthOf } from "../../shared/health.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
 
-// What only the overview knows about a project, or about everything without one. A workflow
-// or a design is also in the other projects that have its task.
+// What only the overview knows about a project, or about everything without one. A workflow,
+// a design or a result is also in the other projects that have its task.
 export function overviewOf(
   data: Snapshot,
   tasks: Task[],
@@ -14,7 +14,8 @@ export function overviewOf(
   const isHere = (item: { projectId: string; taskId?: string }) =>
     isOwn(item) || tasks.some((t) => t.id === item.taskId);
   const project = data.projects?.find((p) => p.id === projectId);
-  const { designs, findings, fixes, held, lessons, overlaps } = data;
+  const { completions, designs, findings, fixes, held, lessons, overlaps } =
+    data;
   const { plans, publications, roadmaps, workflows } = data;
   return {
     ...{ findings, fixes, overlaps, publications },
@@ -30,6 +31,7 @@ export function overviewOf(
       ...workflows,
       runs: workflows.runs.filter(isHere),
     },
+    completions: completions?.filter(isHere),
     designs: designs?.filter(isHere),
     roadmaps: roadmaps?.filter(isOwn),
     lessons: lessons && { ...lessons, list: lessons.list.filter(isOwn) },

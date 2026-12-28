@@ -13,6 +13,7 @@ import { type Assignment } from "../shared/schema/launch.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type ShownRun } from "../shared/schema/workflows.ts";
 import { olderProblem, reviewsSecurity } from "../shared/security.ts";
+import { endedAs } from "../shared/completions.ts";
 import { followedAs } from "../shared/workflows.ts";
 import { isGone } from "./cleanup.ts";
 import { expandHome } from "./config.ts";
@@ -496,6 +497,7 @@ export function createProgress(
           older: older.get(id),
           followed:
             followedAs(agent, runs, data.assignments) ??
+            endedAs(agent, data.completions, data.assignments) ??
             // Its card says what it found.
             (hasTaught(agent, data.assignments) ? "ready" : undefined),
           unpushed,

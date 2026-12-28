@@ -21,7 +21,7 @@ export const issueId = (repository: string, number: number) =>
 export const issueRepository = (id: string) =>
   trackerOf(id) === "github" ? id.split("#")[0] : undefined;
 
-const issueUrl = (id: string) =>
+export const issueUrl = (id: string) =>
   "https://github.com/" + id.replace("#", "/issues/");
 
 export function asanaReferences(text: string): string[] {

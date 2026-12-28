@@ -1,4 +1,5 @@
 // Which agent is the conversation of which task, and what the pages see of it.
+import { isOver as hasEnded } from "../shared/completions.ts";
 import { justLaunched, launchBranch } from "../shared/launch.ts";
 import { type Agent } from "../shared/schema/agents.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
@@ -14,14 +15,17 @@ import { type Services } from "./services.ts";
 import { type Outcome } from "./sources/outcomes.ts";
 import { type Stores } from "./storage/index.ts";
 
-type Known = Pick<Stores, "projects" | "talks" | "workflows">;
+type Known = Pick<Stores, "completions" | "projects" | "talks" | "workflows">;
 
 const later = (a: Assignment, b: Assignment) =>
   Date.parse(b.createdAt) >= Date.parse(a.createdAt) ? b : a;
 
 // The task was merged or stopped, or another agent began it again.
-function isOver({ talks, workflows }: Known, talk: Talk) {
+function isOver({ completions, talks, workflows }: Known, talk: Talk) {
   const run = workflows.run(talk.work);
+  // A task without a pull request goes on until it is completed.
+  const ending = completions.get(talk.work);
+  if ((!run || run.dismissed) && ending?.events.length) return hasEnded(ending);
   if (run || talk.workflow) return !run || !!run.dismissed;
   if (talk.merged) return true;
   const isNewer = (other: { taskId?: string; projectId: string }, at: string) =>
@@ -115,7 +119,7 @@ export function withoutTalks(catalog: Catalog): Catalog {
 }
 
 export function createTalks(stores: Known) {
-  const { projects, talks, workflows } = stores;
+  const { completions, projects, talks, workflows } = stores;
 
   function stateOf(
     talk: Talk,
@@ -125,7 +129,9 @@ export function createTalks(stores: Known) {
     if (isOver(stores, talk)) return { kind: "over" };
     const launch = projects.assignment(talk.id);
     if (!launch)
-      return !talk.failed && workflows.run(talk.work)?.state.kind === "waiting"
+      return !talk.failed &&
+        (workflows.run(talk.work)?.state.kind === "waiting" ||
+          !!completions.get(talk.work)?.events.length)
         ? { kind: "waiting" }
         : {
             kind: "failed",
@@ -201,7 +207,7 @@ export function createTalks(stores: Known) {
     },
     live: () =>
       [...new Set(talks.list().map((t) => t.work))].flatMap(
-        (work) => liveTalk({ projects, talks, workflows }, work) ?? [],
+        (work) => liveTalk(stores, work) ?? [],
       ),
   };
 }

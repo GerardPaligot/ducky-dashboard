@@ -23,7 +23,9 @@ function ConfirmMerging({ project: { name, sourceId } }: Props) {
       <Dialog.Title>Let Ducky merge in {name}?</Dialog.Title>
       <p>
         The Chief of Staff decides if the work is finished. Then Ducky merges
-        the pull request, and you get one notification with its decisions.
+        the pull request, and you get one notification with its decisions. A
+        GitHub issue that needs no pull request is completed in the same way,
+        with its result as a comment.
       </p>
       <p>
         {decidesAlone} {asksOnly}

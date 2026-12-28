@@ -192,6 +192,8 @@ export function OwnWords({
   label,
   recommended = "",
   own,
+  note = own ? "This is your last text" : "Recommended",
+  most = reasonLimit,
   draft,
   write,
   help,
@@ -200,6 +202,10 @@ export function OwnWords({
   recommended?: string;
   // It is the last text of the owner, and not a recommendation.
   own?: boolean;
+  // What the first text of the field is.
+  note?: string;
+  // How long the text can be.
+  most?: number;
   // Undefined as long as the field has what Ducky put there.
   draft?: string;
   write: (draft?: string) => void;
@@ -211,13 +217,11 @@ export function OwnWords({
     <>
       <label>
         {label}
-        {recommended && draft === undefined && (
-          <small>{own ? "This is your last text" : "Recommended"}</small>
-        )}
+        {recommended && draft === undefined && <small>{note}</small>}
         <textarea
           rows={3}
           value={draft ?? recommended}
-          maxLength={reasonLimit}
+          maxLength={most}
           aria-describedby={id}
           onChange={({ target: { value } }) =>
             write(value === recommended ? undefined : value)

@@ -15,6 +15,7 @@ export const launch: Routes = ({
   designs,
   directory,
   fillReview,
+  fillEnd,
   lessonEngine,
   projectSnapshot,
   projects,
@@ -60,7 +61,7 @@ export const launch: Routes = ({
         projectSnapshot,
         request,
         {
-          ...{ askedAt, always, fillReview },
+          ...{ askedAt, always, fillReview, fillEnd },
           ...(rules && lessonEngine.applying(rules.lessons, rules.requestId)),
         },
       );

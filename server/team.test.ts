@@ -48,7 +48,7 @@ import {
   withTeam,
   without,
 } from "./team.fixture.ts";
-import { lead, uuid, type World } from "./workflows.fixture.ts";
+import { lead, uuid, type World, unfilled } from "./workflows.fixture.ts";
 
 const failure =
   "Ducky could not save this, and changed nothing in any project. Try again.";
@@ -689,7 +689,7 @@ test("A running task and a planned agent keep what they had, and the next start 
     assert.ok(prompt.includes("Be brief.") && !prompt.includes("New."));
     assert.equal(model, undefined);
   }
-  assert.equal(w.state.started[1].prompt, planned.prompt);
+  assert.equal(unfilled(w.state.started[1].prompt), planned.prompt);
   // The page now has the change, and an older form is refused.
   const old = {
     ...w.approved({ taskId: "example/app#3" }),

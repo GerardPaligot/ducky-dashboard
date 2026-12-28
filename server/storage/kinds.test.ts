@@ -12,7 +12,7 @@ import { workflow, type Workflow } from "../../shared/schema/workflows.ts";
 import { studio } from "../designs.fixture.ts";
 import { after, leadBot, leadWorld, step } from "../roadmaps.fixture.ts";
 import { answer, back, checking, healer } from "../final.fixture.ts";
-import { automatic, uuid, world } from "../workflows.fixture.ts";
+import { automatic, uuid, world, unfilled } from "../workflows.fixture.ts";
 import { backUp, outgrown, releaseCopy, restore } from "./backups.ts";
 import { openBots } from "./bots.ts";
 import { formatOf } from "./format.ts";
@@ -353,7 +353,7 @@ test("A workflow and a plan that wait during the update go on with what the owne
   w.end(uuid(70));
   await w.observe();
   const own = w.state.started.find((s) => s.requestId === plan.requestId)!;
-  assert.equal(own.prompt, plan.prompt);
+  assert.equal(unfilled(own.prompt), plan.prompt);
 });
 
 const roadmapsOf = (path: string) => {
@@ -373,7 +373,10 @@ test("A plan of the Chief of Staff goes on during the update as the owner approv
   await l.finish(1);
   assert.equal(await l.states(), "1 done, 2 working");
   const { steps } = JSON.parse(before[0]);
-  assert.equal(l.w.state.started.at(-1)!.prompt, steps[1].launch.prompt);
+  assert.equal(
+    unfilled(l.w.state.started.at(-1)!.prompt),
+    steps[1].launch.prompt,
+  );
 });
 
 test("A proposed step of a bot that followed instructions still follows them after the update", async (t) => {
@@ -408,7 +411,10 @@ test("A proposed step of a bot that followed instructions still follows them aft
   assert.equal(edited.status, 200);
   assert.equal((await l.approve()).status, 200);
   await l.look();
-  assert.equal(l.w.state.started.at(-1)!.prompt, before.launch.prompt);
+  assert.equal(
+    unfilled(l.w.state.started.at(-1)!.prompt),
+    before.launch.prompt,
+  );
 });
 
 test("A proposed step of a bot that followed instructions changes with the kind of its bot", async (t) => {

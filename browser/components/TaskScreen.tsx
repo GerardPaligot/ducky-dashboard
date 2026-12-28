@@ -11,7 +11,8 @@ import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { type Task } from "../../shared/schema/tasks.ts";
 import { trackerNames, trackerOf } from "../../shared/tasks.ts";
 import { demoMode } from "../lib/connection.ts";
-import { useDrafts } from "../lib/drafts.ts";
+import { useResultChange } from "../lib/completions.ts";
+import { askerOf, useDrafts } from "../lib/drafts.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { type LineId } from "../lib/navigation.ts";
 import { usePlanning } from "../lib/plans.ts";
@@ -38,6 +39,8 @@ const partNames: Record<PartId, string> = {
   review: "Review",
   final: "Final check",
   merged: "Merged",
+  work: "Work",
+  completed: "Completed",
 };
 
 const stateNames: Record<PartState, string> = {
@@ -92,25 +95,28 @@ export function TaskScreen({
   const drafts = useDrafts();
   const planning = usePlanning();
   const cardChange = useWorkflowChange({ done: () => hold(undefined) });
+  const ending = useResultChange({ done: () => hold(undefined) });
   const lineChange = useWorkflowChange();
   const screen = useRef<HTMLDivElement>(null);
   const area = useKeptFocus<HTMLDivElement>(".task-now");
 
   // Reads all the lists, so a key in the field of the card must not do it again.
   const sent = useMemo(() => stageOf(about, { chosen }), [about, chosen]);
-  const unsent =
-    !!about.run && drafts.left(about.run, held?.now ?? sent.now).length > 0;
+  const unsent = [about.run, about.completion].some(
+    (asker) => asker && drafts.left(asker, held?.now ?? sent.now).length > 0,
+  );
   const live = useMemo(
     () => (unsent ? stageOf(about, { chosen, unsent }) : sent),
     [about, chosen, sent, unsent],
   );
+  const sending = cardChange.busy || ending.busy;
   const changed =
-    !!held && !cardChange.busy && versionOf(held.now) !== versionOf(live.now);
-  const shown = changed || (held && cardChange.busy) ? held : live;
+    !!held && !sending && versionOf(held.now) !== versionOf(live.now);
+  const shown = changed || (held && sending) ? held : live;
   const { run } = shown.subject;
   // Also a text from before a dialog.
-  if (!held && live.now.kind === "run" && drafts.isUnsent(live.now.run))
-    hold(live);
+  const asker = askerOf(live.now);
+  if (!held && asker && drafts.isUnsent(asker)) hold(live);
 
   const reading = new Set([...opened, ...(focused ? [focused] : [])]);
   const next = settle(
@@ -190,7 +196,8 @@ export function TaskScreen({
         }}
         onBlur={(e) => {
           area.onBlur(e);
-          if (isField(e) && !changed && !(run && drafts.isUnsent(run)))
+          const asked = askerOf(shown.now);
+          if (isField(e) && !changed && !(asked && drafts.isUnsent(asked)))
             hold(undefined);
         }}
       >
@@ -204,6 +211,7 @@ export function TaskScreen({
             choose(id);
           }}
           change={cardChange}
+          ending={ending}
           draft={run && drafts.of(run)}
           write={(text) => run && drafts.write(run, text)}
           see={see}

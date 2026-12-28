@@ -58,7 +58,7 @@ export function WhoMerges({
           ? "Ducky merges nothing without a final check. Choose its bot first."
           : by === "you"
             ? "The Chief of Staff decides if the work is finished. Then the task is ready to merge, and you choose Merge. Ducky merges nothing by itself."
-            : "The Chief of Staff decides if the work is finished, and Ducky merges it. Choose You to stop this. No merge starts after that, also when the answer was already given."}
+            : "The Chief of Staff decides if the work is finished, and Ducky merges it. Choose You to stop this. No merge starts after that, also when the answer was already given. Ducky also completes a GitHub issue whose result needs no pull request."}
       </small>
       {checked && (
         <small>

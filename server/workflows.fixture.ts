@@ -6,6 +6,7 @@ import { kindFor } from "../shared/schema/kinds.ts";
 import { once } from "node:events";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { endBlanks } from "../shared/completions.ts";
 import { type Findings, type Thread } from "../shared/findings.ts";
 import { launchBranch, launchPrompt } from "../shared/launch.ts";
 import { type Bot } from "../shared/schema/bots.ts";
@@ -45,6 +46,12 @@ export const lead = uuid(30);
 
 export const taskId = "example/app#1";
 export const minute = 60_000;
+
+// What the owner could read of a prompt, without what only its agent got.
+export const unfilled = (prompt: string) =>
+  prompt
+    .replace(/Bearer [\w-]{43}"/g, `Bearer ${endBlanks.key}"`)
+    .replace(/http:\/\/127\.0\.0\.1:\d+/g, endBlanks.address);
 
 export const thread = (id: number, more: Partial<Thread> = {}): Thread => ({
   ...{ id, resolved: false, comments: 1, answered: false, robot: true },

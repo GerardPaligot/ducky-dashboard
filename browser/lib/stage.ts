@@ -1,4 +1,10 @@
 import { askingBlock, placeOf } from "../../shared/blocked.ts";
+import {
+  completionState,
+  describeCompletion,
+  isDue,
+  isOver as hasEnded,
+} from "../../shared/completions.ts";
 import { designLabel, isOpen } from "../../shared/designs.ts";
 import { checkState, lastCheck } from "../../shared/final.ts";
 import { taskIds, taskPRs } from "../../shared/links.ts";
@@ -11,6 +17,10 @@ import {
   progressTone,
 } from "../../shared/progress.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
+import {
+  type CompletionEvent,
+  type ShownCompletion,
+} from "../../shared/schema/completions.ts";
 import { type ShownDesign } from "../../shared/schema/designs.ts";
 import { type Assignment } from "../../shared/schema/launch.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
@@ -63,6 +73,7 @@ import {
   prEntry,
   pullUrls,
   queue,
+  resultEntry,
   runEntry,
   runOf,
   since,
@@ -80,7 +91,9 @@ import {
 // Where a piece of work is, what it needs from the owner and what its screen says about it.
 // No component decides any of this.
 
-export type PartId = "code" | "pull" | "review" | "final" | "merged";
+// A task that needs no pull request has "work", "final" and "completed".
+export type PartId =
+  "code" | "pull" | "review" | "final" | "merged" | "work" | "completed";
 
 // "you" is where the owner has something to do.
 export type PartState = "done" | "now" | "you" | "later";
@@ -97,6 +110,8 @@ export type Subject = {
   project?: DuckyProject;
   run?: ShownRun;
   design?: ShownDesign;
+  // How its last agent without a pull request ended.
+  completion?: ShownCompletion;
   agents: Agent[];
   // Its conversation with the Chief of Staff, and the agent of it. It is none of `agents`,
   // because it does no work on the task.
@@ -116,6 +131,7 @@ export type Subject = {
 // What the card is about.
 export type Now =
   | { kind: "design"; design: ShownDesign }
+  | { kind: "result"; completion: ShownCompletion }
   | { kind: "run"; run: ShownRun }
   | { kind: "plan"; plan: Planned }
   | { kind: "agent"; agent: Agent }
@@ -144,9 +160,13 @@ export type Line = { id: LineId; result: string; tone?: string };
 
 const sameUrl = (a: string, b?: string) => a.toLowerCase() === b?.toLowerCase();
 
-// Only a workflow or a design can be about a task that no list has.
+// Only a workflow, a design or a result can be about a task that no list has.
 export function subjectOf(
-  about: { task: Task } | { run: ShownRun } | { design: ShownDesign },
+  about:
+    | { task: Task }
+    | { run: ShownRun }
+    | { design: ShownDesign }
+    | { completion: ShownCompletion },
   from: Pick<Subject, "view" | "overview" | "busy" | "project"> & {
     pulls: PR[];
   },
@@ -154,7 +174,9 @@ export function subjectOf(
   const { overview, pulls, view } = from;
   const own = "run" in about ? about.run : undefined;
   const drawn = "design" in about ? about.design : undefined;
-  const taskId = "task" in about ? about.task.id : (own ?? drawn)!.taskId;
+  const ended = "completion" in about ? about.completion : undefined;
+  const taskId =
+    "task" in about ? about.task.id : (own ?? drawn ?? ended)!.taskId;
   const task =
     "task" in about ? about.task : view.tasks.find((t) => t.id === taskId);
   const run = own ?? (taskId ? runOf(taskId, overview) : undefined);
@@ -184,6 +206,8 @@ export function subjectOf(
     ...{ busy: from.busy, project: from.project, talk },
     talker: talk && overview.agents.find((a) => a.id === talk.agentId),
     design: drawn ?? (taskId ? designOf(taskId, overview) : undefined),
+    completion:
+      ended ?? overview.completions?.findLast((c) => c.taskId === taskId),
     prs: taskId
       ? taskPRs(taskId, view)
       : pulls.filter((p) => sameUrl(p.url, run?.pull?.url)),
@@ -205,6 +229,8 @@ export function idOf(now: Now): string {
   switch (now.kind) {
     case "design":
       return key(designEntry(now.design));
+    case "result":
+      return key(resultEntry(now.completion));
     case "run":
       return key(runEntry(now.run));
     case "plan":
@@ -224,6 +250,7 @@ export function idOf(now: Now): string {
 // belongs to one of these.
 export function versionOf(now: Now): string {
   const id = idOf(now);
+  if (now.kind === "result") return `${id} ${now.completion.events.length}`;
   if (now.kind !== "run") return id;
   const { run } = now;
   const last = lastCheck(run);
@@ -243,6 +270,10 @@ const live = ({ design, run }: Subject) =>
   run && (isMerged(run) || !(run.dismissed || (design && isOpen(design))))
     ? run
     : undefined;
+
+// The result of a task that is not completed.
+const pendingResult = ({ completion }: Subject) =>
+  completion && !hasEnded(completion) ? completion : undefined;
 
 // What an item of the list is about, if it is a part of this work.
 function cardsOf({ kind, value }: Entry, subject: Subject): Now[] {
@@ -270,6 +301,10 @@ function cardsOf({ kind, value }: Entry, subject: Subject): Now[] {
         : [];
     case "Design":
       return isOwn(value, design) ? [{ kind: "design", design: value }] : [];
+    case "Result":
+      return isOwn(value, subject.completion)
+        ? [{ kind: "result", completion: value }]
+        : [];
     case "Workflow":
       return isOwn(value, run) ? [{ kind: "run", run: value }] : [];
     case "Plan":
@@ -358,6 +393,9 @@ function restOf(subject: Subject): Now {
   }
   if (task?.completed && !prs.length) return { kind: "completed" };
   if (design && isOpen(design)) return { kind: "design", design };
+  // It speaks for its agent, and for a workflow that has nothing left.
+  const completion = pendingResult(subject);
+  if (completion) return { kind: "result", completion };
   if (run) return { kind: "run", run };
   const { left } = byProgress(agents);
   if (
@@ -371,6 +409,8 @@ function restOf(subject: Subject): Now {
   if (!task) {
     if (subject.run) return { kind: "run", run: subject.run };
     if (design) return { kind: "design", design };
+    if (subject.completion)
+      return { kind: "result", completion: subject.completion };
   }
   const { paseo, orca, github } = view.errors;
   const state = task && taskState(task, view, busy);
@@ -483,6 +523,12 @@ function silenceOf(now: Now, subject: Subject) {
   return tools.flatMap((tool) => toolProblem(tool, overview) ?? []).at(0);
 }
 
+export const completedBy = {
+  ducky: "Ducky completed it, after the final check of its result.",
+  you: "You completed it, after its result.",
+  elsewhere: "It was completed on its own page.",
+};
+
 // What the card says first. The labels are the ones of the list.
 function wordsOf(now: Now, subject: Subject, need?: Need): Words {
   switch (now.kind) {
@@ -492,6 +538,15 @@ function wordsOf(now: Now, subject: Subject, need?: Need): Words {
       return {
         ...{ label, tone, text: detail },
         since: "at" in state ? state.at : undefined,
+      };
+    }
+    case "result": {
+      const { completion } = now;
+      const { label, reason, tone } = describeCompletion(completion);
+      const last = completion.events.at(-1);
+      return {
+        ...{ label, tone, since: last?.at },
+        text: last?.kind === "completed" ? completedBy[last.by] : reason,
       };
     }
     case "run":
@@ -532,8 +587,16 @@ function wordsOf(now: Now, subject: Subject, need?: Need): Words {
       return agentsWords(subject);
     case "unread":
       return { label: "Not known", tone: "waiting", text: now.reason };
-    case "completed":
-      return { label: "Completed", tone: "passed" };
+    case "completed": {
+      const last = subject.completion?.events.at(-1);
+      return {
+        ...{ label: "Completed", tone: "passed" },
+        ...(last?.kind === "completed" && {
+          text: completedBy[last.by],
+          since: last.at,
+        }),
+      };
+    }
     case "start":
       return now.state
         ? {
@@ -619,6 +682,29 @@ function runPath(run: ShownRun): Part[] {
             steps.every((s) => partOf[s.id] !== id || isDone(run, s))
           ? "done"
           : "later",
+  }));
+}
+
+// A task that needs no pull request has a path of its own.
+function resultPath(completion: ShownCompletion): Part[] {
+  const ids = ["work", "final", "completed"] as const;
+  const state = completionState(completion);
+  const at =
+    completion.unread ||
+    ["working", "sent", "back", "question", "silent"].includes(state.kind)
+      ? 0
+      : ["complete", "approved", "closing"].includes(state.kind)
+        ? 2
+        : state.kind === "completed"
+          ? 3
+          : state.kind === "kept"
+            ? 2
+            : 1;
+  // Nothing happens before the day that it waits for.
+  const rests = state.kind === "kept" && !isDue(state);
+  return ids.map((id, i) => ({
+    id,
+    state: i < at ? "done" : i === at && !rests ? "now" : "later",
   }));
 }
 
@@ -709,6 +795,12 @@ function pathOf(all: Subject, now: Now, need?: Need): Part[] | undefined {
         : now.kind !== "run";
   const subject = isNew ? rest : all;
   const run = live(subject);
+  const { completion } = subject;
+  if (
+    now.kind === "completed" &&
+    completion?.events.at(-1)?.kind === "completed"
+  )
+    return resultPath(completion);
   if (!run && (subject.task?.completed || now.kind === "unread")) return;
   // Its pull request is not open any more, and nobody knows if it was merged.
   const { agents, prs } = subject;
@@ -721,7 +813,12 @@ function pathOf(all: Subject, now: Now, need?: Need): Part[] | undefined {
     !starting(subject).length
   )
     return;
-  const parts = run ? runPath(run) : plainPath(subject, now);
+  const parts =
+    now.kind === "result"
+      ? resultPath(now.completion)
+      : run
+        ? runPath(run)
+        : plainPath(subject, now);
   // What is left to try after a merge changes nothing about the merge.
   if (!need || (run && isMerged(run))) return parts;
   const at = parts.find((p) => p.state === "now")?.id;
@@ -742,7 +839,7 @@ function pathOf(all: Subject, now: Now, need?: Need): Part[] | undefined {
 }
 
 // What matters first at each part.
-const order: Record<PartId, LineId[]> = {
+const order: Record<Exclude<PartId, "work" | "completed">, LineId[]> = {
   code: [
     ...(["decisions", "design", "agents", "steps", "tasks"] as const),
     ...(["overlaps", "pulls", "comments", "screens"] as const),
@@ -775,16 +872,29 @@ const joined = (parts: (string | false | undefined)[]) =>
 
 type Said = Omit<Line, "id"> | undefined;
 
-function decisionsLine({ run, talk }: Subject, unsent: boolean): Said {
+function decisionsLine(
+  { completion, run, talk }: Subject,
+  unsent: boolean,
+): Said {
   const checks = run?.checks ?? [];
   const blocks = run?.blocks ?? [];
   if (unsent) return { result: "Text that was not sent", tone: "waiting" };
   const asked = talk?.actions.length ?? 0;
-  if (!checks.length && !blocks.length && !asked) return;
+  const ends = completion?.events ?? [];
+  const times = (kind: CompletionEvent["kind"]) =>
+    ends.filter((e) => e.kind === kind).length;
+  const results = times("finished");
+  const questions = times("question");
+  const looks = times("judged");
+  if (!checks.length && !blocks.length && !asked && !ends.length) return;
   const made = lastCheck({ checks })?.answer?.decisions?.length ?? 0;
   const alone = answersOf(blocks);
   return {
     result: joined([
+      !!results && counted(results, "result"),
+      !!looks && counted(looks, "check") + " of it",
+      !!questions && counted(questions, "question") + " of its agent",
+      !!ends.length && !results && !questions && "No result",
       !!made && counted(made, "decision"),
       !!checks.length && counted(checks.length, "final check"),
       !!alone && counted(alone, "answer") + " to an agent",
@@ -1051,7 +1161,10 @@ function linesOf(
     : // Before the merge, the owner still decides.
       at.id === "merged"
       ? "final"
-      : at.id;
+      : at.id === "work" || at.id === "completed"
+        ? // Its answer comes first.
+          "final"
+        : at.id;
   return order[place].flatMap((id) => (said[id] ? [{ id, ...said[id] }] : []));
 }
 

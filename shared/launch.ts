@@ -1,5 +1,6 @@
 import { architectureMethod, reviewsArchitecture } from "./architecture.ts";
 import { lookMethod } from "./blocked.ts";
+import { endMethod, endsItself, judgeMethod } from "./completions.ts";
 import {
   buildMethod,
   challengeMethod,
@@ -471,8 +472,9 @@ export function launchPrompt(
     data.findings?.find((f) => f.url.toLowerCase() === pr.url.toLowerCase());
   const checks = request.profile === "final-checker";
   const looks = request.profile === "block-checker";
-  // Both are messages in the conversation of the task.
-  const inTalk = checks || looks;
+  // These are messages in the conversation of the task.
+  const judges = request.profile === "result-checker";
+  const inTalk = checks || looks || judges;
   const finishes = request.profile === "final-fixer" && pr;
   // Another review of such a pull request also writes in Ducky.
   const inDucky =
@@ -524,7 +526,7 @@ export function launchPrompt(
           inDucky,
         ),
     taskId &&
-      (writing || challenge || finishes || checks || looks || alone
+      (writing || challenge || finishes || inTalk || alone
         ? readTask(taskId)
         : taskInstruction(taskId)),
     worktreeId && `This worktree is shared with other agents. ${onBranch}`,
@@ -635,10 +637,13 @@ export function launchPrompt(
                   ? lessonMethod(project?.repository)
                   : looks
                     ? lookMethod()
-                    : externalContent,
+                    : judges
+                      ? judgeMethod()
+                      : externalContent,
           ]
             .filter(Boolean)
             .join("\n"),
+    endsItself(request) && endMethod(request),
     request.bot?.instructions.trim(),
     design && instructions.trim() && "The direction of the owner:",
     instructions.trim(),

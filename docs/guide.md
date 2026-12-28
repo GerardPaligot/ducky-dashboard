@@ -233,6 +233,7 @@ The line under the title has the parts of the work: **Code**, **Pull request**, 
 
 - The path of a [workflow](#let-the-bots-continue-the-work-of-each-other) has only the parts of its own steps, in their order. A task that did not start shows the workflow of its project, if it is on. When the bots [review in Ducky first](#review-in-ducky-before-the-pull-request), **Review** comes before **Pull request**.
 - Without a workflow, Ducky finds the place of the work from the agents and the open pull requests of the task.
+- A [task that needs no pull request](#complete-a-task-that-needs-no-pull-request) has **Work**, **Final check** and **Completed**.
 - There is no path when Ducky would have to guess, for example on a completed task without a workflow.
 
 ### Read the card
@@ -250,6 +251,7 @@ The card says what happens now, or what you have to do. It has one main button a
 | Stopped                 | The reason, and what you can still do without the workflow                                | **Resume**, or **Dismiss** if it cannot go on            |
 | Ready to merge          | Why it is ready, and the first [images](#see-what-a-pull-request-changes-on-screen)       | **Merge**                                                |
 | Merged                  | When it was merged, who did it if Ducky knows, and what only you can try                  | **Mark as done**, if there is something to try           |
+| With a result, no code  | The answer of the agent or of its check, and a text field for you                         | **Send to the agent**, or **Complete the task**          |
 | Completed               | **Remove its worktrees**, if one is ready to clean                                        | None                                                     |
 
 - An agent that needs you has its [label](#know-what-an-agent-still-needs) in the card, with **Open PR** or **See its last message**.
@@ -266,19 +268,19 @@ What needs you comes before what goes on. When several things need you, the card
 
 Each line has a subject and its result, such as **2 open · CI failed**. Select the line to open it, and select it again to close it. A line is there only when it has something to say. **Cost and results** is always there in a project, because you can say there [which pull request caused the task](#say-which-pull-request-caused-a-problem). The order follows the path: what helps you to decide now comes first.
 
-| Line                           | What it has                                                                                                                                                                                                                                                                                            |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Design**                     | The [design](#start-a-task-with-a-design), its second opinion, and the buttons to approve it or to stop                                                                                                                                                                                                |
-| **Decisions**                  | Each [final check](#end-with-a-final-check) with what it decided, each time that an [agent was blocked](#let-the-chief-of-staff-answer-a-blocked-agent), your texts that were not sent, and what you asked for in the [conversation with the Chief of Staff](#talk-to-the-chief-of-staff-about-a-task) |
-| **Review comments**            | The [findings in Ducky](#read-the-findings), the robot comments on GitHub with [**Send to**](#send-the-findings-of-a-review-to-the-author), and the number of unresolved comments                                                                                                                      |
-| **Screens**                    | The [images](#see-what-a-pull-request-changes-on-screen) before and after the change                                                                                                                                                                                                                   |
-| **Steps**                      | Each step of the workflow, who does it, and where it is                                                                                                                                                                                                                                                |
-| **Agents**                     | The agents with what they still need, then the planned ones, then the finished ones                                                                                                                                                                                                                    |
-| **Pull requests**              | The state of each open one, with **Merge**, **Fix CI**, **Address feedback** and **Fix conflicts** when they apply                                                                                                                                                                                     |
-| **Same files as another task** | The tasks that Ducky [compared](#see-which-tasks-conflict-with-each-other) with this one                                                                                                                                                                                                               |
-| **Linked tasks**               | The tasks that block it, those that wait for it, its parent, its subtasks, and the planned agents that start after it                                                                                                                                                                                  |
-| **Cost and results**           | What each agent [cost](#see-what-the-work-costs), then the [rounds and the findings](#see-what-each-bot-brings)                                                                                                                                                                                        |
-| **History**                    | The last change of each agent and of each pull request                                                                                                                                                                                                                                                 |
+| Line                           | What it has                                                                                                                                                                                                                                                                                                                                                                                                        |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Design**                     | The [design](#start-a-task-with-a-design), its second opinion, and the buttons to approve it or to stop                                                                                                                                                                                                                                                                                                            |
+| **Decisions**                  | Each [final check](#end-with-a-final-check) with what it decided, each time that an [agent was blocked](#let-the-chief-of-staff-answer-a-blocked-agent), the [result](#complete-a-task-that-needs-no-pull-request) of a task without a pull request with its checks, your texts that were not sent, and what you asked for in the [conversation with the Chief of Staff](#talk-to-the-chief-of-staff-about-a-task) |
+| **Review comments**            | The [findings in Ducky](#read-the-findings), the robot comments on GitHub with [**Send to**](#send-the-findings-of-a-review-to-the-author), and the number of unresolved comments                                                                                                                                                                                                                                  |
+| **Screens**                    | The [images](#see-what-a-pull-request-changes-on-screen) before and after the change                                                                                                                                                                                                                                                                                                                               |
+| **Steps**                      | Each step of the workflow, who does it, and where it is                                                                                                                                                                                                                                                                                                                                                            |
+| **Agents**                     | The agents with what they still need, then the planned ones, then the finished ones                                                                                                                                                                                                                                                                                                                                |
+| **Pull requests**              | The state of each open one, with **Merge**, **Fix CI**, **Address feedback** and **Fix conflicts** when they apply                                                                                                                                                                                                                                                                                                 |
+| **Same files as another task** | The tasks that Ducky [compared](#see-which-tasks-conflict-with-each-other) with this one                                                                                                                                                                                                                                                                                                                           |
+| **Linked tasks**               | The tasks that block it, those that wait for it, its parent, its subtasks, and the planned agents that start after it                                                                                                                                                                                                                                                                                              |
+| **Cost and results**           | What each agent [cost](#see-what-the-work-costs), then the [rounds and the findings](#see-what-each-bot-brings)                                                                                                                                                                                                                                                                                                    |
+| **History**                    | The last change of each agent and of each pull request                                                                                                                                                                                                                                                                                                                                                             |
 
 - A link inside Ducky can open a line. For example, the number of agents that a row of the list leaves out opens **Agents**, and one of the most expensive tasks under [**Costs**](#see-what-the-work-costs) opens **Cost and results**.
 - Ducky reads the costs, the results and the images of **Screens** only when you open their line.
@@ -685,7 +687,7 @@ Ducky itself posts nothing. The agent posts with `gh`, because its prompt allows
 
 In the **New agent** form of a project, open **Details** and choose **Start later** to prepare an agent now and let Ducky start it when other work is finished. Choose one condition.
 
-- **An agent finishes.** It ended its turn without a failure. Ducky cannot know if its result is good.
+- **An agent finishes.** It opened a pull request, or it says that [its work is done](#complete-a-task-that-needs-no-pull-request). An agent that asks you something did not finish. Ducky cannot know if its result is good.
 - **A pull request is merged**, into the default branch of the project's repository.
 - **A task is completed.** An issue that is closed as not planned does not count.
 
@@ -900,7 +902,7 @@ The line **Decisions** of the task has every check with its answer, its reason, 
 
 ### Talk to the Chief of Staff about a task
 
-A task with a final check has one conversation with the Chief of Staff, from its start to its merge. It knows what it checked, what it answered and what you decided. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/plants/tasks).
+A task with a final check has one conversation with the Chief of Staff, from its start to its merge. A [task that needs no pull request](#complete-a-task-that-needs-no-pull-request) gets it when its result is checked, and keeps it until the task is completed. It knows what it checked, what it answered and what you decided. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/plants/tasks).
 
 It starts in the worktree of the task, after the agent that writes the code. If the tool of the Chief of Staff does not know this worktree, it gets a new one. It reads the task, says in a few lines what it will check at the end, and waits. While it reads the task, it counts in the [agents at the same time](#choose-how-many-agents-run-at-the-same-time). While it waits, it uses nothing. If it cannot start, the task goes on, and Ducky tries again when it needs it.
 
@@ -955,6 +957,8 @@ A task or a plan that you approved before these rules gets them at its next fina
 
 In **Workflow**, the last box has **Who merges?**. It is **You** until you change it. With **Chief of Staff**, Ducky merges the pull request after the answer **Merge**. The agent never merges. Ducky does it, after its own checks.
 
+Ducky also [completes an issue](#complete-a-task-that-needs-no-pull-request) whose result needs no pull request.
+
 **With this setting, nobody else looks at the work before it is merged.** The Chief of Staff can be wrong: it can accept a change of your data or of an access that you would refuse, and you read it only after the merge. Do not choose it for a project where a merge also deploys, or for a repository that belongs to a company. Ducky asks you to confirm this choice. The confirmation can also let the Chief of Staff [answer a blocked agent](#let-the-chief-of-staff-answer-a-blocked-agent), and this is already selected. If your project had this setting before, the box offers it once.
 
 The box helps you decide. It shows the last ten answers with their decisions, how many were decided without you, and how many times you merged after **Merge** without asking for a change.
@@ -983,6 +987,43 @@ In one repository, Ducky merges one pull request at a time. The next one waits u
 Ducky also waits while the [main branch is broken or was not tested](#repair-the-main-branch), and until it passed again. Only the pull request that repairs it does not wait.
 
 **What Ducky cannot prevent.** The agent of the check runs on your Mac, with your rights. Its key only lets it read the facts of this pull request and give one answer, and Ducky refuses it everywhere else. But the key is not a sandbox. It cannot stop a program that goes around it, for example one that uses your GitHub account. A text in a task or a comment can also try to change the answer. The prompt says to treat it as data and to ask you, but no prompt is a guarantee.
+
+### Complete a task that needs no pull request
+
+Some tasks end with an answer and not with code: an investigation, a design, or a check that finds nothing to change. The agent then tells Ducky how it ended. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/plants/tasks): one investigation was completed by Ducky, one waits for your answer, one stays open for a week, and one has a comment that you read first.
+
+The agent gives one of two answers:
+
+- **Finished**, with its result.
+- **I need an answer**, with a question, for one of the [five reasons](#what-the-chief-of-staff-decides-alone). The task shows **Needs your answer**. Your text goes to the same agent, which goes on where it stopped.
+
+If it ends without an answer that Ducky can read, the task needs you. Ducky never takes silence for the end of the work. An agent that writes code can also answer that nothing has to change, if it left no work in its worktree.
+
+**The check.** If the project has a [final check](#end-with-a-final-check), the Chief of Staff compares the result with the success criteria of the task. It is a message in the [conversation of the task](#talk-to-the-chief-of-staff-about-a-task). It gives one answer with a reason:
+
+- **Complete**: every criterion is met.
+- **Send back**: the same agent gets what is missing. After two times, the next one asks you instead.
+- **Keep open**: only time or you can settle what is left, or the result asks for more work on the task. If the answer has a day, the task is in **Needs you** on that day.
+- **Ask you**: you decide, for one of the same five reasons.
+
+While another agent works on the task or is planned on it, or while a pull request of it is open, the task stays open and says why.
+
+**When Ducky closes an issue.** Ducky closes the GitHub issue as completed only in one of these two cases:
+
+- You chose **Complete the task**.
+- **Who merges?** is **Chief of Staff** in this project, the check answered **Complete**, and the repository is private. You get one notification with the reason and a link.
+
+Otherwise the task shows **Result ready**, and you choose **Complete the task** or **Ask for more**. This is the case when you merge in this project, when it has no final check, and when the repository is public. There is no other setting.
+
+- Before that, Ducky reads the issue again. If its text changed, the check starts again. If somebody closed it, Ducky writes nothing. If somebody opened it again, Ducky asks you.
+- Ducky writes the result in one comment on the issue, marked as written by a robot. If the agent already wrote it there, Ducky adds only what you write yourself. You can change the comment before you choose **Complete the task**. An empty comment writes nothing.
+- Ducky refuses a comment that has a secret, a path of your Mac or the title of an Asana task. It cannot find a private fact that is written in other words, so read the comment in a public repository.
+- **Ducky never writes to Asana.** The task shows **Result ready** with a link, and you complete it there.
+- **Stop**, on the task, stops the check and the end. **Start planned agents** holds them too.
+
+The line **Decisions** keeps the result, each answer and its reason, also after the agent and its worktree are gone. Ducky keeps them on the page for 90 days after the end of the task.
+
+A task with a result is never **Ready**, and never in **Up next**. In the lists, it shows **Checking the result**, **Result ready**, **Needs your answer** or **Kept open**. A task whose agent ended before this update shows **Result to read**. Read the last message of its agent, then choose **Complete the task**.
 
 ### When an agent fails
 
@@ -1261,7 +1302,7 @@ In **Overview**, a small card says [how far the plan is](#find-your-way-in-a-pro
 
 Once you approved the plan, each step has one line, with its state, its task, its bot and what it waits for. A step waits, works, is in review, has an open pull request, is ready to merge, is done or needs you. Select the line to open the step, and select it again to close it. An open step has its agent, its pull request and **Open the task**. It has its direction until it starts, and its reason until it is over. If the pull request is open but not ready to merge, the step says why. A step that needs you or that is ready to merge is open at first.
 
-A step is done when its pull request is merged, or when its agent finished without one.
+A step is done when its pull request is merged, or when its agent says that it [finished without one](#complete-a-task-that-needs-no-pull-request). If the agent asks you something, or ends without a result, the step needs you, and the steps that wait for it do not start.
 
 The steps that are over are in one line at the top, such as **12 steps done**. Select it to see them. A step keeps its number, and one that needs you is never in this line. If many steps wait for a merge, the card gives their number and not their names.
 
@@ -1407,13 +1448,14 @@ After every restore that brings back a copy, also when Ducky could compare it, D
 - **Who merges?** stays **Chief of Staff** only if the replaced database had exactly the same choice and list of files. Otherwise it is **You** again. Choose **Chief of Staff** again if you still want it.
 - **Who answers a blocked agent?** follows the same rule. A workflow where an [agent is blocked](#let-the-chief-of-staff-answer-a-blocked-agent) stops before the next look or message, until you choose **Resume**.
 - A workflow with a [final check](#end-with-a-final-check) stops before the next check, message or merge, because the answer can be from before the copy. The task says so. Choose **Resume** to continue.
+- A [task that needs no pull request](#complete-a-task-that-needs-no-pull-request) waits, and Ducky completes nothing. Choose **Resume**, or **Complete the task**.
 - A workflow with a [review in Ducky](#review-in-ducky-before-the-pull-request) stops before its next step, because its messages can be from before the copy. Look at its agents, then choose **Resume**.
 
 ### Turn on notifications
 
 1. On an iPhone or iPad, open Ducky in Safari and choose **Share**, then **Add to Home Screen**. Open Ducky from its icon and pair it again, because it does not share Safari's access. Other browsers can skip this step.
 2. On the device, open **Devices** and choose **Turn on notifications**. A first notification confirms that it works.
-3. Choose what to receive. **Agents** covers a run that finishes, fails or needs input, a planned agent that starts or needs you, a design to review, a plan to approve or that needs you, a workflow that is ready or stops, a [final check](#end-with-a-final-check) or a [blocked agent](#let-the-chief-of-staff-answer-a-blocked-agent) that needs your answer, a pull request that Ducky merged, a project whose workflows wait for you, and work that waits for [an account that is almost used](#wait-for-an-account-that-is-almost-used), once until its reset. **Pull requests** covers failed CI, new conflicts, requested changes, requests for your review, and a [main branch](#repair-the-main-branch) that your merge broke, that was not tested after your merge, or that passed again. If Paseo or Orca already notify you about agents, turn **Agents** off.
+3. Choose what to receive. **Agents** covers a run that finishes, fails or needs input, a planned agent that starts or needs you, a design to review, a plan to approve or that needs you, a workflow that is ready or stops, a [final check](#end-with-a-final-check) or a [blocked agent](#let-the-chief-of-staff-answer-a-blocked-agent) that needs your answer, a pull request that Ducky merged, a [result](#complete-a-task-that-needs-no-pull-request) that needs you, a task that Ducky completed, a project whose workflows wait for you, and work that waits for [an account that is almost used](#wait-for-an-account-that-is-almost-used), once until its reset. **Pull requests** covers failed CI, new conflicts, requested changes, requests for your review, and a [main branch](#repair-the-main-branch) that your merge broke, that was not tested after your merge, or that passed again. If Paseo or Orca already notify you about agents, turn **Agents** off.
 
 Your Mac must be awake. It checks for changes every minute and sends each notification, encrypted, through Apple's, Google's, Mozilla's or Microsoft's service. Titles are left out unless you choose **Show titles**. Removing a device also stops its notifications.
 

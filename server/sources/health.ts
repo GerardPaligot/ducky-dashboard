@@ -600,7 +600,7 @@ export function createHealth(
         ? { ...health, state: { kind: "running", red: true } }
         : health;
     },
-    // With the merge, one of the two writes to GitHub. The owner confirmed it for the
+    // With the merge and `closings.ts`, all that Ducky writes to GitHub. The owner confirmed it for the
     // commit that the page showed. Once GitHub took it, the same request does nothing.
     async rerunChecks(repository: string, commit: string) {
       if (wasAsked(repository, commit)) return;

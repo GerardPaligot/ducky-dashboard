@@ -6,6 +6,7 @@ export { changes } from "./changes.ts";
 export { chats } from "./chats.ts";
 export { cleared } from "./cleared.ts";
 export { comments } from "./comments.ts";
+export { completions } from "./completions.ts";
 export { conflicts } from "./conflicts.ts";
 export { costs } from "./costs.ts";
 export { designs } from "./designs.ts";

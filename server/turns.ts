@@ -56,7 +56,7 @@ export const git = "Ducky cannot check Git.";
 
 // Its project cannot be used now. Nothing of the workflow is lost meanwhile.
 export const withoutProject = (
-  run: Run,
+  run: Pick<Run, "state">,
   step: StepId,
   kind: "silent" | "checking" | "missing",
   reason: string,

@@ -36,6 +36,9 @@ export const restarts = 20;
 // Until this format, no task had a conversation, and each final check was a new agent.
 export const talks = 21;
 
+// Until this format, no agent said how a task without a pull request ended.
+export const endings = 22;
+
 // The first format that has this blocked agent. Until reviews in Ducky, nobody answered an
 // agent that reviews or fixes the findings.
 export const blockSince = ({ events, step }: Block) =>
@@ -58,6 +61,7 @@ const usesSince: Partial<Record<ProfileId, number>> = {
   "security-finder": security,
   "security-reviewer": security,
   "task-lead": talks,
+  "result-checker": endings,
 };
 
 // The same for each kind, without those that came with the kinds.

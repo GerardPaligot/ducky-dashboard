@@ -1,5 +1,9 @@
 import { randomBytes } from "node:crypto";
 import { join } from "node:path";
+import {
+  completionLaunches,
+  isOver as hasEnded,
+} from "../shared/completions.ts";
 import { concerns } from "../shared/services.ts";
 import { type OrchestratorId } from "../shared/schema/tools.ts";
 import { type Agent } from "../shared/schema/agents.ts";
@@ -10,6 +14,7 @@ import { findBlock } from "./blocks.ts";
 import { createChats } from "./chats.ts";
 import { createWorktreeCheck } from "./checks.ts";
 import { listWorktrees, removeWorktree } from "./cleanup.ts";
+import { findEnd, findJudge, giveEnd } from "./completions.ts";
 import { createCosts } from "./costs.ts";
 import { undecided } from "./decisions.ts";
 import { createDesigns } from "./designs.ts";
@@ -147,12 +152,20 @@ export function createContext(
       .list()
       .filter((l) => l.projectId === projectId && l.state.kind === "working")
       .map((l) => projects.assignment(l.id));
+    const enders = stores.completions
+      .list()
+      .filter(
+        (c) => c.projectId === projectId && c.events.length > 0 && !hasEnded(c),
+      )
+      .flatMap((c) => [c.id, ...completionLaunches(c)])
+      .map((id) => projects.assignment(id))
+      .filter((a) => a && !a.ended);
     const designers = undecided(stores)
       .filter((design) => design.projectId === projectId)
       .flatMap(({ id, opinions = [] }) => [id, ...opinions.map((o) => o.id)])
       .map((id) => projects.assignment(id));
     return new Set(
-      [...steps, ...launches, ...designers, ...learners].flatMap(
+      [...steps, ...launches, ...designers, ...enders, ...learners].flatMap(
         (step) => step?.orchestrator ?? [],
       ),
     );
@@ -263,6 +276,8 @@ export function createContext(
       }),
     });
   };
+  const fillEnd = (task: Parameters<typeof giveEnd>[2], prompt: string) =>
+    giveEnd(stores, address(), task, prompt);
   const agents = createAgents(projects, mark, () => reviewedIn(stores));
   const overlaps = createOverlaps(services);
   const images = createScreenshots(services, stores);
@@ -272,6 +287,7 @@ export function createContext(
     agents.linkedAgents,
     directory,
     (project, catalog) => snapshots.projectSnapshot(project, catalog),
+    fillEnd,
   );
   const snapshots = createSnapshots(
     services,
@@ -306,6 +322,7 @@ export function createContext(
     workflowEngine.turnOf,
     directory,
     (project, catalog) => snapshots.projectSnapshot(project, catalog),
+    fillEnd,
   );
   const lessonEngine = createLessons(
     ...([services, stores, slots, workflowEngine.turnOf, directory] as const),
@@ -397,8 +414,11 @@ export function createContext(
       directory,
       snapshots.projectSnapshot,
       fillReview,
+      fillEnd,
+      stores.completions,
     ),
     fillReview,
+    fillEnd,
     costEngine,
     designEngine,
     images,
@@ -411,6 +431,8 @@ export function createContext(
     address,
     findBlock: (key: string) => findBlock(stores, key),
     findCheck: (key: string) => findCheck(stores, key),
+    findEnd: (key: string) => findEnd(stores, key),
+    findJudge: (key: string) => findJudge(stores, key),
     findFix: (key: string) => findFix(stores, key),
     findReview: (key: string) => findReview(stores, key),
     findLead: (key: string) => findLead(stores, chats.known(), key),

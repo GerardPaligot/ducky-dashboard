@@ -7,6 +7,11 @@ import {
   speaksFor,
 } from "../../shared/designs.ts";
 import { askingBlock, placeOf } from "../../shared/blocked.ts";
+import {
+  completionOf,
+  describeCompletion,
+  isOver as hasEnded,
+} from "../../shared/completions.ts";
 import { mergingOf, toTryOf } from "../../shared/final.ts";
 import {
   healthItem,
@@ -35,6 +40,7 @@ import {
 import { type Agent } from "../../shared/schema/agents.ts";
 import { type BlockEvent } from "../../shared/schema/blocks.ts";
 import { type CheckEvent } from "../../shared/schema/checks.ts";
+import { type ShownCompletion } from "../../shared/schema/completions.ts";
 import { type ShownDesign } from "../../shared/schema/designs.ts";
 import { type Health } from "../../shared/schema/health.ts";
 import { type Issue } from "../../shared/schema/issues.ts";
@@ -150,6 +156,10 @@ export function busyTasks(...views: Snapshot[]) {
         r.taskId && r.state.kind === "waiting" ? [r.taskId] : [],
       ),
       ...(data.designs ?? []).filter(isOpen).map((d) => d.taskId),
+      // Its agent ended, and the task is not completed yet.
+      ...(data.completions ?? [])
+        .filter((c) => !hasEnded(c))
+        .map((c) => c.taskId),
       ...(data.roadmaps ?? []).flatMap(({ state, steps }) =>
         state.kind === "running"
           ? steps.flatMap((s) => (isOver(s.state) ? [] : [s.taskId]))
@@ -406,7 +416,11 @@ export function taskNote(task: Task, data: Snapshot, busy: Set<string>) {
   );
   const run = runOf(task.id, data);
   const open = designing(task.id, data);
-  const at = run && !run.dismissed && !open ? runLabel(run) : undefined;
+  const ended = completionOf(data.completions, task.id);
+  // Once its agent says that nothing has to change, its workflow has nothing left.
+  const result = ended && describeCompletion(ended);
+  const at =
+    run && !run.dismissed && !open && !ended ? runLabel(run) : undefined;
   const design = designOf(task.id, data);
   // Once the owner decided, only a later change of the file is news.
   const drawn =
@@ -418,6 +432,7 @@ export function taskNote(task: Task, data: Snapshot, busy: Set<string>) {
     ...(state ? [stateLabel(state)] : []),
     ...(drawn ? [drawn.label] : []),
     ...(at ? [at.label] : []),
+    ...(result ? [result.label] : []),
     ...(conflicts ? ["Conflicts"] : []),
     ...(fixing.length ? ["Fixing conflicts"] : []),
     ...(ignored ? [unhandledLabel] : []),
@@ -433,12 +448,14 @@ export function taskNote(task: Task, data: Snapshot, busy: Set<string>) {
       state?.kind === "blocked" ||
       drawn?.tone === "waiting" ||
       drawn?.tone === "failed" ||
-      at?.tone === "waiting"
+      at?.tone === "waiting" ||
+      result?.tone === "waiting"
         ? "waiting"
         : fixing.length ||
             answering ||
             drawn?.tone === "running" ||
-            at?.tone === "running"
+            at?.tone === "running" ||
+            result?.tone === "running"
           ? "running"
           : "done",
     stuck: stuck.some((p) => !handlesConflicts(p, data)),
@@ -453,6 +470,7 @@ export type Entry =
   | { kind: "Plan"; value: Plan }
   | { kind: "Workflow"; value: ShownRun }
   | { kind: "Design"; value: ShownDesign }
+  | { kind: "Result"; value: ShownCompletion }
   | { kind: "Roadmap"; value: ShownRoadmap & { title: string } }
   | { kind: "Lesson"; value: Lesson & { title: string } }
   | { kind: "Branch"; value: Health & { id: string; title: string } };
@@ -478,6 +496,12 @@ export const runEntry = (value: ShownRun): Entry => ({
 // Its key is the item of its notification.
 export const designEntry = (value: ShownDesign): Entry => ({
   kind: "Design",
+  value,
+});
+
+// How a task without a pull request ended. Its key is the item of its notification.
+export const resultEntry = (value: ShownCompletion): Entry => ({
+  kind: "Result",
   value,
 });
 
@@ -718,6 +742,7 @@ export function projectFor(e: Entry, data: Snapshot) {
   if (
     e.kind === "Workflow" ||
     e.kind === "Design" ||
+    e.kind === "Result" ||
     e.kind === "Roadmap" ||
     e.kind === "Lesson"
   )
@@ -750,6 +775,7 @@ export function linked(e: Entry, data: Snapshot) {
     e.kind === "Plan" ||
     e.kind === "Workflow" ||
     e.kind === "Design" ||
+    e.kind === "Result" ||
     e.kind === "Roadmap" ||
     e.kind === "Lesson" ||
     e.kind === "Branch"
@@ -842,6 +868,8 @@ export function queue(page: Snapshot, overview = page) {
     });
   const reviews = (data.designs ?? []).filter(needsReview);
   const urgent = urgentRuns(data);
+  const ended = (data.completions ?? []).filter((c) => !hasEnded(c));
+  const unread = ended.filter((c) => c.unread);
   // A workflow speaks for its agents, also after the owner dismissed it. What they do
   // later is other work. It does not know what an agent asks the owner to read.
   const told = (agent: Agent) =>
@@ -857,7 +885,16 @@ export function queue(page: Snapshot, overview = page) {
         : !dismissed;
     });
   for (const agent of data.agents.filter(
-    (a) => needsOwner(a) && !told(a) && !speaksFor(a, data.designs),
+    (a) =>
+      needsOwner(a) &&
+      !told(a) &&
+      !speaksFor(a, data.designs) &&
+      // The result of an older release has its own item.
+      !unread.some((c) =>
+        data.assignments?.some(
+          (x) => x.requestId === c.id && x.agentId === a.id,
+        ),
+      ),
   ))
     items.push({
       entry: agentEntry(agent),
@@ -872,6 +909,11 @@ export function queue(page: Snapshot, overview = page) {
   for (const design of reviews) {
     const { tone, label } = designLabel(design.state, design.opinion);
     items.push({ entry: designEntry(design), tone, reason: label });
+  }
+  for (const result of ended) {
+    const { label, needsYou, tone } = describeCompletion(result);
+    if (needsYou)
+      items.push({ entry: resultEntry(result), tone, reason: label });
   }
   for (const run of urgent) {
     const { tone, label } = runLabel(run);

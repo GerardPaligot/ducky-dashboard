@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { botsOf } from "../shared/bots.ts";
 import { tailOf } from "../shared/blocked.ts";
 import { leadJob, talkOf } from "../shared/chat.ts";
+import { completionOf, describeCompletion } from "../shared/completions.ts";
 import { linksTask, repositoryOf, taskIds } from "../shared/links.ts";
 import { limitsOf } from "../shared/limits.ts";
 import { conditionLabel } from "../shared/plans.ts";
@@ -210,6 +211,8 @@ export function describe(
   });
   const taskOf = (task: Task) => {
     const run = runs.find((r) => r.taskId === task.id && !r.dismissed);
+    const ended = completionOf(data.completions, task.id);
+    const result = ended && describeCompletion(ended);
     return {
       ...{ id: task.id, title: task.title, url: task.url, due: task.due },
       ...{ completed: task.completed, openSubtasks: task.openSubtasks },
@@ -220,6 +223,8 @@ export function describe(
       blocking: task.relations && related(task.relations.blocking),
       workflow:
         run && [runLabel(run).label, runLabel(run).detail].filter(Boolean),
+      // Its agent ended without a pull request, and it is not completed.
+      result: result && [result.label, result.reason].filter(Boolean),
     };
   };
   const open =

@@ -66,23 +66,28 @@ export const talkPrompt = (
     .filter((line) => line !== undefined)
     .join("\n");
 
+export type TalkAsk = "check" | "look" | "result";
+
+const asking = {
+  check:
+    "The work on your task looks finished, and Ducky asks for its final check.",
+  look: "An agent of your task is blocked, and Ducky asks you to look at it.",
+  result:
+    "The agent of your task finished without a pull request, and Ducky asks you to check its result.",
+} satisfies Record<TalkAsk, string>;
+
 // What Ducky writes there later. `ask` has its own key and all the facts, because the
 // conversation can have lost what was said before.
 export const talkMessage = (
   id: string,
-  asks: "check" | "look",
+  asks: TalkAsk,
   ask: string,
   address: string,
   key: string,
 ) =>
   fillLead(
     [
-      heading(
-        id,
-        asks === "check"
-          ? "The work on your task looks finished, and Ducky asks for its final check."
-          : "An agent of your task is blocked, and Ducky asks you to look at it.",
-      ),
+      heading(id, asking[asks]),
       "Read everything again now, as if you never saw it. What you read, checked or answered before proves nothing, also when it was you.",
       "In this turn, only give the answer that is asked below. Ducky refuses every action, whatever the owner asked before. What is below counts for this turn only. After it, the rules of your first message count again.",
       `For what the owner asks later, the key of this conversation is still for \`${call}\`.`,

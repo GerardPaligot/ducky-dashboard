@@ -43,6 +43,7 @@ import { inBatches, type Late } from "./sources/cache.ts";
 import { Paused } from "./sources/gate.ts";
 import { explain } from "./sources/problems.ts";
 import { type Stores } from "./storage/index.ts";
+import { showCompletions } from "./completions.ts";
 import { type Talks } from "./talks.ts";
 
 // The repositories where the next step of a workflow or of a plan depends on GitHub.
@@ -513,7 +514,14 @@ export function createSnapshots(
         ),
       );
     talks.noteMerged(checked.pulls);
-    const agents = progress.apply({ ...result, agents: kept }, checked, runs);
+    const completions = showCompletions(
+      ...([stores, catalog, visible, result.tasks] as const),
+    );
+    const agents = progress.apply(
+      { ...result, completions, agents: kept },
+      checked,
+      runs,
+    );
     const overlaps = await showOverlaps(
       { ...result, agents },
       catalog,
@@ -541,7 +549,7 @@ export function createSnapshots(
             project.id,
             { ...listed, agents: rows, prs: lastKnown(listed.prs) },
             {
-              ...{ designs: shownDesigns, prs: result.prs },
+              ...{ completions, designs: shownDesigns, prs: result.prs },
               ...{ tasks: result.tasks, workflows: { runs, saved: [] } },
             },
           ),
@@ -581,6 +589,7 @@ export function createSnapshots(
       // Read last, so that a refresh after a change has them.
       chats: chats.shown(catalog, visible),
       talks: talks.shown(catalog, visible),
+      completions,
       designs: shownDesigns,
       roadmaps: showRoadmaps(visible),
       screenshots,

@@ -134,7 +134,7 @@ test("The key opens nothing but its check", async (t) => {
     );
     assert.equal(
       status,
-      /^\/api\/(blocked|fixes|lead|lesson|review|talk|talk\/answers\/:agent)$/.test(
+      /^\/api\/(blocked|end|fixes|judge|lead|lesson|review|talk|talk\/answers\/:agent)$/.test(
         path,
       )
         ? 401

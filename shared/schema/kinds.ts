@@ -82,7 +82,10 @@ export const kinds = [
     ...{ id: "chief", name: "Chief of Staff", picture: "duck" },
     task: [],
     pull: [],
-    own: ["project-lead", "task-lead", "final-checker", "block-checker"],
+    own: [
+      ...["project-lead", "task-lead", "final-checker", "block-checker"],
+      "result-checker",
+    ],
   },
 ] as const satisfies Kind[];
 

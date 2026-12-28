@@ -31,6 +31,7 @@ import {
 } from "../shared/services.ts";
 import { trackerNames, trackerOf } from "../shared/tasks.ts";
 import { launch, type Planning } from "./launch.ts";
+import { endOf } from "./completions.ts";
 import { type Agents } from "./agents.ts";
 import { findLinked, hiddenIn, seenBy } from "./linked.ts";
 import { toolNames, uncheckedGitHub } from "./messages.ts";
@@ -49,6 +50,7 @@ import { atMost } from "./sources/cache.ts";
 import { IssueProblem } from "./sources/github-issues.ts";
 import { createStarts, type Start, type StepCondition } from "./starts.ts";
 import { type Bots } from "./storage/bots.ts";
+import { type Completions } from "./storage/completions.ts";
 import { type Designs } from "./storage/designs.ts";
 import { type Plans } from "./storage/plans.ts";
 import { type Roadmaps } from "./storage/roadmaps.ts";
@@ -132,6 +134,8 @@ export function createPlanner(
     catalog: Catalog,
   ) => Promise<Snapshot>,
   fillReview: (requestId: string, prompt: string, runId: string) => string,
+  fillEnd: NonNullable<Planning["fillEnd"]>,
+  completions: Completions,
 ) {
   const { git } = services;
   const starts = createStarts({ plans, roadmaps });
@@ -199,7 +203,7 @@ export function createPlanner(
       directory,
       projectSnapshot,
       value,
-      { ...how, fillReview },
+      { ...how, fillReview, fillEnd },
     );
 
   async function readTask(id: string, repository: string, catalog: Catalog) {
@@ -300,7 +304,21 @@ export function createPlanner(
           ),
           title,
         );
-      if (completed) return answer({ kind: "ready" }, title);
+      if (completed) {
+        // It can have ended with a question, or without what its task asked for.
+        const launch = projects
+          .allAssignments()
+          .find((a) => a.agentId === agent.id && !a.existingAgentId);
+        const ending =
+          launch && endOf({ completions, projects }, launch.requestId);
+        if (ending?.kind === "needsYou")
+          return answer(
+            wait("The agent it waits for did not finish. It needs you."),
+            title,
+          );
+        if (ending?.kind === "open") return answer(wait(), title);
+        return answer({ kind: "ready" }, title);
+      }
       return answer(
         Date.now() - Date.parse(updatedAt) < settling
           ? wait()

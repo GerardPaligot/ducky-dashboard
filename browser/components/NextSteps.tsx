@@ -28,6 +28,7 @@ import {
   workflowOf,
 } from "../../shared/workflows.ts";
 import { approvedBlank } from "../../shared/architecture.ts";
+import { endBlanks } from "../../shared/completions.ts";
 import { fileBlank, opinionBlank } from "../../shared/designs.ts";
 import { checkBlanks, sendBacks } from "../../shared/final.ts";
 import { worktreeBlank } from "../../shared/launch.ts";
@@ -356,6 +357,7 @@ const filled: Record<string, string> = {
   [checkBlanks.missing]: "what the final check or you found missing",
   [checkBlanks.address]: "the address of Ducky",
   [checkBlanks.key]: "the key of this check",
+  [endBlanks.key]: "the key of this task",
   [localBlanks.key]: "the key of this review",
   [localBlanks.fixKey]: "the key of these findings",
   [localBlanks.commit]: "the commit of the work",

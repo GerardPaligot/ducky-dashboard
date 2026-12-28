@@ -7,7 +7,7 @@ import {
   task,
   type LeadWorld,
 } from "./roadmaps.fixture.ts";
-import { uuid } from "./workflows.fixture.ts";
+import { uuid, unfilled } from "./workflows.fixture.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { pausedNote } from "../shared/plans.ts";
@@ -169,7 +169,10 @@ test("The prompt that starts is the one that the owner could read", async (t) =>
   const { body } = await l.w.get(`roadmaps/${id}/prompts`);
   assert.equal((await l.approve()).status, 200);
   await l.look();
-  assert.equal(l.w.state.started[0].prompt, body.steps[0].prompts[0].prompt);
+  assert.equal(
+    unfilled(l.w.state.started[0].prompt),
+    body.steps[0].prompts[0].prompt,
+  );
 });
 
 test("The owner changes a plan without the conversation", async (t) => {
@@ -333,7 +336,7 @@ test("A plan runs in its order, up to the last merge", async (t) => {
     step(4, { after: after("step-3") }),
   ]);
   assert.equal(await l.states(), "1 working, 2 working, 3 waiting, 4 waiting");
-  await l.write(2);
+  await l.say(2, { answer: "finished", result: "Nothing has to change." });
   await l.look();
   assert.equal((await l.step(3)).state.kind, "waiting");
   // This pull request did not exist at the approval.
@@ -431,6 +434,60 @@ test("An agent that opens no pull request holds the step that waits for its merg
   l.merge(pull);
   await l.look();
   assert.equal(await l.states(), "1 done, 2 working");
+});
+
+test("A step whose agent asks the owner holds the one that waits for its end", async (t) => {
+  const l = await leadWorld(t);
+  await l.run([step(1), step(2, { after: after(["step-1", "finished"]) })]);
+  await l.say(1, {
+    ...{ answer: "ask", because: "scope", question: "Do the old tabs count?" },
+    recommend: "Yes, they do.",
+  });
+  l.w.pass(10);
+  await l.look();
+  assert.equal(await reasonOf(l, 1), "Do the old tabs count?");
+  assert.equal(await l.states(), "1 held, 2 waiting");
+  const [ended] = (await l.w.read()).completions!;
+  // Who proposes the next plan knows it.
+  const { tasks } = (await l.ask("GET")).body;
+  assert.deepEqual(
+    tasks.find((t: { id: string }) => t.id === ended.taskId).result,
+    ["Needs your answer", "Do the old tabs count?"],
+  );
+  await l.ok("completions", {
+    ...{ type: "send", id: ended.id, at: ended.events.at(-1)!.at },
+    text: "Yes.",
+  });
+  await l.look();
+  assert.equal(await l.states(), "1 working, 2 waiting");
+  await l.say(1, { answer: "finished", result: "Nothing has to change." });
+  await l.look();
+  // Its task is still open.
+  assert.equal(await l.states(), "1 done, 2 working");
+});
+
+test("A step is done once Ducky knows that its agent left no work", async (t) => {
+  const l = await leadWorld(t);
+  await l.run([step(1), step(2, { after: after(["step-1", "finished"]) })]);
+  const { services } = l.w;
+  const { git } = services;
+  services.git = { ...git, worktrees: () => Promise.reject(Error("private")) };
+  await l.say(1, { answer: "finished", result: "Nothing has to change." });
+  await l.look();
+  assert.match(await l.states(), /2 waiting$/);
+  services.git = git;
+  await l.look();
+  assert.equal(await l.states(), "1 done, 2 working");
+});
+
+test("An agent that only stops did not finish its step", async (t) => {
+  const l = await leadWorld(t);
+  await l.run([step(1), step(2, { after: after(["step-1", "finished"]) })]);
+  await l.write(1);
+  l.w.pass(10);
+  await l.look();
+  assert.match((await reasonOf(l, 1))!, /did not say that it finished/);
+  assert.equal(await l.states(), "1 held, 2 waiting");
 });
 
 test("A stop starts nothing new, and the agents at work go on", async (t) => {

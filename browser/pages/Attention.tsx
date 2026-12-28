@@ -3,6 +3,7 @@ import {
   ChevronRight,
   CircleDashed,
   CircleX,
+  ClipboardCheck,
   Clock,
   DraftingCompass,
   GitBranch,
@@ -29,6 +30,7 @@ import {
   key,
   label,
   prEntry,
+  resultEntry,
   projectFor,
   lessonNeed,
   roadmapNeed,
@@ -40,6 +42,7 @@ import {
   type QueueItem,
 } from "../lib/work.ts";
 import { activityLabels } from "../../shared/attention.ts";
+import { describeCompletion, isOver } from "../../shared/completions.ts";
 import { designLabel, isOpen } from "../../shared/designs.ts";
 import { toTryOf } from "../../shared/final.ts";
 import { redOf } from "../../shared/health.ts";
@@ -81,11 +84,13 @@ function Subtitle({ entry, data }: { entry: Entry; data: Snapshot }) {
         ? (toTryOf(entry.value) ?? runLabel(entry.value).detail)
         : entry.kind === "Design"
           ? designLabel(entry.value.state, entry.value.opinion).detail
-          : entry.kind === "Branch"
-            ? sinceText(entry.value)
-            : entry.kind === "Lesson"
-              ? lessonNeed(entry.value)?.detail
-              : entry.kind === "Roadmap" && roadmapNeed(entry.value)?.detail;
+          : entry.kind === "Result"
+            ? describeCompletion(entry.value).reason
+            : entry.kind === "Branch"
+              ? sinceText(entry.value)
+              : entry.kind === "Lesson"
+                ? lessonNeed(entry.value)?.detail
+                : entry.kind === "Roadmap" && roadmapNeed(entry.value)?.detail;
   return detail ? <span className="agent-tasks">{detail}</span> : null;
 }
 
@@ -113,13 +118,15 @@ export function Attention({
                   ? Workflow
                   : entry.kind === "Design"
                     ? DraftingCompass
-                    : entry.kind === "Roadmap"
-                      ? ListOrdered
-                      : entry.kind === "Lesson"
-                        ? GraduationCap
-                        : entry.kind === "Branch"
-                          ? GitBranch
-                          : GitPullRequest;
+                    : entry.kind === "Result"
+                      ? ClipboardCheck
+                      : entry.kind === "Roadmap"
+                        ? ListOrdered
+                        : entry.kind === "Lesson"
+                          ? GraduationCap
+                          : entry.kind === "Branch"
+                            ? GitBranch
+                            : GitPullRequest;
       return (
         <div className="session" key={key(entry)}>
           <button className="row attention" onClick={() => open(entry)}>
@@ -155,6 +162,7 @@ function cardLabel(entry: Entry, data: Snapshot) {
   if (
     entry.kind === "Workflow" ||
     entry.kind === "Design" ||
+    entry.kind === "Result" ||
     entry.kind === "Roadmap" ||
     entry.kind === "Lesson"
   )
@@ -216,13 +224,21 @@ export function Board({
       });
     }
   }
-  const running = data.agents
+  const running: QueueItem[] = data.agents
     .filter((agent) => progressOf(agent).kind === "working")
     .map((agent) => ({
       entry: agentEntry(agent),
       tone: progressTone(agent),
       reason: progressLabel(agent),
     }));
+  // Its agent is there while it works again.
+  for (const result of data.completions ?? []) {
+    const { label, needsYou, tone } = describeCompletion(result);
+    if (needsYou || isOver(result) || label === "Working") continue;
+    (label === "Kept open" ? waiting : running).push({
+      ...{ entry: resultEntry(result), tone, reason: label },
+    });
+  }
   const lanes: [string, QueueItem[]][] = [
     ["Needs you", attention],
     ["Working", running],

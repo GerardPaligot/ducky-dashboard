@@ -1,81 +1,118 @@
 import { useState } from "react";
 import { askingBlock } from "../../shared/blocked.ts";
+import { isOver } from "../../shared/completions.ts";
 import { lastCheck } from "../../shared/final.ts";
+import { type ShownCompletion } from "../../shared/schema/completions.ts";
 import { type ShownRun } from "../../shared/schema/workflows.ts";
 import { finalAnswer } from "../../shared/workflows.ts";
 import { stored } from "./connection.ts";
 import { type Now } from "./stage.ts";
 
 // What the owner wrote for one question, until it is sent. `check` is the final check or
-// the blocked agent that asks, and `events` how many it had then.
+// the blocked agent that asks, or the field of a result, and `events` how many it had then.
 export type Draft = { check: string; events: number; text: string };
 
 type Question = Omit<Draft, "text">;
 
-// What the card of a workflow has a field for.
-export function questionOf(run: ShownRun): Question | undefined {
-  const block = askingBlock(run)?.block;
-  if (block) return { check: block.id, events: block.events.length };
-  const last = finalAnswer(run) && !run.dismissed ? lastCheck(run) : undefined;
-  return last && { check: last.requestId, events: last.events.length };
+// The fields of a result: the comment on its task, and what its agent has to do. Its card
+// shows one at a time.
+export type ResultField = "comment" | "send";
+
+// What has a field for the owner.
+export type Asker = ShownRun | ShownCompletion;
+
+const isRun = (asker: Asker): asker is ShownRun => "steps" in asker;
+
+export const askerOf = (now: Now): Asker | undefined =>
+  now.kind === "run"
+    ? now.run
+    : now.kind === "result"
+      ? now.completion
+      : undefined;
+
+// What the card has a field for. A workflow asks one question at a time.
+export function questionsOf(asker: Asker): Question[] {
+  if (!isRun(asker))
+    return isOver(asker)
+      ? []
+      : (["comment", "send"] satisfies ResultField[]).map((check) => ({
+          ...{ check, events: asker.events.length },
+        }));
+  const block = askingBlock(asker)?.block;
+  if (block) return [{ check: block.id, events: block.events.length }];
+  const last =
+    finalAnswer(asker) && !asker.dismissed ? lastCheck(asker) : undefined;
+  return last ? [{ check: last.requestId, events: last.events.length }] : [];
 }
 
-const isFor = (draft: Draft, question?: Question) =>
-  draft.check === question?.check && draft.events === question.events;
+const isFor = (draft: Draft, question: Question) =>
+  draft.check === question.check && draft.events === question.events;
 
-const wasSent = ({ blocks = [], checks = [] }: ShownRun, draft: Draft) => {
-  const events =
-    checks.find((c) => c.requestId === draft.check)?.events ??
-    blocks.find((b) => b.id === draft.check)?.events ??
-    [];
+const asks = (draft: Draft, asker?: Asker) =>
+  !!asker && questionsOf(asker).some((q) => isFor(draft, q));
+
+function wasSent(asker: Asker, draft: Draft) {
+  const text = draft.text.trim();
+  const events = isRun(asker)
+    ? (asker.checks?.find((c) => c.requestId === draft.check)?.events ??
+      asker.blocks?.find((b) => b.id === draft.check)?.events ??
+      [])
+    : asker.events;
   return events
     .slice(draft.events)
-    .some((e) => "text" in e && e.text === draft.text.trim());
-};
+    .some(
+      (e) =>
+        ("text" in e && e.text === text) ||
+        ("comment" in e && e.kind === "approved" && e.comment.trim() === text),
+    );
+}
 
-const nameOf = (runId: string) => stored("answers." + runId);
+// A result has the ID of the launch that a workflow can have too.
+const idOf = (asker: Asker) => (isRun(asker) ? "" : "result.") + asker.id;
+
+const nameOf = (id: string) => stored("answers." + id);
 
 // This tab of the browser keeps what the owner wrote, and never puts it in the field of
 // another question.
 export function useDrafts() {
   const [written, setWritten] = useState<Record<string, Draft[]>>({});
-  const all = ({ id }: ShownRun): Draft[] =>
-    written[id] ?? JSON.parse(sessionStorage.getItem(nameOf(id)) ?? "[]");
-  const unsent = (run: ShownRun) =>
-    all(run).filter((d) => d.text.trim() && !wasSent(run, d));
-  function keep(run: ShownRun, drafts: Draft[]) {
-    setWritten((old) => ({ ...old, [run.id]: drafts }));
+  const all = (asker: Asker): Draft[] =>
+    written[idOf(asker)] ??
+    JSON.parse(sessionStorage.getItem(nameOf(idOf(asker))) ?? "[]");
+  const unsent = (asker: Asker) =>
+    all(asker).filter((d) => d.text.trim() && !wasSent(asker, d));
+  function keep(asker: Asker, drafts: Draft[]) {
+    setWritten((old) => ({ ...old, [idOf(asker)]: drafts }));
     sessionStorage.setItem(
-      nameOf(run.id),
-      JSON.stringify(drafts.filter((d) => d.text.trim() && !wasSent(run, d))),
+      nameOf(idOf(asker)),
+      JSON.stringify(drafts.filter((d) => d.text.trim() && !wasSent(asker, d))),
     );
   }
+  const question = (asker: Asker, field?: ResultField) =>
+    questionsOf(asker).find((q) => !field || q.check === field);
   return {
     // Undefined as long as the field has what Ducky put there.
-    of: (run: ShownRun) =>
-      all(run).find((d) => isFor(d, questionOf(run)))?.text,
-    write(run: ShownRun, text?: string) {
-      const question = questionOf(run);
-      if (!question) return;
-      keep(run, [
-        ...all(run).filter((d) => !isFor(d, question)),
-        ...(text === undefined ? [] : [{ ...question, text }]),
+    of(asker: Asker, field?: ResultField) {
+      const asked = question(asker, field);
+      return asked && all(asker).find((d) => isFor(d, asked))?.text;
+    },
+    write(asker: Asker, text?: string, field?: ResultField) {
+      const asked = question(asker, field);
+      if (!asked) return;
+      keep(asker, [
+        ...all(asker).filter((d) => !isFor(d, asked)),
+        ...(text === undefined ? [] : [{ ...asked, text }]),
       ]);
     },
     // The texts for a question that no card has any more.
-    left: (run: ShownRun, now: Now) =>
-      unsent(run).filter(
-        (d) =>
-          !isFor(d, questionOf(run)) &&
-          !(now.kind === "run" && isFor(d, questionOf(now.run))),
-      ),
-    remove: (run: ShownRun, draft: Draft) =>
+    left: (asker: Asker, now: Now) =>
+      unsent(asker).filter((d) => !asks(d, asker) && !asks(d, askerOf(now))),
+    remove: (asker: Asker, draft: Draft) =>
       keep(
-        run,
-        all(run).filter((d) => !isFor(d, draft)),
+        asker,
+        all(asker).filter((d) => !isFor(d, draft)),
       ),
-    isUnsent: (run: ShownRun) =>
-      unsent(run).some((d) => isFor(d, questionOf(run))),
+    isUnsent: (asker: Asker) => unsent(asker).some((d) => asks(d, asker)),
   };
 }
 

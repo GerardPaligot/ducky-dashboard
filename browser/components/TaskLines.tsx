@@ -41,6 +41,7 @@ import { MergeButton } from "./Merge.tsx";
 import { Overlaps } from "./Overlaps.tsx";
 import { FinishedAgents, Progress, ProgressNote } from "./Progress.tsx";
 import { Publish } from "./Publish.tsx";
+import { ResultHistory } from "./ResultCard.tsx";
 import { type PartProps } from "./RunCard.tsx";
 import { Screenshots } from "./Screenshots.tsx";
 import { usePullStart } from "./TaskCard.tsx";
@@ -138,15 +139,26 @@ export function TaskLine({
   );
 }
 
-function DecisionsLine({ drafts, stage, subject: { run, talk } }: Props) {
+function DecisionsLine({
+  drafts,
+  stage,
+  subject: { completion, run, talk },
+}: Props) {
   return (
     <>
+      {[run, completion].map(
+        (asker) =>
+          asker && (
+            <Unsent
+              key={asker === run ? "run" : "result"}
+              drafts={drafts.left(asker, stage.now)}
+              remove={(draft) => drafts.remove(asker, draft)}
+            />
+          ),
+      )}
+      {completion && <ResultHistory completion={completion} />}
       {run && (
         <>
-          <Unsent
-            drafts={drafts.left(run, stage.now)}
-            remove={(draft) => drafts.remove(run, draft)}
-          />
           {run.checks && <FinalChecks checks={run.checks} />}
           <BlockedAgents run={run} />
         </>
