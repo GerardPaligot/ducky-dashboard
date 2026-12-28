@@ -30,7 +30,7 @@ const project = (
 type Project = ReturnType<typeof project>;
 
 const ofAsana = (args: string[]) => {
-  if (args[0] === "workspaces") return { data: [{ gid: "1" }] };
+  if (args[0] === "workspaces") return { data: [{ gid: "1", name: "App" }] };
   if (args[0] === "users") return { data: { gid: "9" } };
   if (args[0] === "projects")
     return { data: { gid: "7", name: "App", workspace: { gid: "1" } } };
@@ -206,6 +206,101 @@ test("A pause keeps the last answers for the next start of Ducky", async (t) => 
     after!.issues.map((i) => i.id),
     before.issues.map((i) => i.id),
   );
+});
+
+test("A paused list of Asana asks nothing while another list is read", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.UTC(2026, 0, 1, 10) });
+  const answers = hub();
+  for (const name of ["example/app", "example/other"]) answers.add(name, 0, 0);
+  const asked: string[] = [];
+  const row = (gid: string, list: string, more: object = {}) => ({
+    ...{ gid, name: "Task " + gid, completed: false },
+    permalink_url: "https://app.asana.com/0/1/" + gid,
+    ...{ projects: [{ gid: list, name: "App" }], workspace: { gid: "1" } },
+    ...{ assignee: { gid: "9" }, dependencies: [], dependents: [], ...more },
+  });
+  const flag = (args: string[], name: string) =>
+    args.includes(name) ? args[args.indexOf(name) + 1] : undefined;
+  const sources = sourcesOf(async (command, args) => {
+    if (command === "gh") return answers.run(command, args);
+    const task = flag(args, "--task");
+    const list = flag(args, "--project");
+    asked.push(task ?? list ?? args[0]);
+    if (args[0] === "projects")
+      return { data: { gid: list, name: "App", workspace: { gid: "1" } } };
+    if (args[0] !== "tasks") return ofAsana(args);
+    if (task) return { data: row(task, "6") };
+    return {
+      data: [
+        list === "7"
+          ? // It waits for a task of another list.
+            row("71", "7", { dependencies: [{ gid: "99" }] })
+          : row("81", "8", { dependencies: [{ gid: "98" }] }),
+      ],
+    };
+  });
+  const other: TaskSource = { ...asana, id: "8" };
+  const projects = (pause: { pausedAt?: string }) => [
+    project("example/app", asana, { tasks: { source: asana, ...pause } }),
+    project("example/other", other),
+  ];
+  const read = async (pause: { pausedAt?: string }) => {
+    const all = projects(pause);
+    sources.gate.follow(all);
+    const resting = new Set(pause.pausedAt ? ["72"] : []);
+    const { tasks } = await sources.readSources(
+      ["72"],
+      undefined,
+      all,
+      resting,
+    );
+    await sources.arrived();
+    return tasks;
+  };
+  const before = await read({});
+  assert.deepEqual(before.map(({ id }) => id).sort(), ["71", "72", "81"]);
+  asked.length = 0;
+  t.mock.timers.tick(600 * 60_000);
+  assert.deepEqual(await read({ pausedAt }), before);
+  // The page of the paused project, and what else asks about its tasks.
+  const page = await sources.readProjectSources(
+    asana,
+    "example/app",
+    ["72"],
+    undefined,
+    true,
+  );
+  await sources.arrived();
+  assert.deepEqual(page.errors, {});
+  assert.equal(page.tasks[0].relations!.blockedBy.tasks[0].id, "99");
+  await assert.rejects(sources.readTaskState("71", true), /paused/);
+  await assert.rejects(sources.readTaskDetail("71"), /paused/);
+  assert.ok(asked.includes("8") && asked.includes("98"));
+  assert.deepEqual(
+    asked.filter((id) => ["7", "71", "72", "99"].includes(id)),
+    [],
+  );
+});
+
+test("An answer of another version of Ducky is read again", async (t) => {
+  const w = world(t);
+  const uses = (pause: { pausedAt?: string }) => [
+    project("example/app", asana, {
+      tasks: { source: asana, ...pause },
+      crashes: { app, ...pause },
+    }),
+  ];
+  await w.read(uses({}));
+  const kept = w.sources.pausedAnswers(uses({ pausedAt }));
+  t.mock.timers.reset();
+  const next = world(t);
+  next.sources.restoreAnswers(
+    kept.map((answer) => ({ ...answer, value: { rows: [{ gid: 42 }] } })),
+  );
+  const paused = await next.read(uses({ pausedAt }));
+  assert.deepEqual([paused.tasks, paused.issues], [[], []]);
+  const { asana: tasks, uv } = await next.starts(() => next.read(uses({})));
+  assert.ok(tasks && uv);
 });
 
 test("Each project says its own problem, and the other ones go on", async (t) => {

@@ -31,7 +31,8 @@ const servicesOf = ({ map, dialog, page, button }) => ({
 
 // The column, a pause, and what the menu shows.
 const column = proveDemo(async (demo) => {
-  const { page, map, nav, button, shot, wide, narrow, fits, tabs } = demo;
+  const { page, map, nav, dialog, button, shot } = demo;
+  const { wide, narrow, fits, tabs } = demo;
   const { part, openProject } = servicesOf(demo);
   const row = (name) => part.getByRole("listitem").filter({ hasText: name });
   await openProject("Browser");
@@ -57,8 +58,27 @@ const column = proveDemo(async (demo) => {
   await part.getByRole("button", { name: "Pause code" }).click();
   await row("Code").getByText("Workflows, planned agents").waitFor();
   await shot("paused-dark");
+  // Nothing of this project is merged meanwhile.
+  await tabs.getByText("Pull requests").click();
+  await button("Merge android #8426").click();
+  await dialog
+    .getByRole("alert")
+    .getByText(/^Code is paused in this project\..*Nothing was merged\.$/)
+    .waitFor();
+  await shot("merge-paused-dark");
+  await button("Cancel").click();
+  await tabs.getByText("Crashes").click();
   await part.getByRole("button", { name: "Turn on code" }).click();
   await part.getByRole("button", { name: "Pause code" }).waitFor();
+
+  // An agent starts on a crash from here too.
+  await map.getByText("WebView.onTouchEvent").click();
+  await button("Investigate with dstack").click();
+  await dialog.getByText("Browser · Play Console").waitFor();
+  await shot("investigate-dark");
+  await button("Cancel").click();
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
 
   // One line on a phone, above the tabs.
   await narrow();
@@ -218,4 +238,70 @@ const problem = prove(async (tools) => {
   await button("Projects").click();
 });
 
-await Promise.all([column, form, problem]);
+// The tasks of a project whose workspace is gone keep their app, and the search of Asana
+// says why it fails.
+const relink = prove(async (tools) => {
+  const { page, base, dialog, button, shot } = tools;
+  const line = (name) => dialog.getByRole("group", { name, exact: true });
+  const root = "/work/app";
+  const sent = [];
+  let works = false;
+  const reason = "Asana does not accept the sign-in of this Mac.";
+  await page.route("**/api/**", (route) => {
+    const request = route.request();
+    const { pathname } = new URL(request.url());
+    const answer = (json, status = 200) => route.fulfill({ json, status });
+    if (request.method() === "POST") {
+      sent.push(request.postDataJSON());
+      return answer({ error: "Proof" }, 409);
+    }
+    if (pathname === "/api/asana-projects")
+      return works
+        ? answer({ projects: [{ id: "7", name: "App", asanaKind: "project" }] })
+        : answer({ error: reason }, 502);
+    if (pathname === "/api/folders")
+      return answer({
+        ...{ id: "/work", name: "~/work" },
+        folders: [{ id: root, name: "app", git: true, added: true }],
+      });
+    if (pathname === "/api/folder")
+      return answer({
+        ...{ id: root, name: "app", repository: "example/app", added: true },
+        tools: ["paseo", "orca"].map((id) => ({ id, known: true })),
+        workspaces: [{ id: root, name: "Main" }],
+        links: [
+          {
+            ...{ name: "App", workspaceId: "/work/gone", workspaceName: "Old" },
+            tasks: { tracker: "asana", kind: "project", id: "7" },
+            ...{ gone: true, app: "com.example.app" },
+          },
+        ],
+      });
+    return answer({
+      ...{ agents: [], prs: [], issues: [], tasks: [], projects: [] },
+      ...{ sources: [], errors: {}, csrf: "proof" },
+    });
+  });
+  await page.goto(base);
+  await button("Add project").click();
+  await dialog.getByRole("button", { name: /^app Git repository/ }).click();
+  await dialog.getByLabel("Asana", { exact: true }).check();
+  await dialog.getByRole("alert").getByText(reason).waitFor();
+  await shot("asana-problem-dark");
+  works = true;
+  await button("Retry").click();
+  await dialog.getByRole("button", { name: /^App Project/ }).click();
+  await line("Crashes").getByText("com.example.app").waitFor();
+  await shot("relink-dark");
+  await button("Add").click();
+  await dialog.getByText("Proof").waitFor();
+  assert.equal(sent[0].app, "com.example.app");
+  // The owner can still choose no app.
+  await button("Change crashes").click();
+  await line("Crashes").getByLabel("None").check();
+  await button("Add").click();
+  await page.waitForTimeout(300);
+  assert.equal(sent[1].app, undefined);
+});
+
+await Promise.all([column, form, problem, relink]);

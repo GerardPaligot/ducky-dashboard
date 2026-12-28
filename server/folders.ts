@@ -15,8 +15,10 @@ import {
   readOrigin,
   repositoryIn,
   real,
+  sourceRef,
   type Catalog,
   type Orchestrator,
+  type Source,
 } from "./orchestrators/index.ts";
 import { Refusal } from "./refusal.ts";
 import { type Projects } from "./services.ts";
@@ -214,6 +216,7 @@ export async function checkFolder(
         workspaceId: p.workspaceId,
         workspaceName: p.workspaceName,
         gone: !catalog.errors.length && isGone(p, repository, workspaces),
+        app: p.services.crashes?.app,
       })),
   };
 }
@@ -255,4 +258,27 @@ export async function register(
     );
   }
   return { catalog, source };
+}
+
+// Opens the main checkout in a tool that has the project and does not list it.
+export async function openMain(
+  orchestrators: Orchestrator[],
+  source: Source,
+  directory: () => Promise<Catalog>,
+) {
+  const root = source.project.id;
+  for (const tool of orchestrators) {
+    const ref = sourceRef(source, tool.id);
+    if (!ref || !tool.openCheckout) continue;
+    const opened = await tool.openCheckout(ref).catch(() => undefined);
+    // It can open the workspace and still fail to answer.
+    if (opened) return opened;
+    const later = await directory();
+    if (later.workspaces.get(root)?.handles[tool.id])
+      return workspacesOf(later, root).find((w) => w.id === root)!;
+  }
+  throw new Refusal(
+    502,
+    `${toolNames(source.project.orchestrators)} has the project, but does not list its main checkout yet. Nothing is saved. Try again.`,
+  );
 }

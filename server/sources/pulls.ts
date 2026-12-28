@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { longLived } from "../../shared/links.ts";
-import { type CI, type PR } from "../../shared/schema/pulls.ts";
+import { pr, type CI, type PR } from "../../shared/schema/pulls.ts";
 import { gathered } from "./cache.ts";
 import {
   graphql,
@@ -349,12 +349,14 @@ function toPR(
   };
 }
 
-export type Open = {
-  pr: PR & { taskIds: string[] };
-  author?: string;
+export const openPull = z.object({
+  pr: pr.extend({ taskIds: z.array(z.string()) }),
+  author: z.string().optional(),
   // This account opened it.
-  authored: boolean;
-};
+  authored: z.boolean(),
+});
+
+export type Open = z.infer<typeof openPull>;
 
 // What the lists of issues and the health of the default branch depend on. When a part
 // stays the same, they do too.

@@ -181,6 +181,28 @@ test("A workflow waits while its code is paused, and then goes on by itself", as
   assert.equal(await w.at(), "ready");
 });
 
+test("A workflow waits at its next review while its tasks are paused", async (t) => {
+  const w = await world(t, automatic);
+  const request = await w.launch();
+  w.write(request);
+  await w.observe();
+  await pause(w, "tasks", true);
+  // Its author goes on, and the pull request opens.
+  w.openPull(request);
+  w.end(w.agent(request.requestId));
+  await w.observe();
+  const started = w.state.started.length;
+  // Longer than a workflow can last.
+  w.pass(20 * 24 * 60);
+  await w.observe();
+  assert.equal(w.state.started.length, started);
+  assert.equal(await w.at(), "waiting review");
+  assert.match(await noteOf(w), /Tasks are paused in this project/);
+  await pause(w, "tasks", false);
+  await w.observe();
+  assert.equal(w.state.started.length, started + 1);
+});
+
 test("A pause is not a limit that a workflow went over", async (t) => {
   const w = await world(t, automatic);
   const request = await w.launch();
@@ -238,6 +260,78 @@ test("A project without a tool does not hear that this tool is silent", async (t
     problems(other.id).map((s) => s.id),
     ["orca"],
   );
+});
+
+test("A silent tool leaves a project that has no agent there", async (t) => {
+  const w = await world(t);
+  const other = await w.addProject();
+  await w.read();
+  w.state.down = ["orca"];
+  await saved(w, { tools: ["paseo"] });
+  await w.observe();
+  const { projects } = await w.read();
+  const now = projects!.find((p) => p.id === w.project.id)!;
+  assert.equal(now.services.agents.leaving, undefined);
+  assert.deepEqual(
+    now.uses!.filter((s) => s.problem),
+    [],
+  );
+  // The other one still uses it.
+  assert.ok(
+    projects!
+      .find((p) => p.id === other.id)!
+      .uses!.some((s) => s.id === "orca" && s.problem),
+  );
+  await w.plan("earlier");
+  w.end("earlier");
+  await w.observe();
+  await w.observe();
+  assert.equal(w.state.started.length, 1);
+});
+
+test("A silent tool stays while the project has an agent there", async (t) => {
+  const w = await world(t, {}, "orca");
+  await w.launch({ ...w.approved(), workflow: undefined });
+  w.state.down = ["orca"];
+  await saved(w, { tools: ["paseo"] });
+  await w.observe();
+  const leaving = async () => (await projectOf(w)).services.agents.leaving;
+  assert.deepEqual(await leaving(), ["orca"]);
+  // Ducky does not know after a restart what the tool had, but it knows the launch.
+  await w.restart();
+  assert.deepEqual(await leaving(), ["orca"]);
+});
+
+test("An agent in a tool that the project does not use holds the message to its author", async (t) => {
+  const w = await world(t, automatic);
+  await saved(w, { tools: ["paseo"] });
+  const request = await w.launch();
+  w.write(request);
+  const [author] = w.state.agents;
+  w.state.agents.push({
+    ...{ ...author, id: "guest", launchId: undefined, status: "running" },
+    tool: "orca",
+  });
+  await w.observe();
+  assert.match(await noteOf(w), /Another agent is working in this worktree/);
+  assert.equal(w.state.sent.length, 0);
+  w.state.agents.pop();
+  await w.observe();
+  assert.equal(w.state.sent.length, 1);
+});
+
+test("The search of Asana says why it does not work", async (t) => {
+  const w = await world(t);
+  w.services.searchAsanaProjects = async () => {
+    throw Object.assign(Error("private"), {
+      stderr: "Asana API returned HTTP 401",
+    });
+  };
+  await w.restart();
+  const { status, body } = await w.get("asana-projects?q=app");
+  assert.equal(status, 502);
+  assert.match(body.error, /Asana/);
+  assert.doesNotMatch(body.error, /Internal|private/);
 });
 
 test("An agent about a crash starts in the project of the crash", async (t) => {

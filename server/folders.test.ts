@@ -318,6 +318,32 @@ describe("Adding a project", { concurrency: 5 }, () => {
     assert.deepEqual(crashes, { app: "com.example.fresh" });
   });
 
+  test("Another tool opens the main checkout before the only one that has it is removed", async (t) => {
+    const w = await world(t);
+    const { project } = (
+      await w.link("fresh", ["orca"], { app: "com.example.fresh" })
+    ).body;
+    const change = () =>
+      w.post("projects/services", {
+        ...{ projectId: project.id, tools: ["paseo"] },
+        ...{ tasks: project.tasks, app: "com.example.fresh" },
+      });
+    w.state.checkout = "refuses";
+    const refused = await change();
+    assert.equal(refused.status, 502);
+    assert.match(refused.body.error, /does not list its main checkout yet/);
+    assert.deepEqual(w.store.all()[0].services.agents.tools, ["orca"]);
+    w.state.checkout = "works";
+    assert.equal((await change()).status, 200);
+    assert.deepEqual(w.checkouts, [w.at("fresh")]);
+    const { projects, unavailable } = (await w.get("snapshot")).body;
+    assert.deepEqual(unavailable ?? [], []);
+    assert.equal(projects[0].outage, undefined);
+    // The form gets the app, for a link that is made again.
+    const { links } = (await w.check(w.at("fresh"))).body as FolderCheck;
+    assert.equal(links[0].app, "com.example.fresh");
+  });
+
   test("Paseo alone gets one workspace for the main checkout", async (t) => {
     const w = await world(t);
     assert.equal((await w.link("fresh", ["paseo"])).status, 200);

@@ -61,6 +61,8 @@ export function repositoryIn(args: string[]) {
 export function createGate() {
   // Undefined until the projects are known, and then everything can be read.
   let known: Map<string, boolean> | undefined;
+  // The lists of Asana, and whether each one is read.
+  let asanaLists: [string, boolean][] = [];
   let readsAsana = true;
   let readsGitHub = true;
   const nameOf = (role: Pausable, key: string) =>
@@ -93,10 +95,13 @@ export function createGate() {
           const name = nameOf(role, key);
           known.set(name, known.get(name) || !pausedAt);
         }
-      readsAsana = projects.some(
-        ({ services: { tasks } }) =>
-          tasks.source.tracker === "asana" && !tasks.pausedAt,
-      );
+      asanaLists = projects.flatMap(({ services: { code, tasks } }) => {
+        const { source } = tasks;
+        if (source.tracker !== "asana") return [];
+        const key = listKey({ repository: code.repository, tasks: source });
+        return [[key, !isPaused("tasks", key)]];
+      });
+      readsAsana = asanaLists.some(([, isRead]) => isRead);
       readsGitHub = projects.some(
         ({ services: { code, tasks } }) =>
           !code.pausedAt ||
@@ -105,7 +110,10 @@ export function createGate() {
     },
     isPaused,
     holdsIssue,
-    // Whether Asana can be asked for a task, whatever its list.
+    // The keys of the lists of Asana that are paused, or of the others.
+    asanaLists: (paused: boolean) =>
+      asanaLists.flatMap(([key, isRead]) => (isRead === paused ? [] : [key])),
+    // Whether Asana can be asked for anything.
     readsAsana: () => readsAsana,
     // Whether GitHub can be asked who the owner is.
     readsGitHub: () => readsGitHub,

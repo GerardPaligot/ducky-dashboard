@@ -115,8 +115,10 @@ export function AddProjectChoices({
   const usable = tools
     .filter((t) => own.includes(t.id) && !t.problem)
     .map((t) => t.id);
-  const [crashes, setCrashes] = useState<Crashes>();
   const linked = tasks && links.find((l) => sameSource(l.tasks, tasks));
+  // Until the owner chooses, tasks that are linked again keep their app.
+  const [reported, setReported] = useState<{ app: Crashes }>();
+  const crashes = reported ? reported.app : linked?.app;
   // Linking the same tasks again can use the place that they had.
   const mainFree = !links.some(
     (l) => l.workspaceId === folder.id && !(l === linked && l.gone),
@@ -373,7 +375,7 @@ export function AddProjectChoices({
               open={open.crashes}
               toggle={() => toggle("crashes")}
               onChange={(value) => {
-                setCrashes(value);
+                setReported({ app: value });
                 // It stays open once the ID is complete.
                 setOpened({ ...opened, crashes: true });
                 onChange();

@@ -54,7 +54,11 @@ import { type Agents } from "./agents.ts";
 import { launch, noDefaultBranch, readyAgents } from "./launch.ts";
 import { accessTo, findLinked, seenBy } from "./linked.ts";
 import { uncheckedGitHub, uncheckedTools } from "./messages.ts";
-import { defaultBranch, type Catalog } from "./orchestrators/index.ts";
+import {
+  defaultBranch,
+  type Catalog,
+  type Directory,
+} from "./orchestrators/index.ts";
 import { Refusal } from "./refusal.ts";
 import { readOthers } from "./others.ts";
 import { ok, refuse, type Answer } from "./route.ts";
@@ -254,7 +258,7 @@ export function createRoadmaps(
   stores: Stores,
   linkedAgents: Agents["linkedAgents"],
   turnOf: ReturnType<typeof createWorkflows>["turnOf"],
-  directory: () => Promise<Catalog>,
+  directory: Directory,
   projectSnapshot: (
     project: DuckyProject,
     catalog: Catalog,

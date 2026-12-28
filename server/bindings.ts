@@ -13,20 +13,18 @@ import { whyUnavailable } from "../shared/unavailable.ts";
 import {
   examine,
   isGone,
+  openMain,
   register,
   toolsFor,
   workspacesOf,
 } from "./folders.ts";
-import { notListed, toolNames, unknownProject } from "./messages.ts";
+import { notListed, unknownProject } from "./messages.ts";
 import {
   defaultBranch,
   sourceRef,
   type Catalog,
-  type Orchestrator,
-  type Source,
 } from "./orchestrators/index.ts";
 import { chosenFor } from "./project-services.ts";
-import { Refusal } from "./refusal.ts";
 import { ok, refuse } from "./route.ts";
 import { type Projects, type Services } from "./services.ts";
 
@@ -233,27 +231,4 @@ export async function bindProject(
   else projects.save(project);
   projects.enable(root);
   return ok({ project });
-}
-
-// Opens the main checkout in a tool that has the project and does not list it.
-async function openMain(
-  orchestrators: Orchestrator[],
-  source: Source,
-  directory: () => Promise<Catalog>,
-) {
-  const root = source.project.id;
-  for (const tool of orchestrators) {
-    const ref = sourceRef(source, tool.id);
-    if (!ref || !tool.openCheckout) continue;
-    const opened = await tool.openCheckout(ref).catch(() => undefined);
-    // It can open the workspace and still fail to answer.
-    if (opened) return opened;
-    const later = await directory();
-    if (later.workspaces.get(root)?.handles[tool.id])
-      return workspacesOf(later, root).find((w) => w.id === root)!;
-  }
-  throw new Refusal(
-    502,
-    `${toolNames(source.project.orchestrators)} has the project, but does not list its main checkout yet. Nothing is linked. Try again.`,
-  );
 }

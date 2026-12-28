@@ -48,6 +48,11 @@ type Issue = z.infer<typeof issue>;
 
 type Whole = z.infer<typeof whole>;
 
+export const issueAnswer = z.object({
+  rows: z.array(issue),
+  partial: z.boolean(),
+});
+
 const fields = Object.keys(issue.shape).join(",");
 
 export class IssueProblem extends Refusal {}

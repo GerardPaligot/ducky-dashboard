@@ -38,6 +38,7 @@ import {
   defaultBranch,
   fetchDefault,
   type Catalog,
+  type Directory,
 } from "./orchestrators/index.ts";
 import { needsOwner, withoutLeft } from "../shared/roadmaps.ts";
 import { readOthers, type Seen as Others } from "./others.ts";
@@ -122,7 +123,7 @@ export function createPlanner(
   designs: Designs,
   slots: Slots,
   linkedAgents: Agents["linkedAgents"],
-  directory: () => Promise<Catalog>,
+  directory: Directory,
   projectSnapshot: (
     project: DuckyProject,
     catalog: Catalog,

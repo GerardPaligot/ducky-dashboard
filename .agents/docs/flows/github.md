@@ -33,7 +33,7 @@ Every query asks for `rateLimit { cost }` and has a name. A query without a name
 
 In reserve, the weekly lessons and the results are not read either, and the page shows the last updates of Ducky that it knows.
 
-A project whose **Code** is [paused](services.md#a-pause) has no pace at all, because the gate refuses the read before it.
+A [pause](services.md#a-pause) changes no pace. When every project of a repository paused **Code**, the gate refuses the reads of its code before they start, and the last answers stay. The issues are the **Tasks** of a project, so they keep their pace.
 
 ## The limit
 

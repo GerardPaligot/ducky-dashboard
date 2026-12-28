@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { concerns } from "../shared/services.ts";
 import { type OrchestratorId } from "../shared/schema/tools.ts";
 import { type Agent } from "../shared/schema/agents.ts";
+import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { createAgents } from "./agents.ts";
 import { findBlock } from "./blocks.ts";
@@ -26,6 +27,7 @@ import {
   discover,
   keepInventories,
   type Catalog,
+  type Directory,
   type Orchestrator,
 } from "./orchestrators/index.ts";
 import { createMemory } from "./orchestrators/memory.ts";
@@ -96,8 +98,7 @@ export function createContext(
       projects.unattended().some((a) => !a.ended && a.orchestrator === tool)
     );
   };
-  // Also a tool where Ducky started an agent before. It can still have the worktree of that
-  // agent, and what the agent used.
+  // Also a tool where Ducky started an agent before. It can still have what the agent used.
   const wasUsed = (tool: OrchestratorId) =>
     isUsed(tool) ||
     projects
@@ -149,21 +150,43 @@ export function createContext(
       ),
     );
   };
+  // What each tool listed when it last answered, and when.
+  const lastSeen = new Map<
+    OrchestratorId,
+    { at: number; agents: Catalog["agents"] }
+  >();
+  // Whether something of the project is not finished in this tool. Of a silent one, Ducky
+  // knows what it listed before, and what Ducky started there since.
+  function hasWork({ id, sourceId }: DuckyProject, tool: OrchestratorId) {
+    const seen = lastSeen.get(tool);
+    return (
+      toolsOf(id).has(tool) ||
+      seen?.agents.some((a) => a.sourceId === sourceId && isGoingOn(a)) ||
+      projects
+        .assignments(id)
+        .some(
+          (a) =>
+            a.orchestrator === tool &&
+            !a.ended &&
+            Date.parse(a.createdAt) >= (seen?.at ?? 0),
+        )
+    );
+  }
   // A tool that the owner removed is asked until its last agent there ends.
-  function settleLeaving({ agents, errors, older }: Catalog) {
+  function settleLeaving(
+    tools: Orchestrator[],
+    { agents, errors, older }: Catalog,
+    at: number,
+  ) {
+    for (const { id } of tools)
+      if (!errors.includes(id) && !older.includes(id))
+        lastSeen.set(id, {
+          at,
+          agents: agents.filter((a) => a.orchestrator === id),
+        });
     for (const project of projects.list()) {
       const { agents: own } = project.services;
-      const leaving = own.leaving?.filter(
-        (tool) =>
-          [...errors, ...older].includes(tool) ||
-          toolsOf(project.id).has(tool) ||
-          agents.some(
-            (a) =>
-              a.sourceId === project.sourceId &&
-              a.orchestrator === tool &&
-              isGoingOn(a),
-          ),
-      );
+      const leaving = own.leaving?.filter((tool) => hasWork(project, tool));
       if (leaving?.length !== own.leaving?.length)
         projects.rebind({
           ...project,
@@ -178,6 +201,7 @@ export function createContext(
     orchestrators: Orchestrator[],
     saved?: (root: string) => string | undefined,
   ) => {
+    const at = Date.now();
     const catalog = await discover(
       services.git,
       orchestrators,
@@ -200,16 +224,18 @@ export function createContext(
         ) ?? "",
         formerApp,
       );
-    settleLeaving(catalog);
+    settleLeaving(orchestrators, catalog, at);
     services.gate.follow(projects.list());
     trackProblems(projects, catalog, toolsOf, services.failures);
     return { ...catalog, agents: chats.mark(catalog.agents, catalog) };
   };
   const asked = (tools: Orchestrator[]) => tools.filter((t) => isUsed(t.id));
   // Only what the tools and Git answer now. Every action uses it.
-  const directory = () => read(asked(services.orchestrators));
-  // Also the tools that no project uses, for the form where the owner chooses them.
-  const everyTool = () => read(services.orchestrators);
+  const directory: Directory = (tools) =>
+    read(tools ? services.orchestrators : asked(services.orchestrators));
+  // Also the tools that no project uses. The owner chooses among them, and an agent can
+  // work there.
+  const everyTool = () => directory("every");
   const kept = keepInventories(services.orchestrators, services.failures);
   // For what a page shows: the last known answer replaces a missing one.
   const view = async () => {
@@ -316,16 +342,8 @@ export function createContext(
     }
     return view;
   }
-  const past = {
-    ...services,
-    get orchestrators() {
-      return services.orchestrators.filter((tool) => wasUsed(tool.id));
-    },
-  };
-  const cleanup = {
-    ...{ ...stores, ...agents, services: past },
-    directory: () => read(past.orchestrators),
-  };
+  // The owner can start an agent in any tool, and its worktree must stay.
+  const cleanup = { ...stores, ...agents, services, directory: everyTool };
   const worktreeCheck = createWorktreeCheck((sourceId) =>
     listWorktrees(cleanup, sourceId),
   );

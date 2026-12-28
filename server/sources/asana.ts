@@ -370,6 +370,11 @@ export async function isHidden(
   );
 }
 
+export const treeAnswer = z.object({
+  rows: z.array(taskSchema),
+  partial: z.boolean(),
+});
+
 // The rows of a list in its order. Projects with different repositories can share it.
 export async function readTree(
   read: Read,

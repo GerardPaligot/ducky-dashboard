@@ -1,4 +1,3 @@
-import { type Gate } from "./gate.ts";
 import { type Level, type Points } from "./points.ts";
 
 // A page asks more often than this while it is open.
@@ -23,11 +22,7 @@ const nameOf = (repository: string) => repository.toLowerCase();
 
 // Slows down what Ducky reads from GitHub only to show it. A workflow, a plan, a merge
 // and every other action read without it.
-export function createPace(
-  points: Pick<Points, "level">,
-  // A repository that is paused rests until its owner turns it on again.
-  gate: Pick<Gate, "isPaused"> = { isPaused: () => false },
-) {
+export function createPace(points: Pick<Points, "level">) {
   const opened = new Map<string, number>();
   const worked = new Map<string, number>();
   let waiting = new Set<string>();
@@ -38,28 +33,6 @@ export function createPace(
     Date.now() - (times.get(name) ?? -Infinity) < within;
   const isOpen = (repository: string) =>
     isRecent(opened, nameOf(repository), pageOpen);
-  // Only a click makes it shorter than `least`.
-  function restOf(
-    repository: string,
-    readAt: number,
-    reading: Reading,
-    least: number,
-  ) {
-    if (readAt < clickedAt) return 0;
-    const name = nameOf(repository);
-    const waits = waiting.has(name);
-    if (reading !== "page" && waits) return least;
-    const level = points.level();
-    const { shown, quiet } = rests[level];
-    const isShown =
-      !told ||
-      waits ||
-      // One read for each repository also says whether the rest changed.
-      (reading === "pulls" && level === "normal") ||
-      isOpen(repository) ||
-      isRecent(worked, name, afterWork);
-    return Math.max(least, isShown ? shown : quiet);
-  }
   return {
     isOpen,
     // The owner asked for new data.
@@ -73,18 +46,28 @@ export function createPace(
       waiting = new Set(now.waiting.map(nameOf));
       for (const name of now.working) worked.set(nameOf(name), Date.now());
     },
-    rest: (
+    // Only a click makes it shorter than `least`.
+    rest(
       repository: string,
       readAt: number,
       reading: Reading = "page",
       least = 0,
-    ) =>
-      gate.isPaused("code", repository)
-        ? Infinity
-        : restOf(repository, readAt, reading, least),
-    // Its issues can be paused without its code, and the other way round.
-    restOfIssues: (repository: string, readAt: number, least = 0) =>
-      restOf(repository, readAt, "page", least),
+    ) {
+      if (readAt < clickedAt) return 0;
+      const name = nameOf(repository);
+      const waits = waiting.has(name);
+      if (reading !== "page" && waits) return least;
+      const level = points.level();
+      const { shown, quiet } = rests[level];
+      const isShown =
+        !told ||
+        waits ||
+        // One read for each repository also says whether the rest changed.
+        (reading === "pulls" && level === "normal") ||
+        isOpen(repository) ||
+        isRecent(worked, name, afterWork);
+      return Math.max(least, isShown ? shown : quiet);
+    },
   };
 }
 

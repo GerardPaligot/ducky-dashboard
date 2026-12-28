@@ -169,9 +169,10 @@ export function TasksChoice<T extends Tracker | "none">({
             {term !== query.trim() || search.isPending ? (
               <p>Searching…</p>
             ) : search.isError ? (
-              <button onClick={() => search.refetch()}>
-                Asana unavailable. Retry
-              </button>
+              <>
+                <p role="alert">{search.error.message}</p>
+                <button onClick={() => search.refetch()}>Retry</button>
+              </>
             ) : search.data === null ? (
               <p>
                 Check the link. Paste an Asana project or task URL or a numeric

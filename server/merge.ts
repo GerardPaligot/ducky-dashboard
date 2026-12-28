@@ -102,7 +102,7 @@ export async function offerMerge(
 export const merge = (
   services: Services,
   merges: Stores["merges"],
-  { url, head, base, method }: MergeRequest,
+  { url, head, base, method }: Omit<MergeRequest, "projectId">,
   // More to check for a merge that nobody confirmed. It runs just before the merge, with
   // no wait in between, and can refuse.
   own?: (pr: PR, facts: Facts) => void,

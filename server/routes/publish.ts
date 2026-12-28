@@ -15,7 +15,7 @@ export const publish: Routes = ({
         services,
         projects,
         async () => {
-          const catalog = await directory();
+          const catalog = await directory("every");
           return { catalog, ...(await linkedAgents(catalog)) };
         },
         value,

@@ -739,6 +739,25 @@ test("Ducky never removes a checkout that something else needs", async (t) => {
   assert.equal((await remove(confirm(row))).state, "stayed");
 });
 
+test("An agent in a tool that no project uses keeps its worktree", async (t) => {
+  const f = fixture(inMemory);
+  const topic = f.add("topic");
+  const { post, find, removeAll } = await serve(t, f);
+  const bound = await post("projects", {
+    ...{ sourceId: f.root, workspaceId: f.root, orchestrators: ["orca"] },
+    tasks: { tracker: "github" },
+  });
+  assert.equal(bound.status, 200);
+  const free = await find(topic);
+  assert.equal(free.group, "safe");
+  // The owner starts it in Paseo, not from Ducky.
+  f.paseo.agents.push(f.agent("one", topic, { status: "running" }));
+  const [{ state }] = await removeAll([confirm(free)]);
+  assert.equal(state, "stayed");
+  await kept(f, topic);
+  assert.equal((await find(topic)).group, "active");
+});
+
 test("Ducky keeps the checkout that it follows", async (t) => {
   const f = fixture();
   const path = join(f.tmp, "topic");

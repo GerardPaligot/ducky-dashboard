@@ -113,7 +113,11 @@ import {
   uncheckedGitHub,
   uncheckedTools,
 } from "./messages.ts";
-import { describeAgents, type Catalog } from "./orchestrators/index.ts";
+import {
+  describeAgents,
+  type Catalog,
+  type Directory,
+} from "./orchestrators/index.ts";
 import { nothingToSend, publish } from "./publish.ts";
 import { Refusal } from "./refusal.ts";
 import { ok, refuse } from "./route.ts";
@@ -195,6 +199,8 @@ type Found = {
 // "unread" when GitHub did not answer.
 export type Facts = {
   now: number;
+  // When its project went on after its last pause, or now while it is paused.
+  resumed?: number;
   project?: Doubt;
   // For the conflicts, the turn of the latest fix, unless it is over. For the final
   // check, the one of the last agent that it started.
@@ -575,7 +581,11 @@ export function decide(run: Run, facts: Facts): Decided {
     // The owner asked for it after the others ended, which can be much later.
     !run.late &&
     at !== "conflicts" &&
-    facts.now - Math.max(Date.parse(createdAt), heldUntil(run, facts.now)) >
+    facts.now -
+      Math.max(
+        ...[Date.parse(createdAt), heldUntil(run, facts.now)],
+        facts.resumed ?? 0,
+      ) >
       planDays * 86_400_000
   )
     return only(stop(at, `${planDays} days have passed.`));
@@ -860,7 +870,7 @@ export function createWorkflows(
   stores: Stores,
   slots: Slots,
   linkedAgents: Agents["linkedAgents"],
-  directory: () => Promise<Catalog>,
+  directory: Directory,
   projectSnapshot: (
     project: DuckyProject,
     catalog: Catalog,
@@ -1245,8 +1255,13 @@ export function createWorkflows(
   async function readFacts(run: Run, catalog: Catalog): Promise<Facts> {
     const { next, result, settled = 0 } = run;
     const none: Turn = { kind: "none" };
+    const linked = projects.list().find((p) => p.id === run.projectId);
+    const now = Date.now();
     const facts: Facts = {
-      now: Date.now(),
+      now,
+      resumed:
+        linked &&
+        (pausedReason(linked, "code", "tasks") ? now : resumedAt(linked)),
       turns: {
         ...{ code: none, open: none, fix: none, final: none, conflicts: none },
       },
@@ -1412,8 +1427,8 @@ export function createWorkflows(
     return project ? seenBy(project, catalog) : catalog;
   }
 
-  const catalogAndAgents = async () => {
-    const catalog = await directory();
+  const catalogAndAgents = async (tools?: "every") => {
+    const catalog = await directory(tools);
     return { catalog, ...(await linkedAgents(catalog)) };
   };
 
@@ -1608,7 +1623,7 @@ export function createWorkflows(
       return publish(
         services,
         projects,
-        catalogAndAgents,
+        () => catalogAndAgents("every"),
         {
           ...{ requestId, agentId, draft: false },
           updatedAt: catalog.agents.find((a) => a.id === agentId)?.updatedAt,
@@ -1771,13 +1786,14 @@ export function createWorkflows(
       Date.now() - Math.max(held, Date.parse(check.answer!.at)) > waitsFor
         ? { asks: reason }
         : { wait: wait(step, reason) };
-    const seen = seenIn(run.projectId, catalog);
+    const everyone = await directory("every");
+    const seen = seenIn(run.projectId, everyone);
     if (seen.errors.length)
       return later(
         uncheckedTools(seen, ", where an agent may work on this branch"),
       );
     if (
-      (await describeAgents(catalog, sourceId)).some(
+      (await describeAgents(everyone, sourceId)).some(
         (a) => a.branch === branch && ["running", "waiting"].includes(a.status),
       )
     )
@@ -1843,8 +1859,8 @@ export function createWorkflows(
     ...{ launchFor, start, turnOf, address },
   });
 
-  // What its project pauses. It then waits, and nothing is read or decided. The next check
-  // after the pause goes on.
+  // A pause of its code. It then waits, and nothing is read or decided. The next check
+  // after the pause goes on. A pause of the tasks holds only the launches that read one.
   function isPaused({ id, projectId, state }: Run) {
     const project = projects.list().find((p) => p.id === projectId);
     const note = project && pausedReason(project, "code");

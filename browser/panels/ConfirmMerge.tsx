@@ -36,20 +36,26 @@ const methodNames: Record<MergeMethod, string> = {
 type Props = { pr: PR; source?: Entry };
 
 function ConfirmMerge({ pr, source }: Props) {
-  const { close, data, finish, notify, refresh, report, worktrees } =
+  const { close, data, finish, notify, projectId, refresh, report, worktrees } =
     useDucky();
   const gone = useGone();
   const name = label(prEntry(pr), data);
   const reading = useQuery<MergeOffer>({
-    queryKey: ["merge", pr.url],
+    queryKey: ["merge", pr.url, projectId],
     // Read once, so the commit on screen is the one that is sent.
     enabled: (query) => !query.state.data,
     gcTime: 0,
     retry: false,
     queryFn: ({ signal }) =>
-      read("/api/merge?url=" + encodeURIComponent(pr.url), mergeOffer, {
-        signal,
-      }),
+      read(
+        "/api/merge?" +
+          new URLSearchParams({
+            url: pr.url,
+            ...(projectId && { project: projectId }),
+          }),
+        mergeOffer,
+        { signal },
+      ),
   });
   const offer = reading.data;
   const merging = useMutation({
@@ -165,6 +171,7 @@ function ConfirmMerge({ pr, source }: Props) {
                   head: offer!.head,
                   base: offer!.base,
                   method: method!,
+                  projectId,
                 });
             }}
           >

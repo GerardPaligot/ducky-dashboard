@@ -438,6 +438,15 @@ const cases: [string, Run, Facts, RegExp][] = [
     /^stopped fix 14 days have passed/,
   ],
   [
+    "14 days pass, and its project was paused meanwhile",
+    aRun(at("fix")),
+    facts(
+      { fix: working },
+      { now: start + 14 * 86_400_000 + 1, resumed: start + 86_400_000 },
+    ),
+    /^waiting fix/,
+  ],
+  [
     "the project is gone",
     aRun(),
     facts({}, { project: { kind: "gone", reason: "Hidden." } }),

@@ -11,7 +11,7 @@ import { sameSource, shortName } from "../shared/tasks.ts";
 import { whyUnavailable } from "../shared/unavailable.ts";
 import { type Context } from "./context.ts";
 import { undecided } from "./decisions.ts";
-import { examine, register, toolsFor } from "./folders.ts";
+import { examine, openMain, register, toolsFor } from "./folders.ts";
 import { notInDucky } from "./messages.ts";
 import { ok, refuse, type Answer } from "./route.ts";
 import { type Stores } from "./storage/index.ts";
@@ -169,12 +169,25 @@ export async function changeServices(
   }
   if (app && app !== project.services.crashes?.app)
     await services.checkApp(app);
-  if (missing.length)
-    await register(
+  const { catalog: listed, source } = missing.length
+    ? await register(
+        everyTool,
+        services.orchestrators,
+        sourceId,
+        missing.map((t) => t.id),
+      )
+    : { catalog, source: folder.source };
+  // A tool can have the folder and not its main checkout, where this project works.
+  const main = listed.workspaces.get(sourceId);
+  if (
+    project.workspaceId === sourceId &&
+    source &&
+    !wanted.tools.some((id) => main?.handles[id] || listed.errors.includes(id))
+  )
+    await openMain(
+      services.orchestrators.filter((o) => wanted.tools.includes(o.id)),
+      source,
       everyTool,
-      services.orchestrators,
-      sourceId,
-      missing.map((t) => t.id),
     );
   // What happened meanwhile counts, and nothing below waits.
   const now = find();

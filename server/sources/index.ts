@@ -47,6 +47,7 @@ import {
   taskSchema,
   toListed,
   toTask,
+  treeAnswer,
   withRelations,
   type Listed,
 } from "./asana.ts";
@@ -66,6 +67,7 @@ import {
   IssueProblem,
   findIssue,
   isMine,
+  issueAnswer,
   listIssues,
   listProblem,
   openLimit,
@@ -82,7 +84,7 @@ import { checkApp, issues, summary } from "./play-console.ts";
 import { createPace } from "./pace.ts";
 import { createPoints } from "./points.ts";
 import { explain, type FailureLog, type Service } from "./problems.ts";
-import { createPulls, type Marks } from "./pulls.ts";
+import { createPulls, openPull, type Marks } from "./pulls.ts";
 import { type Read } from "./run.ts";
 
 type AsanaTasks = Extract<TaskSource, { tracker: "asana" }>;
@@ -137,6 +139,20 @@ export type KeptAnswer = {
   value?: unknown;
 };
 
+// A cache whose answers can stay after a restart. One from a version of Ducky that kept
+// something else does not fit any more, and is read again after the pause.
+const keeps = <T>(
+  cache: Pick<ReturnType<typeof byKey<T>>, "peek" | "readAt" | "restore">,
+  answer: z.ZodType<T>,
+) => ({
+  peek: (key: string): unknown => cache.peek(key),
+  readAt: cache.readAt,
+  restore(key: string, value: unknown, readAt: number) {
+    const { data, success } = answer.safeParse(value);
+    if (success) cache.restore(key, data, readAt);
+  },
+});
+
 type Reading = { errors: Snapshot["errors"]; states: States };
 
 const answersSoon = 15;
@@ -163,7 +179,7 @@ export function createSources(
   // Every read about a repository goes through one of these two.
   const readCode = gate.forCode(read);
   const readIssue = gate.forIssues(read);
-  const pace = createPace(points, gate);
+  const pace = createPace(points);
   const reading = new Set<Promise<unknown>>();
   let landed = false;
   // An answer can also be wrong without a command that fails.
@@ -198,10 +214,24 @@ export function createSources(
   );
   // For what a refresh asks about a task, whatever its list. The form of a project can
   // always ask Asana.
-  const readAsana: Read = async (...command) => {
-    if (!gate.readsAsana()) throw new Paused("tasks");
-    return read(...command);
+  const readAsana: Read = async (command, args, ...more) => {
+    const flag = args.indexOf("--task");
+    if (!gate.readsAsana() || (flag >= 0 && holdsTask(args[flag + 1])))
+      throw new Paused("tasks");
+    return read(command, args, ...more);
   };
+  // Only paused lists have this task.
+  function holdsTask(id: string) {
+    const has = (key: string) => {
+      const tree = trees.peek(key);
+      return (
+        !!tree &&
+        !(tree instanceof RestrictedTask) &&
+        tree.rows.some((row) => row.gid === id)
+      );
+    };
+    return gate.asanaLists(true).some(has) && !gate.asanaLists(false).some(has);
+  }
   const readGitHub: Read = async (...command) => {
     if (!gate.readsGitHub()) throw new Paused("code");
     return read(...command);
@@ -288,20 +318,19 @@ export function createSources(
     // GitHub does not say that every link between two issues changed, so some minutes are
     // the longest wait, and none while the owner looks at them.
     (repository, { rows }, readAt) =>
-      gate.isPaused("tasks", repository)
-        ? Infinity
-        : rows.some((row) =>
-              stillOpen(issueReferences(row.url)[0], row.state === "CLOSED"),
-            )
-          ? 0
-          : pace.restOfIssues(
-              repository,
-              readAt,
-              pace.isOpen(repository) ||
-                readAt < (marksOf(repository)?.issuesAt ?? 0)
-                ? 0
-                : 300,
-            ),
+      rows.some((row) =>
+        stillOpen(issueReferences(row.url)[0], row.state === "CLOSED"),
+      )
+        ? 0
+        : pace.rest(
+            repository,
+            readAt,
+            "page",
+            pace.isOpen(repository) ||
+              readAt < (marksOf(repository)?.issuesAt ?? 0)
+              ? 0
+              : 300,
+          ),
   );
   // Apart from the lists, so one that fails is read again without them. Every
   // refresh asks for all of them, so the limit must hold those of several lists.
@@ -394,7 +423,7 @@ export function createSources(
         ? 0
         : gate.holdsIssue(issueRepository(key)!)
           ? Infinity
-          : pace.restOfIssues(issueRepository(key)!, readAt),
+          : pace.rest(issueRepository(key)!, readAt),
   );
   // The key is the app, a space and the kind of its reports.
   const vitals = byKey(
@@ -481,8 +510,31 @@ export function createSources(
       },
     };
   }
-  const relatedFor = (older: boolean) => (id: string) =>
-    related(id, older ? quietly : undefined);
+  // Adds the related tasks. For the tasks of a paused project, nothing is asked.
+  function relate(
+    listed: Listed[],
+    older: boolean,
+    others?: Task[],
+    isHeld = holdsTask,
+  ) {
+    const wanted = new Set(
+      listed
+        .filter(({ task }) => !isHeld(task.id))
+        .flatMap(({ row }) => [
+          ...(row?.dependencies ?? []),
+          ...(row?.dependents ?? []),
+        ])
+        .map(({ gid }) => gid),
+    );
+    return withRelations(
+      async (id) =>
+        wanted.has(id)
+          ? related(id, older ? quietly : undefined)
+          : related.peek(id),
+      listed,
+      others,
+    );
+  }
   // The limits are shared, so a second tracker does not double the calls.
   async function withLinked(
     rows: Task[],
@@ -533,7 +585,12 @@ export function createSources(
     const found = extra.filter((x) => !!x);
     const all = [
       ...rows,
-      ...(await withRelations(relatedFor(older), found, rows)),
+      ...(await relate(
+        found,
+        older,
+        rows,
+        (id) => !!resting?.has(id) || holdsTask(id),
+      )),
     ];
     if (!restricted) return all;
     errors.asana = restricted;
@@ -898,6 +955,20 @@ export function createSources(
       ...prTasks,
     ];
     const referenced = new Set(candidates);
+    // What only an agent or a pull request of a project with paused tasks names.
+    const asked = new Set([
+      ...agentTaskIds.filter((id) => !resting.has(id)),
+      ...githubRows
+        .filter((pr) =>
+          projects.some(
+            (p) =>
+              !p.services?.tasks?.pausedAt &&
+              p.repository.toLowerCase() === repositoryOf(pr.url),
+          ),
+        )
+        .flatMap((pr) => pr.taskIds ?? []),
+    ]);
+    const held = new Set(candidates.filter((id) => !asked.has(id)));
     // Two projects can hold the same task, each with the links to its repository.
     const listed = new Map<string, Listed>();
     for (const list of asanaRows ?? [])
@@ -916,7 +987,8 @@ export function createSources(
     // Without a project or a link that uses Asana, there is nothing to ask.
     const workspaceId =
       asanaRows && candidates.some((id) => trackerOf(id) === "asana")
-        ? gate.readsAsana()
+        ? [...asked].some((id) => trackerOf(id) === "asana") &&
+          gate.readsAsana()
           ? await workspace(lateIn(errors, "asana")).catch((error: unknown) => {
               errors.asana ??= explain("Asana", error);
             })
@@ -924,11 +996,11 @@ export function createSources(
         : undefined;
     const tasks = await withLinked(
       [
-        ...(await withRelations(
-          relatedFor(true),
+        ...(await relate(
           asanaTasks.filter(
             ({ task }) => !task.linkedOnly || referenced.has(task.id),
           ),
+          true,
           asanaTasks.map(({ task }) => task),
         )),
         ...issueRows.flatMap((list) =>
@@ -950,7 +1022,7 @@ export function createSources(
         : undefined,
       errors,
       true,
-      resting,
+      held,
     );
     const shown = new Set(tasks.map((t) => t.id));
     // Not the ones that lack something, because the rest would later look new.
@@ -1177,7 +1249,12 @@ export function createSources(
           )
         : [],
     ]);
-    const own = await withRelations(relatedFor(older), list?.listed ?? []);
+    const isPaused =
+      source.tracker === "asana" && gate.isPaused("tasks", treeKey(source));
+    const own = await relate(
+      ...([list?.listed ?? [], older, undefined] as const),
+      isPaused ? () => true : undefined,
+    );
     const unlisted =
       source.tracker === "github" && list
         ? closingOutside(repository, own)
@@ -1191,14 +1268,15 @@ export function createSources(
             source.tracker === "asana"
               ? {
                   // Without it, a paused list has only what it already knows.
-                  workspaceId: gate.readsAsana()
-                    ? await workspace(older ? quietly : undefined)
-                    : (workspace.peek() ?? ""),
+                  workspaceId: isPaused
+                    ? (workspace.peek() ?? "")
+                    : await workspace(older ? quietly : undefined),
                   repository,
                 }
               : undefined,
             errors,
             older,
+            isPaused ? new Set(candidates) : undefined,
           )
         : own;
     const all = found.map((task) =>
@@ -1244,7 +1322,10 @@ export function createSources(
   }
   // What a page still shows of a paused service, by the name of its cache.
   const caches = {
-    ...{ issues: issueLists, pulls: openPulls, reports: vitals, tree: trees },
+    issues: keeps(issueLists, issueAnswer),
+    pulls: keeps(openPulls, z.array(openPull)),
+    reports: keeps(vitals, z.array(issue)),
+    tree: keeps(trees, treeAnswer),
   };
   // A new read gets a file of its own, and one line here in alphabetical order.
   return {
@@ -1290,7 +1371,7 @@ export function createSources(
     restoreAnswers(answers: KeptAnswer[]) {
       for (const { key, name, readAt, value } of answers)
         if (readAt !== undefined && value !== undefined)
-          caches[name].restore(key, value as never, readAt);
+          caches[name].restore(key, value, readAt);
     },
     checkApp: (app: string) => checkApp(read, app),
     checkIssues: (repository: string) => requireIssues(read, repository),

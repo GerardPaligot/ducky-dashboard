@@ -735,6 +735,29 @@ test("The first start that waits for an account stands for the others, in the ch
   );
 });
 
+test("A repository is read while one of its projects does not pause it", async () => {
+  const project = (id: string, more: object = {}) => ({
+    ...withServices({
+      ...{ id, name: id, sourceId: "/" + id, workspaceId: "/" + id },
+      ...{ workspaceName: "Main", tasks: { tracker: "github" as const } },
+      repository: "example/app",
+    }),
+    uses: [{ id: "github" as const, role: "code" as const, ...more }],
+  });
+  const projects = [
+    project("one"),
+    project("two", { pausedAt: "2026-01-01T10:00:00.000Z" }),
+  ];
+  const [, second] = await play(
+    [
+      { projects, prs: [pr({ number: 1 })] },
+      { projects, prs: [] },
+    ],
+    "MERGED",
+  );
+  assert.equal(second.length, 1);
+});
+
 test("A project whose code is paused or not read says nothing, and the others do", async () => {
   const uses = (id: string, more: object) => ({
     ...withServices({

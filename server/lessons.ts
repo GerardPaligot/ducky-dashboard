@@ -39,7 +39,7 @@ import { trackerOf } from "../shared/tasks.ts";
 import { launch, type Planning } from "./launch.ts";
 import { hashOf, withoutAddresses } from "./leads.ts";
 import { findLinked } from "./linked.ts";
-import { type Catalog } from "./orchestrators/index.ts";
+import { type Catalog, type Directory } from "./orchestrators/index.ts";
 import { Refusal } from "./refusal.ts";
 import { fateOf } from "./results.ts";
 import { ok, refuse, type Answer } from "./route.ts";
@@ -125,7 +125,7 @@ export function createLessons(
   stores: Stores,
   slots: Slots,
   turnOf: ReturnType<typeof createWorkflows>["turnOf"],
-  directory: () => Promise<Catalog>,
+  directory: Directory,
   projectSnapshot: (
     project: DuckyProject,
     catalog: Catalog,

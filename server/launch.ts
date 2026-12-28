@@ -86,6 +86,7 @@ import {
   describeAgents,
   sourceRef,
   type Catalog,
+  type Directory,
   type Orchestrator,
 } from "./orchestrators/index.ts";
 import { ownerOf } from "./publish.ts";
@@ -139,23 +140,27 @@ export async function context(
   // A restricted task hides the whole list, so this one must not show alone.
   if (!listed && tracker === "asana" && unread)
     return { status: 502, error: unread };
-  const task = await services
-    .readTaskDetail(
-      taskId,
-      project.repository,
-      listed ? undefined : project.tasks,
-    )
-    .catch((error: unknown) => {
-      const known = data.tasks.find((t) => t.id === taskId);
-      if (older && known && error instanceof Paused) return known;
-      throw error instanceof Refusal
-        ? error
-        : new Refusal(
-            502,
-            "Ducky could not read this task. " +
-              explain(trackerServices[tracker], error),
-          );
-    });
+  const isHeld = !!project.services.tasks.pausedAt;
+  const known = data.tasks.find((t) => t.id === taskId);
+  if (isHeld && !known) throw new Paused("tasks");
+  const task =
+    isHeld && known
+      ? known
+      : await services
+          .readTaskDetail(
+            taskId,
+            project.repository,
+            listed ? undefined : project.tasks,
+          )
+          .catch((error: unknown) => {
+            throw error instanceof Refusal
+              ? error
+              : new Refusal(
+                  502,
+                  "Ducky could not read this task. " +
+                    explain(trackerServices[tracker], error),
+                );
+          });
   if (task.id !== taskId) return missing;
   // The lists do not hold every task, so the task itself says where it belongs.
   if (!listed) {
@@ -505,7 +510,7 @@ export async function launch(
   workflows: Workflows,
   designs: Pick<Designs, "all">,
   everything: Catalog,
-  everyAnswer: () => Promise<Catalog>,
+  everyAnswer: Directory,
   projectSnapshot: (
     project: DuckyProject,
     catalog: Catalog,
@@ -593,7 +598,8 @@ export async function launch(
   const project = findLinked(projects, everything, projectId);
   if ("status" in project) return project;
   const catalog = seenBy(project, everything);
-  const directory = async () => seenBy(project, await everyAnswer());
+  // An agent of any tool can work in the checkout or on the branch of this launch.
+  const directory = async () => seenBy(project, await everyAnswer("every"));
   const source = catalog.sources.find(
     (d) => d.project.id === project.sourceId,
   )!;

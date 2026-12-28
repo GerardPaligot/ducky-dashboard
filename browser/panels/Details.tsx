@@ -225,9 +225,10 @@ function Details({
   const botOf = useBotOf();
   // Every agent, because another project can share the worktree.
   const { agents } = overview;
-  // Where a run starts. A project page starts its agents in another way.
+  // Where a run starts. A project page starts its agents in another way, but not the one
+  // that investigates a crash.
   const checkout = checkoutOf(overview)?.repository;
-  const readOnly = !!projectId && entry.kind !== "Agent";
+  const readOnly = !!projectId && !["Agent", "Issue"].includes(entry.kind);
   const related = linked(entry, data);
   const planned =
     usePlansOf(entry.kind === "Task" ? entry.value : undefined, data).length >

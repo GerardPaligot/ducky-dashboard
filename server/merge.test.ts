@@ -175,7 +175,7 @@ function github() {
   return Object.assign(g, { read });
 }
 
-async function world(t: TestContext) {
+async function world(t: TestContext, more: Parameters<typeof link>[1] = []) {
   const g = github();
   const dbPath = join(folder("merge"), "db");
   link(dbPath, [
@@ -183,6 +183,7 @@ async function world(t: TestContext) {
       ...{ ...followed, name: "App", sourceId: checkout },
       ...{ workspaceId: checkout, workspaceName: "Main" },
     },
+    ...more,
   ]);
   async function start() {
     const { local } = createDucky({
@@ -284,6 +285,34 @@ test("The confirmation shows what GitHub would merge now", async (t) => {
   g.row.baseRefName = "topic";
   assert.deepEqual((await offer()).closes, []);
   assert.deepEqual(g.merges, []);
+});
+
+test("A project whose code is paused merges nothing, also when another one shares the repository", async (t) => {
+  const { g, get, merge, post, snapshot } = await world(t, [
+    {
+      ...{ ...followed, name: "Copy", sourceId: "/copy" },
+      ...{ workspaceId: "/copy", workspaceName: "Main" },
+    },
+  ]);
+  const [one] = (await snapshot()).projects!;
+  const paused = (paused: boolean) =>
+    post("projects/pause", { projectId: one.id, role: "code", paused });
+  assert.equal((await paused(true)).status, 200);
+  const reason = {
+    status: 409,
+    body: {
+      error:
+        "Code is paused in this project. Turn it on in the services of the project. Nothing was merged.",
+    },
+  };
+  const query = new URLSearchParams({ url, project: one.id });
+  assert.deepEqual(await get("merge?" + query), reason);
+  assert.deepEqual(await merge({ projectId: one.id }), reason);
+  assert.deepEqual(g.merges, []);
+  await paused(false);
+  assert.equal((await get("merge?" + query)).status, 200);
+  assert.equal((await merge({ projectId: one.id })).status, 200);
+  assert.equal(g.merges.length, 1);
 });
 
 test("Only the ways to merge that the repository and its rules allow are offered", async (t) => {

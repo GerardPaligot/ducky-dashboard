@@ -138,16 +138,18 @@ This works from your Mac and from a paired device.
 
 - **Another task list.** The bots, the workflow, the conversations, the history, and the worktrees stay. An agent that worked on a task of the old list stays on the page, with the link to its task. The list cannot change while a plan, a planned agent, a design, or a workflow of the project is not finished. The form names what must end first.
 - **An agent tool that you add.** Ducky adds the folder to this tool.
-- **An agent tool that you remove.** Its agents stay on the page until they end, and nothing new starts there. A bot or a planned agent that uses this tool says so and waits until you choose another one. A tool cannot leave while it is the only one that has the workspace of the project.
+- **An agent tool that you remove.** Its agents stay on the page until they end, and nothing new starts there. A bot or a planned agent that uses this tool says so and waits until you choose another one. If the project works in the main checkout, Ducky opens it in the tool that stays. If it works in a worktree, a tool cannot leave while it is the only one that has this worktree.
 - **An app.** Ducky checks that it can read the app. The project then has the tab **Crashes**, with the ANRs too.
 
 ### Pause a service
 
-Choose **Pause** beside **Tasks**, **Code**, or **Crashes** on the page of the project, and **Turn on** to end the pause. While a service is paused, Ducky does not read it for this project, shows the last data with its age, and sends no notification about it.
+Choose **Pause** beside **Tasks**, **Code**, or **Crashes** on the page of the project, and **Turn on** to end the pause. While a service is paused, Ducky does not read it for this project, shows the last data with its age, and sends no notification about it. What changed during the pause is new at the first read after it, so its notifications can come then. The last data also stays in the database of Ducky and in its [daily copies](#restore-the-database) until the pause ends.
 
-- **Tasks.** Plans and planned agents wait, and you cannot start an agent on a task. A workflow that already started goes on.
-- **Code.** Workflows, plans, planned agents, and merges of the project wait and say why. They go on by themselves when you turn it on again. The time of the pause does not count in their time limits.
+- **Tasks.** Plans and planned agents wait, and you cannot start an agent on a task. In a workflow, the agent at work goes on, but the next bot starts only after the pause. The task says why.
+- **Code.** Workflows, plans, planned agents, and merges of the project wait and say why.
 - **Crashes.** Nothing waits.
+
+What waits goes on by itself when you turn the service on again, except a merge that you asked for. The time of the pause does not count in the 14 days of a workflow or of a planned agent. These days start again after it.
 
 When another project uses the same repository, list, or app and did not pause it, Ducky still reads it for that project.
 
@@ -569,7 +571,7 @@ When you start a new agent on a pull request, **Worktree** under **Details** sho
 Ducky selects the existing worktree when all of these are true. Otherwise it selects a new one and gives the reason.
 
 - It is on the branch of the pull request, at its latest commit, without uncommitted or untracked files.
-- No agent of Paseo or Orca is running or waiting there, and both tools answer.
+- No agent of Paseo or Orca is running or waiting there, and each agent tool of the project answers.
 - The chosen orchestrator knows it.
 - The branch is not in a fork, and the worktree is not the main checkout of the project.
 
@@ -1480,7 +1482,7 @@ GitHub does not allow it for each commit, for example when no check was ever cre
 - Choose **Run with dstack** on a task that you open outside its project, for example from the search. It is also on a pull request of the followed repository that belongs to no linked project. Add the project of `DUCKY_REPOSITORY` to Ducky to use it. Until then, its button is disabled and says so. It starts an independent agent in that project, in a fresh worktree based on `origin/develop`. **Investigate with dstack** on a crash or an ANR starts in [the project of its app](#see-the-crashes-and-the-anrs), from `origin/HEAD`. A task that belongs to a linked project starts in that project from `origin/HEAD` and appears there. If Ducky cannot read a project's tasks or its workspace to check this, it refuses the run. Start the task from its project instead. Start work on another repository's PR from its project. Work that needs a linked PR is available in projects only. Agent instructions can change files.
 - Allow five minutes for changes to Asana tasks to appear, and one minute for issues while the page of their project is open. In **Overview**, a change that GitHub does not report with the issue, such as a link between two issues, can take five minutes, and so can any change of an issue [in a quiet project](#when-few-github-requests-are-left). Outside your linked projects, Ducky reads only the tasks that an agent or a pull request names, and those that block a task or wait for it. Ducky only reads tasks. Starting a run sends work to the orchestrator.
 - Allow one minute for changes of pull requests, also in a project where nothing happens. It can be longer when [few requests are left](#when-few-github-requests-are-left). Ducky lists up to 100 open PRs you authored and 100 that request your review, in the repository of each linked project. Ducky reads Asana task URLs on `Asana:` lines. If the PR has no such line, Ducky checks the entire description. A PR is linked to an issue when it closes that issue, for example with `Fixes #12`. Only mentioning an issue does not link it. Ducky checks for reruns when job names repeat. CI totals exclude neutral and skipped checks. A pull request without any other check shows no CI result, and it needs only an approval to be in **Approved**.
-- Allow 15 minutes for Play list updates. Each list shows up to ten leading issues in the last 24 complete UTC hours. Use the impact ranges as reported. Expand an issue for a filtered sample. Samples refresh after five minutes.
+- Allow 15 minutes for Play list updates. Each list shows up to ten leading issues of each app in the last 24 complete UTC hours. Use the impact ranges as reported. Expand an issue for a filtered sample. Samples refresh after five minutes.
 - All your tabs and devices share one refresh. It starts at most 15 seconds after the last one while a page is open, and every minute without one. The page shows the last result at once. If that is more than a minute old, the page says how old it is. **Refresh** starts a new one.
 - When a list has expired, Ducky reads it in the background and shows the older one until the new one arrives.
 - If a source fails once, Ducky keeps its last data and tries again. If it fails again, a notice gives the reason and the age of the data. The other sources stay up to date.

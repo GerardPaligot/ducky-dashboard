@@ -6,7 +6,9 @@ import { trackerNames } from "../../shared/tasks.ts";
 import { pauseRequest, servicesRequest } from "../../shared/schema/services.ts";
 import { bindProject } from "../bindings.ts";
 import { changeServices, pauseService } from "../project-services.ts";
+import { Refusal } from "../refusal.ts";
 import { ok, refuse, type Answer, type Call, type Routes } from "../route.ts";
+import { explain } from "../sources/problems.ts";
 import { isNow, shown } from "./snapshot.ts";
 
 export const projects: Routes = (ducky) => {
@@ -33,7 +35,14 @@ export const projects: Routes = (ducky) => {
         const q = query.get("q")?.trim() ?? "";
         if (q.length > 512 || q.includes("\0"))
           return refuse(400, "Enter a project name, Asana URL or ID.");
-        return ok({ projects: await services.searchAsanaProjects(q) });
+        const found = await services
+          .searchAsanaProjects(q)
+          .catch((error: unknown) => {
+            throw error instanceof Refusal
+              ? error
+              : new Refusal(502, explain("Asana", error));
+          });
+        return ok({ projects: found });
       },
     },
     {

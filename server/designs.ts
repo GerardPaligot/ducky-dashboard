@@ -44,6 +44,7 @@ import {
   cleanCheckout,
   defaultBranch,
   type Catalog,
+  type Directory,
 } from "./orchestrators/index.ts";
 import { Refusal } from "./refusal.ts";
 import { ok, refuse, type Answer } from "./route.ts";
@@ -109,7 +110,7 @@ export function createDesigns(
   services: Services,
   { bots, designs, projects, workflows }: Stores,
   linkedAgents: Agents["linkedAgents"],
-  directory: () => Promise<Catalog>,
+  directory: Directory,
   projectSnapshot: (
     project: DuckyProject,
     catalog: Catalog,
