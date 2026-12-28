@@ -1,3 +1,4 @@
+import { countFindings } from "../shared/local.ts";
 import { visibleActivity } from "../shared/attention.ts";
 import {
   findCleared,
@@ -97,6 +98,7 @@ export function createSnapshots(
     screenshots: storedImages,
     stars,
     workflows,
+    local,
   } = stores;
   const progress = createProgress(services, stores);
   // The work to send of each agent, until Git reads its project again.
@@ -150,7 +152,9 @@ export function createSnapshots(
     if (sure) {
       const assignments = projects.allAssignments();
       const opened = new Set(
-        workflows.runs().map(({ next }) => next.open?.requestId),
+        workflows
+          .runs()
+          .flatMap(({ next }) => [next.open?.requestId, next.local?.requestId]),
       );
       cleared.clear(
         findCleared({ ...data, assignments }, [
@@ -271,6 +275,7 @@ export function createSnapshots(
       started,
       taskOf,
       workTaskOf,
+      reviewedIn,
     } = await linkedAgents(catalog);
     services.pace.follow({
       working: visible.flatMap((project) =>
@@ -312,7 +317,9 @@ export function createSnapshots(
     };
     const [data, { unsent, sent }, checked] = await Promise.all([
       reading,
-      readWork(services, projects, catalog, rows, workTaskOf, undefined, late),
+      readWork(services, projects, catalog, rows, workTaskOf, reviewedIn, {
+        late,
+      }),
       progress.check(
         catalog,
         rows,
@@ -439,9 +446,16 @@ export function createSnapshots(
       unchecked,
       !catalog.errors.length && !catalog.older.length,
     );
+    const counts = local.counts();
     const runs = workflows
       .runs()
-      .map((run) => showRun(run, (id) => !!projects.assignment(id)));
+      .map((run) =>
+        showRun(
+          run,
+          (id) => !!projects.assignment(id),
+          counts.get(run.id) ?? countFindings([]),
+        ),
+      );
     const agents = progress.apply({ ...result, agents: kept }, checked, runs);
     const overlaps = await showOverlaps(
       { ...result, agents },
@@ -468,6 +482,7 @@ export function createSnapshots(
         ...{ saved: workflows.list(), runs, merging: checks.merging() },
         answering: checks.answering(),
         rules: workflows.rules(),
+        places: workflows.places(),
         history: historyOf(workflows.checked(), projects.list()),
       },
       lessons: showLessons(visible),

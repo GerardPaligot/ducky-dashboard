@@ -62,6 +62,7 @@ await proveDemo(async (demo) => {
   await removed("notes");
   await removed("recipes");
   await removed("plants");
+  await removed("songs");
   await removed("Journal");
   await removed("Sketches");
   await map.getByText("There is no project in Ducky.").waitFor();

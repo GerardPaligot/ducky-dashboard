@@ -11,6 +11,7 @@ import { createDesigns } from "./designs.ts";
 import { createLessons } from "./lessons.ts";
 import { createRoadmaps } from "./roadmaps.ts";
 import { findLead } from "./leads.ts";
+import { findFix, findReview, giveKey, reviewedIn } from "./reviews.ts";
 import { findCheck } from "./verdicts.ts";
 import { findLinked, trackProblems, withLinkedOrigins } from "./linked.ts";
 import {
@@ -130,7 +131,7 @@ export function createContext(
         (root) => projects.list().find((p) => p.sourceId === root)?.repository,
       ),
     );
-  const agents = createAgents(projects, chats.mark);
+  const agents = createAgents(projects, chats.mark, () => reviewedIn(stores));
   const overlaps = createOverlaps(services);
   const images = createScreenshots(services, stores);
   const designEngine = createDesigns(
@@ -216,6 +217,8 @@ export function createContext(
     }
     return view;
   }
+  const fillReview = (requestId: string, prompt: string, runId: string) =>
+    giveKey(stores, address(), requestId, prompt, runId);
   const cleanup = { ...stores, ...agents, directory, services };
   const worktreeCheck = createWorktreeCheck((sourceId) =>
     listWorktrees(cleanup, sourceId),
@@ -256,7 +259,9 @@ export function createContext(
       agents.linkedAgents,
       directory,
       snapshots.projectSnapshot,
+      fillReview,
     ),
+    fillReview,
     costEngine,
     designEngine,
     images,
@@ -269,6 +274,8 @@ export function createContext(
     address,
     findBlock: (key: string) => findBlock(stores, key),
     findCheck: (key: string) => findCheck(stores, key),
+    findFix: (key: string) => findFix(stores, key),
+    findReview: (key: string) => findReview(stores, key),
     findLead: (key: string) => findLead(stores, chats.known(), key),
     findLesson: lessonEngine.find,
     // A linked project where an agent can start now, or what to answer without it.

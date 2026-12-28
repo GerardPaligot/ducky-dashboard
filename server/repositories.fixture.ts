@@ -451,17 +451,21 @@ export function createRepositories() {
   }
 
   // What Git compares for `diff` with a commit: the files that it follows.
-  function since(cwd: string, commit: string) {
+  function since(cwd: string, commit: string, to?: string) {
     if (!isInside(cwd)) throw failed(129);
-    const found = withFiles(cwd);
-    const { repo, place, top } = found;
+    const found = to ? find(cwd) : withFiles(cwd);
+    const { repo } = found;
     const old = treeOf(repo, idOf(found, commit));
-    const paths = new Set([...old.keys(), ...place.index.keys()]);
+    const last = to ? treeOf(repo, idOf(found, to)) : undefined;
+    const { index } = last ? { index: last } : withFiles(cwd).place;
+    const paths = new Set([...old.keys(), ...index.keys()]);
     return [...paths].sort(byName).flatMap((path) => {
       const was = old.get(path);
-      const now = place.index.has(path)
-        ? readEntry(repo, join(top, path))
-        : undefined;
+      const now = last
+        ? last.get(path)
+        : index.has(path)
+          ? readEntry(repo, join(withFiles(cwd).top, path))
+          : undefined;
       if (same(was, now)) return [];
       return [{ path, was, now, status: !was ? "A" : !now ? "D" : "M" }];
     });
@@ -703,6 +707,16 @@ export function createRepositories() {
     entries: (cwd, at) => ask("entries", cwd, () => entriesAt(cwd, at)),
     entryNames: (cwd, at) =>
       ask("entryNames", cwd, () => entriesAt(cwd, at).map(({ name }) => name)),
+    filesAt: async (cwd, commit, paths) =>
+      !paths.length
+        ? []
+        : ask("filesAt", cwd, () => {
+            const found = find(cwd);
+            const files = treeOf(found.repo, idOf(found, commit));
+            return [...files.keys()]
+              .filter((path) => paths.includes(path))
+              .sort(byName);
+          }),
     isIgnored: (cwd, path) =>
       ask("isIgnored", cwd, () => {
         const { top, shared } = withFiles(cwd);
@@ -761,13 +775,13 @@ export function createRepositories() {
       }),
     changedSince: (cwd, commit) =>
       ask("changedSince", cwd, () => since(cwd, commit).map((f) => f.path)),
-    statusSince: (cwd, commit) =>
+    statusSince: (cwd, commit, to) =>
       ask("statusSince", cwd, () =>
-        since(cwd, commit).map(({ status, path }) => ({ status, path })),
+        since(cwd, commit, to).map(({ status, path }) => ({ status, path })),
       ),
-    linesSince: (cwd, commit) =>
+    linesSince: (cwd, commit, to) =>
       ask("linesSince", cwd, () => {
-        const changed = since(cwd, commit);
+        const changed = since(cwd, commit, to);
         const { repo } = find(cwd);
         return new Map(
           changed.map(({ path, was, now }) => [

@@ -234,9 +234,12 @@ export const problemOf = <F extends Grouped>(findings: F[], finding: F) =>
     (f) => f === finding || (f.problem && f.problem === finding.problem),
   );
 
-// The name of a problem: its oldest finding. The number of a comment grows with time.
+// The number of a comment grows with time. A finding of a review in Ducky has no number.
+const numberOf = (id: string) => (id.includes("-") ? Infinity : parseFloat(id));
+
+// The name of a problem: its oldest finding.
 export const firstOf = (ids: string[]) =>
-  ids.toSorted((a, b) => parseFloat(a) - parseFloat(b) || (a < b ? -1 : 1))[0];
+  ids.toSorted((a, b) => numberOf(a) - numberOf(b) || (a < b ? -1 : 1))[0];
 
 // What the choice of the owner changes when a finding goes to the problem of `target`, or
 // to one of its own. All of them are in one pull request.

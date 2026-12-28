@@ -5,7 +5,8 @@ import {
   type Limits,
   type Queue,
 } from "../../shared/schema/limits.ts";
-import { triggers } from "../../shared/workflows.ts";
+import { titleOf, triggers } from "../../shared/workflows.ts";
+import { reviewPlaceOf } from "../../shared/local.ts";
 import { useDucky } from "../lib/ducky.ts";
 import { type useLimitChange } from "../lib/limits.ts";
 import { pageHash, projectHash } from "../lib/navigation.ts";
@@ -75,6 +76,8 @@ export function ProjectLimits({
 }) {
   const { running, reviewers } = limitsOf(limits, sourceId);
   const inTeam = isTeam({ sourceId });
+  const { places } = useDucky().data.workflows ?? {};
+  const inDucky = reviewPlaceOf(places, sourceId).in === "ducky";
   const above =
     running && limits.running !== "none" && running > limits.running;
   return (
@@ -134,8 +137,13 @@ export function ProjectLimits({
               </select>
             </label>
             <small>
-              How many bots “{triggers.find((t) => t.several)!.title}” takes. A
-              new number applies to the next {inTeam ? "projects" : "tasks"}.
+              How many bots “
+              {titleOf(
+                triggers.find((t) => t.several)!,
+                inDucky,
+              )}
+              ” takes. A new number applies to the next{" "}
+              {inTeam ? "projects" : "tasks"}.
             </small>
           </div>
         )}

@@ -32,15 +32,15 @@ import {
   type LessonRule,
   type RefusedRule,
 } from "../shared/schema/lessons.ts";
+import { type LocalFinding } from "../shared/schema/local.ts";
 import { type DuckyProject } from "../shared/schema/projects.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
-import { trackerOf } from "../shared/tasks.ts";
 import { launch, type Planning } from "./launch.ts";
 import { hashOf, withoutAddresses } from "./leads.ts";
 import { findLinked } from "./linked.ts";
 import { type Catalog } from "./orchestrators/index.ts";
 import { Refusal } from "./refusal.ts";
-import { fateOf } from "./results.ts";
+import { fateIn, fateOf } from "./results.ts";
 import { ok, refuse, type Answer } from "./route.ts";
 import { type Services } from "./services.ts";
 import { type Held, type Slots } from "./slots.ts";
@@ -48,6 +48,7 @@ import { inBatches } from "./sources/cache.ts";
 import { type Merged } from "./sources/merged.ts";
 import { explain } from "./sources/problems.ts";
 import { type Stores } from "./storage/index.ts";
+import { readTitles } from "./titles.ts";
 import { type createWorkflows } from "./workflows.ts";
 import { alone } from "./worktrees.ts";
 
@@ -86,7 +87,11 @@ export const howToTeach = {
 const readWith = (repository: string, account: string) =>
   `gh api --paginate "repos/${repository}/pulls/<number>/comments?per_page=100" --jq '.[] | select(.user.login == "${account}" and (.body | test("🤖\\\\s*\\\\z"))) | {id, answerTo: .in_reply_to_id, path, line, body}'`;
 
-type Known = LessonComment & { result: ReturnType<typeof fateOf> };
+type Known = LessonComment & {
+  result: ReturnType<typeof fateOf>;
+  // Only for one of a review in Ducky, because GitHub does not have it.
+  finding?: LocalFinding;
+};
 
 type Problem = { at: string; problem: string };
 
@@ -132,7 +137,7 @@ export function createLessons(
   recent: () => Promise<Snapshot>,
   address: () => string,
 ) {
-  const { bots, checks, designs, lessons, projects, workflows } = stores;
+  const { bots, checks, designs, lessons, local, projects, workflows } = stores;
   // Those whose agent starts now.
   const starting = new Set<string>();
   // When the merged pull requests of each project were last counted.
@@ -455,10 +460,24 @@ export function createLessons(
   // The robot comments of its pull requests. A thread where a person wrote is not here.
   // All of them or none, because the next agent does not read these pull requests again.
   async function readComments(
-    { id, pulls }: Lesson,
+    { id, projectId, pulls }: Lesson,
     { repository }: DuckyProject,
   ) {
-    const comments: Known[] = [];
+    const comments = workflows.inDucky().flatMap((run): Known[] => {
+      const pull = run.pull?.number;
+      if (run.projectId !== projectId || !pulls.some((p) => p.number === pull))
+        return [];
+      return (
+        local
+          .findings(run.id)
+          // Without its text, it teaches nothing any more.
+          .filter((f) => f.text !== undefined)
+          .map((finding) => ({
+            ...{ id: finding.id, pull: pull!, finding },
+            result: fateIn(finding),
+          }))
+      );
+    });
     await inBatches(pulls, async ({ mergedAt, number }) => {
       const { threads } = await services.readFindings(
         ...([repository, number, `lesson ${id} ${mergedAt}`] as const),
@@ -500,6 +519,11 @@ export function createLessons(
         readAt: now(),
         repository,
         read: readWith(repository, account),
+        // Only where there is one, so that the other projects read what they always did.
+        ...(comments.some((c) => c.finding) && {
+          inDucky:
+            "A comment with a `text` here is from a review in Ducky. GitHub does not have it, so read it here.",
+        }),
         pullRequests: value.pulls.flatMap(({ number }) => {
           const own = byPull.get(number);
           return own
@@ -507,8 +531,16 @@ export function createLessons(
                 {
                   number,
                   url: `https://github.com/${repository}/pull/${number}`,
-                  comments: own.map(({ id, result }) => ({
+                  comments: own.map(({ finding, id, result }) => ({
                     ...{ id, result, fixed: result === "fixed" },
+                    ...(finding && {
+                      ...{ file: finding.file, line: finding.line },
+                      ...{ type: finding.type, text: finding.text },
+                      refusedBecause:
+                        finding.answer?.kind === "refused"
+                          ? finding.answer.reason
+                          : undefined,
+                    }),
                   })),
                 },
               ]
@@ -526,31 +558,8 @@ export function createLessons(
     );
   }
 
-  // The titles of the tasks in Asana, which no rule can hold. The lists have the open
-  // ones, and the workflows those behind the merged pull requests.
-  async function titles({ id: projectId }: Pick<DuckyProject, "id">) {
-    const lists = await Promise.all(
-      projects
-        .list()
-        .flatMap(({ id, repository, tasks }) =>
-          tasks.tracker === "asana"
-            ? services
-                .readProjectSources(tasks, repository)
-                .then((found) => ({ ...found, id }))
-            : [],
-        ),
-    );
-    if (lists.some((l) => l.id === projectId && l.errors.asana))
-      throw Error("Asana was not read");
-    return [
-      ...lists.flatMap((l) => l.tasks),
-      // An older list is better than nothing for another project that was not read.
-      ...(await recent()).tasks,
-      ...workflows.runs().map(({ taskId: id = "", title }) => ({ id, title })),
-    ].flatMap(({ id, title }) =>
-      id && trackerOf(id) === "asana" ? [title] : [],
-    );
-  }
+  const titles = (project: DuckyProject) =>
+    readTitles(services, stores, recent, project);
 
   async function receive(id: string, answer: LessonAnswer): Promise<Answer> {
     const found = working(id);
@@ -568,7 +577,7 @@ export function createLessons(
     const known = new Map(comments.map((c) => [c.id, c]));
     const problems: Problem[] = [];
     const add = (at: string, problem: string) => problems.push({ at, problem });
-    const cite = (at: string, ids: number[]) =>
+    const cite = (at: string, ids: LessonComment["id"][]) =>
       [...new Set(ids)].flatMap((id): LessonComment[] => {
         const comment = known.get(id);
         if (comment?.result === "fixed") return [{ id, pull: comment.pull }];

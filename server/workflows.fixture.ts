@@ -113,6 +113,8 @@ export async function world(
     // The other checkouts that the tools list.
     others: [] as string[],
     down: [] as OrchestratorId[],
+    // Where the form says that the bots review: in Ducky, or on GitHub without it.
+    inDucky: undefined as { summary: boolean } | undefined,
     // These answer, but without the project.
     hiding: [] as OrchestratorId[],
     // Paseo has another project with the same name, so it cannot tell whose are the
@@ -560,6 +562,7 @@ export async function world(
         ...more,
       };
       const ids = {
+        commit: crypto.randomUUID(),
         open: crypto.randomUUID(),
         review: Object.fromEntries(
           reviewers.map((id) => [id, crypto.randomUUID()]),
@@ -578,7 +581,14 @@ export async function world(
           lessons: state.lessons,
         }),
         workflow: stepsAfter(request, {
-          ...{ workflow, bots, project, base: "main", ids },
+          ...{
+            workflow,
+            bots,
+            project,
+            base: "main",
+            ids,
+            local: state.inDucky,
+          },
           comments: { account: "sample-owner", audience: "public" },
         }),
       };
@@ -776,6 +786,7 @@ export async function byHand(
   const prompt = launchPrompt(request, {
     ...{ agents: [], issues: [], errors: {}, tasks: [], prs: [pull] },
     projects: [w.project],
+    workflows: (await w.read()).workflows,
   });
   const answer = await w.post("launch", { ...request, prompt });
   assert.equal(answer.status, 200, JSON.stringify(answer.body));

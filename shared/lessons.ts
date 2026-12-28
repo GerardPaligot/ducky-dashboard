@@ -113,6 +113,10 @@ export function leakIn(value: string, titles: string[] = []) {
     return "a path of this computer";
   if (/[^\s@<>"']+@[^\s@<>"']+\.[a-z]{2,}/i.test(value))
     return "an email address";
+  return titleIn(value, titles);
+}
+
+export function titleIn(value: string, titles: string[]) {
   const plain = ` ${plainOf(value)} `;
   if (
     titles.some((title) => {

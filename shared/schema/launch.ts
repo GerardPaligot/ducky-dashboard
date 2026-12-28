@@ -112,6 +112,9 @@ const repeated = launchRequest.omit({ requestId: true }).extend({ prompt });
 // What continues the work of a launch. Its prompts have blanks for what is not known
 // yet: the number of the pull request, its commit and the findings.
 export const nextSteps = z.strictObject({
+  // Present when its bots review in Ducky, before its pull request: the message that asks
+  // the author to commit the work.
+  local: z.strictObject({ requestId: z.uuid(), prompt }).optional(),
   // The message that asks for the pull request. Absent when the owner asks for it.
   open: z.strictObject({ requestId: z.uuid(), prompt }).optional(),
   // They start together, on the same commit.

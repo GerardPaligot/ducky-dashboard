@@ -44,6 +44,7 @@ import {
   taskWriters,
 } from "../../shared/launch.ts";
 import { applyUses } from "../../shared/lessons.ts";
+import { reviewedHere } from "../../shared/local.ts";
 import { repositoryOf, taskPRs } from "../../shared/links.ts";
 import { canPlan } from "../../shared/plans.ts";
 import { type Agent } from "../../shared/schema/agents.ts";
@@ -294,7 +295,10 @@ export function NewAgent(props: AgentProps) {
     ready: !existing.checking,
     separate: !!plan?.request.prNumber && !plan.request.worktreeId,
   });
-  const posting = !!project && !!profile && canPost(profile) && chosen.posting;
+  const reviewing = !!project && !!profile && canPost(profile);
+  // The bots of its task review in Ducky, so this review goes there too.
+  const inDucky = reviewing && !!pr && !!reviewedHere(pr.url, overview);
+  const posting = reviewing && !inDucky && chosen.posting;
   const commenting = useCommenter(project?.id, posting);
   const { comments, poster } = commenting;
   const common = {
@@ -346,7 +350,10 @@ export function NewAgent(props: AgentProps) {
         : "origin/develop";
   const promptOf = (launch?: LaunchRequest | false) =>
     project && launch
-      ? launchPrompt(launch, { ...data, projects: [project], prs })
+      ? launchPrompt(launch, {
+          ...data,
+          ...{ projects: [project], prs, workflows: overview.workflows },
+        })
       : "";
   const prompt = project ? promptOf(request) : globalPrompt(global);
   const designing = request ? design.requestFor(request) : undefined;
@@ -624,6 +631,12 @@ export function NewAgent(props: AgentProps) {
           </p>
         )}
         {posting && <CommenterNote {...commenting} short />}
+        {inDucky && (
+          <p>
+            The bots of this task review in Ducky. This review also writes
+            there, and nothing on GitHub.
+          </p>
+        )}
         <label className="notes">
           <span>
             {design.on
@@ -657,7 +670,7 @@ export function NewAgent(props: AgentProps) {
           agent={agent}
           worktree={worktree}
           schedule={project && schedule}
-          postable={!!project && !!picked && !!profile && canPost(profile)}
+          postable={reviewing && !!picked && !inDucky}
           place={
             challenge
               ? "It works in the worktree of the design."

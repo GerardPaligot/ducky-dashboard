@@ -127,10 +127,24 @@ h4.any-time {
 .trigger label + small {
   margin-top: 8px;
 }
+.where-review,
 .review-rule {
   margin-top: 14px;
   padding-top: 12px;
   border-top: 1px solid var(--stroke);
+}
+.where-review .review-place {
+  margin-bottom: 8px;
+}
+.team .review-place {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+.team .review-place select {
+  width: auto;
 }
 .review-rule h4 {
   margin-bottom: 6px;

@@ -10,7 +10,8 @@ import {
   type Assignment,
   type LaunchRequest,
 } from "../shared/schema/launch.ts";
-import { type BlockedStep } from "../shared/schema/blocks.ts";
+import { type Block } from "../shared/schema/blocks.ts";
+import { type Publication } from "../shared/schema/publish.ts";
 import { type Queue } from "../shared/schema/limits.ts";
 import { type AccountRef } from "../shared/schema/quotas.ts";
 import { type OrchestratorId } from "../shared/schema/tools.ts";
@@ -29,8 +30,16 @@ export const silent = (catalog: Catalog, tool: OrchestratorId) =>
 const isWorking = ({ status }: Catalog["agents"][number]) =>
   ["running", "waiting"].includes(status);
 
-// The message of a workflow that asks for the pull request, in the shape of the other
-// messages to an agent.
+// A message of Open PR, in the shape of the other messages to an agent.
+export const askedIn = (code: Assignment, sent: Publication): Assignment => {
+  const { requestId, agentId, previousUpdate, createdAt, status } = sent;
+  return {
+    ...{ ...code, requestId, previousUpdate, createdAt, status },
+    ...{ agentId: undefined, existingAgentId: agentId, planned: undefined },
+  };
+};
+
+// The message of a workflow that asks for the pull request.
 export function openingOf(
   { id, next, state }: Run,
   projects: Projects,
@@ -38,16 +47,32 @@ export function openingOf(
   const sent = next.open && projects.publication(next.open.requestId);
   const code = sent && projects.assignment(id);
   if (!code) return;
-  const { requestId, agentId, previousUpdate, createdAt, status } = sent;
-  const opening = { ...code, requestId, previousUpdate, createdAt, status };
   return {
-    ...opening,
-    ...{ agentId: undefined, existingAgentId: agentId, planned: undefined },
+    ...askedIn(code, sent),
     // What the agent does since is other work. After a stop, it goes on.
     ended:
       sent.done ||
       state.kind === "ready" ||
       ["review", "fix", "final", "conflicts"].includes(state.step) ||
+      undefined,
+  };
+}
+
+// The same for the message that asks for the commit, before a review in Ducky.
+export function committingOf(
+  { id, local, next, state }: Run,
+  projects: Projects,
+): Assignment | undefined {
+  const sent = next.local && projects.publication(next.local.requestId);
+  const code = sent && projects.assignment(id);
+  if (!code) return;
+  return {
+    ...askedIn(code, sent),
+    ended:
+      !!local?.commit ||
+      sent.done ||
+      state.kind === "ready" ||
+      state.step !== "commit" ||
       undefined,
   };
 }
@@ -75,12 +100,13 @@ export const withOwner = <T extends NonNullable<Launcher>>(
 // for its other messages.
 export function answeredBy(
   run: Run,
-  step: BlockedStep,
+  { launch, step }: Pick<Block, "launch" | "step">,
   projects: Projects,
 ): Launcher {
   const { agentId, existingAgentId, account, orchestrator, provider } =
-    launchAt(run, step, projects) ?? {};
-  if (!agentId || existingAgentId || step === "code" || step === "open") return;
+    launchAt(run, step, projects, launch) ?? {};
+  if (!agentId || existingAgentId || ["code", "commit", "open"].includes(step))
+    return;
   return {
     ...{ orchestrator: orchestrator!, provider: provider! },
     account: projects.agentAccount(agentId) ?? account,
@@ -106,21 +132,26 @@ export function toStart(
         ? [chiefFor(stores, run)?.settings]
         : [];
     return state.kind === "sent" && missing(state)
-      ? [answeredBy(run, block.step, projects)]
+      ? [answeredBy(run, block, projects)]
       : [];
   }
-  const { open, fix, conflicts } = next;
+  const { local, open, fix, conflicts } = next;
   switch (state.step) {
     case "code":
       return [];
+    case "commit":
+      return local && !projects.publication(local.requestId) ? [undefined] : [];
     case "open":
       return open && !projects.publication(open.requestId) ? [undefined] : [];
     case "review":
       return reviewersOfRun(run)
         .filter(missing)
         .map((r) => withOwner(run, r.requestId, r));
-    case "fix":
-      return fix && missing(fix) ? [launcherOf(fix)] : [];
+    case "fix": {
+      // In Ducky, each message to who fixes the findings has its own ID.
+      const sent = local ? run.local?.sends?.at(-1) : fix;
+      return fix && sent && missing(sent) ? [launcherOf(fix)] : [];
+    }
     case "final": {
       const last = lastCheck(run);
       const at = last && checkState(last);
@@ -263,6 +294,7 @@ export function createSlots({
       [
         ...projects.unattended(),
         ...runs.flatMap((run) => openingOf(run, projects) ?? []),
+        ...runs.flatMap((run) => committingOf(run, projects) ?? []),
       ]
         .filter(
           (a) => a.requestId !== except && takesPlace(a, catalog, launches),

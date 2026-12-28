@@ -1,4 +1,5 @@
 import { withLimit } from "../../../shared/limits.ts";
+import { reviewPlaceOf } from "../../../shared/local.ts";
 import { limitRequest } from "../../../shared/schema/limits.ts";
 import { teamId } from "../../../shared/schema/team.ts";
 import { botsAt, removeFirst, workflowOf } from "../../../shared/workflows.ts";
@@ -28,7 +29,14 @@ export const limits: Route[] = [
           bots,
         ).length;
         if (reviewers < here)
-          throw new Refusal(409, removeFirst(here, reviewers));
+          throw new Refusal(
+            409,
+            removeFirst(
+              here,
+              reviewers,
+              reviewPlaceOf(workflows?.places, sourceId).in === "ducky",
+            ),
+          );
       }
       change((old) =>
         settle({ ...old, limits: withLimit(old.limits, request) }),

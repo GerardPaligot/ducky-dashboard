@@ -2,6 +2,7 @@ import { needsLook, runItem } from "../shared/workflows.ts";
 import { compare } from "./activity.ts";
 import { type Context } from "./context.ts";
 import { messageFor, type WentBack } from "./push.ts";
+import { forgetTexts } from "./reviews.ts";
 
 // Finds what changed since the last time, and tells the paired devices.
 export async function observe(ducky: Context) {
@@ -65,6 +66,11 @@ export async function observe(ducky: Context) {
     .catch(() =>
       process.stderr.write("Ducky could not check the workflows.\n"),
     );
+  try {
+    forgetTexts(ducky);
+  } catch {
+    process.stderr.write("Ducky could not remove the old findings.\n");
+  }
   // Last, because nothing waits for what it finds.
   await lessonEngine
     .tick()

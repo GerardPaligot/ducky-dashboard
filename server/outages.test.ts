@@ -19,6 +19,7 @@ import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type OrchestratorId } from "../shared/schema/tools.ts";
 import { studio } from "./designs.fixture.ts";
 import { checkers, checking, keyOf } from "./final.fixture.ts";
+import { found, inFix, inReview } from "./local.fixture.ts";
 import { png } from "./images.fixture.ts";
 import {
   type InventoryAgent,
@@ -966,6 +967,29 @@ async function inLesson(t: TestContext): Promise<Scene> {
   };
 }
 
+// A reviewer reads the work before its pull request, and another one sent a finding.
+async function inLocalReview(t: TestContext): Promise<Scene> {
+  const l = await inReview(t, { settings: { review: [uuid(2), uuid(5)] } });
+  await l.reviews([found("The list is empty.")]);
+  const key = bearer(await l.reviewKey(1));
+  const path = `/api/workflows/${l.request.requestId}/findings`;
+  return {
+    w: l,
+    asked: [
+      ["/api/review", "/api/review", key],
+      ["/api/workflows/:id/findings", path],
+      everything,
+    ],
+  };
+}
+
+// The author fixes what a reviewer found there.
+async function inLocalFix(t: TestContext): Promise<Scene> {
+  const l = await inFix(t);
+  const key = bearer(l.fixKey());
+  return { w: l, asked: [["/api/fixes", "/api/fixes", key], everything] };
+}
+
 // Where an answer gives a reason.
 const says = /^(errors?|note|notRead|partial|problem|reason)$/;
 
@@ -994,7 +1018,10 @@ const reasonsIn = (value: unknown, isReason = false): string[] =>
       ? [String(value)]
       : [];
 
-const scenes = { inFinalCheck, inPlan, inDesign, inLesson };
+const scenes = {
+  ...{ inFinalCheck, inPlan, inDesign, inLesson },
+  ...{ inLocalReview, inLocalFix },
+};
 
 test("An answer says why something is missing when a source, a tool or a store fails", async (t) => {
   const asked = new Set<string>();

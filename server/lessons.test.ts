@@ -14,6 +14,7 @@ import {
   mergeable,
   setMerger,
 } from "./final.fixture.ts";
+import { follow, found, setPlace } from "./local.fixture.ts";
 import {
   automatic,
   lead,
@@ -928,4 +929,53 @@ test("Only the Workflow tab starts an agent that learns, and only Apply writes t
     assert.equal(got, status, JSON.stringify(more));
   }
   assert.equal(await l.kind(), "proposed");
+});
+
+test("The findings of a review in Ducky teach like the comments of GitHub", async (t) => {
+  const l = await start(t, 2, { ...automatic, review: [uuid(2)] });
+  const { w } = l;
+  await setPlace(w);
+  w.state.inDucky = { summary: true };
+  const { requestId } = await w.launch();
+  const f = follow(w, requestId);
+  await f.writes();
+  await f.commits();
+  await f.reviews([
+    found("The date has no time zone."),
+    found("The name is wrong."),
+  ]);
+  await w.observe();
+  await f.fixes({ "The name is wrong.": "It comes from the design." });
+  await w.observe();
+  await f.opens();
+  // Nobody wrote on this pull request.
+  l.threads.set(7, []);
+  l.pulls.push({ number: 7, mergedAt: new Date().toISOString() });
+  assert.equal((await l.learn()).status, 200);
+  const { body } = await l.ask();
+  const { comments } = body.pullRequests.find(
+    (p: { number: number }) => p.number === 7,
+  );
+  const [first, second] = await f.findings();
+  assert.deepEqual(
+    comments.map((c: Record<string, unknown>) => [
+      ...[c.id, c.fixed, c.text, c.refusedBecause],
+    ]),
+    [
+      [first.id, true, "The date has no time zone.", undefined],
+      [second.id, false, "The name is wrong.", "It comes from the design."],
+    ],
+  );
+  assert.match(body.inDucky, /GitHub does not have it/);
+  const cited = { comments: [idOf(101), idOf(102), first.id] };
+  const { status, body: taken } = await l.ask({ rules: [rule([], cited)] });
+  assert.equal(status, 200, JSON.stringify(taken));
+  const [{ comments: kept }] = (await l.last())!.rules as {
+    comments: object;
+  }[];
+  assert.deepEqual(kept, [
+    { id: idOf(101), pull: 101 },
+    { id: idOf(102), pull: 102 },
+    { id: first.id, pull: 7 },
+  ]);
 });

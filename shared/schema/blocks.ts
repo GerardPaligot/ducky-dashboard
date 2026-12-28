@@ -5,7 +5,10 @@ import { words } from "./checks.ts";
 // An agent that ended its turn while its step is not done, in a task of an approved plan.
 
 // Where its agent stopped. With `code`, it left no work to send.
-export const blockedStep = z.enum(["code", "open", "conflicts", "final"]);
+export const blockedStep = z.enum([
+  ...["code", "commit", "review", "fix"],
+  ...["open", "conflicts", "final"],
+] as const);
 
 export type BlockedStep = z.infer<typeof blockedStep>;
 
@@ -60,6 +63,8 @@ export const block = z.object({
   // The launch of who looks, which is the proof that it started.
   id: z.uuid(),
   step: blockedStep,
+  // The launch of its reviewer. Only at the review in Ducky, where several can work.
+  launch: z.uuid().optional(),
   // The blocked agent, and when it last did something.
   agentId: resourceId,
   updatedAt: text,

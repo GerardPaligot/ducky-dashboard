@@ -12,6 +12,7 @@ import { author, type Worker, type Workflow } from "./schema/workflows.ts";
 import {
   botsAt,
   healerOf,
+  titleAt,
   triggers,
   useAt,
   workersAt,
@@ -218,9 +219,14 @@ export function withCopy<T extends Places>(
 }
 
 // What the workflow loses without these bots, a sentence for each step.
-export function lostSteps({ bots, workflow }: Team, left: string[]): string[] {
+export function lostSteps(
+  { bots, workflow }: Team,
+  left: string[],
+  inDucky = false,
+): string[] {
   const nameOf = (id: string) => bots.find((b) => b.id === id)?.name;
-  const steps = triggers.flatMap(({ id, title }) => {
+  const steps = triggers.flatMap(({ id }) => {
+    const title = titleAt(id, inDucky);
     const here = workersAt(id, workflow);
     const lost = here.filter((worker) => left.includes(worker));
     if (!lost.length) return [];

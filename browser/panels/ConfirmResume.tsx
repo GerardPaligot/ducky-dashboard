@@ -46,7 +46,11 @@ function ConfirmResume({ run, source }: Props) {
       {review && (
         <p>
           The review starts new agents. First look for agents of this project
-          that already review {request}, and for their comments on GitHub.
+          that already review{" "}
+          {run.local
+            ? "this task"
+            : `${request}, and for their comments on GitHub`}
+          .
         </p>
       )}
       {final && (

@@ -24,6 +24,10 @@ const notices: Record<
   recheck: "A new final check starts soon",
   rule: "Choice saved",
   review: "The review starts soon",
+  place: "Choice saved",
+  resend: "The findings go out again soon",
+  anyway: "The workflow goes on without the missing answers",
+  replaced: "Secret marked as replaced",
 };
 
 const noticeOf = (request: WorkflowRequest) =>
@@ -35,7 +39,9 @@ const noticeOf = (request: WorkflowRequest) =>
       ? request.by === "lead"
         ? "The Chief of Staff answers from now on"
         : "You answer from now on"
-      : notices[request.type];
+      : request.type === "anyway" && request.head
+        ? "The workflow goes on with this pull request"
+        : notices[request.type];
 
 // The stop on screen, so that an old page cannot resume a later one.
 export const resumeOf = ({ id, state }: ShownRun): WorkflowRequest => ({

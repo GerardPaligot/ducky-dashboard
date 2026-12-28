@@ -1,8 +1,10 @@
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import { lastCheck } from "../../shared/final.ts";
+import { reviewPlaceOf } from "../../shared/local.ts";
 import { type Block } from "../../shared/schema/blocks.ts";
 import { type Check, type CheckEvent } from "../../shared/schema/checks.ts";
+import { reviewPlace, type ReviewPlace } from "../../shared/schema/local.ts";
 import { reviewRule, type ReviewRule } from "../../shared/schema/rules.ts";
 import {
   run,
@@ -91,6 +93,10 @@ export function openWorkflows(path: string) {
     CREATE TABLE IF NOT EXISTS reviewRules (
       botId TEXT PRIMARY KEY, record TEXT NOT NULL
     ) STRICT;
+    -- Where the bots of each checkout review, for the same reason.
+    CREATE TABLE IF NOT EXISTS reviewPlaces (
+      sourceId TEXT PRIMARY KEY, record TEXT NOT NULL
+    ) STRICT;
     -- What each run waited for, for the results of the bots. A row for each change.
     CREATE TABLE IF NOT EXISTS runMoves (
       seq INTEGER PRIMARY KEY, runId TEXT NOT NULL, at TEXT NOT NULL,
@@ -121,7 +127,20 @@ export function openWorkflows(path: string) {
       .get(id);
     return row && toRun(row);
   };
+  const places = (): ReviewPlace[] =>
+    db
+      .prepare("SELECT record FROM reviewPlaces ORDER BY rowid")
+      .all()
+      .map((row) => reviewPlace.parse(recordOf(row)));
   return {
+    places,
+    placeOf: (sourceId: string) => reviewPlaceOf(places(), sourceId),
+    savePlace: (value: ReviewPlace) =>
+      void db
+        .prepare(
+          "INSERT INTO reviewPlaces VALUES (?,?) ON CONFLICT(sourceId) DO UPDATE SET record=excluded.record",
+        )
+        .run(value.sourceId, JSON.stringify(value)),
     list: (): Workflow[] =>
       db
         .prepare("SELECT record FROM workflows ORDER BY rowid")
@@ -176,6 +195,17 @@ export function openWorkflows(path: string) {
         )
         .all(at)
         .map(toRun),
+    // Every one whose bots review in Ducky, the oldest first. With an address in small
+    // letters, only those of that pull request.
+    inDucky: (url?: string): Run[] =>
+      db
+        .prepare(
+          `SELECT record FROM workflowRuns WHERE record -> '$.next.local' IS NOT NULL
+            AND ($url IS NULL OR lower(record ->> '$.pull.url') = $url)
+          ORDER BY rowid`,
+        )
+        .all({ url: url ?? null })
+        .map(toRun),
     // The pull requests of these runs, without reading their prompts.
     pullsSince: (at: string) =>
       db
@@ -212,6 +242,15 @@ export function openWorkflows(path: string) {
             .prepare("SELECT runId,at,step,kind FROM runMoves ORDER BY seq")
             .all(),
         ),
+    // When it ended for good. Absent while the owner can still continue it.
+    endedAt(runId: string): string | undefined {
+      const row = db
+        .prepare(
+          "SELECT at, kind FROM runMoves WHERE runId=? ORDER BY seq DESC LIMIT 1",
+        )
+        .get(runId);
+      return row?.kind === "over" ? z.string().parse(row.at) : undefined;
+    },
     // Takes the place of the other ones of the task, or of the other repairs of the
     // project. The answer undoes it, for a launch that started nothing.
     add(value: Run) {

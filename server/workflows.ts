@@ -17,6 +17,13 @@ import {
 } from "../shared/launch.ts";
 import { agentOf, endOf, hasRested, launchesOn } from "../shared/launches.ts";
 import { limitsOf, reviewersName } from "../shared/limits.ts";
+import {
+  countFindings,
+  fillLocal,
+  reviewSummary,
+  secretNote,
+  unansweredIn,
+} from "../shared/local.ts";
 import { pausedNote, planDays } from "../shared/plans.ts";
 import { alwaysNote, alwaysReviews, whySkipped } from "../shared/rules.ts";
 import {
@@ -93,8 +100,21 @@ import {
 import { whyOwner } from "./blocks.ts";
 import { type Worktrees } from "./git.ts";
 import { launch, noDefaultBranch, type Planning } from "./launch.ts";
+import { giveKey, readFiles } from "./reviews.ts";
 import { hashOf } from "./leads.ts";
 import { accessTo, hiddenIn, type Access, type Hidden } from "./linked.ts";
+import {
+  failedNote,
+  followLocal,
+  heard,
+  isBehind,
+  isNewer,
+  readReady,
+  readTree,
+  unsentIn,
+  type LocalFacts,
+  type Work,
+} from "./local.ts";
 import {
   notInDucky,
   toolErrors,
@@ -107,6 +127,8 @@ import { Refusal } from "./refusal.ts";
 import { ok, refuse } from "./route.ts";
 import { type Services } from "./services.ts";
 import {
+  askedIn,
+  committingOf,
   heldUntil,
   openingOf,
   silent,
@@ -118,7 +140,21 @@ import {
 } from "./slots.ts";
 import { type Stores } from "./storage/index.ts";
 import { takesBots } from "./team.ts";
-import { stop, wait } from "./turns.ts";
+import {
+  beforeLate,
+  blockedAt,
+  git,
+  github,
+  hasEnded,
+  isAtWork,
+  isStarted,
+  pending,
+  reviewing,
+  still,
+  stop,
+  wait,
+  withoutProject,
+} from "./turns.ts";
 import { createUnblock } from "./unblock.ts";
 import { alone } from "./worktrees.ts";
 
@@ -141,11 +177,13 @@ export type Turn =
 type Doubt = { kind: Exclude<Access["kind"], "ready">; reason: string };
 
 // A reviewer, with the name of its bot. One that the owner started has no request.
-type Review = {
+export type Review = {
   name: string;
   posts: boolean;
   requestId?: string;
   turn: Turn;
+  // Only in Ducky: how it ended without a review.
+  silent?: "done" | "unsure";
 };
 
 export type Pull = {
@@ -186,7 +224,10 @@ export type Facts = {
   project?: Doubt;
   // For the conflicts, the turn of the latest fix, unless it is over. For the final
   // check, the one of the last agent that it started.
-  turns: Record<Exclude<StepId, "review">, Turn>;
+  turns: Record<Exclude<StepId, "review" | "commit">, Turn> & {
+    // Only for a task that is reviewed in Ducky.
+    commit?: Turn;
+  };
   // In the order of the approved steps, without those that a review of the owner replaces.
   reviews: Review[];
   // The fixes of conflicts that Ducky started, the latest last.
@@ -220,11 +261,13 @@ export type Facts = {
     FinalFacts,
     "seenAt" | "merges" | "mergedAt" | "heldAt" | "fixing"
   >;
+  // Only for a task that is reviewed in Ducky.
+  local?: LocalFacts;
 };
 
 // `blocked` when only the end of its agent keeps the step from going on, so that the Chief
-// of Staff can answer it. No run keeps it.
-type Blockable = { blocked?: BlockedStep };
+// of Staff can answer it, and `launch` for one of several reviewers. No run keeps them.
+type Blockable = { blocked?: BlockedStep; launch?: string };
 
 export type Waiting = Extract<RunState, { kind: "waiting" }> & Blockable;
 
@@ -238,13 +281,18 @@ export type Next = Waiting | Stopped | Ready;
 
 export type Decision =
   | Next
-  | { kind: "start"; step: "open" }
+  | { kind: "start"; step: "open" | "commit" }
   | {
       kind: "start";
       step: Exclude<TriggerId, "final">;
       pull: Pull;
       findings: number[];
     }
+  // The author committed the work, or a late reviewer reads a later commit.
+  | { kind: "committed"; work: Work }
+  // The reviewers, or the message about these findings, before the pull request.
+  | { kind: "local"; step: "review" }
+  | { kind: "local"; step: "fix"; findings: string[]; commit: string }
   // What the final check needs next.
   | { kind: "check" | "send" | "merge"; pull: Pull }
   | ({ kind: "note"; event: CheckEvent } & Blockable)
@@ -256,60 +304,23 @@ export type Decision =
 // With what the steps ended with, once they did.
 type Decided = { decision: Decision; result?: Result };
 
-// Nothing could be checked, so what waits for the owner still does.
-const still = ({ state }: Pick<Run, "state">, step: StepId, note?: string) =>
-  wait(
-    step,
-    note,
-    state.kind === "waiting" && state.step === step ? state.you : undefined,
-  );
-
 // Since when this step waits for a place, and what held it back.
 const queueAt = ({ state }: Run, step: StepId) =>
   state.kind === "waiting" && state.step === step ? state.queue : undefined;
 
-// What a step waits for or stops with, when its agent ended its turn as it should.
-const blockedAt = <T extends Next>(
-  step: BlockedStep,
-  { kind }: Turn,
-  next: T,
-): T => (kind === "done" ? { ...next, blocked: step } : next);
-
 function withTime(next: Next): RunState {
   if (next.kind === "ready") return { ...next, at: new Date().toISOString() };
-  const { blocked: _, ...state } = next;
+  const { blocked: _, launch: __, ...state } = next;
   return state.kind === "waiting"
     ? state
     : { ...state, at: new Date().toISOString() };
 }
 
-const github = "Ducky cannot check GitHub.";
-
-const git = "Ducky cannot check Git.";
-
 const noWork =
   "The agent has no work to send. Read its answer, or open the pull request.";
 
-// Its project cannot be used now. Nothing of the workflow is lost meanwhile.
-const withoutProject = (
-  run: Run,
-  step: StepId,
-  kind: "silent" | "checking" | "missing",
-  reason: string,
-): Waiting =>
-  kind === "silent"
-    ? still(run, step, reason)
-    : {
-        ...still(
-          run,
-          step,
-          reason +
-            (kind === "checking"
-              ? " Ducky checks again, then the workflow continues by itself."
-              : " Then the workflow continues by itself."),
-        ),
-        project: kind,
-      };
+const restoredHere =
+  "Ducky was restored from a copy, so it starts nothing more for this task by itself. Look at its agents, then choose Resume.";
 
 const goneFrom = (tool: string) => `Its agent is no longer in ${tool}.`;
 
@@ -340,78 +351,6 @@ const listed = (files: string[]) => {
     ? `${names} and ${more} other ${more === 1 ? "file" : "files"}`
     : names;
 };
-
-const isStarted = ({ turn }: Review) => turn.kind !== "none";
-
-const hasEnded = ({ kind }: Turn) => kind === "done" || kind === "unsure";
-
-// What still holds the reviewers that were started. Undefined once they all ended.
-function reviewing(run: Run, reviews: Review[]) {
-  const held = reviews.flatMap(({ name, turn }) => {
-    const next = pending(run, "review", turn);
-    if (!next) return [];
-    // A tool that does not answer is not about this reviewer.
-    if (
-      next.kind === "waiting" &&
-      (!next.note || "unread" in turn || "hidden" in turn)
-    )
-      return next;
-    return next.kind === "waiting"
-      ? { ...next, note: `${name}: ${next.note}` }
-      : { ...next, reason: `${name}: ${next.reason}` };
-  });
-  const waiting = held.filter((next) => next.kind === "waiting");
-  return (
-    held.find((next) => next.kind === "stopped") ??
-    // The owner is asked only when no other reviewer goes on.
-    waiting.find((next) => !next.you && next.note) ??
-    waiting.find((next) => !next.you) ??
-    waiting[0]
-  );
-}
-
-// What a late reviewer waits for, so that it reads a commit that stays.
-function beforeLate(run: Run, { fixing, turns }: Facts): Next | undefined {
-  const step = "review";
-  for (const [turn, does] of [
-    [turns.fix, "fixes the findings"],
-    [turns.code, "wrote the code"],
-    [turns.final, "does the final check"],
-  ] as const) {
-    if (turn.kind === "working")
-      return wait(
-        step,
-        turn.unread ? turn.note : `The agent that ${does} is working.`,
-      );
-    if (turn.kind === "lost" && turn.hidden && !turn.gone)
-      return withoutProject(run, step, turn.hidden.kind, turn.hidden.reason);
-  }
-  if (fixing) return wait(step, "An agent is fixing this pull request.");
-  // It ended before, and its agent can do other work since.
-  if (turns.fix.kind === "none" || run.done?.includes("fix")) return;
-  return (
-    pending(run, "fix", turns.fix) ??
-    ("rested" in turns.fix && !turns.fix.rested ? wait(step) : undefined)
-  );
-}
-
-// What still holds a step whose agent was started. Undefined once it ended.
-function pending(run: Run, step: StepId, turn: Turn) {
-  const { state } = run;
-  if (turn.kind === "working")
-    return turn.unread
-      ? // A draft waits for the owner in the step before.
-        still(run, state.kind === "waiting" ? state.step : step, turn.note)
-      : wait(step, turn.note);
-  if (turn.kind === "lost")
-    return turn.hidden
-      ? withoutProject(run, step, turn.hidden.kind, turn.hidden.reason)
-      : stop(step, turn.reason);
-  if (turn.kind === "unsure")
-    return turn.rested
-      ? wait(step, turn.note, true)
-      : still(run, step, turn.note);
-}
 
 // Whether the latest fix of conflicts goes on, or failed. Undefined once it is over.
 function fixing(
@@ -512,13 +451,15 @@ const endOfSteps = ({ kind: _, ...result }: Ready): Result => result;
 // What the final check changes about a task whose other steps ended.
 function finish(
   run: Run,
-  { final, now, turns }: Facts,
+  { final, local, now, turns }: Facts,
   pull: Pull,
   ready: Decision,
 ): { decision: Decision; working?: true } {
   const step = "final";
+  const last = lastCheck(run);
   const next = decideFinal(run, {
     ...{ now, ...final! },
+    newer: !!last && !!local && isNewer(local.findings, last.at),
     ...{ code: turns.code, turn: turns.final },
     pull: { ...pull, head: pull.head! },
   });
@@ -613,11 +554,19 @@ export function decide(run: Run, facts: Facts): Decided {
     last && pull && !byOwner && fixing(run, last, turns.conflicts, pull);
   if (fix) return only(fix);
   const solved = !!last && !pull?.conflicts && pull?.head !== last.head;
-  const line: Decision = result
-    ? { kind: "ready", ...result, ...(solved && { solved }) }
-    : follow(run, facts);
+  // Another review of this task can find more after the others.
+  const more =
+    !!facts.local &&
+    !isAtWork(turns.final) &&
+    unsentIn(run, facts.local.findings).length > 0;
+  const line: Decision =
+    result && !more
+      ? { kind: "ready", ...result, ...(solved && { solved }) }
+      : facts.local
+        ? followLocal(run, facts)
+        : follow(run, facts);
   const reached = line.kind === "ready" ? endOfSteps(line) : undefined;
-  const ended: Decision = ready && !last ? { kind: "same" } : line;
+  const ended: Decision = ready && !last && !more ? { kind: "same" } : line;
   const final =
     reached && next.final && pull && facts.final
       ? finish(run, facts, pull, ended)
@@ -635,8 +584,15 @@ export function decide(run: Run, facts: Facts): Decided {
         !facts.reviews.some(isStarted)))
       ? solve(run, facts, pull)
       : undefined;
+  const decision = found ?? final?.decision ?? ended;
   return {
-    decision: found ?? final?.decision ?? ended,
+    decision:
+      // Its messages can be from before the copy, and only the owner can tell.
+      run.next.local &&
+      run.restored &&
+      (decision.kind === "start" || decision.kind === "local")
+        ? stop(decision.step, restoredHere)
+        : decision,
     result: reached,
   };
 }
@@ -1230,6 +1186,105 @@ export function createWorkflows(
       ...{ projects: projects.list(), assignments: projects.allAssignments() },
     });
 
+  // The last answer of the agents that were asked for a commit. The owner can be asked for
+  // days, and nothing changes while its agent does nothing.
+  const said = new Map<string, { at: string; text?: string }>();
+
+  // What became of the agent that the owner asked for the pull request with Open PR, after
+  // the last message about the findings. It can be another one of the same worktree.
+  async function openingByHand(
+    { local, next }: Run,
+    code: Assignment | undefined,
+    catalog: Catalog,
+  ): Promise<Turn | undefined> {
+    if (!code) return;
+    const since = Date.parse(local?.sends?.at(-1)?.at ?? code.createdAt);
+    const own = [next.local?.requestId, next.open?.requestId];
+    for (const sent of projects.lastPublications().reverse()) {
+      if (own.includes(sent.requestId) || Date.parse(sent.createdAt) <= since)
+        continue;
+      const agent = catalog.agents.find((a) => a.id === sent.agentId);
+      if (agent && agent.workspace?.id === code.workspaceId)
+        return turnOf(
+          { ...askedIn(code, sent), orchestrator: agent.orchestrator },
+          catalog,
+        );
+    }
+  }
+
+  // What only a review in Ducky needs, and only once it does.
+  async function localFacts(
+    run: Run,
+    facts: Facts,
+    { repository, sourceId }: DuckyProject,
+    catalog: Catalog,
+  ): Promise<LocalFacts> {
+    const { git } = services;
+    const { late, local, next, result } = run;
+    const { branch, reviewed, turns } = facts;
+    const code = projects.assignment(run.id);
+    const findings = stores.local.findings(run.id);
+    const found: LocalFacts = { findings };
+    const pull = facts.pull as Exclude<Facts["pull"], "unread">;
+    if (pull && pull.state !== "OPEN") return found;
+    const place = { git, sourceId, path: code?.workspaceId, branch };
+    const agent = catalog.agents.find((a) => a.id === code?.agentId);
+    // It was seen to end well, so its turn does not say it.
+    if (
+      code &&
+      !agent &&
+      hasEnded(turns.code) &&
+      !hiddenIn(projects, catalog, code)
+    )
+      found.gone = goneFrom(orchestratorNames[code.orchestrator]);
+    const isAsked = hasEnded(turns.commit!);
+    const isLate = !!local?.commit && !!late && !reviewed;
+    if (isLate || (!local?.commit && (isAsked || pull)))
+      found.ready = await readReady(place, {
+        ...{ isLate, pull },
+        answer:
+          isAsked && agent
+            ? async () => {
+                const known = said.get(agent.id);
+                if (known?.at === agent.updatedAt) return known.text;
+                const { text } = await services.orchestrators
+                  .find((o) => o.id === agent.orchestrator)!
+                  .answer(agent.id);
+                said.set(agent.id, { at: agent.updatedAt, text });
+                return text;
+              }
+            : undefined,
+      });
+    const works = [turns.fix, ...facts.reviews.map((r) => r.turn)];
+    if (
+      !local?.commit ||
+      works.some(isAtWork) ||
+      !facts.reviews.every(isStarted)
+    )
+      return found;
+    const unsent = unsentIn(run, findings);
+    const last = local.sends?.at(-1);
+    if (!pull) found.opening = await openingByHand(run, code, catalog);
+    if (
+      unsent.length ||
+      (last && turns.fix.kind === "none") ||
+      // While the owner is asked, nothing changes what Ducky does.
+      (!pull && next.open && turns.open.kind === "none")
+    )
+      found.tree = await readTree(place, run, pull);
+    if (pull && !result && !unsent.length)
+      found.behind = await isBehind(
+        ...([place, run, findings, pull.head!] as const),
+        async (commit) =>
+          (
+            await services.readBranch(
+              ...([repository, pull.branch!, commit, "fresh"] as const),
+            )
+          ).pushed,
+      );
+    return found;
+  }
+
   async function readFacts(run: Run, catalog: Catalog): Promise<Facts> {
     const { next, result, settled = 0 } = run;
     const none: Turn = { kind: "none" };
@@ -1252,7 +1307,9 @@ export function createWorkflows(
     [turns.code, turns.open, turns.fix, facts.reviews] = await Promise.all([
       turn("code", projects.assignment(run.id)),
       turn("open", openingOf(run, projects)),
-      turn("fix", of(next.fix)),
+      next.local
+        ? turnOf(of(run.local?.sends?.at(-1)), catalog)
+        : turn("fix", of(next.fix)),
       Promise.all(
         reviewers.map(async ({ requestId, ...reviewer }) => ({
           ...{ ...reviewerOf(reviewer), requestId },
@@ -1266,6 +1323,8 @@ export function createWorkflows(
         })),
       ),
     ]);
+    if (next.local)
+      turns.commit = await turn("commit", committingOf(run, projects));
     const fixes = fixesOf(run);
     facts.fixes = fixes.map((f) => ({
       head: f.revision,
@@ -1281,13 +1340,23 @@ export function createWorkflows(
         ? projects.assignment(answered.requestId)
         : undefined;
     const replied = reply && (await turnOf(reply, catalog));
-    if (replied && block!.step !== "final") turns[block!.step] = replied;
+    if (replied)
+      if (block!.step === "review")
+        facts.reviews = facts.reviews.map((r) =>
+          r.requestId === block!.launch ? { ...r, turn: replied } : r,
+        );
+      else if (block!.step !== "final") turns[block!.step] = replied;
     if (turns.code.kind === "none")
       turns.code = { kind: "lost", reason: "Its agent was never started." };
     const { repository } = project;
+    if (next.local) {
+      const sent = sentTo(run.id);
+      facts.reviews = facts.reviews.map((r) => heard(r, sent));
+    }
     const writer = turns.open.kind === "none" ? turns.code : turns.open;
     if (
       run.pull ||
+      (turns.commit && turns.commit.kind !== "none") ||
       hasEnded(writer) ||
       (writer.kind === "lost" && (writer.gone || writer.hidden || run.resumed))
     ) {
@@ -1304,6 +1373,7 @@ export function createWorkflows(
     if (pull && pull !== "unread" && pull.branch) facts.branch = pull.branch;
     if (
       !next.open &&
+      !next.local &&
       !pull &&
       turns.code.kind === "done" &&
       (openBlock(run) || !whyOwner(stores, run))
@@ -1330,6 +1400,8 @@ export function createWorkflows(
     if (
       run.resumed &&
       !result &&
+      // In Ducky, what a reviewer sent says that it reviewed.
+      !next.local &&
       pull &&
       pull !== "unread" &&
       // A review from before cannot take the place of a late one.
@@ -1362,6 +1434,11 @@ export function createWorkflows(
         heldAt: heldAt.get(run.id),
         fixing: fixing(pull, catalog),
       };
+    }
+    if (next.local) {
+      if (pull !== "unread")
+        facts.local = await localFacts(run, facts, project, catalog);
+      return facts;
     }
     if (result || !pull || pull === "unread" || pull.state !== "OPEN")
       return facts;
@@ -1400,8 +1477,11 @@ export function createWorkflows(
   };
 
   // The launch or the message of a step is the only proof that it started.
-  const wasStarted = (step: "open" | TriggerId, requestId: string) =>
-    step === "open"
+  const wasStarted = (
+    step: "open" | "commit" | TriggerId,
+    requestId: string,
+  ) =>
+    step === "open" || step === "commit"
       ? projects.publication(requestId)
       : projects.assignment(requestId);
 
@@ -1565,12 +1645,25 @@ export function createWorkflows(
       { ...how, planned: true, approvedBot: true },
     );
 
+  // The message about the work of the author, which its worktree can still have.
+  const askingFor = (run: Run, step: "open" | "commit") =>
+    step === "commit"
+      ? run.next.local!
+      : {
+          ...run.next.open!,
+          prompt: fillLocal(run.next.open!.prompt, {
+            summary: run.next.local
+              ? reviewSummary(stores.local.findings(run.id))
+              : undefined,
+          }),
+        };
+
   function startStep(
     run: Run,
     decision:
       | Extract<Decision, { kind: "start" }>
       | { step: "final"; pull: Pull; findings: number[] },
-    // Absent for the message that asks for the pull request.
+    // Absent for the message that asks for the commit or the pull request.
     approved: ApprovedLaunch | undefined,
     branch: string,
     catalog: Catalog,
@@ -1579,7 +1672,11 @@ export function createWorkflows(
     const { step } = decision;
     const code = projects.assignment(run.id)!;
     const message = !approved?.bot;
-    const { requestId } = approved ?? run.next.open!;
+    const asks =
+      decision.step === "open" || decision.step === "commit"
+        ? askingFor(run, decision.step)
+        : undefined;
+    const { requestId } = approved ?? asks!;
     const { orchestrator } = approved ?? code;
     const send = (gate: () => string | undefined) => {
       const agentId = code.agentId!;
@@ -1590,7 +1687,7 @@ export function createWorkflows(
         {
           ...{ requestId, agentId, draft: false },
           updatedAt: catalog.agents.find((a) => a.id === agentId)?.updatedAt,
-          prompt: fillBranch(run.next.open!.prompt, run.id, branch),
+          prompt: fillBranch(asks!.prompt, run.id, branch),
         },
         {
           ...{ projectId: run.projectId, tool: orchestrator },
@@ -1610,7 +1707,7 @@ export function createWorkflows(
       off: (sourceId) => whyOff(sourceId, step),
       wasStarted: () => !!wasStarted(step, requestId),
       begin(gate) {
-        if (decision.step === "open") return send(gate);
+        if (!("pull" in decision)) return send(gate);
         const { findings, pull } = decision;
         const known = { prNumber: pull.number, revision: pull.head! };
         const request: ApprovedLaunch = {
@@ -1632,6 +1729,48 @@ export function createWorkflows(
               : undefined,
         });
       },
+    };
+    return start(run, starting, catalog, checkedAt);
+  }
+
+  // A reviewer that writes in Ducky, or the message about its findings. What only its agent
+  // gets is added just before the start, so nothing that Ducky keeps holds it.
+  function startLocal(
+    run: Run,
+    { commit, step }: { step: "review" | "fix"; commit: string },
+    approved: ApprovedLaunch,
+    branch: string,
+    catalog: Catalog,
+    checkedAt: number,
+  ): Promise<Next> {
+    const code = projects.assignment(run.id)!;
+    const message = !approved.bot;
+    const { requestId, orchestrator, prompt } = approved;
+    const starting: Starting = {
+      ...{ step, requestId, orchestrator },
+      agentId: message ? (code.agentId ?? "") : undefined,
+      launcher: approved.bot && withOwner(run, requestId, approved),
+      hold: (note) => still(run, step, note),
+      off: () => undefined,
+      wasStarted: () => !!wasStarted(step, requestId),
+      begin: (gate) =>
+        launchFor(
+          catalog,
+          {
+            ...{ ...approved, revision: commit },
+            existingAgentId: message ? code.agentId : undefined,
+            prompt: fillBranch(
+              fillLocal(prompt, { commit }),
+              ...([run.id, branch] as const),
+            ),
+          },
+          {
+            ...{ gate, workflow: run.id },
+            local: { branch, title: run.title, place: code.workspaceId },
+            fill: (prompt) =>
+              giveKey(stores, address(), requestId, prompt, run.id),
+          },
+        ),
     };
     return start(run, starting, catalog, checkedAt);
   }
@@ -1674,13 +1813,30 @@ export function createWorkflows(
     }
   }
 
+  // The same before there is a pull request, from Git.
+  async function findSkippedHere(
+    { projectId, rules = {} }: Run,
+    { commit, start }: Pick<Work, "commit" | "start">,
+  ): Promise<Run["skipped"]> {
+    const { sourceId } = projects.list().find((p) => p.id === projectId)!;
+    const reasons: [string, string][] = [];
+    try {
+      const files = await readFiles(services.git, sourceId, start, commit);
+      for (const [id, rule] of Object.entries(rules)) {
+        const reason = whySkipped(rule, files);
+        if (reason) reasons.push([id, reason]);
+      }
+    } catch {
+      return { commit, reasons: {} };
+    }
+    return { commit, reasons: Object.fromEntries(reasons) };
+  }
+
   // All the reviewers start now, as far as there is room.
   async function startReviews(
     run: Run,
-    decision: Extract<Decision, { kind: "start" }>,
-    { branch, reviews }: Facts,
-    catalog: Catalog,
-    checkedAt: number,
+    { reviews }: Facts,
+    begin: (approved: ApprovedLaunch) => Promise<Next>,
   ): Promise<{ next: Next; failed?: string }> {
     let held: Next | undefined;
     for (const approved of approvedFor(run, "review")) {
@@ -1691,10 +1847,7 @@ export function createWorkflows(
         !reviews.some((r) => r.requestId === requestId)
       )
         continue;
-      const next = await startStep(
-        ...([run, decision, approved] as const),
-        ...([branch!, catalog, checkedAt] as const),
-      );
+      const next = await begin(approved);
       if (wasStarted("review", requestId)) continue;
       // What holds one back, such as its tool, may not hold the others.
       if (next.kind !== "stopped") {
@@ -1720,6 +1873,18 @@ export function createWorkflows(
       merged();
   }
 
+  // What the owner has to look at before the merge of a task that was reviewed in Ducky.
+  function whyHeld({ id, next }: Run) {
+    if (!next.local) return;
+    const counts = countFindings(stores.local.findings(id));
+    return (
+      secretNote(counts) ??
+      (counts.open
+        ? "The review in Ducky has findings without an answer."
+        : undefined)
+    );
+  }
+
   // Merges what was checked, or says why not. Only the owner can end a reason that does
   // not pass.
   async function mergeNow(
@@ -1734,6 +1899,8 @@ export function createWorkflows(
     const step = "final";
     const off = whyOff(sourceId, step);
     if (off) return { wait: wait(step, off, true) };
+    const reason = whyHeld(run);
+    if (reason) return { asks: reason };
     if (plans.paused())
       return {
         wait: {
@@ -1768,6 +1935,10 @@ export function createWorkflows(
         return "This workflow was stopped.";
       if (!projects.enabled().has(sourceId)) return notInDucky;
       if (!merging(now, sourceId)) return "You merge this pull request.";
+      const held = whyHeld(now);
+      if (held) return held;
+      if (isNewer(stores.local.findings(run.id), check.at))
+        return "A review in Ducky changed since the final check, so Ducky checks it again.";
       if (plans.paused()) return pausedNote;
       // The Mac can sleep between two reads.
       if (Date.now() - checkedAt > fresh)
@@ -1833,9 +2004,19 @@ export function createWorkflows(
       return next;
     };
     const blocked = await unblocked(decision);
-    while (!blocked && decision.kind === "note") {
+    while (
+      !blocked &&
+      (decision.kind === "note" || decision.kind === "committed")
+    ) {
       // Its agent answered, or the owner acted, since this check began.
-      if (!workflows.note(run.id, lastCheck(run)!, decision.event)) return;
+      if (decision.kind === "note") {
+        if (!workflows.note(run.id, lastCheck(run)!, decision.event)) return;
+      } else {
+        const now = workflows.run(run.id)!;
+        if (now.dismissed || now.state.kind === "stopped") return;
+        const local = { ...now.local, ...decision.work };
+        workflows.change(run.id, { local });
+      }
       run = workflows.run(run.id)!;
       ({ decision, result } = decide(run, facts));
     }
@@ -1846,6 +2027,7 @@ export function createWorkflows(
         : run.pull;
     // With its pull request open, how the agent that wrote it ended says nothing more.
     const isOver = (id: Exclude<StepId, "review">) => {
+      if (id === "commit") return !!run.local?.commit;
       const turn = facts.turns[id];
       return (
         turn.kind === "done" ||
@@ -1943,6 +2125,65 @@ export function createWorkflows(
     // What a crash must not lose. The other starts would pass in front without the queue.
     const atFinal = () =>
       change({ ...wait("final"), queue: queueAt(run, "final") });
+    // The reviewers of a commit that GitHub does not have.
+    const reviewHere = async () => {
+      change({ ...wait("review"), queue: queueAt(run, "review") });
+      const { commit = "", start = "" } = run.local ?? {};
+      if (
+        Object.keys(run.rules ?? {}).length &&
+        !facts.reviews.some(isStarted) &&
+        run.skipped?.commit !== commit
+      ) {
+        const skipped = await findSkippedHere(run, { commit, start });
+        workflows.change(run.id, { skipped });
+        run = workflows.run(run.id)!;
+      }
+      const { next, failed } = await startReviews(run, facts, (approved) =>
+        startLocal(
+          ...([run, { step: "review", commit }, approved] as const),
+          ...([facts.branch!, catalog, checkedAt] as const),
+        ),
+      );
+      if (failed) reviews[failed] = { end: "failed", at: now };
+      change(next);
+    };
+    // Before the start, so that a crash or another check cannot ask twice.
+    const fixHere = async ({
+      commit,
+      findings,
+    }: Extract<Decision, { step: "fix"; commit: string }>) => {
+      const { sends = [], ...local } = run.local!;
+      const last = sends.at(-1);
+      const waits = last && !wasStarted("fix", last.requestId);
+      const send = {
+        requestId: waits ? last.requestId : randomUUID(),
+        ...{ at: now, commit, findings },
+      };
+      change({ ...wait("fix"), queue: queueAt(run, "fix") });
+      workflows.change(run.id, {
+        local: {
+          ...local,
+          sends: [...(waits ? sends.slice(0, -1) : sends), send],
+        },
+      });
+      run = workflows.run(run.id)!;
+      const next = await startLocal(
+        run,
+        { step: "fix", commit },
+        { ...run.next.fix!, requestId: send.requestId },
+        ...([facts.branch!, catalog, checkedAt] as const),
+      );
+      if (next.kind !== "stopped") return change(next);
+      // The findings can stay as they are, so the owner always has another way on.
+      const failed = { ...send, failed: next.reason };
+      workflows.change(run.id, {
+        local: {
+          ...run.local,
+          sends: [...run.local!.sends!.slice(0, -1), failed],
+        },
+      });
+      change(wait("fix", failedNote(next.reason, facts), true));
+    };
     const last = lastCheck(run);
     const state = last && checkState(last);
     switch (decision.kind) {
@@ -2035,18 +2276,19 @@ export function createWorkflows(
             run = workflows.run(run.id)!;
           }
           // The owner can also stop it between two starts.
-          const { next, failed } = await startReviews(
-            run,
-            decision,
-            facts,
-            catalog,
-            checkedAt,
+          const { next, failed } = await startReviews(run, facts, (approved) =>
+            startStep(
+              ...([run, decision, approved] as const),
+              ...([facts.branch!, catalog, checkedAt] as const),
+            ),
           );
           if (failed) reviews[failed] = { end: "failed", at: now };
           return change(next);
         }
         const [approved] =
-          decision.step === "open" ? [] : approvedFor(run, decision.step);
+          decision.step === "open" || decision.step === "commit"
+            ? []
+            : approvedFor(run, decision.step);
         const next = await startStep(
           ...([run, decision, approved] as const),
           ...([facts.branch!, catalog, checkedAt] as const),
@@ -2054,6 +2296,10 @@ export function createWorkflows(
         return change(
           (next.kind !== "ready" && (await unblocked(next))) || next,
         );
+      case "local":
+        return decision.step === "review" ? reviewHere() : fixHere(decision);
+      case "committed":
+        return;
       default:
         return change(decision);
     }
@@ -2068,11 +2314,19 @@ export function createWorkflows(
         )
       : [];
 
+  // The launches of the reviewers that sent their review to Ducky.
+  const sentTo = (id: string) =>
+    new Set(stores.local.reviews(id).map((r) => r.id));
+
   async function followReviewers({ id }: Run, catalog: Catalog) {
     const run = workflows.run(id)!;
     const reviews = { ...run.reviews };
-    for (const { requestId } of goingOn(run)) {
-      const turn = await turnOf(projects.assignment(requestId), catalog);
+    for (const approved of goingOn(run)) {
+      const { requestId } = approved;
+      const found = await turnOf(projects.assignment(requestId), catalog);
+      const { turn } = run.next.local
+        ? heard({ ...reviewerOf(approved), requestId, turn: found }, sentTo(id))
+        : { turn: found };
       // An older run, or one that the owner took away, does not speak for it.
       const at =
         run.dismissed || !run.reviews ? undefined : new Date().toISOString();
@@ -2114,11 +2368,25 @@ export function createWorkflows(
   // The ready workflows whose pull request has conflicts, or a commit that was not
   // checked, in the answer that the pages share. So the others ask GitHub for nothing.
   async function woken(runs: Run[]) {
+    // Another review of the task can find more after the others.
+    const more = runs.filter(
+      (run) =>
+        run.next.local &&
+        run.state.kind === "ready" &&
+        unsentIn(run, stores.local.findings(run.id)).length,
+    );
+    const awake = new Set(more.map(({ id }) => id));
+    // Without this answer, the other tasks stay ready. The page says what failed.
+    for (const id of await outdated(runs).catch(() => [])) awake.add(id);
+    return awake;
+  }
+
+  async function outdated(runs: Run[]) {
     const watched = runs.filter(
       ({ next, state }) =>
         state.kind === "ready" && (next.conflicts || next.final),
     );
-    if (!watched.length) return new Set<string>();
+    if (!watched.length) return [];
     const data = await overview();
     const stuck = data.prs.filter(
       (pr) => pr.conflicts && !pr.conflictsUnsure && handlesConflicts(pr, data),
@@ -2132,28 +2400,26 @@ export function createWorkflows(
       const last = lastCheck(run);
       return !!run.next.final && !!head && head !== last?.head && !isSpent(run);
     };
-    return new Set(
-      watched
-        .filter(
-          (run) =>
-            (run.next.conflicts &&
-              urls.has(run.pull?.url.toLowerCase() ?? "")) ||
-            needsCheck(run) ||
-            // A crash can come between a start and what the run says about it.
-            fixesOf(run).length > (run.settled ?? 0),
-        )
-        .map(({ id }) => id),
-    );
+    return watched
+      .filter(
+        (run) =>
+          (run.next.conflicts && urls.has(run.pull?.url.toLowerCase() ?? "")) ||
+          needsCheck(run) ||
+          // A crash can come between a start and what the run says about it.
+          fixesOf(run).length > (run.settled ?? 0),
+      )
+      .map(({ id }) => id);
   }
 
   function save({ workflow }: Extract<WorkflowRequest, { type: "save" }>) {
     if (!takesBots(projects, workflow.sourceId)) return refuse(403, notInDucky);
     const { reviewers } = limitsOf(limits.get(), workflow.sourceId);
+    const inDucky = workflows.placeOf(workflow.sourceId).in === "ducky";
     const chosen = workersAt("review", workflow).length;
     if (chosen > reviewers)
       return refuse(
         409,
-        `“${reviewersName}” is ${reviewers}. ${removeFirst(chosen, reviewers)}`,
+        `“${reviewersName}” is ${reviewers}. ${removeFirst(chosen, reviewers, inDucky)}`,
       );
     for (const { id } of triggers)
       for (const worker of workersAt(id, workflow)) {
@@ -2162,7 +2428,7 @@ export function createWorkflows(
           (b) => b.id === worker,
         );
         const reason = bot
-          ? misfit(id, bot)
+          ? misfit(id, bot, inDucky)
           : "This bot is no longer in this project. Choose another one.";
         if (reason) return refuse(409, reason);
       }
@@ -2192,7 +2458,7 @@ export function createWorkflows(
   }
 
   // The next check continues it. It decides again from everything that is true then.
-  function resume(run: Run, at?: string) {
+  function resume(run: Run, at?: string, idle?: Set<string>) {
     const { id, state } = run;
     // Another click was first.
     if (!run.dismissed && state.kind !== "stopped") return ok();
@@ -2204,6 +2470,7 @@ export function createWorkflows(
     if (at && state.kind === "stopped" && state.at !== at)
       return refuse(409, "This workflow changed. Check it again.");
     workflows.resume(id);
+    if (idle) renewReviewers(workflows.run(id)!, idle);
     return ok();
   }
 
@@ -2231,6 +2498,140 @@ export function createWorkflows(
 
   const changed = () => refuse(409, "This workflow changed. Check it again.");
 
+  function setPlace({
+    type: _,
+    ...place
+  }: Extract<WorkflowRequest, { type: "place" }>) {
+    if (!projects.enabled().has(place.sourceId)) return refuse(404, notInDucky);
+    workflows.savePlace(place);
+    return ok();
+  }
+
+  // The pull request misses commits of the work, and the owner says that it is right.
+  function accept({ dismissed, id, local, state }: Run, head: string) {
+    if (dismissed || state.kind !== "waiting" || state.head !== head)
+      return changed();
+    workflows.change(id, {
+      state: resumedState("open"),
+      // As with Resume, the owner looked at it.
+      restored: undefined,
+      local: { ...local, accepted: head },
+    });
+    return ok();
+  }
+
+  // What the owner does when who fixes the findings ended without every answer.
+  function goOnWithout(
+    id: string,
+    request: Extract<WorkflowRequest, { type: "resend" | "anyway" }>,
+  ) {
+    const run = workflows.run(id)!;
+    const { send, type } = request;
+    if ("head" in request && request.head) return accept(run, request.head);
+    const { dismissed, state } = run;
+    const { sends = [], ...local } = run.local ?? {};
+    const findings = stores.local.findings(id);
+    const open = unansweredIn(findings, local);
+    if (
+      dismissed ||
+      state.kind !== "waiting" ||
+      state.step !== "fix" ||
+      !state.you ||
+      !open.length ||
+      sends.at(-1)?.requestId !== send
+    )
+      return changed();
+    const at = new Date().toISOString();
+    if (type === "anyway") {
+      const secret = secretNote(countFindings(findings));
+      if (secret) return refuse(409, secret);
+    }
+    workflows.change(id, {
+      state: resumedState("fix"),
+      // As with Resume, the owner looked at it.
+      restored: undefined,
+      local:
+        type === "anyway"
+          ? { ...local, sends, anyway: at }
+          : {
+              ...local,
+              sends: [
+                ...sends,
+                {
+                  ...{ requestId: randomUUID(), at, commit: local.commit! },
+                  findings: open.map((f) => f.id),
+                },
+              ],
+            },
+    });
+    return ok();
+  }
+
+  // The owner replaced the secret, also when the task is over.
+  function setReplaced(id: string, finding: string) {
+    const known = stores.local.findings(id).find((f) => f.id === finding);
+    if (!known?.secret || known.replacedAt) return changed();
+    stores.local.replaced(finding);
+    return ok();
+  }
+
+  // The reviewers in Ducky that did not send their review, and whose agent does not work.
+  // After a restore, only its tool can know that agent.
+  async function idleReviewers({ id, next, reviews = {} }: Run) {
+    const catalog = await directory();
+    const sent = sentTo(id);
+    const idle = new Set<string>();
+    for (const { orchestrator, requestId } of next.review ?? []) {
+      if (sent.has(requestId)) continue;
+      const record = projects.assignment(requestId);
+      const works = silent(catalog, orchestrator)
+        ? !reviews[requestId]?.end
+        : record
+          ? isAtWork(await turnOf(record, catalog))
+          : catalog.agents.some(
+              (a) =>
+                a.launchId === requestId &&
+                ["running", "waiting"].includes(a.status),
+            );
+      if (!works) idle.add(requestId);
+    }
+    return idle;
+  }
+
+  // They start again, as new launches.
+  function renewReviewers(
+    { id, reviews = {}, ...run }: Run,
+    idle: Set<string>,
+  ) {
+    const { late, next, rules = {}, skipped } = run;
+    const renewed = new Map([...idle].map((r) => [r, randomUUID()] as const));
+    if (!renewed.size) return;
+    const now = (requestId: string) => renewed.get(requestId) ?? requestId;
+    const byLaunch = <T>(record: Record<string, T>) =>
+      Object.fromEntries(
+        Object.entries(record).map(([key, value]) => [now(key), value]),
+      );
+    workflows.change(id, {
+      next: {
+        ...next,
+        review: next.review!.map((r) => ({
+          ...r,
+          requestId: now(r.requestId),
+        })),
+      },
+      reviews: Object.fromEntries(
+        Object.entries(reviews).filter(([key]) => !renewed.has(key)),
+      ),
+      rules: byLaunch(rules),
+      late: late?.map(now),
+      skipped: skipped && {
+        ...skipped,
+        reasons: byLaunch(skipped.reasons),
+        anyway: skipped.anyway?.map(now),
+      },
+    });
+  }
+
   // Sends what the owner wrote to a blocked agent, at the next check.
   function answerBlocked(
     id: string,
@@ -2248,7 +2649,10 @@ export function createWorkflows(
       block,
       { ...block, events: [...block.events, event] },
       // As with Resume, the owner looked at it.
-      { state: resumedState(placeOf(block.step)), restored: undefined },
+      {
+        state: resumedState(placeOf(block.step, !!run.next.local)),
+        restored: undefined,
+      },
     );
     return ok();
   }
@@ -2300,7 +2704,11 @@ export function createWorkflows(
       state.kind === "ready" ||
       ["fix", "final"].includes(state.step) ||
       // The state can be older than the start, after a crash.
-      (!late && !!next.fix && !!wasStarted("fix", next.fix.requestId));
+      (!late &&
+        !!next.fix &&
+        (next.local
+          ? !!run.local?.sends?.length
+          : !!wasStarted("fix", next.fix.requestId)));
     const waiting = late?.filter((r) => !over || !wasStarted("review", r));
     const more: Partial<Run> = {
       rules: without(rules ?? {}),
@@ -2337,8 +2745,7 @@ export function createWorkflows(
       if (!list.length) return;
       // Also confirms the launches whose agent a tool lists late.
       const { catalog } = await catalogAndAgents(listed);
-      // Without this answer, the tasks stay ready. The page says what failed.
-      const awake = await woken(list).catch(() => new Set<string>());
+      const awake = await woken(list);
       await Promise.all(
         list.map(({ id }) =>
           alone("workflow " + id, async () => {
@@ -2357,11 +2764,21 @@ export function createWorkflows(
       if (request.type === "save") return save(request);
       if (request.type === "rule") return saveRule(request);
       if (request.type === "answering") return setAnswering(request);
+      if (request.type === "place") return setPlace(request);
       if ("sourceId" in request) return setMerging(request);
       const { id, type } = request;
       const run = workflows.run(id);
       if (!run) return refuse(404, "This workflow is no longer available.");
-      if (type === "resume") return resume(run, request.at);
+      if (type === "resume")
+        return run.next.local
+          ? alone("workflow " + id, async () => {
+              const now = workflows.run(id)!;
+              return resume(now, request.at, await idleReviewers(now));
+            })
+          : resume(run, request.at);
+      if (type === "replaced") return setReplaced(id, request.finding);
+      if (type === "resend" || type === "anyway")
+        return alone("workflow " + id, async () => goOnWithout(id, request));
       // After a check that runs, which knows nothing of it and could start a merge.
       if (type === "review")
         return alone("workflow " + id, async () =>

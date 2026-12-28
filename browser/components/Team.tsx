@@ -7,6 +7,7 @@ import { useDucky } from "../lib/ducky.ts";
 import { Round } from "./BotTag.tsx";
 import { CommenterNote } from "./Commenter.tsx";
 import { type useNextSteps } from "./NextSteps.tsx";
+import { PlaceChoice } from "./WhereReview.tsx";
 
 export type Mate = { name: string; picture?: Picture };
 
@@ -35,12 +36,19 @@ export function Team({
   const ruleId = useId();
   const { checker, checked, setChecked, byDucky, byYou, setByYou } = next;
   const { alone, onlyByYou, work } = next;
+  const { inDucky, place, placeable, setPlace } = next;
   // Without a bot, a step goes to the agent that wrote the code.
   const by = (step: { bot?: { id: string } }) =>
     step.bot
       ? (data.bots?.find((b) => b.id === step.bot!.id) ?? author)
       : author;
-  const quiet = wanted.filter((b) => !b.comments);
+  const quiet = inDucky ? [] : wanted.filter((b) => !b.comments);
+  const opening =
+    team?.open || alone ? (
+      <Step who={author}>opens the pull request</Step>
+    ) : (
+      <Step who={you}>open the pull request</Step>
+    );
   return (
     <section className="team">
       <h3>
@@ -65,11 +73,7 @@ export function Team({
       ) : (
         <>
           <ol aria-label="Next steps">
-            {team.open || alone ? (
-              <Step who={author}>opens the pull request</Step>
-            ) : (
-              <Step who={you}>open the pull request</Step>
-            )}
+            {inDucky ? <Step who={author}>commits the work</Step> : opening}
             {reviewers.length > 0 && (
               <li>
                 <Choice
@@ -81,6 +85,7 @@ export function Team({
               </li>
             )}
             {team.fix && <Step who={by(team.fix)}>fixes the findings</Step>}
+            {inDucky && opening}
             {checker && (
               <li>
                 <Choice
@@ -98,6 +103,7 @@ export function Team({
               <Step who={you}>merge</Step>
             )}
           </ol>
+          {placeable && <PlaceChoice short place={place} choose={setPlace} />}
           {conditional.map(({ bot: { id, name }, rule }) => (
             <div key={id} className="reviews-when">
               <p id={ruleId + id}>

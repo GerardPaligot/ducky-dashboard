@@ -20,6 +20,7 @@ import * as learned from "./data/lessons.ts";
 import * as team from "./data/team.ts";
 import { agents as conversations } from "./data/chats.ts";
 import * as drawn from "./data/designs.ts";
+import * as songs from "./data/reviews.ts";
 import * as plants from "./data/roadmaps.ts";
 import * as recipes from "./data/workflows.ts";
 
@@ -39,6 +40,7 @@ let data: Snapshot = {
     ...plants.agents,
     ...checked.agents,
     ...limited.agents,
+    ...songs.agents,
     ...conversations,
   ],
   assignments: [
@@ -49,6 +51,7 @@ let data: Snapshot = {
     ...plants.assignments,
     ...checked.assignments,
     ...limited.assignments,
+    ...songs.assignments,
   ],
   bots: [
     ...bots,
@@ -58,6 +61,7 @@ let data: Snapshot = {
     ...judged.bots,
     ...learned.bots,
     ...team.bots,
+    ...songs.bots,
   ],
   errors: {},
   github: {
@@ -78,7 +82,7 @@ let data: Snapshot = {
     ...plans!,
     list: [...plans!.list, ...planned.plans, ...limited.plans],
   },
-  projects: [...projects, recipes.project, plants.project],
+  projects: [...projects, recipes.project, plants.project, songs.project],
   prs: [
     ...prs,
     ...recipes.prs,
@@ -86,10 +90,11 @@ let data: Snapshot = {
     ...plants.prs,
     ...checked.prs,
     ...limited.prs,
+    ...songs.prs,
   ],
   roadmaps: plants.roadmaps,
   screenshots,
-  sources: [...sources, recipes.source, plants.source],
+  sources: [...sources, recipes.source, plants.source, songs.source],
   starred: ["notes"],
   suggestions,
   tasks: [
@@ -99,15 +104,21 @@ let data: Snapshot = {
     ...plants.tasks,
     ...checked.tasks,
     ...limited.tasks,
+    ...songs.tasks,
   ],
   workflows: {
-    saved: [...recipes.workflows.saved, checked.workflow, team.workflow],
+    saved: [
+      ...recipes.workflows.saved,
+      ...[checked.workflow, team.workflow, songs.workflow],
+    ],
+    places: [songs.place],
     runs: [
       ...recipes.workflows.runs,
       drawn.run,
       ...blocked.runs,
       ...checked.runs,
       ...limited.runs,
+      ...songs.runs,
     ],
     answering: [blocked.answering],
     merging: [checked.merging],

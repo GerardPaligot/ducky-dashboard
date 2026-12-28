@@ -31,7 +31,7 @@ Each row has a natural key, and writing it again changes nothing. So a restart, 
 
 ## The findings, for another feature
 
-`results.findings(url)` has one row for each finding, with the launch of its mark, what became of it, and the commit that fixed it. `results.judgments(url)` has what the final check and the owner said, in rows of their own. `settledOf` puts them together:
+`results.findings(url)` has one row for each finding on GitHub, with the launch of its mark, what became of it, and the commit that fixed it. Those of a [review in Ducky](reviews.md) are only in `local.findings`. `findingsOf` joins both. `results.judgments(url)` has what the final check and the owner said, in rows of their own. `settledOf` puts them together:
 
 - What the owner chose wins, also after another final check.
 - The importance is the one of the problem. What the owner judged apart keeps its own when a later check puts it together. A finding of the bot that does the check has none, until the owner chooses. A move to another group is not such a choice.
@@ -39,7 +39,7 @@ Each row has a natural key, and writing it again changes nothing. So a restart, 
 - A finding that the check adds to a group that the owner moved goes with it.
 - `regroup` in `shared/results.ts` says what a move of the owner changes, for the server and the demo.
 
-`fateOf` reads what became of a finding from its thread. `fixed` needs an answer such as "Fixed in 0123abc 🤖". Another robot answer is `refused`. A thread that is resolved without an answer is `closed`. A finding in the text of a review has no thread, so it stays `unknown`.
+`fateOf` reads what became of a finding from its thread. `fixed` needs an answer such as "Fixed in 0123abc 🤖". Another robot answer is `refused`. A thread that is resolved without an answer is `closed`. A finding in the text of a review has no thread, so it stays `unknown`. For a finding of a review in Ducky, `fateIn` reads its answer instead.
 
 A list of the final check that does not fit is ignored as a whole: another shape, an ID that is unknown or that comes twice. The answer of the check counts all the same.
 
@@ -53,7 +53,7 @@ A list of the final check that does not fit is ignored as a whole: another shape
 ## What is not known
 
 - `resultSince` is the moment of the update. Nothing from before it is counted.
-- A review is `known` only if its launch asked for the mark, its agent finished, and GitHub was read more than two minutes later without a finding that nobody signed. Only then can it say that there was nothing to find. A review that posts nothing is `private`.
+- A review is `known` only if its launch asked for the mark, its agent finished, and GitHub was read more than two minutes later without a finding that nobody signed. Only then can it say that there was nothing to find. A review that posts nothing is `private`. A [review in Ducky](reviews.md) is `known` once its bot sent it, whether it posts on GitHub or not.
 - An end is kept for good once the agent finished. One that failed or was stopped can go on, so its later end replaces it. When its tool does not answer, Ducky asks again later.
 - A mark from a bot of another checkout of the same repository has no step here, so its finding is **Unknown**. Its own project has it.
 - An agent that was archived before Ducky saw it at rest has no time of its end. The run still says how the step ended.

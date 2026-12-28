@@ -1,5 +1,6 @@
 import { useLayoutEffect } from "react";
 import { reviewersName } from "../../shared/limits.ts";
+import { reviewPlaceOf } from "../../shared/local.ts";
 import { conditionOf } from "../../shared/rules.ts";
 import { nameLimit, type Bot } from "../../shared/schema/bots.ts";
 import { instructionLimit } from "../../shared/schema/launch.ts";
@@ -145,6 +146,8 @@ export function CopyNotes({
   // Who would post the reviews of the copies. Absent for My team, where none does.
   commenting?: ReturnType<typeof useCommenter>;
 }) {
+  const { places: reviewed } = useDucky().data.workflows ?? {};
+  const inDucky = reviewPlaceOf(reviewed, to ?? "").in === "ducky";
   const conditions = conditionsOf(copy);
   return (
     <div className="copy-notes">
@@ -162,7 +165,7 @@ export function CopyNotes({
         <CommenterNote {...commenting} short />
       )}
       {whole &&
-        lostSteps(teamAt(from, places), left).map((step) => (
+        lostSteps(teamAt(from, places), left, inDucky).map((step) => (
           <p key={step} className="waiting">
             {step}
           </p>

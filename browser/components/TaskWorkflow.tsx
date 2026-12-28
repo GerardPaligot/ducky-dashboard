@@ -48,6 +48,7 @@ import { BlockedAgents, OwnAnswer } from "./BlockedAgents.tsx";
 import { BotTag } from "./BotTag.tsx";
 import { Decision, FinalChecks } from "./FinalChecks.tsx";
 import { LimitLink } from "./Limits.tsx";
+import { LocalFindings, OtherCommits, Unanswered } from "./LocalFindings.tsx";
 import { MergeButton } from "./Merge.tsx";
 import { GoesOn } from "./Quotas.tsx";
 import { FirstScreenshots } from "./Screenshots.tsx";
@@ -81,7 +82,7 @@ function stateOf(run: ShownRun, { id, review }: ShownRun["steps"][number]) {
   if (id === "final" && finalAnswer(run)?.kind === "asks")
     return { ...states.stopped, label: "Asks you" };
   const block = askingBlock(run)?.block;
-  if (block && placeOf(block.step) === id)
+  if (block && placeOf(block.step, !!run.local) === id)
     return { ...states.stopped, label: "Asks you" };
   // Whatever became of the task.
   if (review === "skipped") return reviews.skipped;
@@ -95,6 +96,9 @@ function stateOf(run: ShownRun, { id, review }: ShownRun["steps"][number]) {
           ? { ...reviews.waiting, label: "Waiting for room" }
           : reviews.waiting;
   }
+  // A review in Ducky waits for the owner at this step.
+  if (run.local && became === "now" && state.kind === "waiting" && state.you)
+    return needsYou;
   return state.kind === "stopped" && (became === "next" || review === "waiting")
     ? { ...states.next, label: "Not started" }
     : states[became];
@@ -103,6 +107,7 @@ function stateOf(run: ShownRun, { id, review }: ShownRun["steps"][number]) {
 // Where the owner can do by hand what the workflow did not do.
 const byHand: Record<StepId, string> = {
   code: "You can start another agent on this task.",
+  commit: "You can still choose Open PR on its agent.",
   open: "You can still choose Open PR on its agent.",
   review:
     "You can still choose Review PR on its pull request, or send the findings that are already there.",
@@ -110,6 +115,22 @@ const byHand: Record<StepId, string> = {
   final: "You can still look at its pull request, and merge it yourself.",
   conflicts: "You can still choose Fix conflicts on its pull request.",
 };
+
+// Without a pull request, the owner can only open it. The findings stay on the task.
+const byHandHere =
+  "You can still choose Open PR on its agent. The findings stay below.";
+
+function byHandOn({ lessons, local, pull, repair, state }: ShownRun) {
+  if (state.kind !== "stopped") return;
+  const { step } = state;
+  if (repair && step === "code")
+    return "You can start another repair on the page of its project.";
+  if (lessons && step === "code")
+    return "You can show the proposals again in the Workflow tab of its project.";
+  if (local && (step === "review" || step === "fix"))
+    return pull ? "You can still look at its pull request." : byHandHere;
+  return byHand[step];
+}
 
 // Who does a step. A bot that was deleted keeps its name.
 export function StepBot({ by, use }: { by?: string; use?: ProfileId }) {
@@ -122,14 +143,20 @@ export function StepBot({ by, use }: { by?: string; use?: ProfileId }) {
 }
 
 // Where a reviewer works, once it started.
-function Place({ requestId }: { requestId?: string }) {
+function Place({
+  requestId,
+  inDucky,
+}: {
+  requestId?: string;
+  inDucky: boolean;
+}) {
   const { data } = useDucky();
   const launch = data.assignments?.find((a) => a.requestId === requestId);
   if (!launch) return null;
   return (
     <>
-      <small>{worktreeName(!!launch.worktreeId)}</small>
-      {launch.apart && <NotShared reason={launch.apart} />}
+      <small>{worktreeName(!!launch.worktreeId, inDucky)}</small>
+      {launch.apart && <NotShared reason={launch.apart} inDucky={inDucky} />}
     </>
   );
 }
@@ -227,6 +254,7 @@ function Run({ run, source }: { run: ShownRun; source?: Entry }) {
   const paused =
     !!data.plans?.paused && (detail === pausedNote || !!startsNext(run));
   const conflicts = conflictsNote(run, data);
+  const { local } = run;
   const nameOf = (id?: string) => data.bots?.find((b) => b.id === id)?.name;
   const asksYou = (step: ShownRun["steps"][number]) => {
     const ids = agentsOf({ steps: [step] }, data.assignments);
@@ -282,6 +310,8 @@ function Run({ run, source }: { run: ShownRun; source?: Entry }) {
       )}
       <Decision run={run} source={source} change={change} />
       <OwnAnswer run={run} change={change} />
+      {local && <Unanswered run={{ ...run, local }} change={change} />}
+      {local && <OtherCommits run={{ ...run, local }} change={change} />}
       <ol>
         {run.steps.map((step) => {
           const { id, by, reason, requestId, review, use } = step;
@@ -302,7 +332,7 @@ function Run({ run, source }: { run: ShownRun; source?: Entry }) {
                     use={use}
                   />
                 </small>
-                {review && <Place requestId={requestId} />}
+                {review && <Place requestId={requestId} inDucky={!!local} />}
                 {reason && <small>Skipped: {reason}</small>}
                 {reason && requestId && canReview(run) && (
                   <button
@@ -329,17 +359,10 @@ function Run({ run, source }: { run: ShownRun; source?: Entry }) {
           );
         })}
       </ol>
+      {local && <LocalFindings run={{ ...run, local }} change={change} />}
       <BlockedAgents run={run} />
       <Solver run={run} />
-      {state.kind === "stopped" && !mergerOf(run) && (
-        <p>
-          {run.repair && state.step === "code"
-            ? "You can start another repair on the page of its project."
-            : run.lessons && state.step === "code"
-              ? "You can show the proposals again in the Workflow tab of its project."
-              : byHand[state.step]}
-        </p>
-      )}
+      {state.kind === "stopped" && !mergerOf(run) && <p>{byHandOn(run)}</p>}
       {canResume(run) && (
         <>
           <ResumeButton

@@ -24,7 +24,14 @@ export const limits: Routes = ({ bots, limits, projects, workflows }) => [
         const workflow = workflowOf(workflows.list(), sourceId);
         const chosen = botsAt("review", workflow, bots.list());
         if (chosen.length > reviewers)
-          return refuse(409, removeFirst(chosen.length, reviewers));
+          return refuse(
+            409,
+            removeFirst(
+              chosen.length,
+              reviewers,
+              workflows.placeOf(sourceId).in === "ducky",
+            ),
+          );
         // The page does not show a bot that has another kind now, so the owner could not
         // remove it.
         if ((workflow.review ?? []).length > reviewers)
