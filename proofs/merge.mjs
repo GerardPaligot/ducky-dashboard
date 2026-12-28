@@ -360,6 +360,54 @@ await proveDemo(async (demo) => {
   await backTo("Tasks", "Activity");
   await again();
   await backTo("Tasks", "Activity", "Worktrees");
+
+  // On a phone, a merge from the home page opens the page Worktrees.
+  await narrow();
+  await page.goto(base + "/?demo&phone");
+  await openTask("Migrate privacy settings to Compose");
+  await dialog.getByRole("button", { name: "Merge android #8428" }).click();
+  await confirm.click();
+  await page.getByText("Demo · Merged android #8428").waitFor();
+  await page.keyboard.press("Escape");
+  await closed(dialog);
+  await later(offer.getByText("1 worktree to remove"));
+  await cleanUp.click();
+  const onPage = async () => {
+    await only.waitFor();
+    const address = "#worktrees/pull/example/android/8428";
+    assert(page.url().endsWith(address), page.url());
+    await map.getByRole("heading", { name: "Worktrees", level: 1 }).waitFor();
+    assert.equal(await map.locator(".worktree b").count(), 2);
+  };
+  const isSelected = async () => {
+    await bar.getByText("1 selected").waitFor();
+    const ready = map.getByLabel("Review privacy controls", { exact: true });
+    assert(await ready.isChecked());
+  };
+  const isHome = () =>
+    map.getByRole("heading", { name: "Overview", level: 1 }).waitFor();
+  await onPage();
+  await isSelected();
+  assert(await fits(map));
+  await shot("offer-home-mobile");
+  await page.goBack();
+  await isHome();
+  await page.goForward();
+  await onPage();
+  await isSelected();
+  // The demo forgets the merge with a reload, but not the list on screen.
+  await page.reload();
+  await onPage();
+  await button("Show all").click();
+  await map
+    .getByLabel("Compare two ways to search in notes", { exact: true })
+    .waitFor();
+  assert(page.url().endsWith("#worktrees"), page.url());
+  assert.equal(await only.count(), 0);
+  assert.equal(await map.getByRole("checkbox", { checked: true }).count(), 0);
+  assert(await fits(map));
+  await page.goBack();
+  await isHome();
 });
 
 // What the page sends, and what it does with each answer.
