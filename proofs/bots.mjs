@@ -24,19 +24,19 @@ await proveDemo(async (demo) => {
 
   await project("browser");
   assert.deepEqual(await rows.locator("b").allInnerTexts(), [
-    "Implementer",
-    "Second opinion",
-    "Reviewer",
     "Architect",
-    "Optimizer",
+    "Assistant",
+    "Challenger",
+    "Chief of Staff",
     "Documenter",
     "Guardian",
-    "Challenger",
+    "Implementer",
+    "Optimizer",
+    "Release planner",
+    "Reviewer",
+    "Second opinion",
     "Simplifier",
     "Tester",
-    "Assistant",
-    "Release planner",
-    "Chief of Staff",
   ]);
   await map.getByText(/without memory of the others/).waitFor();
   const implementer = rows.filter({ hasText: "Implementer" }).first();

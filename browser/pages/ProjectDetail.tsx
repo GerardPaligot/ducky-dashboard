@@ -3,9 +3,7 @@ import { toggleOutage } from "../demo/routes/projects.ts";
 import { demoMode } from "../lib/connection.ts";
 import { botsOf } from "../../shared/bots.ts";
 import { ProjectBots } from "../components/ProjectBots.tsx";
-import { ProjectCosts } from "../components/ProjectCosts.tsx";
 import { ProjectResults } from "../components/ProjectResults.tsx";
-import { Brought } from "../components/Brought.tsx";
 import { Learning } from "../components/Learning.tsx";
 import { ProjectServices } from "../components/ProjectServices.tsx";
 import { ProjectTabs } from "../components/ProjectTabs.tsx";
@@ -134,11 +132,7 @@ export function ProjectDetail({
               </>
             )}
             {tab === "results" && (
-              <>
-                <ProjectCosts projectId={project.id} />
-                <ProjectResults projectId={project.id} />
-                <Brought project={project} hasBots={bots.length > 0} />
-              </>
+              <ProjectResults project={project} hasBots={bots.length > 0} />
             )}
             {tab === "code" && <ProjectCode project={project} data={data} />}
             {tab === "crashes" && crashes && (

@@ -1,8 +1,10 @@
 import { useState } from "react";
 import {
+  costOfBot,
   endNames,
   fateNames,
   importanceNames,
+  resultPeriods,
   resultsOf,
   reviewersIn,
   unjudged,
@@ -18,6 +20,7 @@ import {
 } from "../../shared/schema/results.ts";
 import {
   amountText,
+  botCostText,
   counted,
   dayText,
   perBugText,
@@ -35,7 +38,8 @@ import {
   PullLink,
   ResultState,
 } from "./Results.tsx";
-import { estimate } from "./TaskCosts.tsx";
+import { CostState, estimate } from "./TaskCosts.tsx";
+import { useProjectCosts } from "./useCosts.ts";
 import { useResults } from "./useResults.ts";
 
 type Group = { name: string; findings: ResultFinding[]; note?: string };
@@ -107,17 +111,35 @@ function Versions({
   );
 }
 
-function Numbers({ results, botId }: { results: Results; botId: string }) {
+function Numbers({
+  results,
+  costs,
+  botId,
+  projectId,
+}: {
+  results: Results;
+  costs: ReturnType<typeof useProjectCosts>;
+  botId: string;
+  projectId: string;
+}) {
   const [days, setDays] = useState<ResultDays>(30);
   const [instructions, setInstructions] = useState<string>();
-  const own = resultsOf(results, botId, { days, instructions });
-  const { causes, clean, cost, ends, pulls, unsure } = own;
+  const own = resultsOf(results, botId, { days, instructions, projectId });
+  const { causes, clean, ends, pulls, unsure } = own;
+  // The same as on the page of the project. Only its steps tell the instructions apart.
   const reviews = reviewersIn(results).includes(botId);
   const reasons = reasonsOf(own.left);
+  const { failed, finished, stopped, unsure: unknown } = ends;
+  const cost = instructions
+    ? amountText(own.cost)
+    : botCostText(costs, {
+        ...{ botId, days },
+        isUsed: failed + finished + stopped + unknown > 0,
+      });
   const worked = pulls.length > 0 || stepEnd.options.some((end) => ends[end]);
   return (
     <>
-      <Periods days={days} choose={setDays} />
+      <Periods days={days} choose={setDays} periods={resultPeriods} />
       <Versions
         results={results}
         botId={botId}
@@ -125,10 +147,23 @@ function Numbers({ results, botId }: { results: Results; botId: string }) {
         choose={setInstructions}
       />
       {!worked ? (
-        <p className="empty">
-          Nothing is recorded for this choice. Ducky counts since{" "}
-          {dayText(results.since)}.
-        </p>
+        <>
+          <p className="empty">
+            Nothing is recorded for this choice. Ducky counts since{" "}
+            {dayText(results.since)}.
+          </p>
+          {!instructions && costOfBot(costs.data, botId, days) && (
+            <>
+              <dl className="facts">
+                <Fact name="Cost">{cost}</Fact>
+              </dl>
+              <p className="muted">
+                A conversation, and work that still goes on, have a cost and no
+                result here. {estimate}
+              </p>
+            </>
+          )}
+        </>
       ) : (
         <>
           <Behind
@@ -187,7 +222,7 @@ function Numbers({ results, botId }: { results: Results; botId: string }) {
             <dl className="facts">
               <Fact name="Median time of work">{timeText(own.worked)}</Fact>
               <Fact name="Median time of waiting">{timeText(own.waited)}</Fact>
-              <Fact name="Cost">{amountText(cost)}</Fact>
+              <Fact name="Cost">{cost}</Fact>
               {reviews && (
                 <Fact name="Cost for each real bug">{perBugText(own)}</Fact>
               )}
@@ -259,11 +294,22 @@ export function BotResults({
   botId: string;
 }) {
   const { data, error, refetch } = useResults(projectId);
+  const costs = useProjectCosts(projectId);
   return (
     <div className="bot-results">
-      {data && <Numbers results={data} botId={botId} />}
+      {data && (
+        <Numbers
+          results={data}
+          costs={costs}
+          botId={botId}
+          projectId={projectId}
+        />
+      )}
       {(!data || error) && (
         <ResultState error={error} retry={() => void refetch()} />
+      )}
+      {data && (!costs.data || costs.error) && (
+        <CostState error={costs.error} retry={() => void costs.refetch()} />
       )}
     </div>
   );

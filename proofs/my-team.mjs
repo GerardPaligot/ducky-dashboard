@@ -229,7 +229,7 @@ const fromProject = proveDemo(async (demo) => {
   await button("My team").click();
   assert.deepEqual((await rows.locator("b").allInnerTexts()).sort(), [
     ...["Assistant", "Beetle", "Botanist", "Chief of Staff", "Gardener"],
-    ...["Rabbit", "Robin", "Turtle"],
+    ...["Heron", "Rabbit", "Robin", "Turtle"],
   ]);
   assert(await fits(map));
 });
@@ -281,7 +281,7 @@ const adding = proveDemo(async (demo) => {
   await tabs.getByText("Team").click();
   const rows = map.locator(".row.bot");
   assert.deepEqual(await rows.locator("b").allInnerTexts(), [
-    ...["Builder", "Reader", "Keeper", "Sage", "Helper"],
+    ...["Builder", "Helper", "Keeper", "Reader", "Sage"],
   ]);
   await rows.filter({ hasText: "Reader" }).click();
   await says("Read it twice.");

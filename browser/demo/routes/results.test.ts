@@ -1,7 +1,9 @@
 import "../../../testing/setup.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { mainText } from "../../lib/results.ts";
 import {
+  numbersOf,
   projectResults,
   resultsOf,
   reviewersIn,
@@ -10,12 +12,16 @@ import {
   type Results,
   type ResultsRequest,
 } from "../../../shared/schema/results.ts";
+import { type ProjectCosts } from "../../../shared/schema/costs.ts";
+import { type Snapshot } from "../../../shared/schema/snapshot.ts";
 import { answer } from "../server.ts";
 
 const projectId = "plants";
 
 const read = async (project = projectId): Promise<Results> =>
   (await answer("/api/results?project=" + project)).json();
+
+const ask = async <T>(path: string): Promise<T> => (await answer(path)).json();
 
 const say = async (request: ResultsRequest) => {
   const body = JSON.stringify(request);
@@ -69,4 +75,26 @@ test("the demo records one cause for a problem, and removes it", async () => {
   assert.deepEqual(await causes(), [{ cause: 4, item }]);
   await say(about);
   assert.deepEqual(await causes(), []);
+});
+
+test("the demo has a bot of each kind, with a different result", async () => {
+  const [results, costs, snapshot] = await Promise.all([
+    read(),
+    ask<ProjectCosts>("/api/costs/project?project=" + projectId),
+    ask<Snapshot>("/api/snapshot"),
+  ]);
+  const { sourceId } = snapshot.projects!.find((p) => p.id === projectId)!;
+  const bots = snapshot.bots!.filter((b) => b.sourceId === sourceId);
+  const lines = bots.map((bot) => {
+    const own = numbersOf(bot, projectId, { results, costs });
+    return own ? own.main.kind + " " + mainText(own.main) : "unused";
+  });
+  for (const line of [
+    ...[/^code \d/, /^review \d/, /^review No real bug/, /^check \d/],
+    ...[/^other Worked/, /^unused/],
+  ])
+    assert.ok(
+      lines.some((l) => line.test(l)),
+      String(line),
+    );
 });

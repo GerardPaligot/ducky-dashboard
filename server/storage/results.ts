@@ -164,20 +164,6 @@ export function openResults(path: string) {
           ).run(url, finding.id, JSON.stringify(finding));
       });
     },
-    // When each pull request got its last comment.
-    commentedAt: () =>
-      new Map(
-        z
-          .array(z.object({ url: z.string(), at }))
-          .parse(
-            db
-              .prepare(
-                "SELECT url, max(record ->> '$.at') AS at FROM resultFindings GROUP BY url",
-              )
-              .all(),
-          )
-          .map((row) => [row.url, row.at]),
-      ),
     findings: (url: string): SavedFinding[] =>
       parsed(
         finding,

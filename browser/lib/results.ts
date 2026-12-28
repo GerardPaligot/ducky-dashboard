@@ -1,5 +1,15 @@
-import { type BotResults } from "../../shared/results.ts";
-import { type Cost } from "../../shared/schema/costs.ts";
+import {
+  costOfBot,
+  enoughPulls,
+  isEnough,
+  notEnough,
+  type BotNumbers,
+  type BotResults,
+  type Each,
+  type MainResult,
+  type ResultDays,
+} from "../../shared/results.ts";
+import { type Cost, type ProjectCosts } from "../../shared/schema/costs.ts";
 import {
   type CausedItem,
   type ResultFinding,
@@ -38,11 +48,29 @@ export function dayText(date: string, now = new Date()) {
 }
 
 // A total that lacks a part is only the least that it can be.
-const atLeast = ({ partial }: Cost, amount: number) =>
+const atLeast = ({ partial }: Each, amount: number) =>
   (partial ? "At least " : "") + moneyText(amount);
 
-export const amountText = (cost: Cost) =>
-  cost.amount === undefined ? costText(cost).main : atLeast(cost, cost.amount);
+export function amountText(cost?: Cost) {
+  if (cost?.amount !== undefined) return atLeast(cost, cost.amount);
+  const { main, more } = costText(cost);
+  return more ? `${main}, no known price` : main;
+}
+
+// What a bot cost in some days, as in all the other places. `isUsed` when it worked then.
+export function botCostText(
+  { data, error }: { data?: ProjectCosts; error: Error | null },
+  { botId, days, isUsed }: { botId: string; days: ResultDays; isUsed: boolean },
+) {
+  if (!data) return error ? "Unknown" : "Reading…";
+  const cost = costOfBot(data, botId, days);
+  return cost || isUsed ? amountText(cost) : unused;
+}
+
+export const unused = "Not used";
+
+export const eachText = (each: Each) =>
+  each.amount === undefined ? "Unknown" : atLeast(each, each.amount);
 
 export const perBugText = ({ cost, importance, perBug }: BotResults) =>
   !importance.bug.length
@@ -99,3 +127,110 @@ export const causeOf = ({ causes }: Results, items: CausedItem[]) =>
 
 export const pullLink = ({ repository }: Results, number: number) =>
   `https://github.com/${repository}/pull/${number}`;
+
+// What one of its results is.
+export const resultNames: Record<MainResult["kind"], string> = {
+  code: "merged pull request",
+  review: "real bug",
+  check: "final check",
+  other: "time that it worked",
+};
+
+const some = (count: number, name: string) =>
+  count ? counted(count, name) : [];
+
+// The main result of a bot in one line.
+export function mainText(main: MainResult): string {
+  switch (main.kind) {
+    case "code":
+      return main.pulls
+        ? counted(main.pulls, resultNames.code)
+        : "No merged pull request";
+    case "review": {
+      const { bugs, improvements, pulls, tests, unjudged } = main;
+      if (!pulls)
+        return bugs ? counted(bugs, resultNames.review) : "No finished review";
+      const found = `${bugs ? counted(bugs, resultNames.review) : "No real bug"} in ${counted(pulls, "reviewed pull request")}`;
+      if (bugs) return found;
+      return [
+        found,
+        some(improvements, "small improvement"),
+        some(tests, "missing test"),
+        unjudged ? unjudged + " not judged" : [],
+      ]
+        .flat()
+        .join(" · ");
+    }
+    case "check":
+      return main.checks
+        ? `${counted(main.checks, resultNames.check)}, ${main.alone} decided alone`
+        : "No final check";
+    case "other":
+      return main.times ? "Worked " + counted(main.times, "time") : "At work";
+  }
+}
+
+const counts: typeof resultNames = {
+  code: "merged pull requests",
+  review: "reviewed pull requests",
+  check: "final checks",
+  other: "times of work",
+};
+
+// How many pull requests, checks or times are behind the cost for each result.
+export function countOf(main: MainResult) {
+  switch (main.kind) {
+    case "code":
+    case "review":
+      return main.pulls;
+    case "check":
+      return main.checks;
+    case "other":
+      return main.times;
+  }
+}
+
+// How much a number changed, in the unit that the page shows. Two numbers that look the
+// same are the same.
+export function changeText(
+  now: number,
+  before: number,
+  textOf: (size: number) => string,
+  unit = 1,
+) {
+  const [a, b] = [now, before].map((n) => Math.round(n / unit));
+  if (a === b) return "The same as before";
+  return `${textOf(Math.abs(a - b) * unit)} ${a > b ? "more" : "less"} than before`;
+}
+
+const cent = 0.01;
+
+type Amount = Each | undefined;
+
+const isWhole = (each: Amount): each is { amount: number } =>
+  each?.amount !== undefined && !each.partial;
+
+// Undefined when one of them is unknown or not complete.
+export const moneyChange = (now: Amount, before: Amount) =>
+  isWhole(now) && isWhole(before)
+    ? changeText(now.amount, before.amount, moneyText, cent)
+    : undefined;
+
+export const notWhole = "No comparison, because a cost is not complete.";
+
+const month = "the 30 days before";
+
+// How the cost of a bot changed, or why nobody can say it.
+export function costChange({ before, cost }: BotNumbers) {
+  if (!before.cost) return `Ducky knows no work of it in ${month}.`;
+  return moneyChange(cost, before.cost) ?? notWhole;
+}
+
+export function eachChange({ before, main }: BotNumbers, since: string) {
+  if (!before.main)
+    return `No comparison, because Ducky counts since ${dayText(since)}.`;
+  if (![main, before.main].every((m) => isEnough(countOf(m))))
+    return `${notEnough}. A comparison needs ${enoughPulls} ${counts[main.kind]} in these 30 days and in ${month}.`;
+  if (!before.main.each) return `None in ${month}.`;
+  return moneyChange(main.each, before.main.each) ?? notWhole;
+}

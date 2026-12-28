@@ -6,6 +6,7 @@ import {
   type LessonRule,
 } from "../../../shared/schema/lessons.ts";
 import { days } from "./basics.ts";
+import { modelOf, used, type Work } from "./costs.ts";
 import { results } from "./results.ts";
 import { gardener, project } from "./roadmaps.ts";
 
@@ -18,6 +19,13 @@ const learner: Bot = {
 };
 
 export const bots = [learner];
+
+// It learned twice, and once in the 30 days before.
+export const works = [4, 11, 40].map((count): Work => ({
+  ...{ projectId: project.id, botId: learner.id, step: "lesson-finder" },
+  ...{ agentId: "demo-lessons-" + count, at: days(count) },
+  ...{ model: modelOf.claude, cost: used(modelOf.claude, 1.2) },
+}));
 
 // The pull requests of a project that were merged after `read`, the latest first.
 export const mergedSince = (projectId: string, read = "") =>

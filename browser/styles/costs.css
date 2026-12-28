@@ -63,11 +63,6 @@
   font-weight: 560;
 }
 
-.project-costs .scope {
-  margin: 0 0 0 auto;
-  letter-spacing: normal;
-  font-weight: 400;
-}
 .project-costs .panel {
   padding: 16px 18px;
 }
@@ -98,7 +93,7 @@
 }
 .cost-parts {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 18px 32px;
   margin-top: 16px;
   padding-top: 14px;
@@ -136,7 +131,7 @@
 }
 /* The bars have the same length, so that they compare. */
 .cost-parts .cost-shares li {
-  grid-template-columns: minmax(0, 1fr) 72px;
+  grid-template-columns: minmax(0, 1fr) 104px;
 }
 .cost-shares li > :is(b, small) {
   text-align: right;

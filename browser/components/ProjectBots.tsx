@@ -1,5 +1,6 @@
 import { ChevronRight, CopyPlus, Plus, Users } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
+import { byCost } from "../../shared/costs.ts";
 import { botsOf } from "../../shared/bots.ts";
 import { type Bot } from "../../shared/schema/bots.ts";
 import { canReview, type KindId } from "../../shared/schema/kinds.ts";
@@ -8,27 +9,67 @@ import { teamId } from "../../shared/schema/team.ts";
 import { offered } from "../../shared/team.ts";
 import { firstLook, useBotChange } from "../lib/bots.ts";
 import { useDucky } from "../lib/ducky.ts";
+import { dayText } from "../lib/results.ts";
 import { setupFor } from "../lib/setup.ts";
 import { isTeam } from "../lib/team.ts";
 import { toolsOf } from "../lib/work.ts";
 import { AgentFields, SetupLine, useAgentChoice } from "./AgentFields.tsx";
 import { detailsOf } from "./BotChoice.tsx";
 import { concurrency, Uses } from "./BotForm.tsx";
+import {
+  BotCost,
+  BotResult,
+  forEach,
+  useBotNumbers,
+  type BotNumbers,
+} from "./BotNumbers.tsx";
 import { BotState, setupKey } from "./BotState.tsx";
 import { MergedBots } from "./MergedBots.tsx";
 import { BotPicture, BotTag } from "./BotTag.tsx";
 import { CommenterNote, useCommenter } from "./Commenter.tsx";
 import { firstOrchestrator } from "./OrchestratorSelect.tsx";
 import { Reviewers } from "./Reviewers.tsx";
+import { estimate } from "./TaskCosts.tsx";
 
-export const ProjectBots = ({ project }: { project: DuckyProject }) => (
-  <>
+export const ProjectBots = ({ project }: { project: DuckyProject }) =>
+  // Nothing works with a bot of the team itself.
+  isTeam(project) ? (
     <Bots project={project} />
-    {!isTeam(project) && <Reviewers project={project} />}
-  </>
+  ) : (
+    <>
+      <CountedBots project={project} />
+      <Reviewers project={project} />
+    </>
+  );
+
+const CountedBots = ({ project }: { project: DuckyProject }) => (
+  <Bots project={project} numbers={useBotNumbers(project.id)} />
 );
 
-function Bots({ project }: { project: DuckyProject }) {
+const orders = { name: "Name", cost: "Cost" };
+
+type Order = keyof typeof orders;
+
+// Those that did not work come last in the order of the costs.
+function sorted(bots: Bot[], order: Order, numbers?: BotNumbers) {
+  const byName = bots.toSorted((a, b) => a.name.localeCompare(b.name));
+  if (order === "name" || !numbers) return byName;
+  const costOf = (bot: Bot) => numbers.of(bot)?.cost;
+  const isUsed = (bot: Bot) => Number(!!numbers.of(bot));
+  return byName.sort(
+    (a, b) => isUsed(b) - isUsed(a) || byCost(costOf(a), costOf(b)),
+  );
+}
+
+function Bots({
+  project,
+  numbers,
+}: {
+  project: DuckyProject;
+  numbers?: BotNumbers;
+}) {
+  const sortId = useId();
+  const [order, setOrder] = useState<Order>("name");
   const { data, show } = useDucky();
   const { sourceId } = project;
   const bots = botsOf(data.bots, sourceId);
@@ -71,9 +112,36 @@ function Bots({ project }: { project: DuckyProject }) {
         </div>
       )}
       <MergedBots project={project} bots={bots} />
+      {numbers && bots.length > 0 && (
+        <div className="bot-order">
+          <p className="muted">
+            Each cost and result is from the last 30 days.{" "}
+            {!numbers.isWhole && (
+              <>
+                But Ducky counts the results only since{" "}
+                {dayText(numbers.since!)}, and the costs are older.{" "}
+              </>
+            )}
+            {forEach} {estimate}
+          </p>
+          <span className="scope" role="group" aria-labelledby={sortId}>
+            <small id={sortId}>Sort by</small>
+            {(Object.keys(orders) as Order[]).map((id) => (
+              <button
+                key={id}
+                aria-pressed={id === order}
+                onClick={() => setOrder(id)}
+              >
+                {orders[id]}
+              </button>
+            ))}
+          </span>
+          {numbers.state}
+        </div>
+      )}
       {bots.length ? (
         <div className="panel">
-          {bots.map((bot) => (
+          {(numbers ? sorted(bots, order, numbers) : bots).map((bot) => (
             <button
               key={bot.id}
               className="row bot"
@@ -87,8 +155,10 @@ function Bots({ project }: { project: DuckyProject }) {
                     {kind}
                   </small>
                 ))}
+                {numbers && <BotResult bot={bot} numbers={numbers} />}
                 <BotState key={setupKey(bot)} bot={bot} project={project} />
               </span>
+              {numbers && <BotCost bot={bot} numbers={numbers} />}
               <ChevronRight />
             </button>
           ))}

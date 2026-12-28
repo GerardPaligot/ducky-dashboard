@@ -1,8 +1,9 @@
 import "../../testing/setup.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { type ProjectCosts } from "../../shared/schema/costs.ts";
 import { noCost } from "../../shared/costs.ts";
-import { resultsOf } from "../../shared/results.ts";
+import { type MainResult, resultsOf } from "../../shared/results.ts";
 import {
   type ResultFinding,
   type Results,
@@ -10,8 +11,15 @@ import {
 } from "../../shared/schema/results.ts";
 import {
   amountText,
+  botCostText,
   causeOf,
+  changeText,
+  costChange,
+  eachChange,
+  eachText,
   fixText,
+  mainText,
+  moneyChange,
   perBugText,
   problemsIn,
   reasonsOf,
@@ -38,7 +46,7 @@ const finding = (id: string, more?: Partial<ResultFinding>): ResultFinding => ({
 
 const of = (more: Partial<Results>): Results => ({
   ...{ since: at(100), repository: "example/plants" },
-  ...{ steps: [], findings: [], pulls: [], works: [], causes: [] },
+  ...{ steps: [], findings: [], pulls: [], works: [], checks: [], causes: [] },
   ...more,
 });
 
@@ -125,4 +133,120 @@ test("a cause is found from the task and from its pull request", () => {
   const results = of({ causes: [cause] });
   assert.equal(causeOf(results, [{ pull: 9 }, { taskId }]), cause);
   assert.equal(causeOf(results, [{ pull: 9 }]), undefined);
+});
+
+test("a bot says its main result, and never a real bug that it did not find", () => {
+  const review = (more: object) =>
+    mainText({
+      ...{ kind: "review", pulls: 25, bugs: 0, improvements: 0, tests: 0 },
+      ...{ unjudged: 0, ...more },
+    } as MainResult);
+  assert.equal(mainText({ kind: "code", pulls: 1 }), "1 merged pull request");
+  assert.equal(mainText({ kind: "code", pulls: 0 }), "No merged pull request");
+  assert.equal(
+    review({ bugs: 4, tests: 2 }),
+    "4 real bugs in 25 reviewed pull requests",
+  );
+  assert.equal(
+    review({ improvements: 3, tests: 1, unjudged: 2 }),
+    "No real bug in 25 reviewed pull requests · 3 small improvements · 1 missing test · 2 not judged",
+  );
+  assert.equal(review({ pulls: 0 }), "No finished review");
+  assert.equal(
+    mainText({ kind: "check", checks: 38, alone: 30 }),
+    "38 final checks, 30 decided alone",
+  );
+  assert.equal(mainText({ kind: "other", times: 1 }), "Worked 1 time");
+});
+
+test("a change says how much, and two numbers that look the same are the same", () => {
+  assert.equal(changeText(5, 3, String), "2 more than before");
+  assert.equal(changeText(3, 5, String), "2 less than before");
+  assert.equal(
+    changeText(90 * minute, 30 * minute, timeText, minute),
+    "1 h more than before",
+  );
+  assert.equal(
+    moneyChange({ amount: 1.001 }, { amount: 1 }),
+    "The same as before",
+  );
+  assert.equal(
+    moneyChange({ amount: 1 }, { amount: 3 }),
+    "$2.00 less than before",
+  );
+  const least = { amount: 3, partial: true } as const;
+  assert.equal(moneyChange({ amount: 1 }, least), undefined);
+  assert.equal(moneyChange(least, { amount: 1 }), undefined);
+  assert.equal(moneyChange({ amount: undefined }, { amount: 1 }), undefined);
+  assert.equal(eachText(least), "At least $3.00");
+  assert.equal(eachText({ amount: undefined }), "Unknown");
+});
+
+test("a cost for each result is compared only with enough of them, and says why not", () => {
+  const cost = { ...noCost, amount: 9 };
+  const code = (pulls: number, amount: number): MainResult => ({
+    ...{ kind: "code", pulls, each: { amount } },
+  });
+  const review = (pulls: number): MainResult => ({
+    ...{ kind: "review", pulls, bugs: 1, improvements: 0, tests: 0 },
+    ...{ unjudged: 0, each: { amount: 1 } },
+  });
+  const change = (now: number, before?: MainResult) =>
+    eachChange(
+      { cost, main: code(now, 2), before: { cost, main: before } },
+      at(9),
+    );
+  assert.equal(change(20, code(20, 3)), "$1.00 less than before");
+  assert.match(
+    change(19, code(20, 3)),
+    /^Not enough data\. A comparison needs 20 merged pull requests in/,
+  );
+  assert.match(change(20, code(19, 3)), /^Not enough data/);
+  assert.match(change(20), /because Ducky counts since/);
+  const nothing = { ...review(20), each: undefined };
+  assert.equal(
+    eachChange(
+      { cost, main: review(20), before: { cost, main: nothing } },
+      at(9),
+    ),
+    "None in the 30 days before.",
+  );
+  const main = code(20, 2);
+  assert.match(
+    costChange({ cost, main, before: {} as never }),
+    /knows no work/,
+  );
+  assert.match(
+    costChange({
+      ...{ cost: { ...cost, partial: true }, main },
+      before: { cost, main },
+    }),
+    /not complete/,
+  );
+});
+
+test("the cost of a bot is unknown only when nobody could read it", () => {
+  const cost = { ...noCost, amount: 3 };
+  const other = "00000000-0000-4000-8000-000000000003";
+  const data: ProjectCosts = {
+    merged: [],
+    periods: [
+      {
+        ...{ days: 30, total: cost, tasks: [], merged: { count: 0 } },
+        bots: [{ botId, cost, times: 1 }],
+      },
+    ],
+  };
+  const text = (id: string, isUsed: boolean, more = {}) =>
+    botCostText(
+      { data, error: null, ...more },
+      { botId: id, days: 30, isUsed },
+    );
+  assert.equal(text(botId, true), "$3.00");
+  // It worked, and has no cost.
+  assert.equal(text(other, true), "Unknown");
+  assert.equal(text(other, false), "Not used");
+  const none = { data: undefined };
+  assert.equal(text(botId, true, none), "Reading…");
+  assert.equal(text(botId, true, { ...none, error: new Error() }), "Unknown");
 });

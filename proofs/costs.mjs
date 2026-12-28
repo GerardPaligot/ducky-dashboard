@@ -72,23 +72,26 @@ await proveDemo(async (demo) => {
   // The project, for 7 and 30 days, with the keyboard.
   await goTo("projects/plants/results");
   const days = (count) =>
-    costs.getByRole("button", { name: count + " days", exact: true });
+    map.getByRole("button", { name: `Last ${count} days`, exact: true });
+  const average = map
+    .getByRole("region", { name: "How the work goes" })
+    .locator("dl > div")
+    .filter({ hasText: "Cost for a merged task" });
   const total = costs.locator("dl > div").filter({ hasText: "Total" });
   const top = costs.getByRole("list", { name: "Most expensive tasks" });
   const shares = (name) => costs.getByRole("list", { name, exact: true });
-  await days(7).waitFor();
+  await days(30).waitFor();
+  assert.equal(await days(30).getAttribute("aria-pressed"), "true");
+  await days(7).focus();
+  await page.keyboard.press("Enter");
   assert.equal(await days(7).getAttribute("aria-pressed"), "true");
-  const average = costs.locator("dl > div").filter({ hasText: "Average" });
-  assert.match(await average.innerText(), /\$[\d.]+\s*\d merged tasks$/);
+  await total.waitFor();
+  assert.match(await average.innerText(), /task\s+\$[\d.]+$/);
   const week = await total.innerText();
   assert.match(week, /\$\d+\.\d\d/);
-  await costs.getByText("Average for a merged task").waitFor();
   await costs.getByText("Conversations of the project").waitFor();
   assert.equal(await top.getByRole("listitem").count(), 5);
   await shares("By bot").getByText("Gardener").waitFor();
-  // Nobody knows the share of what could not be read.
-  assert.equal(await shares("By bot").getByText("No bot").count(), 0);
-  await shares("By step").getByText("Check finished work").waitFor();
   await views("project", map, costs);
   await days(30).focus();
   await page.keyboard.press("Enter");
@@ -97,8 +100,13 @@ await proveDemo(async (demo) => {
   // Nobody could read what one of its merged tasks cost.
   assert.match(
     await average.innerText(),
-    /\$[\d.]+\s*\d merged tasks · Not complete$/,
+    /task\s+\$[\d.]+\s+No comparison, because a cost is not complete\.$/,
   );
+  // A bot that nobody could read has no amount, and never 0.
+  const nobody = shares("By bot").getByRole("listitem").filter({
+    hasText: "No bot",
+  });
+  assert.match(await nobody.innerText(), /^No bot\s+Unknown$/);
   // One that the page does not know has its ID, and each one opens its task.
   await top.getByText("example/plants#71", { exact: true }).waitFor();
   await views("project-30-days", map, costs);
@@ -363,7 +371,7 @@ await prove(async (demo) => {
   await costs.getByRole("alert").waitFor();
   const period = (days) => ({
     ...{ days, total: nothing, merged: { count: 1, partial: true } },
-    ...{ tasks: [], bots: [], steps: [] },
+    ...{ tasks: [], bots: [] },
   });
   answers["/api/costs/project"] = {
     periods: [period(7), period(30)],
@@ -375,8 +383,6 @@ await prove(async (demo) => {
     .waitFor();
   const total = costs.locator("dl > div").filter({ hasText: "Total" });
   assert.match(await total.innerText(), /Unknown/);
-  const average = costs.locator("dl > div").filter({ hasText: "Average" });
-  assert.match(await average.innerText(), /Unknown\s*1 merged task$/);
   assert.doesNotMatch(await costs.innerText(), /\$/);
   await shot("live-project-unknown");
 

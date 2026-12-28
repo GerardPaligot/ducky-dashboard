@@ -1,24 +1,33 @@
 import "../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { noCost, periodOf, type Spent } from "./costs.ts";
 import {
-  aboutIn,
   broughtIn,
-  isAbout,
+  costOfBot,
+  coversLast,
+  decisionsIn,
   isEnough,
   median,
+  noTurn,
+  numbersOf,
   projectResults,
   regroup,
   repairsSomething,
   resultsOf,
   reviewersIn,
   toCsv,
+  toResultCheck,
   typeOf,
   versionsOf,
   workedFor,
+  workflowIn,
 } from "./results.ts";
+import { type Check } from "./schema/checks.ts";
+import { type ProjectCosts } from "./schema/costs.ts";
 import {
   results,
+  type ResultCheck,
   type ResultFinding,
   type Results,
   type ResultStep,
@@ -57,7 +66,7 @@ const finding = (
 const of = (more: Partial<Results>): Results =>
   results.parse({
     ...{ since: ago(365), repository: "example/app", steps: [] },
-    ...{ findings: [], pulls: [], works: [], causes: [], ...more },
+    ...{ findings: [], pulls: [], works: [], checks: [], causes: [], ...more },
   });
 
 test("Twenty pull requests are enough to compare, and nineteen are not", () => {
@@ -367,40 +376,306 @@ test("The numbers of a reviewer come from what became of each comment, and nothi
   );
 });
 
-test("What the last 30 days need gives the same numbers as the whole project", () => {
-  const old = { startedAt: ago(40), endedAt: ago(40) };
-  const steps = [
-    review(first, 1),
-    // Its comment came later, and must keep its author.
-    review(first, 2, old),
-    review(first, 3, old),
-    review(second, 4, { startedAt: undefined, readyAt: ago(2) }),
-  ];
-  const all = of({
-    steps,
-    findings: [
-      finding("1", steps[0], { fate: "fixed" }),
-      finding("2", steps[1], { at: ago(3) }),
-      finding("3", steps[1], { at: ago(40) }),
-      finding("4", steps[2], { at: ago(40) }),
-      finding("5", { pull: 5 }, { stepId: undefined }),
+const priced = (amount?: number, more = {}) => ({
+  ...{ tokens: { ...noCost.tokens, output: 1000 }, amount, ...more },
+});
+const paid = (amount?: number) => ({ cost: { known: priced(amount) } });
+
+// What the bots used, each time at once.
+const costsOf = (...used: [botId: string, days: number, amount?: number][]) => {
+  const spent = used.map(([botId, days, amount], i): Spent => ({
+    // The periods of the costs end at this moment.
+    at: new Date(Date.now() - days * day).toISOString(),
+    cost: priced(amount, amount === undefined ? { partial: true } : {}),
+    turn: { launch: String(i), botId, step: "auto" },
+  }));
+  return {
+    periods: [periodOf(30, spent, [])],
+    merged: [],
+  } as ProjectCosts;
+};
+
+const run = uuid(50);
+const checked = (n: number, more: Partial<ResultCheck> = {}): ResultCheck => ({
+  ...{ id: "check " + n, projectId: project, runId: run, botId: first },
+  ...{ at: ago(1), ...more },
+});
+
+const mainOf = (
+  kind: "implementer" | "reviewer" | "chief" | "assistant",
+  found: Partial<Results>,
+  costs = costsOf([first, 1, 12]),
+) =>
+  numbersOf({ id: first, kind }, project, { results: of(found), costs }, now);
+
+const merged = (number: number, days = 1) => ({
+  ...{ number, url: "", state: "merged" as const, failures: 0 },
+  mergedAt: ago(days),
+});
+
+test("The result of a writer is its merged pull requests, with all that each one cost", () => {
+  const wrote = (pull: number, more = {}) =>
+    review(first, pull, { use: "auto", findings: undefined, ...more });
+  const found = {
+    steps: [
+      wrote(1, paid(4)),
+      wrote(2, paid(1)),
+      // Work of before these days, for a pull request that was merged in them.
+      wrote(2, { ...paid(3), id: "old", startedAt: ago(40) }),
+      // It only checked this one.
+      wrote(6, { ...paid(80), use: "final-checker" }),
+      // Neither of these was merged in these days.
+      wrote(3, paid(50)),
+      wrote(4, paid(60)),
+      // The same checkout can be in another project.
+      wrote(5, { ...paid(70), projectId: uuid(8) }),
     ],
-  });
-  const about = aboutIn(new URLSearchParams("days=30"))!;
-  assert.deepEqual(about, { days: 30 });
-  const isAsked = isAbout(about, all.steps, all.findings, now);
-  const some = {
-    ...{ ...all, steps: all.steps.filter(isAsked) },
-    findings: all.findings.filter(({ pull }) => isAsked({ pull })),
+    pulls: [
+      ...[merged(1), merged(2), merged(5), merged(6)],
+      { ...merged(3), state: "closed" as const, mergedAt: undefined },
+      merged(4, 45),
+    ],
   };
-  assert.deepEqual(broughtIn(some, { now }), broughtIn(all, { now }));
-  assert.deepEqual(
-    [some.steps.map((s) => s.pull), some.findings.map((f) => f.id)],
-    [
-      [1, 2, 4],
-      ["1", "2", "3", "5"],
-    ],
+  const own = mainOf("implementer", found)!;
+  assert.deepEqual(own.main, { kind: "code", pulls: 2, each: { amount: 4 } });
+  // The whole cost is the one of the costs.
+  assert.equal(own.cost?.amount, 12);
+  assert.equal(own.before.main?.kind, "code");
+  // Some of the work on one of them is from before the first record.
+  const [one, ...rest] = found.pulls;
+  const older = {
+    ...found,
+    pulls: [{ ...one, older: true as const }, ...rest],
+  };
+  assert.deepEqual(mainOf("implementer", older)!.main.each, {
+    ...{ amount: 4, partial: true },
+  });
+  // The older work on a pull request that it did not write says nothing about it.
+  const others = [...found.pulls, { ...merged(7), older: true as const }];
+  const apart = mainOf("implementer", { ...found, pulls: others })!.main;
+  assert.deepEqual(apart.each, { amount: 4 });
+});
+
+test("The result of a reviewer is its real bugs, and without one there is no cost for a bug", () => {
+  const steps = [review(first, 1, paid(4)), review(first, 2, paid(2))];
+  const [bug, test, better] = (["bug", "test", "improvement"] as const).map(
+    (importance, i) => finding(String(i), steps[0], { importance }),
   );
-  // Only the periods that the page offers.
-  assert.equal(aboutIn(new URLSearchParams("days=31")), undefined);
+  const again = finding("9", steps[1], { importance: "bug", problem: "0" });
+  const same = { ...bug, problem: "0" };
+  assert.deepEqual(
+    mainOf("reviewer", { steps, findings: [same, again, test] })!.main,
+    {
+      ...{ kind: "review", pulls: 2, bugs: 1, unjudged: 0 },
+      ...{ improvements: 0, tests: 1, each: { amount: 6 } },
+    },
+  );
+  assert.deepEqual(
+    mainOf("reviewer", {
+      steps,
+      findings: [test, better, finding("5", steps[1])],
+    })!.main,
+    {
+      ...{ kind: "review", pulls: 2, bugs: 0, unjudged: 1 },
+      ...{ improvements: 1, tests: 1, each: undefined },
+    },
+  );
+});
+
+test("The result of a Chief of Staff counts each final check, and not its agents", () => {
+  // One agent did both of the first ones.
+  const steps = [1, 2].map((n) =>
+    review(first, n, { ...paid(n), id: "check " + n, use: "final-checker" }),
+  );
+  const checks = [
+    checked(1, { answer: "merge", alone: true }),
+    checked(2, { answer: "ask" }),
+    // From before Ducky recorded its cost, and one that nobody answered.
+    checked(3, { answer: "back", alone: true }),
+    checked(4),
+    checked(5, { at: ago(31), answer: "merge", alone: true }),
+    checked(6, { projectId: uuid(8), answer: "merge", alone: true }),
+    checked(7, { botId: second, answer: "merge", alone: true }),
+  ];
+  assert.deepEqual(mainOf("chief", { steps, checks })!.main, {
+    ...{ kind: "check", checks: 4, alone: 2, each: { amount: 1.5 } },
+  });
+});
+
+test("A Chief of Staff whose costs nobody has still did its final checks", () => {
+  const checks = [checked(1, { answer: "merge", alone: true })];
+  const own = mainOf("chief", { checks }, costsOf())!;
+  assert.equal(own.cost, undefined);
+  assert.deepEqual(own.main, {
+    ...{ kind: "check", checks: 1, alone: 1, each: undefined },
+  });
+});
+
+test("The part that waited is unknown without a pull request, and never more than all", () => {
+  const shareOf = (you: number) => {
+    const work = {
+      ...{ id: run, projectId: project, pull: 1, startedAt: ago(3) },
+      ...{ sentBack: 0, conflicts: 0, questions: 0, changes: 0, asked: 0 },
+      waited: { ...none, you },
+    };
+    const found = of({ pulls: [merged(1)], works: you ? [work] : [] });
+    return projectResults(found, project, 7, now).now.share;
+  };
+  assert.equal(shareOf(0), undefined);
+  assert.equal(shareOf(day / 2), 0.25);
+  // Ducky looks once a minute, so a wait can end after the merge.
+  assert.equal(shareOf(2.1 * day), 1);
+});
+
+test("A reviewer of a checkout has only its work of the project that asks", () => {
+  const steps = [review(first, 1), review(first, 2, { projectId: uuid(8) })];
+  const pulls = (projectId?: string) =>
+    resultsOf(of({ steps }), first, { now, projectId }).pulls;
+  assert.deepEqual([pulls(project), pulls()], [[1], [1, 2]]);
+});
+
+test("Another bot counts how many times it worked", () => {
+  const costs = costsOf([first, 1, 3], [first, 2, 5], [first, 40, 9]);
+  const own = mainOf("assistant", {}, costs)!;
+  assert.deepEqual(own.main, { kind: "other", times: 2, each: { amount: 4 } });
+  assert.equal(own.before.cost?.amount, 9);
+});
+
+test("A bot that did not work in these days has no number, not even 0", () => {
+  assert.equal(mainOf("implementer", {}, costsOf([second, 1, 3])), undefined);
+  assert.equal(mainOf("implementer", {}, costsOf([first, 31, 3])), undefined);
+  // It started, and nobody could read its cost.
+  const started = { steps: [review(first, 1, { cost: {} })] };
+  const own = mainOf("reviewer", started, costsOf())!;
+  assert.equal(own.cost, undefined);
+});
+
+test("A price that nobody knows makes a cost unknown, or the least that it can be", () => {
+  const unpriced = costsOf([first, 1, undefined]);
+  const bug = finding("1", { botId: first, pull: 1 }, { importance: "bug" });
+  const eachOf = (steps: ResultStep[]) =>
+    mainOf("reviewer", { steps, findings: [bug] }, unpriced)!.main.each;
+  assert.deepEqual(eachOf([review(first, 1, { cost: {} })]), {
+    ...{ amount: undefined, partial: true },
+  });
+  assert.deepEqual(
+    eachOf([review(first, 1, paid(4)), review(first, 2, { cost: {} })]),
+    { amount: 4, partial: true },
+  );
+  const { cost, main } = mainOf("assistant", {}, unpriced)!;
+  assert.deepEqual([cost?.amount, cost?.partial], [undefined, true]);
+  assert.deepEqual(main.each, { amount: undefined, partial: true });
+});
+
+test("Ducky does not compare with days that it did not record", () => {
+  const since = (days: number) =>
+    mainOf("reviewer", { steps: [review(first, 1)], since: ago(days) })!;
+  assert.equal(since(59).before.main, undefined);
+  assert.ok(since(61).before.main);
+  const last = (days: number) => coversLast(of({ since: ago(days) }), 7, now);
+  assert.deepEqual([last(6), last(8)], [false, true]);
+});
+
+test("A deleted bot keeps its cost, which is the same everywhere", () => {
+  const costs = costsOf([second, 1, 3], [first, 1, 7]);
+  assert.equal(costOfBot(costs, second, 30)?.amount, 3);
+  assert.equal(costOfBot(costs, uuid(7), 30), undefined);
+  const { reviewers } = broughtIn(of({ steps: [review(second, 1)] }), { now });
+  assert.deepEqual(
+    reviewers.map((r) => r.botId),
+    [second],
+  );
+});
+
+test("The final checks of a project say how each one ended, and what the owner still did", () => {
+  const checks = [
+    checked(1, { answer: "merge", alone: true, merged: "ducky" }),
+    // A second one of the same task.
+    checked(2, { answer: "merge", alone: true, merged: "ducky" }),
+    checked(3, { answer: "back", alone: true, sent: true }),
+    checked(4, { answer: "ask", merged: "you" }),
+    checked(5, { answer: "ask", merged: "you", sent: true }),
+    checked(6, { answer: "ask" }),
+    checked(7, { answer: "merge", merged: "you", runId: uuid(51) }),
+    checked(8),
+    checked(9, { at: ago(8), answer: "back", alone: true }),
+  ];
+  const found = of({ checks });
+  assert.deepEqual(decisionsIn(found, project, 7, now), {
+    ...{ checks: 8, merge: 3, back: 1, ask: 3, unanswered: 1 },
+    ...{ alone: 3, merged: 1, agreed: 1 },
+  });
+  assert.equal(decisionsIn(found, project, 30, now).checks, 9);
+  assert.equal(decisionsIn(found, uuid(8), 30, now).checks, 0);
+});
+
+test("A final check without an answer was not decided alone", () => {
+  const check = { requestId: uuid(1), at: ago(1), events: [] } as object;
+  const of = (more: object) => toResultCheck({ ...check, ...more } as Check);
+  const asked = { kind: "asked", at: ago(1), reason: "No answer" };
+  const answered = { answer: { kind: "merge" } };
+  assert.equal(of({}).alone, undefined);
+  assert.equal(of({ events: [asked] }).alone, undefined);
+  assert.equal(of(answered).alone, true);
+  assert.equal(of({ ...answered, events: [asked] }).alone, undefined);
+  assert.equal(of({ answer: { kind: "ask" } }).alone, undefined);
+});
+
+test("The workflow says how each step went, and which work came back", () => {
+  const part = (id: string, step: ResultStep["step"], more = {}) =>
+    review(first, 1, { id, step, runId: run, use: "auto", ...more });
+  const hour = day / 24;
+  const steps = [
+    part("a", "code", {
+      ...{ startedAt: ago(3), endedAt: ago(2), ...paid(2) },
+      waited: { place: hour, ci: 0, you: hour },
+    }),
+    part("b", "review", { ...paid(1), use: "reviewer", end: "failed" }),
+    part("c", "review", {
+      ...{ use: "reviewer", cost: {}, startedAt: ago(1.6) },
+    }),
+    part("d", "fix", { startedAt: ago(1), end: "failed" }),
+    // It never started, so it did not run.
+    part("e", "review", { startedAt: undefined, end: "skipped" }),
+    part("f", undefined, { startedAt: ago(1.7) }),
+    part("g", "code", { startedAt: ago(8) }),
+    // Its tool refused this one, and the workflow ended before the other one.
+    part("i", "conflicts", {
+      ...{ startedAt: undefined, end: "unstarted", readyAt: ago(1) },
+      reason: "Its tool did not start it.",
+    }),
+    part("j", "final", {
+      ...{ startedAt: undefined, end: "unstarted", readyAt: ago(1) },
+      reason: noTurn,
+    }),
+    part("h", "code", { projectId: uuid(8) }),
+  ];
+  const checks = [
+    checked(1, { at: ago(1.5), answer: "back", sent: true }),
+    // Its answer sent nothing back.
+    checked(2, { at: ago(0.5), answer: "merge" }),
+  ];
+  const [code, reviews, fix, conflicts, ...rest] = workflowIn(
+    of({ steps, checks }),
+    project,
+    7,
+    now,
+  );
+  assert.deepEqual(rest, []);
+  assert.deepEqual(
+    [code.step, code.ran, code.worked, code.waited, code.cost.amount],
+    ["code", 1, day, 2 * hour, 2],
+  );
+  assert.deepEqual([code.failed, code.returned], [0, 1]);
+  assert.deepEqual(
+    [reviews.step, reviews.ran, reviews.failed],
+    ["review", 2, 1],
+  );
+  assert.deepEqual([reviews.cost.amount, reviews.cost.partial], [1, true]);
+  assert.equal(reviews.returned, undefined);
+  assert.deepEqual([fix.step, fix.failed, fix.returned], ["fix", 1, 0]);
+  assert.deepEqual(
+    [conflicts.step, conflicts.ran, conflicts.failed],
+    ["conflicts", 0, 1],
+  );
 });

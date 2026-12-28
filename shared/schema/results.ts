@@ -5,6 +5,7 @@ import { cost } from "./costs.ts";
 import { profiles } from "./profiles.ts";
 import { taskId } from "./tasks.ts";
 import { provider } from "./tools.ts";
+import { stepId } from "./workflows.ts";
 
 // What each bot brought, from what Ducky saw. Only numbers, categories, times and IDs. The
 // text of a finding is never here. `shared/results.ts` has what follows from it.
@@ -51,8 +52,10 @@ export const resultStep = z.object({
   // The request ID of its launch.
   id: text,
   projectId: z.uuid(),
-  // The workflow that it belongs to.
+  // The workflow that it belongs to, and its step there. An answer to a blocked agent is
+  // no step.
   runId: z.uuid().optional(),
+  step: stepId.optional(),
   taskId: taskId.optional(),
   pull: pullNumber.optional(),
   // Absent for an agent that no bot started.
@@ -126,6 +129,9 @@ export const resultPull = z.object({
   files: count.optional(),
   // How many of its commits failed in CI.
   failures: count,
+  // Agents also worked on it before the first record, so its steps are not all here. Only
+  // for a whole project.
+  older: z.literal(true).optional(),
 });
 
 export type ResultPull = z.infer<typeof resultPull>;
@@ -152,6 +158,27 @@ export const resultWork = z.object({
 
 export type ResultWork = z.infer<typeof resultWork>;
 
+// One final check. An agent can do several of them.
+export const resultCheck = z.object({
+  // The request ID of its launch or message.
+  id: text,
+  projectId: z.uuid(),
+  // Its workflow.
+  runId: z.uuid(),
+  botId: z.uuid().optional(),
+  at,
+  // Absent until its agent answered, and when it gave no answer.
+  answer: z.enum(["merge", "back", "ask"]).optional(),
+  // It was decided without the owner, as the history of the setting counts it.
+  alone: z.literal(true).optional(),
+  // An agent got the work back, from the check or from the owner.
+  sent: z.literal(true).optional(),
+  // Who merged this commit.
+  merged: z.enum(["ducky", "you"]).optional(),
+});
+
+export type ResultCheck = z.infer<typeof resultCheck>;
+
 // What the owner said about a problem: the task or the pull request that repairs it.
 export const causedItem = z.union([
   z.strictObject({ taskId }),
@@ -172,7 +199,7 @@ export const resultCause = z.object({
 export type ResultCause = z.infer<typeof resultCause>;
 
 export const results = z.object({
-  // Nothing from before this moment is here.
+  // Only the final checks can be from before this moment.
   since: at,
   // `owner/name` on GitHub.
   repository: text,
@@ -180,6 +207,8 @@ export const results = z.object({
   findings: z.array(resultFinding),
   pulls: z.array(resultPull),
   works: z.array(resultWork),
+  // Only for a whole project.
+  checks: z.array(resultCheck),
   causes: z.array(resultCause),
 });
 

@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { broughtIn } from "../../shared/results.ts";
+import { broughtIn, type ProjectDays } from "../../shared/results.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import {
   fate,
@@ -8,11 +8,8 @@ import {
   type Results,
 } from "../../shared/schema/results.ts";
 import { dayText } from "../lib/results.ts";
-import { FindingCount, FindingList, ResultState } from "./Results.tsx";
+import { FindingCount, FindingList } from "./Results.tsx";
 import { CostBot } from "./TaskCosts.tsx";
-import { useResults } from "./useResults.ts";
-
-const days = 30 as const;
 
 const names: Record<Fate, string> = {
   fixed: "Fixed",
@@ -35,10 +32,19 @@ type Row = {
   fates: Record<Fate, ResultFinding[]>;
 };
 
-function Table({ results }: { results: Results }) {
+type Found = ReturnType<typeof broughtIn>;
+
+function Table({
+  results,
+  days,
+  found: { reviewers, unknown },
+}: {
+  results: Results;
+  days: ProjectDays;
+  found: Found;
+}) {
   // The row and the column whose comments are on screen.
   const [open, setOpen] = useState<{ row: string; column: string }>();
-  const { reviewers, unknown } = broughtIn(results, { days });
   const since =
     Date.parse(results.since) > Date.now() - days * 24 * 60 * 60_000 &&
     `Ducky counts since ${dayText(results.since)}.`;
@@ -152,14 +158,19 @@ function Table({ results }: { results: Results }) {
 // What each reviewer of a project brought in the last days. A project without bots can still
 // have results.
 export function Brought({
+  results,
   project,
+  days,
   hasBots,
 }: {
+  results: Results;
   project: DuckyProject;
+  days: ProjectDays;
   hasBots: boolean;
 }) {
-  const { data, error, refetch } = useResults(project.id, { days });
-  if (!hasBots && !data?.steps.length && !data?.findings.length) return null;
+  const found = broughtIn(results, { days, projectId: project.id });
+  if (!hasBots && !found.reviewers.length && !found.unknown.comments.length)
+    return null;
   return (
     <section aria-label="What the reviewers bring">
       <h2>What the reviewers bring</h2>
@@ -167,10 +178,7 @@ export function Brought({
         The last {days} days. A comment is fixed or refused when the answer in
         its thread says so.
       </p>
-      {data && <Table results={data} />}
-      {(!data || error) && (
-        <ResultState error={error} retry={() => void refetch()} />
-      )}
+      <Table results={results} days={days} found={found} />
     </section>
   );
 }

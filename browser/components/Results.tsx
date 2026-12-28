@@ -7,7 +7,6 @@ import {
   importanceNames,
   isEnough,
   notEnough,
-  resultPeriods,
   stepsById,
   unjudged,
   type ResultDays,
@@ -24,15 +23,17 @@ export const ResultState = (props: {
   retry: () => void;
 }) => <CostState {...props} what="results" />;
 
-export const Periods = ({
+export const Periods = <Days extends ResultDays>({
   days,
   choose,
+  periods,
 }: {
-  days: ResultDays;
-  choose: (days: ResultDays) => void;
+  days: Days;
+  choose: (days: Days) => void;
+  periods: readonly Days[];
 }) => (
   <span className="scope" role="group" aria-label="Period">
-    {resultPeriods.map((period) => (
+    {periods.map((period) => (
       <button
         key={period ?? "all"}
         aria-pressed={period === days}

@@ -1,9 +1,10 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { Tabs } from "@base-ui/react/tabs";
 import { Pencil, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { detailsOf } from "../components/BotChoice.tsx";
 import { concurrency, Uses } from "../components/BotForm.tsx";
+import { BotSummary } from "../components/BotNumbers.tsx";
 import { BotState, setupKey } from "../components/BotState.tsx";
 import { BotResults } from "../components/BotResults.tsx";
 import { BotPicture, useBotOf } from "../components/BotTag.tsx";
@@ -39,6 +40,8 @@ type Props = {
 
 function BotPanel({ project, id, deleting, results }: Props) {
   const { data } = useDucky();
+  const resultsTab = useRef<HTMLButtonElement>(null);
+  const [tab, setTab] = useState(results ? "results" : "details");
   const bot = data.bots?.find((b) => b.id === id);
   if (!bot) return <Dialog.Title>This bot was deleted</Dialog.Title>;
   const title = (
@@ -71,19 +74,29 @@ function BotPanel({ project, id, deleting, results }: Props) {
   return (
     <>
       {title}
-      <Tabs.Root
-        className="bot-tabs"
-        defaultValue={results ? "results" : "details"}
-      >
+      <Tabs.Root className="bot-tabs" value={tab} onValueChange={setTab}>
         <Tabs.List
           activateOnFocus
           aria-label={"About " + bot.name}
           className="prompt-tabs"
         >
           <Tabs.Tab value="details">Details</Tabs.Tab>
-          <Tabs.Tab value="results">Results</Tabs.Tab>
+          <Tabs.Tab value="results" ref={resultsTab}>
+            Results
+          </Tabs.Tab>
         </Tabs.List>
-        <Tabs.Panel value="details">{details}</Tabs.Panel>
+        <Tabs.Panel value="details">
+          <BotSummary
+            bot={bot}
+            projectId={project.id}
+            showAll={() => {
+              setTab("results");
+              // Its button goes away.
+              resultsTab.current?.focus();
+            }}
+          />
+          {details}
+        </Tabs.Panel>
         <Tabs.Panel value="results">{numbers}</Tabs.Panel>
       </Tabs.Root>
     </>

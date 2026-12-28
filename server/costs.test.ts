@@ -431,15 +431,9 @@ test("The request to publish is a step of the same agent, and counts once", asyn
   assert.deepEqual(agents[0].steps, ["auto", "publish"]);
   const [week] = (await c.project()).periods;
   assert.deepEqual(
-    week.steps.map((s) => [s.step, s.cost.amount]),
-    [
-      ["publish", 2],
-      ["auto", 1],
-    ],
-  );
-  assert.deepEqual(
-    week.bots.map((b) => [b.botId, b.cost.amount]),
-    [[uuid(1), 3]],
+    // The message goes on with the launch, so its bot worked once.
+    week.bots.map((b) => [b.botId, b.cost.amount, b.times]),
+    [[uuid(1), 3, 1]],
   );
 });
 
@@ -523,7 +517,12 @@ test("The average of a merged task has its whole cost, by the days of its merge"
   const later = (await c.project()).periods;
   assert.deepEqual(
     later.map((p) => p.merged.count),
-    [0, 1],
+    [0, 1, 1, 1],
+  );
+  // The merge was in the 7 days before these.
+  assert.deepEqual(
+    later.map((p) => p.before?.merged.count),
+    [1, 0, 0, undefined],
   );
 });
 

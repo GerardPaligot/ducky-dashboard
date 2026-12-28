@@ -15,19 +15,16 @@ import { useReadAgain } from "./useCosts.ts";
 const address = (path: string, query: Record<string, string>) =>
   path + "?" + new URLSearchParams(query);
 
-// Of the whole project, or only of a task and some pull requests, or of the last days.
+// Of the whole project, or only of a task and some pull requests.
 export const useResults = (project: string, about?: About) =>
   useReadAgain(
     ["results", project],
     address("/api/results", {
       project,
-      ...(about &&
-        ("days" in about
-          ? { days: String(about.days) }
-          : {
-              ...(about.taskId && { task: about.taskId }),
-              pulls: about.pulls.join(),
-            })),
+      ...(about && {
+        ...(about.taskId && { task: about.taskId }),
+        pulls: about.pulls.join(),
+      }),
     }),
     results,
     "Cannot read the results.",
