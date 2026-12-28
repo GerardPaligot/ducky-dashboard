@@ -11,10 +11,12 @@ import { withProgress } from "../../../shared/progress.ts";
 import { type Agent } from "../../../shared/schema/agents.ts";
 import { type Side } from "../../../shared/schema/overlaps.ts";
 import { type Snapshot } from "../../../shared/schema/snapshot.ts";
+import { olderProblem, reviewsSecurity } from "../../../shared/security.ts";
 import { issueRepository } from "../../../shared/tasks.ts";
 import { whyUnavailable } from "../../../shared/unavailable.ts";
 import { followedAs } from "../../../shared/workflows.ts";
 import { merged, unreadable } from "../data/agents.ts";
+import { answers } from "../data/answers.ts";
 import { repository } from "../data/basics.ts";
 import { earlier } from "../data/checks.ts";
 import { overlaps } from "../data/overlaps.ts";
@@ -35,6 +37,8 @@ function labelled(data: Snapshot): Agent[] {
     const tasks = assignedTaskIds(agent, data).map((taskId) =>
       data.tasks.find((t) => t.id === taskId),
     );
+    const answer = answers[id];
+    const use = data.assignments!.find((a) => a.agentId === id)?.profile;
     return withProgress(agent, {
       marked: marks.get(id) === updatedAt,
       followed: followedAs(agent, data.workflows?.runs, data.assignments),
@@ -43,6 +47,8 @@ function labelled(data: Snapshot): Agent[] {
         commits: 0,
         branch: unsent.branch,
       },
+      // An agent that started in the demo wrote nothing.
+      older: !!answer && reviewsSecurity(use) && olderProblem(answer),
       completed: tasks.length > 0 && tasks.every((t) => t?.completed),
       pull: merged.includes(id)
         ? "closed"

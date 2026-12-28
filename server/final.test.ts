@@ -26,13 +26,18 @@ import {
   verdictOf,
   written,
 } from "./final.fixture.ts";
+import { author } from "../shared/schema/workflows.ts";
 import {
+  automatic,
   byHand,
+  guarded,
   lead,
   noteOf,
   review,
   reasonOf,
+  thread,
   uuid,
+  world,
   type World,
 } from "./workflows.fixture.ts";
 
@@ -123,6 +128,40 @@ test("Work that is sent back goes to the author with the reason, then has a new 
   await answer(w, merge);
   await w.observe();
   assert.equal(w.state.merges.length, 1);
+});
+
+test("Ducky never merges while the comment of a pushed secret is open", async (t) => {
+  const w = await world(t, {
+    ...{ ...automatic, review: undefined, fix: author, final: lead },
+  });
+  await guarded(w);
+  w.sql("INSERT INTO merges VALUES (?,?)", "example/app", "squash");
+  await setMerger(w, "lead");
+  const request = await w.reviewing(mergeable);
+  w.state.threads = [thread(501)];
+  w.pull({ unresolved: 1 });
+  w.end(review(request));
+  w.pass(3);
+  await w.observe();
+  const asked = w.state.sent.at(-1)!;
+  assert.equal(asked.id, w.agent(request.requestId));
+  assert.match(asked.prompt, /501/);
+  assert.match(asked.prompt, /For a pushed secret, .* leave it open/);
+  // It removed the secret, and nobody replaced it yet.
+  const fix = "f".repeat(40);
+  w.state.threads = [thread(501, { comments: 2, answered: true, fix })];
+  w.end(w.agent(request.requestId));
+  pushes(w);
+  w.pass(3);
+  await w.observe();
+  await w.observe();
+  assert.equal(checkers(w).length, 1, JSON.stringify((await w.run()).state));
+  await answer(w, merge);
+  await w.observe();
+  assert.equal(await w.at(), "ready");
+  assert.match(await lastState(w), /^asks: .*not resolved/);
+  await w.observe();
+  assert.deepEqual(w.state.merges, []);
 });
 
 test("The bot that fixes findings gets the work back in place of the author", async (t) => {

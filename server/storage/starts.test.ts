@@ -500,6 +500,30 @@ test("What the owner started by hand since the copy still stands for the step", 
   }
 });
 
+test("An older copy never gets a review of the security that it cannot read", async (t) => {
+  for (const [format, known] of [
+    [16, false],
+    [17, true],
+  ] as const) {
+    const w = await world(t, automatic);
+    await w.reviewing();
+    w.sql(`PRAGMA user_version = ${format}`);
+    backUp(w.dbPath, copy);
+    const [guard, own] = [
+      await byHand(w, "security-reviewer"),
+      await byHand(w, "reviewer"),
+    ];
+    await goBack(w);
+    const { assignments, plans } = await w.read();
+    const has = ({ requestId }: { requestId: string }) =>
+      assignments!.some((a) => a.requestId === requestId);
+    assert.deepEqual([has(guard), has(own)], [known, true]);
+    // The others tell what started, so the planned starts go on.
+    assert.equal(plans!.paused, false);
+    t.mock.timers.reset();
+  }
+});
+
 test("A project workflow that the owner turned off since the copy stays off", async (t) => {
   const w = await world(t, byAuthor);
   backUp(w.dbPath, copy);

@@ -5,6 +5,7 @@ import { enable } from "../prepared.fixture.ts";
 import { fakeServices } from "../services.fixture.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
+import { kinds } from "../../shared/schema/kinds.ts";
 import { type ProfileId } from "../../shared/schema/profiles.ts";
 import { once } from "node:events";
 import { existsSync, writeFileSync } from "node:fs";
@@ -191,6 +192,21 @@ test("A saved bot asks for the copy of a release that knows no kinds", async (t)
   assert.match(after, /"user_version":14/);
   assert.equal(await ducky.remove(one.id), 200);
   assert.equal(databaseFormat(dbPath), after);
+});
+
+test("Only a Guardian asks for the copy of a release that knows no use about security", async (t) => {
+  const dbPath = newDatabase();
+  const ducky = await start(t, dbPath);
+  enable(dbPath, checkout);
+  const others = kinds
+    .filter(({ id }) => id !== "guardian")
+    .map(({ id, name }) => reviewer({ name, kind: id, comments: false }));
+  assert.equal(await ducky.save(...others), 200);
+  assert.match(databaseFormat(dbPath), /"user_version":14/);
+  const one = reviewer({ name: "Guardian", kind: "guardian" });
+  assert.equal(await ducky.save(one), 200);
+  assert.match(databaseFormat(dbPath), /"user_version":17/);
+  assert.deepEqual((await ducky.bots())!.at(-1), one);
 });
 
 test("A bot that Ducky must not keep is refused", async (t) => {

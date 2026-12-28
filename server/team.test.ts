@@ -25,7 +25,7 @@ import {
   withTeam,
   without,
 } from "./team.fixture.ts";
-import { lead, uuid, type World } from "./workflows.fixture.ts";
+import { guarded, lead, uuid, type World } from "./workflows.fixture.ts";
 
 const names = (bots: Pick<Bot, "name">[]) => bots.map((b) => b.name);
 
@@ -86,6 +86,24 @@ test("A project becomes My team, and My team starts another project, with every 
   assert.deepEqual(await at(w, teamId), team);
   await w.observe();
   assert.deepEqual([w.state.started, w.state.sent], [[], []]);
+});
+
+test("My team keeps a Guardian among its reviewers, and gives it to another project", async (t) => {
+  const w = await teamWorld(t);
+  await w.limit({ type: "reviewers", sourceId: w.root, reviewers: 5 });
+  await guarded(w, { instructions: "Speak of the kitchen." });
+  await copy(w, w.root, teamId);
+  const other = (await w.addProject()).sourceId;
+  await copy(w, teamId, other);
+  for (const place of [teamId, other]) {
+    const { bots, workflow } = await at(w, place);
+    const found = bots.find((b) => b.kind === "guardian")!;
+    assert.deepEqual(
+      [found.name, found.instructions, found.comments],
+      ["Guardian", "Speak of the kitchen.", true],
+    );
+    assert.equal(workflow!.review!.at(-1), found.id);
+  }
 });
 
 test("The copy has the name, the instructions and the setup that the owner chose in the form", async (t) => {

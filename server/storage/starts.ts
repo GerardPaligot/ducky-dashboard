@@ -17,10 +17,10 @@ import { canShare, restoredReason, triggers } from "../../shared/workflows.ts";
 import {
   canWaitLong,
   formatOf,
-  isKnownBefore,
+  knowsLaunch,
+  knowsUse,
   longWaits,
   mostWaits,
-  withKinds,
 } from "./format.ts";
 import { setPaused } from "./plans.ts";
 
@@ -136,8 +136,8 @@ function takeRoadmaps(db: DatabaseSync, theirs: DatabaseSync) {
     .map((p) => p.id);
   db.exec("DELETE FROM roadmaps");
   const add = db.prepare("INSERT INTO roadmaps VALUES (?,?)");
-  const isOlder = formatOf(db) < longWaits.format;
-  const lacksKinds = formatOf(db) < withKinds.format;
+  const format = formatOf(db);
+  const isOlder = format < longWaits.format;
   let lost = false;
   for (const row of rows) {
     const value = roadmap.parse(recordOf(row));
@@ -145,10 +145,7 @@ function takeRoadmaps(db: DatabaseSync, theirs: DatabaseSync) {
     if (!linked.includes(value.projectId))
       lost ||= value.state.kind === "running";
     // The older release cannot read a use that it does not know.
-    else if (
-      lacksKinds &&
-      value.steps.some(({ launch }) => !isKnownBefore(launch))
-    )
+    else if (!value.steps.every(({ launch }) => knowsLaunch(format, launch)))
       lost ||= value.state.kind === "running";
     else if (isOlder && canWaitLong(value.steps)) {
       const short = shortened(value);
@@ -327,10 +324,8 @@ function compare(db: DatabaseSync, theirs: DatabaseSync, tried: boolean) {
     ...launches.map((l) => idsOf(l.requestId, l.workflow)),
   ].flat();
   // Of the other launches, an older release may not know the use or the project.
-  const known =
-    formatOf(db) < withKinds.format
-      ? ownUses.filter((use) => !withKinds.uses.includes(use))
-      : ownUses;
+  const format = formatOf(db);
+  const known = ownUses.filter((use) => knowsUse(format, use));
   const projects = db
     .prepare("SELECT id FROM projects")
     .all()

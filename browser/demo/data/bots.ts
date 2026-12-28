@@ -69,6 +69,13 @@ const team: Omit<Bot, "id" | "sourceId" | "comments">[] = [
     instructions: "The guide is in `docs`.",
   },
   {
+    name: "Guardian",
+    picture: "shell",
+    kind: "guardian",
+    settings: { orchestrator: "paseo", account: "claude", provider: "claude" },
+    instructions: "The rules about security are in `docs/security.md`.",
+  },
+  {
     name: "Challenger",
     picture: "dog",
     kind: "challenger",

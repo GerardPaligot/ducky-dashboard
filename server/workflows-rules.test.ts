@@ -23,6 +23,8 @@ import { leadWorld, step } from "./roadmaps.fixture.ts";
 import {
   automatic,
   byHand,
+  guarded,
+  guardian,
   lead,
   noteOf,
   reasonOf,
@@ -132,6 +134,15 @@ test("A reviewer that the change does not need starts nothing, and the task says
   assert.equal(await w.at(), "ready");
   assert.deepEqual(started(w, request), [0]);
   assert.deepEqual(await w.news(), ["workflow-ready"]);
+});
+
+test("A Guardian is not needed for a change that its rule leaves out", async (t) => {
+  const w = await ruled(t, {}, { review: [first] });
+  await guarded(w);
+  assert.equal((await setRule(w, guardian, onlyCode)).status, 200);
+  const request = await reviewed(w);
+  assert.deepEqual(started(w, request), [0]);
+  assert.deepEqual(await shown(w), skippedDocs);
 });
 
 test("Only the first reviewer stays when a small change needs no other one", async (t) => {

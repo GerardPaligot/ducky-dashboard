@@ -170,6 +170,10 @@ export async function world(
     // The name of each agent in its tool, and whether Orca refuses to give one.
     names: {} as Record<string, string>,
     nameless: false,
+    // The last message of each agent. Without one, its tool cannot give it.
+    answers: {} as Record<string, string | Promise<string>>,
+    // The agents whose last message was read.
+    answered: [] as string[],
     // The workspace and the path of each file that Orca was asked to show.
     opened: [] as string[][],
     pushed: [] as Message[],
@@ -295,7 +299,12 @@ export async function world(
     },
     worktrees: async () => [],
     removeWorktree: () => Promise.reject(Error()),
-    answer: () => Promise.reject(Error()),
+    async answer(agentId) {
+      state.answered.push(agentId);
+      const text = await state.answers[agentId];
+      if (text === undefined) throw Error("private");
+      return { text, whole: true };
+    },
     async completed() {
       if (state.completed instanceof Error) throw state.completed;
       return state.completed;
@@ -693,6 +702,26 @@ export async function world(
 }
 
 export type World = Awaited<ReturnType<typeof world>>;
+
+export const guardian = uuid(50);
+
+// Adds the bot that reviews the security to a project, and to its workflow.
+export async function guarded(
+  w: Pick<World, "bots" | "post" | "workflow">,
+  more: Partial<Bot> = {},
+) {
+  const bot: Bot = {
+    ...{ ...w.bots[1], id: guardian, name: "Guardian", kind: "guardian" },
+    ...more,
+  };
+  w.bots.push(bot);
+  await w.post("bots", { type: "save", bots: [bot] });
+  w.workflow.review = [...(w.workflow.review ?? []), guardian];
+  const saved = await w.post("workflows", {
+    ...{ type: "save", workflow: w.workflow },
+  });
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+}
 
 export const automatic = { openPR: true };
 

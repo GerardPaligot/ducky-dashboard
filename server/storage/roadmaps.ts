@@ -6,7 +6,7 @@ import {
   type Step,
 } from "../../shared/schema/roadmaps.ts";
 import { isOver } from "../../shared/roadmaps.ts";
-import { raiseForSteps, raiseForWaits } from "./format.ts";
+import { raiseForLaunch, raiseForWaits } from "./format.ts";
 
 const toRoadmap = (row: Record<string, unknown>) =>
   roadmap.parse(JSON.parse(z.string().parse(row.record)));
@@ -38,9 +38,13 @@ export function openRoadmaps(path: string) {
   };
   const remove = (id: string) =>
     db.prepare("DELETE FROM roadmaps WHERE id=?").run(id);
+  function raise({ steps }: Roadmap) {
+    for (const { launch } of steps) raiseForLaunch(db, launch);
+    raiseForWaits(db, steps);
+  }
   // Does nothing for one that was removed meanwhile.
   function save(value: Roadmap) {
-    raiseForWaits(db, value.steps);
+    raise(value);
     db.prepare("UPDATE roadmaps SET record=? WHERE id=?").run(
       JSON.stringify(value),
       value.id,
@@ -51,8 +55,7 @@ export function openRoadmaps(path: string) {
     db.exec("BEGIN IMMEDIATE");
     try {
       for (const id of [value.id, ...others]) if (id) remove(id);
-      for (const { launch } of value.steps) raiseForSteps(db, launch.workflow);
-      raiseForWaits(db, value.steps);
+      raise(value);
       db.prepare("INSERT INTO roadmaps VALUES (?,?)").run(
         value.id,
         JSON.stringify(value),

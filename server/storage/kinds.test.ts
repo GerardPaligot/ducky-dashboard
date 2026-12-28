@@ -427,27 +427,33 @@ test("A proposed step of a bot that followed instructions changes with the kind 
   assert.deepEqual(shown.changes, ["Bot 1 changed."]);
 });
 
-test("After a rollback, a plan with a use that the older release does not know stays out", async (t) => {
-  const l = await leadWorld(t);
-  asBefore(l.w, { ...jobs, [leadBot]: "project-lead" });
-  const copy = "kinds-copy.sqlite";
-  backUp(l.w.dbPath, copy);
-  await l.w.restart();
-  await l.ok("bots", {
-    type: "save",
-    bots: [{ ...l.w.bots[0], kind: "simplifier" }],
+const newer = [
+  { kind: "simplifier", use: "code-simplifier" },
+  { kind: "guardian", use: "security-fixer" },
+] as const;
+
+for (const { kind, use } of newer)
+  test(`After a rollback, a plan with a ${use} that the older release does not know stays out`, async (t) => {
+    const l = await leadWorld(t);
+    asBefore(l.w, { ...jobs, [leadBot]: "project-lead" });
+    const copy = "kinds-copy.sqlite";
+    backUp(l.w.dbPath, copy);
+    await l.w.restart();
+    await l.ok("bots", {
+      type: "save",
+      bots: [{ ...l.w.bots[0], kind }],
+    });
+    await l.run([step(1), step(2, { after: after("step-1") })]);
+    assert.equal(l.started().length, 1);
+    await l.w.restart(() => restore(l.w.dbPath, copy));
+    await l.look();
+    assert.deepEqual(roadmapsOf(l.w.dbPath), []);
+    // The older release could not say what the plan started, so nothing starts by itself.
+    const { assignments, plans } = await l.w.read();
+    assert.ok(assignments!.every((a) => a.profile !== use));
+    assert.equal(plans!.paused, true);
+    assert.equal(l.started().length, 1);
   });
-  await l.run([step(1), step(2, { after: after("step-1") })]);
-  assert.equal(l.started().length, 1);
-  await l.w.restart(() => restore(l.w.dbPath, copy));
-  await l.look();
-  assert.deepEqual(roadmapsOf(l.w.dbPath), []);
-  // The older release could not say what the plan started, so nothing starts by itself.
-  const { assignments, plans } = await l.w.read();
-  assert.ok(assignments!.every((a) => a.profile !== "code-simplifier"));
-  assert.equal(plans!.paused, true);
-  assert.equal(l.started().length, 1);
-});
 
 test("After the update, a failed CI still goes back to the bot that fixes CI", async (t) => {
   const w = await checking(t, { heal: true });

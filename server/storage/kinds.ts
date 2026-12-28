@@ -159,6 +159,6 @@ export function giveKinds(db: DatabaseSync, path: string) {
           JSON.stringify({ ...firstWorkflow(sourceId), ci }),
         );
     }
-    raiseFormat(db, withKinds.format);
+    raiseFormat(db, withKinds);
   });
 }

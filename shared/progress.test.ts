@@ -25,6 +25,30 @@ test("The first label that applies wins", () => {
   assert.equal(kind("idle", {}), "finished");
 });
 
+test("A security problem from before the pull request needs the owner, whatever happened to its work", () => {
+  const all: Facts = {
+    ...{ older: true, followed: "next", unpushed },
+    ...{ completed: true, pull: "closed" },
+  };
+  assert.equal(kind("done", all, true), "needs-you");
+  assert.equal(
+    kind("done", { older: true, followed: "ready" }, true),
+    "needs-you",
+  );
+  // Newer work on its task does not settle it.
+  const agent = { status: "done", unread: true, cleared: "later" } as Agent;
+  const shown = withProgress(agent, all);
+  assert.deepEqual(
+    [shown.progress!.kind, shown.cleared],
+    ["needs-you", undefined],
+  );
+  assert.equal(kind("done", all), "followed");
+  assert.equal(kind("running", all, true), "working");
+  assert.equal(kind("waiting", all, true), "answer");
+  assert.equal(kind("failed", all, true), "answer");
+  assert.equal(kind("done", { ...all, marked: true }, true), "finished");
+});
+
 test("The mark of the owner covers everything but a run", () => {
   for (const status of ["waiting", "failed", "idle", "done"] as const)
     assert.equal(kind(status, { unpushed, marked: true }, true), "finished");

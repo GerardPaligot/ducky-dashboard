@@ -9,6 +9,7 @@ import {
   kindFor,
   startsOnPull,
   usesAt,
+  usesOf,
   type KindId,
 } from "./kinds.ts";
 import { canPost, profileOf, profiles, type ProfileId } from "./profiles.ts";
@@ -33,6 +34,10 @@ const table: Record<KindId, Uses> = {
   documenter: {
     task: ["docs-writer"],
     pull: ["docs-reviewer", "docs-updater"],
+  },
+  guardian: {
+    task: ["security-fixer", "security-finder"],
+    pull: ["security-reviewer"],
   },
   challenger: { task: ["challenger"], pull: ["challenger"] },
   assistant: { own: ["project-chat", "lesson-finder"] },
@@ -60,6 +65,7 @@ test("A review can never edit or push, whatever its kind can do besides", () => 
   // The same bot can do both, so the rights cannot come from its kind.
   assert.ok(canReview("optimizer") && profileOf("perf-improver").edits);
   assert.ok(canReview("documenter") && profileOf("docs-updater").pushes);
+  assert.ok(canReview("guardian") && profileOf("security-fixer").edits);
 });
 
 test("Every use has one kind, except the one that no bot has any more", () => {
@@ -73,7 +79,23 @@ test("Every use has one kind, except the one that no bot has any more", () => {
 test("Only what a kind does on a pull request starts there without a task", () => {
   assert.ok(startsOnPull("docs-updater") && startsOnPull("ci-fixer"));
   assert.ok(!startsOnPull("auto") && !startsOnPull("docs-writer"));
+  assert.ok(startsOnPull("security-reviewer"));
+  assert.ok(
+    !startsOnPull("security-fixer") && !startsOnPull("security-finder"),
+  );
   assert.ok(!startsOnPull("final-checker") && !startsOnPull("findings-fixer"));
+});
+
+test("Only the Guardian that fixes can change code, and none of its uses pushes", () => {
+  const rights = usesOf("guardian").map((use) => {
+    const { edits, pushes, requiresPR, review } = profileOf(use);
+    return [use, requiresPR, edits, pushes, review];
+  });
+  assert.deepEqual(rights, [
+    ["security-fixer", false, true, false, false],
+    ["security-finder", false, false, false, false],
+    ["security-reviewer", true, false, false, "posts"],
+  ]);
 });
 
 test("A page names the bot and what it does", () => {

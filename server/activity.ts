@@ -32,6 +32,9 @@ type SeenHealth = "green" | "untested" | "broken" | "told";
 // What the previous refresh showed. Stored, so a restart repeats nothing.
 export type Seen = {
   agents: Record<string, ActivityKind | "">;
+  // Those of them whose end had no news of its own, because a workflow or newer work spoke
+  // for it. Absent in what older versions stored.
+  quiet?: string[];
   prs: Record<
     string,
     {
@@ -237,20 +240,21 @@ export async function compare(
     merges.find((m) => m.run.pull?.url.toLowerCase() === url.toLowerCase());
   next.merged = merges.flatMap(({ run, done }) => (done ? run.id : []));
   // One reviewer speaks for the others of its workflow, first of all one that failed.
-  const reviewers = new Map<string, Found>();
+  const reviewers = new Map<string, { id: string; item: Found }>();
+  const quiet = new Set(seen?.quiet);
   for (const agent of data.agents) {
     // Stored even when it is cleared, so showing the agent again is not news. The same
     // for a conversation that is unlinked.
     const need = agentOutcome(agent);
+    // Only the owner can take care of what its answer says, and nothing else tells it.
+    const asks = agent.progress?.kind === "needs-you";
     // A question needs the owner, also in a workflow.
-    const followed =
-      need === "agent-waiting"
-        ? undefined
-        : followedAs(agent, data.workflows?.runs, data.assignments);
+    const alone = need === "agent-waiting" || asks;
+    const followed = alone
+      ? undefined
+      : followedAs(agent, data.workflows?.runs, data.assignments);
     const together =
-      need === "agent-waiting" || followed
-        ? undefined
-        : reviewedTogether(agent, data);
+      alone || followed ? undefined : reviewedTogether(agent, data);
     if (followed === "next" || together?.goesOn) {
       // Still news if the workflow then waits for the owner, or once the others ended.
       next.agents[agent.id] = "";
@@ -262,17 +266,26 @@ export async function compare(
     const news =
       before === undefined
         ? Date.now() - Date.parse(agent.updatedAt) < recently
-        : before !== need;
-    if (!seen || !need || !news || followed || agent.cleared || agent.chat)
-      continue;
+        : before !== need || (asks && quiet.has(agent.id));
+    if (!seen || !need || !news) continue;
+    quiet.add(agent.id);
+    if (followed || agent.cleared || agent.chat) continue;
     if (speaksFor(agent, data.designs)) continue;
     const { id, title } = agent;
     const item: Found = { kind: need, item: "Agent:" + id, title };
-    if (!together) found.push(item);
-    else if (need === "agent-failed" || !reviewers.has(together.run))
-      reviewers.set(together.run, item);
+    if (together) {
+      if (need === "agent-failed" || !reviewers.has(together.run))
+        reviewers.set(together.run, { id, item });
+      continue;
+    }
+    found.push(item);
+    quiet.delete(id);
   }
-  found.push(...reviewers.values());
+  for (const { id, item } of reviewers.values()) {
+    found.push(item);
+    quiet.delete(id);
+  }
+  next.quiet = [...quiet].filter((id) => next.agents[id]);
   for (const pr of data.prs) {
     const item = prKey(pr);
     const kinds: ActivityKind[] = [

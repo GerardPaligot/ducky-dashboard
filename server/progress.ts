@@ -1,5 +1,6 @@
 import { isAbsolute } from "node:path";
 import { launchBranch } from "../shared/launch.ts";
+import { agentIdOf, endOf, hasRested } from "../shared/launches.ts";
 import {
   agentPR,
   assignedTaskIds,
@@ -11,9 +12,11 @@ import { type Agent } from "../shared/schema/agents.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type ShownRun } from "../shared/schema/workflows.ts";
+import { olderProblem, reviewsSecurity } from "../shared/security.ts";
 import { followedAs } from "../shared/workflows.ts";
 import { isGone } from "./cleanup.ts";
 import { expandHome } from "./config.ts";
+import { unsureTools } from "./messages.ts";
 import { real, type Catalog } from "./orchestrators/index.ts";
 import { examinerOf, onlyReads } from "./publish.ts";
 import { type Services } from "./services.ts";
@@ -30,7 +33,23 @@ export type Checked = {
   marked: Set<string>;
   work: Map<string, Work>;
   pulls: Map<string, Pulls>;
+  // The agents whose answer names a security problem from before their pull request.
+  older: Set<string>;
 };
+
+type Read = {
+  requestId: string;
+  updatedAt: string;
+  // It ended before with this review, so this is about something else.
+  later: boolean;
+  older?: boolean;
+  failures: number;
+  // When to ask again.
+  next: number;
+};
+
+// After an answer that could not be read twice.
+const retryAfter = 5 * 60_000;
 
 const unreadable = "Ducky could not read its worktree.";
 
@@ -210,6 +229,67 @@ export function createProgress(
         !!lessons.get(a.requestId)?.read,
     );
   const knownWork = new Map<string, Work | undefined>();
+  // What the last answer of each review of the security says, for one end of its agent.
+  const answers = new Map<string, Read>();
+  // Reads them in the background, because a tool can be slow and a refresh does not wait.
+  // Never keep or log what an agent wrote.
+  function readAnswers(
+    rows: Agent[],
+    assignments: Assignment[],
+    catalog: Catalog,
+  ) {
+    const work = { agents: rows, assignments, errors: unsureTools(catalog) };
+    for (const id of answers.keys())
+      if (!rows.some((a) => a.id === id)) answers.delete(id);
+    for (const { id, orchestrator, status, unread, updatedAt } of rows) {
+      if (status !== "done" || !unread) continue;
+      const last = assignments
+        .filter((a) => agentIdOf(a) === id && a.status !== "failed")
+        .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+        .at(0);
+      if (!last || !reviewsSecurity(last.profile)) continue;
+      const { requestId } = last;
+      let read = answers.get(id);
+      if (read?.requestId !== requestId || read.updatedAt !== updatedAt) {
+        if (!hasRested(endOf(last, work))) continue;
+        // After its review, it can answer a question of the owner.
+        const later =
+          read?.requestId === requestId &&
+          (read.later || read.older !== undefined);
+        read = { requestId, updatedAt, later, failures: 0, next: 0 };
+        answers.set(id, read);
+      }
+      if (read.older === undefined && Date.now() >= read.next)
+        void readAnswer(read, orchestrator, id);
+    }
+  }
+  async function readAnswer(
+    read: Read,
+    orchestrator: Agent["orchestrator"],
+    id: string,
+  ) {
+    read.next = Infinity;
+    try {
+      const tool = services.orchestrators.find((o) => o.id === orchestrator)!;
+      const { text } = await tool.answer(id);
+      // A review that does not say it counts as one that found some.
+      read.older = olderProblem(text) ?? !read.later;
+    } catch {
+      read.failures++;
+      read.next = read.failures > 1 ? Date.now() + retryAfter : 0;
+    }
+  }
+  // Nobody can tell what an answer says that was not read twice, so the owner has to look.
+  const olderOf = (rows: Agent[]) =>
+    new Set(
+      rows.flatMap(({ id, updatedAt }) => {
+        const read = answers.get(id);
+        return read?.updatedAt === updatedAt &&
+          (read.older ?? (read.failures > 1 && !read.later))
+          ? id
+          : [];
+      }),
+    );
   // The marks that still count. Opening a conversation can change `updatedAt`, so
   // only new work ends a mark: a run, a new question, a new result to read, or a
   // change in the worktree for a run that nobody saw.
@@ -339,15 +419,19 @@ export function createProgress(
       const settled = rows.filter((a) =>
         ["idle", "done", "failed"].includes(a.status),
       );
+      readAnswers(rows, assignments, catalog);
       const [work, pulls] = await Promise.all([
         readWorktrees(services, catalog, rows, assignments, knownWork, late),
         readPulls(settled, assignments, requested, catalog, late),
       ]);
-      return { marked: readMarks(rows, work), work, pulls };
+      return {
+        ...{ marked: readMarks(rows, work), work, pulls },
+        older: olderOf(rows),
+      };
     },
     apply(
       data: Snapshot,
-      { marked, work, pulls }: Checked,
+      { marked, work, pulls, older }: Checked,
       runs: ShownRun[],
     ): Agent[] {
       const linked = new Map<string, string[]>();
@@ -388,6 +472,7 @@ export function createProgress(
         const { unpushed, worktreeProblem } = work.get(id) ?? {};
         return withProgress(agent, {
           marked: marked.has(id),
+          older: older.has(id),
           followed:
             followedAs(agent, runs, data.assignments) ??
             // Its card says what it found.

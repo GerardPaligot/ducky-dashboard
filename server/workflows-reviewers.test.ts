@@ -8,6 +8,8 @@ import { type Workflow } from "../shared/schema/workflows.ts";
 import { backUp, restore } from "./storage/backups.ts";
 import {
   automatic,
+  guarded,
+  guardian,
   noteOf,
   reasonOf,
   review,
@@ -84,6 +86,34 @@ for (const tool of ["paseo", "orca"] as const)
     assert.deepEqual([state.open, state.fixed], [1, true]);
     assert.deepEqual(await w.news(), ["workflow-ready"]);
   });
+
+test("A Guardian reviews beside the others, and the author gets all the findings once", async (t) => {
+  const w = await team(t, 2);
+  await guarded(w);
+  const request = await w.reviewing();
+  assert.deepEqual(await reviewsOf(w), ["working", "working"]);
+  const { assignments } = await w.read();
+  const { requestId } = request.workflow!.review![1];
+  const launch = assignments!.find((a) => a.requestId === requestId)!;
+  assert.deepEqual(
+    [launch.botId, launch.profile, launch.worktreeId],
+    [guardian, "security-reviewer", w.state.agents[0].path],
+  );
+  const { prompt } = w.state.started.at(-1)!;
+  assert.match(prompt, /fix\(security\):/);
+  assert.match(prompt, /Comments are public/);
+  w.state.answers[review(request, 1)] = "Older problems: none";
+  w.state.threads = [thread(501), thread(502)];
+  w.end(review(request));
+  w.end(review(request, 1));
+  w.pass(3);
+  await w.observe();
+  await w.observe();
+  assert.equal(w.state.sent.length, 2);
+  assert.match(w.state.sent[1].prompt, /501, 502/);
+  assert.equal(await w.at(), "waiting fix");
+  assert.deepEqual(await w.news(), []);
+});
 
 test("A reviewer without room starts later, on the same commit and before any fix of conflicts", async (t) => {
   const w = await world(t, {

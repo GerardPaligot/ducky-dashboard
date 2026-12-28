@@ -27,6 +27,7 @@ test("On a pull request, the other kinds first get their review", () => {
   assert.equal(first("optimizer", pull()), "perf-reviewer");
   assert.equal(first("documenter", pull()), "docs-reviewer");
   assert.equal(first("architect", pull()), "architecture-reviewer");
+  assert.equal(first("guardian", pull()), "security-reviewer");
 });
 
 test("On a task, an Implementer first writes the code", () => {
@@ -36,11 +37,19 @@ test("On a task, an Implementer first writes the code", () => {
   assert.deepEqual(withoutDesign(usesHere("architect", "task")), []);
 });
 
+test("On a task, a Guardian first fixes a security problem, and can look for others", () => {
+  const uses = usesHere("guardian", "task");
+  assert.deepEqual(uses, ["security-fixer", "security-finder"]);
+  assert.equal(mostUseful(uses), "security-fixer");
+});
+
 test("A pull request from a fork offers nothing that changes or runs its code", () => {
   const fork = pull({ isCrossRepository: true });
   assert.deepEqual(usesHere("implementer", "pull", fork), []);
   assert.deepEqual(usesHere("optimizer", "pull", fork), ["perf-reviewer"]);
   assert.deepEqual(usesHere("documenter", "pull", fork), ["docs-reviewer"]);
+  // It only reads there.
+  assert.deepEqual(usesHere("guardian", "pull", fork), ["security-reviewer"]);
   assert.deepEqual(usesHere("tester", "pull", fork), []);
   assert.deepEqual(usesHere("simplifier", "pull", fork), []);
   assert.deepEqual(usesHere("reviewer", "pull", fork), ["reviewer"]);

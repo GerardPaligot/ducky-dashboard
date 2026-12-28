@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { useRef, type ComponentProps } from "react";
 import { pausedNote } from "../../shared/plans.ts";
+import { progressOf } from "../../shared/progress.ts";
 import { conflictLimit } from "../../shared/schema/launch.ts";
 import { type ProfileId } from "../../shared/schema/profiles.ts";
 import {
@@ -23,6 +24,7 @@ import {
   type StepId,
 } from "../../shared/schema/workflows.ts";
 import {
+  agentsOf,
   authorName,
   canResume,
   canReview,
@@ -57,6 +59,9 @@ const states = {
   skipped: { icon: CircleMinus, tone: "idle", label: "Not needed" },
   stopped: { icon: CirclePause, tone: "waiting", label: "Stopped here" },
 };
+
+// Its agent ended with something that only the owner can take care of.
+const needsYou = { ...states.stopped, label: "Needs you" };
 
 // Several reviewers work at once, so each one has its own state.
 const reviews = {
@@ -218,6 +223,12 @@ function Run({ run, source }: { run: ShownRun; source?: Entry }) {
     !!data.plans?.paused && (detail === pausedNote || !!startsNext(run));
   const conflicts = conflictsNote(run, data);
   const nameOf = (id?: string) => data.bots?.find((b) => b.id === id)?.name;
+  const asksYou = (step: ShownRun["steps"][number]) => {
+    const ids = agentsOf({ steps: [step] }, data.assignments);
+    return data.agents.some(
+      (a) => ids.has(a.id) && progressOf(a).kind === "needs-you",
+    );
+  };
   return (
     <section
       className="task-workflow"
@@ -268,7 +279,11 @@ function Run({ run, source }: { run: ShownRun; source?: Entry }) {
       <ol>
         {run.steps.map((step) => {
           const { id, by, reason, requestId, review, use } = step;
-          const { icon: Icon, tone, label } = stateOf(run, step);
+          const {
+            icon: Icon,
+            tone,
+            label,
+          } = asksYou(step) ? needsYou : stateOf(run, step);
           return (
             <li key={requestId ?? id}>
               <Icon className={tone} aria-hidden />
