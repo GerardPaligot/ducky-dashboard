@@ -12,6 +12,7 @@ import {
   openBlock,
   tailOf,
   timesAnswered,
+  isOfOwner,
   turnAnswer,
   withChoice,
 } from "./blocked.ts";
@@ -245,4 +246,20 @@ test("Why an agent starts again fits in its record, however long it is", () => {
   assert.match(text, /then finish what is missing\.$/);
   const sent = { kind: "sent", at, by: "ducky", text, requestId: uuid(1) };
   assert.deepEqual(blockEvent.parse(sent), sent);
+});
+
+test("without a question for the owner, all the texts that they send are theirs", () => {
+  const reply = { answer: "answer", question: "Which?", reason: "Said." };
+  const answers = ["Red.", "Small."];
+  const answer = {
+    at: "2026-03-10T10:00:00.000Z",
+    answers: answers.map((message) => ({ ...reply, message }) as Reply),
+  };
+  assert.equal(isOfOwner({ answer }, 0, { answers }), true);
+  const asked = { ...answer.answers[1], answer: "ask", because: "loss" };
+  const mixed = { ...answer, answers: [answer.answers[0], asked as Reply] };
+  assert.deepEqual(
+    [0, 1].map((i) => isOfOwner({ answer: mixed }, i, { answers })),
+    [false, true],
+  );
 });

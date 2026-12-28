@@ -110,3 +110,12 @@ test("Newer work settles a failure and a result to read, but not lost work", () 
   assert.deepEqual(after(unread, { pull: "closed" }), ["finished", false]);
   assert.deepEqual(after(unread, { marked: true }), ["finished", false]);
 });
+
+test("an agent whose question its task handles is in a workflow, unless the owner marked it", () => {
+  const label = (facts: Facts, status: Agent["status"] = "waiting") =>
+    decide({ status, asksInTask: true }, facts).kind;
+  assert.equal(label({}), "followed");
+  assert.equal(label({ marked: true }), "finished");
+  assert.equal(label({}, "running"), "working");
+  assert.equal(decide({ status: "waiting" }, {}).kind, "answer");
+});

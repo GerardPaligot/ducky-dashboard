@@ -30,7 +30,7 @@ import {
   versionOf,
   type Stage,
 } from "./stage.ts";
-import { busyTasks, queue, taskNote, inItsTask } from "./work.ts";
+import { busyTasks, queue, taskNote } from "./work.ts";
 
 const id = "00000000-0000-4000-8000-000000000001";
 const other = "00000000-0000-4000-8000-000000000002";
@@ -239,7 +239,7 @@ test("the card asks what a designer asks, and its history stays after the decisi
     ...{ status: "waiting", asksInTask: true, progress: undefined },
   };
   const asks = shown({
-    agents: [inItsTask(waits)],
+    agents: [waits],
     designs: [{ ...design(state), blocks }],
   });
   assert.deepEqual(card(asks), ["design", "Needs you"]);

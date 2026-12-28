@@ -18,10 +18,11 @@ type Props = {
 // Asks before agents get answers without the owner, in a project or in all those that do as
 // My team.
 function ConfirmAnswering({ project, by }: Props) {
-  const { close, finish } = useDucky();
+  const { close, data, finish } = useDucky();
   const { act, busy, error } = useWorkflowChange({ done: () => finish() });
   const { name, sourceId } = project;
   const inTeam = isTeam(project);
+  const reach = inTeam ? reachOfTeam(data) : undefined;
   return (
     <>
       <Dialog.Title>
@@ -29,7 +30,7 @@ function ConfirmAnswering({ project, by }: Props) {
           ? `Let the Chief of Staff answer for ${teamName}?`
           : `Let the Chief of Staff answer in ${name}?`}
       </Dialog.Title>
-      {inTeam && <Reach />}
+      {reach && <Reach reach={reach} />}
       {by === "team" && (
         <p>
           {teamName} says <b>{answererNames.lead}</b>. A later change there also
@@ -69,7 +70,9 @@ function ConfirmAnswering({ project, by }: Props) {
         <button
           className="primary"
           disabled={busy}
-          onClick={() => act({ type: "answering", sourceId, by })}
+          onClick={() =>
+            act({ type: "answering", sourceId, by, named: reach?.ids })
+          }
         >
           Let it answer
         </button>
@@ -79,9 +82,11 @@ function ConfirmAnswering({ project, by }: Props) {
 }
 
 // The projects that change with My team, and those that do not.
-function Reach() {
-  const { data } = useDucky();
-  const { changed, missing, off, own } = reachOfTeam(data);
+function Reach({
+  reach: { changed, missing, off, own },
+}: {
+  reach: ReturnType<typeof reachOfTeam>;
+}) {
   const others = [
     { names: missing, title: "No change without a Chief of Staff" },
     { names: off, title: "No change until the workflow is on" },

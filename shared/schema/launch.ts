@@ -51,8 +51,11 @@ export const promptLimit = { project: 9216, global: 10_240 };
 
 export const instructions = text.regex(/^[^\0]*$/u);
 
+// An older release cannot read a bot with a longer one.
+export const formatLimit = 8192;
+
 // What a design must look like.
-export const format = instructions.trim().min(1).max(promptLimit.project);
+export const format = instructions.trim().min(1).max(formatLimit);
 
 // The bot that starts the agent, with its instructions as the form showed them. A
 // plan keeps them when the bot changes.

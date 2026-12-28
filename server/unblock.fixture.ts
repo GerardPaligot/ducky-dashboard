@@ -2,6 +2,7 @@ import { type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { blockPath, openBlock } from "../shared/blocked.ts";
 import { type AnswererChoice, type Reply } from "../shared/schema/blocks.ts";
+import { teamId } from "../shared/schema/team.ts";
 import { type Workflow } from "../shared/schema/workflows.ts";
 import { ask as askWith, keyOf } from "./final.fixture.ts";
 import { leadWorld, step } from "./roadmaps.fixture.ts";
@@ -26,7 +27,9 @@ export const setAnswerer = async (
   by: AnswererChoice,
   sourceId = w.root,
 ) => {
-  const request = { type: "answering", sourceId, by };
+  // What the confirmation of My team named.
+  const named = sourceId === teamId ? [w.root] : undefined;
+  const request = { type: "answering", sourceId, by, named };
   const { status, body } = await w.post("workflows", request);
   assert.equal(status, 200, JSON.stringify(body));
 };

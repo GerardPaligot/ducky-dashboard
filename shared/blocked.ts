@@ -85,12 +85,36 @@ export const goOnText =
 export const againText = (reason: string) =>
   `${reason.slice(0, reasonLimit - goOnText.length - 1)} ${goOnText}`;
 
-// One message for all the questions of an agent.
-export const inOneMessage = (answers: { question: string; text: string }[]) =>
+// Whether the text of the owner for this question is theirs: it was their question, or they
+// changed the answer. The page shows the other ones folded, so nobody has to read them.
+export function isOfOwner(
+  { answer }: Pick<Block, "answer">,
+  i: number,
+  { answers }: Pick<Event<"sent">, "answers">,
+) {
+  const replies = answer?.answers ?? [];
+  return (
+    !answers ||
+    // Without a question of theirs, all of them are. See `askedOf`.
+    replies.every((r) => r.answer === "answer") ||
+    replies[i]?.answer === "ask" ||
+    replies[i]?.message !== answers[i]
+  );
+}
+
+const byLead = "(The Chief of Staff answers this one, and not the owner.)";
+
+// One message for all the questions of an agent. `by` is who else answers one of them, in the
+// message of the owner.
+export const inOneMessage = (
+  answers: { question: string; text: string; by?: "lead" }[],
+) =>
   answers.length === 1
     ? answers[0].text
     : answers
-        .map(({ question, text }, i) => `${i + 1}. ${question}\n${text}`)
+        .map(({ by, question, text }, i) =>
+          [`${i + 1}. ${question}`, ...(by ? [byLead] : []), text].join("\n"),
+        )
         .join("\n\n");
 
 const noPermission = "They give no permission.";

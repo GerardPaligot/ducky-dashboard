@@ -6,7 +6,7 @@ My team is one more place in the tables of the bots, the workflows, the rules, t
 
 - Its data is in the snapshot with the data of the projects. A bot or a workflow must always be read by its `sourceId`, so nothing of My team starts, and the agent that [leads a project](roadmaps.md) does not see it.
 - It refuses the requests for who merges, the guarded files, the limit of agents and the default account. These stay in each project.
-- Who answers a blocked agent is a row of the table `answering` with `teamId`, for all the projects without a row of their own, also those with their own bots. Nothing copies it, so a change counts at once. `answererOf` in `shared/blocked.ts` is the only rule.
+- Who answers a blocked agent is a row of the table `answering` with `teamId`, for all the projects without a row of their own, also those with their own bots. Nothing copies it, so a change counts at once. `answererOf` in `shared/blocked.ts` is the only rule. It goes through `/api/workflows` and not `/api/team`, because it changes no bot and no workflow. The request has the checkouts that the confirmation named, in `named`. If the Chief of Staff would answer in another one, the server saves nothing, and the page shows the new list.
 
 ## What follows
 

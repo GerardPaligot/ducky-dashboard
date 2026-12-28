@@ -4,6 +4,7 @@ import {
   blockState,
   chiefOf,
   choiceOf,
+  isOfOwner,
   withChoice,
 } from "../../shared/blocked.ts";
 import { asksOwner, isOpen } from "../../shared/designs.ts";
@@ -55,13 +56,26 @@ export function reachOfTeam(data: Snapshot) {
       answering: withChoice(answering, teamId, "lead"),
     },
   };
-  const all = [...new Set((data.projects ?? []).map((p) => p.sourceId))];
-  const following = all.filter((id) => !choiceOf(answering, id));
-  const names = (ids: string[]) => ids.map((id) => folderName(data, id));
-  return {
-    changed: names(
-      following.filter((id) => answererIn(lead, id).by === "lead"),
+  const all = [
+    ...new Set(
+      [...(data.projects ?? []), ...(data.unavailable ?? [])].map(
+        (p) => p.sourceId,
+      ),
     ),
+  ];
+  const following = all.filter((id) => !choiceOf(answering, id));
+  // A project that is not available has no folder in the lists of the tools.
+  const names = (ids: string[]) =>
+    ids.map(
+      (id) =>
+        data.unavailable?.find((p) => p.sourceId === id)?.name ??
+        folderName(data, id),
+    );
+  const changed = following.filter((id) => answererIn(lead, id).by === "lead");
+  return {
+    // What the owner confirms, for the server.
+    ids: changed,
+    changed: names(changed),
     missing: names(following.filter((id) => answererIn(lead, id).missing)),
     off: names(following.filter((id) => answererIn(lead, id).off)),
     own: names(all.filter((id) => choiceOf(answering, id))),
@@ -116,7 +130,7 @@ export function answeredIn({ answer, events }: Block) {
     const text = own?.answers?.[i] ?? message;
     const isAsked = reply.answer === "ask";
     const by: "you" | "lead" | undefined = own?.answers
-      ? isAsked || text !== message
+      ? isOfOwner({ answer }, i, own)
         ? "you"
         : "lead"
       : own || isAsked

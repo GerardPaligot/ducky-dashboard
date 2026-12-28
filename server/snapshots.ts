@@ -515,9 +515,17 @@ export function createSnapshots(
         ),
       );
     talks.noteMerged(checked.pulls);
-    const agents = progress
-      .apply({ ...result, agents: kept }, checked, runs)
-      .map((a) => (asksInTask(a) ? { ...a, asksInTask: true as const } : a));
+    const agents = progress.apply(
+      {
+        ...result,
+        agents: kept.map((a) => ({
+          ...a,
+          asksInTask: asksInTask(a) || undefined,
+        })),
+      },
+      checked,
+      runs,
+    );
     const overlaps = await showOverlaps(
       { ...result, agents },
       catalog,

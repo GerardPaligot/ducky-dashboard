@@ -37,7 +37,9 @@ import {
   blockState,
   openBlock,
   chiefOf,
+  choiceOf,
   inOneMessage,
+  isOfOwner,
   noChief,
   placeOf,
 } from "../shared/blocked.ts";
@@ -858,7 +860,7 @@ export function createWorkflows(
   // Ducky merged a pull request by itself.
   merged: () => void,
   talks: Talks,
-  designers: Pick<DesignEngine, "follow" | "leave">,
+  designers: Pick<DesignEngine, "follow" | "isWritten" | "leave">,
 ) {
   const { bots, checks, designs, merges, plans, projects } = stores;
   const { workflows } = stores;
@@ -946,7 +948,7 @@ export function createWorkflows(
     }
     const { status, updatedAt } = agent;
     if (status === "running") return working();
-    if (status === "waiting") return waitsWith(orchestrator, id);
+    if (status === "waiting") return waitsWith(orchestrator, agent);
     if (existingAgentId && updatedAt === record.previousUpdate)
       return justLaunched(record) ? working() : unconfirmed;
     // It can be at rest for a moment before it reads a message, also after a failure.
@@ -974,9 +976,24 @@ export function createWorkflows(
         );
   }
 
+  // Once for each list of agents, because each question to the tool starts its CLI.
+  function waitsWith(
+    id: OrchestratorId,
+    agent: Catalog["agents"][number],
+  ): Promise<Turn> {
+    const known = waiting.get(agent) ?? readWaiting(id, agent.id);
+    waiting.set(agent, known);
+    return known;
+  }
+
+  const waiting = new WeakMap<Catalog["agents"][number], Promise<Turn>>();
+
   // What an agent waits for inside its turn, as its tool says it. Ducky never guesses: what the
   // tool cannot tell, or cannot answer, stays with the owner.
-  async function waitsWith(id: OrchestratorId, agentId: string): Promise<Turn> {
+  async function readWaiting(
+    id: OrchestratorId,
+    agentId: string,
+  ): Promise<Turn> {
     const tool = services.orchestrators.find((o) => o.id === id)!;
     const name = orchestratorNames[id];
     const working = (note: string) => ({ kind: "working" as const, note });
@@ -2149,6 +2166,18 @@ export function createWorkflows(
     return !!note;
   }
 
+  // Whether somebody can have to answer the designer now. A design that is written can wait
+  // for the owner for days, so it needs no list of the agents and no question to its tool at
+  // each check. The overview has its own list, and sees when the designer works again.
+  function mayAsk(design: Design) {
+    const run = workAt(stores, design.build.requestId);
+    return (
+      !!run &&
+      (!!openBlock(run) ||
+        (!whyOwner(stores, run) && !designers.isWritten(design.id)))
+    );
+  }
+
   // The question of a designer, which ended its turn with it or waits inside its turn.
   async function advanceDesign(design: Design, catalog: Catalog) {
     const checkedAt = Date.now();
@@ -2714,9 +2743,20 @@ export function createWorkflows(
     return ok();
   }
 
+  // Whether a project without a choice of its own gets answers when My team says so.
+  function wouldAnswer(sourceId: string) {
+    const { final, on } = workflowOf(workflows.list(), sourceId);
+    return (
+      on &&
+      !choiceOf(checks.answering(), sourceId) &&
+      !!chiefOf(bots.list(), sourceId, final)
+    );
+  }
+
   function setAnswering({
     sourceId,
     by,
+    named = [],
   }: Omit<Extract<WorkflowRequest, { type: "answering" }>, "type">) {
     const isTeam = sourceId === teamId;
     if (isTeam ? by === "team" : !projects.enabled().has(sourceId))
@@ -2725,6 +2765,18 @@ export function createWorkflows(
     // The projects of My team without one stay with the owner.
     if (by === "lead" && !isTeam && !chiefOf(bots.list(), sourceId, final))
       return refuse(409, noChief);
+    // One of them can have got its Chief of Staff on another device since.
+    const unnamed =
+      isTeam && by === "lead"
+        ? projects
+            .list()
+            .find((p) => !named.includes(p.sourceId) && wouldAnswer(p.sourceId))
+        : undefined;
+    if (unnamed)
+      return refuse(
+        409,
+        `The Chief of Staff would now answer in ${unnamed.name} too. Check the list, then choose again.`,
+      );
     checks.setAnswerer(sourceId, by);
     return ok();
   }
@@ -2876,7 +2928,11 @@ export function createWorkflows(
       ...{ kind: "sent", at: new Date().toISOString(), by: "you" },
       text: each
         ? inOneMessage(
-            each.map((text, i) => ({ question: asked[i].question, text })),
+            each.map((text, i) => ({
+              question: asked[i].question,
+              text,
+              by: isOfOwner(block, i, { answers }) ? undefined : "lead",
+            })),
           )
         : answers[0],
       ...{ answers: each, requestId: randomUUID(), talk },
@@ -3006,7 +3062,7 @@ export function createWorkflows(
       const list = workflows
         .runs()
         .filter((run) => !run.dismissed || goingOn(run).length);
-      const open = openDesigns(stores);
+      const open = openDesigns(stores).filter(mayAsk);
       if (!list.length && !open.length && !talking.hasUnsettled()) return;
       // Also confirms the launches whose agent a tool lists late.
       const { catalog } = await catalogAndAgents(listed);

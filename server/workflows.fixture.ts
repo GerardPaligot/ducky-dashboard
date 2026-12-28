@@ -193,6 +193,8 @@ export async function world(
     // What Paseo says about an agent that waits inside its turn: its question, or one that
     // Ducky cannot answer. A permission without an entry. An error is a tool that is silent.
     asking: {} as Record<string, Asking | "unreadable" | Error>,
+    // How often Ducky asked for the agents, for what one waits and for how one ended.
+    calls: { inventory: 0, asking: 0, completed: 0 },
     // The answers that Paseo took, and whether the agents go on after one.
     replies: [] as { id: string; asked: string; answers: string[] }[],
     deaf: false,
@@ -241,6 +243,7 @@ export async function world(
   const create = (id: OrchestratorId): Orchestrator => ({
     id,
     async inventory() {
+      state.calls.inventory++;
       if (state.down.includes(id)) throw Error("private");
       const app = { root, name: "App", handle: "app", git: true };
       const none = { projects: [], workspaces: [], agents: [], busy: [] };
@@ -331,6 +334,7 @@ export async function world(
     ...(id === "paseo" && {
       namesAtStart: true,
       async asking(agentId: string) {
+        state.calls.asking++;
         const asks = state.asking[agentId];
         if (asks instanceof Error) throw asks;
         return structuredClone(asks);
@@ -363,6 +367,7 @@ export async function world(
       return { text, ...(id === "paseo" && { sure: true }) };
     },
     async completed() {
+      state.calls.completed++;
       if (state.completed instanceof Error) throw state.completed;
       return state.completed;
     },

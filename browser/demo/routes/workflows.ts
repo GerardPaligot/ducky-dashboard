@@ -11,6 +11,7 @@ import {
   type LocalFinding,
   type TaskReview,
 } from "../../../shared/schema/local.ts";
+import { teamId } from "../../../shared/schema/team.ts";
 import {
   type ProjectStart,
   type ShownRun,
@@ -23,6 +24,7 @@ import {
   finalAnswer,
   workflowOf,
 } from "../../../shared/workflows.ts";
+import { reachOfTeam } from "../../lib/blocked.ts";
 import { withWorkflow } from "../../lib/work.ts";
 import { ago, commitId, repository } from "../data/basics.ts";
 import { link, pullFor, reviews } from "../data/reviews.ts";
@@ -38,7 +40,14 @@ import { projectOf } from "./projects.ts";
 // What the server refuses.
 function check(request: WorkflowRequest) {
   const { workflows } = read();
-  // The page offers nothing here that the server refuses.
+  if (
+    request.type === "answering" &&
+    request.sourceId === teamId &&
+    request.by === "lead" &&
+    reachOfTeam(read()).ids.some((id) => !request.named?.includes(id))
+  )
+    throw new Refusal(409, "The page did not name each project that changes.");
+  // The page offers nothing else here that the server refuses.
   if ("sourceId" in request) return;
   if (request.type === "answer" && askedDesign(request)) return;
   if (request.type !== "save") {

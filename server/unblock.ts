@@ -8,6 +8,7 @@ import {
   answerPrompt,
   blockState,
   fillLook,
+  isOfOwner,
   longestSaid,
   openBlock,
   placeOf,
@@ -96,6 +97,19 @@ type Blocked = Pick<Block, "launch" | "step">;
 const stillAsked = (facts: Facts, block: Block) => {
   const turn = turnAt(facts, block);
   return turn.kind === "working" && turn.asks?.id === block.asked!.id;
+};
+
+// Whether this question does not wait any more, so somebody answered it. A tool that says
+// nothing now, or that does not list the agent, leaves this open.
+const isTaken = (facts: Facts, block: Block, { agents }: Catalog) => {
+  const turn = turnAt(facts, block);
+  return (
+    !!block.asked &&
+    turn.kind === "working" &&
+    !turn.unread &&
+    turn.asks?.id !== block.asked.id &&
+    agents.some((a) => a.id === block.agentId)
+  );
 };
 
 type Sent = Extract<BlockEvent, { kind: "sent" }>;
@@ -449,7 +463,12 @@ export function createUnblock(
                 answers: Object.fromEntries(
                   block.asked.questions.map((question, i) => [
                     question,
-                    turnAnswer(sent, textFor(block, sent, i)),
+                    turnAnswer(
+                      isOfOwner(block, i, sent)
+                        ? sent
+                        : { ...sent, by: "lead" },
+                      textFor(block, sent, i),
+                    ),
                   ]),
                 ),
               },
@@ -532,6 +551,8 @@ export function createUnblock(
           `The agent did not take this answer. Answer it in ${orchestratorNames[tool.orchestrator]}, or send it again.`,
         );
       }
+      // Else a permission that the agent needs later would still count as this question.
+      if (!found && isTaken(facts, block, catalog)) return end({ how: "on" });
       if (!found && (sends || isUnread(decision, facts, block))) return;
       const same =
         found === block.step &&
@@ -560,7 +581,12 @@ export function createUnblock(
     }
     if (block.asked) {
       // Its tool did not say it at this check.
-      if (isUnread(decision, facts, block) && !found) return;
+      if (
+        !found &&
+        !isTaken(facts, block, catalog) &&
+        isUnread(decision, facts, block)
+      )
+        return;
       if (!stillAsked(facts, block)) return end({ how: "changed" });
     } else if (!isAtRest(agent)) return end({ how: "changed" });
     // The owner can have done the work while Ducky asks.

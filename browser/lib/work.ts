@@ -9,6 +9,7 @@ import {
 import {
   askingBlock,
   inOneMessage,
+  isOfOwner,
   placeOf,
   withChoice,
 } from "../../shared/blocked.ts";
@@ -113,10 +114,6 @@ export const asksPermission = ({ status, talk }: Agent) =>
   !!talk && status === "waiting";
 
 export const permissionLabel = "Waits for a permission";
-
-// The task of an agent already says who answers its question.
-export const inItsTask = (agent: Agent): Agent =>
-  agent.asksInTask ? { ...agent, progress: { kind: "followed" } } : agent;
 
 // The agents that need the owner first, then those that work. The finished ones
 // are apart.
@@ -279,7 +276,10 @@ export function withAnswers(blocks: Block[], answers: string[]): Block[] {
     ...{ kind: "sent", at: new Date().toISOString(), by: "you" },
     text: isEach
       ? inOneMessage(
-          replies.map(({ question }, i) => ({ question, text: answers[i] })),
+          replies.map(({ question }, i) => ({
+            ...{ question, text: answers[i] },
+            by: isOfOwner({ answer }, i, { answers }) ? undefined : "lead",
+          })),
         )
       : answers[0],
     ...(isEach && { answers }),

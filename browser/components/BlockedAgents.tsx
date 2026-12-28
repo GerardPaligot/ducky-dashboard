@@ -206,7 +206,10 @@ export function AgentAnswer({
               ? "1 other question"
               : `${others.length} other questions`}
           </summary>
-          <p>The agent gets these answers with yours.</p>
+          <p>
+            The agent gets these answers with yours, as those of the Chief of
+            Staff. One that you change is yours.
+          </p>
           {others.map((part, i) => (
             <section
               key={part}

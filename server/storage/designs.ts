@@ -7,7 +7,7 @@ import {
   type DesignEnd,
   type Opinion,
 } from "../../shared/schema/designs.ts";
-import { raiseForLaunch } from "./format.ts";
+import { blockSince, raiseFormat, raiseForLaunch } from "./format.ts";
 import { transaction } from "./transaction.ts";
 
 // The designs of the tasks, each with the copy that the owner approved.
@@ -20,10 +20,13 @@ export function openDesigns(path: string) {
   `);
   const parse = (row: Record<string, unknown>) =>
     design.parse(JSON.parse(z.string().parse(row.record)));
-  const replace = (value: Design) =>
-    db
-      .prepare("UPDATE designs SET record=? WHERE id=?")
-      .run(JSON.stringify(value), value.id);
+  const replace = (value: Design) => {
+    value.blocks?.forEach((b) => raiseFormat(db, blockSince(b)));
+    db.prepare("UPDATE designs SET record=? WHERE id=?").run(
+      JSON.stringify(value),
+      value.id,
+    );
+  };
   const get = (id: string): Design | undefined => {
     const row = db.prepare("SELECT record FROM designs WHERE id=?").get(id);
     return row && parse(row);

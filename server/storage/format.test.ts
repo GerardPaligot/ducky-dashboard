@@ -7,12 +7,19 @@ import { studio, type Studio } from "../designs.fixture.ts";
 import { setPlace } from "../local.fixture.ts";
 import { folder } from "../../testing/folder.ts";
 import { type Block } from "../../shared/schema/blocks.ts";
+import { type ApprovedLaunch } from "../../shared/schema/launch.ts";
 import { type Workflow } from "../../shared/schema/workflows.ts";
 import { leadWorld, step } from "../roadmaps.fixture.ts";
 import { broken, guarded, lead, mainAt } from "../workflows.fixture.ts";
 import { openActivity } from "./activity.ts";
 import { backUp, outgrown, releaseCopy } from "./backups.ts";
-import { blockSince } from "./format.ts";
+import {
+  blockSince,
+  formatOf,
+  knowsLaunch,
+  raiseForLaunch,
+  raiseForSteps,
+} from "./format.ts";
 
 // A project with this many reviewers. `needsCopy` says if the release from before the
 // step cannot read what the step stored.
@@ -227,4 +234,37 @@ test("A blocked agent needs the first release that knows its step and who wrote 
   assert.equal(blockSince({ ...block, answer: { at, answers } }), 22);
   const asked = { id: "ask", questions: ["Which?"] };
   assert.equal(blockSince({ ...block, asked }), 22);
+});
+
+test("A prompt that an older release finds too long needs a newer one", () => {
+  const raised = (raise: (db: DatabaseSync) => void) => {
+    const db = new DatabaseSync(":memory:");
+    raise(db);
+    const format = formatOf(db);
+    db.close();
+    return format;
+  };
+  const launch = (length: number, fix?: number) =>
+    ({
+      ...{ profile: "custom", prompt: "x".repeat(length) },
+      ...(fix && {
+        workflow: { fix: { prompt: "x".repeat(fix) } as ApprovedLaunch },
+      }),
+    }) as ApprovedLaunch;
+  for (const [value, format] of [
+    [launch(8192, 8192), 0],
+    [launch(8193), 22],
+    [launch(10, 8193), 22],
+  ] as const) {
+    assert.equal(
+      raised((db) => raiseForLaunch(db, value)),
+      format,
+    );
+    assert.equal(knowsLaunch(21, value), !format);
+  }
+  const { workflow } = launch(10, 8193);
+  assert.equal(
+    raised((db) => raiseForSteps(db, workflow)),
+    22,
+  );
 });

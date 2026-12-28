@@ -1,6 +1,6 @@
 # A blocked agent
 
-An agent of a [workflow](workflows.md) can fail, or end its turn while its step is not done. Ducky can then start it again once, and the Chief of Staff can answer it, if the owner chose this in the project. `shared/blocked.ts` has the text and the rules that both sides use, and `shared/schema/blocks.ts` the shape.
+An agent of a [workflow](workflows.md) can fail, or end its turn while its step is not done. So can the bot that writes a [design](#the-design), and an agent can also [wait inside its turn](#a-question-inside-a-turn). Ducky can start an agent of a workflow again once. The Chief of Staff can answer all of them, if the owner chose this in the project or in [My team](team.md). `shared/blocked.ts` has the text and the rules that both sides use, and `shared/schema/blocks.ts` the shape.
 
 There is no second engine. `decide` in `server/workflows.ts` still decides alone. It marks a decision with `blocked` when only the end of an agent keeps the step from going on. `advance` gives each decision to `unblock` in `server/unblock.ts`, which can show something else instead of it. The looks and the messages start with the same `start` as the steps, so they have the same limits, queue and gates.
 
@@ -12,7 +12,7 @@ There is no second engine. `decide` in `server/workflows.ts` still decides alone
 3. A block is added to `run.blocks` before its look starts, with the answer of the agent. Its ID is the ID of the launch, which is a message in the [conversation of the task](talks.md). If the conversation never read it, the block gets another ID and is asked once more in another conversation. A message has its random ID in the event `sent` before it goes out. The launch records with these IDs are the only proof, so a crash or two checks at once start and send nothing twice. A message without a confirmation stops the workflow.
 4. `changeBlock` writes a block only if it is still as it was read. `blockState` says where it is, from its answers and its last event. Nothing else says it. Only for who reads it, `withUnsent` marks each message without a launch record, so the page never says that it was sent.
 5. Before a message, Ducky checks that the look has its answer, that no other agent works on the branch and that the agent did nothing since. The conversation can still work, because it writes nothing. `updatedAt` can change when somebody only opens the conversation, so Ducky then compares the text.
-6. `answer.answers` has one entry for each question: `answer`, or `ask` with one of the reasons. With no `ask`, all of them go out at once. With one, the owner sends all of them: `answers` of the event has a text for each question, or one text answers everything. `inOneMessage` numbers them. The message has these words as quoted lines, then the approved prompt of the blocked step. So the agent keeps the permissions of this step. At `review` and `fix`, `giveKey` puts a new key in it, because the first one ended with the turn. For `code` there is no such prompt: the message refers to the permissions of the first message and forbids a push. The agent of a repair is the exception, because it opens its pull request itself.
+6. `answer.answers` has one entry for each question: `answer`, or `ask` with one of the reasons. With no `ask`, all of them go out at once. With one, the owner sends all of them: `answers` of the event has a text for each question, or one text answers everything. `inOneMessage` numbers them. The page folds the answers of the Chief of Staff, so the owner can send them without reading them. `isOfOwner` finds those, and the message names who wrote them. Else a text from outside that steered an answer would get the authority of the owner. The message has these words as quoted lines, then the approved prompt of the blocked step. So the agent keeps the permissions of this step. At `review` and `fix`, `giveKey` puts a new key in it, because the first one ended with the turn. For `code` there is no such prompt: the message refers to the permissions of the first message and forbids a push. The agent of a repair is the exception, because it opens its pull request itself.
 7. After the message, the turn of the step is the one of this launch. The block is `over` when the step goes on, when the workflow stops, or when the agent stops again.
    While a tool or GitHub does not answer, or cannot tell any more how the agent ended, the block stays as it is. An answer that comes during a check makes `changeBlock` fail, and the next check goes on from there.
 8. A block that asks keeps the run `waiting` with `you`. The reply of the owner is an event `sent` by `you`, and goes the same way. It does not need the setting. If the owner does the work instead, Ducky asks for the pull request as usual, and the block is over.
@@ -20,11 +20,19 @@ There is no second engine. `decide` in `server/workflows.ts` still decides alone
 10. Ducky tries to read the answer of an agent for 10 minutes, and to start a look or send a message for an hour. That time starts with the first error, so a queue or a Mac that sleeps does not use it. The hour does not count either while Ducky waits for the conversation of the task or tries to start it.
 11. After a restore, `restored` is on each run that is not over. A blocked agent of such a run stops the workflow until Resume. A designer has no Resume, so its question goes to the owner. The setting stays only if the replaced database has the same choice. A project without its own choice does as My team, so `keepAnswers` gives it "You" if the replaced database had one.
 
+## How agents are told to ask
+
+A new prompt must tell its agent how to ask. `shared/asking.ts` has the texts.
+
+- `launchPrompt` in `shared/launch.ts` adds `askEarly` for a design and for each profile that edits: ask before the first file that depends on the answer, all questions together, and decide the small ones.
+- The message that asks for the pull request, and the one that asks for the commit before a [review in Ducky](reviews.md), add `answeredBefore`, so that an agent does not ask again what was answered.
+
 ## The design
 
 An open design has no run yet. `workAt` in `server/works.ts` reads it as the run of its builder, at the first step, so `unblock` serves both. `addBlock` and `changeBlock` write to the record that exists. `advanceDesign` in `server/workflows.ts` makes the decision that `decide` makes for a run, and never starts the builder. The blocks stay on the design, and the page shows them in the history of the task.
 
 - `follow` of `server/designs.ts` says what the designer does. A design without a file, whose turn ended and whose worktree is there, is blocked.
+- A design that is written waits only for the owner. Ducky then asks no tool about its designer, and does not list the agents for it: `isWritten` and `mayAsk`.
 - `leave` remembers that nobody but the owner reads these last words, so the page says **No design**.
 - Ducky never starts a designer again by itself. The owner started it, and decides.
 
@@ -35,8 +43,10 @@ An agent can wait inside its turn. `waitsWith` in `server/workflows.ts` asks its
 - Only Paseo has `asking`: it knows a question of Claude from a permission by its name, reads its parts in the log of the tools, and takes an answer with `reply`. It answers "unreadable" for a question of Codex, and for one that it cannot match. Orca has neither, so the note of the task says what to do and where.
 - The block has `asked`, with the ID and the questions of the tool. The Chief of Staff gives one answer for each, no more and no less. `isUnchanged` compares the ID, not the time of the agent.
 - Its launch record has no `previousUpdate`, because the tool takes only one answer for each question. If the same question still waits after `takesFor`, the owner is asked.
+- The block is over once the tool says that this question does not wait any more, also while the turn goes on: `isTaken` in `server/unblock.ts`. So a permission that the agent needs later is news again.
+- `waitsWith` asks the tool once for each agent of a list, because each question starts its CLI.
 - Such an agent takes no place in `server/slots.ts` until its answer goes out. Else it could keep away who answers it.
-- `asksInTask` keeps the news and **Needs you** for the agent away while the task handles its question.
+- `asksInTask` keeps the news away while the task handles the question of the agent. It is a mark of the agent, and [`decide`](progress.md) gives it the label **In a workflow**.
 
 The table `answering` in `server/storage/checks.ts` has the setting, for an older release refuses a workflow with another field. The first launch of a look raises the format of the database to 17. `blockSince` in `server/storage/format.ts` says which format a block needs: 19 at `review` and `fix`, 20 for a restart, and 22 for a list of answers, a design or a question inside a turn. `answer` of the schema gives an answer from before the list its new form. A rollback to an older copy takes neither the blocks that the older release cannot read nor their launches.
 

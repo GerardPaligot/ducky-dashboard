@@ -50,10 +50,12 @@ Push again only if you already have the permission to push to this branch. If yo
 
 A test cannot say if a real agent follows the rules for a question. After a change of `shared/asking.ts`, of the prompt in `shared/final.ts`, of `talkMessage` in `shared/talks.ts` or of `howToAnswer` in `server/verdicts.ts`, run `node evals/final-check.mjs` by hand, and give the result in the pull request. It takes about three minutes. It starts one `claude` for each case of `evals/cases.mjs` and uses a subscription, so CI does not run it.
 
-After a change of `askEarly` in `shared/asking.ts`, or of `lookMethod` in `shared/blocked.ts`, run `node evals/questions.mjs` too. It gives a real agent invented tasks with an unclear point, says which ones it asked about before it changed a file, and lets the Chief of Staff answer. It takes about a minute.
-
 - Each case is invented work in a temporary folder, with the answers that fit the rules. It reaches neither Ducky nor GitHub.
 - At most two of ten can ask you without a reason of the list. For another wrong answer, first read its reason: the case itself can have a mistake that an agent has to fix.
+
+After a change of `askEarly` in `shared/asking.ts`, or of `lookMethod` in `shared/blocked.ts`, run `node evals/questions.mjs` too. It gives a real agent invented tasks with an unclear point, says which ones it asked about before it changed a file, and lets the Chief of Staff answer. It takes about a minute. It uses a subscription too, so CI does not run it.
+
+`evals/agent.mjs` has what both share: the agent, its folder and the server that plays Ducky.
 
 ### Where CI runs
 

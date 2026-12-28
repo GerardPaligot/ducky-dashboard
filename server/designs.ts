@@ -125,6 +125,8 @@ export function createDesigns(
   // The designers whose last words nobody but the owner reads, and when each one last did
   // something.
   const left = new Map<string, string>();
+  // The designs that waited only for the owner to read them when somebody last looked.
+  const written = new Set<string>();
   const start = (value: unknown, catalog: Catalog, how: Planning) =>
     launch(
       services,
@@ -249,6 +251,8 @@ export function createDesigns(
     const seen = await look(design, launch, catalog, sourceId);
     const { state } = seen;
     const isMissing = state.kind === "missing";
+    if (state.kind === "review") written.add(design.id);
+    else written.delete(design.id);
     if (!isMissing && state.kind !== "working") return seen;
     const open = openBlock(design);
     // Else its designer went on, and the next check sees it.
@@ -937,6 +941,7 @@ export function createDesigns(
         last: lastOf(launch, projects.allAssignments()),
       };
     },
+    isWritten: (id: string) => written.has(id),
     // The owner reads the last words of this designer.
     leave: (id: string, updatedAt: string) => void left.set(id, updatedAt),
     async handle(request: DesignRequest): Promise<Answer> {

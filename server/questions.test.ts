@@ -304,7 +304,8 @@ test("The Chief of Staff answers a question inside a turn, where the agent waits
   assert.deepEqual([id, asked, more], [l.author, "ask-1", []]);
   assert.match(answers[0], /^The Chief of Staff .*\n> Red\.\n.*no permission/);
   assert.match(answers[1], /\n> Small\.\n/);
-  assert.equal((await l.at())[0], "sent");
+  // It took the answers and works on, so nothing waits any more.
+  assert.deepEqual(await l.at(), [undefined, "waiting code", ""]);
   // The owner got nothing, not even that an agent waits.
   assert.deepEqual((await w.news()).slice(-1), ["plan-started"]);
   await w.restart();
@@ -429,16 +430,8 @@ test("An agent that does not take an answer comes to the owner", async (t) => {
   w.state.deaf = false;
   assert.equal(await l.reply(), 200);
   await l.look();
-  console.log(
-    JSON.stringify([
-      await l.at(),
-      await l.block(),
-      (await w.run(l.id)).state,
-      w.state.agents.map((a) => [a.id, a.status]),
-    ]),
-  );
   assert.equal(w.state.replies.length, 2);
-  assert.equal((await l.at())[0], "sent");
+  assert.equal((await l.at())[0], undefined);
 });
 
 test("One message has the answers of the Chief of Staff and of the owner", async (t) => {
@@ -531,4 +524,209 @@ test("A project without a Chief of Staff stays with the owner, also when My team
   assert.equal(looks(w).length, 0);
   const own = { type: "answering", sourceId: w.root, by: "lead" };
   refused(await w.post("workflows", own), 409, /no Chief of Staff/);
+});
+
+test("A choice of My team is not saved for a project that the page did not name", async (t) => {
+  const l = await planned(t, { by: "you" });
+  const { w } = l;
+  const lead = { type: "answering", sourceId: teamId, by: "lead" };
+  const save = (named?: string[]) => w.post("workflows", { ...lead, named });
+  for (const named of [undefined, []])
+    refused(await save(named), 409, /would now answer in \w+ too/);
+  l.stops();
+  await l.look();
+  assert.equal(looks(w).length, 0);
+  // Nobody answers there while its workflow is off.
+  const turn = (on: boolean) =>
+    w.post("workflows", { type: "save", workflow: { ...w.workflow, on } });
+  assert.equal((await turn(false)).status, 200);
+  assert.equal((await save([])).status, 200);
+  await setAnswerer(w, "you", teamId);
+  assert.equal((await turn(true)).status, 200);
+  // Its own choice keeps it as it is, so it needs no name.
+  await setAnswerer(w, "you");
+  assert.equal((await save([])).status, 200);
+  await setAnswerer(w, "team");
+  assert.equal((await save([w.root])).status, 200);
+});
+
+test("A permission after an answered question is news for the owner", async (t) => {
+  const l = await inside(t);
+  const { w } = l;
+  await l.waits("Which colour?");
+  await answer(w);
+  await l.look();
+  assert.equal(w.state.replies.length, 1);
+  await l.look();
+  assert.deepEqual(
+    (await l.block())!.events.map((e) => e.kind),
+    ["sent", "over"],
+  );
+  // The same turn goes on, and then needs a permission.
+  w.set(l.author, { status: "waiting" });
+  await l.look();
+  assert.match((await noteOf(l))!, /waits for a permission/);
+  assert.equal((await w.news()).at(-1), "agent-waiting");
+  const [agent] = (await w.read()).agents.filter((a) => a.id === l.author);
+  assert.equal(agent.progress!.kind, "answer");
+});
+
+test("A question that the owner answered in Paseo is over while the agent still works", async (t) => {
+  const l = await inside(t);
+  const { w } = l;
+  await l.waits("Which photos?");
+  await answer(w, asks);
+  await l.look();
+  assert.equal((await l.at())[0], "asks");
+  const [agent] = (await w.read()).agents.filter((a) => a.id === l.author);
+  assert.equal(agent.progress!.kind, "followed");
+  w.set(l.author, { status: "running" });
+  await l.look();
+  assert.deepEqual(await l.at(), [undefined, "waiting code", ""]);
+  assert.deepEqual(
+    (await l.block())!.events.map((e) => ("how" in e ? e.how : e.kind)),
+    ["changed"],
+  );
+  assert.deepEqual(w.state.replies, []);
+});
+
+test("The same for a question of the Architect", async (t) => {
+  const s = await designing(t);
+  s.asks(s.architect, ["Which photos?"]);
+  await s.look();
+  await answer(s, asks);
+  await s.look();
+  assert.equal(await kindOf(s), "missing");
+  s.set(s.architect, { status: "running" });
+  await s.look();
+  assert.deepEqual(await s.shownState(), { kind: "working" });
+});
+
+test("A question stays open while its tool says nothing", async (t) => {
+  const l = await inside(t);
+  const { w } = l;
+  await l.waits("Which photos?");
+  await answer(w, asks);
+  await l.look();
+  w.state.asking[l.author] = Error("private");
+  await l.look();
+  assert.equal((await l.at())[0], "asks");
+  w.state.down = ["paseo"];
+  await l.look();
+  assert.equal((await l.at())[0], "asks");
+});
+
+test("The answers of the Chief of Staff keep its name in the message of the owner", async (t) => {
+  const l = await looking(t);
+  await answer(l.w, go, asks, { ...go, question: "Which name?" });
+  await l.look();
+  assert.equal(await l.reply(go.message, asks.message, "Short."), 200);
+  await l.look();
+  const [{ prompt }] = l.w.state.sent;
+  const marks = prompt
+    .split("\n")
+    .filter((line) => /^> (\d\.|\(The Chief of Staff)/.test(line));
+  // The owner changed the last one, and the second one was theirs.
+  assert.deepEqual(marks, [
+    "> 1. Can the agent run the tests again?",
+    "> (The Chief of Staff answers this one, and not the owner.)",
+    "> 2. Can the app forget the old photos?",
+    "> 3. Which name?",
+  ]);
+});
+
+test("An answered design needs a release that knows its questions", async (t) => {
+  const s = await designing(t);
+  // Only what the question stores counts.
+  s.sql("PRAGMA user_version = 21");
+  await s.stops();
+  assert.equal(s.version(), 22);
+});
+
+// The questions to the tools in ten checks: how a turn ended, and the lists of agents.
+async function costOf(s: Studio) {
+  const before = { ...s.state.calls };
+  for (let i = 0; i < 10; i++) {
+    s.pass(1);
+    await s.observe();
+  }
+  const { completed, inventory } = s.state.calls;
+  return [completed - before.completed, inventory - before.inventory];
+}
+
+// Each check has one list for each of the two tools.
+const least = [0, 20];
+
+test("A design that waits for the owner costs no question to its tool", async (t) => {
+  const s = await designing(t);
+  s.write("# Plan\n\nThe short list.\n");
+  s.rest();
+  s.pass(3);
+  await s.look();
+  assert.equal(await kindOf(s), "review");
+  assert.deepEqual(await costOf(s), least);
+  // Its designer works again, and has a question.
+  s.asks(s.architect, ["Which list?"]);
+  await s.look();
+  await s.look();
+  assert.equal(looks(s).length, 1);
+});
+
+test("With You, a design without a file costs no question to its tool", async (t) => {
+  const s = await designing(t, { by: "you" });
+  await s.stops();
+  assert.equal(await kindOf(s), "missing");
+  assert.deepEqual(await costOf(s), least);
+});
+
+test("The answer of the owner still reaches the Architect after a change to You", async (t) => {
+  const s = await asked(t);
+  await answer(s, asks);
+  await s.look();
+  await setAnswerer(s, "you");
+  await s.look();
+  assert.equal((await s.reply("Keep them.")).status, 200);
+  await s.look();
+  assert.equal(s.toArchitect().length, 1);
+});
+
+test("An agent that its tool does not list for a moment did not take the answer", async (t) => {
+  const l = await inside(t);
+  const { w } = l;
+  w.state.deaf = true;
+  await l.waits("Which colour?");
+  await answer(w);
+  await l.look();
+  const { agents } = w.state;
+  w.state.agents = agents.filter((a) => a.id !== l.author);
+  await l.look();
+  assert.equal((await l.at())[0], "sent");
+  w.state.agents = agents;
+  await l.look();
+  assert.equal((await l.at())[0], "sent");
+});
+
+test("Inside a turn too, each answer names who gave it", async (t) => {
+  const l = await inside(t);
+  await l.waits("Which colour?", "Which photos?");
+  await answer(l.w, go, asks);
+  await l.look();
+  assert.equal(await l.reply(go.message, asks.message), 200);
+  await l.look();
+  const [{ answers }] = l.w.state.replies;
+  assert.match(answers[0], /^The Chief of Staff of this project answers/);
+  assert.match(answers[1], /^The owner answers your question/);
+});
+
+test("Each check asks once for what an agent waits", async (t) => {
+  const l = await inside(t);
+  const { w } = l;
+  w.set(l.author, { status: "waiting" });
+  await l.look();
+  const before = w.state.calls.asking;
+  for (let i = 0; i < 5; i++) {
+    w.pass(1);
+    await w.observe();
+  }
+  assert.equal(w.state.calls.asking - before, 5);
 });

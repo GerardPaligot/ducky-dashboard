@@ -278,6 +278,9 @@ export const workflowRequest = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("answering"),
     ...{ sourceId: resourceId, by: answererChoice },
+    // The checkouts where the page said that the Chief of Staff then answers, for My team.
+    // Another one keeps the server from saving it.
+    named: z.array(resourceId).optional(),
   }),
   z.strictObject({ type: z.literal("guard"), sourceId: resourceId, guarded }),
   // Where the bots review. It changes nothing for a task that started.

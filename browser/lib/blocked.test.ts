@@ -197,7 +197,10 @@ test("several questions keep their answers and who gave them", () => {
     },
   ).runs[0];
   const [event] = blocks![0].events;
-  assert.match("text" in event ? event.text! : "", /1\. Which size\?\nSmall\./);
+  assert.match(
+    "text" in event ? event.text! : "",
+    /1\. Which size\?\n\(The Chief of Staff .*\)\nSmall\./,
+  );
   assert.deepEqual(
     answeredIn(blocks![0]).map(({ by, instead, text }) => [by, text, instead]),
     [
@@ -296,6 +299,7 @@ const several: Snapshot = {
 
 test("a choice of My team reaches the projects that have none and can use it", () => {
   assert.deepEqual(reachOfTeam(several), {
+    ids: ["/follows"],
     ...{ changed: ["follows"], missing: ["bare"], off: ["off"] },
     own: ["chose"],
   });
