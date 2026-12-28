@@ -847,6 +847,106 @@ test("The setting needs a Chief of Staff, and can always go back", async (t) => 
   assert.equal((await set("you")).status, 200);
 });
 
+test("An answer waits while another agent works on the branch of the task", async (t) => {
+  const l = await looking(t);
+  const { w } = l;
+  await answer(w);
+  const { agents } = w.state;
+  const other = agents.find((a) => a.id === l.author)!;
+  agents.push({
+    ...{ ...other, id: "agent-other", launchId: undefined, status: "running" },
+  });
+  await l.look();
+  assert.match((await l.at())[2]!, /Another agent works on the branch/);
+  assert.deepEqual(sent(l), []);
+  w.end("agent-other");
+  await l.look();
+  assert.equal(sent(l).length, 1);
+});
+
+for (const by of ["lead", "you"] as const)
+  test(`An answer of ${by} that meets only errors for an hour asks the owner`, async (t) => {
+    const l = await looking(t);
+    const { w } = l;
+    await answer(w, by === "lead" ? go : asks);
+    if (by === "you") {
+      await l.look();
+      assert.equal(await l.reply("Forget those of last year."), 200);
+    }
+    w.state.down = ["orca"];
+    await l.look();
+    w.pass(50);
+    await l.look();
+    assert.equal((await l.at())[0], "sent");
+    w.pass(11);
+    await l.look();
+    const [state, , note] = await l.at();
+    assert.equal(state, "asks");
+    assert.match(
+      note!,
+      by === "lead" ? /could not send this answer/ : /photos/,
+    );
+    assert.deepEqual(sent(l), []);
+    const { events: found } = (await l.block())!;
+    assert.deepEqual(
+      found.map((e) => e.kind === "sent" && e.unsent),
+      [true, false],
+    );
+  });
+
+test("The page does not say that a written answer was sent once the owner answers", async (t) => {
+  const l = await looking(t);
+  const { w } = l;
+  await answer(w);
+  await w.post("plans", { type: "pause", paused: true });
+  await l.look();
+  await setAnswerer(w, "you");
+  await l.look();
+  assert.deepEqual(await events(l), ["sent", "asked"]);
+  const [event] = (await l.block())!.events;
+  assert.ok(event.kind === "sent" && event.unsent);
+  const { plan } = (await l.ask("GET")).body;
+  assert.equal(plan.steps[0].blockedAgents[0].then[0].what, "not sent");
+});
+
+test("Ducky does not read again what cannot change without the agent", async (t) => {
+  const l = await planned(t);
+  const { w } = l;
+  l.stops(" ");
+  w.pass(3);
+  await l.look();
+  const tool = w.services.orchestrators[0];
+  const read = tool.answer;
+  let reads = 0;
+  tool.answer = (...given) => (reads++, read(...given));
+  await l.look();
+  assert.equal(reads, 0);
+  l.stops();
+  await l.look();
+  assert.equal(looks(w).length, 1);
+});
+
+test("Ducky does not look for work again while a task waits for Open PR", async (t) => {
+  const l = await planned(t, { settings: { openPR: false } });
+  const { w } = l;
+  commits(l);
+  w.pass(3);
+  await l.look();
+  assert.equal((await l.at())[2], "Choose Open PR.");
+  const { git } = w.services;
+  const read = git.beyondOrigin;
+  let reads = 0;
+  w.services.git = {
+    ...git,
+    beyondOrigin: (...given) => (reads++, read(...given)),
+  };
+  // The overview reads it once for its own cache.
+  await w.observe();
+  reads = 0;
+  await w.observe();
+  assert.equal(reads, 0);
+});
+
 test("An answer of the owner goes out whatever the setting says", async (t) => {
   const l = await looking(t);
   await answer(l.w, asks);

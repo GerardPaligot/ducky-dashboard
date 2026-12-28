@@ -8,32 +8,44 @@ export const answererNames = { you: "You", lead: "Chief of Staff" } as const;
 type Sent = Extract<BlockEvent, { kind: "sent" }>;
 
 const sentIn = ({ events }: Block) =>
-  events.findLast((e): e is Sent => e.kind === "sent");
+  events.findLast((e): e is Sent => e.kind === "sent" && !e.unsent);
 
-// Who answered the agent, in a few words, or where it is.
-export function blockLabel(block: Block) {
-  const { kind } = blockState(block);
-  if (kind === "looking") return { tone: "running", label: lookingNote };
-  if (kind === "asks") return { tone: "waiting", label: "Asks you" };
+// Who answered the agent, in a few words, or where it is. A workflow that stopped looks at
+// nothing and sends nothing.
+export function blockLabel(block: Block, stopped: boolean) {
+  const state = blockState(block);
   const sent = sentIn(block);
-  if (sent)
+  if (state.kind === "asks" && !stopped)
+    return { tone: "waiting", label: "Asks you" };
+  if (sent && state.kind !== "asks")
     return {
       tone: "passed",
       label:
         sent.by === "lead" ? "The Chief of Staff answered" : "You answered",
     };
-  return kind === "answered"
-    ? { tone: "running", label: "The answer goes to the agent soon" }
-    : { tone: "idle", label: "No answer was sent" };
+  if (stopped || state.kind === "over")
+    return { tone: "idle", label: "No answer was sent" };
+  if (state.kind === "looking") return { tone: "running", label: lookingNote };
+  return {
+    tone: "running",
+    label:
+      state.kind === "sent" && state.by === "you"
+        ? "Your answer goes to the agent soon"
+        : "The answer goes to the agent soon",
+  };
 }
 
-export function blockEventText(event: BlockEvent, { events }: Block) {
+export function blockEventText(event: BlockEvent, block: Block) {
   switch (event.kind) {
     case "asked":
       return `Ducky asks you. ${event.reason}`;
     case "sent":
-      return event.by === "lead"
-        ? "Ducky sent this answer to the agent."
+      if (event.by === "lead")
+        return event.unsent
+          ? "Ducky did not send this answer to the agent."
+          : "Ducky sent this answer to the agent.";
+      return event.unsent
+        ? `You wrote this answer, and Ducky did not send it: “${event.text}”`
         : `You wrote to the agent: “${event.text}”`;
     case "over":
       switch (event.how) {
@@ -42,7 +54,7 @@ export function blockEventText(event: BlockEvent, { events }: Block) {
         case "again":
           return "The agent stopped again.";
         case "changed":
-          return events.some((e) => e.kind === "sent")
+          return sentIn(block)
             ? "The agent then did something else."
             : "The agent worked again, or somebody wrote to it, so Ducky sent nothing.";
         case "ended":

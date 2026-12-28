@@ -41,6 +41,8 @@ export const blockEvent = z.discriminatedUnion("kind", [
     by: z.enum(["lead", "you"]),
     text: words,
     requestId: z.uuid(),
+    // Only for who reads it: it has no launch record, so nothing went out.
+    unsent: z.literal(true).optional(),
   }),
   z.object({
     kind: z.literal("over"),

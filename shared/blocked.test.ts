@@ -33,6 +33,8 @@ const over = (how: "on" | "again" | "changed"): BlockEvent => ({
 });
 const asked: BlockEvent = { kind: "asked", at, reason: "You decide." };
 
+const mine = { ...sent("you"), text: "Keep them." } as BlockEvent;
+
 test("The last thing that happened says where a blocked agent is", () => {
   const kind = (more: Partial<Block>) => blockState(block(1, more)).kind;
   assert.equal(kind({}), "looking");
@@ -47,6 +49,9 @@ test("The last thing that happened says where a blocked agent is", () => {
     ...{ kind: "asks", reason: "You decide.", message: "Go." },
     question: undefined,
   });
+  // What the owner wrote comes back, and not what it replaced.
+  const own = blockState(block(1, { answer, events: [mine, asked] }));
+  assert.deepEqual(own, { ...state, message: "Keep them.", yours: true });
   assert.equal(kind({ answer, events: [sent("lead")] }), "sent");
   assert.equal(
     openBlock({ blocks: [block(1, { events: [over("on")] })] }),

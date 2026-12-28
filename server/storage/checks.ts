@@ -1,6 +1,8 @@
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
+import { answeringOf } from "../../shared/blocked.ts";
 import { mergingOf } from "../../shared/final.ts";
+import { answering, type Answering } from "../../shared/schema/blocks.ts";
 import { merging, type Merging } from "../../shared/schema/checks.ts";
 
 const list = (db: DatabaseSync): Merging[] =>
@@ -28,12 +30,33 @@ export function setMerger(
   save(db, { ...known, by, since });
 }
 
-// Who merges in each checkout, and which check or lesson each key belongs to. In tables of their
-// own, because an older release cannot read a workflow with another field.
+const listAnswering = (db: DatabaseSync): Answering[] =>
+  db
+    .prepare("SELECT record FROM answering ORDER BY rowid")
+    .all()
+    .map((row) => answering.parse(JSON.parse(z.string().parse(row.record))));
+
+export function setAnswerer(
+  db: DatabaseSync,
+  sourceId: string,
+  by: Answering["by"],
+) {
+  if (answeringOf(listAnswering(db), sourceId).by === by) return;
+  db.prepare("INSERT OR REPLACE INTO answering VALUES (?,?)").run(
+    sourceId,
+    JSON.stringify({ sourceId, by } satisfies Answering),
+  );
+}
+
+// Who merges and who answers a blocked agent in each checkout, and which check, look or lesson
+// each key belongs to. In tables of their own, because an older release cannot read a workflow with another field.
 export function openChecks(path: string) {
   const db = new DatabaseSync(path);
   db.exec(`
     CREATE TABLE IF NOT EXISTS merging (
+      sourceId TEXT PRIMARY KEY, record TEXT NOT NULL
+    ) STRICT;
+    CREATE TABLE IF NOT EXISTS answering (
       sourceId TEXT PRIMARY KEY, record TEXT NOT NULL
     ) STRICT;
     CREATE TABLE IF NOT EXISTS checkKeys (
@@ -48,6 +71,9 @@ export function openChecks(path: string) {
       setMerger(db, sourceId, by),
     setGuarded: (sourceId: string, guarded: string[]) =>
       save(db, { ...of(sourceId), guarded }),
+    answering: () => listAnswering(db),
+    setAnswerer: (sourceId: string, by: Answering["by"]) =>
+      setAnswerer(db, sourceId, by),
     // Only the hash, so the database cannot give a key away. A start that is tried again
     // has a new key.
     saveKey(requestId: string, hash: string) {

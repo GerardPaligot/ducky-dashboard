@@ -106,16 +106,22 @@ export type BlockState =
       question?: string;
       // What to answer, if there is something.
       message?: string;
+      // That is the last text of the owner, which Ducky could not send.
+      yours?: true;
     }
   | Event<"sent" | "over">;
 
 export function blockState({ answer, events }: Block): BlockState {
   const last = events.at(-1);
-  if (last?.kind === "asked")
+  if (last?.kind === "asked") {
+    const sent = events.findLast((e) => e.kind === "sent");
+    const own = sent?.by === "you" ? sent.text : undefined;
     return {
-      ...{ kind: "asks", reason: last.reason, message: answer?.message },
-      question: answer?.question,
+      ...{ kind: "asks", reason: last.reason, question: answer?.question },
+      message: own ?? answer?.message,
+      ...(own !== undefined && { yours: true }),
     };
+  }
   if (last) return last;
   if (!answer) return { kind: "looking" };
   const { kind, message, question, reason } = answer;
@@ -181,6 +187,20 @@ export const blockLaunches = ({ blocks = [] }: Blocks) =>
     id,
     ...events.flatMap((e) => (e.kind === "sent" ? e.requestId : [])),
   ]);
+
+// The blocks as others read them, with a mark on each message that never went out.
+export const withUnsent = (
+  blocks: Block[],
+  started: (requestId: string) => boolean,
+): Block[] =>
+  blocks.map((block) => ({
+    ...block,
+    events: block.events.map((event) =>
+      event.kind === "sent" && !started(event.requestId)
+        ? { ...event, unsent: true }
+        : event,
+    ),
+  }));
 
 export const answeringOf = (
   all: Answering[] | undefined,

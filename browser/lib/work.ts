@@ -307,6 +307,8 @@ export function withWorkflow(
         if (block?.id !== request.block) return run;
         const sent: BlockEvent = {
           ...{ kind: "sent", at, by: "you", text: request.text },
+          // The next check sends it.
+          unsent: true,
           requestId: crypto.randomUUID(),
         };
         return {

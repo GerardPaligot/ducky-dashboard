@@ -13,6 +13,7 @@ import {
 } from "../shared/blocked.ts";
 import { checkState, fillMissing, lastCheck } from "../shared/final.ts";
 import { launchPrompt } from "../shared/launch.ts";
+import { hasRested } from "../shared/launches.ts";
 import {
   type Block,
   type BlockedStep,
@@ -147,6 +148,9 @@ export function createUnblock(
   // Since when each look, message or answer meets only errors. The time in a queue does not
   // count, and a restart gives it the whole time again.
   const failing = new Map<string, number>();
+
+  // The agents whose last answer nobody can use, and when each one last did something.
+  const useless = new Map<string, string>();
 
   function failsFor(id: string, limit: number) {
     const since = failing.get(id) ?? Date.now();
@@ -525,6 +529,7 @@ export function createUnblock(
     if (!agent || !isAtRest(agent)) return;
     const place = placeOf(step);
     if (run.restored) return stop(place, restored);
+    if (useless.get(agent.id) === agent.updatedAt) return;
     let said: string | undefined;
     try {
       const { text, whole } = await answerOf(agent.orchestrator, agent.id);
@@ -535,7 +540,12 @@ export function createUnblock(
         ? undefined
         : wait(place, "Ducky reads the last answer of the agent.");
     }
-    if (!said?.trim() || said.length > longestSaid) return;
+    if (!said?.trim() || said.length > longestSaid) {
+      // Its tool can write the end of an answer late.
+      if (hasRested(Date.parse(agent.updatedAt)))
+        useless.set(agent.id, agent.updatedAt);
+      return;
+    }
     // Before the start, so that a crash cannot start another one.
     workflows.addBlock(run.id, {
       ...{ id: randomUUID(), step, agentId: agent.id },

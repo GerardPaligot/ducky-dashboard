@@ -25,15 +25,28 @@ export function BlockedAgents({ run }: { run: ShownRun }) {
     <section className="blocked-agents" aria-label="Blocked agents">
       <h4>When its agent was blocked</h4>
       {blocks.toReversed().map((block) => (
-        <Blocked key={block.id} block={block} open={block.id === now} />
+        <Blocked
+          key={block.id}
+          block={block}
+          open={block.id === now}
+          stopped={run.state.kind === "stopped"}
+        />
       ))}
     </section>
   );
 }
 
-function Blocked({ block, open }: { block: Block; open: boolean }) {
+function Blocked({
+  block,
+  open,
+  stopped,
+}: {
+  block: Block;
+  open: boolean;
+  stopped: boolean;
+}) {
   const { answer, at, events, said, step, why } = block;
-  const { tone, label } = blockLabel(block);
+  const { tone, label } = blockLabel(block, stopped);
   return (
     <details className="final-check" open={open}>
       <summary>
@@ -87,7 +100,7 @@ export function OwnAnswer({ run, change }: { run: ShownRun; change: Change }) {
 function Form({
   runId,
   block,
-  asks: { message = "", question, reason },
+  asks: { message = "", question, reason, yours },
   change: { act, busy },
 }: {
   runId: string;
@@ -120,7 +133,9 @@ function Form({
       </label>
       <small id={help}>
         {message &&
-          "The Chief of Staff suggests this text. Change what you want. "}
+          (yours
+            ? "This is your last text, which Ducky could not send. "
+            : "The Chief of Staff suggests this text. Change what you want. ")}
         It goes to the agent in its own conversation, and gives it no other
         permission.
       </small>

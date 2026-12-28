@@ -20,7 +20,6 @@ import { limitsOf, reviewersName } from "../shared/limits.ts";
 import { pausedNote, planDays } from "../shared/plans.ts";
 import { alwaysNote, alwaysReviews, whySkipped } from "../shared/rules.ts";
 import {
-  answeringOf,
   askingBlock,
   blockState,
   openBlock,
@@ -854,8 +853,7 @@ export function createWorkflows(
   // Ducky merged a pull request by itself.
   merged: () => void,
 ) {
-  const { answering, bots, checks, designs, limits, merges, plans, projects } =
-    stores;
+  const { bots, checks, designs, limits, merges, plans, projects } = stores;
   const { workflows } = stores;
 
   const reviewerOf = ({
@@ -1165,18 +1163,30 @@ export function createWorkflows(
     }
   }
 
+  // The agents that left work, and when each one last did something.
+  const left = new Map<string, string>();
+
   // Whether its first agent left something that a pull request could have.
-  async function workOf({ id }: Run, sourceId: string): Promise<Facts["work"]> {
+  async function workOf(
+    { id }: Run,
+    sourceId: string,
+    { agents }: Catalog,
+  ): Promise<Facts["work"]> {
     const { git } = services;
-    const path = projects.assignment(id)?.workspaceId;
+    const { agentId, workspaceId: path } = projects.assignment(id) ?? {};
+    // Only the owner can act now, so Git is not asked at each check.
+    const at = agents.find((a) => a.id === agentId)?.updatedAt;
+    if (at && left.get(id) === at) return "some";
     try {
       const tree = path && (await git.worktrees(sourceId)).get(path);
       if (!tree) return "unread";
-      const left = await Promise.all([
+      const found = await Promise.all([
         git.uncommitted(path),
         git.beyondOrigin(path, tree.head),
       ]);
-      return left.some(Boolean) ? "some" : "none";
+      if (!found.some(Boolean)) return "none";
+      if (at) left.set(id, at);
+      return "some";
     } catch {
       return "unread";
     }
@@ -1289,7 +1299,7 @@ export function createWorkflows(
       turns.code.kind === "done" &&
       (openBlock(run) || !whyOwner(stores, run))
     )
-      facts.work = await workOf(run, project.sourceId);
+      facts.work = await workOf(run, project.sourceId, catalog);
     const reviewed = reviewers.flatMap((r) => of(r) ?? []);
     facts.reviewed = reviewed.find((r) => r.revision)?.revision;
     if (
@@ -2190,8 +2200,7 @@ export function createWorkflows(
     const { final } = workflowOf(workflows.list(), sourceId);
     if (by === "lead" && !chiefOf(bots.list(), sourceId, final))
       return refuse(409, noChief);
-    if (answeringOf(answering.list(), sourceId).by !== by)
-      answering.set({ sourceId, by });
+    checks.setAnswerer(sourceId, by);
     return ok();
   }
 

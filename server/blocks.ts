@@ -7,6 +7,7 @@ import {
   chiefOf,
   noChief,
   openBlock,
+  withUnsent,
 } from "../shared/blocked.ts";
 import { lastCheck } from "../shared/final.ts";
 import {
@@ -42,7 +43,7 @@ export function launchAt(
 
 type Rules = Pick<
   Stores,
-  "answering" | "bots" | "projects" | "roadmaps" | "workflows"
+  "bots" | "checks" | "projects" | "roadmaps" | "workflows"
 >;
 
 const projectOf = ({ projects }: Pick<Stores, "projects">, run: Run) =>
@@ -73,7 +74,10 @@ export function chiefFor(
 // before each start and each message.
 export function whyOwner(stores: Rules, run: Run): string | undefined {
   const sourceId = projectOf(stores, run)?.sourceId;
-  if (!sourceId || answeringOf(stores.answering.list(), sourceId).by !== "lead")
+  if (
+    !sourceId ||
+    answeringOf(stores.checks.answering(), sourceId).by !== "lead"
+  )
     return "You answer the blocked agents of this project.";
   if (!workflowOf(stores.workflows.list(), sourceId).on)
     return "The workflow of this project is off, so the Chief of Staff answers no agent.";
@@ -179,7 +183,12 @@ export const historyOf = ({ answer, at, events, said, step, why }: Block) => ({
     reason: answer.reason,
   },
   then: events.map((event) => ({
-    what: event.kind === "over" ? event.how : event.kind,
+    what:
+      event.kind === "over"
+        ? event.how
+        : event.kind === "sent" && event.unsent
+          ? "not sent"
+          : event.kind,
     by: event.kind === "sent" ? event.by : undefined,
     message: event.kind === "sent" ? event.text : undefined,
     reason: "reason" in event ? event.reason : undefined,
@@ -210,8 +219,10 @@ export async function describeBlock(
         record?.workspaceId ??
         "Ducky does not know it. Read the branch of the task.",
       pullRequest: run.pull,
-      earlierAnswers: run
-        .blocks!.slice(0, -1)
+      earlierAnswers: withUnsent(
+        run.blocks!.slice(0, -1),
+        (id) => !!projects.assignment(id),
+      )
         .filter((b) => blockState(b).kind !== "looking")
         .map(historyOf),
       how: howToUnblock,

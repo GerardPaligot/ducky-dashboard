@@ -588,7 +588,7 @@ If the workflow has a bot for conflicts, the pull request is watched from the mo
 - Ducky starts the bot when GitHub says that there are conflicts. Conflicts before the first review are solved first. After that, Ducky waits for the end of every review and of the fix of their findings. The bot works with the same rules as [**Fix conflicts**](#fix-the-conflicts-of-a-pull-request).
 - If conflicts come during a review or during the fix of the findings, the task says **The pull request also has conflicts** and who fixes them after this step. If no bot can do it, for example because the workflow of the project is off, the text says that you have to. It sends no notification, and goes away when the conflicts are solved.
 - The task shows **Fixing conflicts**, the bot and how many times it started. Meanwhile, the task and the pull request do not need you, and you get no notification about the conflicts. Then the task is ready again and says that conflicts were solved after the review. There is no second review.
-- The workflow stops, and the task needs you, if the agent pushes nothing, if a check fails, or if the conflicts are still there two minutes after its end. A workflow that stopped never starts again by itself. Choose **Resume**, or **Fix conflicts**.
+- The workflow stops, and the task needs you, if the agent pushes nothing, if a check fails, or if the conflicts are still there two minutes after its end. In a plan, the Chief of Staff can [answer the agent](#let-the-chief-of-staff-answer-a-blocked-agent) first, if it ended its turn. A workflow that stopped never starts again by itself. Choose **Resume**, or **Fix conflicts**.
 - Ducky starts it at most three times for one pull request, and never twice for the same commits of the pull request and the base branch.
 - Ducky does not start it while an agent that you asked for solves the conflicts, while another agent works on the branch, for a draft, or for a pull request that builds on another one.
 - If you turn off the workflow of the project, or **Start planned agents**, no new fix starts, also for a task that already started. The conflicts then need you as before.
@@ -615,7 +615,7 @@ The task shows every check with its answer, its reason, its commit and what happ
 - A new commit cancels the answer, and a new final check follows.
 - After six final checks in a row without an answer of yours, Ducky asks you instead of starting another one.
 - If CI does not end in a day, the workflow stops and tells you. The time that it waits for [an account](#wait-for-an-account-that-is-almost-used) does not count. Choose **Resume** to continue.
-- If the agent of the check fails, is stopped or gives no answer, Ducky asks you. If the bot that got the work back pushes nothing, Ducky asks you too.
+- If the agent of the check fails, is stopped or gives no answer, Ducky asks you. If the bot that got the work back pushes nothing, Ducky asks you too. In a plan, the Chief of Staff can [answer that bot](#let-the-chief-of-staff-answer-a-blocked-agent) first.
 - **Stop the workflow**, the switch of the project and **Start planned agents** also stop the final check.
 
 ### Let Ducky merge
@@ -820,7 +820,7 @@ A Chief of Staff is a teammate that knows the state of a project. Ask it what to
 
 A project has at most one conversation of this kind. The key ends when you unlink or replace the conversation.
 
-With its key, the Chief of Staff reads what Ducky knows about the project: its tasks and what blocks them, its teammates, agents, pull requests, workflows and plans. It also reads when Ducky read each source, and what is missing. In this conversation, it can then send a plan, and nothing else. It does not create tasks. Ask the [Assistant](#start-with-an-assistant) for that.
+With its key, the Chief of Staff reads what Ducky knows about the project: its tasks and what blocks them, its teammates, agents, pull requests, workflows and plans. For a step of the plan that needs you, it also reads the last answer of the agent, also when [**Who answers a blocked agent?**](#let-the-chief-of-staff-answer-a-blocked-agent) is **You**. It reads what happened each time that an agent was blocked too. It also reads when Ducky read each source, and what is missing. In this conversation, it can then send a plan, and nothing else. It does not create tasks. Ask the [Assistant](#start-with-an-assistant) for that.
 
 ### An example, from the question to the last merge
 
@@ -874,7 +874,7 @@ Open a project and choose **Workflow**. The box **An agent of a plan stops befor
 
 **With this setting, nobody else reads an answer before the agent gets it.** The Chief of Staff can be wrong. It cannot give a permission: the agent keeps those of the step that you approved, so it still pushes or merges nothing that this step forbids.
 
-Ducky starts a look when an agent of a plan at work ended its turn, its step cannot go on and Ducky can read its last answer: it left no work to send, it opened no pull request when Ducky asked, it pushed nothing for the conflicts, or it pushed nothing after the final check sent the work back. The task shows **The Chief of Staff is looking**, and you get no notification.
+Ducky starts a look when an agent of a plan at work ended its turn, its step cannot go on and Ducky can read its last answer: it left no work to send, it opened no pull request when Ducky asked, it left the conflicts unsolved, or it pushed nothing after the final check sent the work back. The task shows **The Chief of Staff is looking**, and you get no notification.
 
 - Each look is a new agent, with the instructions and the model of the Chief of Staff. If several fit, it is the one of the final check. It is not your conversation with it, which can read what happened but cannot answer an agent. It counts in the [agents at the same time](#choose-how-many-agents-run-at-the-same-time), and uses a part of your subscription.
 - It reads the task, the step of the plan with its direction, why the step is blocked, the last answer of the agent, the earlier answers and the worktree of the agent. Its prompt tells it to change nothing.
@@ -1001,7 +1001,7 @@ Your Mac must be awake. It checks for changes every minute and sends each notifi
 
 ## See what changed while you were away
 
-After 15 minutes without using Ducky, **Overview** starts with **Since you left**. It lists the latest change of each agent, pull request and task: finished or failed runs, CI failures, new conflicts, reviews, merged pull requests, new tasks, planned agents that started or need you, designs to review, workflows that are ready or stopped, final checks that ask you, pull requests that Ducky merged, with the reason, projects whose workflows wait for you, work that waits for an account, and main branches that broke, were not tested or passed again after your merge. Linking a project does not list the tasks it already has. Choose **Dismiss** to clear it. Each browser keeps its own list. Ducky keeps seven days of changes, and shows the latest 100.
+After 15 minutes without using Ducky, **Overview** starts with **Since you left**. It lists the latest change of each agent, pull request and task: finished or failed runs, CI failures, new conflicts, reviews, merged pull requests, new tasks, planned agents that started or need you, designs to review, workflows that are ready or stopped, final checks and blocked agents that need your answer, pull requests that Ducky merged, with the reason, projects whose workflows wait for you, work that waits for an account, and main branches that broke, were not tested or passed again after your merge. Linking a project does not list the tasks it already has. Choose **Dismiss** to clear it. Each browser keeps its own list. Ducky keeps seven days of changes, and shows the latest 100.
 
 ## See what the work costs
 
@@ -1160,7 +1160,7 @@ Open an agent and read **Last message**. It shows the last thing that the agent 
 
 - A long message starts shortened. Choose **Show all** to read the rest, or **Copy** to copy all of it as Markdown.
 - An answer can quote a stranger. Ducky shows HTML as text, loads no image and opens only `https` links.
-- Ducky reads the message when you open the panel, and does not store it. The agent does not start, and stays unread in Paseo or Orca.
+- Ducky reads the message when you open the panel, and does not store it. When a step of a plan needs you, Ducky also reads it for the [Chief of Staff](#create-the-chief-of-staff). It stores only the answer of a blocked agent, with its workflow, if you [let the Chief of Staff answer it](#let-the-chief-of-staff-answer-a-blocked-agent). The agent does not start, and stays unread in Paseo or Orca.
 - **With Paseo**, some older conversations are not in its local database. Paseo would have to start the agent to read them, so Ducky asks you to open it in Paseo.
 - **With Orca**, Ducky can read the latest 100 entries of a conversation. The panel says so when Orca gives only a part.
 

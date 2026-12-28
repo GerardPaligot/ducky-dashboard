@@ -120,6 +120,12 @@ const workAgain = (id: string) =>
     ...withRun(old, id, (r) => ({
       ...r,
       state: { kind: "waiting", step: "code" },
+      blocks: r.blocks?.map((b) => ({
+        ...b,
+        events: b.events.map((e) =>
+          e.kind === "sent" ? { ...e, unsent: undefined } : e,
+        ),
+      })),
     })),
     agents: old.agents.map((a) =>
       a.launchId === id

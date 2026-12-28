@@ -8,6 +8,7 @@ import {
   longestShown,
   lookingNote,
   tailOf,
+  withUnsent,
 } from "./blocked.ts";
 import { botsOf } from "./bots.ts";
 import { checkLaunches, checkState, lastCheck, mergingOf } from "./final.ts";
@@ -487,7 +488,7 @@ export function showRun(
     ...run,
     // The pages read every run often, and a whole answer can be long.
     ...(blocks && {
-      blocks: blocks.map((b) => ({
+      blocks: withUnsent(blocks, started).map((b) => ({
         ...b,
         said: tailOf(b.said, longestShown),
       })),

@@ -56,7 +56,6 @@ export function createSnapshots(
     activity,
     backups,
     bots,
-    answering,
     checks,
     cleared,
     limits,
@@ -417,7 +416,7 @@ export function createSnapshots(
       overlaps,
       workflows: {
         ...{ saved: workflows.list(), runs, merging: checks.merging() },
-        answering: answering.list(),
+        answering: checks.answering(),
         rules: workflows.rules(),
         history: historyOf(workflows.checked(), projects.list()),
       },

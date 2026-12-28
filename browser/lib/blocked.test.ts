@@ -29,12 +29,39 @@ const run = (more: Partial<ShownRun> = {}): ShownRun => ({
 
 test("each blocked moment says who answered", () => {
   const label = (...events: BlockEvent[]) =>
-    blockLabel(block({ events })).label;
+    blockLabel(block({ events }), false).label;
   assert.equal(label(), "The Chief of Staff is looking");
-  assert.equal(blockLabel(asks).label, "Asks you");
+  assert.equal(blockLabel(asks, false).label, "Asks you");
   assert.equal(label(sent("lead"), over("on")), "The Chief of Staff answered");
   assert.equal(label(sent("you")), "You answered");
   assert.equal(label(over("changed")), "No answer was sent");
+});
+
+test("an answer that never went out does not count as one", () => {
+  const unsent = (by: "you" | "lead"): BlockEvent =>
+    ({
+      ...{ ...sent(by), kind: "sent", unsent: true },
+    }) as BlockEvent;
+  const label = (events: BlockEvent[], stopped = false) =>
+    blockLabel(block({ events }), stopped).label;
+  assert.equal(label([unsent("lead")]), "The answer goes to the agent soon");
+  assert.equal(label([unsent("lead"), over("on")]), "No answer was sent");
+  assert.equal(label([unsent("you")], true), "No answer was sent");
+  const waits = block({ events: [unsent("lead")] });
+  assert.match(blockEventText(waits.events[0], waits), /did not send/);
+  assert.equal(answersOf([waits]), 0);
+});
+
+test("a stopped workflow looks at nothing and sends nothing", () => {
+  const answer = { kind: "answer", at, reason: "Settled.", message: "Go." };
+  for (const stopped of [
+    block(),
+    block({ answer: answer as Block["answer"] }),
+    asks,
+  ])
+    assert.equal(blockLabel(stopped, true).label, "No answer was sent");
+  const answered = block({ events: [sent("lead")] });
+  assert.equal(blockLabel(answered, true).label, "The Chief of Staff answered");
 });
 
 test("the page says that nothing was sent only when it is true", () => {
@@ -67,7 +94,10 @@ test("a task that asks needs the owner until the answer is on its way", () => {
   } as const;
   const [after] = withWorkflow({ saved: [], runs: [run()] }, request).runs;
   assert.equal(runLabel(after).tone, "running");
-  assert.equal(blockLabel(after.blocks![0]).label, "You answered");
+  assert.equal(
+    blockLabel(after.blocks![0], false).label,
+    "Your answer goes to the agent soon",
+  );
   // Another page answered a later one.
   const other = { ...request, block: id.replace(/1$/, "2") };
   const [same] = withWorkflow({ saved: [], runs: [run()] }, other).runs;
