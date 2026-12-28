@@ -175,7 +175,7 @@ try {
   const open = async (address = "/#projects/" + id) => {
     await page.goto("about:blank");
     await page.goto(base + address);
-    await page.locator(".project-tabs").getByText("Bots").click();
+    await page.locator(".project-tabs").getByText("Team").click();
     await page.getByRole("button", { name: "New bot", exact: true }).click();
     await dialog.getByLabel("Name").waitFor();
   };

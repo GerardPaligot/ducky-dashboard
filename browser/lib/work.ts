@@ -6,7 +6,7 @@ import {
   speaksFor,
 } from "../../shared/designs.ts";
 import { askingBlock, placeOf } from "../../shared/blocked.ts";
-import { mergingOf } from "../../shared/final.ts";
+import { mergingOf, toTryOf } from "../../shared/final.ts";
 import {
   healthItem,
   healthLabel,
@@ -257,8 +257,11 @@ export function withWorkflow(
   if (request.type === "merging" || request.type === "guard") {
     const { sourceId } = request;
     const old = mergingOf(merging, sourceId);
+    const by = request.type === "merging" ? request.answering : undefined;
     return {
-      ...known,
+      ...(by
+        ? withWorkflow(known, { type: "answering", sourceId, by })
+        : known),
       merging: [
         ...merging.filter((m) => m.sourceId !== sourceId),
         request.type === "guard"
@@ -326,6 +329,13 @@ export function withWorkflow(
               ...{ result: undefined, seen: undefined },
             };
       }
+      if (request.type === "tried")
+        return {
+          ...run,
+          checks: run.checks?.map((c) =>
+            c.requestId === request.check ? { ...c, tried: at } : c,
+          ),
+        };
       if (request.type === "recheck")
         return answered(run, { kind: "again", at });
       if (request.type === "reply")
@@ -344,7 +354,7 @@ export function withWorkflow(
           requestId: crypto.randomUUID(),
         };
         return {
-          ...{ ...run, state: resumedState(placeOf(block.step, !!local)) },
+          ...{ ...run, state: resumedState(placeOf(block, !!local)) },
           blocks: run.blocks!.map((b) =>
             b === block ? { ...b, events: [...b.events, sent] } : b,
           ),
@@ -533,7 +543,7 @@ export function lessonNeed({ rules, state }: Lesson) {
   return left
     ? {
         reason: "Rules to decide",
-        detail: `${left} of ${rules.length} wait for your answer.`,
+        detail: `${left < rules.length ? `${left} of ` : ""}${rules.length} ${rules.length === 1 ? "rule" : "rules"} to decide`,
       }
     : acceptedIn({ rules }).length
       ? { reason: "Rules to apply", detail: "You decided about each one." }
@@ -856,6 +866,12 @@ export function queue(page: Snapshot, overview = page) {
     const { tone, label } = runLabel(run);
     items.push({ entry: runEntry(run), tone, reason: label });
   }
+  for (const run of data.workflows?.runs ?? [])
+    if (toTryOf(run))
+      items.push({
+        ...{ entry: runEntry(run), tone: "waiting" },
+        reason: "To try yourself",
+      });
   // The pull requests that have a task in the list.
   const owned = new Set<PR>();
   for (const task of data.tasks) {

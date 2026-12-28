@@ -7,14 +7,20 @@ await proveDemo(async (demo) => {
   const { wide, narrow, fits, openTask, readPrompt } = demo;
   const state = (title) =>
     rows.filter({ hasText: title }).locator(".task-state");
-  await page.goto(base + "/?demo#projects/notes");
+  await page.goto(base + "/?demo#projects/notes/tasks");
   for (const [title, text] of [
     ["Sync notes between devices", "Ready"],
     ["Resolve edits made offline", "Blocked by 1 task · Conflicts"],
   ])
     assert.equal(await state(title).innerText(), text);
   await shot("issues-dark");
-  await page.goto(base + "/?demo#projects/browser");
+  await page.goto(base + "/?demo#projects/browser/tasks");
+  // They are in the plan until the owner refuses it.
+  await rows.filter({ hasText: "Fix native input focus" }).waitFor();
+  assert.equal(await rows.filter({ hasText: "Update tracker" }).count(), 0);
+  await button("Refuse").click();
+  await button("Refuse plan").click();
+  await rows.filter({ hasText: "Update tracker" }).waitFor();
   for (const [title, text] of [
     ["Update tracker blocking rules", "Ready"],
     ["Audit background sync retries", "Blocked by 2 tasks"],

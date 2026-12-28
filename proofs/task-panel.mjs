@@ -16,14 +16,14 @@ await proveDemo(async (demo) => {
   await button("Projects").click();
   await map.getByText("Browser", { exact: true }).click();
   await button("Light mode").click();
-  await tabs.getByText("Overview").click();
+  await tabs.getByText("Tasks").click();
   await map
     .locator(".project-task")
     .getByText("Fix native input focus after restoring a tab")
     .last()
     .click();
   await dialog.getByText("#8431", { exact: true }).waitFor();
-  assert.match(page.url(), /#projects\/browser\/tasks\/1000$/);
+  assert.match(page.url(), /#projects\/browser\/tasks\/tasks\/1000$/);
   await dialog
     .getByText("Fix native input focus… · Reviewer", { exact: true })
     .first()

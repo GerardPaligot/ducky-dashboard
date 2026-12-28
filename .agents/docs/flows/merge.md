@@ -19,4 +19,4 @@ Ducky merges by itself only after the answer "Merge" of a [final check](workflow
 5. The last checks run with no wait between them and the merge: the choice of the project, `byYou`, the switch of the workflow and of the planned starts, the state of the run, an agent at work, that the last look is less than a minute old, and that the check is still the last one. So a click of the owner counts until the request to GitHub.
 6. `merging` is stored before the request. If the answer gets lost, the next minute finds the pull request merged at the checked commit, or tries again. After three requests, the owner is asked.
 7. Merges of one repository wait for each other. `mergeTimes` has the last request of Ducky. The next merge waits a minute, then until GitHub knows about the conflicts again. After 30 minutes, the owner is asked.
-8. The owner gets one notification, `workflow-merged`, with the reason of the check. `pr-merged` does not repeat it.
+8. The owner gets one notification, `workflow-merged`, with the decisions of the check, or its reason when it made none. `pr-merged` does not repeat it.

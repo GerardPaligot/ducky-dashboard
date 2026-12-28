@@ -15,11 +15,11 @@ import { type Worktrees } from "./worktrees.ts";
 // What each page, dialog and component can use.
 export interface Ducky extends Omit<Snapshots, "live"> {
   // Moves to a page, or to a project.
-  go(page: Page, projectId?: string): void;
-  // The tab of the project on screen, if it is one that has an address.
-  projectTab?: ProjectTab;
-  // Shows such a tab, or the last other one. The tab Worktrees then has all of them.
-  showTab(tab?: ProjectTab): void;
+  go(page: Page, projectId?: string, tab?: ProjectTab): void;
+  // The tab of the project on screen.
+  tab: ProjectTab;
+  // The tab Code then has all the worktrees of the project.
+  showTab(tab: ProjectTab): void;
   // Shows the worktrees of a task or a pull request, and Back returns to this screen.
   showWorktrees(place: WorktreePlace): void;
   // Shows an item: a task of the project on screen has an address there.
@@ -42,7 +42,7 @@ export interface Ducky extends Omit<Snapshots, "live"> {
   away: ReturnType<typeof useAway>;
   update: Update;
   worktrees: Worktrees;
-  // The page or the tab Worktrees only shows the ones of this task or pull request.
+  // The page Worktrees or the tab Code only shows the ones of this task or pull request.
   worktreePlace: Omit<WorktreePlace, "projectId">;
 }
 

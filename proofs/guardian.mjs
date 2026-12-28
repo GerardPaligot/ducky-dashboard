@@ -25,7 +25,7 @@ await proveDemo(async (demo) => {
 
   // The keyboard alone creates one. The form has a sentence for each use.
   await visit("projects/browser");
-  await tabs.getByText("Bots").click();
+  await tabs.getByText("Team").click();
   await rows.getByText("Guardian", { exact: true }).waitFor();
   await button("New bot").focus();
   await page.keyboard.press("Enter");

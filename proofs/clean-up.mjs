@@ -177,7 +177,7 @@ await proveDemo(async (demo) => {
     await button("Clean up 1 worktree").waitFor();
     await bar.getByText(/Everything in this folder is deleted/).waitFor();
   };
-  const task = "#projects/notes/worktrees/task/example%2Fnotes%239";
+  const task = "#projects/notes/code/worktrees/task/example%2Fnotes%239";
   const inNotes = async (address) => {
     assert(page.url().endsWith(address), page.url());
     await map.getByRole("heading", { name: "notes", level: 1 }).waitFor();
@@ -204,12 +204,14 @@ await proveDemo(async (demo) => {
   await shot("task-view-mobile");
   await wide();
   // A filter of one list is not in the next one.
-  const filter = tabs.getByRole("searchbox");
+  const filter = map
+    .getByRole("region", { name: "Worktrees", exact: true })
+    .getByRole("searchbox");
   await filter.fill("nothing has this");
   await button("Show all").click();
   const allNotes = async () => {
     await shows(2, 2, 4);
-    await inNotes("#projects/notes/worktrees");
+    await inNotes("#projects/notes/code");
     assert.equal(await map.getByText(own).count(), 0);
     assert.equal(await map.getByRole("checkbox", { checked: true }).count(), 0);
     assert.equal(await bar.count(), 0);
@@ -243,14 +245,14 @@ await proveDemo(async (demo) => {
     .first()
     .click();
   await dialog.getByRole("heading", { name: /^Sync notes/ }).waitFor();
-  assert(page.url().includes("#projects/notes/tasks/"), page.url());
+  assert(page.url().includes("#projects/notes/code/tasks/"), page.url());
   await page.keyboard.press("Escape");
   await onTask();
   await inNotes(task);
-  await tabs.getByRole("button", { name: /^Worktrees/ }).click();
+  await tabs.getByRole("button", { name: /^Code/ }).click();
   await allNotes();
   await page.evaluate(
-    () => (location.hash = "#projects/notes/worktrees/task/%zz"),
+    () => (location.hash = "#projects/notes/code/worktrees/task/%zz"),
   );
   await shows(2, 2, 4);
   assert.equal(await button("Show all").count(), 0);
@@ -272,7 +274,7 @@ await proveDemo(async (demo) => {
   assert(await all.isDisabled());
   await later(page.getByText("Demo · 1 of 1 worktree removed"));
   await shows(1, 2, 4);
-  await inNotes("#projects/notes/worktrees");
+  await inNotes("#projects/notes/code");
   assert(await all.isEnabled());
   await openTask();
   await dialog.getByRole("heading", { name: title }).waitFor();
@@ -323,7 +325,7 @@ await prove(async (tools) => {
   const own = map.getByText("Only the worktrees of the task");
   await own.waitFor();
   const inNotes = () => {
-    assert(page.url().includes("#projects/notes/worktrees"), page.url());
+    assert(page.url().includes("#projects/notes/code"), page.url());
   };
   inNotes();
   assert(await fits(map));

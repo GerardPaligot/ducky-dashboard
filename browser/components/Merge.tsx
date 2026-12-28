@@ -8,15 +8,20 @@ import { mergeRefusal } from "../../shared/merge.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
 
 // `source` is the panel that shows it, to return there.
-type Props = { pr: PR; source?: Entry };
+type Props = {
+  pr: PR;
+  source?: Entry;
+  // It is what the owner is recommended to do.
+  main?: boolean;
+};
 
 // Offers to merge a pull request that is ready.
-export function MergeButton({ pr, source }: Props) {
+export function MergeButton({ pr, source, main }: Props) {
   const { data, pulls, show } = useDucky();
   if (mergeRefusal(pr, below(pr, pulls))) return null;
   return (
     <button
-      className="secondary merge"
+      className={(main ? "primary" : "secondary") + " merge"}
       aria-label={"Merge " + label(prEntry(pr), data)}
       onClick={() => show({ kind: "merge", pr, source })}
     >
@@ -48,14 +53,14 @@ export function IntoRed({
 }
 
 // The button, or why the owner's pull request is not ready.
-export function MergeState({ pr, source }: Props) {
+export function MergeState({ pr, source, main }: Props) {
   const { pulls } = useDucky();
   const reason = mergeRefusal(pr, below(pr, pulls));
   if (!reason)
     return (
       <div className="mb-4">
         <IntoRed pr={pr} />
-        <MergeButton pr={pr} source={source} />
+        <MergeButton pr={pr} source={source} main={main} />
       </div>
     );
   return (

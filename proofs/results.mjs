@@ -31,7 +31,7 @@ await proveDemo(async (demo) => {
   const period = (area, name) => area.getByRole("button", { name });
 
   await goTo("projects/plants");
-  await tabs.getByRole("button", { name: /^Bots/ }).click();
+  await tabs.getByRole("button", { name: "Team" }).click();
   const row = (name) =>
     table
       .getByRole("row")
@@ -177,12 +177,11 @@ await proveDemo(async (demo) => {
 
   // A project where nothing is recorded yet.
   await goTo("projects/notes");
-  await tabs.getByRole("button", { name: /^Bots/ }).click();
+  await tabs.getByRole("button", { name: "Team" }).click();
   await table.getByText("No review is recorded yet.").waitFor();
   await views("table-empty", map, table);
-  await tabs.getByRole("button", { name: "Overview" }).click();
+  await tabs.getByRole("button", { name: "Results" }).click();
   const { work } = parts(demo);
-  await work.locator("summary").click();
   await work.getByText("Not enough data").waitFor();
   assert.doesNotMatch(await work.innerText(), /30 days before\s/);
   await views("work-empty", map, work);
@@ -281,20 +280,16 @@ await proveDemo(async (demo) => {
 
   // The panel of its pull request shows the same one, and can remove it.
   const tabs = map.locator(".project-tabs");
-  await tabs.getByRole("button", { name: /^Pull requests/ }).click();
+  await tabs.getByRole("button", { name: "Code" }).click();
   await map.locator(".pull").filter({ hasText: "#99" }).click();
   await caused.getByRole("link", { name: "#27" }).waitFor();
   await caused.getByRole("button", { name: "Remove" }).click();
   await quiet.waitFor();
   await close();
 
-  // The project, folded at first.
-  await tabs.getByRole("button", { name: "Overview" }).click();
-  const summary = work.locator("summary");
-  await summary.waitFor();
-  assert.equal(await work.getByRole("table").count(), 0);
-  await views("work-folded", map, work);
-  await summary.focus();
+  // The project, in a tab of its own.
+  assert.equal(await work.count(), 0);
+  await tabs.getByRole("button", { name: "Results" }).focus();
   await page.keyboard.press("Enter");
   await work.getByRole("table").waitFor();
   assert.deepEqual(await work.getByRole("columnheader").allInnerTexts(), [
@@ -346,6 +341,7 @@ await prove(async (demo) => {
   let refusal;
   let suggested;
   let asked = 0;
+  let reads = 0;
   const posts = [];
   await page.route("**/api/results*", async (route) => {
     const request = route.request();
@@ -357,6 +353,7 @@ await prove(async (demo) => {
           : { json: { ok: true } },
       );
     }
+    reads++;
     const json = await answer;
     return route.fulfill(
       json ? { json } : { status: 500, json: { error: "It did not work." } },
@@ -428,7 +425,7 @@ await prove(async (demo) => {
   // An unknown cost is never 0, and a short time gives no comparison.
   await map
     .locator(".project-tabs")
-    .getByRole("button", { name: /^Bots/ })
+    .getByRole("button", { name: "Team" })
     .click();
   const row = map.getByRole("row").filter({ hasText: "Builder" });
   await row.getByText("Not enough data").waitFor();
@@ -438,19 +435,20 @@ await prove(async (demo) => {
   assert(await fits(map));
   await shot("live-table-phone");
 
-  // Folded, the section of the project asks nothing.
+  // The page of the project asks nothing about it before its tab opens.
   await goTo("projects/" + projectId);
-  // It keeps the tab.
   await page.reload();
-  await map
-    .locator(".project-tabs")
-    .getByRole("button", { name: "Overview", exact: true })
-    .click();
-  await work.waitFor();
+  const tab = map.locator(".project-tabs").getByRole("button", {
+    name: "Results",
+  });
+  await tab.waitFor();
   answer = undefined;
+  reads = 0;
+  const refreshed = page.waitForResponse(/\/api\/projects\/[^/]+$/);
   await button("Refresh").click();
-  assert.equal(await work.getByRole("alert").count(), 0);
-  await work.locator("summary").click();
+  await refreshed;
+  assert.equal(reads, 0);
+  await tab.click();
   await work.getByRole("alert").getByText("It did not work.").waitFor();
   answer = recorded;
   await work.getByRole("button", { name: "Retry" }).click();

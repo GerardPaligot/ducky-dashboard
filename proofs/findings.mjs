@@ -318,7 +318,7 @@ await prove(async (tools) => {
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "hidden" });
   await page.goto(base + "/#projects/" + id);
-  await tools.tabs.getByRole("button", { name: /^Attention/ }).click();
+  await map.getByRole("button", { name: /^Board/ }).click();
   await map
     .getByRole("button")
     .filter({ hasText: "Findings not handled" })

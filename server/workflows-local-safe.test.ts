@@ -240,8 +240,11 @@ for (const [name, more, reason] of [
     assert.equal(await l.at(), "waiting fix");
     if (more.secret) l.pull({ headRefOid: await l.fixes() });
     else {
-      l.end(l.author);
-      await l.observe();
+      // Ducky starts it again once before it is for the owner.
+      for (const _ of [1, 2]) {
+        l.end(l.author);
+        await l.observe();
+      }
       assert.equal((await l.goOn("anyway")).status, 200);
     }
     l.end(l.agent(second.requestId));

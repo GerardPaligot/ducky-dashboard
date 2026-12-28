@@ -170,7 +170,7 @@ export function LimitLink({
     queue?.by === "mac" || queue?.account
       ? pageHash("Settings")
       : queue?.by === "project" && known
-        ? projectHash(projectId, { workflow: true })
+        ? projectHash(projectId, { tab: "workflow" })
         : undefined;
   return (
     hash && (

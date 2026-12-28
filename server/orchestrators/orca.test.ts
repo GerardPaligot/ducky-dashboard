@@ -534,6 +534,10 @@ test("Orca rows map to statuses and leave out checkouts Ducky cannot use", async
       mainAgent: { state: "done", outcome: "failure" },
       activity: { unread: true },
     }),
+    f.orcaAgent("stopped", {
+      mainAgent: { state: "done", outcome: "failure" },
+      interrupted: true,
+    }),
     f.orcaAgent("done", { activity: { unread: true } }),
   );
   const hidden = (id: string, extra: object) => {
@@ -566,6 +570,8 @@ test("Orca rows map to statuses and leave out checkouts Ducky cannot use", async
       waiting: ["waiting", false],
       unknown: ["running", false],
       failed: ["failed", true],
+      // The owner stopped it, so nothing starts it again.
+      stopped: ["done", false],
       done: ["done", true],
       terminal: ["done", false],
     },

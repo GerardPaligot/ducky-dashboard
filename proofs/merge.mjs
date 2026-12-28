@@ -63,6 +63,7 @@ await proveDemo(async (demo) => {
       "Merge plants #66",
       "Merge plants #97",
       "Merge plants #99",
+      "Merge plants #101",
       "Merge songs #72",
       "Merge songs #71",
     ],
@@ -236,38 +237,57 @@ await proveDemo(async (demo) => {
     assert(await map.getByLabel(name, { exact: true }).isChecked());
   // They are in the project of the merge, and Back returns to it.
   const inNotes = () => {
-    const address = "#projects/notes/worktrees/pull/example/notes/17";
+    const address = "#projects/notes/code/worktrees/pull/example/notes/17";
     assert(page.url().endsWith(address), page.url());
   };
   inNotes();
   await map.getByRole("heading", { name: "notes", level: 1 }).waitFor();
   assert.equal(await map.locator(".worktree b").count(), 2);
   await views("offer-project");
-  // Back returns to the tab of the button, also after a visit to other tabs.
+  // Back returns to the tab of the button, through the other tabs that the owner saw.
   const tab = (name) =>
     tabs.getByRole("button", { name: new RegExp("^" + name) });
   const backTo = async (name, ...visited) => {
-    for (const other of visited) await tab(other).click();
+    const chosen = (text) =>
+      tabs
+        .locator("[aria-pressed=true]")
+        .filter({ hasText: new RegExp("^" + text) })
+        .waitFor();
+    const list = map.getByText("worktrees of the pull request #17");
+    for (const other of visited) {
+      await tab(other).click();
+      await chosen(other);
+      assert.equal(await list.count(), 0);
+    }
+    for (const other of visited.slice(0, -1).reverse()) {
+      await page.goBack();
+      await chosen(other);
+    }
+    if (visited.length) {
+      await page.goBack();
+      await list.waitFor();
+      inNotes();
+    }
     await page.goBack();
-    await tabs
-      .locator("[aria-pressed=true]")
-      .filter({ hasText: new RegExp("^" + name) })
-      .waitFor();
-    assert(page.url().endsWith("#projects/notes"), page.url());
+    await chosen(name);
+    const at = name === "Overview" ? "" : "/" + name.toLowerCase();
+    assert(page.url().endsWith("#projects/notes" + at), page.url());
   };
   const again = async () => {
     await page.evaluate(
-      () => (location.hash = "#projects/notes/worktrees/pull/example/notes/17"),
+      () =>
+        (location.hash =
+          "#projects/notes/code/worktrees/pull/example/notes/17"),
     );
     await map.getByText("worktrees of the pull request #17").waitFor();
   };
   await backTo("Overview", "Tasks");
   await again();
-  await backTo("Overview", "Tasks", "Worktrees");
+  await backTo("Overview", "Tasks", "Code");
   // The menu leads to the project that is already on screen.
   await nav.getByRole("button", { name: "notes", exact: true }).click();
   await again();
-  await backTo("Overview", "Tasks", "Worktrees");
+  await backTo("Overview", "Tasks", "Code");
   await again();
   await backTo("Overview");
   await page.goForward();
@@ -308,7 +328,7 @@ await proveDemo(async (demo) => {
 
   // The owner went to another project before the clean up.
   await attention("Browser");
-  await tabs.getByRole("button", { name: /^Pull requests/ }).click();
+  await tabs.getByRole("button", { name: /^Code/ }).click();
   await mergeOf("android #8426").click();
   await confirm.click();
   await closed(dialog);
@@ -335,11 +355,20 @@ await proveDemo(async (demo) => {
   };
   await inSight();
   await shot("offer-other-project-mobile");
+  // After a reload, the list comes later than the page, which then scrolls again.
+  await page.reload();
+  await map.locator(".worktree b").first().waitFor();
+  await page.waitForFunction(() => {
+    const list = document.querySelector("main [aria-label=Worktrees]");
+    return list.getBoundingClientRect().top < innerHeight / 2;
+  });
   await wide();
   // Back returns to the tab, also after a reload in the same project.
   const inTasks = async () => {
     await map.getByRole("heading", { name: "notes", level: 1 }).waitFor();
-    await map.getByRole("heading", { name: /^Tasks and/ }).waitFor();
+    await map
+      .getByRole("heading", { name: /^(Not in the plan|Tasks and)/ })
+      .waitFor();
     assert.equal(await chosen.getAttribute("aria-pressed"), "true");
   };
   await page.goBack();
@@ -357,9 +386,9 @@ await proveDemo(async (demo) => {
   await page.goBack();
   await inTasks();
   await again();
-  await backTo("Tasks", "Activity");
+  await backTo("Tasks", "Team");
   await again();
-  await backTo("Tasks", "Activity", "Worktrees");
+  await backTo("Tasks", "Team", "Code");
 
   // On a phone, a merge from the home page opens the page Worktrees.
   await narrow();

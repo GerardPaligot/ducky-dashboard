@@ -37,12 +37,18 @@ export const still = (
     state.kind === "waiting" && state.step === step ? state.you : undefined,
   );
 
-// What a step waits for or stops with, when its agent ended its turn as it should.
+// What a step waits for or stops with, when its agent failed or ended its turn as it should.
+// Not when it was stopped, or when nobody can tell.
 export const blockedAt = <T extends Next>(
   step: BlockedStep,
-  { kind }: Turn,
+  turn: Turn,
   next: T,
-): T => (kind === "done" ? { ...next, blocked: step } : next);
+): T => (canGoOn(turn) ? { ...next, blocked: step } : next);
+
+export const hasFailed = (turn: Turn) => turn.kind === "lost" && !!turn.failed;
+
+// Whether its agent is there, at rest, and nobody stopped it.
+export const canGoOn = (turn: Turn) => turn.kind === "done" || hasFailed(turn);
 
 export const github = "Ducky cannot check GitHub.";
 
@@ -76,9 +82,10 @@ export const hasEnded = ({ kind }: Turn) =>
 
 // What still holds the reviewers that were started. Undefined once they all ended.
 export function reviewing(run: Run, reviews: Review[]) {
-  const held = reviews.flatMap(({ name, turn }) => {
-    const next = pending(run, "review", turn);
-    if (!next) return [];
+  const held = reviews.flatMap(({ name, requestId, turn }) => {
+    const found = pending(run, "review", turn);
+    if (!found) return [];
+    const next = { ...found, launch: requestId };
     // A tool that does not answer is not about this reviewer.
     if (
       next.kind === "waiting" &&
@@ -127,8 +134,14 @@ export function beforeLate(
   );
 }
 
-// What still holds a step whose agent was started. Undefined once it ended.
-export function pending(run: Run, step: StepId, turn: Turn) {
+// What still holds a step whose agent was started. Undefined once it ended. `of` is the step
+// that its agent does, when the task shows another one.
+export function pending(
+  run: Run,
+  step: StepId,
+  turn: Turn,
+  of: BlockedStep = step,
+) {
   const { state } = run;
   if (turn.kind === "working")
     return turn.unread
@@ -138,7 +151,7 @@ export function pending(run: Run, step: StepId, turn: Turn) {
   if (turn.kind === "lost")
     return turn.hidden
       ? withoutProject(run, step, turn.hidden.kind, turn.hidden.reason)
-      : stop(step, turn.reason);
+      : blockedAt(of, turn, stop(step, turn.reason));
   if (turn.kind === "unsure")
     return turn.rested
       ? wait(step, turn.note, true)

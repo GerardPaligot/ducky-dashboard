@@ -1,0 +1,38 @@
+import { Dialog } from "@base-ui/react/dialog";
+import { needsDecision } from "../../shared/lessons.ts";
+import { LessonCard } from "../components/Lesson.tsx";
+import { useLessonChange } from "../components/useLessons.ts";
+import { useDucky } from "../lib/ducky.ts";
+import { useGone } from "../lib/gone.ts";
+import { type Popup } from "../lib/popup.ts";
+
+type Props = { projectId: string };
+
+// Where the owner decides about the rules that an agent proposes for a project.
+function LessonPanel({ projectId }: Props) {
+  const { data, finish } = useDucky();
+  const gone = useGone();
+  const change = useLessonChange(projectId);
+  const { lesson } = change;
+  const project = data.projects?.find((p) => p.id === projectId);
+  return (
+    <>
+      <Dialog.Title>Rules from the reviews</Dialog.Title>
+      {project && lesson && needsDecision(lesson) ? (
+        <LessonCard
+          {...{ change, lesson, project }}
+          closed={() => {
+            if (!gone.current) finish();
+          }}
+        />
+      ) : (
+        <p>Nothing to decide any more.</p>
+      )}
+    </>
+  );
+}
+
+export const lesson: Popup<Props> = {
+  className: "lesson-panel",
+  Content: LessonPanel,
+};

@@ -100,9 +100,9 @@ await proveDemo(async (demo) => {
   assert.equal(await running.inputValue(), "2");
   const pressed = () => tabs.locator("[aria-pressed=true]").innerText();
   assert.match(await pressed(), /^Workflow/);
-  // Only this tab has an address, and the one of a task goes back to it.
-  await tabs.getByText("Bots").click();
-  assert.equal(hash(), "#projects/recipes");
+  // Each tab has an address, and the one of a task goes back to it.
+  await tabs.getByText("Team").click();
+  assert.equal(hash(), "#projects/recipes/team");
   await tabs.getByText("Workflow").click();
   assert.equal(hash(), "#projects/recipes/workflow");
   await goTo(timer);
@@ -129,7 +129,7 @@ await proveDemo(async (demo) => {
     "Stopwatch",
   );
   await goTo("projects/recipes/workflow");
-  await tabs.getByText("Agents").click();
+  await tabs.getByText("Team").click();
   const working = map.locator(".row.agent").filter({ hasText: "Working" });
   for (const name of ["#32 · Stopwatch", "#35 · Untangler"])
     await working.filter({ hasText: name }).waitFor();

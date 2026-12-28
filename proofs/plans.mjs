@@ -14,7 +14,7 @@ await proveDemo(async (demo) => {
   const plans = waiting.locator(".plan").filter({ hasText: /shortcut/i });
   const urgent = page
     .locator("section")
-    .filter({ has: page.getByRole("heading", { name: /^Needs attention/ }) })
+    .filter({ has: page.getByRole("heading", { name: /^Needs you/ }) })
     .locator(".row")
     .filter({ hasText: "Add a shortcut for new tabs" });
   const agentRow = (title) =>
@@ -181,7 +181,7 @@ await proveDemo(async (demo) => {
   assert(await fits(map));
   await shot("attention-mobile");
   await wide();
-  await tabs.getByText("Attention").click();
+  await map.getByRole("button", { name: /^Board/ }).click();
   await page
     .locator(".board button")
     .filter({ hasText: "The agent it waited for was stopped." })
@@ -240,14 +240,14 @@ await proveDemo(async (demo) => {
     // From a tab of a project, with another task than the one of the agent.
     await page.goto(base + "/?demo#projects/browser");
     await page.reload();
-    await demo.tabs.getByRole("button", { name: /^Activity/ }).click();
-    const latest = map.getByRole("button", { name: /Restore focus on reopen/ });
-    await latest.last().scrollIntoViewIfNeeded();
+    await tabs.getByRole("button", { name: /^Team/ }).click();
+    const agent = agentRow("Restore focus on reopen");
+    await agent.scrollIntoViewIfNeeded();
     await map.evaluate((main) => main.scrollBy(0, 40));
     const tab = await place();
-    assert.match(tab.tab[0], /^Activity/);
+    assert.match(tab.tab[0], /^Team/);
     assert(tab.scrolled > 0);
-    await latest.last().click();
+    await agent.click();
     await dialog
       .getByRole("button", { name: "New agent", exact: true })
       .click();

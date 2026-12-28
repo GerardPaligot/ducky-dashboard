@@ -70,6 +70,7 @@ await proveDemo(async (demo) => {
   await dialog.waitFor({ state: "detached" });
 
   // The project, for 7 and 30 days, with the keyboard.
+  await goTo("projects/plants/results");
   const days = (count) =>
     costs.getByRole("button", { name: count + " days", exact: true });
   const total = costs.locator("dl > div").filter({ hasText: "Total" });
@@ -105,12 +106,16 @@ await proveDemo(async (demo) => {
   await known.focus();
   await page.keyboard.press("Enter");
   await dialog.getByRole("heading", { name: "Remind me to water" }).waitFor();
-  assert.equal(hash(), "#" + taskAt("plants", 81));
+  assert.equal(
+    hash(),
+    "#" + taskAt("plants", 81).replace("/tasks/", "/results/tasks/"),
+  );
   await cost.getByText("$", { exact: false }).first().waitFor();
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "detached" });
 
   // Only the row of a merged task has a cost, and the list of all the tasks has none.
+  await goTo("projects/plants/tasks");
   const priced = rows.filter({ hasText: /Cost: / });
   const row = priced.filter({ hasText: "Show the next watering on the icon" });
   assert.match(await row.innerText(), /Cost: \$\d+\.\d\d · [\d.]+M tokens/);
@@ -136,7 +141,7 @@ await proveDemo(async (demo) => {
   await dialog.waitFor({ state: "detached" });
 
   // A project without a merged task, and one without any agent.
-  await goTo("projects/tablets");
+  await goTo("projects/tablets/results");
   await costs.getByText("No agent worked in these days.").waitFor();
   await narrow();
   assert(await fits(map));
@@ -354,6 +359,7 @@ await prove(async (demo) => {
   await dialog.waitFor({ state: "detached" });
 
   // The project, in the same way.
+  await goTo(`projects/${projectId}/results`);
   await costs.getByRole("alert").waitFor();
   const period = (days) => ({
     ...{ days, total: nothing, merged: { count: 1, partial: true } },

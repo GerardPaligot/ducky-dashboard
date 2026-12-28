@@ -18,55 +18,70 @@ export type Overlay = {
   [Kind in keyof Dialogs]: { kind: Kind } & PropsOf<Dialogs[Kind]>;
 }[keyof Dialogs];
 
-// Brings the list of what needs the owner into view, on the page of a project.
-export const attentionSpot = "attention";
-
 export const pageHash = (name: Page) =>
   "#" + name.toLowerCase().replaceAll(" ", "-");
 
-// The tabs of a project that have an address.
-export type ProjectTab = "Workflow" | "Worktrees";
+// The tabs of a project, by their name in its address. The board has a button of its own.
+const projectTabs = [
+  "overview",
+  "tasks",
+  "team",
+  "workflow",
+  "results",
+  "code",
+  "crashes",
+  "board",
+] as const;
 
+export type ProjectTab = (typeof projectTabs)[number];
+
+const projectAddress = new RegExp(
+  `^#projects/([a-zA-Z0-9_-]+)(?:/(${projectTabs.join("|")}))?(?:/tasks/([^/]+))?$`,
+);
+
+// The project on screen, its tab and the task over it.
 export function projectRoute(): {
   projectId?: string;
   taskId?: string;
-  tab?: ProjectTab;
+  tab: ProjectTab;
 } {
-  const [, projectId, kind, item] =
-    location.hash.match(
-      /^#projects\/([\w-]+)(?:\/(workflow|worktrees|tasks)(?:\/(.+))?)?$/,
-    ) ?? [];
-  if (kind === "worktrees") return { projectId, tab: "Worktrees" };
-  if (kind === "workflow" && !item) return { projectId, tab: "Workflow" };
-  if (!kind) return { projectId };
-  const taskId =
-    kind === "tasks" && item && !item.includes("/")
-      ? taskFromPath(item)
-      : undefined;
-  return taskId ? { projectId, taskId } : {};
+  // The tab Code can have only the worktrees of a task or a pull request.
+  const address = location.hash.replace(
+    /^(#projects\/[^/]+\/code)\/worktrees\/.+$/,
+    "$1",
+  );
+  const [, projectId, tab, task] = address.match(projectAddress) ?? [];
+  const taskId = task ? taskFromPath(task) : undefined;
+  return task && !taskId
+    ? { tab: "overview" }
+    : { projectId, taskId, tab: (tab as ProjectTab) ?? "overview" };
 }
 
-// A project, or one of its tasks, or its tab Workflow.
+// A project, one of its tabs, or a task over that tab.
 export const projectHash = (
   projectId: string,
-  { taskId, workflow }: { taskId?: string; workflow?: boolean } = {},
+  { taskId, tab = "overview" }: { taskId?: string; tab?: ProjectTab } = {},
 ) =>
   "#projects/" +
   projectId +
-  (taskId
-    ? "/tasks/" + encodeURIComponent(taskId)
-    : workflow
-      ? "/workflow"
-      : "");
+  (tab === "overview" ? "" : "/" + tab) +
+  (taskId ? "/tasks/" + encodeURIComponent(taskId) : "");
+
+// A task over the tab on screen, if its project is there.
+export function taskHash(projectId: string, taskId: string) {
+  const here = projectRoute();
+  const tab = here.projectId === projectId ? here.tab : undefined;
+  return projectHash(projectId, { taskId, tab });
+}
 
 const github = "https://github.com/";
 
 // The task or the pull request whose worktrees are on screen, on the page Worktrees or in
-// the tab of a project. Without one, the list has all of them.
+// the tab Code of a project. Without one, the list has all of them.
 export function worktreeRoute(): Omit<WorktreePlace, "projectId"> {
   const [, kind, item] =
     location.hash.match(
-      /^#(?:projects\/[^/]+\/)?worktrees\/(task|pull)\/(.+)$/,
+      /^#(?:projects\/[^/]+\/code\/)?worktrees\/(task|pull)\/(.+)$/,
     ) ?? [];
   if (kind === "task")
     return { taskId: item.includes("/") ? undefined : taskFromPath(item) };
@@ -77,11 +92,15 @@ export function worktreeRoute(): Omit<WorktreePlace, "projectId"> {
     : {};
 }
 
-export const worktreeHash = ({ projectId, taskId, pull }: WorktreePlace) =>
-  (projectId ? projectHash(projectId) + "/" : "#") +
-  "worktrees" +
-  (taskId ? "/task/" + encodeURIComponent(taskId) : "") +
-  (pull ? "/pull/" + pull.slice(github.length).replace("/pull/", "/") : "");
+export function worktreeHash({ projectId, taskId, pull }: WorktreePlace) {
+  const item =
+    (taskId ? "/task/" + encodeURIComponent(taskId) : "") +
+    (pull ? "/pull/" + pull.slice(github.length).replace("/pull/", "/") : "");
+  if (!projectId) return "#worktrees" + item;
+  return (
+    projectHash(projectId, { tab: "code" }) + (item && "/worktrees" + item)
+  );
+}
 
 // A notification names its card here.
 export function openFromHash() {

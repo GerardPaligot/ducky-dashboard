@@ -155,8 +155,9 @@ const projects = proveDemo(async (demo) => {
     .selectOption("ws-1");
   await shot("existing");
   await add.click();
+  await tabs.getByText("Tasks").click();
   await map.getByText("Smooth tab gestures").first().waitFor();
-  await tabs.getByText("Attention").click();
+  await map.getByRole("button", { name: /^Board/ }).click();
   await board.getByText("Smooth tab gestures").waitFor();
   await board.getByText("#8430").waitFor();
   await feedback("Improve autofill on multi-step forms", "8430");
@@ -175,6 +176,7 @@ const projects = proveDemo(async (demo) => {
   await dialog.getByText("Ducky creates it from origin/HEAD").waitFor();
   await add.click();
   await map.getByText("Startup research", { exact: true }).waitFor();
+  await tabs.getByText("Tasks").click();
   await map.getByText("Investigate slow startup on Android 14").waitFor();
   assert.equal(await map.getByText("Profile cold starts").count(), 0);
 
@@ -222,6 +224,7 @@ const projects = proveDemo(async (demo) => {
   await dialog.getByText("It starts no agent and changes no file").waitFor();
   await shot("summary-dark");
   await add.click();
+  await tabs.getByText("Tasks").click();
   await map.getByText("No tasks to display.").waitFor();
   await page.getByText("Demo · Project linked").waitFor();
 
@@ -283,6 +286,7 @@ const projects = proveDemo(async (demo) => {
   await shot("summary-phone-light");
   await wide();
   await add.click();
+  await tabs.getByText("Tasks").click();
   await map.getByText("No tasks to display.").waitFor();
 
   // A project leaves Ducky, and comes back with everything that it had.
@@ -308,7 +312,7 @@ const projects = proveDemo(async (demo) => {
   await shot("returning");
   await add.click();
   await recipes.getByText("recipes", { exact: true }).click();
-  await tabs.getByText("Bots").click();
+  await tabs.getByText("Team").click();
   await map.getByText("Untangler").first().waitFor();
 });
 

@@ -1,5 +1,7 @@
 import { ArrowUpRight, Plus, X } from "lucide-react";
 import { useRef, useState } from "react";
+import { asksOnly, decidesAlone } from "../../shared/asking.ts";
+import { chiefOf } from "../../shared/blocked.ts";
 import { mergerNames, mergingOf } from "../../shared/final.ts";
 import {
   guarded,
@@ -25,6 +27,10 @@ export function WhoMerges({
   const { act, busy, error } = useWorkflowChange();
   const { sourceId } = project;
   const { by } = mergingOf(data.workflows?.merging, sourceId);
+  // The owner already chose who answers, whatever the choice was.
+  const decided = data.workflows?.answering?.some(
+    (a) => a.sourceId === sourceId,
+  );
   const history = data.workflows?.history?.find((h) => h.sourceId === sourceId);
   return (
     <>
@@ -51,9 +57,39 @@ export function WhoMerges({
         {!checked
           ? "Ducky merges nothing without a final check. Choose its bot first."
           : by === "you"
-            ? "After the answer Merge, the task is ready to merge, and you choose Merge. Ducky merges nothing by itself."
-            : "After the answer Merge, Ducky merges the pull request. Choose You to stop this. No merge starts after that, also when the answer was already given."}
+            ? "The Chief of Staff decides if the work is finished. Then the task is ready to merge, and you choose Merge. Ducky merges nothing by itself."
+            : "The Chief of Staff decides if the work is finished, and Ducky merges it. Choose You to stop this. No merge starts after that, also when the answer was already given."}
       </small>
+      {checked && (
+        <small>
+          {decidesAlone} {asksOnly}
+        </small>
+      )}
+      {/* Once, for a project where the Chief of Staff already merges. */}
+      {by === "lead" && !decided && chiefOf(data.bots, sourceId) && (
+        <section className="offer" aria-label="Answers to blocked agents">
+          <p>
+            The Chief of Staff merges here. Let it also answer an agent that is
+            blocked or that failed twice? Without it, that agent waits for you.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <button
+              className="primary"
+              disabled={busy}
+              onClick={() => act({ type: "answering", sourceId, by: "lead" })}
+            >
+              Let it answer too
+            </button>
+            <button
+              className="secondary"
+              disabled={busy}
+              onClick={() => act({ type: "answering", sourceId, by: "you" })}
+            >
+              I answer them
+            </button>
+          </div>
+        </section>
+      )}
       {error && (
         <p role="alert" className="failed">
           {error.message}
@@ -66,7 +102,7 @@ export function WhoMerges({
 }
 
 function History({
-  history: { agreed, last, merge },
+  history: { agreed, alone, last, merge },
 }: {
   history: CheckHistory;
 }) {
@@ -79,6 +115,8 @@ function History({
           : `The last ${last.length} answers`}
       </h4>
       <p>
+        {alone} of {last.length} {alone === 1 ? "was" : "were"} decided without
+        you.{" "}
         {merge
           ? `${merge} ${merge === 1 ? "answer was" : "answers were"} Merge until now. You merged ${agreed} of them without asking for a change.`
           : "No answer was Merge until now."}

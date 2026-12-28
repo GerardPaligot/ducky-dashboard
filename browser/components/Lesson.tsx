@@ -1,11 +1,6 @@
 import { Check, Rocket, Save, Undo2, X } from "lucide-react";
-import { useEffect, useId, useRef, useState, type RefObject } from "react";
-import {
-  acceptedIn,
-  applyProblem,
-  needsDecision,
-  pullsOf,
-} from "../../shared/lessons.ts";
+import { useId, useState } from "react";
+import { acceptedIn, applyProblem, pullsOf } from "../../shared/lessons.ts";
 import {
   ruleTextLimit,
   type Lesson,
@@ -18,74 +13,50 @@ import { ago, projectProblem } from "../lib/work.ts";
 import { PullLink } from "./Results.tsx";
 import { Reason, Status } from "./ui.tsx";
 import { useKeptFocus } from "./useKeptFocus.ts";
-import { useLessonChange, useTexts, type LessonChange } from "./useLessons.ts";
+import { useTexts, type LessonChange } from "./useLessons.ts";
 
 // What an agent proposes after it read the reviews, or why it stopped.
-export function LessonCard({ project }: { project: DuckyProject }) {
-  const { arrived, spot } = useDucky();
-  const card = useRef<HTMLElement>(null);
-  const change = useLessonChange(project.id);
-  const { lesson } = change;
-  const focus = useKeptFocus<HTMLDivElement>(".lesson-place");
-  useEffect(() => {
-    if (!lesson || spot !== lesson.id) return;
-    card.current?.focus({ preventScroll: true });
-    card.current?.scrollIntoView();
-    arrived();
-  }, [spot]);
-  return (
-    <div {...focus}>
-      {/* It takes the focus when the card goes. */}
-      <div className="lesson-place" tabIndex={-1}>
-        {lesson && needsDecision(lesson) && (
-          <Card {...{ card, change, lesson, project }} />
-        )}
-      </div>
-    </div>
-  );
-}
-
-function Card({
-  card,
+export function LessonCard({
   change,
   lesson,
   project,
+  closed,
 }: {
-  card: RefObject<HTMLElement | null>;
   change: LessonChange;
   lesson: Lesson;
   project: DuckyProject;
+  // After the owner dropped it.
+  closed: () => void;
 }) {
-  const { showTab } = useDucky();
+  const { go } = useDucky();
+  const focus = useKeptFocus<HTMLDivElement>(".lesson");
   const { rules, state } = lesson;
   const [tone, status] =
     state.kind === "stopped"
       ? ["waiting", `Stopped ${ago(state.at).replace(/^now$/, "just now")}`]
       : decisionOf(lesson);
+  const drop = () => change.act({ type: "close", id: lesson.id }, closed);
   return (
-    <section
-      className="lesson"
-      aria-label="Rules from the reviews"
-      tabIndex={-1}
-      ref={card}
-    >
-      <h2>
-        Rules from the reviews
-        {rules.length > 0 && <code>{rules.length}</code>}
-        <Status tone={tone}>{status}</Status>
-      </h2>
-      <div className="panel">
-        {state.kind === "stopped" ? (
-          <Stopped
-            {...{ lesson, change }}
-            reason={state.reason}
-            restart={() => showTab("Workflow")}
-          />
-        ) : (
-          <Proposals key={lesson.id} {...{ lesson, change, project }} />
-        )}
+    <div {...focus}>
+      {/* It takes the focus of a button that goes. */}
+      <div className="lesson" tabIndex={-1}>
+        <p className="lesson-state">
+          {rules.length > 0 && counted(rules.length, "rule")}
+          <Status tone={tone}>{status}</Status>
+        </p>
+        <div className="panel">
+          {state.kind === "stopped" ? (
+            <Stopped
+              {...{ change, drop }}
+              reason={state.reason}
+              restart={() => go("Projects", project.id, "workflow")}
+            />
+          ) : (
+            <Proposals key={lesson.id} {...{ lesson, change, drop, project }} />
+          )}
+        </div>
       </div>
-    </section>
+    </div>
   );
 }
 
@@ -104,14 +75,17 @@ export const Failed = ({ failed }: Pick<LessonChange, "failed">) =>
     </p>
   );
 
+// The panel has a cross named "Close", which drops nothing.
+const closeName = "Close the proposals";
+
 function Stopped({
-  lesson,
-  change: { act, busy, failed },
+  change: { busy, failed },
+  drop,
   reason,
   restart,
 }: {
-  lesson: Lesson;
   change: LessonChange;
+  drop: () => void;
   reason: string;
   restart: () => void;
 }) {
@@ -125,7 +99,8 @@ function Stopped({
         <button
           className="secondary"
           aria-disabled={busy}
-          onClick={() => act({ type: "close", id: lesson.id })}
+          aria-label={closeName}
+          onClick={drop}
         >
           <X />
           Close
@@ -142,10 +117,12 @@ function Stopped({
 function Proposals({
   lesson,
   change: { act, busy, failed },
+  drop,
   project,
 }: {
   lesson: Lesson;
   change: LessonChange;
+  drop: () => void;
   project: DuckyProject;
 }) {
   const { data, show } = useDucky();
@@ -205,7 +182,8 @@ function Proposals({
           <button
             className="secondary"
             aria-disabled={busy}
-            onClick={() => act({ type: "close", id })}
+            aria-label={closeName}
+            onClick={drop}
           >
             <X />
             Close
@@ -214,7 +192,8 @@ function Proposals({
         <Reason>{problem}</Reason>
         <small className="muted block">
           <b className="name">Close</b> drops the proposals and applies nothing,
-          and you cannot undo it. The rules that you refused stay refused.
+          and you cannot undo it. The rules that you refused stay refused. The
+          cross only closes this panel.
         </small>
       </div>
     </>

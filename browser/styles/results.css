@@ -193,10 +193,6 @@ a.result-link {
   font-weight: 560;
 }
 
-.project-results summary h2 {
-  display: inline-flex;
-  margin: 0 0 0 4px;
-}
 .project-results .panel {
   padding: 14px 18px;
 }

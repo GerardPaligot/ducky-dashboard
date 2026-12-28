@@ -76,7 +76,7 @@ function useElsewhere(place: WorktreePlace) {
     };
   return {
     result: {
-      name: name + (project && !list ? ", in its tab Worktrees" : ""),
+      name: name + (project && !list ? ", in its tab Code" : ""),
       hash: projectId && !project ? undefined : worktreeHash(from),
       isHere,
     },
@@ -346,7 +346,7 @@ export function WorktreeBoard({
           </p>
           <button
             className="secondary shrink-0"
-            onClick={() => (project ? showTab("Worktrees") : go("Worktrees"))}
+            onClick={() => (project ? showTab("code") : go("Worktrees"))}
           >
             Show all
           </button>
