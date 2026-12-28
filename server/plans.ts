@@ -27,7 +27,7 @@ import { trackerNames, trackerOf } from "../shared/tasks.ts";
 import { launch, type Planning } from "./launch.ts";
 import { type Agents } from "./agents.ts";
 import { findLinked, hiddenIn } from "./linked.ts";
-import { toolNames } from "./messages.ts";
+import { toolNames, uncheckedGitHub } from "./messages.ts";
 import {
   defaultBranch,
   fetchDefault,
@@ -94,8 +94,6 @@ function withHold(plan: Start, next: PlanState): PlanState {
   return until ? { ...next, heldUntil: new Date(until).toISOString() } : next;
 }
 
-const unchecked = (name: string) => wait(`Ducky cannot check ${name}.`);
-
 const failure = (status: number, error: string) => ({
   status,
   body: { error },
@@ -126,6 +124,12 @@ export function createPlanner(
 ) {
   const { git } = services;
   const starts = createStarts({ plans, roadmaps });
+  const unchecked = (name: string) =>
+    wait(
+      name.startsWith("GitHub")
+        ? uncheckedGitHub(services, name)
+        : `Ducky cannot check ${name}.`,
+    );
   // The fetches that did not begin yet. Plans that are ready together share one,
   // and Git refuses two at the same time.
   const queued = new Map<string, ReturnType<typeof fetchDefault>>();
@@ -604,10 +608,14 @@ export function createPlanner(
       if (full) return queue(plan, full);
       if (late) return wait(late);
       if (others) return others;
+      if (services.points.held()) return unchecked("GitHub");
       const error = "error" in body ? body.error : "The start was refused.";
       return status === 502 ? wait(error) : stop(error);
     } catch {
-      return settle(plan) ? undefined : unchecked("everything it needs");
+      if (settle(plan)) return;
+      return unchecked(
+        services.points.held() ? "GitHub" : "everything it needs",
+      );
     } finally {
       release();
     }

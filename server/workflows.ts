@@ -95,7 +95,12 @@ import { type Worktrees } from "./git.ts";
 import { launch, noDefaultBranch, type Planning } from "./launch.ts";
 import { hashOf } from "./leads.ts";
 import { accessTo, hiddenIn, type Access, type Hidden } from "./linked.ts";
-import { notInDucky, toolErrors, uncheckedTools } from "./messages.ts";
+import {
+  notInDucky,
+  toolErrors,
+  uncheckedGitHub,
+  uncheckedTools,
+} from "./messages.ts";
 import { describeAgents, type Catalog } from "./orchestrators/index.ts";
 import { nothingToSend, publish } from "./publish.ts";
 import { Refusal } from "./refusal.ts";
@@ -820,6 +825,8 @@ export type Starting = {
   // The agent that gets a message, instead of a new agent.
   agentId?: string;
   launcher: Launcher;
+  // Absent for a blocked agent, whose start reads nothing from GitHub.
+  readsGitHub?: true;
   // What the task says while it waits.
   hold(note: string): Waiting;
   // Why it must not start now. Read again just before it does.
@@ -864,9 +871,11 @@ export function createWorkflows(
     posts: !!comments,
   });
 
-  // When the default branch last held back the merge of each workflow. That time does not
-  // count as a wait that lasts too long.
+  // When the default branch or the limit of GitHub last held back each workflow. That time
+  // does not count as a wait that lasts too long.
   const heldAt = new Map<string, number>();
+
+  const unchecked = () => uncheckedGitHub(services);
 
   // The launch of each fix of conflicts, in their order.
   const fixesOf = ({ next }: Run) =>
@@ -1448,6 +1457,7 @@ export function createWorkflows(
   ): Promise<Next> {
     const { agentId, launcher, orchestrator, requestId, step } = starting;
     const { begin, hold, off, wasStarted } = starting;
+    const isLimited = () => starting.readsGitHub && services.points.held();
     const message = agentId !== undefined;
     const tool = orchestratorNames[orchestrator];
     if (message ? catalog.errors.length : silent(catalog, orchestrator))
@@ -1524,9 +1534,11 @@ export function createWorkflows(
         };
       // It is missing once an origin was added again.
       if (error === noDefaultBranch) return wait(step, error, true);
+      if (isLimited()) return hold(unchecked());
       return status === 502 ? hold(error) : stop(step, error);
     } catch (error) {
       if (wasStarted()) return wait(step);
+      if (isLimited()) return hold(unchecked());
       return error instanceof Refusal && error.status !== 502
         ? stop(step, error.message)
         : hold("Ducky could not check everything it needs.");
@@ -1587,7 +1599,7 @@ export function createWorkflows(
       );
     };
     const starting: Starting = {
-      ...{ step, requestId, orchestrator },
+      ...{ step, requestId, orchestrator, readsGitHub: true },
       agentId: message ? (code.agentId ?? "") : undefined,
       launcher: approved?.bot && withOwner(run, requestId, approved),
       // Only the switch of the project asks for the owner there.
@@ -1635,8 +1647,9 @@ export function createWorkflows(
           ? 1
           : 0;
 
-  // Which reviewers this commit does not need. Undefined when GitHub has another one now.
-  // Without an answer about every file, all of them review.
+  // Which reviewers this commit does not need. Undefined when GitHub has another one now,
+  // or gives no answer until its limit ends. Without an answer about every file, all of
+  // them review.
   async function findSkipped(
     { projectId, rules = {} }: Run,
     { head, number }: Pull,
@@ -1657,7 +1670,7 @@ export function createWorkflows(
           : [];
       return { commit, reasons: Object.fromEntries(reasons) };
     } catch {
-      return { commit, reasons: {} };
+      return services.points.held() ? undefined : { commit, reasons: {} };
     }
   }
 
@@ -1810,6 +1823,8 @@ export function createWorkflows(
   async function advance(run: Run, catalog: Catalog) {
     const checkedAt = Date.now();
     const facts = await readFacts(run, catalog);
+    // The time until GitHub answers again does not count as a wait that lasts too long.
+    if (services.points.held()) heldAt.set(run.id, checkedAt);
     let { decision, result } = decide(run, facts);
     // Undefined when the workflow goes on as without the Chief of Staff.
     const unblocked = async (decision: Decision) => {
@@ -1874,7 +1889,13 @@ export function createWorkflows(
     const wasHeld = run.state.kind === "waiting" && !!run.state.queue?.account;
     const change = (next: Next, dismissed?: true) =>
       workflows.change(run.id, {
-        state: withTime(ranked(next)),
+        state: withTime(
+          ranked(
+            next.kind === "waiting" && next.note === github
+              ? { ...next, note: unchecked() }
+              : next,
+          ),
+        ),
         // Only once it goes on, because each change makes the pages read again.
         ...(wasHeld &&
           !(next.kind === "waiting" && next.queue?.account) && {
@@ -1976,8 +1997,10 @@ export function createWorkflows(
           ...([{ ...run, pull }, last!, project] as const),
           ...([facts.final!, facts.branch!, catalog, checkedAt] as const),
         );
-        if (ended !== "merged")
+        if (ended !== "merged") {
+          if (services.points.held()) return change(wait("final", github));
           return "asks" in ended ? ask(ended.asks) : change(ended.wait);
+        }
         const now = workflows.run(run.id)!;
         const event = mergeOf(now, last!.head);
         return event && settleMerged(now, event);
@@ -2002,7 +2025,9 @@ export function createWorkflows(
               return change(
                 wait(
                   "review",
-                  "The pull request changed. Ducky checks it again.",
+                  services.points.held()
+                    ? github
+                    : "The pull request changed. Ducky checks it again.",
                 ),
               );
             // Before the first start, so that a crash cannot change the answer.

@@ -555,6 +555,15 @@ test("A look that nobody can confirm is not started again", async (t) => {
   assert.equal((await l.at())[0], "asks");
 });
 
+test("The limit of GitHub does not hide why a look cannot start", async (t) => {
+  const l = await planned(t);
+  l.stops();
+  l.w.state.accounts = false;
+  l.w.limited(55, "core");
+  await l.look();
+  assert.doesNotMatch((await l.at())[2]!, /GitHub/);
+});
+
 test("A look that cannot start asks the owner", async (t) => {
   const l = await planned(t);
   l.stops();

@@ -917,3 +917,38 @@ test("The owner decides when nobody can take the work back", async (t) => {
   assert.equal(await w.at(), "ready");
   assert.match(await lastState(w), /^asks: Ducky could not send the work back/);
 });
+
+test("A limit of GitHub makes the merge wait, for as long as it lasts", async (t) => {
+  const w = await checking(t);
+  await answer(w, merge);
+  const back = w.limited(55);
+  await w.observe();
+  assert.equal(await w.at(), "waiting final");
+  assert.match(
+    await noteOf(w),
+    /^Ducky waits for GitHub, .* until \d\d:\d\d\. It goes on by itself\.$/,
+  );
+  assert.deepEqual(w.state.merges, []);
+  back();
+  await w.observe();
+  await w.observe();
+  assert.equal(w.state.merges.length, 1);
+  assert.equal(await lastState(w), "merged");
+});
+
+test("The time of a limit of GitHub does not count as a wait for CI", async (t) => {
+  const w = await written(t, { pull: { ci: "pending" } });
+  await w.observe();
+  assert.equal(await w.at(), "waiting final");
+  // CI has a day to end.
+  w.pass(23.5 * 60);
+  const back = w.limited(58);
+  await w.observe();
+  assert.match(await noteOf(w), /^Ducky waits for GitHub/);
+  back();
+  await w.observe();
+  assert.equal(await w.at(), "waiting final");
+  w.pull({ ci: "passed" });
+  await w.observe();
+  assert.equal(checkers(w).length, 1);
+});

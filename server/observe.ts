@@ -26,6 +26,8 @@ export async function observe(ducky: Context) {
     workflows,
   } = ducky;
   backups.keepDaily();
+  const points = services.points.hourly();
+  if (points) services.failures?.note("GitHub · " + points);
   // In the background, because nothing waits for it.
   void images
     .clean()
@@ -87,8 +89,9 @@ export async function observe(ducky: Context) {
   } catch {
     process.stderr.write("Ducky could not note the merged tasks.\n");
   }
-  // In the background, because it can read GitHub.
-  void resultEngine.follow(data);
+  // In the background, because it can read GitHub. The last points of the hour are for work
+  // that somebody waits for.
+  if (services.points.level() !== "reserve") void resultEngine.follow(data);
   const update = services.updates?.lastRun();
   // This version may not stay. What is new now still is when the update ended.
   if (update?.active && update.step === "restart") return;

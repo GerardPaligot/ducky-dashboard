@@ -653,3 +653,21 @@ test("The owner sees before the approval that an agent works on a pull request o
   assert.equal(answer.status, 409, JSON.stringify(answer.body));
   assert.deepEqual(await l.problems([step(1)]), ["step-1: " + works]);
 });
+
+test("A limit of GitHub makes a planned agent wait and say so, then it starts", async (t) => {
+  const w = await world(t);
+  const planned = await w.plan(before);
+  const answers = answering(w, () => ({
+    ...{ prs: [], errors: { github: "The limit of GitHub is reached." } },
+  }));
+  const back = w.limited(40);
+  w.end(before);
+  await w.observe();
+  const state = await stateOf(w, planned);
+  assert(state?.kind === "waiting", state?.kind);
+  assert.match(state.note!, /^Ducky waits for GitHub, .* It goes on by itself/);
+  back();
+  answers();
+  await w.observe();
+  assert.deepEqual(ids(w), [planned.requestId]);
+});

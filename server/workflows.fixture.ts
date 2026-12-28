@@ -33,6 +33,7 @@ import { type Message } from "./push.ts";
 import { memory } from "./repositories.fixture.ts";
 import { createDucky } from "./server.ts";
 import { type Services } from "./services.ts";
+import { type Pool } from "./sources/points.ts";
 
 export const uuid = (n: number) =>
   `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -514,6 +515,25 @@ export async function world(
     // What a restart then uses.
     services,
     pass: (minutes: number) => t.mock.timers.tick(minutes * minute),
+    // GitHub refuses every request for so long, or with `core` only the changed files.
+    limited(minutes: number, pool: Pool = "graphql") {
+      const until = Date.now() + minutes * minute;
+      const refuse = (down: boolean) => {
+        if (pool === "graphql") state.githubDown = down;
+        else
+          state.readingFiles = down
+            ? () => Promise.reject(Error("private"))
+            : undefined;
+      };
+      refuse(true);
+      const { limits } = services.points;
+      limits.set(pool, { until, ends: until, wait: minute });
+      t.after(() => limits.clear());
+      return () => {
+        w.pass(minutes);
+        refuse(false);
+      };
+    },
     observe: () => ducky.observe(),
     noted: () => ducky.noted(),
     read: () => ducky.read(),

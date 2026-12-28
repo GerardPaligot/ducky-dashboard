@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { z } from "zod";
+import { graphql } from "./github.ts";
 import { readHealth } from "./health.ts";
 import { type Read } from "./run.ts";
 
@@ -48,21 +49,19 @@ const answer = z.object({
   }),
 });
 
-const query = `query($owner: String!, $name: String!) {
-  repository(owner: $owner, name: $name) {
-    object(expression: "refs/heads/main") {
-      ... on Commit {
-        history(first: 100) {
-          nodes {
-            oid
-            committedDate
-            messageHeadline
-            parents(first: 1) { nodes { oid } }
-            statusCheckRollup { state }
-            associatedPullRequests(first: 1) { nodes { title url mergedAt } }
-            services: file(path: "deploy/mac-services.mjs") { oid }
-            gateway: file(path: "deploy/gateway") { oid }
-          }
+const fields = `repository(owner: $owner, name: $name) {
+  object(expression: "refs/heads/main") {
+    ... on Commit {
+      history(first: 100) {
+        nodes {
+          oid
+          committedDate
+          messageHeadline
+          parents(first: 1) { nodes { oid } }
+          statusCheckRollup { state }
+          associatedPullRequests(first: 1) { nodes { title url mergedAt } }
+          services: file(path: "deploy/mac-services.mjs") { oid }
+          gateway: file(path: "deploy/gateway") { oid }
         }
       }
     }
@@ -80,12 +79,8 @@ const results: Record<string, "passed" | "failed" | "pending"> = {
 // The states of main, newest first. The commits of a merged branch are left out,
 // because their own CI says nothing about main.
 export async function readMain(read: Read) {
-  const [owner, name] = ownRepository.split("/");
   const { nodes } = answer.parse(
-    await read("gh", [
-      ...["api", "graphql", "-f", "owner=" + owner, "-f", "name=" + name],
-      ...["-f", "query=" + query],
-    ]),
+    await graphql(read, ownRepository, fields, "Updates"),
   ).data.repository.object.history;
   const known = new Map(nodes.map((node) => [node.oid, node]));
   const main: {

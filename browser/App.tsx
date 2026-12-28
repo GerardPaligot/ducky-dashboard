@@ -5,6 +5,7 @@ import { healthItem, redOf } from "../shared/health.ts";
 import { needsDecision } from "../shared/lessons.ts";
 import { Age } from "./components/Age.tsx";
 import { CleanUpOffer } from "./components/CleanUpOffer.tsx";
+import { GithubNotice } from "./components/GithubUse.tsx";
 import { Header } from "./components/Header.tsx";
 import { LatestUpdates } from "./components/LatestUpdates.tsx";
 import { ProjectChats } from "./components/ProjectChat.tsx";
@@ -17,6 +18,7 @@ import { useAway } from "./lib/away.ts";
 import { isHeld } from "./lib/client.ts";
 import { demoMode, Refused, remote, Unreachable } from "./lib/connection.ts";
 import { DuckyContext, type Ducky } from "./lib/ducky.ts";
+import { againAt } from "./lib/github.ts";
 import { sources } from "./lib/labels.ts";
 import {
   openFromHash,
@@ -267,6 +269,11 @@ export function App() {
               live.isFetching || detail.isFetching || worktrees.checking
             }
             refresh={() => {
+              // The server also sends nothing to GitHub before.
+              if (data.github?.level === "reached")
+                notice.notify(
+                  "The limit of GitHub is reached. " + againAt(data.github),
+                );
               void refresh(true);
               void worktrees.refresh();
             }}
@@ -300,6 +307,7 @@ export function App() {
                 <button onClick={() => live.refetch()}>Retry</button>
               </div>
             )}
+            {live.data && <GithubNotice use={data.github} />}
             {live.data && <Age readAt={snapshots.oldest} />}
             {errors.length > 0 && (
               <details className="warning">

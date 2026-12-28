@@ -26,3 +26,28 @@ test("A command that prints nothing succeeds, and one that fails keeps its reaso
   });
   await assert.rejects(says("echo 'not JSON'"));
 });
+
+test("What GitHub says of its limit is heard with an answer and with a refusal", async (t) => {
+  const bin = folder("bin");
+  const path = process.env.PATH;
+  t.after(() => (process.env.PATH = path));
+  process.env.PATH = bin;
+  const heard: (string | undefined)[] = [];
+  const says = (script: string, args = ["api", "graphql"]) => {
+    writeFileSync(join(bin, "gh"), "#!/bin/sh\n" + script, { mode: 0o755 });
+    return run("gh", args, (headers) =>
+      heard.push(headers.get("x-ratelimit-remaining")),
+    );
+  };
+  const head = (left: number) =>
+    `printf 'HTTP/2.0 200 OK\\r\\nX-Ratelimit-Remaining: ${left}\\r\\n\\r\\n'\n`;
+  assert.deepEqual(await says(head(12) + `echo '{"data":7}'`), { data: 7 });
+  await assert.rejects(
+    says(head(0) + `echo '{"errors":[]}'; echo "API rate limit" >&2; exit 1`),
+    { stderr: "API rate limit\n", stdout: '{"errors":[]}' },
+  );
+  assert.deepEqual(heard, ["12", "0"]);
+  // Only this command can show them.
+  assert.equal(await says(`[ "$*" = "pr list" ]`, ["pr", "list"]), "");
+  assert.equal(await says(`[ "$3" = "--include" ]`), "");
+});

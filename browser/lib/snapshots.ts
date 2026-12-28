@@ -72,6 +72,13 @@ type Read = { data?: Snapshot; dataUpdatedAt: number };
 const readTime = ({ data, dataUpdatedAt }: Read) =>
   dataUpdatedAt - (data?.refresh?.age ?? 0);
 
+// A project where nothing happened can have older pull requests.
+const oldestTime = (read: Read) =>
+  Math.min(
+    readTime(read),
+    read.data?.pullsReadAt ? Date.parse(read.data.pullsReadAt) : Infinity,
+  );
+
 // The owner asked for a new refresh.
 let now = false;
 
@@ -246,7 +253,7 @@ export function useSnapshots(projectId?: string, taskId?: string) {
     // When the oldest part of the page on screen was read.
     oldest:
       project && detail.data
-        ? Math.min(readTime(live), readTime(detail))
+        ? Math.min(readTime(live), oldestTime(detail))
         : readTime(live),
     // What the page on screen shows: a project with the pull requests of its
     // open task, or the overview.

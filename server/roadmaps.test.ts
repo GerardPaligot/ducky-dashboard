@@ -711,3 +711,19 @@ test("A step that has waited longer for a place goes before a planned agent", as
   const other = (await l.approved())!.steps.find((s) => s.launchId !== first)!;
   assert.deepEqual(l.started(), [first, other.launchId]);
 });
+
+test("A limit of GitHub makes a plan wait and say so, then it goes on", async (t) => {
+  const l = await leadWorld(t);
+  await l.run([step(1), step(2, { after: after("step-1") })]);
+  await l.write(1);
+  l.merge(await l.openPull(1));
+  const back = l.w.limited(40);
+  await l.look();
+  assert.equal(await l.states(), "1 working, 2 waiting");
+  assert.match((await noteOf(l, 1))!, /^Ducky waits for GitHub/);
+  back();
+  await l.look();
+  await l.look();
+  assert.equal(await l.states(), "1 done, 2 working");
+  assert.equal(await newsOf(l, "roadmap-attention"), 0);
+});

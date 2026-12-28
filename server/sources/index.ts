@@ -52,15 +52,9 @@ import { createBranches } from "./branches.ts";
 import { atMost, byKey, cached, quietly, type Late } from "./cache.ts";
 import { createFindings, readThreads } from "./findings.ts";
 import {
-  github,
   matchesRepo,
-  prFields,
-  pullRequest,
   readCommenter as commenterOf,
-  readDetails,
   repository,
-  resolvePRs,
-  toPR,
   validRepository,
   wrote,
 } from "./github.ts";
@@ -80,7 +74,10 @@ import { readMerged, readMergedTimes } from "./merged.ts";
 import { createMerges } from "./merges.ts";
 import { createOutcomes } from "./outcomes.ts";
 import { issues, summary } from "./play-console.ts";
+import { createPace } from "./pace.ts";
+import { createPoints } from "./points.ts";
 import { explain, type FailureLog, type Service } from "./problems.ts";
+import { createPulls, type Marks } from "./pulls.ts";
 import { type Read } from "./run.ts";
 
 export type AgentHints = {
@@ -130,7 +127,9 @@ export function createSources(
   read: Read,
   git: Pick<Git, "originUrl">,
   log?: FailureLog,
+  points = createPoints(),
 ) {
+  const pace = createPace(points);
   const reading = new Set<Promise<unknown>>();
   let landed = false;
   // An answer can also be wrong without a command that fails.
@@ -194,22 +193,70 @@ export function createSources(
         issueRepository(id) === repository.toLowerCase() && !known.has(id),
     );
   }
+  const pulls = createPulls(read);
+  // What the last answer about a repository said of its other lists, and when each part
+  // changed.
+  const marks = new Map<
+    string,
+    { last: Marks; issuesAt: number; branchAt: number }
+  >();
+  const marksOf = (repository: string) => marks.get(repository.toLowerCase());
+  // Reads the other lists only when they changed, and at once.
+  function mark(repository: string, last: Marks) {
+    const before = marksOf(repository);
+    const now = Date.now();
+    const issues = before && before.last.issues !== last.issues;
+    const branch = before && before.last.branch !== last.branch;
+    marks.set(repository.toLowerCase(), {
+      last,
+      issuesAt: issues ? now : (before?.issuesAt ?? 0),
+      branchAt: branch ? now : (before?.branchAt ?? 0),
+    });
+    if (issues && issueLists.readAt(repository))
+      issueLists(repository, quietly).catch(() => {});
+    if (branch) health.refreshHealth(repository);
+  }
+  const openPulls = byKey(
+    watched("GitHub", "pulls", async (repository: string) => {
+      const { pulls: found, marks: last } = await pulls.readOpen(repository);
+      mark(repository, last);
+      return found;
+    }),
+    60,
+    // Another call reads the other pages, and whether a base branch is left over.
+    (found) =>
+      found.some(({ pr }) => pr.unresolved === undefined || !pr.mergeState),
+    undefined,
+    (repository, _, readAt) => pace.rest(repository, readAt, "pulls"),
+  );
   const issueLists = byKey(
-    watched("GitHub", "issues", (repository) => listIssues(read, repository)),
+    watched("GitHub", "issues", (repository) =>
+      listIssues(read, repository, marksOf(repository)?.last.openIssues),
+    ),
     ({ rows }) =>
       rows.some((row) =>
         stillOpen(issueReferences(row.url)[0], row.state === "CLOSED"),
       )
         ? answersSoon
         : 60,
-  );
-  const personalPRs = byKey(
-    watched("GitHub", "pulls", async (repository) =>
-      resolvePRs(await github(read, repository)),
-    ),
-    60,
-    // The details come from another call.
-    (prs) => prs.some((pr) => pr.unresolved === undefined),
+    undefined,
+    undefined,
+    // GitHub does not say that every link between two issues changed, so some minutes are
+    // the longest wait, and none while the owner looks at them.
+    (repository, { rows }, readAt) =>
+      rows.some((row) =>
+        stillOpen(issueReferences(row.url)[0], row.state === "CLOSED"),
+      )
+        ? 0
+        : pace.rest(
+            repository,
+            readAt,
+            "page",
+            pace.isOpen(repository) ||
+              readAt < (marksOf(repository)?.issuesAt ?? 0)
+              ? 0
+              : 300,
+          ),
   );
   // Apart from the lists, so one that fails is read again without them. Every
   // refresh asks for all of them, so the limit must hold those of several lists.
@@ -241,15 +288,28 @@ export function createSources(
     undefined,
     1024,
   );
-  const branches = createBranches(read);
+  const branches = createBranches(read, pace);
   const findings = createFindings(
     watched("GitHub", "findings", (repository: string, number: number) =>
       readThreads(read, repository, number),
     ),
+    pace,
   );
   const health = createHealth(
     read,
     watched("GitHub", "health", healthReader(read)),
+    (repository, reading, readAt) =>
+      pace.rest(
+        repository,
+        readAt,
+        "page",
+        // A branch that passed stays so until GitHub says that something changed.
+        reading?.health.state.kind === "passed" &&
+          marksOf(repository) &&
+          readAt >= marksOf(repository)!.branchAt
+          ? 600
+          : 0,
+      ),
   );
   const merges = createMerges(read);
   const readMergedFiles = byKey(
@@ -258,7 +318,7 @@ export function createSources(
     ),
     300,
   );
-  const readOutcomes = createOutcomes(read);
+  const readOutcomes = createOutcomes(read, pace);
   let inFlight = 0;
   // The key holds what linkedTask needs. No part can contain a space.
   const linked = byKey(
@@ -283,6 +343,11 @@ export function createSources(
         : 300,
     undefined,
     1024,
+    (key, found, readAt) =>
+      key.includes(" ") ||
+      (found && stillOpen(found.task.id, found.task.completed))
+        ? 0
+        : pace.rest(issueRepository(key)!, readAt),
   );
   const crashes = cached(
     watched("Play Console", "crashes", () => issues(read, "crash")),
@@ -382,7 +447,7 @@ export function createSources(
           tracker === "github" || !asana
             ? id
             : [id, asana.workspaceId, asana.repository ?? ""].join(" ");
-        if (linked.due(key) && available-- <= 0)
+        if (linked.due(key, older) && available-- <= 0)
           return older ? linked.peek(key) : undefined;
         return linked(
           key,
@@ -445,35 +510,15 @@ export function createSources(
     number: number,
   ): Promise<PR | undefined> {
     if (!validRepository(repository)) return;
-    const row = pullRequest
-      .extend({ state: z.string() })
-      .parse(
-        await read("gh", [
-          "pr",
-          "view",
-          String(number),
-          "--repo",
-          repository,
-          "--json",
-          prFields + ",state,body",
-        ]),
-      );
-    if (
-      row.state === "OPEN" &&
-      row.number === number &&
-      matchesRepo(row, repository)
-    )
-      return toPR(
-        read,
-        repository,
-        row,
-        false,
-        wrote(
-          row.author?.login,
-          row.author ? await me().catch(() => undefined) : undefined,
-        ),
-        () => readDetails(read, repository, [row]),
-      );
+    const found = await pulls.readOne(repository, number);
+    if (!found) return;
+    return {
+      ...found.pr,
+      mine: wrote(
+        found.author,
+        found.author ? await me().catch(() => undefined) : undefined,
+      ),
+    };
   }
   const stateOf = async (repository: string, number: number, late?: Late) =>
     (await readOutcomes(repository, [number], late).get(number)!).at(0)?.state;
@@ -485,6 +530,7 @@ export function createSources(
     60,
     undefined,
     1024,
+    (key, _, readAt) => pace.rest(key.split("#", 1)[0], readAt, "pulls"),
   );
   // A pull request of an agent that no list holds, if it is open. One that ended is
   // asked for again after some minutes, because it can open again.
@@ -574,7 +620,11 @@ export function createSources(
     });
     const lists = await Promise.all(
       distinct(followed ? [followed, ...linked] : linked).map((repository) =>
-        personalPRs(repository, lateIn(errors, "github", repository)).catch(
+        openPulls(repository, lateIn(errors, "github", repository)).then(
+          (found) =>
+            found
+              .filter((p) => p.authored || p.pr.reviewRequestedFromMe)
+              .map(({ pr, authored }) => ({ ...pr, mine: authored })),
           (error: unknown) => {
             errors.github ??= explain("GitHub", error, { what: repository });
             return [];
@@ -889,12 +939,6 @@ export function createSources(
     };
   }
 
-  const teamPrs = byKey(
-    watched("GitHub", "team pulls", (repository) =>
-      github(read, repository, true),
-    ),
-    60,
-  );
   // Every linked project is read at once, so they share this limit.
   const treeRead = atMost(8, read);
   const loadTree = watched("Asana", "project", async (key: string) => {
@@ -935,8 +979,7 @@ export function createSources(
   function settleMerge(url: string, closes: { id: string; open: boolean }[]) {
     const repository = repositoryOf(url)!;
     merged.add(url.toLowerCase());
-    personalPRs.forget(repository);
-    teamPrs.forget(repository);
+    openPulls.forget(repository);
     issueLists.forget(repository);
     readOutcomes.forget(repository);
     health.forgetHealth(repository);
@@ -990,8 +1033,12 @@ export function createSources(
         return undefined;
       }),
       valid
-        ? teamPrs(repository, late("github")).then(
-            notMerged,
+        ? openPulls(repository, late("github")).then(
+            (found) =>
+              found.filter(
+                ({ pr }) =>
+                  matchesRepo(pr, repository) && notMerged([pr]).length,
+              ),
             (error: unknown) => {
               errors.github = explain("GitHub", error, { what: repository });
               return [];
@@ -1023,7 +1070,10 @@ export function createSources(
     const all = found.map((task) =>
       unlisted.includes(task.id) ? { ...task, linkedOnly: undefined } : task,
     );
-    const tasks = await withoutClosedPRs(all, prs);
+    const tasks = await withoutClosedPRs(
+      all,
+      prs.map(({ pr }) => pr),
+    );
     if (list?.partial)
       errors[taskPlace] ??=
         source.tracker === "asana" ? missingPart : limited(repository);
@@ -1031,16 +1081,15 @@ export function createSources(
     const urls = new Set(tasks.flatMap((t) => t.prUrls ?? []));
     const numbers = new Set(hints?.prNumbers);
     const chosen = prs.filter(
-      (pr) =>
+      ({ pr }) =>
         // The project is the repository.
         source.tracker === "github" ||
         numbers.has(pr.number) ||
-        (pr.branch && hints?.branches.includes(pr.branch)) ||
+        (!pr.isCrossRepository && hints?.branches.includes(pr.branch)) ||
         urls.has(pr.url.toLowerCase()) ||
         pr.taskIds.some((id) => taskIds.has(id)),
     );
-    const authors = new Map(chosen.map((pr) => [pr.url, pr.author]));
-    const login = chosen.some((pr) => pr.author)
+    const login = chosen.some(({ author }) => author)
       ? await me(late("githubAccount")).catch((error: unknown) => {
           errors.githubAccount =
             "Ducky cannot tell which pull requests are yours. " +
@@ -1050,9 +1099,11 @@ export function createSources(
       : undefined;
     return {
       tasks,
-      prs: (await resolvePRs(chosen)).map((pr) => ({
+      prs: chosen.map(({ pr, author }) => ({
         ...pr,
-        mine: wrote(authors.get(pr.url), login),
+        // The list of a project says it only in the overview.
+        reviewRequestedFromMe: false,
+        mine: wrote(author, login),
       })),
       errors,
     };
@@ -1073,6 +1124,10 @@ export function createSources(
     forgetTasks,
     getAsanaProject,
     ...merges,
+    pace,
+    points,
+    // When the list of a repository was read. Without a read.
+    pullsReadAt: (repository: string) => openPulls.readAt(repository),
     readCommenter: (repository: string) => commenterOf(read, repository),
     readAssignedPR,
     readHealth: health.readHealth,

@@ -3,14 +3,17 @@ import { byKey, quietly, type Late } from "./cache.ts";
 import {
   readBranch as fetchBranch,
   readPublished as fetchPublished,
-  pullRequest,
   validRepository,
   type Branch,
   type Push,
 } from "./github.ts";
+import { type Pace } from "./pace.ts";
 import { type Read } from "./run.ts";
 
-export function createBranches(read: Read) {
+export function createBranches(
+  read: Read,
+  pace: Pick<Pace, "rest"> = { rest: () => 0 },
+) {
   // Neither part can contain a space.
   const branches = byKey(
     (key) => {
@@ -20,13 +23,14 @@ export function createBranches(read: Read) {
     60,
     undefined,
     1024,
+    (key, _, readAt) => pace.rest(key.split(" ", 1)[0], readAt, "step"),
   );
   const branchLists = byKey(
     async (key) => {
       // Neither part can contain a colon.
       const [repository, branch] = key.split(":");
       const rows = z
-        .array(pullRequest.pick({ url: true, isCrossRepository: true }))
+        .array(z.object({ url: z.string(), isCrossRepository: z.boolean() }))
         .parse(
           await read("gh", [
             "pr",
@@ -48,6 +52,7 @@ export function createBranches(read: Read) {
     300,
     undefined,
     1024,
+    (key, _, readAt) => pace.rest(key.split(":", 1)[0], readAt, "step"),
   );
   // The URLs of the open pull requests from a branch, whoever opened them.
   const readBranchPRs = async (
