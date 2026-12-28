@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { longLived } from "../../shared/links.ts";
 import { type CI, type PR } from "../../shared/schema/pulls.ts";
+import { gathered } from "./cache.ts";
 import {
   graphql,
   matchesRepo,
@@ -164,8 +165,9 @@ const openAnswer = z.object({
 const search = (repository: string, who: string) =>
   `search(type: ISSUE, first: 100, query: ${JSON.stringify(`repo:${repository} is:pr is:open ${who}:@me`)}) { nodes { ... on PullRequest { number } } }`;
 
-// Enough for most repositories in one request.
-const firstPage = 25;
+// Enough for most repositories in one request. GitHub often ends one with 50 by an error,
+// after 10 seconds.
+const perPage = 25;
 
 // A project shows no more open pull requests than this.
 const most = 50;
@@ -496,8 +498,8 @@ export function createPulls(read: Read) {
     const known = sizes.get(name);
     const size =
       known === undefined
-        ? firstPage
-        : Math.min(Math.ceil((known + 3) / 5) * 5, most);
+        ? perPage
+        : Math.min(Math.ceil((known + 3) / 5) * 5, perPage);
     const {
       requested,
       authored,
@@ -517,11 +519,12 @@ export function createPulls(read: Read) {
         "Pulls",
       ),
     ).data;
-    const { totalCount, nodes, pageInfo } = about.pullRequests;
+    const { totalCount, nodes } = about.pullRequests;
     sizes.set(name, totalCount);
     const rows = [...nodes];
-    if (pageInfo.hasNextPage && rows.length < most) {
-      const rest = z
+    let { pageInfo } = about.pullRequests;
+    while (pageInfo.hasNextPage && rows.length < most) {
+      const next = z
         .object({
           data: z.object({ repository: z.object({ pullRequests: list }) }),
         })
@@ -529,11 +532,12 @@ export function createPulls(read: Read) {
           await graphql(
             read,
             repository,
-            `repository(owner: $owner, name: $name) { ${listFields(most - rows.length, pageInfo.endCursor)} }`,
+            `repository(owner: $owner, name: $name) { ${listFields(Math.min(perPage, most - rows.length), pageInfo.endCursor)} }`,
             "Pulls",
           ),
         ).data.repository.pullRequests;
-      rows.push(...rest.nodes);
+      rows.push(...next.nodes);
+      pageInfo = next.pageInfo;
     }
     const fromMe = new Set(requested.nodes.map((r) => r.number));
     const missing =
@@ -567,44 +571,19 @@ export function createPulls(read: Read) {
     };
   }
 
-  // The ones that are wanted together share a request.
-  type Wanted = {
-    number: number;
-    resolve(found: Promise<Open | undefined>): void;
-  };
-  const queues = new Map<string, Wanted[]>();
-  function flush(repository: string) {
-    const queue = queues.get(repository)!;
-    queues.delete(repository);
-    const wanted = [...new Set(queue.map(({ number }) => number))];
-    const answer = readRows(repository, wanted).then(async (rows) => {
-      const found = rows.filter((r) => !!r);
-      const open = found.filter(
-        (r) => r.state === "OPEN" && matchesRepo(r, repository),
-      );
-      const prs = await complete(repository, open);
-      return { known: new Set(found.map((r) => r.number)), prs };
-    });
-    for (const { number, resolve } of queue)
-      resolve(
-        answer.then(({ known, prs }) => {
-          if (!known.has(number))
-            throw Error("GitHub has no such pull request");
-          return prs.find(({ pr }) => pr.number === number);
-        }),
-      );
-  }
-  return {
-    readOpen,
-    // Undefined when it is not open.
-    readOne: (repository: string, number: number) =>
-      new Promise<Open | undefined>((resolve) => {
-        const queue = queues.get(repository);
-        if (queue) queue.push({ number, resolve });
-        else {
-          queues.set(repository, [{ number, resolve }]);
-          queueMicrotask(() => flush(repository));
-        }
-      }),
-  };
+  // Undefined when it is not open. The ones that are wanted together share a request.
+  const readOne = gathered(async (repository: string, wanted: number[]) => {
+    const rows = await readRows(repository, [...new Set(wanted)]);
+    const found = rows.filter((r) => !!r);
+    const prs = await complete(
+      repository,
+      found.filter((r) => r.state === "OPEN" && matchesRepo(r, repository)),
+    );
+    return (number) => {
+      if (!found.some((r) => r.number === number))
+        throw Error("GitHub has no such pull request");
+      return prs.find(({ pr }) => pr.number === number);
+    };
+  });
+  return { readOpen, readOne };
 }

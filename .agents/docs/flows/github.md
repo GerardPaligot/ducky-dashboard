@@ -4,9 +4,9 @@ GitHub gives the account of the owner 5,000 points for each hour. Ducky, the age
 
 ## Fewer questions
 
-1. `server/sources/pulls.ts` asks for the open pull requests of a repository in one query, `Pulls`, with their checks, threads and reviews. It is one request, whatever the number of pull requests up to 25, and its points depend on the size of the page. A repository with more pull requests than a page has a second query for those of the owner.
-2. The same answer has `marks`: the latest change of an issue, and the latest commit of the default branch with its checks. `mark` in `server/sources/index.ts` compares them with the last ones. The issues and the health of the branch are read again only when their mark changed, or after 5 and 10 minutes.
-3. Reads of single pull requests in the same moment go in one query, and so do the outcomes.
+1. `server/sources/pulls.ts` asks for the open pull requests of a repository in one query, `Pulls`, with their checks, threads and reviews. It is one request, whatever the number of pull requests up to 25, and its points depend on the size of the page. A repository with more has a second page, up to 50 pull requests in all, because GitHub often ends a query for 50 with an error. Only beyond 50 does a `Pull` query add those that the owner opened or must review.
+2. The same answer has `marks`: the latest change of an issue, and the latest commit of the default branch with its checks. `mark` in `server/sources/index.ts` compares them with the last ones. The issues are read again only when their mark changed, or after 5 minutes. The same is true for the health of a branch that passed, after 10 minutes. Any other branch is read every 2 minutes. [The pace](#what-waits) can make each of these longer.
+3. Reads of single pull requests in the same moment go in one query, and so do the outcomes. `gathered` in `server/sources/cache.ts` does it for both.
 4. `guard` in `server/sources/problems.ts` gives two callers that ask the same within a second one answer. A write ends this, because what was asked before it is wrong after it.
 
 Every query asks for `rateLimit { cost }` and has a name. A query without a name counts with the name of its command.
@@ -26,16 +26,16 @@ Every query asks for `rateLimit { cost }` and has a name. A query without a name
 `server/sources/pace.ts` says how long an older answer is enough, by the level and by what the project needs. The caches ask it as `rest`, and only for a caller with `late`. So an action, a step or a merge never gets an older answer because of the points.
 
 - `follow` gets the projects where an agent works, and those where a step waits for GitHub (`waitingForGitHub` in `server/snapshots.ts`), at each overview. A project keeps its pace for 5 minutes after its last agent.
-- `opened` is for the page of a project, and `clicked` for **Refresh**.
-- With `needed`, a project where a step waits is read as often as ever, on each level. Only the list of pull requests has it. The steps read the rest themselves, without `late`.
+- `opened` is for the page of a project, and `clicked` for **Refresh**. A click also ends the 5 and 10 minutes above.
+- With `needed`, a project where a step waits is read as often as ever, on each level. These reads have it: the list of pull requests, the single pull requests of agents, the outcomes, the branches and the findings. They go on below 500 points in such a project. The steps read the rest themselves, without `late`.
 
-In reserve, the lessons and the results are not read either.
+In reserve, the weekly lessons and the results are not read either, and the page shows the last updates of Ducky that it knows.
 
 ## The limit
 
 1. A refused request gives the end: `retry-after`, or the reset in the headers of a count without points. Without them, Ducky takes the end of a known count that is empty, then asks `rate_limit`, which is free. Only if all of these are missing does it wait one minute, then two, up to 15. The limit for too many requests at once does not use the hour.
 2. The limit for the points holds every `gh` command. The one of the other interface holds only its own.
-3. `uncheckedGitHub` in `server/messages.ts` is the note of a workflow, a plan, a lead's step or a final check that waits. While `points.held()` is set, a failed read never stops one. `heldAt` keeps this time out of the day that a final check waits for CI.
+3. `uncheckedGitHub` in `server/messages.ts` is the note of a workflow, a plan, a lead's step or a final check that waits. While `points.held()` gives a limit, of any interface, a failed read never stops one. `heldAt` keeps this time out of the day that a final check waits for CI.
 
 ## Tests
 

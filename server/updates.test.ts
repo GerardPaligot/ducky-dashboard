@@ -21,6 +21,7 @@ import { createDucky } from "./server.ts";
 import { type Services } from "./services.ts";
 import { branch, refused, sha } from "./sources/health.fixture.ts";
 import { readMain } from "./sources/main.ts";
+import { type Level } from "./sources/points.ts";
 import { backUp, releaseCopy } from "./storage/backups.ts";
 import { gitId, lockReleases, writeProgress } from "./storage/release.ts";
 import { openUpdates, startJob } from "./updates.ts";
@@ -51,12 +52,14 @@ async function world(t: TestContext, launch?: () => Promise<unknown>) {
   let main: Commit[] | undefined = [];
   const started: string[][] = [];
   let refuse = false;
+  let level: Level = "normal";
   // What GitHub says about the checks of these commits.
   let g: ReturnType<typeof branch> | undefined;
   const options = {
     folder: home,
     app,
     dbPath,
+    points: { level: () => level },
     readMain: () =>
       readMain(async (command, args) => {
         if (!main) throw Error("secret");
@@ -117,6 +120,7 @@ async function world(t: TestContext, launch?: () => Promise<unknown>) {
     publish: (...commits: Commit[]) => (main = commits),
     checks: (commits: Parameters<typeof branch>[0]) => (g = branch(commits)),
     silence: () => (main = undefined),
+    level: (value: Level) => (level = value),
     refuse: (value: boolean) => (refuse = value),
   };
 }
@@ -143,6 +147,25 @@ test("An update lists the pull requests between the live version and the offer",
   assert.equal(offer?.gateway, false);
   assert.equal(offer?.commands, undefined);
   assert.deepEqual(held, { commit: id("5"), ci: "pending" });
+});
+
+test("With few points left, a page shows the last updates, and a click still reads", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.UTC(2026, 0, 2) });
+  const f = await world(t);
+  f.publish({ oid: id("4"), state: "SUCCESS" }, { oid: live });
+  // The first answer is never missing.
+  f.level("reserve");
+  assert.equal((await f.status()).offer?.commit, id("4"));
+  f.publish({ oid: id("5"), state: "SUCCESS" }, { oid: live });
+  t.mock.timers.tick(600_000);
+  assert.equal((await f.status()).offer?.commit, id("4"));
+  const old = { type: "update", commit: id("4") };
+  assert.equal((await f.post("/api/update", old)).status, 409);
+  assert.deepEqual(f.started, []);
+  t.mock.timers.tick(600_000);
+  f.publish({ oid: id("6"), state: "SUCCESS" }, { oid: live });
+  f.level("saving");
+  assert.equal((await f.status()).offer?.commit, id("6"));
 });
 
 test("A commit of a merged branch is never offered", async (t) => {

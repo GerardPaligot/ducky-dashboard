@@ -7,7 +7,7 @@ import {
   repositoryOf,
   type Rows,
 } from "./github.fixture.ts";
-import { sha } from "./health.fixture.ts";
+import { branch, sha } from "./health.fixture.ts";
 import { type Read } from "./run.ts";
 
 type Pull = {
@@ -59,44 +59,10 @@ export function hub() {
     const variable = (name: string) =>
       args.find((arg) => arg.startsWith(name + "="))?.slice(name.length + 1);
     switch (questionOf(args)) {
-      case "Health":
-        return {
-          data: {
-            viewer: { login: "owner" },
-            repository: {
-              viewerPermission: "ADMIN",
-              defaultBranchRef: {
-                name: "main",
-                target: {
-                  statusCheckRollup: {
-                    state: "SUCCESS",
-                    contexts: {
-                      totalCount: 1,
-                      nodes: [
-                        {
-                          ...{ __typename: "StatusContext", context: "CI" },
-                          ...{ state: "SUCCESS", targetUrl: null },
-                          createdAt: at,
-                        },
-                      ],
-                    },
-                  },
-                  history: {
-                    nodes: [
-                      {
-                        ...{ oid: sha("1"), committedDate: at },
-                        ...{ messageHeadline: "First", author: null },
-                        parents: { nodes: [] },
-                        statusCheckRollup: { state: "SUCCESS" },
-                        associatedPullRequests: { nodes: [] },
-                      },
-                    ],
-                  },
-                },
-              },
-            },
-          },
-        };
+      case "Health": {
+        const checks = [{ context: "CI", state: "SUCCESS" }];
+        return branch([{ id: "1", at: 0, checks }], "owner").read("gh", args);
+      }
       case "Outcomes": {
         const parts = query.matchAll(
           /(p\d+): pullRequests?\((?:number|headRefName): ("[^"]*"|\d+)/g,
@@ -204,7 +170,7 @@ export function hub() {
     }
     // The pull requests of a branch.
     if (question === "pr list") return [];
-    const answer = answers(args) as { data: object };
+    const answer = (await answers(args)) as { data: object };
     return { data: { rateLimit: { cost: points }, ...answer.data } };
   };
   return {

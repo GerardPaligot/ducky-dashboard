@@ -68,6 +68,7 @@ const services = {
   sendPush,
   updates: openUpdates({
     readMain: () => readMain(read),
+    points,
     dbPath,
     publicOrigin,
   }),

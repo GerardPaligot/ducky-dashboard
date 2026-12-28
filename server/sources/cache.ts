@@ -163,6 +163,31 @@ export function byKey<T>(
   });
 }
 
+// Gathers the items that are wanted in the same moment for a key, so that they share a
+// call. That one gives what finds each item in its answer.
+export function gathered<Item, T>(
+  load: (key: string, items: Item[]) => Promise<(item: Item) => T>,
+  // How many items one call can hold.
+  size = Infinity,
+) {
+  type Group = { items: Item[]; answer: Promise<(item: Item) => T> };
+  const groups = new Map<string, Group>();
+  return (key: string, item: Item): Promise<T> => {
+    let group = groups.get(key);
+    if (!group || group.items.length >= size) {
+      const items: Item[] = [];
+      const answer = Promise.resolve().then(() => {
+        if (groups.get(key)?.items === items) groups.delete(key);
+        return load(key, items);
+      });
+      group = { items, answer };
+      groups.set(key, group);
+    }
+    group.items.push(item);
+    return group.answer.then((find) => find(item));
+  };
+}
+
 // Each item can start a command, so only a few run together.
 export async function inBatches<T>(
   items: T[],

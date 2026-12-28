@@ -173,8 +173,7 @@ export function createFindings(
     1024,
     // The key changes with the comments, so a page needs the same ones again only when
     // the key misses something.
-    (key, _, readAt) =>
-      Math.max(pace.rest(key.split(" ", 1)[0], readAt, true), 1800),
+    (key, _, readAt) => pace.rest(key.split(" ", 1)[0], readAt, true, 1800),
   );
   return {
     // `stamp` holds what changes with the threads, so that nothing else costs a call.

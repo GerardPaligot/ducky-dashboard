@@ -123,6 +123,19 @@ const stored = (w: { dbPath: string }, table: string) => {
   return rows.map((row) => JSON.parse(String(row.record)));
 };
 
+test("The limit for the changed files makes the reviews wait, and starts none too many", async (t) => {
+  const w = await ruled(t);
+  const request = await opened(w);
+  const back = w.limited(40, "core");
+  await w.observe();
+  assert.deepEqual(started(w, request), []);
+  assert.match(await noteOf(w), /^Ducky waits for GitHub/);
+  back();
+  await w.observe();
+  assert.deepEqual(started(w, request), [0]);
+  assert.deepEqual(await shown(w), skippedDocs);
+});
+
 test("A reviewer that the change does not need starts nothing, and the task says why", async (t) => {
   const w = await ruled(t);
   const request = await reviewed(w);

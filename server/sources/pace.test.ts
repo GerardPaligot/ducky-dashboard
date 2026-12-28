@@ -119,14 +119,35 @@ test("Few points slow down only what nobody waits for, until the hour starts aga
   const before = github.uses.length;
   sources.pace.clicked();
   await refresh();
-  const clicked = github.uses.slice(before).map((u) => u.repository);
-  assert.ok(clicked.includes(app));
+  const clicked = github.uses
+    .slice(before)
+    .flatMap((u) => (u.repository === app ? u.question : []));
+  assert.deepEqual(clicked.sort(), ["Health", "Issues", "Pulls"]);
   assert.equal(await reads(app, 3, open), 0);
 
   now.waiting = [];
   pass(15 * 60);
   assert.equal(points.level(), "normal");
   assert.ok((await reads(app, 5, open)) >= 4);
+});
+
+test("A click reads again also what changed too little to be read by itself", async (t) => {
+  const { github, now, pass, refresh, sources } = world(t);
+  now.working = [app];
+  await refresh();
+  const asked = async () => {
+    const before = github.uses.length;
+    await refresh();
+    return github.uses
+      .slice(before)
+      .flatMap((u) => (u.repository === app ? u.question : []))
+      .sort();
+  };
+  pass(130);
+  assert.deepEqual(await asked(), ["Pulls"]);
+  pass(130);
+  sources.pace.clicked();
+  assert.deepEqual(await asked(), ["Health", "Issues", "Pulls"]);
 });
 
 test("An action reads again whatever the level is", async (t) => {

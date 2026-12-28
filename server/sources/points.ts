@@ -48,10 +48,12 @@ export function createPoints() {
     return counters.toSorted((a, b) => a.left - b.left || a.until - b.until)[0];
   }
 
-  // The limit that holds the requests now.
-  function held(pool: Pool = "graphql") {
-    const limit = limits.get(pool);
-    return limit && Date.now() < limit.ends ? limit : undefined;
+  // The limit that holds the requests now. Without a pool, the one of them that ends last.
+  function held(pool?: Pool) {
+    const known = pool ? [limits.get(pool)] : [...limits.values()];
+    return known
+      .filter((limit) => !!limit && Date.now() < limit.ends)
+      .toSorted((a, b) => b!.ends - a!.ends)[0];
   }
 
   function level(): Level {
@@ -79,7 +81,7 @@ export function createPoints() {
     // What the page shows.
     status() {
       const counter = lowest();
-      const limit = held();
+      const limit = held("graphql");
       const until = limit ? limit.until : counter?.until;
       return {
         level: limit ? ("reached" as const) : level(),

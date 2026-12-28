@@ -329,7 +329,7 @@ export function guard(
   async function ask(service: Service, command: string, args: string[]) {
     const pool = service === "GitHub" ? poolOf(args) : undefined;
     // The limit for the points holds everything.
-    const held = pool && (points.held(pool) ?? points.held());
+    const held = pool && (points.held(pool) ?? points.held("graphql"));
     if (held) throw new LimitReached(held.until);
     const limit = pool && limits.get(pool);
     const key = args.join("\0");

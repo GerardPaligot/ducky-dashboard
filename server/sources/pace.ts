@@ -39,18 +39,19 @@ export function createPace(points: Pick<Points, "level">) {
       waiting = new Set(now.waiting.map(nameOf));
       for (const name of now.working) worked.set(nameOf(name), Date.now());
     },
-    // `needed` is for what such a step looks at.
-    rest(repository: string, readAt: number, needed = false) {
+    // `needed` is for what such a step looks at. Only a click makes it shorter than `least`.
+    rest(repository: string, readAt: number, needed = false, least = 0) {
+      if (readAt < clickedAt) return 0;
       const name = nameOf(repository);
       const waits = waiting.has(name);
-      if (readAt < clickedAt || (needed && waits)) return 0;
+      if (needed && waits) return least;
       const { shown, quiet } = rests[points.level()];
-      return !told ||
+      const isShown =
+        !told ||
         waits ||
         isRecent(opened, name, pageOpen) ||
-        isRecent(worked, name, afterWork)
-        ? shown
-        : quiet;
+        isRecent(worked, name, afterWork);
+      return Math.max(least, isShown ? shown : quiet);
     },
   };
 }

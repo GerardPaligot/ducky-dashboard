@@ -223,8 +223,9 @@ export function createSources(
       return found;
     }),
     60,
-    // More pages can come from another call.
-    (found) => found.some(({ pr }) => pr.unresolved === undefined),
+    // Another call reads the other pages, and whether a base branch is left over.
+    (found) =>
+      found.some(({ pr }) => pr.unresolved === undefined || !pr.mergeState),
     undefined,
     (repository, _, readAt) => pace.rest(repository, readAt, true),
   );
@@ -247,8 +248,10 @@ export function createSources(
         stillOpen(issueReferences(row.url)[0], row.state === "CLOSED"),
       )
         ? 0
-        : Math.max(
-            pace.rest(repository, readAt),
+        : pace.rest(
+            repository,
+            readAt,
+            false,
             readAt < (marksOf(repository)?.issuesAt ?? 0) ? 0 : 300,
           ),
   );
@@ -293,8 +296,10 @@ export function createSources(
     read,
     watched("GitHub", "health", healthReader(read)),
     (repository, reading, readAt) =>
-      Math.max(
-        pace.rest(repository, readAt),
+      pace.rest(
+        repository,
+        readAt,
+        false,
         // A branch that passed stays so until GitHub says that something changed.
         reading?.health.state.kind === "passed" &&
           marksOf(repository) &&

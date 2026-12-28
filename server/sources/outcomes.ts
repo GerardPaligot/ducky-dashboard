@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { byKey, quietly, type Late } from "./cache.ts";
+import { byKey, gathered, quietly, type Late } from "./cache.ts";
 import {
   graphql,
   matchesRepo,
@@ -84,50 +84,26 @@ export function createOutcomes(
       ).catch(notFoundAnswer),
     ).data.repository;
   }
-  type Wanted = {
-    item: Item;
-    resolve(found: Outcome[] | Promise<Outcome[]>): void;
-  };
-  const queues = new Map<string, Wanted[]>();
-  function flush(repository: string) {
-    const queue = queues.get(repository)!;
-    queues.delete(repository);
-    for (let i = 0; i < queue.length; i += size) {
-      const batch = queue.slice(i, i + size);
-      const answer = ask(
-        repository,
-        batch.map(({ item }) => item),
+  const readItem = gathered(async (repository: string, wanted: Item[]) => {
+    const rows = await ask(repository, wanted);
+    return (item) => {
+      const found = rows["p" + wanted.indexOf(item)];
+      if (!found) throw Error("Incomplete answer");
+      if (!found.every((p) => matchesRepo(p, repository)))
+        throw new RepositoryRenamed();
+      // Branch names repeat in forks.
+      return found.filter(
+        (p) => typeof item === "number" || !p.isCrossRepository,
       );
-      batch.forEach(({ item, resolve }, n) =>
-        resolve(
-          answer.then((rows) => {
-            const found = rows["p" + n];
-            if (!found) throw Error("Incomplete answer");
-            if (!found.every((p) => matchesRepo(p, repository)))
-              throw new RepositoryRenamed();
-            // Branch names repeat in forks.
-            return found.filter(
-              (p) => typeof item === "number" || !p.isCrossRepository,
-            );
-          }),
-        ),
-      );
-    }
-  }
+    };
+  }, size);
   const keyOf = (repository: string, item: Item) =>
     repository.toLowerCase() + " " + JSON.stringify(item);
   const known = byKey(
     (key) => {
       const [repository] = key.split(" ", 1);
       const item: Item = JSON.parse(key.slice(repository.length + 1));
-      return new Promise<Outcome[]>((resolve) => {
-        const queue = queues.get(repository);
-        if (queue) queue.push({ item, resolve });
-        else {
-          queues.set(repository, [{ item, resolve }]);
-          queueMicrotask(() => flush(repository));
-        }
-      });
+      return readItem(repository, item);
     },
     (found) =>
       found.length && found.every((p) => p.state !== "OPEN")
