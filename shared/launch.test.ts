@@ -133,7 +133,7 @@ test("A fixer answers and resolves only the robot comments it fixed", () => {
     /ends with 🤖\. Every other comment is from a person/,
     /After your push, .* each unresolved robot comment that you fixed, .* "Fixed in <commit SHA> 🤖" and resolve/,
     /For each unresolved robot comment that you do not fix, reply .* one sentence .* leave it open/,
-    /If you pushed nothing, mark nothing as fixed and resolve only a replaced secret/,
+    /If you pushed nothing, .* do not resolve anything/,
     /Never reply to or resolve a comment written by a person/,
     /Never include a secret, a path of this computer/,
     /Never force push, merge, approve, request changes, post any other comment/,

@@ -39,7 +39,7 @@ export function openRoadmaps(path: string) {
   const remove = (id: string) =>
     db.prepare("DELETE FROM roadmaps WHERE id=?").run(id);
   function raise({ steps }: Roadmap) {
-    for (const { launch } of steps) raiseForLaunch(db, launch);
+    raiseForLaunch(db, ...steps.map((s) => s.launch));
     raiseForWaits(db, steps);
   }
   // Does nothing for one that was removed meanwhile.

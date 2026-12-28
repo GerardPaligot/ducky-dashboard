@@ -10,7 +10,6 @@ import {
   worktreeBlank,
 } from "./launch.ts";
 import { type Bot } from "./schema/bots.ts";
-import { type Commenter } from "./schema/comments.ts";
 import { type PR } from "./schema/pulls.ts";
 import { type Snapshot } from "./schema/snapshot.ts";
 import { profiles } from "./schema/profiles.ts";
@@ -367,31 +366,6 @@ test("A tester works next to a reviewer, and its findings go to the fix", () => 
     /success criteria from the task[\s\S]*You may publish[\s\S]*criteria were not tested/,
   );
   assert.equal(next.fix!.profile, "findings-fixer");
-});
-
-test("The comments of a Guardian on a public repository do not say how to use a problem", () => {
-  const guardian = bot(5, "security-reviewer", { comments: true });
-  const both = saved({ review: [reviewer.id, guardian.id] });
-  const promptFor = (comments?: Commenter) => {
-    const next = stepsAfter(request, {
-      ...{ workflow: both, bots: [reviewer, guardian], project },
-      ...{ base: "develop", ids, comments },
-    });
-    const { prompt, ...step } = next.review![1];
-    assert.equal(step.profile, "security-reviewer");
-    // The author gets its findings with those of the other reviewer.
-    assert.equal(next.fix!.profile, "findings-fixer");
-    return prompt;
-  };
-  const publicOnly =
-    /Comments are public: only what is wrong and the correction/;
-  const open = promptFor({ account: "robot", audience: "public" });
-  assert.match(open, publicOnly);
-  assert.match(open, /You may publish one review/);
-  const closed = promptFor({ account: "robot", audience: "private" });
-  assert.doesNotMatch(closed, publicOnly);
-  assert.match(closed, /You may publish one review/);
-  assert.doesNotMatch(promptFor(), /You may publish|Comments are public/);
 });
 
 test("A trigger says why it refuses a bot", () => {

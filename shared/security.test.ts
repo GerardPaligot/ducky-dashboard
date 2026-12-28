@@ -102,7 +102,7 @@ test("A fix of a security problem proves it first, and looks for it elsewhere", 
 
 test("Every agent that fixes findings leaves the comment of a pushed secret open", () => {
   const rule =
-    /For a pushed secret, reply "Fixed in <commit SHA>, secret to replace 🤖" instead, and leave it open until the owner says here that it was replaced/;
+    /and resolve the thread\. Only the owner resolves one on a pushed secret\./;
   const has = profiles
     .map(({ id }) => id)
     .filter((use) =>

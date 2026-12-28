@@ -7,8 +7,9 @@ export interface Facts {
   unpushed?: Unpushed;
   // The next step of its workflow takes over, or the workflow made its task ready.
   followed?: "next" | "ready";
-  // Its answer names a security problem that was there before its pull request.
-  older?: boolean;
+  // Its answer names a security problem that was there before its pull request or does not
+  // say if there is one, or Ducky could not read the answer.
+  older?: "found" | "unread";
   // Every task of the agent is completed.
   completed?: boolean;
   // The number of its open pull request, or "closed" when none is left open.
@@ -41,7 +42,10 @@ export function decide(
   if (facts.older && status === "done" && unread)
     return {
       kind: "needs-you",
-      note: "It found a security problem that is already in the default branch, or did not say if there is one. Nothing about it is on GitHub. Read its last message.",
+      note:
+        facts.older === "unread"
+          ? "Ducky could not read its last message. It can name a security problem that is already in the default branch, and nothing about it is on GitHub. Open it in its tool."
+          : "It found a security problem that is already in the default branch, or did not say if there is one. Nothing about it is on GitHub. Read its last message.",
     };
   if (facts.followed === "next") return { kind: "followed", note };
   if (facts.unpushed) return { kind: "not-pushed", note };

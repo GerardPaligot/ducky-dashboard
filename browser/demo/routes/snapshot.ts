@@ -48,7 +48,10 @@ function labelled(data: Snapshot): Agent[] {
         branch: unsent.branch,
       },
       // An agent that started in the demo wrote nothing.
-      older: !!answer && reviewsSecurity(use) && olderProblem(answer),
+      older:
+        !!answer && reviewsSecurity(use) && olderProblem(answer)
+          ? "found"
+          : undefined,
       completed: tasks.length > 0 && tasks.every((t) => t?.completed),
       pull: merged.includes(id)
         ? "closed"

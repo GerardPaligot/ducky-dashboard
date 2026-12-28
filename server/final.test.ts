@@ -146,7 +146,7 @@ test("Ducky never merges while the comment of a pushed secret is open", async (t
   const asked = w.state.sent.at(-1)!;
   assert.equal(asked.id, w.agent(request.requestId));
   assert.match(asked.prompt, /501/);
-  assert.match(asked.prompt, /For a pushed secret, .* leave it open/);
+  assert.match(asked.prompt, /Only the owner resolves one on a pushed secret/);
   // It removed the secret, and nobody replaced it yet.
   const fix = "f".repeat(40);
   w.state.threads = [thread(501, { comments: 2, answered: true, fix })];

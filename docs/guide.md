@@ -426,7 +426,7 @@ The review can [post its findings on GitHub](#post-the-review-on-github). These 
 
 - **The value of a secret, or private data.** The comment names only the file, the line and the kind of secret.
 - **How to use the problem, on a public repository.** The comment says what is wrong and how to correct it. The rest is in the answer of the agent.
-- **A problem that is already in the default branch.** It is only in the answer of the agent. The agent has the label **Needs you**, in the panel of its task and in **Needs attention**, also when its workflow is ready or its pull request is merged. The label is also there when the agent did not say if there is such a problem, or when Ducky cannot read its answer. It goes away when you read the answer in Paseo or Orca, or choose **Mark as finished**.
+- **A problem that is already in the default branch.** It is only in the answer of the agent, also when the pull request makes it easier to use. The agent has the label **Needs you**, in the panel of its task and in **Needs attention**, also when its workflow is ready or its pull request is merged. The label is also there when the agent did not say if there is such a problem, or when Ducky could not read its answer twice. The panel says which. It goes away when you read the answer in Paseo or Orca, or choose **Mark as finished**.
 
 A Guardian that fixes a problem follows the same rules in its commits and its pull request.
 
@@ -434,7 +434,7 @@ A Guardian that fixes a problem follows the same rules in its commits and its pu
 
 Someone can already have copied a secret that was pushed, such as a key or a password. To remove it from the code is not enough. Replace it where it comes from, so that the old one does not work any more.
 
-The author removes it from the code, answers the comment with **secret to replace** and leaves the comment open. Replace the secret, then resolve the comment on GitHub, or tell the agent that you replaced it. Until then, Ducky does not [merge](#let-ducky-merge) this pull request by itself.
+The author removes it from the code, answers the comment with **Fixed in** and the commit, and leaves the comment open. Replace the secret, then resolve the comment on GitHub. Until then, Ducky does not [merge](#let-ducky-merge) this pull request by itself.
 
 #### Where it tries things
 
@@ -602,11 +602,11 @@ The task shows its steps, the step it is at and what it waits for. The steps con
 - When every reviewer has finished, Ducky sends all the findings once, in one message. The findings of a reviewer that does not post on GitHub are not sent. The task says that they are in the answer of its agent.
 - After the fix, the task is ready for you, with the number of findings that stay open. With a [final check](#end-with-a-final-check), this check comes first. There is no second review.
 - Ducky merges nothing by itself, unless you [allow it for the project](#let-ducky-merge).
-- You receive one notification, when the task is ready, when the final check asks you, when Ducky merged or when the workflow stops. An agent that finished does not need you while the next step can start.
+- You receive one notification, when the task is ready, when the final check asks you, when Ducky merged or when the workflow stops. An agent that finished does not need you while the next step can start. The exception is a Guardian that found [an older security problem](#what-is-never-public): it needs you at once, with a notification of its own.
 - If a reviewer fails, is stopped or cannot start, the workflow stops and names it. Nothing is sent to the author. A reviewer that works goes on, and one that waits does not start. The findings that are already on GitHub stay there, and you can [send them](#send-the-findings-of-a-review-to-the-author) yourself.
 - The workflow also stops and says why if a reviewer [changed the worktree of the pull request](#where-the-reviewers-of-a-workflow-work), if another agent fails or is stopped, if the pull request is closed, if someone else pushes to it, if an account or a model is not available, or after 14 days. The time that it waits for [an account](#wait-for-an-account-that-is-almost-used) does not count. You can then choose **Resume**, or do the next step by hand. If GitHub, Asana, Paseo or Orca does not answer, it waits.
 - If Git gives no address for the project, or another one than the linked one, the workflow [waits](#when-a-tool-does-not-answer) too. It also waits if the workspace of the project is not found, or if two projects have the same name. Then it continues from the same step by itself.
-- **Stop the workflow** ends it for one task, also when the task is ready. The agents that are working continue. If several reviewers work, you receive one notification, when the last one has finished. **Dismiss** only takes a ready task out of **Needs attention**. Ducky still watches its pull request for conflicts, and for a new commit if there is a final check.
+- **Stop the workflow** ends it for one task, also when the task is ready. The agents that are working continue. If several reviewers work, you receive one notification, when the last one has finished. A Guardian with [an older security problem](#what-is-never-public) still sends its own. **Dismiss** only takes a ready task out of **Needs attention**. Ducky still watches its pull request for conflicts, and for a new commit if there is a final check.
 - A change of the workflow or of a bot applies to the next tasks. If you delete a bot, it leaves its trigger, which can then be empty.
 - When [too many agents run at the same time](#choose-how-many-agents-run-at-the-same-time), the next step waits. The task says which limit it is, and links to the setting. It also waits for [an account that is almost used](#wait-for-an-account-that-is-almost-used). **Start planned agents** in [Agents](http://127.0.0.1:4179/#agents) also pauses every workflow. While it is off, a task whose next step starts by itself says so, and links to the switch.
 - The workflow acts only on a task that you started with **Then the team continues** on, and only on its own pull request.
@@ -1375,17 +1375,17 @@ GitHub does not allow it for each commit, for example when no check was ever cre
 
 An agent has the first label of this list that applies. It is the same on every page.
 
-| Label               | Meaning                                                                      |
-| ------------------- | ---------------------------------------------------------------------------- |
-| **Working**         | It is running                                                                |
-| **Needs an answer** | It waits for you, or it failed                                               |
-| **Needs you**       | It found [an older security problem](#what-is-never-public). Read its answer |
-| **Not pushed**      | Its worktree has changes or commits that are not on GitHub                   |
-| **Finished**        | Its pull request is merged or closed, or its tasks are completed             |
-| **To read**         | It ended, and Paseo or Orca marks the result as unread                       |
-| **PR #27 open**     | Its work is in an open pull request                                          |
-| **Not checked**     | Ducky could not read its worktree or its pull requests. Its panel says which |
-| **Finished**        | Nothing is left                                                              |
+| Label               | Meaning                                                                                            |
+| ------------------- | -------------------------------------------------------------------------------------------------- |
+| **Working**         | It is running                                                                                      |
+| **Needs an answer** | It waits for you, or it failed                                                                     |
+| **Needs you**       | It found [an older security problem](#what-is-never-public), or Ducky cannot tell. Read its answer |
+| **Not pushed**      | Its worktree has changes or commits that are not on GitHub                                         |
+| **Finished**        | Its pull request is merged or closed, or its tasks are completed                                   |
+| **To read**         | It ended, and Paseo or Orca marks the result as unread                                             |
+| **PR #27 open**     | Its work is in an open pull request                                                                |
+| **Not checked**     | Ducky could not read its worktree or its pull requests. Its panel says which                       |
+| **Finished**        | Nothing is left                                                                                    |
 
 A conversation of a project always has the label **Project chat**. It never [asks for you](#they-stay-quiet) in the lists.
 

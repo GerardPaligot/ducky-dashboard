@@ -706,13 +706,9 @@ export type World = Awaited<ReturnType<typeof world>>;
 export const guardian = uuid(50);
 
 // Adds the bot that reviews the security to a project, and to its workflow.
-export async function guarded(
-  w: Pick<World, "bots" | "post" | "workflow">,
-  more: Partial<Bot> = {},
-) {
+export async function guarded(w: Pick<World, "bots" | "post" | "workflow">) {
   const bot: Bot = {
     ...{ ...w.bots[1], id: guardian, name: "Guardian", kind: "guardian" },
-    ...more,
   };
   w.bots.push(bot);
   await w.post("bots", { type: "save", bots: [bot] });

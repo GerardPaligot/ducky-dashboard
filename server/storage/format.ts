@@ -45,10 +45,6 @@ export const raiseForBot = (db: DatabaseSync, { kind }: { kind: KindId }) =>
 export const knowsUse = (format: number, use: ProfileId) =>
   (usesSince[use] ?? 0) <= format;
 
-// An agent can get a use without a bot too.
-export const raiseForUse = (db: DatabaseSync, use: ProfileId) =>
-  raiseFormat(db, usesSince[use] ?? 0);
-
 // The same for an approved launch and what follows it.
 export const knowsLaunch = (
   format: number,
@@ -58,29 +54,44 @@ export const knowsLaunch = (
     knowsUse(format, use),
   );
 
-export function raiseForLaunch(
-  db: DatabaseSync,
-  { profile, workflow }: ApprovedLaunch,
-) {
-  raiseForUse(db, profile);
-  raiseForSteps(db, workflow);
-}
+// An agent can get a use without a bot too.
+export const raiseForUse = (db: DatabaseSync, use: ProfileId) =>
+  raiseFormat(db, usesSince[use] ?? 0);
+
+type Steps = {
+  review?: (string | { profile: ProfileId })[];
+  final?: unknown;
+};
 
 // For the bots of a workflow, or the steps of a task. Until format 9, it had three
 // reviewers at most, and until format 11 no final check.
-export function raiseForSteps(
+const stepsSince = ({ review = [], final }: Steps = {}) =>
+  Math.max(
+    review.length > 3 ? 9 : 0,
+    final ? 11 : 0,
+    // The bots of a workflow raised it themselves.
+    ...review.map((step) =>
+      typeof step === "string" ? 0 : (usesSince[step.profile] ?? 0),
+    ),
+  );
+
+export const raiseForSteps = (db: DatabaseSync, steps?: Steps) =>
+  raiseFormat(db, stepsSince(steps));
+
+// Reads the format once for all of them, because a plan can have many.
+export const raiseForLaunch = (
   db: DatabaseSync,
-  {
-    review = [],
-    final,
-  }: { review?: (string | { profile: ProfileId })[]; final?: unknown } = {},
-) {
-  if (review.length > 3) raiseFormat(db, 9);
-  if (final) raiseFormat(db, 11);
-  // The bots of a workflow raised it themselves.
-  for (const step of review)
-    if (typeof step !== "string") raiseForUse(db, step.profile);
-}
+  ...launches: ApprovedLaunch[]
+) =>
+  raiseFormat(
+    db,
+    Math.max(
+      0,
+      ...launches.map(({ profile, workflow }) =>
+        Math.max(usesSince[profile] ?? 0, stepsSince(workflow)),
+      ),
+    ),
+  );
 
 // Until this format, every workflow had a task, and no activity was about a default branch.
 export const repairs = 13;

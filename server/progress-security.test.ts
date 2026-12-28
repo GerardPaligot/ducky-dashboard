@@ -149,29 +149,78 @@ test("A slow tool does not hold back a refresh, and its answer still counts", as
   assert.deepEqual(await w.news(), ["workflow-ready", "agent-finished"]);
 });
 
-test("A question to the agent after its review is no alarm", async (t) => {
+// The owner asks something, and the agent ends again with this answer.
+async function ask(w: World, id: string, text: string) {
+  w.set(id, { status: "running" });
+  await w.observe();
+  w.state.answers[id] = text;
+  w.end(id);
+  await rest(w);
+  await w.observe();
+}
+
+const elsewhere = "The sign-in is in one file.";
+
+test("A question to the agent after its review is no alarm, also after a restart", async (t) => {
   const { w, id } = await reviewed(t, none);
-  const ask = async (text: string) => {
-    w.set(id, { status: "running" });
-    await w.observe();
-    w.state.answers[id] = text;
-    w.end(id);
-    await rest(w);
-    await w.observe();
-  };
-  await ask("The sign-in is in one file.");
+  await ask(w, id, elsewhere);
   assert.equal(await label(w, id), "To read");
-  await ask(some);
+  await w.restart();
+  await ask(w, id, elsewhere);
+  assert.equal(await label(w, id), "To read");
+  await ask(w, id, some);
   assert.equal(await label(w, id), "Needs you");
+});
+
+test("A question to the agent just after its review is no alarm either", async (t) => {
+  const w = await team(t, true);
+  const id = review(await w.reviewing());
+  w.state.answers[id] = none;
+  w.end(id);
+  await w.observe();
+  await ask(w, id, elsewhere);
+  assert.notEqual(await label(w, id), "Needs you");
+});
+
+test("An answer to a question that cannot be read is no alarm after a review that found none", async (t) => {
+  const { w, id } = await reviewed(t, none);
+  w.set(id, { status: "running" });
+  await w.observe();
+  delete w.state.answers[id];
+  w.end(id);
+  await rest(w);
+  await w.observe();
+  await w.observe();
+  assert.ok(w.state.answered.length > 2);
+  assert.notEqual(await label(w, id), "Needs you");
+});
+
+test("A review that never says if there is an older problem still needs the owner after a question", async (t) => {
+  const { w, id } = await reviewed(t, "I checked the sign-in.");
+  assert.equal(await label(w, id), "Needs you");
+  await ask(w, id, elsewhere);
+  assert.equal(await label(w, id), "Needs you");
+});
+
+test("A problem that was found is not forgotten when its answer cannot be read after a restart", async (t) => {
+  const { w, id } = await reviewed(t, some);
+  delete w.state.answers[id];
+  await w.restart();
+  await w.observe();
+  await w.observe();
+  await w.observe();
+  const { progress } = (await w.read()).agents.find((a) => a.id === id)!;
+  assert.equal(progress!.kind, "needs-you");
+  assert.match(JSON.stringify(progress), /Ducky could not read/);
 });
 
 test("While its tool is silent, nobody knows if the review ended", async (t) => {
   const w = await team(t, true);
   const id = review(await w.reviewing());
   w.state.answers[id] = some;
-  w.end(id);
   const { orchestrator } = (await w.read()).agents.find((a) => a.id === id)!;
   w.state.down = [orchestrator];
+  w.end(id);
   await rest(w);
   assert.deepEqual(w.state.answered, []);
   w.state.down = [];
@@ -193,17 +242,32 @@ test("Once the owner read the answer or finished the agent, nothing more is need
   assert.notEqual(await label(w, id), "Needs you");
 });
 
-test("The answer of an agent that just ended is not read yet", async (t) => {
+test("The label waits until its agent has rested, and the answer is read once", async (t) => {
   const w = await team(t);
   const request = await w.reviewing();
   const id = review(request, 1);
   w.state.answers[id] = some;
   w.end(id);
   await rest(w, 1);
-  assert.deepEqual(w.state.answered, []);
   assert.equal(await label(w, id), "In a workflow");
   await rest(w);
   assert.equal(await label(w, id), "Needs you");
+  assert.deepEqual(w.state.answered, [id]);
+});
+
+test("An answer that has no line yet is read again after the rest", async (t) => {
+  const w = await team(t);
+  const id = review(await w.reviewing(), 1);
+  w.state.answers[id] = "I still read the code.";
+  w.end(id);
+  await rest(w, 1);
+  await w.observe();
+  assert.deepEqual(w.state.answered, [id]);
+  w.state.answers[id] = none;
+  await rest(w);
+  await w.observe();
+  assert.deepEqual(w.state.answered, [id, id]);
+  assert.notEqual(await label(w, id), "Needs you");
 });
 
 test("A review that the owner started by hand says it too, with one notification", async (t) => {

@@ -135,7 +135,7 @@ test("reads which launch wrote each finding, and what fixed it", async () => {
     // A secret that nobody replaced yet.
     thread(false, [
       [`fix(security): remove the key ${markerOf(two)} 🤖`],
-      [`Fixed in ${sha}, secret to replace 🤖`],
+      [`Fixed in ${sha} 🤖`],
     ]),
     // Only the robot says what fixed a finding.
     thread(false, [
