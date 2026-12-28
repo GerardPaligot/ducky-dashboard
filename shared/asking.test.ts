@@ -27,7 +27,7 @@ const advice = (
       },
     ],
   });
-const asked: CheckEvent = { kind: "asked", at, reason: "Ducky cannot merge." };
+const asked = { kind: "asked" as const, at, reason: "Ducky cannot merge." };
 const send = (message: string): Recommendation => ({ do: "send", message });
 
 test("Each question comes with what to do", () => {
@@ -51,21 +51,27 @@ test("A text of the owner that led to nothing is there again", () => {
     advice({ kind: "merge" }, [sent, asked]),
     send("Keep both."),
   );
+  assert.deepEqual(advice(undefined, [sent, asked]), send("Keep both."));
 });
 
-test("Without a question or an answer, nothing is recommended", () => {
+test("Without a question, nothing is recommended", () => {
   assert.equal(advice({ kind: "merge" }), undefined);
-  assert.equal(advice(undefined, [asked]), undefined);
+  assert.equal(advice(undefined), undefined);
   assert.equal(
     recommendationOf({ checks: undefined, local: undefined }),
     undefined,
   );
 });
 
-test("An answer about an older commit recommends nothing", () => {
-  const events: CheckEvent[] = [{ kind: "outdated", at }, asked];
-  assert.equal(advice({ kind: "merge" }, events), undefined);
-  assert.equal(advice({ kind: "back" }, events), undefined);
+test("Work that nobody checked as it is now needs a new check", () => {
+  const check = { do: "check" };
+  const outdated: CheckEvent[] = [{ kind: "outdated", at }, asked];
+  assert.deepEqual(advice({ kind: "merge" }, outdated), check);
+  assert.deepEqual(advice({ kind: "back" }, outdated), check);
+  const unchecked: CheckEvent = { ...asked, unchecked: true };
+  assert.deepEqual(advice({ kind: "merge" }, [unchecked]), check);
+  // The check gave no answer.
+  assert.deepEqual(advice(undefined, [asked]), check);
 });
 
 test("Ducky never recommends a merge while a secret waits for the owner", () => {

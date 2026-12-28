@@ -601,18 +601,18 @@ export function createUnblock(
     const launch = "launch" in decision ? decision.launch : undefined;
     const looks = !whyOwner(stores, run);
     const failed = hasFailed(turnAt(facts, { launch, step }));
-    // One that ended its turn can have asked something, so who can read it goes first.
-    const again =
-      (failed || !looks) &&
-      !whyNotAgain(stores, run) &&
-      !wasRestarted(run, step, launch);
-    if (!looks && !again) return;
     const { agentId, existingAgentId } =
       launchAt(run, step, projects, launch) ?? {};
     const agent = catalog.agents.find(
       (a) => a.id === (agentId ?? existingAgentId),
     );
     if (!agent || !isAtRest(agent)) return;
+    // One that ended its turn can have asked something, so who can read it goes first.
+    const again =
+      (failed || !looks) &&
+      !whyNotAgain(stores, run) &&
+      !wasRestarted(run, step, agent.id);
+    if (!looks && !again) return;
     const place = placeIn(run, { step, ...(failed && { failed }) });
     if (run.restored) return stop(place, restored);
     if (useless.get(agent.id) === agent.updatedAt) return;

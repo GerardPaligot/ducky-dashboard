@@ -608,6 +608,7 @@ The task shows its steps, the step it is at and what it waits for. The steps con
 - After the fix, the task is ready for you, with the number of findings that stay open. With a [final check](#end-with-a-final-check), this check comes first. There is no second review.
 - Ducky merges nothing by itself, unless you [allow it for the project](#let-ducky-merge).
 - You receive one notification, when the task is ready, when the Chief of Staff asks you, when Ducky merged or when the workflow stops. An agent that finished does not need you while the next step can start. The exception is a Guardian that found [an older security problem](#what-is-never-public): it needs you at once, with a notification of its own.
+- An agent that fails can first [start again or get an answer](#when-an-agent-fails), in the projects that allow it. Otherwise, the rules below apply.
 - If a reviewer fails, is stopped or cannot start, the workflow stops and names it. Nothing is sent to the author. A reviewer that works goes on, and one that waits does not start. The findings that are already on GitHub stay there, and you can [send them](#send-the-findings-of-a-review-to-the-author) yourself.
 - The workflow also stops and says why if a reviewer [changed the worktree of the pull request](#where-the-reviewers-of-a-workflow-work), if another agent fails or is stopped, if the pull request is closed, if someone else pushes to it, if an account or a model is not available, or after 14 days. The time that it waits for [an account](#wait-for-an-account-that-is-almost-used) does not count. You can then choose **Resume**, or do the next step by hand. If GitHub, Asana, Paseo or Orca does not answer, it waits.
 - If Git gives no address for the project, or another one than the linked one, the workflow [waits](#when-a-tool-does-not-answer) too. It also waits if the workspace of the project is not found, or if two projects have the same name. Then it continues from the same step by itself.
@@ -651,7 +652,7 @@ It gives one answer, for one commit, with a reason and with [what it decided](#w
 
 - **Merge**: the work is finished. The task shows **Ready to merge** and the reason, and you choose [**Merge**](#merge-a-pull-request).
 - **Send back**: an agent can do what is missing. Ducky sends the reason to the bot that fixes the findings in this workflow, or to the bot under **If CI failed** if CI failed. Without such a bot, the one that wrote the code gets it. Then a new final check follows. After two times for the same pull request, the next one asks you instead.
-- **Ask you**: you have to decide, for one of the [five reasons](#what-the-chief-of-staff-decides-alone). The task is in **Needs you** and **Needs attention**, with one question, its reason and a recommendation. If the recommendation is a message, it is already in the text field: change it if you want, then choose **Send to the author**. If it is to merge, **Merge** is the main button. You can always do the other one, or choose **New final check**. Nothing happens until you choose.
+- **Ask you**: you have to decide, for one of the [five reasons](#what-the-chief-of-staff-decides-alone). The task is in **Needs you** and **Needs attention**, with one question, its reason and a recommendation. If the recommendation is a message, it is already in the text field: change it if you want, then choose **Send to the author**. If it is to merge, **Merge** is the main button. If nobody checked the work as it is now, **New final check** is the main button. You can always do the other one, or choose **New final check**. Nothing happens until you choose.
 
 The task shows every check with its answer, its reason, its commit and what happened next.
 
@@ -1003,7 +1004,7 @@ The steps that are over are in one line at the top, such as **12 steps done**. S
 
 ### Let the Chief of Staff answer a blocked agent
 
-An agent of a workflow can fail, or stop before its step is done, often with a small question: must it run a random test again, or which of two names does it use? The task then waits for you. The Chief of Staff can look at it at once and answer what is already settled. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/plants): it answered one agent, and asks you about another one.
+An agent of a workflow can fail, or stop before its step is done, often with a small question: must it run a random test again, or which of two names does it use? The task then waits for you. The Chief of Staff can look at it at once and decide what to answer. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/plants): it answered one agent, and asks you about another one.
 
 Open a project and choose **Workflow**. The box **An agent stops before its step is done** has **Who answers a blocked agent?**. It is **You** until you change it, and Ducky asks you to confirm the change. **Chief of Staff** needs a teammate of this kind. If there is none, the page offers to create it.
 
@@ -1029,7 +1030,7 @@ The task shows each time that its agent was blocked: what the agent wrote, the a
 - **To go back**, choose **You**. No answer is sent after that, also when it was already written. The task then shows this answer as a suggestion.
 - **Start planned agents** holds back the looks and the messages. After **Stop the plan**, or with the workflow of the project off, the Chief of Staff answers nothing more, and you do. **Stop the workflow** ends them for one task.
 - If Ducky cannot tell that a message arrived, it never sends it again. The workflow stops, and you look at the conversation.
-- These always stay with you: an agent that waits for a permission, that you stopped or that is not in its tool any more, a very long answer or one that the tool gives only in part, a pull request that you closed, and a question of a final check.
+- These always stay with you: an agent that waits for a permission, that you stopped or that is not in its tool any more, an agent that ended its turn with a very long answer or with one that the tool gives only in part, work without a task such as a repair of the main branch, a pull request that you closed, and a question of a final check.
 
 ### What Ducky cannot prevent
 

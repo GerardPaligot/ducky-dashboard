@@ -94,7 +94,11 @@ const at = z.iso.datetime();
 export const checkEvent = z.discriminatedUnion("kind", [
   // Ducky asks the owner, whatever the answer was: there was none, or a rule of Ducky
   // stops the merge or the work.
-  z.object({ kind: z.literal("asked"), at, reason: text }),
+  // With `unchecked`, the answer says nothing about the work as it is now.
+  z.object({
+    ...{ kind: z.literal("asked"), at, reason: text },
+    unchecked: z.literal(true).optional(),
+  }),
   // An agent gets the work back. Its launch record is the proof that it started.
   z.object({
     kind: z.literal("sent"),

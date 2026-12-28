@@ -215,14 +215,14 @@ export function timesAnswered(
 }
 
 // Whether Ducky already started this agent again at this step, since the owner last answered
-// it. `launch` is the one of a reviewer.
+// it. Another agent can do the same step later.
 export function wasRestarted(
   { blocks = [] }: Blocks,
   step: BlockedStep,
-  launch?: string,
+  agentId: string,
 ) {
   const mine = blocks
-    .filter((b) => b.step === step && b.launch === launch)
+    .filter((b) => b.step === step && b.agentId === agentId)
     .flatMap((b) => b.events);
   const last = mine.findLast((e) => e.kind === "sent" && e.by !== "lead");
   return last?.kind === "sent" && last.by === "ducky";

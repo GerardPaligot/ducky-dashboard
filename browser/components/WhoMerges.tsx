@@ -3,7 +3,6 @@ import { useRef, useState } from "react";
 import { asksOnly, decidesAlone } from "../../shared/asking.ts";
 import { chiefOf } from "../../shared/blocked.ts";
 import { mergerNames, mergingOf } from "../../shared/final.ts";
-import { type Answering } from "../../shared/schema/blocks.ts";
 import {
   guarded,
   guardLimit,
@@ -66,11 +65,30 @@ export function WhoMerges({
           {decidesAlone} {asksOnly}
         </small>
       )}
-      {by === "lead" && !decided && (
-        <OfferAnswers
-          chief={!!chiefOf(data.bots, sourceId)}
-          sourceId={sourceId}
-        />
+      {/* Once, for a project where the Chief of Staff already merges. */}
+      {by === "lead" && !decided && chiefOf(data.bots, sourceId) && (
+        <section className="offer" aria-label="Answers to blocked agents">
+          <p>
+            The Chief of Staff merges here. Let it also answer an agent that is
+            blocked or that failed twice? Without it, that agent waits for you.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <button
+              className="primary"
+              disabled={busy}
+              onClick={() => act({ type: "answering", sourceId, by: "lead" })}
+            >
+              Let it answer too
+            </button>
+            <button
+              className="secondary"
+              disabled={busy}
+              onClick={() => act({ type: "answering", sourceId, by: "you" })}
+            >
+              I answer them
+            </button>
+          </div>
+        </section>
       )}
       {error && (
         <p role="alert" className="failed">
@@ -80,50 +98,6 @@ export function WhoMerges({
       {history && <History history={history} />}
       {(checked || by === "lead") && <Guard sourceId={sourceId} />}
     </>
-  );
-}
-
-// Once, for a project where the Chief of Staff already merges.
-function OfferAnswers({
-  chief,
-  sourceId,
-}: {
-  // Without one, nobody could answer.
-  chief: boolean;
-  sourceId: string;
-}) {
-  const { act, busy, error } = useWorkflowChange();
-  if (!chief) return null;
-  const choose = (by: Answering["by"]) =>
-    act({ type: "answering", sourceId, by });
-  return (
-    <section className="offer" aria-label="Answers to blocked agents">
-      <p>
-        The Chief of Staff merges here. Let it also answer an agent that is
-        blocked or that failed twice? Without it, that agent waits for you.
-      </p>
-      <div className="flex flex-wrap gap-2">
-        <button
-          className="primary"
-          disabled={busy}
-          onClick={() => choose("lead")}
-        >
-          Let it answer too
-        </button>
-        <button
-          className="secondary"
-          disabled={busy}
-          onClick={() => choose("you")}
-        >
-          I answer them
-        </button>
-      </div>
-      {error && (
-        <p role="alert" className="failed">
-          {error.message}
-        </p>
-      )}
-    </section>
   );
 }
 

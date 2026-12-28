@@ -1317,8 +1317,16 @@ export function createWorkflows(
     const turn = (step: StepId, record?: Assignment) =>
       turnOf(record, catalog, run.done?.includes(step));
     // Older runs had only one reviewer.
-    const wasReviewed = (requestId = "") =>
+    const wasReviewed = (requestId: string) =>
       run.done?.includes("review") || run.reviews?.[requestId]?.end === "done";
+    // The last message to a reviewer that was blocked, once it went out.
+    const repliedTo = (launch: string) => {
+      const sent = run.blocks
+        ?.filter((b) => b.step === "review" && b.launch === launch)
+        .flatMap((b) => b.events)
+        .findLast((e) => e.kind === "sent");
+      return sent && projects.assignment(sent.requestId) && sent.requestId;
+    };
     [turns.code, turns.open, turns.fix, facts.reviews] = await Promise.all([
       turn("code", projects.assignment(run.id)),
       turn("open", openingOf(run, projects)),
@@ -1328,8 +1336,9 @@ export function createWorkflows(
       Promise.all(
         reviewers.map(async ({ requestId, ...reviewer }) => ({
           ...{ ...reviewerOf(reviewer), requestId },
+          // What it does after an answer is its turn.
           turn: await turnOf(
-            projects.assignment(requestId),
+            projects.assignment(repliedTo(requestId) ?? requestId),
             catalog,
             wasReviewed(requestId),
           ),
@@ -1349,32 +1358,12 @@ export function createWorkflows(
     const block = run.blocks?.at(-1);
     const answered = block && blockState(block);
     const reply =
-      answered?.kind === "sent"
+      answered?.kind === "sent" && block!.step !== "review"
         ? projects.assignment(answered.requestId)
         : undefined;
     const replied = reply && (await turnOf(reply, catalog));
     if (replied && block!.step !== "review" && block!.step !== "final")
       turns[block!.step] = replied;
-    // Another reviewer can be blocked since.
-    facts.reviews = await Promise.all(
-      facts.reviews.map(async (review) => {
-        const sent = run.blocks
-          ?.filter((b) => b.step === "review" && b.launch === review.requestId)
-          .flatMap((b) => b.events)
-          .findLast((e) => e.kind === "sent");
-        const record = sent && projects.assignment(sent.requestId);
-        return record
-          ? {
-              ...review,
-              turn: await turnOf(
-                record,
-                catalog,
-                wasReviewed(review.requestId),
-              ),
-            }
-          : review;
-      }),
-    );
     if (turns.code.kind === "none")
       turns.code = { kind: "lost", reason: "Its agent was never started." };
     const { repository } = project;

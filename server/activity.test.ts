@@ -492,6 +492,16 @@ test("A merge of Ducky says why, unless the titles are hidden", () => {
     messageFor([merged], choices)?.body,
     "Secret plan · Every criterion is met.",
   );
+  // Every decision is there, and a cut shows.
+  const decisions = "The task adds a table for the reminders. ".repeat(12);
+  const long = messageFor([{ ...merged, detail: decisions }], choices)!.body;
+  assert.equal(long, "Secret plan · " + decisions);
+  const cut = messageFor([{ ...merged, detail: "a".repeat(3600) }], choices)!;
+  assert.match(cut.body, /^Secret plan · a+…$/);
+  assert.equal(cut.body.length, 1000);
+  const failed = { ...merged, kind: "agent-failed" as const };
+  const other = messageFor([{ ...failed, detail: decisions }], choices)!;
+  assert.equal(other.body.length, 200);
   assert.deepEqual(messageFor([merged], { ...choices, titles: false }), {
     title: "Ducky merged a pull request",
     body: "Open Ducky to see it.",

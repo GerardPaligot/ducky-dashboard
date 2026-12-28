@@ -70,6 +70,12 @@ export const plannedStep = (
     .flatMap((r) => r.steps)
     .find((s) => s.launch.requestId === id);
 
+const inPlan = (
+  { roadmaps }: Pick<Stores, "roadmaps">,
+  { id }: Pick<Run, "id">,
+) =>
+  roadmaps.list().some((r) => r.steps.some((s) => s.launch.requestId === id));
+
 export function chiefFor(
   stores: Pick<Stores, "bots" | "projects" | "workflows">,
   run: Run,
@@ -93,6 +99,9 @@ export function whyOwner(stores: Rules, run: Run): string | undefined {
     return "The workflow of this project is off, so the Chief of Staff answers no agent.";
   if (!run.taskId)
     return "This work has no task, so the Chief of Staff answers no agent.";
+  // A task without a plan has no such rule.
+  if (inPlan(stores, run) && !plannedStep(stores, run))
+    return "The plan of this task is not at work any more, so the Chief of Staff answers no agent.";
   if (!chiefFor(stores, run)) return noChief;
 }
 

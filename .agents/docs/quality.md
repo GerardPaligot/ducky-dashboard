@@ -47,7 +47,7 @@ Push again only if you already have the permission to push to this branch. If yo
 
 ### The answers of a final check
 
-A test cannot say if a real agent follows the rules for a question. After a change of `shared/asking.ts`, or of the prompt in `shared/final.ts`, run `node evals/final-check.mjs` by hand, and give the result in the pull request. It takes about three minutes. It starts one `claude` for each case of `evals/cases.mjs` and uses a subscription, so CI does not run it.
+A test cannot say if a real agent follows the rules for a question. After a change of `shared/asking.ts`, of the prompt in `shared/final.ts` or of `howToAnswer` in `server/verdicts.ts`, run `node evals/final-check.mjs` by hand, and give the result in the pull request. It takes about three minutes. It starts one `claude` for each case of `evals/cases.mjs` and uses a subscription, so CI does not run it.
 
 - Each case is invented work in a temporary folder, with the answers that fit the rules. It reaches neither Ducky nor GitHub.
 - At most two of ten can ask you without a reason of the list. For another wrong answer, first read its reason: the case itself can have a mistake that an agent has to fix.

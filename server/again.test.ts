@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test, type TestContext } from "node:test";
+import { recommendationOf } from "../shared/asking.ts";
 import { restarting } from "../shared/blocked.ts";
 import { reviewPath } from "../shared/local.ts";
 import {
@@ -375,6 +376,7 @@ test("Ducky does a final check again once when its agent fails", async (t) => {
   await w.observe();
   assert.equal(checkers(w).length, 2);
   assert.match(await lastState(w), /^asks: The final check gave no answer/);
+  assert.deepEqual(recommendationOf(await w.run()), { do: "check" });
 });
 
 test("The agent that got the work back starts again with what is missing", async (t) => {
@@ -528,6 +530,16 @@ test("A reviewer that started again and ended well can leave its tool", async (t
   w.end(first);
   w.pass(3);
   for (const _ of [1, 2]) await w.observe();
+  // Each check asks its tool once how it ended, also after a message.
+  const [tool] = w.services.orchestrators;
+  const { completed } = tool;
+  const asked: string[] = [];
+  tool.completed = (id) => {
+    asked.push(id);
+    return completed(id);
+  };
+  await w.observe();
+  assert.equal(asked.filter((id) => id === first).length, 1);
   // The other one works when the first one leaves.
   assert.equal(restarts(w, second).length, 1);
   w.state.agents = w.state.agents.filter((a) => a.id !== first);
@@ -537,4 +549,41 @@ test("A reviewer that started again and ended well can leave its tool", async (t
   w.pass(3);
   for (const _ of [1, 2]) await w.observe();
   assert.equal(await w.at(), "waiting final");
+});
+
+test("Another agent that fails at the same step starts again too", async (t) => {
+  const w = await checking(t, { heal: true });
+  for (const n of [1, 2]) {
+    await decide(w, { ...back, to: "ci" });
+    await w.observe();
+    const fixer = w.agent(w.state.started.at(-1)!.requestId);
+    assert.equal(w.state.started.length, 1 + 2 * n);
+    w.end(fixer, { status: "failed" });
+    w.pass(3);
+    await w.observe();
+    assert.equal(restarts(w, fixer).length, 1);
+    w.end(fixer);
+    pushes(w);
+    await w.observe();
+  }
+});
+
+test("A reviewer that still shows its failure after the message did not fail again", async (t) => {
+  const w = await world(t, {
+    ...{ openPR: true, final: lead },
+    review: [uuid(2)],
+  });
+  await setMerger(w, "lead");
+  const request = await w.reviewing();
+  const reviewer = w.agent(request.workflow!.review![0].requestId);
+  w.end(reviewer, { status: "failed" });
+  await w.observe();
+  assert.equal(restarts(w, reviewer).length, 1);
+  w.set(reviewer, {
+    status: "failed",
+    updatedAt: new Date(Date.now() + 1).toISOString(),
+  });
+  await w.observe();
+  assert.equal(await w.at(), "waiting review");
+  assert.equal((await w.run()).blocks!.at(-1)!.events.at(-1)!.kind, "sent");
 });

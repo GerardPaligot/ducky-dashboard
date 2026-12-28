@@ -96,8 +96,8 @@ const forCi = (note: string): FinalStep => ({ kind: "wait", note, ci: true });
 
 const forYou = (note: string): FinalStep => ({ kind: "wait", note, you: true });
 
-export const asked = (reason: string, now = Date.now()): CheckEvent => ({
-  ...{ kind: "asked", reason },
+export const asked = (reason: string, now = Date.now()) => ({
+  ...{ kind: "asked" as const, reason },
   at: new Date(now).toISOString(),
 });
 
@@ -246,9 +246,13 @@ export function decideFinal(run: Run, facts: FinalFacts): FinalStep {
       return { kind: "ready" };
   }
   if (pull.into !== last.base)
-    return ask(
-      `Its base branch changed from ${last.base} to ${pull.into} since the final check.`,
-    );
+    return note({
+      ...asked(
+        `Its base branch changed from ${last.base} to ${pull.into} since the final check.`,
+        now,
+      ),
+      unchecked: true,
+    });
   if (now - mergedAt < settles)
     return wait(
       state.kind === "merging"

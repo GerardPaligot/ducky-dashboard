@@ -285,6 +285,15 @@ test("Ducky asks the owner about what it never merges by itself", async (t) => {
   }
 });
 
+test("Nobody checked the work on another base branch, so no merge is recommended", async (t) => {
+  const w = await checking(t);
+  w.pull({ baseRefName: "develop" });
+  await answer(w, merge);
+  await w.observe();
+  assert.match(await lastState(w), /^asks: Its base branch changed/);
+  assert.deepEqual(recommendationOf(await w.run()), { do: "check" });
+});
+
 test("Ducky waits for what passes by itself, then merges", async (t) => {
   const passing: [
     Parameters<World["pull"]>[0],

@@ -396,3 +396,48 @@ await prove(async (tools) => {
   await map.getByRole("combobox", { name: "Who merges?" }).waitFor();
   assert.equal(await offer.count(), 0);
 });
+
+// A check that gave no answer leaves work that nobody checked.
+await prove(async (tools) => {
+  const { page, base, button, dialog } = tools;
+  const { projectId, scoped, synthetic } = await answerProject(page);
+  const views = viewsOf(tools);
+  const [id, check] = [crypto.randomUUID(), crypto.randomUUID()];
+  const at = new Date().toISOString();
+  const reason = "The final check gave no answer. The agent failed.";
+  const { url } = scoped.prs[0];
+  const run = {
+    ...{ id, projectId, taskId: "123", title: "Example task", createdAt: at },
+    ...{ pull: { number: 42, url }, state: { kind: "ready", at, open: 0 } },
+    steps: [
+      { id: "code", requestId: id },
+      { id: "final", requestId: check },
+    ],
+    checks: [
+      {
+        ...{ requestId: check, head: "c".repeat(40), base: "main", at },
+        events: [{ kind: "asked", at, reason }],
+      },
+    ],
+  };
+  const workflows = { saved: [], runs: [run] };
+  Object.assign(synthetic, { workflows });
+  Object.assign(scoped, { workflows });
+  const posts = [];
+  await page.route("**/api/workflows", (route) => {
+    posts.push(route.request().postDataJSON());
+    return route.fulfill({ json: { ok: true } });
+  });
+  await page.goto(`${base}/#projects/${projectId}/tasks/123`);
+  await dialog.getByText("Nobody checked the work as it is now.").waitFor();
+  assert.equal(await dialog.getByLabel("Your answer").inputValue(), "");
+  const again = dialog.locator("button.primary", {
+    hasText: "New final check",
+  });
+  assert.equal(await dialog.locator(".final-decision .primary").count(), 1);
+  await views("nobody-checked");
+  await again.focus();
+  await page.keyboard.press("Enter");
+  await button("New final check").waitFor();
+  assert.deepEqual(posts, [{ type: "recheck", id, check }]);
+});

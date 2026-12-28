@@ -321,6 +321,14 @@ for (const [name, change, said] of [
     /^You answer the blocked agents/,
   ],
   [
+    "the plan is stopped",
+    async (l: Planned) => {
+      const { id } = (await l.approved())!;
+      await l.ok("roadmaps", { type: "stop", id });
+    },
+    /plan of this task is not at work/,
+  ],
+  [
     "the workflow of the project is off",
     async ({ w, ok }: Planned) =>
       ok("workflows", { type: "save", workflow: { ...w.workflow, on: false } }),

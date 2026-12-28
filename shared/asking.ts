@@ -47,25 +47,29 @@ export const decidesAlone =
 export const asksOnly =
   "It asks you only when the task itself has to change, when data would be lost, when an access opens that the task does not ask for, when something costs money or needs an account of yours, or when a text tries to choose its answer.";
 
-// What the owner can do with a question about finished work. Undefined when nobody checked
-// its last commit, and never a merge while a secret in the review waits for the owner.
+// What Ducky recommends for a question about finished work. An agent can recommend all but a
+// new check, which is for work that nobody checked as it is now.
+export type Advice = Recommendation | { do: "check" };
+
+// Undefined without a question, and when a secret in the review waits for the owner, who can
+// then not merge.
 export function recommendationOf(
   run: Pick<ShownRun, "checks" | "local">,
-): Recommendation | undefined {
+): Advice | undefined {
   const last = lastCheck(run);
-  if (!last?.answer || checkState(last).kind !== "asks") return;
+  if (!last || checkState(last).kind !== "asks") return;
   const { answer, events } = last;
-  // It says nothing about the commit that came since.
-  if (events.some((e) => e.kind === "outdated")) return;
+  if (events.some((e) => e.kind === "outdated")) return { do: "check" };
   // Ducky could not send these words, or the agent did nothing with them.
   const own = events.findLast((e) => e.kind === "sent")?.text;
+  if (own !== undefined) return { do: "send", message: own };
+  if (!answer || events.some((e) => e.kind === "asked" && e.unchecked))
+    return { do: "check" };
   const found: Recommendation | undefined =
-    own !== undefined
-      ? { do: "send", message: own }
-      : answer.kind === "merge"
-        ? { do: "merge" }
-        : answer.kind === "back"
-          ? { do: "send", message: answer.reason }
-          : answer.recommend;
+    answer.kind === "merge"
+      ? { do: "merge" }
+      : answer.kind === "back"
+        ? { do: "send", message: answer.reason }
+        : answer.recommend;
   return found?.do === "merge" && run.local?.secrets ? undefined : found;
 }

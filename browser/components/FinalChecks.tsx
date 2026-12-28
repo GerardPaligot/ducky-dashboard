@@ -207,7 +207,7 @@ function Answer({
           Send to the author
         </button>
         <button
-          className="secondary"
+          className={recommended?.do === "check" ? "primary" : "secondary"}
           disabled={busy}
           onClick={() => act({ type: "recheck", id, check })}
         >
@@ -233,6 +233,12 @@ function Answer({
             </>
           ) : (
             <>
+              {recommended?.do === "check" && (
+                <p>
+                  Nobody checked the work as it is now. Ducky recommends a new
+                  final check.
+                </p>
+              )}
               {answer}
               {merge}
             </>
