@@ -3,6 +3,7 @@ import { lead, noteOf, taskId, uuid, type World } from "./workflows.fixture.ts";
 import {
   approval,
   approving,
+  type Approving,
   change,
   file,
   plan,
@@ -12,7 +13,7 @@ import {
   studio,
 } from "./designs.fixture.ts";
 import { keyOf } from "./final.fixture.ts";
-import { writeFileSync } from "node:fs";
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -677,6 +678,84 @@ test("A message that the builder did not confirm does not bring its old answer b
   assert.equal((await s.one()).returns!.length, 1);
   assert.equal(s.said(1), undefined);
 });
+
+test("The owner can stop the change of a design, and then answers its builder", async (t) => {
+  const s = await building(t);
+  s.stops(stuck);
+  await s.look();
+  assert.equal((await s.one()).state.kind, "working");
+  const stopped = await s.send({ type: "stop", id: s.ids.design });
+  assert.equal(stopped.status, 200, JSON.stringify(stopped.body));
+  await s.redraw(plan("Too late."));
+  assert.equal(readers(s).length, 1);
+  assert.equal(s.said(0, s.agent(s.ids.build)), undefined);
+  assert.equal((await s.detail()).approved!.text, plan());
+  assert.match(
+    JSON.stringify((await s.run()).state),
+    /cannot work.*You stopped the change/,
+  );
+});
+
+test("A design that nobody can change leaves its task at the code, and no Chief of Staff asks", async (t) => {
+  const s = await studio(t);
+  await s.designed();
+  await s.observe();
+  assert.equal((await s.approve()).status, 200);
+  const builder = s.agent(s.ids.build);
+  s.state.agents = s.state.agents.filter((a) => a.id !== s.agent(s.ids.design));
+  s.state.answers[builder] = stuck;
+  s.end(builder);
+  await s.observe();
+  await s.observe();
+  const [run] = (await s.read()).workflows!.runs;
+  assert.ok(run.state.kind === "waiting" && run.state.you);
+  assert.equal(run.state.step, "code");
+  assert.doesNotMatch(JSON.stringify(await s.news()), /workflow-asks/);
+  assert.ok((await s.news()).includes("workflow-stopped"));
+});
+
+for (const [name, past] of [
+  [
+    "whose workflow is over",
+    (s: Approving) =>
+      s.sql(
+        "UPDATE workflowRuns SET record = json_set(record, '$.dismissed', json('true'))",
+      ),
+  ],
+  [
+    "whose worktree is gone",
+    (s: Approving) => {
+      s.sql("DELETE FROM workflowRuns");
+      rmSync(s.tree, { recursive: true });
+    },
+  ],
+] as const)
+  test(`A design ${name} does not make Ducky list the agents`, async (t) => {
+    const s = await building(t);
+    let lists = 0;
+    for (const tool of s.services.orchestrators) {
+      const { inventory } = tool;
+      tool.inventory = () => {
+        lists++;
+        return inventory();
+      };
+    }
+    // As on the Mac of the owner, where a page made the list just before.
+    s.services.shared = true;
+    const listed = async () => {
+      await s.restart();
+      await s.get("snapshot?now");
+      lists = 0;
+      await s.observe();
+      return lists;
+    };
+    assert.ok(await listed());
+    past(s);
+    // Ducky lists the agents until it saw the builder at rest.
+    s.stops("It works now.");
+    await s.look();
+    assert.equal(await listed(), 0);
+  });
 
 test("Words about the rule itself bring nothing back", async (t) => {
   const s = await building(t);

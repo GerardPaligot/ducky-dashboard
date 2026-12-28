@@ -887,7 +887,10 @@ export function createPlanner(
             hasStarted(plan.request)
           )
             return failure(409, "This agent is already starting.");
-          if (!plan && projects.assignment(value.id)?.status === "started")
+          const started =
+            projects.assignment(value.id) ??
+            projects.assignment(designs.ofWork(value.id)?.id ?? "");
+          if (!plan && started?.status === "started")
             return failure(409, "This agent already started. Stop it instead.");
           plans.remove(value.id);
           return { status: 200, body: { ok: true } };

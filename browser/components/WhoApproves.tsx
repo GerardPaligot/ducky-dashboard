@@ -1,7 +1,7 @@
 import { asksOnly } from "../../shared/asking.ts";
 import { changeLimit } from "../../shared/approval.ts";
 import { chiefOf } from "../../shared/blocked.ts";
-import { approverOf } from "../../shared/workflows.ts";
+import { approverOf, workflowOf } from "../../shared/workflows.ts";
 import { type DuckyProject } from "../../shared/schema/projects.ts";
 import { answererNames } from "../lib/blocked.ts";
 import { useDucky } from "../lib/ducky.ts";
@@ -19,13 +19,15 @@ export function WhoApproves({
   const { act, busy, error } = useWorkflowChange();
   const { by, why } = approverOf(sourceId, data);
   const chief = chiefOf(data.bots, sourceId, final);
+  const { on } = workflowOf(data.workflows?.saved, sourceId);
   return (
     <>
       <label>
         Who approves the design?
         <select
           value={by}
-          disabled={!chief && by === "you"}
+          // The Chief of Staff answers nothing while the workflow is off.
+          disabled={by === "you" && !(chief && on)}
           onChange={(e) => {
             const by = e.target.value as "you" | "lead";
             if (!busy) act({ type: "approving", sourceId, by });

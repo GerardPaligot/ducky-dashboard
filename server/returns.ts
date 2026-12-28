@@ -93,10 +93,10 @@ export function createReturns(
   // Why the builder stopped, as it wrote it. "unread" while its tool does not say it.
   async function reasonOf(
     design: Design,
+    last: ReturnType<typeof lastOfBuilder>,
     catalog: Catalog,
     turnOf: (launch: Assignment, catalog: Catalog) => Promise<Turn>,
   ): Promise<string | undefined> {
-    const last = lastOfBuilder(stores, design);
     if (!last || isFor(design.returns?.at(-1), last)) return;
     const agent = agentOf(last, catalog);
     if (!agent || isWorking(agent)) return;
@@ -121,21 +121,30 @@ export function createReturns(
     }
   }
 
-  // The design of a builder that can still bring it back.
-  function followed({ end }: Design, run: Run | undefined) {
+  // Whether the builder can still bring its design back.
+  function canReturn({ build, end }: Design) {
+    const run = workflows.run(build.requestId);
     return end?.kind === "approved" && (!run || isAtCode(run));
   }
 
+  // Most checks find the builder at work, and its last message is slow to find.
+  function isBuilding({ build }: Design, catalog: Catalog) {
+    const code = projects.assignment(build.requestId);
+    const agent = code && agentOf(code, catalog);
+    return !!agent && isWorking(agent);
+  }
+
   return {
+    canReturn,
     // The next time that the builder brought its design back, unless Ducky knows it.
     async next(
       design: Design,
       catalog: Catalog,
       turnOf: (launch: Assignment, catalog: Catalog) => Promise<Turn>,
     ): Promise<Pick<DesignReturn, "reason" | "failed"> | undefined> {
-      const run = workflows.run(design.build.requestId);
-      if (!followed(design, run)) return;
-      const reason = await reasonOf(design, catalog, turnOf);
+      if (!canReturn(design) || isBuilding(design, catalog)) return;
+      const launch = lastOfBuilder(stores, design);
+      const reason = await reasonOf(design, launch, catalog, turnOf);
       if (!reason || reason === "unread") return;
       const tries = (design.returns ?? []).filter((r) =>
         projects.assignment(r.id),
@@ -151,8 +160,9 @@ export function createReturns(
     // could solve. Ducky has no launch for that, so only the agent says it.
     async isSettled(design: Design, catalog: Catalog) {
       const last = design.returns?.at(-1);
+      if (!last?.failed || last.settled) return false;
       const launch = lastOfBuilder(stores, design);
-      if (!last?.failed || !launch || !isFor(last, launch)) return false;
+      if (!launch || !isFor(last, launch)) return false;
       const agent = agentOf(launch, catalog);
       if (!agent) return false;
       return (
@@ -170,7 +180,7 @@ export function createReturns(
       turnOf: (launch: Assignment, catalog: Catalog) => Promise<Turn>,
     ): Promise<Back | undefined> {
       const design = designs.ofWork(work);
-      if (!design || !followed(design, workflows.run(work))) return;
+      if (!design || !canReturn(design)) return;
       const { returns } = design;
       const open = openReturn(returns, (id) => !!projects.assignment(id));
       if (open)
@@ -181,6 +191,7 @@ export function createReturns(
               ? "Its agent gets the new version of the design."
               : "Its agent says that the design cannot work, so the design changes first.",
         };
+      if (isBuilding(design, catalog)) return;
       const last = returns?.at(-1);
       const launch = lastOfBuilder(stores, design);
       if (last?.failed && launch && isFor(last, launch))
@@ -188,7 +199,7 @@ export function createReturns(
           you: `The design cannot work, and nobody changes it. ${last.failed}`,
           why: `Its agent says that the design cannot work: ${last.reason}`,
         };
-      const reason = await reasonOf(design, catalog, turnOf);
+      const reason = await reasonOf(design, launch, catalog, turnOf);
       return reason
         ? {
             note:

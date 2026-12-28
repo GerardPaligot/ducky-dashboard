@@ -86,7 +86,7 @@ An agent that failed can start again once, and one that failed or ended its turn
 - The number of reviewers is only checked when a workflow is saved. A run and a plan keep the reviewers that were approved.
 - A lower number is refused while more bots review. Bots that do not fit the trigger any more do not count, and the change removes them from the workflow.
 
-A start that is ready but has no place keeps `queue` in its waiting state, in a plan and in a run alike:
+A start that is ready but has no place keeps `queue` in its waiting state, in a plan and in a run alike. A design keeps it in `hold.queue`, and `waiting` in `server/slots.ts` ranks it with the others:
 
 - `since` is set at the first refusal and stays until the start, also over a restart. The oldest goes first, in all the projects together. A run at its reviews waits once for each reviewer that did not start.
 - `by` is what refused it last: the switch of the planned starts, the limit of the Mac or the one of the project. The page links to that setting.

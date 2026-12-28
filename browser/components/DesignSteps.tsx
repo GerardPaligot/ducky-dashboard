@@ -1,5 +1,5 @@
 import { chiefOf } from "../../shared/blocked.ts";
-import { isOpen, needsReview } from "../../shared/designs.ts";
+import { designJob, isOpen, needsReview } from "../../shared/designs.ts";
 import { type ShownDesign } from "../../shared/schema/designs.ts";
 import { stepNames, workflowOf } from "../../shared/workflows.ts";
 import { useDucky } from "../lib/ducky.ts";
@@ -38,7 +38,7 @@ export function DesignSteps({ design }: { design: ShownDesign }) {
     <>
       <StepRow title="Write the design" look={write}>
         <small>
-          <StepBot by={designer.botId} use="architect" />
+          <StepBot by={designer.botId} use={designJob} />
         </small>
       </StepRow>
       <StepRow title="Approve the design" look={approve}>

@@ -935,6 +935,21 @@ test("A project without bots that starts to follow does not let Ducky merge or a
   assert.deepEqual(await by(), ["you", ["deploy/"], "you"]);
 });
 
+test("A project without bots that starts to follow forgets who approved its designs", async (t) => {
+  const { w } = await withTeam(t);
+  const chosen = async () =>
+    (await w.read()).workflows!.approving!.some((a) => a.sourceId === w.root);
+  await post(w, "workflows", {
+    ...{ type: "approving", sourceId: w.root, by: "you" },
+  });
+  for (const { id } of w.bots) await post(w, "bots", { type: "delete", id });
+  assert.equal(await chosen(), true);
+  await follow(w, w.root);
+  assert.equal(await chosen(), false);
+  await w.restart();
+  assert.equal(await chosen(), false);
+});
+
 test("A project that is removed keeps its bots, and does not follow when it comes back", async (t) => {
   const { w, other } = await followed(t);
   const before = await at(w, other);

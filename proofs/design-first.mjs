@@ -69,12 +69,15 @@ await proveDemo(async (demo) => {
   await openTab("browser", "workflow");
   await trigger.getByText("Architect uses Orca and").waitFor();
   await trigger.getByText("both need the same tool").waitFor();
+  // Nobody can give the approval to the Chief of Staff while the workflow is off.
+  assert(await approver.isDisabled());
   await areas("two-tools", map, trigger);
   console.log("a workflow has an Architect, and says when it cannot work");
 
   // With one tool again, the plans of this project have a design too.
   await map.getByRole("switch", { name: /^Use this workflow/ }).click();
   await trigger.getByText("Chief of Staff approves each design.").waitFor();
+  assert(await approver.isEnabled());
   await openTab("browser");
   await map.getByRole("button", { name: /^Architect/ }).click();
   await button("Change").click();

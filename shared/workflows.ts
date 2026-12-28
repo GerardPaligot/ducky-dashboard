@@ -13,7 +13,7 @@ import {
 } from "./blocked.ts";
 import { botsOf } from "./bots.ts";
 import { checkLaunches, checkState, lastCheck, mergingOf } from "./final.ts";
-import { formatOf } from "./designs.ts";
+import { designJob, formatOf } from "./designs.ts";
 import { type Findings } from "./findings.ts";
 import {
   isLaunchBranch,
@@ -90,7 +90,7 @@ export const triggers: Trigger[] = [
     // Before the code. The approval of its design starts the bot that writes it.
     id: "design",
     title: "A task starts",
-    uses: ["architect"],
+    uses: [designJob],
     author: false,
   },
   {
@@ -275,7 +275,7 @@ export const designRequest = (
   requestId: string,
 ): LaunchRequest => ({
   ...{ requestId, projectId, taskId, includeRelated, instructions },
-  ...{ ...settings, profile: "architect" },
+  ...{ ...settings, profile: designJob },
   bot: { id, instructions: own },
   design: { kind: "write", format: formatOf({ format }) },
 });

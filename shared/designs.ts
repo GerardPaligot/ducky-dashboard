@@ -8,7 +8,9 @@ import { type LaunchRequest } from "./schema/launch.ts";
 import { type ProfileId } from "./schema/profiles.ts";
 
 // The use that writes a design. No other file names it in a rule.
-export const designs = (profile?: ProfileId) => profile === "architect";
+export const designJob = "architect" satisfies ProfileId;
+
+export const designs = (profile?: ProfileId) => profile === designJob;
 
 // The use of the teammate who gives a second opinion about one.
 export const challengerJob = "challenger" satisfies ProfileId;
@@ -338,7 +340,7 @@ export function designLabel({
         ? {
             tone: "waiting",
             label: "Design changed",
-            detail: "The file changed after you approved it.",
+            detail: `The file changed after ${byLead ? "the Chief of Staff" : "you"} approved it.`,
           }
         : {
             ...{ tone: "passed", label: "Design approved" },

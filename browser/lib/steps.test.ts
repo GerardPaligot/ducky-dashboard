@@ -2,6 +2,7 @@ import "../../testing/setup.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { type Agent } from "../../shared/schema/agents.ts";
+import { type ShownDesign } from "../../shared/schema/designs.ts";
 import { type PR } from "../../shared/schema/pulls.ts";
 import {
   type ShownRoadmap,
@@ -10,6 +11,7 @@ import {
 import { stepLabel } from "../../shared/roadmaps.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import {
+  agentOfStep,
   agentsAtWork,
   approvalProblem,
   awaitable,
@@ -280,6 +282,32 @@ test("the agents at work include those that the workflow of a step started", () 
     agentsAtWork(plan, data).map((a) => a.id),
     ["reviewer", "second"],
   );
+});
+
+test("the agent of a step is its designer until its code starts", () => {
+  const plan = roadmap([step("a", { state: { kind: "working" } })]);
+  const { launchId } = plan.steps[0];
+  const data = (code: boolean) =>
+    view({
+      agents: [
+        agent("designer"),
+        ...(code ? [agent("builder", { launchId, status: "done" })] : []),
+      ],
+      designs: [
+        {
+          builder: { requestId: launchId },
+          designer: { agentId: "designer", orchestrator: "paseo" },
+        } as ShownDesign,
+      ],
+    });
+  assert.equal(agentOfStep(plan.steps[0], data(false))?.id, "designer");
+  assert.equal(agentOfStep(plan.steps[0], data(true))?.id, "builder");
+  // Its design can still change after that.
+  for (const code of [false, true])
+    assert.deepEqual(
+      agentsAtWork(plan, data(code)).map((a) => a.id),
+      ["designer"],
+    );
 });
 
 test("only the steps that did not start go on without a step that is left out", () => {

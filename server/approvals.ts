@@ -24,6 +24,7 @@ import { type Run } from "../shared/schema/workflows.ts";
 import { pausedReason } from "../shared/services.ts";
 import { type Agents } from "./agents.ts";
 import { chiefFor } from "./blocks.ts";
+import { isGone } from "./cleanup.ts";
 import { approverIn, decisionOn } from "./decisions.ts";
 import { type DesignEngine } from "./designs.ts";
 import { hashOf } from "./leads.ts";
@@ -50,7 +51,7 @@ export function createApprovals(
   designEngine: Pick<DesignEngine, "approve" | "find" | "whyBlocked">,
   {
     launchFor,
-    returns: { isSettled, next: nextReturn },
+    returns: { canReturn, isSettled, next: nextReturn },
     start,
     talking,
     turnOf,
@@ -448,11 +449,17 @@ export function createApprovals(
     return {};
   }
 
-  // A crash can come between a decision and the start of the builder, and then nobody
-  // decided.
-  function isOpen(design: Design) {
+  // Whether something can still follow. A crash can come between a decision and the start
+  // of the builder, and then nobody decided.
+  async function isOpen(design: Design) {
+    const { build, id, returns } = design;
     const end = decisionOn(design, projects);
-    return !end || end.kind === "approved";
+    if (end && end.kind !== "approved") return false;
+    if (!started(build.requestId) || openReturn(returns, started)) return true;
+    // Without this, each design of the past makes Ducky list every agent again.
+    if (!canReturn(design)) return false;
+    const place = projects.assignment(id)?.workspaceId;
+    return !place || !(await isGone(place).catch(() => false));
   }
 
   // More steps can follow at once, such as the message after an approval.
@@ -474,15 +481,16 @@ export function createApprovals(
     // Staff could approve has no `checks`.
     async tick(listed: Directory) {
       const linked = projects.list();
-      const list = designs
+      const known = designs
         .latest()
         .filter(
-          (design) =>
-            design.checks &&
-            linked.some((p) => p.id === design.projectId) &&
-            projects.assignment(design.id) &&
-            isOpen(design),
+          ({ checks, id, projectId }) =>
+            checks &&
+            linked.some((p) => p.id === projectId) &&
+            projects.assignment(id),
         );
+      const open = await Promise.all(known.map(isOpen));
+      const list = known.filter((_, i) => open[i]);
       if (!list.length) return;
       const catalog = await listed();
       await linkedAgents(catalog);

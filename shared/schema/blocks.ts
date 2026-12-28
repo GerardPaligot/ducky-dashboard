@@ -78,6 +78,8 @@ export const block = z.object({
   why: text,
   // Its tool says that the turn failed.
   failed: z.literal(true).optional(),
+  // Its design cannot work and nobody changes it, so only the owner answers it.
+  design: z.literal(true).optional(),
   // Absent until then, and when there was none.
   answer: z
     .object({

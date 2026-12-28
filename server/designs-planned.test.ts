@@ -5,6 +5,7 @@ import {
   approving,
   plan as text,
   readers,
+  refused,
   studio,
   type Studio,
 } from "./designs.fixture.ts";
@@ -182,6 +183,35 @@ test("A step starts with a design, and what waits for it waits for its code", as
   assert.equal(launched(l).length, 2);
 });
 
+test("A plan whose designer started cannot be cancelled", async (t) => {
+  const s = await studio(t);
+  const { build } = await planned(s);
+  s.end("earlier");
+  await s.observe();
+  await s.observe();
+  assert.deepEqual(startedIn(s), [s.ids.design]);
+  const answer = await s.post("plans", { type: "cancel", id: build.requestId });
+  refused(answer, 409, /already started/);
+});
+
+test("A step is not tried again while its design has no approval", async (t) => {
+  const l = await plans(t);
+  await l.run([step(1)]);
+  const design = await l.designOf(1);
+  l.w.end(l.w.agent(design.id), { status: "failed" });
+  await l.look();
+  const { launchId, state } = await l.step(1);
+  assert.equal(state.kind, "held");
+  const { id } = (await l.approved())!;
+  refused(
+    await l.send({ type: "retry", id, launchId }),
+    409,
+    /has no approval yet/,
+  );
+  await l.look();
+  assert.deepEqual(launched(l), [design.id]);
+});
+
 test("A step whose design cannot work is not finished", async (t) => {
   const l = await plans(t);
   await l.run([step(1), step(2, { after: after(["step-1", "finished"]) })]);
@@ -195,6 +225,32 @@ test("A step whose design cannot work is not finished", async (t) => {
   await l.look();
   assert.equal(await l.states(), "1 working, 2 waiting");
   assert.equal(launched(l).length, 2);
+});
+
+test("A builder that goes on after an answer of the owner did not finish its step", async (t) => {
+  const l = await plans(t);
+  const { w } = l;
+  await l.run([step(1), step(2, { after: after(["step-1", "finished"]) })]);
+  await l.write(1);
+  await l.approveDesign();
+  const design = await l.designOf(1);
+  const builder = w.agent((await l.step(1)).launchId!);
+  w.state.agents = w.state.agents.filter((a) => a.id !== w.agent(design.id));
+  w.state.answers[builder] = cannotWork + " the table has no such column.";
+  w.end(builder);
+  await l.look();
+  await l.look();
+  assert.equal((await l.step(1)).state.kind, "held");
+  // The owner answers it in its tool.
+  Object.assign(
+    w.state.agents.find((a) => a.id === builder)!,
+    {
+      ...{ status: "running", updatedAt: new Date().toISOString() },
+    },
+  );
+  await l.look();
+  assert.equal(launched(l).length, 2);
+  assert.equal((await l.step(1)).state.kind, "working");
 });
 
 test("A plan keeps why a step has no design while the project has no Architect", async (t) => {

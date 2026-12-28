@@ -2180,6 +2180,8 @@ export function createWorkflows(
         : run.pull;
     // With its pull request open, how the agent that wrote it ended says nothing more.
     const isOver = (id: Exclude<StepId, "review">) => {
+      // Its agent ended without the code, because the design cannot work.
+      if (id === "code" && back && !pull) return false;
       if (id === "commit") return !!run.local?.commit;
       const turn = facts.turns[id];
       return (

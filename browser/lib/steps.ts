@@ -20,6 +20,7 @@ import {
 } from "../../shared/schema/roadmaps.ts";
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { agentsOf } from "../../shared/workflows.ts";
+import { designerOf } from "./designs.ts";
 
 // What the page says about the steps of a plan.
 
@@ -245,15 +246,21 @@ export function approvalProblem(
   );
 }
 
-// The agent that a step started.
+// The agent that a step started: the one that writes its code, or its design before.
 export function agentOfStep({ launchId }: ShownStep, data: Snapshot) {
   const id = data.assignments?.find((a) => a.requestId === launchId)?.agentId;
-  return data.agents.find((a) => a.id === id || a.launchId === launchId);
+  return (
+    data.agents.find((a) => a.id === id || a.launchId === launchId) ??
+    designerOf(launchId, data)
+  );
 }
 
 // The agents of a plan that work or wait for an answer, with those of its workflows.
 export function agentsAtWork({ steps }: ShownRoadmap, data: Snapshot): Agent[] {
-  const own = steps.flatMap((s) => agentOfStep(s, data)?.id ?? []);
+  // A design can change while the agent that writes the code waits for it.
+  const own = steps
+    .flatMap((s) => [agentOfStep(s, data), designerOf(s.launchId, data)])
+    .flatMap((a) => a?.id ?? []);
   const later = (data.workflows?.runs ?? [])
     .filter((run) => steps.some((s) => s.launchId === run.id))
     .flatMap((run) => [...agentsOf(run, data.assignments)]);

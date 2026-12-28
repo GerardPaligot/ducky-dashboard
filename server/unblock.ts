@@ -92,8 +92,10 @@ function turnAt({ reviews, turns }: Facts, { launch, step }: Blocked): Turn {
 }
 
 // The step of the workflow that waits meanwhile.
-const placeIn = ({ next }: Run, block: Pick<Block, "failed" | "step">) =>
-  placeOf(block, !!next.local);
+const placeIn = (
+  { next }: Run,
+  block: Pick<Block, "design" | "failed" | "step">,
+) => placeOf(block, !!next.local);
 
 // Something did not answer, or needs some time, so nothing is known about the block.
 function isUnread(decision: Decision, facts: Facts, block: Blocked) {
@@ -650,7 +652,12 @@ export function createUnblock(
           !whyNotAgain(stores, run) &&
           !wasRestarted(run, step, agent.id)));
     if (!looks && !again && !onlyYou) return;
-    const place = placeIn(run, { step, ...(failed && { failed }) });
+    const about = {
+      ...(failed && { failed }),
+      // Only a design that cannot work leaves nobody else to answer.
+      ...(onlyYou && { design: true as const }),
+    };
+    const place = placeIn(run, { step, ...about });
     if (run.restored) return stop(place, restored);
     if (useless.get(agent.id) === agent.updatedAt) return;
     let said: string | undefined;
@@ -682,7 +689,7 @@ export function createUnblock(
     workflows.addBlock(run.id, {
       ...{ id: randomUUID(), step, launch, agentId: agent.id },
       ...{ updatedAt: agent.updatedAt, at: now(), said, why: reason },
-      ...(failed && { failed }),
+      ...about,
       events: onlyYou
         ? [{ kind: "asked", at: now(), reason: onlyYou }]
         : again

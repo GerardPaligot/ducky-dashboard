@@ -1,4 +1,14 @@
 import { type ShownDesign } from "../../shared/schema/designs.ts";
+import { type Snapshot } from "../../shared/schema/snapshot.ts";
+
+// The agent that writes the design of this launch, which starts before it.
+export function designerOf(
+  requestId: string,
+  { agents, designs }: Pick<Snapshot, "agents" | "designs">,
+) {
+  const design = designs?.find((d) => d.builder?.requestId === requestId);
+  return agents.find((a) => a.id === design?.designer?.agentId);
+}
 
 // One thing that somebody decided or said about a design.
 export type DesignEvent = {

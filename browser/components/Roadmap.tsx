@@ -20,6 +20,7 @@ import {
   needsOwner,
   stepLabel,
 } from "../../shared/roadmaps.ts";
+import { designJob } from "../../shared/designs.ts";
 import { conditionOf } from "../../shared/rules.ts";
 import {
   type RoadmapMessage,
@@ -357,7 +358,7 @@ function StepWho({ step, names }: Pick<StepProps, "step" | "names">) {
       {step.designerId && (
         <>
           {designer ? (
-            <BotTag bot={designer} use="architect" />
+            <BotTag bot={designer} use={designJob} />
           ) : (
             <span>A teammate that was deleted</span>
           )}

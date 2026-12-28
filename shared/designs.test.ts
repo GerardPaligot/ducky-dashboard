@@ -261,6 +261,14 @@ test("The label of a design says when it waits for the owner", () => {
     [changed.tone, changed.label],
     ["waiting", "Design changed"],
   );
+  assert.match(changed.detail!, /after you approved it/);
+  assert.match(
+    designLabel({
+      byLead: true,
+      state: { kind: "approved", at, changed: true },
+    }).detail!,
+    /after the Chief of Staff approved it/,
+  );
   assert.equal(designLabel({ state: states[3] }).detail, "The file is empty.");
   for (const state of [states[2], states[3]])
     assert.equal(
