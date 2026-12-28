@@ -62,8 +62,18 @@ export function recommendationOf(
   const { answer, events } = last;
   if (events.some((e) => e.kind === "outdated")) return { do: "check" };
   // Ducky could not send these words, or the agent did nothing with them.
-  const own = events.findLast((e) => e.kind === "sent")?.text;
-  if (own !== undefined) return { do: "send", message: own, own: true };
+  const sent = events.findLast((e) => e.kind === "sent");
+  if (sent?.text !== undefined) {
+    const message = sent.text;
+    const before = recommendationOf({
+      local: run.local,
+      checks: [{ ...last, events: events.slice(0, events.indexOf(sent)) }],
+    });
+    // The owner can send a recommendation as it is, which does not make it their text.
+    const same =
+      before?.do === "send" && before.message === message && !before.own;
+    return { do: "send", message, ...(!same && { own: true }) };
+  }
   if (!answer || events.some((e) => e.kind === "asked" && e.unchecked))
     return { do: "check" };
   const found: Recommendation | undefined =

@@ -308,7 +308,6 @@ await proveDemo(async (demo) => {
   };
   assert.equal(await checks.count(), 2);
   await isRead();
-  await views("own-text-waits");
   await later(checks.nth(2), { within: 10_000 });
   await step.getByText("Checking", { exact: true }).waitFor();
   await isRead();
@@ -322,7 +321,6 @@ await proveDemo(async (demo) => {
   // The one that the demo began with.
   await checks.nth(2).locator("summary").click();
   await step.getByText("Look at a plant without a room too.").waitFor();
-  await views("own-text-answered");
   assert.equal(await notSent.count(), 0);
   await panel.getByRole("button", { name: /^Merge/ }).click();
   await dialog.getByRole("heading", { name: /^Merge/ }).waitFor();
