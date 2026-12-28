@@ -3,6 +3,7 @@ import { ArrowLeft, Check, TriangleAlert, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { healthItem, redOf } from "../shared/health.ts";
 import { needsDecision } from "../shared/lessons.ts";
+import { type WorktreePlace } from "../shared/schema/worktrees.ts";
 import { Age } from "./components/Age.tsx";
 import { CleanUpOffer } from "./components/CleanUpOffer.tsx";
 import { GithubNotice } from "./components/GithubUse.tsx";
@@ -27,9 +28,11 @@ import {
   pageHash,
   projectHash,
   projectRoute,
+  worktreeHash,
   worktreeRoute,
   type Overlay,
   type Page,
+  type ProjectTab,
 } from "./lib/navigation.ts";
 import { needs as needsIn } from "./lib/needs.ts";
 import { useNotice } from "./lib/notice.ts";
@@ -63,7 +66,7 @@ export function App() {
   const [page, setPage] = useState(pageFromHash);
   const [projectId, setProjectId] = useState(projectRoute().projectId);
   const [taskId, setTaskId] = useState(projectRoute().taskId);
-  const [onWorkflow, setOnWorkflow] = useState(projectRoute().workflow);
+  const [projectTab, setProjectTab] = useState(projectRoute().tab);
   const [worktreePlace, setWorktreePlace] = useState(worktreeRoute);
   const [overlay, setOverlay] = useState<Overlay>();
   const [wanted, setWanted] = useState(openFromHash);
@@ -96,7 +99,7 @@ export function App() {
       setPage(pageFromHash());
       setProjectId(route.projectId);
       setTaskId(route.taskId);
-      setOnWorkflow(route.workflow);
+      setProjectTab(route.tab);
       setWorktreePlace(worktreeRoute());
       setOverlay(undefined);
       setOver(false);
@@ -127,7 +130,7 @@ export function App() {
     setPage(next);
     setProjectId(id);
     setTaskId(undefined);
-    setOnWorkflow(false);
+    setProjectTab(undefined);
     setWorktreePlace({});
     setSpot(undefined);
     const { hasAddress }: View<Page> = pages.find((p) => p.name === next)!;
@@ -141,28 +144,41 @@ export function App() {
     filter.setQuery("");
     document.querySelector("main")?.scrollTo(0, 0);
   }
+  const tabHash = (id: string, tab?: ProjectTab, place?: WorktreePlace) =>
+    tab === "Worktrees"
+      ? worktreeHash({ ...place, projectId: id })
+      : projectHash(id, { workflow: tab === "Workflow" });
   function viewTask(id?: string) {
     if (id === taskId) return;
-    const url = projectHash(projectId!, { taskId: id, workflow: onWorkflow });
-    if (id && !taskId) history.pushState(null, "", url);
-    else history.replaceState(null, "", url);
+    const url = id
+      ? projectHash(projectId!, { taskId: id })
+      : tabHash(projectId!, projectTab, worktreePlace);
+    // The tab behind the task stays the same.
+    if (id && !taskId) history.pushState(history.state, "", url);
+    else history.replaceState(history.state, "", url);
     setTaskId(id);
   }
-  function showWorkflow(on: boolean) {
-    setOnWorkflow(on);
-    history.replaceState(null, "", projectHash(projectId!, { workflow: on }));
+  function showTab(tab?: ProjectTab, id = projectId!) {
+    setProjectTab(tab);
+    setWorktreePlace({});
+    history.replaceState(null, "", tabHash(id, tab));
+  }
+  // Not every page has its address while it is on screen, and Back needs it.
+  function keepAddress() {
+    if (!location.hash.startsWith(pageHash(page)))
+      history.replaceState(null, "", pageHash(page));
+  }
+  function showWorktrees(place: WorktreePlace) {
+    keepAddress();
+    location.hash = worktreeHash(place);
+    document.querySelector("main")?.scrollTo(0, 0);
   }
   function open(asked: Entry, place = show) {
     // Only one that waits for the owner has a card.
     if (asked.kind === "Lesson" && !needsDecision(asked.value)) {
       const { projectId } = asked.value;
       go("Projects", projectId);
-      setOnWorkflow(true);
-      history.replaceState(
-        null,
-        "",
-        projectHash(projectId, { workflow: true }),
-      );
+      showTab("Workflow", projectId);
       return;
     }
     if (asked.kind === "Roadmap" || asked.kind === "Lesson") {
@@ -208,14 +224,12 @@ export function App() {
           asked.kind === "Roadmap"
         ? asked.value.id
         : undefined;
-    // Only this tab has an address to return to.
-    if (place && onWorkflow && id === projectId)
+    // Only these tabs have an address to return to.
+    if (place && projectTab && id === projectId)
       history.pushState(null, "", projectHash(id!));
     if (asked && (!id || id === projectId)) return open(asked);
     if (id && id !== projectId) {
-      // Not every page has its address while it is on screen.
-      if (!location.hash.startsWith(pageHash(page)))
-        history.replaceState(null, "", pageHash(page));
+      keepAddress();
       history.pushState(null, "", projectHash(id));
       go("Projects", id);
     }
@@ -288,11 +302,12 @@ export function App() {
     finishOn: (entry) => open(entry, setOverlay),
     go,
     notify: notice.notify,
-    onWorkflow,
     open: (entry) => open(entry),
+    projectTab,
     report: notice.report,
     show,
-    showWorkflow,
+    showTab,
+    showWorktrees,
     spot,
     update,
     worktrees,

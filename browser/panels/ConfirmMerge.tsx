@@ -68,7 +68,7 @@ function ConfirmMerge({ pr, source }: Props) {
         throw error instanceof Refused ? error : new Error(unconfirmed);
       }
     },
-    onSuccess() {
+    onSuccess(_, { projectId }) {
       // The merge closes its issue, which then leaves the overview.
       const back =
         source?.kind === "Task" &&
@@ -78,7 +78,9 @@ function ConfirmMerge({ pr, source }: Props) {
       if (!gone.current)
         finish(back ? { kind: "inspect", entry: source } : undefined);
       report("Merged " + name);
-      worktrees.merged(pr.url, name);
+      const project = data.projects?.find((p) => p.id === projectId);
+      const isOwn = project?.repository.toLowerCase() === repositoryOf(pr.url);
+      worktrees.merged(pr.url, name, isOwn ? project : undefined);
     },
     onError(error) {
       if (gone.current) notify(error.message, true);

@@ -56,7 +56,7 @@ function Card({
   lesson: Lesson;
   project: DuckyProject;
 }) {
-  const { showWorkflow } = useDucky();
+  const { showTab } = useDucky();
   const { rules, state } = lesson;
   const [tone, status] =
     state.kind === "stopped"
@@ -79,7 +79,7 @@ function Card({
           <Stopped
             {...{ lesson, change }}
             reason={state.reason}
-            restart={() => showWorkflow(true)}
+            restart={() => showTab("Workflow")}
           />
         ) : (
           <Proposals key={lesson.id} {...{ lesson, change, project }} />

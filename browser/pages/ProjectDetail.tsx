@@ -1,5 +1,5 @@
 import { ArrowUpRight, FolderGit2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toggleOutage } from "../demo/routes/projects.ts";
 import { demoMode } from "../lib/connection.ts";
 import { botsOf } from "../../shared/bots.ts";
@@ -16,7 +16,7 @@ import { useDucky } from "../lib/ducky.ts";
 import { Agents } from "../components/Agents.tsx";
 import { Empty, Section, Status } from "../components/ui.tsx";
 import { useFilter } from "../components/useFilter.tsx";
-import { attentionSpot, type Open } from "../lib/navigation.ts";
+import { attentionSpot, worktreeHash, type Open } from "../lib/navigation.ts";
 import { crashProject } from "../lib/services.ts";
 import { age, events, key, queue } from "../lib/work.ts";
 import { readyWorktrees, useProjectWorktrees } from "../lib/worktrees.ts";
@@ -39,21 +39,37 @@ export function ProjectDetail({
   open: Open;
 }) {
   const ducky = useDucky();
-  const { arrived, data: overview, onWorkflow, showWorkflow, spot } = ducky;
-  const [other, setOther] = useState("Overview");
-  const chosen = onWorkflow ? "Workflow" : other;
+  const { arrived, data: overview, projectTab, showTab, spot } = ducky;
+  // The history has the tabs without an address, so Back finds them again.
+  const [other, setOther] = useState<string>(history.state?.tab ?? "Overview");
+  useEffect(() => {
+    const back = () => setOther((old) => history.state?.tab ?? old);
+    window.addEventListener("hashchange", back);
+    return () => window.removeEventListener("hashchange", back);
+  }, []);
+  const chosen = projectTab ?? other;
   const { app } = project.services.crashes ?? {};
   const crashes = app
     ? overview.issues.filter((i) => crashProject(i, { projects: [project] }))
     : undefined;
   const tab = chosen === "Crashes" && !crashes ? "Overview" : chosen;
   function setTab(name: string) {
-    showWorkflow(name === "Workflow");
-    if (name !== "Workflow") setOther(name);
+    if (name === "Workflow" || name === "Worktrees") return showTab(name);
+    showTab();
+    setOther(name);
+    history.replaceState({ tab: name }, "");
   }
   const filter = useFilter();
   const worktreeFilter = useFilter();
+  const place = { ...ducky.worktreePlace, projectId: project.id };
+  const placeKey = worktreeHash(place);
+  useEffect(() => worktreeFilter.setQuery(""), [placeKey]);
   const checkouts = useProjectWorktrees(project, tab === "Worktrees");
+  // The rest of the project can fill a phone. Without the list, the page is too short.
+  const tabsRow = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (place.taskId || place.pull) tabsRow.current?.scrollIntoView();
+  }, [placeKey, !checkouts.data]);
   const subtasks = isParentTask(project.tasks);
   const github = project.tasks.tracker === "github";
   const link = sourceLink(project);
@@ -123,7 +139,7 @@ export function ProjectDetail({
         <div className="project-columns">
           <ProjectServices project={project} />
           <div className="min-w-0">
-            <div className="project-tabs">
+            <div className="project-tabs" ref={tabsRow}>
               {tabs.map(([name, count]) => (
                 <button
                   key={name}
@@ -218,9 +234,11 @@ export function ProjectDetail({
             )}
             {tab === "Worktrees" && (
               <WorktreeBoard
+                key={placeKey}
                 check={checkouts}
                 matches={worktreeFilter.matches}
                 project={project}
+                {...ducky.worktreePlace}
               />
             )}
             {tab === "Crashes" && crashes && (

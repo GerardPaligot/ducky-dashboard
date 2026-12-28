@@ -32,11 +32,15 @@ import { type useNotice } from "./notice.ts";
 
 export type Result = Omit<WorktreeResult, "worktree"> & { worktree: Worktree };
 
+type Project = Pick<LinkedProject, "id" | "sourceId">;
+
 // What a merge can leave, once Ducky knows it.
 export interface Offer {
   // The pull request, in lowercase.
   url: string;
   name: string;
+  // The one whose tab shows them, if the owner merged it there.
+  project?: Project;
   ready: Worktree[];
 }
 
@@ -85,6 +89,23 @@ export const readyWorktrees = (
   list?.worktrees.filter(
     (w) => sectionOf(w) === "ready" && canSelect(w) && belongs(w, place),
   ) ?? [];
+
+const isFrom =
+  ({ sourceId }: Pick<Project, "sourceId">) =>
+  ({ sourceIds }: { sourceIds?: string[] }) =>
+    !!sourceIds?.includes(sourceId);
+
+// The ready ones of a task or a pull request in this project. Or else all of them, for the
+// page Worktrees, because the tab of the project would have none.
+export function readyIn(
+  list: WorktreeList | undefined,
+  place: WorktreePlace,
+  project?: Project,
+): Pick<Offer, "project" | "ready"> {
+  const ready = readyWorktrees(list, place);
+  const own = project ? ready.filter(isFrom(project)) : [];
+  return own.length ? { project, ready: own } : { ready };
+}
 
 const reasons: Record<WorktreeReason, string> = {
   "task-complete": "Task complete",
@@ -256,7 +277,7 @@ export const useWorktreeList = (enabled: boolean, staleTime = 0) =>
 // The worktrees of one project, without a check of the others. When it is not enabled,
 // it gives the last result.
 export function useProjectWorktrees(
-  { id, sourceId }: LinkedProject,
+  { id, sourceId }: Project,
   enabled: boolean,
 ): Checked {
   const path = `/api/projects/${encodeURIComponent(id)}/worktrees`;
@@ -264,8 +285,7 @@ export function useProjectWorktrees(
   const { data: all } = useWorktreeList(false);
   // The last check of every project can be a later one.
   const later = all && all.askedAt > (own.data?.askedAt ?? 0) ? all : undefined;
-  const isOwn = ({ sourceIds }: { sourceIds?: string[] }) =>
-    !!sourceIds?.includes(sourceId);
+  const isOwn = isFrom({ sourceId });
   const rows = later?.worktrees.filter(isOwn) ?? [];
   const { data, error, isFetching, refetch } = own;
   return {
@@ -351,7 +371,7 @@ export function useWorktrees(
   const [saving, setSaving] = useState<string[]>([]);
   // The merges whose worktrees were not removed yet.
   const [merges, setMerges] = useState<
-    (Pick<Offer, "url" | "name"> & { at: number })[]
+    (Pick<Offer, "url" | "name"> & { at: number; project?: Project })[]
   >([]);
   // The run that this page saw at work.
   const watched = useRef<string>(undefined);
@@ -504,11 +524,11 @@ export function useWorktrees(
     }
   }
 
-  const offers = merges.flatMap(({ url, name, at }): Offer[] => {
+  const offers = merges.flatMap(({ url, name, at, project }): Offer[] => {
     // What Ducky knew before the merge says nothing about it.
     if (!known?.list || known.since < at) return [];
-    const ready = readyWorktrees(known.list, { pull: url });
-    return ready.length ? [{ url, name, ready }] : [];
+    const found = readyIn(known.list, { pull: url }, project);
+    return found.ready.length ? [{ url, name, ...found }] : [];
   });
   const checks = { queryKey, type: "active" } as const;
   return {
@@ -533,19 +553,30 @@ export function useWorktrees(
     saving,
     // The last list that Ducky checked by itself.
     check: known,
-    // The page Worktrees then shows that list at once, and checks again.
-    preload() {
-      if (known?.list)
-        client.setQueryData<Read>(queryKey, { ...known.list, askedAt: 0 });
+    // The page Worktrees, or the tab of the project, then shows that list at once, and
+    // checks again.
+    preload(project?: Project) {
+      if (!known?.list) return;
+      const { list, since } = known;
+      if (!project)
+        return client.setQueryData<Read>(queryKey, { ...list, askedAt: 0 });
+      const isOwn = isFrom(project);
+      client.setQueryData<Read>([...queryKey, project.sourceId], {
+        worktrees: list.worktrees.filter(isOwn),
+        errors: list.errors.filter(isOwn),
+        // A check of every project from before the merge must not replace it.
+        askedAt: since,
+      });
     },
     // One at a time.
     offer: offers.at(0),
     drop,
-    merged(address: string, name: string) {
+    // With the project where the owner merged it, if it is its own.
+    merged(address: string, name: string, project?: Project) {
       const url = address.toLowerCase();
       setMerges((old) => [
         ...old.filter((m) => m.url !== url),
-        { url, name, at: Date.now() },
+        { url, name, project, at: Date.now() },
       ]);
       void client.invalidateQueries({ queryKey: checkKey });
     },

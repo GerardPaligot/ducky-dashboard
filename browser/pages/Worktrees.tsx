@@ -5,7 +5,7 @@ import { Empty } from "../components/ui.tsx";
 import { focusAfter, WorktreeRow } from "../components/WorktreeRow.tsx";
 import { Refused } from "../lib/connection.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { projectHash, worktreeHash } from "../lib/navigation.ts";
+import { worktreeHash } from "../lib/navigation.ts";
 import { type View } from "../lib/view.ts";
 import {
   belongs,
@@ -61,22 +61,24 @@ function useElsewhere(place: WorktreePlace) {
   const { from, removing } = worktrees;
   if (!from || worktrees.at(place).results.length) return {};
   const { projectId, taskId, pull } = from;
+  const isHere = projectId === place.projectId;
   const project = data.projects?.find((p) => p.id === projectId);
-  const name = projectId
-    ? (project?.name ?? "another project")
-    : taskId
-      ? "the list of a task"
-      : pull
-        ? "the list of a pull request"
-        : "the page Worktrees";
+  const list =
+    isHere && (taskId || pull)
+      ? `the list of a ${taskId ? "task" : "pull request"}`
+      : undefined;
+  const name =
+    list ??
+    (projectId ? (project?.name ?? "another project") : "the page Worktrees");
   if (removing)
     return {
       busy: `Ducky is still removing worktrees from ${name}. Wait until it is done.`,
     };
   return {
     result: {
-      name: name + (project ? ", in its tab Worktrees" : ""),
-      hash: projectId ? project && projectHash(projectId) : worktreeHash(from),
+      name: name + (project && !list ? ", in its tab Worktrees" : ""),
+      hash: projectId && !project ? undefined : worktreeHash(from),
+      isHere,
     },
   };
 }
@@ -151,7 +153,7 @@ export function WorktreeBoard({
   taskId?: string;
   pull?: string;
 }) {
-  const { data, go, report, worktrees } = useDucky();
+  const { data, go, report, showTab, worktrees } = useDucky();
   const { data: list, error } = check;
   // After a merge, the owner sees why the others stay.
   const [open, setOpen] = useState({ ready: true, look: !!pull, use: !!pull });
@@ -344,7 +346,7 @@ export function WorktreeBoard({
           </p>
           <button
             className="secondary shrink-0"
-            onClick={() => go("Worktrees")}
+            onClick={() => (project ? showTab("Worktrees") : go("Worktrees"))}
           >
             Show all
           </button>
@@ -356,7 +358,7 @@ export function WorktreeBoard({
           removes it.
         </p>
       )}
-      {!project && !taskId && !pull && elsewhere && (
+      {!taskId && !pull && elsewhere && (!project || elsewhere.isHere) && (
         <div className="line mt-3">
           <p>The result of the last removal is in {elsewhere.name}.</p>
           {elsewhere.hash && (
