@@ -1,5 +1,6 @@
 import { type Snapshot } from "../../shared/schema/snapshot.ts";
 import { activity } from "./data/activity.ts";
+import { ago } from "./data/basics.ts";
 import { agents } from "./data/agents.ts";
 import { bots, suggestions } from "./data/bots.ts";
 import * as checked from "./data/checks.ts";
@@ -55,6 +56,13 @@ let data: Snapshot = {
     ...team.bots,
   ],
   errors: {},
+  github: {
+    level: "normal",
+    left: 3850,
+    limit: 5000,
+    until: ago(-35),
+    used: 240,
+  },
   health,
   issues,
   lessons: { list: learned.lessons, weekly: [] },

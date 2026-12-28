@@ -3,6 +3,8 @@ import "../fixture.ts";
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
+import { githubAnswer } from "./github.fixture.ts";
+import { hub } from "./hub.fixture.ts";
 import { sourcesOf } from "./sources.fixture.ts";
 import { createFailureLog, explain, guard } from "./problems.ts";
 import { type Read } from "./run.ts";
@@ -71,12 +73,8 @@ function world(t: TestContext) {
           repository: { viewerPermission: null, defaultBranchRef: null },
         },
       };
-    if (args[0] === "api")
-      return args[1] === "graphql"
-        ? { data: { repository: {} } }
-        : { login: "owner" };
-    if (args.includes("review-requested:@me")) return [];
-    return [
+    if (args[1] === "user") return { login: "owner" };
+    const pulls = [
       {
         number: 7,
         title: "Private title",
@@ -91,6 +89,7 @@ function world(t: TestContext) {
         body: "",
       },
     ];
+    return args[0] === "pr" ? pulls : githubAnswer(args, { pulls });
   };
   const log = createFailureLog((line) => lines.push(line));
   const sources = sourcesOf(guard(run, log), undefined, log);
@@ -249,7 +248,9 @@ test("An answer from before a new limit does not end it", async (t) => {
     },
     createFailureLog(() => {}),
   );
-  const list = () => read("gh", ["pr", "list"]);
+  // Two that ask the same at once would share one answer.
+  let asked = 0;
+  const list = () => read("gh", ["pr", "list", String(asked++)]);
   const first = list();
   calls[0].reject(said(limit));
   await assert.rejects(first);
@@ -301,4 +302,89 @@ test("Each failure has its real reason, and only access asks to check it", () =>
   ];
   for (const [service, error, expected] of cases)
     assert.equal(explain(service, error), expected);
+});
+
+test("The next request comes at the end that GitHub gives, wherever it gives it", async (t) => {
+  const second = 1000;
+  const from = Date.UTC(2026, 0, 1, 10);
+  const at = (seconds: number) => String(from / second + seconds);
+  const primary = {
+    "x-ratelimit-resource": "graphql",
+    "x-ratelimit-limit": "5000",
+    "x-ratelimit-remaining": "0",
+  };
+  const cases: [string, Record<string, string>, number | undefined, number][] =
+    [
+      // Another count can still have points.
+      ["the refusal", { ...primary, "x-ratelimit-reset": at(900) }, 2400, 900],
+      [
+        "the refusal of the other interface",
+        {
+          ...{ ...primary, "x-ratelimit-resource": "core" },
+          "x-ratelimit-reset": at(900),
+        },
+        ...([2400, 900] as const),
+      ],
+      ["the time to wait", { "retry-after": "120" }, 2400, 120],
+      ["the hour of the account", {}, 2400, 2400],
+      ["nothing", {}, undefined, 60],
+    ];
+  for (const [name, headers, reset, wait] of cases)
+    await t.test(name, async (t) => {
+      t.mock.timers.enable({ apis: ["Date"], now: from });
+      let refuses = true;
+      const asked: number[] = [];
+      const read = guard(
+        async (_, args, heard) => {
+          if (args[1] === "rate_limit") {
+            if (!reset) throw said("HTTP 502");
+            const pool = { remaining: 9, reset: Number(at(reset)) };
+            return { resources: { graphql: pool, core: pool } };
+          }
+          asked.push((Date.now() - from) / second);
+          heard?.(new Map(Object.entries(headers)));
+          if (refuses) throw said(limit);
+          return {};
+        },
+        createFailureLog(() => {}),
+      );
+      const ask = () =>
+        read("gh", [
+          "api",
+          headers["x-ratelimit-resource"] === "core"
+            ? "repos/example/app"
+            : "graphql",
+        ]);
+      await assert.rejects(ask());
+      refuses = false;
+      for (let i = 0; i < 3600 && asked.length < 2; i++) {
+        t.mock.timers.tick(second);
+        await ask().catch(() => {});
+      }
+      assert.ok(asked[1] >= wait && asked[1] <= wait + 60, String(asked[1]));
+    });
+});
+
+test("A limit that comes back in the next hour is a new one", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.UTC(2026, 0, 1, 10) });
+  const github = hub();
+  github.add("example/app", 5, 10);
+  const lines: string[] = [];
+  const log = createFailureLog((line) => lines.push(line));
+  const sources = sourcesOf(guard(github.run, log), undefined, log);
+  const read = () =>
+    sources.readProjectSources({ tracker: "github" }, "example/app");
+  for (const hour of [1, 2]) {
+    assert.deepEqual((await read()).errors, {}, "hour " + hour);
+    t.mock.timers.tick(20 * 60_000);
+    github.hour.left = 0;
+    assert.match((await read()).errors.github!, /limit of GitHub is reached/);
+    const asked = github.uses.length;
+    t.mock.timers.tick(39 * 60_000);
+    assert.match((await read()).errors.github!, /limit of GitHub is reached/);
+    assert.equal(github.uses.length, asked);
+    t.mock.timers.tick(61_000);
+  }
+  assert.deepEqual((await read()).errors, {});
+  assert.equal(lines.filter((l) => /works again/.test(l)).length, 2);
 });

@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { type TaskSource } from "../../shared/schema/tasks.ts";
 import { type AgentHints } from "./index.ts";
+import { githubAnswer, questionOf, type Rows } from "./github.fixture.ts";
 import { withoutCommit } from "./health.fixture.ts";
 import { sourcesOf } from "./sources.fixture.ts";
 import { type Read } from "./run.ts";
@@ -54,6 +55,9 @@ const pr = {
   ],
 };
 
+const onGitHub = (args: string[], rows: Rows) =>
+  withoutCommit(args) ?? githubAnswer(args, rows);
+
 function fixture(command: string, args: string[]) {
   if (args[0] === "projects") return { data: project };
   if (args[0] === "users") return { data: { gid: "9" } };
@@ -63,7 +67,7 @@ function fixture(command: string, args: string[]) {
         ? [{ gid: "1", name: "example" }]
         : [task],
     };
-  if (command === "gh") return withoutCommit(args) ?? [pr];
+  if (command === "gh") return onGitHub(args, { pulls: [pr] });
   if (command === "uv") {
     if (args.some((arg) => arg.startsWith("--issue=")))
       return {
@@ -97,58 +101,35 @@ function fixture(command: string, args: string[]) {
 
 test("uses GitHub's current attempts and keeps checks from different events", async () => {
   const name = "API Proposal check";
-  const { readSources } = linkedSources(async (command, args) => {
-    if (command !== "gh") return fixture(command, args);
-    if (args[1] === "checks")
-      return [
-        { name, state: "SUCCESS" },
-        { name: "Sync", state: "SUCCESS" },
-        { name: "Sync", state: "FAILURE" },
-        { name: "Optional", state: "SKIPPED" },
-      ];
-    return [
-      {
-        ...pr,
-        statusCheckRollup: [
-          { name, conclusion: "CANCELLED" },
-          { name, conclusion: "SUCCESS" },
-          { name: "Sync", conclusion: "FAILURE" },
-          { name: "Sync", conclusion: "SUCCESS" },
-          { name: "Optional", conclusion: "FAILURE" },
-          { name: "Optional", conclusion: "SKIPPED" },
-        ],
-      },
-    ];
-  });
+  const [first, second] = [1, 2].map((h) => ({
+    startedAt: `2026-01-01T0${h}:00:00Z`,
+  }));
+  const { readSources } = linkedSources(async (command, args) =>
+    command === "gh"
+      ? onGitHub(args, {
+          pulls: [
+            {
+              ...pr,
+              statusCheckRollup: [
+                // GitHub does not sort them.
+                { name, conclusion: "SUCCESS", ...second },
+                { name, conclusion: "CANCELLED", ...first },
+                { name: "Sync", conclusion: "SUCCESS", event: "push" },
+                { name: "Sync", conclusion: "FAILURE" },
+                { name: "Optional", conclusion: "FAILURE", ...first },
+                { name: "Optional", conclusion: "SKIPPED", ...second },
+              ],
+            },
+          ],
+        })
+      : fixture(command, args),
+  );
   const { prs } = await readSources();
   assert.equal(prs[0]?.ci, "failed");
   assert.deepEqual(prs[0]?.checks, [
     { name, status: "passed" },
     { name: "Sync", status: "passed" },
     { name: "Sync", status: "failed" },
-  ]);
-});
-
-test("doesn't trust ambiguous results when GitHub's current checks are unavailable", async () => {
-  const { readSources } = linkedSources(async (command, args) => {
-    if (command !== "gh") return fixture(command, args);
-    if (args[1] === "checks") throw Error("private");
-    return [
-      {
-        ...pr,
-        statusCheckRollup: [
-          { name: "Build", conclusion: "SUCCESS" },
-          { name: "API", conclusion: "CANCELLED" },
-          { name: "API", conclusion: "SUCCESS" },
-        ],
-      },
-    ];
-  });
-  const { prs } = await readSources();
-  assert.equal(prs[0]?.ci, "unknown");
-  assert.deepEqual(prs[0]?.checks, [
-    { name: "Build", status: "passed" },
-    { name: "API", status: "unknown" },
   ]);
 });
 
@@ -174,13 +155,15 @@ test("keeps working sources and never echoes provider errors", async () => {
   const { readSources } = linkedSources(async (command, args) => {
     if (command === "uv") throw Error("private");
     if (command === "gh")
-      return [
-        {
-          ...pr,
-          statusCheckRollup: [],
-          body: "https://app.asana.com/0/17/42/f",
-        },
-      ];
+      return onGitHub(args, {
+        pulls: [
+          {
+            ...pr,
+            statusCheckRollup: [],
+            body: "https://app.asana.com/0/17/42/f",
+          },
+        ],
+      });
     return fixture(command, args);
   });
   const data = await readSources();
@@ -193,18 +176,19 @@ test("keeps working sources and never echoes provider errors", async () => {
 test("tracks review requests and distinguishes skipped checks from unknown results", async () => {
   const { readSources } = linkedSources(async (command, args) => {
     if (command !== "gh") return fixture(command, args);
-    const incoming = args.includes("--search");
-    return [
-      {
+    const [own, incoming] = ["UNRECOGNIZED", "SKIPPED"].map(
+      (conclusion, i) => ({
         ...pr,
-        number: incoming ? 2 : 1,
+        number: i + 1,
+        viewerDidAuthor: !i,
         reviewDecision: "",
         statusCheckRollup: [
           { name: "Lint", conclusion: "SUCCESS" },
-          { name: "Test", conclusion: incoming ? "SKIPPED" : "UNRECOGNIZED" },
+          { name: "Test", conclusion },
         ],
-      },
-    ];
+      }),
+    );
+    return onGitHub(args, { pulls: [own], requested: [incoming] });
   });
   const { prs } = await readSources();
   assert.equal(prs.find((x) => x.number === 1)?.ci, "unknown");
@@ -218,7 +202,7 @@ test("reports a CI result only when a check counts", async () => {
   const ci = async (statusCheckRollup: unknown) => {
     const { readSources } = linkedSources(async (command, args) =>
       command === "gh"
-        ? [{ ...pr, statusCheckRollup }]
+        ? onGitHub(args, { pulls: [{ ...pr, statusCheckRollup }] })
         : fixture(command, args),
     );
     const { prs } = await readSources();
@@ -265,15 +249,17 @@ test("keeps all project memberships, same-repository PR references and multiple 
         ],
       };
     if (command === "gh")
-      return [
-        {
-          ...pr,
-          isCrossRepository: true,
-          body:
-            pr.body +
-            " https://app.asana.com/0/1/44/f\nOther: https://app.asana.com/1/2/task/99",
-        },
-      ];
+      return onGitHub(args, {
+        pulls: [
+          {
+            ...pr,
+            isCrossRepository: true,
+            body:
+              pr.body +
+              " https://app.asana.com/0/1/44/f\nOther: https://app.asana.com/1/2/task/99",
+          },
+        ],
+      });
     return fixture(command, args);
   });
   const result = await readSources();
@@ -306,7 +292,9 @@ test("resolves only missing workspace tasks and marks them as only linked", asyn
       };
     }
     if (command === "gh")
-      return [{ ...pr, body: "https://app.asana.com/1/2/task/77" }];
+      return onGitHub(args, {
+        pulls: [{ ...pr, body: "https://app.asana.com/1/2/task/77" }],
+      });
     return fixture(command, args);
   });
   const ids = ["42", "55", "66", "66", "--help"];
@@ -356,15 +344,17 @@ test("prioritizes agent and PR intersections ahead of the task lookup limit", as
       return { data: { ...task, gid, workspace: { gid: "1" } } };
     }
     if (command === "gh")
-      return [
-        { ...pr, body: "Asana: https://app.asana.com/1/2/task/88" },
-        {
-          ...pr,
-          number: 6,
-          body: "Asana: https://app.asana.com/1/2/task/89",
-          headRefName: "other",
-        },
-      ];
+      return onGitHub(args, {
+        pulls: [
+          { ...pr, body: "Asana: https://app.asana.com/1/2/task/88" },
+          {
+            ...pr,
+            number: 6,
+            body: "Asana: https://app.asana.com/1/2/task/89",
+            headRefName: "other",
+          },
+        ],
+      });
     return fixture(command, args);
   });
   const { tasks } = await readSources(
@@ -400,7 +390,7 @@ test("shares the lookup limit between trackers and hides restricted Asana tasks 
         assignees: [],
       };
     }
-    if (args[0] === "api") return { login: "owner" };
+    if (args[1] === "user") return { login: "owner" };
     return fixture(command, args);
   });
   const ids = ["1", "2", "3", "4", "5", "6", "7"].flatMap((n) => [
@@ -477,33 +467,27 @@ test("fills missing task details across refreshes without duplicating lookups fo
 });
 
 const project = { gid: "7", name: "Android", workspace: { gid: "1" } };
-test("refreshes current checks only for linked PRs and shares the result across project reads", async () => {
-  const calls: string[] = [];
+test("two reads of a project at once share one request, also for the checks", async () => {
+  const asked: string[] = [];
   const sources = sourcesOf(async (command, args) => {
     if (args[0] === "projects") return { data: project };
     if (command !== "gh") return fixture(command, args);
-    if (args[1] === "checks") {
-      calls.push(args[2]);
-      return [{ name: "Build", state: "IN_PROGRESS" }];
-    }
-    return [5, 6].map((number) => ({
-      ...pr,
-      number,
-      body: number === 5 ? pr.body : "",
-      url: "https://github.com/example/app/pull/" + number,
-      statusCheckRollup: [
-        { name: "Build", conclusion: "FAILURE" },
-        { name: "Build", status: "IN_PROGRESS" },
-      ],
-    }));
+    asked.push(questionOf(args) ?? args.join(" "));
+    return onGitHub(args, {
+      pulls: pullRows([5, 6]).map((row) => ({
+        ...row,
+        body: row.number === 5 ? pr.body : "",
+        statusCheckRollup: [{ name: "Build", status: "IN_PROGRESS" }],
+      })),
+    });
   });
   const load = () => sources.readProjectSources(android, "example/app");
   const results = await Promise.all([load(), load()]);
   assert.deepEqual(
-    results.map((r) => r.prs.map((p) => p.ci)),
-    [["pending"], ["pending"]],
+    results.map((r) => r.prs.map((p) => [p.number, p.ci])),
+    [[[5, "pending"]], [[5, "pending"]]],
   );
-  assert.deepEqual(calls, ["5"]);
+  assert.deepEqual(asked, ["Pulls"]);
 });
 
 test("resolves missing assignments without changing the project's cached launch tasks", async () => {
@@ -603,21 +587,22 @@ test("refuses sensitive, foreign, mismatched and hidden task details", async () 
 test("checks explicit PR links outside the recent list and returns only matching open PRs", async () => {
   const sources = sourcesOf(async (command, args) => {
     assert.equal(command, "gh");
-    assert.ok(args.includes("team/mobile"));
-    const number = Number(args[2]);
-    if (number === 9) throw Error("private provider error");
-    return {
-      ...pr,
-      number,
-      url:
-        "https://github.com/" +
-        (number === 8 ? "other/app" : "team/mobile") +
-        "/pull/" +
+    assert.ok(args.includes("owner=team") && args.includes("name=mobile"));
+    // GitHub does not have 9.
+    return onGitHub(args, {
+      pulls: [6, 7, 8].map((number) => ({
+        ...pr,
         number,
-      state: number === 7 ? "MERGED" : "OPEN",
-      headRefOid: "a".repeat(40),
-      baseRefName: "main",
-    };
+        url:
+          "https://github.com/" +
+          (number === 8 ? "other/app" : "team/mobile") +
+          "/pull/" +
+          number,
+        state: number === 7 ? "MERGED" : "OPEN",
+        headRefOid: "a".repeat(40),
+        baseRefName: "main",
+      })),
+    });
   });
   const { prs: rows, partial } = await sources.readTaskPRs(
     {
@@ -638,15 +623,15 @@ test("checks explicit PR links outside the recent list and returns only matching
   assert.equal(partial, true);
   assert.equal(rows[0]?.headRefOid, "a".repeat(40));
   assert.equal(rows[0]?.baseRefName, "main");
-  assert.doesNotMatch(JSON.stringify(rows), /body|private provider error/);
+  assert.doesNotMatch(JSON.stringify(rows), /body|private/);
 });
 
 test("launch checks the current PR head and link even when the project already lists the PR", async () => {
   let body = pr.body;
   const { readTaskPRs } = sourcesOf(async (command, args) => {
     assert.equal(command, "gh");
-    assert.ok(args.at(-1)?.includes("body"));
-    return { ...pr, body, state: "OPEN", headRefOid: "f".repeat(40) };
+    const headRefOid = "f".repeat(40);
+    return onGitHub(args, { pulls: [{ ...pr, body, headRefOid }] });
   });
   const task = { id: "42", title: "Search", url: "" };
   const stale = [
@@ -711,16 +696,18 @@ test("project reads include unassigned tasks and only linked open PRs for the se
       };
     }
     if (command === "gh") {
-      assert.ok(args.includes("team/mobile") && !args.includes("--author"));
+      assert.ok(args.includes("owner=team") && args.includes("name=mobile"));
       // 10 is from the branch of 8, and 11 from the same name in a fork.
-      return [5, 8, 9, 10, 11].map((number) => ({
-        ...pr,
-        number,
-        headRefName: "feature-" + (number > 9 ? 8 : number),
-        isCrossRepository: number === 11,
-        url: "https://github.com/team/mobile/pull/" + number,
-        body: number === 5 ? pr.body : "",
-      }));
+      return onGitHub(args, {
+        pulls: [5, 8, 9, 10, 11].map((number) => ({
+          ...pr,
+          number,
+          headRefName: "feature-" + (number > 9 ? 8 : number),
+          isCrossRepository: number === 11,
+          url: "https://github.com/team/mobile/pull/" + number,
+          body: number === 5 ? pr.body : "",
+        })),
+      });
     }
     return fixture(command, args);
   });
@@ -757,7 +744,6 @@ const answers = [
   ["CONFLICTING", true],
   ["MERGEABLE", false],
   ["UNKNOWN", undefined],
-  [undefined, undefined],
 ] as const;
 
 test("says which of the owner's pull requests have conflicts, and when GitHub has not decided", async () => {
@@ -770,10 +756,11 @@ test("says which of the owner's pull requests have conflicts, and when GitHub ha
   const { readSources } = linkedSources(async (command, args) => {
     if (command !== "gh") return fixture(command, args);
     // The list of the owner needs no login.
-    assert.equal(args[0], "pr");
-    return args.includes("--author")
-      ? answers.map(([mergeable], i) => row(i + 1, mergeable))
-      : [{ ...row(9, "CONFLICTING"), author: { login: "colleague" } }];
+    assert.notEqual(args[1], "user");
+    return onGitHub(args, {
+      pulls: answers.map(([mergeable], i) => row(i + 1, mergeable)),
+      requested: [{ ...row(9, "CONFLICTING"), author: { login: "colleague" } }],
+    });
   });
   const { prs, errors } = await readSources();
   assert.equal(errors.github, undefined);
@@ -788,19 +775,19 @@ test("finds the owner's pull requests among those of a project, or says that it 
   const read = async (command: string, args: string[]) => {
     if (args[0] === "projects") return { data: project };
     if (command !== "gh") return fixture(command, args);
-    if (args[0] === "api") {
+    if (args[1] === "user") {
       if (!signedIn) throw Error("private");
       return { login: "Owner" };
     }
-    if (args[1] === "view")
-      return { ...pr, state: "OPEN", author: { login: "owner" } };
-    return ["owner", "colleague"].map((login, i) => ({
-      ...pr,
-      number: 5 + i,
-      url: "https://github.com/example/app/pull/" + (5 + i),
-      mergeable: "CONFLICTING",
-      author: { login },
-    }));
+    return onGitHub(args, {
+      pulls: ["owner", "colleague"].map((login, i) => ({
+        ...pr,
+        number: 5 + i,
+        url: "https://github.com/example/app/pull/" + (5 + i),
+        mergeable: "CONFLICTING",
+        author: { login },
+      })),
+    });
   };
   const load = async () => {
     const sources = sourcesOf(read);
@@ -866,7 +853,7 @@ test("two project dashboards keep their own tasks and PRs when issue numbers ove
           { ...task, gid: "49", projects: [{ gid: "2", name: "Other" }] },
         ],
       };
-    if (command === "gh") return [pr];
+    if (command === "gh") return onGitHub(args, { pulls: [pr] });
     return fixture(command, args);
   });
   const a = await sources.readProjectSources(android, "example/app");
@@ -1141,7 +1128,7 @@ test("the overview gives the tasks of the owner in the order of each project, an
   });
   const lists: string[][] = [];
   const sources = sourcesOf(async (command, args) => {
-    if (command === "gh") return withoutCommit(args) ?? [];
+    if (command === "gh") return onGitHub(args, {});
     if (args[0] !== "tasks") return fixture(command, args);
     if (args[1] === "get")
       return { data: { ...project, gid: "91", name: "Parent" } };
@@ -1223,7 +1210,7 @@ test("a restricted project is not read again at each refresh, and comes back onc
   let reads = 0;
   const { arrived, readProjectSources, readSources } = linkedSources(
     async (command, args) => {
-      if (command === "gh") return withoutCommit(args) ?? [];
+      if (command === "gh") return onGitHub(args, {});
       if (args[0] === "tasks") reads++;
       return args[0] === "tasks"
         ? { data: [{ ...task, name }] }
@@ -1291,7 +1278,8 @@ test("Asana is not asked without a project or a link that uses it", async () => 
       asked.push(args.join(" "));
       throw Error("not installed");
     }
-    if (command === "gh") return [{ ...pr, body: "" }];
+    if (command === "gh")
+      return onGitHub(args, { pulls: [{ ...pr, body: "" }] });
     return fixture(command, args);
   });
   const { errors, tasks } = await readSources();
@@ -1328,63 +1316,50 @@ test("one Asana project that fails leaves the others, and a restricted one hides
   assert.doesNotMatch(JSON.stringify([failed, restricted]), /private/);
 });
 
-test("a full 100-check rollup page is refreshed so a successful rerun replaces the superseded failure", async () => {
-  const checks = [
-    { name: "API Proposal check", state: "FAILURE" },
-    ...Array.from({ length: 99 }, (_, i) => ({
-      name: "Job " + i,
-      state: "SUCCESS",
-    })),
-  ];
-  let refreshes = 0;
-  const sources = linkedSources(async (command, args) => {
-    if (command === "uv") return { type: "crash", issues: [] };
-    if (command === "gh" && args[1] === "checks") {
-      refreshes++;
-      return [
-        ...checks.slice(1),
-        { name: "API Proposal check", state: "SUCCESS" },
-      ];
-    }
-    if (command === "gh")
-      return args.includes("--search")
-        ? []
-        : [
-            {
-              ...pr,
-              statusCheckRollup: checks.map(({ name, state }) => ({
-                name,
-                conclusion: state,
-                workflowName: "CI",
-              })),
-            },
-          ];
-    return {
-      data: args.includes("workspaces") ? [{ gid: "1", name: "x" }] : [],
-    };
+test("a rerun beyond the first 100 checks replaces the superseded failure", async () => {
+  const name = "API Proposal check";
+  const jobs = Array.from({ length: 99 }, (_, i) => ({
+    name: "Job " + i,
+    conclusion: "SUCCESS",
+  }));
+  const asked: unknown[] = [];
+  const { readSources } = linkedSources(async (command, args) => {
+    if (command !== "gh") return fixture(command, args);
+    asked.push(questionOf(args));
+    return onGitHub(args, {
+      pulls: [
+        {
+          ...pr,
+          statusCheckRollup: [
+            { name, conclusion: "FAILURE", startedAt: "2026-01-01T01:00:00Z" },
+            ...jobs,
+            { name, conclusion: "SUCCESS", startedAt: "2026-01-01T02:00:00Z" },
+          ],
+        },
+      ],
+    });
   });
-  const [item] = (await sources.readSources()).prs;
-  assert.equal(refreshes, 1);
-  assert.equal(
-    item.checks?.find((c) => c.name === "API Proposal check")?.status,
-    "passed",
-  );
-  assert.equal(item.ci, "passed");
+  const [item] = (await readSources()).prs;
+  assert.equal(asked.filter((a) => a === "PullPages").length, 1);
+  assert.equal(item.checks?.find((c) => c.name === name)?.status, "passed");
+  assert.deepEqual([item.checks?.length, item.ci], [100, "passed"]);
 });
 
 test("a truncated check list is not reported as passed when the refresh fails", async () => {
   const { readSources } = linkedSources(async (command, args) => {
     if (command !== "gh") return fixture(command, args);
-    if (args[1] === "checks") throw Error("timeout");
-    return [
-      {
-        ...pr,
-        statusCheckRollup: Array.from({ length: 100 }, (_, i) => ({
-          name: "Job " + i,
-          conclusion: "SUCCESS",
-        })),
-      },
-    ];
+    if (questionOf(args) === "PullPages") throw Error("timeout");
+    return onGitHub(args, {
+      pulls: [
+        {
+          ...pr,
+          statusCheckRollup: Array.from({ length: 101 }, (_, i) => ({
+            name: "Job " + i,
+            conclusion: "SUCCESS",
+          })),
+        },
+      ],
+    });
   });
   assert.equal((await readSources()).prs[0]?.ci, "unknown");
 });
@@ -1894,9 +1869,7 @@ test("reads which commits and branches GitHub has, in batches", async () => {
   let answers = true;
   const { readPublished } = sourcesOf(async (command, args) => {
     assert.equal(command, "gh");
-    assert.deepEqual(args.slice(0, 6), [
-      ...["api", "graphql", "-f", "owner=example", "-f", "name=app"],
-    ]);
+    assert.ok(args.includes("owner=example") && args.includes("name=app"));
     const query = args.at(-1)!;
     queries.push(query);
     if (!answers) return { data: { repository: null } };
@@ -1933,29 +1906,6 @@ test("reads which commits and branches GitHub has, in batches", async () => {
   );
 });
 
-// GitHub's answer about the review threads of some pull requests.
-const threads = (pages: Record<string, [boolean[], string?]>) => ({
-  data: {
-    repository: Object.fromEntries(
-      Object.entries(pages).map(([name, [resolved, endCursor]]) => [
-        name,
-        {
-          isMergeQueueEnabled: false,
-          baseRepository: null,
-          baseRef: null,
-          reviewThreads: {
-            nodes: resolved.map((isResolved) => ({ isResolved })),
-            pageInfo: {
-              hasNextPage: !!endCursor,
-              endCursor: endCursor ?? null,
-            },
-          },
-        },
-      ]),
-    ),
-  },
-});
-
 const pullRows = (numbers: number[]) =>
   numbers.map((number) => ({
     ...pr,
@@ -1966,21 +1916,16 @@ const pullRows = (numbers: number[]) =>
 test("still sees asked changes after the reviewer only commented", async () => {
   const { readProjectSources } = sourcesOf(async (command, args) => {
     if (args[0] === "projects") return { data: project };
-    if (args[1] === "graphql") {
-      const { data } = threads({ p5: [[]], p6: [[]] });
-      const latestOpinionatedReviews = {
-        nodes: [{ state: "CHANGES_REQUESTED" }],
-      };
-      Object.assign(data.repository.p5, { latestOpinionatedReviews });
-      return { data };
-    }
-    if (command === "gh")
-      return pullRows([5, 6]).map((row) => ({
-        ...row,
-        reviewDecision: "",
-        latestReviews: [{ state: "COMMENTED" }],
-      }));
-    return fixture(command, args);
+    if (command !== "gh") return fixture(command, args);
+    const [first, second] = pullRows([5, 6]).map((row) => ({
+      ...row,
+      reviewDecision: "",
+      latestReviews: [{ state: "COMMENTED" }],
+    }));
+    const latestOpinionatedReviews = [{ state: "CHANGES_REQUESTED" }];
+    return onGitHub(args, {
+      pulls: [{ ...first, latestOpinionatedReviews }, second],
+    });
   });
   const { prs } = await readProjectSources(android, "example/app");
   assert.deepEqual(
@@ -1989,87 +1934,83 @@ test("still sees asked changes after the reviewer only commented", async () => {
   );
 });
 
+// Review threads, more than one page of them when `open` is over 100.
+const threads = (open: number, resolved: number) => [
+  ...Array<boolean>(open).fill(false),
+  ...Array<boolean>(resolved).fill(true),
+];
+
 test("counts the unresolved comments of all pull requests with one call for each page", async () => {
   const queries: string[] = [];
   const { readProjectSources } = sourcesOf(async (command, args) => {
     if (args[0] === "projects") return { data: project };
-    if (args[1] === "graphql") {
-      assert.ok(args.includes("owner=example") && args.includes("name=app"));
-      queries.push(args.at(-1)!);
-      return queries.length === 1
-        ? threads({
-            p5: [[false, true, false], "next"],
-            p6: [[true]],
-            p7: [[]],
-          })
-        : threads({ p5: [[true, false]] });
-    }
-    if (command === "gh") return pullRows([5, 6, 7]);
-    return fixture(command, args);
+    if (command !== "gh") return fixture(command, args);
+    if (args[1] === "graphql") queries.push(args.at(-1)!);
+    const [five, six, seven] = pullRows([5, 6, 7]);
+    return onGitHub(args, {
+      pulls: [
+        { ...five, threads: threads(103, 2) },
+        { ...six, threads: threads(0, 1) },
+        seven,
+      ],
+    });
   });
   const load = () => readProjectSources(android, "example/app");
   const [{ prs }] = await Promise.all([load(), load()]);
   assert.deepEqual(
     prs.map((p) => [p.number, p.unresolved]),
     [
-      [5, 3],
+      [5, 103],
       [6, 0],
       [7, 0],
     ],
   );
   assert.equal(queries.length, 2);
-  assert.match(queries[1], /number: 5\).*after: "next"/);
+  assert.match(queries[1], /number: 5\).*after: "100"/);
   assert.doesNotMatch(queries[1], /number: [67]/);
 });
 
 test("a count that is not complete is absent, and the pull request stays", async () => {
   for (const second of ["fails", "has no cursor"]) {
-    let calls = 0;
     const { readProjectSources } = sourcesOf(async (command, args) => {
       if (args[0] === "projects") return { data: project };
-      if (args[1] === "graphql") {
-        if (++calls === 1) return threads({ p5: [[false], "next"] });
-        if (second === "fails") throw Error("private provider error");
-        const page = threads({ p5: [[false]] });
-        page.data.repository.p5.reviewThreads.pageInfo.hasNextPage = true;
-        return page;
-      }
-      if (command === "gh") return pullRows([5]);
-      return fixture(command, args);
+      if (command !== "gh") return fixture(command, args);
+      if (questionOf(args) === "PullPages") throw Error("private");
+      const answer = onGitHub(args, {
+        pulls: [{ ...pullRows([5])[0], threads: threads(101, 0) }],
+      });
+      return second === "fails"
+        ? answer
+        : JSON.parse(
+            JSON.stringify(answer).replaceAll(
+              '"endCursor":"100"',
+              '"endCursor":null',
+            ),
+          );
     });
     const { prs, errors } = await readProjectSources(android, "example/app");
     assert.deepEqual(errors, {}, second);
     assert.equal(prs[0].number, 5);
     assert.equal(prs[0].unresolved, undefined);
     assert.equal(prs[0].ci, "failed");
-    assert.equal(calls, 2);
   }
 });
 
 test("a pull request read alone counts its own comments", async () => {
   const { readOpenPR } = sourcesOf(async (_, args) =>
-    args[1] === "graphql"
-      ? threads({ p5: [[false, true]] })
-      : { ...pr, state: "OPEN" },
+    onGitHub(args, { pulls: [{ ...pr, threads: threads(1, 1) }] }),
   );
   assert.equal((await readOpenPR("example/app", 5))?.unresolved, 1);
 });
 
 test("a pull request read alone has the latest commit of its base branch", async () => {
   const oid = "e".repeat(40);
-  const answer = threads({ p5: [[]] });
-  Object.assign(answer.data.repository.p5, {
-    baseRepository: {
-      defaultBranchRef: { name: "main" },
-      pullRequests: { totalCount: 0 },
-    },
-    baseRef: {
-      ...{ name: "main", target: { oid } },
-      associatedPullRequests: { nodes: [] },
-    },
-  });
+  const baseRef = {
+    ...{ name: "main", target: { oid } },
+    associatedPullRequests: { nodes: [] },
+  };
   const { readOpenPR } = sourcesOf(async (_, args) =>
-    args[1] === "graphql" ? answer : { ...pr, state: "OPEN" },
+    onGitHub(args, { pulls: [{ ...pr, baseRef }] }),
   );
   const found = await readOpenPR("example/app", 5);
   assert.deepEqual([found?.baseRefOid, found?.intoDefault], [oid, true]);

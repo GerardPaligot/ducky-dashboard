@@ -45,7 +45,7 @@ Every page, phone and minute check shares one refresh:
 - `server/sources/cache.ts` keeps each list. A page passes `late` and gets the last good answer while the new one is read. A change passes nothing and gets an answer that has not expired, or the failure. Never pass `late` to decide something.
 - `git` in the catalog of a page asks Git each question once in a refresh. The catalog of an action asks each time.
 - `server/publish.ts` examines a worktree again when its agent, its commit or a branch of origin changes, and at least once a minute.
-- `server/sources/problems.ts` gives each failure its reason, for the notice and the log. It holds the commands for GitHub while its limit lasts.
+- `server/sources/problems.ts` gives each failure its reason, for the notice and the log. It holds the commands for GitHub while its limit lasts. [Few points left](flows/github.md) make the pages read less often before that.
 
 ## A change
 

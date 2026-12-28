@@ -1,7 +1,14 @@
 import { z } from "zod";
 import { byKey, quietly, type Late } from "./cache.ts";
-import { matchesRepo, prTaskIds, validRepository } from "./github.ts";
+import {
+  graphql,
+  matchesRepo,
+  notFoundAnswer,
+  prTaskIds,
+  validRepository,
+} from "./github.ts";
 import { RepositoryRenamed } from "./problems.ts";
+import { type Pace } from "./pace.ts";
 import { type Read } from "./run.ts";
 
 const pull = z
@@ -56,40 +63,25 @@ const answered = z.object({
   }),
 });
 
-const notFound = z.object({
-  errors: z.array(
-    z.object({
-      type: z.literal("NOT_FOUND"),
-      path: z.tuple([z.literal("repository"), z.string()]),
-    }),
-  ),
-});
-
-// gh fails when one number does not exist, but still prints the rest.
-function partial(error: unknown): unknown {
-  const { stdout } = error as { stdout?: unknown };
-  if (typeof stdout !== "string") throw error;
-  const answer: unknown = JSON.parse(stdout);
-  if (!notFound.safeParse(answer).success) throw error;
-  return answer;
-}
-
 // The pull requests from a branch, or the one with a number, also when they are
 // merged or closed. The ones that are wanted together share a call.
-export function createOutcomes(read: Read) {
+export function createOutcomes(
+  read: Read,
+  pace: Pick<Pace, "rest"> = { rest: () => 0 },
+) {
   async function ask(repository: string, wanted: Item[]) {
-    const [owner, name] = repository.split("/");
     const parts = wanted.map((item, i) =>
       typeof item === "number"
         ? `p${i}: pullRequest(number: ${item}) { ${fields} }`
         : `p${i}: pullRequests(headRefName: ${JSON.stringify(item)}, first: 10, orderBy: {field: CREATED_AT, direction: DESC}) { nodes { ${fields} } }`,
     );
     return answered.parse(
-      await read("gh", [
-        ...["api", "graphql", "-f", "owner=" + owner, "-f", "name=" + name],
-        "-f",
-        `query=query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${parts.join(" ")} } }`,
-      ]).catch(partial),
+      await graphql(
+        read,
+        repository,
+        `repository(owner: $owner, name: $name) { ${parts.join(" ")} }`,
+        "Outcomes",
+      ).catch(notFoundAnswer),
     ).data.repository;
   }
   type Wanted = {
@@ -143,6 +135,7 @@ export function createOutcomes(read: Read) {
         : openSeconds,
     undefined,
     4096,
+    (key, _, readAt) => pace.rest(key.split(" ", 1)[0], readAt, true),
   );
   // Shows an older answer while a new one is read, and tells `late` when it cannot
   // be read. "fresh" is for a decision that must not rest on an old answer.

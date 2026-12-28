@@ -1256,6 +1256,38 @@ Sometimes everything answers, but not what you linked: another GitHub address or
 - The checkout now has another GitHub repository.
 - The link was removed, or the address is wrong.
 
+## When few GitHub requests are left
+
+GitHub gives your account 5,000 points for each hour, and each request costs one or more. Ducky, your agents and your own commands share them. Ducky asks for as little as it can, and leaves the last points to the work.
+
+Open [Settings](http://127.0.0.1:4179/#settings) and look at **GitHub**. It has the points that are left, when they start again, and about how many Ducky used itself. The rest is what your agents and your own commands used. Ducky knows this from the answers of GitHub and asks nothing more for it.
+
+| Points left      | A project where something happens | A quiet project  | Workflows, plans, merges and your clicks |
+| ---------------- | --------------------------------- | ---------------- | ---------------------------------------- |
+| 1,500 or more    | As soon as before                 | Every 5 minutes  | As soon as before                        |
+| Fewer than 1,500 | Every 2 minutes                   | Every 15 minutes | As soon as before                        |
+| Fewer than 500   | Not read                          | Not read         | As soon as before                        |
+
+- A project is quiet when no agent works in it, none of its workflows or plans waits for GitHub, and its page is not open. When you open it, you see its last data at once, with its age, and Ducky reads it again.
+- Below 1,500 points, the page says that Ducky reads GitHub less often, why, and until when. This is not a problem, so you get no notification. It ends by itself when the points start again.
+- **Refresh** reads everything again, also with few points.
+- A launch, a merge and each step of a workflow always check the newest answer of GitHub.
+
+### When the limit is reached
+
+GitHub then refuses every request until the end of the hour, those of your agents too. Ducky asks nothing before that end, and starts again within a minute after it. If GitHub gives no end, Ducky waits a minute, then longer each time, up to 15 minutes.
+
+- The page keeps the last data and says how old it is. **Refresh** says when GitHub can be asked again.
+- Workflows, planned agents, plans and final checks do not stop. Each one says that it waits for GitHub, and goes on by itself. This time does not count in the day that a final check waits for CI.
+- A launch or a merge that you ask for is refused with the reason. Try again after the end.
+
+### If the limit is reached often
+
+1. Look at **GitHub** in **Settings** near the end of an hour. If Ducky used only a small part, your agents or your own commands used the rest.
+2. Read the lines with `points left` in `~/.ducky/server.log`. There is one for each hour, with the points left, about how many Ducky used, and which of its reads used the most.
+3. Tell your agents to look at GitHub less often, in the instructions of the project. An agent that waits for CI and asks every few seconds uses the most. The messages of Ducky already ask for one look a minute at most.
+4. [Let fewer agents run at the same time](#choose-how-many-agents-run-at-the-same-time).
+
 ## Merge a pull request
 
 **Merge** appears on your own pull request when it is ready: in **Pull requests**, on its card in the **Attention** tab of its project, in its panel and in the panel of its task. Try it in the [demo](http://127.0.0.1:4179/?demo#pull-requests). Ducky merges after you confirm it, or after a final check in a project where you [let Ducky merge](#let-ducky-merge). It uses the account of `gh`. The only other thing that Ducky itself does on GitHub is to [run checks again](#run-the-checks-again), when you ask for it.
@@ -1324,13 +1356,13 @@ GitHub does not allow it for each commit, for example when no check was ever cre
 - Start an agent from the work it is for. In a linked project, open the panel of a task, a pull request or an agent and choose **New agent**. For a question or an idea without a task, use a [conversation of the project](#talk-about-a-project). For other work without a task, start in Paseo or Orca, or create a task first. Ducky still shows the agent.
 - Choose **Run with dstack** on a task that you open outside its project, for example from the search. It is also on a pull request of the followed repository that belongs to no linked project. Choose **Investigate with dstack** on a crash or an ANR. Add the project of `DUCKY_REPOSITORY` to Ducky to use both. Until then, their buttons are disabled and say so. They start independent agents in that project, in a fresh worktree based on `origin/develop`. A task that belongs to a linked project starts in that project from `origin/HEAD` and appears there. If Ducky cannot read a project's tasks or its workspace to check this, it refuses the run. Start the task from its project instead. Start work on another repository's PR from its project. Work that needs a linked PR is available in projects only. Agent instructions can change files.
 - Allow five minutes for changes to Asana tasks to appear, and one minute for issues. Outside your linked projects, Ducky reads only the tasks that an agent or a pull request names, and those that block a task or wait for it. Ducky only reads tasks. Starting a run sends work to the orchestrator.
-- Allow one minute for GitHub updates. Ducky lists up to 50 open PRs you authored and 50 that request your review, in the followed repository and in the repository of each linked project. Ducky reads Asana task URLs on `Asana:` lines. If the PR has no such line, Ducky checks the entire description. A PR is linked to an issue when it closes that issue, for example with `Fixes #12`. Only mentioning an issue does not link it. Ducky checks for reruns when job names repeat. CI totals exclude neutral and skipped checks. A pull request without any other check shows no CI result, and it needs only an approval to be in **Approved**.
+- Allow one minute for GitHub updates, and five minutes in a project where nothing happens. It can be longer when [few requests are left](#when-few-github-requests-are-left). Ducky lists up to 50 open PRs you authored and 50 that request your review, in the followed repository and in the repository of each linked project. Ducky reads Asana task URLs on `Asana:` lines. If the PR has no such line, Ducky checks the entire description. A PR is linked to an issue when it closes that issue, for example with `Fixes #12`. Only mentioning an issue does not link it. Ducky checks for reruns when job names repeat. CI totals exclude neutral and skipped checks. A pull request without any other check shows no CI result, and it needs only an approval to be in **Approved**.
 - Allow 15 minutes for Play list updates. Each list shows up to ten leading issues in the last 24 complete UTC hours. Use the impact ranges as reported. Expand an issue for a filtered sample. Samples refresh after five minutes.
 - All your tabs and devices share one refresh. It starts at most 15 seconds after the last one while a page is open, and every minute without one. The page shows the last result at once. If that is more than a minute old, the page says how old it is. **Refresh** starts a new one.
 - When a list has expired, Ducky reads it in the background and shows the older one until the new one arrives.
 - If a source fails once, Ducky keeps its last data and tries again. If it fails again, a notice gives the reason and the age of the data. The other sources stay up to date.
-- When GitHub's request limit is reached, Ducky stops asking until the limit ends. The notice says when, if GitHub gives the time.
-- `~/.ducky/server.log` has one line when a source starts to fail and one when it works again, with the reason and the duration. It holds no titles, names or IDs.
+- When GitHub's request limit is reached, Ducky stops asking until [the limit ends](#when-the-limit-is-reached).
+- `~/.ducky/server.log` has one line when a source starts to fail and one when it works again, with the reason and the duration. Every hour, it also has [one line about the points of GitHub](#if-the-limit-is-reached-often). It holds no titles, names or IDs.
 
 ## Know what an agent still needs
 

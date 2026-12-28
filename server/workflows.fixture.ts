@@ -503,6 +503,18 @@ export async function world(
     // What a restart then uses.
     services,
     pass: (minutes: number) => t.mock.timers.tick(minutes * minute),
+    // GitHub refuses every request for so long.
+    limited(minutes: number) {
+      const until = Date.now() + minutes * minute;
+      state.githubDown = true;
+      const { limits } = services.points;
+      limits.set("graphql", { until, ends: until, wait: minute });
+      t.after(() => limits.clear());
+      return () => {
+        w.pass(minutes);
+        state.githubDown = false;
+      };
+    },
     observe: () => ducky.observe(),
     noted: () => ducky.noted(),
     read: () => ducky.read(),

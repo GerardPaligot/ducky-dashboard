@@ -10,6 +10,7 @@ import { createPaseo } from "./orchestrators/paseo.ts";
 import { createOrca } from "./orchestrators/orca.ts";
 import { sendPush } from "./push.ts";
 import { openRecords } from "./records.ts";
+import { createPoints } from "./sources/points.ts";
 import { readMain } from "./sources/main.ts";
 import { createFailureLog, guard } from "./sources/problems.ts";
 import { run } from "./sources/run.ts";
@@ -53,9 +54,10 @@ if (
   process.exit(1);
 }
 const failures = createFailureLog();
-const read = guard(run, failures);
+const points = createPoints();
+const read = guard(run, failures, points);
 const services = {
-  ...createSources(read, git, failures),
+  ...createSources(read, git, failures, points),
   git,
   failures,
   shared: true,

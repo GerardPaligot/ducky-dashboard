@@ -2,7 +2,7 @@ import { z } from "zod";
 import { type Relation, type Task } from "../../shared/schema/tasks.ts";
 import { issueId, issueReferences, shortName } from "../../shared/tasks.ts";
 import { Refusal } from "../refusal.ts";
-import { validRepository } from "./github.ts";
+import { graphql, nodesOf, validRepository } from "./github.ts";
 import { explain } from "./problems.ts";
 import { type Read } from "./run.ts";
 
@@ -52,49 +52,114 @@ const fields = Object.keys(issue.shape).join(",");
 
 export class IssueProblem extends Refusal {}
 
+class IssuesOff extends IssueProblem {
+  constructor(repository: string) {
+    super(409, `Turn on Issues for ${repository} on GitHub.`);
+  }
+}
+
 const said = (error: unknown, words: RegExp) =>
   error instanceof Error &&
   "stderr" in error &&
   typeof error.stderr === "string" &&
   words.test(error.stderr);
 
-const turnedOff = (error: unknown) => said(error, /has disabled issues/i);
+const turnedOff = (error: unknown) =>
+  error instanceof IssuesOff || said(error, /has disabled issues/i);
 
 // GitHub follows a renamed repository or a moved issue to another address.
 const isAt = (url: string, id: string) => issueReferences(url)[0] === id;
 
-export async function listIssues(read: Read, repository: string) {
+const issues = nodesOf(
+  issue.extend({
+    author: user.extend({ __typename: z.string() }).nullable(),
+    assignees: nodesOf(user),
+    closedByPullRequestsReferences: nodesOf(
+      z.object({ url: z.string().regex(/^https:\/\/github\.com\//) }),
+    ).nullable(),
+  }),
+);
+
+const openIssues = issues.extend({
+  pageInfo: z.object({
+    hasNextPage: z.boolean(),
+    endCursor: z.string().nullable(),
+  }),
+});
+
+const listed = z.object({
+  data: z.object({
+    repository: z.object({
+      hasIssuesEnabled: z.boolean(),
+      open: openIssues,
+      closed: issues.optional(),
+    }),
+  }),
+});
+
+const others = (name: string) =>
+  `${name}(first: 50) { nodes { title url state } totalCount }`;
+
+const listFields = `nodes { number title url state stateReason author { __typename login } assignees(first: 100) { nodes { login } }
+      parent { url } milestone { dueOn } closedByPullRequestsReferences(first: 100) { nodes { url } }
+      ${others("blockedBy")} ${others("blocking")} ${others("subIssues")} }`;
+
+// Both lists in one request. `expected` is how many are open, when Ducky knows it, because
+// GitHub counts the points of the ones that were asked for.
+export async function listIssues(
+  read: Read,
+  repository: string,
+  expected = 100,
+) {
   if (!validRepository(repository)) throw Error("Invalid repository");
-  const list = async (state: string, limit: number, ...more: string[]) => {
-    const rows = z
-      .array(issue)
-      .parse(
-        await read("gh", [
-          "issue",
-          "list",
-          "--repo",
-          repository,
-          "--state",
-          state,
-          "--limit",
-          String(limit),
-          "--json",
-          fields,
-          ...more,
-        ]),
-      );
-    if (rows.some((row) => !isAt(row.url, issueId(repository, row.number))))
-      throw Error("Another repository answered");
-    return rows;
-  };
-  const [open, closed] = await Promise.all([
-    list("open", openLimit),
-    // Without this order, closing an old issue would hide it.
-    list("closed", closedLimit, "--search", "sort:updated-desc"),
-  ]);
-  // An issue closed between the two reads is in both.
-  const rows = new Map([...open, ...closed].map((row) => [row.number, row]));
-  return { rows: [...rows.values()], partial: open.length === openLimit };
+  const open: Issue[] = [];
+  const closed: Issue[] = [];
+  let after = "";
+  let size = Math.min(Math.ceil((expected + 3) / 10) * 10, 100);
+  for (;;) {
+    const found = listed.parse(
+      await graphql(
+        read,
+        repository,
+        `repository(owner: $owner, name: $name) {
+    hasIssuesEnabled
+    open: issues(states: OPEN, first: ${size}${after && `, after: ${JSON.stringify(after)}`}, orderBy: { field: CREATED_AT, direction: DESC }) { ${listFields} pageInfo { hasNextPage endCursor } }
+    ${
+      // Without this order, closing an old issue would hide it.
+      after
+        ? ""
+        : `closed: issues(states: CLOSED, first: ${closedLimit}, orderBy: { field: UPDATED_AT, direction: DESC }) { ${listFields} }`
+    }
+  }`,
+        "Issues",
+      ),
+    ).data.repository;
+    if (!found.hasIssuesEnabled) throw new IssuesOff(repository);
+    const rowsOf = (list?: z.infer<typeof issues>) =>
+      (list?.nodes ?? []).map((row) => ({
+        ...row,
+        // As gh writes it for one issue.
+        author: row.author && {
+          login:
+            (row.author.__typename === "Bot" ? "app/" : "") + row.author.login,
+        },
+        assignees: row.assignees.nodes,
+        closedByPullRequestsReferences:
+          row.closedByPullRequestsReferences?.nodes,
+      }));
+    open.push(...rowsOf(found.open));
+    closed.push(...rowsOf(found.closed));
+    const { hasNextPage, endCursor } = found.open.pageInfo;
+    if (!hasNextPage || !endCursor || open.length >= openLimit) break;
+    after = endCursor;
+    size = Math.min(openLimit - open.length, 100);
+  }
+  const all = [...open, ...closed];
+  if (all.some((row) => !isAt(row.url, issueId(repository, row.number))))
+    throw Error("Another repository answered");
+  // An issue closed between two pages is in both.
+  const rows = new Map(all.map((row) => [row.number, row]));
+  return { rows: [...rows.values()], partial: open.length >= openLimit };
 }
 
 export function listProblem(

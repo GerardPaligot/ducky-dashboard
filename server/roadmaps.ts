@@ -52,7 +52,7 @@ import {
 import { type Agents } from "./agents.ts";
 import { launch, noDefaultBranch, readyAgents } from "./launch.ts";
 import { accessTo, findLinked } from "./linked.ts";
-import { uncheckedTools } from "./messages.ts";
+import { uncheckedGitHub, uncheckedTools } from "./messages.ts";
 import { defaultBranch, type Catalog } from "./orchestrators/index.ts";
 import { Refusal } from "./refusal.ts";
 import { readOthers } from "./others.ts";
@@ -1032,7 +1032,15 @@ export function createRoadmaps(
         );
       } catch {
         // The end of its agent is certain, also without GitHub.
-        return { finished, pull: step.pull, state: step.state };
+        const { state } = step;
+        return {
+          ...{ finished, pull: step.pull },
+          state:
+            services.points.held() &&
+            (state.kind === "working" || state.kind === "review")
+              ? { ...state, note: uncheckedGitHub(services) }
+              : state,
+        };
       }
     const pull = outcome
       ? { number: outcome.number, url: outcome.url }

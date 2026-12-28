@@ -41,6 +41,9 @@ export const projects: Routes = ({
       method: "GET",
       path: "/api/projects/:id",
       async answer({ params, query }) {
+        const known = projects.list().find((p) => p.id === params.id);
+        if (known) services.pace.opened(known.repository);
+        if (isNow(query)) services.pace.clicked();
         const { value, ...state } = await projectView(params.id).show(
           isNow(query),
         );

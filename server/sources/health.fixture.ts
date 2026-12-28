@@ -1,3 +1,4 @@
+import { githubAnswer, questionOf } from "./github.fixture.ts";
 import { type Read } from "./run.ts";
 
 export const minute = 60_000;
@@ -75,7 +76,7 @@ function rollupOf(checks: (Job | Status)[]) {
 // What GitHub says of the default branch of a repository without a commit, or nothing
 // when Ducky asked something else.
 export const withoutCommit = (args: string[]) =>
-  args.at(-1)?.includes("defaultBranchRef")
+  args.at(-1)?.includes("viewerPermission")
     ? {
         data: {
           viewer: { login: "Owner" },
@@ -204,6 +205,14 @@ export function branch(commits: Commit[], me = "Owner") {
       g.reruns.push(query);
       g.rerun?.(query);
       return {};
+    }
+    // The lists stay empty, and only say what the default branch is at.
+    if (["Pulls", "Issues"].includes(questionOf(args) ?? "")) {
+      const [latest] = g.commits;
+      const state = latest && rollupOf(latest.checks ?? []);
+      return githubAnswer(args, {
+        branch: latest && { oid: sha(latest.id), state: state ?? undefined },
+      });
     }
     const count = Number(query.match(/history\(first: (\d+)\)/)?.[1] ?? 0);
     const isChecks = query.includes("contexts(");
