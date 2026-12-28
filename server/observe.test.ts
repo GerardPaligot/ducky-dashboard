@@ -52,7 +52,10 @@ async function updated(w: World, ...choices: NotificationChoices[]) {
         restore(dbPath, "copy.sqlite");
       });
       await during();
-      writeProgress(folder, wanted, "failed", "It does not answer.", true);
+      writeProgress(folder, wanted, "failed", {
+        message: "It does not answer.",
+        wentBack: true,
+      });
       lock!.close();
     },
   };
@@ -81,7 +84,7 @@ test("A failed update is told once to each device, with the tasks that need the 
   assert.match(message.title, /update.*failed/);
   assert.equal(
     message.body,
-    "The previous version is live again. 1 task needs you.",
+    "The restart failed. The previous version is live again. 1 task needs you.",
   );
   assert.equal(message.path, "/#overview");
   await w.observe();
@@ -90,7 +93,9 @@ test("A failed update is told once to each device, with the tasks that need the 
   assert.equal(w.state.pushed.length, 2);
 
   // A rollback that failed is not news, because the owner asked for it.
-  writeProgress(f.folder, live, "failed", "It does not answer.");
+  writeProgress(f.folder, live, "failed", {
+    message: "It does not answer.",
+  });
   await w.observe();
   assert.equal(w.state.pushed.length, 2);
 });
@@ -106,7 +111,7 @@ test("A failed update says that the starts are paused, and adds the other news t
   w.pass(5);
   await w.observe();
   const paused =
-    "The previous version is live again. Planned starts are paused.";
+    "The restart failed. The previous version is live again. Planned starts are paused.";
   assert.deepEqual(w.state.pushed.map((m) => m.body).sort(), [
     paused,
     paused + " Also: Agent finished.",
@@ -115,11 +120,14 @@ test("A failed update says that the starts are paused, and adds the other news t
   // A second failure is news again. Nothing was left to the owner this time.
   await w.post("plans", { type: "pause", paused: false });
   w.pass(1);
-  writeProgress(f.folder, wanted, "failed", "It does not answer.", true);
+  writeProgress(f.folder, wanted, "failed", {
+    message: "It does not answer.",
+    wentBack: true,
+  });
   await w.observe();
   assert.deepEqual(
     w.state.pushed.slice(2).map((m) => m.body),
-    Array(2).fill("The previous version is live again."),
+    Array(2).fill("The restart failed. The previous version is live again."),
   );
 });
 

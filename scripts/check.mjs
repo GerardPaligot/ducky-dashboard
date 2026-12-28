@@ -55,6 +55,9 @@ if (everything) {
 }
 
 const failed = [];
+// From the end of the output of the tests, where Node repeats each failure.
+const failure = /test at (.+):\d+:\d+\n✖ (.+) \([\d.]+ms\)/gm;
+const failedTests = [];
 const running = [];
 let stopped = false;
 // Without this, a check would go on alone.
@@ -76,6 +79,8 @@ await Promise.all(
           if (error) {
             failed.push(name);
             console.log((stdout + stderr).trim().slice(-6000));
+            for (const [, file, test] of stdout.matchAll(failure))
+              failedTests.push(`Failed test: ${file} · ${test}`);
           }
           resolve();
         });
@@ -89,5 +94,6 @@ await Promise.all(
 remember?.(stopped ? "stopped" : failed.length ? "failed" : "passed");
 if (failed.length) {
   process.exitCode = 1;
-  console.log("Failed: " + failed.join(", "));
+  // The output above can miss some. A release keeps these lines.
+  console.log([...failedTests, "Failed: " + failed.join(", ")].join("\n"));
 }

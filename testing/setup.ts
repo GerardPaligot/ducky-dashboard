@@ -5,9 +5,16 @@ import { delimiter, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { folder } from "./folder.ts";
 import { withGit } from "./git.ts";
+import { apart } from "./live.ts";
 
 // Every test file imports this first. Only the files of `git.ts` can start Git. Another
 // one fails when it does, also when the code hides the error.
+
+// A release script that outlived its test once stopped the Ducky of the owner.
+if (!apart())
+  throw Error(
+    "This test could reach the Ducky that runs on this Mac. Use npm test -- <file>.",
+  );
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const file = relative(root, process.argv[1] ?? "");

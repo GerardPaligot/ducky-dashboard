@@ -32,16 +32,14 @@ export function writeProgress(
   folder: string,
   commit: string,
   step: Progress["step"],
-  message?: string,
-  wentBack?: true,
+  more?: Pick<Progress, "message" | "during" | "wentBack">,
 ) {
   const file = join(folder, "update.json");
   const value: Progress = {
     commit,
     step,
     at: new Date().toISOString(),
-    message,
-    wentBack,
+    ...more,
   };
   writeFileSync(file + ".new", JSON.stringify(value), { mode: 0o600 });
   renameSync(file + ".new", file);
@@ -59,8 +57,8 @@ export function readProgress(folder: string) {
 
 // SQLite holds the lock, so macOS frees it when its owner stops for any reason.
 // Keep the result: the lock lasts until it is closed.
-export function lockReleases(folder: string, timeout = 0) {
-  const db = new DatabaseSync(join(folder, "release.lock"), { timeout });
+function lock(folder: string, name: string, timeout: number) {
+  const db = new DatabaseSync(join(folder, name), { timeout });
   try {
     db.exec("BEGIN IMMEDIATE");
     return db;
@@ -70,6 +68,30 @@ export function lockReleases(folder: string, timeout = 0) {
     if ((error as { errcode?: number }).errcode !== busy) throw error;
   }
 }
+
+// For what changes the live version.
+export const lockReleases = (folder: string, timeout = 0) =>
+  lock(folder, "release.lock", timeout);
+
+// For what makes the files of a version. It changes nothing for the live one.
+export const lockBuild = (folder: string, timeout = 0) =>
+  lock(folder, "prepare.lock", timeout);
+
+// `releases` has the versions that were live. `ready` has the next one, which was not.
+export const isReady = (folder: string, commit: string) =>
+  ["releases", "ready"].some((place) =>
+    existsSync(join(folder, place, commit)),
+  );
+
+const failedRecord = (folder: string) => join(folder, "prepare-failed");
+
+export const recordFailedPreparation = (folder: string, commit: string) =>
+  writeFileSync(failedRecord(folder), commit, { mode: 0o600 });
+
+// Ducky prepares a commit again only when the owner asks for the update.
+export const preparationFailed = (folder: string, commit: string) =>
+  existsSync(failedRecord(folder)) &&
+  readFileSync(failedRecord(folder), "utf8") === commit;
 
 export function releaseDate(folder: string, commit: string) {
   const file = join(folder, "releases", commit, "release.json");

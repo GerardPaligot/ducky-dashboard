@@ -25,7 +25,7 @@ import { readMain } from "./sources/main.ts";
 import { type Level } from "./sources/points.ts";
 import { backUp, releaseCopy } from "./storage/backups.ts";
 import { gitId, lockReleases, writeProgress } from "./storage/release.ts";
-import { openUpdates, startJob } from "./updates.ts";
+import { openUpdates, startJob, startPreparation } from "./updates.ts";
 
 const id = (digit: string) => digit.repeat(40);
 const [live, older] = [id("a"), id("b")];
@@ -52,6 +52,10 @@ async function world(t: TestContext, launch?: () => Promise<unknown>) {
   type Commit = Parameters<typeof mainAnswer>[0][number];
   let main: Commit[] | undefined = [];
   const started: string[][] = [];
+  const prepared: string[][] = [];
+  const stopped: string[] = [];
+  let end = (_worked: boolean) => {};
+  let duringRead = () => {};
   let refuse = false;
   let level: Level = "normal";
   // What GitHub says about the checks of these commits.
@@ -63,6 +67,7 @@ async function world(t: TestContext, launch?: () => Promise<unknown>) {
     points: { level: () => level },
     readMain: () =>
       readMain(async (command, args) => {
+        duringRead();
         if (!main) throw Error("secret");
         if (g && !args.at(-1)!.includes("gateway"))
           return g.read(command, args);
@@ -71,6 +76,17 @@ async function world(t: TestContext, launch?: () => Promise<unknown>) {
     start: async (_: string, args: string[]) => {
       if (refuse) throw Error("secret");
       started.push(args);
+    },
+    prepare(_: string, args: string[]) {
+      prepared.push(args);
+      let ends = (_worked: boolean) => {};
+      const ended = new Promise<boolean>((resolve) => (ends = resolve));
+      end = ends;
+      const stop = () => {
+        stopped.push(args[2]);
+        ends(false);
+      };
+      return { ended, stop };
     },
   };
   // Ducky asks a tool only when it has a project.
@@ -121,6 +137,18 @@ async function world(t: TestContext, launch?: () => Promise<unknown>) {
     folder: home,
     dbPath,
     started,
+    prepared,
+    // The commits whose preparation Ducky asked for, or stopped.
+    commits: () => ({ prepared: prepared.map((args) => args[2]), stopped }),
+    // The last preparation ends. Without `made`, it had nothing to do.
+    end(worked: boolean, made = worked) {
+      if (made)
+        mkdirSync(join(home, "ready", prepared.at(-1)![2]), {
+          recursive: true,
+        });
+      end(worked);
+    },
+    duringRead: (step: () => void) => (duringRead = step),
     options,
     publish: (...commits: Commit[]) => (main = commits),
     checks: (commits: Parameters<typeof branch>[0]) => (g = branch(commits)),
@@ -270,6 +298,7 @@ test("A change of the macOS services gives commands instead", async (t) => {
   const { offer } = await f.status();
   assert.equal(offer?.gateway, true);
   assert.match(offer!.commands!.join("\n"), /remote:setup[^]*npm run release/);
+  assert.deepEqual(f.prepared, []);
   const refused = await f.post("/api/update", {
     type: "update",
     commit: id("4"),
@@ -304,8 +333,190 @@ test("An update that macOS does not start is a failure, and can be tried again",
   assert.equal(run?.step, "failed");
   assert.equal(run?.active, false);
   assert.equal(run?.message, refused.body.error);
+  assert.equal(run?.during, "start");
   f.refuse(false);
   assert.equal((await ask()).status, 200);
+});
+
+const ask = (type: string, commit: string) =>
+  ["/api/update", { type, commit }] as const;
+
+test("Ducky prepares the offer once, and then says that it is ready", async (t) => {
+  const f = await world(t);
+  f.publish({ oid: id("4"), state: "SUCCESS" }, { oid: live });
+  const first = await f.status();
+  assert.equal(first.preparing, true);
+  assert.equal(first.offer?.ready, undefined);
+  assert.equal((await f.status()).preparing, true);
+  assert.deepEqual(f.prepared, [
+    [
+      join(f.folder, "releases", live, "deploy/release.mjs"),
+      ...["prepare", id("4"), "2026-01-03T10:00:00Z"],
+    ],
+  ]);
+  f.end(true);
+  for (const { status } of [f, await f.serve()]) {
+    const { offer, preparing } = await status();
+    assert.deepEqual([offer?.ready, preparing], [true, undefined]);
+  }
+  assert.equal(f.prepared.length, 1);
+});
+
+test("A click uses the preparation that runs, and starts none", async (t) => {
+  const f = await world(t);
+  f.publish({ oid: id("4"), state: "SUCCESS" }, { oid: live });
+  assert.equal((await f.post(...ask("update", id("4")))).status, 200);
+  assert.deepEqual(f.commits(), { prepared: [], stopped: [] });
+
+  for (const [type, commit] of [
+    ["update", id("4")],
+    ["rollback", older],
+  ]) {
+    const g = await world(t);
+    g.publish({ oid: id("4"), state: "SUCCESS" }, { oid: live });
+    await g.status();
+    assert.equal((await g.post(...ask(type, commit))).status, 200);
+    const { run, preparing } = await g.status();
+    assert.deepEqual([run?.active, preparing], [true, true]);
+    assert.deepEqual(g.commits(), { prepared: [id("4")], stopped: [] });
+  }
+});
+
+test("A preparation that fails is not a failed update, and only a click tries again", async (t) => {
+  const f = await world(t);
+  f.publish({ oid: id("4"), state: "SUCCESS" }, { oid: live });
+  await f.status();
+  f.end(false);
+  for (const { status } of [f, await f.serve()]) {
+    const { run, offer, preparing } = await status();
+    assert.deepEqual([run, preparing], [undefined, undefined]);
+    assert.equal(offer?.commit, id("4"));
+    assert.equal(offer?.ready, undefined);
+  }
+  assert.equal(f.prepared.length, 1);
+  assert.equal((await f.post(...ask("update", id("4")))).status, 200);
+  assert.equal(f.started.length, 1);
+});
+
+test("A newer version stops the preparation of the older one", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.UTC(2026, 0, 2) });
+  const f = await world(t);
+  const publish = (digit: string) => {
+    f.publish({ oid: id(digit), state: "SUCCESS" }, { oid: live });
+    t.mock.timers.tick(600_000);
+  };
+  publish("4");
+  await f.status();
+  publish("5");
+  assert.equal((await f.status()).preparing, true);
+  assert.deepEqual(f.commits(), {
+    prepared: [id("4"), id("5")],
+    stopped: [id("4")],
+  });
+  // Ducky stopped the first one, so it did not fail.
+  publish("4");
+  assert.equal((await f.status()).preparing, true);
+  assert.equal(f.prepared.length, 3);
+  // The click is the first to see the newer version.
+  publish("6");
+  assert.equal((await f.post(...ask("update", id("6")))).status, 200);
+  assert.deepEqual(f.commits().stopped, [id("4"), id("5"), id("4")]);
+  assert.equal((await f.status()).preparing, undefined);
+  assert.equal(f.prepared.length, 3);
+});
+
+test("Ducky prepares nothing with few points, during a release or after a failed update", async (t) => {
+  const f = await world(t);
+  f.publish({ oid: id("4"), state: "SUCCESS" }, { oid: live });
+  f.level("saving");
+  await f.status();
+  f.level("normal");
+  writeProgress(f.folder, id("4"), "failed", {
+    message: "It does not answer.",
+  });
+  await f.status();
+  writeProgress(f.folder, older, "failed", { message: "It does not answer." });
+  assert.deepEqual(f.prepared, []);
+  assert.equal((await f.status()).preparing, true);
+
+  // A release from the terminal starts while Ducky reads GitHub.
+  const g = await world(t);
+  g.publish({ oid: id("4"), state: "SUCCESS" }, { oid: live });
+  let lock: ReturnType<typeof lockReleases>;
+  g.duringRead(() => {
+    lock ??= lockReleases(g.folder);
+    writeProgress(g.folder, id("4"), "download");
+  });
+  await g.status();
+  assert.deepEqual(g.prepared, []);
+  lock!.close();
+});
+
+test("A preparation that never ends is stopped after 10 minutes, as a failure", async (t) => {
+  const f = await world(t);
+  f.publish({ oid: id("4"), state: "SUCCESS" }, { oid: live });
+  const { status } = openUpdates(f.options)!;
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  await status();
+  t.mock.timers.tick(599_999);
+  assert.deepEqual(f.commits().stopped, []);
+  t.mock.timers.tick(1);
+  assert.deepEqual(f.commits().stopped, [id("4")]);
+  await status();
+  assert.equal((await status()).preparing, undefined);
+  assert.equal(f.prepared.length, 1);
+});
+
+test("A preparation that found another release starts again later", async (t) => {
+  const f = await world(t);
+  f.publish({ oid: id("4"), state: "SUCCESS" }, { oid: live });
+  const { status } = openUpdates(f.options)!;
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  await status();
+  f.end(true, false);
+  await status();
+  await status();
+  assert.equal(f.prepared.length, 2);
+  f.end(true);
+  await status();
+  // Its process is gone, and another one can have its number.
+  t.mock.timers.tick(600_000);
+  assert.deepEqual(f.commits().stopped, []);
+});
+
+test("A stopped preparation takes with it what it started", async () => {
+  const home = folder("preparation");
+  const script = (name: string, text: string) => {
+    writeFileSync(join(home, name), text);
+    return startPreparation(home, [join(home, name)]);
+  };
+  assert.equal(await script("works.cjs", "").ended, true);
+  const failed = script("fails.cjs", "process.exit(1)");
+  assert.equal(await failed.ended, false);
+  failed.stop();
+  assert.equal(await startPreparation(join(home, "gone"), []).ended, false);
+
+  const pid = join(home, "pid");
+  const slow = script(
+    "slow.cjs",
+    `const { pid } = require("node:child_process").spawn("sleep", ["300"]);
+require("node:fs").writeFileSync("pid.new", String(pid));
+require("node:fs").renameSync("pid.new", "pid");`,
+  );
+  while (!existsSync(pid)) await new Promise((done) => setTimeout(done, 10));
+  slow.stop();
+  assert.equal(await slow.ended, false);
+  const runs = () => {
+    try {
+      return process.kill(Number(readFileSync(pid, "utf8")), 0);
+    } catch {
+      return false;
+    }
+  };
+  const end = Date.now() + 30_000;
+  while (runs() && Date.now() < end)
+    await new Promise((done) => setTimeout(done, 10));
+  assert.equal(runs(), false);
 });
 
 const skip = process.platform !== "darwin" && "plutil exists only on macOS";
@@ -395,6 +606,7 @@ test("A restart waits for a launch and refuses the next one", async (t) => {
   const { run } = await f.status();
   assert.equal(run?.step, "failed");
   assert.match(run!.message!, /stopped before the end/);
+  assert.equal(run?.during, "restart");
   assert.equal((await f.post("/api/action", {})).status, 400);
 });
 

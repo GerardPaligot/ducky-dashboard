@@ -106,7 +106,23 @@ try {
   await page.goto(base + "/");
   await button("Update available").click();
   await see("Sample change");
+  assert.equal(await page.getByText("Preparing").count(), 0);
+  assert.equal(await page.getByText("Ready to install").count(), 0);
   await shot("offer");
+
+  // The page asks more often during a preparation, so that it soon shows the end.
+  status = { ...status, preparing: true };
+  await page.clock.runFor(61000);
+  await see("Preparing");
+  await button("Update").waitFor();
+  await button("Update available").waitFor();
+  await shot("preparing");
+  status = { live, previous, offer: { ...offer, ready: true }, sending: 0 };
+  await page.clock.runFor(5500);
+  await see("Ready to install");
+  assert.equal(await page.getByText("Preparing").count(), 0);
+  await button("Update available").waitFor();
+  await shot("ready");
   await button("Update").click();
   await dialog.getByText("Update to ccccccc?").waitFor();
   await page.keyboard.press("Escape");
@@ -114,9 +130,17 @@ try {
   await button("Update").click();
   await dialog.getByText("or some minutes on a busy Mac").waitFor();
   await shot("confirm");
-  status = { live, run: run("check"), sending: 0 };
+  // The click came before the end of the preparation.
+  status = { live, run: run("start"), preparing: true, sending: 0 };
   await button("Confirm update").click();
-  await see("Checking and building");
+  await see("Finishing the preparation");
+  await shot("finishing");
+  status = { live, run: run("start"), sending: 0 };
+  await page.clock.runFor(1500);
+  await page.getByText("Starting", { exact: true }).waitFor();
+  status = { live, run: run("check"), preparing: true, sending: 0 };
+  await page.clock.runFor(1500);
+  await see("Building");
   assert.deepEqual(sent, [
     ["/api/update", { type: "update", commit: offer.commit }],
   ]);
@@ -124,6 +148,9 @@ try {
   await shot("running");
 
   // Ducky can stop before the page reads the last step.
+  status = { live, run: run("start"), preparing: true, sending: 0 };
+  await page.clock.runFor(1500);
+  await see("Finishing the preparation");
   online = false;
   await page.clock.runFor(16000);
   await see("Restarting");
@@ -256,12 +283,44 @@ try {
   await page.reload();
   await page.getByRole("alert").getByText(message).waitFor();
   await button("Update failed").waitFor();
+  // An older version does not say the step.
+  assert.equal(await page.getByText("Failed step").count(), 0);
+  for (const [during, name] of [
+    ["start", "the start of the update"],
+    ["download", "the download"],
+    ["install", "the packages"],
+    ["check", "the build"],
+    ["restart", "the restart"],
+  ]) {
+    status = { ...status, run: run("failed", { message, during }) };
+    await page.reload();
+    await page.getByRole("alert").getByText(`Failed step: ${name}`).waitFor();
+  }
   await shot("failed");
+  // The next version is ready, and the reason of the failure stays.
+  status = {
+    ...status,
+    offer: { ...offer, commit: id("d"), ready: true },
+    // The script that made it can still be ending.
+    preparing: true,
+  };
+  await page.reload();
+  await see("Ready to install");
+  assert.equal(await page.getByText("Preparing").count(), 0);
+  await button("Update available").waitFor();
+  await page.getByRole("alert").getByText("Failed step: the restart").waitFor();
 
   const commands = ["npm run remote:setup", "npm run release"];
-  status = { live, offer: { ...offer, gateway: true, commands }, sending: 0 };
+  status = {
+    live,
+    offer: { ...offer, gateway: true, commands },
+    // The one of the offer before can still run.
+    preparing: true,
+    sending: 0,
+  };
   await page.reload();
   await see("npm run remote:setup");
+  assert.equal(await page.getByText("Preparing").count(), 0);
   await see("The VPS needs its own release");
   assert.equal(await button("Update").count(), 0);
   await shot("services");
@@ -283,11 +342,12 @@ try {
   await page.setViewportSize({ width: 390, height: 800 });
   await page.goto(base + "/?demo");
   await button("Update available").click();
+  await see("Ready to install");
   await page.locator(".version").scrollIntoViewIfNeeded();
   await shot("phone-offer");
   await button("Update").click();
   await button("Confirm update").click();
-  await see("Downloading");
+  await see("Restarting");
   await page.clock.runFor(4000);
   await see("Demo · 5d6e7f8 is live");
   await button("Return to the previous version").scrollIntoViewIfNeeded();

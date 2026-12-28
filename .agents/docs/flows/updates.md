@@ -1,11 +1,43 @@
 # An update
 
+`server/updates.ts` prepares the offered version in the background, so that a click has only the restart left. A preparation is not an update: it restarts nothing, does not touch the database and is never news.
+
+## Where a version is
+
+The place says the state. No other record does.
+
+- `~/.ducky/releases/<commit>` was or is live. Only `activate` in `deploy/release.mjs` adds one, by a rename, just before `previous` and `current` point to their versions. It then removes all but these two.
+- `~/.ducky/ready/<commit>` is complete and was never live. There is at most one.
+- `~/.ducky/ready/.new-*` is a draft. It gets the name of its commit by a rename, when it is complete. So an interrupted build is never installed, and the next build removes it.
+
+Two SQLite locks, which macOS frees if their process dies:
+
+- `release.lock` is for what changes the live version. The page shows a run while it is held.
+- `prepare.lock` is for what builds. An update that needs to build holds both until it ends. A preparation holds only this one, so it never looks like an update.
+
+## The preparation
+
 1. `server/sources/main.ts` reads the commits of `main` and their CI with one `gh` call. `server/updates.ts` offers the latest one that passed and is newer than the live release.
-2. The page asks for that commit or the previous release. The server refuses any other.
-3. `server/updates.ts` starts `deploy/release.mjs` as its own macOS job, because the script stops the service of Ducky. The job's file stays in `LaunchAgents` until the script ends, so a restart of the Mac runs it again. Each step of the script can run twice.
-4. The script writes its step to `~/.ducky/update.json` and holds a SQLite lock, which macOS frees if the script dies.
-5. From the step `restart`, the server refuses new requests. The script waits until `sending` in `/api/update` is 0, then restarts the service.
+2. When the page asks for the status, the server starts `deploy/release.mjs prepare <commit>`. It does not when an update runs, the version is ready, the update needs commands on the Mac, GitHub has fewer than [1,500 points](github.md#what-is-left), or this commit already failed, in a preparation or in the last update.
+3. The script takes the lowest priority and `prepare.lock`. It removes any other version from `ready`, then does the steps `download`, `install` and `check`. If an update runs, or if the lock is busy for 5 seconds, it ends without work and without an error, and the server asks again later.
+4. The page gets `preparing`, then `ready` in the offer. It asks every 5 seconds during a preparation.
+5. When a newer version is offered, the server kills the process group of the preparation and starts the new one. It also kills it after 10 minutes, so that a dead connection does not hold the lock. This counts as a failure.
+6. After a failure, the server writes the commit in `prepare-failed`. The script adds a line to `update.log`, except when it was killed. The server does not try this commit again. **Update** does.
+
+## The update
+
+1. The page asks for the offered commit or the previous release. The server refuses any other. It kills a preparation of another version.
+2. `server/updates.ts` starts `deploy/release.mjs` as its own macOS job, because the script stops the service of Ducky. The job's file stays in `LaunchAgents` until the script ends, so a restart of the Mac runs it again. Each step of the script can run twice.
+3. The script holds `release.lock` and writes its step to `~/.ducky/update.json`. In the step `start`, it waits up to 10 minutes for `prepare.lock`, so it uses a preparation that runs. If the version is then not ready, it does the steps itself.
+4. The step `check` is only `npm run build`, because CI checked the commit. For `local`, it is `npm run check`. Without Git in that folder, this runs every test.
+5. From the step `restart`, the server refuses new requests. The script waits until `sending` in `/api/update` is 0, moves the version to `releases`, then restarts the service.
 6. The script waits 3 minutes for the page and the snapshot of the new version. When the first process of the service is gone, it waits only a quarter of that. Then the previous release returns. If the update raised `user_version`, that one cannot read the database, so it starts at once on the copy from before the update. Otherwise it uses the copy only when it does not start on the database.
 7. `restore` in `server/storage/backups.ts` first compares the copy with the database that it replaces, in `server/storage/starts.ts`. See the [workflows](workflows.md) and the [plans](plans.md). If the release does not start on the copy either, the first database comes back with `tried`. It then takes only the records of what the attempt asked for.
-8. `~/.ducky/update.log` gets one line for each failure, with the time waited and the last request. The output of the job is in `update-output.log`, which the next update replaces.
-9. During the step `restart`, `server/observe.ts` saves and sends no news, because the version may not stay. After an update that went back, `wentBack` in `update.json` makes it send one message to every device. It also speaks for the workflows that the restore stopped.
+8. During the step `restart`, `server/observe.ts` saves and sends no news, because the version may not stay. After an update that went back, `wentBack` in `update.json` makes it send one message to every device. It also speaks for the workflows that the restore stopped.
+
+## A failure
+
+- `during` in `update.json` has the step that failed, and the page names it. The server gives it when macOS did not start the job, or when the script died before the end. The script writes it otherwise.
+- `update.json` has no step for the preparation. After a return, an older version reads this file and would refuse a step that it does not know. It ignores `during`.
+- `~/.ducky/update.log` gets one line for each failure: the step, the last 20 lines of its output, the names of the tests that failed, the time waited and the last request. For the restart, the output is what `server.log` got since that start. Only this file has the output, because it can contain private names. No update erases it.
+- The whole output of the job is in `update-output.log`, which the next update from the page replaces.
