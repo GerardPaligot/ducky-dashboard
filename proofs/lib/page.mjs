@@ -74,10 +74,7 @@ export function tools(page) {
       .getByRole("button")
       .first()
       .click();
-    await map
-      .locator(".project-tabs")
-      .getByRole("button", { name: /^Attention/ })
-      .click();
+    await map.getByRole("button", { name: /^Board/ }).click();
   }
 
   // Asks to remove the folder of a card from Ducky. The owner still has to confirm.
@@ -93,6 +90,8 @@ export function tools(page) {
     const target = card(title)
       .getByRole("button")
       .filter({ hasNotText: /^(Open in Orca|Merge)\s*$/ });
+    // A task that was just closed hides the board for one more moment.
+    await target.first().waitFor();
     assert.equal(await target.count(), 1);
     await target.click();
     await dialog.getByRole("button", { name: newAgent }).waitFor();
@@ -129,7 +128,7 @@ export function tools(page) {
     wide: () => page.setViewportSize(computer),
     narrow: () => page.setViewportSize({ width: 390, height: 844 }),
     fits: (area) => area.evaluate((el) => el.scrollWidth <= el.clientWidth),
-    // A project and its attention board.
+    // A project and its board.
     tabs: map.locator(".project-tabs"),
     rows: map.locator(".project-task"),
     unread: page.locator(".attention").filter({ hasText: "To read" }),

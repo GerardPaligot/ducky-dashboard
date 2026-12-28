@@ -161,15 +161,18 @@ await proveDemo(async (demo) => {
   console.log("one designer starts, then one builder, only after a click");
 
   // The task that waits is there once, and leads to its design.
-  await visit("projects/recipes");
-  const waiting = map
-    .locator(".attention")
+  await visit("projects/recipes/board");
+  const needs = demo.board.locator(":scope > div").filter({
+    has: page.getByRole("heading", { name: /^Needs you/ }),
+  });
+  const waiting = needs
+    .getByRole("button")
     .filter({ hasText: "Plan the meals of a week" });
   await waiting.getByText("Design to review").waitFor();
   assert.equal(await waiting.count(), 1);
   assert.equal(
-    await map
-      .locator(".attention")
+    await needs
+      .getByRole("button")
       .filter({ hasText: /what is left|from a photo/ })
       .count(),
     0,
@@ -348,7 +351,7 @@ await proveDemo(async (demo) => {
   // A project without a designer creates one, and the form keeps the rest.
   const task = "Update tracker blocking rules";
   await visit("projects/browser");
-  await tabs.getByText("Bots").click();
+  await tabs.getByText("Team").click();
   await map.getByRole("button", { name: /^Architect/ }).click();
   await button("Delete").click();
   await button("Delete bot").click();
@@ -425,7 +428,7 @@ await proveDemo(async (demo) => {
   console.log("a missing designer is created without losing the form");
 
   // Its form says when the format is too long, and brings the default one back.
-  await tabs.getByText("Bots").click();
+  await tabs.getByText("Team").click();
   await map.getByRole("button", { name: /^Architect/ }).click();
   await dialog.getByText("Write one page.").waitFor();
   await button("Change").click();

@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { costStepName, costText, isUnknown, moneyText } from "../lib/costs.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { projectHash } from "../lib/navigation.ts";
+import { taskHash } from "../lib/navigation.ts";
 import { type Cost, type CostPeriod } from "../../shared/schema/costs.ts";
 import { taskName } from "../../shared/tasks.ts";
 import {
@@ -121,9 +121,7 @@ function Period({
               <ol aria-label="Most expensive tasks">
                 {tasks.map(({ taskId, cost }) => (
                   <li key={taskId}>
-                    <a href={projectHash(projectId, { taskId })}>
-                      {titleOf(taskId)}
-                    </a>
+                    <a href={taskHash(projectId, taskId)}>{titleOf(taskId)}</a>
                     <b>{costText(cost).main}</b>
                   </li>
                 ))}

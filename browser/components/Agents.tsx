@@ -38,6 +38,43 @@ function workOf({ id }: Agent, { assignments = [] }: Snapshot) {
     return "Learns from the reviews";
 }
 
+export function AgentRow({
+  agent,
+  open,
+  data,
+}: {
+  agent: Agent;
+  open: Open;
+  data: Snapshot;
+}) {
+  return (
+    <div className="session">
+      <button className="row agent" onClick={() => open(agentEntry(agent))}>
+        <span className="provider">
+          <Box
+            className={
+              agent.provider.toLowerCase().includes("claude") ? "clay" : "blue"
+            }
+          />
+          <span>
+            {agent.provider}
+            <small className="block muted">
+              {orchestratorNames[agent.orchestrator]}
+            </small>
+          </span>
+        </span>
+        <b>
+          <span>{agent.title}</span>
+          <AgentBot agent={agent} />
+        </b>
+        <AgentTasks agent={agent} data={data} />
+        <Progress agent={agent} />
+      </button>
+      <AgentLink agent={agent} />
+    </div>
+  );
+}
+
 export function Agents({
   list,
   open,
@@ -64,30 +101,7 @@ export function Agents({
         <span>Status</span>
       </div>
       {list.map((a) => (
-        <div className="session" key={a.id}>
-          <button className="row agent" onClick={() => open(agentEntry(a))}>
-            <span className="provider">
-              <Box
-                className={
-                  a.provider.toLowerCase().includes("claude") ? "clay" : "blue"
-                }
-              />
-              <span>
-                {a.provider}
-                <small className="block muted">
-                  {orchestratorNames[a.orchestrator]}
-                </small>
-              </span>
-            </span>
-            <b>
-              <span>{a.title}</span>
-              <AgentBot agent={a} />
-            </b>
-            <AgentTasks agent={a} data={data} />
-            <Progress agent={a} />
-          </button>
-          <AgentLink agent={a} />
-        </div>
+        <AgentRow key={a.id} agent={a} data={data} open={open} />
       ))}
     </>
   );

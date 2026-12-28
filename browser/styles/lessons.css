@@ -1,19 +1,19 @@
-.lesson-place:focus {
-  outline: none;
-}
-.lesson {
-  scroll-margin-top: 12px;
+.lesson-panel {
+  top: 7vh;
+  width: min(650px, 95vw);
+  max-height: 86vh;
 }
 .lesson:focus {
   outline: none;
 }
-.lesson:focus-visible > .panel {
-  outline: 2px solid var(--accent);
+.popup .lesson-part {
+  margin: 0;
 }
-.lesson > h2 .status {
-  margin-left: auto;
-  letter-spacing: 0;
-  font-weight: 450;
+.popup .lesson-state {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-block: 0 8px;
 }
 .lesson-part,
 .learning-part {

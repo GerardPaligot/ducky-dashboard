@@ -17,6 +17,7 @@ export { inspect } from "./Details.tsx";
 export { editBot } from "./EditBot.tsx";
 export { editRoadmap } from "./EditRoadmap.tsx";
 export { launch } from "./Launch.tsx";
+export { lesson } from "./Lesson.tsx";
 export { refuseRoadmap } from "./RefuseRoadmap.tsx";
 export { removeProject } from "./RemoveProject.tsx";
 export { roadmapPrompts } from "./RoadmapPrompts.tsx";

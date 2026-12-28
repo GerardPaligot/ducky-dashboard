@@ -28,7 +28,7 @@ export interface NeedsGroup {
 export const groupLimit = 5;
 
 // A source of the project does not answer, so something can be missing.
-function isUnsure(project: LinkedProject, data: Snapshot) {
+export function isUnsure(project: LinkedProject, data: Snapshot) {
   const { outage, repository, services, uses = [] } = project;
   const held = data.held?.find((h) => h.projectId === project.id);
   const health = healthOf(repository, data);

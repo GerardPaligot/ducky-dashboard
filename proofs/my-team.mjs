@@ -112,7 +112,7 @@ const filled = proveDemo(async (demo) => {
   assert.equal(await dialog.locator(".row").count(), 0);
   await page.keyboard.press("Escape");
   await button("notes").first().click();
-  await demo.tabs.getByText("Bots").click();
+  await demo.tabs.getByText("Team").click();
   await map.getByText("This project has no bots yet.").waitFor();
   assert.equal(await rows.count(), 0);
 });
@@ -147,11 +147,11 @@ const fromProject = proveDemo(async (demo) => {
     await map.getByText(name, { exact: true }).first().click();
   };
   await project("notes");
-  await tabs.getByText("Bots").click();
+  await tabs.getByText("Team").click();
   await map.getByText("Ducky suggests these two").waitFor();
   assert.equal(await button("Add my team").count(), 0);
   await project("recipes");
-  await tabs.getByText("Bots").click();
+  await tabs.getByText("Team").click();
   assert.equal(await button("Add my team").count(), 0);
   await button("Use as my team").waitFor();
   await nav.getByRole("button", { name: "Projects", exact: true }).click();
@@ -209,12 +209,12 @@ const fromProject = proveDemo(async (demo) => {
 
   // The project is as it was, and a second copy says what it replaces.
   await project("recipes");
-  await tabs.getByText("Bots").click();
+  await tabs.getByText("Team").click();
   await rows.filter({ hasText: "Stopwatch" }).click();
   await says("Look only at what makes a page slow.");
   await page.keyboard.press("Escape");
   await project("plants");
-  await tabs.getByText("Bots").click();
+  await tabs.getByText("Team").click();
   await button("Use as my team").click();
   await says(/^My team already has bots\. This copy replaces them: Cook,/);
   await views("replace");
@@ -222,7 +222,7 @@ const fromProject = proveDemo(async (demo) => {
   await button("My team").click();
   assert.deepEqual(await rows.locator("b").allInnerTexts(), names);
   await project("plants");
-  await tabs.getByText("Bots").click();
+  await tabs.getByText("Team").click();
   await button("Use as my team").click();
   await button("Replace my team").click();
   await toast.getByText("My team saved").waitFor();
@@ -278,7 +278,7 @@ const adding = proveDemo(async (demo) => {
   await add.click();
   await toast.getByText("Project linked, 5 bots added").waitFor();
   await map.getByRole("heading", { level: 1, name: "pantry" }).waitFor();
-  await tabs.getByText("Bots").click();
+  await tabs.getByText("Team").click();
   const rows = map.locator(".row.bot");
   assert.deepEqual(await rows.locator("b").allInnerTexts(), [
     ...["Builder", "Reader", "Keeper", "Sage", "Helper"],
@@ -333,7 +333,7 @@ const adding = proveDemo(async (demo) => {
   assert.equal(await field("Account").inputValue(), "claude-personal");
   await add.click();
   await toast.getByText("Project linked, 6 bots added").waitFor();
-  await tabs.getByText("Bots").click();
+  await tabs.getByText("Team").click();
   await rows
     .filter({ hasText: "Helper" })
     .getByText(/Paseo · Claude Code · Claude \(Personal\)/)
@@ -360,7 +360,7 @@ const adding = proveDemo(async (demo) => {
   await dialog.getByLabel("No bots for now").check();
   await add.click();
   await toast.getByText("Demo · Project linked", { exact: true }).waitFor();
-  await tabs.getByText("Bots").click();
+  await tabs.getByText("Team").click();
   await map.getByText("This project has no bots yet.").waitFor();
 
   // Ducky cannot tell, so it starts nothing and says why.
@@ -384,7 +384,7 @@ const adding = proveDemo(async (demo) => {
   await add.click();
   await dialog.waitFor({ state: "hidden" });
   await map.getByText("recipes", { exact: true }).click();
-  await tabs.getByText("Bots").click();
+  await tabs.getByText("Team").click();
   assert.equal(await rows.count(), 11);
 });
 
@@ -398,7 +398,7 @@ const existing = proveDemo(async (demo) => {
   const project = async (id) => {
     await page.evaluate((id) => (location.hash = "projects/" + id), id);
     await map.getByRole("heading", { level: 1, name: id }).waitFor();
-    await tabs.getByText("Bots").click();
+    await tabs.getByText("Team").click();
   };
 
   // First, with the two suggested ones below.
@@ -455,7 +455,7 @@ const existing = proveDemo(async (demo) => {
   // With every kind, there is nothing to offer.
   await page.goto(base + "/?demo#projects/browser");
   await page.reload();
-  await tabs.getByText("Bots").click();
+  await tabs.getByText("Team").click();
   await button("Use as my team").waitFor();
   assert.equal(await button("Add my team").count(), 0);
 });
@@ -464,13 +464,13 @@ const existing = proveDemo(async (demo) => {
 const keyboard = proveDemo(async (demo) => {
   const { page, map, dialog, button, tabs, field } = demo;
   const { line, copied, says } = parts(demo);
-  async function reach(target) {
+  async function reach(target, key = "Tab") {
     for (let i = 0; i < 80 && !(await focused(target)); i++)
-      await page.keyboard.press("Tab");
+      await page.keyboard.press(key);
     assert(await focused(target));
   }
-  const press = async (target) => {
-    await reach(target);
+  const press = async (target, key) => {
+    await reach(target, key);
     await page.keyboard.press("Enter");
   };
   await button("My team").focus();
@@ -482,7 +482,7 @@ const keyboard = proveDemo(async (demo) => {
   await map.locator(".row.bot").getByText("Night reader").waitFor();
 
   await page.evaluate(() => (location.hash = "projects/recipes"));
-  await press(tabs.getByRole("button", { name: /^Bots/ }));
+  await press(tabs.getByRole("button", { name: /^Team/ }));
   await press(map.getByRole("button", { name: "Use as my team" }));
   await reach(copied("Quiet taster"));
   await page.keyboard.press("Space");
@@ -491,7 +491,8 @@ const keyboard = proveDemo(async (demo) => {
   await page.getByText("My team saved").waitFor();
   await dialog.waitFor({ state: "hidden" });
 
-  await press(button("Projects").first());
+  // The menu is before the page, and the agents of the project are after its bots.
+  await press(button("Projects").first(), "Shift+Tab");
   await press(map.getByRole("button", { name: "Add project" }));
   await press(
     dialog.getByRole("button", { name: /^garden Git repository/ }).first(),
@@ -507,7 +508,7 @@ const keyboard = proveDemo(async (demo) => {
   await page.getByText("Project linked, 9 bots added").waitFor();
 
   await page.evaluate(() => (location.hash = "projects/notes"));
-  await press(tabs.getByRole("button", { name: /^Bots/ }));
+  await press(tabs.getByRole("button", { name: /^Team/ }));
   await press(map.getByRole("button", { name: "Add my team" }));
   await reach(copied("Swift"));
   await page.keyboard.press("Space");
@@ -708,7 +709,7 @@ const halfway = prove(async (tools) => {
   assert.deepEqual(copies[1], copies[0]);
   assert.deepEqual(copies[2], copies[0]);
   assert.equal(copies[0].bots[1].instructions, "Write less.");
-  await tabs.getByText("Bots").click();
+  await tabs.getByText("Team").click();
   assert.equal(await map.locator(".row.bot").count(), 2);
 });
 
@@ -770,7 +771,7 @@ const lost = prove(async (tools) => {
   // Without an answer about the bots either, asking again copies nothing twice.
   server.overview.bots = [server.first, server.second];
   await page.reload();
-  await tabs.getByText("Bots").click();
+  await tabs.getByText("Team").click();
   await button("Add my team").click();
   await dialog.getByRole("listitem").first().waitFor();
   const send = dialog.getByRole("button", { name: "Add my team" });
@@ -795,7 +796,7 @@ const changing = prove(async (tools) => {
   const server = await serve(page);
   server.add();
   await page.goto(base + "/#projects/" + id);
-  await tabs.getByText("Bots").click();
+  await tabs.getByText("Team").click();
   await button("Add my team").click();
   const text = (name) => line(name).getByLabel("Instructions");
   await text("First").fill("Mine.");

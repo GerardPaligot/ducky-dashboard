@@ -39,7 +39,7 @@ await proveDemo(async (demo) => {
   await button("Light mode").click();
   await shot("project-light");
   await button("Dark mode").click();
-  await tabs.getByText("Agents").click();
+  await tabs.getByText("Team").click();
   await map.locator(".agent").first().waitFor();
   await tabs.getByText("Tasks").click();
   await map
@@ -53,7 +53,7 @@ await proveDemo(async (demo) => {
   await dialog.getByText("Paseo did not answer.").first().waitFor();
   await shot("task");
   await dialog.getByRole("button", { name: "Close" }).click();
-  await button("All projects").click();
+  await button("Projects").click();
   const row = map.locator(".project-card");
   assert.equal(await row.count(), Number(before));
   await row.filter({ hasText: "No answer for now" }).first().waitFor();
@@ -66,6 +66,7 @@ await proveDemo(async (demo) => {
   // Orca also knows this project, so an agent can still start there.
   await row.filter({ hasText: "Browser" }).click();
   await notice.waitFor();
+  await tabs.getByText("Tasks").click();
   const canStart = async () => {
     await rows.getByText("Fix native input").click();
     await button("New agent").waitFor();
@@ -93,7 +94,7 @@ await prove(async ({ page, base, map, dialog, button, ...more }) => {
     .getByText(/^Orca did not answer\. Trying again\. There is no answer/)
     .waitFor();
   await shot("after-restart");
-  await button("All projects").click();
+  await button("Projects").click();
   await map.getByText("Example project").click();
   synthetic.projects = scoped.projects = [project];
   await button("Refresh").click();
@@ -146,7 +147,7 @@ await prove(async ({ page, base, map, dialog, button, ...more }) => {
   }
 
   // The list says why a link is not there, and why a tool shows nothing.
-  await button("All projects").click();
+  await button("Projects").click();
   synthetic.unavailable = [];
   const reason =
     "Paseo and Orca did not answer. Git could not read the GitHub address of this project.";

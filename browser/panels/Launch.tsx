@@ -15,7 +15,13 @@ import {
 import { usePlanning } from "../lib/plans.ts";
 import { type Popup } from "../lib/popup.ts";
 import { useSnapshots } from "../lib/snapshots.ts";
-import { designEntry, projectFor, taskEntry, toolsOf } from "../lib/work.ts";
+import {
+  designEntry,
+  lessonEntry,
+  projectFor,
+  taskEntry,
+  toolsOf,
+} from "../lib/work.ts";
 import { type ApprovedLaunch } from "../../shared/schema/launch.ts";
 import { type Plan } from "../../shared/schema/plans.ts";
 import { inProject } from "../../shared/tasks.ts";
@@ -166,8 +172,12 @@ function Change(draft: Draft & { plan: Plan }) {
 
 export const launch: Popup<Draft> = {
   className: "project-form launch-form",
-  origin: ({ challenge, from, source }) =>
-    challenge ? designEntry(challenge.design) : (from ?? source),
+  origin: ({ challenge, from, lessons, source }) =>
+    challenge
+      ? designEntry(challenge.design)
+      : lessons
+        ? lessonEntry(lessons)
+        : (from ?? source),
   Content: ({ plan, ...draft }) =>
     plan ? <Change {...draft} plan={plan} /> : <Launch {...draft} />,
 };

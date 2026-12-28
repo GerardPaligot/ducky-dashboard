@@ -59,7 +59,7 @@ const column = proveDemo(async (demo) => {
   await row("Code").getByText("Workflows, planned agents").waitFor();
   await shot("paused-dark");
   // Nothing of this project is merged meanwhile.
-  await tabs.getByText("Pull requests").click();
+  await tabs.getByText("Code").click();
   await button("Merge android #8426").click();
   await dialog
     .getByRole("alert")

@@ -44,7 +44,7 @@ import {
   stepState,
 } from "../../shared/workflows.ts";
 import { useDucky } from "../lib/ducky.ts";
-import { pageHash, projectHash } from "../lib/navigation.ts";
+import { pageHash, taskHash } from "../lib/navigation.ts";
 import { projectFor, runEntry, runOf, type Entry } from "../lib/work.ts";
 import { resumeOf, useWorkflowChange } from "../lib/workflows.ts";
 import { BlockedAgents, OwnAnswer } from "./BlockedAgents.tsx";
@@ -418,7 +418,7 @@ function Run({ run, source }: { run: ShownRun; source?: Entry }) {
           </button>
           {canStop(run) && (
             <small>
-              It leaves Needs attention. Ducky still watches for{" "}
+              It leaves Needs you. Ducky still watches for{" "}
               {[
                 ...(run.conflicts ? ["conflicts"] : []),
                 ...(run.steps.some((s) => s.id === "final")
@@ -463,7 +463,7 @@ export function RunDetails({ run }: { run: ShownRun }) {
           <button
             className="secondary"
             onClick={() => {
-              location.hash = projectHash(project.id, { taskId: run.taskId });
+              location.hash = taskHash(project.id, run.taskId!);
             }}
           >
             <ListChecks />

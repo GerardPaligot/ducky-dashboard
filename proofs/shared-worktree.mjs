@@ -11,7 +11,7 @@ await proveDemo(async (demo) => {
     exact: true,
   });
   const launchOn = async (number) => {
-    await tabs.getByText("Pull requests").click();
+    await tabs.getByText("Code").click();
     await map.locator(".pull").filter({ hasText: number }).click();
     await dialog.getByRole("button", { name: "New agent" }).click();
     await pickBot("Implementer");
@@ -48,7 +48,7 @@ await proveDemo(async (demo) => {
   await wide();
   await button("Start Implementer").click();
   await dialog.waitFor({ state: "hidden" });
-  await tabs.getByText("Agents").click();
+  await tabs.getByText("Team").click();
   await map
     .locator(".agent")
     .filter({ hasText: "Fix native input focus… · Implementer" })

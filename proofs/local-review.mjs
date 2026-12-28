@@ -16,7 +16,7 @@ const placeName = "Where do the bots review?";
 const focused = (at) => at.evaluate((el) => el === document.activeElement);
 
 await proveDemo(async (demo) => {
-  const { page, base, map, dialog, button, tabs, shot } = demo;
+  const { page, base, map, dialog, button, tabs, rows, shot } = demo;
   const { narrow, wide, fits, pickBot, adjust, field, nav } = demo;
   const views = areaViewsOf(demo);
   const { keyboard } = page;
@@ -78,7 +78,7 @@ await proveDemo(async (demo) => {
 
   // The choice of one task starts at the setting, and does not change it.
   const start = async (title) => {
-    await map.getByText(title).click();
+    await rows.getByText(title).click();
     await dialog
       .getByRole("button", { name: /^(New agent|Start another agent)$/ })
       .click();
@@ -102,7 +102,7 @@ await proveDemo(async (demo) => {
     return { text: await text.innerText(), pre: text };
   };
   const posted = dialog.getByText("Reviews are posted as");
-  await visit("projects/songs");
+  await visit("projects/songs/tasks");
   await start("Print the words of a song");
   await pickBot("Drummer");
   await choice.waitFor();
@@ -164,15 +164,14 @@ await proveDemo(async (demo) => {
   await views("start-github", dialog, choice);
 
   // The longest list of steps, with a final check and Ducky that merges.
-  await visit("projects/plants");
-  await tabs.getByText("Tasks").click();
+  await visit("projects/plants/tasks");
   await start("Sort the plants by room");
   await pickBot("Gardener");
   assert.equal(await choice.inputValue(), "github");
   await choice.selectOption("ducky");
   assert.equal((await team()).length, 6);
   await views("start-final", dialog, choice);
-  await visit("projects/songs");
+  await visit("projects/songs/tasks");
   await start("Print the words of a song");
   await pickBot("Drummer");
   await choice.selectOption("github");
@@ -225,9 +224,8 @@ await proveDemo(async (demo) => {
   assert.equal(await items.locator("img, a, strong").count(), 0);
   assert.equal(await button("Send again").count(), 0);
   await views("in-review", dialog, found);
-  await visit("projects/songs");
-  await map
-    .locator(".project-task")
+  await visit("projects/songs/tasks");
+  await rows
     .filter({ hasText: "Show the chords above the words" })
     .getByText("In review on this Mac")
     .waitFor();

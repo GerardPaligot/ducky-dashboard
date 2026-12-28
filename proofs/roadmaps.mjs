@@ -3,6 +3,7 @@ import { roadmapRequest } from "../shared/schema/roadmaps.ts";
 import { bot } from "./lib/bots.mjs";
 import { prove, proveDemo } from "./lib/demo.mjs";
 import { later, pairedDevice } from "./lib/page.mjs";
+import { partsOf } from "./lib/project.mjs";
 import { answerProject } from "./lib/server.mjs";
 
 const theme = (page, name) =>
@@ -10,8 +11,9 @@ const theme = (page, name) =>
     document.documentElement.dataset.theme = value;
   }, name);
 
-const planTools = ({ page, map, dialog, narrow, wide, fits, shot }) => {
-  const card = (name) => map.getByRole("region", { name, exact: true });
+const planTools = (demo) => {
+  const { page, map, dialog, tabs, narrow, wide, fits, shot } = demo;
+  const { area: card, enter, focused } = partsOf(demo);
   return {
     card,
     toApprove: card("Plan to approve"),
@@ -19,6 +21,19 @@ const planTools = ({ page, map, dialog, narrow, wide, fits, shot }) => {
     // The numbered steps that are not over, not the lists in them.
     stepsOf: (plan) => plan.locator(".panel > ol > li"),
     foldOf: (plan) => plan.locator(".panel > details"),
+    // A step that is one line shows the rest of it.
+    async unfold(step) {
+      const line = step.locator(".step");
+      assert.equal(await line.evaluate((el) => el.open), false);
+      await enter(line.locator("summary"));
+      await step.getByRole("button", { name: /^Open the task/ }).waitFor();
+    },
+    // The first tab, once it is there. It has the small card of a plan.
+    async overview() {
+      await enter(tabs.getByRole("button", { name: "Overview" }));
+      await card("Ready to start").waitFor();
+    },
+    openPlan: map.getByRole("button", { name: "Open the plan" }),
     // The numbers that the owner sees, which are also those in the texts.
     numbersIn: async (place) =>
       (await place.getByRole("heading").allTextContents()).map((text) =>
@@ -30,12 +45,8 @@ const planTools = ({ page, map, dialog, narrow, wide, fits, shot }) => {
       await notice.waitFor();
       await later(notice, { state: "hidden", within: 15000 });
     },
-    // Only with the keyboard, once the page can take it.
-    async enter(target) {
-      await target.click({ trial: true });
-      await target.focus();
-      await page.keyboard.press("Enter");
-    },
+    enter,
+    focused,
     async views(title, area, top = area) {
       await top.scrollIntoViewIfNeeded();
       await shot(title + "-dark");
@@ -56,18 +67,18 @@ const planTools = ({ page, map, dialog, narrow, wide, fits, shot }) => {
 await proveDemo(async (demo) => {
   const { page, base, map, nav, dialog, button, narrow, wide, fits, shot } =
     demo;
-  const { tabs, preview } = demo;
+  const { preview } = demo;
   const { card, toApprove, atWork, stepsOf, foldOf, numbersIn } =
     planTools(demo);
-  const { says, toast, enter, views } = planTools(demo);
+  const { focused, says, toast, enter, views, unfold, overview, openPlan } =
+    planTools(demo);
   const project = async (id) => {
     await page.goto("about:blank");
-    await page.goto(base + "/?demo#projects/" + id);
+    await page.goto(base + "/?demo#projects/" + id + "/tasks");
     await map.locator(".roadmap").first().waitFor();
   };
   const inPlan = (plan, name) =>
     plan.getByRole("button", { name, exact: true });
-  const focused = (target) => target.and(page.locator(":focus")).waitFor();
 
   // The card says who, when and why, and what only the owner can do.
   await project("browser");
@@ -85,10 +96,10 @@ await proveDemo(async (demo) => {
   await views("proposed", map, toApprove);
 
   // It is also in what needs the owner, which leads back to it.
-  await tabs.getByRole("button", { name: /^Attention/ }).click();
+  await map.getByRole("button", { name: /^Board/ }).click();
   const asked = map.locator(".board button").filter({ hasText: "Plan to app" });
   await asked.getByText("Plan with 3 steps").waitFor();
-  await shot("attention-dark");
+  await shot("board-dark");
   await asked.click();
   await focused(toApprove);
   await nav.getByRole("button", { name: "Overview", exact: true }).click();
@@ -156,6 +167,7 @@ await proveDemo(async (demo) => {
     await inPlan(atWork, "Simulate: work goes on").click();
     await stepsOf(atWork).first().getByText("Ready to merge").waitFor();
     await stepsOf(atWork).last().getByText("Waiting").waitFor();
+    // It is the turn of the owner, so the step opened by itself.
     await stepsOf(atWork).first().getByRole("button", { name: /^#/ }).waitFor();
     await inPlan(atWork, "Simulate: work goes on").click();
     await atWork.getByText("1 step done", { exact: true }).waitFor();
@@ -191,10 +203,26 @@ await proveDemo(async (demo) => {
     await enter(button("Refuse plan"));
     await toast("Plan refused. Nothing started.");
     await card("Refused plan").getByText("“The release is first.”").waitFor();
+    // Its steps have no status, and each teammate still has room for its name.
+    assert.equal(
+      await card("Refused plan").locator(".step .status").count(),
+      0,
+    );
+    for (const mate of await card("Refused plan").locator(".bot-tag").all())
+      assert((await mate.boundingBox()).height < 30);
     await shot("refused-" + size);
+    // It has no progress, so the first tab has no card of it.
+    await overview();
+    assert.equal(await card("Refused plan").count(), 0);
+    assert.equal(await openPlan.count(), 0);
+    await shot("refused-overview-" + size);
 
     // A plan that runs, until its last merge.
     await project("plants");
+    await overview();
+    await atWork.getByText("1 ready to merge", { exact: true }).waitFor();
+    await atWork.getByText("6 wait", { exact: true }).waitFor();
+    await enter(openPlan);
     await atWork.getByText("5 of 15 done").waitFor();
     await atWork
       .getByText(
@@ -206,7 +234,7 @@ await proveDemo(async (demo) => {
 
     // What is over is one line. The keyboard opens it, and no number changes.
     const fold = foldOf(atWork);
-    const line = fold.locator("summary");
+    const line = fold.locator(":scope > summary");
     assert.equal(await line.innerText(), "5 steps done, 1 left out");
     assert.equal(await fold.getByRole("listitem").count(), 0);
     assert((await line.boundingBox()).height >= 40);
@@ -223,7 +251,8 @@ await proveDemo(async (demo) => {
     await line.scrollIntoViewIfNeeded();
     await shot("unfolded-" + size);
 
-    // It stays open when a step joins it.
+    // It stays open when a step joins it. The one that is ready to merge is open.
+    assert.equal(await atWork.locator(".step[open]").count(), 2);
     await stepsOf(atWork)
       .first()
       .getByRole("button", { name: /^Merge/ })
@@ -239,8 +268,23 @@ await proveDemo(async (demo) => {
         .catch(() => {});
     await finished.getByText("14 steps done, 1 left out").waitFor();
     assert.equal(await stepsOf(finished).count(), 0);
+    assert.equal(await finished.locator("ol").count(), 1);
     assert(await fits(map));
     await shot("finished-" + size);
+    // The first tab has its card, which leads to all of its steps.
+    await overview();
+    await finished.getByText("14 of 15 done", { exact: true }).waitFor();
+    for (const text of ["14 done", "1 left out"])
+      await finished.getByText(text, { exact: true }).waitFor();
+    assert(await fits(map));
+    await shot("finished-overview-" + size);
+    await enter(openPlan);
+    await focused(finished);
+    await enter(foldOf(finished).locator(":scope > summary"));
+    assert.deepEqual(
+      await numbersIn(foldOf(finished)),
+      Array.from({ length: 15 }, (_, i) => i + 1),
+    );
 
     // A step that needs the owner. Only what waits for it is held.
     await project("recipes");
@@ -250,10 +294,12 @@ await proveDemo(async (demo) => {
     // Its pull request is open, and the owner cannot merge it yet.
     const unmerged = stepsOf(atWork).first();
     await unmerged.getByText("Pull request open").waitFor();
+    await unfold(unmerged);
     await unmerged
       .getByText("Not ready to merge · Needs an approval")
       .waitFor();
     // It did not start, and its reviewer has a condition.
+    await unfold(stepsOf(atWork).last());
     await stepsOf(atWork)
       .last()
       .getByText(
@@ -297,7 +343,7 @@ await proveDemo(async (demo) => {
   const { fits } = demo;
   const { says, toast } = planTools(demo);
   await page.goto(base + "/?demo#projects/notes");
-  await tabs.getByText("Bots").click();
+  await tabs.getByText("Team").click();
   await button("New bot").click();
   await field("Kind").selectOption("chief");
   assert.equal(await dialog.getByLabel("Name").inputValue(), "Chief of Staff");
@@ -339,6 +385,7 @@ await prove(async (proof) => {
   const { page, base, map, dialog, button, shot, narrow, wide, fits } = proof;
   const { card, toApprove, atWork, stepsOf, foldOf, numbersIn, says, views } =
     planTools(proof);
+  const { unfold } = planTools(proof);
   const { synthetic, projectId } = await answerProject(page);
   const lead = bot("p1", "Chief of Staff", { kind: "chief" });
   synthetic.bots.push(lead);
@@ -362,7 +409,8 @@ await prove(async (proof) => {
     const answer = answers.shift();
     return answer ? route.fulfill(await answer()) : route.abort();
   });
-  const visit = async (hash = "#projects/" + projectId, origin = base) => {
+  const tasks = `#projects/${projectId}/tasks`;
+  const visit = async (hash = tasks, origin = base) => {
     await page.goto("about:blank");
     await page.goto(origin + "/" + hash);
     await map.locator(".roadmap").first().waitFor();
@@ -376,7 +424,7 @@ await prove(async (proof) => {
   synthetic.roadmaps = [first];
   await visit("#open/Roadmap:" + first.id);
   await toApprove.and(page.locator(":focus")).waitFor();
-  assert.equal(new URL(page.url()).hash, "#projects/" + projectId);
+  assert.equal(new URL(page.url()).hash, tasks);
 
   // Two clicks send one request. Nobody answers, so the owner looks first.
   const approve = toApprove.getByRole("button", { name: "Approve" });
@@ -484,6 +532,7 @@ await prove(async (proof) => {
   assert(await fits(dialog));
   await shot("revised-form-phone");
   await page.keyboard.press("Escape");
+  await unfold(stepsOf(atWork).first());
   await atWork.getByRole("button", { name: "Agent of Example task" }).waitFor();
   answers.push(() => {
     synthetic.roadmaps = [
@@ -557,7 +606,7 @@ await prove(async (proof) => {
     )
     .waitFor();
   const fold = foldOf(atWork);
-  const line = fold.locator("summary");
+  const line = fold.locator(":scope > summary");
   assert.equal(await line.innerText(), "11 steps done, 1 left out");
   const numbers = Array.from({ length: 42 }, (_, i) => i + 1);
   assert.deepEqual(await numbersIn(stepsOf(atWork)), numbers.slice(12));
@@ -577,16 +626,26 @@ await prove(async (proof) => {
     reached.push(
       (await focus.getAttribute("aria-label")) ?? (await focus.innerText()),
     );
+    // A step that is one line opens, so that its task is next.
+    const isClosed = await focus.evaluate(
+      (el) => el.matches(".step > summary") && !el.parentElement.open,
+    );
+    if (isClosed) await page.keyboard.press("Enter");
   }
-  for (const { title } of backlog.steps) assert(reached.includes(title), title);
+  for (const { title } of backlog.steps) {
+    assert(
+      reached.some((text) => text.includes(title)),
+      title,
+    );
+    assert(reached.includes("Open the task: " + title), title);
+  }
   assert(reached.includes("Leave out: " + rest[0].title));
   await views("long-open", map, line);
 
   // A refresh keeps the line open. The focus of a step that is over goes to the card.
   await stepsOf(atWork)
     .first()
-    .getByRole("heading")
-    .getByRole("button")
+    .getByRole("button", { name: /^Open the task/ })
     .focus();
   synthetic.roadmaps = [
     {
@@ -613,7 +672,74 @@ await prove(async (proof) => {
   await shot("long-form-phone");
   await wide();
   await page.keyboard.press("Escape");
-  await proof.tabs.getByRole("button", { name: /^Attention/ }).click();
+  await map.getByRole("button", { name: /^Board/ }).click();
   await map.getByText(/ and 25 more$/).waitFor();
-  await shot("long-attention");
+  await shot("long-board");
+});
+
+// The list under the plan has only what the plan leaves out.
+await prove(async (proof) => {
+  const { page, base, map, rows, shot, narrow, wide, fits } = proof;
+  const { atWork, stepsOf } = planTools(proof);
+  const { synthetic, scoped, projectId } = await answerProject(page);
+  const [builder] = synthetic.bots;
+  const part = { id: "900", title: "Part of the example", parentId: "123" };
+  const [linked, first, ...others] = scoped.tasks;
+  scoped.tasks = [linked, first, { ...part, url: "" }, ...others];
+  const at = new Date().toISOString();
+  const planOf = (taskIds, state = { kind: "waiting" }) => ({
+    ...{ id: crypto.randomUUID(), projectId, version: "one", createdAt: at },
+    state: { kind: "running", at },
+    steps: taskIds.map((taskId) => ({
+      ...{ key: "s" + taskId, taskId, url: "", botId: builder.id, state },
+      title: scoped.tasks.find((t) => t.id === taskId).title,
+      ...{ direction: "", reason: "It is first.", after: [], changes: [] },
+      launchId: crypto.randomUUID(),
+    })),
+  });
+  const visit = async (plan) => {
+    synthetic.roadmaps = [plan];
+    await page.goto("about:blank");
+    await page.goto(`${base}/#projects/${projectId}/tasks`);
+    await atWork.waitFor();
+  };
+  const heading = map.getByRole("heading", { name: /^Not in the plan/ });
+  const count = () => heading.locator("code").innerText();
+  const row = rows.filter({ hasText: part.title });
+  const under = row.getByText("Under Example task", { exact: true });
+  const indent = () =>
+    row.locator(".task-node").evaluate((el) => el.style.paddingInlineStart);
+
+  for (const [size, resize] of [
+    ["wide", wide],
+    ["phone", narrow],
+  ]) {
+    await resize();
+    // Its parent has no row above it, so the subtask names it.
+    await visit(planOf(["123"]));
+    await under.waitFor();
+    assert.equal(await indent(), "0px");
+    assert.equal(await count(), "3");
+    const others = rows.filter({ hasNotText: part.title });
+    assert.equal(await others.getByText("Example task").count(), 0);
+    assert(await fits(map));
+    await shot("under-" + size);
+
+    const everything = ["123", "900", "456", "789"];
+    await visit(planOf(everything));
+    await map
+      .getByText("Every task is in the plan.", { exact: true })
+      .waitFor();
+    assert.equal(await stepsOf(atWork).count(), 4);
+    assert.equal(await count(), "0");
+    assert(await fits(map));
+    await shot("all-planned-" + size);
+  }
+
+  // A parent whose step is over is a row again, with its subtask below it.
+  const done = planOf(["123"], { kind: "done" });
+  await visit({ ...done, steps: [...done.steps, ...planOf(["456"]).steps] });
+  await row.waitFor();
+  assert.equal(await under.count(), 0);
+  assert.equal(await indent(), "14px");
 });
