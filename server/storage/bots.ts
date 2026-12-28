@@ -12,13 +12,13 @@ import {
 } from "../../shared/schema/bots.ts";
 import { profiles } from "../../shared/schema/profiles.ts";
 import { copyDatabase } from "./backups.ts";
-import { raiseFormat, withKinds } from "./format.ts";
+import { knowsUse, raiseForBot, withKinds } from "./format.ts";
 import { giveKinds } from "./kinds.ts";
 import { transaction } from "./transaction.ts";
 
 export function saveBot(db: DatabaseSync, value: Bot) {
   // An older release cannot list any bot once one has a kind.
-  raiseFormat(db, withKinds.format);
+  raiseForBot(db, value);
   db.prepare(
     "INSERT INTO bots VALUES (?,?) ON CONFLICT(id) DO UPDATE SET record=excluded.record",
   ).run(value.id, JSON.stringify(value));
@@ -122,7 +122,7 @@ function adoptConfigurations(db: DatabaseSync, path: string) {
       // Only a comparison had a second side.
       for (const { id } of side === "first" ? profiles : taskWriters)
         // An older release may still read them.
-        if (!withKinds.uses.includes(id)) add.run(sourceId, id, side, settings);
+        if (knowsUse(withKinds - 1, id)) add.run(sourceId, id, side, settings);
     for (const { sourceId, side, profile, settings } of rows)
       if (profile !== "all") add.run(sourceId, profile, side, settings);
     db.exec("DROP TABLE configurations");

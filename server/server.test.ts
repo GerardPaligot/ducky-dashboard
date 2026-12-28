@@ -1547,6 +1547,61 @@ test("A PR can be reviewed without a task, even from a fork", async (t) => {
   assert.equal(f.titles.length, 3);
 });
 
+test("A Guardian reviews a PR from a fork with comments, and does nothing else on a PR", async (t) => {
+  const f = await bound();
+  t.after(() => f.server.close());
+  const { project } = await (await f.send("projects", f.binding)).json();
+  const comments = await fakeServices.readCommenter("example/tools");
+  const detail = await f.get("projects/" + project.id);
+  const launch = async (
+    profile: LaunchRequest["profile"],
+    change: Partial<LaunchRequest> = {},
+  ) => {
+    const request: LaunchRequest = {
+      ...{ requestId: crypto.randomUUID(), projectId: project.id },
+      ...{ orchestrator: "paseo", provider: "claude", account: "claude" },
+      ...{ profile, prNumber: 7, instructions: "" },
+      ...{ revision: f.toolsPR.headRefOid, ...change },
+    };
+    const prompt = launchPrompt(request, detail);
+    const answer = await f.send("launch", { ...request, prompt });
+    return { status: answer.status, body: await answer.json(), prompt };
+  };
+  const task = { taskId: "42", prNumber: undefined, revision: undefined };
+  for (const [profile, change, reason] of [
+    ["security-reviewer", task, /Select a linked pull request/],
+    ["security-fixer", {}, /Choose a project PR to review or fix/],
+    ["security-finder", {}, /Choose a project PR to review or fix/],
+    ["security-fixer", { ...task, comments }, /Only a review/],
+    ["security-finder", { ...task, comments }, /Only a review/],
+  ] as const) {
+    const refused = await launch(profile, change);
+    assert.equal(refused.status, 400, profile);
+    assert.match(refused.body.error, reason);
+  }
+  assert.deepEqual(f.titles, []);
+  // Without an answer about its origin, it can be a fork.
+  for (const isCrossRepository of [true, undefined]) {
+    Object.assign(f.toolsPR, { isCrossRepository });
+    const { body, prompt, status } = await launch("security-reviewer", {
+      comments,
+    });
+    assert.equal(status, 200, JSON.stringify(body));
+    assert.equal(body.assignment.taskId, undefined);
+    assert.match(
+      prompt,
+      /From a fork, or if unsure, only read and run no code/,
+    );
+    assert.match(prompt, /You may publish one review/);
+  }
+  for (const profile of ["security-fixer", "security-finder"] as const)
+    assert.equal((await launch(profile, task)).status, 200);
+  assert.deepEqual(f.titles.slice(0, 2), [
+    "Bound work · Review the security",
+    "Bound work · Review the security",
+  ]);
+});
+
 test("A PR from a fork is never tested or simplified, because the agent runs its code", async (t) => {
   const f = await bound();
   t.after(() => f.server.close());

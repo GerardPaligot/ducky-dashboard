@@ -133,8 +133,8 @@ In the **Attention** tab of a project, open a card.
 
 - Choose **New agent** to start an independent session in a visible worktree under the linked project. It is a new worktree, unless you share [the one of a pull request](#share-the-worktree-of-a-pull-request). Starting Ducky from a Paseo or Orca chat does not make the new agent a child of that chat.
 - Choose **Reuse agent** to continue an existing conversation in its current workspace with its current model. Select an idle or finished agent. Each agent has a card with the picture of its bot, or the logo of its tool. From a task, only the agents of the task have a card, and the only one is already chosen. To use another agent, open its own panel, choose **Reuse agent** there and select the task. Then choose the bot whose instructions it gets, and what it does. If no bot of the project can do the work, choose only what it does. Ducky checks for a clean checkout before sending. If a message was not confirmed, Ducky refuses to reuse any agent in that checkout until the first agent shows new activity.
-- On a PR, **Review PR** starts one agent that reads the change. **Interrogate** runs at least two more reviewers, by default one Codex and one Claude, and uses more of both subscriptions. **Review performance** starts an agent that reports only [the slowdowns that it measured](#improve-and-review-performance). **Review architecture** starts an agent that compares the pull request with [its design and the rules of the project](#review-the-architecture). **Simplify PR** starts an agent that finds [the code to remove](#simplify-code). **Test PR** starts an agent that [uses the product](#test-a-pull-request) and tries each success criterion. **Review documentation** starts an agent that [checks the documentation](#write-and-review-the-documentation). These five buttons are there when the project has a bot that can do it. **Simplify PR** and **Test PR** are not there for a pull request from a fork, because the agent runs its code. Each button opens the form first, shows only the [bots](#create-the-bots-of-a-project) that can do it and leaves the code of the PR unchanged. **Choose a bot** shows every bot that can work on a pull request, then what it can do. On a pull request from a fork, it offers only reviews. The findings of **Interrogate** stay with the agent. A review bot can [post its findings on GitHub](#post-the-review-on-github). The panel of a task shows the same buttons for each linked PR.
-- On a PR, **Address feedback** asks the agent to read the conversation and review threads, fix valid issues, and verify the changes. The prompt authorizes a push to the PR branch only if checks pass and the head still matches the selected revision. After a push, the agent answers and resolves the robot comments that it fixed, with your GitHub account. It gives the reason for each one that it does not fix, and leaves it open. It never answers a person, and lists those comments in its result. Ducky requires a branch in the same repository.
+- On a PR, **Review PR** starts one agent that reads the change. **Interrogate** runs at least two more reviewers, by default one Codex and one Claude, and uses more of both subscriptions. **Review performance** starts an agent that reports only [the slowdowns that it measured](#improve-and-review-performance). **Review architecture** starts an agent that compares the pull request with [its design and the rules of the project](#review-the-architecture). **Simplify PR** starts an agent that finds [the code to remove](#simplify-code). **Test PR** starts an agent that [uses the product](#test-a-pull-request) and tries each success criterion. **Review documentation** starts an agent that [checks the documentation](#write-and-review-the-documentation). **Review security** starts an agent that looks for [the security problems that it adds](#review-and-fix-the-security). These six buttons are there when the project has a bot that can do it. **Simplify PR** and **Test PR** are not there for a pull request from a fork, because the agent runs its code. Each button opens the form first, shows only the [bots](#create-the-bots-of-a-project) that can do it and leaves the code of the PR unchanged. **Choose a bot** shows every bot that can work on a pull request, then what it can do. On a pull request from a fork, it offers only reviews. The findings of **Interrogate** stay with the agent. A review bot can [post its findings on GitHub](#post-the-review-on-github). The panel of a task shows the same buttons for each linked PR.
+- On a PR, **Address feedback** asks the agent to read the conversation and review threads, fix valid issues, and verify the changes. The prompt authorizes a push to the PR branch only if checks pass and the head still matches the selected revision. After a push, the agent answers and resolves the robot comments that it fixed, with your GitHub account. It gives the reason for each one that it does not fix, and leaves it open. It also leaves open a comment about [a secret that was pushed](#a-secret-that-was-pushed). It never answers a person, and lists those comments in its result. Ducky requires a branch in the same repository.
 - Choose **See the full prompts** before you start. The main button names who gets the work, such as **Start Cook** or **Send to agent**. It sends the work to the orchestrator.
 - Check **Working** for each running agent. The PR keeps its own card. Choose **Open in Paseo** on an agent card when a local session link is available, or **Open in Orca**.
 
@@ -172,11 +172,12 @@ A bot is a name, a picture, a kind, a way to start and its own instructions. The
 | **Reviewer**       | –                                                                                      | Read the change, and [post the review](#post-the-review-on-github) if you allow it.                                                                                                                |
 | **Tester**         | –                                                                                      | [Use the product](#test-a-pull-request), and try each success criterion.                                                                                                                           |
 | **Documenter**     | [Write or update the documentation](#write-and-review-the-documentation).              | [Review the documentation, or update it](#write-and-review-the-documentation).                                                                                                                     |
+| **Guardian**       | [Fix a security problem, or look for some](#review-and-fix-the-security).              | [Report the security problems](#review-and-fix-the-security) that it adds.                                                                                                                         |
 | **Challenger**     | Challenge a design or an idea, and give a [second opinion](#ask-for-a-second-opinion). | Challenge the change.                                                                                                                                                                              |
 | **Assistant**      | –                                                                                      | – It helps in [a conversation](#talk-about-a-project), and [learns from the reviews](#learn-from-the-reviews).                                                                                     |
 | **Chief of Staff** | –                                                                                      | – It [proposes a plan](#let-a-chief-of-staff-propose-a-plan), can do the [final check](#end-with-a-final-check), and can [answer a blocked agent](#let-the-chief-of-staff-answer-a-blocked-agent). |
 
-What a bot does depends on where you start it. **Fix CI** shows only the bots that can fix CI. Where a bot can do several things, the form shows them below the bots, with the most useful one selected. On a pull request, an Implementer fixes the conflicts first, then a failed CI, then the open comments. An Optimizer or a Documenter reviews it. Choose another one if you want.
+What a bot does depends on where you start it. **Fix CI** shows only the bots that can fix CI. Where a bot can do several things, the form shows them below the bots, with the most useful one selected. On a pull request, an Implementer fixes the conflicts first, then a failed CI, then the open comments. An Optimizer, a Documenter or a Guardian reviews it. On a task, a Guardian fixes a security problem. Choose another one if you want.
 
 The title of the form, the panel of the agent and the steps of a workflow say both, such as **Optimizer · Review performance**. The rights come from what the bot does, not from its kind. The prompt of a review never lets it push, change the worktree or resolve a comment, also for an Optimizer that could improve the code.
 
@@ -407,9 +408,46 @@ A **Documenter** finds where the documentation of the project is, and follows it
 
 In a [workflow](#let-the-bots-continue-the-work-of-each-other), a Documenter reviews. Its findings go to the author with those of the other reviewers, in the same message.
 
+### Review and fix the security
+
+A **Guardian** is the security expert of a project. It finds a security problem of a pull request before you merge, looks for problems in the code that exists, or fixes one. Its method is in the prompts, so it needs no instructions. Ducky does not suggest this bot. Create it with **New bot** when you want it.
+
+**A review by a bot does not replace a review by an expert.** It can miss a problem. When a mistake would cost a lot, for example with payments or health data, ask a person who knows security.
+
+- **Review the security** needs a pull request and changes nothing. The agent reports only what the pull request adds, or what it makes easier to use. It looks at who can do what, at data that comes from outside, at secrets and private data, at new dependencies and at the rights of the CI. Choose **Review security** on a pull request, or add the bot to the [workflow](#let-the-bots-continue-the-work-of-each-other).
+- **Look for security problems** starts from a task and changes nothing. Say in the task which part of the code to read. Without this, the agent starts with what can be reached from outside. It says what it read and what it did not read. It creates no issue and posts nothing, so you decide what becomes a task.
+- **Fix a security problem** starts from a task and can change code. The agent first shows the problem with a test that fails, or says why it cannot. It makes the smallest correction, and shows that the test passes. Then it looks for the same problem in the rest of the code.
+
+Each problem is **High**, **Medium** or **Low**, with the highest first. It says who can use it, how the data gets there, what this person gets and how to correct it. If one of these is missing, it is only a suspicion, and it stays in the answer of the agent. A review also says what the agent checked and what it could not check. Try it in the [sample project](http://127.0.0.1:4179/?demo#projects/browser/tasks/1004), on **Add shortcuts to the downloads screen**.
+
+#### What is never public
+
+The review can [post its findings on GitHub](#post-the-review-on-github). These things stay out of its comments:
+
+- **The value of a secret, or private data.** The comment names only the file, the line and the kind of secret.
+- **How to use the problem, on a public repository.** The comment says what is wrong and how to correct it. The rest is in the answer of the agent.
+- **A problem that is already in the default branch.** It is only in the answer of the agent, also when the pull request makes it easier to use. The agent has the label **Needs you**, in the panel of its task and in **Needs attention**, also when its workflow is ready or its pull request is merged. The label is also there when the agent did not say if there is such a problem, or when Ducky could not read its answer twice. The panel says which. It goes away when you read the answer in Paseo or Orca, or choose **Mark as finished**.
+
+A Guardian that fixes a problem follows the same rules in its commits and its pull request.
+
+#### A secret that was pushed
+
+Someone can already have copied a secret that was pushed, such as a key or a password. To remove it from the code is not enough. Replace it where it comes from, so that the old one does not work any more.
+
+The author removes it from the code, answers the comment with **Fixed in** and the commit, and leaves the comment open. Replace the secret, then resolve the comment on GitHub. Until then, Ducky does not [merge](#let-ducky-merge) this pull request by itself.
+
+#### Where it tries things
+
+- The agent tries a problem only on your Mac, in a temporary copy with false data. It deletes the copy at the end.
+- It never tries on a running product, on an address outside of your Mac, or with a real account, key or person. It sends neither the code nor its problems to an outside service.
+- It uses only the security commands that the project already has, and installs nothing.
+- It can review a pull request from a fork. It then only reads, and runs none of its code.
+
+These are rules in a prompt, not a wall. The agent runs on your Mac with your rights, and Ducky cannot stop one that does not follow them.
+
 ### Post the review on GitHub
 
-An **Architect**, **Optimizer**, **Simplifier**, **Reviewer**, **Tester** or **Documenter** has **Post the review on GitHub**, which lets its agents publish their findings. It changes only their reviews. It is on for a new bot. You can also change it once, under **Details**. The bot and the form show the GitHub account that will post, and who can read the comments. Other people see your name. If the account or the visibility of the repository changed since then, nothing starts.
+An **Architect**, **Optimizer**, **Simplifier**, **Reviewer**, **Tester**, **Documenter** or **Guardian** has **Post the review on GitHub**, which lets its agents publish their findings. It changes only their reviews. It is on for a new bot. You can also change it once, under **Details**. The bot and the form show the GitHub account that will post, and who can read the comments. Other people see your name. If the account or the visibility of the repository changed since then, nothing starts.
 
 - The agent sends one review, with a comment on the line of each finding. It never approves or requests changes. If the PR has a new commit, it posts nothing. Without a finding, it posts something only after [a test that could not try everything](#test-a-pull-request).
 - A comment starts with a type such as `fix(tasks):` and ends with 🤖. A robot comment is one that your account wrote and that ends with 🤖. Before the 🤖, it has a mark that GitHub does not show, so that Ducky knows [which bot wrote it](#see-what-each-bot-brings).
@@ -531,7 +569,7 @@ The label goes away at the next check after the conflict is gone, or after one o
 The panel of a task and of a pull request shows how many robot comments are not resolved. Choose **Send to** with the name of the agent that wrote the pull request. One click sends them. The agent knows the reason of its changes, and it keeps its conversation, its worktree, its account and its model. Open **Message** first to read what it gets.
 
 - The agent can push to this pull request, answer the robot comments and resolve them. It checks each finding, and can refuse one. It never follows, answers or resolves a comment of a person, or one that a person answered.
-- For a finding that it fixed, it answers **Fixed in** with the commit and resolves the comment. For one that it refused, it gives the reason and leaves the comment open.
+- For a finding that it fixed, it answers **Fixed in** with the commit and resolves the comment. For one that it refused, it gives the reason and leaves the comment open. A comment about [a secret that was pushed](#a-secret-that-was-pushed) also stays open.
 - It also reads the findings in the text of your reviews, which have no line. It reports on those in its own answer only.
 - It runs the checks of the project first. If they fail, it pushes nothing. The message forbids a force push, a merge and an approval.
 
@@ -546,7 +584,7 @@ Ducky reads the pull request again before it sends. If it has a new commit or ot
 A workflow says once which bot continues when another one finishes. A task then goes from its start to a reviewed and fixed pull request without messages from you. Try the [sample project](http://127.0.0.1:4179/?demo#projects/recipes).
 
 1. Open a project and choose **Workflow**. Drag a bot to a trigger, or choose it in the menu of the trigger.
-   - **A pull request opens** takes up to six bots at first, or [another number that you choose](#choose-how-many-bots-review-a-pull-request): a Reviewer, Tester, Optimizer, Architect, Simplifier or Documenter. For example, take one for correctness, one for performance and one that uses the product. Add each one, and remove it with its **×**. Two bots can be of the same kind, because their instructions can differ. The same bot cannot be there twice. Each one can review always, or [only when the change needs it](#skip-a-reviewer-that-the-change-does-not-need). A bot that [reviews the architecture](#review-the-architecture) starts only for a task with a design, unless you choose otherwise when you start the task.
+   - **A pull request opens** takes up to six bots at first, or [another number that you choose](#choose-how-many-bots-review-a-pull-request): a Reviewer, Tester, Optimizer, Architect, Simplifier, Documenter or Guardian. For example, take one for correctness, one for performance and one that uses the product. Add each one, and remove it with its **×**. Two bots can be of the same kind, because their instructions can differ. The same bot cannot be there twice. Each one can review always, or [only when the change needs it](#skip-a-reviewer-that-the-change-does-not-need). A bot that [reviews the architecture](#review-the-architecture) starts only for a task with a design, unless you choose otherwise when you start the task.
    - **A review has findings** takes **The bot that wrote the code**, or an Implementer. It needs a reviewer that can [post its findings on GitHub](#post-the-review-on-github). The page names those that cannot.
    - **A pull request has conflicts** takes **The bot that wrote the code**, or an Implementer. It is not a step, because conflicts can come at any time. It is empty at first.
    - **Everything else ended** takes a Chief of Staff, for a [final check](#end-with-a-final-check) of the work. It is empty at first.
@@ -564,11 +602,11 @@ The task shows its steps, the step it is at and what it waits for. The steps con
 - When every reviewer has finished, Ducky sends all the findings once, in one message. The findings of a reviewer that does not post on GitHub are not sent. The task says that they are in the answer of its agent.
 - After the fix, the task is ready for you, with the number of findings that stay open. With a [final check](#end-with-a-final-check), this check comes first. There is no second review.
 - Ducky merges nothing by itself, unless you [allow it for the project](#let-ducky-merge).
-- You receive one notification, when the task is ready, when the Chief of Staff asks you, when Ducky merged or when the workflow stops. An agent that finished does not need you while the next step can start.
+- You receive one notification, when the task is ready, when the Chief of Staff asks you, when Ducky merged or when the workflow stops. An agent that finished does not need you while the next step can start. The exception is a Guardian that found [an older security problem](#what-is-never-public): it needs you at once, with a notification of its own.
 - If a reviewer fails, is stopped or cannot start, the workflow stops and names it. Nothing is sent to the author. A reviewer that works goes on, and one that waits does not start. The findings that are already on GitHub stay there, and you can [send them](#send-the-findings-of-a-review-to-the-author) yourself.
 - The workflow also stops and says why if a reviewer [changed the worktree of the pull request](#where-the-reviewers-of-a-workflow-work), if another agent fails or is stopped, if the pull request is closed, if someone else pushes to it, if an account or a model is not available, or after 14 days. The time that it waits for [an account](#wait-for-an-account-that-is-almost-used) does not count. You can then choose **Resume**, or do the next step by hand. If GitHub, Asana, Paseo or Orca does not answer, it waits.
 - If Git gives no address for the project, or another one than the linked one, the workflow [waits](#when-a-tool-does-not-answer) too. It also waits if the workspace of the project is not found, or if two projects have the same name. Then it continues from the same step by itself.
-- **Stop the workflow** ends it for one task, also when the task is ready. The agents that are working continue. If several reviewers work, you receive one notification, when the last one has finished. **Dismiss** only takes a ready task out of **Needs attention**. Ducky still watches its pull request for conflicts, and for a new commit if there is a final check.
+- **Stop the workflow** ends it for one task, also when the task is ready. The agents that are working continue. If several reviewers work, you receive one notification, when the last one has finished. A Guardian with [an older security problem](#what-is-never-public) still sends its own. **Dismiss** only takes a ready task out of **Needs attention**. Ducky still watches its pull request for conflicts, and for a new commit if there is a final check.
 - A change of the workflow or of a bot applies to the next tasks. If you delete a bot, it leaves its trigger, which can then be empty.
 - When [too many agents run at the same time](#choose-how-many-agents-run-at-the-same-time), the next step waits. The task says which limit it is, and links to the setting. It also waits for [an account that is almost used](#wait-for-an-account-that-is-almost-used). **Start planned agents** in [Agents](http://127.0.0.1:4179/#agents) also pauses every workflow. While it is off, a task whose next step starts by itself says so, and links to the switch.
 - The workflow acts only on a task that you started with **Then the team continues** on, and only on its own pull request.
@@ -715,7 +753,7 @@ Two projects with the same checkout share both settings, as they share their bot
 
 ### Where the reviewers of a workflow work
 
-A Reviewer, an Optimizer, an Architect or a Documenter that reviews only reads the code. When it can, it works in the worktree that has the branch of the pull request. Several of them can work there at the same time, so they create no worktree. A Tester or a Simplifier runs or tries code, so it always gets a new worktree.
+A Reviewer, an Optimizer, an Architect, a Documenter or a Guardian that reviews leaves the code as it is. When it can, it works in the worktree that has the branch of the pull request. Several of them can work there at the same time, so they create no worktree. A Tester or a Simplifier runs or tries code, so it always gets a new worktree.
 
 Under each reviewer that started, the task says **Worktree of this pull request** or **New worktree**. Compare both in the [sample project](http://127.0.0.1:4179/?demo#projects/recipes), with **Print a shopping list** and **Convert cups to grams**.
 
@@ -1342,8 +1380,9 @@ GitHub does not allow it for each commit, for example when no check was ever cre
 
 ## Interpret live results
 
-- Each agent has [one label](#know-what-an-agent-still-needs) that says what remains to do. In a project, **Needs attention** has the agents with **Needs an answer**, **Not pushed** or **To read**. Choose **View all** to see them on the board of its **Attention** tab. Ducky leaves the read state to Paseo and Orca. Agents waiting on subagents or background work count as running.
+- Each agent has [one label](#know-what-an-agent-still-needs) that says what remains to do. In a project, **Needs attention** has the agents with **Needs an answer**, **Needs you**, **Not pushed** or **To read**. Choose **View all** to see them on the board of its **Attention** tab. Ducky leaves the read state to Paseo and Orca. Agents waiting on subagents or background work count as running.
 - When you start new work on a task, its agents that ended before leave **Needs attention** and **Needs you**, also when they failed. The same happens when you reuse an agent, or ask one to push its work, open a pull request or fix conflicts. If the work is about a pull request without a task, it applies to the agents of that pull request. The panel of the agent says why, for example **Cleared: you started PR reviewer on this task after it**. Choose **Show again** to put it back, until you open it in its tool or start something new. The agent stays unread in Paseo and Orca. These agents stay in the list:
+  - An agent that has [an older security problem](#what-is-never-public) for you to read.
   - An agent that is **Not pushed**, that waits for your input, or that ended after you started the new work.
   - An agent that is linked to the task only by a matching name.
   - An agent whose task got only a planned agent that started by itself, or a launch that is not confirmed.
@@ -1367,16 +1406,17 @@ GitHub does not allow it for each commit, for example when no check was ever cre
 
 An agent has the first label of this list that applies. It is the same on every page.
 
-| Label               | Meaning                                                                      |
-| ------------------- | ---------------------------------------------------------------------------- |
-| **Working**         | It is running                                                                |
-| **Needs an answer** | It waits for you, or it failed                                               |
-| **Not pushed**      | Its worktree has changes or commits that are not on GitHub                   |
-| **Finished**        | Its pull request is merged or closed, or its tasks are completed             |
-| **To read**         | It ended, and Paseo or Orca marks the result as unread                       |
-| **PR #27 open**     | Its work is in an open pull request                                          |
-| **Not checked**     | Ducky could not read its worktree or its pull requests. Its panel says which |
-| **Finished**        | Nothing is left                                                              |
+| Label               | Meaning                                                                                            |
+| ------------------- | -------------------------------------------------------------------------------------------------- |
+| **Working**         | It is running                                                                                      |
+| **Needs an answer** | It waits for you, or it failed                                                                     |
+| **Needs you**       | It found [an older security problem](#what-is-never-public), or Ducky cannot tell. Read its answer |
+| **Not pushed**      | Its worktree has changes or commits that are not on GitHub                                         |
+| **Finished**        | Its pull request is merged or closed, or its tasks are completed                                   |
+| **To read**         | It ended, and Paseo or Orca marks the result as unread                                             |
+| **PR #27 open**     | Its work is in an open pull request                                                                |
+| **Not checked**     | Ducky could not read its worktree or its pull requests. Its panel says which                       |
+| **Finished**        | Nothing is left                                                                                    |
 
 A conversation of a project always has the label **Project chat**. It never [asks for you](#they-stay-quiet) in the lists.
 

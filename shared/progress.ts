@@ -7,6 +7,9 @@ export interface Facts {
   unpushed?: Unpushed;
   // The next step of its workflow takes over, or the workflow made its task ready.
   followed?: "next" | "ready";
+  // Its answer names a security problem that was there before its pull request or does not
+  // say if there is one, or Ducky could not read the answer.
+  older?: "found" | "unread";
   // Every task of the agent is completed.
   completed?: boolean;
   // The number of its open pull request, or "closed" when none is left open.
@@ -35,6 +38,15 @@ export function decide(
   if (facts.marked) return { kind: "finished", marked: true };
   if (status === "waiting" || (status === "failed" && !cleared))
     return { kind: "answer", note };
+  // Nothing else says it: not GitHub, not its workflow, and not a merge.
+  if (facts.older && status === "done" && unread)
+    return {
+      kind: "needs-you",
+      note:
+        facts.older === "unread"
+          ? "Ducky could not read its last message. It can name a security problem that is already in the default branch, and nothing about it is on GitHub. Open it in its tool."
+          : "It found a security problem that is already in the default branch, or did not say if there is one. Nothing about it is on GitHub. Read its last message.",
+    };
   if (facts.followed === "next") return { kind: "followed", note };
   if (facts.unpushed) return { kind: "not-pushed", note };
   if (
@@ -72,6 +84,7 @@ const labels = {
   chat: "Project chat",
   answer: "Needs an answer",
   followed: "In a workflow",
+  "needs-you": "Needs you",
   "not-pushed": "Not pushed",
   unread: "To read",
   unchecked: "Not checked",
@@ -90,6 +103,7 @@ const tones = {
   chat: "blue",
   answer: "waiting",
   followed: "blue",
+  "needs-you": "waiting",
   "not-pushed": "waiting",
   unread: "done",
   pull: "blue",
@@ -105,7 +119,7 @@ export function progressTone(agent: Agent) {
 }
 
 const asks = ({ kind }: Progress) =>
-  ["answer", "not-pushed", "unread"].includes(kind);
+  ["answer", "needs-you", "not-pushed", "unread"].includes(kind);
 
 export const needsOwner = (agent: Agent) => asks(progressOf(agent));
 

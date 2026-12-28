@@ -77,6 +77,7 @@ await proveDemo(async (demo) => {
     "Architect",
     "Optimizer",
     "Documenter",
+    "Guardian",
     "Simplifier",
     "Tester",
   ]);
@@ -111,7 +112,7 @@ await proveDemo(async (demo) => {
   await drag("Cook", opens);
   await trigger(opens)
     .getByText(
-      "“A pull request opens” needs an Architect, Optimizer, Simplifier, Reviewer, Tester or Documenter. Cook is an Implementer.",
+      "“A pull request opens” needs an Architect, Optimizer, Simplifier, Reviewer, Tester, Documenter or Guardian. Cook is an Implementer.",
     )
     .waitFor();
   await reviewers("Taster", "Stopwatch");

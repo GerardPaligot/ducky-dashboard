@@ -763,8 +763,9 @@ export function queue(data: Snapshot, overview = data) {
   const reviews = (data.designs ?? []).filter(needsReview);
   const urgent = urgentRuns(data);
   // A workflow speaks for its agents, also after the owner dismissed it. What they do
-  // later is other work.
+  // later is other work. It does not know what an agent asks the owner to read.
   const told = (agent: Agent) =>
+    progressOf(agent).kind !== "needs-you" &&
     data.workflows?.runs.some((run) => {
       const { state, dismissed } = run;
       if (state.kind === "waiting" && !askingBlock(run)) return false;

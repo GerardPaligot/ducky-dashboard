@@ -139,7 +139,7 @@ await proveDemo(async (demo) => {
     .first()
     .getByRole("button")
     .allInnerTexts();
-  assert.deepEqual(names.slice(1, 9), [
+  assert.deepEqual(names.slice(1, 10), [
     "Review PR",
     "Interrogate",
     "Review performance",
@@ -147,6 +147,7 @@ await proveDemo(async (demo) => {
     "Simplify PR",
     "Test PR",
     "Review documentation",
+    "Review security",
     "Choose a bot",
   ]);
   // Its only bot is chosen, and the prompt has the whole method.

@@ -297,7 +297,12 @@ function Details({
         </b>
         {e.kind === "Agent" ? <Progress agent={e.value} /> : <ChevronRight />}
       </button>
-      {entry.kind === "Task" && e.kind === "Agent" && publish(e.value)}
+      {entry.kind === "Task" && e.kind === "Agent" && (
+        <>
+          <ProgressNote agent={e.value} />
+          {publish(e.value)}
+        </>
+      )}
       {entry.kind === "Task" && e.kind === "PR" && (
         <div className="mb-3 empty:hidden">
           <MergeButton pr={e.value} source={entry} />

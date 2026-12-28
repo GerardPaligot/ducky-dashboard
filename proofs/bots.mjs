@@ -29,6 +29,7 @@ await proveDemo(async (demo) => {
     "Architect",
     "Optimizer",
     "Documenter",
+    "Guardian",
     "Challenger",
     "Simplifier",
     "Tester",
@@ -161,6 +162,16 @@ await proveDemo(async (demo) => {
       true,
       [
         "Compare the pull request with its design and the rules of the project, without editing code.",
+      ],
+    ],
+    [
+      "Guardian",
+      "shell",
+      true,
+      [
+        "Prove the security problem of the task, make the smallest correction and look for the same problem elsewhere.",
+        "Look for security problems in the code that exists, without editing code.",
+        "Report the security problems that the pull request adds. Do not edit code.",
       ],
     ],
     [

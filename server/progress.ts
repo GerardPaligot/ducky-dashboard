@@ -1,5 +1,6 @@
 import { isAbsolute } from "node:path";
 import { launchBranch } from "../shared/launch.ts";
+import { agentIdOf, endOf, settledAfter } from "../shared/launches.ts";
 import {
   agentPR,
   assignedTaskIds,
@@ -11,9 +12,11 @@ import { type Agent } from "../shared/schema/agents.ts";
 import { type Assignment } from "../shared/schema/launch.ts";
 import { type Snapshot } from "../shared/schema/snapshot.ts";
 import { type ShownRun } from "../shared/schema/workflows.ts";
+import { olderProblem, reviewsSecurity } from "../shared/security.ts";
 import { followedAs } from "../shared/workflows.ts";
 import { isGone } from "./cleanup.ts";
 import { expandHome } from "./config.ts";
+import { unsureTools } from "./messages.ts";
 import { real, type Catalog } from "./orchestrators/index.ts";
 import { examinerOf, onlyReads } from "./publish.ts";
 import { type Services } from "./services.ts";
@@ -30,7 +33,24 @@ export type Checked = {
   marked: Set<string>;
   work: Map<string, Work>;
   pulls: Map<string, Pulls>;
+  // The agents whose answer the owner has to read, for a security problem from before
+  // their pull request.
+  older: Map<string, Facts["older"]>;
 };
+
+type Read = {
+  requestId: string;
+  updatedAt: string;
+  // When its agent has rested, so this is its last word.
+  rested: number;
+  older?: boolean;
+  failures: number;
+  // When to ask again.
+  next: number;
+};
+
+// After an answer that could not be read twice.
+const retryAfter = 5 * 60_000;
 
 const unreadable = "Ducky could not read its worktree.";
 
@@ -210,6 +230,87 @@ export function createProgress(
         !!lessons.get(a.requestId)?.read,
     );
   const knownWork = new Map<string, Work | undefined>();
+  // What the last answer of each review of the security says, for one end of its agent.
+  const answers = new Map<string, Read>();
+  // Reads them in the background, because a tool can be slow and a refresh does not wait.
+  // Never keep or log what an agent wrote.
+  function readAnswers(
+    rows: Agent[],
+    assignments: Assignment[],
+    catalog: Catalog,
+  ) {
+    const reviewers = new Set(
+      assignments.filter((a) => reviewsSecurity(a.profile)).map(agentIdOf),
+    );
+    const work = { agents: rows, assignments, errors: unsureTools(catalog) };
+    for (const id of answers.keys())
+      if (!rows.some((a) => a.id === id)) answers.delete(id);
+    for (const { id, orchestrator, status, unread, updatedAt } of rows) {
+      if (!reviewers.has(id) || status !== "done" || !unread) continue;
+      const last = assignments
+        .filter((a) => agentIdOf(a) === id && a.status !== "failed")
+        .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+        .at(0);
+      if (!last || !reviewsSecurity(last.profile)) continue;
+      const { requestId } = last;
+      let read = answers.get(id);
+      if (read?.requestId !== requestId || read.updatedAt !== updatedAt) {
+        const end = endOf(last, work);
+        if (end === undefined) continue;
+        const rested = end + settledAfter;
+        read = { requestId, updatedAt, rested, failures: 0, next: 0 };
+        answers.set(id, read);
+      }
+      if (read.older === undefined && Date.now() > read.next)
+        void readAnswer(read, orchestrator, id);
+    }
+  }
+  async function readAnswer(
+    read: Read,
+    orchestrator: Agent["orchestrator"],
+    id: string,
+  ) {
+    const { requestId, rested } = read;
+    // Already read then, because the owner can ask something else before the end of its rest.
+    const early = Date.now() <= rested;
+    read.next = Infinity;
+    try {
+      const tool = services.orchestrators.find((o) => o.id === orchestrator)!;
+      const { text } = await tool.answer(id);
+      const said = olderProblem(text);
+      if (said !== undefined) progress.rememberOlder(requestId, said);
+      else if (early) {
+        read.next = rested;
+        return;
+      }
+      // Without the line, only a review that said none before is no alarm. The agent then
+      // answers something else, and the owner may not have seen a problem that it found.
+      read.older = said ?? progress.saidOlder(requestId) !== false;
+    } catch {
+      if (!early) read.failures++;
+      read.next = early
+        ? rested
+        : read.failures > 1
+          ? Date.now() + retryAfter
+          : 0;
+    }
+  }
+  // Nobody can tell what an answer says that was not read twice, so the owner has to look.
+  function olderOf(rows: Agent[]) {
+    const older: Checked["older"] = new Map();
+    for (const { id, updatedAt } of rows) {
+      const read = answers.get(id);
+      if (read?.updatedAt !== updatedAt || Date.now() <= read.rested) continue;
+      if (read.older) older.set(id, "found");
+      else if (
+        read.older === undefined &&
+        read.failures > 1 &&
+        progress.saidOlder(read.requestId) !== false
+      )
+        older.set(id, "unread");
+    }
+    return older;
+  }
   // The marks that still count. Opening a conversation can change `updatedAt`, so
   // only new work ends a mark: a run, a new question, a new result to read, or a
   // change in the worktree for a run that nobody saw.
@@ -339,15 +440,19 @@ export function createProgress(
       const settled = rows.filter((a) =>
         ["idle", "done", "failed"].includes(a.status),
       );
+      readAnswers(rows, assignments, catalog);
       const [work, pulls] = await Promise.all([
         readWorktrees(services, catalog, rows, assignments, knownWork, late),
         readPulls(settled, assignments, requested, catalog, late),
       ]);
-      return { marked: readMarks(rows, work), work, pulls };
+      return {
+        ...{ marked: readMarks(rows, work), work, pulls },
+        older: olderOf(rows),
+      };
     },
     apply(
       data: Snapshot,
-      { marked, work, pulls }: Checked,
+      { marked, work, pulls, older }: Checked,
       runs: ShownRun[],
     ): Agent[] {
       const linked = new Map<string, string[]>();
@@ -388,6 +493,7 @@ export function createProgress(
         const { unpushed, worktreeProblem } = work.get(id) ?? {};
         return withProgress(agent, {
           marked: marked.has(id),
+          older: older.get(id),
           followed:
             followedAs(agent, runs, data.assignments) ??
             // Its card says what it found.

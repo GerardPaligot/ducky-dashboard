@@ -6,7 +6,8 @@ import assert from "node:assert/strict";
 import { studio, type Studio } from "../designs.fixture.ts";
 import { folder } from "../../testing/folder.ts";
 import { type Workflow } from "../../shared/schema/workflows.ts";
-import { broken, lead, mainAt } from "../workflows.fixture.ts";
+import { leadWorld, step } from "../roadmaps.fixture.ts";
+import { broken, guarded, lead, mainAt } from "../workflows.fixture.ts";
 import { openActivity } from "./activity.ts";
 import { backUp, outgrown, releaseCopy } from "./backups.ts";
 
@@ -52,6 +53,70 @@ for (const [name, store] of Object.entries(steps))
     assert.equal(needsCopy(), true);
     assert.equal(s.version(), 11);
   });
+
+const withGuardian: Record<string, (s: Studio) => Promise<unknown>> = {
+  "The workflow of a task": (s) => s.launch(),
+  "A planned agent": (s) => s.plan("before", s.approved()),
+  "A design": (s) => s.start(),
+};
+
+for (const [name, store] of Object.entries(withGuardian))
+  test(`${name} with a review of the security needs a newer release`, async (t) => {
+    const { s, needsCopy } = await project(t, 1);
+    await guarded(s);
+    // Only what the step stores counts.
+    s.sql("PRAGMA user_version = 8");
+    await store(s);
+    assert.equal(needsCopy(), true);
+    assert.equal(s.version(), 18);
+  });
+
+const fixesIt = { profile: "security-fixer", bot: undefined } as const;
+
+const ofGuardian: Record<string, (s: Studio) => Promise<unknown>> = {
+  "A launch": (s) => s.launch({ ...s.approved(fixesIt), workflow: undefined }),
+  "A planned agent": (s) =>
+    s.plan("before", { ...s.approved(fixesIt), workflow: undefined }),
+  "A design": (s) => s.start(s.form({}, fixesIt)),
+};
+
+for (const [name, store] of Object.entries(ofGuardian))
+  test(`${name} that fixes a security problem needs a newer release, also without a bot`, async (t) => {
+    const { s, needsCopy } = await project(t, 1);
+    await store(s);
+    assert.equal(needsCopy(), true);
+    assert.equal(s.version(), 18);
+  });
+
+test("A proposed step of a Guardian needs a newer release", async (t) => {
+  const l = await leadWorld(t);
+  const version = () => {
+    const db = new DatabaseSync(l.w.dbPath, { readOnly: true });
+    const { user_version } = db.prepare("PRAGMA user_version").get()!;
+    db.close();
+    return user_version;
+  };
+  await l.propose([step(1)]);
+  assert.equal(version(), 14);
+  const [first, ...others] = l.w.bots;
+  await l.ok("bots", {
+    ...{ type: "save", bots: [{ ...first, kind: "guardian" }, ...others] },
+  });
+  // Only what the step stores counts, when the owner changes it and in a new proposal.
+  l.w.sql("PRAGMA user_version = 14");
+  const { id, version: seen, steps } = (await l.proposed())!;
+  const [{ after, botId, key }] = steps;
+  const edited = await l.send({
+    ...{ type: "edit", id, version: seen, message: true },
+    steps: [{ key, botId, use: "security-finder", after, direction: "" }],
+  });
+  assert.equal(edited.status, 200, JSON.stringify(edited.body));
+  assert.equal(version(), 18);
+  l.w.sql("PRAGMA user_version = 14");
+  assert.equal((await l.propose([step(1)])).status, 200);
+  assert.equal((await l.proposed())!.steps[0].use, "security-fixer");
+  assert.equal(version(), 18);
+});
 
 test("A repair needs a newer release, with or without a workflow of a task before it", async (t) => {
   const { s, needsCopy } = await project(t, 1);

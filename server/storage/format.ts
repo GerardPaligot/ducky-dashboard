@@ -1,6 +1,7 @@
 import { type DatabaseSync } from "node:sqlite";
 import { withoutLeft } from "../../shared/roadmaps.ts";
 import { type ApprovedLaunch } from "../../shared/schema/launch.ts";
+import { type KindId } from "../../shared/schema/kinds.ts";
 import { type ProfileId } from "../../shared/schema/profiles.ts";
 import { type Step } from "../../shared/schema/roadmaps.ts";
 
@@ -13,16 +14,8 @@ export function raiseFormat(db: DatabaseSync, format: number) {
   if (formatOf(db) < format) db.exec(`PRAGMA user_version = ${format}`);
 }
 
-// Until this format, a bot had a job instead of a kind, and these uses did not exist.
-export const withKinds = {
-  format: 14,
-  uses: [
-    "code-simplifier",
-    "docs-writer",
-    "docs-reviewer",
-    "docs-updater",
-  ] satisfies ProfileId[] as ProfileId[],
-};
+// Until this format, a bot had a job instead of a kind.
+export const withKinds = 14;
 
 // Until this format, no agent learned from the reviews, and no workflow wrote rules.
 export const lessons = 16;
@@ -30,29 +23,80 @@ export const lessons = 16;
 // Until this format, nobody answered an agent that was blocked.
 export const blocks = 17;
 
-// A bot with one of these uses raised the format already. An agent can get one without a
-// bot too.
-export function raiseForUse(db: DatabaseSync, use: ProfileId) {
-  if (withKinds.uses.includes(use)) raiseFormat(db, withKinds.format);
-  if (use === "lesson-finder") raiseFormat(db, lessons);
-  if (use === "block-checker" || use === "block-fixer") raiseFormat(db, blocks);
-}
+// Until this format, no bot looked at the security.
+const security = 18;
 
-// Whether an older release can read an approved launch and what follows it.
-export const isKnownBefore = ({ profile, workflow }: ApprovedLaunch) =>
-  ![profile, ...(workflow?.review ?? []).map((r) => r.profile)].some((use) =>
-    withKinds.uses.includes(use),
+// The first format with each use, without those from before the formats.
+const usesSince: Partial<Record<ProfileId, number>> = {
+  "code-simplifier": withKinds,
+  "docs-writer": withKinds,
+  "docs-reviewer": withKinds,
+  "docs-updater": withKinds,
+  "lesson-finder": lessons,
+  "block-checker": blocks,
+  "block-fixer": blocks,
+  "security-fixer": security,
+  "security-finder": security,
+  "security-reviewer": security,
+};
+
+// The same for each kind, without those that came with the kinds.
+const kindsSince: Partial<Record<KindId, number>> = { guardian: security };
+
+export const raiseForBot = (db: DatabaseSync, { kind }: { kind: KindId }) =>
+  raiseFormat(db, kindsSince[kind] ?? withKinds);
+
+// Whether a release that wrote this format knows a use.
+export const knowsUse = (format: number, use: ProfileId) =>
+  (usesSince[use] ?? 0) <= format;
+
+// The same for an approved launch and what follows it.
+export const knowsLaunch = (
+  format: number,
+  { profile, workflow }: ApprovedLaunch,
+) =>
+  [profile, ...(workflow?.review ?? []).map((r) => r.profile)].every((use) =>
+    knowsUse(format, use),
   );
+
+// An agent can get a use without a bot too.
+export const raiseForUse = (db: DatabaseSync, use: ProfileId) =>
+  raiseFormat(db, usesSince[use] ?? 0);
+
+type Steps = {
+  review?: (string | { profile: ProfileId })[];
+  final?: unknown;
+};
 
 // For the bots of a workflow, or the steps of a task. Until format 9, it had three
 // reviewers at most, and until format 11 no final check.
-export function raiseForSteps(
+const stepsSince = ({ review = [], final }: Steps = {}) =>
+  Math.max(
+    review.length > 3 ? 9 : 0,
+    final ? 11 : 0,
+    // The bots of a workflow raised it themselves.
+    ...review.map((step) =>
+      typeof step === "string" ? 0 : (usesSince[step.profile] ?? 0),
+    ),
+  );
+
+export const raiseForSteps = (db: DatabaseSync, steps?: Steps) =>
+  raiseFormat(db, stepsSince(steps));
+
+// Reads the format once for all of them, because a plan can have many.
+export const raiseForLaunch = (
   db: DatabaseSync,
-  { review = [], final }: { review?: unknown[]; final?: unknown } = {},
-) {
-  if (review.length > 3) raiseFormat(db, 9);
-  if (final) raiseFormat(db, 11);
-}
+  ...launches: ApprovedLaunch[]
+) =>
+  raiseFormat(
+    db,
+    Math.max(
+      0,
+      ...launches.map(({ profile, workflow }) =>
+        Math.max(usesSince[profile] ?? 0, stepsSince(workflow)),
+      ),
+    ),
+  );
 
 // Until this format, every workflow had a task, and no activity was about a default branch.
 export const repairs = 13;
