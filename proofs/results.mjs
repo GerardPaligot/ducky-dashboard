@@ -656,9 +656,9 @@ await prove(async (demo) => {
   await refreshed;
   assert.equal(reads, 0);
   await tab.click();
-  await map.getByRole("alert").getByText("It did not work.").waitFor();
+  await work.getByRole("alert").getByText("It did not work.").waitFor();
   answer = recorded;
-  await map.getByRole("button", { name: "Retry" }).first().click();
+  await work.getByRole("button", { name: "Retry" }).click();
   await work.getByText("Not enough data").waitFor();
   await shot("live-work-phone");
 });

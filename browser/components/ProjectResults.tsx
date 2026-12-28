@@ -279,6 +279,7 @@ export function ProjectResults({
   const costs = useProjectCosts(project.id);
   const period = costs.data?.periods.find((p) => p.days === days);
   const shown = data && { results: data, project, days };
+  const state = <ResultState error={error} retry={() => void refetch()} />;
   return (
     <>
       <div className="result-days">
@@ -295,9 +296,13 @@ export function ProjectResults({
           <TheChief {...shown} />
         </>
       )}
-      {(!data || error) && (
-        <ResultState error={error} retry={() => void refetch()} />
+      {!data && (
+        <section aria-label="How the work goes">
+          <h2>How the work goes</h2>
+          {state}
+        </section>
       )}
+      {data && error && state}
       <ProjectCosts
         projectId={project.id}
         period={period}

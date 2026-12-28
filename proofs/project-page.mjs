@@ -18,6 +18,15 @@ await prove(async (proof) => {
     const { pathname } = new URL(r.url());
     if (pathname.startsWith("/api/")) asked.push(pathname);
   });
+  await page.route("**/api/results?*", (route) =>
+    route.fulfill({
+      json: {
+        ...{ since: new Date().toISOString(), repository: "example/android" },
+        ...{ steps: [], findings: [], pulls: [], works: [], checks: [] },
+        causes: [],
+      },
+    }),
+  );
   const reads = (what) => asked.filter((path) => what.test(path)).length;
   const [project] = synthetic.projects;
   project.uses = [

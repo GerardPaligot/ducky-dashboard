@@ -677,7 +677,10 @@ await proveDemo(async (demo) => {
   // Deleting a bot says which trigger loses it. The tasks keep its name.
   await tab("recipes");
   await tabs.getByText("Team").click();
-  await map.locator(".row.bot").filter({ hasText: "Taster" }).first().click();
+  await map
+    .locator(".row.bot")
+    .filter({ has: page.getByText("Taster", { exact: true }) })
+    .click();
   await button("Delete").click();
   await dialog
     .getByText(/“A pull request opens” of the workflow keeps only its other/)
