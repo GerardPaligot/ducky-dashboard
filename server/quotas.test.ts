@@ -644,20 +644,27 @@ test("A tool that does not say its numbers yet does not delay the starts", async
   assert.ok(isStarted(w, next));
 });
 
-test("The log says that a tool failed, and nothing of its answer", async () => {
+test("The log and the page say that a tool failed, and nothing of its answer", async (t) => {
   const lines: string[] = [];
   const stores = openStores();
   const tool = {
     id: "orca",
     quotas: () => Promise.reject(Error("me@example.com is over")),
-  } as unknown as Orchestrator;
+  } as Partial<Orchestrator> as Orchestrator;
   const failures = createFailureLog((line) => lines.push(line));
-  await createQuotas(
+  const reader = createQuotas(
     { failures, orchestrators: [tool] },
     stores.quotas,
-  ).refresh();
+  );
+  await reader.refresh();
   assert.equal(lines.length, 1);
   assert.match(lines[0], /Orca · another failure/);
-  assert.doesNotMatch(lines[0], /@/);
+  assert.match(reader.show().errors!.orca!, /Orca/);
+  assert.doesNotMatch(lines[0] + reader.show().errors!.orca, /@/);
+  // Only the last read counts.
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() + 5 * 60_000 });
+  tool.quotas = async () => [];
+  await reader.refresh();
+  assert.deepEqual(reader.show().errors, {});
   stores.close();
 });

@@ -49,7 +49,7 @@ Every page, phone and minute check shares one refresh:
 
 ## A change
 
-1. Every minute, `server/observe.ts` takes the shared snapshot, also without a page. If it found lists that expired, it waits for the new ones and takes another.
+1. Every minute, `server/observe.ts` takes the shared snapshot, also without a page. If it found lists that expired, it waits for the new ones and takes another. Before that, the plans of the leads, the planned agents and the workflows share one list of the agents (`listedOnce`). A start always makes its own.
 2. `server/activity.ts` compares it with what the previous one showed. A source that failed reports nothing, and neither does the first read of a task list.
 3. The changes and the new state are saved together in SQLite, so a restart repeats nothing.
 4. `server/push.ts` sends them to the devices that asked. The page shows them in **Since you left**, using times kept in the browser.

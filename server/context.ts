@@ -244,6 +244,8 @@ export function createContext(
     publicOrigin,
     csrf,
     directory,
+    // One list for the parts of a check, until something changes.
+    listedOnce: () => share(directory, changes, { kept: true }).recent,
     view,
     planner: createPlanner(
       services,

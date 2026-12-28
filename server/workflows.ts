@@ -1471,8 +1471,8 @@ export function createWorkflows(
     return facts;
   }
 
-  const catalogAndAgents = async () => {
-    const catalog = await directory();
+  const catalogAndAgents = async (listed = directory) => {
+    const catalog = await listed();
     return { catalog, ...(await linkedAgents(catalog)) };
   };
 
@@ -2738,13 +2738,13 @@ export function createWorkflows(
 
   return {
     turnOf,
-    async tick() {
+    async tick(listed: typeof directory) {
       const list = workflows
         .runs()
         .filter((run) => !run.dismissed || goingOn(run).length);
       if (!list.length) return;
       // Also confirms the launches whose agent a tool lists late.
-      const { catalog } = await catalogAndAgents();
+      const { catalog } = await catalogAndAgents(listed);
       const awake = await woken(list);
       await Promise.all(
         list.map(({ id }) =>

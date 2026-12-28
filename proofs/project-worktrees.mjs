@@ -50,8 +50,9 @@ await prove(async ({ page, base, map, button, tabs, shot }) => {
   // A failure, and an answer that waits, when the proof sets them.
   let failure;
   let gate;
-  // The same for the check of every project.
+  // The same for the check of every project, and what it lacks.
   let slow;
+  let errors = [];
   // The last removal. The proof moves it forward.
   let run = null;
   await page.route("**/api/projects/**", (route) => {
@@ -77,7 +78,7 @@ await prove(async ({ page, base, map, button, tabs, shot }) => {
   });
   await page.route("**/api/worktrees", (route) => {
     reads.push("all");
-    const json = { worktrees: rows, errors: [] };
+    const json = { worktrees: rows, errors };
     return slow
       ? slow.push(() => route.fulfill({ json }))
       : route.fulfill({ json });
@@ -234,8 +235,12 @@ await prove(async ({ page, base, map, button, tabs, shot }) => {
   await button("Refresh").click();
   await has("Ready to clean", 1);
 
-  // A later one does, before the tab checks again.
+  // A later one does, before the tab checks again, with what it lacks there.
   rows = used;
+  errors = ["one", "two"].map((name) => ({
+    ...{ project: "Same name", sourceIds: ["/work/" + name] },
+    reason: `Proof for ${name}.`,
+  }));
   await button("Worktrees").click();
   await has("In use", 3);
   gate = [];
@@ -244,6 +249,9 @@ await prove(async ({ page, base, map, button, tabs, shot }) => {
   await tab.click();
   await until(() => gate.length, "The tab did not check again.");
   await has("In use", 2);
+  await map.getByText("Proof for two.").waitFor();
+  assert.equal(await map.getByText("Proof for one.").count(), 0);
+  errors = [];
   rows = safe;
   for (const answer of gate) await answer();
   gate = undefined;

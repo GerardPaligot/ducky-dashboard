@@ -68,17 +68,15 @@ const useLimit = () => (useDucky().data.limits ?? firstLimits).account;
 export function AccountUse({ account }: { account: AccountRef }) {
   const { data, isError } = useQuotas();
   const limit = useLimit();
-  if (!data)
-    return isError ? (
+  const quota = quotaOf(data, account);
+  if (!quota)
+    return (data ? data.errors?.[account.orchestrator] : isError) ? (
       <small>Ducky could not read what this account used.</small>
     ) : null;
-  const quota = quotaOf(data, account);
   return (
-    quota && (
-      <div className="account-use">
-        <Windows quota={quota} limit={limit} />
-      </div>
-    )
+    <div className="account-use">
+      <Windows quota={quota} limit={limit} />
+    </div>
   );
 }
 
@@ -194,6 +192,11 @@ export function QuotaSettings() {
           <Account key={accountKey(quota)} quota={quota} limit={limit} />
         ))}
       </div>
+      {Object.entries(data.errors ?? {}).map(([tool, reason]) => (
+        <p key={tool} className="failed">
+          Cannot read what the accounts used. {reason}
+        </p>
+      ))}
       {(refused ?? error) && (
         <p role="alert" className="failed">
           {(refused ?? error)!.message}

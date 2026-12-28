@@ -43,25 +43,26 @@ export async function observe(ducky: Context) {
       roadmaps.list(),
       workflows.runs(),
     ]);
+  const listed = ducky.listedOnce();
   const known = started();
   // Before any start, which can depend on it.
   await quotaReader.ready();
   // First, so that a step starts in the check that sees the merge it waits for. It sees
   // what the workflows do below at the next check.
   await roadmapEngine
-    .tick()
+    .tick(listed)
     .catch(() =>
       process.stderr.write("Ducky could not check the plans of the leads.\n"),
     );
   // Before the snapshot, so that what it starts or stops is in this refresh. A source
   // that fails below must not hold it back either.
   await planner
-    .tick()
+    .tick(listed)
     .catch(() =>
       process.stderr.write("Ducky could not check the planned agents.\n"),
     );
   await workflowEngine
-    .tick()
+    .tick(listed)
     .catch(() =>
       process.stderr.write("Ducky could not check the workflows.\n"),
     );

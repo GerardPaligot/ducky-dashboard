@@ -1231,14 +1231,14 @@ export function createRoadmaps(
         proposed: proposed && show(proposed),
       };
     },
-    async tick() {
+    async tick(listed: typeof directory) {
       const list = roadmaps
         .list()
         .filter((r) =>
           ["proposed", "running", "stopped"].includes(r.state.kind),
         );
       if (!list.length) return;
-      const catalog = list.some(needsAgents) ? await directory() : undefined;
+      const catalog = list.some(needsAgents) ? await listed() : undefined;
       // Also confirms the launches whose agent a tool lists late.
       if (catalog) await linkedAgents(catalog);
       await Promise.all(
